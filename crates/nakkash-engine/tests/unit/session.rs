@@ -393,13 +393,13 @@ fn a_frame_is_the_same_drawn_on_one_thread_and_on_many() {
     );
     let session = Session::open(UI_REVEAL).unwrap();
     let _turn = machine_turn();
-    let before = THREADS.load(Ordering::Relaxed);
+    let before = nakkash_machine::thread_limit();
     let drawn = |threads: usize| {
         limit_threads(NonZero::new(threads).unwrap());
         session.render_with(40.0, RenderOptions::GOLDEN).unwrap()
     };
     let (one, many) = (drawn(1), drawn(5));
-    THREADS.store(before, Ordering::Relaxed);
+    nakkash_machine::set_thread_limit(before);
     assert!(one == many, "the frame differs between one thread and five");
 }
 
@@ -502,7 +502,7 @@ fn within<T>(threads: usize, room: u64, body: impl FnOnce() -> T) -> T {
     nakkash_raster::memory::reset_peaks();
     let done = body();
     limit_memory(u64::MAX);
-    THREADS.store(0, Ordering::Relaxed);
+    nakkash_machine::set_thread_limit(None);
     done
 }
 
@@ -586,7 +586,7 @@ const HEAVY_FIRST: &str = r##"{"nakkash":1,"size":"1920x1080","fps":5,"dur":"10s
 #[test]
 fn a_panic_in_order_reaches_the_caller_promptly() {
     let _turn = machine_turn();
-    let before = THREADS.load(Ordering::Relaxed);
+    let before = nakkash_machine::thread_limit();
     // Two threads hand four frames ahead at most; fifty frames wait.
     limit_threads(NonZero::new(2).unwrap());
     let (done, finished) = std::sync::mpsc::channel();
@@ -604,7 +604,7 @@ fn a_panic_in_order_reaches_the_caller_promptly() {
         let _ = done.send(run.is_err());
     });
     let panicked = finished.recv_timeout(std::time::Duration::from_secs(20));
-    THREADS.store(before, Ordering::Relaxed);
+    nakkash_machine::set_thread_limit(before);
     assert_eq!(
         panicked,
         Ok(true),

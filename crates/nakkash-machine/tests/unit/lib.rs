@@ -258,3 +258,20 @@ fn this_machine_names_its_system() {
         );
     }
 }
+
+/// A thread limit is what [`threads`] gives, above the machine's own
+/// threads too, until it is taken away and the machine's default holds again.
+#[test]
+fn a_thread_limit_is_what_every_part_works_on_until_taken_away() {
+    let before = thread_limit();
+    set_thread_limit(NonZero::new(3));
+    assert_eq!(thread_limit(), NonZero::new(3));
+    assert_eq!(threads(), 3);
+    // Above the machine too: `--threads` decides when given.
+    set_thread_limit(NonZero::new(4096));
+    assert_eq!(threads(), 4096);
+    set_thread_limit(None);
+    assert_eq!(thread_limit(), None);
+    assert_eq!(threads(), default_threads());
+    set_thread_limit(before);
+}
