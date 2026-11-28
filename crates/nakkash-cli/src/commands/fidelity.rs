@@ -118,7 +118,7 @@ fn unknown_platform(platform: &Platform, writes: &str) -> Option<String> {
 
 /// Says on stderr what [`unidentified`] and [`unknown_platform`] say of
 /// `build` and this machine, for what the run writes, `writes`.
-fn warn_unreusable(build: &Build, writes: &str) {
+pub(crate) fn warn_unreusable(build: &Build, writes: &str) {
     let warnings = [
         unidentified(build, writes),
         unknown_platform(&Platform::current(), writes),

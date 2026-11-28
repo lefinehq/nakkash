@@ -19,6 +19,7 @@ use std::path::Path;
 use nakkash_format::{Diagnostic, Result};
 use serde::{Deserialize, Serialize};
 
+use super::draws::refuse_draws;
 use super::files::{sync_dir, temporary, write_taken};
 use super::replay::{REPLAY, SCENE};
 use super::sample::RECORD;
@@ -168,7 +169,8 @@ fn write_json<T: Serialize>(dir: &Path, name: &str, value: &T, what: &str) -> Re
 ///
 /// # Errors
 /// An invalid diagnostic, with the folder, when `dir` holds a record: its scene and replay
-/// are the record's, and preparing would write over them. An I/O one when
+/// are the record's, and preparing would write over them; or drawn frames
+/// ([`FrameDraws`](super::FrameDraws)), which a plan would sit beside. An I/O one when
 /// the folder cannot be made or a file in it cannot be removed.
 pub fn begin_plan(dir: &Path) -> Result<()> {
     fs::create_dir_all(dir).map_err(|e| Diagnostic::io("create", dir, &e))?;
@@ -179,6 +181,7 @@ pub fn begin_plan(dir: &Path) -> Result<()> {
         )
         .expected("a folder for prepared samples apart from the records"));
     }
+    refuse_draws(dir)?;
     for name in [PLAN, FAILED, SCENE, REPLAY] {
         for path in [dir.join(name), temporary(&dir.join(name))] {
             match fs::remove_file(&path) {

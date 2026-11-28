@@ -15,6 +15,7 @@ use tracing_subscriber::Layer;
 use tracing_subscriber::layer::{Context, SubscriberExt};
 
 use super::*;
+use crate::record::{DrawnFrom, SampleReuse};
 use crate::telemetry::timing::{STAGE_FIELD, STAGE_SPAN, STAGE_TARGET};
 use crate::test_support::with_subscriber;
 
@@ -67,39 +68,73 @@ pub(crate) fn options(frames: Vec<PathBuf>, fps: f64) -> DiffOptions {
     }
 }
 
-/// A layer that counts the engine's render steps as they start, on any
-/// thread the subscriber is entered on.
-#[derive(Clone, Default)]
-struct Renders(Arc<AtomicUsize>);
+/// The sources of `reuse` opened for a diff of a scene of [`SCENE`]'s
+/// canvas with `opts`: a diff sees its replay, never its scene's text.
+pub(crate) fn opened_for(opts: &DiffOptions, reuse: &SampleReuse) -> Reusing {
+    let replay = opts.replay(&session(SCENE)).unwrap();
+    let drawn_from = DrawnFrom::of("m001", SCENE, &replay).unwrap();
+    Reusing::open(reuse, &drawn_from).unwrap()
+}
 
-impl<S: Subscriber> Layer<S> for Renders {
+/// A layer that counts the engine's steps named `name` as they start, on
+/// any thread the subscriber is entered on.
+#[derive(Clone)]
+pub(crate) struct Steps {
+    /// The step's name, such as `render` or `display`.
+    name: &'static str,
+    /// How many started.
+    count: Arc<AtomicUsize>,
+}
+
+impl Steps {
+    /// A layer counting the steps named `name`, none yet.
+    pub(crate) fn named(name: &'static str) -> Steps {
+        Steps {
+            name,
+            count: Arc::default(),
+        }
+    }
+
+    /// How many started so far.
+    pub(crate) fn count(&self) -> usize {
+        self.count.load(Ordering::Relaxed)
+    }
+}
+
+impl<S: Subscriber> Layer<S> for Steps {
     fn on_new_span(&self, attrs: &Attributes<'_>, _: &Id, _: Context<'_, S>) {
         let meta = attrs.metadata();
         if meta.target() == STAGE_TARGET && meta.name() == STAGE_SPAN {
-            let mut render = IsRender(false);
-            attrs.record(&mut render);
-            self.0.fetch_add(usize::from(render.0), Ordering::Relaxed);
+            let mut step = IsStep(self.name, false);
+            attrs.record(&mut step);
+            self.count.fetch_add(usize::from(step.1), Ordering::Relaxed);
         }
     }
 }
 
-/// Whether a step span's name is `render`.
-struct IsRender(bool);
+/// Whether a step span's name is the one sought.
+struct IsStep(&'static str, bool);
 
-impl Visit for IsRender {
+impl Visit for IsStep {
     fn record_str(&mut self, field: &Field, value: &str) {
-        self.0 |= field.name() == STAGE_FIELD && value == "render";
+        self.1 |= field.name() == STAGE_FIELD && value == self.0;
     }
 
     // Step names are strings, which arrive through `record_str`.
     fn record_debug(&mut self, _: &Field, _: &dyn fmt::Debug) {}
 }
 
+/// Runs `body` with each of `steps` counting.
+pub(crate) fn counting(steps: &[&Steps], body: impl FnOnce()) {
+    let layers: Vec<Steps> = steps.iter().map(|&steps| steps.clone()).collect();
+    with_subscriber(tracing_subscriber::registry().with(layers), body);
+}
+
 /// How many renders the engine draws while `body` runs.
 pub(crate) fn renders(body: impl FnOnce()) -> usize {
-    let renders = Renders::default();
-    with_subscriber(tracing_subscriber::registry().with(renders.clone()), body);
-    renders.0.load(Ordering::Relaxed)
+    let steps = Steps::named("render");
+    counting(&[&steps], body);
+    steps.count()
 }
 
 #[rstest]

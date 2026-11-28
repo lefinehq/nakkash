@@ -3,7 +3,9 @@
 //! for it, and what the process used, so a render stays inside its budget,
 //! reacts before the system swaps and says what it cost. It also says how
 //! much room a file system has ([`free_space`]) and which system the
-//! process runs on ([`system`]), whose maths library a render calls.
+//! process runs on ([`system`]), whose maths library a render calls; and,
+//! in a binary built with coverage counters, splits them at a point
+//! ([`coverage`]).
 //!
 //! The figures come from the operating system: on Linux from `/proc` and
 //! the control group (cgroup) the process runs in, which is how a container
@@ -43,6 +45,7 @@ mod macos;
 mod unix;
 
 mod alloc;
+pub mod coverage;
 
 pub use alloc::store as blocks;
 pub use alloc::{BIG, GivesBack, held};

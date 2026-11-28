@@ -1,0 +1,5 @@
+---
+source: crates/nakkash-cli/tests/frames.rs
+expression: stderr(&out)
+---
+error: this binary keeps no coverage counters, so its phases cannot be split; expected a binary built with coverage counters

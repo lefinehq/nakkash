@@ -13,8 +13,8 @@ use std::fs;
 use std::path::Path;
 
 use nakkash_engine::record::{
-    FAILED, FidelityRun, FramePlan, PLAN, Platform, RECORD, Reuse, ReuseSchema, SampleReuse,
-    SampleRun, Source, read_failed, read_sample,
+    DRAWS, FAILED, FidelityRun, FrameDraws, FramePlan, FrameSource, PLAN, Platform, RECORD, Reuse,
+    ReuseSchema, SampleReuse, SampleRun, Source, SourceKind, read_failed, read_sample,
 };
 use nakkash_engine::{Image, Kind};
 use pretty_assertions::assert_eq;
@@ -26,7 +26,7 @@ use support::{arg, nakkash, scratch, star_manifest, stderr, stdout};
 const SAMPLES: [&str; 2] = ["star", "hidden"];
 
 /// The line `--stats` prints of how many frames a fidelity run drew and
-/// how many it reused from a record.
+/// how many it reused from a record or drawn frames.
 fn frames_line(err: &str) -> &str {
     err.lines()
         .find(|line| line.starts_with("stats: compared frames:"))
@@ -54,7 +54,7 @@ fn reuse_list(dir: &Path, records: &Path) -> std::path::PathBuf {
         })
         .collect();
     let reuse = Reuse {
-        schema: ReuseSchema::V1,
+        schema: ReuseSchema::V2,
         platform: Platform::current(),
         samples,
     };
@@ -92,7 +92,7 @@ fn fidelity_records_then_reuses_with_the_same_ledger() {
     );
     assert_eq!(
         frames_line(&err),
-        "stats: compared frames: drawn 6, reused from a record 0"
+        "stats: compared frames: drawn 6, reused 0"
     );
     for id in SAMPLES {
         let folder = records.join(id);
@@ -124,7 +124,7 @@ fn fidelity_records_then_reuses_with_the_same_ledger() {
     let (reused, err) = run("reused.json", &["--reuse", arg(&list)]);
     assert_eq!(
         frames_line(&err),
-        "stats: compared frames: drawn 0, reused from a record 6"
+        "stats: compared frames: drawn 0, reused 6"
     );
     assert_eq!(
         String::from_utf8(reused).unwrap(),
@@ -134,9 +134,102 @@ fn fidelity_records_then_reuses_with_the_same_ledger() {
     let (plain, err) = run("plain.json", &[]);
     assert_eq!(
         frames_line(&err),
-        "stats: compared frames: drawn 6, reused from a record 0"
+        "stats: compared frames: drawn 6, reused 0"
     );
     assert_eq!(plain, full);
+}
+
+/// Marks the build that wrote `file`, a record or drawn frames, with a
+/// commit when it could not name one (a checkout synced without `.git`),
+/// so the reuse path is still run.
+fn identified(file: &Path) {
+    let mut written: serde_json::Value = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
+    if written["build"]["commit"].is_null() {
+        written["build"]["commit"] = serde_json::json!("0".repeat(40));
+        fs::write(file, serde_json::to_string_pretty(&written).unwrap()).unwrap();
+    }
+}
+
+/// A run takes each sample's first two frames from its record and its last
+/// from frames drawn from the sample as `--prepare` wrote it, draws none
+/// and writes the full run's ledger, byte for byte.
+#[test]
+fn fidelity_takes_frames_from_a_record_and_from_drawn_frames() {
+    let dir = scratch("fidelity-two-sources");
+    let manifest = star_manifest(&dir);
+    let (records, plans, drawn) = (dir.join("records"), dir.join("plans"), dir.join("drawn"));
+    let run = |extra: &[&str]| {
+        let mut args = vec!["--stats", "fidelity", arg(&manifest), "--work", arg(&dir)];
+        args.extend_from_slice(extra);
+        let out = nakkash(&args);
+        assert!(out.status.success(), "{}{}", stdout(&out), stderr(&out));
+        out
+    };
+    let full = dir.join("full.json");
+    run(&[
+        "--ledger",
+        arg(&full),
+        "--write",
+        "--record",
+        arg(&records),
+        "--record-cap",
+        "1",
+    ]);
+    let out = nakkash(&["fidelity", arg(&manifest), "--prepare", arg(&plans)]);
+    assert!(out.status.success(), "{}{}", stdout(&out), stderr(&out));
+    let mut samples = BTreeMap::new();
+    for id in SAMPLES {
+        let out = nakkash(&[
+            "frames",
+            arg(&plans.join(id)),
+            "--frames",
+            "2",
+            "--record",
+            arg(&drawn.join(id)),
+            "--record-cap",
+            "1",
+        ]);
+        assert!(out.status.success(), "{}", stderr(&out));
+        identified(&records.join(id).join(RECORD));
+        identified(&drawn.join(id).join(DRAWS));
+        let mut reuse = SampleReuse::every_frame(records.join(id)).unwrap();
+        reuse.sources[0].frames.remove(&2);
+        let (draws, pin) = FrameDraws::read_pinned(&drawn.join(id)).unwrap();
+        reuse.sources.push(FrameSource {
+            dir: drawn.join(id),
+            kind: SourceKind::Draws,
+            pin,
+            frames: draws
+                .frames
+                .iter()
+                .map(|f| (f.index, f.identities))
+                .collect(),
+        });
+        samples.insert(id.to_owned(), reuse);
+    }
+    let list = dir.join("reuse.json");
+    let reuse = Reuse {
+        schema: ReuseSchema::V2,
+        platform: Platform::current(),
+        samples,
+    };
+    fs::write(&list, serde_json::to_string_pretty(&reuse).unwrap()).unwrap();
+    let assembled = dir.join("assembled.json");
+    let out = run(&[
+        "--ledger",
+        arg(&assembled),
+        "--write",
+        "--reuse",
+        arg(&list),
+    ]);
+    assert_eq!(
+        frames_line(&stderr(&out)),
+        "stats: compared frames: drawn 0, reused 6"
+    );
+    assert_eq!(
+        String::from_utf8(fs::read(&assembled).unwrap()).unwrap(),
+        String::from_utf8(fs::read(&full).unwrap()).unwrap()
+    );
 }
 
 /// The cap is checked against the free space of the folder's file system

@@ -73,7 +73,7 @@ struct Cli {
     /// memory, the budget and how it was held, the blocks the allocator
     /// mapped and kept for reuse, swap, bytes written, and
     /// the compared frames a diff, a fidelity run or `frames` drew and
-    /// reused from a record.
+    /// reused from a record or from frames drawn since.
     #[arg(long, global = true)]
     stats: bool,
     #[command(subcommand)]
@@ -446,9 +446,11 @@ enum Command {
         /// samples left out by `--only`, are not counted.
         #[arg(long, value_name = "GIB", requires = "record")]
         record_cap: Option<commands::fidelity::RecordCap>,
-        /// A runner's list of the recorded frames it vouches for
-        /// (`nakkash.FidelityReuse.1`): each is read from its record in
-        /// place of drawing it, where it still draws what was recorded.
+        /// A runner's list of the frames it vouches for
+        /// (`nakkash.FidelityReuse.2`), each taken from one source of its
+        /// sample: its record, or frames drawn since by `frames --record`
+        /// from the scene and replay this run draws. Each is read in place
+        /// of drawing it, where it still draws what was drawn there.
         #[arg(long, value_name = "FILE")]
         reuse: Option<PathBuf>,
         /// Also write, into FILE, every frame's identities, pixel and mask
@@ -470,15 +472,15 @@ enum Command {
         )]
         prepare: Option<PathBuf>,
     },
-    /// Draw frames of a sample recorded by `fidelity --record` again, from
-    /// its folder alone, and print one JSON line a frame, in index order:
-    /// the content hashes of our pixels, the coverage and the shown mask,
-    /// as its record names them, and each draw's time in milliseconds.
-    /// Frames are drawn as the fidelity run drew them: on the CPU, at
-    /// precise quality.
+    /// Draw frames of a sample recorded by `fidelity --record` or prepared
+    /// by `fidelity --prepare` again, from its folder alone, and print one
+    /// JSON line a frame, in index order: the content hashes of our pixels,
+    /// the coverage and the shown mask, as its record names them, and each
+    /// draw's time in milliseconds. Frames are drawn as the fidelity run
+    /// drew them: on the CPU, at precise quality.
     Frames {
-        /// The sample's record folder, `DIR/<id>`, with its `scene.json`
-        /// and `sample.json`.
+        /// The sample's record or plan folder, `DIR/<id>`, with its
+        /// `scene.json` and `sample.json`.
         sample: PathBuf,
         /// The frames to draw, by index among the sample's compared frames,
         /// such as `0,3,7`.
@@ -491,6 +493,29 @@ enum Command {
         /// Refused: a recorded frame was drawn on the CPU.
         #[arg(long)]
         gpu: bool,
+        /// Keep the frames drawn in DIR: each frame's pixels and masks as a
+        /// record keeps them, then `DIR/draws.json` last
+        /// (`nakkash.FrameDraws.1`), naming what each frame drew and what
+        /// the process cost. DIR is never the sample's folder, nor a
+        /// record's or a prepared sample's; its draws and frame files from
+        /// before are removed first. Needs `--record-cap`.
+        #[arg(long, value_name = "DIR", requires = "record_cap")]
+        record: Option<PathBuf>,
+        /// The most the kept frames take, in GiB, such as `1`: refused
+        /// before anything is drawn when the file system holding them has
+        /// less free; a frame whose files would pass it stops the run, and
+        /// no `draws.json` is written.
+        #[arg(long, value_name = "GIB", requires = "record")]
+        record_cap: Option<commands::fidelity::RecordCap>,
+        /// In a binary built with coverage counters, build and identify
+        /// every listed frame's lists first, write the counters of that
+        /// work (opening the sample and building the lists) to
+        /// `DIR/prepare.profraw` and reset them, then draw the frames from
+        /// those very lists, so the counters written at exit hold only the
+        /// draws. Refused in a binary without counters, and for a DIR, or a
+        /// counters' file given at start-up, holding `%`.
+        #[arg(long, value_name = "DIR")]
+        phases: Option<PathBuf>,
     },
     /// Import an `.aep` project or a `.mogrt` template as a scene, and print
     /// what the import mapped, defaulted, ignored or could not support yet.
@@ -803,12 +828,17 @@ fn main() -> ExitCode {
             frames,
             quality,
             gpu,
+            record,
+            record_cap,
+            phases,
         } => commands::frames::run(
             &sample,
             &commands::frames::Args {
                 frames: &frames,
                 quality: quality.into(),
                 gpu,
+                record: record.as_deref().zip(record_cap),
+                phases: phases.as_deref(),
             },
         ),
         Command::Import {

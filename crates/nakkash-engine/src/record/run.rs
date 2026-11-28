@@ -100,9 +100,10 @@ pub struct FrameRun {
 pub enum Source {
     /// Drawn by this run.
     Drawn,
-    /// Read from the record in `dir` in place of its draws.
+    /// Read in place of its draws from the source in `dir`: a record, or
+    /// frames drawn since ([`FrameDraws`](super::FrameDraws)).
     Reused {
-        /// The record's folder.
+        /// The source's folder.
         dir: PathBuf,
     },
 }

@@ -25,6 +25,10 @@
 //! the scene and replay beside a plan of what each frame will draw
 //! ([`FramePlan`]), and nothing drawn.
 //!
+//! Some of a sample's frames may be drawn again and kept apart from its
+//! record or plan (`nakkash frames --record`, [`FrameDraws`]), each named
+//! as a record names it, with what drawing them cost.
+//!
 //! A run may also report every frame it measured, drawn or read
 //! ([`FidelityRun`]), with the identities and hashes a record names.
 //!
@@ -43,9 +47,11 @@
 //! The record sits after the fidelity measure's draws: a run that records
 //! writes what it drew, and a run that reuses reads it back in place of a
 //! draw, then measures as always. A frame is read in place of its draw only
-//! when the runner vouches for it, and the runner, the record and the run
-//! agree on what it draws ([`Reusing::frame`]).
+//! when the runner vouches for it, and the runner, the source it takes it
+//! from (a record, or frames drawn since) and the run agree on what it
+//! draws ([`Reusing::frame`]).
 
+mod draws;
 mod files;
 mod pixels;
 mod plan;
@@ -59,7 +65,8 @@ mod types;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-pub use pixels::{mask_hash, pixels_hash, read_frame, read_masks, read_ours, write_frame};
+pub use draws::{Cost, DRAWS, Draw, DrawnFrame, DrawsSchema, FrameDraws, begin_draws, draw_frames};
+pub use pixels::{Stored, mask_hash, pixels_hash, read_frame, read_masks, read_ours, write_frame};
 pub use plan::{
     FAILED, FramePlan, PLAN, PlanSchema, PlannedFrame, begin_plan, read_failed, refuse_prepared,
     write_failed,
@@ -69,8 +76,8 @@ pub use replay::{
     REPLAY, Replay, ReplaySource, Replayed, SCENE, open_replay, write_prepared, write_scene,
 };
 pub use reuse::{
-    Identities, Reuse, ReuseSchema, Reusing, SampleReuse, begin_recording, check_recording,
-    refuse_work_folder,
+    DrawnFrom, FrameSource, Identities, Reuse, ReuseSchema, Reusing, SampleReuse, SourceKind,
+    Vouched, begin_recording, check_recording, refuse_work_folder,
 };
 pub use run::{FidelityRun, FrameRun, RunSchema, SampleRun, Source};
 pub use sample::{RECORD, begin_sample, read_pinned, read_sample, write_sample};

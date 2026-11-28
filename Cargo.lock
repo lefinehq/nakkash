@@ -2044,6 +2044,7 @@ version = "0.0.0"
 dependencies = [
  "insta",
  "libc",
+ "nakkash-format",
  "nakkash-hash",
  "proptest",
  "rstest",

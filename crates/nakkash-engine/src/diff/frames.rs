@@ -14,40 +14,40 @@
 //! same sessions, so `nakkash frames` draws a recorded frame as its run
 //! drew it, bit for bit.
 
-use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
 use nakkash_format::{Diagnostic, Kind, Result};
-use nakkash_raster::{Frame, Image, RenderOptions, frame_identity};
+use nakkash_raster::{Color, Frame, Image, RenderOptions, frame_identity};
 
 use super::{DiffOptions, FrameDiff, Masks, Pair};
 use crate::Session;
 use crate::record::{
-    Drawn, FrameRecord, FrameRun, Hex128, Identities, Replay, Source, Times, mask_hash,
+    Drawn, FrameRecord, FrameRun, Hex128, Identities, Replay, Source, Times, Vouched, mask_hash,
     pixels_hash, read_masks, read_ours, write_frame,
 };
 
 /// Frames drawn over the process: our frame and its masks.
 static DRAWN: AtomicU64 = AtomicU64::new(0);
 
-/// Frames read from a record in place of their draws, over the process.
+/// Frames read from a record or drawn frames in place of their draws, over
+/// the process.
 static READ: AtomicU64 = AtomicU64::new(0);
 
-/// How many frames this process drew, and how many it read from a record
-/// in place of drawing them ([`frame_counts`]).
+/// How many frames this process drew, and how many it read from a record or
+/// drawn frames in place of drawing them ([`frame_counts`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct FrameCounts {
     /// Frames drawn: our frame and its masks.
     pub drawn: u64,
-    /// Frames read from a record.
+    /// Frames read from a record or drawn frames.
     pub read: u64,
 }
 
 /// How many compared frames diffs and replays drew over the process (each
 /// `nakkash diff`, `fidelity` and `frames` frame), and how many they read
-/// from a record instead: what `--stats` says of a run that reuses.
+/// from a record or drawn frames instead: what `--stats` says of a run that reuses.
 pub fn frame_counts() -> FrameCounts {
     FrameCounts {
         drawn: DRAWN.load(Ordering::Relaxed),
@@ -108,12 +108,91 @@ impl Replayer<'_> {
     /// # Errors
     /// As [`Session::graph`] and the lists' builds.
     pub fn identities(&self) -> Result<Vec<Identities>> {
+        let every: Vec<usize> = (0..self.replay.times.len()).collect();
+        self.identities_at(&every)
+    }
+
+    /// The identities of the lists the frames `indices` draw, in the order
+    /// given, as [`Replayer::identities`] computes them: their lists built
+    /// on the threads a render draws on, nothing drawn.
+    ///
+    /// # Errors
+    /// An out-of-range diagnostic for an index past the sample's frames
+    /// ([`Replay::time`]), before any list is built; or as
+    /// [`Replayer::identities`].
+    pub fn identities_at(&self, indices: &[usize]) -> Result<Vec<Identities>> {
+        self.each_listed(indices, &|listed| Ok(listed.identities))
+    }
+
+    /// The lists of the frames `indices`, in the order given, built and
+    /// identified as [`Replayer::identities`] builds them, on the threads a
+    /// render draws on, and kept to be drawn ([`Replayer::draw_listed`]):
+    /// every frame's lists held at once.
+    ///
+    /// # Errors
+    /// As [`Replayer::identities_at`].
+    pub fn list_frames(&self, indices: &[usize]) -> Result<Vec<FrameLists>> {
+        self.each_listed(indices, &Ok)
+    }
+
+    /// The lists of frame `index`, built and identified, kept to be drawn.
+    ///
+    /// # Errors
+    /// As [`Replayer::identities_at`].
+    pub fn list_frame(&self, index: usize) -> Result<FrameLists> {
+        let time = self.replay.time(index)?;
+        self.listed(index, time)
+    }
+
+    /// `each` of the lists of every frame of `indices`, built on the
+    /// threads a render draws on, in the order given; every index checked
+    /// before any list is built.
+    fn each_listed<T: Send>(
+        &self,
+        indices: &[usize],
+        each: &(dyn Fn(FrameLists) -> Result<T> + Sync),
+    ) -> Result<Vec<T>> {
+        let frames = (indices.iter())
+            .map(|&index| Ok((index, self.replay.time(index)?)))
+            .collect::<Result<Vec<(usize, f64)>>>()?;
+        self.measured()
+            .each_frame(frames, &|_, (index, time)| each(self.listed(index, time)?))
+    }
+
+    /// The lists of frame `index`, at `time` seconds, built and identified.
+    fn listed(&self, index: usize, time: f64) -> Result<FrameLists> {
         let measured = self.measured();
-        let fps = measured.scene().root.fps;
-        measured.each_frame(self.replay.times.clone(), &|_, time| {
-            let (_, _, identities) = measured.identified(self.shown(), time * fps)?;
-            Ok(identities)
+        let lists = measured.identified(self.shown(), time * measured.scene().root.fps)?;
+        Ok(FrameLists {
+            index,
+            time,
+            identities: lists.identities,
+            lists,
         })
+    }
+
+    /// Draws `listed`, the lists of a frame this replayer built, as
+    /// [`Replayer::draw_frame`] draws a frame, from those very lists, none
+    /// built again: its masks, then our frame; and how long each took.
+    ///
+    /// # Errors
+    /// As [`Session::render_with`].
+    pub fn draw_listed(&self, listed: FrameLists) -> Result<(Drawn, Times)> {
+        let measured = self.measured();
+        let Lists {
+            bare,
+            background,
+            shown,
+            ..
+        } = listed.lists;
+        let (Masks { coverage, shown }, ms) = measured.draw_masks(&bare, || Ok(shown))?;
+        let (ours, draw) = measured.draw_list(&Frame { background, ..bare })?;
+        let drawn = Drawn {
+            ours,
+            coverage,
+            shown,
+        };
+        Ok((drawn, Times { draw, ..ms }))
     }
 
     /// The scene measured: with the ignored layers hidden.
@@ -149,24 +228,43 @@ impl Replayer<'_> {
     }
 }
 
+/// A frame's lists built and identified, not yet drawn
+/// ([`Replayer::list_frames`], [`Replayer::draw_listed`]).
+pub struct FrameLists {
+    /// The frame's place among the sample's compared frames.
+    pub index: usize,
+    /// The scene time it is drawn at, in seconds.
+    pub time: f64,
+    /// The identities of its lists.
+    pub identities: Identities,
+    /// The lists themselves.
+    lists: Lists,
+}
+
+/// The lists of a frame, built once: what a run that reuses decides by,
+/// and what a phased drawing draws.
+pub(crate) struct Lists {
+    /// The list our frame draws, without its background: what the
+    /// coverage draws.
+    bare: Frame,
+    /// That list's background, which our frame draws.
+    background: Option<Color>,
+    /// The bare list the scene showing the ignored layers gives; none when
+    /// none is ignored.
+    shown: Option<Frame>,
+    /// The identities of the three.
+    identities: Identities,
+}
+
 /// What a frame's coverage pass learnt of it, for its measure pass.
 pub(crate) struct Origin<'a> {
     /// The identities of the lists the frame draws, when the run records,
     /// reuses or reports.
     identities: Option<Identities>,
     /// Where to read our frame from in place of drawing it, when reused.
-    reused: Option<Reused<'a>>,
-    /// How long its draws took: the record's, when reused.
+    reused: Option<Vouched<'a>>,
+    /// How long its draws took: its source's, when reused.
     ms: Times,
-}
-
-/// A frame read from a record in place of its draws.
-#[derive(Clone, Copy)]
-struct Reused<'a> {
-    /// The record's folder.
-    dir: &'a Path,
-    /// The frame's record, which its files are checked against.
-    record: &'a FrameRecord,
 }
 
 impl Session {
@@ -249,22 +347,22 @@ impl Session {
             // A run that reuses needs every identity before it reads or
             // draws.
             true => {
-                let (measured, shown, identities) = self.identified(shown, frame)?;
+                let Lists {
+                    bare: measured,
+                    shown,
+                    identities,
+                    ..
+                } = self.identified(shown, frame)?;
                 let reused = match &options.reuse {
-                    Some(reusing) => {
-                        (reusing.frame(index, &identities, time)?).map(|record| Reused {
-                            dir: reusing.dir(),
-                            record,
-                        })
-                    }
+                    Some(reusing) => reusing.frame(index, &identities, time)?,
                     None => None,
                 };
                 let (masks, ms) = match reused {
                     Some(reused) => {
                         let (width, height) = self.canvas()?;
                         let (coverage, shown) =
-                            read_masks(reused.dir, reused.record, width, height)?;
-                        (Masks { coverage, shown }, reused.record.ms)
+                            read_masks(reused.dir, reused.stored, width, height)?;
+                        (Masks { coverage, shown }, reused.ms)
                     }
                     None => self.draw_masks(&measured, || Ok(shown))?,
                 };
@@ -285,19 +383,25 @@ impl Session {
     /// by, and what a plan names. A run that records or reports without
     /// reusing builds the same lists, identified alike, in a plain run's
     /// order ([`Session::cover`]).
-    fn identified(
-        &self,
-        shown: Option<&Session>,
-        frame: f64,
-    ) -> Result<(Frame, Option<Frame>, Identities)> {
-        let (measured, ours, bare) = self.listed(frame)?;
+    fn identified(&self, shown: Option<&Session>, frame: f64) -> Result<Lists> {
+        let list = self.display_list(frame)?;
+        let background = list.background;
+        let identity = self.identity()?;
+        let ours = identity(&list);
+        let measured = bare(list);
+        let bare_identity = identity(&measured);
         let shown = bare_list(shown, frame)?;
         let identities = Identities {
             ours,
-            bare,
-            shown: shown.as_ref().map(&self.identity()?),
+            bare: bare_identity,
+            shown: shown.as_ref().map(&identity),
         };
-        Ok((measured, shown, identities))
+        Ok(Lists {
+            bare: measured,
+            background,
+            shown,
+            identities,
+        })
     }
 
     /// The list of the frame at `frame`, built once: without its
@@ -324,7 +428,13 @@ impl Session {
     /// long it took, in milliseconds; counted as a frame drawn.
     fn draw_ours(&self, time: f64) -> Result<(Image, f64)> {
         let list = self.display_list(time * self.scene().root.fps)?;
-        let drawn = timed(|| self.draw_reference(&list, RenderOptions::default()))?;
+        self.draw_list(&list)
+    }
+
+    /// Our frame drawn from `list` as the reference draws it, and how long
+    /// it took, in milliseconds; counted as a frame drawn.
+    fn draw_list(&self, list: &Frame) -> Result<(Image, f64)> {
+        let drawn = timed(|| self.draw_reference(list, RenderOptions::default()))?;
         DRAWN.fetch_add(1, Ordering::Relaxed);
         Ok(drawn)
     }
@@ -378,7 +488,7 @@ impl Session {
         }
         let (ours, origin) = match origin.reused {
             Some(reused) => {
-                let ours = read_ours(reused.dir, reused.record, width, height)?;
+                let ours = read_ours(reused.dir, reused.stored, width, height)?;
                 READ.fetch_add(1, Ordering::Relaxed);
                 (ours, origin)
             }

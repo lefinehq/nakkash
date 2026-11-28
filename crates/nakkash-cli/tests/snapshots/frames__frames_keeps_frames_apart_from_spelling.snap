@@ -1,0 +1,5 @@
+---
+source: crates/nakkash-cli/tests/frames.rs
+expression: err
+---
+error: <records>/hidden/../star: the frames would be kept in the folder they are drawn from; expected a folder for the drawn frames apart from the sample's

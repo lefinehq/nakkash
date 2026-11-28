@@ -10,12 +10,11 @@ use std::sync::Arc;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 
-use crate::diff::tests::{SCENE, options, references, renders, scratch, session};
+use crate::diff::tests::{SCENE, opened_for, options, references, renders, scratch, session};
 use crate::record::tests::room;
 use crate::record::{
-    Build, FrameRecord, Hex128, Identities, Platform, RECORD, Replay, Reusing, SampleRecord,
-    SampleReuse, Schema, Target, begin_recording, mask_hash, pixels_hash, read_frame, read_sample,
-    write_sample,
+    Build, FrameRecord, Hex128, Identities, Platform, RECORD, Replay, SampleRecord, SampleReuse,
+    Schema, Target, begin_recording, mask_hash, pixels_hash, read_frame, read_sample, write_sample,
 };
 use crate::{Diff, DiffOptions, Session};
 use nakkash_format::Kind;
@@ -55,7 +54,7 @@ fn ignoring(opts: DiffOptions, ignore: &[&str]) -> DiffOptions {
 /// it, and writes the record as a fidelity run does once the sample has
 /// measured; the diff and the frames' records.
 fn record(scene: &Session, opts: &DiffOptions, dir: &Path) -> (Diff, Vec<FrameRecord>) {
-    begin_recording(dir, opts.reuse.as_deref().map(Reusing::dir)).unwrap();
+    begin_recording(dir, opts.reuse.iter().flat_map(|r| r.dirs())).unwrap();
     let recorded = scene
         .diff_recorded(&DiffOptions {
             record: Some(target(dir)),
@@ -77,10 +76,10 @@ fn record(scene: &Session, opts: &DiffOptions, dir: &Path) -> (Diff, Vec<FrameRe
     (recorded.diff, frames)
 }
 
-/// `opts` reusing the record in `dir` for the frames `reuse` vouches for.
+/// `opts` reusing the sources of `reuse` for the frames it vouches for.
 fn reusing(opts: &DiffOptions, reuse: &SampleReuse) -> DiffOptions {
     DiffOptions {
-        reuse: Some(Arc::new(Reusing::open(reuse).unwrap())),
+        reuse: Some(Arc::new(opened_for(opts, reuse))),
         ..opts.clone()
     }
 }
@@ -97,7 +96,7 @@ fn rewrite(dir: &Path, reuse: &mut SampleReuse, change: impl FnOnce(&mut SampleR
     let mut sample = read_sample(dir).unwrap();
     change(&mut sample);
     write_sample(dir, &sample, &room()).unwrap();
-    reuse.record = every_frame(dir).record;
+    reuse.sources[0].pin = every_frame(dir).sources[0].pin;
 }
 
 /// A diff and how many renders it drew.
@@ -174,9 +173,9 @@ fn a_frame_the_runner_vouched_for_under_other_lists_is_drawn() {
     let mut reuse = every_frame(&dir);
     let other = Identities {
         ours: Hex128(1),
-        ..reuse.frames[&2]
+        ..reuse.sources[0].frames[&2]
     };
-    reuse.frames.insert(2, other);
+    reuse.sources[0].frames.insert(2, other);
     let (diff, n) = counted(&scene, &reusing(&opts, &reuse));
     assert_eq!(n, 2);
     assert_eq!(diff, recorded);
@@ -192,13 +191,13 @@ fn a_reuse_run_measures_as_many_frames_as_a_full_run() {
     // The runner vouches for two frames: the other three are drawn, each
     // its coverage, its shown mask and ours.
     let mut reuse = every_frame(&dir);
-    reuse.frames.retain(|i, _| [1, 3].contains(i));
+    reuse.sources[0].frames.retain(|i, _| [1, 3].contains(i));
     let (diff, n) = counted(&scene, &reusing(&opts, &reuse));
     assert_eq!(n, 3 * 3);
     assert_eq!(diff.frames.len(), recorded.frames.len());
     assert_eq!(diff, recorded);
     // With none vouched for, every frame is drawn.
-    reuse.frames.clear();
+    reuse.sources[0].frames.clear();
     let (diff, n) = counted(&scene, &reusing(&opts, &reuse));
     assert_eq!((n, diff), (5 * 3, recorded));
 }

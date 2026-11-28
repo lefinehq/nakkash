@@ -772,7 +772,7 @@ fn reusing_all(dir: &Path, ids: &[&str]) -> MeasureOptions {
         .collect();
     MeasureOptions {
         reuse: Some(Arc::new(Reuse {
-            schema: ReuseSchema::V1,
+            schema: ReuseSchema::V2,
             platform: Platform::current(),
             samples,
         })),

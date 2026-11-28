@@ -219,15 +219,44 @@ pub fn write_frame(dir: &Path, index: usize, drawn: &Drawn, quota: &Quota) -> Re
         .try_for_each(|(path, bytes)| write_taken(path, bytes))
 }
 
-/// Reads the frame `record` names from `dir`, a `width` by `height` frame,
-/// with its shown mask when the record names one: [`read_ours`] and
+/// What one frame's files hold, by the content hashes that name them: a
+/// record's frame ([`FrameRecord`]) or a frame of a sample's draws
+/// ([`DrawnFrame`](super::DrawnFrame)). Its files are read only against
+/// these.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stored {
+    /// The frame's place among the sample's compared frames, which names
+    /// its files.
+    pub index: usize,
+    /// The content hash of our pixels ([`pixels_hash`]).
+    pub ours_pixels: Hex128,
+    /// The content hash of the coverage ([`mask_hash`]).
+    pub coverage: Hex128,
+    /// The content hash of the shown mask; none when no layer is ignored.
+    pub shown_mask: Option<Hex128>,
+}
+
+impl From<&FrameRecord> for Stored {
+    fn from(record: &FrameRecord) -> Stored {
+        Stored {
+            index: record.index,
+            ours_pixels: record.ours_pixels,
+            coverage: record.coverage,
+            shown_mask: record.shown_mask,
+        }
+    }
+}
+
+/// Reads the frame `stored` names from `dir`, a `width` by `height` frame,
+/// with its shown mask when it names one: [`read_ours`] and
 /// [`read_masks`].
 ///
 /// # Errors
 /// As [`read_ours`] and [`read_masks`].
-pub fn read_frame(dir: &Path, record: &FrameRecord, width: u32, height: u32) -> Result<Drawn> {
-    let ours = read_ours(dir, record, width, height)?;
-    let (coverage, shown) = read_masks(dir, record, width, height)?;
+pub fn read_frame(dir: &Path, stored: impl Into<Stored>, width: u32, height: u32) -> Result<Drawn> {
+    let stored = stored.into();
+    let ours = read_ours(dir, stored, width, height)?;
+    let (coverage, shown) = read_masks(dir, stored, width, height)?;
     Ok(Drawn {
         ours,
         coverage,
@@ -235,39 +264,41 @@ pub fn read_frame(dir: &Path, record: &FrameRecord, width: u32, height: u32) -> 
     })
 }
 
-/// Reads our pixels of the frame `record` names from `dir`, a `width` by
+/// Reads our pixels of the frame `stored` names from `dir`, a `width` by
 /// `height` frame.
 ///
 /// # Errors
 /// An I/O diagnostic when the file cannot be read, or an invalid one, with
-/// the file's path, when it does not hold what the record names: it is not
+/// the file's path, when it does not hold what `stored` names: it is not
 /// a pixel file, holds the other kind, another frame's size or other
 /// pixels, or is cut short or damaged.
-pub fn read_ours(dir: &Path, record: &FrameRecord, width: u32, height: u32) -> Result<Image> {
-    let ours = read_file(&file(dir, record.index, OURS), |bytes| {
-        pixels_of(bytes, width, height, record.ours_pixels.0)
+pub fn read_ours(dir: &Path, stored: impl Into<Stored>, width: u32, height: u32) -> Result<Image> {
+    let stored = stored.into();
+    let ours = read_file(&file(dir, stored.index, OURS), |bytes| {
+        pixels_of(bytes, width, height, stored.ours_pixels.0)
     })?;
     Image::new(width, height, ours)
 }
 
-/// Reads the coverage of the frame `record` names from `dir`, a `width` by
-/// `height` frame, and its shown mask when the record names one.
+/// Reads the coverage of the frame `stored` names from `dir`, a `width` by
+/// `height` frame, and its shown mask when it names one.
 ///
 /// # Errors
 /// As [`read_ours`], for each mask file.
 pub fn read_masks(
     dir: &Path,
-    record: &FrameRecord,
+    stored: impl Into<Stored>,
     width: u32,
     height: u32,
 ) -> Result<(Vec<bool>, Option<Vec<bool>>)> {
+    let stored = stored.into();
     let mask = |ending, hash: Hex128| {
-        read_file(&file(dir, record.index, ending), |bytes| {
+        read_file(&file(dir, stored.index, ending), |bytes| {
             mask_of(bytes, width, height, hash.0)
         })
     };
-    let coverage = mask(COVERAGE, record.coverage)?;
-    let shown = (record.shown_mask)
+    let coverage = mask(COVERAGE, stored.coverage)?;
+    let shown = (stored.shown_mask)
         .map(|hash| mask(SHOWN, hash))
         .transpose()?;
     Ok((coverage, shown))
