@@ -9,7 +9,8 @@
 //!   memory it may use, each in a process group of its own;
 //! - [`profile`]: the coverage counters the toolchain's tools write, read;
 //! - [`cover`]: which functions each frame of a base record runs, under
-//!   every run condition, and [`history`], what they cost.
+//!   every run condition, and [`history`], what they cost;
+//! - [`record`]: a base record, made by sample, longest first.
 //!
 //! It runs on Unix: its children are stopped by their process groups.
 
@@ -17,6 +18,7 @@ pub mod cover;
 pub mod history;
 pub mod jobs;
 pub mod profile;
+pub mod record;
 pub mod rules;
 pub mod trees;
 

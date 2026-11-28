@@ -10,6 +10,7 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use nakkash_eval::cover::{CoverArgs, CoverReport, cover};
+use nakkash_eval::record::{RecordArgs, RecordReport, record};
 use nakkash_eval::rules::Rules;
 use nakkash_format::{Diagnostic, Kind, Result};
 
@@ -30,6 +31,30 @@ struct Cli {
 enum Command {
     /// Print the rules this evaluator was built with, as JSON.
     Rules,
+    /// Make a base record: each sample of the manifest recorded by a
+    /// `fidelity` run of its own, longest first, their reports merged into
+    /// `OUT/run.json`. No ledger is written. Resumes where a stopped run
+    /// left off.
+    Record {
+        /// The `nakkash` binary, built in a git checkout.
+        #[arg(long, value_name = "BIN")]
+        bin: PathBuf,
+        /// The manifest of local samples.
+        #[arg(long, value_name = "M")]
+        manifest: PathBuf,
+        /// The record's folder.
+        #[arg(long, value_name = "R")]
+        out: PathBuf,
+        /// The most samples run at once.
+        #[arg(long, value_name = "N", default_value = "7")]
+        slots: NonZero<usize>,
+        /// How many threads each sample draws on.
+        #[arg(long, value_name = "N", default_value = "2")]
+        threads: NonZero<usize>,
+        /// The most each sample's records may take, in GiB, such as `8`.
+        #[arg(long, value_name = "GIB")]
+        record_cap: String,
+    },
     /// Record which functions each frame of a base record runs, under
     /// every run condition of the rules: one process of a binary built
     /// with coverage counters per frame and condition, each frame's hashes
@@ -107,9 +132,39 @@ fn cover_line(report: &CoverReport) -> String {
     )
 }
 
+/// What a `record` run says.
+fn record_line(report: &RecordReport) -> String {
+    format!(
+        "recorded {} samples ({} failed, {} run now) into {}",
+        report.measured,
+        report.failed,
+        report.ran,
+        report.run.display()
+    )
+}
+
 /// Runs `command`.
 fn run(command: Command, json: bool) -> Result<()> {
     match command {
+        Command::Record {
+            bin,
+            manifest,
+            out,
+            slots,
+            threads,
+            record_cap,
+        } => {
+            let args = RecordArgs {
+                bin,
+                manifest,
+                out,
+                slots: slots.get(),
+                threads,
+                record_cap,
+            };
+            let report = record(&args)?;
+            print_report(&report, json, record_line(&report))
+        }
         Command::Cover {
             bin,
             record,
