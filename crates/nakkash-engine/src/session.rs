@@ -604,6 +604,9 @@ impl Session {
         options: RenderOptions,
         each: impl Fn(u32, Result<Image>) -> std::result::Result<(), (u32, Diagnostic)> + Sync,
     ) -> Result<()> {
+        // Declared first, so it settles the block store after the frames
+        // kept to be copied are let go too.
+        let _settles = crate::blocks::Settles;
         let scene = self.frames()?;
         if frames.start > frames.end || frames.end > scene.end {
             return Err(Diagnostic::new(
@@ -636,6 +639,9 @@ impl Session {
         frames: Range<u32>,
         work: impl Fn(u32) -> std::result::Result<(), (u32, Diagnostic)> + Sync,
     ) -> Result<()> {
+        // The frames are a job: once they end, however they end, the
+        // block store keeps nothing.
+        let _settles = crate::blocks::Settles;
         let next = AtomicU32::new(frames.start);
         let stop = AtomicBool::new(false);
         let failure: Mutex<Option<(u32, Diagnostic)>> = Mutex::new(None);
@@ -1177,9 +1183,10 @@ fn room_for(beside: usize, base: u64, per_frame: u64) -> bool {
 /// Whether [`limit_memory`] set the budget.
 static MEMORY_SET: AtomicBool = AtomicBool::new(false);
 
-/// Holds what renders keep, pool and work to `bytes` from now on, in this
-/// process ([D90]): over it, a render lets kept drawings and pooled grids
-/// go and draws frames one at a time, and draws the same pixels. Without
+/// Holds what renders keep and work to `bytes` from now on, in this
+/// process ([D90]): over it, a render lets kept drawings and the freed
+/// blocks kept for reuse go and draws frames one at a time, and draws the
+/// same pixels. Without
 /// it, the budget is a quarter of the machine's memory, at most 4 GiB
 /// ([`nakkash_machine::default_budget`]).
 ///
@@ -1189,8 +1196,9 @@ pub fn limit_memory(bytes: u64) {
     nakkash_raster::memory::set_budget(bytes);
 }
 
-/// The machine's memory budget, unless [`limit_memory`] set one, and the
-/// memory-pressure probe: set once, before the first frame is drawn.
+/// The machine's memory budget, unless [`limit_memory`] set one, the
+/// memory-pressure probe, and the allocator's block store wired to the
+/// budget ([`crate::blocks`]): set once, before the first frame is drawn.
 fn memory_ready() {
     static READY: std::sync::Once = std::sync::Once::new();
     READY.call_once(|| {
@@ -1199,6 +1207,7 @@ fn memory_ready() {
         }
         nakkash_raster::memory::set_probe(reading);
         nakkash_raster::memory::set_resident_probe(nakkash_machine::resident);
+        crate::blocks::wire(threads());
     });
 }
 

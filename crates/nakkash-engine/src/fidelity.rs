@@ -481,6 +481,9 @@ fn round(value: &mut serde_json::Value) {
 /// background that is not a colour; and so are a record that cannot be
 /// opened for reuse or written, and a reused frame that cannot be read.
 pub fn measure(sample: &Sample, work: &Path, options: &MeasureOptions) -> Result<Measure> {
+    // The sample is a job: once it is measured, however it ends, the
+    // block store keeps nothing.
+    let _settles = crate::blocks::Settles;
     let under = |d: Diagnostic| {
         let message = format!("sample `{}`: {}", sample.id, d.message);
         Diagnostic { message, ..d }

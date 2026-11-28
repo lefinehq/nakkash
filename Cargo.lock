@@ -2112,6 +2112,7 @@ dependencies = [
  "kurbo",
  "nakkash-format",
  "nakkash-hash",
+ "nakkash-machine",
  "peniko",
  "png",
  "proptest",

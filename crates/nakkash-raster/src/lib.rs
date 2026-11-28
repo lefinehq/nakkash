@@ -15,6 +15,9 @@
 //! [D34]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d34-a-layer-tree-renderer-on-vello_cpu
 
 mod accel;
+#[cfg(test)]
+#[path = "../tests/unit/allocator.rs"]
+mod allocator;
 mod blend;
 mod blur;
 mod channel;

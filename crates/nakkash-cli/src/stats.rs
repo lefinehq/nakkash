@@ -1,12 +1,14 @@
-//! `--stats`: what a command cost the machine ([D90]), printed at its end,
-//! and, when it compared any, how many compared frames (a diff's, a
-//! fidelity run's, `frames`') it drew and reused from a record.
+//! `--stats`: what a command cost the machine ([D90]), printed at its end:
+//! time, memory and the budget, the allocator's block store, and, when it
+//! compared any, how many compared frames (a diff's, a fidelity run's,
+//! `frames`') it drew and reused from a record.
 //!
 //! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
 
 use std::time::Instant;
 
 use nakkash_engine::FrameCounts;
+use nakkash_machine::blocks::BlockStats;
 use nakkash_machine::{MIB, Swap};
 
 /// What was true when the command started.
@@ -29,7 +31,6 @@ impl Start {
         let usage = nakkash_machine::usage();
         let memory = nakkash_engine::memory_stats();
         let frames = nakkash_engine::frame_counts();
-        let mib = |bytes: u64| bytes as f64 / MIB as f64;
         let over = memory.peak_working.saturating_sub(memory.budget);
         let swap = match (self.swap, nakkash_machine::swap()) {
             (Some(before), Some(after)) => after.since(before),
@@ -57,16 +58,16 @@ impl Start {
                 mib(memory.rise),
             ),
             format!(
-                "stats: budget: reached {} times; drawings let go {}; grids reused {} of {}; pooled grids let go {}; frames held back {}; frames at once at most {}; memory pressure {} times",
+                "stats: budget: reached {} times; drawings let go {}; grids made {}; kept blocks let go {:.1} MiB; frames held back {}; frames at once at most {}; memory pressure {} times",
                 memory.hits,
                 memory.evictions,
-                memory.reused,
                 memory.made,
-                memory.trimmed,
+                mib(memory.trimmed),
                 memory.held_back,
                 memory.frames_at_once,
                 memory.pressed,
             ),
+            blocks_line(nakkash_machine::blocks::stats()),
             format!(
                 "stats: plan: drawings reused {}; frames copied {}",
                 nakkash_engine::drawings_reused(),
@@ -81,6 +82,27 @@ impl Start {
         ])
         .collect()
     }
+}
+
+/// Bytes as mebibytes.
+fn mib(bytes: u64) -> f64 {
+    bytes as f64 / MIB as f64
+}
+
+/// The line of the allocator's block store: the big blocks the system
+/// mapped fresh and those the store handed out again, those that left the
+/// process (and of them, those let go unused), and what the store keeps
+/// now and kept at most.
+fn blocks_line(blocks: BlockStats) -> String {
+    format!(
+        "stats: blocks: mapped {}, reused {}; unmapped {} ({} let go unused); kept now {:.1} MiB, at most {:.1} MiB",
+        blocks.mapped,
+        blocks.reused,
+        blocks.unmapped,
+        blocks.stale,
+        mib(blocks.kept),
+        mib(blocks.kept_peak),
+    )
 }
 
 /// The line of the compared frames a command drew and reused from a

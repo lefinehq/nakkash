@@ -180,7 +180,12 @@ impl Session {
                     scope.spawn(move || {
                         tracing::dispatcher::with_default(dispatch, || {
                             (part.into_iter())
-                                .map(|(i, input)| each(i, input))
+                                .map(|(i, input)| {
+                                    // A frame starts: the block store's
+                                    // clock ticks.
+                                    nakkash_raster::memory::frame_start();
+                                    each(i, input)
+                                })
                                 .collect::<Vec<_>>()
                         })
                     })

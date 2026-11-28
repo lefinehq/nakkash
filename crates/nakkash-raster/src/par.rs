@@ -75,6 +75,19 @@ pub(crate) fn each_with<T: Send, U: Sync>(
         });
 }
 
+/// Fills `into` with what `make` gives for each index below `len`, in
+/// order, every item written once: `into` is cleared first, and keeps its
+/// block when it has room for `len`, so a block from the store holds the
+/// items made and nothing it held before.
+pub(crate) fn fill<T: Send>(into: &mut Vec<T>, len: usize, make: impl Fn(usize) -> T + Sync) {
+    let make = &make;
+    (0..len)
+        .into_par_iter()
+        .with_min_len(task())
+        .map(make)
+        .collect_into_vec(into);
+}
+
 /// What `make` gives for each item of `data`, with its index, in order.
 pub(crate) fn map<T: Sync, U: Copy + Default + Send>(
     data: &[T],

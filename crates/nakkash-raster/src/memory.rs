@@ -1,21 +1,25 @@
 //! One byte budget for everything a render holds ([D90]): the float grids
-//! being worked, the drawings kept for later uses, and a pool of freed
-//! grids handed out again.
+//! being worked, the drawings kept for later uses, and the freed big
+//! blocks the allocator's block store keeps to hand out again.
 //!
 //! Every [`Pixels`](crate::Pixels) counts its bytes here from when it is
-//! made until it is dropped. A dropped grid of at least [`POOLED_LEAST`]
-//! pixels goes to the pool while what is held stays within the budget, and
-//! the next grid of its size is taken from there instead of from the
-//! system: the system would hand back fresh pages, which it must zero, and
-//! on Linux a 4K frame zeroed hundreds of GiB that way. A grid from the
-//! pool holds what its last user left, so it is only handed out to code
-//! that writes every pixel before reading any, or cleared first: nothing
-//! here relies on zeroed memory. In clobber mode (`NAKKASH_CLOBBER`, and
-//! [`set_clobber`] in tests) every pooled grid is filled with a pattern no
-//! drawing makes before it is handed out, so a read of stale memory shows.
+//! made until it is dropped, at the bytes mapped for it: a grid of at least
+//! [`STORED_LEAST`] pixels is asked for at its size class's whole bytes
+//! ([`Store::bytes`]). The store is the program's allocator's, wired here
+//! by [`set_store`] so this crate depends on no allocator: what it keeps
+//! counts as held ([`Store::kept`]), and it keeps a freed block only while
+//! the room grids leave in the budget has place for it ([`keep_room`]).
+//! The next block of its class, a grid or any other big buffer, then comes
+//! from the store instead of the system, which would hand back fresh
+//! pages it must zero: on Linux a 4K frame zeroed hundreds of GiB that
+//! way. A block from the store holds what its last user left, so every
+//! grid is written whole as it is made, in one pass on every thread:
+//! nothing here relies on zeroed memory. With poison set
+//! ([`set_poison`]), every block handed out and every block kept is filled
+//! with a byte first, so a read of what was never written shows.
 //!
 //! Over the budget the render gets slower, never larger, and never other:
-//! the pool lets its grids go and frames wait to start ([`over`]). Kept
+//! the store lets its blocks go and frames wait to start ([`over`]). Kept
 //! drawings take at most half the budget, and are let go to be drawn again
 //! beyond it. None of it changes a pixel.
 //!
@@ -29,16 +33,16 @@
 //! the grids (its code, the scene, fonts, the rasteriser's own buffers,
 //! frames kept to be copied) is taken off the room the grids have, at the
 //! most it was seen to be, with the most it rose between two readings
-//! kept free besides: the pool and kept drawings fill what is left, not
-//! the whole budget.
+//! kept free besides: kept blocks and kept drawings fill what is left, not
+//! the whole budget. What the store keeps is resident and counted as held,
+//! so it is never read as memory beside the grids.
 //!
 //! The counts are kept for the whole process; [`stats`] reads them.
 //!
 //! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
 
-use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
-use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
 use crate::pixels::Pixel;
@@ -46,9 +50,9 @@ use crate::pixels::Pixel;
 /// The bytes of one pixel of a float grid.
 pub(crate) const PIXEL_BYTES: u64 = std::mem::size_of::<Pixel>() as u64;
 
-/// The fewest pixels a grid has for the pool to keep it: a mebibyte. The
-/// system's allocator reuses smaller blocks itself.
-pub const POOLED_LEAST: usize = 1 << 16;
+/// The fewest pixels a grid has for the block store to keep it once freed:
+/// a mebibyte. The system's allocator reuses smaller blocks itself.
+pub const STORED_LEAST: usize = 1 << 16;
 
 /// The budget until the caller sets one: 1 GiB. The engine sets the
 /// machine's own before it draws.
@@ -59,10 +63,6 @@ pub const CALM: Duration = Duration::from_secs(3);
 
 /// How often, at most, the pressure probe is read.
 pub const PROBE_EVERY: Duration = Duration::from_millis(100);
-
-/// The bit pattern clobber mode fills pooled grids with: a quiet NaN with
-/// a payload no arithmetic produces, so any read of it shows in the bits.
-const CLOBBER: f32 = f32::from_bits(0x7FC0_A5A5);
 
 /// How hard the machine is pressed for memory, calmest first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
@@ -83,28 +83,26 @@ pub struct MemoryStats {
     pub budget: u64,
     /// The budget in force now, lowered while memory is pressed.
     pub effective: u64,
-    /// The most held at once: grids being worked and grids pooled.
+    /// The most held at once: grids alive and blocks the store keeps.
     pub peak: u64,
     /// The most the grids being worked alone held at once, beyond what the
-    /// budget let the pool and kept drawings have.
+    /// budget let the store and kept drawings have.
     pub peak_working: u64,
     /// How often something was not kept, let go or waited for because the
     /// budget was reached.
     pub hits: u64,
     /// Drawings kept for later uses that were let go, to be drawn again.
     pub evictions: u64,
-    /// Grids taken from the pool instead of the system.
-    pub reused: u64,
-    /// Grids made, from the pool or the system, of at least
-    /// [`POOLED_LEAST`] pixels.
+    /// Grids made of at least [`STORED_LEAST`] pixels, from the store or
+    /// the system.
     pub made: u64,
-    /// Pooled grids let go to keep within the budget.
+    /// The bytes of kept blocks let go to keep within the budget.
     pub trimmed: u64,
     /// Times a frame waited to start because the budget was held.
     pub held_back: u64,
     /// Readings of the pressure probe above normal.
     pub pressed: u64,
-    /// What is held now: grids being worked and grids pooled, in bytes.
+    /// What is held now: grids alive and blocks the store keeps, in bytes.
     pub held: u64,
     /// The most the process was seen to hold resident beside the grids,
     /// in bytes: what the room for grids leaves out of the budget.
@@ -124,15 +122,15 @@ struct Ledger {
     effective: AtomicU64,
     /// Bytes of grids alive, kept drawings included.
     live: AtomicU64,
+    /// Bytes of grids being let go: still in `live` until the allocator
+    /// has kept or unmapped them, and room the store may keep them in.
+    leaving: AtomicU64,
     /// Bytes of kept drawings, a part of `live`.
     kept: AtomicU64,
-    /// Bytes of pooled grids, kept separately from `live`.
-    pooled: AtomicU64,
     peak: AtomicU64,
     peak_working: AtomicU64,
     hits: AtomicU64,
     evictions: AtomicU64,
-    reused: AtomicU64,
     made: AtomicU64,
     trimmed: AtomicU64,
     held_back: AtomicU64,
@@ -143,7 +141,6 @@ struct Ledger {
     /// next.
     rise: AtomicU64,
     frames_at_once: AtomicU64,
-    clobber: AtomicBool,
     /// When the probe was last read and when pressure was last seen, in
     /// milliseconds since the ledger was made.
     probed: AtomicU64,
@@ -154,13 +151,12 @@ static LEDGER: Ledger = Ledger {
     budget: AtomicU64::new(DEFAULT_BUDGET),
     effective: AtomicU64::new(DEFAULT_BUDGET),
     live: AtomicU64::new(0),
+    leaving: AtomicU64::new(0),
     kept: AtomicU64::new(0),
-    pooled: AtomicU64::new(0),
     peak: AtomicU64::new(0),
     peak_working: AtomicU64::new(0),
     hits: AtomicU64::new(0),
     evictions: AtomicU64::new(0),
-    reused: AtomicU64::new(0),
     made: AtomicU64::new(0),
     trimmed: AtomicU64::new(0),
     held_back: AtomicU64::new(0),
@@ -168,13 +164,51 @@ static LEDGER: Ledger = Ledger {
     outside: AtomicU64::new(0),
     rise: AtomicU64::new(0),
     frames_at_once: AtomicU64::new(0),
-    clobber: AtomicBool::new(false),
     probed: AtomicU64::new(0),
     last_pressed: AtomicU64::new(0),
 };
 
-/// The freed grids, by their length in pixels.
-static POOL: Mutex<Option<HashMap<usize, Vec<Vec<Pixel>>>>> = Mutex::new(None);
+/// The allocator's block store, as the program wired it: what the ledger
+/// calls in it. Every function must be safe to call from any thread at any
+/// time; [`Store::NONE`] stands for a program that wired none.
+#[derive(Debug, Clone, Copy)]
+pub struct Store {
+    /// The bytes the store keeps now, counted as held.
+    pub kept: fn() -> u64,
+    /// Lets kept blocks go until the store keeps at most this many bytes;
+    /// returns the bytes let go.
+    pub trim: fn(u64) -> u64,
+    /// A frame started: lets go blocks left unused too long.
+    pub tick: fn(),
+    /// A job ended: lets every kept block go.
+    pub settle: fn(),
+    /// Sets the byte that fills every block handed out and every block
+    /// kept, or none.
+    pub poison: fn(Option<u8>),
+    /// The bytes the allocator maps for a block of this many bytes: what
+    /// a grid asks for, so it is counted at what it holds.
+    pub bytes: fn(usize) -> usize,
+}
+
+impl Store {
+    /// No store: nothing kept, every block as large as asked.
+    pub const NONE: Store = Store {
+        kept: || 0,
+        trim: |_| 0,
+        tick: || {},
+        settle: || {},
+        poison: |_| {},
+        bytes: |size| size,
+    };
+}
+
+/// The store the program wired; none until [`set_store`].
+static STORE: OnceLock<Store> = OnceLock::new();
+
+/// The store the program wired, or [`Store::NONE`].
+fn store() -> &'static Store {
+    STORE.get().unwrap_or(&Store::NONE)
+}
 
 /// The probe the caller set.
 static PROBE: OnceLock<fn() -> Reading> = OnceLock::new();
@@ -209,12 +243,63 @@ fn now_ms() -> u64 {
     u64::try_from(epoch().elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
-fn pool() -> MutexGuard<'static, Option<HashMap<usize, Vec<Vec<Pixel>>>>> {
-    POOL.lock().unwrap_or_else(PoisonError::into_inner)
+/// Wires the allocator's block store to the budget: what it keeps counts
+/// as held from now on, frames tick it ([`frame_start`]), the budget trims
+/// it, and [`settle`] and [`set_poison`] reach it. The first store set
+/// stays. The program registers [`keep_room`] as the store's keep
+/// function beside it, so the store keeps only what the budget has room
+/// for.
+pub fn set_store(wired: Store) {
+    let _ = STORE.set(wired);
+}
+
+/// The bytes the block store may keep now: the room grids have in the
+/// budget, less the grids alive (as [`over`]'s rule for what is held), or
+/// nothing while the process holds more than the budget resident. A grid
+/// being let go is not counted against it, so it may be kept in its own
+/// room.
+///
+/// The allocator calls it from inside itself, on every free of a big
+/// block, so it reads the ledger's atomics and nothing else: never the
+/// probe, which may allocate.
+pub fn keep_room() -> u64 {
+    let working = LEDGER
+        .live
+        .load(Relaxed)
+        .saturating_sub(LEDGER.leaving.load(Relaxed));
+    keep_room_of(
+        room(),
+        working,
+        resident_over(LEDGER.effective.load(Relaxed)),
+    )
+}
+
+/// The room the store may keep blocks in: `room` less the grids `working`,
+/// or nothing when the process holds more than the budget resident.
+fn keep_room_of(room: u64, working: u64, resident_over: bool) -> u64 {
+    match resident_over {
+        true => 0,
+        false => room.saturating_sub(working),
+    }
+}
+
+/// Lets every block the store keeps go, at the end of a job (a render, a
+/// fidelity sample), so a process that lives on holds nothing between
+/// jobs.
+pub fn settle() {
+    (store().settle)();
+}
+
+/// Sets the byte the block store fills every block it hands out from
+/// `alloc` and every block it keeps with, or none: a drawing that reads a
+/// pixel or byte it did not write then changes its bits. For tests, and
+/// `NAKKASH_CLOBBER`, which the engine reads.
+pub fn set_poison(byte: Option<u8>) {
+    (store().poison)(byte);
 }
 
 /// Sets the budget, in bytes, for every render after this; it takes effect
-/// at once, and the pool lets go of what no longer fits.
+/// at once, and the store lets go of what no longer fits.
 pub fn set_budget(bytes: u64) {
     LEDGER.budget.store(bytes, Relaxed);
     LEDGER.effective.store(bytes, Relaxed);
@@ -230,9 +315,7 @@ pub fn reset_peaks() {
     LEDGER.rise.store(0, Relaxed);
     LEDGER.frames_at_once.store(0, Relaxed);
     let live = LEDGER.live.load(Relaxed);
-    LEDGER
-        .peak
-        .store(live + LEDGER.pooled.load(Relaxed), Relaxed);
+    LEDGER.peak.store(live + (store().kept)(), Relaxed);
     LEDGER
         .peak_working
         .store(live.saturating_sub(LEDGER.kept.load(Relaxed)), Relaxed);
@@ -243,25 +326,11 @@ pub fn budget() -> u64 {
     LEDGER.budget.load(Relaxed)
 }
 
-/// Turns clobber mode on or off: grids from the pool are filled with a
-/// pattern no drawing makes before they are handed out, so code that reads
-/// a pixel it did not write changes the frame's bits. For tests; also on
-/// when `NAKKASH_CLOBBER` is set.
-pub fn set_clobber(on: bool) {
-    LEDGER.clobber.store(on, Relaxed);
-}
-
-fn clobbering() -> bool {
-    static FROM_ENV: OnceLock<bool> = OnceLock::new();
-    LEDGER.clobber.load(Relaxed)
-        || *FROM_ENV.get_or_init(|| std::env::var_os("NAKKASH_CLOBBER").is_some())
-}
-
 /// Sets the probe read for memory pressure and what the process holds
 /// resident, at most every [`PROBE_EVERY`]; the first one set stays. What
-/// is resident is held to the budget too: above it, the render keeps and
-/// pools nothing more and starts no frame beside another, so grids are not
-/// the only memory the budget bounds.
+/// is resident is held to the budget too: above it, the render keeps
+/// nothing more and starts no frame beside another, so grids are not the
+/// only memory the budget bounds.
 pub fn set_probe(probe: fn() -> Reading) {
     let _ = PROBE.set(probe);
 }
@@ -304,15 +373,17 @@ fn probe() {
 }
 
 /// Takes in what the process holds resident, `bytes`, 0 when unknown, as
-/// the probe reads it: what it holds beyond the grids counted is the most
-/// seen so far, and the pool lets go of what no longer fits beside it.
+/// the probe reads it: what it holds beyond the grids and the blocks kept
+/// is the most seen so far, and the store lets go of what no longer fits
+/// beside it.
 pub fn note_resident(bytes: u64) {
     RESIDENT.store(bytes, Relaxed);
     if bytes == 0 {
         return;
     }
     // Grids are counted as held before their pages are resident and until
-    // after they are given back, so what is resident beyond them is never
+    // after they are kept or given back, and kept blocks until after they
+    // are handed out or unmapped, so what is resident beyond them is never
     // read as more than it is.
     let outside = bytes.saturating_sub(held());
     let before = LEDGER.outside.fetch_max(outside, Relaxed);
@@ -346,7 +417,7 @@ fn resident_over(bytes: u64) -> bool {
 
 /// Takes in a reading of memory pressure: above normal, the budget in
 /// force falls (to three quarters of what is held at a warning, to
-/// nothing at a critical level) and the pool lets go of what no longer
+/// nothing at a critical level) and the store lets go of what no longer
 /// fits; normal for [`CALM`], it comes back.
 pub fn note_pressure(pressure: Pressure) {
     let now = now_ms();
@@ -372,57 +443,45 @@ pub fn note_pressure(pressure: Pressure) {
     }
 }
 
-/// What is held: grids alive and grids pooled.
+/// What is held: grids alive and blocks the store keeps.
 fn held() -> u64 {
-    LEDGER.live.load(Relaxed) + LEDGER.pooled.load(Relaxed)
+    LEDGER.live.load(Relaxed) + (store().kept)()
 }
 
 fn note_peak() {
     let live = LEDGER.live.load(Relaxed);
-    let total = live + LEDGER.pooled.load(Relaxed);
+    let total = live + (store().kept)();
     LEDGER.peak.fetch_max(total, Relaxed);
     let working = live.saturating_sub(LEDGER.kept.load(Relaxed));
     LEDGER.peak_working.fetch_max(working, Relaxed);
 }
 
-/// Lets pooled grids go until what is held fits in `bytes`, or the pool is
-/// empty.
+/// Lets kept blocks go until what is held fits in `bytes`, or the store
+/// keeps none.
 fn trim_to(bytes: u64) {
-    let mut freed = Vec::new();
-    let mut freeing = 0;
-    {
-        let mut guard = pool();
-        let Some(pool) = guard.as_mut() else {
-            return;
-        };
-        while held().saturating_sub(freeing) > bytes {
-            // The largest first: fewest grids let go for the room made.
-            let Some(&len) = pool.keys().max() else {
-                break;
-            };
-            let grids = pool.get_mut(&len).expect("a key of the pool");
-            let grid = grids.pop().expect("only lengths with grids are kept");
-            if grids.is_empty() {
-                pool.remove(&len);
-            }
-            freeing += bytes_of(grid.len());
-            LEDGER.trimmed.fetch_add(1, Relaxed);
-            freed.push(grid);
-        }
-    }
-    // Given back to the system outside the lock, and counted as gone once
-    // they are.
-    drop(freed);
-    LEDGER.pooled.fetch_sub(freeing, Relaxed);
+    let room = bytes.saturating_sub(LEDGER.live.load(Relaxed));
+    let let_go = (store().trim)(room);
+    LEDGER.trimmed.fetch_add(let_go, Relaxed);
 }
 
-fn bytes_of(len: usize) -> u64 {
-    len as u64 * PIXEL_BYTES
+/// The bytes of `capacity` pixels.
+fn bytes_of(capacity: usize) -> u64 {
+    capacity as u64 * PIXEL_BYTES
+}
+
+/// How many pixels a grid of `len` is made to hold: its size class's whole
+/// bytes, which the allocator maps for it anyway, so it is counted at what
+/// it holds; `len` where there are no classes.
+fn fitted(len: usize) -> usize {
+    let pixel = std::mem::size_of::<Pixel>();
+    len.checked_mul(pixel)
+        .map_or(len, |bytes| (store().bytes)(bytes) / pixel)
+        .max(len)
 }
 
 /// Whether what is held is over the room grids have in the budget in
-/// force, or what is resident over the budget itself. The pool lets its
-/// grids go first, so this is true only when grids being worked and kept
+/// force, or what is resident over the budget itself. The store lets its
+/// blocks go first, so this is true only when grids being worked and kept
 /// drawings hold that room; a caller then lets kept drawings go, or waits.
 pub fn over() -> bool {
     probe();
@@ -431,7 +490,7 @@ pub fn over() -> bool {
         return false;
     }
     match resident_over(effective) {
-        // Over by memory the budget does not count: the pool goes first.
+        // Over by memory the budget does not count: kept blocks go first.
         true => trim_to(0),
         false => trim_to(room()),
     }
@@ -465,7 +524,6 @@ pub fn stats() -> MemoryStats {
         peak_working: LEDGER.peak_working.load(Relaxed),
         hits: LEDGER.hits.load(Relaxed),
         evictions: LEDGER.evictions.load(Relaxed),
-        reused: LEDGER.reused.load(Relaxed),
         made: LEDGER.made.load(Relaxed),
         trimmed: LEDGER.trimmed.load(Relaxed),
         held_back: LEDGER.held_back.load(Relaxed),
@@ -477,66 +535,34 @@ pub fn stats() -> MemoryStats {
     }
 }
 
-/// What a new grid of `len` pixels starts as.
-#[derive(Clone, Copy)]
-pub(crate) enum Start {
-    /// Every pixel transparent.
-    Clear,
-    /// Whatever it holds: the caller writes every pixel before it reads
-    /// one.
-    Written,
-}
-
-/// A grid of `len` pixels, counted as alive: one from the pool when it has
-/// one of that length, else a new one. With [`Start::Written`] a pooled
-/// grid keeps what it held (clobbered in clobber mode), so the caller must
-/// write every pixel.
-pub(crate) fn grid(len: usize, start: Start) -> Vec<Pixel> {
-    if len >= POOLED_LEAST {
+/// A grid of `len` pixels, each the one `make` gives for its index,
+/// counted as alive: made in one pass on every thread, so a block the
+/// store hands out, dirty or poisoned, is written whole before anything
+/// reads it. Past [`STORED_LEAST`] pixels it is asked for at its size
+/// class's whole bytes, and kept blocks are let go if it takes what is
+/// held past the room grids have.
+pub(crate) fn grid(len: usize, make: impl Fn(usize) -> Pixel + Sync) -> Vec<Pixel> {
+    let big = len >= STORED_LEAST;
+    if big {
         probe();
         LEDGER.made.fetch_add(1, Relaxed);
     }
-    let pooled = match len >= POOLED_LEAST {
-        true => pool().as_mut().and_then(|pool| {
-            let grids = pool.get_mut(&len)?;
-            let grid = grids.pop();
-            if grids.is_empty() {
-                pool.remove(&len);
-            }
-            grid
-        }),
-        false => None,
-    };
-    let grid = match pooled {
-        Some(mut grid) => {
-            // Counted as alive before it stops counting as pooled, so it
-            // is never held uncounted.
-            count_made(len);
-            LEDGER.pooled.fetch_sub(bytes_of(len), Relaxed);
-            LEDGER.reused.fetch_add(1, Relaxed);
-            match start {
-                Start::Clear => crate::par::each(&mut grid, |_, p| *p = [0.0; 4]),
-                Start::Written if clobbering() => {
-                    crate::par::each(&mut grid, |_, p| *p = [CLOBBER; 4])
-                }
-                Start::Written => {}
-            }
-            grid
-        }
-        None => {
-            // A grid the pool has none of lets pooled grids of other sizes
-            // go first, so the pool never sits beside new grids past the
-            // room grids have (degradation's first step).
-            if len >= POOLED_LEAST {
-                let room = room();
-                if held() + bytes_of(len) > room {
-                    trim_to(room.saturating_sub(bytes_of(len)));
-                }
-            }
-            count_made(len);
-            vec![[0.0; 4]; len]
-        }
-    };
+    let capacity = fitted(len);
+    // Counted as alive before its block is taken, so a block the store
+    // hands out, resident already, is never held uncounted.
+    count_made(bytes_of(capacity));
+    let mut grid = Vec::with_capacity(capacity);
+    // The allocator may give more than asked for: counted too, as it is
+    // when the grid is let go.
+    count_made(bytes_of(grid.capacity() - capacity));
+    // Kept blocks go first, so the store never sits beside new grids past
+    // the room grids have (degradation's first step). Let go after the
+    // grid's block is taken, so a block of its class is handed out rather
+    // than unmapped.
+    if big && held() > room() {
+        trim_to(room());
+    }
+    crate::par::fill(&mut grid, len, make);
     note_peak();
     grid
 }
@@ -548,9 +574,12 @@ thread_local! {
     static FRAME: std::cell::Cell<(u64, u64)> = const { std::cell::Cell::new((0, 0)) };
 }
 
-/// Starts counting the grids of a frame this thread draws.
+/// Starts counting the grids of a frame this thread draws, and ticks the
+/// block store's clock, which lets go blocks no frame asked for in too
+/// long.
 pub fn frame_start() {
     FRAME.with(|frame| frame.set((0, 0)));
+    (store().tick)();
 }
 
 /// The most bytes of grids the frame this thread draws held at once,
@@ -560,56 +589,45 @@ pub fn frame_peak() -> u64 {
     FRAME.with(|frame| frame.get().1)
 }
 
-/// Counts a grid of `len` pixels as alive, however it was made.
-pub(crate) fn made(len: usize) {
-    count_made(len);
+/// Counts a grid made elsewhere, of `capacity` pixels, as alive.
+pub(crate) fn made(capacity: usize) {
+    count_made(bytes_of(capacity));
     note_peak();
 }
 
-/// [`made`] without noting the peak, for a caller that notes it once the
-/// grid is counted where it belongs.
-fn count_made(len: usize) {
-    LEDGER.live.fetch_add(bytes_of(len), Relaxed);
+/// Counts `bytes` of a grid as alive, without noting the peak, for a
+/// caller that notes it once the grid is counted where it belongs.
+fn count_made(bytes: u64) {
+    LEDGER.live.fetch_add(bytes, Relaxed);
     FRAME.with(|frame| {
         let (live, peak) = frame.get();
-        let live = live + bytes_of(len);
+        let live = live + bytes;
         frame.set((live, peak.max(live)));
     });
 }
 
-/// Takes back a grid no longer alive: into the pool when it is large
-/// enough and what is held stays within the room grids have, else to the
-/// system.
+/// Takes back a grid no longer alive and frees it: the block store keeps
+/// its block if the room grids leave has place for it ([`keep_room`]),
+/// else the allocator gives it back to the system.
 pub(crate) fn release(grid: Vec<Pixel>) {
-    let len = grid.len();
+    let bytes = bytes_of(grid.capacity());
     FRAME.with(|frame| {
         let (live, peak) = frame.get();
-        frame.set((live.saturating_sub(bytes_of(len)), peak));
+        frame.set((live.saturating_sub(bytes), peak));
     });
-    // Counted as alive until it is pooled or given back, so it is never
-    // held uncounted.
-    let gone = || LEDGER.live.fetch_sub(bytes_of(len), Relaxed);
-    if len < POOLED_LEAST || grid.capacity() != len {
-        drop(grid);
-        gone();
-        return;
+    // Counted as alive until the allocator has kept or unmapped it, so it
+    // is never held uncounted, and as leaving, so the store may keep it in
+    // the room it leaves.
+    LEDGER.leaving.fetch_add(bytes, Relaxed);
+    if grid.capacity() >= STORED_LEAST {
+        probe();
+        // Noted as the budget reached when the store has no room for it.
+        let room = keep_room().saturating_sub((store().kept)());
+        LEDGER.hits.fetch_add(u64::from(room < bytes), Relaxed);
     }
-    probe();
-    let effective = LEDGER.effective.load(Relaxed);
-    // `held` counts this grid as alive already.
-    if held() > room() || resident_over(effective) {
-        LEDGER.hits.fetch_add(1, Relaxed);
-        drop(grid);
-        gone();
-        return;
-    }
-    LEDGER.pooled.fetch_add(bytes_of(len), Relaxed);
-    pool()
-        .get_or_insert_with(HashMap::new)
-        .entry(len)
-        .or_default()
-        .push(grid);
-    gone();
+    drop(grid);
+    LEDGER.live.fetch_sub(bytes, Relaxed);
+    LEDGER.leaving.fetch_sub(bytes, Relaxed);
     note_peak();
 }
 

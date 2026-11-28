@@ -34,6 +34,9 @@ skrifa.workspace = true
 # scalar path that golden images are drawn with.
 fearless_simd = { version = "1.2", features = ["force_support_fallback"] }
 [dev-dependencies]
+# The allocator and its block store, which the tests draw on as the
+# engine's programs do; never a dependency of the crate itself.
+nakkash-machine = { path = "../nakkash-machine" }
 proptest.workspace = true
 rstest.workspace = true
 

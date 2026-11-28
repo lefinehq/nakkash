@@ -62,14 +62,15 @@ struct Cli {
     /// memory.
     #[arg(long, value_name = "N", global = true)]
     threads: Option<std::num::NonZero<usize>>,
-    /// Hold what a render keeps, pools and works to N MiB: over it, kept
-    /// drawings and pooled grids are let go and frames are drawn one at a
-    /// time, with the same pixels (D90). A quarter of the machine's
-    /// memory, at most 4096, when not given.
+    /// Hold what a render keeps and works to N MiB: over it, kept
+    /// drawings and the freed blocks kept for reuse are let go and frames
+    /// are drawn one at a time, with the same pixels (D90). A quarter of
+    /// the machine's memory, at most 4096, when not given.
     #[arg(long, value_name = "N", global = true)]
     mem_mib: Option<u64>,
     /// Print what the command cost to stderr at the end: time, peak
-    /// memory, the budget and how it was held, swap, bytes written, and
+    /// memory, the budget and how it was held, the blocks the allocator
+    /// mapped and kept for reuse, swap, bytes written, and
     /// the compared frames a diff, a fidelity run or `frames` drew and
     /// reused from a record.
     #[arg(long, global = true)]
