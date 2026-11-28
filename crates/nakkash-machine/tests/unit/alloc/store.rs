@@ -1,5 +1,7 @@
 use rstest::rstest;
 
+use super::super::BIG;
+use super::super::class::class_of;
 use super::*;
 
 const MIB: u64 = 1 << 20;
@@ -64,4 +66,40 @@ fn turn() -> std::sync::MutexGuard<'static, ()> {
     static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
     TURN.lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// The bytes the allocator maps for a block, as a ledger counts them: a
+/// small block is the system allocator's, at its own size; a big one is
+/// its class's, where blocks are mapped (unix).
+#[cfg(unix)]
+#[rstest]
+#[case::nothing(0, 0)]
+#[case::a_byte(1, 1)]
+#[case::one_below_big(BIG - 1, BIG - 1)]
+#[case::big(BIG, BIG)]
+#[case::a_byte_past_big(BIG + 1, BIG + BIG / 16)]
+#[case::a_1080p_float_grid(1920 * 1080 * 16, 1920 * 1080 * 16 + 376_832)]
+#[case::a_720p_float_grid(1280 * 720 * 16, 15 * BIG - BIG / 2)]
+#[case::a_1080p_byte_pixmap(1920 * 1080 * 4, 8 * BIG)]
+#[case::past_any_layout(isize::MAX as usize + 1, isize::MAX as usize + 1)]
+#[case::the_most_a_size_can_be(usize::MAX, usize::MAX)]
+fn a_block_is_counted_at_the_bytes_mapped_for_it(#[case] size: usize, #[case] bytes: usize) {
+    assert_eq!(class_bytes_of(size), bytes, "{size} bytes");
+}
+
+proptest::proptest! {
+    #[cfg(unix)]
+    #[test]
+    fn a_big_block_is_counted_at_its_class_s_bytes(size in BIG..=isize::MAX as usize) {
+        let bytes = class_bytes_of(size);
+        proptest::prop_assert_eq!(bytes, class_bytes(class_of(size)));
+        proptest::prop_assert!(bytes >= size && bytes - size <= size / 16);
+        // Counted again, the class's bytes are their own.
+        proptest::prop_assert_eq!(class_bytes_of(bytes), bytes);
+    }
+
+    #[test]
+    fn a_small_block_is_counted_at_its_own_size(size in 0..BIG) {
+        proptest::prop_assert_eq!(class_bytes_of(size), size);
+    }
 }
