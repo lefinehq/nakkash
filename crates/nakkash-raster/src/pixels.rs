@@ -50,7 +50,7 @@ impl Pixels {
         Pixels {
             width,
             height,
-            data: memory::grid(usize::from(width) * usize::from(height), |_| [0.0; 4]),
+            data: memory::cleared(usize::from(width) * usize::from(height)),
         }
     }
 

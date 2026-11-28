@@ -581,7 +581,23 @@ pub fn stats() -> MemoryStats {
 /// class's whole bytes, and kept blocks are let go if it takes what is
 /// held past the room grids have.
 pub(crate) fn grid(len: usize, make: impl Fn(usize) -> Pixel + Sync) -> Vec<Pixel> {
-    counted(len, |grid| crate::par::fill(grid, len, make))
+    counted(len, Vec::with_capacity, |grid| {
+        crate::par::fill(grid, len, make)
+    })
+}
+
+/// A grid of `len` transparent pixels, counted and asked for as [`grid`]
+/// asks for one, from the allocator as zeroed memory: a fresh mapping is
+/// the system's zero pages, never written, so pixels nothing draws on are
+/// never faulted in; a block from the store is set to zero by the
+/// allocator.
+pub(crate) fn cleared(len: usize) -> Vec<Pixel> {
+    let zeroed = |capacity| {
+        let mut grid = vec![[0.0; 4]; capacity];
+        grid.truncate(len);
+        grid
+    };
+    counted(len, zeroed, |_| {})
 }
 
 /// A grid of a pixel for each of `from`, the one `make` gives for its
@@ -590,12 +606,19 @@ pub(crate) fn grid_from(
     from: &[Pixel],
     make: impl Fn(usize, &Pixel) -> Pixel + Sync,
 ) -> Vec<Pixel> {
-    counted(from.len(), |grid| crate::par::fill_from(grid, from, make))
+    counted(from.len(), Vec::with_capacity, |grid| {
+        crate::par::fill_from(grid, from, make)
+    })
 }
 
-/// A grid of `len` pixels counted as alive, its block taken as [`grid`]
-/// says, and handed to `fill` to be written whole.
-fn counted(len: usize, fill: impl FnOnce(&mut Vec<Pixel>)) -> Vec<Pixel> {
+/// A grid of `len` pixels counted as alive: its block of `capacity`
+/// pixels, as [`grid`] says, taken by `take`, and handed to `fill` to be
+/// written whole, unless `take` wrote it.
+fn counted(
+    len: usize,
+    take: impl FnOnce(usize) -> Vec<Pixel>,
+    fill: impl FnOnce(&mut Vec<Pixel>),
+) -> Vec<Pixel> {
     let big = len >= STORED_LEAST;
     if big {
         probe();
@@ -605,7 +628,7 @@ fn counted(len: usize, fill: impl FnOnce(&mut Vec<Pixel>)) -> Vec<Pixel> {
     // Counted as alive before its block is taken, so a block the store
     // hands out, resident already, is never held uncounted.
     count_made(bytes_of(capacity));
-    let mut grid = Vec::with_capacity(capacity);
+    let mut grid = take(capacity);
     // The allocator may give more than asked for: counted too, as it is
     // when the grid is let go.
     count_made(bytes_of(grid.capacity() - capacity));

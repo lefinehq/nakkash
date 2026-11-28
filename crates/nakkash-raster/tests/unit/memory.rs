@@ -78,7 +78,7 @@ fn a_big_grid_from_a_poisoned_store_holds_only_what_it_was_made_of(#[case] byte:
     // in poison, fresh or from the store.
     set_poison(Some(byte));
     drop(vec![1u8; ODD * 16]);
-    let cleared = grid(ODD, |_| [0.0; 4]);
+    let cleared = cleared(ODD);
     let made = grid(ODD, |i| [i as f32; 4]);
     let copied = grid_from(&made, |_, p| *p);
     set_poison(None);
@@ -95,7 +95,7 @@ fn a_big_grid_is_counted_at_its_class_s_bytes_until_released() {
     wired();
     frame_start();
     let before = frame_live();
-    let big = grid(ODD, |_| [0.0; 4]);
+    let big = cleared(ODD);
     let bytes = blocks::class_bytes_of(ODD * PIXEL_BYTES as usize) as u64;
     assert_eq!(big.len(), ODD);
     // Asked for at the class's whole bytes, which the allocator maps

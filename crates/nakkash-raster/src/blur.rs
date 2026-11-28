@@ -222,11 +222,12 @@ fn along(pixels: &mut Pixels, way: usize, radius: f32, passes: usize, edges: Edg
             // so their bands are not even copied out ([D93]); the room the
             // others are copied to is a grid of the budget's. Its values
             // are copied in before they are read, but a block must be
-            // written before it is a grid, so it is cleared in one pass.
+            // written before it is a grid, so it is asked for zeroed: a
+            // fresh mapping is never written, a kept block is set to zero.
             //
             // [D93]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d93-glow-and-blurs-do-less-of-the-same-work
             let held = par::columns_holding(data, width, |p| p.iter().any(|c| c.to_bits() != 0));
-            let mut bands = memory::grid(width * height, |_| [0.0; 4]);
+            let mut bands = memory::cleared(width * height);
             par::columns_in(data, width, height, &mut bands, |x| held[x], Vec::new, line);
             memory::release(bands);
         }
