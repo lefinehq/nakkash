@@ -296,10 +296,23 @@ fn this_machine_names_its_system() {
     }
 }
 
+/// Held while a test sets the process's thread limit, which every
+/// fan-out in the process reads; tests that set none still run in
+/// parallel.
+static MACHINE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Takes this test's turn at the process's thread limit.
+pub(crate) fn machine_turn() -> std::sync::MutexGuard<'static, ()> {
+    MACHINE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// A thread limit is what [`threads`] gives, above the machine's own
 /// threads too, until it is taken away and the machine's default holds again.
 #[test]
 fn a_thread_limit_is_what_every_part_works_on_until_taken_away() {
+    let _turn = machine_turn();
     let before = thread_limit();
     set_thread_limit(NonZero::new(3));
     assert_eq!(thread_limit(), NonZero::new(3));

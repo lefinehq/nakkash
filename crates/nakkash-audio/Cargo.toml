@@ -10,6 +10,8 @@ publish.workspace = true
 
 [dependencies]
 nakkash-format = { path = "../nakkash-format" }
+# The process's thread cap, which resampling the channels keeps to (D90).
+nakkash-machine = { path = "../nakkash-machine" }
 # FLAC frames, pure Rust.
 claxon = "0.4"
 # Ogg Vorbis packets, pure Rust.

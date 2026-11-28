@@ -152,27 +152,21 @@ impl Sound {
         }
         let kernel = Kernel::standard();
         let from = self.rate;
-        // Each channel on a thread of its own.
-        let channels = std::thread::scope(|scope| {
-            let running: Vec<_> = self
-                .channels
-                .iter()
-                .map(|channel| scope.spawn(|| kernel.resample(channel, from, rate)))
-                .collect();
-            running
-                .into_iter()
-                .map(|thread| {
-                    thread
-                        .join()
-                        .unwrap_or_else(|e| std::panic::resume_unwind(e))
-                })
-                .collect()
-        });
+        let channels = self.each_channel(|channel| kernel.resample(channel, from, rate));
         Sound {
             rate,
             channels,
             speakers: self.speakers,
         }
+    }
+
+    /// `work` on every channel, the results in the channels' order: the
+    /// channels side by side, on no more threads than the process's cap
+    /// ([D90], `nakkash_machine::fan`).
+    ///
+    /// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+    fn each_channel<R: Send>(&self, work: impl Fn(&[f32]) -> R + Sync) -> Vec<R> {
+        nakkash_machine::fan::map(&self.channels, |channel| work(channel))
     }
 
     /// The sound as the mix takes it: stereo at [`MIX_RATE`].
