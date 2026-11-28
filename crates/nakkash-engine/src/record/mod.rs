@@ -25,6 +25,10 @@
 //! the scene and replay beside a plan of what each frame will draw
 //! ([`FramePlan`]), and nothing drawn.
 //!
+//! Some of a sample's frames may be drawn again and kept apart from its
+//! record or plan (`nakkash frames --record`, [`FrameDraws`]), each named
+//! as a record names it, with what drawing them cost.
+//!
 //! A run may also report every frame it measured, drawn or read
 //! ([`FidelityRun`]), with the identities and hashes a record names.
 //!
@@ -46,6 +50,7 @@
 //! when the runner vouches for it, and the runner, the record and the run
 //! agree on what it draws ([`Reusing::frame`]).
 
+mod draws;
 mod files;
 mod pixels;
 mod plan;
@@ -59,7 +64,8 @@ mod types;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-pub use pixels::{mask_hash, pixels_hash, read_frame, read_masks, read_ours, write_frame};
+pub use draws::{Cost, DRAWS, Draw, DrawnFrame, DrawsSchema, FrameDraws, begin_draws, draw_frames};
+pub use pixels::{Stored, mask_hash, pixels_hash, read_frame, read_masks, read_ours, write_frame};
 pub use plan::{
     FAILED, FramePlan, PLAN, PlanSchema, PlannedFrame, begin_plan, read_failed, refuse_prepared,
     write_failed,

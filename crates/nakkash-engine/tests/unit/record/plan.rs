@@ -15,6 +15,7 @@ use rstest::rstest;
 use super::*;
 use crate::diff::tests::renders;
 use crate::fidelity::tests::{scratch, star_sample};
+use crate::record::draws::tests::drawn;
 use crate::record::tests::{as_json, room};
 use crate::record::{
     Build, FrameRun, RECORD, REPLAY, ReplaySource, SCENE, SampleRun, open_replay, read_sample,
@@ -134,10 +135,31 @@ fn preparing_draws_nothing() {
     assert_eq!(planned, files);
 }
 
-#[test]
-#[ignore = "Task 3: `frames` draws a prepared sample"]
-fn frames_draws_a_prepared_sample_as_a_recorded_one() {
-    todo!("Task 3: `nakkash frames` on a prepared folder gives its record's hashes")
+/// A prepared sample's frames drawn from its folder hash and identify as a
+/// full run of it draws them, frame by frame.
+#[rstest]
+#[case::plain(false)]
+#[case::with_an_ignored_layer(true)]
+fn frames_draws_a_prepared_sample_as_a_recorded_one(#[case] ignored: bool) {
+    let dir = scratch(&format!("plan-frames-{ignored}"));
+    let sample = star(&dir, ignored);
+    let (_, runs) = reported(&sample, &dir.join("work"), &dir.join("records"));
+    let plans = dir.join("plans");
+    let plan = prepare(&sample, &plans, &build()).unwrap();
+    let every: Vec<usize> = (0..plan.frames.len()).collect();
+    let draws = drawn(&plans.join(&sample.id), &every, None);
+    assert_eq!(draws.sample, sample.id);
+    assert_eq!((draws.scene, draws.replay), (plan.scene, plan.replay));
+    assert_eq!(draws.frames.len(), runs.len());
+    for ((drawn, run), planned) in draws.frames.iter().zip(&runs).zip(&plan.frames) {
+        let full = &run.frame;
+        assert_eq!(drawn.index, full.index);
+        assert_eq!(drawn.time.to_bits(), full.time.to_bits());
+        assert_eq!(drawn.identities, full.identities());
+        assert_eq!(drawn.identities, planned.identities);
+        let hashes = (drawn.ours_pixels, drawn.coverage, drawn.shown_mask);
+        assert_eq!(hashes, (full.ours_pixels, full.coverage, full.shown_mask));
+    }
 }
 
 #[test]

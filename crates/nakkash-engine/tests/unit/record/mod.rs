@@ -241,6 +241,46 @@ fn every_error_message() {
                 .unwrap_err()
                 .to_string()
         }),
+        ("draws", {
+            fs::write(dir.join(DRAWS), "{}").unwrap();
+            FrameDraws::read(&dir).unwrap_err().to_string()
+        }),
+        ("draws order", {
+            let drawn = dir.join("drawn");
+            fs::create_dir_all(&drawn).unwrap();
+            let mut out_of_order = draws::tests::draws();
+            out_of_order.frames.swap(0, 1);
+            out_of_order.write(&drawn, &room()).unwrap();
+            FrameDraws::read(&drawn).unwrap_err().to_string()
+        }),
+        ("draws shown", {
+            let drawn = dir.join("drawn");
+            let mut unmasked = draws::tests::draws();
+            unmasked.frames[1].shown_mask = None;
+            unmasked.write(&drawn, &room()).unwrap();
+            FrameDraws::read(&drawn).unwrap_err().to_string()
+        }),
+        (
+            "draws into the sample",
+            begin_draws(&dir.join("x/../planned"), &dir.join("planned"))
+                .unwrap_err()
+                .to_string(),
+        ),
+        (
+            "draws into a record",
+            begin_draws(&dir, &dir.join("planned"))
+                .unwrap_err()
+                .to_string(),
+        ),
+        ("record into draws", {
+            begin_recording(&dir.join("drawn"), None)
+                .unwrap_err()
+                .to_string()
+        }),
+        (
+            "plan into draws",
+            begin_plan(&dir.join("drawn")).unwrap_err().to_string(),
+        ),
     ];
     let text = errors
         .iter()

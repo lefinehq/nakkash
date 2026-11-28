@@ -1,0 +1,65 @@
+---
+source: crates/nakkash-engine/src/record/../../tests/unit/record/draws.rs
+expression: json
+---
+{
+  "schema": "nakkash.FrameDraws.1",
+  "sample": "m001",
+  "platform": {
+    "target": "aarch64-macos",
+    "simd": "neon",
+    "system": null,
+    "codegen": "0000000000000000000000000000c0de"
+  },
+  "build": {
+    "commit": "0123456789abcdef0123456789abcdef01234567",
+    "tree": null,
+    "profile": "test"
+  },
+  "scene": "000000000000000000000000000005ce",
+  "replay": "000000000000000000000000000007e9",
+  "frames": [
+    {
+      "index": 1,
+      "time": 0.5,
+      "identities": {
+        "ours": "00000000000000000000000000001112",
+        "bare": "00000000000000000000000000002222",
+        "shown": null
+      },
+      "ours_pixels": "0000000000000000000000000000000a",
+      "coverage": "0000000000000000000000000000000b",
+      "shown_mask": null,
+      "ms": {
+        "draw": 1.5,
+        "coverage": 0.5,
+        "shown": 0.0
+      }
+    },
+    {
+      "index": 3,
+      "time": 1.5,
+      "identities": {
+        "ours": "00000000000000000000000000001114",
+        "bare": "00000000000000000000000000002222",
+        "shown": "00000000000000000000000000003333"
+      },
+      "ours_pixels": "0000000000000000000000000000000a",
+      "coverage": "0000000000000000000000000000000b",
+      "shown_mask": "0000000000000000000000000000000c",
+      "ms": {
+        "draw": 1.5,
+        "coverage": 0.5,
+        "shown": 0.0
+      }
+    }
+  ],
+  "cost": {
+    "threads": 4,
+    "mem_mib": 512,
+    "user_s": 1.25,
+    "sys_s": 0.5,
+    "max_rss_mib": 64,
+    "budget_hits": 0
+  }
+}

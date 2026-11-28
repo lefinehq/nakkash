@@ -108,9 +108,25 @@ impl Replayer<'_> {
     /// # Errors
     /// As [`Session::graph`] and the lists' builds.
     pub fn identities(&self) -> Result<Vec<Identities>> {
+        let every: Vec<usize> = (0..self.replay.times.len()).collect();
+        self.identities_at(&every)
+    }
+
+    /// The identities of the lists the frames `indices` draw, in the order
+    /// given, as [`Replayer::identities`] computes them: their lists built
+    /// on the threads a render draws on, nothing drawn.
+    ///
+    /// # Errors
+    /// An out-of-range diagnostic for an index past the sample's frames
+    /// ([`Replay::time`]), before any list is built; or as
+    /// [`Replayer::identities`].
+    pub fn identities_at(&self, indices: &[usize]) -> Result<Vec<Identities>> {
+        let times = (indices.iter())
+            .map(|&index| self.replay.time(index))
+            .collect::<Result<Vec<f64>>>()?;
         let measured = self.measured();
         let fps = measured.scene().root.fps;
-        measured.each_frame(self.replay.times.clone(), &|_, time| {
+        measured.each_frame(times, &|_, time| {
             let (_, _, identities) = measured.identified(self.shown(), time * fps)?;
             Ok(identities)
         })

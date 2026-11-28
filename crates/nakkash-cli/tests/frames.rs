@@ -1,14 +1,16 @@
-//! End-to-end tests of `nakkash frames`: a recorded sample's frames drawn
-//! again from its folder alone, each printed as one JSON line with the
-//! content hashes its record names; an index past the sample, a folder
-//! that is not a recorded sample, and drawing other than the reference
-//! way are refused.
+//! End-to-end tests of `nakkash frames`: a recorded or prepared sample's
+//! frames drawn again from its folder alone, each printed as one JSON line
+//! with the content hashes its record names, and kept with `--record`,
+//! `draws.json` last, with what the process cost; an index past the
+//! sample, a folder that is not a recorded sample, a folder to keep frames
+//! in that is the sample's or a record's, and drawing other than the
+//! reference way are refused.
 
 mod support;
 
 use std::path::{Path, PathBuf};
 
-use nakkash_engine::record::read_sample;
+use nakkash_engine::record::{DRAWS, FrameDraws, RECORD, read_sample};
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 use serde_json::Value;
@@ -167,4 +169,160 @@ fn frames_needs_a_recorded_sample() {
     let err = stderr(&out);
     assert!(err.starts_with("error: cannot read `"), "{err}");
     assert!(err.contains("record.json"), "{err}");
+}
+
+/// The hashes of each line `out` printed, without its times.
+fn hashes(out: &std::process::Output) -> Vec<Value> {
+    stdout(out)
+        .lines()
+        .map(|line| {
+            let mut line: Value = serde_json::from_str(line).unwrap();
+            line.as_object_mut().unwrap().remove("ms");
+            line
+        })
+        .collect()
+}
+
+/// A prepared sample's frames are drawn from its plan folder as a recorded
+/// one's are: the same lines, hash for hash.
+#[test]
+fn frames_draws_a_prepared_folder() {
+    let dir = scratch("frames-prepared");
+    let records = recorded(&dir);
+    let plans = dir.join("plans");
+    let manifest = star_manifest(&dir);
+    let out = nakkash(&["fidelity", arg(&manifest), "--prepare", arg(&plans)]);
+    assert!(out.status.success(), "{}{}", stdout(&out), stderr(&out));
+    for id in ["star", "hidden"] {
+        let planned = nakkash(&["frames", arg(&plans.join(id)), "--frames", "0,1,2"]);
+        assert!(planned.status.success(), "{}", stderr(&planned));
+        let full = nakkash(&["frames", arg(&records.join(id)), "--frames", "0,1,2"]);
+        assert_eq!(hashes(&planned), hashes(&full), "{id}");
+        assert_eq!(hashes(&planned).len(), 3);
+    }
+}
+
+/// `--record` keeps the frames drawn and their draws, and prints the same
+/// lines as a run that keeps none; `draws.json` names the record's hashes
+/// and what the process cost, its threads and budget as the flags gave
+/// them.
+#[test]
+fn the_cost_is_reported() {
+    let dir = scratch("frames-cost");
+    let records = recorded(&dir);
+    let folder = records.join("hidden");
+    let kept = dir.join("kept");
+    let out = nakkash(&[
+        "--threads",
+        "2",
+        "--mem-mib",
+        "300",
+        "frames",
+        arg(&folder),
+        "--frames",
+        "2,0",
+        "--record",
+        arg(&kept),
+        "--record-cap",
+        "1",
+    ]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let plain = nakkash(&["frames", arg(&folder), "--frames", "0,2"]);
+    assert_eq!(hashes(&out), hashes(&plain));
+    let draws = FrameDraws::read(&kept).unwrap();
+    assert_eq!((draws.cost.threads, draws.cost.mem_mib), (2, 300));
+    assert!(draws.cost.max_rss_mib > 0, "{:?}", draws.cost);
+    assert!(draws.cost.user_s > 0.0, "{:?}", draws.cost);
+    let record = read_sample(&folder).unwrap();
+    assert_eq!(draws.sample, "hidden");
+    assert_eq!((draws.scene, draws.replay), (record.scene, record.replay));
+    let indices: Vec<usize> = draws.frames.iter().map(|f| f.index).collect();
+    assert_eq!(indices, [0, 2]);
+    for frame in &draws.frames {
+        let recorded = &record.frames[frame.index];
+        assert_eq!(frame.identities, recorded.identities());
+        assert_eq!(frame.ours_pixels, recorded.ours_pixels);
+        assert_eq!(frame.shown_mask, recorded.shown_mask);
+        assert!(kept.join(format!("f{:04}.shown", frame.index)).exists());
+    }
+}
+
+/// A run that stops at its cap part way leaves no `draws.json`, not even
+/// the one before it, and no frame file of the drawing before it.
+#[test]
+fn draws_json_is_written_last_and_whole() {
+    let dir = scratch("frames-capped");
+    let records = recorded(&dir);
+    let folder = records.join("star");
+    let kept = dir.join("kept");
+    let keep = |cap: &str| {
+        nakkash(&[
+            "frames",
+            arg(&folder),
+            "--frames",
+            "0,1,2",
+            "--record",
+            arg(&kept),
+            "--record-cap",
+            cap,
+        ])
+    };
+    assert!(keep("1").status.success());
+    assert!(kept.join(DRAWS).exists() && kept.join("f0002.cov").exists());
+    // A gibibyte's billionth: one byte, which no frame's files fit in.
+    let out = keep("0.000000001");
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(stdout(&out), "", "no frame was kept, so none is printed");
+    let err = stderr(&out);
+    assert!(err.contains("cap"), "{err}");
+    assert!(!kept.join(DRAWS).exists());
+    assert!(!kept.join("draws.json.tmp").exists());
+    assert!(!kept.join("f0002.cov").exists() && !kept.join("f0000.cov").exists());
+}
+
+/// Frames are never kept in the sample's own folder, under any spelling,
+/// nor in a record's; the record is left whole.
+#[rstest]
+#[case::the_sample("sample")]
+#[case::another_spelling("spelling")]
+#[case::a_record("record")]
+fn frames_keeps_frames_apart_from_samples(#[case] name: &str) {
+    let dir = scratch(&format!("frames-apart-{name}"));
+    let records = recorded(&dir);
+    let folder = records.join("star");
+    let out_dir = match name {
+        "sample" => folder.clone(),
+        "spelling" => records.join("hidden/../star"),
+        _ => records.join("hidden"),
+    };
+    let before = std::fs::read(folder.join(RECORD)).unwrap();
+    let out = nakkash(&[
+        "frames",
+        arg(&folder),
+        "--frames",
+        "0",
+        "--record",
+        arg(&out_dir),
+        "--record-cap",
+        "1",
+    ]);
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(stdout(&out), "");
+    let err = stderr(&out).replace(&records.display().to_string(), "<records>");
+    insta::assert_snapshot!(format!("frames_keeps_frames_apart_from_{name}"), err);
+    assert_eq!(std::fs::read(folder.join(RECORD)).unwrap(), before);
+    assert!(folder.join("f0000.ours.lz4").exists());
+    assert!(records.join("hidden/f0000.ours.lz4").exists());
+}
+
+/// `--record` and `--record-cap` go together.
+#[rstest]
+#[case::record_alone(&["--record", "kept"])]
+#[case::cap_alone(&["--record-cap", "1"])]
+fn frames_record_needs_its_cap(#[case] extra: &[&str]) {
+    let mut args = vec!["frames", "sample", "--frames", "0"];
+    args.extend_from_slice(extra);
+    let out = nakkash(&args);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(stderr(&out).starts_with("error: "), "{}", stderr(&out));
 }

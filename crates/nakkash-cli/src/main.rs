@@ -470,15 +470,15 @@ enum Command {
         )]
         prepare: Option<PathBuf>,
     },
-    /// Draw frames of a sample recorded by `fidelity --record` again, from
-    /// its folder alone, and print one JSON line a frame, in index order:
-    /// the content hashes of our pixels, the coverage and the shown mask,
-    /// as its record names them, and each draw's time in milliseconds.
-    /// Frames are drawn as the fidelity run drew them: on the CPU, at
-    /// precise quality.
+    /// Draw frames of a sample recorded by `fidelity --record` or prepared
+    /// by `fidelity --prepare` again, from its folder alone, and print one
+    /// JSON line a frame, in index order: the content hashes of our pixels,
+    /// the coverage and the shown mask, as its record names them, and each
+    /// draw's time in milliseconds. Frames are drawn as the fidelity run
+    /// drew them: on the CPU, at precise quality.
     Frames {
-        /// The sample's record folder, `DIR/<id>`, with its `scene.json`
-        /// and `sample.json`.
+        /// The sample's record or plan folder, `DIR/<id>`, with its
+        /// `scene.json` and `sample.json`.
         sample: PathBuf,
         /// The frames to draw, by index among the sample's compared frames,
         /// such as `0,3,7`.
@@ -491,6 +491,20 @@ enum Command {
         /// Refused: a recorded frame was drawn on the CPU.
         #[arg(long)]
         gpu: bool,
+        /// Keep the frames drawn in DIR: each frame's pixels and masks as a
+        /// record keeps them, then `DIR/draws.json` last
+        /// (`nakkash.FrameDraws.1`), naming what each frame drew and what
+        /// the process cost. DIR is never the sample's folder, nor a
+        /// record's or a prepared sample's; its draws and frame files from
+        /// before are removed first. Needs `--record-cap`.
+        #[arg(long, value_name = "DIR", requires = "record_cap")]
+        record: Option<PathBuf>,
+        /// The most the kept frames take, in GiB, such as `1`: refused
+        /// before anything is drawn when the file system holding them has
+        /// less free; a frame whose files would pass it stops the run, and
+        /// no `draws.json` is written.
+        #[arg(long, value_name = "GIB", requires = "record")]
+        record_cap: Option<commands::fidelity::RecordCap>,
     },
     /// Import an `.aep` project or a `.mogrt` template as a scene, and print
     /// what the import mapped, defaulted, ignored or could not support yet.
@@ -803,12 +817,15 @@ fn main() -> ExitCode {
             frames,
             quality,
             gpu,
+            record,
+            record_cap,
         } => commands::frames::run(
             &sample,
             &commands::frames::Args {
                 frames: &frames,
                 quality: quality.into(),
                 gpu,
+                record: record.as_deref().zip(record_cap),
             },
         ),
         Command::Import {

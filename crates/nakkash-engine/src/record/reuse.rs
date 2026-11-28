@@ -21,6 +21,7 @@ use std::path::{Component, Path, PathBuf};
 use nakkash_format::{Diagnostic, Kind, Result};
 use serde::{Deserialize, Serialize};
 
+use super::draws::refuse_draws;
 use super::plan::refuse_prepared;
 use super::sample::{RECORD, begin_sample, read_pinned};
 use super::{FrameRecord, Hex128, Platform, SampleRecord};
@@ -286,10 +287,12 @@ fn lists(identities: &Identities) -> String {
 /// An invalid diagnostic when `dir` is the folder `reused`, under any
 /// spelling of its path: beginning would remove the frames the run is about
 /// to read; or, with the folder, when `dir` is a prepared sample's
-/// ([`refuse_prepared`]). Otherwise as [`begin_sample`].
+/// ([`refuse_prepared`]) or holds drawn frames
+/// ([`FrameDraws`](super::FrameDraws)). Otherwise as [`begin_sample`].
 pub fn begin_recording(dir: &Path, reused: Option<&Path>) -> Result<()> {
     refuse_same_folder(dir, reused)?;
     refuse_prepared(dir)?;
+    refuse_draws(dir)?;
     begin_sample(dir)
 }
 
@@ -358,7 +361,7 @@ pub fn refuse_work_folder(dir: &Path, work: &Path) -> Result<()> {
 /// Whether `a` and `b` are the same folder, made or not: each resolved
 /// through the part of it that exists, links and `..` included, and the
 /// names below it as written.
-fn same_folder(a: &Path, b: &Path) -> bool {
+pub(super) fn same_folder(a: &Path, b: &Path) -> bool {
     matches!((resolved(a), resolved(b)), (Some(a), Some(b)) if a == b)
 }
 

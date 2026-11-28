@@ -164,6 +164,21 @@ pub enum ReplaySource {
 }
 
 impl ReplaySource {
+    /// The id of the sample it names.
+    pub fn sample(&self) -> &str {
+        match self {
+            ReplaySource::Record(record) => &record.sample,
+            ReplaySource::Plan(plan) => &plan.sample,
+        }
+    }
+
+    /// The content hashes of the bytes of the scene and the replay it
+    /// names, scene first.
+    pub fn hashes(&self) -> (Hex128, Hex128) {
+        let (scene, replay, _, _) = self.names();
+        (scene, replay)
+    }
+
     /// The content hashes of the scene's and the replay's bytes it names,
     /// what it is called in a refusal, and the file a refusal expects.
     fn names(&self) -> (Hex128, Hex128, &'static str, &'static str) {

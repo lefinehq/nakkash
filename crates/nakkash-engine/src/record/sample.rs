@@ -33,13 +33,25 @@ const EXPECTED: &str = r#"a record written by this build: {"schema":"nakkash.Fid
 /// An I/O diagnostic when the folder cannot be made or read, or a file in
 /// it cannot be removed.
 pub fn begin_sample(dir: &Path) -> Result<()> {
+    begin_folder(dir, RECORD, &[REPLAY, SCENE])
+}
+
+/// Begins writing into `dir`, which it makes if needed, a folder of frame
+/// files named by the file `last`, written last: removes `last` first, for
+/// good, and flushes the folder, then the frame files, the files `others`
+/// and the files written part way of each of these. Folders, and files of
+/// other names, are left as they are.
+///
+/// # Errors
+/// An I/O diagnostic when the folder cannot be made or read, or a file in
+/// it cannot be removed.
+pub(super) fn begin_folder(dir: &Path, last: &str, others: &[&str]) -> Result<()> {
     fs::create_dir_all(dir).map_err(|e| Diagnostic::io("create", dir, &e))?;
-    remove(&dir.join(RECORD))?;
+    remove(&dir.join(last))?;
     sync_dir(dir)?;
-    let named: Vec<PathBuf> = [RECORD, REPLAY, SCENE]
-        .into_iter()
+    let named: Vec<PathBuf> = (std::iter::once(last).chain(others.iter().copied()))
         .flat_map(|name| [PathBuf::from(name), temporary(Path::new(name))])
-        .filter(|name| name != Path::new(RECORD))
+        .filter(|name| name != Path::new(last))
         .collect();
     let entries = fs::read_dir(dir).map_err(|e| Diagnostic::io("read", dir, &e))?;
     for entry in entries {
