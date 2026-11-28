@@ -33,6 +33,39 @@ fn a_cgroup_without_a_limit_says_max() {
     assert_eq!(parse::cgroup_path("1:memory:/x\n"), None);
 }
 
+/// What a new process could have: the system's figure, and inside a
+/// cgroup with a limit the room left under it, whichever is less.
+#[test]
+fn available_memory_is_the_least_of_the_system_and_the_cgroup() {
+    let meminfo = "MemTotal: 1000 kB\nMemAvailable: 400 kB\n";
+    let kib = |n: u64| Some(n * 1024);
+    assert_eq!(parse::available(meminfo, None, None), kib(400));
+    assert_eq!(
+        parse::available(meminfo, Some("102400\n"), Some("307200\n")),
+        kib(200)
+    );
+    assert_eq!(
+        parse::available(meminfo, Some("0\n"), Some("1024000\n")),
+        kib(400)
+    );
+    // Over its limit, a cgroup has no room left.
+    assert_eq!(
+        parse::available(meminfo, Some("409600\n"), Some("307200\n")),
+        Some(0)
+    );
+    // No limit, or a cgroup file that does not read: the system's figure.
+    assert_eq!(
+        parse::available(meminfo, Some("102400\n"), Some("max\n")),
+        kib(400)
+    );
+    assert_eq!(
+        parse::available(meminfo, Some("lots"), Some("307200\n")),
+        kib(400)
+    );
+    assert_eq!(parse::available(meminfo, None, Some("307200\n")), kib(400));
+    assert_eq!(parse::available("MemTotal: 1000 kB\n", None, None), None);
+}
+
 #[test]
 fn stall_information_reads_as_pressure() {
     let calm = "some avg10=0.00 avg60=0.00 avg300=0.00 total=3013461757\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=2716339398\n";

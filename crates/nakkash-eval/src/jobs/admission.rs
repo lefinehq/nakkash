@@ -3,7 +3,9 @@
 //!
 //! A job fits when the predicted peaks of the running jobs and its own
 //! stay within the cap, and the memory the system could still give, where
-//! it says, stays above the floor once the job has its peak. Under memory
+//! it says, stays above the floor once the job has its peak. Jobs started
+//! too lately for the reading to show their use are taken to be at their
+//! predicted peaks already: that much less could still be given. Under memory
 //! pressure nothing new starts. When nothing runs, the longest pending job
 //! starts whatever it predicts, so a job larger than the cap still runs,
 //! alone.
@@ -27,6 +29,9 @@ pub struct Running {
     pub jobs: usize,
     /// The sum of their predicted peaks, in MiB.
     pub peak_mib: u64,
+    /// The sum of the predicted peaks of those started too lately for the
+    /// machine's reading to show what they use, in MiB.
+    pub settling_mib: u64,
 }
 
 /// The index in `pending`, which is ordered longest first, of the job to
@@ -49,9 +54,10 @@ pub fn next(pending: &[Job], running: Running, policy: &Policy, reading: Reading
 /// Whether `job` fits beside what runs.
 fn fits(job: &Job, running: Running, policy: &Policy, reading: Reading) -> bool {
     let within_cap = running.peak_mib.saturating_add(job.peak_mib) <= policy.mem_cap_mib;
-    let above_floor = reading
-        .available_mib
-        .is_none_or(|free| free >= policy.floor_mib.saturating_add(job.peak_mib));
+    let above_floor = reading.available_mib.is_none_or(|free| {
+        let needed = policy.floor_mib.saturating_add(job.peak_mib);
+        free.saturating_sub(running.settling_mib) >= needed
+    });
     within_cap && above_floor
 }
 

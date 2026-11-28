@@ -2,6 +2,7 @@
 //! longest first, wait for memory, are not run again when their output is
 //! complete, and an interrupt stops the runner's own children only.
 
+use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
@@ -49,6 +50,7 @@ fn run_here(
         every: Duration::from_millis(10),
         progress: printed,
         grace: Duration::from_secs(5),
+        settle: Duration::ZERO,
     };
     run_with(
         jobs,
@@ -97,13 +99,27 @@ fn jobs_start_longest_first() {
     );
 }
 
+/// How the machine's memory holds the second job back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Held {
+    /// By the cap on predicted peaks.
+    Cap,
+    /// By the floor, the reading showing the first job's use.
+    Floor,
+    /// By the floor, the reading not yet showing the first job's use: it
+    /// has not run long enough.
+    Settling,
+}
+
 /// A job waits while it would pass the cap beside what runs, or while
-/// the memory the system could give would fall below the floor.
+/// the memory the system could give would fall below the floor, a job
+/// just started counted at its peak.
 #[rstest]
-#[case::cap(Policy { slots: 2, mem_cap_mib: 10_240, floor_mib: 0, fail_fast: false }, false)]
-#[case::floor(Policy { slots: 2, mem_cap_mib: u64::MAX, floor_mib: 4096, fail_fast: false }, true)]
-fn admission_holds_a_job_until_memory_frees(#[case] policy: Policy, #[case] by_floor: bool) {
-    let dir = scratch(&format!("jobs-admission-{by_floor}"));
+#[case::cap(Policy { slots: 2, mem_cap_mib: 10_240, floor_mib: 0, fail_fast: false }, Held::Cap)]
+#[case::floor(Policy { slots: 2, mem_cap_mib: u64::MAX, floor_mib: 4096, fail_fast: false }, Held::Floor)]
+#[case::settling(Policy { slots: 2, mem_cap_mib: u64::MAX, floor_mib: 4096, fail_fast: false }, Held::Settling)]
+fn admission_holds_a_job_until_memory_frees(#[case] policy: Policy, #[case] held: Held) {
+    let dir = scratch(&format!("jobs-admission-{held:?}"));
     let first = sh(
         &dir,
         "first",
@@ -120,20 +136,35 @@ fn admission_holds_a_job_until_memory_frees(#[case] policy: Policy, #[case] by_f
         r#"test -e "$JOB_DIR/first.end" && touch "$JOB_DIR/second.after""#,
     );
     let readings = AtomicUsize::new(0);
-    // The machine has room for one 6 GiB job above the floor, until the
-    // first has ended.
+    // Under the floor, the machine has room for one 6 GiB job above it
+    // until the first has ended; settling, it has room for two, but one
+    // is the first's, which the reading does not show yet.
     let first_end = dir.join("first.end");
     let memory = || {
         readings.fetch_add(1, Ordering::SeqCst);
         Reading {
-            available_mib: Some(match (by_floor, first_end.exists()) {
-                (true, false) => 4096 + 6143,
+            available_mib: Some(match (held, first_end.exists()) {
+                (Held::Floor, false) => 4096 + 6143,
+                (Held::Settling, _) => 4096 + 6144 + 6143,
                 _ => 1 << 20,
             }),
             pressed: false,
         }
     };
-    let outcomes = run_here(vec![second, first], &policy, &memory, &mut Vec::new()).unwrap();
+    let stop = AtomicBool::new(false);
+    let watch = Watch {
+        stop: &stop,
+        memory: &memory,
+        every: Duration::from_secs(60),
+        progress: &mut Vec::new(),
+        grace: Duration::from_secs(5),
+        settle: match held {
+            Held::Settling => Duration::from_secs(60),
+            _ => Duration::ZERO,
+        },
+    };
+    let done = |job: &Job| Ok(job.output.is_file());
+    let outcomes = run_with(vec![second, first], &policy, done, &no_finish(), watch).unwrap();
     assert!(
         dir.join("second.after").is_file(),
         "the second job started before the first ended"
@@ -206,6 +237,7 @@ fn an_interrupt_stops_only_its_own_children() {
         every: Duration::from_secs(60),
         progress: &mut printed,
         grace: Duration::from_secs(5),
+        settle: Duration::ZERO,
     };
     let started = Instant::now();
     let error = run_with(jobs, &policy, |_| Ok(false), &no_finish(), watch).unwrap_err();
@@ -216,8 +248,14 @@ fn an_interrupt_stops_only_its_own_children() {
         error.message,
         "stopped: 0 jobs ended, 2 stopped, 1 not started"
     );
+    // A grandchild may still be a zombie for a moment, until the system
+    // reaps it in its parent's place.
     for pid in &pids {
         let pid = fs::read_to_string(pid).unwrap();
+        let gone = Instant::now() + Duration::from_secs(5);
+        while alive(pid.trim()) && Instant::now() < gone {
+            thread::sleep(Duration::from_millis(20));
+        }
         assert!(!alive(pid.trim()), "grandchild {pid} still runs");
     }
     assert!(
@@ -230,6 +268,66 @@ fn an_interrupt_stops_only_its_own_children() {
     );
     bystander.kill().unwrap();
     bystander.wait().unwrap();
+}
+
+/// A stopped run waits for finish steps a bounded time, then reports
+/// those it left running.
+#[test]
+fn a_stop_gives_up_on_a_hung_finish_step() {
+    let dir = scratch("jobs-hung-finish");
+    let stop = Arc::new(AtomicBool::new(false));
+    let setter = Arc::clone(&stop);
+    // The finish step asks the run to stop, then hangs.
+    let finish: Finish = Arc::new(move |_: &Job| {
+        setter.store(true, Ordering::SeqCst);
+        thread::sleep(Duration::from_secs(30));
+        Ok(())
+    });
+    let watch = Watch {
+        stop: &stop,
+        memory: &calm,
+        every: Duration::from_secs(60),
+        progress: &mut Vec::new(),
+        grace: Duration::from_millis(200),
+        settle: Duration::ZERO,
+    };
+    let started = Instant::now();
+    let jobs = vec![sh(&dir, "hangs", 1.0, 0, "exit 0")];
+    let error = run_with(jobs, &ONE, |_| Ok(false), &finish, watch).unwrap_err();
+    assert!(
+        started.elapsed() < Duration::from_secs(10),
+        "{:?}",
+        started.elapsed()
+    );
+    assert_eq!(
+        error.message,
+        "stopped: 0 jobs ended, 1 stopped, 0 not started; still finishing, left running: hangs"
+    );
+}
+
+/// A reaped child's group is never signalled: its id may be another's.
+#[test]
+fn a_reaped_childs_group_is_never_signalled() {
+    let mut other = Command::new("sleep")
+        .arg("30")
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    let dir = scratch("jobs-reaped");
+    let child = Child {
+        job: sh(&dir, "gone", 1.0, 0, ""),
+        group: other.id(),
+        started: Instant::now(),
+        reaped: Arc::new(Mutex::new(true)),
+    };
+    child.signal(Signal::Kill);
+    assert!(
+        other.try_wait().unwrap().is_none(),
+        "a reaped job's group was signalled"
+    );
+    *child.reaped.lock().unwrap() = false;
+    child.signal(Signal::Kill);
+    assert!(other.wait().unwrap().signal().is_some());
 }
 
 #[test]
@@ -273,6 +371,7 @@ fn a_finish_step_runs_after_each_successful_job() {
         every: Duration::from_secs(60),
         progress: &mut Vec::new(),
         grace: Duration::from_secs(5),
+        settle: Duration::ZERO,
     };
     let policy = Policy {
         fail_fast: true,
@@ -301,7 +400,8 @@ fn jobs_error_messages() {
     let lines = [
         start.to_string(),
         no_program.to_string(),
-        stopped(&[], 2, 1).to_string(),
+        stopped(&[], 2, 1, &[]).to_string(),
+        stopped(&[], 2, 1, &["m001/0/one".to_owned()]).to_string(),
     ];
     insta::assert_snapshot!(lines.join("\n"));
 }

@@ -1,8 +1,11 @@
 //! What a runner of child processes needs from the system: a signal sent to
 //! a whole process group, so a child and everything it started stop
-//! together while no other process does, and a flag set when the runner
+//! together while no other process does; a wait for a child's exit that
+//! leaves it unreaped, so its id, and its group's, cannot be another
+//! process's until the runner reaps it; and a flag set when the runner
 //! itself is asked to stop (interrupted at the terminal, terminated or
-//! hung up), so it can stop its own children before it exits.
+//! hung up), so it can stop its own children before it exits, with the
+//! signals' handling as it was once the runner is done.
 //!
 //! A child put in a process group of its own (`process_group(0)`) leads
 //! it: the group's id is the child's process id. On systems without
@@ -10,6 +13,10 @@
 
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
+
+/// The signals that ask a process to stop: `SIGINT`, `SIGTERM`, `SIGHUP`.
+#[cfg(unix)]
+const STOPS: [libc::c_int; 3] = [libc::SIGINT, libc::SIGTERM, libc::SIGHUP];
 
 /// A signal a runner sends its children's groups.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,17 +69,95 @@ extern "C" fn stop_asked(_: libc::c_int) {
     STOP.store(true, Ordering::SeqCst);
 }
 
-/// Catches the signals that ask this process to stop (`SIGINT`, `SIGTERM`,
-/// `SIGHUP`), so they set the returned flag rather than end it: the runner
-/// stops its children, then exits. Calling it again changes nothing.
+/// Waits until the child `pid` of this process has exited, and leaves it
+/// unreaped: until it is reaped (`Child::wait`), its process id, and the
+/// id of the group it leads, name no other process, so its group can be
+/// signalled safely.
 ///
 /// # Errors
-/// The system's error when a handler cannot be installed; unsupported
-/// where there are no signals.
-pub fn catch_stops() -> io::Result<&'static AtomicBool> {
+/// The system's error when `pid` is no unreaped child of this process;
+/// unsupported where there are no processes to wait on so.
+pub fn wait_exited(pid: u32) -> io::Result<()> {
     #[cfg(unix)]
     {
-        for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
+        let pid = libc::id_t::from(pid);
+        loop {
+            // SAFETY: a zeroed `siginfo_t` is valid, as it holds only
+            // integers and a union of them; `waitid` writes it.
+            let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+            // SAFETY: `info` is ours and lives across the call; `WNOWAIT`
+            // leaves the child as it is, unreaped.
+            let done = unsafe {
+                libc::waitid(
+                    libc::P_PID,
+                    pid,
+                    &raw mut info,
+                    libc::WEXITED | libc::WNOWAIT,
+                )
+            };
+            match done {
+                0 => return Ok(()),
+                _ => {
+                    let error = io::Error::last_os_error();
+                    if error.kind() != io::ErrorKind::Interrupted {
+                        return Err(error);
+                    }
+                }
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = pid;
+        Err(io::Error::from(io::ErrorKind::Unsupported))
+    }
+}
+
+/// The stop signals caught ([`catch_stops`]): their flag, and how each was
+/// handled before, which is put back when this is dropped.
+#[derive(Debug)]
+pub struct Stops {
+    /// The handling of each signal before it was caught.
+    #[cfg(unix)]
+    previous: Vec<(libc::c_int, libc::sigaction)>,
+}
+
+impl Stops {
+    /// Set when this process is asked to stop while the signals are caught.
+    pub fn flag(&self) -> &'static AtomicBool {
+        &STOP
+    }
+}
+
+impl Drop for Stops {
+    /// Puts back each signal's handling as it was before it was caught,
+    /// the last caught first.
+    fn drop(&mut self) {
+        #[cfg(unix)]
+        for (signal, action) in self.previous.drain(..).rev() {
+            // SAFETY: `action` is what the system handed back for this
+            // signal, so it is a valid handling of it.
+            unsafe { libc::sigaction(signal, &raw const action, std::ptr::null_mut()) };
+        }
+    }
+}
+
+/// Catches the signals that ask this process to stop (`SIGINT`, `SIGTERM`,
+/// `SIGHUP`) until the returned value is dropped, so they set its flag,
+/// cleared here, rather than end the process: the runner stops its
+/// children, then exits. Dropping it puts back how they were handled.
+///
+/// # Errors
+/// The system's error when a handler cannot be installed, those installed
+/// put back first; unsupported where there are no signals.
+pub fn catch_stops() -> io::Result<Stops> {
+    #[cfg(unix)]
+    {
+        STOP.store(false, Ordering::SeqCst);
+        let mut stops = Stops {
+            previous: Vec::with_capacity(STOPS.len()),
+        };
+        for signal in STOPS {
             let handler: extern "C" fn(libc::c_int) = stop_asked;
             // SAFETY: a zeroed `sigaction` is valid, as it holds only an
             // integer handler, a signal set and flags; the fields set
@@ -84,15 +169,20 @@ pub fn catch_stops() -> io::Result<&'static AtomicBool> {
             // SAFETY: `sigemptyset` writes the set the pointer points at,
             // which is `action`'s own.
             unsafe { libc::sigemptyset(&raw mut action.sa_mask) };
+            // SAFETY: as above, a zeroed `sigaction` is valid; the system
+            // writes the old handling into it.
+            let mut previous: libc::sigaction = unsafe { std::mem::zeroed() };
             // SAFETY: `action` is a valid handler that only stores to an
-            // atomic, which is safe in a signal handler; no old action is
-            // asked for.
-            let done = unsafe { libc::sigaction(signal, &raw const action, std::ptr::null_mut()) };
+            // atomic, which is safe in a signal handler; `previous` is
+            // ours to write.
+            let done = unsafe { libc::sigaction(signal, &raw const action, &raw mut previous) };
             if done != 0 {
+                // Dropping `stops` puts back those already caught.
                 return Err(io::Error::last_os_error());
             }
+            stops.previous.push((signal, previous));
         }
-        Ok(&STOP)
+        Ok(stops)
     }
     #[cfg(not(unix))]
     Err(io::Error::from(io::ErrorKind::Unsupported))

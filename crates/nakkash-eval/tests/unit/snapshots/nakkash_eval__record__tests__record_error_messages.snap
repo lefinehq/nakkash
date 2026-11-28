@@ -1,6 +1,7 @@
 ---
 source: crates/nakkash-eval/src/../tests/unit/record.rs
-expression: "[unidentified, unnamed].join(\"\\n\")"
+expression: "[unidentified, unnamed, no_cap].join(\"\\n\")"
 ---
 <dir>/stub/nakkash: the binary does not know the commit it was built from; expected a binary built in a git checkout, so its records name their code (R18)
 <dir>/R/runs/s1.json: the report does not name the sample s1
+the machine's memory is not known, so the samples' memory cap is not either; expected `--mem-cap-gib G`

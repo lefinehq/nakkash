@@ -5,16 +5,24 @@
 //! - **Resume.** A job whose output a caller's check finds complete is not
 //!   run again, so a run stopped midway picks up where it was.
 //! - **Stop.** When the stop flag is set (the evaluator catches its own
-//!   interrupt, [`nakkash_machine::process::catch_stops`]), the runner
-//!   signals its own children's groups, never another process, waits for
-//!   them, and reports the run as stopped; their outputs are left as they
-//!   are, for the check to judge on resume.
+//!   interrupt, [`nakkash_machine::process::catch_stops`], and puts the
+//!   signals' handling back when the run ends), the runner signals its own
+//!   children's groups, never another process: a child's exit is waited
+//!   for without reaping it ([`nakkash_machine::process::wait_exited`]),
+//!   and it is reaped under a lock the signalling takes too, so a group is
+//!   signalled only while its leader's id is still its own. It waits for
+//!   them and their finish steps, a bounded time, and reports the run as
+//!   stopped; their outputs are left as they are, for the check to judge
+//!   on resume.
 //! - **Progress.** Every interval it prints jobs done, core-seconds done
 //!   and an estimate of the time left to stderr ([`progress`]).
 //! - **Finish.** Once a child exits with success, a step of the caller's
 //!   runs in the thread that waited on it ([`Finish`]), so work on a job's
 //!   output (reading, checking, compressing it) runs in parallel too; its
 //!   failure is the job's.
+//! - **Memory.** A job just started has not reached its peak, so until it
+//!   has run [`Watch::settle`] its predicted peak is taken off what the
+//!   machine says it could still give ([`admission`]).
 //! - **Cost.** Children write what they cost into their own outputs, so
 //!   the runner reads no resource use.
 
@@ -28,12 +36,12 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use nakkash_format::{Diagnostic, Kind, Result};
-use nakkash_machine::process::{Signal, catch_stops, signal_group};
+use nakkash_machine::process::{Signal, catch_stops, signal_group, wait_exited};
 
 use self::admission::{Reading, Running};
 use self::progress::Progress;
@@ -112,8 +120,13 @@ pub struct Watch<'a> {
     pub every: Duration,
     /// Where progress goes.
     pub progress: &'a mut dyn Write,
-    /// How long stopped children may take to exit before they are killed.
+    /// How long stopped children may take to exit before they are killed,
+    /// and then how long their finish steps may take before the run gives
+    /// up waiting for them.
     pub grace: Duration,
+    /// How long a job runs before the machine's memory reading is taken to
+    /// show its use.
+    pub settle: Duration,
 }
 
 /// The memory this machine reports: what a new process could have, and
@@ -137,24 +150,40 @@ pub fn run(
     done: impl Fn(&Job) -> Result<bool>,
     finish: &Finish,
 ) -> Result<Vec<Outcome>> {
-    let stop = catch_stops()
+    // Caught for the run only: dropped, the signals are handled as before.
+    let stops = catch_stops()
         .map_err(|e| Diagnostic::new(Kind::Io, format!("cannot catch interrupts: {e}")))?;
     let mut stderr = std::io::stderr();
     let watch = Watch {
-        stop,
+        stop: stops.flag(),
         memory: &machine_memory,
         every: Duration::from_secs(10),
         progress: &mut stderr,
         grace: Duration::from_secs(10),
+        settle: Duration::from_secs(10),
     };
     run_with(jobs, policy, done, finish, watch)
 }
 
-/// A running child: its job and when it started.
+/// A running child: its job, the group it leads, when it started, and
+/// whether it has been reaped, set under the lock its group is signalled
+/// under.
 struct Child {
     job: Job,
     group: u32,
     started: Instant,
+    reaped: Arc<Mutex<bool>>,
+}
+
+impl Child {
+    /// Sends `signal` to the child's group unless the child was reaped,
+    /// when its id may be another process's.
+    fn signal(&self, signal: Signal) {
+        let reaped = self.reaped.lock().unwrap_or_else(PoisonError::into_inner);
+        if !*reaped {
+            let _ = signal_group(self.group, signal);
+        }
+    }
 }
 
 /// What a waiting thread sends when its child exits: its group, how it
@@ -167,9 +196,10 @@ type Exit = (u32, std::io::Result<ExitStatus>, Option<Diagnostic>);
 /// with success. Returns how each job run ended, in the order they ended.
 ///
 /// # Errors
-/// What `done` returns; an I/O diagnostic when a log cannot be made or a
-/// job cannot be started (the running ones are stopped first); an invalid
-/// one, once every child has exited, when the stop flag was set.
+/// What `done` returns; an I/O diagnostic when a log cannot be made, a
+/// job cannot be started or waited for (the running ones are stopped
+/// first); an invalid one, once every child has exited, when the stop
+/// flag was set.
 pub fn run_with(
     jobs: Vec<Job>,
     policy: &Policy,
@@ -195,13 +225,22 @@ pub fn run_with(
     let mut failed = false;
     loop {
         if watch.stop.load(Ordering::SeqCst) {
-            stop_all(&running, &exits, watch.grace);
-            return Err(stopped(&outcomes, running.len(), pending.len()));
+            let unfinished = stop_all(&running, &exits, watch.grace);
+            return Err(stopped(
+                &outcomes,
+                running.len(),
+                pending.len(),
+                &unfinished,
+            ));
         }
         loop {
+            let settling = running
+                .iter()
+                .filter(|c| c.started.elapsed() < watch.settle);
             let now = Running {
                 jobs: running.len(),
                 peak_mib: running.iter().map(|c| c.job.peak_mib).sum(),
+                settling_mib: settling.map(|c| c.job.peak_mib).sum(),
             };
             // After a failure, a run that fails fast starts nothing more.
             let admitted = match failed && policy.fail_fast {
@@ -226,12 +265,14 @@ pub fn run_with(
         if let Ok((group, status, error)) = exits.recv_timeout(Duration::from_millis(100)) {
             let at = running.iter().position(|c| c.group == group);
             if let Some(child) = at.map(|at| running.swap_remove(at)) {
-                let status = status.map_err(|e| {
-                    Diagnostic::new(
-                        Kind::Io,
-                        format!("cannot wait for job {}: {e}", child.job.id),
-                    )
-                })?;
+                let status = match status {
+                    Ok(status) => status,
+                    Err(e) => {
+                        let _ = stop_all(&running, &exits, watch.grace);
+                        let message = format!("cannot wait for job {}: {e}", child.job.id);
+                        return Err(Diagnostic::new(Kind::Io, message));
+                    }
+                };
                 let outcome = Outcome {
                     job: child.job.id,
                     status,
@@ -253,8 +294,8 @@ pub fn run_with(
 }
 
 /// Starts `job` in a process group of its own, with a thread waiting on
-/// it that runs `finish` when it exits with success, then sends its exit
-/// to `sender`.
+/// it: once it exits, the thread reaps it under its lock, runs `finish`
+/// when it exited with success, then sends its exit to `sender`.
 fn start_job(job: Job, sender: &mpsc::Sender<Exit>, finish: &Finish) -> Result<Child> {
     let log = open_log(&job.log)?;
     let err = log
@@ -276,8 +317,18 @@ fn start_job(job: Job, sender: &mpsc::Sender<Exit>, finish: &Finish) -> Result<C
     let group = child.id();
     let sender = sender.clone();
     let (finish, waited) = (Arc::clone(finish), job.clone());
+    let reaped = Arc::new(Mutex::new(false));
+    let reaping = Arc::clone(&reaped);
     thread::spawn(move || {
-        let status = child.wait();
+        // Exited but not reaped, the child's id is still its own; reaped
+        // under the lock, no signal can reach a group that is no longer
+        // the job's. A wait that fails leaves the reap to report it.
+        let _ = wait_exited(group);
+        let status = {
+            let mut reaped = reaping.lock().unwrap_or_else(PoisonError::into_inner);
+            *reaped = true;
+            child.wait()
+        };
         let error = match &status {
             Ok(status) if status.success() => finish(&waited).err(),
             _ => None,
@@ -288,6 +339,7 @@ fn start_job(job: Job, sender: &mpsc::Sender<Exit>, finish: &Finish) -> Result<C
         job,
         group,
         started: Instant::now(),
+        reaped,
     })
 }
 
@@ -299,44 +351,64 @@ fn open_log(path: &Path) -> Result<File> {
     File::create(path).map_err(|e| Diagnostic::io("create", path, &e))
 }
 
-/// Asks every running child's group to stop, then kills those still
-/// running after `grace`, and waits until each has exited.
-fn stop_all(running: &[Child], exits: &mpsc::Receiver<Exit>, grace: Duration) {
-    let mut left: Vec<u32> = running.iter().map(|c| c.group).collect();
-    for &group in &left {
-        let _ = signal_group(group, Signal::Terminate);
+/// Asks every running child's group to stop, then kills those not yet
+/// reaped after `grace`, and waits until each has exited and its finish
+/// step has ended, for `grace` again at most. Returns the ids of the jobs
+/// whose finish step it gave up waiting for.
+fn stop_all(running: &[Child], exits: &mpsc::Receiver<Exit>, grace: Duration) -> Vec<String> {
+    for child in running {
+        child.signal(Signal::Terminate);
     }
-    let deadline = Instant::now() + grace;
+    let mut left: Vec<&Child> = running.iter().collect();
+    let killing = Instant::now() + grace;
+    let giving_up = killing + grace;
     let mut killed = false;
     while !left.is_empty() {
-        let wait = deadline
-            .saturating_duration_since(Instant::now())
-            .max(Duration::from_millis(50));
-        match exits.recv_timeout(wait) {
-            Ok((group, ..)) => left.retain(|&g| g != group),
-            Err(mpsc::RecvTimeoutError::Timeout) if !killed => {
-                killed = true;
-                for &group in &left {
-                    let _ = signal_group(group, Signal::Kill);
-                }
+        let now = Instant::now();
+        if !killed && now >= killing {
+            killed = true;
+            for child in &left {
+                child.signal(Signal::Kill);
             }
+        }
+        if now >= giving_up {
+            break;
+        }
+        let until = match killed {
+            true => giving_up,
+            false => killing,
+        };
+        let wait = until
+            .saturating_duration_since(now)
+            .max(Duration::from_millis(10));
+        match exits.recv_timeout(wait) {
+            Ok((group, ..)) => left.retain(|c| c.group != group),
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
         }
     }
+    left.into_iter().map(|c| c.job.id.clone()).collect()
 }
 
 /// The diagnostic of a run stopped with `outcomes` ended, `running` jobs
-/// stopped and `pending` not started.
-fn stopped(outcomes: &[Outcome], running: usize, pending: usize) -> Diagnostic {
-    Diagnostic::new(
-        Kind::Invalid,
-        format!(
-            "stopped: {} jobs ended, {running} stopped, {pending} not started",
-            outcomes.len()
-        ),
-    )
-    .expected("the same command again, which resumes where this run stopped")
+/// stopped, `pending` not started, and the finish steps of `unfinished`
+/// still running when it gave up waiting.
+fn stopped(
+    outcomes: &[Outcome],
+    running: usize,
+    pending: usize,
+    unfinished: &[String],
+) -> Diagnostic {
+    let mut message = format!(
+        "stopped: {} jobs ended, {running} stopped, {pending} not started",
+        outcomes.len()
+    );
+    if !unfinished.is_empty() {
+        let ids = unfinished.join(", ");
+        message.push_str(&format!("; still finishing, left running: {ids}"));
+    }
+    Diagnostic::new(Kind::Invalid, message)
+        .expected("the same command again, which resumes where this run stopped")
 }
 
 #[cfg(test)]

@@ -40,12 +40,14 @@ fn jobs_are_ordered_longest_first_then_by_id() {
 
 #[rstest]
 #[case::nothing_runs_the_longest_starts(Running::default(), Reading { available_mib: Some(0), pressed: true }, Some(0))]
-#[case::the_longest_that_fits(Running { jobs: 1, peak_mib: 6144 }, Reading::default(), Some(1))]
-#[case::none_fits_the_cap(Running { jobs: 1, peak_mib: 9216 }, Reading::default(), None)]
-#[case::slots_full(Running { jobs: 2, peak_mib: 0 }, Reading::default(), None)]
-#[case::under_pressure(Running { jobs: 1, peak_mib: 0 }, Reading { available_mib: None, pressed: true }, None)]
-#[case::above_the_floor(Running { jobs: 1, peak_mib: 0 }, Reading { available_mib: Some(1024 + 2048), pressed: false }, Some(1))]
-#[case::below_the_floor(Running { jobs: 1, peak_mib: 0 }, Reading { available_mib: Some(1024 + 2047), pressed: false }, None)]
+#[case::the_longest_that_fits(Running { jobs: 1, peak_mib: 6144, settling_mib: 0 }, Reading::default(), Some(1))]
+#[case::none_fits_the_cap(Running { jobs: 1, peak_mib: 9216, settling_mib: 0 }, Reading::default(), None)]
+#[case::slots_full(Running { jobs: 2, peak_mib: 0, settling_mib: 0 }, Reading::default(), None)]
+#[case::under_pressure(Running { jobs: 1, peak_mib: 0, settling_mib: 0 }, Reading { available_mib: None, pressed: true }, None)]
+#[case::above_the_floor(Running { jobs: 1, peak_mib: 0, settling_mib: 0 }, Reading { available_mib: Some(1024 + 2048), pressed: false }, Some(1))]
+#[case::settling_below_the_floor(Running { jobs: 1, peak_mib: 1, settling_mib: 1 }, Reading { available_mib: Some(1024 + 2048), pressed: false }, None)]
+#[case::settled_above_the_floor(Running { jobs: 1, peak_mib: 1, settling_mib: 0 }, Reading { available_mib: Some(1024 + 2048), pressed: false }, Some(1))]
+#[case::below_the_floor(Running { jobs: 1, peak_mib: 0, settling_mib: 0 }, Reading { available_mib: Some(1024 + 2047), pressed: false }, None)]
 fn the_longest_job_that_fits_starts(
     #[case] running: Running,
     #[case] reading: Reading,
@@ -68,7 +70,7 @@ proptest! {
         let mut running: Vec<Job> = Vec::new();
         let mut finishes = finishes.into_iter();
         while !pending.is_empty() {
-            let now = Running { jobs: running.len(), peak_mib: running.iter().map(|j| j.peak_mib).sum() };
+            let now = Running { jobs: running.len(), peak_mib: running.iter().map(|j| j.peak_mib).sum(), settling_mib: 0 };
             match next(&pending, now, &POLICY, Reading::default()) {
                 Some(index) => {
                     let fitting = pending.iter().filter(|j| now.jobs == 0 || now.peak_mib + j.peak_mib <= POLICY.mem_cap_mib);

@@ -54,6 +54,10 @@ enum Command {
         /// The most each sample's records may take, in GiB, such as `8`.
         #[arg(long, value_name = "GIB")]
         record_cap: String,
+        /// The most the running samples' predicted peaks may sum to, in
+        /// GiB; three quarters of the machine's memory when not given.
+        #[arg(long, value_name = "G")]
+        mem_cap_gib: Option<NonZero<u64>>,
     },
     /// Record which functions each frame of a base record runs, under
     /// every run condition of the rules: one process of a binary built
@@ -157,6 +161,7 @@ fn run(command: Command, json: bool) -> Result<()> {
             slots,
             threads,
             record_cap,
+            mem_cap_gib,
         } => {
             let args = RecordArgs {
                 bin,
@@ -165,6 +170,7 @@ fn run(command: Command, json: bool) -> Result<()> {
                 slots: slots.get(),
                 threads,
                 record_cap,
+                mem_cap_gib,
             };
             let report = record(&args)?;
             print_report(&report, json, record_line(&report))

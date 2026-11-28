@@ -58,6 +58,27 @@ pub struct RecordArgs {
     /// The most each sample's records may take, in GiB, as `--record-cap`
     /// takes it.
     pub record_cap: String,
+    /// The most the running samples' predicted peaks may sum to, in GiB;
+    /// three quarters of the machine's memory when none.
+    pub mem_cap_gib: Option<NonZero<u64>>,
+}
+
+/// The most the running samples' predicted peaks may sum to, in MiB: what
+/// `flag` says in GiB, else three quarters of the `machine`'s memory in
+/// bytes, the rest left to the system.
+///
+/// # Errors
+/// An invalid diagnostic when neither is known.
+pub fn mem_cap_mib(flag: Option<NonZero<u64>>, machine: Option<u64>) -> Result<u64> {
+    match (flag, machine) {
+        (Some(gib), _) => Ok(gib.get().saturating_mul(1024)),
+        (None, Some(bytes)) => Ok(bytes / nakkash_machine::MIB / 4 * 3),
+        (None, None) => Err(Diagnostic::new(
+            Kind::Invalid,
+            "the machine's memory is not known, so the samples' memory cap is not either",
+        )
+        .expected("`--mem-cap-gib G`")),
+    }
 }
 
 /// What a `record` run did.
@@ -193,7 +214,7 @@ pub fn record(args: &RecordArgs) -> Result<RecordReport> {
         .collect();
     let policy = Policy {
         slots: args.slots,
-        mem_cap_mib: u64::MAX,
+        mem_cap_mib: mem_cap_mib(args.mem_cap_gib, nakkash_machine::memory())?,
         floor_mib: 1024,
         // A sample that fails exits 1 with its report written: the others
         // still run.

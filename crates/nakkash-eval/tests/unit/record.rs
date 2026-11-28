@@ -110,6 +110,7 @@ exit 0
         slots: 1,
         threads: NonZero::new(2).unwrap(),
         record_cap: "1".to_owned(),
+        mem_cap_gib: NonZero::new(64),
     }
 }
 
@@ -199,6 +200,20 @@ fn a_report_that_is_not_the_samples_is_refused(#[case] other_build: bool) {
 }
 
 /// Each error text `record` refuses with, pinned once.
+/// The samples' memory cap is the flag's, else three quarters of the
+/// machine's memory, never unbounded.
+#[rstest]
+#[case::flag(NonZero::new(8), Some(64 << 30), Ok(8192))]
+#[case::machine(None, Some(64 << 30), Ok(49_152))]
+#[case::unknown(None, None, Err(Kind::Invalid))]
+fn the_memory_cap_is_bounded(
+    #[case] flag: Option<NonZero<u64>>,
+    #[case] machine: Option<u64>,
+    #[case] cap: std::result::Result<u64, Kind>,
+) {
+    assert_eq!(mem_cap_mib(flag, machine).map_err(|e| e.kind), cap);
+}
+
 #[test]
 fn record_error_messages() {
     let redacted = |args: &RecordArgs, error: Diagnostic| {
@@ -213,5 +228,6 @@ fn record_error_messages() {
         .write(&args.bin.with_file_name("s1.json"))
         .unwrap();
     let unnamed = redacted(&args, record(&args).unwrap_err());
-    insta::assert_snapshot!([unidentified, unnamed].join("\n"));
+    let no_cap = mem_cap_mib(None, None).unwrap_err().to_string();
+    insta::assert_snapshot!([unidentified, unnamed, no_cap].join("\n"));
 }
