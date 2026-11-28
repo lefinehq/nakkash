@@ -989,6 +989,8 @@ fn pass_verdict(
 fn judge_run(judge: &mut Judge<'_>, selector: &dyn Selector) -> Step<Verdict> {
     let args = judge.args;
     check_args(args)?;
+    // Nothing is judged by an evaluator that cannot say what code it is.
+    crate::pin::judges(&judge.report.evaluator)?;
     begin_out(&args.out)?;
     judge.began = true;
     // 1. Provenance.

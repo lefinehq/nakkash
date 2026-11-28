@@ -5,6 +5,9 @@
 //! record that is not what it names), and 1 when it failed or, for
 //! `compare`, when the two runs differ. `run` exits with the code its
 //! verdict names ([`nakkash_eval::run::report`]): 0, 10, 20, 30 or 40.
+//! Every report names the evaluator's own build; `run`, `cover` and
+//! `record` refuse (30) to work from a build with changes or without a
+//! commit ([`nakkash_eval::pin`]).
 
 use std::num::NonZero;
 use std::path::PathBuf;
@@ -14,6 +17,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use nakkash_engine::record::Build;
 use nakkash_eval::compare::{CompareArgs, compare};
 use nakkash_eval::cover::{CoverArgs, CoverReport, cover};
+use nakkash_eval::pin;
 use nakkash_eval::plan::{self, Order, audit};
 use nakkash_eval::record::{RecordArgs, RecordReport, mem_cap_mib, record};
 use nakkash_eval::rules::Rules;
@@ -337,11 +341,26 @@ fn failed(error: &Diagnostic) -> ExitCode {
     }
 }
 
-/// Prints `report` as one JSON line with `--json`, else as `text`.
+/// A report as it prints: named by the evaluator's build that made it.
+#[derive(serde::Serialize)]
+struct Named<'a, T: serde::Serialize> {
+    /// The evaluator's build.
+    evaluator: &'a Build,
+    /// The report.
+    #[serde(flatten)]
+    report: &'a T,
+}
+
+/// Prints `report` as one JSON line with `--json`, named by the
+/// evaluator's build, else as `text`.
 fn print_report(report: &impl serde::Serialize, json: bool, text: String) -> Result<()> {
     match json {
         true => {
-            let line = serde_json::to_string(report)
+            let named = Named {
+                evaluator: &pin::evaluator(),
+                report,
+            };
+            let line = serde_json::to_string(&named)
                 .map_err(|e| Diagnostic::new(Kind::Invalid, e.to_string()))?;
             println!("{line}");
         }
@@ -388,14 +407,16 @@ fn run(command: Command, json: bool) -> Result<ExitCode> {
     match command {
         Command::Run(flags) => {
             let args = flags.args()?;
-            // Named from its build script in Task 20; unidentified until then.
-            let evaluator = Build {
-                commit: None,
-                tree: None,
-                profile: String::new(),
-            };
-            let report = evaluate(&args, &Interim, &evaluator, audit::seed())?;
-            print_report(&report, json, run_line(&report))?;
+            // Refuses a dirty or unidentified evaluator itself, in its report.
+            let report = evaluate(&args, &Interim, &pin::evaluator(), audit::seed())?;
+            match json {
+                true => println!(
+                    "{}",
+                    serde_json::to_string(&report)
+                        .map_err(|e| Diagnostic::new(Kind::Invalid, e.to_string()))?
+                ),
+                false => println!("{}", run_line(&report)),
+            }
             Ok(ExitCode::from(report.verdict.exit_code()))
         }
         Command::Compare {
@@ -434,6 +455,7 @@ fn run(command: Command, json: bool) -> Result<ExitCode> {
             record_cap,
             mem_cap_gib,
         } => {
+            pin::judges(&pin::evaluator())?;
             let args = RecordArgs {
                 bin,
                 manifest,
@@ -459,6 +481,7 @@ fn run(command: Command, json: bool) -> Result<ExitCode> {
             phases,
             cargo_home,
         } => {
+            pin::judges(&pin::evaluator())?;
             let args = CoverArgs {
                 bin,
                 record,
