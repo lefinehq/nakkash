@@ -61,8 +61,8 @@ pub use diff::{
 };
 pub use export::export_project;
 pub use fidelity::{
-    Change, Floors, Ledger, Manifest, Measure, MeasureOptions, NOISE, Recording, Rule, Sample,
-    Scoreboard, Verdict, Window, compare, measure,
+    Change, Floors, Ledger, Manifest, Measure, MeasureOptions, Measured, NOISE, Recording, Rule,
+    Sample, Scoreboard, Verdict, Window, compare, measure,
 };
 pub use fonts::{
     LOCK_EXTENSION, LayoutJudge, add_fonts_entry, font_names, lock_path, missing_fonts,
@@ -77,7 +77,7 @@ pub use import::{import, import_scene, is_template, measure_layouts, substitute_
 pub use nakkash_import::export::{Change as ExportChange, Plan as ExportPlan};
 pub use nakkash_raster::drawings_reused;
 pub use nakkash_raster::memory::{MemoryStats, stats as memory_stats};
-pub use session::{BAKED_FOLDER, Session, limit_memory, limit_threads};
+pub use session::{BAKED_FOLDER, Session, limit_memory, limit_threads, threads};
 
 pub use nakkash_edit::{EditValue, parse_edit};
 pub use nakkash_format::Id;

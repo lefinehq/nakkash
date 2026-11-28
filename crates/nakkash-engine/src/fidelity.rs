@@ -36,8 +36,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::diff::{Floor, FrameDiff, file_name};
 use crate::record::{
-    Build, Hex128, Platform, Quota, Reuse, Reusing, SampleRecord, Schema, Target, begin_recording,
-    refuse_work_folder, write_sample, write_scene,
+    Build, Hex128, Platform, Quota, Reuse, Reusing, SampleRecord, SampleRun, Schema, Target,
+    begin_recording, refuse_work_folder, write_sample, write_scene,
 };
 use crate::{
     DiffOptions, Session, import_scene, measure_layouts, substitute_fonts, write_document,
@@ -257,6 +257,20 @@ pub struct MeasureOptions {
     pub record: Option<Recording>,
     /// The frames a runner allows to be reused, if any.
     pub reuse: Option<Arc<Reuse>>,
+    /// Whether to report every frame ([`Measured::run`]).
+    pub report: bool,
+}
+
+/// A sample measured: its numbers, and its frames when the run reports.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Measured {
+    /// The sample's numbers, as the ledger holds them.
+    pub measure: Measure,
+    /// Every compared frame, in order, with its identities, hashes and
+    /// unrounded errors and where it came from, and the sample's manifest
+    /// entry, when [`MeasureOptions::report`] is set: always
+    /// [`SampleRun::Measured`].
+    pub run: Option<SampleRun>,
 }
 
 /// Where a fidelity run records its samples, and what build it is.
@@ -480,7 +494,10 @@ fn round(value: &mut serde_json::Value) {
 /// are floors that do not give one for each reference frame and a
 /// background that is not a colour; and so are a record that cannot be
 /// opened for reuse or written, and a reused frame that cannot be read.
-pub fn measure(sample: &Sample, work: &Path, options: &MeasureOptions) -> Result<Measure> {
+///
+/// With [`MeasureOptions::report`], every frame is returned with what it
+/// drew and where from ([`Measured::run`]); nothing else changes.
+pub fn measure(sample: &Sample, work: &Path, options: &MeasureOptions) -> Result<Measured> {
     // The sample is a job: once it is measured, however it ends, the
     // block store keeps nothing.
     let _settles = crate::blocks::Settles;
@@ -506,7 +523,8 @@ pub fn measure(sample: &Sample, work: &Path, options: &MeasureOptions) -> Result
         }
         None => None,
     };
-    // Only a run that records or reuses names its entry.
+    // Only a run that records or reuses names its entry here: a report
+    // names it after the measure, so it changes nothing the run does.
     let entry = (recording.is_some() || listed.is_some())
         .then(|| sample.entry())
         .transpose()
@@ -569,6 +587,7 @@ pub fn measure(sample: &Sample, work: &Path, options: &MeasureOptions) -> Result
             quota: recording.quota.clone(),
         }),
         reuse: reusing,
+        report: options.report,
     };
     let recorded = session.diff_recorded(&diff_options).map_err(under)?;
     let diff = recorded.diff;
@@ -620,7 +639,15 @@ pub fn measure(sample: &Sample, work: &Path, options: &MeasureOptions) -> Result
         };
         write_sample(&dir, &record, quota).map_err(under)?;
     }
-    Ok(measure)
+    // A report that cannot name the entry says so for the sample, whose
+    // numbers stand as a plain run measures them.
+    let run = recorded
+        .runs
+        .map(|frames| match entry.map_or_else(|| sample.entry(), Ok) {
+            Ok(entry) => SampleRun::Measured { entry, frames },
+            Err(error) => SampleRun::failed(&under(error)),
+        });
+    Ok(Measured { measure, run })
 }
 
 /// `path` from the filesystem root, so a scene written elsewhere finds it.
@@ -886,4 +913,4 @@ fn metrics(measure: &Measure) -> BTreeMap<String, f64> {
 
 #[cfg(test)]
 #[path = "../tests/unit/fidelity.rs"]
-mod tests;
+pub(crate) mod tests;

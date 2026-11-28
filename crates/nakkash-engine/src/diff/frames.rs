@@ -2,8 +2,8 @@
 //! coverage pass draws a frame's masks, the measure pass reads its
 //! reference and draws our frame, each once.
 //!
-//! A run that records or reuses also computes the identities of the lists
-//! each frame draws. A frame its reuse vouches for ([`Reusing::frame`]) is
+//! A run that records, reuses or reports also computes the identities of
+//! the lists each frame draws. A frame its reuse vouches for ([`Reusing::frame`]) is
 //! read in place of its draws: its masks in the coverage pass, our frame in
 //! the measure pass, each checked against its record. A run that records
 //! writes each frame as it was drawn or read, with its record.
@@ -25,8 +25,8 @@ use nakkash_raster::{Frame, Image, RenderOptions, frame_identity};
 use super::{DiffOptions, FrameDiff, Masks, Pair};
 use crate::Session;
 use crate::record::{
-    Drawn, FrameRecord, Hex128, Identities, Replay, Target, Times, mask_hash, pixels_hash,
-    read_masks, read_ours, write_frame,
+    Drawn, FrameRecord, FrameRun, Hex128, Identities, Replay, Source, Times, mask_hash,
+    pixels_hash, read_masks, read_ours, write_frame,
 };
 
 /// Frames drawn over the process: our frame and its masks.
@@ -135,8 +135,8 @@ impl Replayer<'_> {
 
 /// What a frame's coverage pass learnt of it, for its measure pass.
 pub(crate) struct Origin<'a> {
-    /// The identities of the lists the frame draws, when the run records
-    /// or reuses.
+    /// The identities of the lists the frame draws, when the run records,
+    /// reuses or reports.
     identities: Option<Identities>,
     /// Where to read our frame from in place of drawing it, when reused.
     reused: Option<Reused<'a>>,
@@ -181,9 +181,9 @@ impl Session {
     /// The coverage pass of frame `index`, at `time` seconds: where the
     /// scene draws then, and where `shown` draws, if given; each its bare
     /// list drawn once, or read from the record `options` reuse when it
-    /// vouches for the frame. A run that neither records nor reuses
-    /// computes no identity, and builds and draws in the order it always
-    /// has, so it fails as it always has.
+    /// vouches for the frame. A run that neither records, reuses nor
+    /// reports computes no identity, and builds and draws in the order it
+    /// always has, so it fails as it always has.
     pub(crate) fn cover<'a>(
         &self,
         shown: Option<&Session>,
@@ -192,7 +192,7 @@ impl Session {
         time: f64,
     ) -> Result<(Masks, Origin<'a>)> {
         let frame = time * self.scene().root.fps;
-        match options.record.is_some() || options.reuse.is_some() {
+        match options.identifies() {
             false => {
                 let (masks, ms) = self.draw_cover(shown, frame)?;
                 let origin = Origin {
@@ -354,21 +354,24 @@ impl Session {
 }
 
 impl Origin<'_> {
-    /// Records frame `index` into `target`, if given: its pixels and masks
-    /// of `pair`, as files within its quota, and its record, with its
-    /// errors `diff`.
+    /// Frame `index`'s run, when `options` record or report it: its
+    /// record, named by the hashes of `pair`'s pixels and masks and by its
+    /// errors `diff`, and where they came from. A run that records writes
+    /// them first, as files within its quota.
     ///
     /// # Errors
     /// As [`write_frame`].
     pub(crate) fn record(
         self,
-        target: Option<&Target>,
+        options: &DiffOptions,
         index: usize,
         pair: Pair,
         diff: &FrameDiff,
-    ) -> Result<Option<FrameRecord>> {
-        // A run that records always knows its frames' identities.
-        let (Some(target), Some(identities)) = (target, self.identities) else {
+    ) -> Result<Option<FrameRun>> {
+        // A run that records or reports always knows its frames' identities.
+        let (true, Some(identities)) =
+            (options.record.is_some() || options.report, self.identities)
+        else {
             return Ok(None);
         };
         let Pair {
@@ -382,10 +385,12 @@ impl Origin<'_> {
             coverage,
             shown,
         };
-        write_frame(&target.dir, index, &drawn, &target.quota)?;
+        if let Some(target) = &options.record {
+            write_frame(&target.dir, index, &drawn, &target.quota)?;
+        }
         let (width, height) = (drawn.ours.width(), drawn.ours.height());
         let Identities { ours, bare, shown } = identities;
-        Ok(Some(FrameRecord {
+        let frame = FrameRecord {
             index,
             file: diff.file.clone(),
             time: diff.time,
@@ -397,7 +402,14 @@ impl Origin<'_> {
             shown_mask: (drawn.shown.as_ref()).map(|mask| mask_hash(mask, width, height)),
             diff: diff.clone(),
             ms: self.ms,
-        }))
+        };
+        let source = match self.reused {
+            Some(reused) => Source::Reused {
+                dir: reused.dir.to_path_buf(),
+            },
+            None => Source::Drawn,
+        };
+        Ok(Some(FrameRun { frame, source }))
     }
 }
 

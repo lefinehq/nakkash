@@ -8,6 +8,12 @@
 //! first; with `--reuse FILE`, the frames a runner's list vouches for are
 //! read from their records in place of drawing them, and the ledger is the
 //! one drawing every frame writes, byte for byte.
+//!
+//! With `--report FILE`, the run also writes every frame's identities,
+//! content hashes and unrounded errors, and whether it was drawn or read
+//! from a record, and each failed sample's diagnostic
+//! (`nakkash.FidelityRun.1`); the ledger and what the run prints do not
+//! change.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -16,7 +22,7 @@ use std::process::ExitCode;
 use std::str::FromStr;
 use std::sync::Arc;
 
-use nakkash_engine::record::{Build, Platform, Quota, Reuse};
+use nakkash_engine::record::{Build, FidelityRun, Platform, Quota, Reuse, RunSchema, SampleRun};
 use nakkash_engine::{
     Change, Diagnostic, Ledger, Manifest, Measure, MeasureOptions, Recording, Result, Rule, Sample,
     Scoreboard, Verdict, Window,
@@ -81,6 +87,8 @@ pub struct Args<'a> {
     pub record: Option<(&'a Path, RecordCap)>,
     /// The runner's list of frames to reuse, if any.
     pub reuse: Option<&'a Path>,
+    /// Where to write the run's report, if anywhere.
+    pub report: Option<&'a Path>,
 }
 
 /// Says on stderr, when `build` cannot name its code, that the records it
@@ -101,14 +109,14 @@ fn unknown_platform(platform: &Platform) -> Option<String> {
 }
 
 /// Measures the samples, prints their numbers, what moved since the
-/// ledger and the score, and writes the ledger when asked. Exits 1 when a sample cannot
+/// ledger and the score, and writes the ledger and the report when asked. Exits 1 when a sample cannot
 /// be measured, or when a number got worse and the ledger is not being
 /// rewritten to accept it.
 ///
 /// # Errors
 /// As [`Manifest::read`], [`Ledger::read`], [`Reuse::read`] and
 /// [`Quota::within`]: a cap that does not fit in the free space is an I/O
-/// error before anything is written.
+/// error before anything is written; and as [`FidelityRun::write`].
 pub fn run(args: &Args<'_>) -> Result<ExitCode> {
     let manifest = Manifest::read(args.manifest)?;
     let before = match args.ledger {
@@ -140,18 +148,22 @@ pub fn run(args: &Args<'_>) -> Result<ExitCode> {
         images: args.images,
         record,
         reuse: args.reuse.map(Reuse::read).transpose()?.map(Arc::new),
+        report: args.report.is_some(),
     };
+    let mut reported = BTreeMap::new();
     for sample in &manifest.samples {
         if !args.only.is_empty() && !args.only.contains(&sample.id) {
             continue;
         }
         match nakkash_engine::measure(sample, args.work, &options) {
-            Ok(measure) => {
-                print_measure(&sample.id, &measure);
-                after.samples.insert(sample.id.clone(), measure);
+            Ok(measured) => {
+                print_measure(&sample.id, &measured.measure);
+                after.samples.insert(sample.id.clone(), measured.measure);
+                reported.extend(measured.run.map(|run| (sample.id.clone(), run)));
             }
             Err(error) => {
                 println!("{}: not measured: {error}", sample.id);
+                reported.insert(sample.id.clone(), SampleRun::failed(&error));
                 failed = true;
             }
         }
@@ -205,6 +217,17 @@ pub fn run(args: &Args<'_>) -> Result<ExitCode> {
         }
         fs::write(path, after.to_json()).map_err(|e| Diagnostic::io("write", path, &e))?;
         println!("wrote {}", path.display());
+    }
+    // Last, and silent: the report adds a file, never a printed line.
+    if let Some(path) = args.report {
+        let run = FidelityRun {
+            schema: RunSchema::V1,
+            platform: Platform::current(),
+            build: build_identity::current(),
+            threads: nakkash_engine::threads(),
+            samples: reported,
+        };
+        run.write(path)?;
     }
     Ok(match failed || (worse && !args.write) {
         true => ExitCode::from(1),

@@ -30,7 +30,7 @@ use nakkash_raster::Image;
 use serde::{Deserialize, Serialize};
 
 use crate::Session;
-use crate::record::{FrameRecord, Replay, Reusing, Target, check_recording};
+use crate::record::{FrameRecord, FrameRun, Replay, Reusing, Target, check_recording};
 
 mod frames;
 
@@ -67,6 +67,13 @@ pub struct DiffOptions {
     /// draws ([`Reusing::frame`]). Everything after the draws is measured
     /// as always, so the diff is the one drawing every frame gives.
     pub reuse: Option<Arc<Reusing>>,
+    /// Whether to report every frame ([`RecordedDiff::runs`]): the
+    /// identities of the lists it drew, the content hashes of its pixels
+    /// and masks and its errors, as a record names them, and whether it was
+    /// drawn or read. A run that neither records nor reuses computes
+    /// identities only when it reports. The frames drawn and the diff are
+    /// the same either way.
+    pub report: bool,
 }
 
 impl DiffOptions {
@@ -86,6 +93,12 @@ impl DiffOptions {
     ///
     /// [D69]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d69-a-reference-frame-passes-over-its-codec-floor
     pub const ERROR_MARGIN: f64 = 0.004;
+
+    /// Whether the diff computes the identities of the lists each frame
+    /// draws: when it records, reuses or reports.
+    pub(crate) fn identifies(&self) -> bool {
+        self.record.is_some() || self.reuse.is_some() || self.report
+    }
 
     /// The scene time of each reference frame, in seconds: frame `i` at
     /// `start + i / fps`.
@@ -254,6 +267,9 @@ pub struct RecordedDiff {
     pub diff: Diff,
     /// What each frame drew, in order, when [`DiffOptions::record`] is set.
     pub frames: Option<Vec<FrameRecord>>,
+    /// What each frame drew and where from, in order, when
+    /// [`DiffOptions::report`] is set.
+    pub runs: Option<Vec<FrameRun>>,
 }
 
 /// One frame drawn and read: our pixels, where we draw, and the reference's.
@@ -351,11 +367,13 @@ impl Session {
                 drawn: error(&pair, &pair.coverage, options.tolerance),
                 union: error(&pair, &union, options.tolerance),
             };
-            let record = origin.record(options.record.as_ref(), i, pair, &diff)?;
-            Ok((diff, record))
+            let run = origin.record(options, i, pair, &diff)?;
+            Ok((diff, run))
         })?;
-        let (frames, records): (Vec<FrameDiff>, Vec<Option<FrameRecord>>) =
+        let (frames, runs): (Vec<FrameDiff>, Vec<Option<FrameRun>>) =
             measured_frames.into_iter().unzip();
+        // Every frame has its run when the diff records or reports.
+        let runs: Vec<FrameRun> = runs.into_iter().flatten().collect();
         let pool = |pick: fn(&FrameDiff) -> f64| pooled(&frames, pick);
         let diff = Diff {
             tolerance: options.tolerance,
@@ -367,9 +385,12 @@ impl Session {
             union_failing: pool(|f| f.union.failing),
             frames,
         };
+        let records =
+            (options.record.as_ref()).map(|_| runs.iter().map(|run| run.frame.clone()).collect());
         Ok(RecordedDiff {
             diff,
-            frames: (options.record.as_ref()).map(|_| records.into_iter().flatten().collect()),
+            frames: records,
+            runs: options.report.then_some(runs),
         })
     }
 }

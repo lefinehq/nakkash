@@ -26,8 +26,10 @@ use winnow::prelude::*;
 use crate::address::{Address, Id, Step};
 use crate::grammar::Parsed;
 
-/// What sort of problem a [`Diagnostic`] reports.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// What sort of problem a [`Diagnostic`] reports. Written by its name, such
+/// as `"Invalid"`, where a file keeps the kind of a failure, as a fidelity
+/// report does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Kind {
     /// A shorthand string or an edit line that cannot be parsed.
     Syntax,

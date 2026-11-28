@@ -121,7 +121,7 @@ fn run(dir: &Path, threads: usize, poison: Option<u8>) -> Run {
     let diff = diffed(&sample).diff;
     blocks::set_poison(None);
     let ledger = Ledger {
-        samples: BTreeMap::from([("layers".to_owned(), measured.expect("measured"))]),
+        samples: BTreeMap::from([("layers".to_owned(), measured.expect("measured").measure)]),
     };
     Run {
         ledger: ledger.to_json(),
@@ -144,6 +144,7 @@ fn diffed(sample: &Sample) -> RecordedDiff {
         ignore: Vec::new(),
         record: None,
         reuse: None,
+        report: false,
     };
     session.diff_recorded(&options).expect("diffed")
 }

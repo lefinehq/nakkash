@@ -21,6 +21,9 @@
 //!   from its folder alone ([`Replay`]), which the record names by the
 //!   content hashes of their bytes ([`open_replay`]).
 //!
+//! A run may also report every frame it measured, drawn or read
+//! ([`FidelityRun`]), with the identities and hashes a record names.
+//!
 //! Every file a recording writes takes its bytes from the run's [`Quota`]
 //! first, so a recording stops at its cap rather than fill the disk.
 //!
@@ -44,6 +47,7 @@ mod pixels;
 mod quota;
 mod replay;
 mod reuse;
+mod run;
 mod sample;
 mod types;
 
@@ -57,6 +61,7 @@ pub use reuse::{
     Identities, Reuse, ReuseSchema, Reusing, SampleReuse, begin_recording, check_recording,
     refuse_work_folder,
 };
+pub use run::{FidelityRun, FrameRun, RunSchema, SampleRun, Source};
 pub use sample::{RECORD, begin_sample, read_pinned, read_sample, write_sample};
 pub use types::{Build, Drawn, FrameRecord, Hex128, Platform, SampleRecord, Schema, Times};
 

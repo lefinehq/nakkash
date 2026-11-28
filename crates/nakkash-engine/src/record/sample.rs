@@ -12,7 +12,7 @@ use nakkash_hash::content_hash;
 use super::files::{sync_dir, temporary, write_whole};
 use super::pixels::is_frame_file;
 use super::replay::{REPLAY, SCENE};
-use super::{Hex128, Quota, SampleRecord};
+use super::{FrameRecord, Hex128, Quota, SampleRecord};
 
 /// The name of a sample's record file in its folder.
 pub const RECORD: &str = "record.json";
@@ -105,7 +105,24 @@ pub fn read_pinned(dir: &Path) -> Result<(SampleRecord, Hex128)> {
     let bytes = fs::read(&path).map_err(|e| Diagnostic::io("read", &path, &e))?;
     let record: SampleRecord = serde_json::from_slice(&bytes)
         .map_err(|e| Diagnostic::invalid_file(&path, e.to_string()).expected(EXPECTED))?;
-    for (i, frame) in record.frames.iter().enumerate() {
+    check_frames(&path, &record.frames, EXPECTED)?;
+    Ok((record, Hex128(content_hash(PIN, &bytes))))
+}
+
+/// Checks that `frames`, read from the file at `path`, are in order and
+/// each agrees with its own errors: its index is its place, its file and
+/// time are its errors', and it names a shown list exactly when it names a
+/// shown mask.
+///
+/// # Errors
+/// An invalid diagnostic, with `path` and `expected`, naming the first
+/// frame that does not.
+pub(super) fn check_frames<'a>(
+    path: &Path,
+    frames: impl IntoIterator<Item = &'a FrameRecord>,
+    expected: &'static str,
+) -> Result<()> {
+    for (i, frame) in frames.into_iter().enumerate() {
         let checks = [
             (
                 frame.index != i,
@@ -133,10 +150,10 @@ pub fn read_pinned(dir: &Path) -> Result<(SampleRecord, Hex128)> {
             ),
         ];
         if let Some((_, message)) = checks.into_iter().find(|(wrong, _)| *wrong) {
-            return Err(Diagnostic::invalid_file(&path, message).expected(EXPECTED));
+            return Err(Diagnostic::invalid_file(path, message).expected(expected));
         }
     }
-    Ok((record, Hex128(content_hash(PIN, &bytes))))
+    Ok(())
 }
 
 #[cfg(test)]

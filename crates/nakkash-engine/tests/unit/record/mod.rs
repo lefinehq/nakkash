@@ -186,6 +186,22 @@ fn every_error_message() {
         ("index", disagreeing(&dir, |f| f.index = 1)),
         ("file", disagreeing(&dir, |f| f.file = "x.png".to_owned())),
         ("time", disagreeing(&dir, |f| f.time = 0.04)),
+        ("run", {
+            fs::write(dir.join(run::tests::REPORT), "{}").unwrap();
+            FidelityRun::read(&dir.join(run::tests::REPORT))
+                .unwrap_err()
+                .to_string()
+        }),
+        ("run frame", {
+            let mut report = run::tests::report();
+            if let Some(SampleRun::Measured { frames, .. }) = report.samples.get_mut("m001") {
+                frames[1].frame.index = 0;
+            }
+            report.write(&dir.join(run::tests::REPORT)).unwrap();
+            FidelityRun::read(&dir.join(run::tests::REPORT))
+                .unwrap_err()
+                .to_string()
+        }),
     ];
     let text = errors
         .iter()

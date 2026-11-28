@@ -15,3 +15,5 @@ record: <dir>/record.json: missing field `schema` at line 1 column 2; expected a
 index: <dir>/record.json: frame 0 has the index 1; expected a record written by this build: {"schema":"nakkash.FidelityRecord.1",…}
 file: <dir>/record.json: frame 0 names the file `x.png`, its errors `f0001.png`; expected a record written by this build: {"schema":"nakkash.FidelityRecord.1",…}
 time: <dir>/record.json: frame 0 is at 0.04s, its errors at 0s; expected a record written by this build: {"schema":"nakkash.FidelityRecord.1",…}
+run: <dir>/run.json: missing field `schema` at line 1 column 2; expected a run's report: {"schema":"nakkash.FidelityRun.1","platform":{…},"build":{…},"threads":10,"samples":{"m001":{"Measured":{"entry":"<32 hex>","frames":[{"frame":{…},"source":"Drawn"}]}}}}
+run frame: <dir>/run.json: sample `m001`: frame 1 has the index 0; expected a run's report: {"schema":"nakkash.FidelityRun.1","platform":{…},"build":{…},"threads":10,"samples":{"m001":{"Measured":{"entry":"<32 hex>","frames":[{"frame":{…},"source":"Drawn"}]}}}}
