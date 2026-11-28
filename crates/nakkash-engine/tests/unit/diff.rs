@@ -63,6 +63,7 @@ pub(crate) fn options(frames: Vec<PathBuf>, fps: f64) -> DiffOptions {
         ignore: Vec::new(),
         record: None,
         reuse: None,
+        report: false,
     }
 }
 

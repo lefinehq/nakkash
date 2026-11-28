@@ -38,6 +38,7 @@ pub fn run(scene: &Path, args: &Args<'_>) -> Result<ExitCode> {
         ignore: args.ignore.to_vec(),
         record: None,
         reuse: None,
+        report: false,
     };
     let diff = session.diff(&options)?;
     print!("{}", summary(&diff));

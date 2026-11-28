@@ -5,7 +5,9 @@
 //! quota before the record, which names each by the content hash of its
 //! bytes, and removed with it when another recording begins. They are read
 //! only against that record ([`open_replay`]): a file another run wrote
-//! over them, or one beside no record, is refused, never drawn.
+//! over them, or one beside no record, is refused, never drawn. A prepared
+//! sample's folder (`fidelity --prepare`) holds them beside its plan
+//! ([`FramePlan`]) in place of a record, and is read against the plan.
 
 use std::fs;
 use std::path::Path;
@@ -14,8 +16,10 @@ use nakkash_format::{Address, Diagnostic, Kind, Result};
 use nakkash_hash::content_hash;
 use serde::{Deserialize, Serialize};
 
-use super::files::write_whole;
-use super::{Hex128, Quota, SampleRecord, read_sample};
+use super::files::{write_taken, write_whole};
+use super::plan::PLAN;
+use super::sample::RECORD;
+use super::{FramePlan, Hex128, Quota, SampleRecord, read_sample};
 
 /// The tag of the hash of a `scene.json`'s bytes.
 const SCENE_TAG: &str = "nakkash.record.scene";
@@ -26,6 +30,10 @@ const REPLAY_TAG: &str = "nakkash.record.replay";
 /// The accepted form of a scene or replay file read against its record.
 const RECORDED: &str =
     "the file the sample was recorded with, as its record names it; record the sample again";
+
+/// The accepted form of a scene or replay file read against its plan.
+const PLANNED: &str =
+    "the file the sample was prepared with, as its plan names it; prepare the sample again";
 
 /// The name of a sample's replay file in its record's folder.
 pub const REPLAY: &str = "sample.json";
@@ -101,13 +109,36 @@ impl Replay {
     /// cannot be written.
     pub fn write(&self, dir: &Path, quota: &Quota) -> Result<Hex128> {
         let path = dir.join(REPLAY);
-        let mut bytes = serde_json::to_vec_pretty(self).map_err(|e| {
-            Diagnostic::invalid_file(&path, format!("cannot write the replay: {e}"))
-        })?;
-        bytes.push(b'\n');
+        let bytes = self.bytes(&path)?;
         write_whole(&path, &bytes, quota)?;
         Ok(Hex128(content_hash(REPLAY_TAG, &bytes)))
     }
+
+    /// The bytes of this replay as `sample.json` at `path` holds them.
+    fn bytes(&self, path: &Path) -> Result<Vec<u8>> {
+        let mut bytes = serde_json::to_vec_pretty(self)
+            .map_err(|e| Diagnostic::invalid_file(path, format!("cannot write the replay: {e}")))?;
+        bytes.push(b'\n');
+        Ok(bytes)
+    }
+}
+
+/// Writes `scene` as `scene.json` and `replay` as `sample.json` in `dir`,
+/// each whole, outside any quota: what a prepared sample draws its frames
+/// from, as a recording of it writes them, byte for byte. The content
+/// hashes of their bytes, scene first, which its plan names them by.
+///
+/// # Errors
+/// An I/O diagnostic when a file cannot be written.
+pub fn write_prepared(dir: &Path, scene: &str, replay: &Replay) -> Result<(Hex128, Hex128)> {
+    write_taken(&dir.join(SCENE), scene.as_bytes())?;
+    let path = dir.join(REPLAY);
+    let bytes = replay.bytes(&path)?;
+    write_taken(&path, &bytes)?;
+    Ok((
+        Hex128(content_hash(SCENE_TAG, scene.as_bytes())),
+        Hex128(content_hash(REPLAY_TAG, &bytes)),
+    ))
 }
 
 /// Writes `scene`, the text of a sample's measured scene, as `scene.json`
@@ -122,57 +153,99 @@ pub fn write_scene(dir: &Path, scene: &str, quota: &Quota) -> Result<Hex128> {
     Ok(Hex128(content_hash(SCENE_TAG, scene.as_bytes())))
 }
 
-/// A recorded sample opened to draw its frames again: its record, its
-/// replay and the text of its scene, each file checked against the record.
+/// What names a sample's scene and replay in its folder: a record, or the
+/// plan of a prepared sample.
+#[derive(Debug, Clone, Serialize)]
+pub enum ReplaySource {
+    /// A recorded sample's record (`record.json`).
+    Record(SampleRecord),
+    /// A prepared sample's plan (`plan.json`).
+    Plan(FramePlan),
+}
+
+impl ReplaySource {
+    /// The content hashes of the scene's and the replay's bytes it names,
+    /// what it is called in a refusal, and the file a refusal expects.
+    fn names(&self) -> (Hex128, Hex128, &'static str, &'static str) {
+        match self {
+            ReplaySource::Record(record) => (record.scene, record.replay, "record", RECORDED),
+            ReplaySource::Plan(plan) => (plan.scene, plan.replay, "plan", PLANNED),
+        }
+    }
+}
+
+/// A recorded or prepared sample opened to draw its frames again: its
+/// record or plan, its replay and the text of its scene, each file checked
+/// against the record or plan.
 #[derive(Debug, Clone)]
 pub struct Replayed {
-    /// The sample's record.
-    pub record: SampleRecord,
+    /// The sample's record or plan.
+    pub source: ReplaySource,
     /// How its frames are drawn.
     pub replay: Replay,
     /// The text of its measured scene, as `scene.json` holds it.
     pub scene: String,
 }
 
-/// Opens the sample recorded in `dir` to draw its frames again: its record
-/// first, then `sample.json` and `scene.json`, each read once and refused
-/// unless its bytes hash to what the record names.
+/// Opens the sample recorded or prepared in `dir` to draw its frames
+/// again: its record or its plan first, whichever the folder holds, then
+/// `sample.json` and `scene.json`, each read once and refused unless its
+/// bytes hash to what the record or plan names.
 ///
 /// # Errors
-/// As [`read_sample`] for a folder without a record; an I/O diagnostic
-/// when a file cannot be read; an invalid one, with its path, when a file
-/// is not the one the record names, or `sample.json` is not a replay, or
+/// An invalid diagnostic, with the folder, when it holds both a record and
+/// a plan; as [`read_sample`] for a folder with neither, or as
+/// [`FramePlan::read`] for one with a plan; an I/O diagnostic when a file
+/// cannot be read; an invalid one, with its path, when a file is not the
+/// one the record or plan names, or `sample.json` is not a replay, or
 /// `scene.json` is not text.
 pub fn open_replay(dir: &Path) -> Result<Replayed> {
-    let record = read_sample(dir)?;
+    let source = match (dir.join(RECORD).exists(), dir.join(PLAN).exists()) {
+        (true, true) => {
+            return Err(Diagnostic::invalid_file(
+                dir,
+                format!("the folder holds both a {RECORD} and a {PLAN}"),
+            )
+            .expected("a sample's folder, recorded or prepared, never both"));
+        }
+        (false, true) => ReplaySource::Plan(FramePlan::read(dir)?),
+        _ => ReplaySource::Record(read_sample(dir)?),
+    };
+    let (scene, replay, by, expected) = source.names();
     let replay_path = dir.join(REPLAY);
-    let bytes = recorded(&replay_path, REPLAY_TAG, record.replay)?;
+    let bytes = recorded(&replay_path, REPLAY_TAG, replay, (by, expected))?;
     let replay = Replay::parse(&replay_path, &bytes)?;
     let scene_path = dir.join(SCENE);
-    let scene = String::from_utf8(recorded(&scene_path, SCENE_TAG, record.scene)?)
-        .map_err(|e| Diagnostic::invalid_file(&scene_path, e.to_string()).expected(RECORDED))?;
+    let scene = String::from_utf8(recorded(&scene_path, SCENE_TAG, scene, (by, expected))?)
+        .map_err(|e| Diagnostic::invalid_file(&scene_path, e.to_string()).expected(expected))?;
     Ok(Replayed {
-        record,
+        source,
         replay,
         scene,
     })
 }
 
 /// The bytes of the file at `path`, whose content hash, tagged `tag`, its
-/// record names as `named`.
-fn recorded(path: &Path, tag: &str, named: Hex128) -> Result<Vec<u8>> {
+/// record or plan names as `named`; `by` is what names it and the file a
+/// refusal expects.
+fn recorded(
+    path: &Path,
+    tag: &str,
+    named: Hex128,
+    (by, expected): (&str, &'static str),
+) -> Result<Vec<u8>> {
     let bytes = fs::read(path).map_err(|e| Diagnostic::io("read", path, &e))?;
     let found = Hex128(content_hash(tag, &bytes));
     match found == named {
         true => Ok(bytes),
         false => Err(Diagnostic::invalid_file(
             path,
-            format!("the file hashes to {found}, not to the {named} its record names"),
+            format!("the file hashes to {found}, not to the {named} its {by} names"),
         )
-        .expected(RECORDED)),
+        .expected(expected)),
     }
 }
 
 #[cfg(test)]
 #[path = "../../tests/unit/record/replay.rs"]
-mod tests;
+pub(crate) mod tests;

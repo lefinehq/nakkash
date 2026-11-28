@@ -24,7 +24,7 @@ const STAR: &str = concat!(
 );
 
 /// A scratch folder for the test `name`, empty.
-fn scratch(name: &str) -> PathBuf {
+pub(crate) fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("nakkash-fidelity-{}-{name}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).expect("create a scratch folder");
@@ -135,7 +135,7 @@ fn a_sample_measured_against_its_own_frames_has_no_error() {
         fs::write(first.reference.join(format!("f{i}.png")), png).unwrap();
     }
     let sample = Sample { fps: 0.5, ..first };
-    let measure = measure(&sample, &work, &with_images(true)).unwrap();
+    let measure = measure(&sample, &work, &with_images(true)).unwrap().measure;
     assert!(measure.unsupported.is_empty(), "{measure:?}");
     assert_eq!((measure.texts, measure.text_worst), (0, Some(0.0)));
     assert_eq!(measure.all.frames, 3);
@@ -161,7 +161,9 @@ fn a_sample_measured_against_its_own_frames_has_no_error() {
         floor: Some(floor.clone()),
         ..sample.clone()
     };
-    let measure = super::measure(&floored, &work, &with_images(false)).unwrap();
+    let measure = super::measure(&floored, &work, &with_images(false))
+        .unwrap()
+        .measure;
     assert_eq!(measure.all.floor.map(|f| (f * 1e6).round()), Some(20_000.0));
     assert_eq!(measure.all.frames_passing_floor, Some(3));
     let settled = measure.settled.and_then(|w| w.floor);
@@ -222,7 +224,9 @@ fn a_sample_is_measured_over_the_background_its_reference_shows() {
     };
     // Over the project's background, everything the star leaves uncovered
     // fails.
-    let measure = super::measure(&project, &work, &with_images(false)).unwrap();
+    let measure = super::measure(&project, &work, &with_images(false))
+        .unwrap()
+        .measure;
     assert_eq!(measure.all.frames_passing, Some(0));
     assert_eq!(measure.bg, None);
     // Over the reference's, nothing does, and the measure says what it was
@@ -231,7 +235,9 @@ fn a_sample_is_measured_over_the_background_its_reference_shows() {
         bg: Some(other.into()),
         ..project.clone()
     };
-    let measure = super::measure(&given, &work, &with_images(false)).unwrap();
+    let measure = super::measure(&given, &work, &with_images(false))
+        .unwrap()
+        .measure;
     assert_eq!(measure.all.content_failing, Some(0.0));
     assert_eq!(measure.all.frames_passing, Some(2));
     assert_eq!(measure.bg.as_deref(), Some(other));
@@ -714,7 +720,7 @@ fn a_ledger_from_before_floors_reads_and_compares_as_strict() {
 
 /// The star sample, compared every second over its first two seconds, with
 /// its reference drawn from its own scene into `dir`.
-fn star_sample(dir: &Path) -> Sample {
+pub(crate) fn star_sample(dir: &Path) -> Sample {
     let import = import_scene(STAR, &Options::default(), None).unwrap();
     let session: Session = write_document(&import.json).parse().unwrap();
     let fps = import.json["fps"].as_f64().unwrap();
@@ -777,7 +783,7 @@ fn reusing_all(dir: &Path, ids: &[&str]) -> MeasureOptions {
 /// A measure and how many renders it drew.
 fn measured(sample: &Sample, work: &Path, options: &MeasureOptions) -> (Measure, usize) {
     let mut measure = None;
-    let n = renders(|| measure = Some(super::measure(sample, work, options).unwrap()));
+    let n = renders(|| measure = Some(super::measure(sample, work, options).unwrap().measure));
     (measure.unwrap(), n)
 }
 
@@ -997,9 +1003,9 @@ fn a_sample_is_known_by_its_whole_entry() {
     assert_eq!(base.entry().unwrap(), sample("s1", None).entry().unwrap());
 }
 
-/// The entry is hashed only by a run that records or reuses: a plain run
-/// of a sample whose paths are not Unicode is measured as it always was,
-/// and fails, if at all, as it always did.
+/// The entry is hashed first only by a run that records or reuses: a
+/// plain or reporting run of a sample whose paths are not Unicode is
+/// measured as it always was, and fails, if at all, as it always did.
 #[cfg(unix)]
 #[test]
 fn an_entry_whose_path_is_not_unicode_is_hashed_only_when_recording() {
@@ -1016,6 +1022,12 @@ fn an_entry_whose_path_is_not_unicode_is_hashed_only_when_recording() {
     // A plain run gets past the entry, to the import of a missing project.
     let plain = super::measure(&sample, &work, &MeasureOptions::default()).unwrap_err();
     assert!(!plain.message.contains("manifest entry"), "{plain}");
+    // A run that reports fails as a plain run does.
+    let report = MeasureOptions {
+        report: true,
+        ..MeasureOptions::default()
+    };
+    assert_eq!(super::measure(&sample, &work, &report).unwrap_err(), plain);
     // A run that records names its entry, and cannot.
     let records = dir.join("records");
     let recorded = super::measure(&sample, &work, &recording(&records)).unwrap_err();

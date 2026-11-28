@@ -15,3 +15,12 @@ record: <dir>/record.json: missing field `schema` at line 1 column 2; expected a
 index: <dir>/record.json: frame 0 has the index 1; expected a record written by this build: {"schema":"nakkash.FidelityRecord.1",…}
 file: <dir>/record.json: frame 0 names the file `x.png`, its errors `f0001.png`; expected a record written by this build: {"schema":"nakkash.FidelityRecord.1",…}
 time: <dir>/record.json: frame 0 is at 0.04s, its errors at 0s; expected a record written by this build: {"schema":"nakkash.FidelityRecord.1",…}
+run: <dir>/run.json: missing field `schema` at line 1 column 2; expected a run's report: {"schema":"nakkash.FidelityRun.1","platform":{…},"build":{…},"threads":10,"samples":{"m001":{"Measured":{"entry":"<32 hex>","frames":[{"frame":{…},"source":"Drawn"}]}}}}
+run frame: <dir>/run.json: sample `m001`: frame 1 has the index 0; expected a run's report: {"schema":"nakkash.FidelityRun.1","platform":{…},"build":{…},"threads":10,"samples":{"m001":{"Measured":{"entry":"<32 hex>","frames":[{"frame":{…},"source":"Drawn"}]}}}}
+plan: <dir>/plan.json: missing field `schema` at line 1 column 2; expected a plan written by `fidelity --prepare`: {"schema":"nakkash.FramePlan.1","sample":"m001",…,"frames":[{"index":0,"file":"f0001.png","time":0.0,"identities":{…}}]}
+plan frame: <dir>/plan.json: frame 1 has the index 0; expected a plan written by `fidelity --prepare`: {"schema":"nakkash.FramePlan.1","sample":"m001",…,"frames":[{"index":0,"file":"f0001.png","time":0.0,"identities":{…}}]}
+failed: <dir>/failed.json: it holds a measured sample, not a failure; expected a failure written by `fidelity --prepare`: {"Failed":{"kind":"Invalid","message":"…"}}
+plan and record: <dir>: the folder holds both a record.json and a plan.json; expected a sample's folder, recorded or prepared, never both
+prepare into a record: <dir>: the folder holds a record.json, which preparing would write over; expected a folder for prepared samples apart from the records
+plan names: <dir>/planned/sample.json: the file hashes to 20a9fa9310b2341bcdccab929b3ce782, not to the 000000000000000000000000000007e9 its plan names; expected the file the sample was prepared with, as its plan names it; prepare the sample again
+record into a plan: <dir>/planned: the folder holds a prepared sample's plan.json, which recording would write over; expected a folder for records apart from the prepared samples

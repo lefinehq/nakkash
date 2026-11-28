@@ -186,6 +186,61 @@ fn every_error_message() {
         ("index", disagreeing(&dir, |f| f.index = 1)),
         ("file", disagreeing(&dir, |f| f.file = "x.png".to_owned())),
         ("time", disagreeing(&dir, |f| f.time = 0.04)),
+        ("run", {
+            fs::write(dir.join(run::tests::REPORT), "{}").unwrap();
+            FidelityRun::read(&dir.join(run::tests::REPORT))
+                .unwrap_err()
+                .to_string()
+        }),
+        ("run frame", {
+            let mut report = run::tests::report();
+            if let Some(SampleRun::Measured { frames, .. }) = report.samples.get_mut("m001") {
+                frames[1].frame.index = 0;
+            }
+            report.write(&dir.join(run::tests::REPORT)).unwrap();
+            FidelityRun::read(&dir.join(run::tests::REPORT))
+                .unwrap_err()
+                .to_string()
+        }),
+        ("plan", {
+            fs::write(dir.join(PLAN), "{}").unwrap();
+            FramePlan::read(&dir).unwrap_err().to_string()
+        }),
+        ("plan frame", {
+            let mut plan = plan::tests::plan();
+            plan.frames[1].index = 0;
+            plan.write(&dir).unwrap();
+            FramePlan::read(&dir).unwrap_err().to_string()
+        }),
+        ("failed", {
+            fs::write(
+                dir.join(FAILED),
+                r#"{"Measured":{"entry":"0000000000000000000000000000feed","frames":[]}}"#,
+            )
+            .unwrap();
+            read_failed(&dir).unwrap_err().to_string()
+        }),
+        ("plan and record", {
+            // The record written by the cases above, and the plan of the case
+            // before.
+            open_replay(&dir).unwrap_err().to_string()
+        }),
+        (
+            "prepare into a record",
+            begin_plan(&dir).unwrap_err().to_string(),
+        ),
+        ("plan names", {
+            let planned = dir.join("planned");
+            fs::create_dir_all(&planned).unwrap();
+            plan::tests::plan().write(&planned).unwrap();
+            replay::tests::replay().write(&planned, &room()).unwrap();
+            open_replay(&planned).unwrap_err().to_string()
+        }),
+        ("record into a plan", {
+            begin_recording(&dir.join("planned"), None)
+                .unwrap_err()
+                .to_string()
+        }),
     ];
     let text = errors
         .iter()

@@ -31,13 +31,14 @@ use std::sync::Arc;
 
 use nakkash_format::{Address, Diagnostic, Kind, Result};
 use nakkash_hash::content_hash;
-use nakkash_import::map::Options;
+use nakkash_import::map::{Import, Options};
 use serde::{Deserialize, Serialize};
 
 use crate::diff::{Floor, FrameDiff, file_name};
 use crate::record::{
-    Build, Hex128, Platform, Quota, Reuse, Reusing, SampleRecord, Schema, Target, begin_recording,
-    refuse_work_folder, write_sample, write_scene,
+    Build, FramePlan, Hex128, PlanSchema, PlannedFrame, Platform, Quota, Reuse, Reusing, SCENE,
+    SampleRecord, SampleRun, Schema, Target, begin_plan, begin_recording, refuse_work_folder,
+    write_failed, write_prepared, write_sample, write_scene,
 };
 use crate::{
     DiffOptions, Session, import_scene, measure_layouts, substitute_fonts, write_document,
@@ -257,6 +258,20 @@ pub struct MeasureOptions {
     pub record: Option<Recording>,
     /// The frames a runner allows to be reused, if any.
     pub reuse: Option<Arc<Reuse>>,
+    /// Whether to report every frame ([`Measured::run`]).
+    pub report: bool,
+}
+
+/// A sample measured: its numbers, and its frames when the run reports.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Measured {
+    /// The sample's numbers, as the ledger holds them.
+    pub measure: Measure,
+    /// Every compared frame, in order, with its identities, hashes and
+    /// unrounded errors and where it came from, and the sample's manifest
+    /// entry, when [`MeasureOptions::report`] is set: always
+    /// [`SampleRun::Measured`].
+    pub run: Option<SampleRun>,
 }
 
 /// Where a fidelity run records its samples, and what build it is.
@@ -480,14 +495,14 @@ fn round(value: &mut serde_json::Value) {
 /// are floors that do not give one for each reference frame and a
 /// background that is not a colour; and so are a record that cannot be
 /// opened for reuse or written, and a reused frame that cannot be read.
-pub fn measure(sample: &Sample, work: &Path, options: &MeasureOptions) -> Result<Measure> {
+///
+/// With [`MeasureOptions::report`], every frame is returned with what it
+/// drew and where from ([`Measured::run`]); nothing else changes.
+pub fn measure(sample: &Sample, work: &Path, options: &MeasureOptions) -> Result<Measured> {
     // The sample is a job: once it is measured, however it ends, the
     // block store keeps nothing.
     let _settles = crate::blocks::Settles;
-    let under = |d: Diagnostic| {
-        let message = format!("sample `{}`: {}", sample.id, d.message);
-        Diagnostic { message, ..d }
-    };
+    let under = under(&sample.id);
     let listed = (options.reuse.as_ref()).and_then(|reuse| reuse.samples.get(&sample.id));
     // The recording begins first, so a sample that fails anywhere leaves no
     // record, not even the one of the run before it.
@@ -506,7 +521,8 @@ pub fn measure(sample: &Sample, work: &Path, options: &MeasureOptions) -> Result
         }
         None => None,
     };
-    // Only a run that records or reuses names its entry.
+    // Only a run that records or reuses names its entry here: a report
+    // names it after the measure, so it changes nothing the run does.
     let entry = (recording.is_some() || listed.is_some())
         .then(|| sample.entry())
         .transpose()
@@ -517,31 +533,8 @@ pub fn measure(sample: &Sample, work: &Path, options: &MeasureOptions) -> Result
         .map(Arc::new);
     let dir = work.join(&sample.id);
     fs::create_dir_all(&dir).map_err(|e| under(Diagnostic::io("create", &dir, &e)))?;
-    let fonts = sample
-        .fonts
-        .iter()
-        .map(|font| absolute(font).display().to_string())
-        .collect();
-    let import_options = Options {
-        comp: sample.comp.clone(),
-        fonts,
-        ..Options::default()
-    };
-    // Footage is named by absolute paths, as fonts are, so the scene finds
-    // it from the work folder without a copy.
-    let mut import = import_scene(&sample.project, &import_options, None).map_err(under)?;
-    // The sample's fonts are absolute, so the scene finds them from anywhere.
-    let unset: Session = write_document(&import.json).parse().map_err(under)?;
-    let fonts = unset.fonts().map_err(under)?;
-    substitute_fonts(&mut import, fonts).map_err(under)?;
-    measure_layouts(&sample.project, &import_options, None, &mut import, fonts).map_err(under)?;
-    // Only the measured scene changes: the background is how the reference
-    // was rendered, not what the project holds.
-    if let (Some(bg), Some(scene)) = (&sample.bg, import.json.as_object_mut()) {
-        scene.insert("bg".into(), serde_json::json!(bg));
-    }
+    let (import, text) = import_sample(sample).map_err(under)?;
     let scene = dir.join("scene.json");
-    let text = write_document(&import.json);
     fs::write(&scene, &text).map_err(|e| under(Diagnostic::io("write", &scene, &e)))?;
     // Drawn from the text written, not the file read back: another run on
     // the same work folder may write over it, and the record names this
@@ -558,17 +551,14 @@ pub fn measure(sample: &Sample, work: &Path, options: &MeasureOptions) -> Result
         None => None,
     };
     let diff_options = DiffOptions {
-        frames,
-        fps: sample.fps,
-        start: sample.start,
-        tolerance: DiffOptions::TOLERANCE,
         images: options.images.then(|| dir.join("errors")),
-        ignore: sample.ignore.clone(),
         record: (recording.as_ref()).map(|(dir, recording)| Target {
             dir: dir.clone(),
             quota: recording.quota.clone(),
         }),
         reuse: reusing,
+        report: options.report,
+        ..compared(sample, frames)
     };
     let recorded = session.diff_recorded(&diff_options).map_err(under)?;
     let diff = recorded.diff;
@@ -620,7 +610,150 @@ pub fn measure(sample: &Sample, work: &Path, options: &MeasureOptions) -> Result
         };
         write_sample(&dir, &record, quota).map_err(under)?;
     }
-    Ok(measure)
+    // A report that cannot name the entry says so for the sample, whose
+    // numbers stand as a plain run measures them.
+    let run = recorded
+        .runs
+        .map(|frames| match entry.map_or_else(|| sample.entry(), Ok) {
+            Ok(entry) => SampleRun::Measured { entry, frames },
+            Err(error) => SampleRun::failed(&under(error)),
+        });
+    Ok(Measured { measure, run })
+}
+
+/// What a diagnostic of the sample `id` says: its message under the
+/// sample's id.
+pub(crate) fn under(id: &str) -> impl Fn(Diagnostic) -> Diagnostic + Copy + '_ {
+    move |d: Diagnostic| {
+        let message = format!("sample `{id}`: {}", d.message);
+        Diagnostic { message, ..d }
+    }
+}
+
+/// `sample` imported as a fidelity run measures it, and the text of its
+/// measured scene. A font the sample does not give is set in the closest
+/// face it has ([`substitute_fonts`]); the stored layouts are measured; the
+/// sample's background, if it gives one, replaces the project's.
+///
+/// # Errors
+/// The import's and the session's diagnostics.
+fn import_sample(sample: &Sample) -> Result<(Import, String)> {
+    let fonts = sample
+        .fonts
+        .iter()
+        .map(|font| absolute(font).display().to_string())
+        .collect();
+    let import_options = Options {
+        comp: sample.comp.clone(),
+        fonts,
+        ..Options::default()
+    };
+    // Footage is named by absolute paths, as fonts are, so the scene finds
+    // it from the work folder without a copy.
+    let mut import = import_scene(&sample.project, &import_options, None)?;
+    // The sample's fonts are absolute, so the scene finds them from anywhere.
+    let unset: Session = write_document(&import.json).parse()?;
+    let fonts = unset.fonts()?;
+    substitute_fonts(&mut import, fonts)?;
+    measure_layouts(&sample.project, &import_options, None, &mut import, fonts)?;
+    // Only the measured scene changes: the background is how the reference
+    // was rendered, not what the project holds.
+    if let (Some(bg), Some(scene)) = (&sample.bg, import.json.as_object_mut()) {
+        scene.insert("bg".into(), serde_json::json!(bg));
+    }
+    let text = write_document(&import.json);
+    Ok((import, text))
+}
+
+/// How a fidelity run compares `sample` with its reference `frames`:
+/// neither writing error images, recording, reusing nor reporting.
+fn compared(sample: &Sample, frames: Vec<PathBuf>) -> DiffOptions {
+    DiffOptions {
+        frames,
+        fps: sample.fps,
+        start: sample.start,
+        tolerance: DiffOptions::TOLERANCE,
+        images: None,
+        ignore: sample.ignore.clone(),
+        record: None,
+        reuse: None,
+        report: false,
+    }
+}
+
+/// Prepares `sample` into its folder under `dir`, `dir/<id>`, as `build`:
+/// what each of its frames will draw, by the identities a run computes
+/// for it, and the scene and replay a recording of it writes, byte for
+/// byte ([`FramePlan`]). It is imported and its lists are built as
+/// [`measure`] imports and builds them, and nothing is drawn: no reference
+/// frame is opened, only their names listed, and no frame of the scene is
+/// drawn.
+///
+/// The folder's plan and failure are removed first, and the plan is
+/// written last, whole. A sample that fails after that is written as
+/// `failed.json` ([`SampleRun::Failed`]), with the diagnostic a measure of
+/// it fails with when it fails in the import, the text layouts, the floors
+/// or the frame times.
+///
+/// # Errors
+/// An invalid diagnostic when the sample's id is not one folder name, or
+/// its folder holds a record ([`begin_plan`]); the import's, the session's
+/// or the lists' diagnostics, under the sample's id; an I/O diagnostic
+/// when a file cannot be written.
+pub fn prepare(sample: &Sample, dir: &Path, build: &Build) -> Result<FramePlan> {
+    // As a measure, the sample is a job: the block store keeps nothing.
+    let _settles = crate::blocks::Settles;
+    let under = under(&sample.id);
+    sample.check_id().map_err(under)?;
+    let folder = dir.join(&sample.id);
+    begin_plan(&folder).map_err(under)?;
+    match plan_sample(sample, &folder, build).map_err(under) {
+        Ok(plan) => {
+            plan.write(&folder).map_err(under)?;
+            Ok(plan)
+        }
+        Err(error) => {
+            write_failed(&folder, &SampleRun::failed(&error)).map_err(under)?;
+            Err(error)
+        }
+    }
+}
+
+/// The plan of `sample`, its scene and replay written into `folder`.
+fn plan_sample(sample: &Sample, folder: &Path, build: &Build) -> Result<FramePlan> {
+    let entry = sample.entry()?;
+    let (import, text) = import_sample(sample)?;
+    let session = Session::open_text(folder.join(SCENE), text.clone())?;
+    // Held as a measure holds it, so a sample that fails there fails here.
+    session.text_geometry(&import.texts)?;
+    let frames = DiffOptions::frames_in(&sample.reference)?;
+    if let Some(path) = &sample.floor {
+        Floors::read(path)?.of(&frames)?;
+    }
+    let options = compared(sample, frames);
+    let replay = options.replay(&session)?;
+    options.check_times(&session, &replay)?;
+    let identities = session.replayer(&replay)?.identities()?;
+    let (scene, replay_hash) = write_prepared(folder, &text, &replay)?;
+    let frames = (options.frames.iter().zip(&replay.times).zip(identities))
+        .enumerate()
+        .map(|(index, ((path, time), identities))| PlannedFrame {
+            index,
+            file: file_name(path),
+            time: *time,
+            identities,
+        })
+        .collect();
+    Ok(FramePlan {
+        schema: PlanSchema::V1,
+        sample: sample.id.clone(),
+        platform: Platform::current(),
+        build: build.clone(),
+        entry,
+        scene,
+        replay: replay_hash,
+        frames,
+    })
 }
 
 /// `path` from the filesystem root, so a scene written elsewhere finds it.
@@ -886,4 +1019,4 @@ fn metrics(measure: &Measure) -> BTreeMap<String, f64> {
 
 #[cfg(test)]
 #[path = "../tests/unit/fidelity.rs"]
-mod tests;
+pub(crate) mod tests;

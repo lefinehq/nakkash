@@ -451,6 +451,24 @@ enum Command {
         /// place of drawing it, where it still draws what was recorded.
         #[arg(long, value_name = "FILE")]
         reuse: Option<PathBuf>,
+        /// Also write, into FILE, every frame's identities, pixel and mask
+        /// hashes and unrounded errors, and whether it was drawn or reused,
+        /// and each failed sample's diagnostic (`nakkash.FidelityRun.1`).
+        /// The ledger and the printed lines do not change.
+        #[arg(long, value_name = "FILE")]
+        report: Option<PathBuf>,
+        /// Prepare each sample into `DIR/<id>/` instead of measuring it:
+        /// import it and build its lists, draw nothing and open no
+        /// reference frame, and write `scene.json` and `sample.json` as a
+        /// recording would, then `plan.json` (`nakkash.FramePlan.1`), the
+        /// identities of the lists each frame will draw. A sample that
+        /// fails is written as `failed.json`, and the run exits 1.
+        #[arg(
+            long,
+            value_name = "DIR",
+            conflicts_with_all = ["ledger", "work", "images", "record", "reuse", "report"]
+        )]
+        prepare: Option<PathBuf>,
     },
     /// Draw frames of a sample recorded by `fidelity --record` again, from
     /// its folder alone, and print one JSON line a frame, in index order:
@@ -753,6 +771,12 @@ fn main() -> ExitCode {
         ),
         Command::Fidelity {
             manifest,
+            only,
+            prepare: Some(dir),
+            ..
+        } => commands::fidelity::prepare(&manifest, &dir, &only),
+        Command::Fidelity {
+            manifest,
             ledger,
             write,
             work,
@@ -761,6 +785,8 @@ fn main() -> ExitCode {
             record,
             record_cap,
             reuse,
+            report,
+            prepare: None,
         } => commands::fidelity::run(&commands::fidelity::Args {
             manifest: &manifest,
             ledger: ledger.as_deref(),
@@ -770,6 +796,7 @@ fn main() -> ExitCode {
             only: &only,
             record: record.as_deref().zip(record_cap),
             reuse: reuse.as_deref(),
+            report: report.as_deref(),
         }),
         Command::Frames {
             sample,

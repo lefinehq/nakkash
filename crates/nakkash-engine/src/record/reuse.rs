@@ -21,6 +21,7 @@ use std::path::{Component, Path, PathBuf};
 use nakkash_format::{Diagnostic, Kind, Result};
 use serde::{Deserialize, Serialize};
 
+use super::plan::refuse_prepared;
 use super::sample::{RECORD, begin_sample, read_pinned};
 use super::{FrameRecord, Hex128, Platform, SampleRecord};
 
@@ -284,9 +285,11 @@ fn lists(identities: &Identities) -> String {
 /// # Errors
 /// An invalid diagnostic when `dir` is the folder `reused`, under any
 /// spelling of its path: beginning would remove the frames the run is about
-/// to read. Otherwise as [`begin_sample`].
+/// to read; or, with the folder, when `dir` is a prepared sample's
+/// ([`refuse_prepared`]). Otherwise as [`begin_sample`].
 pub fn begin_recording(dir: &Path, reused: Option<&Path>) -> Result<()> {
     refuse_same_folder(dir, reused)?;
+    refuse_prepared(dir)?;
     begin_sample(dir)
 }
 

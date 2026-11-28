@@ -1080,7 +1080,7 @@ pub fn limit_threads(threads: NonZero<usize>) {
 /// How many threads draw: the limit set, or the machine's default (its
 /// performance cores on macOS, the processors the process may use
 /// elsewhere, [`nakkash_machine::default_threads`]).
-pub(crate) fn threads() -> usize {
+pub fn threads() -> usize {
     nakkash_machine::threads()
 }
 

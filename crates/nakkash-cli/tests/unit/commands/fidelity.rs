@@ -36,15 +36,20 @@ fn a_cap_that_is_not_a_positive_size_is_refused(#[case] text: &str) {
 #[rstest]
 #[case::identified(Some("abc"), false)]
 #[case::unidentified(None, true)]
-fn only_an_unidentified_build_warns(#[case] commit: Option<&str>, #[case] warns: bool) {
+fn only_an_unidentified_build_warns(
+    #[case] commit: Option<&str>,
+    #[case] warns: bool,
+    #[values("records", "plans")] writes: &str,
+) {
     let build = Build {
         commit: commit.map(str::to_owned),
         tree: None,
         profile: "test".to_owned(),
     };
-    let warning = unidentified(&build);
+    let warning = unidentified(&build, writes);
     assert_eq!(warning.is_some(), warns);
-    assert!(warning.is_none_or(|w| w.starts_with("warning: ") && w.contains("cannot be reused")));
+    assert!(warning.is_none_or(|w| w.starts_with("warning: ")
+        && w.contains(&format!("the {writes} it writes cannot be reused"))));
 }
 
 /// A machine that does not know its system or code generation warns that
@@ -60,6 +65,7 @@ fn only_an_unidentified_build_warns(#[case] commit: Option<&str>, #[case] warns:
 fn only_a_platform_with_an_unknown_part_warns(
     #[case] change: fn(&mut Platform),
     #[case] names: Option<&str>,
+    #[values("records", "plans")] writes: &str,
 ) {
     let mut platform = Platform {
         target: "aarch64-macos".to_owned(),
@@ -68,11 +74,12 @@ fn only_a_platform_with_an_unknown_part_warns(
         codegen: Some(Hex128(0xc0de)),
     };
     change(&mut platform);
-    let warning = unknown_platform(&platform);
+    let warning = unknown_platform(&platform, writes);
     assert_eq!(warning.is_some(), names.is_some(), "{warning:?}");
     if let (Some(warning), Some(names)) = (warning, names) {
         assert!(warning.starts_with("warning: "), "{warning}");
-        assert!(warning.contains("cannot be reused"), "{warning}");
+        let reused = format!("the {writes} this run writes cannot be reused");
+        assert!(warning.contains(&reused), "{warning}");
         assert!(warning.contains(names), "{warning}");
     }
 }

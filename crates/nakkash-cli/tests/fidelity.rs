@@ -2,7 +2,9 @@
 //! that records, then a run that reuses every frame of that record, write
 //! the same ledger byte for byte, and the second draws no frame; a record
 //! is capped, and the cap is checked against free space before anything
-//! is written.
+//! is written; `--report` writes every frame's identities, hashes and
+//! errors and each failed sample, and changes no ledger byte; `--prepare`
+//! writes each sample's plan, drawing nothing.
 
 mod support;
 
@@ -10,7 +12,11 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use nakkash_engine::record::{Platform, RECORD, Reuse, ReuseSchema, SampleReuse, read_sample};
+use nakkash_engine::record::{
+    FAILED, FidelityRun, FramePlan, PLAN, Platform, RECORD, Reuse, ReuseSchema, SampleReuse,
+    SampleRun, Source, read_failed, read_sample,
+};
+use nakkash_engine::{Image, Kind};
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 
@@ -205,6 +211,13 @@ fn fidelity_stops_recording_at_its_cap() {
     "`big` is not a positive number of gibibytes"
 )]
 #[case::on_the_gpu(&["--record", "r", "--record-cap", "1", "--gpu"], "unexpected argument '--gpu'")]
+#[case::prepare_with_a_ledger(&["--prepare", "p", "--ledger", "l.json"], "--ledger <FILE>")]
+#[case::prepare_while_recording(
+    &["--prepare", "p", "--record", "r", "--record-cap", "1"],
+    "--record <DIR>"
+)]
+#[case::prepare_while_reusing(&["--prepare", "p", "--reuse", "reuse.json"], "--reuse <FILE>")]
+#[case::prepare_and_report(&["--prepare", "p", "--report", "run.json"], "--report <FILE>")]
 #[case::reuse_at_fast_quality(
     &["--reuse", "reuse.json", "--quality", "fast"],
     "unexpected argument '--quality'"
@@ -245,4 +258,162 @@ fn fidelity_refuses_to_record_into_its_work_folder() {
         );
         assert!(!dir.join(id).exists(), "{id}: nothing written");
     }
+}
+
+/// Adds to the star manifest at `manifest` a sample, `small`, whose
+/// reference frames are 2x2, not the scene's size.
+fn with_a_small_reference(manifest: &Path) {
+    let dir = manifest.parent().unwrap();
+    let small = dir.join("small");
+    fs::create_dir_all(&small).unwrap();
+    let png = Image::new(2, 2, vec![0; 16]).unwrap().to_png().unwrap();
+    for i in 0..3 {
+        fs::write(small.join(format!("f{i}.png")), &png).unwrap();
+    }
+    let mut samples: serde_json::Value =
+        serde_json::from_slice(&fs::read(manifest).unwrap()).unwrap();
+    let star = samples["samples"][0]["project"].clone();
+    samples["samples"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!(
+            {"id": "small", "project": star, "reference": "small", "fps": 1.0}
+        ));
+    fs::write(manifest, samples.to_string()).unwrap();
+}
+
+#[test]
+fn a_failing_sample_is_reported_failed() {
+    let dir = scratch("fidelity-report-failed");
+    let manifest = star_manifest(&dir);
+    with_a_small_reference(&manifest);
+    let report = dir.join("run.json");
+    let out = nakkash(&[
+        "fidelity",
+        arg(&manifest),
+        "--work",
+        arg(&dir.join("work")),
+        "--report",
+        arg(&report),
+    ]);
+    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+    let run = FidelityRun::read(&report).unwrap();
+    assert_eq!(run.platform.unlike(&Platform::current()), None);
+    assert!(run.threads > 0);
+    let ids: Vec<&str> = run.samples.keys().map(String::as_str).collect();
+    assert_eq!(ids, ["hidden", "small", "star"]);
+    for id in SAMPLES {
+        let SampleRun::Measured { frames, .. } = &run.samples[id] else {
+            panic!("{id} is measured: {:?}", run.samples[id]);
+        };
+        assert_eq!(frames.len(), 3, "{id}");
+        assert!(frames.iter().all(|f| f.source == Source::Drawn), "{id}");
+        assert_eq!(frames[0].frame.shown.is_some(), id == "hidden", "{id}");
+    }
+    let SampleRun::Failed { kind, message } = &run.samples["small"] else {
+        panic!("small fails: {:?}", run.samples["small"]);
+    };
+    assert_eq!(*kind, Kind::Invalid);
+    assert!(stdout(&out).contains(&format!("small: not measured: {message}")));
+}
+
+#[test]
+fn the_report_changes_no_ledger_byte() {
+    let dir = scratch("fidelity-report-ledger");
+    let manifest = star_manifest(&dir);
+    with_a_small_reference(&manifest);
+    let run = |name: &str, extra: &[&str]| {
+        let ledger = dir.join(name);
+        let mut args = vec![
+            "fidelity",
+            arg(&manifest),
+            "--work",
+            arg(&dir),
+            "--ledger",
+            arg(&ledger),
+            "--write",
+        ];
+        args.extend_from_slice(extra);
+        let out = nakkash(&args);
+        assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+        let printed = stdout(&out).replace(arg(&ledger), "<ledger>");
+        (fs::read(&ledger).unwrap(), printed, stderr(&out))
+    };
+    let report = dir.join("run.json");
+    let plain = run("plain.json", &[]);
+    let reported = run("reported.json", &["--report", arg(&report)]);
+    assert_eq!(reported, plain, "the same ledger, lines and warnings");
+    assert!(FidelityRun::read(&report).is_ok());
+}
+
+/// `--prepare` writes each sample's plan, scene and replay, draws no frame
+/// and prints nothing else; a sample that cannot be imported is written as
+/// failed, and the run exits 1.
+#[test]
+fn fidelity_prepares_each_sample_drawing_nothing() {
+    let dir = scratch("fidelity-prepare");
+    let manifest = star_manifest(&dir);
+    let mut samples: serde_json::Value =
+        serde_json::from_slice(&fs::read(&manifest).unwrap()).unwrap();
+    samples["samples"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!(
+            {"id": "gone", "project": "gone.aep", "reference": "reference", "fps": 1.0}
+        ));
+    fs::write(&manifest, samples.to_string()).unwrap();
+    let plans = dir.join("plans");
+    let out = nakkash(&[
+        "--stats",
+        "fidelity",
+        arg(&manifest),
+        "--prepare",
+        arg(&plans),
+    ]);
+    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+    // Only a command that compared frames counts them: this one drew none.
+    let err = stderr(&out);
+    assert!(err.contains("stats: time:"), "{err}");
+    assert!(!err.contains("stats: compared frames:"), "{err}");
+    let text = stdout(&out);
+    for id in SAMPLES {
+        assert!(text.contains(&format!("{id}: prepared 3 frames")), "{text}");
+        let folder = plans.join(id);
+        let plan = FramePlan::read(&folder).unwrap();
+        assert_eq!(plan.frames.len(), 3);
+        for file in ["scene.json", "sample.json"] {
+            assert!(folder.join(file).is_file(), "{id}: {file}");
+        }
+        assert!(!folder.join(FAILED).exists() && !folder.join(RECORD).exists());
+    }
+    assert!(
+        text.contains("gone: not prepared: sample `gone`: "),
+        "{text}"
+    );
+    let failed = read_failed(&plans.join("gone")).unwrap();
+    assert!(matches!(failed, SampleRun::Failed { .. }), "{failed:?}");
+    assert!(!plans.join("gone").join(PLAN).exists());
+}
+
+/// A report is written last, so a path no report can be written at is
+/// refused before any sample is measured.
+#[rstest]
+#[case::under_a_file("samples.json/run.json")]
+#[case::a_folder("reference")]
+fn a_report_path_that_cannot_be_written_fails_first(#[case] path: &str) {
+    let dir = scratch(&format!("fidelity-report-path-{}", path.len()));
+    let manifest = star_manifest(&dir);
+    let work = dir.join("work");
+    let report = dir.join(path);
+    let out = nakkash(&[
+        "fidelity",
+        arg(&manifest),
+        "--work",
+        arg(&work),
+        "--report",
+        arg(&report),
+    ]);
+    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+    assert_eq!(stdout(&out), "", "nothing measured");
+    assert!(!work.exists(), "nothing written");
 }
