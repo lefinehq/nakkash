@@ -1,0 +1,18 @@
+---
+source: crates/nakkash-eval/src/../tests/unit/rules.rs
+expression: "lines.join(\"\\n\")"
+---
+rules.toml:1:1: unknown field `speed`, expected one of `plain`, `global`, `metric`, `ignore`, `condition`, `mutate`; expected rules as `crates/nakkash-eval/rules.toml` writes them
+rules.toml:15:1: unknown field `speed`, expected `crates` or `operators`; expected rules as `crates/nakkash-eval/rules.toml` writes them
+rules.toml:16:1: unknown variant `glob`, expected one of `file`, `under`, `extension`, `item`, `kind`, `cargo`; expected rules as `crates/nakkash-eval/rules.toml` writes them
+rules.toml:15:1: wanted exactly 1 element, more than 1 element; expected rules as `crates/nakkash-eval/rules.toml` writes them
+rules.toml:16:48: unknown field `kind`, expected one of `crate`, `module`, `impl`, `trait`, `name`; expected rules as `crates/nakkash-eval/rules.toml` writes them
+rules.toml:16:8: the item in `a` names neither an item nor an impl; expected `{ crate = "nakkash_engine", module = ["diff"], name = "content" }`, with `impl = "Type"` for an impl's items and `trait = "Trait"` beside it for a trait impl; expected rules as `crates/nakkash-eval/rules.toml` writes them
+rules.toml:16:8: the trait `T` is named without the impl's self type; expected `{ crate = "nakkash_engine", module = ["diff"], name = "content" }`, with `impl = "Type"` for an impl's items and `trait = "Trait"` beside it for a trait impl; expected rules as `crates/nakkash-eval/rules.toml` writes them
+rules.toml:16:8: `a-b` is not a Rust identifier; expected `{ crate = "nakkash_engine", module = ["diff"], name = "content" }`, with `impl = "Type"` for an impl's items and `trait = "Trait"` beside it for a trait impl; expected rules as `crates/nakkash-eval/rules.toml` writes them
+rules.toml:17:11: invalid value: integer `0`, expected "default" or a positive whole number of MiB; expected rules as `crates/nakkash-eval/rules.toml` writes them
+rules.toml:16:11: unknown variant `some`, expected `one` or `production`; expected rules as `crates/nakkash-eval/rules.toml` writes them
+rules.toml:15:1: `docs` is not a folder from the tree's top folder; expected a folder from the tree's top folder with a trailing `/`, such as `docs/`; expected rules as `crates/nakkash-eval/rules.toml` writes them
+rules.toml:15:1: `../x` is not a path from the tree's top folder; expected a path from the tree's top folder, such as `crates/nakkash-hash/src/lib.rs`; expected rules as `crates/nakkash-eval/rules.toml` writes them
+rules.toml:15:1: `.md` is not a file extension; expected letters and digits without a dot, such as `md`; expected rules as `crates/nakkash-eval/rules.toml` writes them
+rules.toml: the run condition `one/default` is named twice; expected each run condition once

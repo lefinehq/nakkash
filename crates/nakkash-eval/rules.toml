@@ -1,0 +1,221 @@
+# The evaluator's rules (design §4 P4, Plan B Task 7): what a change between
+# two trees makes a run do. Compiled into the evaluator (`include_str!`), so
+# a pinned evaluator carries its rules and a candidate cannot change them.
+#
+# Each entry is one matcher, a table with one key:
+#   { file = "path" }       a file, by its path from the tree's top folder
+#   { under = "dir/" }      every file under a folder
+#   { extension = "md" }    every file with an extension
+#   { item = { … } }        a Rust item: `crate`, `module` (a list), and
+#                           `name`, `impl` (an inherent impl's self type),
+#                           or both (a method of it); `trait` with `impl`
+#                           names a trait impl
+#   { kind = "…" }          a kind of code: macro_rules, proc_macro,
+#                           build_script, platform_cfg
+#   { cargo = "…" }         a table of any manifest: dependencies, features,
+#                           profile, …
+# A test checks that every file, folder and item named here exists, so a
+# rename cannot drop a rule silently.
+
+# 1. The reuse machinery itself (ruling G3): a change here makes the run a
+# plain full run, never assembled from records by the candidate's own reuse
+# code. A metric item below, inside one of these files, stays metric.
+
+# The identities of the lists a frame draws, and the one hash behind every
+# identity and content hash.
+[[plain]]
+file = "crates/nakkash-raster/src/identity.rs"
+
+[[plain]]
+under = "crates/nakkash-hash/"
+
+# Records, plans, drawn frames, reuse lists and run reports.
+[[plain]]
+under = "crates/nakkash-engine/src/record/"
+
+# The draw path of the fidelity measure and its frames.
+[[plain]]
+file = "crates/nakkash-engine/src/diff.rs"
+
+[[plain]]
+file = "crates/nakkash-engine/src/diff/frames.rs"
+
+[[plain]]
+file = "crates/nakkash-engine/src/fidelity.rs"
+
+# The commands that record, reuse and draw frames again, and how the binary
+# names its build.
+[[plain]]
+file = "crates/nakkash-cli/src/commands/fidelity.rs"
+
+[[plain]]
+file = "crates/nakkash-cli/src/commands/frames.rs"
+
+[[plain]]
+file = "crates/nakkash-cli/src/build_identity.rs"
+
+[[plain]]
+under = "crates/nakkash-checkout/"
+
+# 2. What every frame may depend on: a change here redraws every frame.
+[[global]]
+file = "Cargo.lock"
+
+[[global]]
+file = "rust-toolchain.toml"
+
+[[global]]
+kind = "build_script"
+
+[[global]]
+kind = "macro_rules"
+
+[[global]]
+kind = "proc_macro"
+
+[[global]]
+kind = "platform_cfg"
+
+[[global]]
+cargo = "dependencies"
+
+[[global]]
+cargo = "build_dependencies"
+
+[[global]]
+cargo = "features"
+
+[[global]]
+cargo = "profile"
+
+[[global]]
+cargo = "patch"
+
+[[global]]
+cargo = "replace"
+
+[[global]]
+cargo = "target"
+
+[[global]]
+cargo = "lib"
+
+[[global]]
+cargo = "bin"
+
+[[global]]
+cargo = "workspace_dependencies"
+
+# 3. What the measure computes from drawn pixels, and how it is printed and
+# written: a change here redraws nothing, when nothing else changed.
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["diff"], name = "content" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["diff"], name = "difference" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["diff"], name = "error" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["diff"], name = "pooled" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["diff"], name = "union" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["diff"], impl = "Error" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["diff"], impl = "Floor" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["fidelity"], name = "window" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["fidelity"], impl = "Window", name = "passing" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["fidelity"], impl = "Floors" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["fidelity"], impl = "Ledger", name = "to_json" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["fidelity"], name = "round" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["fidelity"], impl = "Measure", name = "verdict" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["fidelity"], impl = "Scoreboard" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["fidelity"], name = "compare" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["fidelity"], name = "higher_is_better" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["fidelity"], name = "metrics" }
+
+# What `nakkash fidelity` prints.
+[[metric]]
+item = { crate = "nakkash_cli", module = ["commands", "fidelity"], name = "print_measure" }
+
+[[metric]]
+item = { crate = "nakkash_cli", module = ["commands", "fidelity"], name = "window" }
+
+[[metric]]
+item = { crate = "nakkash_cli", module = ["commands", "fidelity"], name = "print_changes" }
+
+[[metric]]
+item = { crate = "nakkash_cli", module = ["commands", "fidelity"], name = "print_backgrounds" }
+
+[[metric]]
+item = { crate = "nakkash_cli", module = ["commands", "fidelity"], name = "print_score" }
+
+# 4. What no binary is built from: a change here adds nothing.
+[[ignore]]
+extension = "md"
+
+[[ignore]]
+under = "docs/"
+
+[[ignore]]
+under = ".github/"
+
+[[ignore]]
+under = "examples/"
+
+[[ignore]]
+under = "skills/"
+
+[[ignore]]
+under = "bench/"
+
+# The evaluator judges with its own pinned binary, never the candidate's.
+[[ignore]]
+under = "crates/nakkash-eval/"
+
+# 5. The run conditions a coverage record is taken under (rulings G2, G12):
+# one thread and the production thread count, each at the default memory
+# budget, and the production count under a tight budget, where eviction
+# and admission run.
+[[condition]]
+threads = "one"
+mem_mib = "default"
+
+[[condition]]
+threads = "production"
+mem_mib = "default"
+
+[[condition]]
+threads = "production"
+mem_mib = 512
+
+# 6. What the mutation runs edit, and how (Plan B Tasks 15 and 21).
+[mutate]
+crates = ["nakkash-raster", "nakkash-engine"]
+operators = ["literal", "compare", "arith", "swap-args", "delete-stmt", "shadow", "const-eval", "table"]
