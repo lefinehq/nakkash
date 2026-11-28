@@ -616,7 +616,7 @@ fn a_stopped_cover_of_another_binary_is_refused() {
     let files = profiles.map(|e| e.unwrap().path());
     for path in files.chain([fixture.stub.join("export.json")]) {
         let text = fs::read_to_string(&path).unwrap();
-        fs::write(&path, text.replace("12never_called", "12never_calleX")).unwrap();
+        fs::write(&path, text.replace("12never_called", "12never_callee")).unwrap();
     }
     let error = cover(&args).unwrap_err();
     assert_eq!(error.kind, Kind::Invalid, "{error}");
