@@ -224,6 +224,8 @@ pub fn cover(args: &CoverArgs) -> Result<CoverReport> {
         mem_cap_mib: args.mem_cap_gib.saturating_mul(1024),
         floor_mib: FLOOR_MIB,
         fail_fast: true,
+        halt: false,
+        start: jobs::Start::LongestFirst,
     };
     let jobs: Vec<Job> = planned.into_iter().map(|(job, _)| job).collect();
     let outcomes = jobs::run(
@@ -519,6 +521,7 @@ fn plan(
                     peak_mib: peak_mib(condition, threads),
                     output: output.clone(),
                     log: work.join("log.txt"),
+                    limits: jobs::Limits::default(),
                 };
                 let frame_job = FrameJob {
                     sample: sample.id.clone(),

@@ -23,8 +23,17 @@
 //! - **Memory.** A job just started has not reached its peak, so until it
 //!   has run [`Watch::settle`] its predicted peak is taken off what the
 //!   machine says it could still give ([`admission`]).
+//! - **Order.** Pending jobs start longest first by predicted cost, or in
+//!   the order given ([`Start`]), each the first that fits.
+//! - **Limits.** A job past its wall time or above its resident memory
+//!   ([`Limits`]) is stopped as an interrupt stops jobs: its group is asked
+//!   to stop, then killed after the grace. Its outcome says which limit
+//!   stopped it ([`Stopped`]).
+//! - **Halt.** A run that halts on a failure stops the jobs running when
+//!   one fails, the same way, and starts no more.
 //! - **Cost.** Children write what they cost into their own outputs, so
-//!   the runner reads no resource use.
+//!   the runner reads no resource use but each child's resident memory,
+//!   against its limit.
 
 pub mod admission;
 pub mod progress;
@@ -63,6 +72,37 @@ pub struct Job {
     pub output: PathBuf,
     /// Where what it prints, stdout and stderr, goes.
     pub log: PathBuf,
+    /// The most it may take, past which it is stopped.
+    pub limits: Limits,
+}
+
+/// What a job may take before it is stopped.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Limits {
+    /// Its wall time, in seconds.
+    pub wall_s: Option<f64>,
+    /// Its resident memory, in MiB.
+    pub resident_mib: Option<u64>,
+}
+
+/// Why the runner stopped a job before it ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stopped {
+    /// It ran past its wall time.
+    TimedOut,
+    /// It held more memory resident than its limit.
+    OverMemory,
+    /// Another job failed in a run that halts on a failure.
+    Halted,
+}
+
+/// The order pending jobs start in, each the first that fits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Start {
+    /// Longest first by predicted cost, equal costs by id.
+    LongestFirst,
+    /// As given.
+    AsGiven,
 }
 
 /// How many jobs run at once, and within what memory.
@@ -78,6 +118,11 @@ pub struct Policy {
     /// Whether a failed job stops new jobs from starting; those running
     /// finish.
     pub fail_fast: bool,
+    /// Whether a failed job also stops the jobs running, and the run then
+    /// ends with their outcomes.
+    pub halt: bool,
+    /// The order pending jobs start in.
+    pub start: Start,
 }
 
 /// A job that ran to its end.
@@ -91,12 +136,15 @@ pub struct Outcome {
     pub wall_s: f64,
     /// Why its finish step failed, after the child exited with success.
     pub error: Option<Diagnostic>,
+    /// Why the runner stopped it, when it did.
+    pub stopped: Option<Stopped>,
 }
 
 impl Outcome {
-    /// Whether the job and its finish step succeeded.
+    /// Whether the job and its finish step succeeded, and the runner did
+    /// not stop it.
     pub fn succeeded(&self) -> bool {
-        self.status.success() && self.error.is_none()
+        self.status.success() && self.error.is_none() && self.stopped.is_none()
     }
 }
 
@@ -127,6 +175,9 @@ pub struct Watch<'a> {
     /// How long a job runs before the machine's memory reading is taken to
     /// show its use.
     pub settle: Duration,
+    /// Reads the memory a child process holds resident, in bytes, by its
+    /// id.
+    pub resident: &'a dyn Fn(u32) -> Option<u64>,
 }
 
 /// The memory this machine reports: what a new process could have, and
@@ -161,18 +212,21 @@ pub fn run(
         progress: &mut stderr,
         grace: Duration::from_secs(10),
         settle: Duration::from_secs(10),
+        resident: &nakkash_machine::resident_of,
     };
     run_with(jobs, policy, done, finish, watch)
 }
 
-/// A running child: its job, the group it leads, when it started, and
-/// whether it has been reaped, set under the lock its group is signalled
-/// under.
+/// A running child: its job, the group it leads, when it started, whether
+/// it has been reaped, set under the lock its group is signalled under,
+/// and, once the runner stops it, why and when, and whether it was killed.
 struct Child {
     job: Job,
     group: u32,
     started: Instant,
     reaped: Arc<Mutex<bool>>,
+    stopping: Option<(Stopped, Instant)>,
+    killed: bool,
 }
 
 impl Child {
@@ -182,6 +236,42 @@ impl Child {
         let reaped = self.reaped.lock().unwrap_or_else(PoisonError::into_inner);
         if !*reaped {
             let _ = signal_group(self.group, signal);
+        }
+    }
+
+    /// Asks the child's group to stop, for `why`, unless it is stopping.
+    fn stop(&mut self, why: Stopped) {
+        if self.stopping.is_none() {
+            self.signal(Signal::Terminate);
+            self.stopping = Some((why, Instant::now()));
+        }
+    }
+
+    /// The limit the child has passed, if any, its resident memory read by
+    /// `resident`.
+    fn over(&self, resident: &dyn Fn(u32) -> Option<u64>) -> Option<Stopped> {
+        let limits = self.job.limits;
+        let late = (limits.wall_s).is_some_and(|s| self.started.elapsed().as_secs_f64() > s);
+        let big = || {
+            (limits.resident_mib).is_some_and(|mib| {
+                resident(self.group).is_some_and(|bytes| bytes / nakkash_machine::MIB > mib)
+            })
+        };
+        match (late, late || big()) {
+            (true, _) => Some(Stopped::TimedOut),
+            (false, true) => Some(Stopped::OverMemory),
+            (false, false) => None,
+        }
+    }
+
+    /// Kills the child's group once it has had `grace` to stop.
+    fn kill_after(&mut self, grace: Duration) {
+        if let Some((_, since)) = self.stopping
+            && !self.killed
+            && since.elapsed() >= grace
+        {
+            self.signal(Signal::Kill);
+            self.killed = true;
         }
     }
 }
@@ -214,7 +304,9 @@ pub fn run_with(
             pending.push(job);
         }
     }
-    admission::longest_first(&mut pending);
+    if policy.start == Start::LongestFirst {
+        admission::longest_first(&mut pending);
+    }
     let cost = pending.iter().map(|job| job.cost).sum();
     let mut progress = Progress::new(total, total - pending.len(), cost);
     let (sender, exits) = mpsc::channel::<Exit>();
@@ -243,7 +335,7 @@ pub fn run_with(
                 settling_mib: settling.map(|c| c.job.peak_mib).sum(),
             };
             // After a failure, a run that fails fast starts nothing more.
-            let admitted = match failed && policy.fail_fast {
+            let admitted = match failed && (policy.fail_fast || policy.halt) {
                 true => None,
                 false => admission::next(&pending, now, policy, (watch.memory)()),
             };
@@ -262,6 +354,12 @@ pub fn run_with(
         if running.is_empty() {
             break;
         }
+        for child in &mut running {
+            if let Some(why) = child.over(watch.resident) {
+                child.stop(why);
+            }
+            child.kill_after(watch.grace);
+        }
         if let Ok((group, status, error)) = exits.recv_timeout(Duration::from_millis(100)) {
             let at = running.iter().position(|c| c.group == group);
             if let Some(child) = at.map(|at| running.swap_remove(at)) {
@@ -278,8 +376,14 @@ pub fn run_with(
                     status,
                     wall_s: child.started.elapsed().as_secs_f64(),
                     error,
+                    stopped: child.stopping.map(|(why, _)| why),
                 };
-                failed |= !outcome.succeeded();
+                if !outcome.succeeded() && outcome.stopped != Some(Stopped::Halted) {
+                    failed = true;
+                    if policy.halt {
+                        running.iter_mut().for_each(|c| c.stop(Stopped::Halted));
+                    }
+                }
                 progress.finish(child.job.cost);
                 outcomes.push(outcome);
             }
@@ -332,6 +436,8 @@ fn start_job(job: Job, sender: &mpsc::Sender<Exit>, finish: &Finish) -> Result<C
         group,
         started: Instant::now(),
         reaped,
+        stopping: None,
+        killed: false,
     })
 }
 

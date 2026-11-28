@@ -262,6 +262,27 @@ pub fn usage() -> Usage {
     Usage::default()
 }
 
+/// What this process's children used, those it has waited for; zero where
+/// the system does not say. Its peak is the largest single child's.
+pub fn children_usage() -> Usage {
+    #[cfg(unix)]
+    return unix::children_rusage();
+    #[cfg(not(unix))]
+    return Usage::default();
+}
+
+/// The memory the process `pid` holds resident now, in bytes, when the
+/// system says: what a runner holds a child's memory limit to. None when
+/// the process has gone or is another user's.
+pub fn resident_of(pid: u32) -> Option<u64> {
+    #[cfg(target_os = "linux")]
+    return linux::resident_of(pid);
+    #[cfg(target_os = "macos")]
+    return macos::resident_of(pid);
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    return None;
+}
+
 /// The memory this process holds resident now, in bytes, when the system
 /// says: what a budget is finally held to.
 pub fn resident() -> Option<u64> {

@@ -100,42 +100,53 @@ fn invalid(path: &Path, message: impl Into<String>) -> Diagnostic {
     Diagnostic::new(Kind::Invalid, message).at(Place::other(path.display().to_string()))
 }
 
-/// The build `bin` reports, from a run that measures no sample: `--only`
-/// with an id the manifest does not hold.
+/// The build `args.bin` reports ([`probe_bin`]), its report in the
+/// record's work folder.
+fn probe(args: &RecordArgs, manifest: &Manifest) -> Result<FidelityRun> {
+    let report = args.out.join(WORK).join(PROBE);
+    probe_bin(&args.bin, &args.manifest, manifest, &report)
+}
+
+/// The build `bin` reports, from a run of the manifest at `path` that
+/// measures no sample (`--only` with an id `manifest` does not hold), its
+/// report written at `report`.
 ///
 /// # Errors
 /// An I/O diagnostic when it cannot be run; an invalid one, at the binary,
 /// when it writes no report or its build names no commit (R18).
-fn probe(args: &RecordArgs, manifest: &Manifest) -> Result<FidelityRun> {
+pub(crate) fn probe_bin(
+    bin: &Path,
+    path: &Path,
+    manifest: &Manifest,
+    report: &Path,
+) -> Result<FidelityRun> {
     let mut none = "nakkash-eval-probe".to_owned();
     while manifest.samples.iter().any(|s| s.id == none) {
         none.push('-');
     }
-    let report = args.out.join(WORK).join(PROBE);
-    let _ = fs::remove_file(&report);
-    let output = Command::new(&args.bin)
+    let _ = fs::remove_file(report);
+    let output = Command::new(bin)
         .arg("fidelity")
-        .arg(&args.manifest)
+        .arg(path)
         .args(["--only", &none, "--report"])
-        .arg(&report)
+        .arg(report)
         .stdin(Stdio::null())
         .output()
-        .map_err(|e| Diagnostic::io("run", &args.bin, &e))?;
-    let run = FidelityRun::read(&report).map_err(|e| {
+        .map_err(|e| Diagnostic::io("run", bin, &e))?;
+    let run = FidelityRun::read(report).map_err(|e| {
         let said = String::from_utf8_lossy(&output.stderr);
         invalid(
-            &args.bin,
+            bin,
             format!("the binary reports no build ({}): {e}", said.trim()),
         )
         .expected("a `nakkash` binary that writes `fidelity --report`")
     })?;
     match run.build.identified() {
         true => Ok(run),
-        false => Err(invalid(
-            &args.bin,
-            "the binary does not know the commit it was built from",
-        )
-        .expected("a binary built in a git checkout, so its records name their code (R18)")),
+        false => Err(
+            invalid(bin, "the binary does not know the commit it was built from")
+                .expected("a binary built in a git checkout, so its records name their code (R18)"),
+        ),
     }
 }
 
@@ -209,6 +220,7 @@ pub fn record(args: &RecordArgs) -> Result<RecordReport> {
                 peak_mib,
                 log: args.out.join(RUNS).join(format!("{}.log", sample.id)),
                 output,
+                limits: jobs::Limits::default(),
             }
         })
         .collect();
@@ -219,6 +231,8 @@ pub fn record(args: &RecordArgs) -> Result<RecordReport> {
         // A sample that fails exits 1 with its report written: the others
         // still run.
         fail_fast: false,
+        halt: false,
+        start: jobs::Start::LongestFirst,
     };
     let outputs: Vec<(String, PathBuf)> = jobs
         .iter()

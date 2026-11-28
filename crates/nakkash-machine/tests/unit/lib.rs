@@ -200,6 +200,29 @@ fn the_machine_says_what_it_holds_and_what_was_used() {
 }
 
 #[test]
+fn a_child_is_read_by_its_id_and_counted_once_waited_for() {
+    let before = children_usage();
+    let mut child = std::process::Command::new("sh")
+        .args([
+            "-c",
+            "i=0; while [ $i -lt 20000 ]; do i=$((i+1)); done; sleep 1",
+        ])
+        .spawn()
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let resident = resident_of(child.id()).expect("the system says what a child holds");
+    assert!(resident > 0);
+    assert!(child.wait().unwrap().success());
+    // Gone, the child holds nothing the system reports.
+    assert_eq!(resident_of(child.id()), None);
+    let after = children_usage();
+    assert!(
+        after.user + after.system > before.user + before.system,
+        "{after:?}"
+    );
+}
+
+#[test]
 fn an_environment_cap_limits_the_default_threads() {
     // A job runner caps its child's threads in the environment: the
     // default keeps under it, and a cap that does not read changes nothing.

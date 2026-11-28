@@ -17,6 +17,8 @@
 //! - [`select`]: the frames a change can affect, each with its reason;
 //! - [`mutate`]: mechanical edits that test the selection;
 //! - [`plan`]: a selective run's frame jobs, their order and its audit;
+//! - [`run`]: a candidate judged against a base record, its ledger
+//!   assembled through the exact reuse path;
 //! - [`compare`]: two runs, frame by frame, bit for bit.
 //!
 //! It runs on Unix: its children are stopped by their process groups.
@@ -33,6 +35,7 @@ pub mod record;
 pub mod rules;
 pub mod select;
 pub mod source;
+pub mod run;
 pub mod trees;
 
 #[cfg(test)]

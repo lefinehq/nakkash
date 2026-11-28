@@ -19,6 +19,7 @@ fn job(id: &str, cost: f64, peak_mib: u64) -> Job {
         peak_mib,
         output: PathBuf::new(),
         log: PathBuf::new(),
+        limits: super::super::Limits::default(),
     }
 }
 
@@ -28,6 +29,8 @@ const POLICY: Policy = Policy {
     mem_cap_mib: 10_240,
     floor_mib: 1024,
     fail_fast: false,
+    halt: false,
+    start: super::super::Start::LongestFirst,
 };
 
 #[test]

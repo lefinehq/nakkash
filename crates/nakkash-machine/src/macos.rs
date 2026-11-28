@@ -101,8 +101,14 @@ pub(crate) fn pressure() -> Pressure {
 
 /// The process's resource record, from the kernel.
 fn record() -> Option<libc::rusage_info_v2> {
+    record_of(std::process::id())
+}
+
+/// The resource record of the process `pid`, from the kernel; none when it
+/// is not this user's or has gone.
+fn record_of(pid: u32) -> Option<libc::rusage_info_v2> {
     let mut info = MaybeUninit::<libc::rusage_info_v2>::zeroed();
-    let pid = i32::try_from(std::process::id()).ok()?;
+    let pid = i32::try_from(pid).ok()?;
     // SAFETY: for `RUSAGE_INFO_V2` the kernel writes one `rusage_info_v2`
     // into the buffer, which is one (the binding types it as a pointer to
     // `rusage_info_t`, which is what the C function takes).
@@ -129,6 +135,11 @@ pub(crate) fn written() -> Option<u64> {
 /// The memory the process holds resident now.
 pub(crate) fn resident() -> Option<u64> {
     record().map(|info| info.ri_resident_size)
+}
+
+/// The memory the process `pid` holds resident now.
+pub(crate) fn resident_of(pid: u32) -> Option<u64> {
+    record_of(pid).map(|info| info.ri_resident_size)
 }
 
 pub(crate) fn swap() -> Option<Swap> {

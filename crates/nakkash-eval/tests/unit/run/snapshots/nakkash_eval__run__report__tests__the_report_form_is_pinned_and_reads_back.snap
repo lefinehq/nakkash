@@ -1,0 +1,104 @@
+---
+source: crates/nakkash-eval/src/run/../../tests/unit/run/report.rs
+assertion_line: 159
+expression: "serde_json::to_string_pretty(&report).unwrap()"
+---
+{
+  "schema": "nakkash.EvalReport.1",
+  "evaluator": {
+    "commit": "e0",
+    "tree": null,
+    "profile": "release"
+  },
+  "mode": "first-difference",
+  "base": {
+    "build": {
+      "commit": "b0",
+      "tree": null,
+      "profile": "release"
+    },
+    "platform": {
+      "target": "x86_64-linux",
+      "simd": "avx2",
+      "system": "glibc 2.36",
+      "codegen": "00000000000000000000000000000006"
+    },
+    "record": "00000000000000000000000000000009"
+  },
+  "candidate": {
+    "build": {
+      "commit": "b0",
+      "tree": "0000000000000000000000000000000c",
+      "profile": "release"
+    }
+  },
+  "verdict": {
+    "kind": "pixels-identical"
+  },
+  "frames": {
+    "total": 40,
+    "by_reason": {
+      "code": 4,
+      "unaffected": 36
+    },
+    "drawn": 7,
+    "audited": 3,
+    "audit_picked": 3,
+    "audit_seed": 42,
+    "differing": 0
+  },
+  "checked_threads": [
+    1,
+    2,
+    2
+  ],
+  "limits": {
+    "time_factor": 5.0,
+    "time_floor_s": 30.0,
+    "memory_factor": 2.0
+  },
+  "time": {
+    "phases": [
+      {
+        "phase": "prepare",
+        "wall_s": 20.5,
+        "core_s": 80.25
+      }
+    ],
+    "passes": [
+      {
+        "threads": 1,
+        "jobs": 2,
+        "frames": 4,
+        "candidate_ms": 900.0,
+        "base_ms": 1000.0,
+        "ratio": 0.9
+      }
+    ],
+    "against": {
+      "kind": "interleaved",
+      "threads": 2,
+      "rounds": 1,
+      "jobs": 2,
+      "frames": 4,
+      "by_round": [
+        {
+          "base_ms": 1000.0,
+          "candidate_ms": 800.0,
+          "ratio": 0.8,
+          "base_core_s": 2.0,
+          "candidate_core_s": 1.5,
+          "core_ratio": 0.75
+        }
+      ],
+      "job_ratio": {
+        "p10": 0.7,
+        "p50": 0.8,
+        "p90": 0.9
+      },
+      "ratio": 0.8,
+      "core_ratio": 0.75
+    }
+  },
+  "ledger": null
+}

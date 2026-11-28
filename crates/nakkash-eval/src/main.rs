@@ -3,19 +3,26 @@
 //! `--json`, its final report as one JSON line on stdout. It exits 0 when
 //! it reached its result, 30 when it refused its input (a tree, binary or
 //! record that is not what it names), and 1 when it failed or, for
-//! `compare`, when the two runs differ.
+//! `compare`, when the two runs differ. `run` exits with the code its
+//! verdict names ([`nakkash_eval::run::report`]): 0, 10, 20, 30 or 40.
 
 use std::num::NonZero;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
+use nakkash_engine::record::Build;
 use nakkash_eval::compare::{CompareArgs, compare};
 use nakkash_eval::cover::{CoverArgs, CoverReport, cover};
-use nakkash_eval::record::{RecordArgs, RecordReport, record};
+use nakkash_eval::plan::{self, Order, audit};
+use nakkash_eval::record::{RecordArgs, RecordReport, mem_cap_mib, record};
 use nakkash_eval::rules::Rules;
 use nakkash_eval::select::frames::Policy;
 use nakkash_eval::select::{SelectArgs, Selection, select};
+use nakkash_eval::run::report::{EvalReport, LimitPolicy, Mode};
+use nakkash_eval::run::selection::Interim;
+use nakkash_eval::run::time::TimeArgs;
+use nakkash_eval::run::{RunArgs, evaluate};
 use nakkash_format::{Diagnostic, Kind, Result};
 
 /// Judge a candidate tree against a base record, drawing only the frames
@@ -127,6 +134,12 @@ enum Command {
         #[arg(long, value_enum, default_value = "whole")]
         policy: PolicyArg,
     },
+    /// Judge a candidate against a base record, drawing only the frames its
+    /// change can reach, and write `RUN/report.json` (`nakkash.EvalReport.1`).
+    /// Exits 0 (verdict reached), 10 (pixels differ), 20 (the selection
+    /// missed a frame), 30 (refused input or assembly), 40 (the candidate
+    /// failed) or 1 (the evaluator failed).
+    Run(Box<RunFlags>),
     /// Compare two runs frame by frame, bit for bit: per sample its frame
     /// count and failure, per frame its identities, hashes and unrounded
     /// errors. Prints `RESULT: IDENTICAL` and exits 0, or the first 20
@@ -154,6 +167,162 @@ enum PolicyArg {
     Whole,
     /// Only what ran while drawing.
     DrawPhase,
+}
+
+/// What a run judges.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum ModeFlag {
+    /// Every frame, into the candidate's ledger.
+    Ledger,
+    /// Until the first affected frame that differs; no ledger.
+    FirstDifference,
+}
+
+/// The flags of `run`.
+#[derive(Debug, clap::Args)]
+struct RunFlags {
+    /// The base record's folder, as `record` and `cover` made it.
+    #[arg(long, value_name = "R")]
+    base: PathBuf,
+    /// The base tree: a clean checkout at the record's commit.
+    #[arg(long, value_name = "TB")]
+    base_tree: PathBuf,
+    /// The candidate tree.
+    #[arg(long, value_name = "TC")]
+    candidate_tree: PathBuf,
+    /// The candidate's `nakkash` binary, built from the candidate tree.
+    #[arg(long, value_name = "BIN")]
+    candidate_bin: PathBuf,
+    /// The manifest of local samples.
+    #[arg(long, value_name = "M")]
+    manifest: PathBuf,
+    /// The run's folder, absent or empty.
+    #[arg(long, value_name = "RUN")]
+    out: PathBuf,
+    /// What the run judges.
+    #[arg(long, value_enum)]
+    mode: ModeFlag,
+    /// The share of unaffected frames the audit draws.
+    #[arg(long, value_name = "SHARE", default_value_t = audit::RATE)]
+    audit_rate: f64,
+    /// The fewest audit frames, unless there are fewer.
+    #[arg(long, value_name = "N", default_value_t = audit::MIN)]
+    audit_min: usize,
+    /// The most frame jobs at once.
+    #[arg(long, value_name = "N", default_value = "7")]
+    slots: NonZero<usize>,
+    /// The threads a frame job draws on.
+    #[arg(long, value_name = "N", default_value = "2")]
+    threads: NonZero<usize>,
+    /// The threads a heavy frame's job draws on; the slots when not given.
+    #[arg(long, value_name = "N")]
+    heavy_threads: Option<NonZero<usize>>,
+    /// A frame whose recorded draws took more seconds is a job alone.
+    #[arg(long, value_name = "S", default_value = "60")]
+    heavy_cost_s: f64,
+    /// Lighter frames of a sample are grouped into jobs of at least this
+    /// many recorded seconds.
+    #[arg(long, value_name = "S", default_value = "10")]
+    quantum_s: f64,
+    /// The most the running jobs' predicted peaks may sum to, in GiB;
+    /// three quarters of the machine's memory when not given.
+    #[arg(long, value_name = "G")]
+    mem_cap_gib: Option<NonZero<u64>>,
+    /// The budget, in MiB, of a sample that reached its default budget.
+    #[arg(long, value_name = "MIB", default_value = "8192")]
+    big_mem_mib: NonZero<u64>,
+    /// The threads the candidate's prepare, plain run and assembly draw
+    /// on; the machine's default when not given.
+    #[arg(long, value_name = "N")]
+    all_threads: Option<NonZero<usize>>,
+    /// A first-difference run's passes, one per thread count, such as
+    /// `1,2`; the frame jobs' threads when not given.
+    #[arg(long, value_name = "T", value_delimiter = ',')]
+    check_threads: Vec<NonZero<usize>>,
+    /// A job may run this many times its frames' recorded seconds...
+    #[arg(long, value_name = "X", default_value = "5")]
+    limit_factor: f64,
+    /// ...plus this many seconds.
+    #[arg(long, value_name = "S", default_value = "30")]
+    limit_floor_s: f64,
+    /// A job may hold this many times the memory it was admitted at.
+    #[arg(long, value_name = "X", default_value = "2")]
+    limit_memory_factor: f64,
+    /// Time the candidate against this base binary after every pass found
+    /// no difference.
+    #[arg(long, value_name = "A")]
+    time_against: Option<PathBuf>,
+    /// The threads both binaries draw at while timed.
+    #[arg(long, value_name = "N", default_value = "2", requires = "time_against")]
+    time_threads: NonZero<usize>,
+    /// The timed rounds.
+    #[arg(long, value_name = "K", default_value = "1", requires = "time_against")]
+    rounds: NonZero<usize>,
+    /// The slots timed pairs run on at once.
+    #[arg(long, value_name = "N", default_value = "7", requires = "time_against")]
+    time_slots: NonZero<usize>,
+}
+
+impl RunFlags {
+    /// The run's arguments.
+    fn args(self) -> Result<RunArgs> {
+        let mode = match self.mode {
+            ModeFlag::Ledger => Mode::Ledger,
+            ModeFlag::FirstDifference => Mode::FirstDifference,
+        };
+        let policy = plan::Policy {
+            slots: self.slots.get(),
+            threads: self.threads.get(),
+            heavy_threads: self.heavy_threads.unwrap_or(self.slots).get(),
+            heavy_cost_s: self.heavy_cost_s,
+            quantum_s: self.quantum_s,
+            mem_cap_mib: mem_cap_mib(self.mem_cap_gib, nakkash_machine::memory())?,
+            big_mem_mib: self.big_mem_mib.get(),
+            fixed_threads: None,
+            order: Order::Longest,
+        };
+        let time = self.time_against.map(|against| TimeArgs {
+            against,
+            threads: self.time_threads.get(),
+            rounds: self.rounds.get(),
+            slots: self.time_slots.get(),
+        });
+        Ok(RunArgs {
+            base: self.base,
+            base_tree: self.base_tree,
+            candidate_tree: self.candidate_tree,
+            candidate_bin: self.candidate_bin,
+            manifest: self.manifest,
+            out: self.out,
+            mode,
+            audit_rate: self.audit_rate,
+            audit_min: self.audit_min,
+            policy,
+            all_threads: self
+                .all_threads
+                .map_or_else(nakkash_machine::default_threads, NonZero::get),
+            check_threads: self.check_threads.into_iter().map(NonZero::get).collect(),
+            limits: LimitPolicy {
+                time_factor: self.limit_factor,
+                time_floor_s: self.limit_floor_s,
+                memory_factor: self.limit_memory_factor,
+            },
+            time,
+        })
+    }
+}
+
+/// What a `run` says.
+fn run_line(report: &EvalReport) -> String {
+    let verdict = serde_json::to_string(&report.verdict).unwrap_or_default();
+    format!(
+        "verdict {verdict}: {} frames, {} drawn, {} of {} audit frames matched (seed {})",
+        report.frames.total,
+        report.frames.drawn,
+        report.frames.audited,
+        report.frames.audit_picked,
+        report.frames.audit_seed
+    )
 }
 
 /// The exit code of a run that refused its input.
@@ -217,6 +386,18 @@ fn record_line(report: &RecordReport) -> String {
 /// result.
 fn run(command: Command, json: bool) -> Result<ExitCode> {
     match command {
+        Command::Run(flags) => {
+            let args = flags.args()?;
+            // Named from its build script in Task 20; unidentified until then.
+            let evaluator = Build {
+                commit: None,
+                tree: None,
+                profile: String::new(),
+            };
+            let report = evaluate(&args, &Interim, &evaluator, audit::seed())?;
+            print_report(&report, json, run_line(&report))?;
+            Ok(ExitCode::from(report.verdict.exit_code()))
+        }
         Command::Compare {
             a,
             b,
