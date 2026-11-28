@@ -52,18 +52,25 @@ pub struct Function {
     pub last_line: u32,
 }
 
-/// The set of symbols a run of the binary counts, by its size and hash.
+/// The set of functions a run of the binary counts, by its size and the
+/// hash of each one's symbol and control-flow hash, so two builds whose
+/// symbols agree but whose code differs give two sets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CountedSet {
-    /// How many symbols.
+    /// How many functions.
     pub count: u64,
-    /// The hash of the symbols, sorted.
+    /// The hash of each function's symbol and control-flow hash, sorted
+    /// by symbol.
     pub hash: Hex128,
 }
 
 /// The tag of a [`CountedSet`]'s hash.
-const COUNTED: &str = "nakkash.eval.counted";
+const COUNTED: &str = "nakkash.eval.counted.2";
+
+/// What a coverage map's files must lie in, with the hint for a tree
+/// reached through a link.
+pub const BUILT_IN_THE_TREE: &str = "a binary built from the tree it is judged by, in that folder; a build that named the tree through a link is read when the tree is given as that link";
 
 impl CountedSet {
     /// The set `counted` names.
@@ -71,19 +78,20 @@ impl CountedSet {
     /// # Errors
     /// An invalid diagnostic when a symbol is counted twice.
     pub fn of(counted: &[Counted]) -> Result<CountedSet> {
-        let mut names: Vec<&str> = counted.iter().map(|c| c.name.as_str()).collect();
+        let mut names: Vec<(&str, u64)> =
+            counted.iter().map(|c| (c.name.as_str(), c.hash)).collect();
         names.sort_unstable();
-        if let Some(pair) = names.windows(2).find(|pair| pair[0] == pair[1]) {
+        if let Some(pair) = names.windows(2).find(|pair| pair[0].0 == pair[1].0) {
             return Err(Diagnostic::new(
                 Kind::Invalid,
-                format!("the profile counts `{}` twice", pair[0]),
+                format!("the profile counts `{}` twice", pair[0].0),
             )
             .expected("each function's counters once"));
         }
         let mut hasher = ContentHasher::new(COUNTED);
         hasher.u64(names.len() as u64);
-        for name in &names {
-            hasher.bytes(name.as_bytes());
+        for (name, hash) in &names {
+            hasher.bytes(name.as_bytes()).u64(*hash);
         }
         Ok(CountedSet {
             count: names.len() as u64,
@@ -95,8 +103,11 @@ impl CountedSet {
 /// Where the files of a binary's coverage map may lie.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Roots {
-    /// The tree the binary was built from, as the build named it.
+    /// The tree the binary was built from, with links resolved.
     pub tree: PathBuf,
+    /// The same tree as it was given, which a build may have named through
+    /// a link.
+    pub given: PathBuf,
     /// The toolchain's folders: its sysroot, and the folder its own
     /// sources are named under in the binary (`/rustc`).
     pub toolchain: Vec<PathBuf>,
@@ -119,7 +130,10 @@ impl Roots {
     /// Where `file` lies; none when it lies in none of the roots.
     pub fn origin(&self, file: &str) -> Option<Origin> {
         let path = Path::new(file);
-        if let Ok(relative) = path.strip_prefix(&self.tree) {
+        let relative = [&self.tree, &self.given]
+            .into_iter()
+            .find_map(|tree| path.strip_prefix(tree).ok());
+        if let Some(relative) = relative {
             return repo_path(relative).map(Origin::Tree);
         }
         if self.toolchain.iter().any(|root| path.starts_with(root)) {
@@ -274,15 +288,22 @@ impl FunctionTable {
                 })?,
                 Some(Origin::Toolchain | Origin::CargoHome) => {}
                 None => {
+                    let tree = match roots.given == roots.tree {
+                        true => roots.tree.display().to_string(),
+                        false => format!(
+                            "{} (given as {})",
+                            roots.tree.display(),
+                            roots.given.display()
+                        ),
+                    };
                     return Err(Diagnostic::new(
                         Kind::Invalid,
                         format!(
-                            "the binary was built in another folder: its coverage map names `{}`, which lies in neither the tree {}, the toolchain nor cargo's home",
+                            "the binary was built in another folder: its coverage map names `{}`, which lies in neither the tree {tree}, the toolchain nor cargo's home",
                             function.file,
-                            roots.tree.display()
                         ),
                     )
-                    .expected("a binary built from the tree it is judged by, in that folder"));
+                    .expected(BUILT_IN_THE_TREE));
                 }
             }
         }

@@ -3,9 +3,10 @@ source: crates/nakkash-eval/src/profile/../../tests/unit/profile/table.rs
 expression: "lines.join(\"\\n\")"
 ---
 the symbol `_RINvCs2ekxOozOPXJ_3toy7generichEB2_` names two functions; expected one function per symbol in a binary's coverage map
-the binary was built in another folder: its coverage map names `/build/toy/src/main.rs`, which lies in neither the tree /srv/checkout/toy, the toolchain nor cargo's home; expected a binary built from the tree it is judged by, in that folder
+the binary was built in another folder: its coverage map names `/build/toy/src/main.rs`, which lies in neither the tree /srv/checkout/toy, the toolchain nor cargo's home; expected a binary built from the tree it is judged by, in that folder; a build that named the tree through a link is read when the tree is given as that link
+the binary was built in another folder: its coverage map names `/build/toy/src/main.rs`, which lies in neither the tree /srv/checkout/toy (given as /srv/link/toy), the toolchain nor cargo's home; expected a binary built from the tree it is judged by, in that folder; a build that named the tree through a link is read when the tree is given as that link
 the binary's profile counts no function; expected a profile written by a binary built with coverage counters
 the profile counts `_RINvCsaEcqkpvqFbc_3toy7generichEB2_`, which the binary's coverage map does not name; expected a profile written by the binary the coverage map was exported from
-the profile counts 0 functions (803abd20f9de38fcf9028d6c894a3875), not the 6 (edcda303a5922c85059997bca48997c3) a run of the binary counts; expected a whole profile written by the binary the table was taken from
+the profile counts 0 functions (a89c297d720b253fdeef8ee88db91b41), not the 6 (3c810637e4fd158e03b311eb20b1fc1b) a run of the binary counts; expected a whole profile written by the binary the table was taken from
 the profile counts `_RINvCs2ekxOozOPXJ_3toy7generichEB2_` twice; expected each function's counters once
 the function 9 is not in the table of 6; expected functions of the coverage record's table

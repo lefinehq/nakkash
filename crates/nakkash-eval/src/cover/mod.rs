@@ -29,7 +29,7 @@ pub mod store;
 use std::collections::BTreeMap;
 use std::fs;
 use std::num::NonZero;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 
@@ -282,14 +282,24 @@ fn same_code(one: &Build, other: &Build) -> bool {
     (one.commit.as_ref(), one.tree) == (other.commit.as_ref(), other.tree)
 }
 
+/// The layout of a toolchain's tool folder below its sysroot, `<host>`
+/// being any one folder.
+const TOOLS_LAYOUT: [Option<&str>; 4] = [Some("lib"), Some("rustlib"), None, Some("bin")];
+
 /// The roots the files of `args.bin`'s coverage map may lie in: the base
-/// tree at `root`; the toolchain whose tools `args.profile_tools` holds
-/// (its sysroot is four folders up, `lib/rustlib/<host>/bin`) and the
-/// folder its own sources are named under (`/rustc`); and cargo's home.
+/// tree at `root` (with links resolved, and as `args.tree` gave it); the
+/// toolchain whose tools `args.profile_tools` holds and the folder its own
+/// sources are named under (`/rustc`); and cargo's home.
+///
+/// # Errors
+/// An I/O diagnostic when the tools' folder cannot be resolved; an invalid
+/// one, at it, when it is not a toolchain's `lib/rustlib/<host>/bin`, whose
+/// sysroot is four folders up; an invalid one when cargo's home is not
+/// known.
 fn roots(args: &CoverArgs, root: &Path) -> Result<Roots> {
     let tools = fs::canonicalize(&args.profile_tools)
         .map_err(|e| Diagnostic::io("resolve", &args.profile_tools, &e))?;
-    let sysroot = tools.ancestors().nth(4).map(Path::to_path_buf);
+    let sysroot = sysroot(&tools)?;
     let cargo_home = (args.cargo_home.clone())
         .or_else(|| std::env::var_os("CARGO_HOME").map(PathBuf::from))
         .or_else(|| std::env::var_os("HOME").map(|home| Path::new(&home).join(".cargo")))
@@ -297,14 +307,50 @@ fn roots(args: &CoverArgs, root: &Path) -> Result<Roots> {
             Diagnostic::new(Kind::Invalid, "cargo's home is not known")
                 .expected("`--cargo-home DIR`, or `CARGO_HOME` or `HOME` set")
         })?;
-    let toolchain = std::iter::once(PathBuf::from("/rustc"))
-        .chain(sysroot)
-        .collect();
+    let toolchain = vec![PathBuf::from("/rustc"), sysroot];
+    let given =
+        std::path::absolute(&args.tree).map_err(|e| Diagnostic::io("resolve", &args.tree, &e))?;
     Ok(Roots {
         tree: root.to_path_buf(),
+        given,
         toolchain,
         cargo_home,
     })
+}
+
+/// The sysroot of the toolchain whose tool folder is `tools`, with links
+/// resolved: four folders up from `lib/rustlib/<host>/bin`.
+///
+/// # Errors
+/// An invalid diagnostic at `tools` when it is not laid out so.
+fn sysroot(tools: &Path) -> Result<PathBuf> {
+    let mut parts: Vec<Option<&str>> = tools
+        .components()
+        .rev()
+        .take(TOOLS_LAYOUT.len())
+        .map(|part| match part {
+            Component::Normal(name) => name.to_str(),
+            _ => None,
+        })
+        .collect();
+    parts.reverse();
+    let laid_out = parts.len() == TOOLS_LAYOUT.len()
+        && (parts.iter().zip(TOOLS_LAYOUT)).all(|(part, layout)| match (part, layout) {
+            (Some(part), Some(layout)) => *part == layout,
+            (Some(_), None) => true,
+            (None, _) => false,
+        });
+    match (laid_out, tools.ancestors().nth(TOOLS_LAYOUT.len())) {
+        (true, Some(sysroot)) => Ok(sysroot.to_path_buf()),
+        _ => Err(Diagnostic::new(
+            Kind::Invalid,
+            "the profile tools are not in a toolchain's tool folder",
+        )
+        .at(Place::other(tools.display().to_string()))
+        .expected(
+            "the toolchain's `lib/rustlib/<host>/bin` folder, below the sysroot `rustc --print sysroot` names",
+        )),
+    }
 }
 
 /// The profile `args.bin` writes when it does no work (`--version`): every

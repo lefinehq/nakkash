@@ -320,15 +320,7 @@ fn start_job(job: Job, sender: &mpsc::Sender<Exit>, finish: &Finish) -> Result<C
     let reaped = Arc::new(Mutex::new(false));
     let reaping = Arc::clone(&reaped);
     thread::spawn(move || {
-        // Exited but not reaped, the child's id is still its own; reaped
-        // under the lock, no signal can reach a group that is no longer
-        // the job's. A wait that fails leaves the reap to report it.
-        let _ = wait_exited(group);
-        let status = {
-            let mut reaped = reaping.lock().unwrap_or_else(PoisonError::into_inner);
-            *reaped = true;
-            child.wait()
-        };
+        let status = reap(&mut child, &reaping, wait_exited(group));
         let error = match &status {
             Ok(status) if status.success() => finish(&waited).err(),
             _ => None,
@@ -341,6 +333,48 @@ fn start_job(job: Job, sender: &mpsc::Sender<Exit>, finish: &Finish) -> Result<C
         started: Instant::now(),
         reaped,
     })
+}
+
+/// How long a reap polls between tries when the child's exit could not be
+/// waited for without reaping it.
+const REAP_POLL: Duration = Duration::from_millis(20);
+
+/// Reaps `child` once it has exited, setting `reaped` under its lock, so no
+/// signal reaches a group that is no longer the job's. `exited` is how the
+/// wait for its exit without reaping it ended: once it has exited, one
+/// wait under the lock reaps it at once. When that wait failed, the child
+/// may still run, so the lock is never held across a blocking wait: the
+/// reap polls, taking the lock for each try only, and signals still reach
+/// the group meanwhile.
+fn reap(
+    child: &mut std::process::Child,
+    reaped: &Mutex<bool>,
+    exited: std::io::Result<()>,
+) -> std::io::Result<ExitStatus> {
+    let lock = || reaped.lock().unwrap_or_else(PoisonError::into_inner);
+    if exited.is_ok() {
+        let mut reaped = lock();
+        *reaped = true;
+        return child.wait();
+    }
+    loop {
+        let mut reaped = lock();
+        // Reaped, or no longer this process's child to reap: its id is no
+        // longer the job's either way.
+        match child.try_wait() {
+            Ok(None) => {}
+            Ok(Some(status)) => {
+                *reaped = true;
+                return Ok(status);
+            }
+            Err(error) => {
+                *reaped = true;
+                return Err(error);
+            }
+        }
+        drop(reaped);
+        thread::sleep(REAP_POLL);
+    }
 }
 
 /// The log at `path`, made empty, its folder made first.

@@ -405,3 +405,29 @@ fn jobs_error_messages() {
     ];
     insta::assert_snapshot!(lines.join("\n"));
 }
+
+/// A reap whose wait for the exit failed never holds the lock across a
+/// blocking wait: a signal can take it while the child still runs, and the
+/// reap still returns the child's exit.
+#[test]
+fn a_failed_wait_never_holds_the_reap_lock_while_the_child_runs() {
+    let mut child = Command::new("sleep").arg("1").spawn().unwrap();
+    let reaped = Arc::new(Mutex::new(false));
+    let reaping = Arc::clone(&reaped);
+    let waiter = thread::spawn(move || {
+        let failed = Err(std::io::Error::other("no wait"));
+        reap(&mut child, &reaping, failed)
+    });
+    let started = Instant::now();
+    let mut taken = 0;
+    while started.elapsed() < Duration::from_millis(500) {
+        if reaped.try_lock().is_ok_and(|reaped| !*reaped) {
+            taken += 1;
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(taken > 0, "the lock was held while the child ran");
+    let status = waiter.join().unwrap().unwrap();
+    assert!(status.success());
+    assert!(*reaped.lock().unwrap());
+}
