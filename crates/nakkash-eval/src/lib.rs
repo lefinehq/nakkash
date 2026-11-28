@@ -13,7 +13,8 @@
 //! - [`record`]: a base record, made by sample, longest first;
 //! - [`source`]: every item of the code the binary is built from, with its
 //!   lines and the names it uses;
-//! - [`change`]: what differs between two trees, judged by the rules.
+//! - [`change`]: what differs between two trees, judged by the rules;
+//! - [`select`]: the frames a change can affect, each with its reason.
 //!
 //! It runs on Unix: its children are stopped by their process groups.
 
@@ -24,6 +25,7 @@ pub mod jobs;
 pub mod profile;
 pub mod record;
 pub mod rules;
+pub mod select;
 pub mod source;
 pub mod trees;
 

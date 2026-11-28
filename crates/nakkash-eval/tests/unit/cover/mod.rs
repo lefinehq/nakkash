@@ -44,7 +44,7 @@ fn profile(ran: &[&str]) -> String {
 
 /// The platform the base record was drawn on; the instrumented build's
 /// differs only in its code generation.
-fn platform(codegen: u128) -> Platform {
+pub(crate) fn platform(codegen: u128) -> Platform {
     Platform {
         target: "aarch64-macos".to_owned(),
         simd: "neon".to_owned(),
@@ -64,7 +64,7 @@ fn error() -> Error {
 }
 
 /// Frame `index` of `sample`, as the base record names it.
-fn recorded(sample: u8, index: usize) -> FrameRecord {
+pub(crate) fn recorded(sample: u8, index: usize) -> FrameRecord {
     let file = format!("f{:04}.png", index + 1);
     let time = index as f64 / 10.0;
     let hash = |part: u128| Hex128(u128::from(sample) << 64 | (index as u128) << 8 | part);

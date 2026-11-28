@@ -137,9 +137,11 @@ pub struct CoverReport {
 }
 
 /// One sample of the base record: its id and record.
-struct Sample {
-    id: String,
-    record: SampleRecord,
+pub(crate) struct Sample {
+    /// The sample's id.
+    pub(crate) id: String,
+    /// Its record.
+    pub(crate) record: SampleRecord,
 }
 
 /// Takes the coverage record of `args.record`.
@@ -246,7 +248,7 @@ pub fn cover(args: &CoverArgs) -> Result<CoverReport> {
 
 /// The measured samples of `run`, each with its record from `dir`, which
 /// must be the run's build's.
-fn samples(dir: &Path, run: &FidelityRun) -> Result<Vec<Sample>> {
+pub(crate) fn samples(dir: &Path, run: &FidelityRun) -> Result<Vec<Sample>> {
     let measured =
         (run.samples.iter()).filter(|(_, sample)| matches!(sample, SampleRun::Measured { .. }));
     measured
@@ -662,4 +664,4 @@ fn assemble(
 
 #[cfg(test)]
 #[path = "../../tests/unit/cover/mod.rs"]
-mod tests;
+pub(crate) mod tests;
