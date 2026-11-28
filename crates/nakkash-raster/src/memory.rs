@@ -195,6 +195,11 @@ pub struct Store {
     /// The bytes the allocator maps for a block of this many bytes: what
     /// a grid asks for, so it is counted at what it holds.
     pub bytes: fn(usize) -> usize,
+    /// Counts so many bytes of blocks the calling thread holds as lent to
+    /// a drawing kept for later uses (`true`), or taken back from one to
+    /// be let go (`false`): the allocator's count of what each thread
+    /// holds, which a frame's cost is read from, then leaves them out.
+    pub shared: fn(u64, bool),
 }
 
 impl Store {
@@ -206,6 +211,7 @@ impl Store {
         settle: || {},
         poison: |_| {},
         bytes: |size| size,
+        shared: |_, _| {},
     };
 }
 
@@ -295,8 +301,10 @@ pub fn give_back(to: u64) {
 }
 
 /// While alive, the block store keeps no block freed: every one goes back
-/// to the system, as with no store. For measuring what a frame needs
-/// without the blocks the store would keep beside it.
+/// to the system, as with no store. For a program or a test that compares
+/// a run with the store keeping blocks to one without; a frame's cost is
+/// counted without kept blocks either way (the allocator counts what each
+/// thread holds, not what the store keeps).
 #[derive(Debug)]
 #[must_use = "the store keeps nothing only while the guard is alive"]
 pub struct KeepingNothing(());
@@ -649,6 +657,10 @@ thread_local! {
     /// frame started, and their most: a frame is drawn by its thread, which
     /// makes its grids even when other threads work its rows.
     static FRAME: std::cell::Cell<(u64, u64)> = const { std::cell::Cell::new((0, 0)) };
+
+    /// The bytes of drawings this thread's frame keeps for later uses in
+    /// the process's memory, and their most, since its frame started.
+    static FRAME_KEPT: std::cell::Cell<(u64, u64)> = const { std::cell::Cell::new((0, 0)) };
 }
 
 /// Starts counting the grids of a frame this thread draws, and ticks the
@@ -656,14 +668,23 @@ thread_local! {
 /// long.
 pub fn frame_start() {
     FRAME.with(|frame| frame.set((0, 0)));
+    FRAME_KEPT.with(|frame| frame.set((0, 0)));
     (store().tick)();
 }
 
 /// The most bytes of grids the frame this thread draws held at once,
-/// since [`frame_start`]: what one frame costs, for deciding how many
-/// frames fit the budget side by side.
+/// since [`frame_start`], drawings it kept for later uses left out once
+/// kept: what one frame works with, for deciding how many frames fit the
+/// budget side by side.
 pub fn frame_peak() -> u64 {
     FRAME.with(|frame| frame.get().1)
+}
+
+/// The most bytes of drawings the frame this thread draws kept for later
+/// uses at once, in the process's memory, since [`frame_start`]: the share
+/// it takes of what the budget lets every frame keep at once.
+pub fn frame_kept_peak() -> u64 {
+    FRAME_KEPT.with(|frame| frame.get().1)
 }
 
 /// Counts a grid made elsewhere, of `capacity` pixels, as alive.
@@ -719,12 +740,54 @@ pub(crate) fn room_to_keep(bytes: u64) -> bool {
     LEDGER.kept.load(Relaxed) + bytes <= room() / 2
 }
 
+/// Where a kept drawing's pixels are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum At {
+    /// In the process's memory, in a grid.
+    Host,
+    /// In an accelerator's memory.
+    Accelerator,
+}
+
 /// Counts `bytes` of drawings as kept for later uses, or no longer.
-pub(crate) fn keep(bytes: u64, kept: bool) {
+///
+/// A drawing kept in the process's memory is the frame's working memory
+/// while it is drawn, then a share the budget bounds on its own (half the
+/// room grids have, for every frame at once): so it leaves the grids this
+/// thread's frame counts as alive, and the allocator's count of the blocks
+/// the thread holds, and the most the frame kept is counted apart
+/// ([`frame_kept_peak`]). Taken back to be let go, it is counted again
+/// without raising the frame's most, as it was counted there when made.
+pub(crate) fn keep(bytes: u64, at: At, kept: bool) {
     match kept {
         true => LEDGER.kept.fetch_add(bytes, Relaxed),
         false => LEDGER.kept.fetch_sub(bytes, Relaxed),
     };
+    if at == At::Host {
+        let mapped = (store().bytes)(usize::try_from(bytes).unwrap_or(usize::MAX)) as u64;
+        FRAME.with(|frame| {
+            let (live, peak) = frame.get();
+            let live = match kept {
+                true => live.saturating_sub(mapped),
+                false => live.saturating_add(mapped),
+            };
+            frame.set((live, peak));
+        });
+        FRAME_KEPT.with(|frame| {
+            let (now, peak) = frame.get();
+            let now = match kept {
+                true => now.saturating_add(mapped),
+                false => now.saturating_sub(mapped),
+            };
+            frame.set((now, peak.max(now)));
+        });
+        (store().shared)(mapped, kept);
+    }
+}
+
+/// The bytes of drawings kept for later uses now, by every frame.
+pub fn kept_drawings() -> u64 {
+    LEDGER.kept.load(Relaxed)
 }
 
 /// Notes a drawing that was not kept, or was let go, for the budget.

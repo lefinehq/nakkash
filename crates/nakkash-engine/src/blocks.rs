@@ -39,6 +39,10 @@ pub(crate) fn wire(threads: usize) {
         settle: blocks::settle,
         poison: blocks::set_poison,
         bytes: blocks::class_bytes_of,
+        shared: |bytes, shared| match shared {
+            true => nakkash_machine::held::shared(bytes),
+            false => nakkash_machine::held::unshared(bytes),
+        },
     });
     blocks::set_keep(memory::keep_room);
     threads_set(threads);

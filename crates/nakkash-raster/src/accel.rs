@@ -413,6 +413,14 @@ impl Surface {
         u64::from(width) * u64::from(height) * crate::memory::PIXEL_BYTES
     }
 
+    /// Where its pixels are: in the process's memory or the accelerator's.
+    pub(crate) fn at(&self) -> crate::memory::At {
+        match self {
+            Surface::Cpu(_) => crate::memory::At::Host,
+            Surface::Held(_) => crate::memory::At::Accelerator,
+        }
+    }
+
     /// Whether the pixels are in the accelerator.
     pub(crate) fn is_held(&self) -> bool {
         matches!(self, Surface::Held(_))

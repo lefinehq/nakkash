@@ -13,7 +13,7 @@ use rstest::rstest;
 
 use super::*;
 use crate::telemetry::timing::Timings;
-use crate::test_support::with_subscriber;
+use crate::test_support::{machine_turn, with_subscriber};
 
 const LAUNCH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/launch.json");
 
@@ -392,6 +392,7 @@ fn a_frame_is_the_same_drawn_on_one_thread_and_on_many() {
         "/../../examples/advanced/ui-reveal.json"
     );
     let session = Session::open(UI_REVEAL).unwrap();
+    let _turn = machine_turn();
     let before = THREADS.load(Ordering::Relaxed);
     let drawn = |threads: usize| {
         limit_threads(NonZero::new(threads).unwrap());
@@ -481,6 +482,192 @@ fn a_frame_that_panics_ends_the_render_instead_of_hanging_it() {
     assert!(panicked, "the panic reaches the caller");
 }
 
+/// Holds a block of `bytes`, every page of it written, so resident, for
+/// `ms` milliseconds, as a frame holds its buffers while it is drawn.
+fn hold(bytes: usize, ms: u64) {
+    let block = std::hint::black_box(vec![1u8; bytes]);
+    std::thread::sleep(std::time::Duration::from_millis(ms));
+    drop(block);
+}
+
+/// Runs `body` on `threads` threads under a budget of what the process
+/// holds resident now plus `room`, then sets both back.
+fn within<T>(threads: usize, room: u64, body: impl FnOnce() -> T) -> T {
+    limit_threads(NonZero::new(threads).unwrap());
+    // The pool and the probes are made before what is resident is read.
+    on_pool(|| ());
+    nakkash_raster::memory::settle();
+    let resident = nakkash_machine::resident().expect("this system says what is resident");
+    limit_memory(resident + room);
+    nakkash_raster::memory::reset_peaks();
+    let done = body();
+    limit_memory(u64::MAX);
+    THREADS.store(0, Ordering::Relaxed);
+    done
+}
+
+/// What a frame costs is the most any frame drawn so far held, not what
+/// the first one held: a frame that holds more beyond its grids than the
+/// first raises it, so the frames started once it ended fit the budget
+/// beside each other. Here the first frame holds a mebibyte and every
+/// later one 64; the budget leaves room for 140 MiB, so once a 64 MiB
+/// frame has ended (80 MiB with the quarter more), the frames started
+/// after it are drawn one at a time.
+#[test]
+fn a_frame_heavier_than_the_first_raises_what_a_frame_costs() {
+    let _turn = machine_turn();
+    let session: Session = TINY.parse().unwrap();
+    // When the first heavy frame ended, and the frames started a while
+    // after it: how many are drawn now, and the most at once.
+    let heavy_ended: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+    let (late_now, late_most) = (AtomicUsize::new(0), AtomicUsize::new(0));
+    within(6, 140 << 20, || {
+        session
+            .on_threads(0..24, |frame| {
+                let late = (heavy_ended.lock().unwrap())
+                    .is_some_and(|at| at.elapsed() > std::time::Duration::from_millis(3));
+                if late {
+                    let now = late_now.fetch_add(1, Ordering::SeqCst) + 1;
+                    late_most.fetch_max(now, Ordering::SeqCst);
+                }
+                match frame {
+                    0 => hold(1 << 20, 5),
+                    _ => hold(64 << 20, 40),
+                }
+                if late {
+                    late_now.fetch_sub(1, Ordering::SeqCst);
+                }
+                if frame > 0 {
+                    heavy_ended
+                        .lock()
+                        .unwrap()
+                        .get_or_insert_with(std::time::Instant::now);
+                }
+                Ok(())
+            })
+            .unwrap();
+    });
+    assert_eq!(
+        late_most.into_inner(),
+        1,
+        "frames started once a heavy one ended"
+    );
+}
+
+/// What a frame costs is what the frames of this render hold, not the
+/// process's peak: a render after one that held a lot, in the same
+/// process, still draws its light frames side by side.
+#[test]
+fn an_earlier_peak_holds_no_frame_back() {
+    let _turn = machine_turn();
+    let session: Session = TINY.parse().unwrap();
+    // The process's peak rises by 768 MiB, which is then let go.
+    hold(768 << 20, 0);
+    nakkash_raster::memory::settle();
+    let at_once = within(4, 512 << 20, || {
+        session
+            .on_threads(0..16, |_| {
+                hold(16 << 20, 30);
+                Ok(())
+            })
+            .unwrap();
+        nakkash_raster::memory::stats().frames_at_once
+    });
+    assert!(at_once > 1, "frames drawn at once: {at_once}");
+}
+
+/// A scene of fifty frames whose second is far heavier than the rest: a
+/// disc blurred by 300 px on frame 1, not blurred before or after it.
+const HEAVY_FIRST: &str = r##"{"nakkash":1,"size":"1920x1080","fps":5,"dur":"10s","layers":[{"id":"disc","at":"960 540","shapes":[{"ellipse":[800,800]},{"fill":"#4656D8"}],"fx":[{"gaussian-blur":0,"anim":{"blurriness":"0 -> 300 -> 0 @0f-2f"}}]}]}"##;
+
+/// A frame that panics while frames drawn ahead of their turn wait for it
+/// reaches the caller at once: the frames waiting their turn are let go,
+/// not left waiting for a frame that will never be handed over.
+#[test]
+fn a_panic_in_order_reaches_the_caller_promptly() {
+    let _turn = machine_turn();
+    let before = THREADS.load(Ordering::Relaxed);
+    // Two threads hand four frames ahead at most; fifty frames wait.
+    limit_threads(NonZero::new(2).unwrap());
+    let (done, finished) = std::sync::mpsc::channel();
+    let caller = std::thread::spawn(move || {
+        // Frame 1 is blurred far, so the other thread draws the frames
+        // after it and waits for its turn long before it is handed over.
+        // (Frame 0 is drawn alone, while what a frame costs is unknown.)
+        let session: Session = HEAVY_FIRST.parse().unwrap();
+        let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            session.render_in_order(0..50, RenderOptions::GOLDEN, |frame, _| {
+                assert_ne!(frame, 1, "frame 1, drawn last, panics");
+                Ok(())
+            })
+        }));
+        let _ = done.send(run.is_err());
+    });
+    let panicked = finished.recv_timeout(std::time::Duration::from_secs(20));
+    THREADS.store(before, Ordering::Relaxed);
+    assert_eq!(
+        panicked,
+        Ok(true),
+        "the panic reached the caller within 20 s"
+    );
+    caller.join().expect("the caller's thread ended");
+}
+
+/// A diff's frames, and a fidelity run's, are drawn on the drawing pool,
+/// as a render's are, so frames and their rows share its threads ([D75]).
+///
+/// [D75]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d75-a-frame-is-drawn-on-every-thread-of-its-render
+#[test]
+fn each_frame_draws_on_the_pool() {
+    let _turn = machine_turn();
+    let session: Session = TINY.parse().unwrap();
+    let pools = session
+        .each_frame((0..6).collect(), &|_, _: usize| {
+            Ok(rayon::current_thread_index())
+        })
+        .unwrap();
+    assert_eq!(pools.len(), 6);
+    assert!(pools.iter().all(Option::is_some), "{pools:?}");
+}
+
+/// A diff's frames are admitted side by side only as the budget allows,
+/// as a render's are: under a budget with no room, one at a time; with
+/// room, several at once.
+#[rstest]
+#[case::no_room(0, false)]
+#[case::room_for_every_frame(1 << 30, true)]
+fn each_frame_admits_frames_under_the_budget(#[case] room: u64, #[case] side_by_side: bool) {
+    let _turn = machine_turn();
+    let session: Session = TINY.parse().unwrap();
+    let at_once = within(4, room, || {
+        session
+            .each_frame((0..12).collect(), &|_, _: usize| {
+                hold(16 << 20, 20);
+                Ok(())
+            })
+            .unwrap();
+        nakkash_raster::memory::stats().frames_at_once
+    });
+    assert_eq!(at_once > 1, side_by_side, "frames drawn at once: {at_once}");
+    assert!(at_once >= 1, "frames drawn at once: {at_once}");
+}
+
+/// Without a budget set by hand, the budget is the machine's for the
+/// threads a render draws on; one set by hand stays.
+#[rstest]
+#[case::the_machine_s_for_one_thread(false, Some(36 << 30), 1, Some(4 << 30))]
+#[case::the_machine_s_for_ten_threads(false, Some(36 << 30), 10, Some(9 << 30))]
+#[case::memory_not_known(false, None, 10, Some(nakkash_machine::DEFAULT_BUDGET_UNKNOWN))]
+#[case::set_by_hand(true, Some(36 << 30), 10, None)]
+fn the_default_budget_follows_the_threads(
+    #[case] by_hand: bool,
+    #[case] memory: Option<u64>,
+    #[case] threads: usize,
+    #[case] budget: Option<u64>,
+) {
+    assert_eq!(default_budget(by_hand, memory, threads), budget);
+}
+
 #[rstest::rstest]
 #[case::one_per_processor(100, 8, 0, 8)]
 #[case::the_limit(100, 8, 2, 2)]
@@ -527,92 +714,4 @@ fn check_and_at_measure_a_fitted_text_as_it_is_drawn() {
     let roomy = session(r#","fit":"shrink 4000x1000""#);
     assert_eq!(written.at("0s", &ids), roomy.at("0s", &ids));
     assert_eq!(written.display_list(0.0), roomy.display_list(0.0));
-}
-
-const MIB: u64 = 1 << 20;
-
-/// An admission under a 1 GiB budget, with 200 MiB held before the render
-/// and frames measured at 80 MiB (100 MiB with the quarter more).
-fn admission(beside: u64, resident: u64, kept: u64) -> Admission {
-    Admission {
-        budget: 1024 * MIB,
-        base: 200 * MIB,
-        per_frame: 80 * MIB,
-        beside,
-        resident,
-        kept,
-    }
-}
-
-/// The blocks the store keeps are room a frame may take: when a frame
-/// could start were they not resident, they are let go down to the room
-/// the frame leaves, and what is resident then decides; without kept
-/// blocks, the same frames start or wait. Each case gives what is resident
-/// after the blocks are let go, as a page reading would show it.
-#[rstest]
-// Two frames drawn, the store full to the budget, every kept block
-// resident: letting 100 MiB of them go leaves the third its room, and the
-// store keeps what is left beside it.
-#[case::a_full_store_holds_no_frame_back(2, 1024 * MIB, 524 * MIB, 924 * MIB, Some(424 * MIB), true)]
-// The same frames without the store: the same answer, the same room.
-#[case::the_same_without_the_store(2, 500 * MIB, 0, 500 * MIB, Some(424 * MIB), true)]
-// Room for exactly the frame: the store keeps nothing beside it.
-#[case::room_for_the_frame_only(2, 924 * MIB, 0, 924 * MIB, Some(0), true)]
-// The kept blocks are counted at their mapped bytes, but none of their
-// pages is resident: letting 26 MiB of them go gives nothing back, what
-// is resident still leaves no room, and the frame waits.
-#[case::kept_blocks_not_resident(2, 950 * MIB, 300 * MIB, 950 * MIB, Some(274 * MIB), false)]
-// Some of them resident: letting them go gives back only those pages.
-#[case::kept_blocks_partly_resident(2, 950 * MIB, 300 * MIB, 930 * MIB, Some(274 * MIB), false)]
-#[case::kept_blocks_resident_enough(2, 950 * MIB, 300 * MIB, 924 * MIB, Some(274 * MIB), true)]
-// What the frames themselves hold leaves no room: the frame waits,
-// whatever the store keeps, and no block is let go.
-#[case::frames_that_fill_the_budget(2, 1000 * MIB, 0, 1000 * MIB, None, false)]
-#[case::frames_that_fill_it_beside_kept_blocks(2, 1100 * MIB, 100 * MIB, 1000 * MIB, None, false)]
-// The plan of base and frames is past the budget: eight frames do not fit.
-#[case::too_many_frames_planned(8, 300 * MIB, 0, 300 * MIB, None, false)]
-// Kept blocks past what is resident (counted between two readings) leave
-// what is resident at nothing.
-#[case::kept_past_resident(0, 100 * MIB, 300 * MIB, 100 * MIB, Some(924 * MIB), true)]
-fn kept_blocks_are_room_a_frame_may_take(
-    #[case] beside: u64,
-    #[case] resident: u64,
-    #[case] kept: u64,
-    #[case] after: u64,
-    #[case] let_go_to: Option<u64>,
-    #[case] starts: bool,
-) {
-    let mut asked = None;
-    let admits = admission(beside, resident, kept).admits(|keep| {
-        asked = Some(keep);
-        after
-    });
-    assert_eq!((asked, admits), (let_go_to, starts));
-}
-
-/// What is resident after the blocks are let go decides alone: a reading
-/// that fits admits whatever the first reading was, as long as the frame
-/// could start were the kept blocks not resident.
-#[rstest]
-fn the_reading_after_letting_go_decides(
-    #[values(0, 300 * MIB, 524 * MIB)] kept: u64,
-    #[values(0, 500 * MIB, 924 * MIB, 925 * MIB, 1024 * MIB)] after: u64,
-) {
-    let admission = admission(2, 500 * MIB + kept, kept);
-    assert_eq!(admission.admits(|_| after), after <= 924 * MIB);
-}
-
-/// A frame's cost unknown, frames start one at a time.
-#[test]
-fn an_unknown_frame_cost_admits_nothing() {
-    let unknown = Admission {
-        per_frame: 0,
-        ..admission(1, 0, 0)
-    };
-    let mut asked = false;
-    assert!(!unknown.admits(|_| {
-        asked = true;
-        0
-    }));
-    assert!(!asked, "no block is let go while a frame's cost is unknown");
 }

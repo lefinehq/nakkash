@@ -10,12 +10,14 @@
 //! is limited; on macOS from the kernel's variables. Where the system does
 //! not say, the answer is `None` or the calm one, never a guess.
 //!
-//! Besides `nakkash-videotoolbox`, this is the one crate allowed unsafe
-//! code ([D48]): the few calls into the C library that have no safe form,
-//! each in a block that says why it is sound. Its API is safe.
+//! Besides `nakkash-videotoolbox`, and `nakkash-fill`'s one block, this is
+//! the one crate allowed unsafe code ([D48], [D97]): the few calls into the
+//! C library that have no safe form, each in a block that says why it is
+//! sound. Its API is safe.
 //!
 //! [D48]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d48-unsafe-code-lives-only-in-platform-bindings
 //! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+//! [D97]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d97-big-blocks-are-kept-in-one-store-inside-the-budget-and-the-budget-grows-with-the-frames-drawn-at-once
 
 use std::time::Duration;
 
@@ -41,14 +43,24 @@ mod unix;
 mod alloc;
 
 pub use alloc::store as blocks;
-pub use alloc::{BIG, GivesBack};
+pub use alloc::{BIG, GivesBack, held};
 pub use parse::Psi;
 
 /// One mebibyte.
 pub const MIB: u64 = 1 << 20;
 
-/// The most the default budget is: 4 GiB, whatever the machine holds.
-pub const DEFAULT_BUDGET_MOST: u64 = 4 << 30;
+/// The least the default budget grows to below a quarter of memory: 4 GiB,
+/// the budget of a render of one or two threads ([D90]).
+///
+/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+pub const DEFAULT_BUDGET_LEAST: u64 = 4 << 30;
+
+/// What the default budget grows by for each thread a render draws on, as
+/// each may draw a frame: 2 GiB, as [`DEFAULT_BUDGET_LEAST`] is for a
+/// 2-core job ([D97]).
+///
+/// [D97]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d97-big-blocks-are-kept-in-one-store-inside-the-budget-and-the-budget-grows-with-the-frames-drawn-at-once
+pub const DEFAULT_BUDGET_PER_THREAD: u64 = 2 << 30;
 
 /// The budget when the machine's memory is not known: 1 GiB.
 pub const DEFAULT_BUDGET_UNKNOWN: u64 = 1 << 30;
@@ -78,27 +90,49 @@ pub fn memory() -> Option<u64> {
     return None;
 }
 
-/// The budget of a render not given one: a quarter of `memory`, at most
-/// [`DEFAULT_BUDGET_MOST`], or [`DEFAULT_BUDGET_UNKNOWN`] when the memory is
-/// not known.
+/// The budget of a render not given one, drawing on `threads` threads: a
+/// quarter of `memory` at most, and below that [`DEFAULT_BUDGET_LEAST`] or
+/// [`DEFAULT_BUDGET_PER_THREAD`] for each thread, whichever is more
+/// ([D97]); [`DEFAULT_BUDGET_UNKNOWN`] when the memory is not known. Runs
+/// of one or two threads get the budget they had before it grew with the
+/// threads.
+///
+/// | Machine | Threads | Budget |
+/// |---|---|---|
+/// | the render machine, 62 GiB | 14 | 15.5 GiB, its quarter |
+/// | the render machine | 2 | 4 GiB |
+/// | the workstation, 36 GiB | 10 | 9 GiB, its quarter |
+/// | an 8 GiB machine | any | 2 GiB, its quarter |
 ///
 /// ```
 /// use nakkash_machine::{budget_for, MIB};
-/// assert_eq!(budget_for(Some(8 << 30)), 2 << 30);
-/// assert_eq!(budget_for(Some(64 << 30)), 4 << 30);
-/// assert_eq!(budget_for(None), 1 << 30);
-/// assert_eq!(budget_for(Some(512 * MIB)), 128 * MIB);
+/// const GIB: u64 = 1 << 30;
+/// assert_eq!(budget_for(Some(62 * GIB), 14), 31 * GIB / 2);
+/// assert_eq!(budget_for(Some(62 * GIB), 2), 4 * GIB);
+/// assert_eq!(budget_for(Some(36 * GIB), 10), 9 * GIB);
+/// assert_eq!(budget_for(Some(8 * GIB), 1), 2 * GIB);
+/// assert_eq!(budget_for(Some(8 * GIB), 8), 2 * GIB);
+/// assert_eq!(budget_for(Some(64 * GIB), 1), 4 * GIB);
+/// assert_eq!(budget_for(Some(512 * MIB), 4), 128 * MIB);
+/// assert_eq!(budget_for(None, 14), GIB);
 /// ```
-pub fn budget_for(memory: Option<u64>) -> u64 {
+///
+/// [D97]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d97-big-blocks-are-kept-in-one-store-inside-the-budget-and-the-budget-grows-with-the-frames-drawn-at-once
+pub fn budget_for(memory: Option<u64>, threads: usize) -> u64 {
+    let threads = u64::try_from(threads).unwrap_or(u64::MAX);
+    let grown = DEFAULT_BUDGET_PER_THREAD
+        .saturating_mul(threads)
+        .max(DEFAULT_BUDGET_LEAST);
     match memory {
-        Some(bytes) => (bytes / 4).min(DEFAULT_BUDGET_MOST),
+        Some(bytes) => (bytes / 4).min(grown),
         None => DEFAULT_BUDGET_UNKNOWN,
     }
 }
 
-/// The budget of a render on this machine not given one ([`budget_for`]).
-pub fn default_budget() -> u64 {
-    budget_for(memory())
+/// The budget of a render on this machine not given one, drawing on
+/// `threads` threads ([`budget_for`]).
+pub fn default_budget(threads: usize) -> u64 {
+    budget_for(memory(), threads)
 }
 
 /// How many threads a render uses when not told: on macOS its performance

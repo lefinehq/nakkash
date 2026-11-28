@@ -140,3 +140,54 @@ fn without_a_store_nothing_is_kept_and_sizes_are_as_asked() {
     (none.settle)();
     (none.poison)(Some(0xFF));
 }
+
+/// A drawing kept for later uses is the frame's working memory while it
+/// is drawn, then a share the budget counts on its own: it leaves the
+/// frame's live grids and the allocator's count of the thread's blocks,
+/// and the most the frame kept is counted apart. Taken back to be let go,
+/// it comes back to both without raising their most.
+#[test]
+fn a_kept_drawing_leaves_the_frame_s_working_grids_for_its_own_share() {
+    wired();
+    frame_start();
+    nakkash_machine::held::start();
+    let drawing = cleared(ODD);
+    let bytes = drawing.capacity() as u64 * PIXEL_BYTES;
+    assert_eq!(nakkash_machine::held::now(), bytes);
+    keep(bytes, At::Host, true);
+    assert_eq!((frame_live(), frame_kept_peak()), (0, bytes));
+    assert_eq!(nakkash_machine::held::now(), 0);
+    let working = cleared(ODD);
+    // The frame's most counts the drawing once, as it was drawn, and the
+    // grid worked after it beside none of it.
+    assert_eq!(frame_peak(), bytes);
+    assert_eq!(nakkash_machine::held::peak(), bytes);
+    keep(bytes, At::Host, false);
+    assert_eq!(frame_live(), 2 * bytes);
+    assert_eq!(nakkash_machine::held::now(), 2 * bytes);
+    assert_eq!(
+        (frame_peak(), nakkash_machine::held::peak()),
+        (bytes, bytes)
+    );
+    release(drawing);
+    release(working);
+    assert_eq!((frame_live(), nakkash_machine::held::now()), (0, 0));
+    assert_eq!(frame_kept_peak(), bytes);
+}
+
+/// A drawing kept in the accelerator is no memory of the process: it
+/// moves no count of the frame's or the thread's.
+#[test]
+fn a_drawing_kept_in_the_accelerator_moves_no_count() {
+    wired();
+    frame_start();
+    nakkash_machine::held::start();
+    let grid = cleared(ODD);
+    let live = frame_live();
+    keep(64 << 20, At::Accelerator, true);
+    assert_eq!((frame_live(), frame_kept_peak()), (live, 0));
+    assert_eq!(nakkash_machine::held::now(), live);
+    keep(64 << 20, At::Accelerator, false);
+    assert_eq!(frame_live(), live);
+    release(grid);
+}
