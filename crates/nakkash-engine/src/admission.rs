@@ -170,6 +170,11 @@ pub(crate) fn frames_admitted<T: Send>(
                     memory::frame_kept_peak(),
                 ));
             }
+            // A frame that failed or panicked stops the loop before it gives
+            // up its place, so no thread waiting for that place starts one.
+            if !matches!(done, Ok(Ok(_))) {
+                stop.store(true, Ordering::Relaxed);
+            }
             drawing.fetch_sub(1, Ordering::AcqRel);
             ended.1.notify_all();
             match done {
@@ -179,14 +184,12 @@ pub(crate) fn frames_admitted<T: Send>(
                         .unwrap_or_else(PoisonError::into_inner) = Some(answer);
                 }
                 Ok(Err(failed)) => {
-                    stop.store(true, Ordering::Relaxed);
                     let mut first = failure.lock().unwrap_or_else(PoisonError::into_inner);
                     if first.as_ref().is_none_or(|(at, _)| failed.0 < *at) {
                         *first = Some(failed);
                     }
                 }
                 Err(payload) => {
-                    stop.store(true, Ordering::Relaxed);
                     // The first panic is the one handed back.
                     (panicked.lock().unwrap_or_else(PoisonError::into_inner))
                         .get_or_insert(payload);
