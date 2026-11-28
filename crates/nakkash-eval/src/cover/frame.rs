@@ -26,7 +26,7 @@ use nakkash_format::{Diagnostic, Kind, Place, Result};
 
 use super::store::{JobResult, JobSchema, Phases};
 use crate::profile::table::{Executed, FunctionTable};
-use crate::profile::text;
+use crate::profile::text::{self, Counted};
 use crate::rules::Condition;
 
 /// The profile the instrumented binary writes at exit, in a job's work
@@ -56,6 +56,11 @@ pub struct FrameJob {
     pub index: usize,
     /// The condition it is drawn under.
     pub condition: Condition,
+    /// The threads it draws on.
+    pub threads: usize,
+    /// The memory budget it draws within, in MiB, when the condition sets
+    /// one.
+    pub mem_mib: Option<u64>,
     /// The job's work folder.
     pub work: PathBuf,
     /// The job's result.
@@ -161,11 +166,11 @@ fn check_draws<'d>(
             "the frame was drawn from another sample, scene or replay than the base record of {id}"
         )));
     }
-    if (draws.build.commit.as_ref(), draws.build.tree)
-        != (record.build.commit.as_ref(), record.build.tree)
-    {
+    // The same code, built with the same profile: the counters' flags are
+    // the one difference a coverage build may have.
+    if draws.build != record.build {
         return Err(refuse(format!(
-            "the instrumented binary was built from other code than the base record of {id}"
+            "the instrumented binary was built from other code, or with another profile, than the base record of {id}"
         )));
     }
     let counted = Platform {
@@ -185,9 +190,14 @@ fn check_draws<'d>(
     }
 }
 
-/// The functions the profile at `path` says ran.
-fn executed(finisher: &Finisher, path: &Path) -> Result<Executed> {
-    let tool = finisher.tools.join(PROFDATA);
+/// The profile at `path`, merged into text by the profile tool in
+/// `tools` and read.
+///
+/// # Errors
+/// An I/O diagnostic when the tool cannot run or fails; a syntax one when
+/// its text does not read.
+pub fn merged(tools: &Path, path: &Path) -> Result<Vec<Counted>> {
+    let tool = tools.join(PROFDATA);
     let output = Command::new(&tool)
         .args(["merge", "--text", "-o", "-"])
         .arg(path)
@@ -206,9 +216,35 @@ fn executed(finisher: &Finisher, path: &Path) -> Result<Executed> {
             format!("the merged profile of `{}` is not text", path.display()),
         )
     })?;
-    let counted =
-        text::parse(&text).map_err(|e| e.under(Place::other(path.display().to_string())))?;
-    Ok(finisher.table.executed(&counted))
+    text::parse(&text).map_err(|e| e.under(Place::other(path.display().to_string())))
+}
+
+/// The functions of the tree the profile at `path`, of the frame `job`'s
+/// `phase`, says ran.
+///
+/// # Errors
+/// As [`merged`] and [`FunctionTable::executed`]; an invalid diagnostic at
+/// the frame when no function of the tree ran: a profile not written
+/// whole.
+fn executed(finisher: &Finisher, job: &FrameJob, path: &Path, phase: &str) -> Result<Executed> {
+    let counted = merged(&finisher.tools, path)?;
+    let place = frame_place(&job.sample, job.index);
+    let ran = finisher
+        .table
+        .executed(&counted)
+        .map_err(|e| e.at(place.clone()))?;
+    match ran.0.is_empty() {
+        false => Ok(ran),
+        true => Err(Diagnostic::new(
+            Kind::Invalid,
+            format!(
+                "the profile of frame {} of {} counts no function of the tree {phase}",
+                job.index, job.sample
+            ),
+        )
+        .at(place)
+        .expected("a profile the frame's process wrote whole at its exit")),
+    }
 }
 
 /// The finish step of `job`: checks what it drew, reads its functions,
@@ -222,15 +258,35 @@ pub fn finish(finisher: &Finisher, job: &FrameJob) -> Result<()> {
     let draws = FrameDraws::read(&job.work.join(DRAWS))?;
     let frame = check_draws(&job.sample, &record, &draws, job.index)?;
     check_frame(&job.sample, &record, frame, job.condition)?;
-    let draw = executed(finisher, &job.work.join(DRAW))?;
+    if draws.cost.threads != job.threads || job.mem_mib.is_some_and(|mib| mib != draws.cost.mem_mib)
+    {
+        return Err(Diagnostic::new(
+            Kind::Invalid,
+            format!(
+                "frame {} of {} was drawn on {} threads within {} MiB, not as its condition {} asks",
+                job.index, job.sample, draws.cost.threads, draws.cost.mem_mib, job.condition
+            ),
+        )
+        .at(frame_place(&job.sample, job.index))
+        .expected("a frame drawn with its condition's threads and memory budget"));
+    }
+    let draw = executed(finisher, job, &job.work.join(DRAW), "while drawing")?;
     let prepare = match finisher.phases {
-        true => executed(finisher, &job.work.join(PHASES).join(PREPARE))?,
+        true => executed(
+            finisher,
+            job,
+            &job.work.join(PHASES).join(PREPARE),
+            "before drawing",
+        )?,
         false => Executed::default(),
     };
     let result = JobResult {
         schema: JobSchema::V1,
         sample: job.sample.clone(),
         condition: job.condition,
+        threads: job.threads,
+        mem_mib: job.mem_mib,
+        phases_split: finisher.phases,
         frame: frame.clone(),
         phases: Phases { prepare, draw },
         cost: draws.cost,

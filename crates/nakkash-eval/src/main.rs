@@ -91,6 +91,10 @@ enum Command {
         /// binary built with `--cfg nakkash_coverage` too.
         #[arg(long)]
         phases: bool,
+        /// Cargo's home the binary's dependencies were built from;
+        /// `CARGO_HOME`, else `~/.cargo`, when not given.
+        #[arg(long, value_name = "DIR")]
+        cargo_home: Option<PathBuf>,
     },
 }
 
@@ -175,6 +179,7 @@ fn run(command: Command, json: bool) -> Result<()> {
             mem_cap_gib,
             production_threads,
             phases,
+            cargo_home,
         } => {
             let args = CoverArgs {
                 bin,
@@ -186,6 +191,7 @@ fn run(command: Command, json: bool) -> Result<()> {
                 mem_cap_gib: mem_cap_gib.get(),
                 production_threads,
                 phases,
+                cargo_home,
             };
             let report = cover(&args)?;
             print_report(&report, json, cover_line(&report))

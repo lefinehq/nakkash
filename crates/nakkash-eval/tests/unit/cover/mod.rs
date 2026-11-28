@@ -101,6 +101,8 @@ struct Fixture {
     record: PathBuf,
     /// The stub's data: draws, profiles, marks, its log.
     stub: PathBuf,
+    /// The stub toolchain's tool folder, its sysroot four folders up.
+    tools: PathBuf,
 }
 
 /// The samples of the fixture: id, number, frames.
@@ -208,25 +210,29 @@ impl Fixture {
             ("4-default", vec![MAIN, GENERIC]),
             ("4-512", vec![MAIN, NEVER]),
             ("prepare", vec![HELPER]),
+            ("baseline", vec![]),
         ] {
             fs::write(profiles.join(format!("{name}.proftext")), profile(&ran)).unwrap();
         }
+        // The toy is a crate of the workspace the tree holds.
+        fs::create_dir_all(tree.join("crates")).unwrap();
         let export = crate::profile::export::tests::fixture("macos")
-            .replace("/build/toy", &tree.display().to_string());
+            .replace("/build/toy", &tree.join("crates/toy").display().to_string());
         fs::write(stub.join("export.json"), export).unwrap();
-        let script = |name: &str, body: String| {
-            let path = stub.join("bin").join(name);
+        let tools = stub.join("toolchain/lib/rustlib/host/bin");
+        let script = |path: PathBuf, body: String| {
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(&path, format!("#!/bin/sh\n{body}")).unwrap();
             fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
         };
         let at = stub.display();
         script(
-            "nakkash",
+            stub.join("bin/nakkash"),
             format!(
                 r#"mem=default; phases=
 while [ $# -gt 0 ]; do
   case "$1" in
+    --version) cp "{at}/profiles/baseline.proftext" "$LLVM_PROFILE_FILE"; exit 0;;
     --threads) threads=$2; shift 2;;
     --mem-mib) mem=$2; shift 2;;
     frames) sample=$2; shift 2;;
@@ -240,7 +246,10 @@ done
 id=$(basename "$sample")
 if [ -e "{at}/fail-$id-$frame" ]; then echo "failing as asked" >&2; exit 1; fi
 mkdir -p "$record" "$(dirname "$LLVM_PROFILE_FILE")"
-cp "{at}/draws/$id-$frame.json" "$record/draws.json"
+# The draws record the threads and budget the frame was drawn with.
+budget='"mem_mib": 4096'; [ "$mem" = default ] || budget="\"mem_mib\": $mem"
+sed -e "s/\"threads\": 1,/\"threads\": $threads,/" -e "s/\"mem_mib\": 4096/$budget/" \
+  "{at}/draws/$id-$frame.json" > "$record/draws.json"
 cp "{at}/profiles/$threads-$mem.proftext" "$LLVM_PROFILE_FILE"
 if [ -n "$phases" ]; then mkdir -p "$phases"; cp "{at}/profiles/prepare.proftext" "$phases/prepare.profraw"; fi
 echo "$id $frame $threads $mem" >> "{at}/ran.log"
@@ -248,16 +257,21 @@ echo "$id $frame $threads $mem" >> "{at}/ran.log"
             ),
         );
         script(
-            "llvm-profdata",
+            tools.join("llvm-profdata"),
             r#"[ "$1 $2 $3 $4" = "merge --text -o -" ] || exit 9; cat "$5""#.to_owned(),
         );
         script(
-            "llvm-cov",
+            tools.join("llvm-cov"),
             format!(
                 r#"[ "$1 $2 $3" = "export -format=text -empty-profile" ] || exit 9; cat "{at}/export.json""#
             ),
         );
-        Fixture { tree, record, stub }
+        Fixture {
+            tree,
+            record,
+            stub,
+            tools,
+        }
     }
 
     /// The arguments of a cover run of this fixture.
@@ -267,11 +281,12 @@ echo "$id $frame $threads $mem" >> "{at}/ran.log"
             record: self.record.clone(),
             tree: self.tree.clone(),
             out: self.record.join("coverage"),
-            profile_tools: self.stub.join("bin"),
+            profile_tools: self.tools.clone(),
             slots: 2,
             mem_cap_gib: 64,
             production_threads: NonZero::new(4),
             phases,
+            cargo_home: Some(self.stub.join("cargo")),
         }
     }
 
@@ -373,6 +388,110 @@ fn coverage_is_the_union_over_conditions(#[case] phases: bool) {
     let error = cover(&other).unwrap_err();
     assert_eq!(error.kind, Kind::Invalid, "{error}");
     assert_eq!(error.path_text(), Some(args.out.display().to_string()));
+    // Nor is it taken as done under other settings.
+    for other in [
+        CoverArgs {
+            production_threads: NonZero::new(3),
+            ..fixture.args(phases)
+        },
+        fixture.args(!phases),
+    ] {
+        let error = cover(&other).unwrap_err();
+        assert_eq!(error.kind, Kind::Invalid, "{error}");
+        assert_eq!(error.path_text(), Some(args.out.display().to_string()));
+    }
+}
+
+/// The stub's export, its files moved by `change`.
+fn change_export(fixture: &Fixture, change: impl FnOnce(String) -> String) {
+    let path = fixture.stub.join("export.json");
+    let export = fs::read_to_string(&path).unwrap();
+    fs::write(&path, change(export)).unwrap();
+}
+
+/// A profile that counts nothing, or other symbols than the binary's, is
+/// never read as a frame that ran nothing.
+#[rstest]
+#[case::empty(
+    String::new(),
+    "a whole profile written by the binary the table was taken from"
+)]
+#[case::other_symbols(
+    profile(&[MAIN]).replace(STEPS, "_RNvCs2ekxOozOPXJ_3toy5other"),
+    "a whole profile written by the binary the table was taken from"
+)]
+#[case::fewer_symbols(
+    profile(&[MAIN]).split("\n\n").skip(1).collect::<Vec<_>>().join("\n\n"),
+    "a whole profile written by the binary the table was taken from"
+)]
+#[case::nothing_ran(profile(&[]), "a profile the frame's process wrote whole at its exit")]
+fn a_profile_not_of_the_frame_refuses_the_record(#[case] text: String, #[case] expected: &str) {
+    let fixture = Fixture::new("cover-foreign-profile");
+    fs::write(fixture.stub.join("profiles/1-default.proftext"), text).unwrap();
+    let args = fixture.args(false);
+    let error = cover(&args).unwrap_err();
+    assert_eq!(error.kind, Kind::Invalid, "{error}");
+    assert!(error.path_text().unwrap().starts_with("m00"), "{error}");
+    assert_eq!(error.expected.as_deref(), Some(expected));
+    assert!(!args.out.join("coverage.json").exists());
+}
+
+/// Under `--phases`, an empty profile of the lists' preparation is
+/// refused too.
+#[test]
+fn an_empty_prepare_profile_refuses_the_record() {
+    let fixture = Fixture::new("cover-empty-prepare");
+    fs::write(fixture.stub.join("profiles/prepare.proftext"), profile(&[])).unwrap();
+    let error = cover(&fixture.args(true)).unwrap_err();
+    assert_eq!(error.kind, Kind::Invalid, "{error}");
+    assert!(error.message.contains("before drawing"), "{error}");
+}
+
+/// A binary built in another folder than the tree, or from no crate of
+/// the tree's workspace, is refused before any frame is drawn.
+#[rstest]
+#[case::another_folder(|tree: &str, export: String| export.replace(tree, "/elsewhere/toy"))]
+#[case::no_crate(|tree: &str, export: String| export.replace(&format!("{tree}/crates/toy"), tree))]
+fn a_binary_of_another_folder_is_refused(#[case] change: fn(&str, String) -> String) {
+    let fixture = Fixture::new("cover-elsewhere");
+    let tree = fixture.tree.display().to_string();
+    change_export(&fixture, |export| change(&tree, export));
+    let error = cover(&fixture.args(false)).unwrap_err();
+    assert_eq!(error.kind, Kind::Invalid, "{error}");
+    assert!(fixture.ran().is_empty());
+}
+
+/// A frame drawn with other threads or another memory budget than its
+/// condition asks is refused.
+#[rstest]
+#[case::threads(|d: &mut FrameDraws| d.cost.threads = 3)]
+#[case::budget(|d: &mut FrameDraws| d.cost.mem_mib = 1024)]
+fn a_frame_drawn_under_another_condition_refuses_the_record(#[case] change: fn(&mut FrameDraws)) {
+    let fixture = Fixture::new("cover-other-condition");
+    fixture.change_draws("m001", 1, change);
+    let error = cover(&fixture.args(false)).unwrap_err();
+    assert_eq!(error.kind, Kind::Invalid, "{error}");
+    assert_eq!(error.path_text().as_deref(), Some("m001/f0001"));
+    assert_eq!(
+        error.expected.as_deref(),
+        Some("a frame drawn with its condition's threads and memory budget")
+    );
+}
+
+/// A stopped run is not taken up with other settings.
+#[test]
+fn a_stopped_cover_resumes_only_with_its_settings() {
+    let fixture = Fixture::new("cover-resume-settings");
+    fs::write(fixture.stub.join("fail-m002-0"), "").unwrap();
+    let _ = cover(&fixture.args(false)).unwrap_err();
+    fs::remove_file(fixture.stub.join("fail-m002-0")).unwrap();
+    let args = fixture.args(true);
+    let error = cover(&args).unwrap_err();
+    assert_eq!(error.kind, Kind::Invalid, "{error}");
+    assert_eq!(
+        error.path_text(),
+        Some(args.out.join("table.json").display().to_string())
+    );
 }
 
 #[test]
@@ -397,6 +516,7 @@ fn a_frame_whose_instrumented_hashes_differ_refuses_the_record() {
 #[rstest]
 #[case::scene(|d: &mut FrameDraws| d.scene = Hex128(1))]
 #[case::build(|d: &mut FrameDraws| d.build.tree = Some(Hex128(1)))]
+#[case::profile(|d: &mut FrameDraws| d.build.profile = "debug".to_owned())]
 #[case::system(|d: &mut FrameDraws| d.platform.system = Some("macOS 27".to_owned()))]
 #[case::frames(|d: &mut FrameDraws| d.frames[0].index = 0)]
 fn draws_of_other_code_refuse_the_record(#[case] change: fn(&mut FrameDraws)) {
@@ -490,12 +610,14 @@ fn a_stopped_cover_of_another_binary_is_refused() {
     let args = fixture.args(false);
     fs::write(fixture.stub.join("fail-m001-0"), "").unwrap();
     let _ = cover(&args).unwrap_err();
-    let export = fs::read_to_string(fixture.stub.join("export.json")).unwrap();
-    fs::write(
-        fixture.stub.join("export.json"),
-        export.replace("12never_called", "12never_calleX"),
-    )
-    .unwrap();
+    // A binary of other code: one function renamed, in its map and in
+    // every profile it writes.
+    let profiles = fs::read_dir(fixture.stub.join("profiles")).unwrap();
+    let files = profiles.map(|e| e.unwrap().path());
+    for path in files.chain([fixture.stub.join("export.json")]) {
+        let text = fs::read_to_string(&path).unwrap();
+        fs::write(&path, text.replace("12never_called", "12never_calleX")).unwrap();
+    }
     let error = cover(&args).unwrap_err();
     assert_eq!(error.kind, Kind::Invalid, "{error}");
     assert_eq!(

@@ -130,6 +130,13 @@ pub struct JobResult {
     pub sample: String,
     /// The condition it was drawn under.
     pub condition: Condition,
+    /// The threads it was drawn on.
+    pub threads: usize,
+    /// The memory budget it was drawn within, in MiB, when its condition
+    /// sets one.
+    pub mem_mib: Option<u64>,
+    /// Whether its counters were split at its lists.
+    pub phases_split: bool,
     /// What the frame drew: its identities and hashes, checked against the
     /// base record's.
     pub frame: DrawnFrame,

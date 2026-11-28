@@ -1,13 +1,13 @@
 //! Unit tests for `src/cover/store.rs`: a coverage record reads back as
 //! written, and a sample's file is read only as the record names it.
 
-use std::path::Path;
-
 use nakkash_engine::record::Hex128;
 
 use super::*;
 use crate::profile::export::{read, tests::fixture};
 use crate::profile::table::FnId;
+use crate::profile::table::tests::roots;
+use crate::profile::text::{parse, tests::fixture as profile};
 use crate::rules::{MemMib, Threads};
 use crate::support::scratch;
 
@@ -15,7 +15,8 @@ use crate::support::scratch;
 fn coverage() -> Coverage {
     let table = FunctionTable::from_export(
         &read(fixture("macos").as_bytes()).unwrap(),
-        Path::new("/build/toy"),
+        &roots("/build/toy"),
+        &parse(&profile("macos")).unwrap(),
     )
     .unwrap();
     Coverage {

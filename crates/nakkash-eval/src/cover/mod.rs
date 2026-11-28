@@ -35,14 +35,15 @@ use std::sync::Arc;
 
 use nakkash_engine::record::{Build, FidelityRun, SampleRecord, SampleRun, read_sample};
 use nakkash_format::{Diagnostic, Kind, Place, Result};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use self::frame::{DRAW, DRAWS, Finisher, FrameJob, PHASES, check_frame};
 use self::store::{Coverage, CoverageSchema, FrameCoverage, JobResult};
 use crate::history::{History, SampleHistory};
 use crate::jobs::{self, Finish, Job, Outcome, Policy};
 use crate::profile::export;
-use crate::profile::table::FunctionTable;
+use crate::profile::table::{Function, FunctionTable, Roots};
+use crate::profile::text::Counted;
 use crate::rules::{Condition, MemMib, Rules};
 use crate::trees::{Tree, outside};
 
@@ -85,6 +86,37 @@ pub struct CoverArgs {
     /// Whether each frame's counters are split at its lists (`frames
     /// --phases`, a binary built with `--cfg nakkash_coverage`).
     pub phases: bool,
+    /// Cargo's home the binary's dependencies were built from; `CARGO_HOME`,
+    /// else `~/.cargo`, when none.
+    pub cargo_home: Option<PathBuf>,
+}
+
+/// The settings a coverage record is taken with: a run that resumes, or
+/// finds a record already taken, must have the same.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Settings {
+    /// The base record's build.
+    pub base: Build,
+    /// The run conditions.
+    pub conditions: Vec<Condition>,
+    /// The production thread count.
+    pub production_threads: usize,
+    /// Whether the counters are split at the lists.
+    pub phases: bool,
+    /// The samples covered, by id.
+    pub samples: Vec<String>,
+}
+
+/// What a coverage run under way keeps beside its job results: its
+/// settings and its table.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UnderWay {
+    /// The run's settings.
+    settings: Settings,
+    /// The binary's table.
+    table: FunctionTable,
 }
 
 /// What a `cover` run did.
@@ -132,14 +164,28 @@ pub fn cover(args: &CoverArgs) -> Result<CoverReport> {
     let samples = samples(&args.record, &run)?;
     let frames = samples.iter().map(|s| s.record.frames.len()).sum();
     let jobs_count = frames * rules.condition.len();
+    let settings = Settings {
+        base: run.build.clone(),
+        conditions: rules.condition.clone(),
+        production_threads: production,
+        phases: args.phases,
+        samples: samples.iter().map(|s| s.id.clone()).collect(),
+    };
     if let Ok(done) = Coverage::read(&args.out) {
-        if !same_code(&done.base, &run.build) || done.conditions != rules.condition {
+        let taken = Settings {
+            base: done.base.clone(),
+            conditions: done.conditions.clone(),
+            production_threads: done.production_threads,
+            phases: done.phases,
+            samples: done.samples.keys().cloned().collect(),
+        };
+        if taken != settings || done.platform.unlike(&run.platform).is_some() {
             return Err(Diagnostic::new(
                 Kind::Invalid,
-                "the folder holds the coverage of another base record or other run conditions",
+                "the folder holds a coverage record taken of another base record, platform or sample set, or with other conditions, production threads or phases",
             )
             .at(Place::other(args.out.display().to_string()))
-            .expected("an empty coverage folder, or this record's"));
+            .expected("an empty coverage folder, or this record's, taken with these settings"));
         }
         return Ok(CoverReport {
             out: args.out.clone(),
@@ -150,7 +196,7 @@ pub fn cover(args: &CoverArgs) -> Result<CoverReport> {
             functions: done.table.functions().len(),
         });
     }
-    let table = Arc::new(table(args, tree.root())?);
+    let table = Arc::new(table(args, tree.root(), &settings)?);
     let functions = table.functions().len();
     let planned = plan(args, &samples, &rules.condition, production);
     let finisher = Arc::new(Finisher {
@@ -236,11 +282,60 @@ fn same_code(one: &Build, other: &Build) -> bool {
     (one.commit.as_ref(), one.tree) == (other.commit.as_ref(), other.tree)
 }
 
+/// The roots the files of `args.bin`'s coverage map may lie in: the base
+/// tree at `root`; the toolchain whose tools `args.profile_tools` holds
+/// (its sysroot is four folders up, `lib/rustlib/<host>/bin`) and the
+/// folder its own sources are named under (`/rustc`); and cargo's home.
+fn roots(args: &CoverArgs, root: &Path) -> Result<Roots> {
+    let tools = fs::canonicalize(&args.profile_tools)
+        .map_err(|e| Diagnostic::io("resolve", &args.profile_tools, &e))?;
+    let sysroot = tools.ancestors().nth(4).map(Path::to_path_buf);
+    let cargo_home = (args.cargo_home.clone())
+        .or_else(|| std::env::var_os("CARGO_HOME").map(PathBuf::from))
+        .or_else(|| std::env::var_os("HOME").map(|home| Path::new(&home).join(".cargo")))
+        .ok_or_else(|| {
+            Diagnostic::new(Kind::Invalid, "cargo's home is not known")
+                .expected("`--cargo-home DIR`, or `CARGO_HOME` or `HOME` set")
+        })?;
+    let toolchain = std::iter::once(PathBuf::from("/rustc"))
+        .chain(sysroot)
+        .collect();
+    Ok(Roots {
+        tree: root.to_path_buf(),
+        toolchain,
+        cargo_home,
+    })
+}
+
+/// The profile `args.bin` writes when it does no work (`--version`): every
+/// function compiled into it, each counted, which pins the table.
+fn baseline(args: &CoverArgs) -> Result<Vec<Counted>> {
+    let path = args.out.join(BASELINE);
+    fs::create_dir_all(&args.out).map_err(|e| Diagnostic::io("create", &args.out, &e))?;
+    let _ = fs::remove_file(&path);
+    let status = Command::new(&args.bin)
+        .arg("--version")
+        .env("LLVM_PROFILE_FILE", &path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .status()
+        .map_err(|e| Diagnostic::io("run", &args.bin, &e))?;
+    if !status.success() {
+        let message = format!("`{} --version` exited with {status}", args.bin.display());
+        return Err(Diagnostic::new(Kind::Io, message));
+    }
+    let counted = frame::merged(&args.profile_tools, &path)?;
+    fs::remove_file(&path).map_err(|e| Diagnostic::io("remove", &path, &e))?;
+    Ok(counted)
+}
+
 /// The function table of `args.bin`, built from the tree at `root`: its
-/// coverage map exported with an empty profile. A table left by a run
-/// that stopped must be the same, or its job results are another
-/// binary's.
-fn table(args: &CoverArgs, root: &Path) -> Result<FunctionTable> {
+/// coverage map exported with an empty profile, pinned to what a run of it
+/// counts. The table must hold functions of the workspace's crates (any
+/// function of the tree, for a tree without `crates/`). A table left by a
+/// run that stopped must be the same, with the same `settings`, or its job
+/// results are another binary's or other settings'.
+fn table(args: &CoverArgs, root: &Path, settings: &Settings) -> Result<FunctionTable> {
     let tool = args.profile_tools.join(COV);
     let mut child = Command::new(&tool)
         .args(["export", "-format=text", "-empty-profile"])
@@ -262,26 +357,50 @@ fn table(args: &CoverArgs, root: &Path) -> Result<FunctionTable> {
             return Err(Diagnostic::new(Kind::Io, message));
         }
     };
-    let table = FunctionTable::from_export(&exported, root)?;
+    let roots = roots(args, root)?;
+    let table = FunctionTable::from_export(&exported, &roots, &baseline(args)?)?;
+    let crates = root.join("crates").is_dir();
+    let in_crates = |f: &Function| !crates || f.file.as_str().starts_with("crates/");
+    if !table.functions().iter().any(in_crates) {
+        return Err(Diagnostic::new(
+            Kind::Invalid,
+            format!(
+                "the coverage map of `{}` names no function of the tree's crates",
+                args.bin.display()
+            ),
+        )
+        .at(Place::other(root.display().to_string()))
+        .expected("a binary built from this tree with coverage counters"));
+    }
+    let under_way = UnderWay {
+        settings: settings.clone(),
+        table,
+    };
     let kept = args.out.join(TABLE);
     match fs::read(&kept) {
-        Ok(bytes) => match serde_json::from_slice::<FunctionTable>(&bytes) {
-            Ok(before) if before == table => Ok(table),
+        Ok(bytes) => match serde_json::from_slice::<UnderWay>(&bytes) {
+            Ok(before) if before == under_way => Ok(under_way.table),
             _ => Err(Diagnostic::new(
                 Kind::Invalid,
-                "the coverage under way was taken with another binary",
+                "the coverage under way was taken with another binary or other settings",
             )
             .at(Place::other(kept.display().to_string()))
-            .expected("the binary the stopped run began with, or an empty coverage folder")),
+            .expected(
+                "the binary and settings the stopped run began with, or an empty coverage folder",
+            )),
         },
         Err(_) => {
-            let bytes = serde_json::to_vec(&table)
+            let bytes = serde_json::to_vec(&under_way)
                 .map_err(|e| Diagnostic::new(Kind::Invalid, e.to_string()))?;
             store::write_whole(&kept, &bytes)?;
-            Ok(table)
+            Ok(under_way.table)
         }
     }
 }
+
+/// The profile of a run that does no work, in the coverage folder while it
+/// is read.
+const BASELINE: &str = "baseline.profraw";
 
 /// The table a coverage run under way keeps, in the coverage folder.
 const TABLE: &str = "table.json";
@@ -358,6 +477,11 @@ fn plan(
                     record: folder.clone(),
                     index: frame.index,
                     condition,
+                    threads,
+                    mem_mib: match condition.mem_mib {
+                        MemMib::Mib(mib) => Some(mib.get()),
+                        MemMib::Default => None,
+                    },
                     work,
                     output,
                 };
@@ -426,18 +550,38 @@ fn assemble(
                     .join(format!("{:05}-{at}.json.lz4", recorded.index));
                 let result = JobResult::read(&path)?;
                 check_frame(&sample.id, &sample.record, &result.frame, condition)?;
-                if result.frame.index != recorded.index
-                    || result.condition != condition
-                    || result.sample != sample.id
-                {
-                    return Err(Diagnostic::new(
-                        Kind::Invalid,
-                        "the job result is of another frame or condition",
-                    )
-                    .at(Place::other(path.display().to_string())));
+                let threads = condition.thread_count(production).get();
+                let mem_mib = match condition.mem_mib {
+                    MemMib::Mib(mib) => Some(mib.get()),
+                    MemMib::Default => None,
+                };
+                let planned = (
+                    sample.id.as_str(),
+                    recorded.index,
+                    condition,
+                    threads,
+                    mem_mib,
+                    args.phases,
+                );
+                let found = (
+                    result.sample.as_str(),
+                    result.frame.index,
+                    result.condition,
+                    result.threads,
+                    result.mem_mib,
+                    result.phases_split,
+                );
+                if found != planned {
+                    return Err(Diagnostic::new(Kind::Invalid, "the job result is of another frame, condition, thread count, budget or phase split than this run's")
+                        .at(Place::other(path.display().to_string()))
+                        .expected("job results of this run's settings, or an empty coverage folder"));
+                }
+                for phase in [&result.phases.prepare, &result.phases.draw] {
+                    phase
+                        .check(table.functions().len())
+                        .map_err(|e| e.at(Place::other(path.display().to_string())))?;
                 }
                 if condition.mem_mib == MemMib::Default {
-                    let threads = condition.thread_count(production).get();
                     let peak = costs.peak_rss_mib.entry(threads).or_default();
                     *peak = (*peak).max(result.cost.max_rss_mib);
                     let core = costs.frame_core_s.entry(threads).or_default();
@@ -456,7 +600,7 @@ fn assemble(
     }
     history.write(&args.record)?;
     coverage.write(&args.out)?;
-    for leftover in [JOBS, WORK, TABLE] {
+    for leftover in [JOBS, WORK, TABLE, BASELINE] {
         let path = args.out.join(leftover);
         let removed = match path.is_dir() {
             true => fs::remove_dir_all(&path),
