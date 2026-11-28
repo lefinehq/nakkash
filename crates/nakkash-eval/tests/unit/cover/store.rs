@@ -90,6 +90,37 @@ fn a_sample_file_of_other_frames_is_refused() {
     );
 }
 
+/// A sample file naming a function past the table is refused.
+#[test]
+fn a_sample_file_of_functions_past_the_table_is_refused() {
+    let dir = scratch("store-past");
+    let mut written = coverage();
+    let functions = u32::try_from(written.table.functions().len()).unwrap();
+    let mut frames = frames(1);
+    frames[0].conditions[0].prepare = Executed(vec![(FnId(functions), 1)]);
+    written.write_sample(&dir, "m001", &frames).unwrap();
+    let error = written.frames(&dir, "m001").unwrap_err();
+    assert_eq!(error.kind, Kind::Invalid, "{error}");
+    assert_eq!(
+        error.expected.as_deref(),
+        Some("functions of the coverage record's table")
+    );
+}
+
+/// A packed file whose size prefix is more than LZ4 can expand its bytes
+/// to is refused before anything of that size is made.
+#[test]
+fn a_size_past_what_lz4_can_make_is_refused() {
+    let dir = scratch("store-size");
+    let path = dir.join("job.lz4");
+    let mut bytes = u32::MAX.to_le_bytes().to_vec();
+    bytes.extend_from_slice(b"\x10a");
+    std::fs::write(&path, &bytes).unwrap();
+    let error = JobResult::read(&path).unwrap_err();
+    assert_eq!(error.kind, Kind::Invalid, "{error}");
+    assert!(error.message.contains("more than LZ4 can make"), "{error}");
+}
+
 /// Each error text a coverage record's files are refused with, pinned once.
 #[test]
 fn store_error_messages() {
@@ -101,12 +132,50 @@ fn store_error_messages() {
         "nakkash.eval.coverage",
         b"not lz4",
     ));
+    // Too short to say its size.
+    let short = dir.join("short.lz4");
+    std::fs::write(&short, b"ab").unwrap();
     let lines = [
         written.frames(&dir, "m009").unwrap_err(),
         written.frames(&dir, "m001").unwrap_err(),
         JobResult::read(&dir.join("m001.lz4")).unwrap_err(),
+        JobResult::read(&short).unwrap_err(),
         Coverage::read(&dir).unwrap_err(),
     ]
     .map(|e| e.to_string().replace(&dir.display().to_string(), "<dir>"));
     insta::assert_snapshot!(lines.join("\n"));
+}
+
+proptest::proptest! {
+    /// Any bytes, as a job's result or as a sample's file its record
+    /// names, read or are refused; the readers never panic.
+    #[test]
+    fn never_panicking_coverage_readers(bytes in proptest::collection::vec(proptest::num::u8::ANY, 0..256)) {
+        let dir = scratch("store-fuzz");
+        let path = dir.join("m001.lz4");
+        std::fs::write(&path, &bytes).unwrap();
+        let _ = JobResult::read(&path);
+        let mut record = coverage();
+        record.samples.insert("m001".to_owned(), CoverageFile {
+            file: "m001.lz4".to_owned(),
+            hash: Hex128(nakkash_hash::content_hash(PIN, &bytes)),
+        });
+        let _ = record.frames(&dir, "m001");
+    }
+
+    /// Text near the form, packed: the readers go past LZ4 into JSON.
+    #[test]
+    fn never_panicking_coverage_readers_near_the_form(text in r#"\[?\{?("index"|"conditions"|"prepare"|"draw"|[0-9]{1,3}|[\[\]{}:,])*"#) {
+        let dir = scratch("store-fuzz-text");
+        let path = dir.join("m001.lz4");
+        let bytes = lz4_flex::compress_prepend_size(text.as_bytes());
+        std::fs::write(&path, &bytes).unwrap();
+        let _ = JobResult::read(&path);
+        let mut record = coverage();
+        record.samples.insert("m001".to_owned(), CoverageFile {
+            file: "m001.lz4".to_owned(),
+            hash: Hex128(nakkash_hash::content_hash(PIN, &bytes)),
+        });
+        let _ = record.frames(&dir, "m001");
+    }
 }

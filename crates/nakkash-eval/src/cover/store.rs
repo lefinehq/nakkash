@@ -177,8 +177,22 @@ fn packed(path: &Path, value: &impl Serialize) -> Result<Vec<u8>> {
     Ok(lz4_flex::compress_prepend_size(&json))
 }
 
-/// The value packed in `bytes`, read from `path`.
+/// The most LZ4 can expand a block: each byte of it to 255 at most.
+const MOST_EXPANSION: usize = 255;
+
+/// The value packed in `bytes`, read from `path`. A size given first that
+/// LZ4 could not expand `bytes` to is refused before anything is made of
+/// that size.
 fn unpacked<T: DeserializeOwned>(path: &Path, bytes: &[u8], expected: &'static str) -> Result<T> {
+    let (size, block) = lz4_flex::block::uncompressed_size(bytes)
+        .map_err(|e| invalid(path, format!("not LZ4 data: {e}")).expected(expected))?;
+    if size > block.len().saturating_mul(MOST_EXPANSION) {
+        let message = format!(
+            "it says it expands to {size} bytes, more than LZ4 can make of {}",
+            block.len()
+        );
+        return Err(invalid(path, message).expected(expected));
+    }
     let json = lz4_flex::decompress_size_prepended(bytes)
         .map_err(|e| invalid(path, format!("not LZ4 data: {e}")).expected(expected))?;
     serde_json::from_slice(&json).map_err(|e| invalid(path, e.to_string()).expected(expected))
@@ -260,7 +274,8 @@ impl Coverage {
     /// An invalid diagnostic when the record names no such sample, when
     /// its file's bytes do not hash to what the record names, or when they
     /// are not frames of this form, in index order, each with one list per
-    /// condition; an I/O one when it cannot be read.
+    /// condition of functions in the record's table; an I/O one when it
+    /// cannot be read.
     pub fn frames(&self, dir: &Path, id: &str) -> Result<Vec<FrameCoverage>> {
         let named = self.samples.get(id).ok_or_else(|| {
             invalid(
@@ -286,14 +301,21 @@ impl Coverage {
         let misplaced = (frames.iter().enumerate()).find(|(at, frame)| {
             frame.index != *at || frame.conditions.len() != self.conditions.len()
         });
-        match misplaced {
-            Some((at, _)) => Err(invalid(
+        if let Some((at, _)) = misplaced {
+            return Err(invalid(
                 &path,
                 format!("its frame {at} is out of order or lacks a condition"),
             )
-            .expected(SAMPLE_EXPECTED)),
-            None => Ok(frames),
+            .expected(SAMPLE_EXPECTED));
         }
+        let functions = self.table.functions().len();
+        let lists =
+            (frames.iter()).flat_map(|f| f.conditions.iter().flat_map(|c| [&c.prepare, &c.draw]));
+        for list in lists {
+            list.check(functions)
+                .map_err(|e| e.at(Place::other(path.display().to_string())))?;
+        }
+        Ok(frames)
     }
 }
 
