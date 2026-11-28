@@ -199,7 +199,10 @@ impl Session {
     /// list drawn once, or read from the record `options` reuse when it
     /// vouches for the frame. A run that neither records, reuses nor
     /// reports computes no identity, and builds and draws in the order it
-    /// always has, so it fails as it always has.
+    /// always has, so it fails as it always has; one that records or
+    /// reports without reusing builds and draws in that same order, and
+    /// identifies each list as it is built, so it fails as a plain run
+    /// does and holds no more lists at once.
     pub(crate) fn cover<'a>(
         &self,
         shown: Option<&Session>,
@@ -218,6 +221,33 @@ impl Session {
                 };
                 Ok((masks, origin))
             }
+            // Without a reuse, no frame is read: the lists are built and
+            // drawn in the order a plain run builds and draws them, the
+            // shown list after the coverage, each identified as it is
+            // built.
+            true if options.reuse.is_none() => {
+                let (measured, ours, bare) = self.listed(frame)?;
+                let identity = self.identity()?;
+                let mut shown_identity = None;
+                let (masks, ms) = self.draw_masks(&measured, || {
+                    let list = bare_list(shown, frame)?;
+                    shown_identity = list.as_ref().map(&identity);
+                    Ok(list)
+                })?;
+                let identities = Identities {
+                    ours,
+                    bare,
+                    shown: shown_identity,
+                };
+                let origin = Origin {
+                    identities: Some(identities),
+                    reused: None,
+                    ms,
+                };
+                Ok((masks, origin))
+            }
+            // A run that reuses needs every identity before it reads or
+            // draws.
             true => {
                 let (measured, shown, identities) = self.identified(shown, frame)?;
                 let reused = match &options.reuse {
@@ -250,25 +280,36 @@ impl Session {
 
     /// The lists of the frame at `frame`, built and identified, nothing
     /// drawn: the bare list the coverage draws, the bare list `shown` gives,
-    /// if any, and the identities of those and of the list our frame draws.
-    /// What a run that records, reuses or reports, and a plan, name a
-    /// frame by.
+    /// if any, and the identities of those and of the list our frame draws,
+    /// every list built before any is drawn: what a run that reuses decides
+    /// by, and what a plan names. A run that records or reports without
+    /// reusing builds the same lists, identified alike, in a plain run's
+    /// order ([`Session::cover`]).
     fn identified(
         &self,
         shown: Option<&Session>,
         frame: f64,
     ) -> Result<(Frame, Option<Frame>, Identities)> {
+        let (measured, ours, bare) = self.listed(frame)?;
+        let shown = bare_list(shown, frame)?;
+        let identities = Identities {
+            ours,
+            bare,
+            shown: shown.as_ref().map(&self.identity()?),
+        };
+        Ok((measured, shown, identities))
+    }
+
+    /// The list of the frame at `frame`, built once: without its
+    /// background, as the coverage draws it, with the identities of the
+    /// list our frame draws and of that bare list.
+    fn listed(&self, frame: f64) -> Result<(Frame, Hex128, Hex128)> {
         let list = self.display_list(frame)?;
         let identity = self.identity()?;
         let ours = identity(&list);
         let measured = bare(list);
-        let shown = bare_list(shown, frame)?;
-        let identities = Identities {
-            ours,
-            bare: identity(&measured),
-            shown: shown.as_ref().map(&identity),
-        };
-        Ok((measured, shown, identities))
+        let bare = identity(&measured);
+        Ok((measured, ours, bare))
     }
 
     /// The masks of the frame at `frame` drawn, and how long they took:
