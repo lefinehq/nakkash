@@ -229,6 +229,18 @@ fn every_error_message() {
             "prepare into a record",
             begin_plan(&dir).unwrap_err().to_string(),
         ),
+        ("plan names", {
+            let planned = dir.join("planned");
+            fs::create_dir_all(&planned).unwrap();
+            plan::tests::plan().write(&planned).unwrap();
+            replay::tests::replay().write(&planned, &room()).unwrap();
+            open_replay(&planned).unwrap_err().to_string()
+        }),
+        ("record into a plan", {
+            begin_recording(&dir.join("planned"), None)
+                .unwrap_err()
+                .to_string()
+        }),
     ];
     let text = errors
         .iter()

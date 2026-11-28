@@ -61,11 +61,12 @@ use std::sync::Arc;
 
 pub use pixels::{mask_hash, pixels_hash, read_frame, read_masks, read_ours, write_frame};
 pub use plan::{
-    FAILED, FramePlan, PLAN, PlanSchema, PlannedFrame, begin_plan, read_failed, write_failed,
+    FAILED, FramePlan, PLAN, PlanSchema, PlannedFrame, begin_plan, read_failed, refuse_prepared,
+    write_failed,
 };
 pub use quota::Quota;
 pub use replay::{
-    Prepared, REPLAY, Replay, Replayed, SCENE, open_replay, write_prepared, write_scene,
+    REPLAY, Replay, ReplaySource, Replayed, SCENE, open_replay, write_prepared, write_scene,
 };
 pub use reuse::{
     Identities, Reuse, ReuseSchema, Reusing, SampleReuse, begin_recording, check_recording,

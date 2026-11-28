@@ -17,7 +17,7 @@ use crate::diff::tests::renders;
 use crate::fidelity::tests::{scratch, star_sample};
 use crate::record::tests::{as_json, room};
 use crate::record::{
-    Build, FrameRun, Prepared, RECORD, REPLAY, SCENE, SampleRun, open_replay, read_sample,
+    Build, FrameRun, RECORD, REPLAY, ReplaySource, SCENE, SampleRun, open_replay, read_sample,
 };
 use crate::{MeasureOptions, Recording, Sample, measure, prepare};
 use nakkash_format::Kind;
@@ -163,6 +163,41 @@ fn a_folder_with_a_plan_and_a_record_is_refused() {
     assert!(place.ends_with(&sample.id), "{place}");
 }
 
+/// Recording into a prepared sample's folder, planned or failed, is
+/// refused, its plan or failure left whole: a recording would leave a plan
+/// beside its record, which no reader opens.
+#[rstest]
+#[case::planned(PLAN)]
+#[case::failed(FAILED)]
+fn a_recording_into_a_prepared_folder_is_refused(#[case] holds: &str) {
+    let dir = scratch(&format!("record-into-{holds}"));
+    let sample = match holds == FAILED {
+        true => Sample {
+            project: dir.join("missing.aep"),
+            ..star(&dir, false)
+        },
+        false => star(&dir, false),
+    };
+    let plans = dir.join("plans");
+    let _ = prepare(&sample, &plans, &build());
+    let folder = plans.join(&sample.id);
+    let before = fs::read(folder.join(holds)).unwrap();
+    let options = MeasureOptions {
+        record: Some(Recording {
+            dir: plans.clone(),
+            build: build(),
+            quota: Arc::new(room()),
+        }),
+        ..MeasureOptions::default()
+    };
+    let error = measure(&star(&dir, false), &dir.join("work"), &options).unwrap_err();
+    assert_eq!(error.kind, Kind::Invalid, "{error}");
+    let place = error.path.expect("the error has a path").to_string();
+    assert!(place.ends_with(&sample.id), "{place}");
+    assert_eq!(fs::read(folder.join(holds)).unwrap(), before);
+    assert!(!folder.join(RECORD).exists());
+}
+
 #[test]
 fn a_prepared_sample_opens_to_draw_again() {
     let dir = scratch("plan-opens");
@@ -172,7 +207,7 @@ fn a_prepared_sample_opens_to_draw_again() {
     let opened = open_replay(&plans.join(&sample.id)).unwrap();
     assert_eq!(
         as_json(&opened.source),
-        as_json(&Prepared::Planned(plan.clone()))
+        as_json(&ReplaySource::Plan(plan.clone()))
     );
     assert_eq!(opened.replay.times.len(), plan.frames.len());
     assert_eq!(opened.replay.ignore, sample.ignore);
@@ -200,7 +235,7 @@ fn a_sample_that_fails_is_written_failed() {
     let folder = plans.join(&sample.id);
     assert_eq!(read_failed(&folder).unwrap(), SampleRun::failed(&error));
     assert!(!folder.join(PLAN).exists());
-    // Prepared again, once it can be, it leaves no failure behind.
+    // ReplaySource again, once it can be, it leaves no failure behind.
     prepare(&star(&dir, false), &plans, &build()).unwrap();
     assert!(!folder.join(FAILED).exists() && folder.join(PLAN).exists());
 }

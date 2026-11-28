@@ -8,7 +8,8 @@
 //! written last, whole, by a rename. A sample that cannot be prepared
 //! holds `failed.json` instead, its [`SampleRun::Failed`]. Preparing
 //! begins by removing all four ([`begin_plan`]), so a folder holds a plan
-//! only beside the files it names, and never in a record's folder: a
+//! only beside the files it names, and never in a record's folder, as a
+//! recording never begins in a prepared sample's ([`refuse_prepared`]): a
 //! folder is a record's or a plan's ([`open_replay`](super::open_replay)).
 
 use std::fs;
@@ -189,6 +190,30 @@ pub fn begin_plan(dir: &Path) -> Result<()> {
         }
     }
     sync_dir(dir)
+}
+
+/// Refuses `dir` when it is a prepared sample's folder, holding a plan or
+/// a failure: a recording would write over the scene and replay its plan
+/// names, and leave the plan beside a record, which no reader opens
+/// ([`open_replay`](super::open_replay)). The mirror of [`begin_plan`],
+/// which refuses a record's folder.
+///
+/// # Errors
+/// An invalid diagnostic, with the folder, naming the file it holds.
+pub fn refuse_prepared(dir: &Path) -> Result<()> {
+    match [PLAN, FAILED]
+        .into_iter()
+        .find(|name| dir.join(name).exists())
+    {
+        Some(name) => Err(Diagnostic::invalid_file(
+            dir,
+            format!(
+                "the folder holds a prepared sample's {name}, which recording would write over"
+            ),
+        )
+        .expected("a folder for records apart from the prepared samples")),
+        None => Ok(()),
+    }
 }
 
 #[cfg(test)]

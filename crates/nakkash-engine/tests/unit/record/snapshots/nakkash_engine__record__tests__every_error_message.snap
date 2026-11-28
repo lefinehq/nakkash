@@ -22,3 +22,5 @@ plan frame: <dir>/plan.json: frame 1 has the index 0; expected a plan written by
 failed: <dir>/failed.json: it holds a measured sample, not a failure; expected a failure written by `fidelity --prepare`: {"Failed":{"kind":"Invalid","message":"…"}}
 plan and record: <dir>: the folder holds both a record.json and a plan.json; expected a sample's folder, recorded or prepared, never both
 prepare into a record: <dir>: the folder holds a record.json, which preparing would write over; expected a folder for prepared samples apart from the records
+plan names: <dir>/planned/sample.json: the file hashes to 20a9fa9310b2341bcdccab929b3ce782, not to the 000000000000000000000000000007e9 its plan names; expected the file the sample was prepared with, as its plan names it; prepare the sample again
+record into a plan: <dir>/planned: the folder holds a prepared sample's plan.json, which recording would write over; expected a folder for records apart from the prepared samples

@@ -132,7 +132,7 @@ fn a_recorded_sample_opens_with_the_files_its_record_names() {
     assert_eq!(opened.scene, "{\"nakkash\":1}\n");
     assert_eq!(
         as_json(&opened.source),
-        as_json(&Prepared::Recorded(read_sample(&dir).unwrap()))
+        as_json(&ReplaySource::Record(read_sample(&dir).unwrap()))
     );
 }
 
