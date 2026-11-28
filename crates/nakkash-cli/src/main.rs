@@ -446,9 +446,11 @@ enum Command {
         /// samples left out by `--only`, are not counted.
         #[arg(long, value_name = "GIB", requires = "record")]
         record_cap: Option<commands::fidelity::RecordCap>,
-        /// A runner's list of the recorded frames it vouches for
-        /// (`nakkash.FidelityReuse.1`): each is read from its record in
-        /// place of drawing it, where it still draws what was recorded.
+        /// A runner's list of the frames it vouches for
+        /// (`nakkash.FidelityReuse.2`), each taken from one source of its
+        /// sample: its record, or frames drawn since by `frames --record`
+        /// from the scene and replay this run draws. Each is read in place
+        /// of drawing it, where it still draws what was drawn there.
         #[arg(long, value_name = "FILE")]
         reuse: Option<PathBuf>,
         /// Also write, into FILE, every frame's identities, pixel and mask

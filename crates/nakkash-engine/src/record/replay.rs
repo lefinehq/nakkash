@@ -135,10 +135,23 @@ pub fn write_prepared(dir: &Path, scene: &str, replay: &Replay) -> Result<(Hex12
     let path = dir.join(REPLAY);
     let bytes = replay.bytes(&path)?;
     write_taken(&path, &bytes)?;
-    Ok((
-        Hex128(content_hash(SCENE_TAG, scene.as_bytes())),
-        Hex128(content_hash(REPLAY_TAG, &bytes)),
-    ))
+    Ok((scene_hash(scene), Hex128(content_hash(REPLAY_TAG, &bytes))))
+}
+
+/// The content hash of the bytes of `scene.json` holding the scene `text`,
+/// as a record or a plan names it.
+pub(super) fn scene_hash(text: &str) -> Hex128 {
+    Hex128(content_hash(SCENE_TAG, text.as_bytes()))
+}
+
+/// The content hash of the bytes of `sample.json` holding `replay`, as a
+/// record or a plan names it.
+///
+/// # Errors
+/// An invalid diagnostic when the replay cannot be written as JSON.
+pub(super) fn replay_hash(replay: &Replay) -> Result<Hex128> {
+    let bytes = replay.bytes(Path::new(REPLAY))?;
+    Ok(Hex128(content_hash(REPLAY_TAG, &bytes)))
 }
 
 /// Writes `scene`, the text of a sample's measured scene, as `scene.json`
@@ -150,7 +163,7 @@ pub fn write_prepared(dir: &Path, scene: &str, replay: &Replay) -> Result<(Hex12
 /// written.
 pub fn write_scene(dir: &Path, scene: &str, quota: &Quota) -> Result<Hex128> {
     write_whole(&dir.join(SCENE), scene.as_bytes(), quota)?;
-    Ok(Hex128(content_hash(SCENE_TAG, scene.as_bytes())))
+    Ok(scene_hash(scene))
 }
 
 /// What names a sample's scene and replay in its folder: a record, or the

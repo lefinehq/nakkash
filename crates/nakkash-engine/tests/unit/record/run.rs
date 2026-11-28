@@ -17,8 +17,8 @@ use crate::diff::tests::{SCENE, options, references, renders, session};
 use crate::diff::{Error, FrameDiff};
 use crate::record::tests::{as_json, room, scratch};
 use crate::record::{
-    Build, FrameRecord, Hex128, Platform, Reusing, SampleRecord, SampleReuse, Schema, Target,
-    Times, begin_recording, write_sample,
+    Build, FrameRecord, Hex128, Platform, SampleRecord, SampleReuse, Schema, Target, Times,
+    begin_recording, write_sample,
 };
 
 /// `opts` ignoring the layers `ignore`.
@@ -117,7 +117,7 @@ fn a_reused_frame_is_reported_as_reused(#[case] ignore: &[&str]) {
     let records = record(&opts, &dir);
     let reuse = SampleReuse::every_frame(dir.clone()).unwrap();
     let reusing = DiffOptions {
-        reuse: Some(Arc::new(Reusing::open(&reuse).unwrap())),
+        reuse: Some(Arc::new(crate::diff::tests::opened_for(&opts, &reuse))),
         report: true,
         ..opts.clone()
     };

@@ -36,9 +36,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::diff::{Floor, FrameDiff, file_name};
 use crate::record::{
-    Build, FramePlan, Hex128, PlanSchema, PlannedFrame, Platform, Quota, Reuse, Reusing, SCENE,
-    SampleRecord, SampleRun, Schema, Target, begin_plan, begin_recording, refuse_work_folder,
-    write_failed, write_prepared, write_sample, write_scene,
+    Build, DrawnFrom, FramePlan, Hex128, PlanSchema, PlannedFrame, Platform, Quota, Reuse, Reusing,
+    SCENE, SampleRecord, SampleRun, Schema, Target, begin_plan, begin_recording,
+    refuse_work_folder, write_failed, write_prepared, write_sample, write_scene,
 };
 use crate::{
     DiffOptions, Session, import_scene, measure_layouts, substitute_fonts, write_document,
@@ -483,10 +483,12 @@ fn round(value: &mut serde_json::Value) {
 /// fails, and a run whose quota is spent measures nothing more: each sample
 /// after it is refused, unmeasured, before its recording begins, while the
 /// records of the samples before it are kept. With
-/// [`MeasureOptions::reuse`] naming the sample, its record is opened
-/// ([`Reusing::open`]) and its frames stand in for draws where the runner
-/// vouches for them ([`Reusing::frame`]); a record made from another entry
-/// ([`Sample::entry`]) is not reused, and the sample is drawn whole.
+/// [`MeasureOptions::reuse`] naming the sample, its sources are opened once
+/// it is imported, for the scene and replay it draws ([`Reusing::open`]),
+/// and their frames stand in for draws where the runner vouches for them
+/// ([`Reusing::frame`]); when a record among them was made from another
+/// entry ([`Sample::entry`]), nothing is reused, and the sample is drawn
+/// whole.
 ///
 /// # Errors
 /// The import's, the session's or the diff's diagnostics, under the
@@ -516,7 +518,8 @@ pub fn measure(sample: &Sample, work: &Path, options: &MeasureOptions) -> Result
             // The work folder is written by every run, so a record there
             // would be written over.
             refuse_work_folder(&dir, &work.join(&sample.id)).map_err(under)?;
-            begin_recording(&dir, listed.map(|listed| listed.dir.as_path())).map_err(under)?;
+            let reused = listed.into_iter().flat_map(|listed| &listed.sources);
+            begin_recording(&dir, reused.map(|source| source.dir.as_path())).map_err(under)?;
             Some((dir, record))
         }
         None => None,
@@ -527,10 +530,6 @@ pub fn measure(sample: &Sample, work: &Path, options: &MeasureOptions) -> Result
         .then(|| sample.entry())
         .transpose()
         .map_err(under)?;
-    // A record made from another entry is of another sample: drawn whole.
-    let reusing = (listed.map(Reusing::open).transpose().map_err(under)?)
-        .filter(|reusing| Some(reusing.record().entry) == entry)
-        .map(Arc::new);
     let dir = work.join(&sample.id);
     fs::create_dir_all(&dir).map_err(|e| under(Diagnostic::io("create", &dir, &e)))?;
     let (import, text) = import_sample(sample).map_err(under)?;
@@ -550,6 +549,20 @@ pub fn measure(sample: &Sample, work: &Path, options: &MeasureOptions) -> Result
         ),
         None => None,
     };
+    let base = compared(sample, frames);
+    // The sources are opened for the scene and replay this run draws, which
+    // drawn frames must have been drawn from; a record made from another
+    // entry is of another sample, and the sample is drawn whole.
+    let reusing = match listed {
+        Some(listed) => {
+            let replay = base.replay(&session).map_err(under)?;
+            let drawn_from = DrawnFrom::of(&text, &replay).map_err(under)?;
+            Some(Reusing::open(listed, &drawn_from).map_err(under)?)
+                .filter(|reusing| reusing.records().all(|record| Some(record.entry) == entry))
+                .map(Arc::new)
+        }
+        None => None,
+    };
     let diff_options = DiffOptions {
         images: options.images.then(|| dir.join("errors")),
         record: (recording.as_ref()).map(|(dir, recording)| Target {
@@ -558,7 +571,7 @@ pub fn measure(sample: &Sample, work: &Path, options: &MeasureOptions) -> Result
         }),
         reuse: reusing,
         report: options.report,
-        ..compared(sample, frames)
+        ..base
     };
     let recorded = session.diff_recorded(&diff_options).map_err(under)?;
     let diff = recorded.diff;

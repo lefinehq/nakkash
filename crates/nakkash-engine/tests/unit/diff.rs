@@ -15,6 +15,7 @@ use tracing_subscriber::Layer;
 use tracing_subscriber::layer::{Context, SubscriberExt};
 
 use super::*;
+use crate::record::{DrawnFrom, SampleReuse};
 use crate::telemetry::timing::{STAGE_FIELD, STAGE_SPAN, STAGE_TARGET};
 use crate::test_support::with_subscriber;
 
@@ -65,6 +66,14 @@ pub(crate) fn options(frames: Vec<PathBuf>, fps: f64) -> DiffOptions {
         reuse: None,
         report: false,
     }
+}
+
+/// The sources of `reuse` opened for a diff of a scene of [`SCENE`]'s
+/// canvas with `opts`: a diff sees its replay, never its scene's text.
+pub(crate) fn opened_for(opts: &DiffOptions, reuse: &SampleReuse) -> Reusing {
+    let replay = opts.replay(&session(SCENE)).unwrap();
+    let drawn_from = DrawnFrom::of(SCENE, &replay).unwrap();
+    Reusing::open(reuse, &drawn_from).unwrap()
 }
 
 /// A layer that counts the engine's render steps as they start, on any

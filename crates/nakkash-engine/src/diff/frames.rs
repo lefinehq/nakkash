@@ -14,7 +14,6 @@
 //! same sessions, so `nakkash frames` draws a recorded frame as its run
 //! drew it, bit for bit.
 
-use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
@@ -25,7 +24,7 @@ use nakkash_raster::{Frame, Image, RenderOptions, frame_identity};
 use super::{DiffOptions, FrameDiff, Masks, Pair};
 use crate::Session;
 use crate::record::{
-    Drawn, FrameRecord, FrameRun, Hex128, Identities, Replay, Source, Times, mask_hash,
+    Drawn, FrameRecord, FrameRun, Hex128, Identities, Replay, Source, Times, Vouched, mask_hash,
     pixels_hash, read_masks, read_ours, write_frame,
 };
 
@@ -171,18 +170,9 @@ pub(crate) struct Origin<'a> {
     /// reuses or reports.
     identities: Option<Identities>,
     /// Where to read our frame from in place of drawing it, when reused.
-    reused: Option<Reused<'a>>,
-    /// How long its draws took: the record's, when reused.
+    reused: Option<Vouched<'a>>,
+    /// How long its draws took: its source's, when reused.
     ms: Times,
-}
-
-/// A frame read from a record in place of its draws.
-#[derive(Clone, Copy)]
-struct Reused<'a> {
-    /// The record's folder.
-    dir: &'a Path,
-    /// The frame's record, which its files are checked against.
-    record: &'a FrameRecord,
 }
 
 impl Session {
@@ -267,20 +257,15 @@ impl Session {
             true => {
                 let (measured, shown, identities) = self.identified(shown, frame)?;
                 let reused = match &options.reuse {
-                    Some(reusing) => {
-                        (reusing.frame(index, &identities, time)?).map(|record| Reused {
-                            dir: reusing.dir(),
-                            record,
-                        })
-                    }
+                    Some(reusing) => reusing.frame(index, &identities, time)?,
                     None => None,
                 };
                 let (masks, ms) = match reused {
                     Some(reused) => {
                         let (width, height) = self.canvas()?;
                         let (coverage, shown) =
-                            read_masks(reused.dir, reused.record, width, height)?;
-                        (Masks { coverage, shown }, reused.record.ms)
+                            read_masks(reused.dir, reused.stored, width, height)?;
+                        (Masks { coverage, shown }, reused.ms)
                     }
                     None => self.draw_masks(&measured, || Ok(shown))?,
                 };
@@ -394,7 +379,7 @@ impl Session {
         }
         let (ours, origin) = match origin.reused {
             Some(reused) => {
-                let ours = read_ours(reused.dir, reused.record, width, height)?;
+                let ours = read_ours(reused.dir, reused.stored, width, height)?;
                 READ.fetch_add(1, Ordering::Relaxed);
                 (ours, origin)
             }

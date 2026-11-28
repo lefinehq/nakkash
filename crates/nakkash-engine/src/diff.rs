@@ -61,11 +61,14 @@ pub struct DiffOptions {
     /// so the folder holds no record, and writes the new one once it has
     /// measured the whole sample.
     pub record: Option<Target>,
-    /// A sample's record whose frames may stand in for draws, if any: a
-    /// frame is read from it in place of drawing it when the runner vouches
-    /// for it and the runner, the record and this run agree on what it
-    /// draws ([`Reusing::frame`]). Everything after the draws is measured
-    /// as always, so the diff is the one drawing every frame gives.
+    /// A sample's sources, its record or frames of it drawn since, whose
+    /// frames may stand in for draws, if any: a frame is read from the one
+    /// source the runner takes it from in place of drawing it when the
+    /// runner vouches for it and the runner, the source and this run agree
+    /// on what it draws ([`Reusing::frame`]). They must have been opened
+    /// for this diff's replay ([`Reusing::check_replay`]). Everything after
+    /// the draws is measured as always, so the diff is the one drawing
+    /// every frame gives.
     pub reuse: Option<Arc<Reusing>>,
     /// Whether to report every frame ([`RecordedDiff::runs`]): the
     /// identities of the lists it drew, the content hashes of its pixels
@@ -335,16 +338,20 @@ impl Session {
     /// A diagnostic when a reference frame cannot be read, is not the
     /// scene's size, or falls past the scene's end; when a frame's record
     /// cannot be written, or a frame the options reuse cannot be read
-    /// ([`Reusing::frame`], [`read_ours`](crate::record::read_ours)); when
-    /// the recording has not begun, or would be into the folder the run
-    /// reuses ([`check_recording`]); or as
+    /// ([`Reusing::frame`], [`read_ours`](crate::record::read_ours)), or
+    /// the frames to reuse were opened for another replay
+    /// ([`Reusing::check_replay`]); when the recording has not begun, or
+    /// would be into a folder the run reuses ([`check_recording`]); or as
     /// [`Session::render_with`].
     pub fn diff_recorded(&self, options: &DiffOptions) -> Result<RecordedDiff> {
         let replay = options.replay(self)?;
         options.check_times(self, &replay)?;
         let times = &replay.times;
         if let Some(target) = &options.record {
-            check_recording(&target.dir, options.reuse.as_deref().map(Reusing::dir))?;
+            check_recording(&target.dir, options.reuse.iter().flat_map(|r| r.dirs()))?;
+        }
+        if let Some(reusing) = &options.reuse {
+            reusing.check_replay(&replay)?;
         }
         // The ignored layers are hidden from what is measured, and this
         // session still draws them, to tell where the content window ends:

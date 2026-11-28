@@ -47,8 +47,9 @@
 //! The record sits after the fidelity measure's draws: a run that records
 //! writes what it drew, and a run that reuses reads it back in place of a
 //! draw, then measures as always. A frame is read in place of its draw only
-//! when the runner vouches for it, and the runner, the record and the run
-//! agree on what it draws ([`Reusing::frame`]).
+//! when the runner vouches for it, and the runner, the source it takes it
+//! from (a record, or frames drawn since) and the run agree on what it
+//! draws ([`Reusing::frame`]).
 
 mod draws;
 mod files;
@@ -75,8 +76,8 @@ pub use replay::{
     REPLAY, Replay, ReplaySource, Replayed, SCENE, open_replay, write_prepared, write_scene,
 };
 pub use reuse::{
-    Identities, Reuse, ReuseSchema, Reusing, SampleReuse, begin_recording, check_recording,
-    refuse_work_folder,
+    DrawnFrom, FrameSource, Identities, Reuse, ReuseSchema, Reusing, SampleReuse, SourceKind,
+    Vouched, begin_recording, check_recording, refuse_work_folder,
 };
 pub use run::{FidelityRun, FrameRun, RunSchema, SampleRun, Source};
 pub use sample::{RECORD, begin_sample, read_pinned, read_sample, write_sample};
