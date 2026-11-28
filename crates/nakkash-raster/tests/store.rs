@@ -156,3 +156,32 @@ fn a_store_keeps_nothing_while_told_to() {
     assert!(blocks::kept() > before.kept, "{:?}", blocks::stats());
     assert_eq!(memory::kept_blocks(), blocks::kept());
 }
+
+/// A transparent grid the store has no block for is asked for as zeroed
+/// memory: the system's zero pages, mapped and never written, so a big
+/// grid nothing draws on raises what is resident by far less than its
+/// bytes (a grid written whole as it is made would raise it by all of
+/// them).
+#[test]
+fn a_fresh_transparent_grid_is_never_written() {
+    let _turn = turn();
+    memory::set_budget(u64::MAX);
+    // 3840 × 2160 pixels of 16 bytes: 126.6 MiB, of a class no block the
+    // empty store keeps.
+    let bytes = 3840 * 2160 * 16;
+    let before = blocks::stats();
+    let resident = nakkash_machine::resident().expect("this system says");
+    let grid = Pixels::transparent(3840, 2160);
+    let after = blocks::stats();
+    let risen = nakkash_machine::resident()
+        .expect("this system says")
+        .saturating_sub(resident);
+    assert_eq!(after.mapped, before.mapped + 1, "{before:?} then {after:?}");
+    assert_eq!(after.reused, before.reused, "{after:?}");
+    assert!(
+        risen < bytes / 8,
+        "resident rose {risen} bytes for a grid of {bytes}"
+    );
+    // The grid reads as cleared all the same.
+    assert!(grid.data().iter().all(|p| *p == [0.0; 4]));
+}

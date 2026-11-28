@@ -717,7 +717,13 @@ impl Session {
                 // measured on the first frame, drawn alone with the store
                 // keeping nothing, what it held beyond them (the peak above
                 // what the process held before, less its grids). The most
-                // grids of any frame stand for the next.
+                // grids of any frame stand for the next. What lies beyond
+                // the grids is measured once: a later frame is drawn with
+                // the store keeping blocks, and the process's peak then
+                // holds them, so it cannot tell a frame's own memory from
+                // what the store keeps. Its grids are counted on every
+                // frame, and the live check in `room_for` reads the pages
+                // resident, kept blocks let go first, on every admission.
                 let grids = nakkash_raster::memory::frame_peak();
                 if alone && measuring {
                     let peak = nakkash_machine::usage().peak_resident;
@@ -1177,9 +1183,10 @@ pub(crate) fn threads() -> usize {
 /// with `per_frame` bytes for each of them and the new one, fits it. Before
 /// a frame was drawn alone `per_frame` is 0, unknown, and frames start one
 /// at a time. The blocks the store keeps are memory the process can give
-/// back at once, not memory a frame needs: they are not counted, and when
-/// a frame may start, they are let go down to the room it leaves, before
-/// it maps anything (kept blocks go before frames wait).
+/// back at once, not memory a frame needs: when a frame could start were
+/// they not resident, they are let go down to the room it leaves, and the
+/// frame starts if what is resident then leaves it room (kept blocks go
+/// before frames wait).
 fn room_for(beside: usize, base: u64, per_frame: u64) -> bool {
     let admission = Admission {
         budget: nakkash_raster::memory::stats().effective,
@@ -1189,13 +1196,11 @@ fn room_for(beside: usize, base: u64, per_frame: u64) -> bool {
         resident: nakkash_raster::memory::resident().unwrap_or(0),
         kept: nakkash_raster::memory::kept_blocks(),
     };
-    match admission.keep() {
-        Some(keep) if !nakkash_raster::memory::over() => {
+    !nakkash_raster::memory::over()
+        && admission.admits(|keep| {
             nakkash_raster::memory::give_back(keep);
-            true
-        }
-        _ => false,
-    }
+            nakkash_raster::memory::resident().unwrap_or(0)
+        })
 }
 
 /// What decides whether a frame may start beside others ([`room_for`]).
@@ -1211,24 +1216,60 @@ struct Admission {
     beside: u64,
     /// What the process holds resident now, kept blocks included.
     resident: u64,
-    /// The blocks the store keeps now.
+    /// The blocks the store keeps now, at the bytes they were mapped at.
     kept: u64,
 }
 
 impl Admission {
+    /// Whether the new frame may start. When it could, were the kept
+    /// blocks not resident, `trim` lets them go down to the room the frame
+    /// leaves and reads what is resident after; the frame starts if that
+    /// leaves it room. The kept blocks are counted at the bytes they were
+    /// mapped at, and only their pages that were touched are resident: a
+    /// kept block never written to, or given back to the system while kept,
+    /// is not. Letting them go and reading again counts only what letting
+    /// them go gave back, so a frame never starts on room that was not
+    /// resident to begin with.
+    fn admits(self, trim: impl FnOnce(u64) -> u64) -> bool {
+        self.room_to_keep()
+            .is_some_and(|keep| self.fits(trim(keep)))
+    }
+
+    /// A frame's cost with a quarter more than measured (frames differ,
+    /// and one measured is a floor for the next).
+    fn frame(self) -> u64 {
+        self.per_frame.saturating_add(self.per_frame / 4)
+    }
+
     /// The bytes the store may go on keeping beside the new frame, when it
-    /// may start: `base` and a frame's cost, a quarter more than measured
-    /// (frames differ, and one measured is a floor for the next), for each
-    /// frame drawn and the new one, fit the budget, and so does what is
-    /// resident now, less the kept blocks, with the new frame beside it.
-    /// `None` when it may not, or while a frame's cost is unknown.
-    fn keep(self) -> Option<u64> {
-        let per_frame = self.per_frame.saturating_add(self.per_frame / 4);
-        let planned = (self.base).saturating_add(per_frame.saturating_mul(self.beside + 1));
+    /// could start were the kept blocks not resident: `base` and a frame's
+    /// cost for each frame drawn and the new one fit the budget, and so
+    /// does what is resident now, less the kept blocks, with the new frame
+    /// beside it. `None` when it could not, or while a frame's cost is
+    /// unknown.
+    fn room_to_keep(self) -> Option<u64> {
         // What is resident now holds the frames being drawn as far as they
         // got, and the kept blocks, which a frame does not need.
-        let now = (self.resident.saturating_sub(self.kept)).saturating_add(per_frame);
-        (per_frame > 4 && planned.max(now) <= self.budget).then(|| self.budget - now)
+        let now = (self.resident.saturating_sub(self.kept)).saturating_add(self.frame());
+        (self.known() && self.planned_fits() && now <= self.budget).then(|| self.budget - now)
+    }
+
+    /// Whether the new frame fits beside `resident`, read after the kept
+    /// blocks were let go down to [`Self::room_to_keep`].
+    fn fits(self, resident: u64) -> bool {
+        self.known() && self.planned_fits() && resident.saturating_add(self.frame()) <= self.budget
+    }
+
+    /// Whether a frame's cost was measured (a few bytes is no measure).
+    fn known(self) -> bool {
+        self.frame() > 4
+    }
+
+    /// Whether `base` and a frame's cost for each frame drawn and the new
+    /// one fit the budget.
+    fn planned_fits(self) -> bool {
+        let frames = self.frame().saturating_mul(self.beside + 1);
+        self.base.saturating_add(frames) <= self.budget
     }
 }
 
