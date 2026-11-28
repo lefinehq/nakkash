@@ -469,6 +469,25 @@ fn a_value_that_is_not_one_is_an_error() {
     ));
 }
 
+/// A call that finds no function names what it called, as written, even
+/// on a later line and with arithmetic rewritten before it.
+#[rstest::rstest]
+#[case::a_layer_method(
+    "var a = 1;\nvar b = a + 2;\nthisComp.layer(\"Title\").toComp([0, 0])",
+    "thisComp.layer(\"Title\").toComp"
+)]
+#[case::a_bare_name("var f = 3;\nf(1)", "f")]
+#[case::inside_a_function("function g(h) {\n  return h(2);\n}\ng(5)", "h")]
+fn a_call_that_finds_no_function_names_the_callee(#[case] source: &str, #[case] callee: &str) {
+    let Err(Failure::Error(error)) = eval(source, ids().opacity, 0.0) else {
+        panic!("{source} should fail");
+    };
+    assert!(
+        error.contains(&format!("`{callee}` is not a callable function")),
+        "{error}"
+    );
+}
+
 #[test]
 fn an_encoded_script_is_reported() {
     let (mut engine, _) = engine(Dialect::Legacy);
