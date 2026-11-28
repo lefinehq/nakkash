@@ -307,7 +307,7 @@ fn a_stop_gives_up_on_a_hung_finish_step() {
 
 /// A reaped child's group is never signalled: its id may be another's.
 #[test]
-fn a_reaped_childs_group_is_never_signalled() {
+fn a_reaped_child_group_is_never_signalled() {
     let mut other = Command::new("sleep")
         .arg("30")
         .process_group(0)
