@@ -469,25 +469,8 @@ impl super::Import {
         &mut self,
         mut size: impl FnMut(&nakkash_format::Document, &Address) -> Option<[f64; 2]>,
     ) -> nakkash_format::Result<()> {
-        let mut lists: Vec<(Option<String>, &mut Json)> = Vec::new();
-        let Some(scene) = self.json.as_object_mut() else {
-            return Ok(());
-        };
-        for (name, value) in scene.iter_mut() {
-            match name.as_str() {
-                "layers" => lists.push((None, value)),
-                "comps" => lists.extend(
-                    value
-                        .as_object_mut()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|(id, comp)| Some((Some(id.clone()), comp.get_mut("layers")?))),
-                ),
-                _ => {}
-            }
-        }
         let mut changed = false;
-        for (comp, layers) in lists {
+        for (comp, layers) in layer_lists(&mut self.json) {
             for layer in layers.as_array_mut().into_iter().flatten() {
                 let Some(fields) = layer.as_object_mut() else {
                     continue;
@@ -524,6 +507,81 @@ impl super::Import {
         }
         Ok(())
     }
+
+    /// Widens the box of each box text whose lines, set in the scene's own
+    /// fonts, break where the project's did not: `widen` gives the box, as
+    /// `[left, top, width, height]` in the layer's own coordinates, in which
+    /// the text at an address breaks after the stored lines' characters, or
+    /// none to keep the box written. A substitute wider than the missing
+    /// font would otherwise wrap a line the project laid out whole.
+    ///
+    /// # Errors
+    /// An invalid diagnostic, as a bug in the import, when the format
+    /// rejects the scene with the boxes written.
+    pub fn keep_stored_breaks(
+        &mut self,
+        mut widen: impl FnMut(&nakkash_format::Document, &Address, &[usize]) -> Option<[f64; 4]>,
+    ) -> nakkash_format::Result<()> {
+        let widened: Vec<(Address, [f64; 4])> = self
+            .texts
+            .iter()
+            .filter_map(|text| {
+                let breaks: Vec<usize> = text
+                    .lines
+                    .iter()
+                    .map(|line| line.segments.iter().map(|s| s.characters).sum())
+                    .collect();
+                let found = (!breaks.is_empty())
+                    .then(|| widen(&self.document, &text.layer, &breaks))
+                    .flatten()?;
+                Some((text.layer.clone(), found))
+            })
+            .collect();
+        if widened.is_empty() {
+            return Ok(());
+        }
+        for (comp, layers) in layer_lists(&mut self.json) {
+            for layer in layers.as_array_mut().into_iter().flatten() {
+                let Some(id) = layer
+                    .get("id")
+                    .and_then(Json::as_str)
+                    .and_then(|id| id.parse::<Id>().ok())
+                else {
+                    continue;
+                };
+                let address = Address::written(comp.as_deref(), id);
+                let Some((_, [left, top, width, height])) =
+                    widened.iter().find(|(at, _)| *at == address)
+                else {
+                    continue;
+                };
+                let num = super::keys::num;
+                layer["box"] = json!([num(*left), num(*top), num(*width), num(*height)]);
+            }
+        }
+        self.document = super::read_back(&self.json)?;
+        Ok(())
+    }
+}
+
+/// The layer lists of a scene's `json`, each with the id of the
+/// composition holding it, none for the scene's own.
+fn layer_lists(json: &mut Json) -> Vec<(Option<String>, &mut Json)> {
+    let mut lists = Vec::new();
+    for (name, value) in json.as_object_mut().into_iter().flatten() {
+        match name.as_str() {
+            "layers" => lists.push((None, value)),
+            "comps" => lists.extend(
+                value
+                    .as_object_mut()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|(id, comp)| Some((Some(id.clone()), comp.get_mut("layers")?))),
+            ),
+            _ => {}
+        }
+    }
+    lists
 }
 
 /// Whether `layer` is left out of the frame.

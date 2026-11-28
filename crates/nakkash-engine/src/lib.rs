@@ -64,7 +64,8 @@ pub use fonts::{
     unnamed_fonts,
 };
 pub use geometry::{
-    LineCheck, LineGeometry, TEXT_TOLERANCE, TextCheck, TextGeometry, check_text, written_text_size,
+    LineCheck, LineGeometry, TEXT_TOLERANCE, TextCheck, TextGeometry, box_for_breaks, check_text,
+    written_text_size,
 };
 pub use held::frames_copied;
 pub use import::{import, import_scene, is_template, measure_layouts, substitute_fonts};
