@@ -4,8 +4,9 @@
 //! The `d` is what a Latin face's lowercase ascenders reach, so the first
 //! line's ascenders touch the top while its capitals and accents may rise
 //! above it. A face whose `d` is missing, or too short to be an ascender
-//! (a symbol face's), sits a font ascent down instead. Faux bold, which
-//! thickens the `d`, lowers the line by as much as the `d` grows.
+//! (a symbol face's), sits its line's ascent down instead, as before. Faux
+//! bold, which thickens the `d`, lowers the line by as much as the `d`
+//! grows.
 
 use kurbo::{BezPath, Shape};
 use skrifa::instance::Size;
@@ -24,16 +25,29 @@ const SHORTEST_D: f64 = 0.3;
 /// The tallest `d` taken, in ems: a taller one is a broken outline.
 const TALLEST_D: f64 = 4.0;
 
-/// How far below a box's top `face` puts the first baseline, in ems of the
-/// size it is set at: the top of its `d`'s outline at the face's position
-/// on its axes, in whole thousandths of an em, else its font ascent.
-pub(crate) fn below_top(face: &Face) -> f64 {
+/// How far below a box's top a face puts the first baseline.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum BelowTop {
+    /// The top of the face's `d`, in ems of the size it is set at.
+    D(f64),
+    /// The line's ascent as layout measures it, vertical scale applied: the
+    /// rule before the `d`'s, for a face without a usable `d` or whose data
+    /// cannot be read.
+    Ascent,
+}
+
+/// Where `face` puts box text's first baseline: the top of its `d`'s
+/// outline at the face's position on its axes, in whole thousandths of an
+/// em, when that `d` [is an ascender](is_ascender), else
+/// [`BelowTop::Ascent`].
+pub(crate) fn below_top(face: &Face) -> BelowTop {
     let Ok(font) = FontRef::from_index(face.data.data.data(), face.data.index) else {
-        return 0.0;
+        return BelowTop::Ascent;
     };
     let location = font.axes().location(face.variations.iter().copied());
     let metrics = font.metrics(Size::unscaled(), &location);
     let em = f64::from(metrics.units_per_em.max(1));
+    // Only to tell a symbol face's `d` from an ascender, never placed.
     let ascent = f64::from(metrics.ascent) / em;
     let d = font
         .charmap()
@@ -51,8 +65,8 @@ pub(crate) fn below_top(face: &Face) -> f64 {
             Some((top / em * 1000.0).round() / 1000.0)
         });
     match d {
-        Some(d) if is_ascender(d, ascent) => d,
-        _ => ascent,
+        Some(d) if is_ascender(d, ascent) => BelowTop::D(d),
+        _ => BelowTop::Ascent,
     }
 }
 

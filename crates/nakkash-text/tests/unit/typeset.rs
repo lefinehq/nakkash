@@ -397,6 +397,22 @@ fn scales_leave_the_first_baseline_where_the_written_size_puts_it() {
 }
 
 #[rstest]
+#[case::as_written(1.0)]
+#[case::stretched(1.5)]
+fn box_text_in_a_face_without_a_d_sits_its_line_ascent_below_the_top(#[case] vertical_scale: f64) {
+    let mut set = FontSet::new();
+    set.add_bytes(crate::test_support::without('d'), "no-d.ttf")
+        .expect("the fixture is a font");
+    let mut styled = boxed("AB", "FixtureSans-Black", 40.0, Justification::Left);
+    styled.runs[0].style.vertical_scale = vertical_scale;
+    let layout = Typesetter::new(set).layout(&styled).expect("lays out");
+    let line = &layout.lines[0];
+    // The rule before the `d`'s: the line's ascent, vertical scale applied.
+    assert!(line.ascent > 40.0 * 0.5 * vertical_scale, "{}", line.ascent);
+    assert_eq!(line.baseline, 20.0 + line.ascent);
+}
+
+#[rstest]
 #[case::auto(Leading::Auto, [0.0, 60.0, 120.0])]
 #[case::fixed(Leading::Px(80.0), [0.0, 80.0, 160.0])]
 fn baselines_step_by_the_leading(#[case] leading: Leading, #[case] baselines: [f64; 3]) {

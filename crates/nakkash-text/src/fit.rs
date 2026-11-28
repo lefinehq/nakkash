@@ -5,7 +5,7 @@
 //! A text that fits as written is that layout, untouched, so fitting moves
 //! nothing until a text is too large.
 
-use kurbo::Rect;
+use kurbo::{Rect, Size};
 use nakkash_format::Result;
 
 use crate::layout::TextLayout;
@@ -35,6 +35,10 @@ struct Target {
     width: f64,
     /// The tallest the lines may be.
     height: f64,
+    /// Where the lines' height is measured from: a box's top for box text,
+    /// the space its box gives them, since capitals and accents may rise
+    /// above it ([`crate::layout`]); else the top of their bounds.
+    top: Option<f64>,
     /// What a scaled layout keeps of the written one.
     keep: Keep,
 }
@@ -60,18 +64,26 @@ impl Target {
                 wrap: None,
                 width,
                 height,
+                top: None,
                 keep: Keep::Middle,
             },
             (Fit::Wrap { width, height }, _) => Target {
                 wrap: Some(width),
                 width,
                 height,
+                top: None,
                 keep: Keep::Top,
             },
-            (Fit::Box, TextFrame::Box { width, height, .. }) => Target {
+            (
+                Fit::Box,
+                TextFrame::Box {
+                    width, height, top, ..
+                },
+            ) => Target {
                 wrap: None,
                 width,
                 height,
+                top: Some(top),
                 keep: Keep::Placed,
             },
             // Checked away; a box fit on point text has no size to fit, so
@@ -80,15 +92,25 @@ impl Target {
                 wrap: None,
                 width: f64::INFINITY,
                 height: f64::INFINITY,
+                top: None,
                 keep: Keep::Placed,
             },
         }
     }
 
-    /// Whether `layout`'s lines fit: whether the size of their
-    /// [`TextLayout::bounds`] is within the target's, give or take [`SLACK`].
+    /// The size `layout`'s lines take: their [`TextLayout::bounds`]' width,
+    /// and their height down to the last line's descent from the target's
+    /// [`Target::top`].
+    fn extent(&self, layout: &TextLayout) -> Size {
+        let bounds = layout.bounds();
+        let top = self.top.unwrap_or(bounds.y0);
+        Size::new(bounds.width(), bounds.y1 - top)
+    }
+
+    /// Whether `layout`'s lines fit: whether their [`Target::extent`] is
+    /// within the target's size, give or take [`SLACK`].
     fn holds(&self, layout: &TextLayout) -> bool {
-        let size = layout.size();
+        let size = self.extent(layout);
         size.width <= self.width + SLACK && size.height <= self.height + SLACK
     }
 
@@ -96,7 +118,7 @@ impl Target {
     /// linearly, the search's first guess; below 1 for a size that does not
     /// fit.
     fn guess(&self, layout: &TextLayout) -> f64 {
-        let size = layout.size();
+        let size = self.extent(layout);
         let ratio = |limit: f64, length: f64| match length > 0.0 {
             true => limit / length,
             false => f64::INFINITY,

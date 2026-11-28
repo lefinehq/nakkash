@@ -6,11 +6,11 @@
 //! box text. Baselines are placed here: each line sits one leading below the
 //! previous baseline, so the result does not depend on how a line box splits
 //! its leading, and box text's first line sits the height of its faces' `d`
-//! below the box's top (`first.rs`). Every face is registered under a family name of its own, so a
-//! run gets exactly the face it asks for; a run that Parley had to fall back
-//! from, or a glyph the font lacks, is an error. A face of a font collection
-//! is registered as a collection of that face alone, since registering a
-//! collection registers all its faces.
+//! below the box's top (`first.rs`). Every face is registered under a family
+//! name of its own, so a run gets exactly the face it asks for; a run that
+//! Parley had to fall back from, or a glyph the font lacks, is an error. A
+//! face of a font collection is registered as a collection of that face
+//! alone, since registering a collection registers all its faces.
 
 use std::borrow::Cow;
 use std::ops::Range;
@@ -116,10 +116,10 @@ pub struct Typesetter {
     /// The font data each face is registered with, parallel to the set's
     /// faces, once text first asks for it ([`Typesetter::register`]).
     registered: Vec<Option<FontData>>,
-    /// How far below a box's top each face puts the first baseline, in ems
+    /// How far below a box's top each face puts the first baseline
     /// ([`first::below_top`]), parallel to the set's faces, once box text
     /// first asks for it.
-    below_top: Vec<Option<f64>>,
+    below_top: Vec<Option<first::BelowTop>>,
 }
 
 impl std::fmt::Debug for Typesetter {
@@ -333,7 +333,7 @@ impl Typesetter {
             let descent = f64::from(metrics.content_block_max_coord - metrics.baseline);
             let (ascent, descent) = stretched(text, &line, ascent, descent);
             let baseline = cursor.next_baseline(metrics.line_height.into(), || {
-                self.below_top(text, faces, paragraph, &line)
+                self.below_top(text, faces, paragraph, &line, ascent)
             });
             // Where Parley starts the line's content, alignment and indent included.
             let content = f64::from(metrics.inline_min_coord + metrics.offset);
@@ -369,22 +369,26 @@ impl Typesetter {
     }
 
     /// How far below its box's top a box's first line puts its baseline:
-    /// the largest of its runs' [`first::below_top`], raised by faux bold's
-    /// thickening ([`first::faux_bold_rise`]), each at its run's size as
-    /// written, neither scale nor small capitals applied. A line
-    /// without glyphs, an empty paragraph's, takes the run its paragraph
-    /// starts in.
+    /// the largest of its runs' [`first::below_top`]. A `d` is raised by
+    /// faux bold's thickening ([`first::faux_bold_rise`]) and taken at its
+    /// run's size as written, neither scale nor small capitals applied; a
+    /// face without one takes the line's `ascent`, vertical scale applied,
+    /// as box text did before. A line without glyphs, an empty paragraph's,
+    /// takes the run its paragraph starts in.
     fn below_top(
         &self,
         text: &StyledText,
         faces: &[usize],
         paragraph: &Paragraph,
         line: &parley::Line<'_, usize>,
+        ascent: f64,
     ) -> f64 {
         let at = |run: usize| {
             let style = &text.runs[run].style;
-            let em = self.below_top[faces[run]].expect("box text's faces are measured");
-            (em + first::faux_bold_rise(style)) * style.size
+            match self.below_top[faces[run]].expect("box text's faces are measured") {
+                first::BelowTop::D(em) => (em + first::faux_bold_rise(style)) * style.size,
+                first::BelowTop::Ascent => ascent,
+            }
         };
         line.items()
             .filter_map(|item| match item {
