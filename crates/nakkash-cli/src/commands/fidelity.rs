@@ -14,6 +14,12 @@
 //! from a record, and each failed sample's diagnostic
 //! (`nakkash.FidelityRun.1`); the ledger and what the run prints do not
 //! change.
+//!
+//! With `--prepare DIR`, each sample is prepared instead of measured: its
+//! scene and replay, and the identities each frame will draw
+//! (`nakkash.FramePlan.1`), written into `DIR/<id>/` with nothing drawn
+//! and no reference frame opened; a sample that fails is written as
+//! `failed.json`.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -230,6 +236,32 @@ pub fn run(args: &Args<'_>) -> Result<ExitCode> {
         run.write(path)?;
     }
     Ok(match failed || (worse && !args.write) {
+        true => ExitCode::from(1),
+        false => ExitCode::SUCCESS,
+    })
+}
+
+/// Prepares the samples of the manifest at `manifest`, those of `only`
+/// when it names any, into `dir`, one line each. Exits 1 when a sample
+/// fails, which is written as failed.
+///
+/// # Errors
+/// As [`Manifest::read`].
+pub fn prepare(manifest: &Path, dir: &Path, only: &[String]) -> Result<ExitCode> {
+    let manifest = Manifest::read(manifest)?;
+    let build = build_identity::current();
+    let mut failed = false;
+    let chosen = (manifest.samples.iter()).filter(|s| only.is_empty() || only.contains(&s.id));
+    for sample in chosen {
+        match nakkash_engine::prepare(sample, dir, &build) {
+            Ok(plan) => println!("{}: prepared {} frames", sample.id, plan.frames.len()),
+            Err(error) => {
+                println!("{}: not prepared: {error}", sample.id);
+                failed = true;
+            }
+        }
+    }
+    Ok(match failed {
         true => ExitCode::from(1),
         false => ExitCode::SUCCESS,
     })

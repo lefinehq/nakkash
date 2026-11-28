@@ -202,6 +202,33 @@ fn every_error_message() {
                 .unwrap_err()
                 .to_string()
         }),
+        ("plan", {
+            fs::write(dir.join(PLAN), "{}").unwrap();
+            FramePlan::read(&dir).unwrap_err().to_string()
+        }),
+        ("plan frame", {
+            let mut plan = plan::tests::plan();
+            plan.frames[1].index = 0;
+            plan.write(&dir).unwrap();
+            FramePlan::read(&dir).unwrap_err().to_string()
+        }),
+        ("failed", {
+            fs::write(
+                dir.join(FAILED),
+                r#"{"Measured":{"entry":"0000000000000000000000000000feed","frames":[]}}"#,
+            )
+            .unwrap();
+            read_failed(&dir).unwrap_err().to_string()
+        }),
+        ("plan and record", {
+            // The record written by the cases above, and the plan of the case
+            // before.
+            open_replay(&dir).unwrap_err().to_string()
+        }),
+        (
+            "prepare into a record",
+            begin_plan(&dir).unwrap_err().to_string(),
+        ),
     ];
     let text = errors
         .iter()

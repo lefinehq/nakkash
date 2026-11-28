@@ -123,6 +123,29 @@ impl DiffOptions {
         })
     }
 
+    /// Checks that every reference frame of `replay`, how `session` draws
+    /// these options' frames ([`DiffOptions::replay`]), falls within the
+    /// scene.
+    ///
+    /// # Errors
+    /// An out-of-range diagnostic naming the first frame past the scene's
+    /// end; or as [`Session::graph`].
+    pub(crate) fn check_times(&self, session: &Session, replay: &Replay) -> Result<()> {
+        let fps = session.scene().root.fps;
+        let duration = session.graph()?.root.duration_frames;
+        match (self.frames.iter().zip(&replay.times)).find(|(_, time)| **time * fps > duration) {
+            Some((path, time)) => Err(Diagnostic::new(
+                Kind::OutOfRange,
+                format!(
+                    "reference frame {} is at {time:.3}s, past the scene's end",
+                    path.display()
+                ),
+            )
+            .expected("as many reference frames as the scene lasts, or a later `--start`")),
+            None => Ok(()),
+        }
+    }
+
     /// The PNG files in `dir`, sorted by name, as reference frames.
     ///
     /// # Errors
@@ -317,25 +340,9 @@ impl Session {
     /// reuses ([`check_recording`]); or as
     /// [`Session::render_with`].
     pub fn diff_recorded(&self, options: &DiffOptions) -> Result<RecordedDiff> {
-        let fps = self.scene().root.fps;
-        let duration = self.graph()?.root.duration_frames;
         let replay = options.replay(self)?;
+        options.check_times(self, &replay)?;
         let times = &replay.times;
-        if let Some((path, time)) = options
-            .frames
-            .iter()
-            .zip(times)
-            .find(|(_, time)| **time * fps > duration)
-        {
-            return Err(Diagnostic::new(
-                Kind::OutOfRange,
-                format!(
-                    "reference frame {} is at {time:.3}s, past the scene's end",
-                    path.display()
-                ),
-            )
-            .expected("as many reference frames as the scene lasts, or a later `--start`"));
-        }
         if let Some(target) = &options.record {
             check_recording(&target.dir, options.reuse.as_deref().map(Reusing::dir))?;
         }

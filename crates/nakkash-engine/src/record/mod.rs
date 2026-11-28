@@ -21,6 +21,10 @@
 //!   from its folder alone ([`Replay`]), which the record names by the
 //!   content hashes of their bytes ([`open_replay`]).
 //!
+//! A sample may be prepared rather than recorded: its folder then holds
+//! the scene and replay beside a plan of what each frame will draw
+//! ([`FramePlan`]), and nothing drawn.
+//!
 //! A run may also report every frame it measured, drawn or read
 //! ([`FidelityRun`]), with the identities and hashes a record names.
 //!
@@ -44,6 +48,7 @@
 
 mod files;
 mod pixels;
+mod plan;
 mod quota;
 mod replay;
 mod reuse;
@@ -55,8 +60,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 pub use pixels::{mask_hash, pixels_hash, read_frame, read_masks, read_ours, write_frame};
+pub use plan::{
+    FAILED, FramePlan, PLAN, PlanSchema, PlannedFrame, begin_plan, read_failed, write_failed,
+};
 pub use quota::Quota;
-pub use replay::{REPLAY, Replay, Replayed, SCENE, open_replay, write_scene};
+pub use replay::{
+    Prepared, REPLAY, Replay, Replayed, SCENE, open_replay, write_prepared, write_scene,
+};
 pub use reuse::{
     Identities, Reuse, ReuseSchema, Reusing, SampleReuse, begin_recording, check_recording,
     refuse_work_folder,

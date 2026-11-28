@@ -100,6 +100,22 @@ impl Session {
 }
 
 impl Replayer<'_> {
+    /// The identities of the lists each frame of the replay draws, in
+    /// order, as a diff of it computes them, its lists built on the threads
+    /// a render draws on and nothing drawn: what a prepared sample's plan
+    /// names.
+    ///
+    /// # Errors
+    /// As [`Session::graph`] and the lists' builds.
+    pub fn identities(&self) -> Result<Vec<Identities>> {
+        let measured = self.measured();
+        let fps = measured.scene().root.fps;
+        measured.each_frame(self.replay.times.clone(), &|_, time| {
+            let (_, _, identities) = measured.identified(self.shown(), time * fps)?;
+            Ok(identities)
+        })
+    }
+
     /// The scene measured: with the ignored layers hidden.
     pub(crate) fn measured(&self) -> &Session {
         self.hidden.as_ref().unwrap_or(self.scene)
@@ -203,16 +219,7 @@ impl Session {
                 Ok((masks, origin))
             }
             true => {
-                let list = self.display_list(frame)?;
-                let identity = self.identity()?;
-                let ours = identity(&list);
-                let measured = bare(list);
-                let shown = bare_list(shown, frame)?;
-                let identities = Identities {
-                    ours,
-                    bare: identity(&measured),
-                    shown: shown.as_ref().map(&identity),
-                };
+                let (measured, shown, identities) = self.identified(shown, frame)?;
                 let reused = match &options.reuse {
                     Some(reusing) => {
                         (reusing.frame(index, &identities, time)?).map(|record| Reused {
@@ -239,6 +246,29 @@ impl Session {
                 Ok((masks, origin))
             }
         }
+    }
+
+    /// The lists of the frame at `frame`, built and identified, nothing
+    /// drawn: the bare list the coverage draws, the bare list `shown` gives,
+    /// if any, and the identities of those and of the list our frame draws.
+    /// What a run that records, reuses or reports, and a plan, name a
+    /// frame by.
+    fn identified(
+        &self,
+        shown: Option<&Session>,
+        frame: f64,
+    ) -> Result<(Frame, Option<Frame>, Identities)> {
+        let list = self.display_list(frame)?;
+        let identity = self.identity()?;
+        let ours = identity(&list);
+        let measured = bare(list);
+        let shown = bare_list(shown, frame)?;
+        let identities = Identities {
+            ours,
+            bare: identity(&measured),
+            shown: shown.as_ref().map(&identity),
+        };
+        Ok((measured, shown, identities))
     }
 
     /// The masks of the frame at `frame` drawn, and how long they took:
