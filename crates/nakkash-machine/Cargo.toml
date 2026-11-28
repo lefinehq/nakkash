@@ -18,6 +18,9 @@ libc = "0.2"
 nakkash-format = { path = "../nakkash-format" }
 # Names the maths library a render calls by its content (D94).
 nakkash-hash = { path = "../nakkash-hash" }
+# The caller's thread pool, which a fan-out from one of its threads works
+# on instead of starting threads of its own.
+rayon.workspace = true
 
 [dev-dependencies]
 insta.workspace = true

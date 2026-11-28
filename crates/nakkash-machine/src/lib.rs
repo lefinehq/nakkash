@@ -7,7 +7,9 @@
 //! in a binary built with coverage counters, splits them at a point
 //! ([`coverage`]). For a runner of child processes, it says how much
 //! memory a new process could have ([`available`]), signals a child's
-//! process group and catches a request to stop ([`process`]).
+//! process group and catches a request to stop ([`process`]). It holds
+//! the process's thread cap ([`set_thread_limit`], [`threads`]) and shares
+//! a few items of work among no more threads than it ([`fan`]).
 //!
 //! The figures come from the operating system: on Linux from `/proc` and
 //! the control group (cgroup) the process runs in, which is how a container

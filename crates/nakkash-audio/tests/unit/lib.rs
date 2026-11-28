@@ -140,6 +140,32 @@ fn a_sound_for_the_mix_is_stereo_at_the_mix_rate_and_as_long() {
 /// reads; tests that set none still run in parallel.
 static MACHINE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+/// Takes this test's turn at the process's thread cap.
+fn machine_turn() -> std::sync::MutexGuard<'static, ()> {
+    MACHINE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// The process's thread limit as a test set it, put back as it was when
+/// dropped, even when the test panics.
+struct Limited(Option<std::num::NonZero<usize>>);
+
+impl Limited {
+    /// Limits the process's threads to `cap` until dropped.
+    fn to(cap: usize) -> Self {
+        let before = nakkash_machine::thread_limit();
+        nakkash_machine::set_thread_limit(std::num::NonZero::new(cap));
+        Self(before)
+    }
+}
+
+impl Drop for Limited {
+    fn drop(&mut self) {
+        nakkash_machine::set_thread_limit(self.0);
+    }
+}
+
 /// A sound of six channels at 44.1 kHz, each a tone of its own.
 fn six_channels() -> Sound {
     let speakers = vec![
@@ -161,28 +187,42 @@ fn six_channels() -> Sound {
 }
 
 /// Every channel of a sound is resampled as it would be alone, whatever
-/// cap the process keeps its threads to: the channels are shared among
-/// the threads the cap allows (`nakkash_machine::fan`, which counts them),
-/// never one a thread whatever the cap.
+/// cap the process keeps its threads to.
 #[test]
 fn resampling_gives_each_channel_alone_under_every_thread_cap() {
-    let _turn = MACHINE
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _turn = machine_turn();
     let kernel = Kernel::standard();
     let want: Vec<Vec<f32>> = six_channels()
         .channels()
         .iter()
         .map(|channel| kernel.resample(channel, 44_100, MIX_RATE))
         .collect();
-    let before = nakkash_machine::thread_limit();
     for cap in [1, 2, 4, 6, 16] {
-        nakkash_machine::set_thread_limit(std::num::NonZero::new(cap));
+        let _limited = Limited::to(cap);
         let resampled = six_channels().resampled(MIX_RATE);
         assert_eq!(resampled.rate(), MIX_RATE);
         assert_eq!(resampled.channels(), want.as_slice(), "a cap of {cap}");
     }
-    nakkash_machine::set_thread_limit(before);
+}
+
+/// The channels `resampled` works on are shared among no more threads
+/// than the cap, never one a thread: six channels at a cap of 1, 2 and 4.
+#[test]
+fn the_channels_are_worked_on_no_more_threads_than_the_cap() {
+    let _turn = machine_turn();
+    let sound = six_channels();
+    for cap in [1, 2, 4] {
+        let _limited = Limited::to(cap);
+        let seen = std::sync::Mutex::new(std::collections::HashSet::new());
+        let lengths = sound.each_channel(|channel| {
+            seen.lock().unwrap().insert(std::thread::current().id());
+            std::thread::sleep(std::time::Duration::from_millis(2));
+            channel.len()
+        });
+        assert_eq!(lengths, [2_000; 6]);
+        let threads = seen.into_inner().unwrap().len();
+        assert!(threads <= cap, "{threads} threads at a cap of {cap}");
+    }
 }
 
 #[test]

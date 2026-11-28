@@ -15,14 +15,22 @@ fn machine_turn() -> MutexGuard<'static, ()> {
     MACHINE.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// The process's thread limit as a test set it, put back as it was when
+/// dropped, even when the test panics.
+struct Limited(Option<NonZero<usize>>);
+
+impl Drop for Limited {
+    fn drop(&mut self) {
+        nakkash_machine::set_thread_limit(self.0);
+    }
+}
+
 /// Runs `work` with the process's threads capped at `cap`, then puts the
-/// cap back as it was.
+/// cap back as it was, whether or not `work` panics.
 fn capped<R>(cap: usize, work: impl FnOnce() -> R) -> R {
-    let before = nakkash_machine::thread_limit();
+    let _limited = Limited(nakkash_machine::thread_limit());
     nakkash_machine::set_thread_limit(NonZero::new(cap));
-    let result = work();
-    nakkash_machine::set_thread_limit(before);
-    result
+    work()
 }
 
 /// What `per_pixel` gives on a grid `width` by `height` with each pixel's
@@ -56,6 +64,16 @@ fn per_pixel_gives_every_pixel_its_own_value_row_by_row() {
         .map(|v: u8| f32::from(v))
         .collect();
     assert_eq!(values, want);
+}
+
+#[test]
+fn per_pixel_of_one_row_gives_it_whole_under_every_cap() {
+    let _turn = machine_turn();
+    let want: Vec<f32> = (0..5_u8).map(f32::from).collect();
+    for cap in [1, 2, 8] {
+        let values = capped(cap, || per_pixel(5, 1, |x, _| [f32::from(x)]));
+        assert_eq!(values, want, "a cap of {cap}");
+    }
 }
 
 #[test]
