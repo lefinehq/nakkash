@@ -41,6 +41,22 @@ fn the_count_never_wraps() {
     );
 }
 
+/// A block lent to something shared leaves the count without lowering the
+/// most held; one taken back to be let go comes back to it without
+/// raising the most held, so letting it go after leaves the count as it
+/// was before it was lent.
+#[test]
+fn a_block_lent_and_taken_back_moves_the_count_but_never_the_peak() {
+    let held = Count::START.took(10).took(6);
+    let lent = held.lent(6);
+    assert_eq!(lent, Count { now: 10, peak: 16 });
+    let more = lent.took(4);
+    assert_eq!(more, Count { now: 14, peak: 16 });
+    let back = more.back(6);
+    assert_eq!(back, Count { now: 20, peak: 16 });
+    assert_eq!(back.gave(6), Count { now: 14, peak: 16 });
+}
+
 proptest! {
     /// The most held is the highest of the counts along the way, and the
     /// count is what was taken less what was given back, held at nothing

@@ -10,17 +10,22 @@
 //! them: ledgers, exact errors and records are assembled as a run on one
 //! thread assembles them.
 //!
-//! **What a frame costs.** A frame costs the more of the grids it held at
-//! once ([`nakkash_raster::memory::frame_peak`]) and the big blocks its
-//! thread held at once ([`nakkash_machine::held`]), both counted from the
-//! frame's start on the thread that draws it, which makes its buffers even
-//! when other threads work its rows. The cost a frame is admitted by is
-//! the most any frame of the loop cost so far, noted as each frame ends,
-//! before its place is given up: a frame that holds more than every frame
-//! before it raises the cost for every frame started after it. Neither
-//! count reads the process's peak, which an earlier job in the same
-//! process sets, nor counts the blocks the store keeps. Until a frame has
-//! ended its cost is unknown, and frames start one at a time.
+//! **What a frame costs.** A frame works with the more of the grids it
+//! held at once ([`nakkash_raster::memory::frame_peak`]) and the big blocks
+//! its thread held at once ([`nakkash_machine::held`]), both counted from
+//! the frame's start on the thread that draws it, which makes its buffers
+//! even when other threads work its rows. Drawings it keeps for later uses
+//! leave both counts once kept, and are counted apart
+//! ([`nakkash_raster::memory::frame_kept_peak`]): the budget lets every
+//! frame at once keep drawings in one share, at most half of it, so they
+//! are planned as that share, not once a frame. The cost a frame is
+//! admitted by is the most any frame of the loop worked with and kept so
+//! far, noted as each frame ends, before its place is given up: a frame
+//! that holds more than every frame before it raises the cost for every
+//! frame started after it. No count reads the process's peak, which an
+//! earlier job in the same process sets, nor counts the blocks the store
+//! keeps. Until a frame has ended its cost is unknown, and frames start
+//! one at a time.
 //!
 //! **What it does not bound.** A frame that will hold more than every
 //! frame before it is admitted on their cost; no count made before a
@@ -141,6 +146,7 @@ pub(crate) fn frames_admitted<T: Send>(
             costs.note(frame_cost(
                 memory::frame_peak(),
                 nakkash_machine::held::peak(),
+                memory::frame_kept_peak(),
             ));
             drop(place);
             match done {
@@ -212,37 +218,58 @@ impl Drop for Place<'_> {
     }
 }
 
-/// What a frame cost, in bytes: the more of the most bytes of grids it
-/// held at once, `grids`, and the most bytes of big blocks its thread held
-/// at once, `held`. Grids of a mebibyte or more are big blocks too, so the
-/// two are not added; grids are what is counted where the allocator counts
-/// nothing (a program on another allocator, or grids too small for a big
-/// block).
-pub(crate) fn frame_cost(grids: u64, held: u64) -> u64 {
-    grids.max(held)
+/// What a frame cost: what it worked with and what it kept for later
+/// uses, in bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FrameCost {
+    /// The more of the most bytes of grids it held at once and the most
+    /// bytes of big blocks its thread held at once, drawings it kept left
+    /// out of both once kept.
+    pub(crate) working: u64,
+    /// The most bytes of drawings it kept for later uses at once: its part
+    /// of the one share the budget lets every frame keep at once.
+    pub(crate) kept: u64,
 }
 
-/// The most any frame of a loop cost so far, once one has ended.
+/// What a frame cost: it worked with the more of `grids`, the most bytes
+/// of grids it held at once, and `held`, the most bytes of big blocks its
+/// thread held at once; and kept at most `kept` bytes of drawings. Grids
+/// of a mebibyte or more are big blocks too, so the two are not added;
+/// grids are what is counted where the allocator counts nothing (a
+/// program on another allocator, or grids too small for a big block).
+pub(crate) fn frame_cost(grids: u64, held: u64, kept: u64) -> FrameCost {
+    FrameCost {
+        working: grids.max(held),
+        kept,
+    }
+}
+
+/// The most any frame of a loop cost so far, once one has ended: the most
+/// any worked with, and the most any kept, each its own most.
 #[derive(Debug, Default)]
 pub(crate) struct Costs {
     /// Whether a frame ended.
     known: AtomicBool,
-    /// The most a frame that ended cost, in bytes.
-    most: AtomicU64,
+    /// The most a frame that ended worked with, in bytes.
+    working: AtomicU64,
+    /// The most a frame that ended kept, in bytes.
+    kept: AtomicU64,
 }
 
 impl Costs {
-    /// Notes a frame that ended, which cost `bytes`.
-    pub(crate) fn note(&self, bytes: u64) {
-        self.most.fetch_max(bytes, Ordering::AcqRel);
+    /// Notes a frame that ended, which cost `cost`.
+    pub(crate) fn note(&self, cost: FrameCost) {
+        self.working.fetch_max(cost.working, Ordering::AcqRel);
+        self.kept.fetch_max(cost.kept, Ordering::AcqRel);
         self.known.store(true, Ordering::Release);
     }
 
     /// The most a frame that ended cost; `None` before any ended.
-    pub(crate) fn most(&self) -> Option<u64> {
-        self.known
-            .load(Ordering::Acquire)
-            .then(|| self.most.load(Ordering::Acquire))
+    pub(crate) fn most(&self) -> Option<FrameCost> {
+        self.known.load(Ordering::Acquire).then(|| FrameCost {
+            working: self.working.load(Ordering::Acquire),
+            kept: self.kept.load(Ordering::Acquire),
+        })
     }
 }
 
@@ -255,7 +282,7 @@ impl Costs {
 /// start were they not resident, they are let go down to the room it
 /// leaves, and the frame starts if what is resident then leaves it room
 /// (kept blocks go before frames wait).
-fn room_for(beside: usize, base: u64, per_frame: Option<u64>) -> bool {
+fn room_for(beside: usize, base: u64, per_frame: Option<FrameCost>) -> bool {
     let admission = Admission {
         budget: memory::stats().effective,
         base,
@@ -263,6 +290,7 @@ fn room_for(beside: usize, base: u64, per_frame: Option<u64>) -> bool {
         beside: beside as u64,
         resident: memory::resident().unwrap_or(0),
         kept: memory::kept_blocks(),
+        drawings: memory::kept_drawings(),
     };
     !memory::over()
         && admission.admits(|keep| {
@@ -279,13 +307,15 @@ pub(crate) struct Admission {
     /// What the process held before the frames.
     pub(crate) base: u64,
     /// The most a frame that ended cost; `None` while none has.
-    pub(crate) per_frame: Option<u64>,
+    pub(crate) per_frame: Option<FrameCost>,
     /// The frames being drawn.
     pub(crate) beside: u64,
     /// What the process holds resident now, kept blocks included.
     pub(crate) resident: u64,
     /// The blocks the store keeps now, at the bytes they were mapped at.
     pub(crate) kept: u64,
+    /// The drawings kept for later uses now, by every frame.
+    pub(crate) drawings: u64,
 }
 
 impl Admission {
@@ -303,40 +333,65 @@ impl Admission {
             .is_some_and(|keep| self.fits(trim(keep)))
     }
 
-    /// A frame's cost with a quarter more than measured (frames differ,
-    /// and the most measured so far is a floor for the next); `None` while
-    /// unknown.
+    /// What a frame works with, with a quarter more than measured (frames
+    /// differ, and the most measured so far is a floor for the next);
+    /// `None` while unknown.
     fn frame(self) -> Option<u64> {
-        self.per_frame.map(|cost| cost.saturating_add(cost / 4))
+        self.per_frame
+            .map(|cost| cost.working.saturating_add(cost.working / 4))
+    }
+
+    /// The most drawings `frames` frames may keep at once: what a frame
+    /// kept, with a quarter more, for each, but never past half the
+    /// budget, the one share every frame keeps in at once (half the room
+    /// grids have, which is at most half the budget).
+    fn drawings_of(self, frames: u64) -> u64 {
+        let kept = self.per_frame.map_or(0, |cost| cost.kept);
+        (kept.saturating_add(kept / 4))
+            .saturating_mul(frames)
+            .min(self.budget / 2)
+    }
+
+    /// What the new frame adds to what is resident: what it works with,
+    /// and the drawings it keeps, at most what the share has left beside
+    /// the drawings kept now; `None` while a frame's cost is unknown.
+    fn new_frame(self) -> Option<u64> {
+        let left = (self.budget / 2).saturating_sub(self.drawings);
+        self.frame()
+            .map(|frame| frame.saturating_add(self.drawings_of(1).min(left)))
     }
 
     /// The bytes the store may go on keeping beside the new frame, when it
-    /// could start were the kept blocks not resident: `base` and a frame's
-    /// cost for each frame drawn and the new one fit the budget, and so
-    /// does what is resident now, less the kept blocks, with the new frame
-    /// beside it. `None` when it could not, or while a frame's cost is
-    /// unknown.
+    /// could start were the kept blocks not resident: the plan of `base`
+    /// and every frame fits the budget, and so does what is resident now,
+    /// less the kept blocks, with the new frame beside it. `None` when it
+    /// could not, or while a frame's cost is unknown.
     fn room_to_keep(self) -> Option<u64> {
-        let frame = self.frame()?;
+        let new = self.new_frame()?;
         // What is resident now holds the frames being drawn as far as they
-        // got, and the kept blocks, which a frame does not need.
-        let now = (self.resident.saturating_sub(self.kept)).saturating_add(frame);
-        (self.planned_fits(frame) && now <= self.budget).then(|| self.budget - now)
+        // got, with the drawings they keep, and the kept blocks, which a
+        // frame does not need.
+        let now = (self.resident.saturating_sub(self.kept)).saturating_add(new);
+        (self.planned_fits() && now <= self.budget).then(|| self.budget - now)
     }
 
     /// Whether the new frame fits beside `resident`, read after the kept
     /// blocks were let go down to [`Self::room_to_keep`].
     fn fits(self, resident: u64) -> bool {
-        self.frame().is_some_and(|frame| {
-            self.planned_fits(frame) && resident.saturating_add(frame) <= self.budget
-        })
+        self.new_frame()
+            .is_some_and(|new| self.planned_fits() && resident.saturating_add(new) <= self.budget)
     }
 
-    /// Whether `base` and `frame` bytes for each frame drawn and the new
-    /// one fit the budget.
-    fn planned_fits(self, frame: u64) -> bool {
-        let frames = frame.saturating_mul(self.beside + 1);
-        self.base.saturating_add(frames) <= self.budget
+    /// Whether `base`, what a frame works with for each frame drawn and the
+    /// new one, and the drawings they may keep at once fit the budget.
+    fn planned_fits(self) -> bool {
+        let frames = self.beside + 1;
+        self.frame().is_some_and(|frame| {
+            let planned = (self.base)
+                .saturating_add(frame.saturating_mul(frames))
+                .saturating_add(self.drawings_of(frames));
+            planned <= self.budget
+        })
     }
 }
 

@@ -160,3 +160,25 @@ fn blocks_the_store_keeps_are_not_held_and_blocks_it_hands_out_are() {
     drop(again);
     assert_eq!(held::peak(), mapped(6 * BIG));
 }
+
+#[test]
+fn a_block_lent_to_a_shared_drawing_is_not_the_thread_s_own_until_taken_back() {
+    held::start();
+    let drawing = block(8 * BIG);
+    held::shared(mapped(8 * BIG));
+    assert_eq!(held::now(), 0, "lent to something shared");
+    let working = block(2 * BIG);
+    // The most held counts the drawing once, when it was made, and the
+    // working block beside nothing it lent.
+    assert_eq!(held::peak(), mapped(8 * BIG));
+    held::unshared(mapped(8 * BIG));
+    assert_eq!(held::now(), mapped(8 * BIG) + mapped(2 * BIG));
+    assert_eq!(
+        held::peak(),
+        mapped(8 * BIG),
+        "taking it back is no new peak"
+    );
+    drop(drawing);
+    drop(working);
+    assert_eq!(held::now(), 0);
+}

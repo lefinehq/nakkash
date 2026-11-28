@@ -21,10 +21,19 @@ fn admission(beside: u64, resident: u64, kept: u64) -> Admission {
     Admission {
         budget: 1024 * MIB,
         base: 200 * MIB,
-        per_frame: Some(80 * MIB),
+        per_frame: Some(works(80 * MIB)),
         beside,
         resident,
         kept,
+        drawings: 0,
+    }
+}
+
+/// A frame that works with `bytes` and keeps no drawing.
+fn works(bytes: u64) -> FrameCost {
+    FrameCost {
+        working: bytes,
+        kept: 0,
     }
 }
 
@@ -108,44 +117,93 @@ fn an_unknown_frame_cost_admits_nothing() {
 #[case::no_room(1025 * MIB, false)]
 fn a_frame_that_held_nothing_is_a_known_cost(#[case] resident: u64, #[case] starts: bool) {
     let free = Admission {
-        per_frame: Some(0),
+        per_frame: Some(works(0)),
         ..admission(3, resident, 0)
     };
     assert_eq!(free.admits(|_| resident), starts);
 }
 
-/// A frame costs the more of the grids it held at once and the big blocks
-/// its thread held at once: the grids past a mebibyte are big blocks too,
-/// so the two are not added, and grids are counted where the allocator
-/// counts nothing (another allocator, or grids too small for a block).
+/// Drawings kept for later uses are one share of the budget for every
+/// frame at once (half of it at most), not a share for each frame: frames
+/// that each kept 400 MiB (500 with the quarter more) and worked with 80
+/// (100) plan as 200 MiB before them, 100 for each frame and at most 512
+/// for every drawing kept. The new frame's own drawings take at most what
+/// the share has left beside the drawings kept now.
 #[rstest]
-#[case::grids_only(30 * MIB, 0, 30 * MIB)]
-#[case::blocks_beyond_the_grids(30 * MIB, 90 * MIB, 90 * MIB)]
-#[case::small_grids_and_no_block(MIB / 2, 0, MIB / 2)]
-#[case::nothing(0, 0, 0)]
-fn a_frame_costs_the_more_of_its_grids_and_its_blocks(
+// Two frames: 200 + 200 + 512 fit; what is resident, 700, with the new
+// frame's 100 and the 112 left of the share beside 400 kept, fits too.
+#[case::two_frames_and_one_share(1, 700 * MIB, 400 * MIB, true)]
+// Four frames: 200 + 400 + 512 do not.
+#[case::four_frames_past_the_plan(3, 300 * MIB, 0, false)]
+// Three: 200 + 300 + 512 fit.
+#[case::three_frames_within_it(2, 300 * MIB, 0, true)]
+// What is resident leaves no room for the new frame and its drawings.
+#[case::no_room_for_the_new_frame_s_drawings(1, 850 * MIB, 0, false)]
+// The same reading beside a share already kept to its end: the new frame
+// keeps nothing more, and its 100 fit.
+#[case::the_share_already_kept(1, 850 * MIB, 512 * MIB, true)]
+fn kept_drawings_are_one_share_for_every_frame(
+    #[case] beside: u64,
+    #[case] resident: u64,
+    #[case] drawings: u64,
+    #[case] starts: bool,
+) {
+    let admission = Admission {
+        per_frame: Some(FrameCost {
+            working: 80 * MIB,
+            kept: 400 * MIB,
+        }),
+        drawings,
+        ..admission(beside, resident, 0)
+    };
+    assert_eq!(admission.admits(|_| resident), starts);
+}
+
+/// A frame works with the more of the grids it held at once and the big
+/// blocks its thread held at once, drawings it kept left out of both: the
+/// grids past a mebibyte are big blocks too, so the two are not added, and
+/// grids are counted where the allocator counts nothing (another
+/// allocator, or grids too small for a block). What it kept is its own
+/// part.
+#[rstest]
+#[case::grids_only(30 * MIB, 0, 0, works(30 * MIB))]
+#[case::blocks_beyond_the_grids(30 * MIB, 90 * MIB, 0, works(90 * MIB))]
+#[case::small_grids_and_no_block(MIB / 2, 0, 0, works(MIB / 2))]
+#[case::nothing(0, 0, 0, works(0))]
+#[case::drawings_kept(30 * MIB, 40 * MIB, 500 * MIB, FrameCost { working: 40 * MIB, kept: 500 * MIB })]
+fn a_frame_costs_what_it_works_with_and_what_it_kept(
     #[case] grids: u64,
     #[case] held: u64,
-    #[case] cost: u64,
+    #[case] kept: u64,
+    #[case] cost: FrameCost,
 ) {
-    assert_eq!(frame_cost(grids, held), cost);
+    assert_eq!(frame_cost(grids, held, kept), cost);
 }
 
 /// What a frame costs is unknown until a frame is noted, then the most
-/// any frame noted cost: a frame heavier than the first raises it, and a
-/// lighter one leaves it.
+/// any frame noted worked with and the most any kept, each its own most:
+/// a frame heavier than the first raises it, a lighter one leaves it.
 #[test]
 fn the_cost_of_a_frame_is_the_most_any_frame_cost() {
     let costs = Costs::default();
     assert_eq!(costs.most(), None);
-    costs.note(0);
-    assert_eq!(costs.most(), Some(0));
-    costs.note(10 * MIB);
-    costs.note(50 * MIB);
-    costs.note(20 * MIB);
-    assert_eq!(costs.most(), Some(50 * MIB));
-    costs.note(u64::MAX);
-    assert_eq!(costs.most(), Some(u64::MAX));
+    costs.note(works(0));
+    assert_eq!(costs.most(), Some(works(0)));
+    costs.note(FrameCost {
+        working: 10 * MIB,
+        kept: 300 * MIB,
+    });
+    costs.note(works(50 * MIB));
+    costs.note(works(20 * MIB));
+    assert_eq!(
+        costs.most(),
+        Some(FrameCost {
+            working: 50 * MIB,
+            kept: 300 * MIB
+        })
+    );
+    costs.note(works(u64::MAX));
+    assert_eq!(costs.most().map(|c| c.working), Some(u64::MAX));
 }
 
 /// Every index is worked once, with its own input, and the answers come

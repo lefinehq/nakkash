@@ -15,6 +15,10 @@
 //!   at every decision;
 //! - blocks the store keeps: they are the store's, not the thread's, and
 //!   the budget counts them as held on their own;
+//! - blocks lent to something shared ([`shared`]), such as drawings a
+//!   frame keeps for later uses, which the budget counts as a share of its
+//!   own: they count once, at the most held when they were made, and not
+//!   beside what the thread holds after;
 //! - a block another thread took and this one gives back takes the count
 //!   down to nothing at most, never below; so a thread that gives back
 //!   others' blocks while it holds its own counts less than it holds by
@@ -59,6 +63,23 @@ impl Count {
             peak: self.peak,
         }
     }
+
+    /// The count after a block of `bytes` it holds was lent to something
+    /// shared, such as a drawing kept for later uses: no longer its own,
+    /// and the most held stays.
+    pub(crate) fn lent(self, bytes: u64) -> Count {
+        self.gave(bytes)
+    }
+
+    /// The count after a block of `bytes` lent to something shared was
+    /// taken back, to be let go: its own again, without raising the most
+    /// held, as it was counted there when it was taken.
+    pub(crate) fn back(self, bytes: u64) -> Count {
+        Count {
+            now: self.now.saturating_add(bytes),
+            peak: self.peak,
+        }
+    }
 }
 
 thread_local! {
@@ -74,6 +95,20 @@ pub(super) fn took(bytes: usize) {
 /// Counts a big block of `bytes` given back by this thread.
 pub(super) fn gave(bytes: usize) {
     HELD.with(|held| held.set(held.get().gave(bytes as u64)));
+}
+
+/// Counts `bytes` of big blocks this thread holds as lent to something
+/// shared beyond its frame, such as a drawing kept for later uses, which a
+/// budget counts on its own: no longer the thread's, and the most it held
+/// stays.
+pub fn shared(bytes: u64) {
+    HELD.with(|held| held.set(held.get().lent(bytes)));
+}
+
+/// Counts `bytes` of big blocks lent by [`shared`] as this thread's again,
+/// as they are taken back to be let go, without raising the most it held.
+pub fn unshared(bytes: u64) {
+    HELD.with(|held| held.set(held.get().back(bytes)));
 }
 
 /// Starts this thread's count from nothing: a frame starts on it.

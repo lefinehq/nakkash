@@ -136,7 +136,7 @@ impl Reads {
                 // kept, is drawn again when it is used again.
                 match self.make_room(&mut drawn, pixels.bytes()) {
                     true => {
-                        memory::keep(pixels.bytes(), true);
+                        memory::keep(pixels.bytes(), pixels.at(), true);
                         drawn.insert(key, Arc::clone(&pixels));
                     }
                     false => memory::note_eviction(),
@@ -146,7 +146,7 @@ impl Reads {
             drawn.retain(|&(at, _, _), kept| {
                 let stays = at != id;
                 if !stays {
-                    memory::keep(kept.bytes(), false);
+                    memory::keep(kept.bytes(), kept.at(), false);
                 }
                 stays
             });
@@ -174,7 +174,7 @@ impl Reads {
                 return false;
             };
             if let Some(kept) = drawn.remove(&key) {
-                memory::keep(kept.bytes(), false);
+                memory::keep(kept.bytes(), kept.at(), false);
                 memory::note_eviction();
             }
         }
@@ -187,7 +187,7 @@ impl Drop for Reads {
     fn drop(&mut self) {
         let drawn = self.drawn.get_mut().unwrap_or_else(PoisonError::into_inner);
         for kept in drawn.values() {
-            memory::keep(kept.bytes(), false);
+            memory::keep(kept.bytes(), kept.at(), false);
         }
     }
 }
