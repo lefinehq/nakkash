@@ -623,7 +623,7 @@ pub fn measure(sample: &Sample, work: &Path, options: &MeasureOptions) -> Result
 
 /// What a diagnostic of the sample `id` says: its message under the
 /// sample's id.
-fn under(id: &str) -> impl Fn(Diagnostic) -> Diagnostic + Copy + '_ {
+pub(crate) fn under(id: &str) -> impl Fn(Diagnostic) -> Diagnostic + Copy + '_ {
     move |d: Diagnostic| {
         let message = format!("sample `{id}`: {}", d.message);
         Diagnostic { message, ..d }

@@ -20,9 +20,10 @@ use std::path::{Path, PathBuf};
 use nakkash_format::{Diagnostic, Kind, Result};
 use serde::{Deserialize, Serialize};
 
-use super::files::write_taken;
+use super::files::{sync_dir, write_taken};
 use super::sample::check_frames;
 use super::{Build, FrameRecord, Hex128, Platform};
+use crate::fidelity::under;
 
 /// The form of a run's report, written first so that a reader of another
 /// form refuses it rather than misreading it.
@@ -111,7 +112,8 @@ const EXPECTED: &str = r#"a run's report: {"schema":"nakkash.FidelityRun.1","pla
 
 impl FidelityRun {
     /// Writes this report as the file at `path`, whole: to `path` with
-    /// `.tmp` added, flushed to disk, then renamed.
+    /// `.tmp` added, flushed to disk, then renamed, and its folder flushed
+    /// after it.
     ///
     /// # Errors
     /// An I/O diagnostic when the file cannot be written or renamed.
@@ -119,7 +121,28 @@ impl FidelityRun {
         let mut bytes = serde_json::to_vec_pretty(self)
             .map_err(|e| Diagnostic::invalid_file(path, format!("cannot write the report: {e}")))?;
         bytes.push(b'\n');
-        write_taken(path, &bytes)
+        write_taken(path, &bytes)?;
+        let folder = path.parent().filter(|p| !p.as_os_str().is_empty());
+        sync_dir(folder.unwrap_or(Path::new(".")))
+    }
+
+    /// Readies `path` for a report written at the end of a run, before
+    /// the run measures anything: makes the folder it goes into, and
+    /// refuses a path that is a folder, so a path no report can be written
+    /// at fails first, not after the run.
+    ///
+    /// # Errors
+    /// An I/O diagnostic when the folder cannot be made; an invalid one,
+    /// with the path, when it is a folder.
+    pub fn ready(path: &Path) -> Result<()> {
+        if let Some(folder) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+            fs::create_dir_all(folder).map_err(|e| Diagnostic::io("create", folder, &e))?;
+        }
+        match path.is_dir() {
+            true => Err(Diagnostic::invalid_file(path, "it is a folder")
+                .expected("a file for the report, such as `run.json`")),
+            false => Ok(()),
+        }
     }
 
     /// Reads the report at `path`.
@@ -135,10 +158,8 @@ impl FidelityRun {
             .map_err(|e| Diagnostic::invalid_file(path, e.to_string()).expected(EXPECTED))?;
         for (id, sample) in &run.samples {
             if let SampleRun::Measured { frames, .. } = sample {
-                check_frames(path, frames.iter().map(|run| &run.frame), EXPECTED).map_err(|d| {
-                    let message = format!("sample `{id}`: {}", d.message);
-                    Diagnostic { message, ..d }
-                })?;
+                check_frames(path, frames.iter().map(|run| &run.frame), EXPECTED)
+                    .map_err(under(id))?;
             }
         }
         Ok(run)

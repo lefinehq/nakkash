@@ -394,3 +394,26 @@ fn fidelity_prepares_each_sample_drawing_nothing() {
     assert!(matches!(failed, SampleRun::Failed { .. }), "{failed:?}");
     assert!(!plans.join("gone").join(PLAN).exists());
 }
+
+/// A report is written last, so a path no report can be written at is
+/// refused before any sample is measured.
+#[rstest]
+#[case::under_a_file("samples.json/run.json")]
+#[case::a_folder("reference")]
+fn a_report_path_that_cannot_be_written_fails_first(#[case] path: &str) {
+    let dir = scratch(&format!("fidelity-report-path-{}", path.len()));
+    let manifest = star_manifest(&dir);
+    let work = dir.join("work");
+    let report = dir.join(path);
+    let out = nakkash(&[
+        "fidelity",
+        arg(&manifest),
+        "--work",
+        arg(&work),
+        "--report",
+        arg(&report),
+    ]);
+    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+    assert_eq!(stdout(&out), "", "nothing measured");
+    assert!(!work.exists(), "nothing written");
+}

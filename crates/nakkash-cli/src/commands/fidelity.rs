@@ -97,38 +97,58 @@ pub struct Args<'a> {
     pub report: Option<&'a Path>,
 }
 
-/// Says on stderr, when `build` cannot name its code, that the records it
-/// writes cannot be reused: none ever is, since nothing says what drew it.
-fn unidentified(build: &Build) -> Option<&'static str> {
-    (!build.identified()).then_some(
-        "warning: this build does not know its commit (built without git, or outside its checkout), so the records it writes cannot be reused",
-    )
-}
-
-/// Says on stderr, when `platform` does not know its system or code
-/// generation, that the records written on it cannot be reused: an unknown
-/// part matches nothing ([`Platform::unlike`]).
-fn unknown_platform(platform: &Platform) -> Option<String> {
-    platform.unlike(platform).map(|why| {
-        format!("warning: the records this run writes cannot be reused, since this machine is not fully known: {why}")
+/// Says on stderr, when `build` cannot name its code, that what it writes,
+/// `writes` (records or plans), cannot be reused: none ever is, since
+/// nothing says what made it.
+fn unidentified(build: &Build, writes: &str) -> Option<String> {
+    (!build.identified()).then(|| {
+        format!("warning: this build does not know its commit (built without git, or outside its checkout), so the {writes} it writes cannot be reused")
     })
 }
 
+/// Says on stderr, when `platform` does not know its system or code
+/// generation, that what is written on it, `writes` (records or plans),
+/// cannot be reused: an unknown part matches nothing
+/// ([`Platform::unlike`]).
+fn unknown_platform(platform: &Platform, writes: &str) -> Option<String> {
+    platform.unlike(platform).map(|why| {
+        format!("warning: the {writes} this run writes cannot be reused, since this machine is not fully known: {why}")
+    })
+}
+
+/// Says on stderr what [`unidentified`] and [`unknown_platform`] say of
+/// `build` and this machine, for what the run writes, `writes`.
+fn warn_unreusable(build: &Build, writes: &str) {
+    let warnings = [
+        unidentified(build, writes),
+        unknown_platform(&Platform::current(), writes),
+    ];
+    warnings
+        .into_iter()
+        .flatten()
+        .for_each(|w| eprintln!("{w}"));
+}
+
 /// Measures the samples, prints their numbers, what moved since the
-/// ledger and the score, and writes the ledger and the report when asked. Exits 1 when a sample cannot
-/// be measured, or when a number got worse and the ledger is not being
-/// rewritten to accept it.
+/// ledger and the score, and writes the ledger and the report when asked.
+/// Exits 1 when a sample cannot be measured, or when a number got worse
+/// and the ledger is not being rewritten to accept it.
 ///
 /// # Errors
 /// As [`Manifest::read`], [`Ledger::read`], [`Reuse::read`] and
 /// [`Quota::within`]: a cap that does not fit in the free space is an I/O
-/// error before anything is written; and as [`FidelityRun::write`].
+/// error before anything is written; and as [`FidelityRun::ready`], before
+/// anything is measured, and [`FidelityRun::write`].
 pub fn run(args: &Args<'_>) -> Result<ExitCode> {
     let manifest = Manifest::read(args.manifest)?;
     let before = match args.ledger {
         Some(path) => Ledger::read(path)?,
         None => Ledger::default(),
     };
+    // A report is written last: a path it cannot be written at fails first.
+    if let Some(path) = args.report {
+        FidelityRun::ready(path)?;
+    }
     let mut after = before.clone();
     let mut failed = false;
     // The cap is held to the free space before anything is written.
@@ -136,12 +156,7 @@ pub fn run(args: &Args<'_>) -> Result<ExitCode> {
         Some((dir, cap)) => {
             let quota = Arc::new(Quota::within(dir, cap.bytes())?);
             let build = build_identity::current();
-            if let Some(warning) = unidentified(&build) {
-                eprintln!("{warning}");
-            }
-            if let Some(warning) = unknown_platform(&Platform::current()) {
-                eprintln!("{warning}");
-            }
+            warn_unreusable(&build, "records");
             Some(Recording {
                 dir: dir.to_path_buf(),
                 build,
@@ -250,6 +265,7 @@ pub fn run(args: &Args<'_>) -> Result<ExitCode> {
 pub fn prepare(manifest: &Path, dir: &Path, only: &[String]) -> Result<ExitCode> {
     let manifest = Manifest::read(manifest)?;
     let build = build_identity::current();
+    warn_unreusable(&build, "plans");
     let mut failed = false;
     let chosen = (manifest.samples.iter()).filter(|s| only.is_empty() || only.contains(&s.id));
     for sample in chosen {
