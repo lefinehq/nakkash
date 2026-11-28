@@ -24,6 +24,8 @@ nakkash-machine = { path = "../nakkash-machine" }
 clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# The text form of a merged coverage profile.
+winnow.workspace = true
 # `rules.toml`, read with serde (only the parser: nothing writes TOML).
 toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
 

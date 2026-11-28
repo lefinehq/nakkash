@@ -1,0 +1,9 @@
+---
+source: crates/nakkash-eval/src/profile/../../tests/unit/profile/text.rs
+expression: "lines.join(\"\\n\")"
+---
+the text profile does not read at line 1; expected a function's symbol on a line of its own
+the text profile does not read at line 2; expected `# Func Hash:` and a decimal hash on the next line
+the text profile does not read at line 4; expected `# Num Counters:` and a decimal count on the next line
+the text profile does not read at line 6; expected `# Counter Values:` and as many decimal counters as counted, one a line
+the text profile does not read at line 8; expected `# Counter Values:` and as many decimal counters as counted, one a line

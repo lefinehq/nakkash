@@ -1960,6 +1960,7 @@ dependencies = [
  "serde_json",
  "syn 2.0.119",
  "toml",
+ "winnow",
 ]
 
 [[package]]
