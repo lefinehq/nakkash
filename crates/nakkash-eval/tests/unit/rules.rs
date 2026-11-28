@@ -160,7 +160,7 @@ fn missing(root: &Path, rule: &Match) -> Option<String> {
         Match::File(path) => path.under(root).is_file(),
         Match::Under(folder) => folder.path().under(root).is_dir(),
         Match::Item(item) => resolves(root, item),
-        Match::Extension(_) | Match::Kind(_) | Match::Cargo(_) => true,
+        Match::Extension(_) | Match::Kind(_) => true,
     };
     (!found).then(|| format!("{rule:?}"))
 }
@@ -192,6 +192,42 @@ fn every_rule_names_something_that_exists() {
     assert!(!resolves(&root, &nowhere));
 }
 
+/// The Rust files under `dir`, the evaluator's own left out.
+fn sources(dir: &Path, found: &mut Vec<PathBuf>) {
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        match (path.is_dir(), path.extension()) {
+            (true, _) if !path.ends_with("nakkash-eval") && !path.ends_with("target") => {
+                sources(&path, found)
+            }
+            (false, Some(ext)) if ext == "rs" => found.push(path),
+            _ => {}
+        }
+    }
+}
+
+/// A harmless package key is one no code of the tree is built from: no
+/// source names the variable cargo hands its value to the compiler in.
+#[test]
+fn no_code_reads_a_harmless_package_key() {
+    let rules = Rules::compiled().unwrap();
+    let variables: Vec<&str> = (rules.manifest.harmless.iter())
+        .filter_map(|key| key.compiler_variable())
+        .collect();
+    assert!(!variables.is_empty());
+    let mut files = Vec::new();
+    sources(&repository().join("crates"), &mut files);
+    assert!(files.len() > 100, "{}", files.len());
+    let readers: Vec<String> = (files.iter())
+        .filter(|file| {
+            let text = fs::read_to_string(file).unwrap();
+            variables.iter().any(|v| text.contains(v))
+        })
+        .map(|file| file.display().to_string())
+        .collect();
+    assert!(readers.is_empty(), "{readers:#?}");
+}
+
 #[test]
 fn the_compiled_rules_hold_the_three_conditions() {
     let rules = Rules::compiled().unwrap();
@@ -216,6 +252,8 @@ extension = "md"
 [[condition]]
 threads = "one"
 mem_mib = "default"
+[manifest]
+harmless = ["readme"]
 [mutate]
 crates = ["a"]
 operators = ["literal"]
@@ -281,7 +319,7 @@ fn rules_refuse_unknown_keys(#[case] text: String, #[case] place: &str) {
 
 #[test]
 fn no_condition_is_refused() {
-    let text = "plain = []\nglobal = []\nmetric = []\nignore = []\ncondition = []\n[mutate]\ncrates = []\noperators = []\n";
+    let text = "plain = []\nglobal = []\nmetric = []\nignore = []\ncondition = []\n[manifest]\nharmless = []\n[mutate]\ncrates = []\noperators = []\n";
     let error = Rules::parse(text).unwrap_err();
     assert_eq!(error.kind, Kind::Invalid);
     assert_eq!(error.path_text().as_deref(), Some("rules.toml"));
@@ -332,4 +370,27 @@ fn an_item_prints_its_path(#[case] text: &str, #[case] printed: &str) {
     }
     let one: One = toml::from_str(&format!("item = {text}")).unwrap();
     assert_eq!(one.item.to_string(), printed);
+}
+
+proptest::proptest! {
+    /// Any text reads as rules or is refused; the reader never panics.
+    #[test]
+    fn a_never_panicking_rules_reader(text in "\\PC{0,200}") {
+        let _ = Rules::parse(&text);
+    }
+
+    /// Small rules with a span of their text replaced: near the form,
+    /// where the reader goes deepest.
+    #[test]
+    fn a_never_panicking_rules_reader_near_the_form(
+        at in 0..SMALL.len(),
+        cut in 0usize..40,
+        put in "[a-z0-9=\\[\\]{}\",. \n-]{0,20}",
+    ) {
+        let start = (0..=at).rev().find(|i| SMALL.is_char_boundary(*i)).unwrap_or(0);
+        let end = (start + cut).min(SMALL.len());
+        let end = (end..=SMALL.len()).find(|i| SMALL.is_char_boundary(*i)).unwrap_or(SMALL.len());
+        let text = format!("{}{put}{}", &SMALL[..start], &SMALL[end..]);
+        let _ = Rules::parse(&text);
+    }
 }

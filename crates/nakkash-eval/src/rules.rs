@@ -38,14 +38,16 @@ pub struct Rules {
     pub metric: Vec<Metric>,
     /// What no binary is built from: a change here adds nothing.
     pub ignore: Vec<Match>,
+    /// What a change to a Cargo manifest may touch and redraw nothing.
+    pub manifest: Manifest,
     /// The run conditions a coverage record is taken under, each once.
     pub condition: Vec<Condition>,
     /// What mutation runs edit, and how.
     pub mutate: Mutate,
 }
 
-/// One matcher: a table with one key, naming files, folders, an item, a
-/// kind of code or a manifest table.
+/// One matcher: a table with one key, naming files, folders, an item or a
+/// kind of code.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Match {
@@ -59,8 +61,6 @@ pub enum Match {
     Item(ItemPath),
     /// A kind of code, wherever it is.
     Kind(CodeKind),
-    /// A table of any manifest.
-    Cargo(CargoTable),
 }
 
 /// One item of the measure: `{ item = { … } }`.
@@ -320,32 +320,65 @@ pub enum CodeKind {
     /// An item under a `cfg` of the platform: what is compiled differs by
     /// machine.
     PlatformCfg,
+    /// A Cargo manifest, `Cargo.toml`, anywhere: any change but to its
+    /// harmless package keys ([`Rules::manifest`]).
+    Manifest,
 }
 
-/// A table of a Cargo manifest whose change may change the code built.
+/// The keys of a manifest's `[package]` or `[workspace.package]` whose
+/// change leaves every frame as it was; a change to any other part of a
+/// manifest may change the code built ([`CodeKind::Manifest`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Manifest {
+    /// The package keys that are words about the package, not what is
+    /// built.
+    pub harmless: Vec<PackageKey>,
+}
+
+/// A key of a manifest's `[package]` or `[workspace.package]` that only
+/// describes the package.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum CargoTable {
-    /// `[dependencies]`.
-    Dependencies,
-    /// `[build-dependencies]`.
-    BuildDependencies,
-    /// `[features]`.
-    Features,
-    /// `[profile.*]`.
-    Profile,
-    /// `[patch.*]`.
-    Patch,
-    /// `[replace]`.
-    Replace,
-    /// `[target.*]`, platform-specific dependencies.
-    Target,
-    /// `[lib]`.
-    Lib,
-    /// `[[bin]]`.
-    Bin,
-    /// `[workspace.dependencies]`.
-    WorkspaceDependencies,
+#[serde(rename_all = "kebab-case")]
+pub enum PackageKey {
+    /// `description`.
+    Description,
+    /// `readme`.
+    Readme,
+    /// `keywords`.
+    Keywords,
+    /// `categories`.
+    Categories,
+    /// `repository`.
+    Repository,
+    /// `homepage`.
+    Homepage,
+    /// `documentation`.
+    Documentation,
+    /// `authors`.
+    Authors,
+    /// `license`.
+    License,
+    /// `license-file`.
+    LicenseFile,
+}
+
+impl PackageKey {
+    /// The variable cargo hands the key's value to the compiler in, if
+    /// any: code reading it would be built from the key, so a test keeps
+    /// the tree's code from naming it.
+    pub fn compiler_variable(self) -> Option<&'static str> {
+        match self {
+            PackageKey::Description => Some("CARGO_PKG_DESCRIPTION"),
+            PackageKey::Readme => Some("CARGO_PKG_README"),
+            PackageKey::Repository => Some("CARGO_PKG_REPOSITORY"),
+            PackageKey::Homepage => Some("CARGO_PKG_HOMEPAGE"),
+            PackageKey::Authors => Some("CARGO_PKG_AUTHORS"),
+            PackageKey::License => Some("CARGO_PKG_LICENSE"),
+            PackageKey::LicenseFile => Some("CARGO_PKG_LICENSE_FILE"),
+            PackageKey::Keywords | PackageKey::Categories | PackageKey::Documentation => None,
+        }
+    }
 }
 
 /// One run condition: the threads and the memory budget a frame is drawn
