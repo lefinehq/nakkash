@@ -247,8 +247,9 @@ fn the_cost_is_reported() {
     }
 }
 
-/// A run that stops at its cap part way leaves no `draws.json`, not even
-/// the one before it, and no frame file of the drawing before it.
+/// A run that stops at its cap part way, its first frame kept and printed
+/// and its second over the cap, leaves no `draws.json`, not even the one
+/// before it, and no frame file of the drawing before it.
 #[test]
 fn draws_json_is_written_last_and_whole() {
     let dir = scratch("frames-capped");
@@ -269,15 +270,29 @@ fn draws_json_is_written_last_and_whole() {
     };
     assert!(keep("1").status.success());
     assert!(kept.join(DRAWS).exists() && kept.join("f0002.cov").exists());
-    // A gibibyte's billionth: one byte, which no frame's files fit in.
-    let out = keep("0.000000001");
-    assert_eq!(out.status.code(), Some(2));
-    assert_eq!(stdout(&out), "", "no frame was kept, so none is printed");
+    let size = |index: usize| -> u64 {
+        ["ours.lz4", "cov"]
+            .iter()
+            .map(|ending| {
+                let file = kept.join(format!("f{index:04}.{ending}"));
+                std::fs::metadata(file).unwrap().len()
+            })
+            .sum()
+    };
+    // Room for the first frame's files and half the second's.
+    let cap = size(0) + size(1) / 2;
+    let out = keep(&format!("{}", cap as f64 / f64::from(1u32 << 30)));
+    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+    let printed = stdout(&out);
+    let lines: Vec<&str> = printed.lines().collect();
+    assert_eq!(lines.len(), 1, "the first frame, kept, is printed");
+    assert!(lines[0].starts_with("{\"index\":0,"), "{}", lines[0]);
     let err = stderr(&out);
     assert!(err.contains("cap"), "{err}");
     assert!(!kept.join(DRAWS).exists());
     assert!(!kept.join("draws.json.tmp").exists());
-    assert!(!kept.join("f0002.cov").exists() && !kept.join("f0000.cov").exists());
+    assert!(kept.join("f0000.cov").exists(), "the first frame was kept");
+    assert!(!kept.join("f0001.cov").exists() && !kept.join("f0002.cov").exists());
 }
 
 /// Frames are never kept in the sample's own folder, under any spelling,

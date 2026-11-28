@@ -1,7 +1,7 @@
 //! `--stats`: what a command cost the machine ([D90]), printed at its end:
 //! time, memory and the budget, the allocator's block store, and, when it
 //! compared any, how many compared frames (a diff's, a fidelity run's,
-//! `frames`') it drew and reused from a record.
+//! `frames`') it drew and reused from a record or drawn frames.
 //!
 //! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
 
@@ -106,11 +106,11 @@ fn blocks_line(blocks: BlockStats) -> String {
 }
 
 /// The line of the compared frames a command drew and reused from a
-/// record; none for a command that compared none, such as `render`.
+/// record or drawn frames; none for a command that compared none, such as `render`.
 fn frames_line(frames: FrameCounts) -> Option<String> {
     (frames.drawn + frames.read > 0).then(|| {
         format!(
-            "stats: compared frames: drawn {}, reused from a record {}",
+            "stats: compared frames: drawn {}, reused {}",
             frames.drawn, frames.read
         )
     })

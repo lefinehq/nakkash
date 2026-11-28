@@ -177,12 +177,14 @@ impl Reuse {
     }
 }
 
-/// What a run draws a sample from: the content hashes of the bytes of its
-/// measured scene and of its replay, as `scene.json` and `sample.json`
-/// hold them in a record or a prepared sample's folder. Drawn frames stand
-/// in only for draws of the same.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What a run draws a sample from: the sample's id, and the content hashes
+/// of the bytes of its measured scene and of its replay, as `scene.json`
+/// and `sample.json` hold them in a record or a prepared sample's folder.
+/// Drawn frames stand in only for draws of the same.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DrawnFrom {
+    /// The sample's id in the manifest.
+    pub sample: String,
     /// The hash of the scene's bytes.
     pub scene: Hex128,
     /// The hash of the replay's bytes.
@@ -190,12 +192,14 @@ pub struct DrawnFrom {
 }
 
 impl DrawnFrom {
-    /// What a run that draws the scene `text` as `replay` draws from.
+    /// What a run that draws the sample `sample` from the scene `text` as
+    /// `replay` draws from.
     ///
     /// # Errors
     /// An invalid diagnostic when the replay cannot be written as JSON.
-    pub fn of(text: &str, replay: &Replay) -> Result<DrawnFrom> {
+    pub fn of(sample: &str, text: &str, replay: &Replay) -> Result<DrawnFrom> {
         Ok(DrawnFrom {
+            sample: sample.to_owned(),
             scene: scene_hash(text),
             replay: replay_hash(replay)?,
         })
@@ -375,6 +379,9 @@ const REUSABLE: &str =
 const REDRAWN: &str =
     "drawn frames made on this platform by a build that knows its commit; draw them again";
 
+/// The accepted form of drawn frames of another sample.
+const SAME_SAMPLE: &str = "frames drawn of the sample this run measures";
+
 /// The accepted form of drawn frames of another scene or replay.
 const SAME_SCENE: &str = "frames drawn from the scene and replay this run draws; draw them again from the sample as this run prepares it";
 
@@ -410,7 +417,7 @@ impl Reusing {
             .collect::<Result<Vec<Opened>>>()?;
         Ok(Reusing {
             sources,
-            drawn_from: *drawn_from,
+            drawn_from: drawn_from.clone(),
         })
     }
 
@@ -428,8 +435,9 @@ impl Reusing {
     }
 
     /// What the run it was opened for draws the sample from.
-    pub fn drawn_from(&self) -> DrawnFrom {
-        self.drawn_from
+    #[cfg(test)]
+    pub(crate) fn drawn_from(&self) -> &DrawnFrom {
+        &self.drawn_from
     }
 
     /// Checks that a diff drawing the frames of `replay` is the run these
@@ -546,28 +554,27 @@ fn disjoint(sources: &[FrameSource]) -> Result<()> {
 /// As [`Reusing::open`], for one source.
 fn open_source(source: &FrameSource, drawn_from: &DrawnFrom) -> Result<Opened> {
     let named = source.kind.named();
-    let (held, pin, platform, identified, from) = match source.kind {
+    let (held, pin, platform, identified) = match source.kind {
         SourceKind::Record => {
             let (record, pin) = read_pinned(&source.dir)?;
             let (platform, identified) = (record.platform.clone(), record.build.identified());
-            (Held::Record(record), pin, platform, identified, None)
+            (Held::Record(record), pin, platform, identified)
         }
         SourceKind::Draws => {
             let (draws, pin) = FrameDraws::read_pinned(&source.dir)?;
             let (platform, identified) = (draws.platform.clone(), draws.build.identified());
-            let from = DrawnFrom {
-                scene: draws.scene,
-                replay: draws.replay,
-            };
-            (Held::Draws(draws), pin, platform, identified, Some(from))
+            (Held::Draws(draws), pin, platform, identified)
         }
     };
     let unlike = platform.unlike(&Platform::current());
-    let other_scene = from.filter(|from| from != drawn_from);
+    let elsewhere = match &held {
+        Held::Draws(draws) => drawn_elsewhere(draws, drawn_from),
+        Held::Record(_) => None,
+    };
     let Kinded {
         the, hashes, was, ..
     } = named;
-    let refusal = match (pin == source.pin, identified, unlike, other_scene) {
+    let refusal = match (pin == source.pin, identified, unlike, elsewhere) {
         (false, _, _, _) => Some((
             format!(
                 "{the} {hashes} to {pin}, not to the {} the reuse list was made from",
@@ -583,13 +590,7 @@ fn open_source(source: &FrameSource, drawn_from: &DrawnFrom) -> Result<Opened> {
             format!("{the} {was} drawn on another platform: {unlike}"),
             named.reusable,
         )),
-        (true, true, None, Some(from)) => Some((
-            format!(
-                "{the} {was} drawn from the scene {} and the replay {}, and this run draws the scene {} and the replay {}",
-                from.scene, from.replay, drawn_from.scene, drawn_from.replay
-            ),
-            SAME_SCENE,
-        )),
+        (true, true, None, Some(elsewhere)) => Some(elsewhere),
         (true, true, None, None) => None,
     };
     match refusal {
@@ -602,6 +603,33 @@ fn open_source(source: &FrameSource, drawn_from: &DrawnFrom) -> Result<Opened> {
             vouched: source.frames.clone(),
             held,
         }),
+    }
+}
+
+/// Why `draws` cannot stand in for draws of what `drawn_from` names, and
+/// the form a refusal expects: drawn of another sample, or from another
+/// scene or replay; none when they can.
+fn drawn_elsewhere(draws: &FrameDraws, drawn_from: &DrawnFrom) -> Option<(String, &'static str)> {
+    let scene = (draws.scene, draws.replay);
+    match (
+        draws.sample == drawn_from.sample,
+        scene == (drawn_from.scene, drawn_from.replay),
+    ) {
+        (false, _) => Some((
+            format!(
+                "the drawn frames are of the sample `{}`, and this run measures `{}`",
+                draws.sample, drawn_from.sample
+            ),
+            SAME_SAMPLE,
+        )),
+        (true, false) => Some((
+            format!(
+                "the drawn frames were drawn from the scene {} and the replay {}, and this run draws the scene {} and the replay {}",
+                draws.scene, draws.replay, drawn_from.scene, drawn_from.replay
+            ),
+            SAME_SCENE,
+        )),
+        (true, true) => None,
     }
 }
 

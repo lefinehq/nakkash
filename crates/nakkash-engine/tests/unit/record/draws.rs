@@ -13,10 +13,11 @@ use proptest::prelude::*;
 use rstest::rstest;
 
 use super::*;
+use crate::diff::tests::{Steps, counting};
 use crate::fidelity::tests::{scratch, star_sample};
 use crate::record::tests::{as_json, room};
-use crate::record::{Replay, SampleRecord, begin_recording, read_frame, read_sample};
-use crate::{MeasureOptions, Recording, Sample, measure, prepare};
+use crate::record::{Replay, SampleRecord, begin_recording, open_replay, read_frame, read_sample};
+use crate::{MeasureOptions, Recording, Sample, Session, measure, prepare};
 use nakkash_format::Kind;
 
 /// An identified build, as a binary built in its checkout names itself.
@@ -67,7 +68,7 @@ pub(crate) fn drawn(folder: &Path, frames: &[usize], out: Option<&Path>) -> Fram
             quota: Arc::new(room()),
         }),
         build: build(),
-        listed: &|| Ok(()),
+        listed: None,
     };
     draw_frames(folder, &draw, &mut |_| Ok(())).unwrap()
 }
@@ -113,7 +114,7 @@ fn drawn_frames_round_trip_and_match_the_record(#[case] ignored: bool) {
             quota: Arc::new(room()),
         }),
         build: build(),
-        listed: &|| Ok(()),
+        listed: None,
     };
     let draws = draw_frames(&folder, &draw, &mut |frame| {
         seen.push(frame.index);
@@ -165,7 +166,7 @@ fn drawing_again_removes_the_frames_before() {
             quota: Arc::new(room()),
         }),
         build: build(),
-        listed: &|| Ok(()),
+        listed: None,
     };
     let error = draw_frames(&folder, &past, &mut |_| Ok(())).unwrap_err();
     assert_eq!(error.kind, Kind::OutOfRange, "{error}");
@@ -191,7 +192,7 @@ fn the_lists_come_before_the_draws() {
         frames: &frames,
         record: None,
         build: build(),
-        listed: &listed,
+        listed: Some(&listed),
     };
     let mut drawn = 0;
     let before = crate::frame_counts().drawn;
@@ -203,6 +204,60 @@ fn the_lists_come_before_the_draws() {
     assert_eq!(error.message, "stopped between the phases");
     assert_eq!(drawn, 0);
     assert_eq!(crate::frame_counts().drawn, before, "nothing drawn");
+}
+
+/// With a caller between the phases, every frame's lists are built before
+/// it acts and none after: the draws draw the very lists identified, and
+/// hash as a frame drawn alone and as the record names it.
+#[rstest]
+#[case::plain(false)]
+#[case::with_an_ignored_layer(true)]
+fn the_phased_path_draws_the_lists_it_built(#[case] ignored: bool) {
+    let dir = scratch(&format!("draws-phased-{ignored}"));
+    let folder = recorded(&star(&dir, ignored), &dir);
+    let record = read_sample(&folder).unwrap();
+    let frames: BTreeSet<usize> = [0, 1, 2].into();
+    let lists = Steps::named("display");
+    let renders = Steps::named("render");
+    let at_split = std::sync::Mutex::new(None);
+    let listed = || {
+        *at_split.lock().unwrap() = Some((lists.count(), renders.count()));
+        Ok(())
+    };
+    let draw = Draw {
+        frames: &frames,
+        record: None,
+        build: build(),
+        listed: Some(&listed),
+    };
+    let mut phased = None;
+    counting(&[&lists, &renders], || {
+        phased = Some(draw_frames(&folder, &draw, &mut |_| Ok(())).unwrap());
+    });
+    let (built, rendered) = at_split.into_inner().unwrap().expect("called once");
+    assert!(
+        built > 0 && rendered == 0,
+        "{built} lists, {rendered} renders"
+    );
+    assert_eq!(lists.count(), built, "no list built after the split");
+    assert!(renders.count() > 0);
+    // The same hashes as a frame drawn alone, and as recorded.
+    let replayed = open_replay(&folder).unwrap();
+    let session = Session::open_text(folder.join(SCENE), replayed.scene).unwrap();
+    let replayer = session.replayer(&replayed.replay).unwrap();
+    let phased = phased.unwrap();
+    for frame in &phased.frames {
+        let (alone, _) = replayer.draw_frame(frame.index).unwrap();
+        let (width, height) = (alone.ours.width(), alone.ours.height());
+        assert_eq!(frame.ours_pixels, pixels_hash(&alone.ours));
+        assert_eq!(frame.coverage, mask_hash(&alone.coverage, width, height));
+        let shown = (alone.shown.as_ref()).map(|mask| mask_hash(mask, width, height));
+        assert_eq!(frame.shown_mask, shown);
+    }
+    let plain = drawn(&folder, &[0, 1, 2], None);
+    assert_eq!(timeless(&phased.frames), timeless(&plain.frames));
+    let expected: Vec<DrawnFrame> = record.frames.iter().map(as_drawn).collect();
+    assert_eq!(timeless(&phased.frames), expected);
 }
 
 /// A folder for drawn frames is never the sample's own, nor a record's or

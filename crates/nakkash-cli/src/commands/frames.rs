@@ -11,17 +11,22 @@
 //! ([`Replayer::draw_frame`](nakkash_engine::Replayer::draw_frame)): on
 //! the CPU at precise quality, so its hashes equal its record's bit for
 //! bit. Asked to draw another way, it refuses rather than print hashes no
-//! record can match.
+//! record can match. Without `--record` or `--phases`, each frame is drawn
+//! alone, no identity computed, so its times are its draw's alone.
 //!
 //! With `--record OUT`, the frames drawn are kept in `OUT`, with
 //! `OUT/draws.json` written last ([`FrameDraws`]): what each drew, and
 //! what the process cost, so a run can read them in place of their draws.
 //!
-//! With `--phases DIR`, in a binary built with coverage counters, the
-//! counters of the work before the draws (opening the sample, building and
-//! identifying every frame's lists) are written to `DIR/prepare.profraw`
-//! once the lists are built, and reset, so the counters written at exit
-//! hold only the draws ([`nakkash_machine::coverage`]).
+//! With `--record`, each frame's lists are built, identified and drawn in
+//! turn, the frame drawn from the very lists it is identified by.
+//!
+//! With `--phases DIR`, in a binary built with coverage counters, every
+//! frame's lists are built and identified first; the counters of that work
+//! (opening the sample, building and identifying the lists) are written to
+//! `DIR/prepare.profraw` and reset; then the frames are drawn from those
+//! very lists, none built again, so the counters written at exit hold only
+//! the draws ([`nakkash_machine::coverage`]).
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -30,9 +35,10 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use nakkash_engine::record::{
-    Draw, DrawnFrame, FrameDraws, Hex128, Quota, Target, Times, draw_frames,
+    Draw, DrawnFrame, FrameDraws, Hex128, Quota, Replayed, SCENE, Target, Times, draw_frames,
+    mask_hash, open_replay, pixels_hash,
 };
-use nakkash_engine::{Diagnostic, Kind, Quality, Result};
+use nakkash_engine::{Diagnostic, Kind, Quality, Result, Session};
 use serde::Serialize;
 
 use super::fidelity::{RecordCap, warn_unreusable};
@@ -104,6 +110,9 @@ impl From<&DrawnFrame> for Line {
 /// cannot be made or the counters cannot be written.
 pub fn run(sample: &Path, args: &Args<'_>) -> Result<ExitCode> {
     refuse_other_drawing(args.quality, args.gpu)?;
+    if args.record.is_none() && args.phases.is_none() {
+        return run_plain(sample, args.frames);
+    }
     if args.phases.is_some() {
         nakkash_machine::coverage::require_counters()?;
     }
@@ -119,29 +128,60 @@ pub fn run(sample: &Path, args: &Args<'_>) -> Result<ExitCode> {
         }
         None => None,
     };
+    let split = |dir: &Path| {
+        fs::create_dir_all(dir).map_err(|e| Diagnostic::io("create", dir, &e))?;
+        nakkash_machine::coverage::dump_phase(&dir.join(PREPARE))
+    };
+    let phases = args.phases.map(|dir| move || split(dir));
     let frames: BTreeSet<usize> = args.frames.iter().copied().collect();
     let draw = Draw {
         frames: &frames,
         record,
         build,
-        listed: &|| match args.phases {
-            Some(dir) => {
-                fs::create_dir_all(dir).map_err(|e| Diagnostic::io("create", dir, &e))?;
-                nakkash_machine::coverage::dump_phase(&dir.join(PREPARE))
-            }
-            None => Ok(()),
-        },
+        listed: phases
+            .as_ref()
+            .map(|split| split as &dyn Fn() -> Result<()>),
     };
-    let _: FrameDraws = draw_frames(sample, &draw, &mut |frame| print(frame))?;
+    let _: FrameDraws = draw_frames(sample, &draw, &mut |frame| print(&Line::from(frame)))?;
     Ok(ExitCode::SUCCESS)
 }
 
-/// Prints `frame`'s line.
+/// Draws the frames `frames` lists of the sample in `sample`, each once,
+/// in index order, as [`Replayer::draw_frame`](nakkash_engine::Replayer::draw_frame) draws it alone, and prints
+/// a line for each as it is drawn: no identity is computed, and no list is
+/// built but by the draw that draws it, so each line's times are the
+/// draw's alone.
+///
+/// # Errors
+/// As [`run`], without `--record` and `--phases`.
+fn run_plain(sample: &Path, frames: &[usize]) -> Result<ExitCode> {
+    let Replayed { replay, scene, .. } = open_replay(sample)?;
+    let indices: BTreeSet<usize> = frames.iter().copied().collect();
+    for &index in &indices {
+        replay.time(index)?;
+    }
+    let session = Session::open_text(sample.join(SCENE), scene)?;
+    let replayer = session.replayer(&replay)?;
+    for index in indices {
+        let (drawn, ms) = replayer.draw_frame(index)?;
+        let (width, height) = (drawn.ours.width(), drawn.ours.height());
+        print(&Line {
+            index,
+            ours: pixels_hash(&drawn.ours),
+            coverage: mask_hash(&drawn.coverage, width, height),
+            shown: (drawn.shown.as_ref()).map(|mask| mask_hash(mask, width, height)),
+            ms,
+        })?;
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Prints a frame's `line`.
 ///
 /// # Errors
 /// An invalid diagnostic when the line cannot be written as JSON.
-fn print(frame: &DrawnFrame) -> Result<()> {
-    let text = serde_json::to_string(&Line::from(frame))
+fn print(line: &Line) -> Result<()> {
+    let text = serde_json::to_string(line)
         .map_err(|e| Diagnostic::new(Kind::Invalid, format!("cannot write a frame's line: {e}")))?;
     println!("{text}");
     Ok(())

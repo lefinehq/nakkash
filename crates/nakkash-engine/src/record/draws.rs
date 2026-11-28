@@ -17,9 +17,12 @@
 //!
 //! A frame is drawn as [`Replayer::draw_frame`](crate::Replayer::draw_frame)
 //! draws it, through the diff's own draws, so it hashes as a fidelity run
-//! of the same scene draws it. Every frame's lists are built and
-//! identified before any is drawn, and a caller may act between the two
-//! ([`Draw::listed`]).
+//! of the same scene draws it, from the very lists it was identified by
+//! ([`Replayer::draw_listed`](crate::Replayer::draw_listed)): each frame's
+//! lists are built, identified and drawn in turn; or, when a caller acts
+//! between the two ([`Draw::listed`]), every frame's lists are built and
+//! identified first, the caller acts, and then they are drawn, none built
+//! again.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -39,7 +42,7 @@ use super::sample::{RECORD, begin_folder};
 use super::{
     Build, Hex128, Identities, Platform, Quota, Target, Times, mask_hash, pixels_hash, write_frame,
 };
-use crate::Session;
+use crate::{FrameLists, Session};
 
 /// The name of the file that names a folder's drawn frames.
 pub const DRAWS: &str = "draws.json";
@@ -194,28 +197,27 @@ impl FrameDraws {
         let bytes = fs::read(&path).map_err(|e| Diagnostic::io("read", &path, &e))?;
         let draws: FrameDraws = serde_json::from_slice(&bytes)
             .map_err(|e| Diagnostic::invalid_file(&path, e.to_string()).expected(EXPECTED))?;
-        let wrong = (draws.frames.iter().enumerate()).find_map(|(i, frame)| {
-            let checks = [
-                (
-                    i > 0 && draws.frames[i - 1].index >= frame.index,
-                    format!(
-                        "frame {} follows frame {}, out of index order",
-                        frame.index,
-                        draws.frames[i.saturating_sub(1)].index
-                    ),
-                ),
-                (
-                    frame.identities.shown.is_some() != frame.shown_mask.is_some(),
+        let out_of_order = (draws.frames.windows(2))
+            .find(|pair| pair[0].index >= pair[1].index)
+            .map(|pair| {
+                format!(
+                    "frame {} follows frame {}, out of index order",
+                    pair[1].index, pair[0].index
+                )
+            });
+        let unmasked = || {
+            (draws.frames.iter())
+                .find(|frame| frame.identities.shown.is_some() != frame.shown_mask.is_some())
+                .map(|frame| {
                     format!(
                         "frame {} names a shown list without its mask, or a mask without its list",
                         frame.index
-                    ),
-                ),
-            ];
-            checks.into_iter().find(|(wrong, _)| *wrong)
-        });
+                    )
+                })
+        };
+        let wrong = out_of_order.or_else(unmasked);
         match wrong {
-            Some((_, message)) => Err(Diagnostic::invalid_file(&path, message).expected(EXPECTED)),
+            Some(message) => Err(Diagnostic::invalid_file(&path, message).expected(EXPECTED)),
             None => Ok((draws, Hex128(content_hash(PIN, &bytes)))),
         }
     }
@@ -279,9 +281,11 @@ pub struct Draw<'a> {
     pub record: Option<Target>,
     /// The build drawing them, as the binary names itself.
     pub build: Build,
-    /// Called once every frame's lists are built and identified, before
-    /// any is drawn: where the drawing's two phases meet.
-    pub listed: &'a dyn Fn() -> Result<()>,
+    /// When given, every frame's lists are built and identified first,
+    /// then this is called, once, and then the lists are drawn, none built
+    /// again: where the drawing's two phases meet. When not, each frame's
+    /// lists are built and drawn in turn, holding one frame's at a time.
+    pub listed: Option<&'a dyn Fn() -> Result<()>>,
 }
 
 /// Draws the frames `draw` lists of the sample recorded or prepared in
@@ -293,7 +297,8 @@ pub struct Draw<'a> {
 ///
 /// The folder's `sample.json` and `scene.json` are read only against its
 /// record or plan ([`open_replay`]), and every index is checked, before
-/// any list is built; every frame's lists are built before any is drawn.
+/// any list is built. Each frame is drawn from the lists it was identified
+/// by ([`Draw::listed`]).
 ///
 /// # Errors
 /// As [`begin_draws`] and [`open_replay`]; an out-of-range diagnostic for
@@ -314,16 +319,15 @@ pub fn draw_frames(
         scene,
     } = open_replay(sample)?;
     let indices: Vec<usize> = draw.frames.iter().copied().collect();
-    let times = (indices.iter())
-        .map(|&index| replay.time(index))
-        .collect::<Result<Vec<f64>>>()?;
+    for &index in &indices {
+        replay.time(index)?;
+    }
     let session = Session::open_text(sample.join(SCENE), scene)?;
     let replayer = session.replayer(&replay)?;
-    let identities = replayer.identities_at(&indices)?;
-    (draw.listed)()?;
     let mut frames = Vec::with_capacity(indices.len());
-    for ((index, time), identities) in indices.into_iter().zip(times).zip(identities) {
-        let (drawn, ms) = replayer.draw_frame(index)?;
+    let mut draw_one = |listed: FrameLists| -> Result<()> {
+        let (index, time, identities) = (listed.index, listed.time, listed.identities);
+        let (drawn, ms) = replayer.draw_listed(listed)?;
         if let Some(target) = &draw.record {
             write_frame(&target.dir, index, &drawn, &target.quota)?;
         }
@@ -339,6 +343,19 @@ pub fn draw_frames(
         };
         each(&frame)?;
         frames.push(frame);
+        Ok(())
+    };
+    match draw.listed {
+        Some(listed) => {
+            let lists = replayer.list_frames(&indices)?;
+            listed()?;
+            lists.into_iter().try_for_each(&mut draw_one)?;
+        }
+        None => {
+            for &index in &indices {
+                draw_one(replayer.list_frame(index)?)?;
+            }
+        }
     }
     let (scene, replay) = source.hashes();
     let draws = FrameDraws {

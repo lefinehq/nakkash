@@ -35,7 +35,7 @@ use crate::record::{FrameRecord, FrameRun, Replay, Reusing, Target, check_record
 mod frames;
 
 use frames::Origin;
-pub use frames::{FrameCounts, Replayer, frame_counts};
+pub use frames::{FrameCounts, FrameLists, Replayer, frame_counts};
 
 /// What to compare with, and how.
 #[derive(Debug, Clone)]

@@ -98,15 +98,19 @@ fn written(name: &str, change: impl FnOnce(&mut SampleRecord)) -> (PathBuf, Samp
     (dir, reuse)
 }
 
-/// What the runs of these tests draw from: [`record`]'s scene and replay.
-const FROM: DrawnFrom = DrawnFrom {
-    scene: Hex128(0x5ce),
-    replay: Hex128(0x7e9),
-};
+/// What the runs of these tests draw from: [`record`]'s sample, scene and
+/// replay.
+fn from() -> DrawnFrom {
+    DrawnFrom {
+        sample: "m001".to_owned(),
+        scene: Hex128(0x5ce),
+        replay: Hex128(0x7e9),
+    }
+}
 
-/// `reuse`'s sources opened for a run that draws from [`FROM`].
+/// `reuse`'s sources opened for a run that draws from [`from`].
 fn open(reuse: &SampleReuse) -> Result<Reusing> {
-    Reusing::open(reuse, &FROM)
+    Reusing::open(reuse, &from())
 }
 
 /// The one source of `reuse`.
@@ -114,14 +118,14 @@ fn only(reuse: &mut SampleReuse) -> &mut FrameSource {
     &mut reuse.sources[0]
 }
 
-/// [`draws`]: frames 1 and 3, made on this machine, drawn from [`FROM`],
+/// [`draws`]: frames 1 and 3, made on this machine, drawn from [`from`],
 /// changed by `change` and written into a scratch folder for `name`; and a
 /// source taking every frame from them, pinned to what was written.
 fn drawn(name: &str, change: impl FnOnce(&mut FrameDraws)) -> (PathBuf, FrameSource) {
     let dir = scratch(&format!("reuse-{name}"));
     let mut written = draws();
     written.platform = Platform::current();
-    (written.scene, written.replay) = (FROM.scene, FROM.replay);
+    (written.scene, written.replay) = (from().scene, from().replay);
     change(&mut written);
     written.write(&dir, &room()).unwrap();
     let (written, pin) = FrameDraws::read_pinned(&dir).unwrap();
@@ -146,7 +150,7 @@ fn open_drawn(name: &str, change: fn(&mut FrameDraws)) -> String {
     open(&reuse).unwrap_err().to_string()
 }
 
-/// A replay of one frame on a 40 by 20 canvas: not [`FROM`]'s.
+/// A replay of one frame on a 40 by 20 canvas: not [`from`]'s.
 fn forty_by_twenty() -> Replay {
     Replay {
         times: vec![0.0],
@@ -328,7 +332,7 @@ fn a_record_opened_for_reuse_holds_what_its_folder_holds() {
     assert_eq!(records, [as_json(&record())]);
     let dirs: Vec<&Path> = reusing.dirs().collect();
     assert_eq!(dirs, [scratch_path("reuse-open")]);
-    assert_eq!(reusing.drawn_from(), FROM);
+    assert_eq!(reusing.drawn_from(), &from());
 }
 
 /// A record whose build does not know its code, or that was drawn on
@@ -593,6 +597,10 @@ fn every_reuse_error_message() {
             open_drawn("errors-scene", |d| d.scene = Hex128(0x5c1)),
         ),
         (
+            "drawn of another sample",
+            open_drawn("errors-sample", |d| d.sample = "m002".to_owned()),
+        ),
+        (
             "drawn with another replay",
             open_drawn("errors-replay", |d| d.replay = Hex128(0x7e1)),
         ),
@@ -775,6 +783,7 @@ fn overlapping_sources_are_refused() {
 #[rstest]
 #[case::scene("scene", |d: &mut FrameDraws| d.scene = Hex128(0x5c1))]
 #[case::replay("replay", |d: &mut FrameDraws| d.replay = Hex128(0x7e1))]
+#[case::sample("sample", |d: &mut FrameDraws| d.sample = "m002".to_owned())]
 fn draws_of_another_scene_are_refused(#[case] name: &str, #[case] change: fn(&mut FrameDraws)) {
     let (dir, source) = drawn(&format!("other-{name}"), change);
     let error = open(&SampleReuse {
@@ -786,7 +795,11 @@ fn draws_of_another_scene_are_refused(#[case] name: &str, #[case] change: fn(&mu
         error.path_text(),
         Some(dir.join("draws.json").display().to_string())
     );
-    assert_eq!(error.expected.as_deref(), Some(SAME_SCENE));
+    let expected = match name {
+        "sample" => SAME_SAMPLE,
+        _ => SAME_SCENE,
+    };
+    assert_eq!(error.expected.as_deref(), Some(expected));
 }
 
 /// Drawn frames whose build does not know its commit, or drawn on another
@@ -902,14 +915,13 @@ fn frames_from_a_record_and_from_draws_assemble_the_full_diff(#[case] ignore: &[
             .collect(),
     };
     plan.write(&prepared).unwrap();
-    let drawn_from = DrawnFrom::of(&edited_text, &replay).unwrap();
-    assert_eq!(
-        drawn_from,
-        DrawnFrom {
-            scene,
-            replay: replay_bytes
-        }
-    );
+    let drawn_from = DrawnFrom::of("m001", &edited_text, &replay).unwrap();
+    let named = DrawnFrom {
+        sample: plan.sample.clone(),
+        scene,
+        replay: replay_bytes,
+    };
+    assert_eq!(drawn_from, named);
     // The frames whose lists changed, drawn from the prepared folder.
     let (changed, same): (BTreeSet<usize>, BTreeSet<usize>) =
         (0..lists.len()).partition(|&index| record.frames[index].identities() != lists[index]);
@@ -926,7 +938,7 @@ fn frames_from_a_record_and_from_draws_assemble_the_full_diff(#[case] ignore: &[
             quota: Arc::new(room()),
         }),
         build: build(),
-        listed: &|| Ok(()),
+        listed: None,
     };
     draw_frames(&prepared, &draw, &mut |_| Ok(())).unwrap();
     let source = |dir: &Path, kind, frames: &BTreeSet<usize>| FrameSource {

@@ -556,7 +556,7 @@ pub fn measure(sample: &Sample, work: &Path, options: &MeasureOptions) -> Result
     let reusing = match listed {
         Some(listed) => {
             let replay = base.replay(&session).map_err(under)?;
-            let drawn_from = DrawnFrom::of(&text, &replay).map_err(under)?;
+            let drawn_from = DrawnFrom::of(&sample.id, &text, &replay).map_err(under)?;
             Some(Reusing::open(listed, &drawn_from).map_err(under)?)
                 .filter(|reusing| reusing.records().all(|record| Some(record.entry) == entry))
                 .map(Arc::new)

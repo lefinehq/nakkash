@@ -26,7 +26,7 @@ use support::{arg, nakkash, scratch, star_manifest, stderr, stdout};
 const SAMPLES: [&str; 2] = ["star", "hidden"];
 
 /// The line `--stats` prints of how many frames a fidelity run drew and
-/// how many it reused from a record.
+/// how many it reused from a record or drawn frames.
 fn frames_line(err: &str) -> &str {
     err.lines()
         .find(|line| line.starts_with("stats: compared frames:"))
@@ -92,7 +92,7 @@ fn fidelity_records_then_reuses_with_the_same_ledger() {
     );
     assert_eq!(
         frames_line(&err),
-        "stats: compared frames: drawn 6, reused from a record 0"
+        "stats: compared frames: drawn 6, reused 0"
     );
     for id in SAMPLES {
         let folder = records.join(id);
@@ -124,7 +124,7 @@ fn fidelity_records_then_reuses_with_the_same_ledger() {
     let (reused, err) = run("reused.json", &["--reuse", arg(&list)]);
     assert_eq!(
         frames_line(&err),
-        "stats: compared frames: drawn 0, reused from a record 6"
+        "stats: compared frames: drawn 0, reused 6"
     );
     assert_eq!(
         String::from_utf8(reused).unwrap(),
@@ -134,7 +134,7 @@ fn fidelity_records_then_reuses_with_the_same_ledger() {
     let (plain, err) = run("plain.json", &[]);
     assert_eq!(
         frames_line(&err),
-        "stats: compared frames: drawn 6, reused from a record 0"
+        "stats: compared frames: drawn 6, reused 0"
     );
     assert_eq!(plain, full);
 }
@@ -224,7 +224,7 @@ fn fidelity_takes_frames_from_a_record_and_from_drawn_frames() {
     ]);
     assert_eq!(
         frames_line(&stderr(&out)),
-        "stats: compared frames: drawn 0, reused from a record 6"
+        "stats: compared frames: drawn 0, reused 6"
     );
     assert_eq!(
         String::from_utf8(fs::read(&assembled).unwrap()).unwrap(),

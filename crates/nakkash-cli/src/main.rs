@@ -73,7 +73,7 @@ struct Cli {
     /// memory, the budget and how it was held, the blocks the allocator
     /// mapped and kept for reuse, swap, bytes written, and
     /// the compared frames a diff, a fidelity run or `frames` drew and
-    /// reused from a record.
+    /// reused from a record or from frames drawn since.
     #[arg(long, global = true)]
     stats: bool,
     #[command(subcommand)]
@@ -507,11 +507,13 @@ enum Command {
         /// no `draws.json` is written.
         #[arg(long, value_name = "GIB", requires = "record")]
         record_cap: Option<commands::fidelity::RecordCap>,
-        /// In a binary built with coverage counters, write the counters of
-        /// the work before the draws (opening the sample and building
-        /// every frame's lists) to `DIR/prepare.profraw` once the lists are
-        /// built, and reset them, so those written at exit hold only the
-        /// draws. Refused in a binary without counters.
+        /// In a binary built with coverage counters, build and identify
+        /// every listed frame's lists first, write the counters of that
+        /// work (opening the sample and building the lists) to
+        /// `DIR/prepare.profraw` and reset them, then draw the frames from
+        /// those very lists, so the counters written at exit hold only the
+        /// draws. Refused in a binary without counters, and for a DIR, or a
+        /// counters' file given at start-up, holding `%`.
         #[arg(long, value_name = "DIR")]
         phases: Option<PathBuf>,
     },
