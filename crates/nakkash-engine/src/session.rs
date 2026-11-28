@@ -6,7 +6,7 @@ use std::num::NonZero;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
 
 use rayon::{ThreadPool, ThreadPoolBuilder};
@@ -633,7 +633,9 @@ impl Session {
     }
 
     /// Runs `work` on every frame of `frames`, one per processor thread at
-    /// a time, in no set order: as [`Session::render_frames`] fails.
+    /// a time, in no set order, admitted side by side as the memory budget
+    /// allows ([`crate::admission`]): as [`Session::render_frames`] fails,
+    /// with the failure of the lowest frame `work` names.
     pub(crate) fn on_threads(
         &self,
         frames: Range<u32>,
@@ -642,138 +644,16 @@ impl Session {
         // The frames are a job: once they end, however they end, the
         // block store keeps nothing.
         let _settles = crate::blocks::Settles;
-        let next = AtomicU32::new(frames.start);
-        let stop = AtomicBool::new(false);
-        let failure: Mutex<Option<(u32, Diagnostic)>> = Mutex::new(None);
-        // Frames being drawn, the signal a thread waiting to start one waits
-        // for, and what one frame's grids came to, once a frame was drawn
-        // alone.
-        let drawing = AtomicUsize::new(0);
-        let ended = (Mutex::new(()), Condvar::new());
-        let per_frame = AtomicU64::new(0);
-        // What the process held before any frame, and how much more than
-        // its grids a frame drawn alone took: the rasteriser's own buffers,
-        // pixmaps and masks. Blocks kept from before are let go first, so
-        // neither counts them.
-        nakkash_raster::memory::settle();
-        let base = nakkash_machine::resident().unwrap_or(0);
-        let beyond_grids = AtomicU64::new(0);
-        let starts = AtomicU64::new(0);
-        let worker = || {
-            let mut waited = false;
-            while !stop.load(Ordering::Relaxed) {
-                // A frame starts beside others only while what they may
-                // hold fits the memory budget; else once they end, so
-                // frames go one at a time, each on every thread, with the
-                // same pixels (D90).
-                let beside = drawing.load(Ordering::Acquire);
-                if beside > 0 && !room_for(beside, base, per_frame.load(Ordering::Relaxed)) {
-                    if !waited {
-                        nakkash_raster::memory::note_held_back();
-                        waited = true;
-                    }
-                    // Work the rows of the frames being drawn meanwhile.
-                    if rayon::yield_now() != Some(rayon::Yield::Executed) {
-                        let guard = ended.0.lock().unwrap_or_else(PoisonError::into_inner);
-                        let _ = ended
-                            .1
-                            .wait_timeout(guard, std::time::Duration::from_millis(5));
-                    }
-                    continue;
-                }
-                // The frame's place beside the others is taken only if no
-                // other thread took one since they were counted: else two
-                // threads that both saw `beside` frames would start beside
-                // each other, past what the budget let in.
-                if drawing
-                    .compare_exchange(beside, beside + 1, Ordering::AcqRel, Ordering::Acquire)
-                    .is_err()
-                {
-                    continue;
-                }
-                waited = false;
-                let frame = next.fetch_add(1, Ordering::Relaxed);
-                if frame >= frames.end {
-                    drawing.fetch_sub(1, Ordering::AcqRel);
-                    ended.1.notify_all();
-                    break;
-                }
-                // The frame's place is given back however its work ends. A
-                // frame whose work panicked kept it, and every thread
-                // waiting for room waited for it for ever: the render hung
-                // instead of failing (found by the evolver, 2026-11-28).
-                let place = Place {
-                    drawing: &drawing,
-                    ended: &ended.1,
-                    stop: &stop,
-                };
-                nakkash_raster::memory::note_frames_at_once(beside as u64 + 1);
-                let first = beside == 0;
-                let started = starts.fetch_add(1, Ordering::AcqRel);
-                nakkash_raster::memory::frame_start();
-                // The first frame measures what a frame holds beyond its
-                // grids, from the process's peak: the store keeps nothing
-                // while it is drawn, so blocks it would keep, which a frame
-                // does not need, are not measured as part of it.
-                let measuring = per_frame.load(Ordering::Relaxed) == 0;
-                let keeping_nothing = measuring.then(nakkash_raster::memory::keep_nothing);
-                let done = work(frame);
-                drop(keeping_nothing);
-                // Alone: nothing was drawn beside it, from start to end.
-                let alone = first && starts.load(Ordering::Acquire) == started + 1;
-                drop(place);
-                // A frame's cost: the most grids it held at once, and, as
-                // measured on the first frame, drawn alone with the store
-                // keeping nothing, what it held beyond them (the peak above
-                // what the process held before, less its grids). The most
-                // grids of any frame stand for the next. What lies beyond
-                // the grids is measured once: a later frame is drawn with
-                // the store keeping blocks, and the process's peak then
-                // holds them, so it cannot tell a frame's own memory from
-                // what the store keeps. Its grids are counted on every
-                // frame, but a later frame that holds more beyond its grids
-                // than the first is not counted: the live check in
-                // `room_for` reads the pages resident, kept blocks let go
-                // first, and so sees only what frames being drawn hold so
-                // far, not what they will still grow to, nor a frame let
-                // start that has touched nothing yet.
-                let grids = nakkash_raster::memory::frame_peak();
-                if alone && measuring {
-                    let peak = nakkash_machine::usage().peak_resident;
-                    beyond_grids.fetch_max(
-                        peak.saturating_sub(base).saturating_sub(grids),
-                        Ordering::Relaxed,
-                    );
-                }
-                let cost = grids + beyond_grids.load(Ordering::Relaxed);
-                per_frame.fetch_max(cost.max(1), Ordering::Relaxed);
-                ended.1.notify_all();
-                if let Err((frame, mut d)) = done {
-                    stop.store(true, Ordering::Relaxed);
-                    d.message = format!("frame {frame}: {}", d.message);
-                    let mut first = failure.lock().unwrap_or_else(PoisonError::into_inner);
-                    if first.as_ref().is_none_or(|(at, _)| frame < *at) {
-                        *first = Some((frame, d));
-                    }
-                }
-            }
-        };
-        // Every thread of the pool takes frames until none is left, then
-        // works the rows of frames still being drawn. The frames are not
-        // tasks of the pool: a thread waiting for a frame's rows takes only
-        // rows, never a frame that would sit on top of the one it is in.
-        match pool() {
-            Some(pool) if pool.current_thread_index().is_none() => {
-                pool.broadcast(|_| worker());
-            }
-            // Already drawing on the pool, or without one: this thread
-            // takes every frame.
-            _ => worker(),
-        }
-        match failure.into_inner().unwrap_or_else(PoisonError::into_inner) {
-            Some((_, d)) => Err(d),
-            None => Ok(()),
-        }
+        let first = frames.start;
+        crate::admission::frames_admitted(frames.len(), |i| {
+            // `i` is below the frames' count, so the frame is one of them.
+            work(first + i as u32).map_err(|(frame, d)| (frame as usize, d))
+        })
+        .map(|_| ())
+        .map_err(|(frame, mut d)| {
+            d.message = format!("frame {frame}: {}", d.message);
+            d
+        })
     }
 
     /// The check report over every frame (step `check`), with frames read
@@ -1179,6 +1059,7 @@ static THREADS: AtomicUsize = AtomicUsize::new(0);
 pub fn limit_threads(threads: NonZero<usize>) {
     THREADS.store(threads.get(), Ordering::Relaxed);
     crate::blocks::threads_set(threads.get());
+    budget_follows(threads.get());
 }
 
 /// How many threads draw: the limit set, or the machine's default (its
@@ -1191,150 +1072,53 @@ pub(crate) fn threads() -> usize {
     }
 }
 
-/// A frame's place among those being drawn, given back when dropped: once
-/// its work ends, or as a panic in it unwinds, when it also stops the
-/// render, so the threads waiting for room leave and the panic reaches the
-/// caller.
-struct Place<'a> {
-    drawing: &'a AtomicUsize,
-    ended: &'a Condvar,
-    stop: &'a AtomicBool,
-}
-
-impl Drop for Place<'_> {
-    fn drop(&mut self) {
-        if std::thread::panicking() {
-            self.stop.store(true, Ordering::Relaxed);
-        }
-        self.drawing.fetch_sub(1, Ordering::AcqRel);
-        self.ended.notify_all();
-    }
-}
-
-/// Whether a frame may start beside `beside` frames being drawn: the
-/// budget is not held, and what the process held before the render, `base`,
-/// with `per_frame` bytes for each of them and the new one, fits it. Before
-/// a frame was drawn alone `per_frame` is 0, unknown, and frames start one
-/// at a time. The blocks the store keeps are memory the process can give
-/// back at once, not memory a frame needs: when a frame could start were
-/// they not resident, they are let go down to the room it leaves, and the
-/// frame starts if what is resident then leaves it room (kept blocks go
-/// before frames wait).
-fn room_for(beside: usize, base: u64, per_frame: u64) -> bool {
-    let admission = Admission {
-        budget: nakkash_raster::memory::stats().effective,
-        base,
-        per_frame,
-        beside: beside as u64,
-        resident: nakkash_raster::memory::resident().unwrap_or(0),
-        kept: nakkash_raster::memory::kept_blocks(),
-    };
-    !nakkash_raster::memory::over()
-        && admission.admits(|keep| {
-            nakkash_raster::memory::give_back(keep);
-            nakkash_raster::memory::resident().unwrap_or(0)
-        })
-}
-
-/// What decides whether a frame may start beside others ([`room_for`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Admission {
-    /// The budget in force.
-    budget: u64,
-    /// What the process held before the render.
-    base: u64,
-    /// What one frame was measured to cost; 0 while unknown.
-    per_frame: u64,
-    /// The frames being drawn.
-    beside: u64,
-    /// What the process holds resident now, kept blocks included.
-    resident: u64,
-    /// The blocks the store keeps now, at the bytes they were mapped at.
-    kept: u64,
-}
-
-impl Admission {
-    /// Whether the new frame may start. When it could, were the kept
-    /// blocks not resident, `trim` lets them go down to the room the frame
-    /// leaves and reads what is resident after; the frame starts if that
-    /// leaves it room. The kept blocks are counted at the bytes they were
-    /// mapped at, and only their pages that were touched are resident: a
-    /// kept block never written to, or given back to the system while kept,
-    /// is not. Letting them go and reading again counts only what letting
-    /// them go gave back, so a frame never starts on room that was not
-    /// resident to begin with.
-    fn admits(self, trim: impl FnOnce(u64) -> u64) -> bool {
-        self.room_to_keep()
-            .is_some_and(|keep| self.fits(trim(keep)))
-    }
-
-    /// A frame's cost with a quarter more than measured (frames differ,
-    /// and one measured is a floor for the next).
-    fn frame(self) -> u64 {
-        self.per_frame.saturating_add(self.per_frame / 4)
-    }
-
-    /// The bytes the store may go on keeping beside the new frame, when it
-    /// could start were the kept blocks not resident: `base` and a frame's
-    /// cost for each frame drawn and the new one fit the budget, and so
-    /// does what is resident now, less the kept blocks, with the new frame
-    /// beside it. `None` when it could not, or while a frame's cost is
-    /// unknown.
-    fn room_to_keep(self) -> Option<u64> {
-        // What is resident now holds the frames being drawn as far as they
-        // got, and the kept blocks, which a frame does not need.
-        let now = (self.resident.saturating_sub(self.kept)).saturating_add(self.frame());
-        (self.known() && self.planned_fits() && now <= self.budget).then(|| self.budget - now)
-    }
-
-    /// Whether the new frame fits beside `resident`, read after the kept
-    /// blocks were let go down to [`Self::room_to_keep`].
-    fn fits(self, resident: u64) -> bool {
-        self.known() && self.planned_fits() && resident.saturating_add(self.frame()) <= self.budget
-    }
-
-    /// Whether a frame's cost was measured (a few bytes is no measure).
-    fn known(self) -> bool {
-        self.frame() > 4
-    }
-
-    /// Whether `base` and a frame's cost for each frame drawn and the new
-    /// one fit the budget.
-    fn planned_fits(self) -> bool {
-        let frames = self.frame().saturating_mul(self.beside + 1);
-        self.base.saturating_add(frames) <= self.budget
-    }
-}
-
 /// Whether [`limit_memory`] set the budget.
 static MEMORY_SET: AtomicBool = AtomicBool::new(false);
 
 /// Holds what renders keep and work to `bytes` from now on, in this
 /// process ([D90]): over it, a render lets kept drawings and the freed
 /// blocks kept for reuse go and draws frames one at a time, and draws the
-/// same pixels. Without
-/// it, the budget is a quarter of the machine's memory, at most 4 GiB
-/// ([`nakkash_machine::default_budget`]).
+/// same pixels. Without it, the budget is the machine's for the threads a
+/// render draws on ([D95], [`nakkash_machine::budget_for`]): a quarter of
+/// its memory at most, and below that 4 GiB or 2 GiB a thread, whichever
+/// is more.
 ///
 /// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+/// [D95]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d95-big-blocks-are-kept-in-one-store-inside-the-budget-and-the-budget-grows-with-the-frames-drawn-at-once
 pub fn limit_memory(bytes: u64) {
     MEMORY_SET.store(true, Ordering::Relaxed);
     nakkash_raster::memory::set_budget(bytes);
 }
 
-/// The machine's memory budget, unless [`limit_memory`] set one, the
-/// memory-pressure probe, and the allocator's block store wired to the
-/// budget ([`crate::blocks`]): set once, before the first frame is drawn.
+/// The machine's memory budget for the threads a render draws on, unless
+/// [`limit_memory`] set one, the memory-pressure probe, and the
+/// allocator's block store wired to the budget ([`crate::blocks`]): set
+/// once, before the first frame is drawn, once the threads are known. A
+/// later [`limit_threads`] sets the budget for its threads again.
 fn memory_ready() {
     static READY: std::sync::Once = std::sync::Once::new();
     READY.call_once(|| {
-        if !MEMORY_SET.load(Ordering::Relaxed) {
-            nakkash_raster::memory::set_budget(nakkash_machine::default_budget());
-        }
+        budget_follows(threads());
         nakkash_raster::memory::set_probe(reading);
         nakkash_raster::memory::set_resident_probe(nakkash_machine::resident);
         crate::blocks::wire(threads());
     });
+}
+
+/// Sets the machine's budget for `threads` threads, unless
+/// [`limit_memory`] set one.
+fn budget_follows(threads: usize) {
+    let by_hand = MEMORY_SET.load(Ordering::Relaxed);
+    if let Some(bytes) = default_budget(by_hand, nakkash_machine::memory(), threads) {
+        nakkash_raster::memory::set_budget(bytes);
+    }
+}
+
+/// The budget a render on `threads` threads of a machine with `memory`
+/// gets when none was set `by_hand` ([`nakkash_machine::budget_for`]);
+/// `None` when one was, which stays.
+fn default_budget(by_hand: bool, memory: Option<u64>, threads: usize) -> Option<u64> {
+    (!by_hand).then(|| nakkash_machine::budget_for(memory, threads))
 }
 
 /// The machine's memory pressure and what this process holds resident, as
@@ -1370,7 +1154,7 @@ const STACK: usize = 8 << 20;
 /// first time it is needed, and again when the limit changes. `None` where
 /// threads cannot be started, such as WebAssembly without them; a frame is
 /// then drawn on the thread that asks for it.
-fn pool() -> Option<Arc<ThreadPool>> {
+pub(crate) fn pool() -> Option<Arc<ThreadPool>> {
     static POOL: Mutex<Option<(usize, Arc<ThreadPool>)>> = Mutex::new(None);
     memory_ready();
     let threads = threads();

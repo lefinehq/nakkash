@@ -295,8 +295,10 @@ pub fn give_back(to: u64) {
 }
 
 /// While alive, the block store keeps no block freed: every one goes back
-/// to the system, as with no store. For measuring what a frame needs
-/// without the blocks the store would keep beside it.
+/// to the system, as with no store. For a program or a test that compares
+/// a run with the store keeping blocks to one without; a frame's cost is
+/// counted without kept blocks either way (the allocator counts what each
+/// thread holds, not what the store keeps).
 #[derive(Debug)]
 #[must_use = "the store keeps nothing only while the guard is alive"]
 pub struct KeepingNothing(());

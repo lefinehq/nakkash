@@ -62,13 +62,71 @@ fn shares_of_memory_read_as_pressure() {
     assert_eq!(parse::kernel_level(4), Pressure::Critical);
 }
 
+const GIB: u64 = 1 << 30;
+
+/// The table of the default budget: a quarter of memory at most, and at
+/// least 4 GiB or 2 GiB for each thread, whichever is more, below it.
+#[rstest::rstest]
+// The render machine (62 GiB) on all 14 cores: the quarter, 15.5 GiB.
+#[case::the_render_machine_on_14_threads(Some(62 * GIB), 14, 31 * GIB / 2)]
+// The same machine's 2-core jobs keep 4 GiB.
+#[case::the_render_machine_on_2_threads(Some(62 * GIB), 2, 4 * GIB)]
+// The 36 GiB workstation on its 10 performance cores: 9 GiB.
+#[case::the_workstation_on_10_threads(Some(36 * GIB), 10, 9 * GIB)]
+#[case::the_workstation_on_1_thread(Some(36 * GIB), 1, 4 * GIB)]
+// Three threads ask for 6 GiB, within the workstation's quarter.
+#[case::the_workstation_on_3_threads(Some(36 * GIB), 3, 6 * GIB)]
+// An 8 GiB machine: its quarter, however many threads.
+#[case::an_8_gib_machine_on_1_thread(Some(8 * GIB), 1, 2 * GIB)]
+#[case::an_8_gib_machine_on_8_threads(Some(8 * GIB), 8, 2 * GIB)]
+#[case::half_a_gib(Some(512 * MIB), 4, 128 * MIB)]
+// Memory not known: 1 GiB, however many threads.
+#[case::memory_not_known(None, 1, DEFAULT_BUDGET_UNKNOWN)]
+#[case::memory_not_known_on_14_threads(None, 14, DEFAULT_BUDGET_UNKNOWN)]
+// No thread reads as one.
+#[case::no_thread(Some(62 * GIB), 0, 4 * GIB)]
+// More threads than any machine: never past the quarter, never wrapped.
+#[case::threads_past_counting(Some(62 * GIB), usize::MAX, 31 * GIB / 2)]
+fn the_default_budget_grows_with_the_threads_within_a_quarter_of_memory(
+    #[case] memory: Option<u64>,
+    #[case] threads: usize,
+    #[case] budget: u64,
+) {
+    assert_eq!(budget_for(memory, threads), budget);
+}
+
 #[test]
-fn the_default_budget_is_a_quarter_of_memory_at_most_four_gib() {
-    assert_eq!(budget_for(Some(36 << 30)), 4 << 30);
-    assert_eq!(budget_for(Some(16 << 30)), 4 << 30);
-    assert_eq!(budget_for(Some(8 << 30)), 2 << 30);
-    assert_eq!(budget_for(None), DEFAULT_BUDGET_UNKNOWN);
-    assert!(default_budget() > 0);
+fn the_default_budget_of_this_machine_is_its_table_s() {
+    for threads in [1, 2, 10] {
+        assert_eq!(default_budget(threads), budget_for(memory(), threads));
+        assert!(default_budget(threads) > 0);
+    }
+}
+
+proptest::proptest! {
+    /// Runs of one or two threads keep the budget they had before it grew
+    /// with the threads: a quarter of memory, at most 4 GiB.
+    #[test]
+    fn one_or_two_threads_keep_the_budget_they_had(
+        memory in proptest::option::of(0u64..=1 << 50),
+        threads in 1usize..=2,
+    ) {
+        let before = memory.map_or(DEFAULT_BUDGET_UNKNOWN, |m| (m / 4).min(4 * GIB));
+        proptest::prop_assert_eq!(budget_for(memory, threads), before);
+    }
+
+    /// The budget never passes a quarter of memory, never falls below what
+    /// one thread had, and never falls as threads are added.
+    #[test]
+    fn the_budget_is_bounded_and_grows_with_the_threads(
+        memory in 0u64..=1 << 50,
+        threads in 0usize..=4096,
+    ) {
+        let budget = budget_for(Some(memory), threads);
+        proptest::prop_assert!(budget <= memory / 4);
+        proptest::prop_assert!(budget >= budget_for(Some(memory), 1));
+        proptest::prop_assert!(budget_for(Some(memory), threads + 1) >= budget);
+    }
 }
 
 #[test]

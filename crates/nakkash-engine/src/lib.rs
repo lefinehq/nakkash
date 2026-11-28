@@ -12,6 +12,7 @@
 //! assert!(report.has_errors());
 //! ```
 
+mod admission;
 mod blocks;
 pub mod brief;
 mod clips;
@@ -39,6 +40,10 @@ mod sounds;
 mod stage;
 pub mod telemetry;
 pub mod vary;
+
+#[cfg(test)]
+#[path = "../tests/unit/allocator.rs"]
+mod allocator;
 
 #[cfg(test)]
 #[path = "../tests/unit/support.rs"]

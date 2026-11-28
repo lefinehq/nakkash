@@ -27,6 +27,9 @@
 //! contract, so nothing a program computes changes. The store's module
 //! documentation has the table of what each request holds.
 //!
+//! Each thread's big blocks are counted ([`held`]): what a frame drawn on
+//! it holds beyond its grids, for the budget to admit frames by.
+//!
 //! Nothing inside `alloc`, `dealloc` or `realloc` allocates: the store
 //! links kept blocks through their own first bytes and guards each class
 //! with a spin lock. In debug builds, a thread that enters the allocator
@@ -37,6 +40,7 @@
 
 mod chain;
 mod class;
+pub mod held;
 mod spin;
 pub mod store;
 
@@ -137,6 +141,9 @@ unsafe fn alloc(layout: Layout) -> *mut u8 {
         Route::System => unsafe { System.alloc(layout) },
         Route::Class(class) => {
             let block = store::take(class).unwrap_or_else(|| store::fresh(class));
+            if !block.is_null() {
+                held::took(class_bytes(class));
+            }
             if let (Some(byte), false) = (store::poison(), block.is_null()) {
                 // SAFETY: a block of the class's bytes, held by no one yet.
                 unsafe { fill(block, class_bytes(class), byte) };
@@ -156,16 +163,22 @@ unsafe fn alloc_zeroed(layout: Layout) -> *mut u8 {
     match route(layout) {
         // SAFETY: the caller's layout.
         Route::System => unsafe { System.alloc_zeroed(layout) },
-        Route::Class(class) => match store::take(class) {
-            Some(block) => {
-                // SAFETY: a kept block of the class's bytes, at least the
-                // size asked for, held by no one yet.
-                unsafe { fill(block, layout.size(), 0) };
-                block
+        Route::Class(class) => {
+            let block = match store::take(class) {
+                Some(block) => {
+                    // SAFETY: a kept block of the class's bytes, at least
+                    // the size asked for, held by no one yet.
+                    unsafe { fill(block, layout.size(), 0) };
+                    block
+                }
+                // A fresh anonymous mapping reads as zeros.
+                None => store::fresh(class),
+            };
+            if !block.is_null() {
+                held::took(class_bytes(class));
             }
-            // A fresh anonymous mapping reads as zeros.
-            None => store::fresh(class),
-        },
+            block
+        }
     }
 }
 
@@ -178,9 +191,12 @@ unsafe fn dealloc(ptr: *mut u8, layout: Layout) {
     match route(layout) {
         // SAFETY: the system allocator made `ptr` with this layout.
         Route::System => unsafe { System.dealloc(ptr, layout) },
-        // SAFETY: `ptr` is a mapping of the class's bytes, as the caller
-        // made it with this layout, and is not used again.
-        Route::Class(class) => unsafe { store::release(ptr, class) },
+        Route::Class(class) => {
+            held::gave(class_bytes(class));
+            // SAFETY: `ptr` is a mapping of the class's bytes, as the
+            // caller made it with this layout, and is not used again.
+            unsafe { store::release(ptr, class) }
+        }
     }
 }
 
@@ -247,6 +263,8 @@ unsafe fn remapped(ptr: *mut u8, from: usize, to: usize, kept: usize) -> *mut u8
     let moved = unsafe { remap(ptr, class_bytes(from), bytes) };
     if !moved.is_null() {
         store::count_moved();
+        held::gave(class_bytes(from));
+        held::took(bytes);
         if let Some(byte) = store::poison() {
             // SAFETY: `kept` is at most the new class's bytes.
             let past = unsafe { moved.add(kept) };

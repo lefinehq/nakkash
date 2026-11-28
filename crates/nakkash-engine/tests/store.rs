@@ -1,12 +1,14 @@
-//! A render and a fidelity run on the allocator's block store ([D90]):
-//! the same ledger on one thread or many, with every block poisoned or
-//! not, and under a budget of a mebibyte; and the store holds nothing once
-//! a job has ended.
+//! A render, a diff and a fidelity run on the allocator's block store
+//! ([D90], [D95]): the same ledger and the same exact errors on one thread
+//! or many, with every block poisoned or not, and under a budget of a
+//! mebibyte, with frames admitted side by side as the budget allows; and
+//! the store holds nothing once a job has ended.
 //!
 //! The budget, the threads and the store are the process's, so these tests
 //! take turns.
 //!
 //! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+//! [D95]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d95-big-blocks-are-kept-in-one-store-inside-the-budget-and-the-budget-grows-with-the-frames-drawn-at-once
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -15,8 +17,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use nakkash_engine::{
-    ImportOptions, Ledger, MeasureOptions, RenderOptions, Sample, Session, import_scene,
-    limit_memory, limit_threads, measure, write_document,
+    Diff, DiffError, DiffOptions, ImportOptions, Ledger, MeasureOptions, RecordedDiff,
+    RenderOptions, Sample, Session, import_scene, limit_memory, limit_threads, measure,
+    write_document,
 };
 use nakkash_machine::{GivesBack, blocks};
 
@@ -58,13 +61,15 @@ fn layers() -> (Session, f64) {
 }
 
 /// The project as a sample, compared every second over its first two
-/// seconds, with its reference drawn from its own scene into `dir`.
+/// seconds, against reference frames drawn into `dir` from another scene
+/// of its size, the launch example: so each frame has pixels to measure
+/// and errors that are not zero, and a change in their last bit shows.
 fn sample(dir: &Path) -> Sample {
-    let (session, fps) = layers();
+    let launch = Session::open(LAUNCH).expect("the example opens");
     let reference = dir.join("reference");
     fs::create_dir_all(&reference).expect("a reference folder");
-    for (i, frame) in [0.0, fps, 2.0 * fps].iter().enumerate() {
-        let png = session
+    for (i, frame) in [0.0, 12.0, 24.0].iter().enumerate() {
+        let png = launch
             .render(*frame)
             .expect("drawn")
             .to_png()
@@ -88,18 +93,93 @@ fn sample(dir: &Path) -> Sample {
     }
 }
 
-/// The ledger of the sample measured on `threads` threads, with
-/// blocks poisoned with `poison`, and the store's holding at the end.
-fn ledger(dir: &Path, threads: usize, poison: Option<u8>) -> (String, u64) {
+/// What a run of the sample on `threads` threads, with blocks poisoned
+/// with `poison`, gave: its ledger, the exact errors of its frames, the
+/// most frames it drew at once, and the store's holding at the end.
+#[derive(Debug, PartialEq)]
+struct Run {
+    /// The sample's ledger, as `fidelity` writes it.
+    ledger: String,
+    /// Each frame's errors, unrounded ([`nkxd`]).
+    errors: Vec<String>,
+    /// The most frames the measure and its diff drew at once.
+    frames_at_once: u64,
+    /// What the store kept once the sample was measured.
+    kept: u64,
+}
+
+/// The sample, measured as `fidelity` measures it, then diffed again for
+/// its frames' exact errors, on `threads` threads with blocks poisoned
+/// with `poison`.
+fn run(dir: &Path, threads: usize, poison: Option<u8>) -> Run {
     limit_threads(NonZero::new(threads).expect("a thread or more"));
-    blocks::set_poison(poison);
     let sample = sample(dir);
+    blocks::set_poison(poison);
+    nakkash_raster::memory::reset_peaks();
     let measured = measure(&sample, &dir.join("work"), &MeasureOptions::default());
+    let kept = blocks::kept();
+    let diff = diffed(&sample).diff;
     blocks::set_poison(None);
     let ledger = Ledger {
         samples: BTreeMap::from([("layers".to_owned(), measured.expect("measured"))]),
     };
-    (ledger.to_json(), blocks::kept())
+    Run {
+        ledger: ledger.to_json(),
+        errors: nkxd(&diff),
+        frames_at_once: nakkash_raster::memory::stats().frames_at_once,
+        kept,
+    }
+}
+
+/// The sample's scene diffed against its reference frames, as its
+/// measure diffs it.
+fn diffed(sample: &Sample) -> RecordedDiff {
+    let (session, _) = layers();
+    let options = DiffOptions {
+        frames: DiffOptions::frames_in(&sample.reference).expect("reference frames"),
+        fps: sample.fps,
+        start: sample.start,
+        tolerance: DiffOptions::TOLERANCE,
+        images: None,
+        ignore: Vec::new(),
+        record: None,
+        reuse: None,
+    };
+    session.diff_recorded(&options).expect("diffed")
+}
+
+/// One line for each frame of `diff`, as the corpus's probed runs print
+/// their `NKXD` lines: the frame, then for each of the content, drawn and
+/// union windows the pixels measured and the mean, the PSNR and the
+/// failing share by their bits, so a change in the last place shows.
+fn nkxd(diff: &Diff) -> Vec<String> {
+    let bits = |error: &DiffError| {
+        let psnr = error
+            .psnr
+            .map_or_else(|| "-".to_owned(), |p| format!("{:016x}", p.to_bits()));
+        format!(
+            "{}\t{:016x}\t{psnr}\t{:016x}",
+            error.pixels,
+            error.mean.to_bits(),
+            error.failing.to_bits()
+        )
+    };
+    (diff.frames.iter())
+        .map(|f| {
+            let windows = [&f.content, &f.drawn, &f.union].map(bits).join("\t");
+            format!("NKXD\t{}\t{:016x}\t{windows}", f.file, f.time.to_bits())
+        })
+        .collect()
+}
+
+/// The sample's three frames on one thread are drawn one at a time; on
+/// three or eight, the first alone, while what a frame costs is not known,
+/// then the other two side by side (D90 step 3, in every frame loop).
+fn frames_at_once_on(threads: usize) -> u64 {
+    match threads {
+        1 => 1,
+        _ => 2,
+    }
 }
 
 #[test]
@@ -107,13 +187,25 @@ fn a_sample_measures_the_same_on_every_thread_count_with_blocks_poisoned_or_not(
     let _turn = turn();
     let dir = scratch("threads");
     limit_memory(u64::MAX);
-    let (reference, _) = ledger(&dir, 1, None);
+    let reference = run(&dir, 1, None);
+    assert_eq!(reference.errors.len(), 3, "{:?}", reference.errors);
+    // Every frame has pixels to measure, so its errors say something.
+    assert!(
+        (reference.errors.iter()).all(|line| line.split('\t').nth(3) != Some("0")),
+        "{:?}",
+        reference.errors
+    );
     for threads in [1, 3, 8] {
         for poison in [None, Some(0xFF), Some(0x7F)] {
-            let (got, kept) = ledger(&dir, threads, poison);
-            assert_eq!(got, reference, "{threads} threads, poison {poison:?}");
-            // The job ended: the store let every block go.
-            assert_eq!(kept, 0, "{threads} threads, poison {poison:?}");
+            let got = run(&dir, threads, poison);
+            let expected = Run {
+                frames_at_once: frames_at_once_on(threads),
+                ..reference_of(&reference)
+            };
+            // The same ledger and the same errors to the bit, the frames
+            // admitted side by side as the threads allow, and the store
+            // empty once the sample was measured.
+            assert_eq!(got, expected, "{threads} threads, poison {poison:?}");
         }
     }
     let used = blocks::stats();
@@ -123,17 +215,55 @@ fn a_sample_measures_the_same_on_every_thread_count_with_blocks_poisoned_or_not(
     );
 }
 
+/// `run`'s fields that do not depend on the threads: its ledger and
+/// errors, and an empty store.
+fn reference_of(run: &Run) -> Run {
+    Run {
+        ledger: run.ledger.clone(),
+        errors: run.errors.clone(),
+        frames_at_once: run.frames_at_once,
+        kept: 0,
+    }
+}
+
 #[test]
 fn a_sample_measures_the_same_under_a_mebibyte_budget() {
     let _turn = turn();
     let dir = scratch("mebibyte");
     limit_memory(u64::MAX);
-    let (roomy, _) = ledger(&dir, 3, None);
+    let roomy = run(&dir, 3, None);
     limit_memory(1 << 20);
-    let (tight, kept) = ledger(&dir, 3, Some(0xFF));
+    let tight = run(&dir, 3, Some(0xFF));
+    limit_memory(u64::MAX);
+    // Under a mebibyte, every frame is drawn alone, with the same errors.
+    let expected = Run {
+        frames_at_once: 1,
+        ..reference_of(&roomy)
+    };
+    assert_eq!(tight, expected);
+}
+
+/// A diff under a budget of a mebibyte gives the diff drawn without one,
+/// with every frame drawn alone; without one, its frames are drawn side by
+/// side.
+#[test]
+fn a_diff_under_a_mebibyte_budget_is_the_diff_without_one() {
+    let _turn = turn();
+    let dir = scratch("diff");
+    limit_threads(NonZero::new(3).expect("three"));
+    limit_memory(u64::MAX);
+    let sample = sample(&dir);
+    nakkash_raster::memory::reset_peaks();
+    let roomy = diffed(&sample);
+    let roomy_at_once = nakkash_raster::memory::stats().frames_at_once;
+    limit_memory(1 << 20);
+    nakkash_raster::memory::reset_peaks();
+    let tight = diffed(&sample);
+    let tight_at_once = nakkash_raster::memory::stats().frames_at_once;
     limit_memory(u64::MAX);
     assert_eq!(tight, roomy);
-    assert_eq!(kept, 0);
+    assert_eq!(nkxd(&tight.diff), nkxd(&roomy.diff));
+    assert_eq!((tight_at_once, roomy_at_once), (1, 2));
 }
 
 #[test]

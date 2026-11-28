@@ -16,7 +16,7 @@
 
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::thread;
+use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
 use nakkash_format::{Diagnostic, Kind, Result};
@@ -155,48 +155,27 @@ struct Reused<'a> {
 
 impl Session {
     /// Calls `each` on every frame's index and its own input from
-    /// `inputs`, on as many threads as a render draws on (`--threads`,
-    /// D90), and returns the results in frame order, or the first frame's
-    /// error. Each thread enters the caller's tracing dispatcher, so its
-    /// steps are timed and logged with the caller's.
+    /// `inputs`, on the threads a render draws on (`--threads`), admitted
+    /// side by side as the memory budget allows, as a render's frames are
+    /// ([`crate::admission`], D90), and returns the results in frame
+    /// order, or the first frame's error. Each thread enters the caller's
+    /// tracing dispatcher, so its steps are timed and logged with the
+    /// caller's.
     pub(crate) fn each_frame<I: Send, T: Send>(
         &self,
         inputs: Vec<I>,
         each: &(dyn Fn(usize, I) -> Result<T> + Sync),
     ) -> Result<Vec<T>> {
-        let threads = crate::session::threads();
-        let chunk = inputs.len().div_ceil(threads).max(1);
-        let mut items = inputs.into_iter().enumerate().peekable();
-        let mut parts: Vec<Vec<(usize, I)>> = Vec::new();
-        while items.peek().is_some() {
-            parts.push(items.by_ref().take(chunk).collect());
-        }
-        // The default dispatcher is per thread: a scoped one (a test's, or
-        // the CLI's `--timings`) does not reach spawned threads by itself.
-        let dispatch = &tracing::dispatcher::get_default(Clone::clone);
-        let results: Vec<Vec<Result<T>>> = thread::scope(|scope| {
-            let handles: Vec<_> = (parts.into_iter())
-                .map(|part| {
-                    scope.spawn(move || {
-                        tracing::dispatcher::with_default(dispatch, || {
-                            (part.into_iter())
-                                .map(|(i, input)| {
-                                    // A frame starts: the block store's
-                                    // clock ticks.
-                                    nakkash_raster::memory::frame_start();
-                                    each(i, input)
-                                })
-                                .collect::<Vec<_>>()
-                        })
-                    })
-                })
-                .collect();
-            (handles.into_iter())
-                .map(|handle| handle.join().expect("a diff thread does not panic"))
-                .collect()
-        });
-        // The parts are runs of frames in order, joined in order.
-        results.into_iter().flatten().collect()
+        // Each input is taken by the one call of its index.
+        let inputs: Vec<Mutex<Option<I>>> =
+            inputs.into_iter().map(|i| Mutex::new(Some(i))).collect();
+        crate::admission::frames_admitted(inputs.len(), |i| {
+            let input = (inputs[i].lock().unwrap_or_else(PoisonError::into_inner))
+                .take()
+                .expect("each frame's input is taken once, by its own call");
+            each(i, input).map_err(|d| (i, d))
+        })
+        .map_err(|(_, d)| d)
     }
 
     /// The coverage pass of frame `index`, at `time` seconds: where the

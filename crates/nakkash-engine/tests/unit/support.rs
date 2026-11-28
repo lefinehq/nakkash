@@ -1,6 +1,6 @@
 //! Helpers shared by the unit tests.
 
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 use tracing::Dispatch;
 use tracing::Subscriber;
@@ -16,6 +16,16 @@ use tracing::subscriber::NoSubscriber;
 /// Taking turns removes the race; tests that need no subscriber still run
 /// in parallel.
 static SCOPED: Mutex<()> = Mutex::new(());
+
+/// Held while a test sets the process's threads or memory budget, which
+/// every render in the process reads; tests that set neither still run in
+/// parallel.
+static MACHINE: Mutex<()> = Mutex::new(());
+
+/// Takes this test's turn at the process's threads and memory budget.
+pub(crate) fn machine_turn() -> MutexGuard<'static, ()> {
+    MACHINE.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// Two dispatchers that record nothing, registered for the whole process.
 ///
