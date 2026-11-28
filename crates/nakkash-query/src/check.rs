@@ -10,8 +10,8 @@
 
 use crate::report::{Code, Measure, Report, Severity, Violation};
 use crate::rules::{
-    CRAFT, Craft, EPSILON, Finding, Measured, Move, Overshoot, RULES, Reads, Rule, Sample, crowd,
-    draws, overlap, shift, text_hold, visible,
+    CRAFT, Craft, EPSILON, Finding, Measured, Move, Overshoot, RULES, Reads, Rule, Sample, bounds,
+    crowd, draws, overlap, push, shift, text_hold, visible,
 };
 use kurbo::{Affine, Point, Rect, Vec2};
 use nakkash_format::address::SCENE;
@@ -187,6 +187,7 @@ impl Checked {
                 }
             }
         }
+        let pushes = push::pushes(scene, graph, paths);
         let mut pass = Pass::new(graph, paths, fresh, threads);
         let mut overlaps: BTreeMap<(usize, usize), Vec<Run>> = match kept {
             Some(kept) => kept
@@ -197,7 +198,7 @@ impl Checked {
                 .collect(),
             None => BTreeMap::new(),
         };
-        pass.run(graph, 0..frames, &kept_reads, &mut overlaps);
+        pass.run(graph, 0..frames, &kept_reads, &pushes, &mut overlaps);
         let mut layers = pass.finish(scene, graph, paths, &addresses);
         if let Some(kept) = kept {
             for (index, layer) in layers.iter_mut().enumerate() {
@@ -342,23 +343,30 @@ struct Look {
     pin: Option<Option<Fault>>,
 }
 
-/// What every node flagged in `fresh` shows at one frame; `laid` keeps the
-/// glyph boxes texts are laid out in, read once per node.
+/// What every node flagged in `fresh` shows at one frame, and which of
+/// `pushes` are under way then; `laid` keeps the glyph boxes texts are laid
+/// out in, read once per node.
 fn look_at(
     graph: &SceneGraph,
     frame: u32,
     fresh: &[bool],
     blurred: &[bool],
     laid: &[OnceLock<Vec<Option<Rect>>>],
-) -> Vec<Look> {
+    pushes: &[push::Push],
+) -> (Vec<Look>, Vec<usize>) {
     let state = evaluate(graph, f64::from(frame));
-    walk(graph, &state)
+    let looks = walk(graph, &state)
         .filter(|visit| fresh[visit.index])
         .map(|visit| {
             let drawn = visit.drawn().filter(|_| visible(&visit) && draws(&visit));
+            // Under a pivot that pushes in, the bounds rules measure the layout ([D95]).
+            //
+            // [D95]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d95-a-push-in-and-a-matched-push-are-checked-as-the-layout-and-the-beats-not-as-their-crossing
+            let laid_out = bounds::before_push_in(&visit, graph, &state);
+            let measured = laid_out.as_ref().unwrap_or(&visit);
             let found = RULES
                 .iter()
-                .map(|rule| (rule.evaluate)(&visit, graph))
+                .map(|rule| (rule.evaluate)(measured, graph))
                 .collect();
             // Its parents' transform is its own world transform without its local one.
             let parent =
@@ -388,7 +396,8 @@ fn look_at(
                 pin,
             }
         })
-        .collect()
+        .collect();
+    (looks, push::under_way(pushes, &state))
 }
 
 /// What craft rules see of the layer at `frame`.
@@ -463,12 +472,15 @@ impl<'a> Pass<'a> {
 
     /// Reads `frames`, in blocks read side by side and taken in order, and
     /// adds to `overlaps` the texts that run into a fresh one, with
-    /// `kept_reads` the texts kept layers read at each frame.
+    /// `kept_reads` the texts kept layers read at each frame and `pushes`
+    /// the scene's matched pushes, whose two sides are not compared while
+    /// they run.
     fn run(
         &mut self,
         graph: &SceneGraph,
         frames: Range<u32>,
         kept_reads: &[Vec<(usize, &[Rect])>],
+        pushes: &[push::Push],
         overlaps: &mut BTreeMap<(usize, usize), Vec<Run>>,
     ) {
         let block = (self.threads * FRAMES_A_THREAD).max(1) as u32;
@@ -476,9 +488,12 @@ impl<'a> Pass<'a> {
         while start < frames.end {
             let end = frames.end.min(start.saturating_add(block));
             let (fresh, blurred, laid) = (self.fresh, &self.blurred, &self.laid);
-            let looks = in_parallel(start..end, self.threads, |frame| {
-                look_at(graph, frame, fresh, blurred, laid)
-            });
+            let (looks, under_way): (Vec<_>, Vec<_>) =
+                in_parallel(start..end, self.threads, |frame| {
+                    look_at(graph, frame, fresh, blurred, laid, pushes)
+                })
+                .into_iter()
+                .unzip();
             let reads: Vec<Vec<(usize, usize)>> = (start..end)
                 .zip(looks)
                 .map(|(frame, looks)| self.take(frame, looks, graph))
@@ -491,7 +506,9 @@ impl<'a> Pass<'a> {
                     .chain(kept_reads[frame as usize].iter().copied())
                     .collect();
                 read.sort_unstable_by_key(|(index, _)| *index);
-                overlapping(&read, fresh, graph)
+                let crossing =
+                    |a: usize, b: usize| under_way[at].iter().any(|&p| pushes[p].parts(a, b));
+                overlapping(&read, fresh, graph, crossing)
             });
             for (frame, pairs) in (start..end).zip(found) {
                 for (pair, finding) in pairs {
@@ -557,7 +574,8 @@ impl<'a> Pass<'a> {
 
 /// Every pair of the texts `read` at one frame, in the paths' order, whose
 /// glyphs run into each other and of which one at least is `fresh`: under
-/// then over, by their place in the paths, with how deep.
+/// then over, by their place in the paths, with how deep. A pair `crossing`
+/// rides the two sides of a matched push under way, and is not compared.
 ///
 /// Pairs whose glyphs' reaches cannot meet are passed over: the texts are
 /// swept from left to right by where their reach starts, and a text meets
@@ -566,6 +584,7 @@ fn overlapping(
     read: &[(usize, &[Rect])],
     fresh: &[bool],
     graph: &SceneGraph,
+    crossing: impl Fn(usize, usize) -> bool,
 ) -> Vec<((usize, usize), Finding)> {
     let mut reaching: Vec<(usize, Rect)> = read
         .iter()
@@ -581,7 +600,7 @@ fn overlapping(
                 break;
             }
             let (under, over) = (read[a.min(b)], read[a.max(b)]);
-            if !(fresh[under.0] || fresh[over.0]) || !ra.overlaps(rb) {
+            if !(fresh[under.0] || fresh[over.0]) || !ra.overlaps(rb) || crossing(under.0, over.0) {
                 continue;
             }
             if let Some(finding) = overlap::judge(under.1, over.1, graph) {

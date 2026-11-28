@@ -841,3 +841,133 @@ fn an_adjustment_layer_past_the_edge_is_not_offscreen() {
         "{drawn}"
     );
 }
+
+/// The scene of #306: a pivot pushes in on `t2` from 1 to `zoom` and
+/// holds, drifting to `held`; `t1` sits next to it at `t1_at` in the
+/// pivot's units, and `rig_kv` is on the pivot.
+fn push_in(t1_at: &str, rig_kv: &str) -> Report {
+    check_json(&format!(
+        r##"{{"nakkash":1,"size":"1080x1920","fps":30,"dur":"4s","bg":"#0b0b0b","layers":[
+          {{"id":"rig","pivot":true,"at":"540 960"{rig_kv}}},
+          {{"id":"t1","text":"Total 43,90","font":"Inter Variable 40 600","fill":"#f5f4f0","parent":"rig","at":"{t1_at}"}},
+          {{"id":"t2","text":"Pay","font":"Inter Variable 40 600","fill":"#f5f4f0","parent":"rig","at":"0 0"}}]}}"##
+    ))
+}
+
+/// The pivot's push-in of #306: 1 to 2.8 over a second, then a drift to 2.88.
+const PUSH_IN: &str =
+    r#","anim":{"scale":[["0f",1,"cubic(.65,0,.35,1)"],["30f",2.8],["120f",2.88]]}"#;
+
+#[test]
+fn a_held_push_in_crops_the_neighbours_of_its_focus_on_purpose() {
+    // At scale 1 `t1` runs 580..800 of 1080; the push-in carries it 211 px
+    // past the right edge, where the layout did not put it.
+    let r = push_in("150 100", PUSH_IN);
+    assert_eq!(layout(&r), [], "{r}");
+    assert!(!r.has_errors(), "{r}");
+}
+
+#[test]
+fn a_layer_the_layout_puts_across_the_edge_is_offscreen_under_a_push_in() {
+    // At scale 1 `t1` already runs 51 px past the right edge; the push-in
+    // to 1.3 does not excuse it, and the rule measures it where the layout
+    // put it.
+    let r = push_in(
+        "480 100",
+        r#","anim":{"scale":[["0f",1,"cubic(.65,0,.35,1)"],["30f",1.3]]}"#,
+    );
+    assert_eq!(
+        layout(&r),
+        [(
+            "t1".into(),
+            Code::Offscreen,
+            0..=119,
+            Measure::Overshoot(51.0)
+        )]
+    );
+}
+
+#[test]
+fn a_pivot_scaled_up_for_good_is_the_layout() {
+    // A pivot at 2.8 from the start never pushed in: what it crops is cut.
+    let r = push_in("150 100", r#","scale":2.8"#);
+    let found: Vec<(String, Code)> = layout(&r)
+        .into_iter()
+        .map(|(address, code, ..)| (address, code))
+        .collect();
+    assert_eq!(found, [("t1".into(), Code::Offscreen)]);
+}
+
+/// Two beats, as in #305: `b1` leaves by `push-up 12f` at frames 11-23
+/// and `b2` arrives by `in`, its span and its time starting at `b2_from`.
+/// `b1`'s text runs past the foot of its beat, where its composition cuts
+/// it, so it meets `b2`'s, at the top of its beat, while the two push.
+fn beats(b2_from: &str, b2_in: &str) -> String {
+    format!(
+        r#"{{"nakkash":1,"size":"1080x1920","fps":30,"dur":"2s",
+        "comps":{{
+          "one":{{"size":"1080x1920","dur":"2s","layers":[
+            {{"id":"k","text":"Kart 12","font":"Inter Variable 100 700","at":"540 1950"}}]}},
+          "two":{{"size":"1080x1920","dur":"2s","layers":[
+            {{"id":"code","text":"JA 0042","font":"Inter Variable 100 700","at":"540 60"}}]}}}},
+        "layers":[
+          {{"id":"b1","comp":"one","span":"0f-24f","out":"push-up 12f in-out-cubic","mblur":true}},
+          {{"id":"b2","comp":"two","span":"{b2_from}-2s","offset":"{b2_from}","in":"{b2_in}","mblur":true}}]}}"#
+    )
+}
+
+#[test]
+fn the_two_beats_of_a_matched_push_are_not_compared_while_it_runs() {
+    let r = check_json(&beats("11f", "push-up 12f in-out-cubic"));
+    assert_eq!(overlaps(&r), Vec::<String>::new(), "{r}");
+}
+
+#[rstest]
+// The incoming beat starts 3 frames before the outgoing one leaves.
+#[case::the_in_leads("8f", "push-up 12f in-out-cubic")]
+#[case::another_curve("11f", "push-up 12f out-cubic")]
+#[case::another_length("11f", "push-up 10f in-out-cubic")]
+fn beats_that_cross_out_of_step_still_overlap(#[case] b2_from: &str, #[case] b2_in: &str) {
+    let r = check_json(&beats(b2_from, b2_in));
+    assert_eq!(
+        overlaps(&r),
+        ["b2/code over b1/k", "b2/code over b1/k"],
+        "{r}"
+    );
+}
+
+#[test]
+fn a_matched_push_leaves_text_of_one_beat_against_itself_compared() {
+    // A second line in the incoming beat runs into its first: the push
+    // does not excuse that.
+    let json = beats("11f", "push-up 12f in-out-cubic").replace(
+        r#""at":"540 60"}"#,
+        r#""at":"540 60"},{"id":"sub","text":"JA 0042","font":"Inter Variable 100 700","at":"540 90"}"#,
+    );
+    let r = check_json(&json);
+    assert!(
+        overlaps(&r).iter().all(|o| o == "b2/sub over b2/code"),
+        "{r}"
+    );
+    assert!(!overlaps(&r).is_empty(), "{r}");
+}
+
+#[test]
+fn an_edit_that_matches_a_push_checks_as_the_scene_from_scratch() {
+    let compiled = |json: &str| {
+        let scene = nakkash_format::parse_document(json)
+            .unwrap()
+            .scene()
+            .clone();
+        let graph = nakkash_scene::compile(&scene, &mut typesetter()).unwrap();
+        (scene, graph)
+    };
+    let threads = std::num::NonZero::<usize>::MIN;
+    let (before, was) = compiled(&beats("8f", "push-up 12f in-out-cubic"));
+    let (after, graph) = compiled(&beats("11f", "push-up 12f in-out-cubic"));
+    let kept = crate::Checked::new(&before, &was, threads);
+    assert!(!overlaps(kept.report()).is_empty());
+    let edited = kept.after((&before, &was), (&after, &graph), threads);
+    assert_eq!(edited.report(), &check(&after, &graph));
+    assert_eq!(overlaps(edited.report()), Vec::<String>::new());
+}

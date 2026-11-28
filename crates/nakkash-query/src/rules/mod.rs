@@ -15,17 +15,36 @@
 //!
 //! [D59]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d59-craft-lint-measures-motion-from-the-scene-and-reports-numbers
 
-mod bounds;
+pub(crate) mod bounds;
 pub(crate) mod crowd;
 mod easing;
 mod judder;
 pub(crate) mod overlap;
+pub(crate) mod push;
 pub(crate) mod text_hold;
 
 use crate::report::{Code, Measure, Severity};
 use kurbo::{Affine, Point, Rect, Vec2};
 use nakkash_format::{Address, Layer};
-use nakkash_scene::{CompGraph, ContentState, Node, SceneGraph, Visit};
+use nakkash_scene::{CompGraph, ContentState, FrameState, Node, SceneGraph, Visit};
+
+/// The list of layers that `ids` leads into at one frame, `state` of the
+/// scene: the transform from that list's canvas to the scene's, and its
+/// state. `ids` are the `comp` nodes around the list, outermost first;
+/// `None` when one of them is not evaluated at the frame.
+pub(crate) fn list_at<'s>(ids: &[&str], state: &'s FrameState) -> Option<(Affine, &'s FrameState)> {
+    let mut transform = Affine::IDENTITY;
+    let mut list = state;
+    for id in ids {
+        let node = list.nodes.iter().find(|n| n.id == *id)?;
+        let ContentState::Comp(_, Some(inner)) = &node.content else {
+            return None;
+        };
+        transform *= node.transform;
+        list = inner;
+    }
+    Some((transform, list))
+}
 
 /// A rule's finding on one frame.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -43,7 +62,9 @@ pub(crate) struct Rule {
     /// A rule whose failure on a node makes this one skip that node.
     pub suppressed_by: Option<Code>,
     /// The finding for a node at one frame, at any depth and in scene
-    /// space, or `None` when it is fine.
+    /// space, or `None` when it is fine. Under a pivot that pushes in, the
+    /// node is seen where the pivot's scale 1 puts it
+    /// ([`bounds::before_push_in`]).
     pub evaluate: fn(&Visit<'_>, &SceneGraph) -> Option<Overshoot>,
     /// `(area, aim)`: the rule's area and the one its fix hint aims at, which may be
     /// stricter so one edit clears later rules too.
