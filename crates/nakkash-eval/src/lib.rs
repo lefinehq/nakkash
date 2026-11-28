@@ -16,6 +16,7 @@
 //! - [`change`]: what differs between two trees, judged by the rules;
 //! - [`select`]: the frames a change can affect, each with its reason;
 //! - [`mutate`]: mechanical edits that test the selection;
+//! - [`plan`]: a selective run's frame jobs, their order and its audit;
 //! - [`compare`]: two runs, frame by frame, bit for bit.
 //!
 //! It runs on Unix: its children are stopped by their process groups.
@@ -26,6 +27,7 @@ pub mod cover;
 pub mod history;
 pub mod jobs;
 pub mod mutate;
+pub mod plan;
 pub mod profile;
 pub mod record;
 pub mod rules;
