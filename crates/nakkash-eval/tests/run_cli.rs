@@ -16,14 +16,14 @@ use nakkash_engine::record::{
 };
 use nakkash_engine::{DiffError, FrameDiff};
 use nakkash_eval::cover::store::{Coverage, CoverageSchema, FrameCoverage, Phases};
-use nakkash_eval::history::History;
+use nakkash_eval::plan::history::Catches;
 use nakkash_eval::plan::{self, FrameRef, Order};
 use nakkash_eval::profile::table::{Executed, FnId, FunctionTable};
 use nakkash_eval::rules::Rules;
-use nakkash_eval::run::report::{Against, EvalReport, Failure, LimitPolicy, Mode, Verdict};
+use nakkash_eval::run::report::{Against, Cause, EvalReport, Failure, LimitPolicy, Mode, Verdict};
 use nakkash_eval::run::selection::{Inputs, Picked, Reason, Selector};
-use nakkash_eval::run::time::TimeArgs;
-use nakkash_eval::run::{RunArgs, evaluate};
+use nakkash_eval::run::time::{self, TimeArgs};
+use nakkash_eval::run::{RunArgs, evaluate, exit_code};
 use nakkash_format::{Kind, Result};
 use pretty_assertions::assert_eq;
 
@@ -442,6 +442,8 @@ impl Fixture {
                 time_floor_s: 30.0,
                 memory_factor: 2.0,
             },
+            process_limit_s: None,
+            catches: None,
             time: None,
         };
         Fixture {
@@ -462,13 +464,18 @@ impl Fixture {
         let plain = SAMPLES
             .iter()
             .any(|&(id, ..)| reason(id, 0) == Reason::Plain);
-        let selector = Fixed(Picked { plain, samples });
+        self.evaluate(Picked { plain, samples }).unwrap()
+    }
+
+    /// Evaluates the candidate with the selection `picked`.
+    fn evaluate(&self, picked: Picked) -> Result<EvalReport> {
+        let selector = Fixed(picked);
         let evaluator = Build {
             commit: Some("e0".to_owned()),
             tree: None,
             profile: "release".to_owned(),
         };
-        evaluate(&self.args, &selector, &evaluator, 42).unwrap()
+        evaluate(&self.args, &selector, &evaluator, 42)
     }
 
     /// The stub's calls, in order.
@@ -492,10 +499,56 @@ impl Fixture {
 
     /// Changes the assembly's report as `change` says.
     fn change_assembly(&self, change: impl FnOnce(&mut FidelityRun)) {
-        let path = self.stub.join("assembly.json");
-        let mut run = FidelityRun::read(&path).unwrap();
-        change(&mut run);
-        run.write(&path).unwrap();
+        change_run(&self.stub.join("assembly.json"), change);
+    }
+
+    /// Changes the plain run's report as `change` says.
+    fn change_plain(&self, change: impl FnOnce(&mut FidelityRun)) {
+        change_run(&self.stub.join("plain.json"), change);
+    }
+
+    /// Changes the base record's run as `change` says.
+    fn change_base(&self, change: impl FnOnce(&mut FidelityRun)) {
+        change_run(&self.args.base.join("run.json"), change);
+    }
+
+    /// Makes the candidate plan and draw frame `index` of `id` with other
+    /// lists and the record's pixels.
+    fn draws_lists_otherwise(&self, id: &str, index: usize) {
+        let path = self.stub.join("prepare").join(id).join("plan.json");
+        let mut plan: FramePlan = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        plan.frames[index].identities.ours = Hex128(0xbeef);
+        fs::write(&path, serde_json::to_vec(&plan).unwrap()).unwrap();
+        let mut frame = drawn(&self.records[id].frames[index]);
+        frame.identities.ours = Hex128(0xbeef);
+        let folder = self.stub.join("C-draws").join(id);
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(
+            folder.join(format!("{index}.json")),
+            serde_json::to_string(&frame).unwrap(),
+        )
+        .unwrap();
+    }
+}
+
+/// Changes the fidelity run at `path` as `change` says.
+fn change_run(path: &Path, change: impl FnOnce(&mut FidelityRun)) {
+    let mut run = FidelityRun::read(path).unwrap();
+    change(&mut run);
+    run.write(path).unwrap();
+}
+
+/// The place and expected form of a refusal, which must be of the
+/// invalid kind.
+fn refusal(verdict: &Verdict) -> (String, String) {
+    match verdict {
+        Verdict::Refused {
+            problem: Kind::Invalid,
+            path: Some(path),
+            expected: Some(expected),
+            ..
+        } => (path.clone(), expected.clone()),
+        other => panic!("not an invalid refusal with a place and expected form: {other:?}"),
     }
 }
 
@@ -594,12 +647,12 @@ fn an_audit_mismatch_exits_20_and_writes_no_ledger() {
     }
     let report = fixture.run(one_code_frame);
     let Verdict::Escape {
-        functions, reason, ..
+        functions, cause, ..
     } = &report.verdict
     else {
         panic!("{:?}", report.verdict);
     };
-    assert!(reason.starts_with("P4"), "{reason}");
+    assert_eq!(*cause, Cause::AuditBits);
     assert_eq!(functions, &["_RNvCs0_3toy4draw (crates/toy/src/lib.rs)"]);
     assert_eq!(report.verdict.exit_code(), 20);
     assert_eq!(report.ledger, None);
@@ -616,7 +669,7 @@ fn an_unaffected_frame_whose_lists_differ_is_an_escape_before_any_draw() {
     fs::write(&path, serde_json::to_vec(&plan).unwrap()).unwrap();
     let report = fixture.run(|_, _| Reason::Unaffected);
     assert!(
-        matches!(&report.verdict, Verdict::Escape { sample, index: 1, reason, .. } if sample == "m002" && reason.contains("lists")),
+        matches!(&report.verdict, Verdict::Escape { sample, index: 1, cause: Cause::Lists, .. } if sample == "m002"),
         "{:?}",
         report.verdict
     );
@@ -632,11 +685,9 @@ fn a_frame_drawn_in_the_assembly_is_refused() {
         }
     });
     let report = fixture.run(one_code_frame);
-    assert!(
-        matches!(&report.verdict, Verdict::Refused { reason } if reason.contains("drew frame 0")),
-        "{:?}",
-        report.verdict
-    );
+    let (path, expected) = refusal(&report.verdict);
+    assert!(path.ends_with("fidelity-run.json"), "{path}");
+    assert_eq!(expected, "an assembly that draws nothing");
     assert_eq!(report.verdict.exit_code(), 30);
     assert_eq!(report.ledger, None);
     assert!(!fixture.args.out.join("ledger.json").exists());
@@ -651,11 +702,9 @@ fn a_sample_with_fewer_frames_is_refused() {
         }
     });
     let report = fixture.run(one_code_frame);
-    assert!(
-        matches!(&report.verdict, Verdict::Refused { reason } if reason.contains("measured 2 frames")),
-        "{:?}",
-        report.verdict
-    );
+    let (path, expected) = refusal(&report.verdict);
+    assert!(path.ends_with("fidelity-run.json"), "{path}");
+    assert_eq!(expected, "as many frames per sample as a full run measures");
 }
 
 #[test]
@@ -671,10 +720,11 @@ fn a_failing_sample_the_candidate_prepared_is_refused() {
         );
     });
     let report = fixture.run(one_code_frame);
-    assert!(
-        matches!(&report.verdict, Verdict::Refused { reason } if reason.contains("m002")),
-        "{:?}",
-        report.verdict
+    let (path, expected) = refusal(&report.verdict);
+    assert!(path.ends_with("fidelity-run.json"), "{path}");
+    assert_eq!(
+        expected,
+        "the samples the candidate could not prepare failing, and only those"
     );
 }
 
@@ -698,6 +748,9 @@ fn first_difference_stops_at_the_first_differing_frame() {
     fixture.args.policy.slots = 1;
     fixture.args.policy.threads = 1;
     fixture.draws_otherwise("C", "m001", 1);
+    let catches = fixture.stub.join("catches.json");
+    fixture.args.catches = Some(catches.clone());
+    let history = fs::read(fixture.args.base.join("history.json")).ok();
     // `m001`'s frame 1 runs `draw` (bucket 3) in 21 ms; `m002`'s frame 0
     // runs `blur` (bucket 1) in 11 ms: the first has more evidence a
     // second, and is drawn first; the run stops there.
@@ -718,13 +771,21 @@ fn first_difference_stops_at_the_first_differing_frame() {
     assert_eq!(frame_calls(&fixture.calls()), ["C frames m001 1 1"]);
     assert_eq!(report.ledger, None);
     assert!(!fixture.calls().iter().any(|c| c.contains("assemble")));
-    // The frame that caught it is drawn earlier next time.
-    let history = History::read(&fixture.args.base).unwrap();
+    // The frame that caught it is in the report, the run's folder and
+    // the catches file, and is drawn earlier next time; the base record
+    // is not written.
     let frame = FrameRef {
         sample: "m001".to_owned(),
         index: 1,
     };
-    assert_eq!(history.catches(&frame), 1);
+    assert_eq!(report.caught, Some(frame.clone()));
+    let run = Catches::read(&fixture.args.out.join("catches.json")).unwrap();
+    assert_eq!(run.count(&frame), 1);
+    assert_eq!(Catches::read(&catches).unwrap().count(&frame), 1);
+    assert_eq!(
+        fs::read(fixture.args.base.join("history.json")).ok(),
+        history
+    );
 }
 
 #[test]
@@ -794,11 +855,9 @@ fn a_candidate_of_another_tree_is_refused() {
     let fixture = Fixture::new("other-tree", Mode::Ledger);
     fs::write(fixture.args.candidate_tree.join("b.txt"), "changed").unwrap();
     let report = fixture.run(one_code_frame);
-    assert!(
-        matches!(&report.verdict, Verdict::Refused { reason } if reason.contains("not from this tree")),
-        "{:?}",
-        report.verdict
-    );
+    let (path, expected) = refusal(&report.verdict);
+    assert_eq!(Path::new(&path), fixture.args.candidate_tree);
+    assert!(expected.starts_with("a binary built from this tree"));
     assert!(fixture.calls().is_empty());
 }
 
@@ -865,21 +924,23 @@ fn a_and_c_alternate_by_job_and_round() {
         .into_iter()
         .filter(|c| c.ends_with(" 2"))
         .collect();
-    // Rounds 0 and 1, jobs longest first: m001/1, m002/0; the base binary
-    // first when job + round is even.
-    assert_eq!(
-        timed,
-        [
-            "A frames m001 1 2",
-            "C frames m001 1 2",
-            "C frames m002 0 2",
-            "A frames m002 0 2",
-            "C frames m001 1 2",
-            "A frames m001 1 2",
-            "A frames m002 0 2",
-            "C frames m002 0 2",
-        ]
-    );
+    // Rounds 0 and 1, jobs longest first: m001/1, m002/0; each pair is
+    // A C C A when job + round is even, C A A C when odd.
+    let pair = |job: &str, a_first: bool| {
+        let (a, c) = (format!("A frames {job} 2"), format!("C frames {job} 2"));
+        match a_first {
+            true => [a.clone(), c.clone(), c, a],
+            false => [c.clone(), a.clone(), a, c],
+        }
+    };
+    let expected: Vec<String> = [
+        pair("m001 1", true),
+        pair("m002 0", false),
+        pair("m001 1", false),
+        pair("m002 0", true),
+    ]
+    .concat();
+    assert_eq!(timed, expected);
     let Some(Against::Interleaved(interleaved)) = &report.time.against else {
         panic!("{:?}", report.time.against);
     };
@@ -889,7 +950,18 @@ fn a_and_c_alternate_by_job_and_round() {
         (interleaved.rounds, interleaved.jobs, interleaved.frames),
         (2, 2, 2)
     );
-    assert_eq!(interleaved.by_round[0].candidate_ms, 11.0 + 6.0);
+    // Both draws of each side in a pair count.
+    assert_eq!(interleaved.by_round[0].candidate_ms, 2.0 * (11.0 + 6.0));
+    let jobs: Vec<(&str, &str, f64)> = (interleaved.by_job.iter())
+        .map(|j| (j.job.as_str(), j.sample.as_str(), j.candidate_ms))
+        .collect();
+    assert_eq!(
+        jobs,
+        [
+            ("m001/00001", "m001", 2.0 * 2.0 * 11.0),
+            ("m002/00000", "m002", 2.0 * 2.0 * 6.0),
+        ]
+    );
     assert_eq!(report.checked_threads, [1, 2]);
 }
 
@@ -914,11 +986,9 @@ fn an_a_whose_hashes_differ_from_the_record_is_refused() {
     let fixture = timed("time-a-differs", 1);
     fixture.draws_otherwise("A", "m001", 1);
     let report = fixture.run(two_code_frames);
-    assert!(
-        matches!(&report.verdict, Verdict::Refused { reason } if reason.contains("base binary drew")),
-        "{:?}",
-        report.verdict
-    );
+    let (path, expected) = refusal(&report.verdict);
+    assert!(path.contains("m001"), "{path}");
+    assert_eq!(expected, time::BASE_DRAWS);
 }
 
 #[test]
@@ -937,7 +1007,7 @@ fn an_a_that_is_not_the_records_build_is_refused() {
     let fixture = timed("time-other-a", 1);
     let other = FidelityRun {
         build: Build {
-            commit: Some("0ther".to_owned()),
+            commit: Some("other".to_owned()),
             ..fixture.build.clone()
         },
         ..FidelityRun::read(&fixture.stub.join("probe.json")).unwrap()
@@ -953,11 +1023,9 @@ fn an_a_that_is_not_the_records_build_is_refused() {
     );
     script(&against, &body);
     let report = fixture.run(two_code_frames);
-    assert!(
-        matches!(&report.verdict, Verdict::Refused { reason } if reason.contains("base record's clean commit")),
-        "{:?}",
-        report.verdict
-    );
+    let (path, expected) = refusal(&report.verdict);
+    assert_eq!(Path::new(&path), against);
+    assert_eq!(expected, time::BASE_BINARY);
 }
 
 #[test]
@@ -980,4 +1048,120 @@ fn the_exit_codes_and_report_are_the_boundary() {
         "{keys:?}\n{}",
         serde_json::to_string(&report.verdict).unwrap()
     ));
+}
+
+#[test]
+fn an_identity_frame_that_draws_the_records_pixels_passes() {
+    let fixture = Fixture::new("identity-pixels", Mode::FirstDifference);
+    fixture.draws_lists_otherwise("m001", 1);
+    let report = fixture.run(|id, index| match (id, index) {
+        ("m001", 1) => Reason::Identity,
+        _ => Reason::Unaffected,
+    });
+    assert_eq!(
+        report.verdict,
+        Verdict::PixelsIdentical,
+        "{:?}",
+        report.verdict
+    );
+}
+
+#[test]
+fn a_sample_the_base_failed_and_the_candidate_prepares_is_refused() {
+    let fixture = Fixture::new("base-failed", Mode::Ledger);
+    fixture.change_base(|run| {
+        run.samples.insert(
+            "m002".to_owned(),
+            SampleRun::Failed {
+                kind: Kind::Invalid,
+                message: "x".to_owned(),
+            },
+        );
+    });
+    let report = fixture.run(one_code_frame);
+    assert_eq!(report.verdict.exit_code(), 30);
+    let (path, expected) = refusal(&report.verdict);
+    assert!(path.ends_with("fidelity/m002"), "{path}");
+    assert!(expected.starts_with("a base record that measured every sample"));
+    assert_eq!(fixture.calls(), ["C prepare 4"]);
+}
+
+#[test]
+fn a_manifest_sample_the_base_never_ran_is_refused() {
+    let fixture = Fixture::new("base-absent", Mode::Ledger);
+    fixture.change_base(|run| {
+        run.samples.remove("m002");
+    });
+    let report = fixture.run(one_code_frame);
+    assert_eq!(report.verdict.exit_code(), 30);
+    let (path, expected) = refusal(&report.verdict);
+    assert!(path.ends_with("R/run.json"), "{path}");
+    assert_eq!(expected, "a base record made of this manifest");
+    assert!(fixture.calls().is_empty());
+}
+
+#[test]
+fn a_plain_run_that_fails_a_prepared_sample_exits_40() {
+    let fixture = Fixture::new("plain-fails", Mode::Ledger);
+    fixture.change_plain(|run| {
+        run.samples.insert(
+            "m002".to_owned(),
+            SampleRun::Failed {
+                kind: Kind::Invalid,
+                message: "x".to_owned(),
+            },
+        );
+    });
+    let report = fixture.run(|_, _| Reason::Plain);
+    assert_eq!(
+        report.verdict,
+        Verdict::CandidateFailed {
+            sample: Some("m002".to_owned()),
+            index: None,
+            reason: Failure::Output {
+                message: "x".to_owned()
+            },
+        }
+    );
+    assert_eq!(report.verdict.exit_code(), 40);
+    assert_eq!(report.ledger, None);
+}
+
+#[test]
+fn a_plain_run_with_timing_or_thread_checks_is_refused() {
+    let mut fixture = Fixture::new("plain-checks", Mode::FirstDifference);
+    fixture.args.check_threads = vec![1];
+    let report = fixture.run(|_, _| Reason::Plain);
+    let Verdict::Refused {
+        problem, expected, ..
+    } = &report.verdict
+    else {
+        panic!("{:?}", report.verdict);
+    };
+    assert_eq!(*problem, Kind::Invalid);
+    assert!(
+        expected
+            .as_deref()
+            .unwrap()
+            .starts_with("a change the selection can run selectively")
+    );
+    assert_eq!(report.verdict.exit_code(), 30);
+    assert!(!fixture.calls().iter().any(|c| c.contains("plain")));
+}
+
+#[test]
+fn a_selection_of_the_wrong_shape_is_the_evaluators_failure() {
+    let fixture = Fixture::new("wrong-shape", Mode::Ledger);
+    // One reason for `m001`'s three frames.
+    let samples = BTreeMap::from([
+        ("m001".to_owned(), vec![Reason::Unaffected]),
+        ("m002".to_owned(), vec![Reason::Unaffected]),
+    ]);
+    let evaluated = fixture.evaluate(Picked {
+        plain: false,
+        samples,
+    });
+    assert!(evaluated.is_err());
+    assert_eq!(exit_code(&evaluated), 1);
+    assert!(!fixture.args.out.join("report.json").exists());
 }

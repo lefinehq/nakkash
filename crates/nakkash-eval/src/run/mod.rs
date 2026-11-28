@@ -40,10 +40,13 @@ pub mod time;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fs::{self, File};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Instant;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use nakkash_engine::Manifest;
 use nakkash_engine::record::{
@@ -51,17 +54,19 @@ use nakkash_engine::record::{
     SampleRun, read_failed, read_pinned,
 };
 use nakkash_format::{Diagnostic, Kind, Place, Result};
+use nakkash_machine::process::{Signal, signal_group};
 
 use self::assemble::{DrawnJob, REUSE};
 use self::report::{
-    BaseSide, CandidateSide, EvalReport, EvalSchema, Failure, Frames, LedgerFile, LimitPolicy,
-    Mode, Pass, Phase, Time, Verdict,
+    BaseSide, CandidateSide, Cause, EvalReport, EvalSchema, Failure, Frames, LedgerFile,
+    LimitPolicy, Mode, Pass, Phase, Time, Verdict,
 };
 use self::selection::{Inputs, Picked, Prepared, Reason, Selector};
 use crate::cover::store::{COVERAGE, Coverage};
 use crate::cover::{FIDELITY, RUN};
 use crate::history::{HISTORY, History};
 use crate::jobs::{self, Job, Limits, Outcome, Start, Stopped};
+use crate::plan::history::Catches;
 use crate::plan::order::{self, Class};
 use crate::plan::{self, Frame, FrameRef, Order, PlannedJob, audit};
 use crate::profile::table::FnId;
@@ -82,6 +87,9 @@ const WORK: &str = "work";
 
 /// The candidate's ledger, in the run's folder.
 const LEDGER: &str = "ledger.json";
+
+/// The frame this run found differing, in the run's folder.
+const CATCHES: &str = "catches.json";
 
 /// The report of the candidate's fidelity run, in the run's folder.
 const FIDELITY_RUN: &str = "fidelity-run.json";
@@ -129,6 +137,14 @@ pub struct RunArgs {
     pub check_threads: Vec<usize>,
     /// The limits each job runs under.
     pub limits: LimitPolicy,
+    /// The wall limit, in seconds, of the candidate's prepare, plain run
+    /// and assembly; when none, the job limit of every recorded frame
+    /// drawn on `all_threads`.
+    pub process_limit_s: Option<f64>,
+    /// A file of the frames that caught changes before, outside the base
+    /// record, read for the order and added to, at best, when a frame
+    /// differs.
+    pub catches: Option<PathBuf>,
     /// The candidate timed against the base binary, when asked.
     pub time: Option<time::TimeArgs>,
 }
@@ -166,6 +182,8 @@ struct Judge<'a> {
     phase: (Instant, f64),
     /// Whether the run's folder is this run's: made, or found empty.
     began: bool,
+    /// The wall limit of a candidate process that is no frame job.
+    process_s: Option<f64>,
 }
 
 /// The processor time of this process's children waited for so far, in
@@ -176,6 +194,14 @@ fn children_core_s() -> f64 {
 }
 
 impl Judge<'_> {
+    /// Notes a thread count frames were drawn and checked at, once, in the
+    /// order first used.
+    fn checked(&mut self, threads: usize) {
+        if !self.report.checked_threads.contains(&threads) {
+            self.report.checked_threads.push(threads);
+        }
+    }
+
     /// Ends the current phase as `name`, and starts the next.
     fn phase(&mut self, name: &str) {
         let (started, core) = self.phase;
@@ -211,9 +237,7 @@ pub fn evaluate(
         mode: args.mode,
         base: None,
         candidate: None,
-        verdict: Verdict::Refused {
-            reason: String::new(),
-        },
+        verdict: Verdict::AffectsNoFrame,
         frames: Frames {
             audit_seed: seed,
             ..Frames::default()
@@ -222,6 +246,7 @@ pub fn evaluate(
         limits: args.limits,
         time: Time::default(),
         ledger: None,
+        caught: None,
     };
     let mut judge = Judge {
         args,
@@ -229,12 +254,11 @@ pub fn evaluate(
         seed,
         phase: (Instant::now(), children_core_s()),
         began: false,
+        process_s: None,
     };
     let verdict = match judge_run(&mut judge, selector) {
         Ok(verdict) | Err(Stop::Verdict(verdict)) => verdict,
-        Err(Stop::Refused(error)) => Verdict::Refused {
-            reason: error.to_string(),
-        },
+        Err(Stop::Refused(error)) => Verdict::refused(&error),
         Err(Stop::Fault(error)) => return Err(error),
     };
     let (mut report, began) = (judge.report, judge.began);
@@ -247,6 +271,39 @@ pub fn evaluate(
             fs::remove_file(&ledger).map_err(|e| Diagnostic::io("remove", &ledger, &e))?;
         }
     }
+    // A frame that differs caught the change: the report and the run's
+    // folder say so, and the catches file, if any, gains it at best. The
+    // base record is never written.
+    if let (
+        Verdict::PixelsDiffer {
+            sample,
+            index: Some(index),
+            ..
+        },
+        true,
+    ) = (&verdict, began)
+    {
+        let frame = FrameRef {
+            sample: sample.clone(),
+            index: *index,
+        };
+        let mut caught = Catches::default();
+        caught.add(&frame);
+        caught.write(&args.out.join(CATCHES))?;
+        if let Some(path) = &args.catches {
+            let added = Catches::read(path).and_then(|mut all| {
+                all.add(&frame);
+                all.write(path)
+            });
+            if let Err(error) = added {
+                eprintln!(
+                    "nakkash-eval: warning: the catch is not in {}: {error}",
+                    path.display()
+                );
+            }
+        }
+        report.caught = Some(frame);
+    }
     report.verdict = verdict;
     // Another run's folder is never written into.
     if began {
@@ -255,40 +312,66 @@ pub fn evaluate(
     Ok(report)
 }
 
+/// The code a run exits with: its verdict's, or 1 when the evaluator
+/// failed, whatever the kind of its diagnostic (a stopped runner, a
+/// selection of another shape, a report it could not write).
+pub fn exit_code(evaluated: &Result<EvalReport>) -> u8 {
+    match evaluated {
+        Ok(report) => report.verdict.exit_code(),
+        Err(_) => 1,
+    }
+}
+
 /// An invalid diagnostic at `path`.
 fn invalid(path: &Path, message: impl Into<String>) -> Diagnostic {
     Diagnostic::new(Kind::Invalid, message).at(Place::other(path.display().to_string()))
 }
 
-/// Refuses arguments no run can use.
+/// Refuses arguments no run can use. The audit may be raised, never
+/// lowered below 1 % and 3 frames: it is what checks the selection.
 fn check_args(args: &RunArgs) -> Result<()> {
-    let share = (0.0..=1.0).contains(&args.audit_rate);
+    let rate = args.audit_rate;
     let limits = [
         args.limits.time_factor,
         args.limits.time_floor_s,
         args.limits.memory_factor,
     ];
     let wrong = [
-        (!share, "the audit rate is a share from 0 to 1"),
         (
-            limits.iter().any(|x| !x.is_finite() || *x <= 0.0),
-            "the job limits are positive numbers",
+            !(audit::RATE..=1.0).contains(&rate),
+            "the audit rate is below 1 % or above the whole",
+            "`--audit-rate` from 0.01 to 1",
+        ),
+        (
+            args.audit_min < audit::MIN,
+            "the audit takes fewer than 3 frames",
+            "`--audit-min` of 3 or more",
+        ),
+        (
+            (limits.iter().chain(&args.process_limit_s)).any(|x| !x.is_finite() || *x <= 0.0),
+            "the job limits are not positive numbers",
+            "positive `--limit-factor`, `--limit-floor-s`, `--limit-memory-factor` and `--limit-process-s`",
         ),
         (
             args.check_threads.contains(&0) || args.all_threads == 0,
-            "a thread count is at least 1",
+            "a thread count is 0",
+            "thread counts of 1 or more",
         ),
         (
             args.mode == Mode::Ledger && !args.check_threads.is_empty(),
-            "`--check-threads` is a first-difference run's: a ledger run draws once",
+            "`--check-threads` is given to a ledger run, which draws once",
+            "`--check-threads` with `--mode first-difference` only",
         ),
         (
             args.mode == Mode::Ledger && args.time.is_some(),
-            "`--time-against` is a first-difference run's",
+            "`--time-against` is given to a ledger run",
+            "`--time-against` with `--mode first-difference` only",
         ),
     ];
-    match wrong.into_iter().find(|(wrong, _)| *wrong) {
-        Some((_, message)) => Err(Diagnostic::new(Kind::Invalid, message)),
+    match wrong.into_iter().find(|(wrong, ..)| *wrong) {
+        Some((_, message, expected)) => {
+            Err(Diagnostic::new(Kind::Invalid, message).expected(expected))
+        }
         None => Ok(()),
     }
 }
@@ -312,6 +395,64 @@ struct Base {
     pins: BTreeMap<String, Hex128>,
     coverage: Coverage,
     history: History,
+    /// Each sample's median recorded frame seconds, and the record's.
+    medians: (BTreeMap<String, f64>, Option<f64>),
+}
+
+/// The median of `values`; none when there are none.
+fn median(mut values: Vec<f64>) -> Option<f64> {
+    values.sort_by(f64::total_cmp);
+    values.get(values.len().checked_sub(1)? / 2).copied()
+}
+
+impl Base {
+    /// Frame `index` of `sample`'s recorded seconds; for a frame the record
+    /// does not hold, its sample's median, else the record's.
+    fn frame_s(&self, sample: &str, index: usize) -> Option<f64> {
+        let recorded = (self.records.get(sample))
+            .and_then(|r| r.frames.get(index))
+            .map(plan::history::frame_s);
+        recorded
+            .or_else(|| self.medians.0.get(sample).copied())
+            .or(self.medians.1)
+    }
+
+    /// What frame `index` of `sample` is predicted to take, in seconds, on
+    /// `threads`: the core-seconds `cover` measured at one thread when the
+    /// history holds them (an upper bound at any count, and slower still
+    /// for the counters), else its recorded seconds scaled from the
+    /// record's thread count to `threads`.
+    fn wall_s(&self, sample: &str, index: usize, threads: usize) -> Option<f64> {
+        let one = (self.history.samples.get(sample))
+            .and_then(|s| s.frame_core_s.get(&1))
+            .and_then(|frames| frames.get(index).copied());
+        let scaled = || {
+            let ratio = self.run.threads.max(1) as f64 / threads.max(1) as f64;
+            self.frame_s(sample, index).map(|s| s * ratio)
+        };
+        one.or_else(scaled)
+    }
+
+    /// The limits of `job` under `policy`: [`limits`] of its frames'
+    /// predicted seconds on its threads.
+    fn job_limits(&self, job: &PlannedJob, policy: &LimitPolicy) -> Limits {
+        let frames = job
+            .frames
+            .iter()
+            .map(|&i| self.wall_s(&job.sample, i, job.threads));
+        limits(frames.sum(), job.peak_mib, policy)
+    }
+
+    /// The limit of a candidate process that drew every frame on
+    /// `threads`: the job limit of all the record's frames.
+    fn process_limit_s(&self, threads: usize, policy: &LimitPolicy) -> Option<f64> {
+        let ratio = self.run.threads.max(1) as f64 / threads.max(1) as f64;
+        let all: f64 = (self.records.values().flat_map(|r| &r.frames))
+            .map(|f| plan::history::frame_s(f) * ratio)
+            .sum();
+        let floors = policy.time_floor_s * (self.run.samples.len() + 1) as f64;
+        Some(all * policy.time_factor + floors)
+    }
 }
 
 /// Whether two builds name the same code: commit and changes.
@@ -358,40 +499,100 @@ fn read_base(dir: &Path) -> Result<(Base, Hex128)> {
         true => History::read(dir)?,
         false => History::default(),
     };
+    let of = |r: &SampleRecord| {
+        r.frames
+            .iter()
+            .map(plan::history::frame_s)
+            .collect::<Vec<_>>()
+    };
+    let by_sample = (records.iter())
+        .filter_map(|(id, r)| Some((id.clone(), median(of(r))?)))
+        .collect();
+    let all = median(records.values().flat_map(of).collect());
     let base = Base {
         run,
         records,
         pins,
         coverage,
         history,
+        medians: (by_sample, all),
     };
     Ok((base, pin))
 }
 
-/// Runs the candidate binary with `argv`, its output in `log`.
-fn run_candidate(bin: &Path, argv: &[OsString], log: &Path) -> Result<ExitStatus> {
+/// How a limited process ended.
+enum Ended {
+    /// It ran past its limit and was killed.
+    TimedOut,
+    /// It exited, with this code; none when a signal ended it.
+    Exited(Option<i32>),
+}
+
+/// Runs `bin argv` in a process group of its own, its output in `log`,
+/// killed past `wall_s`; a set `stop` kills it and is the evaluator's
+/// fault.
+fn run_limited(
+    bin: &Path,
+    argv: &[OsString],
+    log: &Path,
+    wall_s: Option<f64>,
+    stop: &AtomicBool,
+) -> Step<Ended> {
+    if let Some(folder) = log.parent() {
+        fs::create_dir_all(folder).map_err(|e| Diagnostic::io("create", folder, &e))?;
+    }
     let out = File::create(log).map_err(|e| Diagnostic::io("create", log, &e))?;
-    let err = out
-        .try_clone()
-        .map_err(|e| Diagnostic::io("open", log, &e))?;
-    Command::new(bin)
+    let err = (out.try_clone()).map_err(|e| Diagnostic::io("open", log, &e))?;
+    let started = Instant::now();
+    let mut child = Command::new(bin)
         .args(argv)
         .stdin(Stdio::null())
         .stdout(out)
         .stderr(err)
-        .status()
-        .map_err(|e| Diagnostic::io("run", bin, &e))
+        .process_group(0)
+        .spawn()
+        .map_err(|e| Diagnostic::io("start", bin, &e))?;
+    let group = child.id();
+    loop {
+        if let Some(status) = child
+            .try_wait()
+            .map_err(|e| Diagnostic::io("wait for", bin, &e))?
+        {
+            return Ok(Ended::Exited(status.code()));
+        }
+        let late = wall_s.is_some_and(|s| started.elapsed().as_secs_f64() > s);
+        let stopped = stop.load(Ordering::SeqCst);
+        if late || stopped {
+            // Not reaped yet, the group is still the child's own.
+            let _ = signal_group(group, Signal::Kill);
+            let _ = child.wait();
+            return match stopped {
+                true => Err(Stop::Fault(Diagnostic::new(Kind::Invalid, "stopped"))),
+                false => Ok(Ended::TimedOut),
+            };
+        }
+        thread::sleep(POLL);
+    }
 }
 
-/// The verdict of a candidate process that exited with `status`, unless it
-/// exited with one of `ok`.
-fn exited(status: ExitStatus, ok: &[i32]) -> Step<()> {
-    match status.code() {
-        Some(code) if ok.contains(&code) => Ok(()),
-        code => Err(Stop::Verdict(Verdict::CandidateFailed {
+/// How often a limited process is looked at.
+const POLL: Duration = Duration::from_millis(20);
+
+/// Runs a candidate process that is no frame job (its probe aside): the
+/// prepare, the plain run, the assembly, within the run's process limit;
+/// it must exit with one of `ok`.
+fn run_candidate(judge: &Judge<'_>, argv: &[OsString], log: &Path, ok: &[i32]) -> Step<()> {
+    let never = AtomicBool::new(false);
+    let bin = &judge.args.candidate_bin;
+    match run_limited(bin, argv, log, judge.process_s, &never)? {
+        Ended::Exited(Some(code)) if ok.contains(&code) => Ok(()),
+        ended => Err(Stop::Verdict(Verdict::CandidateFailed {
             sample: None,
             index: None,
-            reason: Failure::Exited { code },
+            reason: match ended {
+                Ended::TimedOut => Failure::TimedOut,
+                Ended::Exited(code) => Failure::Exited { code },
+            },
         })),
     }
 }
@@ -449,6 +650,27 @@ fn read_plans(
         plans.insert(sample.id.clone(), prepared);
     }
     Ok(plans)
+}
+
+/// Refuses a run when the base record holds no frames of a sample the
+/// candidate prepares: the base failed it (a draw, a reference, a cap, or
+/// an import the candidate now gets through), so nothing judges its
+/// frames.
+fn judged_by_base(base: &Base, plans: &BTreeMap<String, Prepared>, dir: &Path) -> Step<()> {
+    let unjudged = (plans.iter())
+        .find(|(id, p)| matches!(p, Prepared::Plan(_)) && !base.records.contains_key(*id));
+    match unjudged {
+        None => Ok(()),
+        Some((id, _)) => Err(Stop::Refused(
+            invalid(
+                &dir.join(FIDELITY).join(id),
+                format!("{id}: the base record failed the sample, and the candidate prepares it"),
+            )
+            .expected(
+                "a base record that measured every sample the candidate prepares; record it again",
+            ),
+        )),
+    }
 }
 
 /// In a first-difference run, the first sample whose state differs between
@@ -512,35 +734,52 @@ fn seen_difference(
     record: Option<&SampleRecord>,
     plan: &FramePlan,
     index: usize,
-) -> Option<String> {
+) -> Option<(Cause, String)> {
+    let no_record =
+        |what: &str| Some((Cause::NoRecord, format!("the base record holds no {what}")));
     let Some(record) = record else {
-        return Some("the base record holds no record of the sample".to_owned());
+        return no_record("record of the sample");
     };
     let (planned, recorded) = (plan.frames.get(index)?, record.frames.get(index));
     let Some(recorded) = recorded else {
-        return Some("the base record holds no such frame".to_owned());
+        return no_record("such frame");
     };
     let checks = [
-        (plan.entry != record.entry, "the sample's manifest entry"),
-        (plan.replay != record.replay, "the sample's replay"),
+        (
+            plan.entry != record.entry,
+            Cause::Entry,
+            "the sample's manifest entry",
+        ),
+        (
+            plan.replay != record.replay,
+            Cause::Replay,
+            "the sample's replay",
+        ),
         (
             plan.frames.len() != record.frames.len(),
+            Cause::FrameCount,
             "the sample's frame count",
         ),
-        (planned.file != recorded.file, "the frame's reference file"),
+        (
+            planned.file != recorded.file,
+            Cause::File,
+            "the frame's reference file",
+        ),
         (
             planned.time.to_bits() != recorded.time.to_bits(),
+            Cause::Time,
             "the frame's time",
         ),
         (
             planned.identities != recorded.identities(),
+            Cause::Lists,
             "the frame's lists",
         ),
     ];
-    let what = checks.into_iter().find(|(differs, _)| *differs)?;
-    Some(format!(
-        "{} differs between the base record and the candidate's plan",
-        what.1
+    let (_, cause, what) = checks.into_iter().find(|(differs, ..)| *differs)?;
+    Some((
+        cause,
+        format!("{what} differs between the base record and the candidate's plan"),
     ))
 }
 
@@ -555,11 +794,17 @@ fn function_names(coverage: &Coverage, functions: &BTreeSet<FnId>) -> Vec<String
 }
 
 /// The escape of `frame`, for `reason`, naming every changed function.
-fn escape(frame: &FrameRef, reason: String, base: &Base, picked: &Picked) -> Verdict {
+fn escape(
+    frame: &FrameRef,
+    (cause, reason): (Cause, String),
+    base: &Base,
+    picked: &Picked,
+) -> Verdict {
     Verdict::Escape {
         sample: frame.sample.clone(),
         index: frame.index,
         functions: function_names(&base.coverage, &picked.changed()),
+        cause,
         reason: format!("P4: the selection called the frame unaffected, and {reason}"),
     }
 }
@@ -604,12 +849,12 @@ fn class(reason: &Reason) -> Option<Class> {
 fn frames(
     picked: &Picked,
     base: &Base,
+    catches: &Catches,
     coverage_dir: &Path,
 ) -> Result<(Vec<Frame>, Vec<FrameRef>)> {
     let mut affected = Vec::new();
     let mut unaffected = Vec::new();
     for (id, reasons) in &picked.samples {
-        let record = base.records.get(id);
         let executed = match base.coverage.samples.contains_key(id) {
             true => base.coverage.frames(coverage_dir, id)?,
             false => Vec::new(),
@@ -623,9 +868,7 @@ fn frames(
                 unaffected.push(frame);
                 continue;
             };
-            let cost_s = record
-                .and_then(|r| r.frames.get(index))
-                .map(plan::history::frame_s);
+            let cost_s = base.frame_s(id, index);
             let ran = executed
                 .get(index)
                 .map(|f| f.executed())
@@ -636,11 +879,7 @@ fn frames(
                 }
                 _ => ran.0.iter().map(|&(_, bucket)| f64::from(bucket)).sum(),
             };
-            let priority = order::priority(
-                exposure,
-                base.history.catches(&frame),
-                cost_s.unwrap_or(0.0),
-            );
+            let priority = order::priority(exposure, catches.count(&frame), cost_s.unwrap_or(0.0));
             affected.push(Frame {
                 frame,
                 class,
@@ -658,21 +897,32 @@ fn audit_frames(audit: &[FrameRef], base: &Base) -> Vec<Frame> {
         .map(|frame| Frame {
             frame: frame.clone(),
             class: Class::Audit,
-            cost_s: (base.records.get(&frame.sample))
-                .and_then(|r| r.frames.get(frame.index))
-                .map(plan::history::frame_s),
+            cost_s: base.frame_s(&frame.sample, frame.index),
             priority: 0.0,
         })
         .collect()
 }
 
-/// Whether the drawn frame `drawn` drew what the base record's `recorded`
-/// did: its lists and its three hashes.
+/// Whether a frame drew the pixels the base record's `recorded` did: its
+/// three hashes (ours, coverage, shown mask), what feeds the ledger. An
+/// affected or timed frame is judged by these alone: a change may build
+/// other lists that draw the same bits (Task 18 step 7).
+fn same_pixels(
+    (ours, coverage, shown): (Hex128, Hex128, Option<Hex128>),
+    recorded: &FrameRecord,
+) -> bool {
+    (ours, coverage, shown) == (recorded.ours_pixels, recorded.coverage, recorded.shown_mask)
+}
+
+/// A drawn frame's three pixel hashes.
+fn pixels(drawn: &nakkash_engine::record::DrawnFrame) -> (Hex128, Hex128, Option<Hex128>) {
+    (drawn.ours_pixels, drawn.coverage, drawn.shown_mask)
+}
+
+/// Whether an audit frame drew what the base record's `recorded` did: its
+/// lists as well as its pixels, since the selection called it unchanged.
 fn same_bits(drawn: &nakkash_engine::record::DrawnFrame, recorded: &FrameRecord) -> bool {
-    drawn.identities == recorded.identities()
-        && drawn.ours_pixels == recorded.ours_pixels
-        && drawn.coverage == recorded.coverage
-        && drawn.shown_mask == recorded.shown_mask
+    drawn.identities == recorded.identities() && same_pixels(pixels(drawn), recorded)
 }
 
 /// What a job's finish step found.
@@ -752,9 +1002,8 @@ impl Checker {
             };
             sums.drawn.insert(frame.clone());
             let recorded = record.and_then(|r| r.frames.get(drawn.index));
-            let same = recorded.is_some_and(|r| same_bits(drawn, r));
             if job.class == Class::Audit {
-                if !same {
+                if !recorded.is_some_and(|r| same_bits(drawn, r)) {
                     drop(sums);
                     return found(Found::Escape(frame));
                 }
@@ -764,7 +1013,7 @@ impl Checker {
             sums.frames += 1;
             sums.candidate_ms += drawn.ms.draw + drawn.ms.coverage + drawn.ms.shown;
             sums.base_ms += recorded.map_or(0.0, |r| plan::history::frame_s(r) * 1000.0);
-            if !same {
+            if !recorded.is_some_and(|r| same_pixels(pixels(drawn), r)) {
                 sums.differing += 1;
                 if self.first_difference {
                     drop(sums);
@@ -837,7 +1086,7 @@ impl Judge<'_> {
             sums: Mutex::new(PassSums::default()),
         });
         let jobs: Vec<Job> = (planned.iter())
-            .map(|planned| self.job(planned, folder))
+            .map(|planned| self.job(planned, folder, base))
             .collect();
         let finishing = Arc::clone(&checker);
         let finish: jobs::Finish = Arc::new(move |job: &Job| match finishing.by_job.get(&job.id) {
@@ -882,7 +1131,7 @@ impl Judge<'_> {
     }
 
     /// The runner's job drawing `planned` into `folder`.
-    fn job(&self, planned: &PlannedJob, folder: &Path) -> Job {
+    fn job(&self, planned: &PlannedJob, folder: &Path, base: &Base) -> Job {
         let args = self.args;
         let dir = folder.join(&planned.sample).join(format!(
             "{:05}",
@@ -916,19 +1165,20 @@ impl Judge<'_> {
             peak_mib: planned.peak_mib,
             log: dir.with_extension("log"),
             output: dir,
-            limits: limits(planned, &args.limits),
+            limits: base.job_limits(planned, &args.limits),
         }
     }
 }
 
-/// The limits of `job` under `policy`: its recorded seconds times the
-/// factor plus the floor, none when a frame has no recorded time; its
-/// admitted memory times the memory factor.
-pub fn limits(job: &PlannedJob, policy: &LimitPolicy) -> Limits {
+/// The limits of a job predicted to take `predicted_s` and admitted at
+/// `peak_mib`, under `policy`: the prediction times the factor plus the
+/// floor (none without a prediction), the admitted memory times the
+/// memory factor.
+pub fn limits(predicted_s: Option<f64>, peak_mib: u64, policy: &LimitPolicy) -> Limits {
     Limits {
-        wall_s: (job.recorded_s).map(|s| s * policy.time_factor + policy.time_floor_s),
+        wall_s: predicted_s.map(|s| s * policy.time_factor + policy.time_floor_s),
         // Whole MiB are enough: the factor is a bound, not a measure.
-        resident_mib: Some((job.peak_mib as f64 * policy.memory_factor).ceil() as u64),
+        resident_mib: Some((peak_mib as f64 * policy.memory_factor).ceil() as u64),
     }
 }
 
@@ -945,8 +1195,8 @@ fn pass_verdict(
         _ => None,
     });
     if let Some(frame) = escape_at {
-        let reason = "its hashes differ from the base record's".to_owned();
-        return Some(escape(frame, reason, base, picked));
+        let reason = "its lists or pixels differ from the base record's".to_owned();
+        return Some(escape(frame, (Cause::AuditBits, reason), base, picked));
     }
     let differs = result.found.iter().find_map(|f| match f {
         Found::Differs(frame) => Some(frame),
@@ -985,6 +1235,26 @@ fn pass_verdict(
     })
 }
 
+/// The catches of the run's catches file, which must lie outside the base
+/// record: a run never writes into the record it judges by.
+fn read_catches(args: &RunArgs) -> Step<Catches> {
+    let Some(path) = &args.catches else {
+        return Ok(Catches::default());
+    };
+    let resolve = |p: &Path| fs::canonicalize(p).map_err(|e| Diagnostic::io("resolve", p, &e));
+    let folder = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    if resolve(folder)?.starts_with(resolve(&args.base)?) {
+        return Err(Stop::Refused(
+            invalid(path, "the catches file lies inside the base record")
+                .expected("a catches file outside the base record"),
+        ));
+    }
+    Ok(Catches::read(path)?)
+}
+
 /// Runs the whole judgement.
 fn judge_run(judge: &mut Judge<'_>, selector: &dyn Selector) -> Step<Verdict> {
     let args = judge.args;
@@ -1007,6 +1277,25 @@ fn judge_run(judge: &mut Judge<'_>, selector: &dyn Selector) -> Step<Verdict> {
     })?;
     outside(&exe, &[&base_tree, &candidate_tree])?;
     let manifest = Manifest::read(&args.manifest)?;
+    // Every sample is judged against the base record's: one it never ran
+    // has nothing to judge by.
+    if let Some(absent) = manifest
+        .samples
+        .iter()
+        .find(|s| !base.run.samples.contains_key(&s.id))
+    {
+        return Err(Stop::Refused(
+            invalid(
+                &args.base.join(RUN),
+                format!("{}: the base record never ran the sample", absent.id),
+            )
+            .expected("a base record made of this manifest"),
+        ));
+    }
+    let catches = read_catches(args)?;
+    judge.process_s = args
+        .process_limit_s
+        .or_else(|| base.process_limit_s(args.all_threads, &args.limits));
     let work = args.out.join(WORK);
     fs::create_dir_all(&work).map_err(|e| Diagnostic::io("create", &work, &e))?;
     let probed = probe_bin(
@@ -1037,9 +1326,9 @@ fn judge_run(judge: &mut Judge<'_>, selector: &dyn Selector) -> Step<Verdict> {
         "--prepare".into(),
         args.out.join(PREPARE).into(),
     ];
-    let status = run_candidate(&args.candidate_bin, &argv, &work.join("prepare.log"))?;
-    exited(status, &[0, 1])?;
+    run_candidate(judge, &argv, &work.join("prepare.log"), &[0, 1])?;
     let plans = read_plans(&manifest, &args.out.join(PREPARE), &build, &base.run)?;
+    judged_by_base(&base, &plans, &args.base)?;
     judge.report.frames.total = (plans.values())
         .map(|p| match p {
             Prepared::Plan(plan) => plan.frames.len(),
@@ -1076,7 +1365,7 @@ fn judge_run(judge: &mut Judge<'_>, selector: &dyn Selector) -> Step<Verdict> {
         return plain(judge, &base, &plans, &picked, &build);
     }
     guard(&picked, &base, &plans)?;
-    let (affected, unaffected) = frames(&picked, &base, &args.base.join(COVERAGE_DIR))?;
+    let (affected, unaffected) = frames(&picked, &base, &catches, &args.base.join(COVERAGE_DIR))?;
     let audit = audit::pick(&unaffected, args.audit_rate, args.audit_min, judge.seed);
     judge.report.frames.audit_picked = audit.len();
     let mut drawing = affected.clone();
@@ -1114,9 +1403,13 @@ fn ledger(
         fixed_threads: None,
         ..args.policy
     };
-    judge.report.checked_threads = vec![args.policy.threads];
+
     let folder = args.out.join(DRAWS);
     let result = judge.draw_pass(drawing, &policy, &folder, plans, base, build)?;
+    result
+        .jobs
+        .iter()
+        .for_each(|job| judge.checked(job.threads));
     judge.report.frames.drawn = result.drawn.len();
     judge.report.frames.audited = result.audited;
     judge.report.frames.differing = result.differing;
@@ -1169,12 +1462,12 @@ fn ledger(
         "--work".into(),
         args.out.join(WORK).into(),
     ];
-    let status = run_candidate(
-        &args.candidate_bin,
+    run_candidate(
+        judge,
         &argv,
         &args.out.join(WORK).join("assemble.log"),
+        &[0, 1],
     )?;
-    exited(status, &[0, 1])?;
     let run = FidelityRun::read(&report).map_err(|e| bad_output(None, None, &e))?;
     judge.phase("assemble");
     // 10. Check the assembly.
@@ -1222,25 +1515,13 @@ fn first_difference(
         };
         let folder = args.out.join(DRAWS).join(threads.to_string());
         let result = judge.draw_pass(drawing, &policy, &folder, plans, base, build)?;
-        judge.report.checked_threads.push(threads);
+        judge.checked(threads);
         drawn.extend(result.drawn.iter().cloned());
         judge.report.frames.drawn = drawn.len();
         judge.report.frames.audited = judge.report.frames.audited.max(result.audited);
         judge.report.time.passes.push(result.pass.clone());
         judge.phase(&format!("draw at {threads} threads"));
         if let Some(verdict) = pass_verdict(&result, Some(threads), base, picked) {
-            if let Verdict::PixelsDiffer {
-                sample,
-                index: Some(index),
-                ..
-            } = &verdict
-            {
-                let frame = FrameRef {
-                    sample: sample.clone(),
-                    index: *index,
-                };
-                plan::history::record_catch(&args.base, &frame)?;
-            }
             return Err(Stop::Verdict(verdict));
         }
     }
@@ -1255,6 +1536,9 @@ fn first_difference(
             ..args.policy
         };
         let jobs = plan::jobs(affected, &base.history, &policy);
+        let limits: BTreeMap<String, Limits> = (jobs.iter())
+            .map(|job| (job.id.clone(), base.job_limits(job, &args.limits)))
+            .collect();
         let timed = time::Timing {
             args: timing,
             candidate: &args.candidate_bin,
@@ -1264,10 +1548,10 @@ fn first_difference(
             base_build: &base.run.build,
             platform: &base.run.platform,
             records: &base.records,
-            limits: &args.limits,
+            limits: &limits,
         };
         let against = time::time_against(&timed, &jobs)?;
-        judge.report.checked_threads.push(timing.threads);
+        judge.checked(timing.threads);
         judge.report.time.against = Some(against);
         judge.phase("time against the base binary");
     }
@@ -1283,6 +1567,12 @@ fn plain(
     build: &Build,
 ) -> Step<Verdict> {
     let args = judge.args;
+    if args.time.is_some() || !args.check_threads.is_empty() {
+        return Err(Stop::Refused(
+            Diagnostic::new(Kind::Invalid, "timing and thread checks need a selective run")
+                .expected("a change the selection can run selectively, or neither `--time-against` nor `--check-threads`"),
+        ));
+    }
     let ledger = args.out.join(LEDGER);
     let report = args.out.join(FIDELITY_RUN);
     let mut argv: Vec<OsString> = vec![
@@ -1300,16 +1590,31 @@ fn plain(
         "--work".into(),
         args.out.join(WORK).into(),
     ]);
-    let status = run_candidate(
-        &args.candidate_bin,
+    run_candidate(
+        judge,
         &argv,
         &args.out.join(WORK).join("plain.log"),
+        &[0, 1],
     )?;
-    exited(status, &[0, 1])?;
     let run = FidelityRun::read(&report).map_err(|e| bad_output(None, None, &e))?;
     judge.report.frames.drawn = judge.report.frames.total;
-    judge.report.checked_threads = vec![args.all_threads];
+    judge.checked(args.all_threads);
     judge.phase("plain");
+    // A sample the candidate prepared and then failed to draw is its own
+    // failure, as a draw job's is in a selective run.
+    let failed = (run.samples.iter()).find_map(|(id, sample)| match (sample, plans.get(id)) {
+        (SampleRun::Failed { message, .. }, Some(Prepared::Plan(_))) => Some((id, message)),
+        _ => None,
+    });
+    if let Some((id, message)) = failed {
+        return Err(Stop::Verdict(Verdict::CandidateFailed {
+            sample: Some(id.clone()),
+            index: None,
+            reason: Failure::Output {
+                message: message.clone(),
+            },
+        }));
+    }
     // A plain run draws every frame itself: the reuse path judges nothing.
     let reasons: BTreeMap<String, Vec<Reason>> = picked.samples.clone();
     assemble::check_plain(&report, &run, build, plans, &reasons)?;
@@ -1327,16 +1632,8 @@ fn plain(
                 };
                 for (drawn, recorded) in frames.iter().zip(&record.frames) {
                     let ours = &drawn.frame;
-                    let same = ours.identities() == recorded.identities()
-                        && ours.ours_pixels == recorded.ours_pixels
-                        && ours.coverage == recorded.coverage
-                        && ours.shown_mask == recorded.shown_mask;
-                    if !same {
-                        let frame = FrameRef {
-                            sample: id.clone(),
-                            index: ours.index,
-                        };
-                        plan::history::record_catch(&args.base, &frame)?;
+                    let drew = (ours.ours_pixels, ours.coverage, ours.shown_mask);
+                    if !same_pixels(drew, recorded) {
                         return Ok(Verdict::PixelsDiffer {
                             sample: id.clone(),
                             index: Some(ours.index),

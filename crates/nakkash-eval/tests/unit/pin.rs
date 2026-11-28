@@ -9,6 +9,7 @@ use crate::run::report::{LimitPolicy, Mode, Verdict};
 use crate::run::selection::Interim;
 use crate::run::{RunArgs, evaluate};
 use crate::support::scratch;
+use nakkash_format::Kind;
 
 #[rstest]
 #[case::clean("c0ffee", "", true)]
@@ -55,12 +56,14 @@ fn a_dirty_evaluator_build_is_refused() {
             time_floor_s: 30.0,
             memory_factor: 2.0,
         },
+        process_limit_s: None,
+        catches: None,
         time: None,
     };
     let dirty = from_script("c0ffee", "0000000000000000000000000000000a", "release");
     let report = evaluate(&args, &Interim, &dirty, 1).unwrap();
     assert!(
-        matches!(&report.verdict, Verdict::Refused { reason } if reason.contains("with changes")),
+        matches!(&report.verdict, Verdict::Refused { problem: Kind::Invalid, expected: Some(e), .. } if e.contains("pinned build")),
         "{:?}",
         report.verdict
     );

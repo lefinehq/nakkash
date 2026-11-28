@@ -6,8 +6,9 @@
 //!   its platform. When `A`'s bytes are the candidate's, nothing is timed
 //!   ([`Against::SameBinary`]).
 //! - **Interleaving.** For each round `r` and job `j`, `A` and the
-//!   candidate draw the job back to back on one slot, `A` first when
-//!   `j + r` is even, so drift and warm caches fall on both sides alike.
+//!   candidate draw the job back to back on one slot, twice each, as
+//!   A C C A when `j + r` is even and C A A C otherwise ([`order`]), so a
+//!   drift through the pair and warm caches fall on both sides alike.
 //!   `A` draws from the base record's sample folder, the candidate from
 //!   its prepared one.
 //! - **Checks.** Every frame either side draws must be the base record's
@@ -23,31 +24,26 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::ffi::OsString;
-use std::fs::{self, File};
-use std::os::unix::process::CommandExt;
+use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::thread;
-use std::time::{Duration, Instant};
 
 use nakkash_engine::Manifest;
 use nakkash_engine::record::{Build, FrameDraws, Platform, SampleRecord};
 use nakkash_format::{Diagnostic, Kind, Place};
-use nakkash_machine::process::{Signal, catch_stops, signal_group};
+use nakkash_machine::process::catch_stops;
 
-use super::report::{Against, Failure, Interleaved, LimitPolicy, Percentiles, Round, Verdict};
-use super::{Step, Stop, limits, same_bits};
+use super::report::{Against, Failure, Interleaved, JobTiming, Percentiles, Round, Verdict};
+use super::{Ended, Step, Stop, pixels, run_limited, same_pixels};
 use crate::cover::FIDELITY;
+use crate::jobs::Limits;
 use crate::plan::PlannedJob;
 use crate::record::probe_bin;
 
 /// The timing's own folder, in the run's folder.
 const TIME: &str = "time";
-
-/// How often a waiting slot looks at its process.
-const POLL: Duration = Duration::from_millis(20);
 
 /// What `--time-against` takes.
 #[derive(Debug, Clone)]
@@ -80,8 +76,8 @@ pub struct Timing<'a> {
     pub platform: &'a Platform,
     /// The base record's samples.
     pub records: &'a BTreeMap<String, SampleRecord>,
-    /// The jobs' limits.
-    pub limits: &'a LimitPolicy,
+    /// Each job's limits, by its id.
+    pub limits: &'a BTreeMap<String, Limits>,
 }
 
 /// One side of a pair.
@@ -126,13 +122,15 @@ pub struct PairTook {
     pub candidate: Took,
 }
 
-/// Sums the pairs of `rounds` rounds of `jobs` jobs into the report's
-/// interleaved timing at `threads`.
-pub fn sums(pairs: &[PairTook], threads: usize, rounds: usize, jobs: usize) -> Interleaved {
-    let ratio = |c: f64, b: f64| match b > 0.0 {
-        true => c / b,
-        false => 0.0,
-    };
+/// `numerator / denominator`; none when the denominator is not above 0.
+pub fn ratio(numerator: f64, denominator: f64) -> Option<f64> {
+    (denominator > 0.0).then(|| numerator / denominator)
+}
+
+/// Sums the pairs of `rounds` rounds of `jobs` into the report's
+/// interleaved timing at `threads`. Every ratio sums frames, never averages
+/// jobs; one over a base that took no time is none.
+pub fn sums(pairs: &[PairTook], threads: usize, rounds: usize, jobs: &[PlannedJob]) -> Interleaved {
     let by_round: Vec<Round> = (0..rounds)
         .map(|round| {
             let of = pairs.iter().filter(|p| p.round == round);
@@ -153,37 +151,52 @@ pub fn sums(pairs: &[PairTook], threads: usize, rounds: usize, jobs: usize) -> I
             }
         })
         .collect();
+    let by_job: Vec<JobTiming> = (jobs.iter().enumerate())
+        .map(|(place, job)| {
+            let of = pairs.iter().filter(|p| p.job == place);
+            let (base_ms, candidate_ms) =
+                of.fold((0.0, 0.0), |(b, c), p| (b + p.base.ms, c + p.candidate.ms));
+            JobTiming {
+                job: job.id.clone(),
+                sample: job.sample.clone(),
+                frames: job.frames.clone(),
+                base_ms,
+                candidate_ms,
+                ratio: ratio(candidate_ms, base_ms),
+            }
+        })
+        .collect();
     let job_ratios: Vec<f64> = (pairs.iter())
-        .filter(|p| p.base.ms > 0.0)
-        .map(|p| p.candidate.ms / p.base.ms)
+        .filter_map(|p| ratio(p.candidate.ms, p.base.ms))
         .collect();
     let total = |f: fn(&Round) -> f64| by_round.iter().map(f).sum::<f64>();
     Interleaved {
         threads,
         rounds,
-        jobs,
-        frames: pairs
-            .iter()
-            .filter(|p| p.round == 0)
-            .map(|p| p.candidate.frames)
-            .sum(),
-        job_ratio: Percentiles::of(&job_ratios).unwrap_or(Percentiles {
-            p10: 0.0,
-            p50: 0.0,
-            p90: 0.0,
-        }),
+        jobs: jobs.len(),
+        frames: jobs.iter().map(|j| j.frames.len()).sum(),
+        job_ratio: Percentiles::of(&job_ratios),
         ratio: ratio(total(|r| r.candidate_ms), total(|r| r.base_ms)),
         core_ratio: ratio(total(|r| r.candidate_core_s), total(|r| r.base_core_s)),
         by_round,
+        by_job,
     }
 }
 
-/// An invalid diagnostic at `path`, refusing the run.
-fn refused(path: &Path, message: impl Into<String>) -> Stop {
+/// An invalid diagnostic at `path` expecting `expected`, refusing the run.
+fn refused(path: &Path, message: impl Into<String>, expected: &'static str) -> Stop {
     Stop::Refused(
-        Diagnostic::new(Kind::Invalid, message).at(Place::other(path.display().to_string())),
+        Diagnostic::new(Kind::Invalid, message)
+            .at(Place::other(path.display().to_string()))
+            .expected(expected),
     )
 }
+
+/// What `--time-against` must name.
+pub const BASE_BINARY: &str = "a base binary built from the base record's clean commit";
+
+/// What the base binary must draw.
+pub const BASE_DRAWS: &str = "a base binary that draws the base record's pixels";
 
 /// Times the candidate against the base binary on `jobs`.
 pub(super) fn time_against(timing: &Timing<'_>, jobs: &[PlannedJob]) -> Step<Against> {
@@ -201,12 +214,14 @@ pub(super) fn time_against(timing: &Timing<'_>, jobs: &[PlannedJob]) -> Step<Aga
         return Err(refused(
             &args.against,
             "the base binary was not built from the base record's clean commit",
+            BASE_BINARY,
         ));
     }
     if let Some(why) = timing.platform.unlike(&probed.platform) {
         return Err(refused(
             &args.against,
             format!("the base binary draws on another platform than the base record's: {why}"),
+            "a base binary that draws on the base record's platform",
         ));
     }
     let read = |path: &Path| fs::read(path).map_err(|e| Diagnostic::io("read", path, &e));
@@ -270,11 +285,23 @@ pub(super) fn time_against(timing: &Timing<'_>, jobs: &[PlannedJob]) -> Step<Aga
         &pairs,
         args.threads,
         args.rounds,
-        jobs.len(),
+        jobs,
     )))
 }
 
-/// Draws `job` with both binaries, in round `round`'s order.
+/// The four draws of job `job` in round `round`: one side, the other
+/// twice, the first again (A C C A, or C A A C), so a drift through the
+/// pair falls on both sides alike; which side opens alternates by job and
+/// round ([`first`]).
+pub fn order(job: usize, round: usize) -> [Side; 4] {
+    match first(job, round) {
+        Side::Base => [Side::Base, Side::Candidate, Side::Candidate, Side::Base],
+        Side::Candidate => [Side::Candidate, Side::Base, Side::Base, Side::Candidate],
+    }
+}
+
+/// Draws `job` with both binaries, twice each, in round `round`'s order;
+/// each side's two draws are summed.
 fn pair(
     timing: &Timing<'_>,
     job: &PlannedJob,
@@ -282,22 +309,21 @@ fn pair(
     place: usize,
     stop: &AtomicBool,
 ) -> Step<PairTook> {
-    let sides = match first(place, round) {
-        Side::Base => [Side::Base, Side::Candidate],
-        Side::Candidate => [Side::Candidate, Side::Base],
-    };
     let mut took = PairTook {
         round,
         job: place,
         base: Took::default(),
         candidate: Took::default(),
     };
-    for side in sides {
-        let side_took = draw(timing, job, round, side, stop)?;
-        match side {
-            Side::Base => took.base = side_took,
-            Side::Candidate => took.candidate = side_took,
-        }
+    for side in order(place, round) {
+        let drew = draw(timing, job, round, side, stop)?;
+        let sum = match side {
+            Side::Base => &mut took.base,
+            Side::Candidate => &mut took.candidate,
+        };
+        sum.ms += drew.ms;
+        sum.core_s += drew.core_s;
+        sum.frames = drew.frames;
     }
     Ok(took)
 }
@@ -335,7 +361,7 @@ fn draw(
         "--record-cap".into(),
         job.frames.len().clamp(1, 8).to_string().into(),
     ]);
-    let wall = limits(job, timing.limits).wall_s;
+    let wall = timing.limits.get(&job.id).and_then(|l| l.wall_s);
     let ended = run_limited(bin, &argv, &dir.with_extension("log"), wall, stop)?;
     let failed = |reason: Failure| -> Stop {
         match side {
@@ -377,7 +403,7 @@ fn draw(
     for drawn in &draws.frames {
         let same = record
             .and_then(|r| r.frames.get(drawn.index))
-            .is_some_and(|r| same_bits(drawn, r));
+            .is_some_and(|r| same_pixels(pixels(drawn), r));
         if !same {
             return Err(match side {
                 Side::Candidate => Stop::Verdict(Verdict::PixelsDiffer {
@@ -391,6 +417,7 @@ fn draw(
                         "the base binary drew frame {} of {} otherwise than the base record",
                         drawn.index, job.sample
                     ),
+                    BASE_DRAWS,
                 ),
             });
         }
@@ -404,65 +431,6 @@ fn draw(
     };
     fs::remove_dir_all(&dir).map_err(|e| Diagnostic::io("remove", &dir, &e))?;
     Ok(took)
-}
-
-/// How a timed process ended.
-enum Ended {
-    /// It ran past its limit and was killed.
-    TimedOut,
-    /// It exited, with this code; none when a signal ended it.
-    Exited(Option<i32>),
-}
-
-/// Runs `bin argv` in a process group of its own, its output in `log`,
-/// killed past `wall_s`; a stop kills it and is the evaluator's.
-fn run_limited(
-    bin: &Path,
-    argv: &[OsString],
-    log: &Path,
-    wall_s: Option<f64>,
-    stop: &AtomicBool,
-) -> Step<Ended> {
-    if let Some(folder) = log.parent() {
-        fs::create_dir_all(folder).map_err(|e| Diagnostic::io("create", folder, &e))?;
-    }
-    let out = File::create(log).map_err(|e| Diagnostic::io("create", log, &e))?;
-    let err = out
-        .try_clone()
-        .map_err(|e| Diagnostic::io("open", log, &e))?;
-    let started = Instant::now();
-    let mut child = Command::new(bin)
-        .args(argv)
-        .stdin(Stdio::null())
-        .stdout(out)
-        .stderr(err)
-        .process_group(0)
-        .spawn()
-        .map_err(|e| Diagnostic::io("start", bin, &e))?;
-    let group = child.id();
-    loop {
-        if let Some(status) = child
-            .try_wait()
-            .map_err(|e| Diagnostic::io("wait for", bin, &e))?
-        {
-            return Ok(Ended::Exited(status.code()));
-        }
-        let late = wall_s.is_some_and(|s| started.elapsed().as_secs_f64() > s);
-        let stopped = stop.load(Ordering::SeqCst);
-        if late || stopped {
-            // Not reaped yet, the group is still the child's own.
-            let _ = signal_group(group, Signal::Kill);
-            let _ = child.wait();
-            return match stopped {
-                true => Err(Stop::Fault(Diagnostic::new(
-                    Kind::Invalid,
-                    "stopped while timing",
-                ))),
-                false => Ok(Ended::TimedOut),
-            };
-        }
-        thread::sleep(POLL);
-    }
 }
 
 #[cfg(test)]

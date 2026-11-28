@@ -1,8 +1,8 @@
 //! What drawing a base record's frames cost, by sample (`R/history.json`,
 //! `nakkash.History.1`): the peak resident memory per thread count, each
-//! frame's core-seconds per thread count, whether the sample reached its
-//! memory budget, and the frames that caught a change before. A selective
-//! run plans its jobs from it (Plan B Task 17).
+//! frame's core-seconds per thread count and whether the sample reached its
+//! memory budget. A selective run plans its jobs and limits from it (Plan
+//! B Task 17).
 //!
 //! `cover` seeds it from its frame jobs, one process per frame, each
 //! reporting its own cost (`frames --record`). Those processes run an
@@ -55,7 +55,8 @@ pub struct SampleHistory {
     pub frame_core_s: BTreeMap<usize, Vec<f64>>,
     /// Whether a frame reached the default memory budget.
     pub budget_hit: bool,
-    /// How many times each frame, by index, caught a change.
+    /// Left empty: a run counts catches in a file of its own, outside the
+    /// record ([`crate::plan::history::Catches`]), and never writes here.
     pub catches: BTreeMap<usize, u32>,
 }
 

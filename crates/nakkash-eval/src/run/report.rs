@@ -17,10 +17,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nakkash_engine::record::{Build, Hex128, Platform};
-use nakkash_format::{Diagnostic, Result};
+use nakkash_format::{Diagnostic, Kind, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::cover::store::write_whole;
+use crate::plan::FrameRef;
 
 /// The file a run's report is in, in the run's folder.
 pub const REPORT: &str = "report.json";
@@ -75,6 +76,10 @@ pub struct EvalReport {
     /// The ledger the run wrote, if any.
     #[serde(deserialize_with = "Option::deserialize")]
     pub ledger: Option<LedgerFile>,
+    /// The frame that differed, which caught the change; also written to
+    /// `RUN/catches.json`.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub caught: Option<FrameRef>,
 }
 
 /// The base record a run judged against.
@@ -149,10 +154,20 @@ pub enum Verdict {
         /// Every changed function the selection found, by name.
         functions: Vec<String>,
         /// What differs.
+        cause: Cause,
+        /// What differs, as the evaluator says it.
         reason: String,
     },
     /// An input, or the assembly, is not what it must be.
     Refused {
+        /// The kind of the refusal's diagnostic.
+        problem: Kind,
+        /// Where, when it says.
+        #[serde(deserialize_with = "Option::deserialize")]
+        path: Option<String>,
+        /// What was expected, when it says.
+        #[serde(deserialize_with = "Option::deserialize")]
+        expected: Option<String>,
         /// Why, as the evaluator says it.
         reason: String,
     },
@@ -167,6 +182,28 @@ pub enum Verdict {
         /// How it failed.
         reason: Failure,
     },
+}
+
+/// What shows a frame the selection called unaffected to be affected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Cause {
+    /// An audit frame drew other lists or pixels than the base record.
+    AuditBits,
+    /// The base record holds no record of the sample, or no such frame.
+    NoRecord,
+    /// The sample's manifest entry differs.
+    Entry,
+    /// The sample's replay differs.
+    Replay,
+    /// The sample's frame count differs.
+    FrameCount,
+    /// The frame's reference file differs.
+    File,
+    /// The frame's time differs.
+    Time,
+    /// The frame's lists differ.
+    Lists,
 }
 
 /// How a candidate process failed.
@@ -191,6 +228,16 @@ pub enum Failure {
 }
 
 impl Verdict {
+    /// The refusal of `error`: its kind, place, expected form and text.
+    pub fn refused(error: &Diagnostic) -> Verdict {
+        Verdict::Refused {
+            problem: error.kind,
+            path: error.path.as_ref().map(ToString::to_string),
+            expected: error.expected.as_ref().map(ToString::to_string),
+            reason: error.to_string(),
+        }
+    }
+
     /// The code the run exits with.
     pub fn exit_code(&self) -> u8 {
         match self {
@@ -310,13 +357,39 @@ pub struct Interleaved {
     pub frames: usize,
     /// Each round's sums.
     pub by_round: Vec<Round>,
-    /// The candidate-over-base ratio of each job's milliseconds, over every
-    /// round: its 10th, 50th and 90th percentiles.
-    pub job_ratio: Percentiles,
-    /// Σ candidate ms over Σ base ms, every round.
-    pub ratio: f64,
-    /// Σ candidate core-s over Σ base core-s, every round.
-    pub core_ratio: f64,
+    /// Each job's sums over every round, so no caller reads a file.
+    pub by_job: Vec<JobTiming>,
+    /// The candidate-over-base ratio of each job's milliseconds in each
+    /// round: its 10th, 50th and 90th percentiles; none when no base took
+    /// time.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub job_ratio: Option<Percentiles>,
+    /// Σ candidate ms over Σ base ms, every round; none when the base took
+    /// no time.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub ratio: Option<f64>,
+    /// Σ candidate core-s over Σ base core-s, every round; none as `ratio`.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub core_ratio: Option<f64>,
+}
+
+/// One job's sums over every round.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct JobTiming {
+    /// The job's id: its sample and first frame.
+    pub job: String,
+    /// The sample.
+    pub sample: String,
+    /// Its frames.
+    pub frames: Vec<usize>,
+    /// The base binary's frame milliseconds.
+    pub base_ms: f64,
+    /// The candidate's.
+    pub candidate_ms: f64,
+    /// `candidate_ms / base_ms`; none when the base took no time.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub ratio: Option<f64>,
 }
 
 /// One round's sums.
@@ -327,14 +400,16 @@ pub struct Round {
     pub base_ms: f64,
     /// The candidate's.
     pub candidate_ms: f64,
-    /// `candidate_ms / base_ms`.
-    pub ratio: f64,
+    /// `candidate_ms / base_ms`; none when the base took no time.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub ratio: Option<f64>,
     /// The base binary's processes' user and system seconds.
     pub base_core_s: f64,
     /// The candidate's.
     pub candidate_core_s: f64,
-    /// `candidate_core_s / base_core_s`.
-    pub core_ratio: f64,
+    /// `candidate_core_s / base_core_s`; none when the base took none.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub core_ratio: Option<f64>,
 }
 
 /// Three percentiles, by nearest rank.

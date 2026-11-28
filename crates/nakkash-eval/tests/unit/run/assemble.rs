@@ -120,7 +120,7 @@ fn an_assembly_of_a_sample_not_prepared_is_refused() {
     .unwrap_err();
     assert!(error.message.contains("measured 0 frames"), "{error}");
     let other = Build {
-        commit: Some("0ther".to_owned()),
+        commit: Some("other".to_owned()),
         ..build()
     };
     let error = check(

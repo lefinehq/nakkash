@@ -36,10 +36,14 @@ pub(crate) fn verdicts() -> Vec<Verdict> {
             sample: "m001".to_owned(),
             index: 7,
             functions: vec!["_RNvCs0_3toy5steps (crates/toy/src/lib.rs)".to_owned()],
+            cause: Cause::AuditBits,
             reason: "P4: the selection called the frame unaffected, and its hashes differ from the base record's".to_owned(),
         },
         Verdict::Refused {
-            reason: "the base tree is at commit c0ffee".to_owned(),
+            problem: nakkash_format::Kind::Invalid,
+            path: Some("/work/TB".to_owned()),
+            expected: Some("a clean checkout at the record's commit b0".to_owned()),
+            reason: "/work/TB: the base tree is at commit c0ffee; expected a clean checkout at the record's commit b0".to_owned(),
         },
         Verdict::CandidateFailed {
             sample: Some("m001".to_owned()),
@@ -126,21 +130,30 @@ fn report() -> EvalReport {
                 by_round: vec![Round {
                     base_ms: 1000.0,
                     candidate_ms: 800.0,
-                    ratio: 0.8,
+                    ratio: Some(0.8),
                     base_core_s: 2.0,
                     candidate_core_s: 1.5,
-                    core_ratio: 0.75,
+                    core_ratio: Some(0.75),
                 }],
-                job_ratio: Percentiles {
+                by_job: vec![JobTiming {
+                    job: "m001/00003".to_owned(),
+                    sample: "m001".to_owned(),
+                    frames: vec![3, 4],
+                    base_ms: 1000.0,
+                    candidate_ms: 800.0,
+                    ratio: Some(0.8),
+                }],
+                job_ratio: Some(Percentiles {
                     p10: 0.7,
                     p50: 0.8,
                     p90: 0.9,
-                },
-                ratio: 0.8,
-                core_ratio: 0.75,
+                }),
+                ratio: Some(0.8),
+                core_ratio: Some(0.75),
             })),
         },
         ledger: None,
+        caught: None,
     }
 }
 

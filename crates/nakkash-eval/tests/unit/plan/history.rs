@@ -1,6 +1,6 @@
 //! Unit tests for `src/plan/history.rs`: a job's peak comes from its
-//! sample's history at its thread count, and a catch is counted in the
-//! record's history.
+//! sample's history at its thread count, and catches are counted in a
+//! file of their own.
 
 use std::collections::BTreeMap;
 
@@ -34,19 +34,25 @@ fn a_peak_is_the_samples_at_its_threads_else_its_highest() {
 }
 
 #[test]
-fn a_catch_is_counted_in_the_records_history() {
+fn catches_are_counted_in_a_file_of_their_own() {
     let dir = scratch("plan-catch");
+    let path = dir.join("catches.json");
     let frame = FrameRef {
         sample: "m002".to_owned(),
         index: 4,
     };
-    record_catch(&dir, &frame).unwrap();
-    record_catch(&dir, &frame).unwrap();
-    let read = History::read(&dir).unwrap();
-    assert_eq!(read.catches(&frame), 2);
-    history().write(&dir).unwrap();
-    record_catch(&dir, &frame).unwrap();
-    let read = History::read(&dir).unwrap();
-    assert_eq!(read.catches(&frame), 1);
-    assert_eq!(read.peak_mib("m001", 1), 300);
+    // An absent file holds no catch.
+    let mut catches = Catches::read(&path).unwrap();
+    assert_eq!(catches.count(&frame), 0);
+    catches.add(&frame);
+    catches.add(&frame);
+    catches.write(&path).unwrap();
+    assert_eq!(Catches::read(&path).unwrap().count(&frame), 2);
+    std::fs::write(
+        &path,
+        r#"{"schema":"nakkash.Catches.1","frames":{},"extra":1}"#,
+    )
+    .unwrap();
+    let error = Catches::read(&path).unwrap_err();
+    assert_eq!(error.kind, nakkash_format::Kind::Invalid);
 }

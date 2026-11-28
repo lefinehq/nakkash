@@ -26,7 +26,7 @@ use nakkash_eval::select::{SelectArgs, Selection, select};
 use nakkash_eval::run::report::{EvalReport, LimitPolicy, Mode};
 use nakkash_eval::run::selection::Interim;
 use nakkash_eval::run::time::TimeArgs;
-use nakkash_eval::run::{RunArgs, evaluate};
+use nakkash_eval::run::{RunArgs, evaluate, exit_code};
 use nakkash_format::{Diagnostic, Kind, Result};
 
 /// Judge a candidate tree against a base record, drawing only the frames
@@ -252,6 +252,15 @@ struct RunFlags {
     /// A job may hold this many times the memory it was admitted at.
     #[arg(long, value_name = "X", default_value = "2")]
     limit_memory_factor: f64,
+    /// The wall limit of the candidate's prepare, plain run and assembly,
+    /// in seconds; the job limit of every recorded frame when not given.
+    #[arg(long, value_name = "S")]
+    limit_process_s: Option<f64>,
+    /// A file of the frames that caught changes before, outside the base
+    /// record: read for the order, and added to, at best, by a run that
+    /// finds a frame differing.
+    #[arg(long, value_name = "FILE")]
+    catches: Option<PathBuf>,
     /// Time the candidate against this base binary after every pass found
     /// no difference.
     #[arg(long, value_name = "A")]
@@ -311,6 +320,8 @@ impl RunFlags {
                 time_floor_s: self.limit_floor_s,
                 memory_factor: self.limit_memory_factor,
             },
+            process_limit_s: self.limit_process_s,
+            catches: self.catches,
             time,
         })
     }
@@ -408,16 +419,22 @@ fn run(command: Command, json: bool) -> Result<ExitCode> {
         Command::Run(flags) => {
             let args = flags.args()?;
             // Refuses a dirty or unidentified evaluator itself, in its report.
-            let report = evaluate(&args, &Interim, &pin::evaluator(), audit::seed())?;
-            match json {
-                true => println!(
-                    "{}",
-                    serde_json::to_string(&report)
-                        .map_err(|e| Diagnostic::new(Kind::Invalid, e.to_string()))?
-                ),
-                false => println!("{}", run_line(&report)),
+            let evaluated =
+                evaluate(&args, &Interim, &pin::evaluator(), audit::seed()).and_then(|report| {
+                    let line = match json {
+                        true => serde_json::to_string(&report)
+                            .map_err(|e| Diagnostic::new(Kind::Io, e.to_string()))?,
+                        false => run_line(&report),
+                    };
+                    println!("{line}");
+                    Ok(report)
+                });
+            // Once its input is read, any failure of the evaluator is its
+            // own: exit 1, whatever the diagnostic's kind.
+            if let Err(error) = &evaluated {
+                eprintln!("nakkash-eval: {error}");
             }
-            Ok(ExitCode::from(report.verdict.exit_code()))
+            Ok(ExitCode::from(exit_code(&evaluated)))
         }
         Command::Compare {
             a,

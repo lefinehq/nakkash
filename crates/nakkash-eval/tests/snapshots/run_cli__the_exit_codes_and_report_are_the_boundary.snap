@@ -1,7 +1,7 @@
 ---
 source: crates/nakkash-eval/tests/run_cli.rs
-assertion_line: 859
+assertion_line: 1047
 expression: "format!(\"{keys:?}\\n{}\", serde_json::to_string(&report.verdict).unwrap())"
 ---
-["schema", "evaluator", "mode", "base", "candidate", "verdict", "frames", "checked_threads", "limits", "time", "ledger"]
+["schema", "evaluator", "mode", "base", "candidate", "verdict", "frames", "checked_threads", "limits", "time", "ledger", "caught"]
 {"kind":"ledger-written"}
