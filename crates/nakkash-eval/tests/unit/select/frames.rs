@@ -1,12 +1,11 @@
 //! Unit tests for `src/select/frames.rs`: a frame is affected by any
 //! condition that ran an affected function, under the policy's phases; a
 //! frame's identities or its sample's place select it without code; and
-//! the selection only grows with what is affected.
+//! its properties over generated changes are in the tests of `select`.
 
 use std::collections::BTreeMap;
 
 use nakkash_engine::record::{Hex128, PlanSchema, PlannedFrame, Schema};
-use proptest::prelude::*;
 
 use super::*;
 use crate::cover::store::Phases;
@@ -68,7 +67,7 @@ fn covered(index: usize, conditions: Vec<(Vec<u32>, Vec<u32>)>) -> FrameCoverage
 }
 
 /// A base record, its coverage and the candidate's plans, by sample.
-type Inputs = (
+pub(crate) type Inputs = (
     BTreeMap<String, SampleRecord>,
     BTreeMap<String, Vec<FrameCoverage>>,
     BTreeMap<String, FramePlan>,
@@ -77,7 +76,7 @@ type Inputs = (
 /// One sample `m001` of three frames: frame 0 runs fn 1 at one thread,
 /// frame 1 runs fn 2 only at the production count, frame 2 runs fn 3 only
 /// before drawing.
-fn inputs() -> Inputs {
+pub(crate) fn inputs() -> Inputs {
     let record = record("m001", 1, 3);
     let plans = BTreeMap::from([("m001".to_owned(), plan(&record))]);
     let coverage = BTreeMap::from([(
@@ -223,72 +222,4 @@ fn a_frame_without_coverage_is_affected_by_any_code() {
             .iter()
             .all(|f| f.reason == Reason::Unaffected)
     );
-}
-
-/// Random coverage of `frames` frames over functions `0..8`, under two
-/// conditions.
-fn random_coverage(frames: usize) -> impl Strategy<Value = Vec<FrameCoverage>> {
-    let ids = || prop::collection::btree_set(0u32..8, 0..4);
-    prop::collection::vec((ids(), ids(), ids(), ids()), frames).prop_map(|lists| {
-        (lists.into_iter().enumerate())
-            .map(|(index, (a, b, c, d))| {
-                let executed = |ids: std::collections::BTreeSet<u32>| {
-                    Executed(ids.into_iter().map(|id| (FnId(id), 1)).collect())
-                };
-                FrameCoverage {
-                    index,
-                    conditions: vec![
-                        Phases {
-                            prepare: executed(a),
-                            draw: executed(b),
-                        },
-                        Phases {
-                            prepare: executed(c),
-                            draw: executed(d),
-                        },
-                    ],
-                }
-            })
-            .collect()
-    })
-}
-
-proptest! {
-    /// Adding affected functions never shrinks the selection, under either
-    /// policy.
-    #[test]
-    fn the_selection_is_monotone(
-        coverage in random_coverage(3),
-        some in prop::collection::btree_set(0u32..8, 0..4),
-        more in prop::collection::btree_set(0u32..8, 0..4),
-    ) {
-        let (base, _, plans) = inputs();
-        let coverage = BTreeMap::from([("m001".to_owned(), coverage)]);
-        let fewer = Affected::Functions(some.iter().map(|id| FnId(*id)).collect());
-        let all = Affected::Functions(some.union(&more).map(|id| FnId(*id)).collect());
-        for policy in [Policy::Whole, Policy::DrawPhase] {
-            let before = select(&base, &coverage, &plans, &fewer, policy);
-            let after = select(&base, &coverage, &plans, &all, policy);
-            for (b, a) in before["m001"].iter().zip(&after["m001"]) {
-                prop_assert!(!b.reason.affected() || a.reason.affected());
-            }
-        }
-    }
-
-    /// A frame whose executed set meets a changed function is never
-    /// unaffected.
-    #[test]
-    fn a_frame_running_a_changed_fn_is_never_unaffected(
-        coverage in random_coverage(3),
-        changed in prop::collection::btree_set(0u32..8, 1..4),
-    ) {
-        let (base, _, plans) = inputs();
-        let affected = Affected::Functions(changed.iter().map(|id| FnId(*id)).collect());
-        let by_id = BTreeMap::from([("m001".to_owned(), coverage.clone())]);
-        let frames = select(&base, &by_id, &plans, &affected, Policy::Whole);
-        for (frame, ran) in frames["m001"].iter().zip(&coverage) {
-            let meets = ran.executed().0.iter().any(|(id, _)| changed.contains(&id.0));
-            prop_assert!(!meets || frame.reason.affected());
-        }
-    }
 }

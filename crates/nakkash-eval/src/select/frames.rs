@@ -189,4 +189,4 @@ pub fn select(
 
 #[cfg(test)]
 #[path = "../../tests/unit/select/frames.rs"]
-mod tests;
+pub(crate) mod tests;
