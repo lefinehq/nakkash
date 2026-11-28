@@ -10,10 +10,19 @@
 //!
 //! At [`dump_phase`] the counters so far are written to its file, then
 //! reset, and the runtime is pointed back at the file it was given at
-//! start-up by its environment (the default name when none was given), so
-//! the write it makes at exit holds only what ran after the split, and no
-//! file holds a phase twice.
+//! start-up by its environment (the default name when none, or an empty
+//! one, was given), so the write it makes at exit holds only what ran
+//! after the split, and no file holds a phase twice.
+//!
+//! Between that write and the reset, counts that other threads add are in
+//! neither file: the split is made when no other thread runs counted code,
+//! as `nakkash frames --phases` makes it, after every frame's lists are
+//! built and before any frame is drawn. A process splits its counters once;
+//! a second split is refused, as its first phase would hold only the
+//! counts since the first. File names holding `%` are refused: the runtime
+//! reads them as patterns, and one of them changes how it writes.
 
+use std::ffi::{CString, OsStr};
 use std::path::Path;
 
 use nakkash_format::{Diagnostic, Kind, Result};
@@ -24,13 +33,15 @@ pub const COUNTED: bool = cfg!(nakkash_coverage);
 
 /// Writes the coverage counters so far to `path`, which it replaces, and
 /// resets them, so the counters the process writes at exit hold only what
-/// runs after this call.
+/// runs after this call. Called once a process, when no other thread runs
+/// counted code.
 ///
 /// # Errors
 /// An invalid diagnostic, before anything is written, in a binary built
-/// without coverage counters ([`require_counters`]), or for a path holding
-/// a nul byte; an I/O one when an earlier file at `path` cannot be
-/// removed or the counters cannot be written.
+/// without coverage counters ([`require_counters`]); for `path`, or the
+/// start-up file, holding `%`, which the runtime reads as a pattern, or a nul byte; or on a
+/// second call in the process. An I/O one when an earlier file at `path`
+/// cannot be removed or the counters cannot be written.
 pub fn dump_phase(path: &Path) -> Result<()> {
     require_counters()?;
     counters::dump(path)
@@ -52,12 +63,65 @@ pub fn require_counters() -> Result<()> {
     }
 }
 
-/// The calls into the counters' runtime, in a binary built with them. Each
-/// call leaks its two file names, a few bytes, once a process.
+/// The file names a split hands the runtime, as C strings: `path`, for
+/// the counters so far, and `start_up`, the file the runtime was given at
+/// start-up by its environment, for the counters written at exit; none
+/// when it was given none, or an empty one, which the runtime takes as its
+/// default name.
+///
+/// # Errors
+/// An invalid diagnostic, with the name, for one holding `%`, which the
+/// runtime would read as a pattern, or a nul byte.
+#[cfg_attr(
+    not(nakkash_coverage),
+    allow(dead_code, reason = "split with counters only, tested everywhere")
+)]
+pub(crate) fn phase_files(
+    path: &Path,
+    start_up: Option<&OsStr>,
+) -> Result<(CString, Option<CString>)> {
+    let named = |name: &OsStr| {
+        let bytes = name.as_encoded_bytes();
+        let refusal = match (bytes.contains(&b'%'), CString::new(bytes)) {
+            (true, _) => Err("it holds `%`, which the runtime reads as a pattern".to_owned()),
+            (false, Err(e)) => Err(e.to_string()),
+            (false, Ok(name)) => Ok(name),
+        };
+        refusal.map_err(|why| {
+            Diagnostic::new(Kind::Invalid, format!("{name:?}: {why}"))
+                .expected("a coverage file name without `%` or nul bytes")
+        })
+    };
+    let phase = named(path.as_os_str())?;
+    let rest = start_up
+        .filter(|name| !name.is_empty())
+        .map(named)
+        .transpose()?;
+    Ok((phase, rest))
+}
+
+/// The stub of a binary built without coverage counters: it refuses.
+#[cfg(not(nakkash_coverage))]
+mod counters {
+    use std::path::Path;
+
+    use nakkash_format::Result;
+
+    /// Refuses, touching nothing ([`super::require_counters`]).
+    ///
+    /// # Errors
+    /// Always, as [`super::require_counters`].
+    pub(super) fn dump(_path: &Path) -> Result<()> {
+        super::require_counters()
+    }
+}
+
+/// The calls into the counters' runtime, in a binary built with them.
 #[cfg(nakkash_coverage)]
 mod counters {
     use std::ffi::{CString, c_char, c_int};
     use std::path::Path;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::{fs, io};
 
     use nakkash_format::{Diagnostic, Kind, Result};
@@ -78,17 +142,13 @@ mod counters {
     /// start-up.
     const FILE_VARIABLE: &str = "LLVM_PROFILE_FILE";
 
-    /// `path` as a C string that lives for the rest of the process: the
-    /// runtime may keep the pointer it is given.
-    ///
-    /// # Errors
-    /// An invalid diagnostic for a path holding a nul byte.
-    fn kept(path: &Path) -> Result<&'static CString> {
-        let name = CString::new(path.as_os_str().as_encoded_bytes()).map_err(|e| {
-            Diagnostic::new(Kind::Invalid, format!("`{}`: {e}", path.display()))
-                .expected("a path without nul bytes")
-        })?;
-        Ok(Box::leak(Box::new(name)))
+    /// Whether the process split its counters already.
+    static SPLIT: AtomicBool = AtomicBool::new(false);
+
+    /// `name`, kept for the rest of the process: the runtime may keep the
+    /// pointer it is given. Leaked once, as a process splits once.
+    fn kept(name: CString) -> &'static CString {
+        Box::leak(Box::new(name))
     }
 
     /// Writes the counters so far to `path`, resets them and points the
@@ -97,11 +157,17 @@ mod counters {
     /// # Errors
     /// As [`super::dump_phase`].
     pub(super) fn dump(path: &Path) -> Result<()> {
-        let phase = kept(path)?;
-        let rest = match std::env::var_os(FILE_VARIABLE) {
-            Some(file) => kept(Path::new(&file))?.as_ptr(),
-            None => std::ptr::null(),
-        };
+        let start_up = std::env::var_os(FILE_VARIABLE);
+        let (phase, rest) = super::phase_files(path, start_up.as_deref())?;
+        if SPLIT.swap(true, Ordering::AcqRel) {
+            return Err(Diagnostic::new(
+                Kind::Invalid,
+                "the coverage counters were split once already in this process",
+            )
+            .expected("one split a process"));
+        }
+        let phase = kept(phase);
+        let rest = rest.map_or(std::ptr::null(), |rest| kept(rest).as_ptr());
         // A write appends to a file of the same name, so one from before
         // goes first.
         match fs::remove_file(path) {
@@ -110,9 +176,9 @@ mod counters {
             }
             _ => {}
         }
-        // SAFETY: the pointer is to a nul-terminated string that lives for
-        // the rest of the process (`kept`), and the runtime reads it as a
-        // file name pattern.
+        // SAFETY: the pointer is to a nul-terminated string without `%`
+        // that lives for the rest of the process (`kept`), and the runtime
+        // reads it as a file name.
         unsafe { __llvm_profile_set_filename(phase.as_ptr()) };
         // SAFETY: takes no argument; the runtime writes its counters to
         // the file set above.
@@ -120,8 +186,8 @@ mod counters {
         // SAFETY: takes no argument; the runtime zeroes its own counters.
         unsafe { __llvm_profile_reset_counters() };
         // SAFETY: `rest` is null, which the runtime takes as its default
-        // name, or a nul-terminated string that lives for the rest of the
-        // process (`kept`).
+        // name, or a nul-terminated string without `%` that lives for the
+        // rest of the process (`kept`).
         unsafe { __llvm_profile_set_filename(rest) };
         match written {
             0 => Ok(()),
@@ -134,22 +200,6 @@ mod counters {
             )
             .expected("a writable file for the counters")),
         }
-    }
-}
-
-/// The stub of a binary built without coverage counters: it refuses.
-#[cfg(not(nakkash_coverage))]
-mod counters {
-    use std::path::Path;
-
-    use nakkash_format::Result;
-
-    /// Refuses, touching nothing ([`super::require_counters`]).
-    ///
-    /// # Errors
-    /// Always, as [`super::require_counters`].
-    pub(super) fn dump(_path: &Path) -> Result<()> {
-        super::require_counters()
     }
 }
 
