@@ -42,6 +42,23 @@ pub enum Val {
     Text(String),
     /// A marker, as a marker key reads beside its time.
     Marker(Box<Marker>),
+    /// A path, as `createPath` gives it.
+    Path(Box<Shape>),
+}
+
+/// A path's vertices and their tangents, as `createPath(points,
+/// inTangents, outTangents, isClosed)` takes them: in the pixels of the
+/// property's group, each tangent an offset from its vertex.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Shape {
+    /// The vertices, in order.
+    pub points: Vec<[f64; 2]>,
+    /// Each vertex's incoming control point, from the vertex.
+    pub in_tangents: Vec<[f64; 2]>,
+    /// Each vertex's outgoing control point, from the vertex.
+    pub out_tangents: Vec<[f64; 2]>,
+    /// Whether the last vertex joins the first.
+    pub closed: bool,
 }
 
 /// What a marker key reads beside its time and index: `comment`,

@@ -28,7 +28,7 @@ mod rewrite;
 
 #[cfg(feature = "engine")]
 pub use engine::{Compiled, Engine, Failure, Limits, Program, Run, STACK_SIZE};
-pub use host::{Host, Marker, Missing, NodeId, NodeKind, Select, Val};
+pub use host::{Host, Marker, Missing, NodeId, NodeKind, Select, Shape, Val};
 #[cfg(feature = "engine")]
 pub use rewrite::{Rewritten, rewrite};
 

@@ -16,7 +16,7 @@ use boa_engine::{
 use nakkash_format::{Diagnostic, Kind, Result};
 
 use crate::Dialect;
-use crate::host::{Host, Marker, Missing, NodeId, NodeKind, Select, Val};
+use crate::host::{Host, Marker, Missing, NodeId, NodeKind, Select, Shape, Val};
 use crate::noise;
 use crate::rewrite::{callee_at, rewrite};
 
@@ -206,7 +206,73 @@ fn to_js(value: Val, ctx: &mut Context) -> JsValue {
         Val::Vector(v) => JsArray::from_iter(v.into_iter().map(JsValue::from), ctx).into(),
         Val::Text(t) => JsString::from(t.as_str()).into(),
         Val::Marker(marker) => marker_js(&marker, ctx),
+        Val::Path(shape) => path_js(&shape, ctx),
     }
+}
+
+/// A path as the object `createPath` gives: its points and tangents as
+/// arrays of pairs, and whether it is closed.
+fn path_js(shape: &Shape, ctx: &mut Context) -> JsValue {
+    let pairs = |pairs: &[[f64; 2]], ctx: &mut Context| -> JsValue {
+        let items: Vec<JsValue> = pairs
+            .iter()
+            .map(|p| JsArray::from_iter(p.iter().map(|&n| JsValue::from(n)), ctx).into())
+            .collect();
+        JsArray::from_iter(items, ctx).into()
+    };
+    let fields = [
+        ("points", pairs(&shape.points, ctx)),
+        ("inTangents", pairs(&shape.in_tangents, ctx)),
+        ("outTangents", pairs(&shape.out_tangents, ctx)),
+        ("closed", shape.closed.into()),
+        ("$path", true.into()),
+    ];
+    let object = JsObject::with_object_proto(ctx.intrinsics());
+    for (name, value) in fields {
+        object
+            .set(JsString::from(name), value, false, ctx)
+            .expect("a plain object takes any key");
+    }
+    object.into()
+}
+
+/// The path `object` holds, when it is one `createPath` gave: `None` for
+/// any other object.
+fn path_from_js(object: &JsObject, ctx: &mut Context) -> std::result::Result<Option<Val>, String> {
+    let get = |name: &str, ctx: &mut Context| {
+        object
+            .get(JsString::from(name), ctx)
+            .map_err(|e| e.to_string())
+    };
+    if !get("$path", ctx)?.to_boolean() {
+        return Ok(None);
+    }
+    let mut pairs = |name: &str| -> std::result::Result<Vec<[f64; 2]>, String> {
+        let list = get(name, ctx)?;
+        let Some(list) = list
+            .as_object()
+            .and_then(|o| JsArray::from_object(o.clone()).ok())
+        else {
+            return Err(format!("its path's `{name}` is not a list"));
+        };
+        let length = list.length(ctx).map_err(|e| e.to_string())?;
+        (0..length)
+            .map(|i| {
+                let pair = list.get(i, ctx).map_err(|e| e.to_string())?;
+                match from_js(&pair, ctx)? {
+                    Val::Vector(v) if v.len() >= 2 => Ok([v[0], v[1]]),
+                    _ => Err(format!("its path's `{name}` holds something not a point")),
+                }
+            })
+            .collect()
+    };
+    let shape = Shape {
+        points: pairs("points")?,
+        in_tangents: pairs("inTangents")?,
+        out_tangents: pairs("outTangents")?,
+        closed: get("closed", ctx)?.to_boolean(),
+    };
+    Ok(Some(Val::Path(Box::new(shape))))
 }
 
 /// A marker as the object a marker key spreads over itself: its fields
@@ -252,6 +318,9 @@ fn from_js(value: &JsValue, ctx: &mut Context) -> std::result::Result<Val, Strin
                 out.push(n);
             }
             return Ok(Val::Vector(out));
+        }
+        if let Some(path) = path_from_js(&object, ctx)? {
+            return Ok(path);
         }
         let primitive = value
             .to_primitive(ctx, boa_engine::value::PreferredType::Number)
@@ -457,6 +526,14 @@ fn natives() -> Vec<(&'static str, usize, NativeFunction)> {
                 let (next, value) = noise::next(st.random.get());
                 st.random.set(next);
                 Ok(value.into())
+            }),
+        ),
+        (
+            "__unknown",
+            1,
+            NativeFunction::from_fn_ptr(|_, a, ctx| {
+                let what = arg(a, 0).to_string(ctx)?.to_std_string_escaped();
+                Err(missing(ctx, Missing::Unknown(what)))
             }),
         ),
         (

@@ -19,9 +19,12 @@ struct TestNode {
     value: Option<Val>,
     /// Holds an expression not baked yet.
     pending: bool,
+    /// A layer's parent.
+    parent: Option<NodeId>,
 }
 
-/// A project: comp "Main" (30 fps), layers "CONTROLS" and "Title".
+/// A project: comp "Main" (30 fps), layers "CONTROLS" and "Title", and
+/// the rig of [`rig`].
 struct TestHost {
     nodes: Vec<TestNode>,
 }
@@ -121,6 +124,7 @@ fn project() -> (Rc<TestHost>, Ids) {
         "ADBE Scale",
         vec![(0.0, v2(0.0, 0.0)), (1.0, v2(100.0, 100.0))],
     );
+    rig(&mut h, main);
     let words = h.add(Some(title), NodeKind::Group, "ADBE Text Properties");
     let text = h.property(
         words,
@@ -138,6 +142,51 @@ fn project() -> (Rc<TestHost>, Ids) {
     )
 }
 
+/// Layers in `main` whose spaces nest, as a connector line's do: "Rig" at
+/// [100, 50], turned 90° and scaled 200 %; "Card" under it at [20, 0],
+/// its anchor [10, 10], scaled 50 %; "Line" under it as it is, with a
+/// path; and "Deep", a 3D layer.
+fn rig(h: &mut TestHost, main: NodeId) {
+    let layer = |h: &mut TestHost, name: &str, parent: Option<NodeId>, props: &[(&str, Val)]| {
+        let id = h.add(Some(main), NodeKind::Layer, name);
+        h.nodes[id as usize].parent = parent;
+        let transform = h.add(Some(id), NodeKind::Group, "ADBE Transform Group");
+        for (name, value) in props {
+            h.property(transform, name, value.clone());
+        }
+        id
+    };
+    let rig = layer(
+        h,
+        "Rig",
+        None,
+        &[
+            ("ADBE Position", v2(100.0, 50.0)),
+            ("ADBE Scale", v2(200.0, 200.0)),
+            ("ADBE Rotate Z", Val::Number(90.0)),
+        ],
+    );
+    layer(
+        h,
+        "Card",
+        Some(rig),
+        &[
+            ("ADBE Anchor Point", v2(10.0, 10.0)),
+            ("ADBE Position", v2(20.0, 0.0)),
+            ("ADBE Scale", v2(50.0, 50.0)),
+        ],
+    );
+    let line = layer(h, "Line", Some(rig), &[]);
+    let contents = h.add(Some(line), NodeKind::Group, "ADBE Root Vectors Group");
+    h.property(contents, "ADBE Vector Shape", Val::Number(0.0));
+    layer(
+        h,
+        "Deep",
+        None,
+        &[("ADBE Anchor Point", Val::Vector(vec![0.0, 0.0, 0.0]))],
+    );
+}
+
 /// The language's attribute names, as the test host knows them.
 fn attribute(name: &str) -> Option<&'static str> {
     Some(match name {
@@ -147,6 +196,8 @@ fn attribute(name: &str) -> Option<&'static str> {
         "opacity" => "ADBE Opacity",
         "rotation" => "ADBE Rotate Z",
         "scale" => "ADBE Scale",
+        "anchorPoint" => "ADBE Anchor Point",
+        "content" => "ADBE Root Vectors Group",
         _ => return None,
     })
 }
@@ -186,8 +237,8 @@ impl Host for TestHost {
             },
         }
     }
-    fn link(&self, _: NodeId, _: &str) -> Option<NodeId> {
-        None
+    fn link(&self, node: NodeId, name: &str) -> Option<NodeId> {
+        (name == "parent").then(|| self.nodes[node as usize].parent)?
     }
     fn attribute(&self, node: NodeId, name: &str) -> Option<Val> {
         let n = &self.nodes[node as usize];
@@ -473,8 +524,8 @@ fn a_value_that_is_not_one_is_an_error() {
 /// on a later line and with arithmetic rewritten before it.
 #[rstest::rstest]
 #[case::a_layer_method(
-    "var a = 1;\nvar b = a + 2;\nthisComp.layer(\"Title\").toComp([0, 0])",
-    "thisComp.layer(\"Title\").toComp"
+    "var a = 1;\nvar b = a + 2;\nthisComp.layer(\"Title\").sampleImage([0, 0])",
+    "thisComp.layer(\"Title\").sampleImage"
 )]
 #[case::a_bare_name("var f = 3;\nf(1)", "f")]
 #[case::inside_a_function("function g(h) {\n  return h(2);\n}\ng(5)", "h")]
@@ -486,6 +537,74 @@ fn a_call_that_finds_no_function_names_the_callee(#[case] source: &str, #[case] 
         error.contains(&format!("`{callee}` is not a callable function")),
         "{error}"
     );
+}
+
+/// The node of the path on the rig's "Line".
+fn line_path() -> NodeId {
+    let (host, _) = project();
+    (0..host.nodes.len() as NodeId)
+        .find(|&n| host.nodes[n as usize].name == "ADBE Vector Shape")
+        .unwrap()
+}
+
+/// `value`'s numbers, rounded to a millionth, so a turn's rounding goes.
+fn rounded(value: Val) -> Vec<f64> {
+    let Val::Vector(v) = value else {
+        panic!("{value:?} is not a vector");
+    };
+    v.iter().map(|n| (n * 1e6).round() / 1e6 + 0.0).collect()
+}
+
+/// A point moves through every layer it is under, and back: Card's anchor
+/// lands at Rig's place for it, and Line, under Rig too, reads it in its
+/// own space.
+#[rstest::rstest]
+#[case::to_comp("thisComp.layer(\"Card\").toComp([10, 10])", &[100.0, 90.0])]
+#[case::its_anchor("var c = thisComp.layer(\"Card\"); c.toComp(c.transform.anchorPoint)", &[100.0, 90.0])]
+#[case::from_comp("fromComp([100, 90])", &[20.0, 0.0])]
+#[case::round_trip("fromComp(thisComp.layer(\"Card\").toComp([3, 4]))", &[16.5, -3.0])]
+#[case::to_world("thisComp.layer(\"Card\").toWorld([10, 10, 0])", &[100.0, 90.0, 0.0])]
+#[case::a_direction("thisComp.layer(\"Card\").toCompVec([10, 0])", &[0.0, 10.0])]
+#[case::a_3d_layer_in_the_world("thisComp.layer(\"Deep\").toWorld([1, 2, 3])", &[1.0, 2.0, 3.0])]
+fn layer_space_follows_the_parents(#[case] source: &str, #[case] expected: &[f64]) {
+    assert_eq!(rounded(value(eval(source, line_path(), 0.0))), expected);
+}
+
+#[test]
+fn a_3d_layer_in_its_comp_cannot_be_known() {
+    assert!(matches!(
+        eval("thisComp.layer(\"Deep\").toComp([0, 0, 0])", line_path(), 0.0),
+        Err(Failure::Unknown(what)) if what.contains("camera")
+    ));
+}
+
+/// The connector line's expression: a path through two layers' places
+/// in the line's own space, with a corner between them.
+#[test]
+fn create_path_gives_a_path() {
+    let source = "var p1 = thisLayer.fromComp(thisComp.layer(\"Card\").toComp([10, 10]));\n\
+                  var p2 = thisLayer.fromComp([120, 50]);\n\
+                  createPath([p1, [p1[0], p2[1]], p2], inTangents = [], outTangents = [[1, 2]], isClosed = false)";
+    let Val::Path(shape) = value(eval(source, line_path(), 0.0)) else {
+        panic!("not a path");
+    };
+    let round = |p: &[[f64; 2]]| -> Vec<[f64; 2]> {
+        p.iter()
+            .map(|q| q.map(|n| (n * 1e6).round() / 1e6 + 0.0))
+            .collect()
+    };
+    assert_eq!(
+        round(&shape.points),
+        vec![[20.0, 0.0], [20.0, -10.0], [0.0, -10.0]]
+    );
+    assert_eq!(shape.in_tangents, vec![[0.0, 0.0]; 3]);
+    assert_eq!(shape.out_tangents, vec![[1.0, 2.0], [0.0, 0.0], [0.0, 0.0]]);
+    assert!(!shape.closed);
+    let Val::Path(square) = value(eval("createPath()", line_path(), 0.0)) else {
+        panic!("not a path");
+    };
+    assert_eq!(square.points.len(), 4);
+    assert!(square.closed);
 }
 
 #[test]

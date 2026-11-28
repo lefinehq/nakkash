@@ -16,10 +16,81 @@ use nakkash_format::property::Target;
 
 use super::Walk;
 use super::items::{Place, plural, range_text};
-use super::keys::{Convert, Written, every_frame, fitted, held_words, on_layer_clock};
+use super::keys::{Convert, Written, every_frame, fitted, held_words, on_layer_clock, written};
 use super::report::{ExpressionReport, Outcome};
 use crate::bake::{Bake, Sampled, Samples};
-use crate::model::{Property, Stream, TextDocument, Value};
+use crate::model::{Interpolation, Keyframe, Path, Property, Stream, TextDocument, Value};
+
+/// How far, in pixels, a baked path between two keys may stray from the
+/// path an expression gave at a frame: a hundredth, as for positions.
+const PATH_TOLERANCE: f64 = 0.01;
+
+/// The most frames one span between two kept path keys covers, which
+/// bounds the work [`thinned`] does on a long, straight run.
+const LONGEST_SPAN: usize = 256;
+
+/// The samples of `paths`, at `times`, to key: the first and last, and
+/// between them the fewest that the paths in each span lie within
+/// `tolerance` of, interpolated linearly, every point and tangent. Paths
+/// of different shapes, in vertex count or closure, are never one span.
+fn thinned(times: &[f64], paths: &[Path], tolerance: f64) -> Vec<usize> {
+    // A path that never changes is one value.
+    if paths.iter().all(|p| *p == paths[0]) {
+        return vec![0];
+    }
+    let mut kept = vec![0];
+    let mut start = 0;
+    while start + 1 < paths.len() {
+        let mut end = start + 1;
+        while end + 1 < paths.len()
+            && end + 1 - start <= LONGEST_SPAN
+            && span_error(times, paths, start, end + 1) <= tolerance
+        {
+            end += 1;
+        }
+        kept.push(end);
+        start = end;
+    }
+    kept
+}
+
+/// How far the paths strictly between `from` and `to` lie from the ones
+/// linear keys at both ends give; infinite where a path's shape differs.
+fn span_error(times: &[f64], paths: &[Path], from: usize, to: usize) -> f64 {
+    let (a, b) = (&paths[from], &paths[to]);
+    let mut worst = 0.0_f64;
+    for i in from..=to {
+        let p = &paths[i];
+        if p.closed != a.closed || p.vertices.len() != a.vertices.len() {
+            return f64::INFINITY;
+        }
+        if i == from || i == to {
+            continue;
+        }
+        let u = (times[i] - times[from]) / (times[to] - times[from]);
+        let lerp = |x: f64, y: f64| x + (y - x) * u;
+        for ((v, va), vb) in p.vertices.iter().zip(&a.vertices).zip(&b.vertices) {
+            for (got, (x, y)) in [
+                (v.point, (va.point, vb.point)),
+                (v.in_tangent, (va.in_tangent, vb.in_tangent)),
+                (v.out_tangent, (va.out_tangent, vb.out_tangent)),
+            ] {
+                for d in 0..2 {
+                    worst = worst.max((got[d] - lerp(x[d], y[d])).abs());
+                }
+            }
+        }
+    }
+    worst
+}
+
+/// The largest distance, in pixels, from a sampled path to the keys
+/// `kept` of it give: none for one kept, which every sample equals.
+fn path_error(times: &[f64], paths: &[Path], kept: &[usize]) -> f64 {
+    kept.windows(2)
+        .map(|w| span_error(times, paths, w[0], w[1]))
+        .fold(0.0, f64::max)
+}
 
 /// One track a baked property becomes: its target's name, the component
 /// target it sets when it sets one, and its keys.
@@ -97,6 +168,9 @@ impl<'p> Walk<'p> {
         let Ok(samples) = &bake.outcome else {
             return None;
         };
+        if let Sampled::Paths(paths) = &samples.values {
+            return self.baked_paths(bake, samples, paths, property, (target, convert), place);
+        }
         let Sampled::Numbers {
             channels,
             tolerances,
@@ -238,6 +312,71 @@ impl<'p> Walk<'p> {
             },
         });
         Some(tracks)
+    }
+
+    /// The track of a path expression's `paths`, sampled at `samples`'
+    /// times, written to `target` through `convert`: one path when it never
+    /// changes, else linear keys, none kept that the keys around it give
+    /// within [`PATH_TOLERANCE`] ([`thinned`]). Reported as
+    /// [`Self::baked_tracks`] reports.
+    fn baked_paths(
+        &mut self,
+        bake: &Bake,
+        samples: &Samples,
+        paths: &[Path],
+        property: &Property,
+        (target, convert): (&str, Convert),
+        place: &Place<'_>,
+    ) -> Option<Vec<BakedTrack>> {
+        let kept = thinned(&samples.times, paths, PATH_TOLERANCE);
+        let stream = match kept.as_slice() {
+            [one] => Stream::Static(Value::Path(paths[*one].clone())),
+            _ => Stream::Animated(
+                kept.iter()
+                    .map(|&i| Keyframe {
+                        time: samples.times[i],
+                        value: Value::Path(paths[i].clone()),
+                        in_interpolation: Interpolation::Linear,
+                        out_interpolation: Interpolation::Linear,
+                        in_ease: Vec::new(),
+                        out_ease: Vec::new(),
+                        spatial: None,
+                        continuous: false,
+                        auto_bezier: false,
+                        roving: false,
+                    })
+                    .collect(),
+            ),
+        };
+        let Some(written) = written(&stream, convert, false, place.clock) else {
+            self.not_baked(
+                place,
+                property,
+                Some(bake),
+                "it gives a path where the scene takes another kind of value",
+            );
+            return None;
+        };
+        self.mapping.expressions.push(ExpressionReport {
+            at: place.at.clone(),
+            source: bake.source.clone(),
+            engine: engine_name(bake.dialect).to_owned(),
+            frames: samples.times.len(),
+            outcome: Outcome::Baked {
+                approximate: samples.approximate,
+                keys_before: key_count(&property.value),
+                keys: match &stream {
+                    Stream::Animated(keys) => keys.len(),
+                    Stream::Static(_) => 0,
+                },
+                max_error: vec![path_error(&samples.times, paths, &kept)],
+            },
+        });
+        Some(vec![BakedTrack {
+            name: target.to_owned(),
+            component: None,
+            written,
+        }])
     }
 
     /// Marks the one still value of `tracks` as read from a control when

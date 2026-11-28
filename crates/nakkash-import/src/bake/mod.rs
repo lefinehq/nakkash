@@ -40,7 +40,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use nakkash_expr::Dialect;
 
-use crate::model::{ExpressionEngine, Project, Property};
+use crate::model::{ExpressionEngine, Path, Project, Property};
 
 #[cfg(feature = "bake")]
 mod host;
@@ -194,6 +194,8 @@ pub enum Sampled {
     },
     /// Text, as a source text expression gives it.
     Text(Vec<String>),
+    /// Paths, as a path expression gives them with `createPath`.
+    Paths(Vec<Path>),
 }
 
 /// The key of `property` in [`Bakes`].
