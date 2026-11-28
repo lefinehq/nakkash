@@ -577,8 +577,19 @@ fn an_earlier_peak_holds_no_frame_back() {
 }
 
 /// A scene of fifty frames whose second is far heavier than the rest: a
-/// disc blurred by 300 px on frame 1, not blurred before or after it.
-const HEAVY_FIRST: &str = r##"{"nakkash":1,"size":"1920x1080","fps":5,"dur":"10s","layers":[{"id":"disc","at":"960 540","shapes":[{"ellipse":[800,800]},{"fill":"#4656D8"}],"fx":[{"gaussian-blur":0,"anim":{"blurriness":"0 -> 300 -> 0 @0f-2f"}}]}]}"##;
+/// disc blurred by 300 px on frame 1, not blurred before or after it. At
+/// 960x540 (debug, two threads) frame 1 takes 1.1 s and a plain frame
+/// 0.08 s, against 2.6 s and 0.3 s at 1920x1080: less work, and the four
+/// frames drawn ahead still end well before frame 1 does.
+const HEAVY_FIRST: &str = r##"{"nakkash":1,"size":"960x540","fps":5,"dur":"10s","layers":[{"id":"disc","at":"480 270","shapes":[{"ellipse":[400,400]},{"fill":"#4656D8"}],"fx":[{"gaussian-blur":0,"anim":{"blurriness":"0 -> 300 -> 0 @0f-2f"}}]}]}"##;
+
+/// How long the panic may take to reach the caller. Before #325 the frames
+/// waiting their turn were never let go: the render hung for good, which
+/// any limit catches. At 1920x1080 the test took 8.3 to 9.2 s alone on the
+/// box (debug) and failed a 20 s limit under a full suite's load (about 45
+/// on 14 cores); at 960x540 it takes 2.5 times less, and two minutes leave
+/// room for far more load than that.
+const PANIC_LIMIT: std::time::Duration = std::time::Duration::from_secs(120);
 
 /// A frame that panics while frames drawn ahead of their turn wait for it
 /// reaches the caller at once: the frames waiting their turn are let go,
@@ -603,12 +614,12 @@ fn a_panic_in_order_reaches_the_caller_promptly() {
         }));
         let _ = done.send(run.is_err());
     });
-    let panicked = finished.recv_timeout(std::time::Duration::from_secs(20));
+    let panicked = finished.recv_timeout(PANIC_LIMIT);
     nakkash_machine::set_thread_limit(before);
     assert_eq!(
         panicked,
         Ok(true),
-        "the panic reached the caller within 20 s"
+        "the panic reached the caller within {PANIC_LIMIT:?}"
     );
     caller.join().expect("the caller's thread ended");
 }
