@@ -1,0 +1,7 @@
+---
+source: crates/nakkash-eval/src/jobs/../../tests/unit/jobs/mod.rs
+expression: "lines.join(\"\\n\")"
+---
+cannot start `/nonexistent/program`: No such file or directory (os error 2)
+job empty has no program
+stopped: 0 jobs ended, 2 stopped, 1 not started; expected the same command again, which resumes where this run stopped

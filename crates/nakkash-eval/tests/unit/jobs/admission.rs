@@ -1,0 +1,90 @@
+//! Unit tests for `src/jobs/admission.rs`: the longest job that fits
+//! starts, within the slots, the cap and the floor; when nothing runs, the
+//! longest starts whatever it predicts.
+
+use std::path::PathBuf;
+
+use proptest::prelude::*;
+use rstest::rstest;
+
+use super::*;
+
+/// A job `id` of `cost` core-seconds peaking at `peak_mib`.
+fn job(id: &str, cost: f64, peak_mib: u64) -> Job {
+    Job {
+        id: id.to_owned(),
+        argv: Vec::new(),
+        env: Vec::new(),
+        cost,
+        peak_mib,
+        output: PathBuf::new(),
+        log: PathBuf::new(),
+    }
+}
+
+/// Two slots, a 10 GiB cap and a 1 GiB floor.
+const POLICY: Policy = Policy {
+    slots: 2,
+    mem_cap_mib: 10_240,
+    floor_mib: 1024,
+    fail_fast: false,
+};
+
+#[test]
+fn jobs_are_ordered_longest_first_then_by_id() {
+    let mut jobs = vec![job("b", 1.0, 0), job("c", 3.0, 0), job("a", 1.0, 0)];
+    longest_first(&mut jobs);
+    let ids: Vec<&str> = jobs.iter().map(|j| j.id.as_str()).collect();
+    assert_eq!(ids, ["c", "a", "b"]);
+}
+
+#[rstest]
+#[case::nothing_runs_the_longest_starts(Running::default(), Reading { available_mib: Some(0), pressed: true }, Some(0))]
+#[case::the_longest_that_fits(Running { jobs: 1, peak_mib: 6144 }, Reading::default(), Some(1))]
+#[case::none_fits_the_cap(Running { jobs: 1, peak_mib: 9216 }, Reading::default(), None)]
+#[case::slots_full(Running { jobs: 2, peak_mib: 0 }, Reading::default(), None)]
+#[case::under_pressure(Running { jobs: 1, peak_mib: 0 }, Reading { available_mib: None, pressed: true }, None)]
+#[case::above_the_floor(Running { jobs: 1, peak_mib: 0 }, Reading { available_mib: Some(1024 + 2048), pressed: false }, Some(1))]
+#[case::below_the_floor(Running { jobs: 1, peak_mib: 0 }, Reading { available_mib: Some(1024 + 2047), pressed: false }, None)]
+fn the_longest_job_that_fits_starts(
+    #[case] running: Running,
+    #[case] reading: Reading,
+    #[case] start: Option<usize>,
+) {
+    let pending = [job("big", 9.0, 8192), job("small", 2.0, 2048)];
+    assert_eq!(next(&pending, running, &POLICY, reading), start);
+}
+
+proptest! {
+    /// For any costs and peaks, each job started has the highest cost
+    /// among the pending jobs that fit when it starts.
+    #[test]
+    fn the_start_order_is_longest_first_among_jobs_that_fit(
+        jobs in prop::collection::vec((0.0f64..100.0, 0u64..12_288), 1..24),
+        finishes in prop::collection::vec(any::<bool>(), 0..64),
+    ) {
+        let mut pending: Vec<Job> = jobs.iter().enumerate().map(|(i, &(cost, peak))| job(&format!("{i:02}"), cost, peak)).collect();
+        longest_first(&mut pending);
+        let mut running: Vec<Job> = Vec::new();
+        let mut finishes = finishes.into_iter();
+        while !pending.is_empty() {
+            let now = Running { jobs: running.len(), peak_mib: running.iter().map(|j| j.peak_mib).sum() };
+            match next(&pending, now, &POLICY, Reading::default()) {
+                Some(index) => {
+                    let fitting = pending.iter().filter(|j| now.jobs == 0 || now.peak_mib + j.peak_mib <= POLICY.mem_cap_mib);
+                    let best = fitting.map(|j| j.cost).fold(f64::MIN, f64::max);
+                    prop_assert!(pending[index].cost >= best);
+                    running.push(pending.remove(index));
+                }
+                // Something runs, so a job ends: the first or the last.
+                None => {
+                    prop_assert!(!running.is_empty());
+                    match finishes.next().unwrap_or(false) {
+                        true => running.remove(0),
+                        false => running.pop().unwrap(),
+                    };
+                }
+            }
+        }
+    }
+}

@@ -1,6 +1,6 @@
 [package]
 name = "nakkash-machine"
-description = "What the machine a render runs on holds and how it is doing: its memory, its container's limit, memory pressure, what the process used (D90), the free space of a file system, the system's version, whose maths library a render calls, and, in a binary built with coverage counters, their split at a frame's lists (D94). A platform binding with unsafe code (D48)."
+description = "What the machine a render runs on holds and how it is doing: its memory, its container's limit, memory pressure, what the process used (D90), the free space of a file system, the system's version, whose maths library a render calls, the memory a new process could have, a signal to a child's process group and a caught request to stop, and, in a binary built with coverage counters, their split at a frame's lists (D94). A platform binding with unsafe code (D48)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

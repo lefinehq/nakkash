@@ -149,6 +149,10 @@ fn the_machine_says_what_it_holds_and_what_was_used() {
     assert!(default_threads() >= 1);
     // Only that it reads; any level is possible on a busy machine.
     let _ = pressure();
+    // Linux says what a new process could have; macOS keeps no figure.
+    let free = available();
+    assert_eq!(free.is_some(), cfg!(target_os = "linux"), "{free:?}");
+    assert!(free.is_none_or(|free| free <= memory), "{free:?}");
     // Touch some memory so the peak is above nothing.
     let held = vec![1u8; 8 << 20];
     let usage = usage();

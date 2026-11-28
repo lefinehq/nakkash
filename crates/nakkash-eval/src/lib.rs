@@ -4,8 +4,13 @@
 //!
 //! - [`rules`]: what a change makes a run do, compiled in;
 //! - [`trees`]: the trees it judges, and the checks that each binary is its
-//!   tree's and that the evaluator lies outside them.
+//!   tree's and that the evaluator lies outside them;
+//! - [`jobs`]: the runner of its child processes, longest first within the
+//!   memory it may use, each in a process group of its own.
+//!
+//! It runs on Unix: its children are stopped by their process groups.
 
+pub mod jobs;
 pub mod rules;
 pub mod trees;
 
