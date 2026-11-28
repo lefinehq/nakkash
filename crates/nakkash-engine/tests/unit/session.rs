@@ -528,3 +528,91 @@ fn check_and_at_measure_a_fitted_text_as_it_is_drawn() {
     assert_eq!(written.at("0s", &ids), roomy.at("0s", &ids));
     assert_eq!(written.display_list(0.0), roomy.display_list(0.0));
 }
+
+const MIB: u64 = 1 << 20;
+
+/// An admission under a 1 GiB budget, with 200 MiB held before the render
+/// and frames measured at 80 MiB (100 MiB with the quarter more).
+fn admission(beside: u64, resident: u64, kept: u64) -> Admission {
+    Admission {
+        budget: 1024 * MIB,
+        base: 200 * MIB,
+        per_frame: 80 * MIB,
+        beside,
+        resident,
+        kept,
+    }
+}
+
+/// The blocks the store keeps are room a frame may take: when a frame
+/// could start were they not resident, they are let go down to the room
+/// the frame leaves, and what is resident then decides; without kept
+/// blocks, the same frames start or wait. Each case gives what is resident
+/// after the blocks are let go, as a page reading would show it.
+#[rstest]
+// Two frames drawn, the store full to the budget, every kept block
+// resident: letting 100 MiB of them go leaves the third its room, and the
+// store keeps what is left beside it.
+#[case::a_full_store_holds_no_frame_back(2, 1024 * MIB, 524 * MIB, 924 * MIB, Some(424 * MIB), true)]
+// The same frames without the store: the same answer, the same room.
+#[case::the_same_without_the_store(2, 500 * MIB, 0, 500 * MIB, Some(424 * MIB), true)]
+// Room for exactly the frame: the store keeps nothing beside it.
+#[case::room_for_the_frame_only(2, 924 * MIB, 0, 924 * MIB, Some(0), true)]
+// The kept blocks are counted at their mapped bytes, but none of their
+// pages is resident: letting 26 MiB of them go gives nothing back, what
+// is resident still leaves no room, and the frame waits.
+#[case::kept_blocks_not_resident(2, 950 * MIB, 300 * MIB, 950 * MIB, Some(274 * MIB), false)]
+// Some of them resident: letting them go gives back only those pages.
+#[case::kept_blocks_partly_resident(2, 950 * MIB, 300 * MIB, 930 * MIB, Some(274 * MIB), false)]
+#[case::kept_blocks_resident_enough(2, 950 * MIB, 300 * MIB, 924 * MIB, Some(274 * MIB), true)]
+// What the frames themselves hold leaves no room: the frame waits,
+// whatever the store keeps, and no block is let go.
+#[case::frames_that_fill_the_budget(2, 1000 * MIB, 0, 1000 * MIB, None, false)]
+#[case::frames_that_fill_it_beside_kept_blocks(2, 1100 * MIB, 100 * MIB, 1000 * MIB, None, false)]
+// The plan of base and frames is past the budget: eight frames do not fit.
+#[case::too_many_frames_planned(8, 300 * MIB, 0, 300 * MIB, None, false)]
+// Kept blocks past what is resident (counted between two readings) leave
+// what is resident at nothing.
+#[case::kept_past_resident(0, 100 * MIB, 300 * MIB, 100 * MIB, Some(924 * MIB), true)]
+fn kept_blocks_are_room_a_frame_may_take(
+    #[case] beside: u64,
+    #[case] resident: u64,
+    #[case] kept: u64,
+    #[case] after: u64,
+    #[case] let_go_to: Option<u64>,
+    #[case] starts: bool,
+) {
+    let mut asked = None;
+    let admits = admission(beside, resident, kept).admits(|keep| {
+        asked = Some(keep);
+        after
+    });
+    assert_eq!((asked, admits), (let_go_to, starts));
+}
+
+/// What is resident after the blocks are let go decides alone: a reading
+/// that fits admits whatever the first reading was, as long as the frame
+/// could start were the kept blocks not resident.
+#[rstest]
+fn the_reading_after_letting_go_decides(
+    #[values(0, 300 * MIB, 524 * MIB)] kept: u64,
+    #[values(0, 500 * MIB, 924 * MIB, 925 * MIB, 1024 * MIB)] after: u64,
+) {
+    let admission = admission(2, 500 * MIB + kept, kept);
+    assert_eq!(admission.admits(|_| after), after <= 924 * MIB);
+}
+
+/// A frame's cost unknown, frames start one at a time.
+#[test]
+fn an_unknown_frame_cost_admits_nothing() {
+    let unknown = Admission {
+        per_frame: 0,
+        ..admission(1, 0, 0)
+    };
+    let mut asked = false;
+    assert!(!unknown.admits(|_| {
+        asked = true;
+        0
+    }));
+    assert!(!asked, "no block is let go while a frame's cost is unknown");
+}

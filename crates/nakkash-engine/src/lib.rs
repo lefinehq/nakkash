@@ -12,6 +12,7 @@
 //! assert!(report.has_errors());
 //! ```
 
+mod blocks;
 pub mod brief;
 mod clips;
 mod diff;

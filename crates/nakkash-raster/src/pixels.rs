@@ -7,7 +7,7 @@ use vello_cpu::peniko::ImageAlphaType;
 use vello_cpu::{PixelMetadata, Pixmap};
 
 use crate::blend::BlendMode;
-use crate::memory::{self, Start};
+use crate::memory;
 use crate::par;
 
 /// One pixel: premultiplied red, green, blue and alpha, each 0 to 1.
@@ -24,11 +24,10 @@ pub struct Pixels {
 impl Clone for Pixels {
     /// A copy, made on every thread: effects copy whole frames to read
     /// while they write, and a copy made on one thread would be most of
-    /// the time of a fast effect on many. Its grid comes from the pool
-    /// when the pool has one of its size ([`memory`]).
+    /// the time of a fast effect on many. Its grid may be a block the
+    /// store kept, written whole by the copy ([`memory`]).
     fn clone(&self) -> Pixels {
-        let mut data = memory::grid(self.data.len(), Start::Written);
-        par::each_with(&mut data, &self.data, |_, to, from| *to = *from);
+        let data = memory::grid_from(&self.data, |_, pixel| *pixel);
         Pixels {
             width: self.width,
             height: self.height,
@@ -38,8 +37,8 @@ impl Clone for Pixels {
 }
 
 impl Drop for Pixels {
-    /// Gives the grid back to the budget's pool, or to the system
-    /// ([`memory`]).
+    /// Gives the grid back to the budget, and its block to the store or the
+    /// system ([`memory`]).
     fn drop(&mut self) {
         memory::release(std::mem::take(&mut self.data));
     }
@@ -51,7 +50,7 @@ impl Pixels {
         Pixels {
             width,
             height,
-            data: memory::grid(usize::from(width) * usize::from(height), Start::Clear),
+            data: memory::cleared(usize::from(width) * usize::from(height)),
         }
     }
 
@@ -59,8 +58,7 @@ impl Pixels {
     /// row by row from the top, made on every thread: a grid made from
     /// another is made into a grid of its own, not into a copy of it.
     pub(crate) fn made(width: u16, height: u16, make: impl Fn(usize) -> Pixel + Sync) -> Pixels {
-        let mut data = memory::grid(usize::from(width) * usize::from(height), Start::Written);
-        par::each(&mut data, |i, pixel| *pixel = make(i));
+        let data = memory::grid(usize::from(width) * usize::from(height), make);
         Pixels {
             width,
             height,
@@ -78,7 +76,7 @@ impl Pixels {
             usize::from(width) * usize::from(height),
             "pixels for every place of the grid"
         );
-        memory::made(data.len());
+        memory::made(data.capacity());
         Pixels {
             width,
             height,

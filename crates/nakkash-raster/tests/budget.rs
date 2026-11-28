@@ -1,34 +1,41 @@
 //! The memory budget changes how fast a frame is drawn, never what is
-//! drawn ([D90]): frames drawn with no room to keep or pool anything, under
-//! memory pressure, and with every pooled grid clobbered, are the frames
-//! drawn with room for everything, bit for bit.
+//! drawn ([D90]): frames drawn with no room to keep anything, under memory
+//! pressure, and from blocks the store hands out again dirty or poisoned,
+//! are the frames drawn with room for everything and a store that keeps
+//! nothing, bit for bit.
 //!
-//! The budget is the process's, so these tests take turns.
+//! The frames are 1280 × 720, so their byte buffers pass the mebibyte from
+//! which the allocator's block store keeps a block, as their float grids
+//! do. The budget and the store are the process's, so these tests take
+//! turns.
 //!
 //! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
 
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+mod common;
+
+use std::sync::Arc;
 use std::time::Duration;
 
+use common::{WAYS, Way, draw_in, turn};
 use nakkash_raster::kurbo::{Affine, Circle, Rect, Shape};
 use nakkash_raster::memory::{self, Pressure};
 use nakkash_raster::{
     Color, DrawStyle, Effect, FillRule, Frame, Image, Layer, Matte, MatteMode, Node, Paint,
     ParamValue, PathDraw, RenderOptions, render_with,
 };
+use rstest::rstest;
 
-/// One test at a time: the budget is the process's.
-fn turn() -> MutexGuard<'static, ()> {
-    static TURN: Mutex<()> = Mutex::new(());
-    TURN.lock().unwrap_or_else(PoisonError::into_inner)
+const WIDTH: u32 = 1280;
+const HEIGHT: u32 = 720;
+
+/// The frame is laid out on 400 × 300 and stretched to the canvas.
+fn stretched() -> Affine {
+    Affine::scale_non_uniform(f64::from(WIDTH) / 400.0, f64::from(HEIGHT) / 300.0)
 }
-
-const WIDTH: u32 = 400;
-const HEIGHT: u32 = 300;
 
 fn fill(path: impl Shape, color: [f32; 4]) -> Node {
     Node::Path(PathDraw {
-        path: path.to_path(0.1),
+        path: stretched() * path.to_path(0.1),
         paint: Paint::Solid(Color::rgba(color[0], color[1], color[2], color[3])),
         style: DrawStyle::Fill(FillRule::NonZero),
     })
@@ -39,7 +46,7 @@ fn effect(name: &str, params: &[(&str, ParamValue)]) -> Effect {
 }
 
 /// A frame whose layers read one blurred layer three times each, glow,
-/// wrap and are matted: drawings kept for later reads, grids pooled, and
+/// wrap and are matted: drawings kept for later reads, blocks kept, and
 /// copies the budget can refuse.
 fn heavy() -> Frame {
     let mut map = Layer::new(vec![
@@ -51,9 +58,10 @@ fn heavy() -> Frame {
         &[("blurriness", ParamValue::Number(12.0))],
     )];
     let map: Arc<Node> = Arc::new(Node::Layer(map));
-    let layers = (0..4)
+    // Two layers, so a frame of 1280 × 720 draws quickly unoptimised.
+    let layers = (0..2)
         .map(|i| {
-            let x = 30.0 + 80.0 * f64::from(i);
+            let x = 30.0 + 160.0 * f64::from(i);
             let mut layer = Layer::new(vec![
                 fill(Rect::new(x, 30.0, x + 140.0, 270.0), [0.2, 0.3, 0.9, 1.0]),
                 fill(Circle::new((x + 70.0, 150.0), 50.0), [1.0, 1.0, 0.6, 1.0]),
@@ -84,7 +92,8 @@ fn heavy() -> Frame {
                 )),
                 mode: MatteMode::Alpha,
             });
-            layer.transform = Affine::rotate_about(0.05 * f64::from(i), (200.0, 150.0));
+            let centre = stretched() * nakkash_raster::kurbo::Point::new(200.0, 150.0);
+            layer.transform = Affine::rotate_about(0.05 * f64::from(i), centre);
             Node::Layer(layer)
         })
         .collect();
@@ -99,50 +108,66 @@ fn draw(frame: &Frame, options: RenderOptions) -> Image {
     render_with(frame, WIDTH, HEIGHT, options).expect("drawn")
 }
 
-#[test]
-fn a_frame_drawn_with_no_room_is_the_frame_drawn_with_room() {
+/// The frame drawn with room for everything and a store that keeps
+/// nothing: what every other way must draw.
+fn unbounded(frame: &Frame, options: RenderOptions) -> Image {
+    draw_in(Way::Off);
+    memory::set_budget(u64::MAX);
+    draw(frame, options)
+}
+
+#[rstest]
+fn a_frame_drawn_with_no_room_is_the_frame_drawn_with_room(
+    #[values(Way::Off, Way::On, Way::Poisoned(0xFF), Way::Poisoned(0x7F))] way: Way,
+    #[values(RenderOptions::default(), RenderOptions::GOLDEN)] options: RenderOptions,
+) {
     let _turn = turn();
     let frame = heavy();
-    for options in [RenderOptions::default(), RenderOptions::GOLDEN] {
-        memory::set_clobber(true);
-        memory::set_budget(u64::MAX);
-        let roomy = draw(&frame, options);
-        // Again with room: grids now come from the pool, clobbered.
-        let pooled = memory::stats().reused;
-        let again = draw(&frame, options);
-        assert!(memory::stats().reused > pooled, "grids were reused");
-        assert!(again == roomy, "a frame drawn from pooled grids changed");
-        // No room at all: nothing pooled, nothing kept, read layers drawn
-        // again at every read.
-        memory::set_budget(0);
-        let evicted = memory::stats().evictions;
-        let tight = draw(&frame, options);
-        assert!(memory::stats().evictions > evicted, "drawings were let go");
-        assert!(tight == roomy, "a frame drawn with no room changed");
-        // A budget of one grid: some kept, some let go.
-        memory::set_budget(u64::from(WIDTH * HEIGHT) * 16);
+    let roomy = unbounded(&frame, options);
+    draw_in(way);
+    let draws = |what: &str| {
         assert!(
             draw(&frame, options) == roomy,
-            "a frame drawn with one grid's room changed"
+            "{what}, {way:?}, {options:?}"
         );
-        memory::set_budget(memory::DEFAULT_BUDGET);
-        memory::set_clobber(false);
-    }
+    };
+    // With room: the second draw takes its blocks from the store, as the
+    // first left them, unless the store is off.
+    draws("drawn with room");
+    let reused = nakkash_machine::blocks::stats().reused;
+    draws("drawn again with room");
+    let again = nakkash_machine::blocks::stats().reused;
+    assert_eq!(again > reused, way != Way::Off, "blocks reused, {way:?}");
+    // No room at all: nothing kept, read layers drawn again at every read.
+    memory::set_budget(0);
+    let evicted = memory::stats().evictions;
+    draws("drawn with no room");
+    assert!(memory::stats().evictions > evicted, "drawings were let go");
+    // A budget of one grid: some kept, some let go.
+    memory::set_budget(u64::from(WIDTH * HEIGHT) * 16);
+    draws("drawn with one grid's room");
 }
 
 #[test]
 fn pressure_lowers_the_budget_until_it_has_been_calm() {
     let _turn = turn();
-    memory::set_budget(1 << 30);
     let frame = heavy();
-    let roomy = draw(&frame, RenderOptions::default());
+    let roomy = unbounded(&frame, RenderOptions::default());
+    memory::set_budget(1 << 30);
+    // Under critical pressure the budget is nothing: in every way, the
+    // same pixels. Pressed again before each draw, which may itself take
+    // longer than the calm on a busy machine.
+    for way in WAYS {
+        draw_in(way);
+        memory::note_pressure(Pressure::Critical);
+        assert_eq!(memory::stats().effective, 0);
+        assert!(draw(&frame, RenderOptions::default()) == roomy, "{way:?}");
+    }
+    draw_in(Way::On);
     memory::note_pressure(Pressure::Critical);
-    assert_eq!(memory::stats().effective, 0);
-    // Normal right after is not yet calm. Checked before drawing, which
-    // may itself take longer than the calm on a busy machine.
+    // Normal right after is not yet calm.
     memory::note_pressure(Pressure::Normal);
     assert_eq!(memory::stats().effective, 0);
-    assert!(draw(&frame, RenderOptions::default()) == roomy);
     std::thread::sleep(memory::CALM + Duration::from_millis(50));
     memory::note_pressure(Pressure::Normal);
     assert_eq!(memory::stats().effective, 1 << 30);
@@ -156,7 +181,7 @@ fn pressure_lowers_the_budget_until_it_has_been_calm() {
 fn what_is_held_stays_within_the_budget_but_for_the_grids_being_worked() {
     let _turn = turn();
     let grid = u64::from(WIDTH * HEIGHT) * 16;
-    // Room for three grids, which the pool and kept drawings share.
+    // Room for three grids, which kept blocks and kept drawings share.
     memory::set_budget(3 * grid);
     let frame = heavy();
     for _ in 0..3 {
@@ -164,31 +189,32 @@ fn what_is_held_stays_within_the_budget_but_for_the_grids_being_worked() {
     }
     let stats = memory::stats();
     assert!(stats.hits > 0, "{stats:?}");
-    // Pooled grids and kept drawings together never pass the budget.
+    // Kept blocks and kept drawings together never pass the budget.
     assert!(stats.peak <= stats.peak_working + 3 * grid, "{stats:?}");
     memory::set_budget(memory::DEFAULT_BUDGET);
 }
 
 #[test]
-fn grids_of_a_new_size_let_the_pool_go_rather_than_pass_the_budget() {
+fn grids_of_a_new_size_let_kept_blocks_go_rather_than_pass_the_budget() {
     let _turn = turn();
-    let small = u64::from(WIDTH * HEIGHT) * 16;
+    let (width, height) = (WIDTH / 2, HEIGHT / 2);
+    let small = u64::from(width * height) * 16;
     memory::set_budget(4 * small);
     let frame = heavy();
-    // The pool fills with grids of one size...
-    draw(&frame, RenderOptions::default());
+    // The store fills with blocks of one size...
+    render_with(&frame, width, height, RenderOptions::default()).expect("drawn");
     memory::reset_peaks();
-    let trimmed = memory::stats().trimmed;
+    let trimmed = memory::stats().trimmed_bytes;
     // ...and a frame twice as wide and tall makes grids of another.
-    render_with(&frame, 2 * WIDTH, 2 * HEIGHT, RenderOptions::default()).expect("drawn");
+    draw(&frame, RenderOptions::default());
     let stats = memory::stats();
     // What is held passes the budget only by what is being worked and
-    // kept, never by pooled grids beside them.
+    // kept, never by kept blocks beside them.
     assert!(
         stats.peak <= stats.budget.max(stats.peak_working + stats.budget / 2),
         "{stats:?}"
     );
-    assert!(stats.trimmed > trimmed, "{stats:?}");
+    assert!(stats.trimmed_bytes > trimmed, "{stats:?}");
     memory::set_budget(memory::DEFAULT_BUDGET);
 }
 
@@ -200,23 +226,23 @@ fn what_is_resident_beside_the_grids_leaves_them_less_room() {
     let frame = heavy();
     let roomy = draw(&frame, RenderOptions::default());
     draw(&frame, RenderOptions::default());
-    // Nothing is being drawn: what is held is the pool.
-    let pooled = memory::stats().held;
-    assert!(pooled > grid, "the pool holds grids: {pooled}");
-    let trimmed = memory::stats().trimmed;
+    // Nothing is being drawn: what is held is what the store keeps.
+    let kept = memory::stats().held;
+    assert!(kept > grid, "the store keeps blocks: {kept}");
+    let trimmed = memory::stats().trimmed_bytes;
     // The process holds seven grids' worth beside the grids: they have
     // room for one.
-    memory::note_resident(pooled + 7 * grid);
+    memory::note_resident(kept + 7 * grid);
     let stats = memory::stats();
     assert_eq!(stats.outside, 7 * grid, "{stats:?}");
-    assert!(stats.trimmed > trimmed, "{stats:?}");
+    assert!(stats.trimmed_bytes > trimmed, "{stats:?}");
     assert!(stats.held <= grid, "{stats:?}");
     // A smaller reading later does not give the room back: the most seen
     // stands for what the process may hold again.
     memory::note_resident(grid);
     assert_eq!(memory::stats().outside, 7 * grid);
     assert_eq!(memory::stats().rise, 0, "the first reading is no rise");
-    // Drawn again in that room: the same pixels, and the pool keeps
+    // Drawn again in that room: the same pixels, and the store keeps
     // within it once the frame's grids are let go.
     assert!(draw(&frame, RenderOptions::default()) == roomy);
     assert!(memory::stats().held <= grid, "{:?}", memory::stats());

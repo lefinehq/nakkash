@@ -1,0 +1,32 @@
+[package]
+name = "nakkash-fill"
+description = "Vectors written whole in parallel, straight into the room they hold: one pass per item, nothing written twice, nothing read before it is written. Holds one unsafe block (D48)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+rayon.workspace = true
+
+[dev-dependencies]
+# The allocator with poison, so the tests show that every item is
+# written over whatever the block held.
+nakkash-machine = { path = "../nakkash-machine" }
+proptest.workspace = true
+rstest.workspace = true
+
+# Not the workspace's lints: this crate holds one unsafe block (D48), which
+# says why it is sound. Unsafe code is denied (not forbidden, so that the
+# one block can be let through by name) everywhere else.
+[lints.rust]
+missing_docs = "warn"
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "deny"

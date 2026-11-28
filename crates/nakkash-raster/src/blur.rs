@@ -19,7 +19,7 @@ use crate::colour::{choice, number, rgb};
 pub const GLOW_LUMA: [f32; 3] = [0.2126, 0.7152, 0.0722];
 use crate::composite::Operation;
 use crate::effect::{ParamValue, Space};
-use crate::memory::{self, Start};
+use crate::memory;
 use crate::par;
 use crate::pixels::{Pixel, Pixels};
 use crate::plan::{Blur, Glow, GlowComposite, Passes, Shadow};
@@ -220,11 +220,14 @@ fn along(pixels: &mut Pixels, way: usize, radius: f32, passes: usize, edges: Edg
         _ => {
             // Columns of nothing but `+0.0` are left as they are, as above,
             // so their bands are not even copied out ([D93]); the room the
-            // others are copied to is a grid of the budget's.
+            // others are copied to is a grid of the budget's. Its values
+            // are copied in before they are read, but a block must be
+            // written before it is a grid, so it is asked for zeroed: a
+            // fresh mapping is never written, a kept block is set to zero.
             //
             // [D93]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d93-glow-and-blurs-do-less-of-the-same-work
             let held = par::columns_holding(data, width, |p| p.iter().any(|c| c.to_bits() != 0));
-            let mut bands = memory::grid(width * height, Start::Written);
+            let mut bands = memory::cleared(width * height);
             par::columns_in(data, width, height, &mut bands, |x| held[x], Vec::new, line);
             memory::release(bands);
         }

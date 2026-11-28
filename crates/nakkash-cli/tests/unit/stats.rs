@@ -19,3 +19,18 @@ fn the_compared_frames_are_counted_only_when_there_were_any(
 ) {
     assert_eq!(frames_line(FrameCounts { drawn, read }).as_deref(), line);
 }
+
+/// The store's line: what the system mapped and the store handed out
+/// again, what left the process, and what the store keeps.
+#[test]
+fn the_block_store_has_a_line_of_its_own() {
+    let stats = nakkash_machine::blocks::BlockStats {
+        mapped: 12,
+        reused: 340,
+        unmapped: 9,
+        stale: 2,
+        kept: 3 << 20,
+        kept_peak: 96 << 20,
+    };
+    insta::assert_snapshot!(blocks_line(stats));
+}

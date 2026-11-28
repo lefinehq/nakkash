@@ -124,7 +124,9 @@ fn a_dithered_gradient_breaks_its_steps_and_keeps_its_level() {
 fn moved_pixels_have_the_bits_of_their_reference() {
     use crate::oracle::{Noise, assert_same_bits, edge_floats, on_threads};
     use vello_cpu::kurbo::Vec2;
-    let (width, height) = (97u16, 61u16);
+    // Past a mebibyte of floats, so the grids come from the block store,
+    // dirty or poisoned.
+    let (width, height) = (297u16, 227u16);
     let mut noise = Noise::new(11);
     let edges = edge_floats();
     // A patch of noise and edge values, a speck of -0.0 and one of NaN
@@ -132,14 +134,14 @@ fn moved_pixels_have_the_bits_of_their_reference() {
     let mut drawn = Pixels::transparent(width, height);
     for y in 20..35 {
         for x in 40..70 {
-            drawn.data_mut()[y * 97 + x] = match noise.bits() % 3 {
+            drawn.data_mut()[y * usize::from(width) + x] = match noise.bits() % 3 {
                 0 => [edges[noise.bits() as usize % edges.len()]; 4],
                 _ => noise.pixel(),
             };
         }
     }
-    drawn.data_mut()[5 * 97 + 3] = [-0.0; 4];
-    drawn.data_mut()[55 * 97 + 90] = [f32::NAN, 0.0, 0.0, 0.0];
+    drawn.data_mut()[5 * usize::from(width) + 3] = [-0.0; 4];
+    drawn.data_mut()[55 * usize::from(width) + 90] = [f32::NAN, 0.0, 0.0, 0.0];
     let empty = Pixels::transparent(width, height);
     let moves = [
         Affine::IDENTITY,
@@ -160,14 +162,16 @@ fn moved_pixels_have_the_bits_of_their_reference() {
         for transform in moves {
             let want = pixels.transformed_reference(transform);
             for threads in [1, 4] {
-                for split in [Some(1), Some(7), None] {
-                    crate::memory::set_clobber(true);
+                for (split, poison) in [(Some(1), 0xFF), (Some(7), 0x7F), (None, 0xFF)] {
+                    crate::allocator::wired();
+                    crate::memory::set_poison(Some(poison));
                     crate::par::split_in_tests(split);
                     let got = on_threads(threads, || pixels.transformed(transform));
                     crate::par::split_in_tests(None);
-                    crate::memory::set_clobber(false);
-                    let what =
-                        format!("{name} by {transform:?}, {threads} threads, split {split:?}");
+                    crate::memory::set_poison(None);
+                    let what = format!(
+                        "{name} by {transform:?}, {threads} threads, split {split:?}, poison {poison:#x}"
+                    );
                     assert_same_bits(&what, want.data(), got.data());
                 }
             }

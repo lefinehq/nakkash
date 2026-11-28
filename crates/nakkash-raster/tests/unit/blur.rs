@@ -455,7 +455,9 @@ fn a_blur_over_runs_and_empty_columns_has_the_bits_of_its_reference() {
     // A grid mostly of nothing, with a patch of runs and noise, a column of
     // -0.0 and a row of one colour: rows and columns of +0.0, runs inside
     // windows, and sums an f64 holds only rounded.
-    let (width, height) = (211usize, 97usize);
+    // Past a mebibyte of floats, so the grids and bands come from the
+    // block store, dirty or poisoned.
+    let (width, height) = (211usize, 311usize);
     let mut noise = Noise::new(7);
     let mut pixels = Pixels::transparent(width as u16, height as u16);
     for y in 30..70 {
@@ -485,9 +487,10 @@ fn a_blur_over_runs_and_empty_columns_has_the_bits_of_its_reference() {
                     *item = v;
                 }
             }
-            for threads in [1, 4] {
+            for (threads, poison) in [(1, 0xFF), (4, 0x7F)] {
                 for split in [Some(1), Some(7), Some(333), None] {
-                    crate::memory::set_clobber(true);
+                    crate::allocator::wired();
+                    crate::memory::set_poison(Some(poison));
                     crate::par::split_in_tests(split);
                     let mut got = pixels.clone();
                     on_threads(threads, || {
@@ -495,7 +498,7 @@ fn a_blur_over_runs_and_empty_columns_has_the_bits_of_its_reference() {
                         along(&mut got, 1, radius, 3, edges);
                     });
                     crate::par::split_in_tests(None);
-                    crate::memory::set_clobber(false);
+                    crate::memory::set_poison(None);
                     let what =
                         format!("radius {radius}, {edges:?}, {threads} threads, split {split:?}");
                     assert_same_bits(&what, &want, got.data());

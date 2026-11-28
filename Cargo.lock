@@ -1948,6 +1948,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "nakkash-fill"
+version = "0.0.0"
+dependencies = [
+ "nakkash-machine",
+ "proptest",
+ "rayon",
+ "rstest",
+]
+
+[[package]]
 name = "nakkash-fonts"
 version = "0.0.0"
 dependencies = [
@@ -2110,8 +2120,10 @@ version = "0.0.0"
 dependencies = [
  "fearless_simd",
  "kurbo",
+ "nakkash-fill",
  "nakkash-format",
  "nakkash-hash",
+ "nakkash-machine",
  "peniko",
  "png",
  "proptest",

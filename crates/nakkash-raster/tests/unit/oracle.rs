@@ -308,8 +308,14 @@ fn a_frame_is_the_same_at_every_thread_count_and_split_on_every_level() {
             // A frame of many colours, not a few flat ones.
             let colours: std::collections::HashSet<&[u8]> = reference.pixels().chunks(4).collect();
             assert!(colours.len() > 5000, "{} colours", colours.len());
-            memory::set_clobber(true);
-            for (threads, split) in [(2, None), (3, Some(7)), (8, Some(333)), (3, Some(1))] {
+            crate::allocator::wired();
+            for (threads, split, poison) in [
+                (2, None, None),
+                (3, Some(7), Some(0xFF)),
+                (8, Some(333), Some(0x7F)),
+                (3, Some(1), Some(0xFF)),
+            ] {
+                memory::set_poison(poison);
                 par::split_in_tests(split);
                 let drawn = on_threads(threads, draw);
                 assert_same_bits(
@@ -319,7 +325,7 @@ fn a_frame_is_the_same_at_every_thread_count_and_split_on_every_level() {
                 );
             }
             par::split_in_tests(None);
-            memory::set_clobber(false);
+            memory::set_poison(None);
         }
     }
 }

@@ -44,6 +44,7 @@
 //!
 //! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
 
+use std::alloc::Layout;
 use std::ptr::NonNull;
 use std::sync::OnceLock;
 use std::sync::atomic::Ordering::{AcqRel, Acquire, Relaxed};
@@ -54,6 +55,7 @@ use super::class::{CLASSES, class_bytes};
 use super::spin::Spin;
 #[cfg(doc)]
 use super::{BIG, GivesBack};
+use super::{Route, route};
 
 /// How many ticks a block may stay in the store unused before [`tick`]
 /// lets it go, until [`set_stale_ticks`] says otherwise: twice the frames
@@ -158,6 +160,18 @@ pub fn set_stale_ticks(ticks: u64) {
 /// allocator.
 pub fn set_poison(byte: Option<u8>) {
     POISON.store(byte.map_or(NO_POISON, u16::from), Relaxed);
+}
+
+/// The bytes [`GivesBack`] maps for a block of `size` bytes, aligned to no
+/// more than a page: its size class's bytes from [`BIG`] up, which a
+/// ledger counts as what the block holds; below [`BIG`], and for a size no
+/// layout can have, `size` itself. A caller that asks for the whole class
+/// gets the same mapping it would get for `size`, with room to use.
+pub fn class_bytes_of(size: usize) -> usize {
+    match Layout::from_size_align(size, 1).map(route) {
+        Ok(Route::Class(class)) => class_bytes(class),
+        Ok(Route::System) | Err(_) => size,
+    }
 }
 
 /// What the store has done and what it holds.
