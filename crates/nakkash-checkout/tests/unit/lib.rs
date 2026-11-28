@@ -1,4 +1,4 @@
-//! Unit tests for `build/checkout.rs`: a build identified by its commit and
+//! Unit tests for `src/lib.rs`: a build identified by its commit and
 //! the hash of its changes, and unidentified without git or outside its own
 //! checkout; then git asked about a real checkout.
 
@@ -23,7 +23,7 @@ fn checkout(diff: &[u8], untracked: &[(&str, &[u8])]) -> Checkout {
 
 /// The identity of `checkout` as a build of `/w`.
 fn of(checkout: &Checkout) -> Identity {
-    identity(Some(checkout), Path::new("/w"))
+    decide(Some(checkout), Path::new("/w"))
 }
 
 #[test]
@@ -51,7 +51,7 @@ fn a_dirty_checkout_is_its_commit_and_its_changes(#[case] one: Checkout, #[case]
 #[case::no_git(None)]
 #[case::outer_checkout(Some(Checkout { top: PathBuf::from("/"), ..checkout(b"", &[]) }))]
 fn a_build_without_its_own_checkout_is_unidentified(#[case] found: Option<Checkout>) {
-    let identity = identity(found.as_ref(), Path::new("/w"));
+    let identity = decide(found.as_ref(), Path::new("/w"));
     assert_eq!(
         identity,
         Identity {
@@ -98,7 +98,7 @@ fn git_is_asked_about_a_real_checkout() {
         return; // No git here: nothing to ask.
     }
     assert!(run(&dir, &["add", "."]) && run(&dir, &["commit", "-q", "-m", "first"]));
-    let ask = || identity(probe(&dir).as_ref(), &dir);
+    let ask = || identity(&dir);
     let clean = ask();
     assert_eq!(clean.commit.as_ref().map(String::len), Some(40));
     assert_eq!(clean.tree, None);
@@ -119,7 +119,7 @@ fn git_is_asked_about_a_real_checkout() {
     // Below the top folder, the checkout is not the workspace's own.
     let inner = dir.join("inner");
     fs::create_dir(&inner).unwrap();
-    assert_eq!(identity(probe(&inner).as_ref(), &inner).commit, None);
+    assert_eq!(identity(&inner).commit, None);
 }
 
 #[test]

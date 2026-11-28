@@ -1844,6 +1844,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "nakkash-checkout"
+version = "0.0.0"
+dependencies = [
+ "nakkash-hash",
+ "rstest",
+]
+
+[[package]]
 name = "nakkash-cli"
 version = "0.0.0"
 dependencies = [
@@ -1851,11 +1859,11 @@ dependencies = [
  "insta",
  "nakkash-audio",
  "nakkash-baked",
+ "nakkash-checkout",
  "nakkash-encode",
  "nakkash-engine",
  "nakkash-fonts",
  "nakkash-format",
- "nakkash-hash",
  "nakkash-machine",
  "nakkash-ml",
  "nakkash-onnx",

@@ -1,5 +1,5 @@
 //! The build this binary is, as its build script named it
-//! (`build/checkout.rs`): what a fidelity record it makes says of its code.
+//! (`nakkash-checkout`): what a fidelity record it makes says of its code.
 
 use nakkash_engine::record::{Build, Hex128};
 
