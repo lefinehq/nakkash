@@ -15,11 +15,13 @@
 //!   lines and the names it uses;
 //! - [`change`]: what differs between two trees, judged by the rules;
 //! - [`select`]: the frames a change can affect, each with its reason;
-//! - [`mutate`]: mechanical edits that test the selection.
+//! - [`mutate`]: mechanical edits that test the selection;
+//! - [`compare`]: two runs, frame by frame, bit for bit.
 //!
 //! It runs on Unix: its children are stopped by their process groups.
 
 pub mod change;
+pub mod compare;
 pub mod cover;
 pub mod history;
 pub mod jobs;

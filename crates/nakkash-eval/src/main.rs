@@ -2,13 +2,15 @@
 //! is a module of the library. It prints its progress to stderr and, with
 //! `--json`, its final report as one JSON line on stdout. It exits 0 when
 //! it reached its result, 30 when it refused its input (a tree, binary or
-//! record that is not what it names), and 1 when it failed.
+//! record that is not what it names), and 1 when it failed or, for
+//! `compare`, when the two runs differ.
 
 use std::num::NonZero;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+use nakkash_eval::compare::{CompareArgs, compare};
 use nakkash_eval::cover::{CoverArgs, CoverReport, cover};
 use nakkash_eval::record::{RecordArgs, RecordReport, record};
 use nakkash_eval::rules::Rules;
@@ -125,6 +127,24 @@ enum Command {
         #[arg(long, value_enum, default_value = "whole")]
         policy: PolicyArg,
     },
+    /// Compare two runs frame by frame, bit for bit: per sample its frame
+    /// count and failure, per frame its identities, hashes and unrounded
+    /// errors. Prints `RESULT: IDENTICAL` and exits 0, or the first 20
+    /// differences and exits 1.
+    Compare {
+        /// One run: a `fidelity --report` file or a `--record` folder.
+        #[arg(value_name = "A")]
+        a: PathBuf,
+        /// The other run, in either form.
+        #[arg(value_name = "B")]
+        b: PathBuf,
+        /// The two runs' ledgers, compared byte for byte.
+        #[arg(long, num_args = 2, value_names = ["LA", "LB"])]
+        ledgers: Option<Vec<PathBuf>>,
+        /// Compare runs of two builds; without it both must be one build's.
+        #[arg(long)]
+        across_builds: bool,
+    },
 }
 
 /// `--policy`: which functions count as run by a frame.
@@ -193,9 +213,37 @@ fn record_line(report: &RecordReport) -> String {
     )
 }
 
-/// Runs `command`.
-fn run(command: Command, json: bool) -> Result<()> {
+/// Runs `command`, returning the code it exits with when it reached its
+/// result.
+fn run(command: Command, json: bool) -> Result<ExitCode> {
     match command {
+        Command::Compare {
+            a,
+            b,
+            ledgers,
+            across_builds,
+        } => {
+            let ledgers = match ledgers.map(<[PathBuf; 2]>::try_from) {
+                Some(Err(_)) => {
+                    let message = "`--ledgers` takes two files";
+                    return Err(Diagnostic::new(Kind::Invalid, message));
+                }
+                Some(Ok(pair)) => Some(pair),
+                None => None,
+            };
+            let args = CompareArgs {
+                a,
+                b,
+                ledgers,
+                across_builds,
+            };
+            let report = compare(&args)?;
+            print_report(&report, json, report.text())?;
+            Ok(match report.identical {
+                true => ExitCode::SUCCESS,
+                false => ExitCode::FAILURE,
+            })
+        }
         Command::Record {
             bin,
             manifest,
@@ -215,7 +263,8 @@ fn run(command: Command, json: bool) -> Result<()> {
                 mem_cap_gib,
             };
             let report = record(&args)?;
-            print_report(&report, json, record_line(&report))
+            print_report(&report, json, record_line(&report))?;
+            Ok(ExitCode::SUCCESS)
         }
         Command::Cover {
             bin,
@@ -242,7 +291,8 @@ fn run(command: Command, json: bool) -> Result<()> {
                 cargo_home,
             };
             let report = cover(&args)?;
-            print_report(&report, json, cover_line(&report))
+            print_report(&report, json, cover_line(&report))?;
+            Ok(ExitCode::SUCCESS)
         }
         Command::Select {
             record,
@@ -265,7 +315,8 @@ fn run(command: Command, json: bool) -> Result<()> {
                 policy,
             };
             let selection = select(&args)?;
-            print_report(&selection, json, select_line(&selection))
+            print_report(&selection, json, select_line(&selection))?;
+            Ok(ExitCode::SUCCESS)
         }
         Command::Rules => {
             let rules = Rules::compiled()?;
@@ -277,7 +328,7 @@ fn run(command: Command, json: bool) -> Result<()> {
                 "{}",
                 text.map_err(|e| Diagnostic::new(Kind::Invalid, e.to_string()))?
             );
-            Ok(())
+            Ok(ExitCode::SUCCESS)
         }
     }
 }
@@ -285,7 +336,7 @@ fn run(command: Command, json: bool) -> Result<()> {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     match run(cli.command, cli.json) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(code) => code,
         Err(error) => {
             eprintln!("nakkash-eval: {error}");
             failed(&error)
