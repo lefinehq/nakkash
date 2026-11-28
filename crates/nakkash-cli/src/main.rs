@@ -66,7 +66,7 @@ struct Cli {
     /// drawings and the freed blocks kept for reuse are let go and frames
     /// are drawn one at a time, with the same pixels (D90). When not
     /// given, a quarter of the machine's memory at most, and below that
-    /// 4096 or 2048 for each thread, whichever is more (D95).
+    /// 4096 or 2048 for each thread, whichever is more (D97).
     #[arg(long, value_name = "N", global = true)]
     mem_mib: Option<u64>,
     /// Print what the command cost to stderr at the end: time, peak

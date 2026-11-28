@@ -1,6 +1,6 @@
 //! The big blocks each thread holds: what [`GivesBack`](super::GivesBack)
 //! handed it, less what it gave back, counted at the bytes each block is
-//! mapped at ([D95]).
+//! mapped at ([D97]).
 //!
 //! A render draws a frame on one thread, which makes the frame's buffers
 //! (its grids, its 8-bit pixmaps, its masks) even when other threads work
@@ -33,7 +33,7 @@
 //! allocator reads and writes it without allocating, on every thread, at
 //! every moment of its life.
 //!
-//! [D95]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d95-big-blocks-are-kept-in-one-store-inside-the-budget-and-the-budget-grows-with-the-frames-drawn-at-once
+//! [D97]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d97-big-blocks-are-kept-in-one-store-inside-the-budget-and-the-budget-grows-with-the-frames-drawn-at-once
 
 use std::cell::Cell;
 

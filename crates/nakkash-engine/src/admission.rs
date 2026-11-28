@@ -1,5 +1,5 @@
 //! Frames drawn side by side under the memory budget ([D90] step 3, in
-//! every frame loop by [D95]): a render's, a diff's and a fidelity run's
+//! every frame loop by [D97]): a render's, a diff's and a fidelity run's
 //! frames all go through [`frames_admitted`].
 //!
 //! Every thread of the drawing pool takes the next frame from one shared
@@ -58,7 +58,7 @@
 //! runs one loop at a time.
 //!
 //! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
-//! [D95]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d95-big-blocks-are-kept-in-one-store-inside-the-budget-and-the-budget-grows-with-the-frames-drawn-at-once
+//! [D97]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d97-big-blocks-are-kept-in-one-store-inside-the-budget-and-the-budget-grows-with-the-frames-drawn-at-once
 
 use std::any::Any;
 use std::panic::{self, AssertUnwindSafe};

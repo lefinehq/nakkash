@@ -11,13 +11,13 @@
 //! not say, the answer is `None` or the calm one, never a guess.
 //!
 //! Besides `nakkash-videotoolbox`, and `nakkash-fill`'s one block, this is
-//! the one crate allowed unsafe code ([D48], [D95]): the few calls into the
+//! the one crate allowed unsafe code ([D48], [D97]): the few calls into the
 //! C library that have no safe form, each in a block that says why it is
 //! sound. Its API is safe.
 //!
 //! [D48]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d48-unsafe-code-lives-only-in-platform-bindings
 //! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
-//! [D95]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d95-big-blocks-are-kept-in-one-store-inside-the-budget-and-the-budget-grows-with-the-frames-drawn-at-once
+//! [D97]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d97-big-blocks-are-kept-in-one-store-inside-the-budget-and-the-budget-grows-with-the-frames-drawn-at-once
 
 use std::time::Duration;
 
@@ -57,9 +57,9 @@ pub const DEFAULT_BUDGET_LEAST: u64 = 4 << 30;
 
 /// What the default budget grows by for each thread a render draws on, as
 /// each may draw a frame: 2 GiB, as [`DEFAULT_BUDGET_LEAST`] is for a
-/// 2-core job ([D95]).
+/// 2-core job ([D97]).
 ///
-/// [D95]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d95-big-blocks-are-kept-in-one-store-inside-the-budget-and-the-budget-grows-with-the-frames-drawn-at-once
+/// [D97]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d97-big-blocks-are-kept-in-one-store-inside-the-budget-and-the-budget-grows-with-the-frames-drawn-at-once
 pub const DEFAULT_BUDGET_PER_THREAD: u64 = 2 << 30;
 
 /// The budget when the machine's memory is not known: 1 GiB.
@@ -93,7 +93,7 @@ pub fn memory() -> Option<u64> {
 /// The budget of a render not given one, drawing on `threads` threads: a
 /// quarter of `memory` at most, and below that [`DEFAULT_BUDGET_LEAST`] or
 /// [`DEFAULT_BUDGET_PER_THREAD`] for each thread, whichever is more
-/// ([D95]); [`DEFAULT_BUDGET_UNKNOWN`] when the memory is not known. Runs
+/// ([D97]); [`DEFAULT_BUDGET_UNKNOWN`] when the memory is not known. Runs
 /// of one or two threads get the budget they had before it grew with the
 /// threads.
 ///
@@ -117,7 +117,7 @@ pub fn memory() -> Option<u64> {
 /// assert_eq!(budget_for(None, 14), GIB);
 /// ```
 ///
-/// [D95]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d95-big-blocks-are-kept-in-one-store-inside-the-budget-and-the-budget-grows-with-the-frames-drawn-at-once
+/// [D97]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d97-big-blocks-are-kept-in-one-store-inside-the-budget-and-the-budget-grows-with-the-frames-drawn-at-once
 pub fn budget_for(memory: Option<u64>, threads: usize) -> u64 {
     let threads = u64::try_from(threads).unwrap_or(u64::MAX);
     let grown = DEFAULT_BUDGET_PER_THREAD

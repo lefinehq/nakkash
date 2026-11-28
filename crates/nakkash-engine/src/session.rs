@@ -1096,12 +1096,12 @@ static MEMORY_SET: AtomicBool = AtomicBool::new(false);
 /// process ([D90]): over it, a render lets kept drawings and the freed
 /// blocks kept for reuse go and draws frames one at a time, and draws the
 /// same pixels. Without it, the budget is the machine's for the threads a
-/// render draws on ([D95], [`nakkash_machine::budget_for`]): a quarter of
+/// render draws on ([D97], [`nakkash_machine::budget_for`]): a quarter of
 /// its memory at most, and below that 4 GiB or 2 GiB a thread, whichever
 /// is more.
 ///
 /// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
-/// [D95]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d95-big-blocks-are-kept-in-one-store-inside-the-budget-and-the-budget-grows-with-the-frames-drawn-at-once
+/// [D97]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d97-big-blocks-are-kept-in-one-store-inside-the-budget-and-the-budget-grows-with-the-frames-drawn-at-once
 pub fn limit_memory(bytes: u64) {
     MEMORY_SET.store(true, Ordering::Relaxed);
     nakkash_raster::memory::set_budget(bytes);

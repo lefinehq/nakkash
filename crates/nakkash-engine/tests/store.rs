@@ -1,5 +1,5 @@
 //! A render, a diff and a fidelity run on the allocator's block store
-//! ([D90], [D95]): the same ledger and the same exact errors on one thread
+//! ([D90], [D97]): the same ledger and the same exact errors on one thread
 //! or many, with every block poisoned or not, and under a budget of a
 //! mebibyte, with frames admitted side by side as the budget allows; and
 //! the store holds nothing once a job has ended.
@@ -8,7 +8,7 @@
 //! take turns.
 //!
 //! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
-//! [D95]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d95-big-blocks-are-kept-in-one-store-inside-the-budget-and-the-budget-grows-with-the-frames-drawn-at-once
+//! [D97]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d97-big-blocks-are-kept-in-one-store-inside-the-budget-and-the-budget-grows-with-the-frames-drawn-at-once
 
 use std::collections::BTreeMap;
 use std::fs;
