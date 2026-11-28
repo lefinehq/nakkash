@@ -1,0 +1,12 @@
+---
+source: crates/nakkash-eval/src/../tests/unit/trees.rs
+expression: lines
+---
+<tree>: the base tree has changes ecb06adba6aa50e724a9f6a4ab4f7d29 from its commit; expected a clean checkout at the record's commit <commit>
+<tree>: the base tree is at commit <commit>; expected a clean checkout at the record's commit c0ffee
+<tree>: the record was made by a build of no commit, which no clean checkout is; expected a record made by a build of a clean checkout
+<tree>: the record was made by a build of commit c0ffee with changes 0000000000000000000000000000d1f7, which no clean checkout is; expected a record made by a build of a clean checkout
+cannot resolve `<tree>/missing`: No such file or directory (os error 2)
+<tree>: the binary was built from commit c0ffee with changes 0000000000000000000000000000d1f7, not from this tree; expected a binary built from this tree, commit <commit>, clean
+<tree>: the binary was built from no commit, not from this tree; expected a binary built from this tree, commit <commit>, clean
+<tree>/a.txt: the evaluator runs from inside the tree <tree> it judges; expected an evaluator binary installed outside the trees it judges

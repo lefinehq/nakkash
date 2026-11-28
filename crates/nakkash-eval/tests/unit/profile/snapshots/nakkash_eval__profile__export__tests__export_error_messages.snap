@@ -1,0 +1,9 @@
+---
+source: crates/nakkash-eval/src/profile/../../tests/unit/profile/export.rs
+expression: "lines.join(\"\\n\")"
+---
+a coverage export of version 2.0.1; expected the coverage tool's JSON export, version 3.0.1: {"data":[{"files":[…],"functions":[…],"totals":{…}}],"type":"llvm.coverage.json.export","version":"3.0.1"}
+not a coverage export: unknown field `hash`, expected one of `branches`, `count`, `filenames`, `mcdc_records`, `name`, `regions` at line 1 column 4005; expected the coverage tool's JSON export, version 3.0.1: {"data":[{"files":[…],"functions":[…],"totals":{…}}],"type":"llvm.coverage.json.export","version":"3.0.1"}
+not a coverage export: an MC/DC record, which a coverage map of the stable compiler never holds at line 1 column 104; expected the coverage tool's JSON export, version 3.0.1: {"data":[{"files":[…],"functions":[…],"totals":{…}}],"type":"llvm.coverage.json.export","version":"3.0.1"}
+not a coverage export: invalid length 7, expected tuple struct Region with 8 elements at line 1 column 4145; expected the coverage tool's JSON export, version 3.0.1: {"data":[{"files":[…],"functions":[…],"totals":{…}}],"type":"llvm.coverage.json.export","version":"3.0.1"}
+not a coverage export: the function `f` names no file or no region in it at line 1 column 117; expected the coverage tool's JSON export, version 3.0.1: {"data":[{"files":[…],"functions":[…],"totals":{…}}],"type":"llvm.coverage.json.export","version":"3.0.1"}

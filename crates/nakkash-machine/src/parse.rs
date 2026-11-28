@@ -43,6 +43,20 @@ pub(crate) fn limit(text: &str) -> Option<u64> {
     text.trim().parse().ok()
 }
 
+/// The memory a new process could have, in bytes, from `/proc/meminfo`'s
+/// text and, inside a cgroup, its `memory.current` and `memory.max`: the
+/// system's `MemAvailable`, and below a limit the room left under it.
+/// `None` when `MemAvailable` is missing; a cgroup file missing or
+/// unreadable, or a cgroup without a limit, leaves the system's figure.
+pub(crate) fn available(meminfo: &str, current: Option<&str>, max: Option<&str>) -> Option<u64> {
+    let available = meminfo_bytes(meminfo, "MemAvailable")?;
+    let current: Option<u64> = current.and_then(|text| text.trim().parse().ok());
+    let room = current
+        .zip(max.and_then(limit))
+        .map(|(current, max)| max.saturating_sub(current));
+    Some(room.map_or(available, |room| room.min(available)))
+}
+
 /// The cgroup v2 path of the process, from a `/proc/self/cgroup` file: the
 /// line `0::/path`.
 pub(crate) fn cgroup_path(text: &str) -> Option<&str> {

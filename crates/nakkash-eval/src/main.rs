@@ -1,0 +1,229 @@
+//! `nakkash-eval`, the evaluator's command line (Plan B): each subcommand
+//! is a module of the library. It prints its progress to stderr and, with
+//! `--json`, its final report as one JSON line on stdout. It exits 0 when
+//! it reached its result, 30 when it refused its input (a tree, binary or
+//! record that is not what it names), and 1 when it failed.
+
+use std::num::NonZero;
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
+use nakkash_eval::cover::{CoverArgs, CoverReport, cover};
+use nakkash_eval::record::{RecordArgs, RecordReport, record};
+use nakkash_eval::rules::Rules;
+use nakkash_format::{Diagnostic, Kind, Result};
+
+/// Judge a candidate tree against a base record, drawing only the frames
+/// a change can reach.
+#[derive(Parser)]
+#[command(name = "nakkash-eval", version)]
+struct Cli {
+    /// Print the final report as one JSON line on stdout.
+    #[arg(long, global = true)]
+    json: bool,
+    #[command(subcommand)]
+    command: Command,
+}
+
+/// The evaluator's subcommands.
+#[derive(Subcommand)]
+enum Command {
+    /// Print the rules this evaluator was built with, as JSON.
+    Rules,
+    /// Make a base record: each sample of the manifest recorded by a
+    /// `fidelity` run of its own, longest first, their reports merged into
+    /// `OUT/run.json`. No ledger is written. Resumes where a stopped run
+    /// left off.
+    Record {
+        /// The `nakkash` binary, built in a git checkout.
+        #[arg(long, value_name = "BIN")]
+        bin: PathBuf,
+        /// The manifest of local samples.
+        #[arg(long, value_name = "M")]
+        manifest: PathBuf,
+        /// The record's folder.
+        #[arg(long, value_name = "R")]
+        out: PathBuf,
+        /// The most samples run at once.
+        #[arg(long, value_name = "N", default_value = "7")]
+        slots: NonZero<usize>,
+        /// How many threads each sample draws on.
+        #[arg(long, value_name = "N", default_value = "2")]
+        threads: NonZero<usize>,
+        /// The most each sample's records may take, in GiB, such as `8`.
+        #[arg(long, value_name = "GIB")]
+        record_cap: String,
+        /// The most the running samples' predicted peaks may sum to, in
+        /// GiB; three quarters of the machine's memory when not given.
+        #[arg(long, value_name = "G")]
+        mem_cap_gib: Option<NonZero<u64>>,
+    },
+    /// Record which functions each frame of a base record runs, under
+    /// every run condition of the rules: one process of a binary built
+    /// with coverage counters per frame and condition, each frame's hashes
+    /// checked against the record's. Resumes where a stopped run left off.
+    Cover {
+        /// The `nakkash` binary built from the base tree with coverage
+        /// counters.
+        #[arg(long, value_name = "COV_BIN")]
+        bin: PathBuf,
+        /// The base record's folder, as `nakkash-eval record` made it.
+        #[arg(long, value_name = "R")]
+        record: PathBuf,
+        /// The base tree: a clean checkout at the record's commit.
+        #[arg(long, value_name = "T")]
+        tree: PathBuf,
+        /// Where the coverage record goes, usually `R/coverage`.
+        #[arg(long, value_name = "DIR")]
+        out: PathBuf,
+        /// The folder of the toolchain's profile and coverage tools.
+        #[arg(long, value_name = "DIR")]
+        profile_tools: PathBuf,
+        /// The most frame processes at once.
+        #[arg(long, value_name = "N")]
+        slots: NonZero<usize>,
+        /// The most the frame processes' predicted peaks may sum to, in
+        /// GiB.
+        #[arg(long, value_name = "G")]
+        mem_cap_gib: NonZero<u64>,
+        /// The production thread count; the machine's default when not
+        /// given.
+        #[arg(long, value_name = "P")]
+        production_threads: Option<NonZero<usize>>,
+        /// Split each frame's counters at its lists (`frames --phases`): a
+        /// binary built with `--cfg nakkash_coverage` too.
+        #[arg(long)]
+        phases: bool,
+        /// Cargo's home the binary's dependencies were built from;
+        /// `CARGO_HOME`, else `~/.cargo`, when not given.
+        #[arg(long, value_name = "DIR")]
+        cargo_home: Option<PathBuf>,
+    },
+}
+
+/// The exit code of a run that refused its input.
+const REFUSED: u8 = 30;
+
+/// The exit code of a run that failed: `REFUSED` for input that is not
+/// what it names, 1 otherwise.
+fn failed(error: &Diagnostic) -> ExitCode {
+    match error.kind {
+        Kind::Io => ExitCode::FAILURE,
+        _ => ExitCode::from(REFUSED),
+    }
+}
+
+/// Prints `report` as one JSON line with `--json`, else as `text`.
+fn print_report(report: &impl serde::Serialize, json: bool, text: String) -> Result<()> {
+    match json {
+        true => {
+            let line = serde_json::to_string(report)
+                .map_err(|e| Diagnostic::new(Kind::Invalid, e.to_string()))?;
+            println!("{line}");
+        }
+        false => println!("{text}"),
+    }
+    Ok(())
+}
+
+/// What a `cover` run says.
+fn cover_line(report: &CoverReport) -> String {
+    format!(
+        "covered {} samples, {} frames, {} jobs ({} drawn now) against {} functions into {}",
+        report.samples,
+        report.frames,
+        report.jobs,
+        report.drawn,
+        report.functions,
+        report.out.display()
+    )
+}
+
+/// What a `record` run says.
+fn record_line(report: &RecordReport) -> String {
+    format!(
+        "recorded {} samples ({} failed, {} run now) into {}",
+        report.measured,
+        report.failed,
+        report.ran,
+        report.run.display()
+    )
+}
+
+/// Runs `command`.
+fn run(command: Command, json: bool) -> Result<()> {
+    match command {
+        Command::Record {
+            bin,
+            manifest,
+            out,
+            slots,
+            threads,
+            record_cap,
+            mem_cap_gib,
+        } => {
+            let args = RecordArgs {
+                bin,
+                manifest,
+                out,
+                slots: slots.get(),
+                threads,
+                record_cap,
+                mem_cap_gib,
+            };
+            let report = record(&args)?;
+            print_report(&report, json, record_line(&report))
+        }
+        Command::Cover {
+            bin,
+            record,
+            tree,
+            out,
+            profile_tools,
+            slots,
+            mem_cap_gib,
+            production_threads,
+            phases,
+            cargo_home,
+        } => {
+            let args = CoverArgs {
+                bin,
+                record,
+                tree,
+                out,
+                profile_tools,
+                slots: slots.get(),
+                mem_cap_gib: mem_cap_gib.get(),
+                production_threads,
+                phases,
+                cargo_home,
+            };
+            let report = cover(&args)?;
+            print_report(&report, json, cover_line(&report))
+        }
+        Command::Rules => {
+            let rules = Rules::compiled()?;
+            let text = match json {
+                true => serde_json::to_string(&rules),
+                false => serde_json::to_string_pretty(&rules),
+            };
+            println!(
+                "{}",
+                text.map_err(|e| Diagnostic::new(Kind::Invalid, e.to_string()))?
+            );
+            Ok(())
+        }
+    }
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    match run(cli.command, cli.json) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("nakkash-eval: {error}");
+            failed(&error)
+        }
+    }
+}

@@ -34,7 +34,7 @@ fn this_build_names_its_checkout() {
         .join("../..")
         .canonicalize()
         .unwrap();
-    let now = crate::checkout::identity(crate::checkout::probe(&root).as_ref(), &root);
+    let now = nakkash_checkout::identity(&root);
     let build = current();
     assert_eq!(build.commit, now.commit);
     assert_eq!(build.identified(), now.commit.is_some());

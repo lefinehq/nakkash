@@ -1,0 +1,19 @@
+[package]
+name = "nakkash-checkout"
+description = "What the git checkout a build is made from says of its code: the commit and the hash of the tree's changes from it. The `nakkash` build script names the binary by it, and the evaluator checks that a binary is its tree's."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The tree's changes are named by the one content hash.
+nakkash-hash = { path = "../nakkash-hash" }
+
+[dev-dependencies]
+rstest.workspace = true
+
+[lints]
+workspace = true

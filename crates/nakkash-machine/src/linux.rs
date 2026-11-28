@@ -56,6 +56,20 @@ pub(crate) fn memory() -> Option<u64> {
     Some(cgroup_limit().map_or(total, |limit| limit.min(total)))
 }
 
+pub(crate) fn available() -> Option<u64> {
+    let meminfo = fs::read_to_string("/proc/meminfo").ok()?;
+    let dir = cgroup();
+    let read = |name: &str| {
+        dir.as_ref()
+            .and_then(|dir| fs::read_to_string(dir.join(name)).ok())
+    };
+    parse::available(
+        &meminfo,
+        read("memory.current").as_deref(),
+        read("memory.max").as_deref(),
+    )
+}
+
 pub(crate) fn pressure() -> Pressure {
     let mut level = Pressure::Normal;
     let dir = cgroup();

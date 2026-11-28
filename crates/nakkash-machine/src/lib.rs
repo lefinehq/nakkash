@@ -5,7 +5,9 @@
 //! much room a file system has ([`free_space`]) and which system the
 //! process runs on ([`system`]), whose maths library a render calls; and,
 //! in a binary built with coverage counters, splits them at a point
-//! ([`coverage`]).
+//! ([`coverage`]). For a runner of child processes, it says how much
+//! memory a new process could have ([`available`]), signals a child's
+//! process group and catches a request to stop ([`process`]).
 //!
 //! The figures come from the operating system: on Linux from `/proc` and
 //! the control group (cgroup) the process runs in, which is how a container
@@ -46,6 +48,7 @@ mod unix;
 
 mod alloc;
 pub mod coverage;
+pub mod process;
 
 pub use alloc::store as blocks;
 pub use alloc::{BIG, GivesBack, held};
@@ -92,6 +95,17 @@ pub fn memory() -> Option<u64> {
     #[cfg(target_os = "macos")]
     return macos::memory();
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    return None;
+}
+
+/// The memory the system could give a new process now without swapping,
+/// in bytes: on Linux, `MemAvailable`, and below a container's limit the
+/// room left under it. `None` where the system keeps no such figure, as
+/// macOS does not; [`pressure`] stands for it there.
+pub fn available() -> Option<u64> {
+    #[cfg(target_os = "linux")]
+    return linux::available();
+    #[cfg(not(target_os = "linux"))]
     return None;
 }
 

@@ -1,0 +1,44 @@
+[package]
+name = "nakkash-eval"
+description = "The evaluator: judges a candidate tree against a base record, drawing only the frames a change can reach, and checks that it judges the trees and binaries it names. Its rules are compiled in, so a pinned evaluator carries them."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "nakkash-eval"
+path = "src/main.rs"
+
+[dependencies]
+# Which tree a binary was built from.
+nakkash-checkout = { path = "../nakkash-checkout" }
+# The records, reports and drawn frames the evaluator reads and checks.
+nakkash-engine = { path = "../nakkash-engine" }
+nakkash-format = { path = "../nakkash-format" }
+nakkash-hash = { path = "../nakkash-hash" }
+# The memory jobs are admitted within, and the process groups it stops.
+nakkash-machine = { path = "../nakkash-machine" }
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# A sample's coverage, compressed.
+lz4_flex.workspace = true
+# The text form of a merged coverage profile.
+winnow.workspace = true
+# `rules.toml`, read with serde (only the parser: nothing writes TOML).
+toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
+
+[dev-dependencies]
+insta.workspace = true
+proptest.workspace = true
+rstest.workspace = true
+pretty_assertions.workspace = true
+# The repository's own sources, read to check that every item a rule names
+# exists.
+syn = { version = "2", default-features = false, features = ["clone-impls", "full", "parsing"] }
+
+[lints]
+workspace = true

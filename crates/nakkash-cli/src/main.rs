@@ -6,11 +6,6 @@ mod build_identity;
 mod commands;
 mod stats;
 
-/// The build script's checkout probe, tested with the binary's tests.
-#[cfg(test)]
-#[path = "../build/checkout.rs"]
-mod checkout;
-
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
