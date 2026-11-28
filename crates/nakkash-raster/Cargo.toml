@@ -24,6 +24,8 @@ rayon.workspace = true
 # one content hash.
 siphasher = "1"
 nakkash-hash = { path = "../nakkash-hash" }
+# Grids written whole in parallel into the block they are made in.
+nakkash-fill = { path = "../nakkash-fill" }
 # The per-effect timing log (`nakkash::effect`, at debug level).
 tracing.workspace = true
 # JPEG pictures; PNG ones go through `png` (D37: both stay private).

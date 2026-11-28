@@ -76,16 +76,21 @@ pub(crate) fn each_with<T: Send, U: Sync>(
 }
 
 /// Fills `into` with what `make` gives for each index below `len`, in
-/// order, every item written once: `into` is cleared first, and keeps its
-/// block when it has room for `len`, so a block from the store holds the
-/// items made and nothing it held before.
+/// order, every item written once, in tasks of [`task`] items: `into` is
+/// emptied first, and keeps its block when it has room for `len`, so a
+/// block from the store holds the items made and nothing it held before.
 pub(crate) fn fill<T: Send>(into: &mut Vec<T>, len: usize, make: impl Fn(usize) -> T + Sync) {
-    let make = &make;
-    (0..len)
-        .into_par_iter()
-        .with_min_len(task())
-        .map(make)
-        .collect_into_vec(into);
+    nakkash_fill::filled(into, len, task(), make);
+}
+
+/// Fills `into` with what `make` gives for each item of `from`, with its
+/// index, as [`fill`] does.
+pub(crate) fn fill_from<T: Send, U: Sync>(
+    into: &mut Vec<T>,
+    from: &[U],
+    make: impl Fn(usize, &U) -> T + Sync,
+) {
+    nakkash_fill::filled_from(into, from, task(), make);
 }
 
 /// What `make` gives for each item of `data`, with its index, in order.

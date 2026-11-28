@@ -489,3 +489,57 @@ fn check_and_at_measure_a_fitted_text_as_it_is_drawn() {
     assert_eq!(written.at("0s", &ids), roomy.at("0s", &ids));
     assert_eq!(written.display_list(0.0), roomy.display_list(0.0));
 }
+
+const MIB: u64 = 1 << 20;
+
+/// An admission under a 1 GiB budget, with 200 MiB held before the render
+/// and frames measured at 80 MiB (100 MiB with the quarter more).
+fn admission(beside: u64, resident: u64, kept: u64) -> Admission {
+    Admission {
+        budget: 1024 * MIB,
+        base: 200 * MIB,
+        per_frame: 80 * MIB,
+        beside,
+        resident,
+        kept,
+    }
+}
+
+/// The blocks the store keeps are room a frame may take: a frame starts
+/// as if they were not resident, and the store keeps only what the new
+/// frame leaves; without kept blocks, the same frames start or wait.
+#[rstest]
+// Two frames drawn, the store full to the budget: the third starts, and
+// the store keeps what is left beside it.
+#[case::a_full_store_holds_no_frame_back(2, 1024 * MIB, 524 * MIB, Some(424 * MIB))]
+// The same frames without the store: the same answer, the same room.
+#[case::the_same_without_the_store(2, 500 * MIB, 0, Some(424 * MIB))]
+// Room for exactly the frame: the store keeps nothing beside it.
+#[case::room_for_the_frame_only(2, 924 * MIB, 0, Some(0))]
+// What the frames themselves hold leaves no room: the frame waits,
+// whatever the store keeps.
+#[case::frames_that_fill_the_budget(2, 1000 * MIB, 0, None)]
+#[case::frames_that_fill_it_beside_kept_blocks(2, 1100 * MIB, 100 * MIB, None)]
+// The plan of base and frames is past the budget: eight frames do not fit.
+#[case::too_many_frames_planned(8, 300 * MIB, 0, None)]
+// Kept blocks past what is resident (counted between two readings) leave
+// what is resident at nothing.
+#[case::kept_past_resident(0, 100 * MIB, 300 * MIB, Some(924 * MIB))]
+fn kept_blocks_are_room_a_frame_may_take(
+    #[case] beside: u64,
+    #[case] resident: u64,
+    #[case] kept: u64,
+    #[case] keep: Option<u64>,
+) {
+    assert_eq!(admission(beside, resident, kept).keep(), keep);
+}
+
+/// A frame's cost unknown, frames start one at a time.
+#[test]
+fn an_unknown_frame_cost_admits_nothing() {
+    let unknown = Admission {
+        per_frame: 0,
+        ..admission(1, 0, 0)
+    };
+    assert_eq!(unknown.keep(), None);
+}

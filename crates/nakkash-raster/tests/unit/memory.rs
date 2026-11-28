@@ -34,10 +34,10 @@ fn frame_live() -> u64 {
 fn blocks_are_kept_in_the_room_the_grids_leave(
     #[case] room: u64,
     #[case] working: u64,
-    #[case] resident_over: bool,
+    #[case] none: bool,
     #[case] keep: u64,
 ) {
-    assert_eq!(keep_room_of(room, working, resident_over), keep);
+    assert_eq!(keep_room_of(room, working, none), keep);
 }
 
 proptest! {
@@ -50,8 +50,8 @@ proptest! {
         prop_assert!(working >= room || working + keep == room);
     }
 
-    /// A grid holds what `make` gave for each index, in order, however
-    /// the work is split.
+    /// A grid holds what `make` gave for each index, in order, and a copy
+    /// what its maker gave for each pair, however the work is split.
     #[test]
     fn a_grid_holds_what_its_maker_gave(len in 0usize..3000, split in 1usize..700) {
         crate::par::split_in_tests(Some(split));
@@ -59,7 +59,13 @@ proptest! {
         crate::par::split_in_tests(None);
         let want: Vec<Pixel> = (0..len).map(|i| [i as f32, 0.5, -(i as f32), 1.0]).collect();
         prop_assert_eq!(&made, &want);
+        crate::par::split_in_tests(Some(split));
+        let copied = grid_from(&made, |i, p| [p[0] + 1.0, p[1], p[2], i as f32]);
+        crate::par::split_in_tests(None);
+        let want: Vec<Pixel> = want.iter().enumerate().map(|(i, p)| [p[0] + 1.0, p[1], p[2], i as f32]).collect();
+        prop_assert_eq!(&copied, &want);
         release(made);
+        release(copied);
     }
 }
 
@@ -74,7 +80,7 @@ fn a_big_grid_from_a_poisoned_store_holds_only_what_it_was_made_of(#[case] byte:
     drop(vec![1u8; ODD * 16]);
     let cleared = grid(ODD, |_| [0.0; 4]);
     let made = grid(ODD, |i| [i as f32; 4]);
-    let copied = grid(ODD, |i| made[i]);
+    let copied = grid_from(&made, |_, p| *p);
     set_poison(None);
     assert!(cleared.iter().all(|p| p.map(f32::to_bits) == [0; 4]));
     assert!(made.iter().enumerate().all(|(i, p)| *p == [i as f32; 4]));

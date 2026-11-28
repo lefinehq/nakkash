@@ -204,7 +204,7 @@ fn grids_of_a_new_size_let_kept_blocks_go_rather_than_pass_the_budget() {
     // The store fills with blocks of one size...
     render_with(&frame, width, height, RenderOptions::default()).expect("drawn");
     memory::reset_peaks();
-    let trimmed = memory::stats().trimmed;
+    let trimmed = memory::stats().trimmed_bytes;
     // ...and a frame twice as wide and tall makes grids of another.
     draw(&frame, RenderOptions::default());
     let stats = memory::stats();
@@ -214,7 +214,7 @@ fn grids_of_a_new_size_let_kept_blocks_go_rather_than_pass_the_budget() {
         stats.peak <= stats.budget.max(stats.peak_working + stats.budget / 2),
         "{stats:?}"
     );
-    assert!(stats.trimmed > trimmed, "{stats:?}");
+    assert!(stats.trimmed_bytes > trimmed, "{stats:?}");
     memory::set_budget(memory::DEFAULT_BUDGET);
 }
 
@@ -229,13 +229,13 @@ fn what_is_resident_beside_the_grids_leaves_them_less_room() {
     // Nothing is being drawn: what is held is what the store keeps.
     let kept = memory::stats().held;
     assert!(kept > grid, "the store keeps blocks: {kept}");
-    let trimmed = memory::stats().trimmed;
+    let trimmed = memory::stats().trimmed_bytes;
     // The process holds seven grids' worth beside the grids: they have
     // room for one.
     memory::note_resident(kept + 7 * grid);
     let stats = memory::stats();
     assert_eq!(stats.outside, 7 * grid, "{stats:?}");
-    assert!(stats.trimmed > trimmed, "{stats:?}");
+    assert!(stats.trimmed_bytes > trimmed, "{stats:?}");
     assert!(stats.held <= grid, "{stats:?}");
     // A smaller reading later does not give the room back: the most seen
     // stands for what the process may hold again.

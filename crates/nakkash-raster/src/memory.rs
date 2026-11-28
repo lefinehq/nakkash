@@ -83,7 +83,10 @@ pub struct MemoryStats {
     pub budget: u64,
     /// The budget in force now, lowered while memory is pressed.
     pub effective: u64,
-    /// The most held at once: grids alive and blocks the store keeps.
+    /// The most held at once, grids alive and blocks the store keeps, as
+    /// seen each time a grid is made or let go: the store also grows
+    /// between those moments, as other buffers are freed into it, so the
+    /// most it kept on its own may pass this.
     pub peak: u64,
     /// The most the grids being worked alone held at once, beyond what the
     /// budget let the store and kept drawings have.
@@ -97,7 +100,7 @@ pub struct MemoryStats {
     /// the system.
     pub made: u64,
     /// The bytes of kept blocks let go to keep within the budget.
-    pub trimmed: u64,
+    pub trimmed_bytes: u64,
     /// Times a frame waited to start because the budget was held.
     pub held_back: u64,
     /// Readings of the pressure probe above normal.
@@ -127,6 +130,9 @@ struct Ledger {
     leaving: AtomicU64,
     /// Bytes of kept drawings, a part of `live`.
     kept: AtomicU64,
+    /// How many [`KeepingNothing`] guards are alive: while any is, the
+    /// store keeps no block freed.
+    keeping_nothing: AtomicU64,
     peak: AtomicU64,
     peak_working: AtomicU64,
     hits: AtomicU64,
@@ -153,6 +159,7 @@ static LEDGER: Ledger = Ledger {
     live: AtomicU64::new(0),
     leaving: AtomicU64::new(0),
     kept: AtomicU64::new(0),
+    keeping_nothing: AtomicU64::new(0),
     peak: AtomicU64::new(0),
     peak_working: AtomicU64::new(0),
     hits: AtomicU64::new(0),
@@ -255,9 +262,9 @@ pub fn set_store(wired: Store) {
 
 /// The bytes the block store may keep now: the room grids have in the
 /// budget, less the grids alive (as [`over`]'s rule for what is held), or
-/// nothing while the process holds more than the budget resident. A grid
-/// being let go is not counted against it, so it may be kept in its own
-/// room.
+/// nothing while the process holds more than the budget resident or a
+/// [`KeepingNothing`] guard is alive. A grid being let go is not counted
+/// against it, so it may be kept in its own room.
 ///
 /// The allocator calls it from inside itself, on every free of a big
 /// block, so it reads the ledger's atomics and nothing else: never the
@@ -267,17 +274,49 @@ pub fn keep_room() -> u64 {
         .live
         .load(Relaxed)
         .saturating_sub(LEDGER.leaving.load(Relaxed));
-    keep_room_of(
-        room(),
-        working,
-        resident_over(LEDGER.effective.load(Relaxed)),
-    )
+    let none =
+        resident_over(LEDGER.effective.load(Relaxed)) || LEDGER.keeping_nothing.load(Relaxed) > 0;
+    keep_room_of(room(), working, none)
+}
+
+/// The bytes of the blocks the store keeps now: memory the process holds
+/// resident that it can give back at once ([`over`] and the budget's room
+/// trim it), not memory a frame needs.
+pub fn kept_blocks() -> u64 {
+    (store().kept)()
+}
+
+/// Lets kept blocks go until the store keeps at most `to` bytes, largest
+/// first: room made for a frame about to start, before anything it needs
+/// is mapped, as kept blocks go before frames wait.
+pub fn give_back(to: u64) {
+    let let_go = (store().trim)(to);
+    LEDGER.trimmed.fetch_add(let_go, Relaxed);
+}
+
+/// While alive, the block store keeps no block freed: every one goes back
+/// to the system, as with no store. For measuring what a frame needs
+/// without the blocks the store would keep beside it.
+#[derive(Debug)]
+#[must_use = "the store keeps nothing only while the guard is alive"]
+pub struct KeepingNothing(());
+
+/// The store keeps no block freed until the guard is dropped.
+pub fn keep_nothing() -> KeepingNothing {
+    LEDGER.keeping_nothing.fetch_add(1, Relaxed);
+    KeepingNothing(())
+}
+
+impl Drop for KeepingNothing {
+    fn drop(&mut self) {
+        LEDGER.keeping_nothing.fetch_sub(1, Relaxed);
+    }
 }
 
 /// The room the store may keep blocks in: `room` less the grids `working`,
-/// or nothing when the process holds more than the budget resident.
-fn keep_room_of(room: u64, working: u64, resident_over: bool) -> u64 {
-    match resident_over {
+/// or nothing when it may keep `none`.
+fn keep_room_of(room: u64, working: u64, none: bool) -> u64 {
+    match none {
         true => 0,
         false => room.saturating_sub(working),
     }
@@ -525,7 +564,7 @@ pub fn stats() -> MemoryStats {
         hits: LEDGER.hits.load(Relaxed),
         evictions: LEDGER.evictions.load(Relaxed),
         made: LEDGER.made.load(Relaxed),
-        trimmed: LEDGER.trimmed.load(Relaxed),
+        trimmed_bytes: LEDGER.trimmed.load(Relaxed),
         held_back: LEDGER.held_back.load(Relaxed),
         pressed: LEDGER.pressed.load(Relaxed),
         held: held(),
@@ -542,6 +581,21 @@ pub fn stats() -> MemoryStats {
 /// class's whole bytes, and kept blocks are let go if it takes what is
 /// held past the room grids have.
 pub(crate) fn grid(len: usize, make: impl Fn(usize) -> Pixel + Sync) -> Vec<Pixel> {
+    counted(len, |grid| crate::par::fill(grid, len, make))
+}
+
+/// A grid of a pixel for each of `from`, the one `make` gives for its
+/// index and its pair, counted and made as [`grid`] makes one: for copies.
+pub(crate) fn grid_from(
+    from: &[Pixel],
+    make: impl Fn(usize, &Pixel) -> Pixel + Sync,
+) -> Vec<Pixel> {
+    counted(from.len(), |grid| crate::par::fill_from(grid, from, make))
+}
+
+/// A grid of `len` pixels counted as alive, its block taken as [`grid`]
+/// says, and handed to `fill` to be written whole.
+fn counted(len: usize, fill: impl FnOnce(&mut Vec<Pixel>)) -> Vec<Pixel> {
     let big = len >= STORED_LEAST;
     if big {
         probe();
@@ -562,7 +616,7 @@ pub(crate) fn grid(len: usize, make: impl Fn(usize) -> Pixel + Sync) -> Vec<Pixe
     if big && held() > room() {
         trim_to(room());
     }
-    crate::par::fill(&mut grid, len, make);
+    fill(&mut grid);
     note_peak();
     grid
 }

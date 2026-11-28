@@ -653,7 +653,9 @@ impl Session {
         let per_frame = AtomicU64::new(0);
         // What the process held before any frame, and how much more than
         // its grids a frame drawn alone took: the rasteriser's own buffers,
-        // pixmaps and masks.
+        // pixmaps and masks. Blocks kept from before are let go first, so
+        // neither counts them.
+        nakkash_raster::memory::settle();
         let base = nakkash_machine::resident().unwrap_or(0);
         let beyond_grids = AtomicU64::new(0);
         let starts = AtomicU64::new(0);
@@ -700,16 +702,24 @@ impl Session {
                 let first = beside == 0;
                 let started = starts.fetch_add(1, Ordering::AcqRel);
                 nakkash_raster::memory::frame_start();
+                // The first frame measures what a frame holds beyond its
+                // grids, from the process's peak: the store keeps nothing
+                // while it is drawn, so blocks it would keep, which a frame
+                // does not need, are not measured as part of it.
+                let measuring = per_frame.load(Ordering::Relaxed) == 0;
+                let keeping_nothing = measuring.then(nakkash_raster::memory::keep_nothing);
                 let done = work(frame);
+                drop(keeping_nothing);
                 // Alone: nothing was drawn beside it, from start to end.
                 let alone = first && starts.load(Ordering::Acquire) == started + 1;
                 drawing.fetch_sub(1, Ordering::AcqRel);
                 // A frame's cost: the most grids it held at once, and, as
-                // measured on a frame drawn alone, what it held beyond them
-                // (the peak above what the process held before, less its
-                // grids). The most of any frame stands for the next.
+                // measured on the first frame, drawn alone with the store
+                // keeping nothing, what it held beyond them (the peak above
+                // what the process held before, less its grids). The most
+                // grids of any frame stand for the next.
                 let grids = nakkash_raster::memory::frame_peak();
-                if alone {
+                if alone && measuring {
                     let peak = nakkash_machine::usage().peak_resident;
                     beyond_grids.fetch_max(
                         peak.saturating_sub(base).saturating_sub(grids),
@@ -1149,6 +1159,7 @@ static THREADS: AtomicUsize = AtomicUsize::new(0);
 /// [D75]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d75-a-frame-is-drawn-on-every-thread-of-its-render
 pub fn limit_threads(threads: NonZero<usize>) {
     THREADS.store(threads.get(), Ordering::Relaxed);
+    crate::blocks::threads_set(threads.get());
 }
 
 /// How many threads draw: the limit set, or the machine's default (its
@@ -1165,19 +1176,60 @@ pub(crate) fn threads() -> usize {
 /// budget is not held, and what the process held before the render, `base`,
 /// with `per_frame` bytes for each of them and the new one, fits it. Before
 /// a frame was drawn alone `per_frame` is 0, unknown, and frames start one
-/// at a time.
+/// at a time. The blocks the store keeps are memory the process can give
+/// back at once, not memory a frame needs: they are not counted, and when
+/// a frame may start, they are let go down to the room it leaves, before
+/// it maps anything (kept blocks go before frames wait).
 fn room_for(beside: usize, base: u64, per_frame: u64) -> bool {
-    let budget = nakkash_raster::memory::stats().effective;
-    // A quarter more than measured: frames differ, and one measured is a
-    // floor for the next.
-    let per_frame = per_frame.saturating_add(per_frame / 4);
-    let planned = base.saturating_add(per_frame.saturating_mul(beside as u64 + 1));
-    // What is resident now holds the frames being drawn as far as they
-    // got, and the pool: the new frame must fit beside it too.
-    let now = nakkash_raster::memory::resident()
-        .unwrap_or(0)
-        .saturating_add(per_frame);
-    per_frame > 4 && planned.max(now) <= budget && !nakkash_raster::memory::over()
+    let admission = Admission {
+        budget: nakkash_raster::memory::stats().effective,
+        base,
+        per_frame,
+        beside: beside as u64,
+        resident: nakkash_raster::memory::resident().unwrap_or(0),
+        kept: nakkash_raster::memory::kept_blocks(),
+    };
+    match admission.keep() {
+        Some(keep) if !nakkash_raster::memory::over() => {
+            nakkash_raster::memory::give_back(keep);
+            true
+        }
+        _ => false,
+    }
+}
+
+/// What decides whether a frame may start beside others ([`room_for`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Admission {
+    /// The budget in force.
+    budget: u64,
+    /// What the process held before the render.
+    base: u64,
+    /// What one frame was measured to cost; 0 while unknown.
+    per_frame: u64,
+    /// The frames being drawn.
+    beside: u64,
+    /// What the process holds resident now, kept blocks included.
+    resident: u64,
+    /// The blocks the store keeps now.
+    kept: u64,
+}
+
+impl Admission {
+    /// The bytes the store may go on keeping beside the new frame, when it
+    /// may start: `base` and a frame's cost, a quarter more than measured
+    /// (frames differ, and one measured is a floor for the next), for each
+    /// frame drawn and the new one, fit the budget, and so does what is
+    /// resident now, less the kept blocks, with the new frame beside it.
+    /// `None` when it may not, or while a frame's cost is unknown.
+    fn keep(self) -> Option<u64> {
+        let per_frame = self.per_frame.saturating_add(self.per_frame / 4);
+        let planned = (self.base).saturating_add(per_frame.saturating_mul(self.beside + 1));
+        // What is resident now holds the frames being drawn as far as they
+        // got, and the kept blocks, which a frame does not need.
+        let now = (self.resident.saturating_sub(self.kept)).saturating_add(per_frame);
+        (per_frame > 4 && planned.max(now) <= self.budget).then(|| self.budget - now)
+    }
 }
 
 /// Whether [`limit_memory`] set the budget.

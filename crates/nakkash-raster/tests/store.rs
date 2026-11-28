@@ -138,3 +138,21 @@ fn a_settled_store_holds_nothing() {
     assert_eq!(blocks::kept(), 0);
     assert_eq!(memory::stats().held, 0, "{:?}", memory::stats());
 }
+
+/// While a guard says so, the store keeps nothing: a block freed leaves
+/// the process, as with no store, and keeping comes back once it goes.
+#[test]
+fn a_store_keeps_nothing_while_told_to() {
+    let _turn = turn();
+    memory::set_budget(u64::MAX);
+    let nothing = memory::keep_nothing();
+    let before = blocks::stats();
+    drop(vec![1u8; 8 << 20]);
+    let after = blocks::stats();
+    assert_eq!(after.kept, before.kept, "{after:?}");
+    assert_eq!(after.unmapped, before.unmapped + 1, "{after:?}");
+    drop(nothing);
+    drop(vec![1u8; 8 << 20]);
+    assert!(blocks::kept() > before.kept, "{:?}", blocks::stats());
+    assert_eq!(memory::kept_blocks(), blocks::kept());
+}

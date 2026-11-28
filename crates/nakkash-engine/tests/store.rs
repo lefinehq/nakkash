@@ -30,6 +30,10 @@ const LAYERS: &str = concat!(
     "/../nakkash-import/tests/fixtures/Layer-01.aep"
 );
 
+/// An example scene at 1920 × 1080 whose first 27 frames all differ, so
+/// a render draws each: its pixmaps pass the store's mebibyte.
+const LAUNCH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/launch.json");
+
 /// One test at a time: the budget, the threads and the store are the
 /// process's.
 fn turn() -> MutexGuard<'static, ()> {
@@ -144,4 +148,43 @@ fn a_render_leaves_the_store_empty() {
     // The render ended: the store let every block go.
     assert_eq!(blocks::kept(), 0, "{:?}", blocks::stats());
     assert!(blocks::stats().mapped > 0, "{:?}", blocks::stats());
+}
+
+/// How many frames a render drew at once, under `budget`, with the store
+/// keeping blocks or `keeping` nothing.
+fn frames_at_once(budget: u64, keeping: bool) -> u64 {
+    let session = Session::open(LAUNCH).expect("the example opens");
+    limit_memory(budget);
+    nakkash_raster::memory::reset_peaks();
+    let nothing = (!keeping).then(nakkash_raster::memory::keep_nothing);
+    session
+        .render_frames(0..27, RenderOptions::default(), |_, _| Ok(()))
+        .expect("drawn");
+    drop(nothing);
+    nakkash_raster::memory::stats().frames_at_once
+}
+
+/// The blocks the store keeps are not memory a frame needs: they are given
+/// back the moment the budget wants them. So a render admits as many
+/// frames beside each other with the store keeping blocks as with it
+/// keeping none. (The decision itself, with kept blocks that fill the
+/// budget, is the session's unit test `kept_blocks_are_room_a_frame_may_take`.)
+#[test]
+fn kept_blocks_hold_back_no_frame() {
+    let _turn = turn();
+    limit_threads(NonZero::new(3).expect("three"));
+    // Drawn once first, so the fonts, caches and the process's peak are
+    // what both runs find.
+    frames_at_once(u64::MAX, true);
+    // Room for the process as it is and a few frames beside each other,
+    // and for the store to fill what the frames leave.
+    let budget = nakkash_machine::resident().expect("this system says") + (384 << 20);
+    let with = frames_at_once(budget, true);
+    let without = frames_at_once(budget, false);
+    limit_memory(u64::MAX);
+    assert!(
+        without > 1,
+        "the budget lets frames beside each other: {without}"
+    );
+    assert_eq!(with, without, "{:?}", nakkash_raster::memory::stats());
 }

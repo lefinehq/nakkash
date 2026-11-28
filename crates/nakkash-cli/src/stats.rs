@@ -62,7 +62,7 @@ impl Start {
                 memory.hits,
                 memory.evictions,
                 memory.made,
-                mib(memory.trimmed),
+                mib(memory.trimmed_bytes),
                 memory.held_back,
                 memory.frames_at_once,
                 memory.pressed,

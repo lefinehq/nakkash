@@ -50,7 +50,6 @@ mod test_support;
 #[path = "../build/codegen.rs"]
 mod codegen;
 
-pub use blocks::CLOBBER_VAR;
 pub use diff::{
     Diff, DiffOptions, Error as DiffError, Floor, FrameCounts, FrameDiff, Pooled, RecordedDiff,
     Replayer, frame_counts,

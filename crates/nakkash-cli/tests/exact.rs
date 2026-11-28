@@ -57,3 +57,53 @@ fn a_render_gives_the_same_frames_on_every_thread_count_with_blocks_poisoned() {
         }
     }
 }
+
+/// The bytes of an AV1 file of `frames` of the launch example, encoded on
+/// three threads with `NAKKASH_CLOBBER` set to `clobber` or unset.
+fn encoded(frames: &str, clobber: Option<&str>) -> Vec<u8> {
+    let scene = format!("{}/../../examples/launch.json", env!("CARGO_MANIFEST_DIR"));
+    let out = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        "exact-{}-{}.mp4",
+        std::process::id(),
+        clobber.unwrap_or("off")
+    ));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_nakkash"));
+    command
+        .env_remove("NAKKASH_LOG")
+        .env_remove("NAKKASH_CLOBBER");
+    if let Some(byte) = clobber {
+        command.env("NAKKASH_CLOBBER", byte);
+    }
+    let run = command
+        .args(["--threads", "3", "render", &scene, "--frames", frames])
+        .args(["--codec", "av1", "--out"])
+        .arg(&out)
+        .output()
+        .expect("run nakkash");
+    assert_eq!(
+        run.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let bytes = std::fs::read(&out).expect("the video was written");
+    let _ = std::fs::remove_file(&out);
+    bytes
+}
+
+/// The encoder's own code, which this repository does not hold, reads only
+/// what it was given and wrote: a video encoded from blocks handed out in
+/// poison, under either byte, is the video encoded without it, byte for
+/// byte. (The software AV1 encoder is the one whose output is the same in
+/// every run; the system's H.264 encoder is not, poison or none.)
+#[test]
+fn a_video_is_the_same_bytes_with_blocks_poisoned() {
+    let reference = encoded("0-5", None);
+    assert!(!reference.is_empty());
+    for clobber in ["ff", "7f"] {
+        assert!(
+            encoded("0-5", Some(clobber)) == reference,
+            "the video changed under poison {clobber}"
+        );
+    }
+}

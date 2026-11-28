@@ -27,7 +27,7 @@ impl Clone for Pixels {
     /// the time of a fast effect on many. Its grid may be a block the
     /// store kept, written whole by the copy ([`memory`]).
     fn clone(&self) -> Pixels {
-        let data = memory::grid(self.data.len(), |i| self.data[i]);
+        let data = memory::grid_from(&self.data, |_, pixel| *pixel);
         Pixels {
             width: self.width,
             height: self.height,
