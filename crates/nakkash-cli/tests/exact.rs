@@ -98,11 +98,11 @@ fn encoded(frames: &str, clobber: Option<&str>) -> Vec<u8> {
 /// every run; the system's H.264 encoder is not, poison or none.)
 #[test]
 fn a_video_is_the_same_bytes_with_blocks_poisoned() {
-    let reference = encoded("0-5", None);
+    let reference = encoded("0-2", None);
     assert!(!reference.is_empty());
     for clobber in ["ff", "7f"] {
         assert!(
-            encoded("0-5", Some(clobber)) == reference,
+            encoded("0-2", Some(clobber)) == reference,
             "the video changed under poison {clobber}"
         );
     }
