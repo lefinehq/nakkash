@@ -193,19 +193,63 @@ fn wrapped_text_too_tall_shrinks_keeping_its_top() {
     assert!(close(fitted.bounds().y0, written.bounds().y0));
 }
 
+/// How tall a box at (10, 20) must be for `layout`'s lines: from its top
+/// to the last line's descent.
+fn box_height(layout: &TextLayout) -> f64 {
+    let last = layout.lines.last().expect("lines");
+    last.baseline + last.descent - 20.0
+}
+
 #[test]
 fn box_text_shrinks_until_its_lines_fit_its_box() {
     let words = "many words that wrap inside the box and run past its foot";
     let written = lay(&boxed(words, 40.0, 120.0, None));
     let fitted = lay(&boxed(words, 40.0, 120.0, Some(Fit::Box)));
-    assert!(written.size().height > 120.0);
+    assert!(box_height(&written) > 120.0);
     assert!(fitted.scale < 1.0);
-    let bounds = fitted.bounds();
-    assert!(bounds.height() <= 120.0 && bounds.height() > 120.0 * 0.9);
-    // Still in its box: from the top, one ascent down, wrapping at its width.
+    // The lines fit the box from its top down, and a step of the
+    // bisection's precision larger they would not.
+    assert!(box_height(&fitted) <= 120.0, "{}", box_height(&fitted));
+    let text = boxed(words, 40.0, 120.0, Some(Fit::Box));
+    let larger = setter()
+        .layout_at(&text, fitted.scale * (1.0 + 2.0 * PRECISION))
+        .expect("lays out");
+    assert!(box_height(&larger) > 120.0, "{}", box_height(&larger));
+    // Still in its box: from the top, Inter's `d` (0.728 em) at the
+    // scaled size down, wrapping at its width.
     let first = &fitted.lines[0];
-    assert!(close(first.baseline, 20.0 + first.ascent));
+    assert!(close(first.baseline, 20.0 + 0.728 * 40.0 * fitted.scale));
     assert!(fitted.lines.iter().all(|l| l.x >= 10.0 && l.width <= 300.0));
+}
+
+#[test]
+fn box_text_that_exactly_fills_its_box_is_not_shrunk() {
+    let words = "Many Words That Wrap Inside Ä Box";
+    let written = lay(&boxed(words, 40.0, 1000.0, None));
+    assert!(written.lines.len() > 1, "{:?}", written.lines);
+    let height = box_height(&written);
+    let fitted = lay(&boxed(words, 40.0, height, Some(Fit::Box)));
+    assert_eq!(fitted.scale, 1.0);
+    assert_eq!(fitted, written);
+    // Its capitals rise above the box's top, so its bounds are taller than
+    // the box: fit measures the space the box gives the lines instead.
+    assert!(fitted.size().height > height + 1.0, "{:?}", fitted.size());
+}
+
+#[test]
+fn box_text_one_line_longer_than_its_box_shrinks() {
+    let words = "Many Words That Wrap Inside Ä Box";
+    let height = box_height(&lay(&boxed(words, 40.0, 1000.0, None)));
+    // A paragraph more is a line more.
+    let longer = format!("{words}\nmore");
+    let written = lay(&boxed(&longer, 40.0, 1000.0, None));
+    assert_eq!(
+        written.lines.len(),
+        lay(&boxed(words, 40.0, 1000.0, None)).lines.len() + 1
+    );
+    let fitted = lay(&boxed(&longer, 40.0, height, Some(Fit::Box)));
+    assert!(fitted.scale < 1.0, "{}", fitted.scale);
+    assert!(box_height(&fitted) <= height + 1e-6);
 }
 
 #[rstest]

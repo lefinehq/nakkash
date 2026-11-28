@@ -1,6 +1,8 @@
 //! Helpers shared by the unit tests: the fixture font, copies of it whose
 //! `name` table says what a test needs, and font collections.
 
+use skrifa::MetadataProvider;
+use skrifa::raw::tables::cmap::Cmap;
 use skrifa::raw::tables::name::Name;
 use skrifa::raw::{FontRef, TopLevelTable};
 
@@ -23,6 +25,49 @@ pub(crate) fn with_names(names: &[(u16, &str)]) -> Vec<u8> {
         .expect("the fixture has names");
     name.1 = name_table(names);
     sfnt(0, version, &tables)
+}
+
+/// The fixture with a character map that leaves out `left_out`: the
+/// fixture's outlines, one character short, as a face that lacks it.
+pub(crate) fn without(left_out: char) -> Vec<u8> {
+    let font = skrifa::FontRef::new(FIXTURE).expect("the fixture is a font");
+    let mappings: Vec<(u32, u32)> = font
+        .charmap()
+        .mappings()
+        .filter(|&(code, _)| code != u32::from(left_out))
+        .map(|(code, glyph)| (code, glyph.to_u32()))
+        .collect();
+    let (version, mut tables) = tables_of(FIXTURE);
+    let cmap = tables
+        .iter_mut()
+        .find(|(tag, _)| *tag == Cmap::TAG.to_be_bytes())
+        .expect("the fixture has a character map");
+    cmap.1 = cmap_table(&mappings);
+    sfnt(0, version, &tables)
+}
+
+/// A `cmap` table of one Windows full-repertoire subtable, format 12, of
+/// `mappings`, each `(character, glyph)` in rising order, one group each.
+fn cmap_table(mappings: &[(u32, u32)]) -> Vec<u8> {
+    let groups = u32::try_from(mappings.len()).expect("few characters");
+    let mut out = Vec::new();
+    // Version 0, one subtable: Windows (3), full repertoire (10), at 12.
+    for field in [0u16, 1, 3, 10] {
+        out.extend(field.to_be_bytes());
+    }
+    out.extend(12u32.to_be_bytes());
+    // Format 12, reserved, length, language, groups.
+    out.extend(12u16.to_be_bytes());
+    out.extend(0u16.to_be_bytes());
+    for field in [16 + 12 * groups, 0, groups] {
+        out.extend(field.to_be_bytes());
+    }
+    for &(code, glyph) in mappings {
+        for field in [code, code, glyph] {
+            out.extend(field.to_be_bytes());
+        }
+    }
+    out
 }
 
 /// A font collection of `fonts`, each a lone font, in order.
