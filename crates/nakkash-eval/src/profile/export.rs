@@ -1,6 +1,6 @@
 //! The JSON export of a binary's coverage map, as the coverage tool's
-//! `export -format=text` writes it, version `3.0.1` (toolchain 1.92, LLVM
-//! 21), read in full with serde, every object refusing keys it does not
+//! `export -format=text` writes it, version `3.0.1` (the pinned toolchain,
+//! 1.92), read in full with serde, every object refusing keys it does not
 //! know, as the export is streamed: each file's record is read and checked
 //! as it comes, then dropped; each function's is kept as its symbol, its
 //! file and its lines.

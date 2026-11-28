@@ -1,5 +1,5 @@
 //! The text form of a merged profile, as the profile tool's `merge --text`
-//! writes it (toolchain 1.92, LLVM 21): one record per function, sorted by
+//! writes it (the pinned toolchain, 1.92): one record per function, sorted by
 //! symbol, each followed by a blank line:
 //!
 //! ```text
