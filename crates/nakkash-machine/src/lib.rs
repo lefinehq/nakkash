@@ -48,6 +48,7 @@ mod unix;
 
 mod alloc;
 pub mod coverage;
+pub mod fan;
 pub mod process;
 
 pub use alloc::store as blocks;

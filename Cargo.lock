@@ -1826,6 +1826,7 @@ dependencies = [
  "claxon",
  "lewton",
  "nakkash-format",
+ "nakkash-machine",
  "nanomp3",
  "pretty_assertions",
  "rstest",
@@ -2031,7 +2032,9 @@ dependencies = [
  "bytemuck",
  "naga",
  "nakkash-format",
+ "nakkash-machine",
  "nakkash-raster",
+ "rayon",
  "rstest",
  "wgpu",
 ]

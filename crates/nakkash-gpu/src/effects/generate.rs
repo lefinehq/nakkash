@@ -14,6 +14,7 @@ use nakkash_raster::{
     Beam, FourColor, Fractal, FractalNoise, GridLines, IrisWipe, LinearWipe, NOISE_CELL, NoiseKind,
     Operation, Plan, Ramp, VenetianBlinds,
 };
+use rayon::prelude::*;
 
 use crate::Gpu;
 use crate::effects::operation_row;
@@ -120,8 +121,18 @@ fn rgba([r, g, b]: [f32; 3], a: f32) -> [f32; 4] {
 }
 
 /// `f`'s values at every pixel of a grid `width` by `height`, `N` a
-/// pixel, row by row, worked out on every core: the CPU's share of a
-/// kernel that needs the CPU's own 64-bit steps at every pixel.
+/// pixel, row by row: the CPU's share of a kernel that needs the CPU's own
+/// 64-bit steps at every pixel.
+///
+/// The rows are cut into at most [`nakkash_machine::threads`] runs, the
+/// process's cap ([D90]), and the runs are worked on the thread pool of the
+/// caller: a render's, whose threads are that cap, when the engine draws
+/// the frame. Fewer runs than the cap never take more threads than there
+/// are runs, so a frame drawn beside others shares the render's threads
+/// instead of starting its own. Each value is `f` at its own pixel, so the
+/// values are the same however the rows are cut.
+///
+/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
 fn per_pixel<const N: usize>(
     width: u16,
     height: u16,
@@ -132,20 +143,17 @@ fn per_pixel<const N: usize>(
     if values.is_empty() {
         return values;
     }
-    let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-    let rows = h.div_ceil(threads);
-    std::thread::scope(|scope| {
-        for (chunk, part) in values.chunks_mut(N * w * rows).enumerate() {
-            let f = &f;
-            scope.spawn(move || {
-                for (k, value) in part.chunks_exact_mut(N).enumerate() {
-                    let i = chunk * rows * w + k;
-                    let (x, y) = ((i % w) as u16, (i / w) as u16);
-                    value.copy_from_slice(&f(x, y));
-                }
-            });
-        }
-    });
+    let rows = h.div_ceil(nakkash_machine::threads());
+    values
+        .par_chunks_mut(N * w * rows)
+        .enumerate()
+        .for_each(|(run, part)| {
+            for (k, value) in part.chunks_exact_mut(N).enumerate() {
+                let i = run * rows * w + k;
+                let (x, y) = ((i % w) as u16, (i / w) as u16);
+                value.copy_from_slice(&f(x, y));
+            }
+        });
     values
 }
 
@@ -501,3 +509,7 @@ fn beam_box(beam: &Beam, width: u16, height: u16) -> (Vec<f32>, u32) {
     }));
     (flags, 1)
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/effects/generate.rs"]
+mod tests;

@@ -136,6 +136,55 @@ fn a_sound_for_the_mix_is_stereo_at_the_mix_rate_and_as_long() {
     assert!((mixed.seconds() - seconds).abs() < 1.0 / f64::from(MIX_RATE));
 }
 
+/// Held while a test sets the process's thread cap, which resampling
+/// reads; tests that set none still run in parallel.
+static MACHINE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// A sound of six channels at 44.1 kHz, each a tone of its own.
+fn six_channels() -> Sound {
+    let speakers = vec![
+        Speaker::FrontLeft,
+        Speaker::FrontRight,
+        Speaker::FrontCenter,
+        Speaker::LowFrequency,
+        Speaker::BackLeft,
+        Speaker::BackRight,
+    ];
+    let channels = (1..=6_u8)
+        .map(|k| {
+            (0..2_000_u16)
+                .map(|i| (f32::from(i) * 0.01 * f32::from(k)).sin() * 0.5)
+                .collect()
+        })
+        .collect();
+    Sound::new(44_100, channels, speakers).expect("a valid sound")
+}
+
+/// Every channel of a sound is resampled as it would be alone, whatever
+/// cap the process keeps its threads to: the channels are shared among
+/// the threads the cap allows (`nakkash_machine::fan`, which counts them),
+/// never one a thread whatever the cap.
+#[test]
+fn resampling_gives_each_channel_alone_under_every_thread_cap() {
+    let _turn = MACHINE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let kernel = Kernel::standard();
+    let want: Vec<Vec<f32>> = six_channels()
+        .channels()
+        .iter()
+        .map(|channel| kernel.resample(channel, 44_100, MIX_RATE))
+        .collect();
+    let before = nakkash_machine::thread_limit();
+    for cap in [1, 2, 4, 6, 16] {
+        nakkash_machine::set_thread_limit(std::num::NonZero::new(cap));
+        let resampled = six_channels().resampled(MIX_RATE);
+        assert_eq!(resampled.rate(), MIX_RATE);
+        assert_eq!(resampled.channels(), want.as_slice(), "a cap of {cap}");
+    }
+    nakkash_machine::set_thread_limit(before);
+}
+
 #[test]
 fn a_sound_is_checked_when_made() {
     assert!(Sound::new(0, vec![vec![]], vec![Speaker::Other]).is_err());

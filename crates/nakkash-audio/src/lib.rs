@@ -152,21 +152,10 @@ impl Sound {
         }
         let kernel = Kernel::standard();
         let from = self.rate;
-        // Each channel on a thread of its own.
-        let channels = std::thread::scope(|scope| {
-            let running: Vec<_> = self
-                .channels
-                .iter()
-                .map(|channel| scope.spawn(|| kernel.resample(channel, from, rate)))
-                .collect();
-            running
-                .into_iter()
-                .map(|thread| {
-                    thread
-                        .join()
-                        .unwrap_or_else(|e| std::panic::resume_unwind(e))
-                })
-                .collect()
+        // The channels side by side, on no more threads than the
+        // process's cap (D90).
+        let channels = nakkash_machine::fan::map(&self.channels, |channel| {
+            kernel.resample(channel, from, rate)
         });
         Sound {
             rate,
