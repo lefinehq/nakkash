@@ -485,7 +485,7 @@ fn a_const_fn_body_adds_its_name() {
 }
 
 #[test]
-fn a_removed_method_adds_its_name() {
+fn a_removed_method_adds_its_name_and_its_impls() {
     let edit = replaced(
         "src/shapes.rs",
         "    pub fn area(&self) -> u32 {\n        self.side * self.side\n    }\n\n",
@@ -495,19 +495,25 @@ fn a_removed_method_adds_its_name() {
     let (fns, names) = code(&change.verdict);
     assert_eq!(
         (fns, names),
-        (vec!["area".to_owned()], vec!["area".to_owned()])
+        (
+            vec!["area".to_owned()],
+            vec!["Shape".to_owned(), "area".to_owned()]
+        )
     );
 }
 
 #[test]
-fn a_new_shadowing_method_adds_its_name() {
+fn a_new_shadowing_method_adds_its_name_and_its_impls() {
     let edit = replaced(
         "src/shapes.rs",
         "impl Shape {\n",
         "impl Shape {\n    pub fn side(&self) -> u32 {\n        0\n    }\n\n",
     );
     let change = judged("change-shadow", &[("src/shapes.rs", Some(edit.as_str()))]);
-    assert_eq!(code(&change.verdict), (vec![], vec!["side".to_owned()]));
+    assert_eq!(
+        code(&change.verdict),
+        (vec![], vec!["Shape".to_owned(), "side".to_owned()])
+    );
 }
 
 #[test]
@@ -553,6 +559,28 @@ fn an_included_file_changes_its_item(
     assert_eq!(code(&change.verdict), (owned(fns), owned(names)));
 }
 
+/// Rust read by `include!` is the including item's: a change to it is
+/// judged by that item's file, plain when a plain rule names that file
+/// (ruling G3), global otherwise.
+#[rstest]
+#[case::read_by_a_plain_file("src/identity.rs", Is::Plain)]
+#[case::read_by_another_file("src/shapes.rs", Is::Global)]
+fn included_rust_is_judged_by_the_including_file(#[case] reader: &str, #[case] verdict: Is) {
+    let reads = format!(
+        "{}\npub fn part() -> u32 {{\n    include!(\"../gen/part.rs\")\n}}\n",
+        BASE.iter().find(|(p, _)| *p == reader).unwrap().1
+    );
+    let mut files: Vec<(&str, &str)> = BASE.iter().filter(|(p, _)| *p != reader).copied().collect();
+    files.extend([(reader, reads.as_str()), ("gen/part.rs", "1\n")]);
+    let (_, change) = judged_from(
+        &format!("change-include-rust-{}", reader.replace('/', "-")),
+        &files,
+        &[("gen/part.rs", Some("2\n"))],
+        "aarch64-macos",
+    );
+    assert_eq!(is(&change.verdict), verdict, "{:?}", change.verdict);
+}
+
 #[test]
 fn uncommitted_candidate_edits_count() {
     let base = checkout_of("change-uncommitted-b", BASE);
@@ -588,6 +616,15 @@ fn a_removed_file_is_removed() {
     assert_eq!(change.files.len(), 1);
     assert_eq!(change.files[0].kind, files::FileKind::Removed);
     assert_eq!(is(&change.verdict), Is::Nothing);
+}
+
+/// The stage names the docs and reports use are the stages, in order.
+#[test]
+fn stage_names_are_the_stage_tables() {
+    let items: Vec<&str> = ITEM_STAGES.iter().map(|(name, _)| *name).collect();
+    let files: Vec<&str> = FILE_STAGES.iter().map(|(name, _)| *name).collect();
+    assert_eq!(items, ITEM_STAGE_NAMES);
+    assert_eq!(files, FILE_STAGE_NAMES);
 }
 
 /// Each error text the change model refuses a tree with, pinned once.

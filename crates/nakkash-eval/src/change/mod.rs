@@ -326,12 +326,12 @@ type ItemStage = fn(&Judge<'_>, &ItemChange) -> Option<Finding>;
 /// decides it.
 pub const ITEM_STAGE_NAMES: &[&str] = &["plain", "global", "metric", "code"];
 
-/// The stages, as [`ITEM_STAGE_NAMES`] names them.
-const ITEM_STAGES: &[ItemStage] = &[
-    |judge, change| judge.plain_item(change),
-    |judge, change| judge.global_item(change),
-    |judge, change| judge.metric_item(change),
-    |judge, change| judge.code_item(change),
+/// The stages, each with its name in [`ITEM_STAGE_NAMES`].
+const ITEM_STAGES: &[(&str, ItemStage)] = &[
+    ("plain", |judge, change| judge.plain_item(change)),
+    ("global", |judge, change| judge.global_item(change)),
+    ("metric", |judge, change| judge.metric_item(change)),
+    ("code", |judge, change| judge.code_item(change)),
 ];
 
 /// One stage of judging a file: a finding, or none to pass it on.
@@ -350,16 +350,22 @@ pub const FILE_STAGE_NAMES: &[&str] = &[
     "unclassified",
 ];
 
-/// The stages, as [`FILE_STAGE_NAMES`] names them.
-const FILE_STAGES: &[FileStage] = &[
-    |judge, change| judge.rust_file(change),
-    |judge, change| judge.include_target(change),
-    |judge, change| judge.test_file(change),
-    |judge, change| judge.ignored_file(change),
-    |judge, change| judge.harmless_manifest(change),
-    |judge, change| judge.plain_file(change),
-    |judge, change| judge.global_file(change),
-    |judge, change| judge.unclassified(change),
+/// The stages, each with its name in [`FILE_STAGE_NAMES`].
+const FILE_STAGES: &[(&str, FileStage)] = &[
+    ("rust of the binary", |judge, change| {
+        judge.rust_file(change)
+    }),
+    ("include target", |judge, change| {
+        judge.include_target(change)
+    }),
+    ("test file", |judge, change| judge.test_file(change)),
+    ("ignored", |judge, change| judge.ignored_file(change)),
+    ("harmless manifest", |judge, change| {
+        judge.harmless_manifest(change)
+    }),
+    ("plain", |judge, change| judge.plain_file(change)),
+    ("global", |judge, change| judge.global_file(change)),
+    ("unclassified", |judge, change| judge.unclassified(change)),
 ];
 
 /// Whether the rule's item `rule` names `path`: the same crate, module,
@@ -387,13 +393,13 @@ impl Judge<'_> {
     /// Judges a changed, added or removed item.
     fn item(&self, change: &ItemChange) -> Finding {
         (ITEM_STAGES.iter())
-            .find_map(|stage| stage(self, change))
+            .find_map(|(_, stage)| stage(self, change))
             .unwrap_or(Finding::Nothing)
     }
 
     /// Judges a changed file.
     fn file(&self, change: &FileChange) -> Result<Finding> {
-        for stage in FILE_STAGES {
+        for (_, stage) in FILE_STAGES {
             if let Some(finding) = stage(self, change)? {
                 return Ok(finding);
             }
@@ -490,7 +496,11 @@ impl Judge<'_> {
 
     /// Stages 3 and 4: a function's body adds the function; its signature,
     /// a `const fn`'s body, and any other item's change, addition or
-    /// removal add the names it declares.
+    /// removal add the names it declares. An item added to or removed from
+    /// an impl or a trait also adds the names of its header, whose other
+    /// items the base ran (a `lt` added to `impl PartialOrd for Depth`
+    /// changes what `<` on a `Depth` runs); a `use` binding a trait also
+    /// adds the names of that trait's items, whose calls it may resolve.
     fn code_item(&self, change: &ItemChange) -> Option<Finding> {
         let kind = change.sides().next().map(|item| item.kind);
         let (body, names) = match (change.kind, kind) {
@@ -505,11 +515,62 @@ impl Judge<'_> {
             (true, Some(_)) => BTreeSet::from([change.key.clone()]),
             _ => BTreeSet::new(),
         };
-        let names = match names {
+        let mut names = match names {
             true => change.declared(),
             false => BTreeSet::new(),
         };
+        if matches!(change.kind, ItemChangeKind::Added | ItemChangeKind::Removed) {
+            names.extend(self.header_names(&change.key));
+        }
+        if kind == Some(ItemKind::Use) {
+            names.extend(self.trait_items(&names));
+        }
         Some(Finding::Code { fns, names })
+    }
+
+    /// The names of the header of the impl or trait an item `key` is in,
+    /// as either tree has it: an impl's self type and trait, a trait's
+    /// name; none for an item of a module.
+    fn header_names(&self, key: &ItemKey) -> BTreeSet<Ident> {
+        let path = &key.path;
+        let trait_name = || {
+            (path.trait_of.iter())
+                .map(|name| Ident::new(name.trim_start_matches('!')))
+                .collect()
+        };
+        match (&path.impl_of, &key.header) {
+            (Some(_), Some(_)) => {
+                let header = ItemPath {
+                    name: None,
+                    ..path.clone()
+                };
+                let mut names: BTreeSet<Ident> = (self.base.index.items.iter())
+                    .chain(&self.candidate.index.items)
+                    .filter(|item| item.kind == ItemKind::Impl)
+                    .filter(|item| item.key.path == header && item.key.header == key.header)
+                    .flat_map(|item| item.declares.names.iter().cloned())
+                    .collect();
+                names.extend(trait_name());
+                names
+            }
+            _ if path.name.is_some() => trait_name(),
+            _ => BTreeSet::new(),
+        }
+    }
+
+    /// The names of the items of every trait named `names` in either tree:
+    /// those its declaration has and those its impls define (not their
+    /// headers' names, which the items name already).
+    fn trait_items(&self, names: &BTreeSet<Ident>) -> BTreeSet<Ident> {
+        (self.base.index.items.iter())
+            .chain(&self.candidate.index.items)
+            .filter(|item| item.key.path.name.is_some())
+            .filter(|item| {
+                (item.key.path.trait_of.as_deref())
+                    .is_some_and(|name| names.contains(&Ident::new(name)))
+            })
+            .flat_map(|item| item.declares.names.iter().cloned())
+            .collect()
     }
 
     /// Stage 5: the items that include `file`, as changed.
@@ -529,7 +590,13 @@ impl Judge<'_> {
                     reason: Reason::IncludeRust,
                     at: format!("{} reads {}", include.item, file.path),
                 };
-                findings.push(self.in_file(&file.path, cause));
+                // Judged where it is read: the Rust becomes the including
+                // item's, so a plain rule naming that item's file holds.
+                let including = (self.base.index.unmodelled.iter())
+                    .chain(&self.candidate.index.unmodelled)
+                    .find(|entry| entry.key == include.item)
+                    .map(|entry| &entry.file);
+                findings.push(self.in_file(including.unwrap_or(&file.path), cause));
                 continue;
             }
             if already.contains(&include.item) {
