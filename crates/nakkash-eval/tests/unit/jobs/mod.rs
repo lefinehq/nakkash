@@ -50,7 +50,13 @@ fn run_here(
         progress: printed,
         grace: Duration::from_secs(5),
     };
-    run_with(jobs, policy, |job| Ok(job.output.is_file()), watch)
+    run_with(
+        jobs,
+        policy,
+        |job| Ok(job.output.is_file()),
+        &no_finish(),
+        watch,
+    )
 }
 
 /// One slot, no memory limit.
@@ -202,7 +208,7 @@ fn an_interrupt_stops_only_its_own_children() {
         grace: Duration::from_secs(5),
     };
     let started = Instant::now();
-    let error = run_with(jobs, &policy, |_| Ok(false), watch).unwrap_err();
+    let error = run_with(jobs, &policy, |_| Ok(false), &no_finish(), watch).unwrap_err();
     interrupt.join().unwrap();
     assert!(started.elapsed() < Duration::from_secs(20));
     assert_eq!(error.kind, Kind::Invalid, "{error}");
@@ -241,6 +247,41 @@ fn a_failed_job_stops_new_ones_when_asked() {
     assert_eq!(outcomes.len(), 1);
     assert_eq!(outcomes[0].status.code(), Some(3));
     assert!(!dir.join("after.ran").exists());
+}
+
+/// The finish step runs for each job that exited with success, in its
+/// waiting thread, and its failure is the job's: a run that fails fast
+/// starts nothing more.
+#[test]
+fn a_finish_step_runs_after_each_successful_job() {
+    let dir = scratch("jobs-finish");
+    let jobs = vec![
+        sh(&dir, "fine", 3.0, 0, r#"echo out > "$JOB_DIR/fine.out""#),
+        sh(&dir, "exits", 2.0, 0, "exit 4"),
+        sh(&dir, "after", 1.0, 0, ""),
+    ];
+    let finish: Finish = Arc::new(|job: &Job| match fs::read_to_string(&job.output) {
+        Ok(text) if text == "out\n" => {
+            Err(Diagnostic::new(Kind::Invalid, format!("{} read", job.id)))
+        }
+        _ => Ok(()),
+    });
+    let stop = AtomicBool::new(false);
+    let watch = Watch {
+        stop: &stop,
+        memory: &calm,
+        every: Duration::from_secs(60),
+        progress: &mut Vec::new(),
+        grace: Duration::from_secs(5),
+    };
+    let policy = Policy {
+        fail_fast: true,
+        ..ONE
+    };
+    let outcomes = run_with(jobs, &policy, |_| Ok(false), &finish, watch).unwrap();
+    assert_eq!(outcomes.len(), 1, "{outcomes:?}");
+    assert!(outcomes[0].status.success() && !outcomes[0].succeeded());
+    assert_eq!(outcomes[0].error.as_ref().unwrap().message, "fine read");
 }
 
 /// Each error text the runner stops with, pinned once.

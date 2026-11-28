@@ -4,9 +4,12 @@
 //! it reached its result, 30 when it refused its input (a tree, binary or
 //! record that is not what it names), and 1 when it failed.
 
+use std::num::NonZero;
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+use nakkash_eval::cover::{CoverArgs, CoverReport, cover};
 use nakkash_eval::rules::Rules;
 use nakkash_format::{Diagnostic, Kind, Result};
 
@@ -27,6 +30,43 @@ struct Cli {
 enum Command {
     /// Print the rules this evaluator was built with, as JSON.
     Rules,
+    /// Record which functions each frame of a base record runs, under
+    /// every run condition of the rules: one process of a binary built
+    /// with coverage counters per frame and condition, each frame's hashes
+    /// checked against the record's. Resumes where a stopped run left off.
+    Cover {
+        /// The `nakkash` binary built from the base tree with coverage
+        /// counters.
+        #[arg(long, value_name = "COV_BIN")]
+        bin: PathBuf,
+        /// The base record's folder, as `nakkash-eval record` made it.
+        #[arg(long, value_name = "R")]
+        record: PathBuf,
+        /// The base tree: a clean checkout at the record's commit.
+        #[arg(long, value_name = "T")]
+        tree: PathBuf,
+        /// Where the coverage record goes, usually `R/coverage`.
+        #[arg(long, value_name = "DIR")]
+        out: PathBuf,
+        /// The folder of the toolchain's profile and coverage tools.
+        #[arg(long, value_name = "DIR")]
+        profile_tools: PathBuf,
+        /// The most frame processes at once.
+        #[arg(long, value_name = "N")]
+        slots: NonZero<usize>,
+        /// The most the frame processes' predicted peaks may sum to, in
+        /// GiB.
+        #[arg(long, value_name = "G")]
+        mem_cap_gib: NonZero<u64>,
+        /// The production thread count; the machine's default when not
+        /// given.
+        #[arg(long, value_name = "P")]
+        production_threads: Option<NonZero<usize>>,
+        /// Split each frame's counters at its lists (`frames --phases`): a
+        /// binary built with `--cfg nakkash_coverage` too.
+        #[arg(long)]
+        phases: bool,
+    },
 }
 
 /// The exit code of a run that refused its input.
@@ -41,9 +81,60 @@ fn failed(error: &Diagnostic) -> ExitCode {
     }
 }
 
+/// Prints `report` as one JSON line with `--json`, else as `text`.
+fn print_report(report: &impl serde::Serialize, json: bool, text: String) -> Result<()> {
+    match json {
+        true => {
+            let line = serde_json::to_string(report)
+                .map_err(|e| Diagnostic::new(Kind::Invalid, e.to_string()))?;
+            println!("{line}");
+        }
+        false => println!("{text}"),
+    }
+    Ok(())
+}
+
+/// What a `cover` run says.
+fn cover_line(report: &CoverReport) -> String {
+    format!(
+        "covered {} samples, {} frames, {} jobs ({} drawn now) against {} functions into {}",
+        report.samples,
+        report.frames,
+        report.jobs,
+        report.drawn,
+        report.functions,
+        report.out.display()
+    )
+}
+
 /// Runs `command`.
 fn run(command: Command, json: bool) -> Result<()> {
     match command {
+        Command::Cover {
+            bin,
+            record,
+            tree,
+            out,
+            profile_tools,
+            slots,
+            mem_cap_gib,
+            production_threads,
+            phases,
+        } => {
+            let args = CoverArgs {
+                bin,
+                record,
+                tree,
+                out,
+                profile_tools,
+                slots: slots.get(),
+                mem_cap_gib: mem_cap_gib.get(),
+                production_threads,
+                phases,
+            };
+            let report = cover(&args)?;
+            print_report(&report, json, cover_line(&report))
+        }
         Command::Rules => {
             let rules = Rules::compiled()?;
             let text = match json {

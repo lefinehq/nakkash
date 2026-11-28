@@ -7,10 +7,14 @@
 //!   tree's and that the evaluator lies outside them;
 //! - [`jobs`]: the runner of its child processes, longest first within the
 //!   memory it may use, each in a process group of its own;
-//! - [`profile`]: the coverage counters the toolchain's tools write, read.
+//! - [`profile`]: the coverage counters the toolchain's tools write, read;
+//! - [`cover`]: which functions each frame of a base record runs, under
+//!   every run condition, and [`history`], what they cost.
 //!
 //! It runs on Unix: its children are stopped by their process groups.
 
+pub mod cover;
+pub mod history;
 pub mod jobs;
 pub mod profile;
 pub mod rules;

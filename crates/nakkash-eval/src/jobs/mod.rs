@@ -11,6 +11,10 @@
 //!   are, for the check to judge on resume.
 //! - **Progress.** Every interval it prints jobs done, core-seconds done
 //!   and an estimate of the time left to stderr ([`progress`]).
+//! - **Finish.** Once a child exits with success, a step of the caller's
+//!   runs in the thread that waited on it ([`Finish`]), so work on a job's
+//!   output (reading, checking, compressing it) runs in parallel too; its
+//!   failure is the job's.
 //! - **Cost.** Children write what they cost into their own outputs, so
 //!   the runner reads no resource use.
 
@@ -24,7 +28,7 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -75,8 +79,26 @@ pub struct Outcome {
     pub job: String,
     /// How it exited.
     pub status: ExitStatus,
-    /// Its wall time, in seconds.
+    /// Its wall time, in seconds, its finish step's included.
     pub wall_s: f64,
+    /// Why its finish step failed, after the child exited with success.
+    pub error: Option<Diagnostic>,
+}
+
+impl Outcome {
+    /// Whether the job and its finish step succeeded.
+    pub fn succeeded(&self) -> bool {
+        self.status.success() && self.error.is_none()
+    }
+}
+
+/// The caller's step for a job whose child exited with success, run in
+/// the thread that waited on it.
+pub type Finish = Arc<dyn Fn(&Job) -> Result<()> + Send + Sync>;
+
+/// A finish step that does nothing.
+pub fn no_finish() -> Finish {
+    Arc::new(|_| Ok(()))
 }
 
 /// What a run reads and writes besides its jobs: when to stop, the
@@ -113,6 +135,7 @@ pub fn run(
     jobs: Vec<Job>,
     policy: &Policy,
     done: impl Fn(&Job) -> Result<bool>,
+    finish: &Finish,
 ) -> Result<Vec<Outcome>> {
     let stop = catch_stops()
         .map_err(|e| Diagnostic::new(Kind::Io, format!("cannot catch interrupts: {e}")))?;
@@ -124,7 +147,7 @@ pub fn run(
         progress: &mut stderr,
         grace: Duration::from_secs(10),
     };
-    run_with(jobs, policy, done, watch)
+    run_with(jobs, policy, done, finish, watch)
 }
 
 /// A running child: its job and when it started.
@@ -134,13 +157,14 @@ struct Child {
     started: Instant,
 }
 
-/// What a waiting thread sends when its child exits.
-type Exit = (u32, std::io::Result<ExitStatus>);
+/// What a waiting thread sends when its child exits: its group, how it
+/// exited, and why its finish step failed.
+type Exit = (u32, std::io::Result<ExitStatus>, Option<Diagnostic>);
 
 /// Runs `jobs`: those `done` does not find complete, longest first, as
 /// [`admission::next`] admits them, each in a process group of its own,
-/// its stdout and stderr in its log. Returns how each job run ended, in
-/// the order they ended.
+/// its stdout and stderr in its log, then `finish` for each that exited
+/// with success. Returns how each job run ended, in the order they ended.
 ///
 /// # Errors
 /// What `done` returns; an I/O diagnostic when a log cannot be made or a
@@ -150,6 +174,7 @@ pub fn run_with(
     jobs: Vec<Job>,
     policy: &Policy,
     done: impl Fn(&Job) -> Result<bool>,
+    finish: &Finish,
     watch: Watch<'_>,
 ) -> Result<Vec<Outcome>> {
     let total = jobs.len();
@@ -187,7 +212,7 @@ pub fn run_with(
                 break;
             };
             let job = pending.remove(index);
-            match start_job(job, &sender) {
+            match start_job(job, &sender, finish) {
                 Ok(child) => running.push(child),
                 Err(error) => {
                     stop_all(&running, &exits, watch.grace);
@@ -198,7 +223,7 @@ pub fn run_with(
         if running.is_empty() {
             break;
         }
-        if let Ok((group, status)) = exits.recv_timeout(Duration::from_millis(100)) {
+        if let Ok((group, status, error)) = exits.recv_timeout(Duration::from_millis(100)) {
             let at = running.iter().position(|c| c.group == group);
             if let Some(child) = at.map(|at| running.swap_remove(at)) {
                 let status = status.map_err(|e| {
@@ -207,13 +232,15 @@ pub fn run_with(
                         format!("cannot wait for job {}: {e}", child.job.id),
                     )
                 })?;
-                failed |= !status.success();
-                progress.finish(child.job.cost);
-                outcomes.push(Outcome {
+                let outcome = Outcome {
                     job: child.job.id,
                     status,
                     wall_s: child.started.elapsed().as_secs_f64(),
-                });
+                    error,
+                };
+                failed |= !outcome.succeeded();
+                progress.finish(child.job.cost);
+                outcomes.push(outcome);
             }
         }
         if printed.elapsed() >= watch.every {
@@ -226,8 +253,9 @@ pub fn run_with(
 }
 
 /// Starts `job` in a process group of its own, with a thread waiting on
-/// it that sends its exit to `sender`.
-fn start_job(job: Job, sender: &mpsc::Sender<Exit>) -> Result<Child> {
+/// it that runs `finish` when it exits with success, then sends its exit
+/// to `sender`.
+fn start_job(job: Job, sender: &mpsc::Sender<Exit>, finish: &Finish) -> Result<Child> {
     let log = open_log(&job.log)?;
     let err = log
         .try_clone()
@@ -247,9 +275,14 @@ fn start_job(job: Job, sender: &mpsc::Sender<Exit>) -> Result<Child> {
         .map_err(|e| Diagnostic::io("start", Path::new(program), &e))?;
     let group = child.id();
     let sender = sender.clone();
+    let (finish, waited) = (Arc::clone(finish), job.clone());
     thread::spawn(move || {
         let status = child.wait();
-        let _ = sender.send((group, status));
+        let error = match &status {
+            Ok(status) if status.success() => finish(&waited).err(),
+            _ => None,
+        };
+        let _ = sender.send((group, status, error));
     });
     Ok(Child {
         job,
@@ -280,7 +313,7 @@ fn stop_all(running: &[Child], exits: &mpsc::Receiver<Exit>, grace: Duration) {
             .saturating_duration_since(Instant::now())
             .max(Duration::from_millis(50));
         match exits.recv_timeout(wait) {
-            Ok((group, _)) => left.retain(|&g| g != group),
+            Ok((group, ..)) => left.retain(|&g| g != group),
             Err(mpsc::RecvTimeoutError::Timeout) if !killed => {
                 killed = true;
                 for &group in &left {
