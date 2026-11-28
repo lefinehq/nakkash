@@ -331,17 +331,76 @@ fn only_listed_crates_leave_the_workspace_lints() {
         workspace.contains("unsafe_code = \"forbid\""),
         "the workspace forbids unsafe code"
     );
-    let fill = fs::read_to_string(Path::new(CRATES).join("nakkash-fill/Cargo.toml"))
-        .expect("read nakkash-fill's manifest");
+}
+
+/// D48: `nakkash-fill`, which is not a platform binding, denies unsafe code
+/// and lets exactly one unsafe block through. No lint counts what a crate
+/// lets through (and `forbid` would refuse the one allow), so its sources,
+/// the unit tests compiled into it and its own tests alike, are read: the
+/// lint is named once in all of them, by an `allow` or an `expect` on an
+/// item, never on a module or the crate, and that item is the one unsafe
+/// block, the only unsafe code anywhere in them.
+#[test]
+fn nakkash_fill_lets_one_unsafe_block_through() {
+    let krate = Path::new(CRATES).join("nakkash-fill");
+    let manifest = fs::read_to_string(krate.join("Cargo.toml")).expect("read the manifest");
     assert!(
-        fill.contains("unsafe_code = \"deny\""),
-        "nakkash-fill denies unsafe code but for its one block"
+        manifest.contains("unsafe_code = \"deny\""),
+        "nakkash-fill denies unsafe code"
     );
-    let source =
-        fs::read_to_string(Path::new(CRATES).join("nakkash-fill/src/lib.rs")).expect("read");
+    let mut files = Vec::new();
+    sources(&krate.join("src"), &mut files);
+    sources(&krate.join("tests"), &mut files);
+    let lines: Vec<(PathBuf, String)> = files
+        .iter()
+        .flat_map(|file| {
+            let text = fs::read_to_string(file).expect("read a source");
+            text.lines()
+                .map(|line| (file.clone(), line.trim().to_owned()))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let named: Vec<usize> = (0..lines.len())
+        .filter(|&i| lines[i].1.contains("unsafe_code"))
+        .collect();
+    let [at] = named[..] else {
+        panic!(
+            "unsafe_code named {} times, not once: {:?}",
+            named.len(),
+            named.iter().map(|&i| &lines[i]).collect::<Vec<_>>()
+        );
+    };
+    let (file, attribute) = &lines[at];
+    assert!(
+        ["#[allow(unsafe_code", "#[expect(unsafe_code"]
+            .iter()
+            .any(|outer| attribute.starts_with(outer)),
+        "{}: unsafe code is let through by `{attribute}`, not by an allow on one block",
+        file.display()
+    );
     assert_eq!(
-        source.matches("allow(unsafe_code").count(),
+        lines.get(at + 1).map(|(_, line)| line.as_str()),
+        Some("unsafe {"),
+        "{}: the allow is on an unsafe block",
+        file.display()
+    );
+    let unsafe_code: Vec<&(PathBuf, String)> = lines
+        .iter()
+        .filter(|(_, line)| {
+            [
+                "unsafe {",
+                "unsafe fn",
+                "unsafe impl",
+                "unsafe extern",
+                "unsafe trait",
+            ]
+            .iter()
+            .any(|keyword| line.contains(keyword))
+        })
+        .collect();
+    assert_eq!(
+        unsafe_code.len(),
         1,
-        "nakkash-fill lets one unsafe block through"
+        "unsafe code in nakkash-fill: {unsafe_code:?}"
     );
 }

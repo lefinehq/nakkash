@@ -722,8 +722,12 @@ impl Session {
                 // the store keeping blocks, and the process's peak then
                 // holds them, so it cannot tell a frame's own memory from
                 // what the store keeps. Its grids are counted on every
-                // frame, and the live check in `room_for` reads the pages
-                // resident, kept blocks let go first, on every admission.
+                // frame, but a later frame that holds more beyond its grids
+                // than the first is not counted: the live check in
+                // `room_for` reads the pages resident, kept blocks let go
+                // first, and so sees only what frames being drawn hold so
+                // far, not what they will still grow to, nor a frame let
+                // start that has touched nothing yet.
                 let grids = nakkash_raster::memory::frame_peak();
                 if alone && measuring {
                     let peak = nakkash_machine::usage().peak_resident;
