@@ -66,6 +66,128 @@ fn an_items_cfg_is_its_strongest(#[case] name: &str, #[case] cfg: Option<CfgKind
     assert_eq!(item(&indexed("cfg"), name).cfg, cfg);
 }
 
+/// The `cfg` predicate of an option, as written.
+fn option(name: &str, value: Option<&str>) -> Cfg {
+    Cfg::Option {
+        name: name.to_owned(),
+        value: value.map(str::to_owned),
+    }
+}
+
+#[test]
+fn an_items_predicates_are_kept() {
+    let index = indexed("cfg");
+    assert_eq!(
+        item(&index, "on_one_platform").conditions,
+        [option("target_os", Some("macos"))]
+    );
+    let inlined = item(&index, "inlined_on_some_platforms");
+    assert_eq!(inlined.conditions, []);
+    assert_eq!(
+        inlined.attr_conditions,
+        [Cfg::All(vec![option("unix", None)])]
+    );
+}
+
+#[test]
+fn a_modules_declaration_and_predicates_are_its_items() {
+    let root = tree(
+        "source-modules",
+        &[
+            (
+                "src/lib.rs",
+                "#[cfg(unix)]\nmod a;\nmod b {\n    fn g() {}\n}\n",
+            ),
+            (
+                "src/a.rs",
+                "#![cfg_attr(feature = \"x\", cfg(windows))]\nfn f() {}\n",
+            ),
+        ],
+    );
+    let first = index(&root, &[library()]).unwrap();
+    let modules: Vec<(Vec<String>, Option<&str>, &str)> = (first.modules.iter())
+        .map(|m| {
+            (
+                m.key.path.module.clone(),
+                m.key.path.name.as_deref(),
+                m.file.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        modules,
+        [
+            (vec![], None, "src/lib.rs"),
+            (vec![], Some("b"), "src/lib.rs"),
+            (vec![], Some("a"), "src/lib.rs"),
+        ]
+    );
+    let f = item(&first, "f");
+    assert_eq!(f.conditions.first(), Some(&option("unix", None)));
+    assert_eq!(f.conditions.len(), 2, "the file's own cfg_attr(…, cfg) too");
+    assert_eq!(f.cfg, Some(CfgKind::Platform));
+    // A change to the declaration or to the file's inner attributes shows
+    // in the module, not in its items.
+    let other = tree(
+        "source-modules-other",
+        &[
+            (
+                "src/lib.rs",
+                "#[cfg(windows)]\nmod a;\nmod b {\n    fn g() {}\n}\n",
+            ),
+            ("src/a.rs", "fn f() {}\n"),
+        ],
+    );
+    let changed = index(&other, &[library()]).unwrap();
+    let a = |index: &SourceIndex| {
+        let module = index
+            .modules
+            .iter()
+            .find(|m| m.key.path.name.as_deref() == Some("a"));
+        module.map(|m| (m.declared, m.inner)).unwrap()
+    };
+    let (before, after) = (a(&first), a(&changed));
+    assert!(before.0 != after.0 && before.1 != after.1);
+    assert_eq!(item(&first, "f").tokens, item(&changed, "f").tokens);
+}
+
+#[test]
+fn an_item_declares_its_names_and_fields() {
+    let root = tree(
+        "source-declares",
+        &[(
+            "src/lib.rs",
+            "use a::{b, c as d, e::{self}};\nuse f::*;\nenum Shape { Round { radius: f32 }, Square(u8) }\nstruct Point { x: f32, y: f32 }\nimpl Draw for Point {}\n",
+        )],
+    );
+    let index = index(&root, &[library()]).unwrap();
+    let declares: Vec<(Vec<String>, Vec<String>, bool)> = (index.items.iter())
+        .map(|item| {
+            let words = |set: &BTreeSet<Ident>| set.iter().map(ToString::to_string).collect();
+            (
+                words(&item.declares.names),
+                words(&item.declares.fields),
+                item.declares.glob,
+            )
+        })
+        .collect();
+    let strings = |words: &[&str]| words.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>();
+    assert_eq!(
+        declares,
+        [
+            (strings(&["b", "d", "e"]), vec![], false),
+            (vec![], vec![], true),
+            (
+                strings(&["Round", "Shape", "Square"]),
+                strings(&["radius"]),
+                false
+            ),
+            (strings(&["Point"]), strings(&["x", "y"]), false),
+            (strings(&["Draw", "Point"]), vec![], false),
+        ]
+    );
+}
+
 #[test]
 fn a_path_attribute_is_followed() {
     let index = indexed("paths");

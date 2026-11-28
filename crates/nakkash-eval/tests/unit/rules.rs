@@ -206,6 +206,29 @@ fn sources(dir: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
+/// Every crate's `tests/` folder is ignored, and no build script reads
+/// under one: a new crate's tests are listed when it is added.
+#[test]
+fn every_crates_tests_are_ignored_and_no_build_script_reads_them() {
+    let rules = Rules::compiled().unwrap();
+    let crates = repository().join("crates");
+    let mut unlisted = Vec::new();
+    for entry in fs::read_dir(&crates).unwrap() {
+        let dir = entry.unwrap().path();
+        let name = dir.file_name().unwrap().to_str().unwrap().to_owned();
+        let folder = Folder::try_from(format!("crates/{name}/tests/")).unwrap();
+        if dir.join("tests").is_dir() && !rules.ignore.contains(&Match::Under(folder)) {
+            unlisted.push(name.clone());
+        }
+        let script = dir.join("build.rs");
+        if script.is_file() {
+            let text = fs::read_to_string(&script).unwrap();
+            assert!(!text.contains("tests"), "{} names tests", script.display());
+        }
+    }
+    assert!(unlisted.is_empty(), "{unlisted:?}");
+}
+
 /// A harmless package key is one no code of the tree is built from: no
 /// source names the variable cargo hands its value to the compiler in.
 #[test]

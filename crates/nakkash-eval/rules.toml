@@ -219,6 +219,85 @@ under = "skills/"
 [[ignore]]
 under = "bench/"
 
+# Every crate's tests, their data and snapshots: test targets, never the
+# binary. A Rust file the binary's module tree reads, or a file an item
+# includes, is judged as such wherever it lies; no build script reads
+# under these folders (a test checks both).
+[[ignore]]
+under = "crates/nakkash-audio/tests/"
+
+[[ignore]]
+under = "crates/nakkash-baked/tests/"
+
+[[ignore]]
+under = "crates/nakkash-checkout/tests/"
+
+[[ignore]]
+under = "crates/nakkash-cli/tests/"
+
+[[ignore]]
+under = "crates/nakkash-edit/tests/"
+
+[[ignore]]
+under = "crates/nakkash-encode/tests/"
+
+[[ignore]]
+under = "crates/nakkash-engine/tests/"
+
+[[ignore]]
+under = "crates/nakkash-expr/tests/"
+
+[[ignore]]
+under = "crates/nakkash-fill/tests/"
+
+[[ignore]]
+under = "crates/nakkash-fonts/tests/"
+
+[[ignore]]
+under = "crates/nakkash-format/tests/"
+
+[[ignore]]
+under = "crates/nakkash-gpu/tests/"
+
+[[ignore]]
+under = "crates/nakkash-hash/tests/"
+
+[[ignore]]
+under = "crates/nakkash-import/tests/"
+
+[[ignore]]
+under = "crates/nakkash-machine/tests/"
+
+[[ignore]]
+under = "crates/nakkash-ml/tests/"
+
+[[ignore]]
+under = "crates/nakkash-onnx/tests/"
+
+[[ignore]]
+under = "crates/nakkash-postscript/tests/"
+
+[[ignore]]
+under = "crates/nakkash-query/tests/"
+
+[[ignore]]
+under = "crates/nakkash-raster/tests/"
+
+[[ignore]]
+under = "crates/nakkash-scene/tests/"
+
+[[ignore]]
+under = "crates/nakkash-text/tests/"
+
+[[ignore]]
+under = "crates/nakkash-vector/tests/"
+
+[[ignore]]
+under = "crates/nakkash-video/tests/"
+
+[[ignore]]
+under = "crates/nakkash-videotoolbox/tests/"
+
 # The evaluator judges with its own pinned binary, never the candidate's:
 # its code, tests and rules. Its manifest is a manifest of the workspace,
 # whose changes move the lock and the build like any other.

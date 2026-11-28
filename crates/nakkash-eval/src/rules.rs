@@ -48,7 +48,7 @@ pub struct Rules {
 
 /// One matcher: a table with one key, naming files, folders, an item or a
 /// kind of code.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Match {
     /// A file, by its path from the tree's top folder.
@@ -364,6 +364,22 @@ pub enum PackageKey {
 }
 
 impl PackageKey {
+    /// The key as a manifest writes it.
+    pub fn name(self) -> &'static str {
+        match self {
+            PackageKey::Description => "description",
+            PackageKey::Readme => "readme",
+            PackageKey::Keywords => "keywords",
+            PackageKey::Categories => "categories",
+            PackageKey::Repository => "repository",
+            PackageKey::Homepage => "homepage",
+            PackageKey::Documentation => "documentation",
+            PackageKey::Authors => "authors",
+            PackageKey::License => "license",
+            PackageKey::LicenseFile => "license-file",
+        }
+    }
+
     /// The variable cargo hands the key's value to the compiler in, if
     /// any: code reading it would be built from the key, so a test keeps
     /// the tree's code from naming it.

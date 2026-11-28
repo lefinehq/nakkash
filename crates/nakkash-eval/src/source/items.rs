@@ -28,11 +28,12 @@ use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
 use syn::{Attribute, Expr, ExprLit, ImplItem, Lit, Meta, Token, TraitItem, Type};
 
+use super::cfg::{self, Cfg};
 use super::crates::CrateRoot;
 use super::names::{self, Walked};
 use super::{
-    CfgKind, Ident, IncludeKind, Includes, Item, ItemKey, ItemKind, ItemPath, Reason, RepoPath,
-    SourceIndex, Unmodelled,
+    CfgKind, Declares, Ident, IncludeKind, Includes, Item, ItemKey, ItemKind, ItemPath, ModuleDecl,
+    Reason, RepoPath, SourceIndex, TokenDigest, Unmodelled,
 };
 
 /// `cfg` options that select no platform code, by sort; any other option,
@@ -54,6 +55,9 @@ const CFG_OPTIONS: &[(&str, CfgKind)] = &[
 
 /// Attributes that make a function a test's, compiled only into tests.
 const TEST_ATTRIBUTES: &[&str] = &["test", "bench"];
+
+/// The header that tells a module's key from an item's of the same path.
+const MODULE_HEADER: &str = "mod";
 
 /// Every item of the crates `roots` of the tree whose top folder is `tree`.
 ///
@@ -81,6 +85,13 @@ pub fn index(tree: &Path, roots: &[CrateRoot]) -> Result<SourceIndex> {
             repo: root.root.clone(),
             file,
             cfg: None,
+            conditions: Vec::new(),
+            attr_conditions: Vec::new(),
+            declared: Declared {
+                digest: names::walk(TokenStream::new()).digest,
+                file: root.root.clone(),
+                lines: (1, 1),
+            },
             ancestors: Vec::new(),
         }];
         while let Some(module) = pending.pop() {
@@ -120,8 +131,25 @@ struct Module {
     relative: Option<String>,
     /// The strongest `cfg` it is compiled under.
     cfg: Option<CfgKind>,
+    /// The `cfg` predicates it is compiled under.
+    conditions: Vec<Cfg>,
+    /// The predicates of the `cfg_attr`s on it and the modules it is in.
+    attr_conditions: Vec<Cfg>,
+    /// Its declaration: `mod name;` with its attributes.
+    declared: Declared,
     /// The files of the modules it is in, to refuse a cycle.
     ancestors: Vec<PathBuf>,
+}
+
+/// A module's declaration, as a [`ModuleDecl`] records it.
+#[derive(Debug, Clone)]
+struct Declared {
+    /// The digest of `mod name` with its attributes.
+    digest: TokenDigest,
+    /// The file it is written in.
+    file: RepoPath,
+    /// Its lines.
+    lines: (u32, u32),
 }
 
 /// A file a `mod` may be.
@@ -135,6 +163,9 @@ struct ModuleFile {
     relative: Option<String>,
     /// The sort of the `cfg_attr` that selects it, if one does.
     condition: Option<CfgKind>,
+    /// The predicate under which it is the module's file, when it is one
+    /// of several.
+    chosen: Option<Cfg>,
 }
 
 /// What a module's or an item's attributes say.
@@ -144,10 +175,15 @@ struct Attrs {
     test: bool,
     /// The strongest `cfg` it is compiled under.
     cfg: Option<CfgKind>,
+    /// Its `cfg` predicates, `cfg_attr(p, cfg(q))` as `any(not(p), q)`.
+    conditions: Vec<Cfg>,
+    /// The predicates of its `cfg_attr`s, which choose its attributes.
+    attr_conditions: Vec<Cfg>,
     /// Its `#[path]`.
     path: Option<String>,
-    /// Its `#[cfg_attr(…, path = …)]`s, each with the sort of its `cfg`.
-    cfg_paths: Vec<(String, CfgKind)>,
+    /// Its `#[cfg_attr(…, path = …)]`s, each with the sort and the
+    /// predicate of its `cfg`.
+    cfg_paths: Vec<(String, CfgKind, Cfg)>,
 }
 
 /// A thing to record: an item, or code the model cannot see into.
@@ -166,6 +202,12 @@ struct Found<'a> {
     span: Span,
     /// The strongest `cfg` it is compiled under.
     cfg: Option<CfgKind>,
+    /// The `cfg` predicates it is compiled under.
+    conditions: Vec<Cfg>,
+    /// The `cfg_attr` predicates that choose its attributes.
+    attr_conditions: Vec<Cfg>,
+    /// The names it declares.
+    declares: Declares,
     /// What the impl or trait it is in names.
     inherited: &'a BTreeSet<Ident>,
 }
@@ -193,8 +235,17 @@ impl Indexer {
         if !attrs.test {
             let module = Module {
                 cfg: module.cfg.max(attrs.cfg),
+                conditions: [module.conditions.as_slice(), &attrs.conditions].concat(),
+                attr_conditions: [module.attr_conditions.as_slice(), &attrs.attr_conditions]
+                    .concat(),
                 ..module
             };
+            let mut inner = TokenStream::new();
+            for attr in &parsed.attrs {
+                attr.to_tokens(&mut inner);
+            }
+            let inner = names::walk(inner).digest;
+            self.declare(&module, inner);
             self.items(&module, &parsed.items, &mut children)?;
         }
         drop(parsed);
@@ -246,6 +297,8 @@ impl Indexer {
             return Ok(());
         }
         let cfg = module.cfg.max(attrs.cfg);
+        let conditions = [module.conditions.as_slice(), &attrs.conditions].concat();
+        let attr_conditions = [module.attr_conditions.as_slice(), &attrs.attr_conditions].concat();
         let none = BTreeSet::new();
         let found = |what, name: Option<&syn::Ident>, signature| Found {
             what,
@@ -255,6 +308,9 @@ impl Indexer {
             signature,
             span: item.span(),
             cfg,
+            conditions: conditions.clone(),
+            attr_conditions: attr_conditions.clone(),
+            declares: declares(item),
             inherited: &none,
         };
         let found = match item {
@@ -282,8 +338,12 @@ impl Indexer {
                 m.mac.path.segments.last().map(|s| &s.ident),
                 None,
             ),
-            syn::Item::Trait(t) => return self.declared_trait(module, t, cfg),
-            syn::Item::Impl(i) => return self.declared_impl(module, i, cfg),
+            syn::Item::Trait(t) => {
+                return self.declared_trait(module, t, cfg, (conditions, attr_conditions));
+            }
+            syn::Item::Impl(i) => {
+                return self.declared_impl(module, i, cfg, (conditions, attr_conditions));
+            }
             syn::Item::ForeignMod(_) => found(Err(Reason::ForeignItems), None, None),
             _ => found(Err(Reason::OtherSyntax), None, None),
         };
@@ -297,6 +357,7 @@ impl Indexer {
         module: &Module,
         declared: &syn::ItemTrait,
         cfg: Option<CfgKind>,
+        (conditions, attr_conditions): (Vec<Cfg>, Vec<Cfg>),
     ) -> Result<()> {
         let name = unraw(&declared.ident);
         let header = syn::ItemTrait {
@@ -316,6 +377,9 @@ impl Indexer {
                 signature: None,
                 span: declared.span(),
                 cfg,
+                conditions: conditions.clone(),
+                attr_conditions: attr_conditions.clone(),
+                declares: Declares::named(&declared.ident),
                 inherited: &none,
             },
         );
@@ -349,6 +413,9 @@ impl Indexer {
                     signature,
                     span: member.span(),
                     cfg: cfg.max(attrs.cfg),
+                    conditions: [conditions.as_slice(), &attrs.conditions].concat(),
+                    attr_conditions: [attr_conditions.as_slice(), &attrs.attr_conditions].concat(),
+                    declares: ident.map(Declares::named).unwrap_or_default(),
                     inherited: &inherited,
                 },
             );
@@ -363,6 +430,7 @@ impl Indexer {
         module: &Module,
         declared: &syn::ItemImpl,
         cfg: Option<CfgKind>,
+        (conditions, attr_conditions): (Vec<Cfg>, Vec<Cfg>),
     ) -> Result<()> {
         let mut spelled = TokenStream::new();
         declared.defaultness.to_tokens(&mut spelled);
@@ -405,6 +473,14 @@ impl Indexer {
                 signature: None,
                 span: declared.span(),
                 cfg,
+                conditions: conditions.clone(),
+                attr_conditions: attr_conditions.clone(),
+                declares: Declares {
+                    names: (impl_of.iter().chain(&trait_of))
+                        .map(|name| Ident::new(name.trim_start_matches('!')))
+                        .collect(),
+                    ..Declares::default()
+                },
                 inherited: &none,
             },
         );
@@ -443,6 +519,9 @@ impl Indexer {
                     signature,
                     span: member.span(),
                     cfg: cfg.max(attrs.cfg),
+                    conditions: [conditions.as_slice(), &attrs.conditions].concat(),
+                    attr_conditions: [attr_conditions.as_slice(), &attrs.attr_conditions].concat(),
+                    declares: ident.map(Declares::named).unwrap_or_default(),
                     inherited: &inherited,
                 },
             );
@@ -461,8 +540,24 @@ impl Indexer {
     ) -> Result<()> {
         let name = unraw(&declared.ident);
         let cfg = module.cfg.max(attrs.cfg);
+        let conditions = [module.conditions.as_slice(), &attrs.conditions].concat();
+        let attr_conditions = [module.attr_conditions.as_slice(), &attrs.attr_conditions].concat();
         let mut path = module.path.clone();
         path.push(name.clone());
+        // The declaration without the module's items: its attributes (an
+        // inline module's inner ones too), visibility and name.
+        let mut head = TokenStream::new();
+        for attr in &declared.attrs {
+            attr.to_tokens(&mut head);
+        }
+        declared.vis.to_tokens(&mut head);
+        declared.mod_token.to_tokens(&mut head);
+        declared.ident.to_tokens(&mut head);
+        let decl = Declared {
+            digest: names::walk(head).digest,
+            file: module.repo.clone(),
+            lines: lines(declared.span()),
+        };
         if let Some((_, items)) = &declared.content {
             if attrs.test {
                 return Ok(());
@@ -479,8 +574,13 @@ impl Indexer {
                 dir,
                 relative: None,
                 cfg,
+                conditions,
+                attr_conditions,
+                declared: decl,
                 ..module.clone()
             };
+            let inner = names::walk(TokenStream::new()).digest;
+            self.declare(&inline, inner);
             return self.items(&inline, items, children);
         }
         let files = self.module_files(module, &name, attrs, declared.span())?;
@@ -489,6 +589,7 @@ impl Indexer {
             dir,
             relative,
             condition,
+            chosen,
         } in files
         {
             let lines = lines(declared.span());
@@ -498,10 +599,20 @@ impl Indexer {
                     self.index.test_files.insert(repo);
                 }
                 (true, _, _) => {}
-                (false, None, _) => self.opaque(module, declared, Reason::OutsideTree, cfg),
-                (false, Some(_), false) => {
-                    self.opaque(module, declared, Reason::MissingModule, cfg)
-                }
+                (false, None, _) => self.opaque(
+                    module,
+                    declared,
+                    Reason::OutsideTree,
+                    cfg,
+                    conditions.iter().cloned().chain(chosen).collect(),
+                ),
+                (false, Some(_), false) => self.opaque(
+                    module,
+                    declared,
+                    Reason::MissingModule,
+                    cfg,
+                    conditions.iter().cloned().chain(chosen).collect(),
+                ),
                 (false, Some(repo), true) => {
                     if module.ancestors.contains(&file) || module.file == file {
                         return Err(Diagnostic::new(
@@ -521,6 +632,9 @@ impl Indexer {
                         dir,
                         relative,
                         cfg: cfg.max(condition),
+                        conditions: conditions.iter().cloned().chain(chosen).collect(),
+                        attr_conditions: attr_conditions.clone(),
+                        declared: decl.clone(),
                         ancestors,
                     });
                 }
@@ -539,7 +653,7 @@ impl Indexer {
         attrs: &Attrs,
         span: Span,
     ) -> Result<Vec<ModuleFile>> {
-        let at_path = |path: &str, condition| {
+        let at_path = |path: &str, condition, chosen| {
             let file = normal(&module.dir.join(path));
             let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
             ModuleFile {
@@ -547,13 +661,19 @@ impl Indexer {
                 dir,
                 relative: None,
                 condition,
+                chosen,
             }
         };
         let mut files: Vec<_> = (attrs.cfg_paths.iter())
-            .map(|(path, condition)| at_path(path, Some(*condition)))
+            .map(|(path, condition, chosen)| at_path(path, Some(*condition), Some(chosen.clone())))
             .collect();
+        // The module's own file is its file when no `cfg_attr` path holds.
+        let otherwise = (!attrs.cfg_paths.is_empty()).then(|| {
+            let chosen = attrs.cfg_paths.iter().map(|(_, _, chosen)| chosen.clone());
+            Cfg::Not(Box::new(Cfg::Any(chosen.collect())))
+        });
         if let Some(path) = &attrs.path {
-            files.push(at_path(path, None));
+            files.push(at_path(path, None, otherwise));
             return Ok(files);
         }
         let base = module
@@ -579,12 +699,14 @@ impl Indexer {
                 dir: base.join(name),
                 relative: None,
                 condition: None,
+                chosen: otherwise,
             }),
             _ => files.push(ModuleFile {
                 file: flat,
                 dir: base,
                 relative: Some(name.to_owned()),
                 condition: None,
+                chosen: otherwise,
             }),
         }
         Ok(files)
@@ -597,6 +719,7 @@ impl Indexer {
         declared: &syn::ItemMod,
         reason: Reason,
         cfg: Option<CfgKind>,
+        conditions: Vec<Cfg>,
     ) {
         let none = BTreeSet::new();
         self.record(
@@ -609,9 +732,38 @@ impl Indexer {
                 signature: None,
                 span: declared.span(),
                 cfg,
+                conditions,
+                attr_conditions: module.attr_conditions.clone(),
+                declares: Declares::default(),
                 inherited: &none,
             },
         );
+    }
+
+    /// Records `module`'s declaration, with the digest of its file's inner
+    /// attributes.
+    fn declare(&mut self, module: &Module, inner: TokenDigest) {
+        let (parent, name) = match module.path.split_last() {
+            Some((name, parent)) => (parent.to_vec(), Some(name.clone())),
+            None => (Vec::new(), None),
+        };
+        let path = ItemPath {
+            krate: module.krate.clone(),
+            module: parent,
+            impl_of: None,
+            trait_of: None,
+            name,
+        };
+        let key = self.key(path, Some(MODULE_HEADER.to_owned()));
+        self.index.modules.push(ModuleDecl {
+            key,
+            file: module.declared.file.clone(),
+            lines: module.declared.lines,
+            cfg: module.cfg,
+            conditions: module.conditions.clone(),
+            declared: module.declared.digest,
+            inner,
+        });
     }
 
     /// `file` from the tree's top folder, when it lies in the tree.
@@ -690,6 +842,7 @@ impl Indexer {
                 file: module.repo.clone(),
                 lines,
                 cfg: found.cfg,
+                conditions: found.conditions.clone(),
                 tokens: digest,
                 names: names.clone(),
             });
@@ -701,9 +854,12 @@ impl Indexer {
                 file: module.repo.clone(),
                 lines,
                 cfg: found.cfg,
+                conditions: found.conditions,
+                attr_conditions: found.attr_conditions,
                 tokens: digest,
                 signature: found.signature.map(|tokens| names::walk(tokens).digest),
                 names,
+                declares: found.declares,
             }),
             Err(reason) => self.index.unmodelled.push(Unmodelled {
                 key,
@@ -711,6 +867,7 @@ impl Indexer {
                 file: module.repo.clone(),
                 lines,
                 cfg: found.cfg,
+                conditions: found.conditions,
                 tokens: digest,
                 names,
             }),
@@ -834,10 +991,14 @@ fn attrs(list: &[Attribute]) -> Attrs {
                 Ok(predicate) => {
                     found.test |= only_in_tests(&predicate);
                     found.cfg = found.cfg.max(cfg_kind(&predicate));
+                    found.conditions.push(cfg::predicate(&predicate));
                 }
-                Err(_) => found.cfg = Some(CfgKind::Platform),
+                Err(_) => {
+                    found.cfg = Some(CfgKind::Platform);
+                    found.conditions.push(Cfg::Unreadable);
+                }
             },
-            ("cfg_attr", Meta::List(list)) => cfg_attr(&list.tokens, &mut found),
+            ("cfg_attr", Meta::List(list)) => cfg_attr(&list.tokens, &mut found, &[]),
             ("path", Meta::NameValue(pair)) => found.path = string(&pair.value),
             _ => {}
         }
@@ -845,36 +1006,120 @@ fn attrs(list: &[Attribute]) -> Attrs {
     found
 }
 
-/// What `#[cfg_attr(predicate, attributes…)]` says: its predicate's sort,
-/// and a `path` or `cfg` it sets.
-fn cfg_attr(tokens: &TokenStream, found: &mut Attrs) {
+/// What `#[cfg_attr(predicate, attributes…)]` says, inside the
+/// `cfg_attr`s whose predicates are `outer`: its predicate's sort, which
+/// chooses its attributes, and a `path` or `cfg` it sets.
+fn cfg_attr(tokens: &TokenStream, found: &mut Attrs, outer: &[Cfg]) {
     let parsed = syn::parse::Parser::parse2(
         Punctuated::<Meta, Token![,]>::parse_terminated,
         tokens.clone(),
     );
     let Ok(list) = parsed else {
         found.cfg = Some(CfgKind::Platform);
+        found.attr_conditions.push(Cfg::Unreadable);
+        found.conditions.push(Cfg::Unreadable);
         return;
     };
     let mut list = list.into_iter();
-    let condition = list
-        .next()
-        .and_then(|predicate| cfg_kind(&predicate))
-        .unwrap_or(CfgKind::Other);
+    let first = list.next();
+    let condition = first.as_ref().and_then(cfg_kind).unwrap_or(CfgKind::Other);
+    let mut guard = outer.to_vec();
+    guard.push(first.as_ref().map_or(Cfg::Unreadable, cfg::predicate));
+    let holds = Cfg::All(guard.clone());
     found.cfg = found.cfg.max(Some(condition));
+    found.attr_conditions.push(holds.clone());
     for attribute in list {
         match &attribute {
             Meta::NameValue(pair) if pair.path.is_ident("path") => {
                 found
                     .cfg_paths
-                    .extend(string(&pair.value).map(|path| (path, condition)));
+                    .extend(string(&pair.value).map(|path| (path, condition, holds.clone())));
             }
             Meta::List(inner) if inner.path.is_ident("cfg") => {
-                let kind = inner.parse_args::<Meta>().ok().and_then(|p| cfg_kind(&p));
+                let predicate = inner.parse_args::<Meta>().ok();
+                let kind = predicate.as_ref().and_then(cfg_kind);
                 found.cfg = found.cfg.max(Some(kind.unwrap_or(CfgKind::Platform)));
+                let set = predicate.as_ref().map_or(Cfg::Unreadable, cfg::predicate);
+                // Compiled when the `cfg_attr` does not hold, or its `cfg`
+                // does.
+                let unless = Cfg::Not(Box::new(holds.clone()));
+                found.conditions.push(Cfg::Any(vec![unless, set]));
             }
-            Meta::List(inner) if inner.path.is_ident("cfg_attr") => cfg_attr(&inner.tokens, found),
+            Meta::List(inner) if inner.path.is_ident("cfg_attr") => {
+                cfg_attr(&inner.tokens, found, &guard);
+            }
             _ => {}
+        }
+    }
+}
+
+/// The names `item` declares (`use` bindings, an enum's variants) and the
+/// fields it holds.
+fn declares(item: &syn::Item) -> Declares {
+    let fields = |fields: &syn::Fields| -> BTreeSet<Ident> {
+        (fields.iter())
+            .filter_map(|field| field.ident.as_ref().map(unraw))
+            .map(Ident::new)
+            .collect()
+    };
+    match item {
+        syn::Item::Struct(s) => Declares {
+            fields: fields(&s.fields),
+            ..Declares::named(&s.ident)
+        },
+        syn::Item::Union(u) => Declares {
+            fields: (u.fields.named.iter())
+                .filter_map(|field| field.ident.as_ref().map(unraw))
+                .map(Ident::new)
+                .collect(),
+            ..Declares::named(&u.ident)
+        },
+        syn::Item::Enum(e) => {
+            let mut declares = Declares::named(&e.ident);
+            for variant in &e.variants {
+                declares.names.insert(Ident::new(unraw(&variant.ident)));
+                declares.fields.extend(fields(&variant.fields));
+            }
+            declares
+        }
+        syn::Item::Use(u) => {
+            let mut declares = Declares::default();
+            bindings(&u.tree, None, &mut declares);
+            declares
+        }
+        syn::Item::Fn(f) => Declares::named(&f.sig.ident),
+        syn::Item::Const(c) => Declares::named(&c.ident),
+        syn::Item::Static(s) => Declares::named(&s.ident),
+        syn::Item::Type(t) => Declares::named(&t.ident),
+        syn::Item::ExternCrate(e) => {
+            Declares::named(e.rename.as_ref().map_or(&e.ident, |(_, name)| name))
+        }
+        syn::Item::Macro(m) => m.ident.as_ref().map(Declares::named).unwrap_or_default(),
+        _ => Declares::default(),
+    }
+}
+
+/// Adds the names `tree` binds to `declares`; `last` is the path segment
+/// before it, which `self` in a group binds.
+fn bindings(tree: &syn::UseTree, last: Option<&syn::Ident>, declares: &mut Declares) {
+    match tree {
+        syn::UseTree::Path(path) => bindings(&path.tree, Some(&path.ident), declares),
+        syn::UseTree::Name(name) if name.ident == "self" => {
+            declares
+                .names
+                .extend(last.map(|ident| Ident::new(unraw(ident))));
+        }
+        syn::UseTree::Name(name) => {
+            declares.names.insert(Ident::new(unraw(&name.ident)));
+        }
+        syn::UseTree::Rename(rename) => {
+            declares.names.insert(Ident::new(unraw(&rename.rename)));
+        }
+        syn::UseTree::Glob(_) => declares.glob = true,
+        syn::UseTree::Group(group) => {
+            for tree in &group.items {
+                bindings(tree, last, declares);
+            }
         }
     }
 }

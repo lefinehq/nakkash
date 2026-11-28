@@ -7,7 +7,9 @@
 //! - [`items`]: the items of each crate, found by walking its module tree as
 //!   the compiler does;
 //! - [`names`]: what an item's tokens say: their digest without doc
-//!   comments, the identifiers they name, and the files they include.
+//!   comments, the identifiers they name, and the files they include;
+//! - [`cfg`](mod@cfg): the `cfg` predicates items are compiled under, and what they
+//!   say on the platform a record was drawn on.
 //!
 //! The model is conservative. Whatever it cannot see into, such as a macro
 //! invoked where items go or Rust read with `include!`, is listed in
@@ -20,8 +22,10 @@ use std::fmt;
 use nakkash_engine::record::Hex128;
 use serde::Serialize;
 
+pub use self::cfg::Cfg;
 pub use crate::rules::{ItemPath, RepoPath};
 
+pub mod cfg;
 pub mod crates;
 pub mod items;
 pub mod names;
@@ -36,6 +40,8 @@ pub struct SourceIndex {
     pub includes: Vec<Includes>,
     /// What the model could not see into, with why.
     pub unmodelled: Vec<Unmodelled>,
+    /// Every module read, the crate roots included, with its declaration.
+    pub modules: Vec<ModuleDecl>,
     /// Every Rust file of a module tree that was read, including one whose
     /// own `#![cfg(test)]` leaves its items out.
     pub files: BTreeSet<RepoPath>,
@@ -90,6 +96,12 @@ pub struct Item {
     /// The strongest `cfg` it is compiled under, its modules', impl's or
     /// trait's included; none when it is compiled in every build.
     pub cfg: Option<CfgKind>,
+    /// The `cfg` predicates it is compiled under, its modules', impl's or
+    /// trait's included: it is compiled when all of them hold.
+    pub conditions: Vec<Cfg>,
+    /// The predicates of the `cfg_attr`s on it and around it, which choose
+    /// its attributes.
+    pub attr_conditions: Vec<Cfg>,
     /// The digest of its tokens without doc attributes. An impl's or a
     /// trait's covers its header and attributes; its items are items of
     /// their own.
@@ -102,6 +114,54 @@ pub struct Item {
     /// trait also names what that impl's or trait's header names, since its
     /// `Self` is that type.
     pub names: BTreeSet<Ident>,
+    /// The names it declares, and the fields it holds.
+    pub declares: Declares,
+}
+
+/// The names an item declares, which code naming them may depend on.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Declares {
+    /// Its own name; an enum's variants; the names a `use` binds; an
+    /// impl's self type and trait.
+    pub names: BTreeSet<Ident>,
+    /// The named fields of a struct, a union or an enum's variants.
+    pub fields: BTreeSet<Ident>,
+    /// A `use` of every name of a module (`*`), which binds names it does
+    /// not spell.
+    pub glob: bool,
+}
+
+impl Declares {
+    /// An item's own name, alone.
+    pub fn named(ident: &syn::Ident) -> Declares {
+        Declares {
+            names: BTreeSet::from([Ident::new(ident.to_string())]),
+            ..Declares::default()
+        }
+    }
+}
+
+/// A module's declaration: `mod name;` with its attributes, and the inner
+/// attributes of its file. A module whose declaration changes may be
+/// compiled under another `cfg` or from another file, which no item of it
+/// shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ModuleDecl {
+    /// The module: its parent's path and its own name (none for a crate's
+    /// root), told apart from items by the header `mod`.
+    pub key: ItemKey,
+    /// The file it is declared in; a crate root's own file.
+    pub file: RepoPath,
+    /// Its declaration's lines.
+    pub lines: (u32, u32),
+    /// The strongest `cfg` it is compiled under.
+    pub cfg: Option<CfgKind>,
+    /// The `cfg` predicates it is compiled under.
+    pub conditions: Vec<Cfg>,
+    /// The digest of its declaration without doc attributes.
+    pub declared: TokenDigest,
+    /// The digest of its file's inner attributes without doc attributes.
+    pub inner: TokenDigest,
 }
 
 /// The sorts of item the model records.
@@ -220,6 +280,8 @@ pub struct Unmodelled {
     pub lines: (u32, u32),
     /// The strongest `cfg` it is compiled under.
     pub cfg: Option<CfgKind>,
+    /// The `cfg` predicates it is compiled under.
+    pub conditions: Vec<Cfg>,
     /// The digest of its tokens without doc attributes (of the item it is
     /// in, when it is inside one).
     pub tokens: TokenDigest,
@@ -253,4 +315,4 @@ pub enum Reason {
 
 #[cfg(test)]
 #[path = "../../tests/unit/source/mod.rs"]
-mod tests;
+pub(crate) mod tests;

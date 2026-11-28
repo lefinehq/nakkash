@@ -12,10 +12,12 @@
 //!   every run condition, and [`history`], what they cost;
 //! - [`record`]: a base record, made by sample, longest first;
 //! - [`source`]: every item of the code the binary is built from, with its
-//!   lines and the names it uses.
+//!   lines and the names it uses;
+//! - [`change`]: what differs between two trees, judged by the rules.
 //!
 //! It runs on Unix: its children are stopped by their process groups.
 
+pub mod change;
 pub mod cover;
 pub mod history;
 pub mod jobs;
