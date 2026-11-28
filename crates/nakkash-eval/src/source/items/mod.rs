@@ -13,7 +13,10 @@
 //!   only with `test`, and a `#[test]` or `#[bench]` function. The files of
 //!   modules left out are listed in [`SourceIndex::test_files`].
 //! - **Items inside a function body** (nested functions, closures, items)
-//!   are part of that function: its digest and names cover them.
+//!   are part of that function: its digest and names cover them. One that
+//!   acts outside the body (an `impl`, an exported macro or symbol) is
+//!   also recorded as code the model cannot see into
+//!   ([`Reason::NestedItem`]).
 //! - **An impl or a trait** is recorded by its header, and each of its items
 //!   as an item of its own, named by the impl's self type and trait.
 
@@ -24,40 +27,26 @@ use std::path::{Component, Path, PathBuf};
 use nakkash_format::{Diagnostic, Kind, Place, Result};
 use proc_macro2::{Span, TokenStream};
 use quote::ToTokens;
-use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
-use syn::{Attribute, Expr, ExprLit, ImplItem, Lit, Meta, Token, TraitItem, Type};
+use syn::{ImplItem, TraitItem};
 
-use super::cfg::{self, Cfg};
+use super::cfg::Cfg;
 use super::crates::CrateRoot;
 use super::names::{self, Walked};
 use super::{
-    CfgKind, Declares, Ident, IncludeKind, Includes, Item, ItemKey, ItemKind, ItemPath, ModuleDecl,
-    Reason, RepoPath, SourceIndex, TokenDigest, Unmodelled,
+    CfgKind, Declares, Ident, IncludeKind, Includes, Item, ItemKey, ItemKind, ItemPath, Reason,
+    RepoPath, SourceIndex, TokenDigest, Unmodelled,
 };
 
-/// `cfg` options that select no platform code, by sort; any other option,
-/// a build script's included, may.
-const CFG_OPTIONS: &[(&str, CfgKind)] = &[
-    ("feature", CfgKind::Feature),
-    ("clippy", CfgKind::Other),
-    ("debug_assertions", CfgKind::Other),
-    ("doc", CfgKind::Other),
-    ("docsrs", CfgKind::Other),
-    ("doctest", CfgKind::Other),
-    ("miri", CfgKind::Other),
-    ("overflow_checks", CfgKind::Other),
-    ("panic", CfgKind::Other),
-    ("proc_macro", CfgKind::Other),
-    ("test", CfgKind::Other),
-    ("ub_checks", CfgKind::Other),
-];
+mod attrs;
+mod declares;
+mod modules;
+mod nested;
 
-/// Attributes that make a function a test's, compiled only into tests.
-const TEST_ATTRIBUTES: &[&str] = &["test", "bench"];
-
-/// The header that tells a module's key from an item's of the same path.
-const MODULE_HEADER: &str = "mod";
+use attrs::{attrs, impl_item_attrs, item_attrs, trait_item_attrs};
+use declares::{declares, fn_kind, signature, type_name, type_names, unraw};
+use nested::outward;
+use syn::visit::Visit;
 
 /// Every item of the crates `roots` of the tree whose top folder is `tree`.
 ///
@@ -141,7 +130,7 @@ struct Module {
     ancestors: Vec<PathBuf>,
 }
 
-/// A module's declaration, as a [`ModuleDecl`] records it.
+/// A module's declaration, as a [`ModuleDecl`](super::ModuleDecl) records it.
 #[derive(Debug, Clone)]
 struct Declared {
     /// The digest of `mod name` with its attributes.
@@ -168,24 +157,6 @@ struct ModuleFile {
     chosen: Option<Cfg>,
 }
 
-/// What a module's or an item's attributes say.
-#[derive(Debug, Default)]
-struct Attrs {
-    /// It is compiled only into tests.
-    test: bool,
-    /// The strongest `cfg` it is compiled under.
-    cfg: Option<CfgKind>,
-    /// Its `cfg` predicates, `cfg_attr(p, cfg(q))` as `any(not(p), q)`.
-    conditions: Vec<Cfg>,
-    /// The predicates of its `cfg_attr`s, which choose its attributes.
-    attr_conditions: Vec<Cfg>,
-    /// Its `#[path]`.
-    path: Option<String>,
-    /// Its `#[cfg_attr(…, path = …)]`s, each with the sort and the
-    /// predicate of its `cfg`.
-    cfg_paths: Vec<(String, CfgKind, Cfg)>,
-}
-
 /// A thing to record: an item, or code the model cannot see into.
 struct Found<'a> {
     /// An item's sort, or why it cannot be seen into.
@@ -210,6 +181,8 @@ struct Found<'a> {
     declares: Declares,
     /// What the impl or trait it is in names.
     inherited: &'a BTreeSet<Ident>,
+    /// The items inside its bodies that act outside them.
+    nested: Vec<(Span, TokenStream)>,
 }
 
 impl Indexer {
@@ -312,6 +285,7 @@ impl Indexer {
             attr_conditions: attr_conditions.clone(),
             declares: declares(item),
             inherited: &none,
+            nested: outward(|outward| outward.visit_item(item)),
         };
         let found = match item {
             syn::Item::Fn(f) => found(
@@ -381,6 +355,7 @@ impl Indexer {
                 attr_conditions: attr_conditions.clone(),
                 declares: Declares::named(&declared.ident),
                 inherited: &none,
+                nested: Vec::new(),
             },
         );
         for member in &declared.items {
@@ -417,6 +392,7 @@ impl Indexer {
                     attr_conditions: [attr_conditions.as_slice(), &attrs.attr_conditions].concat(),
                     declares: ident.map(Declares::named).unwrap_or_default(),
                     inherited: &inherited,
+                    nested: outward(|outward| outward.visit_trait_item(member)),
                 },
             );
         }
@@ -476,12 +452,15 @@ impl Indexer {
                 conditions: conditions.clone(),
                 attr_conditions: attr_conditions.clone(),
                 declares: Declares {
-                    names: (impl_of.iter().chain(&trait_of))
-                        .map(|name| Ident::new(name.trim_start_matches('!')))
+                    names: (type_names(&declared.self_ty).into_iter())
+                        .chain(
+                            (trait_of.iter()).map(|name| Ident::new(name.trim_start_matches('!'))),
+                        )
                         .collect(),
                     ..Declares::default()
                 },
                 inherited: &none,
+                nested: Vec::new(),
             },
         );
         for member in &declared.items {
@@ -523,247 +502,11 @@ impl Indexer {
                     attr_conditions: [attr_conditions.as_slice(), &attrs.attr_conditions].concat(),
                     declares: ident.map(Declares::named).unwrap_or_default(),
                     inherited: &inherited,
+                    nested: outward(|outward| outward.visit_impl_item(member)),
                 },
             );
         }
         Ok(())
-    }
-
-    /// A `mod`: an inline one is walked now; a file is queued, or listed as
-    /// a test file when the module is test code.
-    fn module(
-        &mut self,
-        module: &Module,
-        declared: &syn::ItemMod,
-        attrs: &Attrs,
-        children: &mut Vec<Module>,
-    ) -> Result<()> {
-        let name = unraw(&declared.ident);
-        let cfg = module.cfg.max(attrs.cfg);
-        let conditions = [module.conditions.as_slice(), &attrs.conditions].concat();
-        let attr_conditions = [module.attr_conditions.as_slice(), &attrs.attr_conditions].concat();
-        let mut path = module.path.clone();
-        path.push(name.clone());
-        // The declaration without the module's items: its attributes (an
-        // inline module's inner ones too), visibility and name.
-        let mut head = TokenStream::new();
-        for attr in &declared.attrs {
-            attr.to_tokens(&mut head);
-        }
-        declared.vis.to_tokens(&mut head);
-        declared.mod_token.to_tokens(&mut head);
-        declared.ident.to_tokens(&mut head);
-        let decl = Declared {
-            digest: names::walk(head).digest,
-            file: module.repo.clone(),
-            lines: lines(declared.span()),
-        };
-        if let Some((_, items)) = &declared.content {
-            if attrs.test {
-                return Ok(());
-            }
-            let dir = match &attrs.path {
-                Some(folder) => normal(&module.dir.join(folder)),
-                None => module
-                    .dir
-                    .join(module.relative.as_deref().unwrap_or_default())
-                    .join(&name),
-            };
-            let inline = Module {
-                path,
-                dir,
-                relative: None,
-                cfg,
-                conditions,
-                attr_conditions,
-                declared: decl,
-                ..module.clone()
-            };
-            let inner = names::walk(TokenStream::new()).digest;
-            self.declare(&inline, inner);
-            return self.items(&inline, items, children);
-        }
-        let files = self.module_files(module, &name, attrs, declared.span())?;
-        for ModuleFile {
-            file,
-            dir,
-            relative,
-            condition,
-            chosen,
-        } in files
-        {
-            let lines = lines(declared.span());
-            let repo = self.repo(&file);
-            match (attrs.test, repo, file.exists()) {
-                (true, Some(repo), true) => {
-                    self.index.test_files.insert(repo);
-                }
-                (true, _, _) => {}
-                (false, None, _) => self.opaque(
-                    module,
-                    declared,
-                    Reason::OutsideTree,
-                    cfg,
-                    conditions.iter().cloned().chain(chosen).collect(),
-                ),
-                (false, Some(_), false) => self.opaque(
-                    module,
-                    declared,
-                    Reason::MissingModule,
-                    cfg,
-                    conditions.iter().cloned().chain(chosen).collect(),
-                ),
-                (false, Some(repo), true) => {
-                    if module.ancestors.contains(&file) || module.file == file {
-                        return Err(Diagnostic::new(
-                            Kind::Invalid,
-                            format!("the module `{name}` is the file `{repo}`, which it is in"),
-                        )
-                        .at(Place::other(format!("{}:{}", module.repo, lines.0)))
-                        .expected("a module tree without a cycle"));
-                    }
-                    let mut ancestors = module.ancestors.clone();
-                    ancestors.push(module.file.clone());
-                    children.push(Module {
-                        krate: module.krate.clone(),
-                        path: path.clone(),
-                        file,
-                        repo,
-                        dir,
-                        relative,
-                        cfg: cfg.max(condition),
-                        conditions: conditions.iter().cloned().chain(chosen).collect(),
-                        attr_conditions: attr_conditions.clone(),
-                        declared: decl.clone(),
-                        ancestors,
-                    });
-                }
-            }
-        }
-        Ok(())
-    }
-
-    /// The files `mod name;` in `module` may be, each with the folder its
-    /// own modules resolve from, its relative name, and the `cfg` that
-    /// selects it.
-    fn module_files(
-        &self,
-        module: &Module,
-        name: &str,
-        attrs: &Attrs,
-        span: Span,
-    ) -> Result<Vec<ModuleFile>> {
-        let at_path = |path: &str, condition, chosen| {
-            let file = normal(&module.dir.join(path));
-            let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
-            ModuleFile {
-                file,
-                dir,
-                relative: None,
-                condition,
-                chosen,
-            }
-        };
-        let mut files: Vec<_> = (attrs.cfg_paths.iter())
-            .map(|(path, condition, chosen)| at_path(path, Some(*condition), Some(chosen.clone())))
-            .collect();
-        // The module's own file is its file when no `cfg_attr` path holds.
-        let otherwise = (!attrs.cfg_paths.is_empty()).then(|| {
-            let chosen = attrs.cfg_paths.iter().map(|(_, _, chosen)| chosen.clone());
-            Cfg::Not(Box::new(Cfg::Any(chosen.collect())))
-        });
-        if let Some(path) = &attrs.path {
-            files.push(at_path(path, None, otherwise));
-            return Ok(files);
-        }
-        let base = module
-            .dir
-            .join(module.relative.as_deref().unwrap_or_default());
-        let flat = base.join(format!("{name}.rs"));
-        let nested = base.join(name).join("mod.rs");
-        match (flat.exists(), nested.exists()) {
-            (true, true) => {
-                return Err(Diagnostic::new(
-                    Kind::Conflict,
-                    format!(
-                        "the module `{name}` is both `{}` and `{}`",
-                        self.shown(&flat),
-                        self.shown(&nested)
-                    ),
-                )
-                .at(Place::other(format!("{}:{}", module.repo, lines(span).0)))
-                .expected("one file for each module"));
-            }
-            (false, true) => files.push(ModuleFile {
-                file: nested,
-                dir: base.join(name),
-                relative: None,
-                condition: None,
-                chosen: otherwise,
-            }),
-            _ => files.push(ModuleFile {
-                file: flat,
-                dir: base,
-                relative: Some(name.to_owned()),
-                condition: None,
-                chosen: otherwise,
-            }),
-        }
-        Ok(files)
-    }
-
-    /// Records a `mod` whose file the model cannot read.
-    fn opaque(
-        &mut self,
-        module: &Module,
-        declared: &syn::ItemMod,
-        reason: Reason,
-        cfg: Option<CfgKind>,
-        conditions: Vec<Cfg>,
-    ) {
-        let none = BTreeSet::new();
-        self.record(
-            module,
-            Found {
-                what: Err(reason),
-                path: Indexer::path(module, None, None, Some(unraw(&declared.ident))),
-                header: None,
-                tokens: declared.to_token_stream(),
-                signature: None,
-                span: declared.span(),
-                cfg,
-                conditions,
-                attr_conditions: module.attr_conditions.clone(),
-                declares: Declares::default(),
-                inherited: &none,
-            },
-        );
-    }
-
-    /// Records `module`'s declaration, with the digest of its file's inner
-    /// attributes.
-    fn declare(&mut self, module: &Module, inner: TokenDigest) {
-        let (parent, name) = match module.path.split_last() {
-            Some((name, parent)) => (parent.to_vec(), Some(name.clone())),
-            None => (Vec::new(), None),
-        };
-        let path = ItemPath {
-            krate: module.krate.clone(),
-            module: parent,
-            impl_of: None,
-            trait_of: None,
-            name,
-        };
-        let key = self.key(path, Some(MODULE_HEADER.to_owned()));
-        self.index.modules.push(ModuleDecl {
-            key,
-            file: module.declared.file.clone(),
-            lines: module.declared.lines,
-            cfg: module.cfg,
-            conditions: module.conditions.clone(),
-            declared: module.declared.digest,
-            inner,
-        });
     }
 
     /// `file` from the tree's top folder, when it lies in the tree.
@@ -835,6 +578,19 @@ impl Indexer {
             opaque.extend(reason.map(|reason| (reason, call.lines)));
         }
         let lines = lines(found.span);
+        for (span, tokens) in found.nested {
+            let walked = names::walk(tokens);
+            self.index.unmodelled.push(Unmodelled {
+                key: key.clone(),
+                reason: Reason::NestedItem,
+                file: module.repo.clone(),
+                lines: self::lines(span),
+                cfg: found.cfg,
+                conditions: found.conditions.clone(),
+                tokens: walked.digest,
+                names: walked.names,
+            });
+        }
         for (reason, lines) in opaque {
             self.index.unmodelled.push(Unmodelled {
                 key: key.clone(),
@@ -875,43 +631,6 @@ impl Indexer {
     }
 }
 
-/// A function's sort: `const fn` or not.
-fn fn_kind(sig: &syn::Signature) -> ItemKind {
-    match sig.constness {
-        Some(_) => ItemKind::ConstFn,
-        None => ItemKind::Fn,
-    }
-}
-
-/// A function's signature with its attributes and visibility.
-fn signature(attrs: &[Attribute], vis: &syn::Visibility, sig: &syn::Signature) -> TokenStream {
-    let mut tokens = TokenStream::new();
-    for attr in attrs {
-        attr.to_tokens(&mut tokens);
-    }
-    vis.to_tokens(&mut tokens);
-    sig.to_tokens(&mut tokens);
-    tokens
-}
-
-/// An impl's self type as the rules name it: the last segment of a path
-/// type without its generics (`Window` for `Window<'a>`); any other type
-/// spelled from its tokens, which no rule names.
-fn type_name(ty: &Type) -> String {
-    match ty {
-        Type::Path(path) if path.qself.is_none() => {
-            path.path.segments.last().map(|s| unraw(&s.ident))
-        }
-        _ => None,
-    }
-    .unwrap_or_else(|| names::spell(ty.to_token_stream()))
-}
-
-/// An identifier without the `r#` of a raw one.
-fn unraw(ident: &syn::Ident) -> String {
-    Ident::new(ident.to_string()).as_str().to_owned()
-}
-
 /// An item's first and last line.
 fn lines(span: Span) -> (u32, u32) {
     let line = |line: usize| u32::try_from(line).unwrap_or(u32::MAX);
@@ -934,254 +653,6 @@ fn normal(path: &Path) -> PathBuf {
     out
 }
 
-/// The attributes of an item.
-fn item_attrs(item: &syn::Item) -> &[Attribute] {
-    match item {
-        syn::Item::Const(i) => &i.attrs,
-        syn::Item::Enum(i) => &i.attrs,
-        syn::Item::ExternCrate(i) => &i.attrs,
-        syn::Item::Fn(i) => &i.attrs,
-        syn::Item::ForeignMod(i) => &i.attrs,
-        syn::Item::Impl(i) => &i.attrs,
-        syn::Item::Macro(i) => &i.attrs,
-        syn::Item::Mod(i) => &i.attrs,
-        syn::Item::Static(i) => &i.attrs,
-        syn::Item::Struct(i) => &i.attrs,
-        syn::Item::Trait(i) => &i.attrs,
-        syn::Item::TraitAlias(i) => &i.attrs,
-        syn::Item::Type(i) => &i.attrs,
-        syn::Item::Union(i) => &i.attrs,
-        syn::Item::Use(i) => &i.attrs,
-        _ => &[],
-    }
-}
-
-/// The attributes of an impl's item.
-fn impl_item_attrs(item: &ImplItem) -> &[Attribute] {
-    match item {
-        ImplItem::Const(i) => &i.attrs,
-        ImplItem::Fn(i) => &i.attrs,
-        ImplItem::Type(i) => &i.attrs,
-        ImplItem::Macro(i) => &i.attrs,
-        _ => &[],
-    }
-}
-
-/// The attributes of a trait's item.
-fn trait_item_attrs(item: &TraitItem) -> &[Attribute] {
-    match item {
-        TraitItem::Const(i) => &i.attrs,
-        TraitItem::Fn(i) => &i.attrs,
-        TraitItem::Type(i) => &i.attrs,
-        TraitItem::Macro(i) => &i.attrs,
-        _ => &[],
-    }
-}
-
-/// What `list` says of the code it is on.
-fn attrs(list: &[Attribute]) -> Attrs {
-    let mut found = Attrs::default();
-    for attr in list {
-        let Some(name) = attr.path().get_ident().map(ToString::to_string) else {
-            continue;
-        };
-        match (name.as_str(), &attr.meta) {
-            (name, Meta::Path(_)) if TEST_ATTRIBUTES.contains(&name) => found.test = true,
-            ("cfg", _) => match attr.parse_args::<Meta>() {
-                Ok(predicate) => {
-                    found.test |= only_in_tests(&predicate);
-                    found.cfg = found.cfg.max(cfg_kind(&predicate));
-                    found.conditions.push(cfg::predicate(&predicate));
-                }
-                Err(_) => {
-                    found.cfg = Some(CfgKind::Platform);
-                    found.conditions.push(Cfg::Unreadable);
-                }
-            },
-            ("cfg_attr", Meta::List(list)) => cfg_attr(&list.tokens, &mut found, &[]),
-            ("path", Meta::NameValue(pair)) => found.path = string(&pair.value),
-            _ => {}
-        }
-    }
-    found
-}
-
-/// What `#[cfg_attr(predicate, attributes…)]` says, inside the
-/// `cfg_attr`s whose predicates are `outer`: its predicate's sort, which
-/// chooses its attributes, and a `path` or `cfg` it sets.
-fn cfg_attr(tokens: &TokenStream, found: &mut Attrs, outer: &[Cfg]) {
-    let parsed = syn::parse::Parser::parse2(
-        Punctuated::<Meta, Token![,]>::parse_terminated,
-        tokens.clone(),
-    );
-    let Ok(list) = parsed else {
-        found.cfg = Some(CfgKind::Platform);
-        found.attr_conditions.push(Cfg::Unreadable);
-        found.conditions.push(Cfg::Unreadable);
-        return;
-    };
-    let mut list = list.into_iter();
-    let first = list.next();
-    let condition = first.as_ref().and_then(cfg_kind).unwrap_or(CfgKind::Other);
-    let mut guard = outer.to_vec();
-    guard.push(first.as_ref().map_or(Cfg::Unreadable, cfg::predicate));
-    let holds = Cfg::All(guard.clone());
-    found.cfg = found.cfg.max(Some(condition));
-    found.attr_conditions.push(holds.clone());
-    for attribute in list {
-        match &attribute {
-            Meta::NameValue(pair) if pair.path.is_ident("path") => {
-                found
-                    .cfg_paths
-                    .extend(string(&pair.value).map(|path| (path, condition, holds.clone())));
-            }
-            Meta::List(inner) if inner.path.is_ident("cfg") => {
-                let predicate = inner.parse_args::<Meta>().ok();
-                let kind = predicate.as_ref().and_then(cfg_kind);
-                found.cfg = found.cfg.max(Some(kind.unwrap_or(CfgKind::Platform)));
-                let set = predicate.as_ref().map_or(Cfg::Unreadable, cfg::predicate);
-                // Compiled when the `cfg_attr` does not hold, or its `cfg`
-                // does.
-                let unless = Cfg::Not(Box::new(holds.clone()));
-                found.conditions.push(Cfg::Any(vec![unless, set]));
-            }
-            Meta::List(inner) if inner.path.is_ident("cfg_attr") => {
-                cfg_attr(&inner.tokens, found, &guard);
-            }
-            _ => {}
-        }
-    }
-}
-
-/// The names `item` declares (`use` bindings, an enum's variants) and the
-/// fields it holds.
-fn declares(item: &syn::Item) -> Declares {
-    let fields = |fields: &syn::Fields| -> BTreeSet<Ident> {
-        (fields.iter())
-            .filter_map(|field| field.ident.as_ref().map(unraw))
-            .map(Ident::new)
-            .collect()
-    };
-    match item {
-        syn::Item::Struct(s) => Declares {
-            fields: fields(&s.fields),
-            ..Declares::named(&s.ident)
-        },
-        syn::Item::Union(u) => Declares {
-            fields: (u.fields.named.iter())
-                .filter_map(|field| field.ident.as_ref().map(unraw))
-                .map(Ident::new)
-                .collect(),
-            ..Declares::named(&u.ident)
-        },
-        syn::Item::Enum(e) => {
-            let mut declares = Declares::named(&e.ident);
-            for variant in &e.variants {
-                declares.names.insert(Ident::new(unraw(&variant.ident)));
-                declares.fields.extend(fields(&variant.fields));
-            }
-            declares
-        }
-        syn::Item::Use(u) => {
-            let mut declares = Declares::default();
-            bindings(&u.tree, None, &mut declares);
-            declares
-        }
-        syn::Item::Fn(f) => Declares::named(&f.sig.ident),
-        syn::Item::Const(c) => Declares::named(&c.ident),
-        syn::Item::Static(s) => Declares::named(&s.ident),
-        syn::Item::Type(t) => Declares::named(&t.ident),
-        syn::Item::ExternCrate(e) => {
-            Declares::named(e.rename.as_ref().map_or(&e.ident, |(_, name)| name))
-        }
-        syn::Item::Macro(m) => m.ident.as_ref().map(Declares::named).unwrap_or_default(),
-        _ => Declares::default(),
-    }
-}
-
-/// Adds the names `tree` binds to `declares`; `last` is the path segment
-/// before it, which `self` in a group binds.
-fn bindings(tree: &syn::UseTree, last: Option<&syn::Ident>, declares: &mut Declares) {
-    match tree {
-        syn::UseTree::Path(path) => bindings(&path.tree, Some(&path.ident), declares),
-        syn::UseTree::Name(name) if name.ident == "self" => {
-            declares
-                .names
-                .extend(last.map(|ident| Ident::new(unraw(ident))));
-        }
-        syn::UseTree::Name(name) => {
-            declares.names.insert(Ident::new(unraw(&name.ident)));
-        }
-        syn::UseTree::Rename(rename) => {
-            declares.names.insert(Ident::new(unraw(&rename.rename)));
-        }
-        syn::UseTree::Glob(_) => declares.glob = true,
-        syn::UseTree::Group(group) => {
-            for tree in &group.items {
-                bindings(tree, last, declares);
-            }
-        }
-    }
-}
-
-/// A string literal's value.
-fn string(expr: &Expr) -> Option<String> {
-    match expr {
-        Expr::Lit(ExprLit {
-            lit: Lit::Str(text),
-            ..
-        }) => Some(text.value()),
-        _ => None,
-    }
-}
-
-/// The predicates inside `all(…)`, `any(…)` or `not(…)`; none when they
-/// do not read.
-fn nested(list: &syn::MetaList) -> Option<Vec<Meta>> {
-    list.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)
-        .ok()
-        .map(|list| list.into_iter().collect())
-}
-
-/// Whether a `cfg` predicate holds only when compiling tests.
-fn only_in_tests(predicate: &Meta) -> bool {
-    match predicate {
-        Meta::Path(path) => path.is_ident("test"),
-        Meta::List(list) if list.path.is_ident("all") => {
-            nested(list).is_some_and(|all| all.iter().any(only_in_tests))
-        }
-        Meta::List(list) if list.path.is_ident("any") => {
-            nested(list).is_some_and(|any| !any.is_empty() && any.iter().all(only_in_tests))
-        }
-        _ => false,
-    }
-}
-
-/// The strongest sort of option a `cfg` predicate names; none when it names
-/// none (`all()`).
-fn cfg_kind(predicate: &Meta) -> Option<CfgKind> {
-    let option = |path: &syn::Path| {
-        let name = path
-            .get_ident()
-            .map(ToString::to_string)
-            .unwrap_or_default();
-        (CFG_OPTIONS.iter())
-            .find(|(option, _)| *option == name)
-            .map_or(CfgKind::Platform, |(_, kind)| *kind)
-    };
-    match predicate {
-        Meta::List(list) if ["all", "any", "not"].iter().any(|c| list.path.is_ident(c)) => {
-            match nested(list) {
-                Some(all) => all.iter().filter_map(cfg_kind).max(),
-                None => Some(CfgKind::Platform),
-            }
-        }
-        Meta::List(list) => Some(option(&list.path)),
-        Meta::Path(path) => Some(option(path)),
-        Meta::NameValue(pair) => Some(option(&pair.path)),
-    }
-}
-
 #[cfg(test)]
-#[path = "../../tests/unit/source/items.rs"]
+#[path = "../../../tests/unit/source/items.rs"]
 mod tests;

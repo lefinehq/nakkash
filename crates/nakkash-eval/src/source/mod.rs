@@ -311,6 +311,10 @@ pub enum Reason {
     /// Syntax the parser keeps as tokens only, or an item of a sort the
     /// model does not know.
     OtherSyntax,
+    /// An item inside a body that acts outside it: an `impl`, a
+    /// `#[macro_export] macro_rules!`, a `#[no_mangle]` or `#[export_name]`
+    /// item. The frames it reaches are not those that run the body.
+    NestedItem,
 }
 
 #[cfg(test)]

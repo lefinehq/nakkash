@@ -157,7 +157,7 @@ fn an_item_declares_its_names_and_fields() {
         "source-declares",
         &[(
             "src/lib.rs",
-            "use a::{b, c as d, e::{self}};\nuse f::*;\nenum Shape { Round { radius: f32 }, Square(u8) }\nstruct Point { x: f32, y: f32 }\nimpl Draw for Point {}\n",
+            "use a::{b, c as d, e::{self}, g as _};\nuse f::*;\nenum Shape { Round { radius: f32 }, Square(u8) }\nstruct Point { x: f32, y: f32 }\nimpl Draw for Point {}\nimpl<T> Draw for &crate::Wrap<[T; 2]> {}\n",
         )],
     );
     let index = index(&root, &[library()]).unwrap();
@@ -175,7 +175,7 @@ fn an_item_declares_its_names_and_fields() {
     assert_eq!(
         declares,
         [
-            (strings(&["b", "d", "e"]), vec![], false),
+            (strings(&["b", "c", "d", "e", "g"]), vec![], false),
             (vec![], vec![], true),
             (
                 strings(&["Round", "Shape", "Square"]),
@@ -184,6 +184,7 @@ fn an_item_declares_its_names_and_fields() {
             ),
             (strings(&["Point"]), strings(&["x", "y"]), false),
             (strings(&["Draw", "Point"]), vec![], false),
+            (strings(&["Draw", "T", "Wrap"]), vec![], false),
         ]
     );
 }
@@ -251,6 +252,35 @@ fn closures_and_nested_fns_belong_to_their_fn() {
     assert!(
         !outer.names.contains(&Ident::new("fn")),
         "keywords are no names"
+    );
+}
+
+/// An item inside a body that acts outside it is listed as code the model
+/// cannot see into, under the item whose body holds it, with its own
+/// lines; one that acts only inside stays the body's alone.
+#[test]
+fn nested_items_acting_outside_are_listed() {
+    let root = tree(
+        "source-outward",
+        &[(
+            "src/lib.rs",
+            "pub fn setup() -> u32 {\n    impl Bag {\n        fn len(&self) -> usize { 2 }\n    }\n    #[macro_export]\n    macro_rules! seven { () => { 7 } }\n    macro_rules! local { () => { 1 } }\n    #[unsafe(no_mangle)]\n    extern \"C\" fn hook() {}\n    #[export_name = \"named\"]\n    extern \"C\" fn other() {}\n    struct Local;\n    fn inner() {}\n    0\n}\npub struct Bag;\nconst _: () = {\n    impl Clone for Bag {\n        fn clone(&self) -> Bag { Bag }\n    }\n};\nimpl Bag {\n    fn grow(&self) {\n        impl Default for Bag {\n            fn default() -> Bag { Bag }\n        }\n    }\n}\n",
+        )],
+    );
+    let index = index(&root, &[library()]).unwrap();
+    let listed: Vec<(Option<&str>, Reason, (u32, u32))> = (index.unmodelled.iter())
+        .map(|code| (code.key.path.name.as_deref(), code.reason, code.lines))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            (Some("setup"), Reason::NestedItem, (2, 4)),
+            (Some("setup"), Reason::NestedItem, (5, 6)),
+            (Some("setup"), Reason::NestedItem, (8, 9)),
+            (Some("setup"), Reason::NestedItem, (10, 11)),
+            (Some("_"), Reason::NestedItem, (18, 20)),
+            (Some("grow"), Reason::NestedItem, (24, 26)),
+        ]
     );
 }
 
