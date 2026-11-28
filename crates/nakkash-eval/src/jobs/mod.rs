@@ -239,6 +239,11 @@ impl Child {
         }
     }
 
+    /// Whether the child has been reaped.
+    fn reaped(&self) -> bool {
+        *self.reaped.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// Asks the child's group to stop, for `why`, unless it is stopping.
     fn stop(&mut self, why: Stopped) {
         if self.stopping.is_none() {
@@ -354,13 +359,22 @@ pub fn run_with(
         if running.is_empty() {
             break;
         }
+        // Exits that arrived first: a child that ended is never held to a
+        // limit, nor is one already reaped whose exit is on its way.
+        let mut arrived: Vec<Exit> = exits.try_iter().collect();
         for child in &mut running {
+            if arrived.iter().any(|exit| exit.0 == child.group) || child.reaped() {
+                continue;
+            }
             if let Some(why) = child.over(watch.resident) {
                 child.stop(why);
             }
             child.kill_after(watch.grace);
         }
-        if let Ok((group, status, error)) = exits.recv_timeout(Duration::from_millis(100)) {
+        if arrived.is_empty() {
+            arrived.extend(exits.recv_timeout(Duration::from_millis(100)));
+        }
+        for (group, status, error) in arrived {
             let at = running.iter().position(|c| c.group == group);
             if let Some(child) = at.map(|at| running.swap_remove(at)) {
                 let status = match status {
