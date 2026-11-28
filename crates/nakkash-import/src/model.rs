@@ -512,11 +512,47 @@ pub enum Value {
     /// A mask of the same layer, by the id its `mkif` gives it, as a
     /// path parameter of an effect names it (its `tdli`).
     Mask(u32),
+    /// The colour and alpha stops of a gradient (`LIST:GCst`).
+    Gradient(Box<GradientStops>),
     /// A value the reader does not decode yet.
     Opaque {
         /// What sort of value it is.
         reason: Reason,
     },
+}
+
+/// The stops of a gradient, as the project keeps them in its `LIST:GCky`:
+/// colours and alphas apart, each in the order of its stops.
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+pub struct GradientStops {
+    /// Where its colours lie.
+    pub colors: Vec<ColorStop>,
+    /// Where its alphas lie.
+    pub alphas: Vec<AlphaStop>,
+}
+
+/// One colour of a gradient.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct ColorStop {
+    /// Where it lies, 0 at the gradient's start to 1 at its end.
+    pub offset: f64,
+    /// Where between it and the next colour stop the two mix half and
+    /// half, as a share of the way, 0.5 for straight between.
+    pub midpoint: f64,
+    /// Its colour, `[r, g, b, a]`, each 0 to 1; its alpha is not used.
+    pub color: [f64; 4],
+}
+
+/// One alpha of a gradient.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct AlphaStop {
+    /// Where it lies, 0 at the gradient's start to 1 at its end.
+    pub offset: f64,
+    /// Where between it and the next alpha stop the two mix half and
+    /// half, as a share of the way, 0.5 for straight between.
+    pub midpoint: f64,
+    /// Its alpha, 0 to 1.
+    pub alpha: f64,
 }
 
 /// One marker
@@ -578,7 +614,8 @@ pub struct Vertex {
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 pub enum Reason {
-    /// The colour stops of a gradient.
+    /// The colour stops of a gradient laid out other than the reader
+    /// knows.
     Gradient,
     /// A stream whose value lives in a record of its own, such as an
     /// effect's arbitrary data.

@@ -38,6 +38,8 @@ pub enum Role {
     Selector,
     /// Cuts what the layer it is on draws, before its effects.
     Mask,
+    /// One colour of the gradient a paint draws with.
+    Stop,
 }
 
 /// What an item's kind key holds.
@@ -485,8 +487,156 @@ pub static STROKE: Registry = Registry {
             Some((1.0, f64::INFINITY)),
             "how far a `miter` join may reach, in line widths, before it is bevelled",
         ),
+        dash(
+            "dash",
+            "the length of the first dash in px; with every length 0 the line is solid",
+        ),
+        dash("gap", "the length of the gap after the first dash in px"),
+        dash("dash-2", "the length of the second dash in px"),
+        dash("gap-2", "the length of the gap after the second dash in px"),
+        dash("dash-3", "the length of the third dash in px"),
+        dash("gap-3", "the length of the gap after the third dash in px"),
+        number(
+            "dash-offset",
+            0.0,
+            None,
+            "how far into the dashes the line starts, in px; growing, it moves them back along it",
+        ),
     ],
 };
+
+/// One length of a stroke's dashes, in px, 0 at rest.
+const fn dash(name: &'static str, doc: &'static str) -> PropertySpec {
+    number(name, 0.0, Some((0.0, f64::INFINITY)), doc)
+}
+
+/// The properties of a gradient fill: where its gradient runs. Its colours
+/// are its `stop` items.
+pub static GRADIENT_FILL: Registry = Registry {
+    kind: "gradient-fill",
+    rows: &[
+        opacity("how opaque the fill is, 0 to 1"),
+        point(
+            "start",
+            [0.0, 0.0],
+            &[],
+            false,
+            "where offset 0 lies, in px of the group: a linear gradient's start, a radial one's centre",
+        ),
+        point(
+            "end",
+            [100.0, 0.0],
+            &[],
+            false,
+            "where offset 1 lies, in px of the group: a linear gradient's end, a point on a radial \
+             one's outer circle",
+        ),
+        number(
+            "highlight",
+            0.0,
+            Some((-1.0, 1.0)),
+            "a radial gradient's focus: how far out from `start` offset 0 lies, a share of the radius",
+        ),
+        number(
+            "highlight-angle",
+            0.0,
+            None,
+            "the direction of a radial gradient's focus, in degrees clockwise from `start` to `end`",
+        ),
+    ],
+};
+
+/// The properties of a gradient stroke: a stroke's, and where its gradient
+/// runs. Its colours are its `stop` items.
+pub static GRADIENT_STROKE: Registry = Registry {
+    kind: "gradient-stroke",
+    rows: &[
+        opacity("how opaque the stroke is, 0 to 1"),
+        point(
+            "start",
+            [0.0, 0.0],
+            &[],
+            false,
+            "where offset 0 lies, in px of the group: a linear gradient's start, a radial one's centre",
+        ),
+        point(
+            "end",
+            [100.0, 0.0],
+            &[],
+            false,
+            "where offset 1 lies, in px of the group: a linear gradient's end, a point on a radial \
+             one's outer circle",
+        ),
+        number(
+            "highlight",
+            0.0,
+            Some((-1.0, 1.0)),
+            "a radial gradient's focus: how far out from `start` offset 0 lies, a share of the radius",
+        ),
+        number(
+            "highlight-angle",
+            0.0,
+            None,
+            "the direction of a radial gradient's focus, in degrees clockwise from `start` to `end`",
+        ),
+        number(
+            "width",
+            2.0,
+            Some((0.0, f64::INFINITY)),
+            "line width in px, centred on the outline",
+        ),
+        number(
+            "miter",
+            4.0,
+            Some((1.0, f64::INFINITY)),
+            "how far a `miter` join may reach, in line widths, before it is bevelled",
+        ),
+        dash(
+            "dash",
+            "the length of the first dash in px; with every length 0 the line is solid",
+        ),
+        dash("gap", "the length of the gap after the first dash in px"),
+        dash("dash-2", "the length of the second dash in px"),
+        dash("gap-2", "the length of the gap after the second dash in px"),
+        dash("dash-3", "the length of the third dash in px"),
+        dash("gap-3", "the length of the gap after the third dash in px"),
+        number(
+            "dash-offset",
+            0.0,
+            None,
+            "how far into the dashes the line starts, in px; growing, it moves them back along it",
+        ),
+    ],
+};
+
+/// The properties of a gradient's colour stop.
+pub static STOP: Registry = Registry {
+    kind: "stop",
+    rows: &[
+        color("color", WHITE, "the colour at `offset`"),
+        number(
+            "offset",
+            0.0,
+            Some((0.0, 1.0)),
+            "where the colour lies, from 0 at the gradient's start to 1 at its end",
+        ),
+        opacity("how opaque the colour is, 0 to 1"),
+    ],
+};
+
+/// Every kind of gradient stop.
+pub static STOPS: [ItemKind; 1] = [ItemKind {
+    name: "stop",
+    role: Role::Stop,
+    registry: &STOP,
+    primary: Primary::Property("color"),
+    settings: &[],
+    input: None,
+    outline: None,
+    pivots: None,
+    timed: false,
+    doc: "one colour of the gradient its paint draws with",
+}];
 
 /// The properties of the fill effect.
 pub static FILL_EFFECT: Registry = Registry {
@@ -2297,7 +2447,7 @@ pub static EXPAND: Registry = Registry {
 };
 
 /// Every kind of shape item.
-pub static SHAPES: [ItemKind; 12] = [
+pub static SHAPES: [ItemKind; 14] = [
     ItemKind {
         name: "group",
         role: Role::Group,
@@ -2414,6 +2564,64 @@ pub static SHAPES: [ItemKind; 12] = [
         pivots: None,
         timed: false,
         doc: "paints a line along the outlines above it",
+    },
+    ItemKind {
+        name: "gradient-fill",
+        role: Role::Paint,
+        registry: &GRADIENT_FILL,
+        primary: Primary::Items(&STOPS),
+        settings: &[
+            SettingSpec {
+                name: "type",
+                choices: &["linear", "radial"],
+                default: "linear",
+                doc: "`linear` runs the colours from `start` to `end`; `radial` rings them about \
+                      `start` out to the circle through `end`",
+            },
+            SettingSpec {
+                name: "rule",
+                choices: &["nonzero", "evenodd"],
+                default: "nonzero",
+                doc: "which areas count as inside where outlines cross",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "paints the inside of the outlines above it with a gradient of its stops",
+    },
+    ItemKind {
+        name: "gradient-stroke",
+        role: Role::Paint,
+        registry: &GRADIENT_STROKE,
+        primary: Primary::Items(&STOPS),
+        settings: &[
+            SettingSpec {
+                name: "type",
+                choices: &["linear", "radial"],
+                default: "linear",
+                doc: "`linear` runs the colours from `start` to `end`; `radial` rings them about \
+                      `start` out to the circle through `end`",
+            },
+            SettingSpec {
+                name: "cap",
+                choices: &["butt", "round", "square"],
+                default: "butt",
+                doc: "how open ends finish",
+            },
+            SettingSpec {
+                name: "join",
+                choices: &["miter", "round", "bevel"],
+                default: "miter",
+                doc: "how corners finish",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "paints a line along the outlines above it with a gradient of its stops",
     },
     ItemKind {
         name: "trim",
@@ -4160,8 +4368,9 @@ pub fn effect_kind(name: &str) -> Option<&'static ItemKind> {
 /// The properties code depends on, for the drawing and measuring of items.
 pub mod props {
     use super::{
-        ANIMATOR, ELLIPSE, EXPAND, FILL, FILL_EFFECT, GROUP, MASK, PART, PATH, Prop, RANGE, RECT,
-        REPEATER, ROUND_CORNERS, STAR, STROKE, TRANSFORM_EFFECT, TRIM,
+        ANIMATOR, ELLIPSE, EXPAND, FILL, FILL_EFFECT, GRADIENT_FILL, GRADIENT_STROKE, GROUP, MASK,
+        PART, PATH, Prop, RANGE, RECT, REPEATER, ROUND_CORNERS, STAR, STOP, STROKE,
+        TRANSFORM_EFFECT, TRIM,
     };
 
     /// How far a shape group slants, in degrees.
@@ -4210,6 +4419,60 @@ pub mod props {
     pub const STROKE_WIDTH: Prop = Prop::of(&STROKE, 2);
     /// How far a stroke's miter joins reach.
     pub const STROKE_MITER: Prop = Prop::of(&STROKE, 3);
+    /// A stroke's dash and gap lengths, in order: dash, gap, dash 2, gap 2,
+    /// dash 3, gap 3.
+    pub const STROKE_DASHES: [Prop; 6] = [
+        Prop::of(&STROKE, 4),
+        Prop::of(&STROKE, 5),
+        Prop::of(&STROKE, 6),
+        Prop::of(&STROKE, 7),
+        Prop::of(&STROKE, 8),
+        Prop::of(&STROKE, 9),
+    ];
+    /// How far into its dashes a stroke starts.
+    pub const STROKE_DASH_OFFSET: Prop = Prop::of(&STROKE, 10);
+    /// A gradient fill's opacity.
+    pub const GRADIENT_FILL_OPACITY: Prop = Prop::of(&GRADIENT_FILL, 0);
+    /// Where a gradient fill's offset 0 lies.
+    pub const GRADIENT_FILL_START: Prop = Prop::of(&GRADIENT_FILL, 1);
+    /// Where a gradient fill's offset 1 lies.
+    pub const GRADIENT_FILL_END: Prop = Prop::of(&GRADIENT_FILL, 2);
+    /// How far out a radial gradient fill's focus lies.
+    pub const GRADIENT_FILL_HIGHLIGHT: Prop = Prop::of(&GRADIENT_FILL, 3);
+    /// Which way a radial gradient fill's focus lies.
+    pub const GRADIENT_FILL_HIGHLIGHT_ANGLE: Prop = Prop::of(&GRADIENT_FILL, 4);
+    /// A gradient stroke's opacity.
+    pub const GRADIENT_STROKE_OPACITY: Prop = Prop::of(&GRADIENT_STROKE, 0);
+    /// Where a gradient stroke's offset 0 lies.
+    pub const GRADIENT_STROKE_START: Prop = Prop::of(&GRADIENT_STROKE, 1);
+    /// Where a gradient stroke's offset 1 lies.
+    pub const GRADIENT_STROKE_END: Prop = Prop::of(&GRADIENT_STROKE, 2);
+    /// How far out a radial gradient stroke's focus lies.
+    pub const GRADIENT_STROKE_HIGHLIGHT: Prop = Prop::of(&GRADIENT_STROKE, 3);
+    /// Which way a radial gradient stroke's focus lies.
+    pub const GRADIENT_STROKE_HIGHLIGHT_ANGLE: Prop = Prop::of(&GRADIENT_STROKE, 4);
+    /// A gradient stroke's width.
+    pub const GRADIENT_STROKE_WIDTH: Prop = Prop::of(&GRADIENT_STROKE, 5);
+    /// How far a gradient stroke's miter joins reach.
+    pub const GRADIENT_STROKE_MITER: Prop = Prop::of(&GRADIENT_STROKE, 6);
+    /// A gradient stroke's dash and gap lengths, in the order of
+    /// [`STROKE_DASHES`].
+    pub const GRADIENT_STROKE_DASHES: [Prop; 6] = [
+        Prop::of(&GRADIENT_STROKE, 7),
+        Prop::of(&GRADIENT_STROKE, 8),
+        Prop::of(&GRADIENT_STROKE, 9),
+        Prop::of(&GRADIENT_STROKE, 10),
+        Prop::of(&GRADIENT_STROKE, 11),
+        Prop::of(&GRADIENT_STROKE, 12),
+    ];
+    /// How far into its dashes a gradient stroke starts.
+    pub const GRADIENT_STROKE_DASH_OFFSET: Prop = Prop::of(&GRADIENT_STROKE, 13);
+    /// A gradient stop's colour.
+    pub const STOP_COLOR: Prop = Prop::of(&STOP, 0);
+    /// Where a gradient stop lies.
+    pub const STOP_OFFSET: Prop = Prop::of(&STOP, 1);
+    /// A gradient stop's opacity.
+    pub const STOP_OPACITY: Prop = Prop::of(&STOP, 2);
     /// Where a trim's stretch ends.
     pub const TRIM_END: Prop = Prop::of(&TRIM, 0);
     /// Where a trim's stretch starts.

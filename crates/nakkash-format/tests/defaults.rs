@@ -10,7 +10,9 @@
 
 use std::fmt::Write;
 
-use nakkash_format::item::{ANIMATORS, EFFECTS, ItemKind, MASKS, PART_KINDS, SELECTORS, SHAPES};
+use nakkash_format::item::{
+    ANIMATORS, EFFECTS, ItemKind, MASKS, PART_KINDS, SELECTORS, SHAPES, STOPS,
+};
 use nakkash_format::property::{PROPERTIES, PropertySpec, Rest};
 
 fn rest(spec: &PropertySpec) -> String {
@@ -26,13 +28,14 @@ fn the_defaults_of_format_version_1() {
     for spec in PROPERTIES {
         writeln!(table, "layer {} = {}", spec.name, rest(spec)).unwrap();
     }
-    let lists: [&[ItemKind]; 6] = [
+    let lists: [&[ItemKind]; 7] = [
         &SHAPES,
         &EFFECTS,
         &ANIMATORS,
         &SELECTORS,
         &PART_KINDS,
         &MASKS,
+        &STOPS,
     ];
     for kind in lists.into_iter().flatten() {
         for row in kind.registry.rows {

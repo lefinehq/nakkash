@@ -12,9 +12,9 @@ expression: "format!(\"{scene}\\n{}\", import.mapping)"
 ]}
 
 imported `Benchmark`
-  56 mapped, 76 defaulted, 89 ignored, 1 unsupported, over 69 match names
+  56 mapped, 76 defaulted, 84 ignored, 1 unsupported, over 68 match names
   ignored, drawing nothing:
-    empty (17)
+    empty (12)
     it does not apply to the layer as it is (3D-only, or the unused half of a position) (72)
   slots to vary: 1 text, 4 colour, 1 media, 0 placeholder, 1 timing
   unsupported:

@@ -618,6 +618,49 @@ fn reads_colour_and_valueless_keyframes() {
 }
 
 #[test]
+fn reads_one_gradient_per_keyframe_from_its_maps() {
+    let map = |red: u8| {
+        format!(
+            "<?xml version='1.0'?>\n<prop.map version='4'>\n<prop.list>\n<prop.pair>\n\
+             <key>Gradient Color Data</key>\n<prop.list>\n\
+             <prop.pair><key>Alpha Stops</key><prop.list><prop.pair><key>Stops List</key>\
+             <prop.list><prop.pair><key>Stop-0</key><prop.list><prop.pair><key>Stops Alpha</key>\
+             <array><array.type><float/></array.type><float>0</float><float>0.5</float>\
+             <float>1</float></array></prop.pair></prop.list></prop.pair></prop.list>\
+             </prop.pair></prop.list></prop.pair>\n\
+             <prop.pair><key>Color Stops</key><prop.list><prop.pair><key>Stops List</key>\
+             <prop.list><prop.pair><key>Stop-0</key><prop.list><prop.pair><key>Stops Color</key>\
+             <array><array.type><float/></array.type><float>0</float><float>0.5</float>\
+             <float>{red}</float><float>0</float><float>0</float><float>1</float></array>\
+             </prop.pair></prop.list></prop.pair></prop.list></prop.pair></prop.list>\
+             </prop.pair>\n</prop.list>\n</prop.pair>\n</prop.list>\n</prop.map>\n"
+        )
+        .into_bytes()
+    };
+    let gradient = list(
+        b"GCst",
+        &[
+            tdbs(&[
+                tdb4(1, 0x06, true, false),
+                keys(
+                    64,
+                    &[key_item(0, 1, 1, &[0.0; 7]), key_item(600, 1, 1, &[0.0; 7])],
+                ),
+            ]),
+            list(b"GCky", &[chunk(b"Utf8", &map(0)), chunk(b"Utf8", &map(1))]),
+        ],
+    );
+    let reds: Vec<Option<f64>> = animated("ADBE Vector Grad Colors", gradient)
+        .iter()
+        .map(|key| match &key.value {
+            Value::Gradient(stops) => stops.colors.first().map(|stop| stop.color[0]),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(reds, [Some(0.0), Some(1.0)]);
+}
+
+#[test]
 fn reversed_layers_shift_their_keyframes() {
     let timing = Timing {
         start: 2.0,

@@ -1,0 +1,26 @@
+{"nakkash":1,"size":"480x480","fps":24,"dur":"1s","bg":"#FFFFFF",
+"layers":[
+{"id":"pill","at":"240 120","shapes":[
+ {"rect":[300,80],"round":40},
+ {"gradient-fill":[
+   {"stop":"#0B5D3B","offset":0,"opacity":1},
+   {"stop":"#A6E22E","offset":1,"anim":{"opacity":"1 -> 0.5 @0-1s"}}],
+  "type":"linear","rule":"nonzero","start":[-150,0],"end":[150,0],"opacity":0.9,
+  "anim":{"start":"-150,0 -> -100,0 @0-1s"}},
+ {"stroke":"#101010","width":4,"cap":"round","dash":12,"gap":8,"dash-2":0,"gap-2":8,"dash-3":2,"gap-3":8,"dash-offset":0,
+  "anim":{"dash-offset":"0 -> 48 @0-1s"}}]},
+{"id":"ring","at":"240 330","shapes":[
+ {"ellipse":[180,180]},
+ {"gradient-fill":[{"stop":"#FFFFFF"},{"stop":"#3B82F6","offset":1,"anim":{"color":"#3B82F6 -> #E4572E @0-1s"}}],
+  "type":"radial","rule":"evenodd","start":[0,0],"end":[90,0],"highlight":0.4,"highlight-angle":45,
+  "anim":{"highlight":"0.4 -> 0 @0-1s"}},
+ {"gradient-stroke":[{"stop":"#E4572E","opacity":0},{"stop":"#E4572E","offset":1}],
+  "type":"linear","start":[-90,0],"end":[90,0],"width":10,"cap":"butt","join":"bevel","miter":4,
+  "dash":20,"gap":10,"dash-2":5,"gap-2":10,"dash-3":0,"gap-3":0,"dash-offset":5,"opacity":1,
+  "highlight":0,"highlight-angle":0}]},
+{"id":"arrow","at":"240 450","shapes":[
+ {"path":"M-60,0 L0,-20 L60,0"},
+ {"gradient-stroke":[{"stop":"#000000"},{"stop":"#808080","offset":1}],"type":"radial","start":[0,0],"end":[60,0],
+  "width":6,"cap":"square","join":"miter","anim":{"width":"6 -> 2 @0-1s"}},
+ {"gradient-stroke":[{"stop":"#000000"}],"cap":"round","join":"round"}]}
+]}

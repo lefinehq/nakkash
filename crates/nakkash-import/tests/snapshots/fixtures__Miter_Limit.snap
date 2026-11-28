@@ -29,7 +29,7 @@ composition 949 "miter" 300x300, 60 fps, 3s, work area 0s-3s
             ADBE Vector Shape Direction = 2
             ADBE Vector Shape = path closed, 3 vertices
           ADBE Vector Graphic - G-Stroke "Gradient Stroke 1"
-            ADBE Vector Grad Colors = opaque gradient
+            ADBE Vector Grad Colors = gradient, 2 colour stops, 2 alpha stops
             ADBE Vector Stroke Width = 13
           ADBE Vector Graphic - Stroke "Stroke 1"
             ADBE Vector Stroke Color = rgba [1, 0, 0, 1]
@@ -60,5 +60,5 @@ report
   items: composition 1, folder 1, footage 2
   layers: shape 1
   effects: none
-  opaque: gradient 1
-  skipped: LIST:CIFO 1, LIST:CLRS 2, LIST:CLay 3, LIST:CPPl 1, LIST:Ewst 11, LIST:FEE 1, LIST:GCky 1, LIST:Gide 5, LIST:LRdr 1, LIST:LSIf 1, LIST:PTRE 1, LIST:SLay 6, LIST:dats 1, LIST:gpuG 1, LIST:mnfo 2, LIST:sfnm 1, Utf8 7, acer 1, adfr 1, cdrp 1, cpid 1, fcid 1, fdta 1, fiac 25, fidi 1, fifl 25, fimr 1, fiop 25, fipc 25, fipl 1, fips 4, fits 1, fitt 1, fivc 1, fivi 1, foac 25, fots 1, fott 1, fovc 1, fovi 1, ftgi 2, ftts 25, fvdv 25, nnhd 1, oacc 1, omtn 3, pgui 2, prda 1, qtlg 1, sfdt 1, svap 1, wsnm 1, wsns 1
+  opaque: none
+  skipped: LIST:CIFO 1, LIST:CLRS 2, LIST:CLay 3, LIST:CPPl 1, LIST:Ewst 11, LIST:FEE 1, LIST:Gide 5, LIST:LRdr 1, LIST:LSIf 1, LIST:PTRE 1, LIST:SLay 6, LIST:dats 1, LIST:gpuG 1, LIST:mnfo 2, LIST:sfnm 1, Utf8 7, acer 1, adfr 1, cdrp 1, cpid 1, fcid 1, fdta 1, fiac 25, fidi 1, fifl 25, fimr 1, fiop 25, fipc 25, fipl 1, fips 4, fits 1, fitt 1, fivc 1, fivi 1, foac 25, fots 1, fott 1, fovc 1, fovi 1, ftgi 2, ftts 25, fvdv 25, nnhd 1, oacc 1, omtn 3, pgui 2, prda 1, qtlg 1, sfdt 1, svap 1, wsnm 1, wsns 1

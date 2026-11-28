@@ -361,6 +361,7 @@ impl Walk<'_> {
                 out.keys.extend(set_keys(&rgb));
                 self.mapping.count(name, Fate::Mapped);
             }
+            To::Stops => self.put_stops(name, property, sink, out, place),
             To::Setting(..) | To::Settings(..) => {
                 let first = match &property.value {
                     Stream::Static(value) => Some(value),
@@ -799,7 +800,14 @@ impl Walk<'_> {
             &mut out,
             &place,
         );
+        if kind.part(rows::DASHES).is_some() {
+            self.repeat_dashes(&properties, &mut out, &place);
+        }
         let primary = match scene_kind.primary {
+            // A gradient's stops come from its colours' row.
+            Primary::Items(_) if sub_items.is_empty() => {
+                out.keys.remove(kind.item).unwrap_or(Json::Array(sub_items))
+            }
             Primary::Items(_) => Json::Array(sub_items),
             Primary::Property(name) => out
                 .keys
@@ -841,6 +849,40 @@ impl Walk<'_> {
             }
         }
         items.into_iter().map(Json::Object).collect()
+    }
+
+    /// Repeats an odd count of a stroke's dash lengths to an even one, as
+    /// the original does (`[4]` dashes as `[4, 4]`, `[4, 2, 1]` as
+    /// `[4, 2, 1, 4, 2, 1]`): the scene's lengths come in dash and gap
+    /// pairs. Five lengths repeat to ten, more than the scene's six, and are
+    /// reported.
+    fn repeat_dashes(&mut self, properties: &[&Property], out: &mut Out, place: &Place<'_>) {
+        let given = rows::DASH_LENGTHS
+            .iter()
+            .take_while(|(match_name, _)| {
+                properties
+                    .iter()
+                    .any(|p| p.match_name == *match_name && !p.hidden)
+            })
+            .count();
+        match given {
+            1 | 3 => {
+                for i in 0..given {
+                    let (from, to) = (rows::DASH_LENGTHS[i].1, rows::DASH_LENGTHS[given + i].1);
+                    if let Some(value) = out.keys.get(from).cloned() {
+                        out.keys.insert(to.into(), value);
+                    }
+                    if let Some(track) = out.anim.get(from).cloned() {
+                        out.anim.insert(to.into(), track);
+                    }
+                }
+            }
+            5 => self.mapping.unsupported(
+                &place.inside(rows::DASHES).at,
+                "dashes of five lengths, which repeat to ten (drawn as six, the last gap 0)",
+            ),
+            _ => {}
+        }
     }
 
     /// A group that is not an item, by its policy; one without a policy is
@@ -938,7 +980,7 @@ impl Walk<'_> {
 /// Puts a track for `name` into `out`, with the resting value its first key
 /// gives where the scene needs one: a component's, or a kind's primary
 /// property's.
-fn insert(
+pub(super) fn insert(
     out: &mut Out,
     sink: Sink,
     name: &str,

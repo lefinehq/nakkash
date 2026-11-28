@@ -20,6 +20,7 @@ use crate::record::{
 use crate::rifx::{self, Chunk, Name};
 
 mod effect;
+mod gradient;
 mod panel;
 mod property;
 mod text;

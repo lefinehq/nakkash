@@ -2367,3 +2367,151 @@ fn label_names_keep_letters_and_digits() {
     assert_eq!(label_name("3"), "m_3");
     assert_eq!(label_name(&"x".repeat(40)).len(), 32);
 }
+
+/// A stroke's dashes ([#300](https://github.com/lefinehq/nakkash/issues/300)).
+mod dashes {
+    use pretty_assertions::assert_eq;
+    use serde_json::{Value as Json, json};
+
+    use super::*;
+    use crate::model::{Child, Group, LayerKind, Property};
+    use crate::test_support::build::{comp, expressed, group, layer, number, project, property};
+
+    /// A shape layer whose root holds a rectangle and a stroke of width 4
+    /// with `dashes` in its dashes group, imported plain; the stroke's scene
+    /// item and the unsupported findings.
+    fn stroke(paint: &str, dashes: Vec<Property>) -> (Json, Vec<String>) {
+        let mut shape = layer(1, "Shape", vec![]);
+        shape.kind = LayerKind::Shape;
+        let dashes = group(
+            "ADBE Vector Stroke Dashes",
+            dashes.into_iter().map(Child::Property).collect(),
+        );
+        let stroke = Group {
+            ..group(
+                paint,
+                vec![
+                    Child::Property(property("ADBE Vector Stroke Width", number(4.0))),
+                    Child::Group(dashes),
+                ],
+            )
+        };
+        shape.properties.children = vec![Child::Group(group(
+            "ADBE Root Vectors Group",
+            vec![
+                Child::Group(group("ADBE Vector Shape - Rect", vec![])),
+                Child::Group(stroke),
+            ],
+        ))];
+        let options = Options {
+            plain: true,
+            ..Options::default()
+        };
+        let import = import(
+            &project(vec![(2, "Main", comp(vec![shape], 2.0))]),
+            &options,
+        )
+        .expect("it imports");
+        let unsupported = import
+            .mapping
+            .unsupported
+            .iter()
+            .map(|f| f.what.clone())
+            .collect();
+        (import.json["layers"][0]["shapes"][1].clone(), unsupported)
+    }
+
+    /// The dash lengths and offset `item` writes, by scene name.
+    fn lengths(item: &Json) -> Json {
+        let keys = [
+            "dash",
+            "gap",
+            "dash-2",
+            "gap-2",
+            "dash-3",
+            "gap-3",
+            "dash-offset",
+        ];
+        Json::Object(
+            keys.iter()
+                .filter_map(|key| Some(((*key).to_owned(), item.get(*key)?.clone())))
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn a_dash_and_gap_with_an_offset_become_the_strokes() {
+        let (item, unsupported) = stroke(
+            "ADBE Vector Graphic - Stroke",
+            vec![
+                property("ADBE Vector Stroke Dash 1", number(12.0)),
+                property("ADBE Vector Stroke Gap 1", number(6.0)),
+                property("ADBE Vector Stroke Offset", number(3.0)),
+            ],
+        );
+        assert_eq!(unsupported, Vec::<String>::new());
+        assert_eq!(
+            lengths(&item),
+            json!({"dash": 12, "gap": 6, "dash-offset": 3})
+        );
+    }
+
+    #[test]
+    fn an_odd_count_of_lengths_repeats_to_pairs() {
+        let (item, _) = stroke(
+            "ADBE Vector Graphic - Stroke",
+            vec![property("ADBE Vector Stroke Dash 1", number(10.0))],
+        );
+        assert_eq!(lengths(&item), json!({"dash": 10, "gap": 10}));
+        let (item, _) = stroke(
+            "ADBE Vector Graphic - G-Stroke",
+            vec![
+                property("ADBE Vector Stroke Dash 1", number(8.0)),
+                property("ADBE Vector Stroke Gap 1", number(4.0)),
+                property("ADBE Vector Stroke Dash 2", number(2.0)),
+            ],
+        );
+        assert_eq!(
+            lengths(&item),
+            json!({"dash": 8, "gap": 4, "dash-2": 2, "gap-2": 8, "dash-3": 4, "gap-3": 2})
+        );
+    }
+
+    #[test]
+    fn five_lengths_are_reported() {
+        let names = [
+            "ADBE Vector Stroke Dash 1",
+            "ADBE Vector Stroke Gap 1",
+            "ADBE Vector Stroke Dash 2",
+            "ADBE Vector Stroke Gap 2",
+            "ADBE Vector Stroke Dash 3",
+        ];
+        let (_, unsupported) = stroke(
+            "ADBE Vector Graphic - Stroke",
+            names.iter().map(|n| property(n, number(5.0))).collect(),
+        );
+        assert_eq!(
+            unsupported,
+            ["dashes of five lengths, which repeat to ten (drawn as six, the last gap 0)"]
+        );
+    }
+
+    #[test]
+    fn an_offset_driven_by_time_is_baked_into_keys() {
+        // `Scene 2/Box Line` of #300 moves its dashes along with `time*50`.
+        let (item, unsupported) = stroke(
+            "ADBE Vector Graphic - Stroke",
+            vec![
+                property("ADBE Vector Stroke Dash 1", number(10.0)),
+                expressed("ADBE Vector Stroke Offset", number(0.0), "time*50"),
+            ],
+        );
+        assert_eq!(unsupported, Vec::<String>::new());
+        let track = item["anim"]["dash-offset"]
+            .as_array()
+            .expect("the offset is keyed");
+        assert_eq!(track.first().map(|k| k["v"].clone()), Some(json!(0)));
+        // Baked at every frame of the 2 s composition at 10 a second.
+        assert_eq!(track.last().map(|k| k["v"].clone()), Some(json!(95)));
+    }
+}

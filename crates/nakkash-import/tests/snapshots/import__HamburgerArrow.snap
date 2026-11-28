@@ -11,9 +11,8 @@ expression: "format!(\"{scene}\\n{}\", import.mapping)"
 ]}
 
 imported `HamburgerArrow`
-  42 mapped, 29 defaulted, 48 ignored, 0 unsupported, over 37 match names
+  42 mapped, 29 defaulted, 45 ignored, 0 unsupported, over 36 match names
   ignored, drawing nothing:
-    empty (3)
     it does not apply to the layer as it is (3D-only, or the unused half of a position) (45)
   slots to vary: 0 text, 2 colour, 0 media, 0 placeholder, 1 timing
   unsupported: none
