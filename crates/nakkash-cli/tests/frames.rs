@@ -326,3 +326,23 @@ fn frames_record_needs_its_cap(#[case] extra: &[&str]) {
     assert_eq!(out.status.code(), Some(2));
     assert!(stderr(&out).starts_with("error: "), "{}", stderr(&out));
 }
+
+/// `--phases` needs a binary with coverage counters: this one has none,
+/// so it refuses before reading the sample, writing nothing.
+#[test]
+fn frames_splits_phases_only_with_counters() {
+    let dir = scratch("frames-phases");
+    let phases = dir.join("phases");
+    let out = nakkash(&[
+        "frames",
+        "no-such-sample",
+        "--frames",
+        "0",
+        "--phases",
+        arg(&phases),
+    ]);
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(stdout(&out), "");
+    insta::assert_snapshot!(stderr(&out));
+    assert!(!phases.exists());
+}

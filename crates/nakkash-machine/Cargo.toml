@@ -14,6 +14,8 @@ publish.workspace = true
 libc = "0.2"
 
 [dependencies]
+# The one diagnostic a phase split refuses with.
+nakkash-format = { path = "../nakkash-format" }
 # Names the maths library a render calls by its content (D94).
 nakkash-hash = { path = "../nakkash-hash" }
 
@@ -26,6 +28,8 @@ rstest.workspace = true
 # each block says why it is sound.
 [lints.rust]
 missing_docs = "warn"
+# Set, with coverage counters, by the evaluator's instrumented builds.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(nakkash_coverage)'] }
 unsafe_op_in_unsafe_fn = "deny"
 
 [lints.clippy]

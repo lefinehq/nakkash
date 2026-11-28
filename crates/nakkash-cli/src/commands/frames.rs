@@ -16,8 +16,15 @@
 //! With `--record OUT`, the frames drawn are kept in `OUT`, with
 //! `OUT/draws.json` written last ([`FrameDraws`]): what each drew, and
 //! what the process cost, so a run can read them in place of their draws.
+//!
+//! With `--phases DIR`, in a binary built with coverage counters, the
+//! counters of the work before the draws (opening the sample, building and
+//! identifying every frame's lists) are written to `DIR/prepare.profraw`
+//! once the lists are built, and reset, so the counters written at exit
+//! hold only the draws ([`nakkash_machine::coverage`]).
 
 use std::collections::BTreeSet;
+use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -42,7 +49,14 @@ pub struct Args<'a> {
     /// Where to keep the frames drawn, and the most they may take, if
     /// anywhere.
     pub record: Option<(&'a Path, RecordCap)>,
+    /// Where to write the counters of the work before the draws, if
+    /// anywhere.
+    pub phases: Option<&'a Path>,
 }
+
+/// The file in `--phases DIR` that holds the counters of the work before
+/// the draws.
+pub const PREPARE: &str = "prepare.profraw";
 
 /// One frame's line.
 #[derive(Debug, Serialize)]
@@ -78,16 +92,21 @@ impl From<&DrawnFrame> for Line {
 /// is checked, before any frame is drawn.
 ///
 /// # Errors
-/// An invalid diagnostic when asked for the GPU or fast quality; an I/O one
+/// An invalid diagnostic when asked for the GPU or fast quality, or for
+/// `--phases` in a binary without coverage counters; an I/O one
 /// when the folder holds neither a record nor a plan, a file cannot be
 /// read, or the cap does not fit in the free space; as
 /// [`draw_frames`]: an invalid one
 /// when `sample.json` or `scene.json` is not the file its record or plan
 /// names, or the folder to keep the frames in is the sample's, a record's
 /// or a plan's; an out-of-range one for an index past the sample's
-/// frames; or as the draws.
+/// frames; as the draws; or, with `--phases`, an I/O one when its folder
+/// cannot be made or the counters cannot be written.
 pub fn run(sample: &Path, args: &Args<'_>) -> Result<ExitCode> {
     refuse_other_drawing(args.quality, args.gpu)?;
+    if args.phases.is_some() {
+        nakkash_machine::coverage::require_counters()?;
+    }
     let build = build_identity::current();
     let record = match args.record {
         Some((dir, cap)) => {
@@ -105,7 +124,13 @@ pub fn run(sample: &Path, args: &Args<'_>) -> Result<ExitCode> {
         frames: &frames,
         record,
         build,
-        listed: &|| Ok(()),
+        listed: &|| match args.phases {
+            Some(dir) => {
+                fs::create_dir_all(dir).map_err(|e| Diagnostic::io("create", dir, &e))?;
+                nakkash_machine::coverage::dump_phase(&dir.join(PREPARE))
+            }
+            None => Ok(()),
+        },
     };
     let _: FrameDraws = draw_frames(sample, &draw, &mut |frame| print(frame))?;
     Ok(ExitCode::SUCCESS)

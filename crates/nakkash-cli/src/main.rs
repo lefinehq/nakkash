@@ -507,6 +507,13 @@ enum Command {
         /// no `draws.json` is written.
         #[arg(long, value_name = "GIB", requires = "record")]
         record_cap: Option<commands::fidelity::RecordCap>,
+        /// In a binary built with coverage counters, write the counters of
+        /// the work before the draws (opening the sample and building
+        /// every frame's lists) to `DIR/prepare.profraw` once the lists are
+        /// built, and reset them, so those written at exit hold only the
+        /// draws. Refused in a binary without counters.
+        #[arg(long, value_name = "DIR")]
+        phases: Option<PathBuf>,
     },
     /// Import an `.aep` project or a `.mogrt` template as a scene, and print
     /// what the import mapped, defaulted, ignored or could not support yet.
@@ -821,6 +828,7 @@ fn main() -> ExitCode {
             gpu,
             record,
             record_cap,
+            phases,
         } => commands::frames::run(
             &sample,
             &commands::frames::Args {
@@ -828,6 +836,7 @@ fn main() -> ExitCode {
                 quality: quality.into(),
                 gpu,
                 record: record.as_deref().zip(record_cap),
+                phases: phases.as_deref(),
             },
         ),
         Command::Import {
