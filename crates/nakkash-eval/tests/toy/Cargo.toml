@@ -1,0 +1,15 @@
+# A toy the evaluator's end-to-end test (`tests/toy_end_to_end.rs`) builds,
+# covers, mutates and judges. A workspace of its own, so the repository's
+# workspace never builds it.
+[package]
+name = "toy"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# The evaluator's source model starts at the binary named `nakkash`.
+[[bin]]
+name = "nakkash"
+path = "src/main.rs"
+
+[workspace]
