@@ -10,7 +10,9 @@
 //! - [`profile`]: the coverage counters the toolchain's tools write, read;
 //! - [`cover`]: which functions each frame of a base record runs, under
 //!   every run condition, and [`history`], what they cost;
-//! - [`record`]: a base record, made by sample, longest first.
+//! - [`record`]: a base record, made by sample, longest first;
+//! - [`source`]: every item of the code the binary is built from, with its
+//!   lines and the names it uses.
 //!
 //! It runs on Unix: its children are stopped by their process groups.
 
@@ -20,6 +22,7 @@ pub mod jobs;
 pub mod profile;
 pub mod record;
 pub mod rules;
+pub mod source;
 pub mod trees;
 
 #[cfg(test)]

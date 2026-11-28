@@ -1,0 +1,5 @@
+# A fixture workspace: the crates a binary named `nakkash` is built from.
+[workspace]
+members = ["app", "base", "derive", "gen", "unused", "dev"]
+exclude = ["vendor"]
+resolver = "3"

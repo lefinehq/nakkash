@@ -1,0 +1,25 @@
+[package]
+name = "fx-app"
+version = "0.0.0"
+edition = "2024"
+publish = false
+autobins = false
+
+[lib]
+path = "src/lib.rs"
+
+# The binary whose closure is taken.
+[[bin]]
+name = "nakkash"
+path = "src/main.rs"
+
+# Another binary of the same package: not in the closure.
+[[bin]]
+name = "other"
+path = "src/bin/other.rs"
+
+[dependencies]
+fx-base = { path = "../base" }
+
+[dev-dependencies]
+fx-dev = { path = "../dev" }

@@ -1,0 +1,359 @@
+//! Unit tests for `src/source/items.rs`: test code is left out, module
+//! files are found as the compiler finds them, nested code belongs to its
+//! function, impl items are named by their impl, includes name their files,
+//! doc comments leave digests alone, and what cannot be modelled is listed.
+
+use std::collections::BTreeMap;
+
+use proptest::prelude::*;
+use rstest::rstest;
+
+use super::*;
+use crate::source::TokenDigest;
+use crate::source::tests::{indexed, library, repo, tree};
+
+/// The names of the items of `kind` in `index`.
+fn named(index: &SourceIndex, kind: ItemKind) -> Vec<String> {
+    (index.items.iter())
+        .filter(|item| item.kind == kind)
+        .filter_map(|item| item.key.path.name.clone())
+        .collect()
+}
+
+/// The item of `index` named `name`.
+fn item<'a>(index: &'a SourceIndex, name: &str) -> &'a Item {
+    (index.items.iter())
+        .find(|item| item.key.path.name.as_deref() == Some(name))
+        .unwrap_or_else(|| panic!("no item `{name}`"))
+}
+
+/// `names` as identifiers.
+fn idents(names: &[&str]) -> BTreeSet<Ident> {
+    names.iter().map(|name| Ident::new(*name)).collect()
+}
+
+#[test]
+fn cfg_test_items_are_not_in_the_binary() {
+    let index = indexed("cfg");
+    assert_eq!(
+        named(&index, ItemKind::Fn),
+        [
+            "in_tests_or_with_a_feature",
+            "outside_tests",
+            "on_one_platform",
+            "inlined_on_some_platforms",
+            "checked",
+            "always",
+            "side",
+        ]
+    );
+    // `tests.rs` does not read as Rust: it is never read, only listed.
+    assert_eq!(
+        index.files,
+        BTreeSet::from([repo("src/lib.rs"), repo("src/quiet.rs")])
+    );
+    assert_eq!(index.test_files, BTreeSet::from([repo("src/tests.rs")]));
+}
+
+#[rstest]
+#[case::no_cfg("always", None)]
+#[case::feature("in_tests_or_with_a_feature", Some(CfgKind::Feature))]
+#[case::not_test("outside_tests", Some(CfgKind::Other))]
+#[case::platform("on_one_platform", Some(CfgKind::Platform))]
+#[case::cfg_attr("inlined_on_some_platforms", Some(CfgKind::Platform))]
+#[case::build_option("checked", Some(CfgKind::Other))]
+fn an_items_cfg_is_its_strongest(#[case] name: &str, #[case] cfg: Option<CfgKind>) {
+    assert_eq!(item(&indexed("cfg"), name).cfg, cfg);
+}
+
+#[test]
+fn a_path_attribute_is_followed() {
+    let index = indexed("paths");
+    let found: Vec<(Vec<String>, String, String, Option<CfgKind>)> = (index.items.iter())
+        .map(|item| {
+            (
+                item.key.path.module.clone(),
+                item.key.path.name.clone().unwrap(),
+                item.file.to_string(),
+                item.cfg,
+            )
+        })
+        .collect();
+    let at = |module: &[&str], name: &str, file: &str, cfg| {
+        let module = module.iter().map(|m| (*m).to_owned()).collect();
+        (module, name.to_owned(), file.to_owned(), cfg)
+    };
+    let unix = Some(CfgKind::Platform);
+    assert_eq!(
+        found,
+        [
+            at(&["plain"], "in_plain", "src/plain.rs", None),
+            at(&["plain", "child"], "in_child", "src/plain/child.rs", None),
+            at(&["folder", "leaf"], "in_leaf", "src/folder/leaf.rs", None),
+            at(&["moved"], "in_moved", "src/elsewhere/moved.rs", None),
+            at(
+                &["moved", "sibling"],
+                "in_sibling",
+                "src/elsewhere/sibling.rs",
+                None
+            ),
+            at(&["outer", "deep"], "in_deep", "src/outer/deep.rs", None),
+            at(&["outer", "inner"], "in_inner", "src/outer/inner.rs", None),
+            at(&["unix"], "in_unix", "shared/unix.rs", unix),
+            at(&["sys"], "in_windows", "src/sys/windows.rs", unix),
+            at(&["sys"], "in_sys", "src/sys.rs", unix),
+        ]
+    );
+    assert!(index.unmodelled.is_empty(), "{:?}", index.unmodelled);
+}
+
+#[test]
+fn closures_and_nested_fns_belong_to_their_fn() {
+    let index = indexed("nested");
+    assert_eq!(named(&index, ItemKind::Fn), ["outer"]);
+    assert_eq!(named(&index, ItemKind::Const), ["LIMIT", "OFFSET"]);
+    assert_eq!(index.items.len(), 3);
+    let outer = item(&index, "outer");
+    assert_eq!(outer.lines, (1, 12));
+    let used = idents(&[
+        "nested",
+        "LIMIT",
+        "OFFSET",
+        "add",
+        "Local",
+        "local_method",
+        "z",
+        "u32",
+    ]);
+    assert!(outer.names.is_superset(&used), "{:?}", outer.names);
+    assert!(
+        !outer.names.contains(&Ident::new("fn")),
+        "keywords are no names"
+    );
+}
+
+/// An item's sort, self type, trait, name, impl header and count.
+type Named<'a> = (
+    ItemKind,
+    Option<&'a str>,
+    Option<&'a str>,
+    Option<&'a str>,
+    Option<&'a str>,
+    u32,
+);
+
+#[test]
+fn impl_items_are_named_by_self_type_and_trait() {
+    let index = indexed("impls");
+    let found: Vec<Named<'_>> = (index.items.iter())
+        .filter(|item| item.key.path.impl_of.is_some() || item.key.path.trait_of.is_some())
+        .map(|item| {
+            let path = &item.key.path;
+            (
+                item.kind,
+                path.impl_of.as_deref(),
+                path.trait_of.as_deref(),
+                path.name.as_deref(),
+                item.key.header.as_deref(),
+                item.key.nth,
+            )
+        })
+        .collect();
+    let shape_t = Some("impl < T > Shape < T >");
+    let shape_u8 = Some("impl Shape < u8 >");
+    let display = Some("impl < T : fmt :: Debug > fmt :: Display for Shape < T >");
+    let from = Some("impl < 'a > From < & 'a str > for Shape < & 'a str >");
+    let area = Some("impl Area for & Shape < u8 >");
+    let dyn_area = Some("impl dyn Area");
+    let shape = Some("Shape");
+    assert_eq!(
+        found,
+        [
+            (ItemKind::Impl, shape, None, None, shape_t, 0),
+            (ItemKind::Fn, shape, None, Some("new"), shape_t, 0),
+            (ItemKind::Impl, shape, None, None, shape_u8, 0),
+            (ItemKind::Fn, shape, None, Some("new_byte"), shape_u8, 0),
+            (ItemKind::Impl, shape, Some("Display"), None, display, 0),
+            (
+                ItemKind::Fn,
+                shape,
+                Some("Display"),
+                Some("fmt"),
+                display,
+                0
+            ),
+            (ItemKind::Impl, shape, Some("From"), None, from, 0),
+            (ItemKind::Fn, shape, Some("From"), Some("from"), from, 0),
+            (ItemKind::Const, None, Some("Area"), Some("SIDES"), None, 0),
+            (ItemKind::Fn, None, Some("Area"), Some("area"), None, 0),
+            (ItemKind::Fn, None, Some("Area"), Some("doubled"), None, 0),
+            (
+                ItemKind::Impl,
+                Some("& Shape < u8 >"),
+                Some("Area"),
+                None,
+                area,
+                0
+            ),
+            (
+                ItemKind::Const,
+                Some("& Shape < u8 >"),
+                Some("Area"),
+                Some("SIDES"),
+                area,
+                0
+            ),
+            (
+                ItemKind::Fn,
+                Some("& Shape < u8 >"),
+                Some("Area"),
+                Some("area"),
+                area,
+                0
+            ),
+            (ItemKind::Impl, Some("dyn Area"), None, None, dyn_area, 0),
+            (
+                ItemKind::Fn,
+                Some("dyn Area"),
+                None,
+                Some("erased"),
+                dyn_area,
+                0
+            ),
+        ]
+    );
+    // A method names what its impl's header names: its `Self` is that type.
+    let fmt = (index.items.iter())
+        .find(|item| item.key.path.name.as_deref() == Some("fmt"))
+        .unwrap();
+    assert!(
+        fmt.names
+            .is_superset(&idents(&["Shape", "Display", "Debug"]))
+    );
+}
+
+#[test]
+fn include_macros_name_their_files() {
+    let index = indexed("includes");
+    let includes: Vec<(String, String, IncludeKind)> = (index.includes.iter())
+        .map(|include| {
+            let name = include.item.path.name.clone().unwrap();
+            (name, include.file.to_string(), include.kind)
+        })
+        .collect();
+    let at = |name: &str, file: &str, kind| (name.to_owned(), file.to_owned(), kind);
+    assert_eq!(
+        includes,
+        [
+            at("TABLE", "src/data/table.txt", IncludeKind::Str),
+            at("BLOB", "assets/blob.bin", IncludeKind::Bytes),
+            at("include", "src/generated.rs", IncludeKind::Rust),
+            at("nested", "src/data/table.txt", IncludeKind::Bytes),
+        ]
+    );
+    let unmodelled: Vec<(String, Reason)> = (index.unmodelled.iter())
+        .map(|code| (code.key.path.name.clone().unwrap(), code.reason))
+        .collect();
+    let at = |name: &str, reason| (name.to_owned(), reason);
+    assert_eq!(
+        unmodelled,
+        [
+            at("include", Reason::IncludeRust),
+            at("include", Reason::ItemMacro),
+            at("computed", Reason::ComputedInclude),
+            at("outside", Reason::OutsideTree),
+        ]
+    );
+    // The Rust `include!` reads names the item that reads it.
+    let included = &index.unmodelled[0].names;
+    assert!(included.is_superset(&idents(&["generated", "GENERATED_LIMIT"])));
+    // A format string's placeholders are names.
+    assert!(
+        item(&index, "formatted")
+            .names
+            .is_superset(&idents(&["WIDTH", "width"]))
+    );
+}
+
+#[test]
+fn what_cannot_be_modelled_is_reported() {
+    let index = indexed("opaque");
+    let unmodelled: Vec<(Option<&str>, Reason)> = (index.unmodelled.iter())
+        .map(|code| (code.key.path.name.as_deref(), code.reason))
+        .collect();
+    assert_eq!(
+        unmodelled,
+        [
+            (Some("thread_local"), Reason::ItemMacro),
+            (None, Reason::ForeignItems),
+            (Some("generated"), Reason::MissingModule),
+            (Some("away"), Reason::OutsideTree),
+            (Some("some_macro"), Reason::ItemMacro),
+        ]
+    );
+    let in_impl = &index.unmodelled[4].key;
+    assert_eq!(
+        (in_impl.path.impl_of.as_deref(), in_impl.header.as_deref()),
+        (Some("Shape"), Some("impl Shape"))
+    );
+}
+
+/// Each item's key with its token and signature digests.
+fn digests(name: &str) -> BTreeMap<ItemKey, (TokenDigest, Option<TokenDigest>)> {
+    let index = indexed(name);
+    (index.items.into_iter())
+        .map(|item| (item.key, (item.tokens, item.signature)))
+        .collect()
+}
+
+#[test]
+fn doc_comment_changes_leave_the_digest_unchanged() {
+    let before = digests("docs/before");
+    assert_eq!(before.len(), 4);
+    assert_eq!(digests("docs/after"), before);
+    // A change to code does change the digest, and only its own.
+    let changed = digests("docs/changed");
+    let differ: Vec<(&str, bool)> = (before.iter())
+        .filter(|(key, digests)| changed.get(key) != Some(digests))
+        .map(|(key, (_, signature))| {
+            let same = changed.get(key).map(|(_, s)| s) == Some(signature);
+            (key.path.name.as_deref().unwrap(), same)
+        })
+        .collect();
+    assert_eq!(
+        differ,
+        [("area", true)],
+        "the body changed, not the signature"
+    );
+}
+
+#[test]
+fn items_with_one_path_are_told_apart_by_their_count() {
+    let root = tree(
+        "source-count",
+        &[(
+            "src/lib.rs",
+            "#[cfg(unix)]\nfn twice() {}\n#[cfg(windows)]\nfn twice() {}\nuse a::b;\nuse c::d;\n",
+        )],
+    );
+    let index = index(&root, &[library()]).unwrap();
+    let keys: Vec<(Option<&str>, u32)> = (index.items.iter())
+        .map(|item| (item.key.path.name.as_deref(), item.key.nth))
+        .collect();
+    assert_eq!(
+        keys,
+        [(Some("twice"), 0), (Some("twice"), 1), (None, 0), (None, 1)]
+    );
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    #[test]
+    fn a_never_panicking_indexer(
+        text in r#"(#!?\[(cfg|cfg_attr|path|doc|test)(\(|=| )[a-z_"(), =!]{0,12}\]?|mod [a-z]{1,3}[;{]|fn [a-z]\(\) \{|impl [A-Z<>&' ]{0,6}\{|include(_str|_bytes)?!\("[a-z./]{0,8}"\)|[a-z_!:;{}()<>"'#\[\] \n]{0,8}){0,12}"#
+    ) {
+        let root = tree("source-proptest", &[("src/lib.rs", &text)]);
+        let _ = index(&root, &[library()]);
+    }
+}

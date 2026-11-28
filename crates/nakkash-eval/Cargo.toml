@@ -30,15 +30,22 @@ lz4_flex.workspace = true
 winnow.workspace = true
 # `rules.toml`, read with serde (only the parser: nothing writes TOML).
 toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
+# The source model: every item of the code the binary is built from, with
+# its lines (`span-locations`) and its tokens.
+proc-macro2 = { version = "1", features = ["span-locations"] }
+quote = "1"
+syn = { version = "2", default-features = false, features = [
+  "clone-impls",
+  "full",
+  "parsing",
+  "printing",
+] }
 
 [dev-dependencies]
 insta.workspace = true
 proptest.workspace = true
 rstest.workspace = true
 pretty_assertions.workspace = true
-# The repository's own sources, read to check that every item a rule names
-# exists.
-syn = { version = "2", default-features = false, features = ["clone-impls", "full", "parsing"] }
 
 [lints]
 workspace = true
