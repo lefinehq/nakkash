@@ -369,3 +369,82 @@ fn keyed_source_text_becomes_keyed_words() {
         "{reported:?}"
     );
 }
+
+/// A connector line, as templates draw one: a path through another layer's
+/// anchor, which the project leaves out at its rest, read in the line's own
+/// space (`toComp`, then `fromComp`), made with `createPath`, its last
+/// point moving with time.
+#[test]
+fn a_path_an_expression_creates_is_keyed() {
+    use crate::model::{Child, Layer, LayerKind, Path, Vertex};
+    use crate::test_support::build::{group, property};
+    let card = layer(
+        1,
+        "Card",
+        vec![transform(vec![property(
+            "ADBE Position",
+            point(50.0, 40.0),
+        )])],
+    );
+    let corner = Vertex {
+        point: [0.0, 0.0],
+        in_tangent: [0.0, 0.0],
+        out_tangent: [0.0, 0.0],
+    };
+    let drawn = Stream::Static(Value::Path(Path {
+        closed: true,
+        vertices: vec![corner; 4],
+    }));
+    let path = expressed(
+        "ADBE Vector Shape",
+        drawn,
+        "var card = thisComp.layer(\"Card\");\n\
+         var p = thisLayer.fromComp(card.toComp(card.transform.anchorPoint));\n\
+         createPath([[0, 0], p, [p[0], p[1] + time * 10]], inTangents = [], outTangents = [], isClosed = false)",
+    );
+    let nest = |name: &str, child: Child| Child::Group(group(name, vec![child]));
+    let contents = nest(
+        "ADBE Root Vectors Group",
+        nest(
+            "ADBE Vector Group",
+            nest(
+                "ADBE Vectors Group",
+                nest("ADBE Vector Shape - Group", Child::Property(path)),
+            ),
+        ),
+    );
+    let line = Layer {
+        kind: LayerKind::Shape,
+        ..layer(
+            2,
+            "Line",
+            vec![
+                contents,
+                transform(vec![property("ADBE Position", point(10.0, 0.0))]),
+            ],
+        )
+    };
+    let import = import(
+        &project(vec![(5, "Main", comp(vec![card, line], 2.0))]),
+        &Options::default(),
+    )
+    .expect("it imports");
+    let report = import
+        .mapping
+        .expressions
+        .iter()
+        .find(|r| r.source.contains("createPath"))
+        .expect("reported");
+    assert!(
+        matches!(
+            &report.outcome,
+            Outcome::Baked { keys: 2, max_error, .. } if max_error[0] < 1e-9
+        ),
+        "a straight run is two keys: {report:?}"
+    );
+    let written = import.json["layers"].to_string();
+    assert!(
+        written.contains("40,40") && written.contains("40,59"),
+        "from the card's place to 1.9 s on: {written}"
+    );
+}

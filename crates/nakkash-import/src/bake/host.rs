@@ -49,6 +49,9 @@ enum Node {
     /// An effect parameter the project leaves at its default, on a layer of
     /// the size given.
     Default(Box<Parameter>, [f64; 2]),
+    /// A layer's transform property the project leaves out at its rest,
+    /// with its value as an expression reads it.
+    Rest(Val),
 }
 
 /// What an expression reads of a comp.
@@ -368,6 +371,70 @@ impl<'p> Build<'p> {
                     }
                 }
             }
+        }
+        let on_layer = matches!(
+            self.host.entries[up as usize]
+                .up
+                .map(|u| &self.host.entries[u as usize].node),
+            Some(Node::Layer(_))
+        );
+        if group.match_name == "ADBE Transform Group" && on_layer {
+            self.transform_at_rest(up, group, index, at);
+        }
+    }
+
+    /// Adds under a layer's transform `up` the properties `group` leaves
+    /// out at their rest, each holding the value the map writes for it
+    /// ([`crate::map`]): `transform.anchorPoint` and the rest read the
+    /// layer's own transform whether the project stores it or not.
+    fn transform_at_rest(&mut self, up: NodeId, group: &Group, mut index: usize, at: At<'p>) {
+        let three_d = !planar(at.layer, "ADBE Position");
+        let depth = |v: [f64; 2], z: f64| match three_d {
+            true => Val::Vector(vec![v[0], v[1], z]),
+            false => Val::Vector(v.to_vec()),
+        };
+        // A null's anchor rests at its top-left corner; a layer with a
+        // source, at the source's centre.
+        let anchor = match at.source {
+            Some([width, height]) if !at.layer.switches.null => [width / 2.0, height / 2.0],
+            _ => [0.0, 0.0],
+        };
+        let centre = [
+            f64::from(at.comp.width) / 2.0,
+            f64::from(at.comp.height) / 2.0,
+        ];
+        let mut rests = vec![
+            ("ADBE Anchor Point", depth(anchor, 0.0)),
+            ("ADBE Position", depth(centre, 0.0)),
+            ("ADBE Scale", depth([100.0, 100.0], 100.0)),
+            ("ADBE Rotate Z", Val::Number(0.0)),
+            ("ADBE Opacity", Val::Number(100.0)),
+        ];
+        if three_d {
+            rests.extend([
+                ("ADBE Orientation", Val::Vector(vec![0.0; 3])),
+                ("ADBE Rotate X", Val::Number(0.0)),
+                ("ADBE Rotate Y", Val::Number(0.0)),
+            ]);
+        }
+        let stored = |match_name: &str| {
+            group.children.iter().any(|c| match c {
+                Child::Property(p) => {
+                    p.match_name == match_name
+                        // A separated position is kept in its parts.
+                        || (match_name == "ADBE Position" && p.match_name == "ADBE Position_0")
+                }
+                Child::Group(_) => false,
+            })
+        };
+        for (match_name, value) in rests {
+            if stored(match_name) {
+                continue;
+            }
+            index += 1;
+            let name = display_name(match_name).unwrap_or(match_name).to_owned();
+            self.host
+                .add(up, Node::Rest(value), match_name, name, index);
         }
     }
 
@@ -759,7 +826,7 @@ impl Host for ProjectHost {
             Some(Node::Comp(_)) => NodeKind::Comp,
             Some(Node::Layer(_)) => NodeKind::Layer,
             Some(Node::Group) => NodeKind::Group,
-            Some(Node::Property(_) | Node::Default(..)) => NodeKind::Property,
+            Some(Node::Property(_) | Node::Default(..) | Node::Rest(_)) => NodeKind::Property,
         }
     }
 
@@ -866,6 +933,7 @@ impl Host for ProjectHost {
                 self.own_value(node, property, time)
             }
             Node::Default(parameter, size) => default_val(parameter, *size),
+            Node::Rest(value) => Ok(value.clone()),
             _ => Err(Missing::Unknown(
                 "the value of something that is not a property".into(),
             )),
@@ -886,7 +954,7 @@ impl Host for ProjectHost {
                     matches!(property.value, Stream::Static(_))
                 }
             }
-            Some(Node::Default(..)) => true,
+            Some(Node::Default(..) | Node::Rest(_)) => true,
             _ => false,
         }
     }

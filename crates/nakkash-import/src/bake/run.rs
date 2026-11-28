@@ -4,11 +4,11 @@
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use nakkash_expr::{Dialect, Engine, Failure, Limits, NodeId, Program, STACK_SIZE, Val};
+use nakkash_expr::{Dialect, Engine, Failure, Limits, NodeId, Program, STACK_SIZE, Shape, Val};
 
 use super::host::{Baked, ProjectHost, Target};
 use super::{Bake, Bakes, Layouts, MAX_DEPTH, Sampled, Samples, UNMEASURED, address, dialect};
-use crate::model::{Composition, ItemKind, Project, Property, Stream, Value};
+use crate::model::{Composition, ItemKind, Path, Project, Property, Stream, Value, Vertex};
 use crate::parts;
 
 /// The most frames one expression is evaluated at.
@@ -502,6 +502,16 @@ fn sampled(
     if let Value::Text(_) = template {
         return Ok(Sampled::Text(values.iter().map(text_of).collect()));
     }
+    if let Value::Path(_) = template {
+        return values
+            .iter()
+            .map(|value| match value {
+                Val::Path(shape) => path_of(shape),
+                _ => Err("it gives something that is not a path for a path".into()),
+            })
+            .collect::<Result<_, _>>()
+            .map(Sampled::Paths);
+    }
     let Some(own) = template.numbers() else {
         return Err("it sets a path or a value the bake does not take yet".into());
     };
@@ -517,6 +527,7 @@ fn sampled(
                 ));
             }
             Val::Marker(_) => return Err("it gives a marker for a value that is not one".into()),
+            Val::Path(_) => return Err("it gives a path for a value that is not one".into()),
         };
         let own_now = property.value.value_at(time).numbers().unwrap_or_default();
         for (i, channel) in channels.iter_mut().enumerate() {
@@ -538,11 +549,35 @@ fn sampled(
     })
 }
 
+/// A path an expression gave as the project keeps one: each tangent an
+/// offset from its vertex, as both write them.
+fn path_of(shape: &Shape) -> Result<Path, String> {
+    let n = shape.points.len();
+    if shape.in_tangents.len() != n || shape.out_tangents.len() != n {
+        return Err("it gives a path whose tangents are not one per vertex".into());
+    }
+    let finite = |pairs: &[[f64; 2]]| pairs.iter().flatten().all(|n| n.is_finite());
+    if !(finite(&shape.points) && finite(&shape.in_tangents) && finite(&shape.out_tangents)) {
+        return Err("it gives a path with a number that is not finite".into());
+    }
+    Ok(Path {
+        closed: shape.closed,
+        vertices: (0..n)
+            .map(|i| Vertex {
+                point: shape.points[i],
+                in_tangent: shape.in_tangents[i],
+                out_tangent: shape.out_tangents[i],
+            })
+            .collect(),
+    })
+}
+
 /// A value as source text shows it.
 fn text_of(value: &Val) -> String {
     match value {
         Val::Text(t) => t.clone(),
         Val::Marker(marker) => marker.comment.clone(),
+        Val::Path(_) => "[object Object]".into(),
         Val::Number(n) => number_text(*n),
         Val::Vector(v) => v
             .iter()

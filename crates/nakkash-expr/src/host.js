@@ -16,6 +16,7 @@
 //                       the property holds one value at every time (-1: none)
 //   __textPart(w)       the part an expression selector chooses: its index
 //                       from 1 (w = 0) or the count (w = 1); fails outside one
+//   __unknown(what)     fails: the run reads `what`, which the import cannot know
 // `$time` is the run's time. Reading `time` marks the run; the objects
 // read `$time` through `$now`, which marks it only when what they read
 // at that time changes, so an expression of values that never change is
@@ -77,6 +78,14 @@ function $layer(id) {
       var r = __rectAt(id, t === undefined ? $now(-1, false) : $v(t), !!$v(extents));
       return { left: r[0], top: r[1], width: r[2], height: r[3] };
     },
+    toComp: function (p, t) { return $space(id, p, t, true, false, false); },
+    fromComp: function (p, t) { return $space(id, p, t, true, true, false); },
+    toWorld: function (p, t) { return $space(id, p, t, false, false, false); },
+    fromWorld: function (p, t) { return $space(id, p, t, false, true, false); },
+    toCompVec: function (p, t) { return $space(id, p, t, true, false, true); },
+    fromCompVec: function (p, t) { return $space(id, p, t, true, true, true); },
+    toWorldVec: function (p, t) { return $space(id, p, t, false, false, true); },
+    fromWorldVec: function (p, t) { return $space(id, p, t, false, true, true); },
     get parent() { return $node(__link(id, "parent")); },
     get hasParent() { return __link(id, "parent") >= 0; },
     get index() { return __attr(id, "index"); }
@@ -90,6 +99,89 @@ function $comp(id) {
       return $layer($childOrThrow(id, sel, "layer"));
     }
   });
+}
+
+// Layer space. A matrix is a 3D affine map as 12 numbers, three rows of
+// four, the fourth column the move. A layer's own matrix is the renderer's
+// (`local_matrix` in nakkash-scene): move the anchor to the origin, scale,
+// turn about Z, then Y, then X, then orient, then move to the position.
+// Its world matrix is its parents' own matrices times its own.
+var $IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+function $mul4(a, b) {
+  var r = new Array(12);
+  for (var i = 0; i < 3; i++) for (var j = 0; j < 4; j++) {
+    var s = j === 3 ? a[i * 4 + 3] : 0;
+    for (var k = 0; k < 3; k++) s += a[i * 4 + k] * b[k * 4 + j];
+    r[i * 4 + j] = s;
+  }
+  return r;
+}
+function $turn(axis, degrees) {
+  var r = degrees * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+  if (axis === 0) return [1, 0, 0, 0, 0, c, -s, 0, 0, s, c, 0];
+  if (axis === 1) return [c, 0, s, 0, 0, 1, 0, 0, -s, 0, c, 0];
+  return [c, -s, 0, 0, s, c, 0, 0, 0, 0, 1, 0];
+}
+// A transform property of layer `lid` at `t` (the run's time when
+// undefined), as three numbers; `fallback` where the layer has none.
+function $transform(lid, name, t, fallback) {
+  var p = __child(lid, name, true);
+  if (p < 0) return fallback;
+  var own = p === __this();
+  var v = __valueAt(p, t === undefined ? $now(p, own) : t, own);
+  if (!$isArr(v)) return [v, v, v];
+  return [v[0], v.length > 1 ? v[1] : 0, v.length > 2 ? v[2] : fallback[2]];
+}
+// Layer `lid`'s own matrix at `t`, and whether it is a 3D layer: one whose
+// anchor point has a depth.
+function $local(lid, t) {
+  var a = __child(lid, "anchorPoint", true), own = a === __this();
+  var raw = a < 0 ? 0 : __valueAt(a, t === undefined ? $now(a, own) : t, own);
+  var three = $isArr(raw) && raw.length > 2;
+  var anchor = $transform(lid, "anchorPoint", t, [0, 0, 0]);
+  var position = $transform(lid, "position", t, [0, 0, 0]);
+  var scale = $transform(lid, "scale", t, [100, 100, 100]);
+  var m = [1, 0, 0, position[0], 0, 1, 0, position[1], 0, 0, 1, three ? position[2] : 0];
+  if (three) {
+    var o = $transform(lid, "orientation", t, [0, 0, 0]);
+    m = $mul4(m, $turn(0, o[0])); m = $mul4(m, $turn(1, o[1])); m = $mul4(m, $turn(2, o[2]));
+    m = $mul4(m, $turn(0, $transform(lid, "xRotation", t, [0, 0, 0])[0]));
+    m = $mul4(m, $turn(1, $transform(lid, "yRotation", t, [0, 0, 0])[0]));
+  }
+  m = $mul4(m, $turn(2, $transform(lid, "rotation", t, [0, 0, 0])[0]));
+  m = $mul4(m, [scale[0] / 100, 0, 0, 0, 0, scale[1] / 100, 0, 0, 0, 0, three ? scale[2] / 100 : 1, 0]);
+  m = $mul4(m, [1, 0, 0, -anchor[0], 0, 1, 0, -anchor[1], 0, 0, 1, three ? -anchor[2] : 0]);
+  return { m: m, three: three };
+}
+// The inverse of an affine matrix; one that flattens space has none, and
+// gives numbers that are not finite.
+function $invert(m) {
+  var a = m[0], b = m[1], c = m[2], d = m[4], e = m[5], f = m[6], g = m[8], h = m[9], k = m[10];
+  var A = e * k - f * h, B = f * g - d * k, C = d * h - e * g, det = a * A + b * B + c * C;
+  var r = [A / det, (c * h - b * k) / det, (b * f - c * e) / det, 0,
+           B / det, (a * k - c * g) / det, (c * d - a * f) / det, 0,
+           C / det, (b * g - a * h) / det, (a * e - b * d) / det, 0];
+  for (var i = 0; i < 3; i++) r[i * 4 + 3] = -(r[i * 4] * m[3] + r[i * 4 + 1] * m[7] + r[i * 4 + 2] * m[11]);
+  return r;
+}
+// A point (or with `vec`, a direction) of layer `lid`'s space in its
+// comp's (`comp`) or the world's at `t`, or back with `back`. A comp sees
+// its 3D layers through its camera, which the import does not read, so a
+// 3D layer's place in its comp cannot be known; its place in the world can.
+// The result has as many numbers as the point given, two at least.
+function $space(lid, point, t, comp, back, vec) {
+  t = t === undefined ? undefined : $v(t);
+  var p = $v(point), m = $IDENTITY, three = false;
+  for (var l = lid, n = 0; l >= 0 && n < 1000; l = __link(l, "parent"), n++) {
+    var local = $local(l, t);
+    three = three || local.three;
+    m = $mul4(local.m, m);
+  }
+  if (comp && three) __unknown("a 3D layer's place in its comp, which its camera decides");
+  if (back) m = $invert(m);
+  var x = p[0], y = p.length > 1 ? p[1] : 0, z = p.length > 2 ? p[2] : 0, w = vec ? 0 : 1;
+  var out = [0, 1, 2].map(function (i) { return m[i * 4] * x + m[i * 4 + 1] * y + m[i * 4 + 2] * z + m[i * 4 + 3] * w; });
+  return out.slice(0, Math.max(2, p.length));
 }
 
 // Properties are their value, with the property's methods on it.
@@ -280,6 +372,27 @@ function effect(sel) { return $thisLayer().effect(sel); }
 function mask(sel) { return $thisLayer().mask(sel); }
 function content(sel) { return $thisLayer().content(sel); }
 function sourceRectAtTime(t, extents) { return $thisLayer().sourceRectAtTime(t, extents); }
+["toComp", "fromComp", "toWorld", "fromWorld", "toCompVec", "fromCompVec", "toWorldVec", "fromWorldVec"]
+  .forEach(function (n) { globalThis[n] = function (p, t) { return $thisLayer()[n](p, t); }; });
+// A path from its vertices and their tangents, each tangent an offset from
+// its vertex; tangents not given are none. The language's defaults: a
+// 100 px square, closed.
+function createPath(points, inTangents, outTangents, isClosed) {
+  points = points === undefined ? [[0, 0], [100, 0], [100, 100], [0, 100]] : $v(points);
+  inTangents = inTangents === undefined ? [] : $v(inTangents);
+  outTangents = outTangents === undefined ? [] : $v(outTangents);
+  var pair = function (list, i) {
+    var p = $v(list[i]);
+    return $isArr(p) ? [Number($v(p[0])), Number($v(p[1]))] : [0, 0];
+  };
+  var path = { points: [], inTangents: [], outTangents: [], closed: isClosed === undefined ? true : !!$v(isClosed), $path: true };
+  for (var i = 0; i < points.length; i++) {
+    path.points.push(pair(points, i));
+    path.inTangents.push(i < inTangents.length ? pair(inTangents, i) : [0, 0]);
+    path.outTangents.push(i < outTangents.length ? pair(outTangents, i) : [0, 0]);
+  }
+  return path;
+}
 function posterizeTime(fps) { fps = $v(fps); if (fps > 0) $time = Math.floor($time * fps + 1e-9) / fps; return fps; }
 function seedRandom(offset, timeless) { __seedRandom($v(offset), !!timeless); }
 function random(a, b) {

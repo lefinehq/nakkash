@@ -4,6 +4,7 @@
 //! [D37]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d37-engines-stay-behind-our-own-types
 
 use std::cell::{Cell, RefCell};
+use std::path::Path;
 use std::rc::Rc;
 
 use boa_engine::JsObject;
@@ -15,9 +16,9 @@ use boa_engine::{
 use nakkash_format::{Diagnostic, Kind, Result};
 
 use crate::Dialect;
-use crate::host::{Host, Marker, Missing, NodeId, NodeKind, Select, Val};
+use crate::host::{Host, Marker, Missing, NodeId, NodeKind, Select, Shape, Val};
 use crate::noise;
-use crate::rewrite::rewrite;
+use crate::rewrite::{callee_at, rewrite};
 
 /// The language functions that need no host.
 const LIBRARY: &str = include_str!("library.js");
@@ -44,6 +45,15 @@ Object.defineProperty(globalThis, 'time', {
   configurable: false
 });
 ";
+
+/// The path an expression's script runs under, so that a place the engine
+/// reports in an expression reads `expression:<line>:<column>` and is told
+/// apart from a place in the prelude.
+const EXPRESSION: &str = "expression";
+
+/// What the engine says when a call finds no function, without naming what
+/// was called.
+const NOT_CALLABLE: &str = "not a callable function";
 
 /// The marker of a compiled, encoded script, which cannot be read.
 const ENCODED: &str = "@JSXBIN@";
@@ -130,8 +140,15 @@ struct State {
 /// stack of [`STACK_SIZE`].
 pub struct Engine {
     context: Context,
-    programs: Vec<Script>,
+    programs: Vec<Loaded>,
     reset: Script,
+}
+
+/// A compiled expression with the rewritten source it was compiled from,
+/// which the places in its errors refer to.
+struct Loaded {
+    script: Script,
+    source: String,
 }
 
 impl std::fmt::Debug for Engine {
@@ -189,7 +206,73 @@ fn to_js(value: Val, ctx: &mut Context) -> JsValue {
         Val::Vector(v) => JsArray::from_iter(v.into_iter().map(JsValue::from), ctx).into(),
         Val::Text(t) => JsString::from(t.as_str()).into(),
         Val::Marker(marker) => marker_js(&marker, ctx),
+        Val::Path(shape) => path_js(&shape, ctx),
     }
+}
+
+/// A path as the object `createPath` gives: its points and tangents as
+/// arrays of pairs, and whether it is closed.
+fn path_js(shape: &Shape, ctx: &mut Context) -> JsValue {
+    let pairs = |pairs: &[[f64; 2]], ctx: &mut Context| -> JsValue {
+        let items: Vec<JsValue> = pairs
+            .iter()
+            .map(|p| JsArray::from_iter(p.iter().map(|&n| JsValue::from(n)), ctx).into())
+            .collect();
+        JsArray::from_iter(items, ctx).into()
+    };
+    let fields = [
+        ("points", pairs(&shape.points, ctx)),
+        ("inTangents", pairs(&shape.in_tangents, ctx)),
+        ("outTangents", pairs(&shape.out_tangents, ctx)),
+        ("closed", shape.closed.into()),
+        ("$path", true.into()),
+    ];
+    let object = JsObject::with_object_proto(ctx.intrinsics());
+    for (name, value) in fields {
+        object
+            .set(JsString::from(name), value, false, ctx)
+            .expect("a plain object takes any key");
+    }
+    object.into()
+}
+
+/// The path `object` holds, when it is one `createPath` gave: `None` for
+/// any other object.
+fn path_from_js(object: &JsObject, ctx: &mut Context) -> std::result::Result<Option<Val>, String> {
+    let get = |name: &str, ctx: &mut Context| {
+        object
+            .get(JsString::from(name), ctx)
+            .map_err(|e| e.to_string())
+    };
+    if !get("$path", ctx)?.to_boolean() {
+        return Ok(None);
+    }
+    let mut pairs = |name: &str| -> std::result::Result<Vec<[f64; 2]>, String> {
+        let list = get(name, ctx)?;
+        let Some(list) = list
+            .as_object()
+            .and_then(|o| JsArray::from_object(o.clone()).ok())
+        else {
+            return Err(format!("its path's `{name}` is not a list"));
+        };
+        let length = list.length(ctx).map_err(|e| e.to_string())?;
+        (0..length)
+            .map(|i| {
+                let pair = list.get(i, ctx).map_err(|e| e.to_string())?;
+                match from_js(&pair, ctx)? {
+                    Val::Vector(v) if v.len() >= 2 => Ok([v[0], v[1]]),
+                    _ => Err(format!("its path's `{name}` holds something not a point")),
+                }
+            })
+            .collect()
+    };
+    let shape = Shape {
+        points: pairs("points")?,
+        in_tangents: pairs("inTangents")?,
+        out_tangents: pairs("outTangents")?,
+        closed: get("closed", ctx)?.to_boolean(),
+    };
+    Ok(Some(Val::Path(Box::new(shape))))
 }
 
 /// A marker as the object a marker key spreads over itself: its fields
@@ -235,6 +318,9 @@ fn from_js(value: &JsValue, ctx: &mut Context) -> std::result::Result<Val, Strin
                 out.push(n);
             }
             return Ok(Val::Vector(out));
+        }
+        if let Some(path) = path_from_js(&object, ctx)? {
+            return Ok(path);
         }
         let primitive = value
             .to_primitive(ctx, boa_engine::value::PreferredType::Number)
@@ -440,6 +526,14 @@ fn natives() -> Vec<(&'static str, usize, NativeFunction)> {
                 let (next, value) = noise::next(st.random.get());
                 st.random.set(next);
                 Ok(value.into())
+            }),
+        ),
+        (
+            "__unknown",
+            1,
+            NativeFunction::from_fn_ptr(|_, a, ctx| {
+                let what = arg(a, 0).to_string(ctx)?.to_std_string_escaped();
+                Err(missing(ctx, Missing::Unknown(what)))
             }),
         ),
         (
@@ -686,7 +780,7 @@ impl Engine {
         }
         let rewritten = rewrite(source, dialect)?;
         let script = Script::parse(
-            Source::from_bytes(&rewritten.source),
+            Source::from_bytes(&rewritten.source).with_path(Path::new(EXPRESSION)),
             None,
             &mut self.context,
         )
@@ -696,7 +790,10 @@ impl Engine {
                 format!("the expression does not compile: {e}"),
             )
         })?;
-        self.programs.push(script);
+        self.programs.push(Loaded {
+            script,
+            source: rewritten.source,
+        });
         Ok(Compiled {
             program: Program(self.programs.len() - 1),
             repairs: rewritten.repairs,
@@ -734,10 +831,11 @@ impl Engine {
             .set(noise::mix(&[u64::from(this), 0, time.to_bits()]));
         let global = self.context.global_object();
         let set = global.set(js_string!("time"), time, false, &mut self.context);
-        let result = set.and_then(|_| self.programs[program.0].evaluate(&mut self.context));
+        let loaded = &self.programs[program.0];
+        let result = set.and_then(|_| loaded.script.evaluate(&mut self.context));
         let value = match &result {
             Ok(value) => from_js(value, &mut self.context),
-            Err(error) => Err(error.to_string()),
+            Err(error) => Err(name_callee(error.to_string(), &loaded.source)),
         };
         let _ = self.reset.evaluate(&mut self.context);
         let st = state(&self.context);
@@ -756,6 +854,35 @@ impl Engine {
                 constant,
             })
             .map_err(Failure::Error)
+    }
+}
+
+/// `message` with the callee named, when it says a call in the expression
+/// found no function (`thisLayer.toComp` is not a callable function). The
+/// engine gives only places: the innermost frame's, first in the trace,
+/// is where the call's arguments open in the rewritten `source`, so the
+/// callee is read from there.
+fn name_callee(message: String, source: &str) -> String {
+    let Some(at) = message.find(NOT_CALLABLE) else {
+        return message;
+    };
+    let rest = &message[at + NOT_CALLABLE.len()..];
+    let innermost = rest.split_once("\n").map_or(rest, |(_, trace)| trace);
+    // Only a place in the expression itself: one in the prelude is a call
+    // the prelude makes, which the expression's source does not show.
+    let place = innermost
+        .split_once(" (")
+        .and_then(|(_, place)| place.strip_prefix(EXPRESSION)?.strip_prefix(':'));
+    let mut numbers = place
+        .into_iter()
+        .flat_map(|place| place.split([':', ')']))
+        .map(str::parse::<u32>);
+    let (Some(Ok(line)), Some(Ok(column))) = (numbers.next(), numbers.next()) else {
+        return message;
+    };
+    match callee_at(source, line, column) {
+        Some(callee) => format!("{}`{callee}` is {}", &message[..at], &message[at..]),
+        None => message,
     }
 }
 

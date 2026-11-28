@@ -10,9 +10,9 @@ use boa_ast::expression::operator::binary::{ArithmeticOp, BinaryOp};
 use boa_ast::expression::operator::unary::UnaryOp;
 use boa_ast::expression::{Call, Expression, Identifier};
 use boa_ast::scope::Scope;
-use boa_ast::visitor::{VisitWith, VisitorMut};
-use boa_ast::{Position, Span};
-use boa_interner::{Interner, ToIndentedString};
+use boa_ast::visitor::{VisitWith, Visitor, VisitorMut};
+use boa_ast::{Position, Span, Spanned};
+use boa_interner::{Interner, ToIndentedString, ToInternedString};
 use boa_parser::{Parser, Source};
 use nakkash_format::{Diagnostic, Kind, Result};
 
@@ -76,6 +76,45 @@ pub fn rewrite(source: &str, dialect: Dialect) -> Result<Rewritten> {
                 }
             }
         }
+    }
+}
+
+/// What a call at `line` and `column` of `source` calls, as written: the
+/// callee of the call whose arguments open there, which is the place the
+/// engine reports when a call finds no function. `None` when `source` does
+/// not parse or has no call there.
+pub(crate) fn callee_at(source: &str, line: u32, column: u32) -> Option<String> {
+    let mut interner = Interner::default();
+    let script = Parser::new(Source::from_bytes(source))
+        .parse_script(&Scope::new_global(), &mut interner)
+        .ok()?;
+    let mut finder = Callee {
+        interner: &interner,
+        line,
+        column,
+    };
+    match script.visit_with(&mut finder) {
+        ControlFlow::Break(callee) => Some(callee),
+        ControlFlow::Continue(()) => None,
+    }
+}
+
+/// The syntax tree visitor that finds the callee of the call at a place.
+struct Callee<'i> {
+    interner: &'i Interner,
+    line: u32,
+    column: u32,
+}
+
+impl<'ast> Visitor<'ast> for Callee<'_> {
+    type BreakTy = String;
+
+    fn visit_call(&mut self, node: &'ast Call) -> ControlFlow<String> {
+        let start = node.span().start();
+        if (start.line_number(), start.column_number()) == (self.line, self.column) {
+            return ControlFlow::Break(node.function().to_interned_string(self.interner));
+        }
+        node.visit_with(self)
     }
 }
 
