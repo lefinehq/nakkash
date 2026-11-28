@@ -308,9 +308,10 @@ fn no_barred_encoder_is_compiled_in() {
 const UNSAFE_ALLOWED: &[&str] = &["nakkash-fill", "nakkash-machine", "nakkash-videotoolbox"];
 
 /// D48: every other crate takes the workspace's lints, which forbid unsafe
-/// code, so the compiler holds the line.
+/// code, so the compiler holds the line; and `nakkash-fill`, which is not a
+/// platform binding, denies unsafe code but for its one block.
 #[test]
-fn only_platform_bindings_leave_the_workspace_lints() {
+fn only_listed_crates_leave_the_workspace_lints() {
     let found: Vec<String> = crates()
         .into_iter()
         .filter(|krate| !UNSAFE_ALLOWED.contains(&krate.as_str()))
@@ -329,5 +330,18 @@ fn only_platform_bindings_leave_the_workspace_lints() {
     assert!(
         workspace.contains("unsafe_code = \"forbid\""),
         "the workspace forbids unsafe code"
+    );
+    let fill = fs::read_to_string(Path::new(CRATES).join("nakkash-fill/Cargo.toml"))
+        .expect("read nakkash-fill's manifest");
+    assert!(
+        fill.contains("unsafe_code = \"deny\""),
+        "nakkash-fill denies unsafe code but for its one block"
+    );
+    let source =
+        fs::read_to_string(Path::new(CRATES).join("nakkash-fill/src/lib.rs")).expect("read");
+    assert_eq!(
+        source.matches("allow(unsafe_code").count(),
+        1,
+        "nakkash-fill lets one unsafe block through"
     );
 }

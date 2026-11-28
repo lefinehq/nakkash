@@ -3,22 +3,24 @@
 //! A frame's grids are made from a block the allocator may hand out dirty
 //! ([D90]): every item must be written before anything reads it, and
 //! written once, since a grid is tens of mebibytes and made thousands of
-//! times a render. Safe Rust can fill a vector's spare room only item by
-//! item through an iterator, which checks each item as it goes and does
-//! not vectorise: five to eighteen times slower per item than a loop over
-//! a slice. [`filled`] and [`filled_from`] write the spare room in chunks
-//! on the thread pool, each chunk by a plain loop over its slots, and set
-//! the length once every chunk is written.
+//! times a render. Safe Rust cannot write each item once into a vector's
+//! spare room in parallel: it can collect a parallel iterator into it,
+//! which pushes item by item with a check on each and does not vectorise
+//! (measured at 1.6 to 4 times slower per item than a loop over a slice
+//! for clears and copies, and the same for items that cost more to make
+//! than to store), or it can fill the vector first and write it again,
+//! which writes every item twice. [`filled`] and [`filled_from`] write the
+//! spare room in chunks on the thread pool, each chunk by a plain loop over
+//! its slots, and set the length once every chunk is written.
 //!
-//! The length is set by the one unsafe call of the crate ([D48]), in one
-//! block that says why it is sound. The API is safe: every slot below the
-//! length is written by this crate's own loops before the length is set,
-//! and a maker that panics leaves the vector empty.
+//! The length is set by the one unsafe block of the crate ([D48]); the
+//! crate denies unsafe code everywhere else. The function that holds it
+//! runs the loops itself and takes only a maker that returns items, so it
+//! is sound for every maker: every slot below the length is written before
+//! the length is set, and a maker that panics leaves the vector empty.
 //!
 //! [D48]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d48-unsafe-code-lives-only-in-platform-bindings
 //! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
-
-use std::mem::MaybeUninit;
 
 use rayon::prelude::*;
 
@@ -36,18 +38,10 @@ pub fn filled<T: Send>(
     task: usize,
     make: impl Fn(usize) -> T + Sync,
 ) {
-    let task = task.max(1);
-    write_spare(into, len, |slots| {
-        slots
-            .par_chunks_mut(task)
-            .enumerate()
-            .for_each(|(chunk, slots)| {
-                let first = chunk * task;
-                for (i, slot) in slots.iter_mut().enumerate() {
-                    slot.write(make(first + i));
-                }
-            });
-    });
+    // A pair for each index that holds nothing: a vector of a zero-sized
+    // type allocates nothing, and the loops pair each slot with it for free.
+    let units = vec![(); len];
+    filled_from(into, &units, task, |i, ()| make(i));
 }
 
 /// Makes `into` hold an item for each of `from`, the one `make` gives for
@@ -61,38 +55,32 @@ pub fn filled_from<T: Send, U: Sync>(
     make: impl Fn(usize, &U) -> T + Sync,
 ) {
     let task = task.max(1);
-    write_spare(into, from.len(), |slots| {
-        slots
-            .par_chunks_mut(task)
-            .zip(from.par_chunks(task))
-            .enumerate()
-            .for_each(|(chunk, (slots, pairs))| {
-                let first = chunk * task;
-                for (i, (slot, pair)) in slots.iter_mut().zip(pairs).enumerate() {
-                    slot.write(make(first + i, pair));
-                }
-            });
-    });
-}
-
-/// Empties `into`, makes room for `len` items, has `write` write the first
-/// `len` slots of its spare room, and sets its length to `len`.
-///
-/// Private: both callers hand `write` a loop that writes every slot of the
-/// slice it is given, in chunks that cover the slice exactly once
-/// (`par_chunks_mut`, and `zip` with chunks of a slice of the same length,
-/// which pairs every chunk), and `for_each` returns only once every chunk
-/// is done, or unwinds.
-fn write_spare<T>(into: &mut Vec<T>, len: usize, write: impl FnOnce(&mut [MaybeUninit<T>])) {
+    let len = from.len();
     into.clear();
     into.reserve(len);
-    write(&mut into.spare_capacity_mut()[..len]);
-    // SAFETY: `reserve` made the capacity at least `len`, and `write`
-    // initialised every one of the first `len` spare slots (see above);
-    // `clear` set the length to 0, so these are exactly the items below the
-    // new length, and none was an item still alive. Had a maker panicked,
-    // the unwind would have left before this line, with the length 0.
-    unsafe { into.set_len(len) };
+    into.spare_capacity_mut()[..len]
+        .par_chunks_mut(task)
+        .zip(from.par_chunks(task))
+        .enumerate()
+        .for_each(|(chunk, (slots, pairs))| {
+            let first = chunk * task;
+            for (i, (slot, pair)) in slots.iter_mut().zip(pairs).enumerate() {
+                slot.write(make(first + i, pair));
+            }
+        });
+    // SAFETY: `reserve` made the capacity at least `len`. The slots and the
+    // pairs are both `len` long and cut into chunks of `task`, so `zip`
+    // pairs every chunk of slots with one of pairs of the same length, the
+    // chunks cover the `len` slots once, and each chunk's loop writes every
+    // one of its slots; `for_each` returns only once every chunk is done.
+    // `clear` set the length to 0, so the `len` slots are exactly the items
+    // below the new length, and none held an item still alive. Had a maker
+    // panicked, the unwind would have left before this line, with the
+    // length 0.
+    #[allow(unsafe_code, reason = "the crate's one unsafe block (D48)")]
+    unsafe {
+        into.set_len(len);
+    }
 }
 
 #[cfg(test)]
