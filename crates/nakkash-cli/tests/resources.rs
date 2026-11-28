@@ -7,8 +7,10 @@
 use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Output};
+use std::str::FromStr;
 
-/// Effects on 3D planes on a 1920x1080 canvas: a few hundred MiB a frame.
+/// Effects on 3D planes on a 1920x1080 canvas, with motion blur: about a
+/// hundred MiB a frame, slow to draw.
 const HEAVY: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../examples/advanced/camera-depth.json"
@@ -34,8 +36,9 @@ fn nakkash_in(dir: &PathBuf, args: &[&str]) -> Output {
         .expect("run nakkash")
 }
 
-/// The number `--stats` printed after `label` on the line `stats: kind:`.
-fn figure(stderr: &str, kind: &str, label: &str) -> f64 {
+/// The number `--stats` printed after `label` on the line `stats: kind:`,
+/// read as a `T`: a count as an integer, a size as a float.
+fn figure<T: FromStr>(stderr: &str, kind: &str, label: &str) -> T {
     let line = stderr
         .lines()
         .find(|line| line.starts_with(&format!("stats: {kind}:")))
@@ -50,9 +53,21 @@ fn figure(stderr: &str, kind: &str, label: &str) -> f64 {
         .unwrap_or_else(|| panic!("no number after `{label}` in {line}"))
 }
 
-/// Renders the heavy scene's frames 10 to 13 on four threads with a budget
-/// of `mib`, and returns their digests and the peak resident memory.
-fn heavy(dir: &PathBuf, mib: u64) -> (String, f64) {
+/// A render of the heavy scene: its frames' digests, the peak resident
+/// memory in MiB, how many times it reached its budget, how many readings
+/// found the machine under memory pressure, and the `--stats` lines on memory and the budget, for
+/// the messages of a failed assertion.
+struct Heavy {
+    digests: String,
+    peak: f64,
+    reached: u64,
+    pressed: u64,
+    stats: String,
+}
+
+/// Renders the heavy scene's `frames` on four threads with a budget of
+/// `mib`.
+fn heavy(dir: &PathBuf, frames: &str, mib: u64) -> Heavy {
     let mib = mib.to_string();
     let run = nakkash_in(
         dir,
@@ -65,28 +80,74 @@ fn heavy(dir: &PathBuf, mib: u64) -> (String, f64) {
             "render",
             HEAVY,
             "--frames",
-            "10-13",
+            frames,
             "--digest",
         ],
     );
     let stderr = String::from_utf8_lossy(&run.stderr).into_owned();
     assert_eq!(run.status.code(), Some(0), "{stderr}");
-    let peak = figure(&stderr, "memory", "peak resident");
-    (String::from_utf8_lossy(&run.stdout).into_owned(), peak)
+    Heavy {
+        digests: String::from_utf8_lossy(&run.stdout).into_owned(),
+        peak: figure(&stderr, "memory", "peak resident"),
+        reached: figure(&stderr, "budget", "reached"),
+        pressed: figure(&stderr, "budget", "memory pressure"),
+        stats: stderr
+            .lines()
+            .filter(|line| line.starts_with("stats: memory:") || line.starts_with("stats: budget:"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    }
 }
 
+/// The budget sits halfway between the least one frame needs and what the
+/// unbounded render held, both measured here, so it binds by half that gap
+/// and leaves the frames the other half. A fixed 320 MiB failed on CI: the
+/// unbounded render draws frame 10 alone, then 11 to 13 side by side, and
+/// its peak moves with how far those overlap and with memory pressure,
+/// which lowers the budget in force. Peak resident, debug build, in MiB:
+///
+/// | run                     | macOS         | arm64 Linux, idle | CI, loaded |
+/// |-------------------------|---------------|-------------------|------------|
+/// | one frame, 1 MiB budget | 115.7 - 116.5 | 117.2             |            |
+/// | 10-13, unbounded        | 418.9 - 519.7 | 445.8 - 482.3     | 256, 279.6 |
+/// | 10-13, 320 MiB budget   | 285.1 - 309.0 | 273.0 - 286.0     |            |
+///
+/// The unbounded render must clear a frame's need by half of it; one that
+/// falls short and felt memory pressure (126.3 MiB on macOS beside a 6 GiB
+/// virtual machine) was bounded by the machine, and is drawn again, at
+/// most twice.
 #[test]
 fn a_render_under_a_budget_stays_within_it_and_draws_the_same_frames() {
     let dir = scratch("resources-budget");
-    const BUDGET: u64 = 320;
-    let (free, free_peak) = heavy(&dir, 1 << 20);
-    let (held, held_peak) = heavy(&dir, BUDGET);
-    assert_eq!(held, free, "a budget changed the frames");
-    // Four frames side by side take more than the budget, so it bound.
-    assert!(free_peak > BUDGET as f64, "unbounded peak {free_peak} MiB");
+    let least = heavy(&dir, "10-10", 1).peak;
+    let wide = |free: &Heavy| free.peak - least >= least / 2.0;
+    let mut free = heavy(&dir, "10-13", 1 << 20);
+    for _ in 0..2 {
+        if wide(&free) || free.pressed == 0 {
+            break;
+        }
+        free = heavy(&dir, "10-13", 1 << 20);
+    }
     assert!(
-        held_peak <= BUDGET as f64,
-        "peak resident {held_peak} MiB under a budget of {BUDGET} MiB"
+        wide(&free),
+        "the unbounded render held {} MiB, too near the {least} MiB a frame needs for a budget between them to bind\n{}",
+        free.peak,
+        free.stats
+    );
+    // Halfway: below the unbounded peak by as much as above a frame's need.
+    let budget = ((least + free.peak) / 2.0) as u64;
+    let held = heavy(&dir, "10-13", budget);
+    assert_eq!(held.digests, free.digests, "a budget changed the frames");
+    assert!(
+        held.reached > 0,
+        "a budget of {budget} MiB was never reached\n{}",
+        held.stats
+    );
+    assert!(
+        held.peak <= budget as f64,
+        "peak resident {} MiB under a budget of {budget} MiB\n{}",
+        held.peak,
+        held.stats
     );
 }
 
@@ -137,7 +198,7 @@ fn held_frames_are_copied_and_verify_mode_finds_them_equal() {
         (String::from_utf8_lossy(&out.stdout).into_owned(), stderr)
     };
     let (digests, stderr) = run("0");
-    let copied = figure(&stderr, "plan", "frames copied");
+    let copied: u64 = figure(&stderr, "plan", "frames copied");
     let lines: Vec<&str> = digests.lines().collect();
     assert_eq!(lines.len(), 10);
     // The still frames are one image, and all but one of them were copied.
@@ -146,7 +207,7 @@ fn held_frames_are_copied_and_verify_mode_finds_them_equal() {
         .map(|l| l.rsplit(' ').next())
         .collect::<Vec<_>>();
     assert!(still.windows(2).all(|w| w[0] == w[1]), "{digests}");
-    assert!(copied >= 6.0, "{stderr}");
+    assert!(copied >= 6, "{stderr}");
     // Every copy drawn again and compared: the same frames, no error.
     let (verified, _) = run("1");
     assert_eq!(verified, digests);
