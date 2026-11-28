@@ -1207,3 +1207,15 @@ Status: Draft · 2026-11-17
   - A pivot in a composition around the layer, rather than in its own: its push-in also moves and cuts the composition's canvas, which clips the layer, and measuring that at scale 1 needs the whole frame evaluated again.
   - A push-in that crops its own focus: the check does not know which layer the push-in is on, so a focus cut by a push-in too deep passes `offscreen`.
   - `overlap` measures each glyph's whole box, also where its composition cuts it away or past the canvas, which is how the beats of #305 met. Measuring only ink that shows is its own decision.
+
+### D96. Gradient paints hold their stops as items, and dashes are three pairs
+
+- **Decision:** a shape is painted with a gradient by two paint kinds of their own, `gradient-fill` and `gradient-stroke`, whose key holds `stop` items, each a `color`, an `offset` and an `opacity`. A stroke of either kind is dashed by six lengths, `dash`, `gap`, `dash-2`, `gap-2`, `dash-3` and `gap-3`, resting at 0 (a solid line), and a `dash-offset`.
+- **Why:**
+  - A stop that is an item is three ordinary properties: its colour is a colour place that a palette slot can hold and an expression control can follow ([D44](#d44-slots-are-named-values-that-layers-follow), [D77](#d77-every-imported-template-names-what-a-designer-would-vary)), and each of its values keys on its own. A list of stops as one value would have needed a new value type that the edit, the slots and the tracks all learn.
+  - The original keeps colour and alpha stops apart, with a midpoint per span. The import merges them into stops at every offset either has and follows a midpoint off halfway in straight steps, so the scene's mix stays the rasteriser's, straight between stops.
+  - Kinds of their own, not a gradient switch on `fill` and `stroke`, keep the solid paints as they were, their key a colour, and say in the kind's name what its key holds.
+  - The original keeps at most three dashes and three gaps. Pairs keep a gap of 0 meaning 0, which a list cut at its last length that is not 0 would lose, and an animated gap that passes through 0 then draws as the original does. Every length 0 is a solid line, as with no dashes.
+- **Rejected:** a gradient value type (above); the original's odd counts of lengths in the scene, which would need to know which lengths were given, where a property is always there at its rest. The import repeats an odd count to pairs instead, which fits one and three lengths; five are reported.
+- **Not yet measured:** the midpoint curve and the radial highlight are taken from the common model (a power curve through the midpoint; a focus on the line from the centre, as Lottie players place it), not from reference frames of the original.
+

@@ -33,7 +33,7 @@ const KAPPA: f64 = 0.552_284_749_830_793_4;
 /// One paint and the outlines it covers.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShapeDraw {
-    /// The fill or stroke, without items.
+    /// The fill or stroke, with a gradient's stops as its items.
     pub paint: ItemState,
     /// Every outline it covers, as one path in the paint's group space, so a
     /// fill rule counts across them.
@@ -49,10 +49,10 @@ impl ShapeDraw {
     /// widened by half a stroke's width.
     pub fn bounds(&self) -> Rect {
         let outline = self.outline.bounding_box();
-        let reach = match std::ptr::eq(self.paint.kind.registry, props::STROKE_WIDTH.registry()) {
-            true => self.paint.number(props::STROKE_WIDTH) / 2.0,
-            false => 0.0,
-        };
+        let reach = [props::STROKE_WIDTH, props::GRADIENT_STROKE_WIDTH]
+            .into_iter()
+            .find(|width| std::ptr::eq(self.paint.kind.registry, width.registry()))
+            .map_or(0.0, |width| self.paint.number(width) / 2.0);
         self.transform
             .transform_rect_bbox(outline.inflate(reach, reach))
     }
@@ -163,7 +163,7 @@ struct Walk {
 
 /// A paint and the outlines it covers.
 struct Paint {
-    /// The fill or stroke, without items.
+    /// The fill or stroke, with a gradient's stops as its items.
     paint: ItemState,
     /// Each outline it covers and the transform from that outline's space
     /// into the paint's.
@@ -217,11 +217,9 @@ impl Walk {
                         },
                     );
                 }
+                // A paint keeps its own items, a gradient's stops.
                 Role::Paint if !above.is_empty() => self.paints.push(Paint {
-                    paint: ItemState {
-                        items: Vec::new(),
-                        ..item.clone()
-                    },
+                    paint: item.clone(),
                     covers: above.clone(),
                     transform,
                     opacity,
@@ -231,7 +229,8 @@ impl Walk {
                 | Role::Effect
                 | Role::Animator
                 | Role::Selector
-                | Role::Mask => {}
+                | Role::Mask
+                | Role::Stop => {}
             }
         }
         above

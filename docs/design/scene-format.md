@@ -195,7 +195,9 @@ Each kind lists its properties in `crates/nakkash-format/src/item.rs`; this tabl
 | `star` | `points` | `points`, `position`, `rotate`, `outer-radius`, `inner-radius`, `outer-roundness`, `inner-roundness` | `type`: `star`, `polygon`; `direction`: `clockwise`, `counterclockwise` |
 | `path` | `path` | `path` | |
 | `fill` | `color` | `color`, `opacity` | `rule`: `nonzero`, `evenodd` |
-| `stroke` | `color` | `color`, `opacity`, `width`, `miter` | `cap`: `butt`, `round`, `square`; `join`: `miter`, `round`, `bevel` |
+| `stroke` | `color` | `color`, `opacity`, `width`, `miter`, `dash`, `gap`, `dash-2`, `gap-2`, `dash-3`, `gap-3`, `dash-offset` | `cap`: `butt`, `round`, `square`; `join`: `miter`, `round`, `bevel` |
+| `gradient-fill` | its items | `opacity`, `start`, `end`, `highlight`, `highlight-angle` | `type`: `linear`, `radial`; `rule`: `nonzero`, `evenodd` |
+| `gradient-stroke` | its items | `opacity`, `start`, `end`, `highlight`, `highlight-angle`, `width`, `miter`, `dash`, `gap`, `dash-2`, `gap-2`, `dash-3`, `gap-3`, `dash-offset` | `type`: `linear`, `radial`; `cap`: `butt`, `round`, `square`; `join`: `miter`, `round`, `bevel` |
 | `trim` | `end` | `end`, `start`, `offset` | `mode`: `each`, `joined` |
 | `merge` | `mode` | | |
 | `round-corners` | `radius` | `radius` | |
@@ -205,6 +207,18 @@ Each kind lists its properties in `crates/nakkash-format/src/item.rs`; this tabl
 `size` splits into `width` and `height`, and `position` into `x` and `y`, for tracks. A rectangle's `round` is capped at half its shorter side. A `path` is SVG path data with absolute `M`, `L`, `C` and `Z` (`"M0,0 C40,0 80,40 80,80 Z"`), and, as in SVG, `""` is the path with no vertex, which draws nothing; a track on it uses a key list, and every key keeps the same number of vertices and the same closure, so the outline moves vertex by vertex.
 
 A `star` puts its corners at equal angles around `position`, the first straight up from it, turned clockwise by `rotate` degrees; its outline runs from there clockwise, or the other way round with `"direction":"counterclockwise"`. A `star` (the default `type`) alternates `points` points `outer-radius` px out with as many inner corners `inner-radius` px out; a `polygon` has `points` corners `outer-radius` px out, and no inner ones. `points` runs from 0 to 100, and only its whole part counts: 4.9 draws four. A roundness gives each corner of its circle two handles along that circle, one each way, as long as the roundness times a quarter of the arc between two neighbouring points, `2π r / (4 points)`; 0 is sharp, with straight sides between sharp corners, and a negative roundness turns the handles back so the sides loop. `{"star":5,"outer-radius":60,"inner-radius":25}` is a five-pointed star, `{"star":6,"type":"polygon","outer-radius":40,"outer-roundness":0.3}` a softened hexagon.
+
+A stroke is dashed by its lengths in px, in its group's space as its `width` is: `dash`, `gap`, `dash-2`, `gap-2`, `dash-3`, `gap-3` in turn, repeating along the outline from its start. With every length 0, their rest, the line is solid; a trailing dash and gap both 0 add nothing, so `{"stroke":"#FFF","dash":12,"gap":6}` is a pattern of two lengths, and `"dash":0,"gap":10` with `"cap":"round"` draws dots. `dash-offset` starts the line that far into the pattern, so a growing offset moves the dashes back along it, as SVG's `stroke-dashoffset` does.
+
+A `gradient-fill` or `gradient-stroke` paints as a fill or stroke does, with a gradient of the `stop` items its key holds in place of one colour ([D96](decisions.md#d96-gradient-paints-hold-their-stops-as-items-and-dashes-are-three-pairs)). Each stop lies at its `offset`, 0 to 1, with its colour and `opacity`; between stops the colours mix straight, in gamma-encoded sRGB, and before the first and after the last the end colours carry on. `linear` lays offset 0 at `start` and 1 at `end`, the same across that line; `radial` lays 1 on the circle about `start` through `end`, and 0 at its focus, `highlight` of the radius out from `start` (within ±0.99) at `highlight-angle` degrees clockwise from the line to `end`. A gradient whose `end` is its `start` draws its last colour. Its own and its groups' opacities fade every stop. `start` and `end` are in px of the paint's group, `[0, 0]` and `[100, 0]` at rest.
+
+```json
+{"gradient-fill":[{"stop":"#0B5D3B"},{"stop":"#A6E22E","offset":1}],"start":[-80,0],"end":[80,0]}
+```
+
+| Stop | Key holds | Properties | Settings |
+|---|---|---|---|
+| `stop` | `color` | `color`, `offset`, `opacity` | |
 
 A `trim` keeps the stretch from `start` to `end`, shares of the length from 0 to 1 (`{"trim":0.5}` keeps the first half), swapped if `start` is after `end`. `offset` moves the stretch along in degrees, 360 once around; a stretch that runs past the end goes on around a closed outline as one line and continues an open one as a second piece. `each` cuts every outline the same way, `joined` cuts them as one line in order. Equal `start` and `end` draw nothing, not even a cap. A cut closed outline is open: a stroke ends in its caps, and a fill closes it with a straight line. Lengths are arc lengths in the space each outline sits in.
 

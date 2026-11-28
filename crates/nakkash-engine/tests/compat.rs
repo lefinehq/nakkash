@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 
 use nakkash_engine::Session;
 use nakkash_format::item::{
-    ANIMATORS, EFFECTS, ItemKind, MASKS, PART_KINDS, Primary, SELECTORS, SHAPES,
+    ANIMATORS, EFFECTS, ItemKind, MASKS, PART_KINDS, Primary, SELECTORS, SHAPES, STOPS,
 };
 use nakkash_format::property::PROPERTIES;
 use nakkash_format::text::STYLE_KEYS;
@@ -107,6 +107,7 @@ fn expected() -> BTreeSet<String> {
         &SELECTORS[..],
         &PART_KINDS[..],
         &MASKS[..],
+        &STOPS[..],
     ] {
         for kind in kinds {
             names.insert(format!("item {}", kind.name));
@@ -288,11 +289,8 @@ impl Used {
                     self.note(format!("item {} {}={choice}", kind.name, setting.name));
                 }
             }
-            match kind.name {
-                "group" => self.items(item.get("group"), &SHAPES),
-                "animator" => self.items(item.get("animator"), &SELECTORS),
-                "parts" => self.items(item.get("parts"), &PART_KINDS),
-                _ => {}
+            if let Primary::Items(inner) = kind.primary {
+                self.items(item.get(kind.name), inner);
             }
         }
     }

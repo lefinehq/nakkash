@@ -8,9 +8,8 @@ expression: "format!(\"{scene}\\n{}\", import.mapping)"
 ]}
 
 imported `Shapes`
-  48 mapped, 36 defaulted, 23 ignored, 0 unsupported, over 47 match names
+  48 mapped, 36 defaulted, 19 ignored, 0 unsupported, over 46 match names
   ignored, drawing nothing:
-    empty (4)
     it does not apply to the layer as it is (3D-only, or the unused half of a position) (19)
   slots to vary: 0 text, 3 colour, 0 media, 0 placeholder, 1 timing
   unsupported: none

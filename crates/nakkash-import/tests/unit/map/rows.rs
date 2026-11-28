@@ -98,6 +98,11 @@ fn check(
                 row.match_name
             );
         }
+        To::Stops => assert!(
+            kind.is_some_and(|kind| kind.items() == Some(&nakkash_format::item::STOPS[..])),
+            "{at}: `{}` writes stops, which its kind does not hold",
+            row.match_name
+        ),
         To::Ignore(_) | To::OnlyDefault(_) | To::OnlyDefaultWith(..) => {}
     });
 }

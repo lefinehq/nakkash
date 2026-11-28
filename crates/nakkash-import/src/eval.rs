@@ -56,6 +56,7 @@ impl Value {
             | Value::Layer(_)
             | Value::Marker(_)
             | Value::Mask(_)
+            | Value::Gradient(_)
             | Value::Opaque { .. } => {
                 return None;
             }

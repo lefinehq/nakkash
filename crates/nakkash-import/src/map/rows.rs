@@ -37,6 +37,9 @@ pub(super) enum To {
     /// The five sets of levels of a levels effect, from the data the
     /// project keeps for them in its histogram parameter.
     Levels,
+    /// The stops of a gradient paint, from the colour and alpha stops the
+    /// project keeps for its gradient: the paint's items.
+    Stops,
     /// Nowhere: it changes nothing a frame shows, for this reason.
     Ignore(&'static str),
     /// Nowhere, which is right only at its default; any other value is
@@ -262,6 +265,68 @@ pub(super) const MASK_MODES: &[(u32, &str)] = &[
 const LINE_CAPS: &[(i64, &str)] = &[(1, "butt"), (2, "round"), (3, "square")];
 const LINE_JOINS: &[(i64, &str)] = &[(1, "miter"), (2, "round"), (3, "bevel")];
 const FILL_RULES: &[(i64, &str)] = &[(1, "nonzero"), (2, "evenodd")];
+const GRADIENT_TYPES: &[(i64, &str)] = &[(1, "linear"), (2, "radial")];
+
+/// The group of a stroke's dashes, whose properties are the stroke's own.
+pub(super) const DASHES: &str = "ADBE Vector Stroke Dashes";
+
+/// A stroke's dash and gap lengths, in the order the scene lays them in, by
+/// match name and scene name. The project keeps only the lengths it was
+/// given, in this order; an odd count repeats, as the dashes of SVG do.
+pub(super) const DASH_LENGTHS: [(&str, &str); 6] = [
+    ("ADBE Vector Stroke Dash 1", "dash"),
+    ("ADBE Vector Stroke Gap 1", "gap"),
+    ("ADBE Vector Stroke Dash 2", "dash-2"),
+    ("ADBE Vector Stroke Gap 2", "gap-2"),
+    ("ADBE Vector Stroke Dash 3", "dash-3"),
+    ("ADBE Vector Stroke Gap 3", "gap-3"),
+];
+
+/// The rows of a stroke's dashes: its lengths, then its offset.
+const DASH_ROWS: [Row; 7] = [
+    row(
+        DASH_LENGTHS[0].0,
+        To::Prop(DASH_LENGTHS[0].1),
+        Convert::Number,
+        Missing::Absent,
+    ),
+    row(
+        DASH_LENGTHS[1].0,
+        To::Prop(DASH_LENGTHS[1].1),
+        Convert::Number,
+        Missing::Absent,
+    ),
+    row(
+        DASH_LENGTHS[2].0,
+        To::Prop(DASH_LENGTHS[2].1),
+        Convert::Number,
+        Missing::Absent,
+    ),
+    row(
+        DASH_LENGTHS[3].0,
+        To::Prop(DASH_LENGTHS[3].1),
+        Convert::Number,
+        Missing::Absent,
+    ),
+    row(
+        DASH_LENGTHS[4].0,
+        To::Prop(DASH_LENGTHS[4].1),
+        Convert::Number,
+        Missing::Absent,
+    ),
+    row(
+        DASH_LENGTHS[5].0,
+        To::Prop(DASH_LENGTHS[5].1),
+        Convert::Number,
+        Missing::Absent,
+    ),
+    row(
+        "ADBE Vector Stroke Offset",
+        To::Prop("dash-offset"),
+        Convert::Number,
+        Missing::Absent,
+    ),
+];
 const STAR_TYPES: &[(i64, &str)] = &[(1, "star"), (2, "polygon")];
 /// A shape's direction: 1 is the default, clockwise, and 3 reverses it. The
 /// meaning of 2, which some paths, rectangles and ellipses store, is not
@@ -1300,7 +1365,7 @@ const VECTOR_TRANSFORM: [Row; 7] = [
 ];
 
 /// The groups that become scene items, by match name.
-pub(super) static KINDS: [Kind; 63] = [
+pub(super) static KINDS: [Kind; 65] = [
     // A mask: its path in the mask space, which the import scales to the
     // layer's px; its mode and side come from its `mkif`.
     Kind {
@@ -1574,8 +1639,158 @@ pub(super) static KINDS: [Kind; 63] = [
                 Number,
                 Missing::Number(1.0),
             ),
+            DASH_ROWS[0],
+            DASH_ROWS[1],
+            DASH_ROWS[2],
+            DASH_ROWS[3],
+            DASH_ROWS[4],
+            DASH_ROWS[5],
+            DASH_ROWS[6],
+        ],
+        parts: &[(DASHES, Part::Rows)],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Vector Graphic - G-Fill",
+        item: "gradient-fill",
+        table: &SHAPES,
+        rows: &[
+            row(
+                "ADBE Vector Grad Type",
+                To::Setting("type", GRADIENT_TYPES),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Vector Grad Start Pt",
+                To::Prop("start"),
+                Point,
+                Absent,
+            ),
+            row("ADBE Vector Grad End Pt", To::Prop("end"), Point, Absent),
+            row(
+                "ADBE Vector Grad HiLite Length",
+                To::Prop("highlight"),
+                Percent,
+                Absent,
+            ),
+            row(
+                "ADBE Vector Grad HiLite Angle",
+                To::Prop("highlight-angle"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Vector Grad Colors", To::Stops, Number, Absent),
+            row(
+                "ADBE Vector Fill Opacity",
+                To::Prop("opacity"),
+                Percent,
+                Missing::Number(100.0),
+            ),
+            row(
+                "ADBE Vector Fill Rule",
+                To::Setting("rule", FILL_RULES),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Vector Blend Mode",
+                To::OnlyDefault("blend mode"),
+                Number,
+                Missing::Number(1.0),
+            ),
+            row(
+                "ADBE Vector Composite Order",
+                To::OnlyDefault("drawing over earlier paints"),
+                Number,
+                Missing::Number(1.0),
+            ),
         ],
         parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Vector Graphic - G-Stroke",
+        item: "gradient-stroke",
+        table: &SHAPES,
+        rows: &[
+            row(
+                "ADBE Vector Grad Type",
+                To::Setting("type", GRADIENT_TYPES),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Vector Grad Start Pt",
+                To::Prop("start"),
+                Point,
+                Absent,
+            ),
+            row("ADBE Vector Grad End Pt", To::Prop("end"), Point, Absent),
+            row(
+                "ADBE Vector Grad HiLite Length",
+                To::Prop("highlight"),
+                Percent,
+                Absent,
+            ),
+            row(
+                "ADBE Vector Grad HiLite Angle",
+                To::Prop("highlight-angle"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Vector Grad Colors", To::Stops, Number, Absent),
+            row(
+                "ADBE Vector Stroke Opacity",
+                To::Prop("opacity"),
+                Percent,
+                Missing::Number(100.0),
+            ),
+            row(
+                "ADBE Vector Stroke Width",
+                To::Prop("width"),
+                Number,
+                Missing::Number(2.0),
+            ),
+            row(
+                "ADBE Vector Stroke Line Cap",
+                To::Setting("cap", LINE_CAPS),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Vector Stroke Line Join",
+                To::Setting("join", LINE_JOINS),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Vector Stroke Miter Limit",
+                To::Prop("miter"),
+                Number,
+                Missing::Number(4.0),
+            ),
+            row(
+                "ADBE Vector Blend Mode",
+                To::OnlyDefault("blend mode"),
+                Number,
+                Missing::Number(1.0),
+            ),
+            row(
+                "ADBE Vector Composite Order",
+                To::OnlyDefault("drawing over earlier paints"),
+                Number,
+                Missing::Number(1.0),
+            ),
+            DASH_ROWS[0],
+            DASH_ROWS[1],
+            DASH_ROWS[2],
+            DASH_ROWS[3],
+            DASH_ROWS[4],
+            DASH_ROWS[5],
+            DASH_ROWS[6],
+        ],
+        parts: &[(DASHES, Part::Rows)],
         switch: None,
     },
     Kind {
@@ -4624,7 +4839,7 @@ pub(super) static KINDS: [Kind; 63] = [
 ];
 
 /// The policy for groups that are not items, by match name.
-pub(super) static POLICIES: [(&str, Policy); 32] = [
+pub(super) static POLICIES: [(&str, Policy); 31] = [
     ("ADBE Root Vectors Group", Policy::Through),
     ("ADBE Effect Parade", Policy::Through),
     ("ADBE Text Animators", Policy::Through),
@@ -4659,10 +4874,6 @@ pub(super) static POLICIES: [(&str, Policy); 32] = [
     (
         "ADBE Vector Materials Group",
         Policy::Ignore("materials of 3D shapes"),
-    ),
-    (
-        "ADBE Vector Stroke Dashes",
-        Policy::OnlyEmpty("dashed strokes"),
     ),
     (
         "ADBE Vector Stroke Taper",

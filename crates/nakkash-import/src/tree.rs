@@ -228,6 +228,12 @@ impl fmt::Display for Value {
                 fmt_num(marker.duration)
             ),
             Value::Mask(id) => write!(f, "mask {id}"),
+            Value::Gradient(stops) => write!(
+                f,
+                "gradient, {} colour stops, {} alpha stops",
+                stops.colors.len(),
+                stops.alphas.len()
+            ),
             Value::Opaque { reason } => write!(f, "opaque {reason}"),
         }
     }
