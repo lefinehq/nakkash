@@ -576,12 +576,50 @@ fn an_earlier_peak_holds_no_frame_back() {
     assert!(at_once > 1, "frames drawn at once: {at_once}");
 }
 
+/// A scene of fifty frames whose second is far heavier than the rest: a
+/// disc blurred by 300 px on frame 1, not blurred before or after it.
+const HEAVY_FIRST: &str = r##"{"nakkash":1,"size":"1920x1080","fps":5,"dur":"10s","layers":[{"id":"disc","at":"960 540","shapes":[{"ellipse":[800,800]},{"fill":"#4656D8"}],"fx":[{"gaussian-blur":0,"anim":{"blurriness":"0 -> 300 -> 0 @0f-2f"}}]}]}"##;
+
+/// A frame that panics while frames drawn ahead of their turn wait for it
+/// reaches the caller at once: the frames waiting their turn are let go,
+/// not left waiting for a frame that will never be handed over.
+#[test]
+fn a_panic_in_order_reaches_the_caller_promptly() {
+    let _turn = machine_turn();
+    let before = THREADS.load(Ordering::Relaxed);
+    // Two threads hand four frames ahead at most; fifty frames wait.
+    limit_threads(NonZero::new(2).unwrap());
+    let (done, finished) = std::sync::mpsc::channel();
+    let caller = std::thread::spawn(move || {
+        // Frame 1 is blurred far, so the other thread draws the frames
+        // after it and waits for its turn long before it is handed over.
+        // (Frame 0 is drawn alone, while what a frame costs is unknown.)
+        let session: Session = HEAVY_FIRST.parse().unwrap();
+        let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            session.render_in_order(0..50, RenderOptions::GOLDEN, |frame, _| {
+                assert_ne!(frame, 1, "frame 1, drawn last, panics");
+                Ok(())
+            })
+        }));
+        let _ = done.send(run.is_err());
+    });
+    let panicked = finished.recv_timeout(std::time::Duration::from_secs(20));
+    THREADS.store(before, Ordering::Relaxed);
+    assert_eq!(
+        panicked,
+        Ok(true),
+        "the panic reached the caller within 20 s"
+    );
+    caller.join().expect("the caller's thread ended");
+}
+
 /// A diff's frames, and a fidelity run's, are drawn on the drawing pool,
 /// as a render's are, so frames and their rows share its threads ([D75]).
 ///
 /// [D75]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d75-a-frame-is-drawn-on-every-thread-of-its-render
 #[test]
 fn each_frame_draws_on_the_pool() {
+    let _turn = machine_turn();
     let session: Session = TINY.parse().unwrap();
     let pools = session
         .each_frame((0..6).collect(), &|_, _: usize| {

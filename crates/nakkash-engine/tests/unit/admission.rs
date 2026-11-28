@@ -11,7 +11,7 @@ use tracing_subscriber::Layer;
 use tracing_subscriber::layer::{Context, SubscriberExt};
 
 use super::*;
-use crate::test_support::with_subscriber;
+use crate::test_support::{machine_turn, with_subscriber};
 
 const MIB: u64 = 1 << 20;
 
@@ -210,6 +210,7 @@ fn the_cost_of_a_frame_is_the_most_any_frame_cost() {
 /// back in index order, however many threads take them.
 #[test]
 fn every_index_is_worked_once_and_answered_in_order() {
+    let _turn = machine_turn();
     let worked = Mutex::new(Vec::new());
     let answers = frames_admitted(40, |i| {
         worked.lock().unwrap().push(i);
@@ -227,6 +228,7 @@ fn every_index_is_worked_once_and_answered_in_order() {
 /// threads fail in; once a frame failed, no frame not yet started starts.
 #[test]
 fn the_failure_of_the_lowest_key_is_reported_and_stops_the_rest() {
+    let _turn = machine_turn();
     let started = AtomicUsize::new(0);
     let failed = frames_admitted(200, |i| {
         started.fetch_add(1, Ordering::SeqCst);
@@ -266,6 +268,7 @@ impl<S: Subscriber> Layer<S> for Seen {
 /// draws it.
 #[test]
 fn the_caller_s_subscriber_sees_every_frame() {
+    let _turn = machine_turn();
     let seen = Seen::default();
     let count = seen.clone();
     with_subscriber(tracing_subscriber::registry().with(seen), || {
@@ -276,4 +279,31 @@ fn the_caller_s_subscriber_sees_every_frame() {
         .unwrap();
     });
     assert_eq!(count.0.load(Ordering::SeqCst), 12);
+}
+
+/// A frame that panics stops the loop and the panic reaches the caller at
+/// once, whichever frame it is: the first, while what a frame costs is
+/// unknown and every other thread waits for it to end, or a later one. It
+/// never leaves the other threads waiting for a frame that will not end.
+#[rstest]
+#[case::the_first_frame(0)]
+#[case::a_later_frame(5)]
+fn a_frame_that_panics_reaches_the_caller_promptly(#[case] panics: usize) {
+    let _turn = machine_turn();
+    let (done, finished) = std::sync::mpsc::channel();
+    let caller = std::thread::spawn(move || {
+        let run = std::panic::catch_unwind(|| {
+            frames_admitted(16, |i| {
+                assert_ne!(i, panics, "frame {i} panics");
+                std::thread::sleep(std::time::Duration::from_millis(2));
+                Ok(i)
+            })
+        });
+        let _ = done.send(run.is_err());
+    });
+    let panicked = finished
+        .recv_timeout(std::time::Duration::from_secs(20))
+        .expect("the loop ended within 20 s instead of waiting forever");
+    assert!(panicked, "the frame's panic reached the caller");
+    caller.join().expect("the caller's thread ended");
 }

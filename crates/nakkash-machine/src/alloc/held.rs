@@ -19,10 +19,15 @@
 //!   frame keeps for later uses, which the budget counts as a share of its
 //!   own: they count once, at the most held when they were made, and not
 //!   beside what the thread holds after;
-//! - a block another thread took and this one gives back takes the count
-//!   down to nothing at most, never below; so a thread that gives back
-//!   others' blocks while it holds its own counts less than it holds by
-//!   at most what it gave back, as the grids' own count per frame does.
+//! - a block taken before [`start`], or by another thread, and given back
+//!   by this one after takes the count down to nothing at most, never
+//!   below; so a thread that gives back such blocks while it holds its own
+//!   counts less than it holds, by at most the bytes of such blocks it
+//!   gives back, as the grids' own count per frame does;
+//! - blocks taken on this thread by work of another frame (rows it works
+//!   while it waits) count here, and blocks a frame's rows take on other
+//!   threads count there: the count is the thread's, and a frame's only as
+//!   far as its thread does its work.
 //!
 //! The count is a thread-local pair of numbers with no destructor, so the
 //! allocator reads and writes it without allocating, on every thread, at

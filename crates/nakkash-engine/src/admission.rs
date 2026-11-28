@@ -14,7 +14,8 @@
 //! held at once ([`nakkash_raster::memory::frame_peak`]) and the big blocks
 //! its thread held at once ([`nakkash_machine::held`]), both counted from
 //! the frame's start on the thread that draws it, which makes its buffers
-//! even when other threads work its rows. Drawings it keeps for later uses
+//! even when other threads work its rows (as the raster draws today; see
+//! the limits below). Drawings it keeps for later uses
 //! leave both counts once kept, and are counted apart
 //! ([`nakkash_raster::memory::frame_kept_peak`]): the budget lets every
 //! frame at once keep drawings in one share, at most half of it, so they
@@ -34,13 +35,33 @@
 //! resident at every decision, which stops new frames from starting as
 //! soon as the growth shows. Blocks below a mebibyte are not counted per
 //! frame; they are in what is resident, and in what the budget's room
-//! leaves beside the grids. A thread that gives back another thread's
-//! block counts less than it holds, by at most that block, as the grids'
-//! count per frame always has.
+//! leaves beside the grids. The counts are kept per thread, and a frame
+//! is the work its thread does between its start and its end, so:
+//! - a thread that gives back, during the frame, blocks taken before the
+//!   frame started (an earlier pass's masks, an earlier frame's buffers)
+//!   or taken by another thread counts less than it holds, by at most the
+//!   bytes of such blocks it gives back, as the grids' count per frame
+//!   always has;
+//! - rows of other frames that the frame's thread works while it waits
+//!   for its own rows count against this frame, which counts it more;
+//! - big blocks the frame's own rows make on other threads count against
+//!   whatever those threads draw, not this frame, which counts it less:
+//!   that the frame's thread makes its buffers is how the raster draws
+//!   today (its rows fill buffers the frame's thread made), not a rule the
+//!   count can hold, and the reading of what is resident covers the rest.
+//!
+//! **One frame loop at a time.** Each loop plans against the whole budget.
+//! Two loops in one process at once (a library caller's, or tests) each
+//! hold the budget alone, so together they may hold twice it; and a pool
+//! thread waiting in one loop may take up the other loop's frames on top
+//! of its own, which resets its counts mid-frame. The `nakkash` binary
+//! runs one loop at a time.
 //!
 //! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
 //! [D95]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d95-big-blocks-are-kept-in-one-store-inside-the-budget-and-the-budget-grows-with-the-frames-drawn-at-once
 
+use std::any::Any;
+use std::panic::{self, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::Duration;
@@ -72,7 +93,9 @@ const WAIT: Duration = Duration::from_millis(5);
 /// The failure of the lowest key `work` returned.
 ///
 /// # Panics
-/// When `work` panics.
+/// When `work` panics: the frame gives up its place, no frame not yet
+/// started starts, and once the frames being drawn end, the first panic
+/// is resumed on the caller's thread.
 pub(crate) fn frames_admitted<T: Send>(
     n: usize,
     work: impl Fn(usize) -> Result<T, Failure> + Sync,
@@ -81,6 +104,9 @@ pub(crate) fn frames_admitted<T: Send>(
     let next = AtomicUsize::new(0);
     let stop = AtomicBool::new(false);
     let failure: Mutex<Option<Failure>> = Mutex::new(None);
+    // The payload of the first frame that panicked, handed back to the
+    // caller once every thread has stopped.
+    let panicked: Mutex<Option<Box<dyn Any + Send>>> = Mutex::new(None);
     // Frames being drawn, and the signal a thread waiting to start one
     // waits for.
     let drawing = AtomicUsize::new(0);
@@ -126,53 +152,57 @@ pub(crate) fn frames_admitted<T: Send>(
                 ended.1.notify_all();
                 break;
             }
-            // The frame's place is given back however its work ends: as a
-            // panic in it unwinds too, when it also stops the loop, so the
-            // threads waiting for room leave and the panic reaches the
-            // caller (#320).
-            let place = Place {
-                drawing: &drawing,
-                ended: &ended.1,
-                stop: &stop,
-            };
             memory::note_frames_at_once(beside as u64 + 1);
             // The frame's counts start on the thread that draws it, and the
             // block store's clock ticks.
             memory::frame_start();
             nakkash_machine::held::start();
-            let done = work(index);
-            // Noted before the frame's place is given up, so a frame that
-            // starts in its place is admitted on its cost too.
-            costs.note(frame_cost(
-                memory::frame_peak(),
-                nakkash_machine::held::peak(),
-                memory::frame_kept_peak(),
-            ));
-            drop(place);
+            // A panic is caught here so the frame's place is given up and
+            // the loop stops: else the threads waiting for it to end would
+            // wait forever, and the pool would never hand the panic back.
+            let done = panic::catch_unwind(AssertUnwindSafe(|| work(index)));
+            if done.is_ok() {
+                // Noted before the frame's place is given up, so a frame
+                // that starts in its place is admitted on its cost too.
+                costs.note(frame_cost(
+                    memory::frame_peak(),
+                    nakkash_machine::held::peak(),
+                    memory::frame_kept_peak(),
+                ));
+            }
+            drawing.fetch_sub(1, Ordering::AcqRel);
+            ended.1.notify_all();
             match done {
-                Ok(answer) => {
+                Ok(Ok(answer)) => {
                     *answers[index]
                         .lock()
                         .unwrap_or_else(PoisonError::into_inner) = Some(answer);
                 }
-                Err(failed) => {
+                Ok(Err(failed)) => {
                     stop.store(true, Ordering::Relaxed);
                     let mut first = failure.lock().unwrap_or_else(PoisonError::into_inner);
                     if first.as_ref().is_none_or(|(at, _)| failed.0 < *at) {
                         *first = Some(failed);
                     }
                 }
+                Err(payload) => {
+                    stop.store(true, Ordering::Relaxed);
+                    // The first panic is the one handed back.
+                    (panicked.lock().unwrap_or_else(PoisonError::into_inner))
+                        .get_or_insert(payload);
+                }
             }
         }
     };
-    // The default dispatcher is per thread: a scoped one (a test's, or the
-    // CLI's `--timings`) does not reach the pool's threads by itself.
+    // The default dispatcher is per thread: a scoped one (a test's, or a
+    // library caller's) does not reach the pool's threads by itself.
     let dispatch = tracing::dispatcher::get_default(Clone::clone);
     let in_dispatch = || tracing::dispatcher::with_default(&dispatch, worker);
     // Every thread of the pool takes frames until none is left, then works
     // the rows of frames still being drawn. The frames are not tasks of the
-    // pool: a thread waiting for a frame's rows takes only rows, never a
-    // frame that would sit on top of the one it is in.
+    // pool: while this is the process's one frame loop, a thread waiting
+    // for a frame's rows takes only rows, never a frame that would sit on
+    // top of the one it is in (see the module's limits for two loops).
     match crate::session::pool() {
         Some(pool) if pool.current_thread_index().is_none() => {
             pool.broadcast(|_| in_dispatch());
@@ -180,6 +210,12 @@ pub(crate) fn frames_admitted<T: Send>(
         // Already drawing on the pool, or without one: this thread takes
         // every frame.
         _ => in_dispatch(),
+    }
+    if let Some(payload) = panicked
+        .into_inner()
+        .unwrap_or_else(PoisonError::into_inner)
+    {
+        panic::resume_unwind(payload);
     }
     match failure.into_inner().unwrap_or_else(PoisonError::into_inner) {
         Some(failed) => Err(failed),
@@ -192,29 +228,6 @@ pub(crate) fn frames_admitted<T: Send>(
                     .expect("with no failure, every frame was worked and answered")
             })
             .collect()),
-    }
-}
-
-/// A frame's place among those being drawn, given back when dropped: once
-/// its work ends, or as a panic in it unwinds, when it also stops the
-/// loop, so the threads waiting for room leave and the panic reaches the
-/// caller.
-struct Place<'a> {
-    /// The frames being drawn.
-    drawing: &'a AtomicUsize,
-    /// The signal threads waiting to start a frame wait for.
-    ended: &'a Condvar,
-    /// Whether the loop stops.
-    stop: &'a AtomicBool,
-}
-
-impl Drop for Place<'_> {
-    fn drop(&mut self) {
-        if std::thread::panicking() {
-            self.stop.store(true, Ordering::Relaxed);
-        }
-        self.drawing.fetch_sub(1, Ordering::AcqRel);
-        self.ended.notify_all();
     }
 }
 

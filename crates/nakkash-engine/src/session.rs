@@ -543,11 +543,16 @@ impl Session {
         options: RenderOptions,
         each: impl Fn(u32, Image) -> Result<()> + Sync,
     ) -> Result<()> {
-        self.render_each(frames, options, |frame, drawn| {
-            drawn
-                .and_then(|image| each(frame, image))
-                .map_err(|d| (frame, d))
-        })
+        self.render_each(
+            frames,
+            options,
+            |frame, drawn| {
+                drawn
+                    .and_then(|image| each(frame, image))
+                    .map_err(|d| (frame, d))
+            },
+            || {},
+        )
     }
 
     /// Draws every frame of `frames` as [`Session::render_frames`] does, and
@@ -572,7 +577,13 @@ impl Session {
             each,
         });
         let turn = Condvar::new();
-        self.render_each(frames, options, |frame, drawn| {
+        // A frame that panics is never handed over: the frames waiting
+        // their turn behind it are let go, and the panic reaches the caller.
+        let abandoned = || {
+            order.lock().unwrap_or_else(PoisonError::into_inner).failed = true;
+            turn.notify_all();
+        };
+        let handing = |frame, drawn: Result<Image>| {
             let mut order = order.lock().unwrap_or_else(PoisonError::into_inner);
             // The next frame is being drawn by a thread that does not wait,
             // so this wait ends, unless that frame fails.
@@ -593,16 +604,21 @@ impl Session {
             }
             turn.notify_all();
             handed
-        })
+        };
+        self.render_each(frames, options, handing, abandoned)
     }
 
     /// The worker loop of both renders: `each` gets every frame's image, or
-    /// the failure to draw it, and fails with the frame that failed.
+    /// the failure to draw it, and fails with the frame that failed. When a
+    /// frame panics, drawn or handed to `each`, `abandoned` runs on its
+    /// thread as the panic unwinds, so a caller that makes frames wait for
+    /// one another lets them go; the panic then reaches the caller.
     fn render_each(
         &self,
         frames: Range<u32>,
         options: RenderOptions,
         each: impl Fn(u32, Result<Image>) -> std::result::Result<(), (u32, Diagnostic)> + Sync,
+        abandoned: impl Fn() + Sync,
     ) -> Result<()> {
         // Declared first, so it settles the block store after the frames
         // kept to be copied are let go too.
@@ -624,6 +640,7 @@ impl Session {
         let bytes = u64::from(width) * u64::from(height) * 4;
         let held = crate::held::Held::new(bytes, workers(frames.len()) as usize);
         self.on_threads(frames, |frame| {
+            let _unwinding = OnUnwind(&abandoned);
             let drawn = self.display_list(f64::from(frame)).and_then(|list| {
                 let id = nakkash_raster::frame_identity(&list, width, height, options);
                 held.image(id, || self.draw(&list, options))
@@ -1192,6 +1209,18 @@ fn threads_for(frames: usize, processors: usize, limit: usize) -> u32 {
         limit => limit,
     };
     threads.min(frames.max(1)) as u32
+}
+
+/// Runs its function when dropped while the thread panics: what a frame
+/// leaves to others when it unwinds instead of ending.
+struct OnUnwind<'a, F: Fn()>(&'a F);
+
+impl<F: Fn()> Drop for OnUnwind<'_, F> {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            (self.0)();
+        }
+    }
 }
 
 /// The frames of [`Session::render_in_order`] drawn ahead of their turn.
