@@ -2,8 +2,12 @@
 //! "frame" and prints one JSON line with its hash. Frames run different
 //! code: frame 0 `even`, frame 1 `odd`, frame 2 `tabled` (a table a
 //! `const fn` fills), frame 3 the shapes (a trait method a new inherent one
-//! could shadow, a struct read through a generic).
+//! could shadow, a struct read through a generic), frames 4 and 5 an order
+//! and a sum (trait methods the impls take from their traits), frame 6 a
+//! blend (a trait imported `as _`).
 
+mod blend;
+mod order;
 mod shapes;
 
 /// A table entry, evaluated while compiling.
@@ -51,7 +55,10 @@ fn main() {
         0 => even(frame),
         1 => odd(frame),
         2 => tabled(frame),
-        _ => shapes::drawn(frame, smaller(frame, 3)),
+        3 => shapes::drawn(frame, smaller(frame, 3)),
+        4 => order::nearer(frame),
+        5 => order::summed(frame),
+        _ => blend::blended(frame),
     };
     println!("{{\"frame\":{frame},\"hash\":\"{hash:016x}\"}}");
 }

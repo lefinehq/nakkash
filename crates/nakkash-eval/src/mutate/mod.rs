@@ -19,10 +19,10 @@ use serde::Serialize;
 use syn::visit::{self, Visit};
 use syn::{Attribute, Expr, Meta};
 
-use self::operators::{Context, Node, Operator, Site};
+use self::operators::{Context, Node, Operator, Site, Traits};
 use crate::rules::{Operator as Id, RepoPath, Rules};
-use crate::source::SourceIndex;
 use crate::source::crates::{CrateKind, CrateRoot};
+use crate::source::{ItemKind, SourceIndex};
 
 /// One edit of a file: the bytes `byte_range` of its text become `text`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -126,15 +126,25 @@ pub fn generate(
         .filter(|root| packages.contains(root.package.as_str()))
         .map(|root| (root.krate.as_str(), root.package.as_str()))
         .collect();
-    let files: BTreeMap<&RepoPath, &str> = (index.items.iter())
-        .filter_map(|item| Some((&item.file, *krates.get(item.key.path.krate.as_str())?)))
+    let files: BTreeMap<&RepoPath, (&str, &str)> = (index.items.iter())
+        .filter_map(|item| {
+            let krate = item.key.path.krate.as_str();
+            Some((&item.file, (krate, *krates.get(krate)?)))
+        })
         .collect();
+    let mut traits: BTreeMap<&str, Vec<Vec<String>>> = BTreeMap::new();
+    for item in (index.items.iter()).filter(|item| item.kind == ItemKind::Trait) {
+        let path = &item.key.path;
+        let named = path.module.iter().chain(&path.name).cloned().collect();
+        traits.entry(path.krate.as_str()).or_default().push(named);
+    }
     let operators: Vec<&Operator> = (rules.mutate.operators.iter())
         .filter_map(|id| operators::operator(*id))
         .collect();
     let mut strata: BTreeMap<(Id, &str), Vec<Mutation>> = BTreeMap::new();
-    for (file, package) in files {
-        for mutation in mutations_of(tree, file, package, &operators)? {
+    for (file, (krate, package)) in files {
+        let traits = traits.get(krate).map_or(&[][..], Vec::as_slice);
+        for mutation in mutations_of(tree, file, package, &operators, traits)? {
             strata
                 .entry((mutation.operator, package))
                 .or_default()
@@ -171,10 +181,11 @@ pub fn mutations_of(
     file: &RepoPath,
     package: &str,
     operators: &[&Operator],
+    traits: &Traits,
 ) -> Result<Vec<Mutation>> {
     let path = file.under(tree);
     let text = fs::read_to_string(&path).map_err(|e| Diagnostic::io("read", &path, &e))?;
-    let mutations = mutations_in(&text, file, package, operators);
+    let mutations = mutations_in(&text, file, package, operators, traits);
     proc_macro2::extra::invalidate_current_thread_spans();
     mutations
 }
@@ -188,6 +199,7 @@ pub fn mutations_in(
     file: &RepoPath,
     package: &str,
     operators: &[&Operator],
+    traits: &Traits,
 ) -> Result<Vec<Mutation>> {
     let parsed = syn::parse_file(text).map_err(|e| {
         let at = e.span().start();
@@ -201,6 +213,7 @@ pub fn mutations_in(
     })?;
     let mut walker = Walker {
         context: Context::default(),
+        traits,
         sites: Vec::new(),
     };
     walker.visit_file(&parsed);
@@ -252,6 +265,8 @@ fn test_code(attrs: &[Attribute]) -> bool {
 struct Walker<'a> {
     /// The context of what is being walked.
     context: Context,
+    /// The traits of the crate.
+    traits: &'a Traits,
     /// The sites found.
     sites: Vec<Site<'a>>,
 }
@@ -316,11 +331,20 @@ impl<'a> Visit<'a> for Walker<'a> {
             self.sites.push(Site {
                 node: Node::TraitImpl(item),
                 context: self.context,
+                traits: self.traits,
             });
         }
         for member in &item.items {
             self.visit_impl_item(member);
         }
+    }
+
+    fn visit_item_use(&mut self, item: &'a syn::ItemUse) {
+        self.sites.push(Site {
+            node: Node::Use(item),
+            context: self.context,
+            traits: self.traits,
+        });
     }
 
     fn visit_item_const(&mut self, item: &'a syn::ItemConst) {
@@ -364,6 +388,7 @@ impl<'a> Visit<'a> for Walker<'a> {
         self.sites.push(Site {
             node: Node::Stmt(stmt),
             context: self.context,
+            traits: self.traits,
         });
         visit::visit_stmt(self, stmt);
     }
@@ -372,6 +397,7 @@ impl<'a> Visit<'a> for Walker<'a> {
         self.sites.push(Site {
             node: Node::Expr(expr),
             context: self.context,
+            traits: self.traits,
         });
         let context = Context {
             element: false,
@@ -394,6 +420,7 @@ impl<'a> Walker<'a> {
                 walker.sites.push(Site {
                     node: Node::Expr(expr),
                     context: constant,
+                    traits: walker.traits,
                 });
                 for element in &array.elems {
                     let context = Context {

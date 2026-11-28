@@ -26,7 +26,7 @@ use nakkash_eval::select::Affected;
 use nakkash_eval::source::cfg::Known;
 
 /// The toy's frames.
-const FRAMES: u64 = 4;
+const FRAMES: u64 = 7;
 
 /// The toy's sources.
 fn toy() -> PathBuf {
@@ -60,7 +60,14 @@ fn run(command: &mut Command) -> String {
 /// and its text) made.
 fn checkout(name: &str, edit: Option<(&str, &str)>) -> PathBuf {
     let dir = scratch(name);
-    for file in ["Cargo.toml", "Cargo.lock", "src/main.rs", "src/shapes.rs"] {
+    for file in [
+        "Cargo.toml",
+        "Cargo.lock",
+        "src/main.rs",
+        "src/shapes.rs",
+        "src/order.rs",
+        "src/blend.rs",
+    ] {
         let to = dir.join(file);
         fs::create_dir_all(to.parent().unwrap()).unwrap();
         fs::copy(toy().join(file), to).unwrap();

@@ -114,6 +114,11 @@ file = "Cargo.lock"
 [[global]]
 file = "rust-toolchain.toml"
 
+# Which untracked files git shows, and so which new files the change model
+# sees beside the ones cargo builds.
+[[global]]
+file = ".gitignore"
+
 [[global]]
 kind = "build_script"
 
@@ -218,6 +223,47 @@ under = "skills/"
 
 [[ignore]]
 under = "bench/"
+
+# The tools' own settings, which no build reads: spelling, lints,
+# formatting, licence checks, TOML layout; and the licences.
+[[ignore]]
+file = "_typos.toml"
+
+[[ignore]]
+file = "clippy.toml"
+
+[[ignore]]
+file = "rustfmt.toml"
+
+[[ignore]]
+file = "deny.toml"
+
+[[ignore]]
+file = "taplo.toml"
+
+[[ignore]]
+file = "LICENSE-APACHE"
+
+[[ignore]]
+file = "LICENSE-MIT"
+
+# The vendored crate's files cargo does not build from: the manifest as
+# published before normalising, its packaging note, its licences and its
+# examples, which are targets of their own.
+[[ignore]]
+file = "vendor/vello_cpu/Cargo.toml.orig"
+
+[[ignore]]
+file = "vendor/vello_cpu/.cargo_vcs_info.json"
+
+[[ignore]]
+file = "vendor/vello_cpu/LICENSE-APACHE"
+
+[[ignore]]
+file = "vendor/vello_cpu/LICENSE-MIT"
+
+[[ignore]]
+under = "vendor/vello_cpu/examples/"
 
 # Every crate's tests, their data and snapshots: test targets, never the
 # binary. A Rust file the binary's module tree reads, or a file an item
@@ -335,4 +381,4 @@ mem_mib = 512
 # 6. What the mutation runs edit, and how (Plan B Tasks 15 and 21).
 [mutate]
 crates = ["nakkash-raster", "nakkash-engine"]
-operators = ["literal", "compare", "arith", "swap-args", "delete-stmt", "shadow", "const-eval", "table"]
+operators = ["literal", "compare", "arith", "swap-args", "delete-stmt", "shadow", "const-eval", "table", "override", "import"]

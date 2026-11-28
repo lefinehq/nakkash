@@ -212,7 +212,7 @@ fn mutate_error_messages() {
     let errors = [
         apply("abc", &[edit(0..2), edit(1..3)]).unwrap_err(),
         apply("abc", &[edit(2..9)]).unwrap_err(),
-        mutations_in("fn (", &file, "fx", &[]).unwrap_err(),
+        mutations_in("fn (", &file, "fx", &[], &[]).unwrap_err(),
     ];
     let lines: Vec<String> = errors.iter().map(ToString::to_string).collect();
     insta::assert_snapshot!(lines.join("\n"));
@@ -240,7 +240,7 @@ proptest! {
     #[test]
     fn a_never_panicking_mutation_walker(text in "[a-z0-9 +*<>=;(){}\\[\\]:,&!]{0,60}") {
         let operators: Vec<&Operator> = OPERATORS.iter().collect();
-        if let Ok(mutations) = mutations_in(&text, &repo("src/lib.rs"), "fx", &operators) {
+        if let Ok(mutations) = mutations_in(&text, &repo("src/lib.rs"), "fx", &operators, &[]) {
             for mutation in mutations {
                 let _ = apply(&text, &mutation.edits);
             }

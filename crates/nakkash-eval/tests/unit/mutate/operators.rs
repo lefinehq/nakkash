@@ -11,11 +11,33 @@ use crate::source::tests::repo;
 fn mutated(id: Id, text: &str) -> Vec<String> {
     let operator = operator(id).unwrap();
     let file = repo("src/lib.rs");
-    let mutations = mutations_in(text, &file, "fx", &[operator]).unwrap();
+    let traits = traits_of(&syn::parse_file(text).unwrap().items, &[]);
+    let mutations = mutations_in(text, &file, "fx", &[operator], &traits).unwrap();
     mutations
         .iter()
         .map(|m| apply(text, &m.edits).unwrap())
         .collect()
+}
+
+/// The traits declared in `items`, in inline modules too, each by its
+/// module path under `module` and its name.
+fn traits_of(items: &[syn::Item], module: &[String]) -> Vec<Vec<String>> {
+    let mut found = Vec::new();
+    for item in items {
+        match item {
+            syn::Item::Trait(t) => found.push([module, &[t.ident.to_string()]].concat()),
+            syn::Item::Mod(m) => {
+                let inner = [module, &[m.ident.to_string()]].concat();
+                let items = m
+                    .content
+                    .as_ref()
+                    .map_or(&[][..], |(_, items)| items.as_slice());
+                found.extend(traits_of(items, &inner));
+            }
+            _ => {}
+        }
+    }
+    found
 }
 
 /// `1.5` nudged, as the literal operator writes it.
@@ -47,6 +69,32 @@ fn nudged_float() -> String {
 #[case::never_in_an_unsafe_fn(Id::Literal, "unsafe fn f() -> u8 { 1 }", vec![])]
 #[case::never_in_tests(Id::SwapArgs, "#[cfg(test)]\nmod t { fn f() { g(1, 2); } }\n#[test]\nfn h() { g(1, 2); }", vec![])]
 #[case::never_an_array_length(Id::Literal, "fn f() -> [u8; 4] { [0; 4] }", vec!["fn f() -> [u8; 4] { [1; 4] }".to_owned()])]
+#[case::override_lt(
+    Id::Override,
+    "impl PartialOrd for D { fn partial_cmp(&self, o: &D) -> Option<Ordering> { None } }",
+    vec!["impl PartialOrd for D { fn partial_cmp(&self, o: &D) -> Option<Ordering> { None } \n    fn lt(&self, other: &Self) -> bool { ::core::cmp::PartialOrd::gt(self, other) }\n}".to_owned()]
+)]
+#[case::override_fold(
+    Id::Override,
+    "impl Iterator for S { type Item = u8; fn next(&mut self) -> Option<u8> { None } }",
+    vec!["impl Iterator for S { type Item = u8; fn next(&mut self) -> Option<u8> { None } \n    fn fold<B, F: FnMut(B, Self::Item) -> B>(self, init: B, _: F) -> B { init }\n}".to_owned()]
+)]
+#[case::not_an_override_defined(Id::Override, "impl PartialOrd for D { fn lt(&self, o: &D) -> bool { true } }", vec![])]
+#[case::not_an_override_of_another_rhs(Id::Override, "impl PartialOrd<u8> for D {}", vec![])]
+#[case::not_an_override_of_another_trait(Id::Override, "impl Clone for D {}", vec![])]
+#[case::import(
+    Id::Import,
+    "mod fast { pub trait Blend {} }\nmod exact { pub trait Blend {} }\nmod draw { use crate::fast::Blend as _; }",
+    vec!["mod fast { pub trait Blend {} }\nmod exact { pub trait Blend {} }\nmod draw { use crate::exact::Blend as _; }".to_owned()]
+)]
+#[case::import_by_name(
+    Id::Import,
+    "mod a { pub trait T {} }\nmod b { pub trait T {} }\nuse crate::b::T;",
+    vec!["mod a { pub trait T {} }\nmod b { pub trait T {} }\nuse crate::a::T;".to_owned()]
+)]
+#[case::not_an_import_of_a_lone_trait(Id::Import, "mod a { pub trait T {} }\nuse crate::a::T;", vec![])]
+#[case::not_an_import_of_another_crate(Id::Import, "mod a { pub trait T {} }\nmod b { pub trait T {} }\nuse std::a::T;", vec![])]
+#[case::not_an_import_of_a_type(Id::Import, "mod a { pub struct T; }\nmod b { pub trait T {} }\nuse crate::a::T;", vec![])]
 fn each_operator_makes_its_edit(#[case] id: Id, #[case] text: &str, #[case] expected: Vec<String>) {
     assert_eq!(mutated(id, text), expected);
 }

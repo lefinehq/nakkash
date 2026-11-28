@@ -531,6 +531,11 @@ pub enum Operator {
     ConstEval,
     /// One element of a `const` or `static` array.
     Table,
+    /// A trait method the impl took from the trait, defined in the impl:
+    /// `lt` of a `PartialOrd`, `fold` of an `Iterator`.
+    Override,
+    /// A trait import moved to another trait of the same name in the crate.
+    Import,
 }
 
 impl Rules {

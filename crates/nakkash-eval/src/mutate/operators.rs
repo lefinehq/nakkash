@@ -3,9 +3,10 @@
 //! applies and the edit it makes there.
 //!
 //! An operator sees one site of the syntax tree with its context
-//! ([`Site`]): an expression, a statement or a trait impl, and whether it
-//! lies in code evaluated while compiling (a `const fn`, `const` or
-//! `static`) or is an element of such an array. The walker never offers a
+//! ([`Site`]): an expression, a statement, a trait impl or a `use`, and
+//! whether it lies in code evaluated while compiling (a `const fn`,
+//! `const` or `static`) or is an element of such an array, with the traits
+//! of its crate. The walker never offers a
 //! site inside `unsafe` code (ruling G7), test code, a type, a pattern or
 //! an attribute.
 
@@ -27,7 +28,13 @@ pub enum Node<'a> {
     Stmt(&'a Stmt),
     /// A trait impl.
     TraitImpl(&'a syn::ItemImpl),
+    /// A `use`.
+    Use(&'a syn::ItemUse),
 }
+
+/// The traits of a crate, each by its module path from the crate's root
+/// and its name (`["fast", "Blend"]`).
+pub type Traits = [Vec<String>];
 
 /// Where a site lies.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -46,6 +53,8 @@ pub struct Site<'a> {
     pub node: Node<'a>,
     /// Where it lies.
     pub context: Context,
+    /// The traits of its crate.
+    pub traits: &'a Traits,
 }
 
 /// One edit: replace a byte range of a file's text.
@@ -108,6 +117,16 @@ pub static OPERATORS: &[Operator] = &[
         id: Id::Table,
         applies: |site| number(site).is_some() && site.context.element,
         rewrite: |site, _| number(site).map(nudged).into_iter().flatten().collect(),
+    },
+    Operator {
+        id: Id::Override,
+        applies: |site| overridable(site).is_some(),
+        rewrite: |site, _| overridable(site).into_iter().collect(),
+    },
+    Operator {
+        id: Id::Import,
+        applies: |site| moved_import(site).is_some(),
+        rewrite: |site, _| moved_import(site).into_iter().collect(),
     },
 ];
 
@@ -287,6 +306,92 @@ fn shadow(site: &Site<'_>, _: &str) -> Vec<Replace> {
     };
     let end = range(item.span()).end;
     vec![(end..end, format!("\n\n{added}\n"))]
+}
+
+/// Trait methods a trait provides that an impl may define instead, each
+/// with a definition whose result differs from the provided one: `lt` as
+/// `gt`, a `fold` that never folds (which `sum` and `count` run).
+const OVERRIDES: &[(&str, &str, &str)] = &[
+    (
+        "PartialOrd",
+        "lt",
+        "fn lt(&self, other: &Self) -> bool { ::core::cmp::PartialOrd::gt(self, other) }",
+    ),
+    (
+        "Iterator",
+        "fold",
+        "fn fold<B, F: FnMut(B, Self::Item) -> B>(self, init: B, _: F) -> B { init }",
+    ),
+];
+
+/// At a trait impl of a trait [`OVERRIDES`] lists, written without generic
+/// arguments and not defining the method: the definition added before
+/// its closing brace.
+fn overridable(site: &Site<'_>) -> Option<Replace> {
+    let Node::TraitImpl(item) = site.node else {
+        return None;
+    };
+    let (None, path, _) = item.trait_.as_ref()? else {
+        return None;
+    };
+    let last = path.segments.last()?;
+    if !last.arguments.is_none() {
+        return None;
+    }
+    let (_, method, text) = OVERRIDES.iter().find(|(name, ..)| last.ident == name)?;
+    let defined = item.items.iter().any(|member| match member {
+        ImplItem::Fn(f) => f.sig.ident == method,
+        _ => false,
+    });
+    if defined {
+        return None;
+    }
+    let end = range(item.brace_token.span.close()).start;
+    Some((end..end, format!("\n    {text}\n")))
+}
+
+/// At a `use crate::…::Name` (or `as` another name) of a trait of the
+/// crate, when another module of the crate has a trait of the same name:
+/// the path moved to that one.
+fn moved_import(site: &Site<'_>) -> Option<Replace> {
+    let Node::Use(item) = site.node else {
+        return None;
+    };
+    let mut segments = Vec::new();
+    let mut tree = &item.tree;
+    let name = loop {
+        match tree {
+            syn::UseTree::Path(path) => {
+                segments.push(path.ident.to_string());
+                tree = &path.tree;
+            }
+            syn::UseTree::Name(name) => break &name.ident,
+            syn::UseTree::Rename(rename) => break &rename.ident,
+            _ => return None,
+        }
+    };
+    let (Some("crate"), module) = (segments.first().map(String::as_str), segments.get(1..)?) else {
+        return None;
+    };
+    let path = |trait_path: &Vec<String>| {
+        trait_path
+            .split_last()
+            .map(|(n, m)| (n.clone(), m.to_vec()))
+    };
+    let named = |trait_path: &&Vec<String>| path(trait_path).is_some_and(|(n, _)| name == &n);
+    let ours = site
+        .traits
+        .iter()
+        .filter(named)
+        .any(|t| path(t).is_some_and(|(_, m)| m == module));
+    let other =
+        (site.traits.iter().filter(named)).find(|t| path(t).is_some_and(|(_, m)| m != module))?;
+    if !ours {
+        return None;
+    }
+    let start = range(item.tree.span()).start;
+    let end = range(name.span()).end;
+    Some((start..end, format!("crate::{}", other.join("::"))))
 }
 
 #[cfg(test)]
