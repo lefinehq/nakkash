@@ -18,6 +18,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand, ValueEnum};
 use nakkash_engine::record::Build;
 use nakkash_eval::compare::{CompareArgs, compare};
+use nakkash_eval::confine::{ConfineArgs, Confined, Outcome, confine};
 use nakkash_eval::cover::{CoverArgs, CoverReport, cover};
 use nakkash_eval::mutate::harness::{
     MutateArgs, Settings, exit_code as mutate_exit, hollow, mutate,
@@ -240,6 +241,23 @@ enum Command {
         spec: PathBuf,
         /// Where the regions file goes.
         #[arg(long, value_name = "REG")]
+        out: PathBuf,
+    },
+    /// Refuse a candidate tree that changes anything outside its regions,
+    /// before it is built: writes the verdict (`nakkash.Confined.1`) and
+    /// exits 0 when confined, 30 when refused.
+    Confine {
+        /// The base tree: a clean checkout at the regions' commit.
+        #[arg(long, value_name = "TB")]
+        base_tree: PathBuf,
+        /// The candidate tree.
+        #[arg(long, value_name = "TC")]
+        candidate_tree: PathBuf,
+        /// The regions file, as `nakkash-eval regions` wrote it.
+        #[arg(long, value_name = "REG")]
+        regions: PathBuf,
+        /// Where the verdict goes.
+        #[arg(long, value_name = "C")]
         out: PathBuf,
     },
 }
@@ -519,6 +537,21 @@ fn regions_line(regions: &Regions) -> String {
     )
 }
 
+/// What a `confine` run says.
+fn confine_line(confined: &Confined) -> String {
+    match &confined.verdict {
+        Outcome::Confined { changed } => format!("confined: changed {}", changed.join(", ")),
+        Outcome::Refused(refused) => {
+            let at = match (&refused.path, refused.line) {
+                (Some(path), Some(line)) => format!(" at {path}:{line}"),
+                (Some(path), None) => format!(" at {path}"),
+                _ => String::new(),
+            };
+            format!("refused{at}: {}", refused.reason)
+        }
+    }
+}
+
 /// What a `record` run says.
 fn record_line(report: &RecordReport) -> String {
     format!(
@@ -709,6 +742,30 @@ fn run(command: Command, json: bool) -> Result<ExitCode> {
             let found = regions(&RegionsArgs { tree, spec, out })?;
             print_report(&found, json, regions_line(&found))?;
             Ok(ExitCode::SUCCESS)
+        }
+        Command::Confine {
+            base_tree,
+            candidate_tree,
+            regions,
+            out,
+        } => {
+            let confined = confine(&ConfineArgs {
+                base: base_tree,
+                candidate: candidate_tree,
+                regions,
+            })?;
+            let mut text = serde_json::to_string_pretty(&confined)
+                .map_err(|e| Diagnostic::new(Kind::Invalid, e.to_string()))?;
+            text.push('\n');
+            std::fs::write(&out, text).map_err(|e| Diagnostic::io("write", &out, &e))?;
+            print_report(&confined, json, confine_line(&confined))?;
+            match &confined.verdict {
+                Outcome::Confined { .. } => Ok(ExitCode::SUCCESS),
+                Outcome::Refused(_) => {
+                    eprintln!("nakkash-eval: {}", confine_line(&confined));
+                    Ok(ExitCode::from(REFUSED))
+                }
+            }
         }
         Command::Rules => {
             let rules = Rules::compiled()?;

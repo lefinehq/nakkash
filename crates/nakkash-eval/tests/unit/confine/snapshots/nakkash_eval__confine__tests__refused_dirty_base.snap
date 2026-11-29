@@ -1,0 +1,5 @@
+---
+source: crates/nakkash-eval/src/confine/../../tests/unit/confine/mod.rs
+expression: text
+---
+-: <tree>: the base tree has changes <hex> from its commit; expected a clean checkout, whose regions are its commit's
