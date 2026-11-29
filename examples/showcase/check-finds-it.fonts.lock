@@ -1,0 +1,31 @@
+{
+  "lock": 1,
+  "fonts": [
+    {
+      "postscript": "IBMPlexMono-Medium",
+      "family": "IBM Plex Mono",
+      "version": "Version 2.3",
+      "licence": "OFL-1.1",
+      "source": {
+        "repository": "google/fonts",
+        "ref": "431022a4eeb0e1009ba0126f41353d8ca2375a2a",
+        "path": "ofl/ibmplexmono/IBMPlexMono-Medium.ttf"
+      },
+      "sha256": "a9b4c49bb299e05b5f6c481e7fb5e78943d2793249a0c8874ab574a2d1ea6755",
+      "size": 136704
+    },
+    {
+      "postscript": "IBMPlexMono-SemiBold",
+      "family": "IBM Plex Mono",
+      "version": "Version 2.3",
+      "licence": "OFL-1.1",
+      "source": {
+        "repository": "google/fonts",
+        "ref": "431022a4eeb0e1009ba0126f41353d8ca2375a2a",
+        "path": "ofl/ibmplexmono/IBMPlexMono-SemiBold.ttf"
+      },
+      "sha256": "d3c38e55c78f5b0f28009fddba4834ec503278936a5986032424c9bd2d23aa46",
+      "size": 140216
+    }
+  ]
+}
