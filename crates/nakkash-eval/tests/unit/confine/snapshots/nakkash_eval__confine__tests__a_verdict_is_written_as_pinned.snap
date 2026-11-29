@@ -1,0 +1,6 @@
+---
+source: crates/nakkash-eval/src/confine/../../tests/unit/confine/mod.rs
+expression: "lines.join(\"\\n\")"
+---
+{"schema":"nakkash.Confined.1","verdict":{"confined":{"changed":["box_pass"]}}}
+{"schema":"nakkash.Confined.1","verdict":{"refused":{"reason":"the change reaches no code","path":"src/blur.rs","line":17}}}

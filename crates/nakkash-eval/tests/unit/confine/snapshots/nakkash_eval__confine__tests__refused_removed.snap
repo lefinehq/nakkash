@@ -1,0 +1,5 @@
+---
+source: crates/nakkash-eval/src/confine/../../tests/unit/confine/mod.rs
+expression: refusal(&confined)
+---
+src/blur.rs: the candidate removes the region `box_pass`'s file

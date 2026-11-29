@@ -1,0 +1,5 @@
+---
+source: crates/nakkash-eval/src/confine/../../tests/unit/confine/mod.rs
+expression: refusal(&confined)
+---
+src/blur.rs:19: the region does not lex as Rust: cannot parse string into token stream

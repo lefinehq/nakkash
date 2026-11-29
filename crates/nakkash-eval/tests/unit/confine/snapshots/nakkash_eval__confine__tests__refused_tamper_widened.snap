@@ -1,0 +1,5 @@
+---
+source: crates/nakkash-eval/src/confine/../../tests/unit/confine/mod.rs
+expression: refusal(&confined)
+---
+src/blur.rs:17: the region `box_pass` is no longer lines 17–29 of `src/blur.rs` with its hash in the base tree
