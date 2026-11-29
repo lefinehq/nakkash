@@ -924,3 +924,9 @@ fn log_timings(timings: &Timings) {
         info!(target: REPORT_TARGET, stage = %step, ms = millis(total), "timing");
     }
 }
+
+/// The command reference the documentation site renders, as a snapshot of
+/// the default build's tree.
+#[cfg(all(test, not(feature = "ml")))]
+#[path = "../tests/unit/reference.rs"]
+mod reference;

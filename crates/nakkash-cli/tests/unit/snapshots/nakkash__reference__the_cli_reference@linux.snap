@@ -1,0 +1,2347 @@
+---
+source: crates/nakkash-cli/src/../tests/unit/reference.rs
+expression: text
+---
+{
+  "name": "nakkash",
+  "path": "nakkash",
+  "usage": "Usage: nakkash [OPTIONS] <COMMAND>",
+  "about": "Check, query, edit and render nakkash scenes, and inspect `.aep` projects",
+  "long_about": null,
+  "args": [
+    {
+      "id": "log",
+      "long": "log",
+      "short": null,
+      "value_names": [
+        "LEVEL"
+      ],
+      "positional": false,
+      "takes_value": true,
+      "repeatable": false,
+      "required": false,
+      "global": true,
+      "defaults": [
+        "off"
+      ],
+      "possible_values": [],
+      "conflicts_with": [],
+      "help": "Log level on stderr: off, error, warn, info, debug or trace. `NAKKASH_LOG` (e.g. `nakkash_query=debug`) overrides it",
+      "long_help": null
+    },
+    {
+      "id": "log_format",
+      "long": "log-format",
+      "short": null,
+      "value_names": [
+        "LOG_FORMAT"
+      ],
+      "positional": false,
+      "takes_value": true,
+      "repeatable": false,
+      "required": false,
+      "global": true,
+      "defaults": [
+        "text"
+      ],
+      "possible_values": [
+        {
+          "name": "text",
+          "help": "One human-readable line per event"
+        },
+        {
+          "name": "json",
+          "help": "One JSON object per line, for machines and agents"
+        }
+      ],
+      "conflicts_with": [],
+      "help": "How log lines are written",
+      "long_help": null
+    },
+    {
+      "id": "timings",
+      "long": "timings",
+      "short": null,
+      "value_names": [
+        "TIMINGS"
+      ],
+      "positional": false,
+      "takes_value": false,
+      "repeatable": false,
+      "required": false,
+      "global": true,
+      "defaults": [
+        "false"
+      ],
+      "possible_values": [],
+      "conflicts_with": [],
+      "help": "Print each step's time to stderr at the end",
+      "long_help": null
+    },
+    {
+      "id": "threads",
+      "long": "threads",
+      "short": null,
+      "value_names": [
+        "N"
+      ],
+      "positional": false,
+      "takes_value": true,
+      "repeatable": false,
+      "required": false,
+      "global": true,
+      "defaults": [],
+      "possible_values": [],
+      "conflicts_with": [],
+      "help": "Draw on at most N threads: when not given, the performance cores on macOS and the processors the process may use elsewhere, capped by `NAKKASH_THREADS`, else `RAYON_NUM_THREADS`, when set. Frames and the rows of each frame share them, so one frame is drawn on all of them. Each thread holds the frame it draws, so fewer take less memory",
+      "long_help": null
+    },
+    {
+      "id": "mem_mib",
+      "long": "mem-mib",
+      "short": null,
+      "value_names": [
+        "N"
+      ],
+      "positional": false,
+      "takes_value": true,
+      "repeatable": false,
+      "required": false,
+      "global": true,
+      "defaults": [],
+      "possible_values": [],
+      "conflicts_with": [],
+      "help": "Hold what a render keeps and works to N MiB: over it, kept drawings and the freed blocks kept for reuse are let go and frames are drawn one at a time, with the same pixels (D90). When not given, a quarter of the machine's memory at most, and below that 4096 or 2048 for each thread, whichever is more (D97)",
+      "long_help": null
+    },
+    {
+      "id": "stats",
+      "long": "stats",
+      "short": null,
+      "value_names": [
+        "STATS"
+      ],
+      "positional": false,
+      "takes_value": false,
+      "repeatable": false,
+      "required": false,
+      "global": true,
+      "defaults": [
+        "false"
+      ],
+      "possible_values": [],
+      "conflicts_with": [],
+      "help": "Print what the command cost to stderr at the end: time, peak memory, the budget and how it was held, the blocks the allocator mapped and kept for reuse, swap, bytes written, and the compared frames a diff, a fidelity run or `frames` drew and reused from a record or from frames drawn since",
+      "long_help": null
+    }
+  ],
+  "commands": [
+    {
+      "name": "check",
+      "path": "nakkash check",
+      "usage": "Usage: nakkash check [OPTIONS] <SCENE>",
+      "about": "Check a scene for problems such as layers leaving the frame, text too faint to read or flashing; exits 1 on errors",
+      "long_about": null,
+      "args": [
+        {
+          "id": "scene",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the scene file",
+          "long_help": null
+        },
+        {
+          "id": "baseline",
+          "long": "baseline",
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "An earlier version of the scene, such as the template before your edits: print only what it does not already have",
+          "long_help": null
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "short": null,
+          "value_names": [
+            "JSON"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "For an instance: print its problems as JSON objects, with what was measured, the limit and a hint, beside the check",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "at",
+      "path": "nakkash at",
+      "usage": "Usage: nakkash at [OPTIONS] <SCENE> <TIME> [IDS]...",
+      "about": "Show where layers are at one moment",
+      "long_about": null,
+      "args": [
+        {
+          "id": "scene",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the scene file",
+          "long_help": null
+        },
+        {
+          "id": "time",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "TIME"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The moment, such as `1.5s` or `45f`",
+          "long_help": null
+        },
+        {
+          "id": "ids",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "IDS"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": true,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Layers to show, by address, such as `title` or `card/title`; every layer at any depth when none are given",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "batch",
+      "path": "nakkash batch",
+      "usage": "Usage: nakkash batch [OPTIONS] <MANIFEST>",
+      "about": "Make every variant of one master: apply each variant's edits through the locks, check it, and render those that pass",
+      "long_about": null,
+      "args": [
+        {
+          "id": "manifest",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "MANIFEST"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the batch file: the master, the output folder and the variants",
+          "long_help": null
+        },
+        {
+          "id": "check",
+          "long": "check",
+          "short": null,
+          "value_names": [
+            "CHECK"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Apply and check every variant, and render none",
+          "long_help": null
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "short": null,
+          "value_names": [
+            "JSON"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Print the outcomes as JSON",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "vary",
+      "path": "nakkash vary",
+      "usage": "Usage: nakkash vary [OPTIONS] <SCENE>",
+      "about": "Make generated variants of a scene along palette, type, content, timing and format, and improve it by the check's repairs: each is checked against the scene and rendered with a sheet of its frames",
+      "long_about": null,
+      "args": [
+        {
+          "id": "scene",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the master scene",
+          "long_help": null
+        },
+        {
+          "id": "spec",
+          "long": "spec",
+          "short": null,
+          "value_names": [
+            "SPEC"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "A spec file: the seed, the count and each axis's settings",
+          "long_help": null
+        },
+        {
+          "id": "seed",
+          "long": "seed",
+          "short": null,
+          "value_names": [
+            "SEED"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The seed every draw starts from; the same seed gives the same variants",
+          "long_help": null
+        },
+        {
+          "id": "count",
+          "long": "count",
+          "short": "n",
+          "value_names": [
+            "COUNT"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "How many variants",
+          "long_help": null
+        },
+        {
+          "id": "axes",
+          "long": "axis",
+          "short": null,
+          "value_names": [
+            "AXIS"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": true,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "An axis, repeatable: `palette[=rotate|analogous|complementary|invert]`, `brand=#0F62FE`, `type[=contrast|same]`, `copy=long`, `fonts=<dir>`, `format=9:16`, `timing=15s`, `bpm=120`, `music=<file>`, `pace=snappy|calm`, `rows=<file>`, `look[=chrome|acid|amber|paper|duotone|crimson]`, `look-fonts=<dir>`",
+          "long_help": null
+        },
+        {
+          "id": "improve",
+          "long": "improve",
+          "short": null,
+          "value_names": [
+            "IMPROVE"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Apply the check's repairs after the axes, keeping each only when the report is no worse; alone, it improves the scene itself",
+          "long_help": null
+        },
+        {
+          "id": "apart",
+          "long": "apart",
+          "short": null,
+          "value_names": [
+            "APART"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Each variant takes one axis alone, the axes in turn",
+          "long_help": null
+        },
+        {
+          "id": "dry_run",
+          "long": "dry-run",
+          "short": null,
+          "value_names": [
+            "DRY_RUN"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Check every variant, and render none",
+          "long_help": null
+        },
+        {
+          "id": "distance",
+          "long": "distance",
+          "short": null,
+          "value_names": [
+            "DISTANCE"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Measure how far each variant lands from the scene as it looks: the OKLab distance of their palettes and of their pixels",
+          "long_help": null
+        },
+        {
+          "id": "no_check",
+          "long": "no-check",
+          "short": null,
+          "value_names": [
+            "NO_CHECK"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Write each variant's scene and recipe without checking it, to draw stills of first; nothing is gated",
+          "long_help": null
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "short": null,
+          "value_names": [
+            "JSON"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Print the report as JSON",
+          "long_help": null
+        },
+        {
+          "id": "out",
+          "long": "out",
+          "short": null,
+          "value_names": [
+            "OUT"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "vary"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The folder the variants are written to",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "bench",
+      "path": "nakkash bench",
+      "usage": "Usage: nakkash bench [OPTIONS] --agent <AGENT> --out <OUT> <BRIEFS>",
+      "about": "Run an agent on every brief of a set and record what each run cost and what `check` finds in the scene it wrote; scores nothing",
+      "long_about": null,
+      "args": [
+        {
+          "id": "briefs",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "BRIEFS"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The folder of briefs: Markdown files, in a folder per use case",
+          "long_help": null
+        },
+        {
+          "id": "agent",
+          "long": "agent",
+          "short": null,
+          "value_names": [
+            "AGENT"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The agent: a shell command, run in each brief's own folder with the brief on stdin and its path in `NAKKASH_BRIEF`. It writes `scene.json` there; its last line of output may be a JSON object with its `tokens` and `steps`, or `usage` and `num_turns`",
+          "long_help": null
+        },
+        {
+          "id": "out",
+          "long": "out",
+          "short": "o",
+          "value_names": [
+            "OUT"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The folder for the runs: one folder per brief, and `results.jsonl`",
+          "long_help": null
+        },
+        {
+          "id": "timeout",
+          "long": "timeout",
+          "short": null,
+          "value_names": [
+            "TIMEOUT"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "1800"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Seconds an agent may take on one brief before it is stopped",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "roles",
+      "path": "nakkash roles",
+      "usage": "Usage: nakkash roles [OPTIONS] <SCENE>",
+      "about": "List what a scene's layers and slots do, with what each role holds",
+      "long_about": null,
+      "args": [
+        {
+          "id": "scene",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the scene file",
+          "long_help": null
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "short": null,
+          "value_names": [
+            "JSON"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Print them as JSON",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "slots",
+      "path": "nakkash slots",
+      "usage": "Usage: nakkash slots [OPTIONS] <SCENE>",
+      "about": "List the slots of a scene and of its compositions, with how many values follow each",
+      "long_about": null,
+      "args": [
+        {
+          "id": "scene",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the scene file",
+          "long_help": null
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "short": null,
+          "value_names": [
+            "JSON"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Print them as JSON, with the place of each value that follows",
+          "long_help": null
+        },
+        {
+          "id": "coverage",
+          "long": "coverage",
+          "short": null,
+          "value_names": [
+            "COVERAGE"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [
+            "verify"
+          ],
+          "help": "Count the text layers, colours and footage no slot holds, and say where each is",
+          "long_help": null
+        },
+        {
+          "id": "verify",
+          "long": "verify",
+          "short": null,
+          "value_names": [
+            "VERIFY"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Change each slot alone and draw a frame where what follows it shows; report every slot that changes nothing, then change them all and check the scene. Exits 1 when a slot changes nothing",
+          "long_help": null
+        },
+        {
+          "id": "picture",
+          "long": "picture",
+          "short": null,
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The picture `--verify` gives image slots; a test card when not given",
+          "long_help": null
+        },
+        {
+          "id": "clip",
+          "long": "clip",
+          "short": null,
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The clip `--verify` gives video slots; they are not tried without one",
+          "long_help": null
+        },
+        {
+          "id": "mark",
+          "long": "mark",
+          "short": null,
+          "value_names": [
+            "MARK"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Write what `--verify` saw into the scene: `\"seen\": false` on each slot that changes nothing, so variants leave it, and no mark on each that changes the render",
+          "long_help": null
+        },
+        {
+          "id": "as_instance",
+          "long": "as-instance",
+          "short": null,
+          "value_names": [
+            "AS_INSTANCE"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [
+            "verify",
+            "coverage",
+            "json"
+          ],
+          "help": "Print an instance pinned to the scene, by its path and hash, with no values; with `--all`, every current value",
+          "long_help": null
+        },
+        {
+          "id": "all",
+          "long": "all",
+          "short": null,
+          "value_names": [
+            "ALL"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "With `--as-instance`: every slot's current value",
+          "long_help": null
+        },
+        {
+          "id": "out",
+          "long": "out",
+          "short": null,
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "With `--as-instance`: write the instance here, its pin relative to this file's folder",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "compact",
+      "path": "nakkash compact",
+      "usage": "Usage: nakkash compact [OPTIONS] --out <FILE> <SCENE>",
+      "about": "Write a scene in its compact form: repeated effect stacks and animations as styles, repeated curves as eases, values at their defaults left out. The result is read back and written only when it is the same scene (D91)",
+      "long_about": null,
+      "args": [
+        {
+          "id": "scene",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the scene file",
+          "long_help": null
+        },
+        {
+          "id": "out",
+          "long": "out",
+          "short": "o",
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The file to write; may be the scene itself",
+          "long_help": null
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "short": null,
+          "value_names": [
+            "JSON"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Print what was written as JSON",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "split",
+      "path": "nakkash split",
+      "usage": "Usage: nakkash split [OPTIONS] --out <FILE> <SCENE>",
+      "about": "Write a scene with each composition in a file of its own, `comps/<id>.json` beside the scene, so one section can be opened alone; every command reads it as the one scene (D91)",
+      "long_about": null,
+      "args": [
+        {
+          "id": "scene",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the scene file",
+          "long_help": null
+        },
+        {
+          "id": "out",
+          "long": "out",
+          "short": "o",
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The scene file to write; its compositions go in `comps/` beside it",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "flatten",
+      "path": "nakkash flatten",
+      "usage": "Usage: nakkash flatten [OPTIONS] --out <FILE> <SCENE>",
+      "about": "Write a scene whose compositions are in files of their own as one file again (D91)",
+      "long_about": null,
+      "args": [
+        {
+          "id": "scene",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the scene file",
+          "long_help": null
+        },
+        {
+          "id": "out",
+          "long": "out",
+          "short": "o",
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The file to write",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "edit",
+      "path": "nakkash edit",
+      "usage": "Usage: nakkash edit [OPTIONS] <SCENE> <LINES>...",
+      "about": "Apply an edit line such as `card fill=#FF0000`, save the scene and print what the edit added to its check; exits 1 when it added an error",
+      "long_about": null,
+      "args": [
+        {
+          "id": "scene",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the scene file, or an instance of a template",
+          "long_help": null
+        },
+        {
+          "id": "lines",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "LINES"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": true,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "A layer id (or `scene`) followed by `key=value` pairs; several are applied in order. For an instance: `$id=value`, `$id=none`, `$id=$hide` or `look=<name>`, written only when none is refused",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "brief",
+      "path": "nakkash brief",
+      "usage": "Usage: nakkash brief [OPTIONS] <SCENE>",
+      "about": "Print everything an agent may set in a template, measured in its own fonts: rules and locks, sections with their story roles and times, texts with what fits, colours by what they paint, files, choices",
+      "long_about": null,
+      "args": [
+        {
+          "id": "scene",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the template's scene file, or an instance of it",
+          "long_help": null
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "short": null,
+          "value_names": [
+            "JSON"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Print it as JSON",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "migrate",
+      "path": "nakkash migrate",
+      "usage": "Usage: nakkash migrate [OPTIONS] <INSTANCE>",
+      "about": "Pin an instance to its template as it is now: relinked slots under their new ids, values of slots the template lost kept under `stale`, the hash pinned again",
+      "long_about": null,
+      "args": [
+        {
+          "id": "instance",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "INSTANCE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the instance",
+          "long_help": null
+        },
+        {
+          "id": "dry_run",
+          "long": "dry-run",
+          "short": null,
+          "value_names": [
+            "DRY_RUN"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Print what would change and write nothing",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "render",
+      "path": "nakkash render",
+      "usage": "Usage: nakkash render [OPTIONS] <SCENE>",
+      "about": "Draw frames of a scene into a video file, or into PNG files named `frame-00000.png`",
+      "long_about": null,
+      "args": [
+        {
+          "id": "scene",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the scene file",
+          "long_help": null
+        },
+        {
+          "id": "frames",
+          "long": "frames",
+          "short": null,
+          "value_names": [
+            "A-B"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [
+            "frame"
+          ],
+          "help": "The frames to draw, `A-B` with both ends included; all when neither this nor `--frame` is given",
+          "long_help": null
+        },
+        {
+          "id": "frame",
+          "long": "frame",
+          "short": null,
+          "value_names": [
+            "N"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "One frame to draw",
+          "long_help": null
+        },
+        {
+          "id": "out",
+          "long": "out",
+          "short": null,
+          "value_names": [
+            "FILE|DIR"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "A video file, whose extension picks the container (`.mp4`), or else the folder the PNG files are written to, created if missing",
+          "long_help": null
+        },
+        {
+          "id": "digest",
+          "long": "digest",
+          "short": null,
+          "value_names": [
+            "DIGEST"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [
+            "out",
+            "codec",
+            "video_quality"
+          ],
+          "help": "Write nothing: print each frame's SHA-256, of its RGBA bytes as a PNG would hold them, one line a frame in frame order. For comparing renders bit for bit without wearing a disk",
+          "long_help": null
+        },
+        {
+          "id": "quality",
+          "long": "quality",
+          "short": null,
+          "value_names": [
+            "QUALITY"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "precise"
+          ],
+          "possible_values": [
+            {
+              "name": "precise",
+              "help": "32-bit float compositing: no banding"
+            },
+            {
+              "name": "fast",
+              "help": "8- and 16-bit integer compositing: faster, for previews"
+            }
+          ],
+          "conflicts_with": [],
+          "help": "How colours are computed: `precise` for delivered frames, `fast` for previews",
+          "long_help": null
+        },
+        {
+          "id": "dither",
+          "long": "dither",
+          "short": null,
+          "value_names": [
+            "DITHER"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Round the float canvas to 8 bits through an ordered dither, so a dim gradient shows no steps; off by default, as it moves every such frame by up to a level",
+          "long_help": null
+        },
+        {
+          "id": "codec",
+          "long": "codec",
+          "short": null,
+          "value_names": [
+            "CODEC"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [
+            {
+              "name": "av1",
+              "help": null
+            }
+          ],
+          "conflicts_with": [],
+          "help": "The codec of a video file; the first this build has of H.264 and AV1 when not given",
+          "long_help": null
+        },
+        {
+          "id": "video_quality",
+          "long": "video-quality",
+          "short": null,
+          "value_names": [
+            "VIDEO_QUALITY"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [
+            {
+              "name": "draft",
+              "help": null
+            },
+            {
+              "name": "web",
+              "help": null
+            },
+            {
+              "name": "master",
+              "help": null
+            }
+          ],
+          "conflicts_with": [],
+          "help": "What a video file is for: `draft` to check timing, `web` to deliver, `master` to edit or encode again",
+          "long_help": null
+        },
+        {
+          "id": "gpu",
+          "long": "gpu",
+          "short": null,
+          "value_names": [
+            "GPU"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Hand compositing and the heaviest effects to the GPU, for a faster preview that approximates the CPU's frames (D74). A machine without a hardware GPU says so and draws on the CPU",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "diff",
+      "path": "nakkash diff",
+      "usage": "Usage: nakkash diff [OPTIONS] --reference <DIR> --fps <FPS> <SCENE>",
+      "about": "Compare a scene with a reference render's frames: the error where the scene draws, and over everything it draws in the compared frames",
+      "long_about": null,
+      "args": [
+        {
+          "id": "scene",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the scene file",
+          "long_help": null
+        },
+        {
+          "id": "reference",
+          "long": "reference",
+          "short": null,
+          "value_names": [
+            "DIR"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The folder of reference frames: PNG files of the scene's size, in name order",
+          "long_help": null
+        },
+        {
+          "id": "fps",
+          "long": "fps",
+          "short": null,
+          "value_names": [
+            "FPS"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The reference's frame rate, such as `59.94`",
+          "long_help": null
+        },
+        {
+          "id": "start",
+          "long": "start",
+          "short": null,
+          "value_names": [
+            "START"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "0"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The scene time of the first reference frame, in seconds",
+          "long_help": null
+        },
+        {
+          "id": "tolerance",
+          "long": "tolerance",
+          "short": null,
+          "value_names": [
+            "TOLERANCE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "0.016"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "How far a channel may differ, from 0 to 1, before its pixel fails",
+          "long_help": null
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "short": null,
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Write every frame's numbers to this JSON file",
+          "long_help": null
+        },
+        {
+          "id": "images",
+          "long": "images",
+          "short": null,
+          "value_names": [
+            "DIR"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Write one error image per frame into this folder",
+          "long_help": null
+        },
+        {
+          "id": "ignore",
+          "long": "ignore",
+          "short": null,
+          "value_names": [
+            "ADDRESS"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": true,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "A layer to leave out of the drawing and the measure, by address, such as a placeholder the reference fills (`plate`, or `card/photo` inside a composition); repeat for more",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "fidelity",
+      "path": "nakkash fidelity",
+      "usage": "Usage: nakkash fidelity [OPTIONS] <MANIFEST>",
+      "about": "Measure every sample of a local manifest against its reference, and compare the numbers with a ledger",
+      "long_about": null,
+      "args": [
+        {
+          "id": "manifest",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "MANIFEST"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The manifest: a JSON file listing the samples, with paths relative to it",
+          "long_help": null
+        },
+        {
+          "id": "ledger",
+          "long": "ledger",
+          "short": null,
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The ledger to compare with",
+          "long_help": null
+        },
+        {
+          "id": "write",
+          "long": "write",
+          "short": null,
+          "value_names": [
+            "WRITE"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Write the new numbers into the ledger",
+          "long_help": null
+        },
+        {
+          "id": "work",
+          "long": "work",
+          "short": null,
+          "value_names": [
+            "DIR"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "target/fidelity"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Where each sample's scene and error images go",
+          "long_help": null
+        },
+        {
+          "id": "images",
+          "long": "images",
+          "short": null,
+          "value_names": [
+            "IMAGES"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Write one error image per frame",
+          "long_help": null
+        },
+        {
+          "id": "only",
+          "long": "only",
+          "short": null,
+          "value_names": [
+            "ID"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": true,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Only this sample, by id; repeat for more",
+          "long_help": null
+        },
+        {
+          "id": "record",
+          "long": "record",
+          "short": null,
+          "value_names": [
+            "DIR"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Record what each sample's frames drew into `DIR/<id>/`, so a later run can reuse them (D94); needs `--record-cap`",
+          "long_help": null
+        },
+        {
+          "id": "record_cap",
+          "long": "record-cap",
+          "short": null,
+          "value_names": [
+            "GIB"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The most this run writes into the records, in GiB, such as `8`: refused before anything is written when the file system holding them has less free. The sample whose write would pass it and every sample after it are not measured, and the run exits 1; the records of the samples before it are kept. Records already in `DIR` that this run does not write again, such as those of samples left out by `--only`, are not counted",
+          "long_help": null
+        },
+        {
+          "id": "reuse",
+          "long": "reuse",
+          "short": null,
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "A runner's list of the frames it vouches for (`nakkash.FidelityReuse.2`), each taken from one source of its sample: its record, or frames drawn since by `frames --record` from the scene and replay this run draws. Each is read in place of drawing it, where it still draws what was drawn there",
+          "long_help": null
+        },
+        {
+          "id": "report",
+          "long": "report",
+          "short": null,
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Also write, into FILE, every frame's identities, pixel and mask hashes and unrounded errors, and whether it was drawn or reused, and each failed sample's diagnostic (`nakkash.FidelityRun.1`). The ledger and the printed lines do not change",
+          "long_help": null
+        },
+        {
+          "id": "prepare",
+          "long": "prepare",
+          "short": null,
+          "value_names": [
+            "DIR"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [
+            "ledger",
+            "work",
+            "images",
+            "record",
+            "reuse",
+            "report"
+          ],
+          "help": "Prepare each sample into `DIR/<id>/` instead of measuring it: import it and build its lists, draw nothing and open no reference frame, and write `scene.json` and `sample.json` as a recording would, then `plan.json` (`nakkash.FramePlan.1`), the identities of the lists each frame will draw. A sample that fails is written as `failed.json`, and the run exits 1",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "frames",
+      "path": "nakkash frames",
+      "usage": "Usage: nakkash frames [OPTIONS] --frames <LIST> <SAMPLE>",
+      "about": "Draw frames of a sample recorded by `fidelity --record` or prepared by `fidelity --prepare` again, from its folder alone, and print one JSON line a frame, in index order: the content hashes of our pixels, the coverage and the shown mask, as its record names them, and each draw's time in milliseconds. Frames are drawn as the fidelity run drew them: on the CPU, at precise quality",
+      "long_about": null,
+      "args": [
+        {
+          "id": "sample",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SAMPLE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The sample's record or plan folder, `DIR/<id>`, with its `scene.json` and `sample.json`",
+          "long_help": null
+        },
+        {
+          "id": "frames",
+          "long": "frames",
+          "short": null,
+          "value_names": [
+            "LIST"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": true,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The frames to draw, by index among the sample's compared frames, such as `0,3,7`",
+          "long_help": null
+        },
+        {
+          "id": "quality",
+          "long": "quality",
+          "short": null,
+          "value_names": [
+            "QUALITY"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "precise"
+          ],
+          "possible_values": [
+            {
+              "name": "precise",
+              "help": "32-bit float compositing: no banding"
+            },
+            {
+              "name": "fast",
+              "help": "8- and 16-bit integer compositing: faster, for previews"
+            }
+          ],
+          "conflicts_with": [],
+          "help": "Refused unless `precise`: a recorded frame was drawn at precise quality",
+          "long_help": null
+        },
+        {
+          "id": "gpu",
+          "long": "gpu",
+          "short": null,
+          "value_names": [
+            "GPU"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Refused: a recorded frame was drawn on the CPU",
+          "long_help": null
+        },
+        {
+          "id": "record",
+          "long": "record",
+          "short": null,
+          "value_names": [
+            "DIR"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Keep the frames drawn in DIR: each frame's pixels and masks as a record keeps them, then `DIR/draws.json` last (`nakkash.FrameDraws.1`), naming what each frame drew and what the process cost. DIR is never the sample's folder, nor a record's or a prepared sample's; its draws and frame files from before are removed first. Needs `--record-cap`",
+          "long_help": null
+        },
+        {
+          "id": "record_cap",
+          "long": "record-cap",
+          "short": null,
+          "value_names": [
+            "GIB"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The most the kept frames take, in GiB, such as `1`: refused before anything is drawn when the file system holding them has less free; a frame whose files would pass it stops the run, and no `draws.json` is written",
+          "long_help": null
+        },
+        {
+          "id": "phases",
+          "long": "phases",
+          "short": null,
+          "value_names": [
+            "DIR"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "In a binary built with coverage counters, build and identify every listed frame's lists first, write the counters of that work (opening the sample and building the lists) to `DIR/prepare.profraw` and reset them, then draw the frames from those very lists, so the counters written at exit hold only the draws. Refused in a binary without counters, and for a DIR, or a counters' file given at start-up, holding `%`",
+          "long_help": null
+        },
+        {
+          "id": "hashes",
+          "long": "hashes",
+          "short": null,
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [
+            "record",
+            "record_cap",
+            "phases"
+          ],
+          "help": "Write what each frame drew to FILE, and nothing else: the frames are listed, identified and drawn as with `--record`, but no frame is kept, and FILE (`nakkash.FrameHashes.1`), written last, names what `draws.json` would: each frame's identities, hashes and times, the build, the platform, the scene and replay drawn from, and what the process cost. FILE's folder must exist, lie outside the sample's folder and hold no record, plan, failure (`failed.json`) or drawn frames; a FILE from before is removed first",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "import",
+      "path": "nakkash import",
+      "usage": "Usage: nakkash import [OPTIONS] --out <FILE> <PROJECT>",
+      "about": "Import an `.aep` project or a `.mogrt` template as a scene, and print what the import mapped, defaulted, ignored or could not support yet. A template's controls become the scene's slots",
+      "long_about": null,
+      "args": [
+        {
+          "id": "project",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "PROJECT"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the `.aep` or `.mogrt` file",
+          "long_help": null
+        },
+        {
+          "id": "out",
+          "long": "out",
+          "short": "o",
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The scene file to write",
+          "long_help": null
+        },
+        {
+          "id": "comp",
+          "long": "comp",
+          "short": null,
+          "value_names": [
+            "NAME|ID"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The composition that becomes the scene, by name, or by item id (as `nakkash inspect` prints it) where names repeat; by default the one composition no other draws",
+          "long_help": null
+        },
+        {
+          "id": "fonts",
+          "long": "font",
+          "short": null,
+          "value_names": [
+            "PATH"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": true,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "A font file or folder for the scene's `fonts`, relative to the scene file; repeat for more",
+          "long_help": null
+        },
+        {
+          "id": "fetch_fonts",
+          "long": "fetch-fonts",
+          "short": null,
+          "value_names": [
+            "FETCH_FONTS"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Find the fonts the project's text uses and the scene's `fonts` lack, pick each family's release by the glyphs and lines the project stored, and lock them beside the scene",
+          "long_help": null
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "short": null,
+          "value_names": [
+            "JSON"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Print the report as JSON",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "export",
+      "path": "nakkash export",
+      "usage": "Usage: nakkash export [OPTIONS] --project <FILE> --out <FILE> <SCENE>",
+      "about": "Write an edited scene back into the `.aep` project it was imported from: each changed value the project stores is patched in, every other byte is kept, and what cannot go back is listed with why",
+      "long_about": null,
+      "args": [
+        {
+          "id": "scene",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the edited scene file",
+          "long_help": null
+        },
+        {
+          "id": "project",
+          "long": "project",
+          "short": null,
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The `.aep` project the scene was imported from",
+          "long_help": null
+        },
+        {
+          "id": "out",
+          "long": "out",
+          "short": "o",
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Where to save the patched project; may be the project itself",
+          "long_help": null
+        },
+        {
+          "id": "comp",
+          "long": "comp",
+          "short": null,
+          "value_names": [
+            "NAME"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The composition the scene was imported from, when one was named",
+          "long_help": null
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "short": null,
+          "value_names": [
+            "JSON"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Print the report as JSON",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "fonts",
+      "path": "nakkash fonts",
+      "usage": "Usage: nakkash fonts [OPTIONS] <COMMAND>",
+      "about": "Fonts: find the ones a scene uses and lock them",
+      "long_about": null,
+      "args": [],
+      "commands": [
+        {
+          "name": "fetch",
+          "path": "nakkash fonts fetch",
+          "usage": "Usage: nakkash fonts fetch [OPTIONS] <SCENE>",
+          "about": "Lock every font the scene's text uses and its `fonts` lack, from open-licensed sources, and download the locked files into the cache. A face already locked keeps its file",
+          "long_about": null,
+          "args": [
+            {
+              "id": "scene",
+              "long": null,
+              "short": null,
+              "value_names": [
+                "SCENE"
+              ],
+              "positional": true,
+              "takes_value": true,
+              "repeatable": false,
+              "required": true,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "Path to the scene file",
+              "long_help": null
+            },
+            {
+              "id": "update",
+              "long": "update",
+              "short": null,
+              "value_names": [
+                "UPDATE"
+              ],
+              "positional": false,
+              "takes_value": false,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "false"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "Resolve every face again, not only the new ones",
+              "long_help": null
+            },
+            {
+              "id": "release",
+              "long": "release",
+              "short": null,
+              "value_names": [
+                "REF"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "Only take releases whose tag or commit starts with this",
+              "long_help": null
+            }
+          ],
+          "commands": []
+        }
+      ]
+    },
+    {
+      "name": "inspect",
+      "path": "nakkash inspect",
+      "usage": "Usage: nakkash inspect [OPTIONS] <PROJECT>",
+      "about": "Print an `.aep` project, or the one inside a `.mogrt` template: its items, layers and properties, then what the reader could not decode yet",
+      "long_about": null,
+      "args": [
+        {
+          "id": "project",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "PROJECT"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the `.aep` or `.mogrt` file",
+          "long_help": null
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "short": null,
+          "value_names": [
+            "JSON"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Print the model and the report as JSON",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+name: Site
+
+# Builds the documentation site and checks it: every link inside the
+# Markdown and the built pages resolves, and the two generated references
+# (the command line and the scene catalogue) are what the code gives. It
+# deploys nothing; see site-deploy.yml.
+on:
+  pull_request:
+    paths:
+      - "site/**"
+      - "docs/**"
+      - "examples/**"
+      - "skills/**"
+      - "*.md"
+      - "crates/nakkash-cli/**"
+      - "crates/nakkash-format/**"
+      - ".github/workflows/site.yml"
+  push:
+    branches: [main, development]
+  workflow_dispatch:
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Builds the site from the committed snapshots, with no Rust toolchain,
+  # as the host does, then indexes it for search and checks every link.
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: site/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: site/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      # Builds, writes the search index and runs scripts/check-site.mjs.
+      - run: pnpm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: site/dist
+          retention-days: 7
+
+  # The snapshots the generated pages are rendered from are the code's own:
+  # a test whose snapshot differs fails. The `check` job of ci.yml runs the
+  # same tests in its workspace run after a merge; this runs them on the
+  # pull requests that touch the two crates, so a stale snapshot is caught
+  # before it lands. The command line has a snapshot per platform, as
+  # `--codec` lists the codecs each build has, so this runs on both.
+  #
+  # Accept a change locally with `cargo insta review` and commit the
+  # snapshot. A snapshot of the other platform can be taken from the run:
+  # a failing test writes its new snapshot as `.snap.new`, which is
+  # uploaded as the `snapshots-<os>` artifact.
+  snapshots:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      INSTA_UPDATE: new
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        run: rustup toolchain install
+      - run: cargo test --locked -p nakkash-format --test reference
+      - run: cargo test --locked -p nakkash-cli --bin nakkash reference
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapshots-${{ matrix.os }}
+          path: crates/**/*.snap.new
+          if-no-files-found: ignore

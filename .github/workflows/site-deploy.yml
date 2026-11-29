@@ -1,0 +1,54 @@
+name: Site deploy
+
+# Deploys the built documentation site to its static host. Manual only, and
+# inert until the repository has what it needs:
+#
+# - secret CLOUDFLARE_API_TOKEN: an API token allowed to edit Pages;
+# - secret CLOUDFLARE_ACCOUNT_ID: the account that holds the project;
+# - variable CLOUDFLARE_PAGES_PROJECT: the Pages project's name;
+# - variable SITE_ORIGIN: the site's origin, such as https://docs.example.org,
+#   for canonical links and the sitemap.
+#
+# To deploy on every push to `development` later, add a `push` trigger.
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "The deployment's branch name on the host (production when it is the project's production branch)"
+        required: true
+        default: development
+
+permissions:
+  contents: read
+  deployments: write
+
+concurrency:
+  group: site-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ vars.CLOUDFLARE_PAGES_PROJECT != '' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: site
+    env:
+      SITE_ORIGIN: ${{ vars.SITE_ORIGIN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: site/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: site/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy site/dist --project-name=${{ vars.CLOUDFLARE_PAGES_PROJECT }} --branch=${{ inputs.branch }}

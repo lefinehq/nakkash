@@ -1,5 +1,6 @@
-# Crates owned as published keep their own formatting.
-exclude = ["vendor/**"]
+# Crates owned as published keep their own formatting, and the site's
+# installed packages are not ours.
+exclude = ["vendor/**", "site/node_modules/**"]
 
 [formatting]
 align_comments = false
