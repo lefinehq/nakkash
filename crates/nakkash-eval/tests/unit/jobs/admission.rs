@@ -20,6 +20,8 @@ fn job(id: &str, cost: f64, peak_mib: u64) -> Job {
         output: PathBuf::new(),
         log: PathBuf::new(),
         limits: super::super::Limits::default(),
+        dir: None,
+        unset: Vec::new(),
     }
 }
 

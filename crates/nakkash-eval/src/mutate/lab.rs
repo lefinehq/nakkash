@@ -3,25 +3,21 @@
 //! frames of a prepared sample into a hashes file. [`Processes`] does it
 //! with cargo and the built `nakkash`; tests put a stub in its place.
 //!
-//! Each child runs in a process group of its own ([`run_child`]), waited
-//! on by the thread that started it, so a signal reaches only a group
-//! whose leader it has not reaped. A child past its time limit, or one
-//! running when the evaluator is asked to stop, has its group asked to
-//! stop, then killed after a grace period.
+//! Each child is one job of the crate's runner ([`crate::jobs`]), run
+//! alone ([`run_one`]): in a process group of its own, stopped by the
+//! evaluator's interrupt, and, past its wall time, asked to stop, then
+//! killed after the runner's grace. A build runs in its clone with the
+//! flags of another build taken out of its environment.
 
 use std::ffi::{OsStr, OsString};
-use std::fs::{self, File};
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 use nakkash_format::{Diagnostic, Kind, Result};
-use nakkash_machine::process::{Signal, signal_group};
 use serde::{Deserialize, Serialize};
 
+use crate::jobs::{self, Job, Limits, Policy, Start, Stopped, Watch};
 use crate::source::crates::BINARY;
 
 /// How a child ended.
@@ -111,15 +107,14 @@ impl Lab for Processes<'_> {
         ]
         .map(OsStr::to_owned)
         .to_vec();
-        let child = Spawn {
-            argv: &argv,
-            dir: Some(tree),
-            env: &[(OsString::from("CARGO_TARGET_DIR"), target.into())],
-            unset: UNSET,
-            log,
+        let build = Job {
+            env: vec![(OsString::from("CARGO_TARGET_DIR"), target.into())],
+            dir: Some(tree.to_path_buf()),
+            unset: UNSET.iter().map(OsString::from).collect(),
+            ..job("build", argv, log, None)
         };
         let binary = target.join("release").join(BINARY);
-        match run_child(&child, None, self.stop)? {
+        match run_one(build, self.stop)? {
             Ended::Succeeded if binary.is_file() => Ok(Some(binary)),
             Ended::Succeeded => Err(Diagnostic::io(
                 "find",
@@ -140,14 +135,10 @@ impl Lab for Processes<'_> {
             "--prepare".into(),
             plans.into(),
         ];
-        let child = Spawn {
-            argv: &argv,
-            dir: None,
-            env: &[],
-            unset: &[],
-            log,
-        };
-        run_child(&child, Some(self.prepare_limit), self.stop)
+        run_one(
+            job("prepare", argv, log, Some(self.prepare_limit)),
+            self.stop,
+        )
     }
 
     fn draw(
@@ -171,109 +162,69 @@ impl Lab for Processes<'_> {
             "--hashes".into(),
             file.into(),
         ];
-        let child = Spawn {
-            argv: &argv,
-            dir: None,
-            env: &[],
-            unset: &[],
-            log,
-        };
-        run_child(&child, Some(limit), self.stop)
+        run_one(job("draw", argv, log, Some(limit)), self.stop)
     }
 }
-
-/// A child to start.
-pub struct Spawn<'a> {
-    /// The program and its arguments.
-    pub argv: &'a [OsString],
-    /// The folder it runs in; the evaluator's when none.
-    pub dir: Option<&'a Path>,
-    /// Variables set in its environment.
-    pub env: &'a [(OsString, OsString)],
-    /// Variables taken out of its environment.
-    pub unset: &'a [&'a str],
-    /// Where what it prints, stdout and stderr, goes.
-    pub log: &'a Path,
-}
-
-/// How often a running child is looked at.
-const POLL: Duration = Duration::from_millis(50);
 
 /// How long a child asked to stop may take before its group is killed.
 const GRACE: Duration = Duration::from_secs(10);
 
-/// Runs `spawn` in a process group of its own until it exits, runs past
-/// `limit`, or `stop` is set.
+/// Runs `job` alone through the crate's runner, stopped when `stop` is
+/// set: how it ended. Its output is not read for a resume: each call runs
+/// it again.
 ///
 /// # Errors
 /// An I/O diagnostic when its log cannot be made or it cannot be started
 /// or waited for; an invalid one when `stop` was set, once its group has
 /// exited.
-pub fn run_child(spawn: &Spawn<'_>, limit: Option<Duration>, stop: &AtomicBool) -> Result<Ended> {
-    if let Some(folder) = spawn.log.parent().filter(|p| !p.as_os_str().is_empty()) {
-        fs::create_dir_all(folder).map_err(|e| Diagnostic::io("create", folder, &e))?;
-    }
-    let log = File::create(spawn.log).map_err(|e| Diagnostic::io("create", spawn.log, &e))?;
-    let err = log
-        .try_clone()
-        .map_err(|e| Diagnostic::io("open", spawn.log, &e))?;
-    let (program, args) = spawn
-        .argv
-        .split_first()
-        .ok_or_else(|| Diagnostic::new(Kind::Invalid, "a child with no program"))?;
-    let mut command = Command::new(program);
-    command
-        .args(args)
-        .envs(spawn.env.iter().map(|(k, v)| (k, v)))
-        .stdin(Stdio::null())
-        .stdout(log)
-        .stderr(err)
-        .process_group(0);
-    for name in spawn.unset {
-        command.env_remove(name);
-    }
-    if let Some(dir) = spawn.dir {
-        command.current_dir(dir);
-    }
-    let mut child = command
-        .spawn()
-        .map_err(|e| Diagnostic::io("start", Path::new(program), &e))?;
-    let started = Instant::now();
-    loop {
-        let waited = child.try_wait();
-        match waited.map_err(|e| Diagnostic::io("wait for", Path::new(program), &e))? {
-            Some(status) if status.success() => return Ok(Ended::Succeeded),
-            Some(_) => return Ok(Ended::Failed),
-            None => {}
-        }
-        if stop.load(Ordering::SeqCst) {
-            end(&mut child);
-            return Err(Diagnostic::new(Kind::Invalid, "stopped")
-                .expected("the same command again, which resumes where this run stopped"));
-        }
-        if limit.is_some_and(|limit| started.elapsed() > limit) {
-            end(&mut child);
-            return Ok(Ended::RanPast);
-        }
-        thread::sleep(POLL);
-    }
+pub fn run_one(job: Job, stop: &AtomicBool) -> Result<Ended> {
+    let policy = Policy {
+        slots: 1,
+        mem_cap_mib: u64::MAX,
+        floor_mib: 0,
+        fail_fast: false,
+        halt: false,
+        start: Start::AsGiven,
+    };
+    let mut quiet = std::io::sink();
+    let watch = Watch {
+        stop,
+        memory: &jobs::machine_memory,
+        every: Duration::MAX,
+        progress: &mut quiet,
+        grace: GRACE,
+        settle: Duration::ZERO,
+        resident: &nakkash_machine::resident_of,
+    };
+    let id = job.id.clone();
+    let outcomes = jobs::run_with(vec![job], &policy, |_| Ok(false), &jobs::no_finish(), watch)?;
+    let outcome = (outcomes.into_iter().next())
+        .ok_or_else(|| Diagnostic::new(Kind::Invalid, format!("the job {id} did not run")))?;
+    Ok(match outcome.stopped {
+        Some(Stopped::TimedOut) => Ended::RanPast,
+        Some(Stopped::OverMemory | Stopped::Halted) => Ended::Failed,
+        None if outcome.status.success() => Ended::Succeeded,
+        None => Ended::Failed,
+    })
 }
 
-/// Asks `child`'s group to stop, kills it after [`GRACE`], and reaps the
-/// child. Its group is signalled only while the child is not reaped, from
-/// the one thread that waits on it, so its id is still the child's.
-fn end(child: &mut Child) {
-    let group = child.id();
-    let _ = signal_group(group, Signal::Terminate);
-    let asked = Instant::now();
-    while asked.elapsed() < GRACE {
-        if !matches!(child.try_wait(), Ok(None)) {
-            return;
-        }
-        thread::sleep(POLL);
+/// A job of `argv` named `id`, its log `log`, within `limit`.
+fn job(id: &str, argv: Vec<OsString>, log: &Path, limit: Option<Duration>) -> Job {
+    Job {
+        id: id.to_owned(),
+        argv,
+        env: Vec::new(),
+        cost: 1.0,
+        peak_mib: 0,
+        output: log.to_path_buf(),
+        log: log.to_path_buf(),
+        limits: Limits {
+            wall_s: limit.map(|limit| limit.as_secs_f64()),
+            resident_mib: None,
+        },
+        dir: None,
+        unset: Vec::new(),
     }
-    let _ = signal_group(group, Signal::Kill);
-    let _ = child.wait();
 }
 
 #[cfg(test)]

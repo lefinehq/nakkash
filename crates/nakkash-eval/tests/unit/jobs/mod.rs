@@ -25,6 +25,8 @@ fn sh(dir: &Path, id: &str, cost: f64, peak_mib: u64, script: &str) -> Job {
         output: dir.join(format!("{id}.out")),
         log: dir.join("logs").join(format!("{id}.log")),
         limits: Limits::default(),
+        dir: None,
+        unset: Vec::new(),
     }
 }
 
