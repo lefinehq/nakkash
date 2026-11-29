@@ -138,12 +138,19 @@ pub enum Finding {
         at: String,
     },
     /// The frames that run these functions (base keys), or any item naming
-    /// these names.
+    /// these names, or any function of these modules.
     Code {
         /// Changed functions, by their base keys.
         fns: BTreeSet<ItemKey>,
         /// Names whose users may behave otherwise.
         names: BTreeSet<Ident>,
+        /// Modules whose imports changed: any call in them, or in their
+        /// children and the modules that import all of theirs, may now
+        /// resolve to another method.
+        modules: BTreeSet<ModuleScope>,
+        /// The names the changed imports bind, which other imports may
+        /// pass on.
+        imports: BTreeSet<Ident>,
     },
     /// Nothing at all.
     Nothing,
@@ -158,18 +165,32 @@ pub enum Verdict {
     /// Every frame is redrawn.
     Global(Vec<Cause>),
     /// The frames that run `fns`, or any function that names `names`
-    /// through the name closure; `metric_only` when only the measure
-    /// changed, which redraws nothing.
+    /// through the name closure, or any function in the scope of
+    /// `modules`; `metric_only` when only the measure changed, which
+    /// redraws nothing.
     Code {
         /// Changed functions, by their base keys.
         fns: BTreeSet<ItemKey>,
         /// Names whose users may behave otherwise.
         names: BTreeSet<Ident>,
+        /// Modules whose imports changed.
+        modules: BTreeSet<ModuleScope>,
+        /// The names the changed imports bind.
+        imports: BTreeSet<Ident>,
         /// Only items of `[[metric]]` changed.
         metric_only: bool,
     },
     /// Nothing that builds the binary changed.
     Nothing,
+}
+
+/// A module of a crate: the crate and the module's path from its root.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+pub struct ModuleScope {
+    /// The crate.
+    pub krate: String,
+    /// The module's path.
+    pub module: Vec<String>,
 }
 
 /// A change between two trees, judged.
@@ -250,16 +271,24 @@ impl Change {
 pub fn verdict(findings: impl IntoIterator<Item = Finding>) -> Verdict {
     let (mut plain, mut global) = (Vec::new(), Vec::new());
     let (mut fns, mut names) = (BTreeSet::new(), BTreeSet::new());
+    let (mut modules, mut imports) = (BTreeSet::new(), BTreeSet::new());
     let (mut code, mut metric) = (false, false);
     for finding in findings {
         match finding {
             Finding::Plain(cause) => plain.push(cause),
             Finding::Global(cause) => global.push(cause),
             Finding::Metric { .. } => metric = true,
-            Finding::Code { fns: f, names: n } => {
+            Finding::Code {
+                fns: f,
+                names: n,
+                modules: m,
+                imports: i,
+            } => {
                 code = true;
                 fns.extend(f);
                 names.extend(n);
+                modules.extend(m);
+                imports.extend(i);
             }
             Finding::Nothing => {}
         }
@@ -274,11 +303,15 @@ pub fn verdict(findings: impl IntoIterator<Item = Finding>) -> Verdict {
         (true, true, true, _) => Verdict::Code {
             fns,
             names,
+            modules,
+            imports,
             metric_only: false,
         },
         (true, true, false, true) => Verdict::Code {
             fns,
             names,
+            modules,
+            imports,
             metric_only: true,
         },
         (true, true, false, false) => Verdict::Nothing,
@@ -480,11 +513,14 @@ impl Judge<'_> {
                 at: change.key.to_string(),
             }));
         }
-        change.sides().any(|item| item.declares.glob).then(|| {
-            Finding::Global(Cause::GlobImport {
-                at: change.key.to_string(),
+        change
+            .sides()
+            .any(|item| !item.declares.globs.is_empty())
+            .then(|| {
+                Finding::Global(Cause::GlobImport {
+                    at: change.key.to_string(),
+                })
             })
-        })
     }
 
     /// Stage 6: the measure alone.
@@ -499,8 +535,10 @@ impl Judge<'_> {
     /// removal add the names it declares. An item added to or removed from
     /// an impl or a trait also adds the names of its header, whose other
     /// items the base ran (a `lt` added to `impl PartialOrd for Depth`
-    /// changes what `<` on a `Depth` runs); a `use` binding a trait also
-    /// adds the names of that trait's items, whose calls it may resolve.
+    /// changes what `<` on a `Depth` runs). A `use` also adds its module:
+    /// a method call there may now resolve to another trait's, a trait
+    /// named nowhere else (`as _`, through a module alias or a renamed
+    /// re-export, or from outside the tree).
     fn code_item(&self, change: &ItemChange) -> Option<Finding> {
         let kind = change.sides().next().map(|item| item.kind);
         let (body, names) = match (change.kind, kind) {
@@ -522,10 +560,22 @@ impl Judge<'_> {
         if matches!(change.kind, ItemChangeKind::Added | ItemChangeKind::Removed) {
             names.extend(self.header_names(&change.key));
         }
-        if kind == Some(ItemKind::Use) {
-            names.extend(self.trait_items(&names));
-        }
-        Some(Finding::Code { fns, names })
+        let (modules, imports) = match kind {
+            Some(ItemKind::Use) => (
+                BTreeSet::from([ModuleScope {
+                    krate: change.key.path.krate.clone(),
+                    module: change.key.path.module.clone(),
+                }]),
+                change.declared(),
+            ),
+            _ => (BTreeSet::new(), BTreeSet::new()),
+        };
+        Some(Finding::Code {
+            fns,
+            names,
+            modules,
+            imports,
+        })
     }
 
     /// The names of the header of the impl or trait an item `key` is in,
@@ -556,21 +606,6 @@ impl Judge<'_> {
             _ if path.name.is_some() => trait_name(),
             _ => BTreeSet::new(),
         }
-    }
-
-    /// The names of the items of every trait named `names` in either tree:
-    /// those its declaration has and those its impls define (not their
-    /// headers' names, which the items name already).
-    fn trait_items(&self, names: &BTreeSet<Ident>) -> BTreeSet<Ident> {
-        (self.base.index.items.iter())
-            .chain(&self.candidate.index.items)
-            .filter(|item| item.key.path.name.is_some())
-            .filter(|item| {
-                (item.key.path.trait_of.as_deref())
-                    .is_some_and(|name| names.contains(&Ident::new(name)))
-            })
-            .flat_map(|item| item.declares.names.iter().cloned())
-            .collect()
     }
 
     /// Stage 5: the items that include `file`, as changed.

@@ -167,7 +167,7 @@ fn an_item_declares_its_names_and_fields() {
             (
                 words(&item.declares.names),
                 words(&item.declares.fields),
-                item.declares.glob,
+                !item.declares.globs.is_empty(),
             )
         })
         .collect();
@@ -184,7 +184,7 @@ fn an_item_declares_its_names_and_fields() {
             ),
             (strings(&["Point"]), strings(&["x", "y"]), false),
             (strings(&["Draw", "Point"]), vec![], false),
-            (strings(&["Draw", "T", "Wrap"]), vec![], false),
+            (strings(&["Draw", "Wrap"]), vec![], false),
         ]
     );
 }
@@ -255,18 +255,53 @@ fn closures_and_nested_fns_belong_to_their_fn() {
     );
 }
 
-/// An item inside a body that acts outside it is listed as code the model
+/// Code inside a body that acts outside it is listed as code the model
 /// cannot see into, under the item whose body holds it, with its own
-/// lines; one that acts only inside stays the body's alone.
+/// lines: an impl, a `macro_rules!`, an item with a linker attribute, a
+/// macro call whose input writes one, and a call of a macro of the tree
+/// that writes an impl. What acts only inside (a nested fn or type, a
+/// macro call writing nothing) stays the body's alone. At a module's
+/// level, a `#[used]`, `#[link_section]` or `#[global_allocator]` item is
+/// listed as linked.
 #[test]
 fn nested_items_acting_outside_are_listed() {
-    let root = tree(
-        "source-outward",
-        &[(
-            "src/lib.rs",
-            "pub fn setup() -> u32 {\n    impl Bag {\n        fn len(&self) -> usize { 2 }\n    }\n    #[macro_export]\n    macro_rules! seven { () => { 7 } }\n    macro_rules! local { () => { 1 } }\n    #[unsafe(no_mangle)]\n    extern \"C\" fn hook() {}\n    #[export_name = \"named\"]\n    extern \"C\" fn other() {}\n    struct Local;\n    fn inner() {}\n    0\n}\npub struct Bag;\nconst _: () = {\n    impl Clone for Bag {\n        fn clone(&self) -> Bag { Bag }\n    }\n};\nimpl Bag {\n    fn grow(&self) {\n        impl Default for Bag {\n            fn default() -> Bag { Bag }\n        }\n    }\n}\n",
-        )],
-    );
+    let lib = [
+        "pub fn setup() -> u32 {",                // 1
+        "    impl Bag {",                         // 2
+        "        fn len(&self) -> usize { 2 }",   // 3
+        "    }",                                  // 4
+        "    #[macro_export]",                    // 5
+        "    macro_rules! seven { () => { 7 } }", // 6
+        "    macro_rules! local { () => { 1 } }", // 7
+        "    #[unsafe(no_mangle)]",               // 8
+        "    extern \"C\" fn hook() {}",          // 9
+        "    #[used]",                            // 10
+        "    static KEPT: u8 = 0;",               // 11
+        "    let v = vec![{ impl Clone for Bag { fn clone(&self) -> Bag { Bag } } 0 }];", // 12
+        "    thread_local! { static T: u8 = { #[unsafe(no_mangle)] static S: u8 = 0; 0 }; }", // 13
+        "    writes!(Bag);",                      // 14
+        "    let text = format!(\"{}\", v[0]);",  // 15
+        "    struct Local;",                      // 16
+        "    fn inner() {}",                      // 17
+        "    0",                                  // 18
+        "}",                                      // 19
+        "pub struct Bag;",                        // 20
+        "macro_rules! writes { ($t:ty) => { impl Default for $t { fn default() -> $t { Bag } } } }", // 21
+        "const _: () = {",          // 22
+        "    impl Copy for Bag {}", // 23
+        "};",                       // 24
+        "impl Bag {",               // 25
+        "    fn grow(&self) {",     // 26
+        "        impl PartialEq for Bag { fn eq(&self, _: &Bag) -> bool { true } }", // 27
+        "    }",                    // 28
+        "}",                        // 29
+        "#[global_allocator]",      // 30
+        "static ALLOC: std::alloc::System = std::alloc::System;", // 31
+        "#[unsafe(link_section = \"__DATA,__mod_init_func\")]", // 32
+        "static INIT: u8 = 0;",     // 33
+    ]
+    .join("\n");
+    let root = tree("source-outward", &[("src/lib.rs", lib.as_str())]);
     let index = index(&root, &[library()]).unwrap();
     let listed: Vec<(Option<&str>, Reason, (u32, u32))> = (index.unmodelled.iter())
         .map(|code| (code.key.path.name.as_deref(), code.reason, code.lines))
@@ -276,10 +311,17 @@ fn nested_items_acting_outside_are_listed() {
         [
             (Some("setup"), Reason::NestedItem, (2, 4)),
             (Some("setup"), Reason::NestedItem, (5, 6)),
+            (Some("setup"), Reason::NestedItem, (7, 7)),
             (Some("setup"), Reason::NestedItem, (8, 9)),
             (Some("setup"), Reason::NestedItem, (10, 11)),
-            (Some("_"), Reason::NestedItem, (18, 20)),
-            (Some("grow"), Reason::NestedItem, (24, 26)),
+            (Some("setup"), Reason::NestedItem, (12, 12)),
+            (Some("setup"), Reason::NestedItem, (13, 13)),
+            (Some("_"), Reason::NestedItem, (23, 23)),
+            (Some("grow"), Reason::NestedItem, (27, 27)),
+            (Some("ALLOC"), Reason::LinkedItem, (30, 31)),
+            (Some("INIT"), Reason::LinkedItem, (32, 33)),
+            // Kept once the tree's `writes!` is known to write an impl.
+            (Some("setup"), Reason::NestedItem, (14, 14)),
         ]
     );
 }

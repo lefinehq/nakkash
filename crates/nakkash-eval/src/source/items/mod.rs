@@ -45,7 +45,7 @@ mod nested;
 
 use attrs::{attrs, impl_item_attrs, item_attrs, trait_item_attrs};
 use declares::{declares, fn_kind, signature, type_name, type_names, unraw};
-use nested::outward;
+use nested::{Nested, binary_wide, holds, outward};
 use syn::visit::Visit;
 
 /// Every item of the crates `roots` of the tree whose top folder is `tree`.
@@ -63,6 +63,8 @@ pub fn index(tree: &Path, roots: &[CrateRoot]) -> Result<SourceIndex> {
         tree,
         index: SourceIndex::default(),
         counts: HashMap::new(),
+        writes_impl: BTreeSet::new(),
+        calls: Vec::new(),
     };
     for root in roots {
         let file = root.root.under(&indexer.tree);
@@ -88,7 +90,20 @@ pub fn index(tree: &Path, roots: &[CrateRoot]) -> Result<SourceIndex> {
             pending.extend(children.into_iter().rev());
         }
     }
-    Ok(indexer.index)
+    // A macro call inside a body stands when a macro of the tree of its
+    // name writes an `impl`, wherever that macro is defined.
+    let Indexer {
+        mut index,
+        writes_impl,
+        calls,
+        ..
+    } = indexer;
+    index.unmodelled.extend(
+        (calls.into_iter())
+            .filter(|(name, _)| writes_impl.contains(name))
+            .map(|(_, entry)| entry),
+    );
+    Ok(index)
 }
 
 /// The index being made.
@@ -97,6 +112,12 @@ struct Indexer {
     tree: PathBuf,
     /// What was found so far.
     index: SourceIndex,
+    /// The `macro_rules!` of the tree, at any depth, whose definition
+    /// writes an `impl`.
+    writes_impl: BTreeSet<Ident>,
+    /// The macro calls inside bodies that stand only if a macro of their
+    /// name writes an `impl`, with that name.
+    calls: Vec<(Ident, Unmodelled)>,
     /// How many items have each path and header so far.
     counts: HashMap<(ItemPath, Option<String>), u32>,
 }
@@ -181,8 +202,9 @@ struct Found<'a> {
     declares: Declares,
     /// What the impl or trait it is in names.
     inherited: &'a BTreeSet<Ident>,
-    /// The items inside its bodies that act outside them.
-    nested: Vec<(Span, TokenStream)>,
+    /// What its bodies hold that acts outside them, and itself when it
+    /// reaches every frame without a name.
+    nested: Vec<Nested>,
 }
 
 impl Indexer {
@@ -285,7 +307,9 @@ impl Indexer {
             attr_conditions: attr_conditions.clone(),
             declares: declares(item),
             inherited: &none,
-            nested: outward(|outward| outward.visit_item(item)),
+            nested: (outward(|outward| outward.visit_item(item)).into_iter())
+                .chain(binary_wide(item))
+                .collect(),
         };
         let found = match item {
             syn::Item::Fn(f) => found(
@@ -305,6 +329,9 @@ impl Indexer {
                 found(Ok(ItemKind::ExternCrate), Some(bound), None)
             }
             syn::Item::Macro(m) if m.mac.path.is_ident("macro_rules") => {
+                if let Some(name) = m.ident.as_ref().filter(|_| holds(&m.mac.tokens, &["impl"])) {
+                    self.writes_impl.insert(Ident::new(unraw(name)));
+                }
                 found(Ok(ItemKind::MacroRules), m.ident.as_ref(), None)
             }
             syn::Item::Macro(m) => found(
@@ -432,6 +459,15 @@ impl Indexer {
                 None => name,
             }
         });
+        // The impl's own parameters name no type of the tree.
+        let own: BTreeSet<Ident> = (declared.generics.params.iter())
+            .filter_map(|param| match param {
+                syn::GenericParam::Type(t) => Some(&t.ident),
+                syn::GenericParam::Const(c) => Some(&c.ident),
+                syn::GenericParam::Lifetime(_) => None,
+            })
+            .map(|ident| Ident::new(unraw(ident)))
+            .collect();
         let head = syn::ItemImpl {
             items: Vec::new(),
             ..declared.clone()
@@ -453,6 +489,7 @@ impl Indexer {
                 attr_conditions: attr_conditions.clone(),
                 declares: Declares {
                     names: (type_names(&declared.self_ty).into_iter())
+                        .filter(|name| !own.contains(name))
                         .chain(
                             (trait_of.iter()).map(|name| Ident::new(name.trim_start_matches('!'))),
                         )
@@ -578,18 +615,23 @@ impl Indexer {
             opaque.extend(reason.map(|reason| (reason, call.lines)));
         }
         let lines = lines(found.span);
-        for (span, tokens) in found.nested {
-            let walked = names::walk(tokens);
-            self.index.unmodelled.push(Unmodelled {
+        for nested in found.nested {
+            let walked = names::walk(nested.tokens);
+            let entry = Unmodelled {
                 key: key.clone(),
-                reason: Reason::NestedItem,
+                reason: nested.reason,
                 file: module.repo.clone(),
-                lines: self::lines(span),
+                lines: self::lines(nested.span),
                 cfg: found.cfg,
                 conditions: found.conditions.clone(),
                 tokens: walked.digest,
                 names: walked.names,
-            });
+            };
+            self.writes_impl.extend(nested.defines);
+            match nested.calls {
+                Some(name) => self.calls.push((name, entry)),
+                None => self.index.unmodelled.push(entry),
+            }
         }
         for (reason, lines) in opaque {
             self.index.unmodelled.push(Unmodelled {

@@ -126,9 +126,10 @@ pub struct Declares {
     pub names: BTreeSet<Ident>,
     /// The named fields of a struct, a union or an enum's variants.
     pub fields: BTreeSet<Ident>,
-    /// A `use` of every name of a module (`*`), which binds names it does
-    /// not spell.
-    pub glob: bool,
+    /// The modules a `use` imports every name of (`*`), which binds names
+    /// it does not spell: each by its path as written (`["crate", "fast"]`,
+    /// `["super"]`).
+    pub globs: BTreeSet<Vec<String>>,
 }
 
 impl Declares {
@@ -312,9 +313,14 @@ pub enum Reason {
     /// model does not know.
     OtherSyntax,
     /// An item inside a body that acts outside it: an `impl`, a
-    /// `#[macro_export] macro_rules!`, a `#[no_mangle]` or `#[export_name]`
-    /// item. The frames it reaches are not those that run the body.
+    /// `macro_rules!`, an item with a linker attribute (`#[no_mangle]`,
+    /// `#[export_name]`, `#[link_section]`, `#[used]`,
+    /// `#[global_allocator]`), or a macro call that may expand to one. The frames it reaches
+    /// are not those that run the body.
     NestedItem,
+    /// An item the linker or the runtime reaches without a name: a
+    /// `#[used]` or `#[link_section]` static, a `#[global_allocator]`.
+    LinkedItem,
 }
 
 #[cfg(test)]

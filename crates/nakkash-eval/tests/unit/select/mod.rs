@@ -21,9 +21,10 @@ use crate::cover::tests::platform;
 use crate::mutate::operators::{OPERATORS, Operator};
 use crate::mutate::{Edit, Mutation, apply, mutations_in};
 use crate::profile::table::Executed;
-use crate::select::frames::Reason;
+use crate::select::frames::Reason as FrameReason;
 use crate::select::frames::tests::inputs;
 use crate::select::spans::tests::table;
+use crate::source::Reason;
 use crate::source::tests::repo;
 use crate::support::{checkout, scratch};
 
@@ -309,44 +310,212 @@ fn a_change_reaches_code_that_runs_it_unnamed(
     assert!(!names.iter().any(|n| n == "unrelated"), "{names:?}");
 }
 
-/// An item inside a body that acts outside it is code the model cannot
-/// see into: an impl shadowing a trait method for every caller, an
-/// exported macro, an exported symbol.
+/// The library the nested-item cases edit: a trait method called on a
+/// type, and functions whose bodies the cases fill.
+const BAG: &str = "pub trait Len { fn len(&self) -> usize; }\npub struct Bag(pub u32);\nimpl Len for Bag { fn len(&self) -> usize { 1 } }\npub fn size(b: &Bag) -> usize { b.len() }\npub fn setup() -> u32 { 0 }\npub fn unrelated() -> u32 { 1 }\n";
+
+/// The `setup` the nested-item cases replace.
+const SETUP: &str = "pub fn setup() -> u32 { 0 }";
+
+/// Code inside a body that acts outside it, and an item the linker reaches
+/// without a name, are code the model cannot see into: an impl shadowing
+/// a trait method for every caller, one a macro writes, an exported macro
+/// or symbol, a section the runtime reads (re-review probes of Task 14).
 #[rstest]
 #[case::an_inherent_impl(
-    "pub fn setup() -> u32 {\n    impl Bag { pub fn len(&self) -> usize { 2 } }\n    0\n}"
+    SETUP,
+    "pub fn setup() -> u32 {\n    impl Bag { pub fn len(&self) -> usize { 2 } }\n    0\n}",
+    Reason::NestedItem
 )]
 #[case::a_trait_impl_in_a_const(
-    "pub fn setup() -> u32 { 0 }\nconst _: () = { impl Clone for Bag { fn clone(&self) -> Bag { Bag(1) } } };"
+    SETUP,
+    "pub fn setup() -> u32 { 0 }\nconst _: () = { impl Clone for Bag { fn clone(&self) -> Bag { Bag(1) } } };",
+    Reason::NestedItem
 )]
 #[case::an_exported_macro(
-    "pub fn setup() -> u32 {\n    #[macro_export]\n    macro_rules! seven { () => { 7 } }\n    0\n}"
+    SETUP,
+    "pub fn setup() -> u32 {\n    #[macro_export]\n    macro_rules! seven { () => { 7 } }\n    0\n}",
+    Reason::NestedItem
 )]
 #[case::an_exported_symbol(
-    "pub fn setup() -> u32 {\n    #[unsafe(no_mangle)]\n    extern \"C\" fn hook() {}\n    0\n}"
+    SETUP,
+    "pub fn setup() -> u32 {\n    #[unsafe(no_mangle)]\n    extern \"C\" fn hook() {}\n    0\n}",
+    Reason::NestedItem
 )]
-fn a_nested_item_acting_outside_is_global(#[case] setup: &str) {
-    let lib = "pub trait Len { fn len(&self) -> usize; }\npub struct Bag(pub u32);\nimpl Len for Bag { fn len(&self) -> usize { 1 } }\npub fn size(b: &Bag) -> usize { b.len() }\npub fn setup() -> u32 { 0 }\n";
-    let verdict = reached(
-        &format!("hole-nested-{}", setup.len()),
-        lib,
-        "pub fn setup() -> u32 { 0 }",
-        setup,
-    )
-    .unwrap_err();
+#[case::an_impl_in_a_macro_input(
+    SETUP,
+    "pub fn setup() -> u32 {\n    let v = vec![{ impl Bag { pub fn len(&self) -> usize { 2 } } 0u32 }];\n    v[0]\n}",
+    Reason::NestedItem
+)]
+#[case::an_impl_in_a_thread_local(
+    SETUP,
+    "pub fn setup() -> u32 {\n    thread_local! { static T: u32 = { impl Bag { pub fn len(&self) -> usize { 2 } } 0 }; }\n    0\n}",
+    Reason::NestedItem
+)]
+#[case::an_impl_a_local_macro_writes(
+    SETUP,
+    "pub fn setup() -> u32 {\n    macro_rules! mk { () => { impl Bag { pub fn len(&self) -> usize { 2 } } } }\n    mk!();\n    0\n}",
+    Reason::NestedItem
+)]
+#[case::an_impl_a_macro_of_the_tree_writes(
+    SETUP,
+    "pub fn setup() -> u32 {\n    mk!(Bag);\n    0\n}\nmacro_rules! mk { ($t:ty) => { impl $t { pub fn len(&self) -> usize { 2 } } } }",
+    Reason::NestedItem
+)]
+#[case::a_section_in_a_body(
+    SETUP,
+    "pub fn setup() -> u32 {\n    #[used]\n    #[unsafe(link_section = \"__DATA,__mod_init_func\")]\n    static INIT: extern \"C\" fn() = { extern \"C\" fn init() {} init };\n    0\n}",
+    Reason::NestedItem
+)]
+#[case::a_section_of_a_module(
+    SETUP,
+    "pub fn setup() -> u32 { 0 }\n#[used]\n#[unsafe(link_section = \"__DATA,__mod_init_func\")]\nstatic INIT: extern \"C\" fn() = { extern \"C\" fn init() {} init };",
+    Reason::LinkedItem
+)]
+#[case::an_allocator(
+    SETUP,
+    "pub fn setup() -> u32 { 0 }\n#[global_allocator]\nstatic ALLOC: std::alloc::System = std::alloc::System;",
+    Reason::LinkedItem
+)]
+#[case::an_impl_in_a_method_body(
+    SETUP,
+    "pub fn setup() -> u32 { 0 }\nimpl Bag { pub fn make() -> Bag {\n    impl Clone for Bag { fn clone(&self) -> Bag { Bag(1) } }\n    Bag(0)\n} }",
+    Reason::NestedItem
+)]
+#[case::an_impl_in_a_provided_method(
+    "pub trait Len { fn len(&self) -> usize; }",
+    "pub trait Len { fn len(&self) -> usize; fn twice(&self) -> usize {\n    impl Clone for Bag { fn clone(&self) -> Bag { Bag(1) } }\n    2 } }",
+    Reason::NestedItem
+)]
+fn code_acting_outside_its_place_is_global(
+    #[case] from: &str,
+    #[case] to: &str,
+    #[case] reason: Reason,
+) {
+    let verdict = reached(&format!("hole-nested-{}", to.len()), BAG, from, to).unwrap_err();
     let Verdict::Global(causes) = verdict else {
         panic!("not global: {verdict:?}");
     };
     assert!(
-        (causes.iter()).any(|cause| matches!(
-            cause,
-            Cause::Unmodelled {
-                reason: crate::source::Reason::NestedItem,
-                ..
-            }
-        )),
+        (causes.iter())
+            .any(|cause| matches!(cause, Cause::Unmodelled { reason: r, .. } if *r == reason)),
         "{causes:?}"
     );
+}
+
+/// A changed import reaches every function of its module, wherever the
+/// trait it brings in comes from: through a module alias, a renamed
+/// re-export, or outside the tree (re-review probes of Task 14).
+#[rstest]
+#[case::through_a_module_alias("use crate::one as t;", "use crate::two as t;")]
+#[case::moved_off_a_module_alias("use t::Ext;", "use crate::two::Ext;")]
+#[case::by_a_renamed_re_export(
+    "pub mod draw {\n",
+    "pub mod draw {\n    use crate::prelude::Mixer;\n"
+)]
+#[case::a_re_export_renamed_again(
+    "pub use crate::two::Ext as Mixer;",
+    "pub use crate::one::Ext as Mixer;"
+)]
+fn a_changed_import_reaches_its_module(#[case] from: &str, #[case] to: &str) {
+    // `X(v).m()` runs the inherent `X::m(&self)` in the base; with
+    // `two::Ext` in scope its `m(self)` wins by value.
+    const ALIASED: &str = r#"
+pub struct X(pub u32);
+impl X { pub fn m(&self) -> u32 { self.0 } }
+pub mod one {
+    pub trait Ext { fn other(&self) -> u32; }
+    impl Ext for crate::X { fn other(&self) -> u32 { 0 } }
+}
+pub mod two {
+    pub trait Ext { fn m(self) -> u32; }
+    impl Ext for crate::X { fn m(self) -> u32 { self.0 + 9 } }
+}
+pub mod prelude { pub use crate::two::Ext as Mixer; }
+pub mod draw {
+    use crate::one as t;
+    use t::Ext;
+    pub fn draw(v: u32) -> u32 { crate::X(v).m() }
+}
+pub mod user {
+    use crate::prelude::Mixer;
+    pub fn used(v: u32) -> u32 { crate::X(v).m() }
+}
+pub fn unrelated() -> u32 { 1 }
+"#;
+    let names = reached(&format!("hole-import-{}", to.len()), ALIASED, from, to).unwrap();
+    let runs = match from.starts_with("pub use") {
+        true => "used",
+        false => "draw",
+    };
+    assert!(names.iter().any(|n| n == runs), "{runs} not in {names:?}");
+    assert!(!names.iter().any(|n| n == "unrelated"), "{names:?}");
+}
+
+/// A trait from outside the tree, imported anew, reaches its module.
+#[test]
+fn an_import_from_outside_the_tree_reaches_its_module() {
+    const SHOWN: &str = "pub mod show {\n    use std::cell::RefCell;\n    use std::rc::Rc;\n    pub fn shown(c: &Rc<RefCell<u32>>) -> usize { format!(\"{:?}\", c.borrow()).len() }\n}\npub fn unrelated() -> u32 { 1 }\n";
+    let names = reached(
+        "hole-extern-trait",
+        SHOWN,
+        "    use std::rc::Rc;\n",
+        "    use std::rc::Rc;\n    use std::borrow::Borrow;\n",
+    )
+    .unwrap();
+    assert_eq!(names, ["shown"]);
+}
+
+/// An impl's own generic parameters name no type of the tree: a method
+/// added to `impl<T: Copy> Iterator for Steps<T>` reaches what names
+/// `Steps`, not what names `T`.
+#[test]
+fn an_impls_own_parameters_are_no_header_names() {
+    const GENERIC: &str = "pub struct Steps<T> { pub at: u32, pub v: T }\nimpl<T: Copy> Iterator for Steps<T> {\n    type Item = T;\n    fn next(&mut self) -> Option<T> { if self.at < 3 { self.at += 1; Some(self.v) } else { None } }\n}\npub fn total(n: u32) -> usize { Steps { at: n, v: 1u8 }.count() }\npub fn unrelated<T>(t: T) -> T { t }\n";
+    let names = reached(
+        "hole-generic-header",
+        GENERIC,
+        "    type Item = T;\n",
+        "    type Item = T;\n    fn count(self) -> usize { 0 }\n",
+    )
+    .unwrap();
+    assert!(names.iter().any(|n| n == "total"), "{names:?}");
+    assert!(!names.iter().any(|n| n == "unrelated"), "{names:?}");
+}
+
+/// A provided method added to a trait with a blanket impl reaches the
+/// calls of its name, which it may now win by value.
+#[test]
+fn a_provided_method_of_a_blanket_trait_reaches_its_callers() {
+    const BLANKET: &str = "pub struct W(pub u32);\nimpl W { pub fn len(&self) -> usize { 1 } }\npub trait Size { fn other(&self) -> u32 { 0 } }\nimpl<T> Size for T {}\npub fn draw(w: W) -> usize { w.len() }\npub fn unrelated() -> u32 { 1 }\n";
+    let names = reached(
+        "hole-blanket",
+        BLANKET,
+        "fn other(&self) -> u32 { 0 } }",
+        "fn other(&self) -> u32 { 0 }\n    fn len(self) -> usize where Self: Sized { 9 } }",
+    )
+    .unwrap();
+    assert!(names.iter().any(|n| n == "draw"), "{names:?}");
+    assert!(!names.iter().any(|n| n == "unrelated"), "{names:?}");
+}
+
+/// A body change of a function others reach by a glob re-export reaches
+/// it alone; an item added beside it is not global.
+#[test]
+fn a_glob_re_export_leaves_bodies_their_own() {
+    const GLOB: &str = "pub mod fast { pub fn mix(x: u32) -> u32 { x + 1 } }\npub mod api { pub use crate::fast::*; }\npub mod draw { pub fn draw(x: u32) -> u32 { crate::api::mix(x) } }\npub fn unrelated() -> u32 { 1 }\n";
+    assert_eq!(
+        reached("hole-glob-body", GLOB, "x + 1", "x + 2").unwrap(),
+        ["mix"]
+    );
+    let added = reached(
+        "hole-glob-add",
+        GLOB,
+        "pub mod fast { ",
+        "pub mod fast { pub fn shade() -> u32 { 3 } ",
+    )
+    .unwrap();
+    assert!(!added.iter().any(|n| n == "unrelated"), "{added:?}");
 }
 
 /// A nested function or type acts only inside its body: the body's
@@ -366,7 +535,7 @@ fn a_nested_fn_or_type_stays_its_bodys() {
 
 #[test]
 fn a_selection_counts_its_frames() {
-    let frame = |index, reason: Reason, other: Reason| FrameSelection {
+    let frame = |index, reason: FrameReason, other: FrameReason| FrameSelection {
         index,
         reason,
         other,
@@ -374,9 +543,9 @@ fn a_selection_counts_its_frames() {
     let samples = BTreeMap::from([(
         "m001".to_owned(),
         vec![
-            frame(0, Reason::Unaffected, Reason::Unaffected),
-            frame(1, Reason::Code(vec![FnId(1)]), Reason::Unaffected),
-            frame(2, Reason::Identity, Reason::Identity),
+            frame(0, FrameReason::Unaffected, FrameReason::Unaffected),
+            frame(1, FrameReason::Code(vec![FnId(1)]), FrameReason::Unaffected),
+            frame(2, FrameReason::Identity, FrameReason::Identity),
         ],
     )]);
     let selection = Selection::new(Verdict::Nothing, Policy::Whole, samples);

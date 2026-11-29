@@ -698,6 +698,11 @@ fn finding() -> impl Strategy<Value = Finding> {
         (0..3usize, 0..3usize).prop_map(move |(f, n)| Finding::Code {
             fns: BTreeSet::from([key(names[f])]),
             names: BTreeSet::from([Ident::new(names[n])]),
+            modules: BTreeSet::from([ModuleScope {
+                krate: "fx".to_owned(),
+                module: vec![names[f].to_owned()],
+            }]),
+            imports: BTreeSet::from([Ident::new(names[n])]),
         }),
     ]
 }
@@ -714,10 +719,11 @@ proptest! {
         let after = verdict(some.into_iter().chain(more));
         prop_assert!(rank(&after) >= rank(&before));
         if let (
-            Verdict::Code { fns: f0, names: n0, .. },
-            Verdict::Code { fns: f1, names: n1, .. },
+            Verdict::Code { fns: f0, names: n0, modules: m0, imports: i0, .. },
+            Verdict::Code { fns: f1, names: n1, modules: m1, imports: i1, .. },
         ) = (&before, &after) {
             prop_assert!(f0.is_subset(f1) && n0.is_subset(n1));
+            prop_assert!(m0.is_subset(m1) && i0.is_subset(i1));
         }
     }
 

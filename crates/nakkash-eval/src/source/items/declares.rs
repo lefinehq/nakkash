@@ -100,7 +100,7 @@ pub(super) fn declares(item: &syn::Item) -> Declares {
         }
         syn::Item::Use(u) => {
             let mut declares = Declares::default();
-            bindings(&u.tree, None, &mut declares);
+            bindings(&u.tree, &mut Vec::new(), &mut declares);
             declares
         }
         syn::Item::Fn(f) => Declares::named(&f.sig.ident),
@@ -115,15 +115,17 @@ pub(super) fn declares(item: &syn::Item) -> Declares {
     }
 }
 
-/// Adds the names `tree` binds to `declares`; `last` is the path segment
-/// before it, which `self` in a group binds.
-pub(super) fn bindings(tree: &syn::UseTree, last: Option<&syn::Ident>, declares: &mut Declares) {
+/// Adds the names `tree` binds to `declares`; `prefix` is the path before
+/// it, whose last segment `self` in a group binds.
+pub(super) fn bindings(tree: &syn::UseTree, prefix: &mut Vec<String>, declares: &mut Declares) {
     match tree {
-        syn::UseTree::Path(path) => bindings(&path.tree, Some(&path.ident), declares),
+        syn::UseTree::Path(path) => {
+            prefix.push(unraw(&path.ident));
+            bindings(&path.tree, prefix, declares);
+            prefix.pop();
+        }
         syn::UseTree::Name(name) if name.ident == "self" => {
-            declares
-                .names
-                .extend(last.map(|ident| Ident::new(unraw(ident))));
+            declares.names.extend(prefix.last().map(Ident::new));
         }
         syn::UseTree::Name(name) => {
             declares.names.insert(Ident::new(unraw(&name.ident)));
@@ -136,10 +138,12 @@ pub(super) fn bindings(tree: &syn::UseTree, last: Option<&syn::Ident>, declares:
                 declares.names.insert(Ident::new(unraw(&rename.rename)));
             }
         }
-        syn::UseTree::Glob(_) => declares.glob = true,
+        syn::UseTree::Glob(_) => {
+            declares.globs.insert(prefix.clone());
+        }
         syn::UseTree::Group(group) => {
             for tree in &group.items {
-                bindings(tree, last, declares);
+                bindings(tree, prefix, declares);
             }
         }
     }

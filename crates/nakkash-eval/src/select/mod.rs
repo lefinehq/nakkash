@@ -3,6 +3,8 @@
 //!
 //! - [`names`]: from the names a change makes suspect to every item of the
 //!   base that may behave otherwise;
+//! - [`scopes`]: from changed imports to the modules where a call may now
+//!   resolve otherwise;
 //! - [`spans`]: from items to the coverage functions of their code;
 //! - [`frames`]: from functions to the frames that ran them, and every
 //!   frame's reason.
@@ -11,6 +13,7 @@
 
 pub mod frames;
 pub mod names;
+pub mod scopes;
 pub mod spans;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -50,21 +53,38 @@ const HEADERS: &[ItemKind] = &[ItemKind::Impl, ItemKind::Trait];
 
 impl Affected {
     /// What `verdict` affects in the base `index`, whose functions `table`
-    /// names: the changed functions and every item the name closure
-    /// reaches, as the coverage functions within their lines.
+    /// names: the changed functions, every item the name closure reaches
+    /// and every item in the scope of a changed import, as the coverage
+    /// functions within their lines.
     pub fn of(verdict: &Verdict, index: &SourceIndex, table: &FunctionTable) -> Affected {
-        let (fns, names) = match verdict {
+        let (fns, names, modules, imports) = match verdict {
             Verdict::Plain(causes) => return Affected::Plain(causes.clone()),
             Verdict::Global(causes) => return Affected::Global(causes.clone()),
             Verdict::Nothing => return Affected::Functions(BTreeSet::new()),
-            Verdict::Code { fns, names, .. } => (fns, names),
+            Verdict::Code {
+                fns,
+                names,
+                modules,
+                imports,
+                ..
+            } => (fns, names, modules, imports),
         };
+        let scope = match modules.is_empty() {
+            true => BTreeSet::new(),
+            false => scopes::close(modules, imports, index),
+        };
+        let in_scope = (index.items.iter().enumerate())
+            .filter(|(_, item)| {
+                scopes::contains(&scope, &item.key.path.krate, &item.key.path.module)
+            })
+            .map(|(at, _)| at);
         let by_key: HashMap<&ItemKey, usize> = (index.items.iter().enumerate())
             .map(|(at, item)| (&item.key, at))
             .collect();
         let reached = names::close(names, index);
         let items: BTreeSet<usize> = (fns.iter().filter_map(|key| by_key.get(key).copied()))
             .chain(reached.items.iter().copied())
+            .chain(in_scope)
             .filter(|at| !HEADERS.contains(&index.items[*at].kind))
             .collect();
         let places: Vec<(&RepoPath, (u32, u32))> = (items.iter())
