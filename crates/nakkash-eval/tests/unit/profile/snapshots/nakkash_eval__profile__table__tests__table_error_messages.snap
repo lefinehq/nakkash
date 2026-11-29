@@ -6,7 +6,11 @@ the symbol `_RINvCs2ekxOozOPXJ_3toy7generichEB2_` names two functions; expected 
 the binary was built in another folder: its coverage map names `/build/toy/src/main.rs`, which lies in neither the tree /srv/checkout/toy, the toolchain nor cargo's home; expected a binary built from the tree it is judged by, in that folder; a build that named the tree through a link is read when the tree is given as that link
 the binary was built in another folder: its coverage map names `/build/toy/src/main.rs`, which lies in neither the tree /srv/checkout/toy (given as /srv/link/toy), the toolchain nor cargo's home; expected a binary built from the tree it is judged by, in that folder; a build that named the tree through a link is read when the tree is given as that link
 the binary's profile counts no function; expected a profile written by a binary built with coverage counters
-the profile counts `_RINvCsaEcqkpvqFbc_3toy7generichEB2_`, which the binary's coverage map does not name; expected a profile written by the binary the coverage map was exported from
+the profile counts `_RINvCsaEcqkpvqFbc_3toy7generichEB2_`, a function of the tree's crate `toy`, which the binary's coverage map does not name; expected a profile written by the binary the coverage map was exported from
+the profile counts `_RNvCs2ekxOozOPXJ_3toy7dropped`, a function of the tree's crate `toy`, which the binary's coverage map does not name; expected a profile written by the binary the coverage map was exported from
+the profile counts `_ZN3toy7dropped17h0123456789abcdefE`, which the binary's coverage map does not name, of no crate that can be read (the symbol `_ZN3toy7dropped17h0123456789abcdefE` does not read at byte 0); expected a profile written by the binary the coverage map was exported from
+the binary's profile counts no function of the tree; expected a profile written by a binary built from the tree with coverage counters
 the profile counts 0 functions (a89c297d720b253fdeef8ee88db91b41), not the 6 (3c810637e4fd158e03b311eb20b1fc1b) a run of the binary counts; expected a whole profile written by the binary the table was taken from
 the profile counts `_RINvCs2ekxOozOPXJ_3toy7generichEB2_` twice; expected each function's counters once
 the function 9 is not in the table of 6; expected functions of the coverage record's table
+the unmapped symbols' count is not the sum of their crates' counts

@@ -109,6 +109,7 @@ exit 0
         out: dir.join("R"),
         slots: 1,
         threads: NonZero::new(2).unwrap(),
+        threads_cap: None,
         record_cap: "1".to_owned(),
         mem_cap_gib: NonZero::new(64),
     }

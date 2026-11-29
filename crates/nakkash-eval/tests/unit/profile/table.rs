@@ -1,8 +1,11 @@
 //! Unit tests for `src/profile/table.rs`: the table keeps the tree's
 //! functions by their path from the build's top folder, wherever it was,
 //! refuses a binary built in another folder, and reads a profile only when
-//! it counts exactly what a run of the binary counts.
+//! it counts exactly what a run of the binary counts. A symbol the profile
+//! counts that the coverage map does not name is refused when its crate is
+//! the tree's, and counted as unmapped when it is another crate's.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use proptest::prelude::*;
@@ -22,11 +25,39 @@ pub(crate) fn roots(tree: &str) -> Roots {
     }
 }
 
+/// The tree's crates in the toy's build: the toy.
+pub(crate) fn toy() -> BTreeSet<String> {
+    BTreeSet::from(["toy".to_owned()])
+}
+
 /// The table of the toy's export from `platform`, built in `root`, pinned
 /// to the toy's profile from the same platform.
 fn table(platform: &str, root: &str) -> Result<FunctionTable> {
     let export = read(fixture(platform).as_bytes()).unwrap();
-    FunctionTable::from_export(&export, &roots(root), &parse(&profile(platform)).unwrap())
+    FunctionTable::from_export(
+        &export,
+        &roots(root),
+        &parse(&profile(platform)).unwrap(),
+        &toy(),
+    )
+}
+
+/// A generic of a registry crate that a real macOS build counts and its
+/// coverage map does not name (`pxfm`, Task 22 step 4).
+pub(crate) const UNMAPPED: &str = "_RINvNtCshA3P9zpakaO_4pxfm8polyeval11f_polyeval8dEB4_";
+
+/// A function of the toy's crate the coverage map does not name.
+pub(crate) const DROPPED: &str = "_RNvCs2ekxOozOPXJ_3toy7dropped";
+
+/// The toy's macOS profile, counting `symbol` too, never run.
+fn counting(symbol: &str) -> Vec<Counted> {
+    let mut counted = parse(&profile("macos")).unwrap();
+    counted.push(Counted {
+        name: symbol.to_owned(),
+        hash: 7,
+        counters: vec![0],
+    });
+    counted
 }
 
 /// The files and lines of a table's functions, sorted.
@@ -78,7 +109,7 @@ fn a_tree_is_its_resolved_and_its_given_path() {
     };
     let export = read(fixture("macos").as_bytes()).unwrap();
     let counted = parse(&profile("macos")).unwrap();
-    let table = FunctionTable::from_export(&export, &roots, &counted).unwrap();
+    let table = FunctionTable::from_export(&export, &roots, &counted, &toy()).unwrap();
     assert_eq!(
         places(&table),
         places(&self::table("macos", "/build/toy").unwrap())
@@ -114,6 +145,7 @@ fn functions_outside_the_tree_are_left_out(#[case] elsewhere: &str) {
         &export,
         &roots("/build/toy"),
         &parse(&profile("macos")).unwrap(),
+        &toy(),
     )
     .unwrap();
     assert_eq!(table.functions().len(), 4);
@@ -198,7 +230,8 @@ fn a_table_is_pinned_only_by_its_own_binarys_profile(#[case] which: &str) {
         "" => Vec::new(),
         other => parse(&profile(other)).unwrap(),
     };
-    let error = FunctionTable::from_export(&export, &roots("/build/toy"), &counted).unwrap_err();
+    let error =
+        FunctionTable::from_export(&export, &roots("/build/toy"), &counted, &toy()).unwrap_err();
     assert_eq!(error.kind, Kind::Invalid, "{error}");
 }
 
@@ -263,6 +296,7 @@ fn one_symbol_in_two_places_is_refused() {
         &export,
         &roots("/build/toy"),
         &parse(&profile("macos")).unwrap(),
+        &toy(),
     )
     .unwrap_err();
     assert_eq!(error.kind, Kind::Invalid);
@@ -270,6 +304,68 @@ fn one_symbol_in_two_places_is_refused() {
         error.expected.as_deref(),
         Some("one function per symbol in a binary's coverage map")
     );
+}
+
+/// A real macOS build's profile counts generics of registry crates its
+/// coverage map does not name: each is counted as unmapped, by its crate,
+/// and the table is still pinned to every symbol the profile counts.
+#[test]
+fn an_unmapped_symbol_of_a_crate_outside_the_tree_is_counted() {
+    let export = read(fixture("macos").as_bytes()).unwrap();
+    let counted = counting(UNMAPPED);
+    let table =
+        FunctionTable::from_export(&export, &roots("/build/toy"), &counted, &toy()).unwrap();
+    assert_eq!(table.functions().len(), 6);
+    assert_eq!(table.id(UNMAPPED), None);
+    assert_eq!(
+        table.unmapped(),
+        &Unmapped {
+            count: 1,
+            crates: BTreeMap::from([("pxfm".to_owned(), 1)]),
+        }
+    );
+    assert_eq!(table.unmapped().to_string(), "1 (pxfm 1)");
+    assert_eq!(table.counted(), CountedSet::of(&counted).unwrap());
+    // A job's profile must count it too, as every run of the binary does.
+    assert_eq!(table.executed(&counted).unwrap().0.len(), 5);
+    let error = table
+        .executed(&parse(&profile("macos")).unwrap())
+        .unwrap_err();
+    assert_eq!(
+        error.expected.as_deref(),
+        Some("a whole profile written by the binary the table was taken from")
+    );
+}
+
+/// A symbol the coverage map does not name is refused when it is the
+/// tree's, or when its crate cannot be read; so is a profile that counts
+/// no function of the tree.
+#[rstest]
+#[case::of_the_tree(counting(DROPPED))]
+#[case::of_no_known_crate(counting("_ZN3toy7dropped17h0123456789abcdefE"))]
+#[case::no_function_of_the_tree(counting(UNMAPPED)[6..].to_vec())]
+fn an_unmapped_symbol_of_the_tree_is_refused(#[case] counted: Vec<Counted>) {
+    let export = read(fixture("macos").as_bytes()).unwrap();
+    let read = FunctionTable::from_export(&export, &roots("/build/toy"), &counted, &toy());
+    let error = read.unwrap_err();
+    assert_eq!(error.kind, Kind::Invalid, "{error}");
+}
+
+/// A table without unmapped symbols writes no `unmapped` key, so it reads
+/// as tables written before; one with them reads back as written, and
+/// counts that do not add up are refused.
+#[test]
+fn unmapped_symbols_read_back_as_written() {
+    let plain = table("macos", "/build/toy").unwrap();
+    assert!(!serde_json::to_string(&plain).unwrap().contains("unmapped"));
+    let export = read(fixture("macos").as_bytes()).unwrap();
+    let table =
+        FunctionTable::from_export(&export, &roots("/build/toy"), &counting(UNMAPPED), &toy())
+            .unwrap();
+    let text = serde_json::to_string(&table).unwrap();
+    assert_eq!(serde_json::from_str::<FunctionTable>(&text).unwrap(), table);
+    let wrong = text.replace(r#""count":1"#, r#""count":2"#);
+    assert!(serde_json::from_str::<FunctionTable>(&wrong).is_err());
 }
 
 /// Each error text a table and its profiles are refused with, pinned once.
@@ -284,28 +380,44 @@ fn table_error_messages() {
     let pinned = table("macos", "/build/toy").unwrap();
     let mut twice = macos.clone();
     twice.push(macos[0].clone());
+    let from = |export: &Export, roots: &Roots, counted: &[Counted]| {
+        FunctionTable::from_export(export, roots, counted, &toy()).unwrap_err()
+    };
     let errors = [
-        FunctionTable::from_export(&moved, &roots("/build/toy"), &macos).unwrap_err(),
-        FunctionTable::from_export(&export, &roots("/srv/checkout/toy"), &macos).unwrap_err(),
-        FunctionTable::from_export(
+        from(&moved, &roots("/build/toy"), &macos),
+        from(&export, &roots("/srv/checkout/toy"), &macos),
+        from(
             &export,
             &Roots {
                 given: PathBuf::from("/srv/link/toy"),
                 ..roots("/srv/checkout/toy")
             },
             &macos,
-        )
-        .unwrap_err(),
-        FunctionTable::from_export(&export, &roots("/build/toy"), &[]).unwrap_err(),
-        FunctionTable::from_export(
+        ),
+        from(&export, &roots("/build/toy"), &[]),
+        from(
             &export,
             &roots("/build/toy"),
             &parse(&profile("linux")).unwrap(),
-        )
-        .unwrap_err(),
+        ),
+        from(&export, &roots("/build/toy"), &counting(DROPPED)),
+        from(
+            &export,
+            &roots("/build/toy"),
+            &counting("_ZN3toy7dropped17h0123456789abcdefE"),
+        ),
+        from(&export, &roots("/build/toy"), &counting(UNMAPPED)[6..]),
         pinned.executed(&[]).unwrap_err(),
         pinned.executed(&twice).unwrap_err(),
         Executed(vec![(FnId(9), 1)]).check(6).unwrap_err(),
+        serde_json::from_value::<FunctionTable>(serde_json::json!({
+            "functions": pinned.functions(),
+            "counted": pinned.counted(),
+            "unmapped": {"count": 2, "crates": {"pxfm": 1}},
+        }))
+        .map(drop)
+        .map_err(|e| Diagnostic::new(Kind::Invalid, e.to_string()))
+        .unwrap_err(),
     ];
     let lines: Vec<String> = errors.iter().map(ToString::to_string).collect();
     insta::assert_snapshot!(lines.join("\n"));

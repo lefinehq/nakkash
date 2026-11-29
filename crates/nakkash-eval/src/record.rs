@@ -55,6 +55,9 @@ pub struct RecordArgs {
     pub slots: usize,
     /// How many threads each sample draws on.
     pub threads: NonZero<usize>,
+    /// The most threads the running samples may draw on together; the
+    /// slots times the threads when none.
+    pub threads_cap: Option<NonZero<usize>>,
     /// The most each sample's records may take, in GiB, as `--record-cap`
     /// takes it.
     pub record_cap: String,
@@ -217,6 +220,7 @@ pub fn record(args: &RecordArgs) -> Result<RecordReport> {
                 argv,
                 env: Vec::new(),
                 cost: costs.get(&sample.id).copied().unwrap_or(0.0),
+                threads,
                 peak_mib,
                 log: args.out.join(RUNS).join(format!("{}.log", sample.id)),
                 output,
@@ -228,6 +232,7 @@ pub fn record(args: &RecordArgs) -> Result<RecordReport> {
         .collect();
     let policy = Policy {
         slots: args.slots,
+        threads_cap: args.threads_cap,
         mem_cap_mib: mem_cap_mib(args.mem_cap_gib, nakkash_machine::memory())?,
         floor_mib: 1024,
         // A sample that fails exits 1 with its report written: the others

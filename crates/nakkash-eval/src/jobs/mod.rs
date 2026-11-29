@@ -1,6 +1,7 @@
 //! The job runner: child processes, longest first by predicted cost, as
-//! many at once as the slots and the memory allow ([`admission`]), each in
-//! a process group of its own and waited on by its process id.
+//! many at once as the slots, the threads cap and the memory allow
+//! ([`admission`]), each in a process group of its own and waited on by
+//! its process id.
 //!
 //! - **Resume.** A job whose output a caller's check finds complete is not
 //!   run again, so a run stopped midway picks up where it was.
@@ -23,6 +24,10 @@
 //! - **Memory.** A job just started has not reached its peak, so until it
 //!   has run [`Watch::settle`] its predicted peak is taken off what the
 //!   machine says it could still give ([`admission`]).
+//! - **Threads.** Each job draws on its own threads, which count against
+//!   the run's threads cap beside the running jobs'; with no cap given, it
+//!   is the slots times the widest job's threads, so the slots alone
+//!   decide. A job wider than the cap starts only when nothing runs.
 //! - **Order.** Pending jobs start longest first by predicted cost, or in
 //!   the order given ([`Start`]), each the first that fits.
 //! - **Limits.** A job past its wall time or above its resident memory
@@ -41,6 +46,7 @@ pub mod progress;
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::Write;
+use std::num::NonZero;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
@@ -66,6 +72,8 @@ pub struct Job {
     pub env: Vec<(OsString, OsString)>,
     /// Its predicted cost, in core-seconds: longer jobs start first.
     pub cost: f64,
+    /// The threads it draws on, counted against the threads cap.
+    pub threads: usize,
     /// Its predicted peak memory, in MiB.
     pub peak_mib: u64,
     /// What it writes, which the resume check reads.
@@ -111,11 +119,15 @@ pub enum Start {
     AsGiven,
 }
 
-/// How many jobs run at once, and within what memory.
+/// How many jobs run at once, on how many threads, and within what
+/// memory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Policy {
     /// The most jobs running at once.
     pub slots: usize,
+    /// The most threads the running jobs may draw on together; the slots
+    /// times the widest job's threads when none ([`admission::threads_cap`]).
+    pub threads_cap: Option<NonZero<usize>>,
     /// The most the running jobs' predicted peaks may sum to, in MiB.
     pub mem_cap_mib: u64,
     /// The least memory the system must still be able to give, in MiB,
@@ -333,6 +345,12 @@ pub fn run_with(
     watch: Watch<'_>,
 ) -> Result<Vec<Outcome>> {
     let total = jobs.len();
+    // The cap is taken over every job, done ones too, so a run that
+    // resumes holds the cap it began with.
+    let policy = &Policy {
+        threads_cap: NonZero::new(admission::threads_cap(policy, &jobs)),
+        ..*policy
+    };
     let mut pending = Vec::with_capacity(total);
     for job in jobs {
         if !done(&job)? {
@@ -366,6 +384,7 @@ pub fn run_with(
                 .filter(|c| c.started.elapsed() < watch.settle);
             let now = Running {
                 jobs: running.len(),
+                threads: running.iter().map(|c| c.job.threads).sum(),
                 peak_mib: running.iter().map(|c| c.job.peak_mib).sum(),
                 settling_mib: settling.map(|c| c.job.peak_mib).sum(),
             };

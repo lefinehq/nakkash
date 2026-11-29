@@ -1,0 +1,12 @@
+---
+source: crates/nakkash-eval/src/profile/../../tests/unit/profile/symbol.rs
+expression: "lines.join(\"\\n\")"
+---
+the symbol `_ZN3toy4main17h0123456789abcdefE` does not read at byte 0; expected a Rust symbol in the v0 mangling, which begins `_R`
+the symbol `_R0NvC3toy4main` does not read at byte 2; expected the first version of the v0 mangling, which names no version
+the symbol `_RNvC3toy4ma` does not read at byte 10; expected an identifier no longer than the rest of the symbol
+the symbol `_RZ3toy` does not read at byte 3; expected a path, type, const or generic argument of the v0 grammar
+the symbol `_RNvB9_4main` does not read at byte 7; expected a back reference to a position before its own
+the symbol `_RNvC3toy4mainC3toyZ` does not read at byte 19; expected the end of the symbol, or a vendor's suffix beginning `.` or `$`
+the symbol `_RNvCu6xn_abc4main` names its crate in a form no crate of a build is named in; expected a crate named by a plain ASCII identifier
+the symbol `_RNvC3t-y4main` names its crate in a form no crate of a build is named in; expected a crate named by a plain ASCII identifier
