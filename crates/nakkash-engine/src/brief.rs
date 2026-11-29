@@ -421,7 +421,11 @@ pub(crate) fn measure(
 }
 
 /// What a colour is used for at `path`, the keys from the layer down to
-/// the value, in a layer of `kind` (`text`, `shapes`, `rect`, …).
+/// the value, in a layer of `kind` (`text`, `shapes`, `rect`, …), inside
+/// the effect or finish of kind `fx`, if any: a finish's colour is named by
+/// its kind, `overlay` or `shadow` ([D99]).
+///
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
 fn usage(kind: &str, path: &[String], fx: Option<&str>) -> String {
     let last = path.last().map(String::as_str).unwrap_or_default();
     if let Some(effect) = fx {
@@ -477,9 +481,10 @@ fn colour_uses(raw: &Json) -> BTreeMap<String, Vec<String>> {
             }
             Json::Array(items) => {
                 for (i, item) in items.iter().enumerate() {
-                    // An effect is an object whose first key is its kind.
+                    // An effect or a finish is an object whose first key
+                    // is its kind.
                     let effect = match path.last().map(String::as_str) {
-                        Some("fx") => item
+                        Some("fx" | "finish") => item
                             .as_object()
                             .and_then(|o| o.keys().next())
                             .map(String::as_str),
@@ -1276,3 +1281,7 @@ pub(crate) fn measured(session: &Session, given: &[(String, Json)]) -> Vec<Probl
     }
     problems
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/brief.rs"]
+mod tests;

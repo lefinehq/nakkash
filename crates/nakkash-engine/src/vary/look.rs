@@ -10,7 +10,8 @@
 //!   the field's colouring curves and fills takes one of the look's field
 //!   colours in turn, so layers the master coloured alike part; the
 //!   title's chromatic copies take the look's split colours; text takes
-//!   the look's text colour. Neutral fills, mattes and logos stay.
+//!   the look's text colour, in the overlays of its finish too. Neutral
+//!   fills, mattes and logos stay.
 //! - **Material.** The noise's kind and fractal, its cells and its speed;
 //!   the rings dropped, widened or echoed; grain as a layer of its own.
 //! - **Effects by element.** Glow and blur on the field, glow on the
@@ -30,7 +31,7 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::path::PathBuf;
 
-use nakkash_format::item::EFFECTS;
+use nakkash_format::item::{EFFECTS, FINISH};
 use nakkash_format::oklch::Oklch;
 use nakkash_format::property::Registry;
 use serde::{Deserialize, Serialize};
@@ -1134,6 +1135,7 @@ fn set_text(layer: &mut Map<String, Json>, step: &LookStep) -> bool {
         changed |=
             layer.insert("fill".into(), json!(step.palette.text)) != Some(json!(step.palette.text));
     }
+    changed |= over_colour(layer, &step.palette.text);
     if !slot(layer.get("text"))
         && let Some(Json::String(text)) = layer.get_mut("text")
     {
@@ -1153,6 +1155,44 @@ fn set_text(layer: &mut Map<String, Json>, step: &LookStep) -> bool {
             let was = style.get("tracking").and_then(Json::as_f64).unwrap_or(0.0);
             style.insert("tracking".into(), json!(round(was + step.title.tracking)));
             changed = true;
+        }
+    }
+    changed
+}
+
+/// Lays `colour` in every finish of `layer` that recolours it where it
+/// lands ([D99]): a kind whose role is
+/// [`Over`](nakkash_format::item::Role::Over), whose key holds its colour.
+/// Its keys go, as a curve's do when a look recolours it, and a colour a
+/// slot gives stays the slot's. A finish under the layer, a shadow, keeps
+/// its colour. Whether it changed any.
+///
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+fn over_colour(layer: &mut Map<String, Json>, colour: &str) -> bool {
+    let Some(Json::Array(finish)) = layer.get_mut("finish") else {
+        return false;
+    };
+    let mut changed = false;
+    for item in finish.iter_mut().filter_map(Json::as_object_mut) {
+        let Some(kind) = FINISH
+            .iter()
+            .find(|k| k.role == nakkash_format::item::Role::Over && item.contains_key(k.name))
+        else {
+            continue;
+        };
+        let Some(prop) = kind.primary_prop() else {
+            continue;
+        };
+        if item
+            .get(kind.name)
+            .and_then(Json::as_str)
+            .is_some_and(|s| s.starts_with('$'))
+        {
+            continue;
+        }
+        changed |= item.insert(kind.name.into(), json!(colour)) != Some(json!(colour));
+        if let Some(Json::Object(anim)) = item.get_mut("anim") {
+            changed |= anim.remove(prop.name()).is_some();
         }
     }
     changed

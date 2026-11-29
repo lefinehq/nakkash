@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::LazyLock;
 
-use nakkash_format::item::{ANIMATORS, EFFECTS, MASKS, SHAPES};
+use nakkash_format::item::{ANIMATORS, EFFECTS, FINISH, MASKS, SHAPES};
 use nakkash_format::property::{GROUP, LAYER, Registry};
 use nakkash_format::{Listed, ValueType};
 use serde::{Deserialize, Serialize};
@@ -114,6 +114,7 @@ static COLOUR_KEYS: LazyLock<BTreeSet<&'static str>> = LazyLock::new(|| {
                 .chain(&EFFECTS)
                 .chain(&ANIMATORS)
                 .chain(&MASKS)
+                .chain(&FINISH)
                 .map(|kind| kind.registry),
         )
         .collect();
@@ -126,6 +127,17 @@ static COLOUR_KEYS: LazyLock<BTreeSet<&'static str>> = LazyLock::new(|| {
                 .map(|row| row.name),
         );
     }
+    // A finish whose key holds its colour, an overlay (D99), names it by
+    // its kind.
+    keys.extend(
+        FINISH
+            .iter()
+            .filter(|kind| {
+                kind.primary_prop()
+                    .is_some_and(|prop| prop.spec().ty == ValueType::Color)
+            })
+            .map(|kind| kind.name),
+    );
     keys
 });
 

@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 
 use nakkash_engine::Session;
 use nakkash_format::item::{
-    ANIMATORS, EFFECTS, ItemKind, MASKS, PART_KINDS, Primary, SELECTORS, SHAPES, STOPS,
+    ANIMATORS, EFFECTS, FINISH, ItemKind, MASKS, PART_KINDS, Primary, SELECTORS, SHAPES, STOPS,
 };
 use nakkash_format::property::PROPERTIES;
 use nakkash_format::text::STYLE_KEYS;
@@ -108,6 +108,7 @@ fn expected() -> BTreeSet<String> {
         &PART_KINDS[..],
         &MASKS[..],
         &STOPS[..],
+        &FINISH[..],
     ] {
         for kind in kinds {
             names.insert(format!("item {}", kind.name));
@@ -203,6 +204,7 @@ impl Used {
             self.items(layer.get("shapes"), &SHAPES);
             self.items(layer.get("mask"), &MASKS);
             self.items(layer.get("fx"), &EFFECTS);
+            self.items(layer.get("finish"), &FINISH);
             self.items(layer.get("animate"), &ANIMATORS);
             self.styles(layer.get("style"));
             // Runs and paragraphs write style keys directly, beside a run's range.

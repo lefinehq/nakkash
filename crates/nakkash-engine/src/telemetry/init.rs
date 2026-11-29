@@ -14,6 +14,7 @@ use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::{Layer, fmt};
 
 use super::timing::{REPORT_TARGET, Timings};
+use crate::undrawn::TARGET as UNDRAWN;
 use nakkash_format::deprecated::TARGET as DEPRECATED;
 
 /// The environment variable that overrides [`Options::level`], in
@@ -84,8 +85,11 @@ pub fn init(options: Options) -> Guard {
         var => (var, false),
     };
     let (filter, rejected) = filter(options.level, var);
-    // Deprecation notes show whatever the level (D73).
-    let mut filter = filter.add_directive(directive(DEPRECATED, LevelFilter::WARN));
+    // Deprecation notes show whatever the level (D73), as does what a scene
+    // holds that this build does not draw yet (D99).
+    let mut filter = filter
+        .add_directive(directive(DEPRECATED, LevelFilter::WARN))
+        .add_directive(directive(UNDRAWN, LevelFilter::WARN));
     if options.timings {
         // Asking for timings is asking for their events, whatever the level.
         filter = filter.add_directive(directive(REPORT_TARGET, LevelFilter::INFO));
