@@ -12,6 +12,8 @@ use clap::{Parser, Subcommand};
 use nakkash_eval::cover::{CoverArgs, CoverReport, cover};
 use nakkash_eval::record::{RecordArgs, RecordReport, record};
 use nakkash_eval::rules::Rules;
+use nakkash_eval::select::frames::Policy;
+use nakkash_eval::select::{SelectArgs, Selection, select};
 use nakkash_format::{Diagnostic, Kind, Result};
 
 /// Judge a candidate tree against a base record, drawing only the frames
@@ -100,6 +102,38 @@ enum Command {
         #[arg(long, value_name = "DIR")]
         cargo_home: Option<PathBuf>,
     },
+    /// Select the frames a candidate tree's change can affect, each with
+    /// its reason under the policy and under the other
+    /// (`nakkash.Selection.1` with `--json`).
+    Select {
+        /// The base record's folder, as `nakkash-eval record` made it.
+        #[arg(long, value_name = "R")]
+        record: PathBuf,
+        /// Its coverage record; `R/coverage` when not given.
+        #[arg(long, value_name = "DIR")]
+        coverage: Option<PathBuf>,
+        /// The base tree: a clean checkout at the record's commit.
+        #[arg(long, value_name = "T")]
+        base: PathBuf,
+        /// The candidate tree.
+        #[arg(long, value_name = "C")]
+        candidate: PathBuf,
+        /// The candidate's prepared samples (`fidelity --prepare`).
+        #[arg(long, value_name = "P")]
+        plans: PathBuf,
+        /// Which functions count as run by a frame.
+        #[arg(long, value_enum, default_value = "whole")]
+        policy: PolicyArg,
+    },
+}
+
+/// `--policy`: which functions count as run by a frame.
+#[derive(Debug, Clone, Copy, clap::ValueEnum)]
+enum PolicyArg {
+    /// The whole frame process (ruling G1).
+    Whole,
+    /// Only what ran while drawing.
+    DrawPhase,
 }
 
 /// The exit code of a run that refused its input.
@@ -137,6 +171,14 @@ fn cover_line(report: &CoverReport) -> String {
         report.drawn,
         report.functions,
         report.out.display()
+    )
+}
+
+/// What a `select` run says.
+fn select_line(selection: &Selection) -> String {
+    format!(
+        "{} of {} frames affected ({} under the other policy)",
+        selection.affected, selection.frames, selection.affected_other
     )
 }
 
@@ -201,6 +243,29 @@ fn run(command: Command, json: bool) -> Result<()> {
             };
             let report = cover(&args)?;
             print_report(&report, json, cover_line(&report))
+        }
+        Command::Select {
+            record,
+            coverage,
+            base,
+            candidate,
+            plans,
+            policy,
+        } => {
+            let policy = match policy {
+                PolicyArg::Whole => Policy::Whole,
+                PolicyArg::DrawPhase => Policy::DrawPhase,
+            };
+            let args = SelectArgs {
+                record,
+                coverage,
+                base,
+                candidate,
+                plans,
+                policy,
+            };
+            let selection = select(&args)?;
+            print_report(&selection, json, select_line(&selection))
         }
         Command::Rules => {
             let rules = Rules::compiled()?;

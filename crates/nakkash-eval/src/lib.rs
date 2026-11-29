@@ -10,16 +10,25 @@
 //! - [`profile`]: the coverage counters the toolchain's tools write, read;
 //! - [`cover`]: which functions each frame of a base record runs, under
 //!   every run condition, and [`history`], what they cost;
-//! - [`record`]: a base record, made by sample, longest first.
+//! - [`record`]: a base record, made by sample, longest first;
+//! - [`source`]: every item of the code the binary is built from, with its
+//!   lines and the names it uses;
+//! - [`change`]: what differs between two trees, judged by the rules;
+//! - [`select`]: the frames a change can affect, each with its reason;
+//! - [`mutate`]: mechanical edits that test the selection.
 //!
 //! It runs on Unix: its children are stopped by their process groups.
 
+pub mod change;
 pub mod cover;
 pub mod history;
 pub mod jobs;
+pub mod mutate;
 pub mod profile;
 pub mod record;
 pub mod rules;
+pub mod select;
+pub mod source;
 pub mod trees;
 
 #[cfg(test)]

@@ -1,0 +1,6 @@
+---
+source: crates/nakkash-eval/src/select/../../tests/unit/select/mod.rs
+expression: "lines.join(\"\\n\")"
+---
+<dir>/m002: the plan is of the sample m001; expected a folder per sample, named by its id
+<dir>/m001: the plan was prepared by a build of another tree than the candidate; expected plans prepared by a build of the candidate tree, as it is now

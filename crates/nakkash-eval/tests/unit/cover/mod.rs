@@ -44,7 +44,7 @@ fn profile(ran: &[&str]) -> String {
 
 /// The platform the base record was drawn on; the instrumented build's
 /// differs only in its code generation.
-fn platform(codegen: u128) -> Platform {
+pub(crate) fn platform(codegen: u128) -> Platform {
     Platform {
         target: "aarch64-macos".to_owned(),
         simd: "neon".to_owned(),
@@ -64,7 +64,7 @@ fn error() -> Error {
 }
 
 /// Frame `index` of `sample`, as the base record names it.
-fn recorded(sample: u8, index: usize) -> FrameRecord {
+pub(crate) fn recorded(sample: u8, index: usize) -> FrameRecord {
     let file = format!("f{:04}.png", index + 1);
     let time = index as f64 / 10.0;
     let hash = |part: u128| Hex128(u128::from(sample) << 64 | (index as u128) << 8 | part);
@@ -626,6 +626,30 @@ fn a_stopped_cover_of_another_binary_is_refused() {
     );
 }
 
+/// The profile tools must be a toolchain's `lib/rustlib/<host>/bin`, so
+/// its sysroot, four folders up, is the toolchain's and no other folder.
+#[rstest]
+#[case::the_toolchains("toolchain/lib/rustlib/aarch64-apple-darwin/bin", true)]
+#[case::a_plain_folder("tools/bin", false)]
+#[case::another_layout("toolchain/lib/rustlib/host/tools", false)]
+#[case::not_rustlib("toolchain/lib/llvm/host/bin", false)]
+fn the_profile_tools_are_a_toolchains(#[case] folder: &str, #[case] read: bool) {
+    let base = scratch(&format!("cover-tools-{}", folder.replace('/', "-")));
+    let tools = base.join(folder);
+    fs::create_dir_all(&tools).unwrap();
+    match sysroot(&tools) {
+        Ok(sysroot) => {
+            assert!(read, "{folder} was read");
+            assert_eq!(sysroot, base.join("toolchain"));
+        }
+        Err(error) => {
+            assert!(!read, "{folder} was refused: {error}");
+            assert_eq!(error.kind, Kind::Invalid);
+            assert_eq!(error.path_text(), Some(tools.display().to_string()));
+        }
+    }
+}
+
 /// Each error text a cover run is refused with, pinned once.
 #[test]
 fn cover_error_messages() {
@@ -653,6 +677,13 @@ fn cover_error_messages() {
             .to_string()
             .replace(&args.out.display().to_string(), "<out>")
     };
-    let lines = [differs.to_string(), other.to_string(), failed];
+    let tools = {
+        let base = scratch("cover-messages-tools");
+        sysroot(&base.join("tools"))
+            .unwrap_err()
+            .to_string()
+            .replace(&base.display().to_string(), "<base>")
+    };
+    let lines = [differs.to_string(), other.to_string(), failed, tools];
     insta::assert_snapshot!(lines.join("\n"));
 }

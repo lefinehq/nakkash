@@ -1,0 +1,67 @@
+//! What differs between two versions of a Cargo manifest, compared as TOML
+//! values: a manifest whose only changes are to the keys `[manifest]
+//! harmless` names (under `[package]` or `[workspace.package]`) builds the
+//! same code; any other change may not ([`CodeKind::Manifest`]).
+//!
+//! [`CodeKind::Manifest`]: crate::rules::CodeKind::Manifest
+
+use toml::Table;
+
+use crate::rules::{Manifest, PackageKey};
+
+/// The file name of a Cargo manifest.
+pub const MANIFEST: &str = "Cargo.toml";
+
+/// The tables a package's harmless keys are under, each a path of keys.
+const PACKAGE_TABLES: &[&[&str]] = &[&["package"], &["workspace", "package"]];
+
+/// How two versions of a manifest differ.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ManifestChange {
+    /// Only keys that describe the package changed: the same code is
+    /// built.
+    Harmless,
+    /// Anything else changed, or a version does not read as TOML, or only
+    /// one version exists.
+    Built,
+}
+
+/// How `base` and `candidate`, the texts of one manifest in each tree (none
+/// where the tree lacks it), differ.
+pub fn diff(base: Option<&str>, candidate: Option<&str>, rules: &Manifest) -> ManifestChange {
+    let read = |text: Option<&str>| {
+        text.and_then(|text| toml::from_str::<Table>(text).ok())
+            .map(|table| without(table, &rules.harmless))
+    };
+    match (read(base), read(candidate)) {
+        (Some(b), Some(c)) if b == c => ManifestChange::Harmless,
+        _ => ManifestChange::Built,
+    }
+}
+
+/// `manifest` with the `harmless` keys of its package tables removed.
+fn without(mut manifest: Table, harmless: &[PackageKey]) -> Table {
+    for path in PACKAGE_TABLES {
+        if let Some(table) = table_at(&mut manifest, path) {
+            for key in harmless {
+                table.remove(key.name());
+            }
+        }
+    }
+    manifest
+}
+
+/// The table at `path` in `table`, if there is one.
+fn table_at<'a>(table: &'a mut Table, path: &[&str]) -> Option<&'a mut Table> {
+    match path.split_first() {
+        None => Some(table),
+        Some((first, rest)) => match table.get_mut(*first) {
+            Some(toml::Value::Table(inner)) => table_at(inner, rest),
+            _ => None,
+        },
+    }
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/change/cargo.rs"]
+mod tests;

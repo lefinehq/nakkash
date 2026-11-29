@@ -206,6 +206,29 @@ fn sources(dir: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
+/// Every crate's `tests/` folder is ignored, and no build script reads
+/// under one: a new crate's tests are listed when it is added.
+#[test]
+fn every_crates_tests_are_ignored_and_no_build_script_reads_them() {
+    let rules = Rules::compiled().unwrap();
+    let crates = repository().join("crates");
+    let mut unlisted = Vec::new();
+    for entry in fs::read_dir(&crates).unwrap() {
+        let dir = entry.unwrap().path();
+        let name = dir.file_name().unwrap().to_str().unwrap().to_owned();
+        let folder = Folder::try_from(format!("crates/{name}/tests/")).unwrap();
+        if dir.join("tests").is_dir() && !rules.ignore.contains(&Match::Under(folder)) {
+            unlisted.push(name.clone());
+        }
+        let script = dir.join("build.rs");
+        if script.is_file() {
+            let text = fs::read_to_string(&script).unwrap();
+            assert!(!text.contains("tests"), "{} names tests", script.display());
+        }
+    }
+    assert!(unlisted.is_empty(), "{unlisted:?}");
+}
+
 /// A harmless package key is one no code of the tree is built from: no
 /// source names the variable cargo hands its value to the compiler in.
 #[test]
@@ -306,7 +329,7 @@ fn small_rules_read() {
     with("[[condition]]\nthreads = \"one\"\nmem_mib = \"default\""),
     "rules.toml"
 )]
-#[case::operator(RULES.replace("\"table\"]", "\"table\", \"flip\"]"), "rules.toml:")]
+#[case::operator(RULES.replace("\"macro-impl\"]", "\"macro-impl\", \"flip\"]"), "rules.toml:")]
 fn rules_refuse_unknown_keys(#[case] text: String, #[case] place: &str) {
     let error = Rules::parse(&text).unwrap_err();
     assert_eq!(error.kind, Kind::Invalid, "{error}");
@@ -393,4 +416,33 @@ proptest::proptest! {
         let text = format!("{}{put}{}", &SMALL[..start], &SMALL[end..]);
         let _ = Rules::parse(&text);
     }
+}
+
+/// Every tracked file outside the crates' and the vendored crate's code
+/// is classified by a rule, so none is global only for lack of one: a
+/// manifest by what changed in it, any other by its path.
+#[test]
+fn every_file_beside_the_code_is_classified() {
+    let rules = Rules::compiled().unwrap();
+    let listed = std::process::Command::new("git")
+        .args(["ls-files", "-z"])
+        .current_dir(repository())
+        .output()
+        .unwrap();
+    assert!(listed.status.success());
+    let classified = |path: &RepoPath| {
+        (rules.ignore.iter())
+            .chain(&rules.plain)
+            .chain(&rules.global)
+            .any(|rule| crate::change::names_file(rule, path))
+    };
+    let unclassified: Vec<String> = (listed.stdout.split(|byte| *byte == 0))
+        .filter_map(|path| std::str::from_utf8(path).ok())
+        .filter(|path| !path.is_empty())
+        .filter(|path| !path.starts_with("crates/") && !path.starts_with("vendor/vello_cpu/src/"))
+        .filter(|path| Path::new(path).file_name() != Some(std::ffi::OsStr::new("Cargo.toml")))
+        .filter(|path| !classified(&RepoPath::try_from((*path).to_owned()).unwrap()))
+        .map(str::to_owned)
+        .collect();
+    assert!(unclassified.is_empty(), "{unclassified:?}");
 }

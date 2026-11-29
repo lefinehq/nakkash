@@ -16,6 +16,7 @@ use crate::profile::text::{parse, tests::fixture as profile};
 pub(crate) fn roots(tree: &str) -> Roots {
     Roots {
         tree: PathBuf::from(tree),
+        given: PathBuf::from(tree),
         toolchain: vec![PathBuf::from("/rustc"), PathBuf::from("/opt/toolchain")],
         cargo_home: PathBuf::from("/opt/cargo"),
     }
@@ -63,9 +64,41 @@ fn paths_are_repo_relative_under_any_build_root() {
 fn a_binary_built_in_another_folder_is_refused(#[case] root: &str) {
     let error = table("macos", root).unwrap_err();
     assert_eq!(error.kind, Kind::Invalid, "{error}");
+    assert_eq!(error.expected.as_deref(), Some(BUILT_IN_THE_TREE));
+}
+
+/// A tree given through a link is the same tree by either path: a build
+/// that named it through the link is read, with paths from its top folder.
+#[test]
+fn a_tree_is_its_resolved_and_its_given_path() {
+    let roots = Roots {
+        tree: PathBuf::from("/real/toy"),
+        given: PathBuf::from("/build/toy"),
+        ..roots("/real/toy")
+    };
+    let export = read(fixture("macos").as_bytes()).unwrap();
+    let counted = parse(&profile("macos")).unwrap();
+    let table = FunctionTable::from_export(&export, &roots, &counted).unwrap();
     assert_eq!(
-        error.expected.as_deref(),
-        Some("a binary built from the tree it is judged by, in that folder")
+        places(&table),
+        places(&self::table("macos", "/build/toy").unwrap())
+    );
+}
+
+/// Two builds whose symbols agree but whose functions' control flow
+/// differs count two sets.
+#[test]
+fn a_counted_set_includes_each_functions_hash() {
+    let counted = parse(&profile("macos")).unwrap();
+    let mut changed = counted.clone();
+    changed[0].hash ^= 1;
+    assert_ne!(
+        CountedSet::of(&counted).unwrap(),
+        CountedSet::of(&changed).unwrap()
+    );
+    assert_eq!(
+        CountedSet::of(&counted).unwrap().count,
+        CountedSet::of(&changed).unwrap().count
     );
 }
 
@@ -254,6 +287,15 @@ fn table_error_messages() {
     let errors = [
         FunctionTable::from_export(&moved, &roots("/build/toy"), &macos).unwrap_err(),
         FunctionTable::from_export(&export, &roots("/srv/checkout/toy"), &macos).unwrap_err(),
+        FunctionTable::from_export(
+            &export,
+            &Roots {
+                given: PathBuf::from("/srv/link/toy"),
+                ..roots("/srv/checkout/toy")
+            },
+            &macos,
+        )
+        .unwrap_err(),
         FunctionTable::from_export(&export, &roots("/build/toy"), &[]).unwrap_err(),
         FunctionTable::from_export(
             &export,
