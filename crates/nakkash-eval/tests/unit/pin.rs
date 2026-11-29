@@ -6,7 +6,7 @@ use rstest::rstest;
 use super::*;
 use crate::plan::{self, Order};
 use crate::run::report::{LimitPolicy, Mode, Verdict};
-use crate::run::selection::Interim;
+use crate::run::selection::ByCoverage;
 use crate::run::{RunArgs, evaluate};
 use crate::support::scratch;
 use nakkash_format::Kind;
@@ -61,7 +61,7 @@ fn a_dirty_evaluator_build_is_refused() {
         time: None,
     };
     let dirty = from_script("c0ffee", "0000000000000000000000000000000a", "release");
-    let report = evaluate(&args, &Interim, &dirty, 1).unwrap();
+    let report = evaluate(&args, &ByCoverage::default(), &dirty, 1).unwrap();
     assert!(
         matches!(&report.verdict, Verdict::Refused { problem: Kind::Invalid, expected: Some(e), .. } if e.contains("pinned build")),
         "{:?}",

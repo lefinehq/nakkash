@@ -21,12 +21,12 @@ use nakkash_eval::pin;
 use nakkash_eval::plan::{self, Order, audit};
 use nakkash_eval::record::{RecordArgs, RecordReport, mem_cap_mib, record};
 use nakkash_eval::rules::Rules;
-use nakkash_eval::select::frames::Policy;
-use nakkash_eval::select::{SelectArgs, Selection, select};
 use nakkash_eval::run::report::{EvalReport, LimitPolicy, Mode};
-use nakkash_eval::run::selection::Interim;
+use nakkash_eval::run::selection::ByCoverage;
 use nakkash_eval::run::time::TimeArgs;
 use nakkash_eval::run::{RunArgs, evaluate, exit_code};
+use nakkash_eval::select::frames::Policy;
+use nakkash_eval::select::{SelectArgs, Selection, select};
 use nakkash_format::{Diagnostic, Kind, Result};
 
 /// Judge a candidate tree against a base record, drawing only the frames
@@ -274,6 +274,9 @@ struct RunFlags {
     /// The slots timed pairs run on at once.
     #[arg(long, value_name = "N", default_value = "7", requires = "time_against")]
     time_slots: NonZero<usize>,
+    /// Which functions count as run by a frame, for the selection.
+    #[arg(long, value_enum, default_value = "whole")]
+    policy: PolicyArg,
 }
 
 impl RunFlags {
@@ -338,6 +341,15 @@ fn run_line(report: &EvalReport) -> String {
         report.frames.audit_picked,
         report.frames.audit_seed
     )
+}
+
+impl From<PolicyArg> for Policy {
+    fn from(policy: PolicyArg) -> Policy {
+        match policy {
+            PolicyArg::Whole => Policy::Whole,
+            PolicyArg::DrawPhase => Policy::DrawPhase,
+        }
+    }
 }
 
 /// The exit code of a run that refused its input.
@@ -417,10 +429,13 @@ fn record_line(report: &RecordReport) -> String {
 fn run(command: Command, json: bool) -> Result<ExitCode> {
     match command {
         Command::Run(flags) => {
+            let selector = ByCoverage {
+                policy: flags.policy.into(),
+            };
             let args = flags.args()?;
             // Refuses a dirty or unidentified evaluator itself, in its report.
             let evaluated =
-                evaluate(&args, &Interim, &pin::evaluator(), audit::seed()).and_then(|report| {
+                evaluate(&args, &selector, &pin::evaluator(), audit::seed()).and_then(|report| {
                     let line = match json {
                         true => serde_json::to_string(&report)
                             .map_err(|e| Diagnostic::new(Kind::Io, e.to_string()))?,
@@ -523,17 +538,13 @@ fn run(command: Command, json: bool) -> Result<ExitCode> {
             plans,
             policy,
         } => {
-            let policy = match policy {
-                PolicyArg::Whole => Policy::Whole,
-                PolicyArg::DrawPhase => Policy::DrawPhase,
-            };
             let args = SelectArgs {
                 record,
                 coverage,
                 base,
                 candidate,
                 plans,
-                policy,
+                policy: policy.into(),
             };
             let selection = select(&args)?;
             print_report(&selection, json, select_line(&selection))?;

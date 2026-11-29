@@ -1347,6 +1347,7 @@ fn judge_run(judge: &mut Judge<'_>, selector: &dyn Selector) -> Step<Verdict> {
         run: &base.run,
         records: &base.records,
         coverage: &base.coverage,
+        coverage_dir: &args.base.join(COVERAGE_DIR),
         plans: &plans,
     };
     let picked = selector.select(&inputs)?;
@@ -1356,7 +1357,7 @@ fn judge_run(judge: &mut Judge<'_>, selector: &dyn Selector) -> Step<Verdict> {
             .report
             .frames
             .by_reason
-            .entry(reason.name().to_owned())
+            .entry(selection::name(reason).to_owned())
             .or_default() += 1;
     }
     judge.phase("select");

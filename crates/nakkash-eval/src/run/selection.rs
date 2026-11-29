@@ -3,13 +3,10 @@
 //!
 //! A run hands a [`Selector`] what it has read and checked ([`Inputs`]: the
 //! two trees, the base record, its coverage, the candidate's plans) and
-//! gets each prepared frame's [`Reason`] back ([`Picked`]). The selection
-//! itself (the change between the trees, the names it reaches, the
-//! functions and frames those reach) lives in its own module and is the
-//! only implementation the command line uses; tests hand a run fixed
-//! selections. Until that module is part of the crate, the command line
-//! uses [`Interim`], which makes every run plain: sound, as a plain run
-//! trusts nothing a change could reach, and as slow as a full run.
+//! gets each prepared frame's [`Reason`] back ([`Picked`]). The command
+//! line's selector is [`ByCoverage`], the selection of [`crate::select`]:
+//! the change between the trees, the names it reaches, the functions and
+//! frames those reach. Tests hand a run fixed selections.
 //!
 //! The run never takes a selection on trust: frames it calls unaffected
 //! are checked against what the run can see itself (the sample's entry,
@@ -22,45 +19,28 @@ use std::path::Path;
 
 use nakkash_engine::record::{FidelityRun, FramePlan, SampleRecord, SampleRun};
 use nakkash_format::Result;
-use serde::{Deserialize, Serialize};
 
-use crate::cover::store::Coverage;
+pub use crate::select::frames::{Policy, Reason};
+
+use crate::change::{Change, Side};
+use crate::cover::store::{self, FrameCoverage};
 use crate::profile::table::FnId;
+use crate::rules::Rules;
+use crate::select::{Affected, frames};
+use crate::source::cfg::Known;
 use crate::trees::Tree;
 
-/// Why a frame is drawn, or not (`nakkash.Selection.1`'s reasons).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Reason {
-    /// The whole run is plain: the change reaches what judges the frames.
-    Plain,
-    /// The change reaches every frame.
-    Global,
-    /// The sample's entry, replay, frame count or a time differs between
-    /// the candidate's plan and the base record.
-    Sample,
-    /// The frame's lists differ.
-    Identity,
-    /// The frame runs these changed functions, under some run condition.
-    Code(Vec<FnId>),
-    /// Nothing the change reaches runs in the frame.
-    Unaffected,
-}
-
-impl Reason {
-    /// The reason's name, as a report counts it.
-    pub fn name(&self) -> &'static str {
-        match self {
-            Reason::Plain => "plain",
-            Reason::Global => "global",
-            Reason::Sample => "sample",
-            Reason::Identity => "identity",
-            Reason::Code(_) => "code",
-            Reason::Unaffected => "unaffected",
-        }
+/// The name of `reason`, as a report counts it.
+pub fn name(reason: &Reason) -> &'static str {
+    match reason {
+        Reason::Plain => "plain",
+        Reason::Global => "global",
+        Reason::Sample => "sample",
+        Reason::Identity => "identity",
+        Reason::Code(_) => "code",
+        Reason::Unaffected => "unaffected",
     }
 }
-
 /// What a selection picked: each prepared sample's frames, in index
 /// order, with their reasons.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -108,7 +88,9 @@ pub struct Inputs<'a> {
     /// Each measured sample's record, by id.
     pub records: &'a BTreeMap<String, SampleRecord>,
     /// The base record's coverage.
-    pub coverage: &'a Coverage,
+    pub coverage: &'a store::Coverage,
+    /// The folder the coverage was read from.
+    pub coverage_dir: &'a Path,
     /// Each sample of the manifest as the candidate prepared it, by id.
     pub plans: &'a BTreeMap<String, Prepared>,
 }
@@ -122,22 +104,52 @@ pub trait Selector {
     fn select(&self, inputs: &Inputs<'_>) -> Result<Picked>;
 }
 
-/// The selector the command line uses until the selection is part of the
-/// crate: every run plain.
+/// The selection of [`crate::select`] under a [`Policy`]: what the change
+/// between the two trees affects, in the base's coverage, and each frame
+/// of each prepared sample's reason.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct Interim;
+pub struct ByCoverage {
+    /// Which of a frame's functions count as run by it.
+    pub policy: Policy,
+}
 
-impl Selector for Interim {
+impl Selector for ByCoverage {
     fn select(&self, inputs: &Inputs<'_>) -> Result<Picked> {
-        let samples = (inputs.plans.iter())
+        let rules = Rules::compiled()?;
+        let base = Side::of(inputs.base_tree.root())?;
+        let candidate = Side::of(inputs.candidate_tree.root())?;
+        let change = Change::of(&base, &candidate, &rules, Known::of(&inputs.run.platform))?;
+        let affected = Affected::of(&change.verdict, &base.index, &inputs.coverage.table);
+        let mut covered: BTreeMap<String, Vec<FrameCoverage>> = BTreeMap::new();
+        for id in inputs.coverage.samples.keys() {
+            let frames = inputs.coverage.frames(inputs.coverage_dir, id)?;
+            covered.insert(id.clone(), frames);
+        }
+        let plans: BTreeMap<String, FramePlan> = (inputs.plans.iter())
             .filter_map(|(id, prepared)| match prepared {
-                Prepared::Plan(plan) => Some((id.clone(), vec![Reason::Plain; plan.frames.len()])),
+                Prepared::Plan(plan) => Some((id.clone(), (**plan).clone())),
                 Prepared::Failed(_) => None,
             })
             .collect();
-        Ok(Picked {
-            plain: true,
-            samples,
-        })
+        let selected = frames::select(inputs.records, &covered, &plans, &affected, self.policy);
+        Ok(picked(&affected, &plans, selected))
+    }
+}
+
+/// What a run takes of `selected`: the reasons of the prepared samples'
+/// frames, in index order; a sample only the base record has is the run's
+/// to judge, not the selection's.
+fn picked(
+    affected: &Affected,
+    plans: &BTreeMap<String, FramePlan>,
+    selected: frames::Frames,
+) -> Picked {
+    let samples = (selected.into_iter())
+        .filter(|(id, _)| plans.contains_key(id))
+        .map(|(id, frames)| (id, frames.into_iter().map(|f| f.reason).collect()))
+        .collect();
+    Picked {
+        plain: matches!(affected, Affected::Plain(_)),
+        samples,
     }
 }
