@@ -43,6 +43,10 @@ syn = { version = "2", default-features = false, features = [
   "visit",
 ] }
 
+[build-dependencies]
+# How the evaluator names its own build.
+nakkash-checkout = { path = "../nakkash-checkout" }
+
 [dev-dependencies]
 insta.workspace = true
 proptest.workspace = true

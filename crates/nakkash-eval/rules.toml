@@ -356,6 +356,9 @@ under = "crates/nakkash-eval/tests/"
 [[ignore]]
 file = "crates/nakkash-eval/rules.toml"
 
+[[ignore]]
+file = "crates/nakkash-eval/build.rs"
+
 # The keys of a manifest's [package] or [workspace.package] that only
 # describe the package: a change to these alone redraws nothing. A change
 # to any other part of any manifest is global.

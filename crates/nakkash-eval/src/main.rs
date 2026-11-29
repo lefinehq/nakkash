@@ -2,16 +2,29 @@
 //! is a module of the library. It prints its progress to stderr and, with
 //! `--json`, its final report as one JSON line on stdout. It exits 0 when
 //! it reached its result, 30 when it refused its input (a tree, binary or
-//! record that is not what it names), and 1 when it failed.
+//! record that is not what it names), and 1 when it failed or, for
+//! `compare`, when the two runs differ. `run` exits with the code its
+//! verdict names ([`nakkash_eval::run::report`]): 0, 10, 20, 30 or 40.
+//! Every report names the evaluator's own build; `run`, `cover` and
+//! `record` refuse (30) to work from a build with changes or without a
+//! commit ([`nakkash_eval::pin`]).
 
 use std::num::NonZero;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
+use nakkash_engine::record::Build;
+use nakkash_eval::compare::{CompareArgs, compare};
 use nakkash_eval::cover::{CoverArgs, CoverReport, cover};
-use nakkash_eval::record::{RecordArgs, RecordReport, record};
+use nakkash_eval::pin;
+use nakkash_eval::plan::{self, Order, audit};
+use nakkash_eval::record::{RecordArgs, RecordReport, mem_cap_mib, record};
 use nakkash_eval::rules::Rules;
+use nakkash_eval::run::report::{EvalReport, LimitPolicy, Mode};
+use nakkash_eval::run::selection::ByCoverage;
+use nakkash_eval::run::time::TimeArgs;
+use nakkash_eval::run::{RunArgs, evaluate, exit_code};
 use nakkash_eval::select::frames::Policy;
 use nakkash_eval::select::{SelectArgs, Selection, select};
 use nakkash_format::{Diagnostic, Kind, Result};
@@ -125,6 +138,30 @@ enum Command {
         #[arg(long, value_enum, default_value = "whole")]
         policy: PolicyArg,
     },
+    /// Judge a candidate against a base record, drawing only the frames its
+    /// change can reach, and write `RUN/report.json` (`nakkash.EvalReport.1`).
+    /// Exits 0 (verdict reached), 10 (pixels differ), 20 (the selection
+    /// missed a frame), 30 (refused input or assembly), 40 (the candidate
+    /// failed) or 1 (the evaluator failed).
+    Run(Box<RunFlags>),
+    /// Compare two runs frame by frame, bit for bit: per sample its frame
+    /// count and failure, per frame its identities, hashes and unrounded
+    /// errors. Prints `RESULT: IDENTICAL` and exits 0, or the first 20
+    /// differences and exits 1.
+    Compare {
+        /// One run: a `fidelity --report` file or a `--record` folder.
+        #[arg(value_name = "A")]
+        a: PathBuf,
+        /// The other run, in either form.
+        #[arg(value_name = "B")]
+        b: PathBuf,
+        /// The two runs' ledgers, compared byte for byte.
+        #[arg(long, num_args = 2, value_names = ["LA", "LB"])]
+        ledgers: Option<Vec<PathBuf>>,
+        /// Compare runs of two builds; without it both must be one build's.
+        #[arg(long)]
+        across_builds: bool,
+    },
 }
 
 /// `--policy`: which functions count as run by a frame.
@@ -134,6 +171,182 @@ enum PolicyArg {
     Whole,
     /// Only what ran while drawing.
     DrawPhase,
+}
+
+/// What a run judges.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum ModeFlag {
+    /// Every frame, into the candidate's ledger.
+    Ledger,
+    /// Until the first affected frame that differs; no ledger.
+    FirstDifference,
+}
+
+/// The flags of `run`.
+#[derive(Debug, clap::Args)]
+struct RunFlags {
+    /// The base record's folder, as `record` and `cover` made it.
+    #[arg(long, value_name = "R")]
+    base: PathBuf,
+    /// The base tree: a clean checkout at the record's commit.
+    #[arg(long, value_name = "TB")]
+    base_tree: PathBuf,
+    /// The candidate tree.
+    #[arg(long, value_name = "TC")]
+    candidate_tree: PathBuf,
+    /// The candidate's `nakkash` binary, built from the candidate tree.
+    #[arg(long, value_name = "BIN")]
+    candidate_bin: PathBuf,
+    /// The manifest of local samples.
+    #[arg(long, value_name = "M")]
+    manifest: PathBuf,
+    /// The run's folder, absent or empty.
+    #[arg(long, value_name = "RUN")]
+    out: PathBuf,
+    /// What the run judges.
+    #[arg(long, value_enum)]
+    mode: ModeFlag,
+    /// The share of unaffected frames the audit draws.
+    #[arg(long, value_name = "SHARE", default_value_t = audit::RATE)]
+    audit_rate: f64,
+    /// The fewest audit frames, unless there are fewer.
+    #[arg(long, value_name = "N", default_value_t = audit::MIN)]
+    audit_min: usize,
+    /// The most frame jobs at once.
+    #[arg(long, value_name = "N", default_value = "7")]
+    slots: NonZero<usize>,
+    /// The threads a frame job draws on.
+    #[arg(long, value_name = "N", default_value = "2")]
+    threads: NonZero<usize>,
+    /// The threads a heavy frame's job draws on; the slots when not given.
+    #[arg(long, value_name = "N")]
+    heavy_threads: Option<NonZero<usize>>,
+    /// A frame whose recorded draws took more seconds is a job alone.
+    #[arg(long, value_name = "S", default_value = "60")]
+    heavy_cost_s: f64,
+    /// Lighter frames of a sample are grouped into jobs of at least this
+    /// many recorded seconds.
+    #[arg(long, value_name = "S", default_value = "10")]
+    quantum_s: f64,
+    /// The most the running jobs' predicted peaks may sum to, in GiB;
+    /// three quarters of the machine's memory when not given.
+    #[arg(long, value_name = "G")]
+    mem_cap_gib: Option<NonZero<u64>>,
+    /// The budget, in MiB, of a sample that reached its default budget.
+    #[arg(long, value_name = "MIB", default_value = "8192")]
+    big_mem_mib: NonZero<u64>,
+    /// The threads the candidate's prepare, plain run and assembly draw
+    /// on; the machine's default when not given.
+    #[arg(long, value_name = "N")]
+    all_threads: Option<NonZero<usize>>,
+    /// A first-difference run's passes, one per thread count, such as
+    /// `1,2`; the frame jobs' threads when not given.
+    #[arg(long, value_name = "T", value_delimiter = ',')]
+    check_threads: Vec<NonZero<usize>>,
+    /// A job may run this many times its frames' recorded seconds...
+    #[arg(long, value_name = "X", default_value = "5")]
+    limit_factor: f64,
+    /// ...plus this many seconds.
+    #[arg(long, value_name = "S", default_value = "30")]
+    limit_floor_s: f64,
+    /// A job may hold this many times the memory it was admitted at.
+    #[arg(long, value_name = "X", default_value = "2")]
+    limit_memory_factor: f64,
+    /// The wall limit of the candidate's prepare, plain run and assembly,
+    /// in seconds; the job limit of every recorded frame when not given.
+    #[arg(long, value_name = "S")]
+    limit_process_s: Option<f64>,
+    /// A file of the frames that caught changes before, outside the base
+    /// record: read for the order, and added to, at best, by a run that
+    /// finds a frame differing.
+    #[arg(long, value_name = "FILE")]
+    catches: Option<PathBuf>,
+    /// Time the candidate against this base binary after every pass found
+    /// no difference.
+    #[arg(long, value_name = "A")]
+    time_against: Option<PathBuf>,
+    /// The threads both binaries draw at while timed.
+    #[arg(long, value_name = "N", default_value = "2", requires = "time_against")]
+    time_threads: NonZero<usize>,
+    /// The timed rounds.
+    #[arg(long, value_name = "K", default_value = "1", requires = "time_against")]
+    rounds: NonZero<usize>,
+    /// The slots timed pairs run on at once.
+    #[arg(long, value_name = "N", default_value = "7", requires = "time_against")]
+    time_slots: NonZero<usize>,
+}
+
+impl RunFlags {
+    /// The run's arguments.
+    fn args(self) -> Result<RunArgs> {
+        let mode = match self.mode {
+            ModeFlag::Ledger => Mode::Ledger,
+            ModeFlag::FirstDifference => Mode::FirstDifference,
+        };
+        let policy = plan::Policy {
+            slots: self.slots.get(),
+            threads: self.threads.get(),
+            heavy_threads: self.heavy_threads.unwrap_or(self.slots).get(),
+            heavy_cost_s: self.heavy_cost_s,
+            quantum_s: self.quantum_s,
+            mem_cap_mib: mem_cap_mib(self.mem_cap_gib, nakkash_machine::memory())?,
+            big_mem_mib: self.big_mem_mib.get(),
+            fixed_threads: None,
+            order: Order::Longest,
+        };
+        let time = self.time_against.map(|against| TimeArgs {
+            against,
+            threads: self.time_threads.get(),
+            rounds: self.rounds.get(),
+            slots: self.time_slots.get(),
+        });
+        Ok(RunArgs {
+            base: self.base,
+            base_tree: self.base_tree,
+            candidate_tree: self.candidate_tree,
+            candidate_bin: self.candidate_bin,
+            manifest: self.manifest,
+            out: self.out,
+            mode,
+            audit_rate: self.audit_rate,
+            audit_min: self.audit_min,
+            policy,
+            all_threads: self
+                .all_threads
+                .map_or_else(nakkash_machine::default_threads, NonZero::get),
+            check_threads: self.check_threads.into_iter().map(NonZero::get).collect(),
+            limits: LimitPolicy {
+                time_factor: self.limit_factor,
+                time_floor_s: self.limit_floor_s,
+                memory_factor: self.limit_memory_factor,
+            },
+            process_limit_s: self.limit_process_s,
+            catches: self.catches,
+            time,
+        })
+    }
+}
+
+/// What a `run` says.
+fn run_line(report: &EvalReport) -> String {
+    let verdict = serde_json::to_string(&report.verdict).unwrap_or_default();
+    format!(
+        "verdict {verdict}: {} frames, {} drawn, {} of {} audit frames matched (seed {})",
+        report.frames.total,
+        report.frames.drawn,
+        report.frames.audited,
+        report.frames.audit_picked,
+        report.frames.audit_seed
+    )
+}
+
+impl From<PolicyArg> for Policy {
+    fn from(policy: PolicyArg) -> Policy {
+        match policy {
+            PolicyArg::Whole => Policy::Whole,
+            PolicyArg::DrawPhase => Policy::DrawPhase,
+        }
+    }
 }
 
 /// The exit code of a run that refused its input.
@@ -148,11 +361,26 @@ fn failed(error: &Diagnostic) -> ExitCode {
     }
 }
 
-/// Prints `report` as one JSON line with `--json`, else as `text`.
+/// A report as it prints: named by the evaluator's build that made it.
+#[derive(serde::Serialize)]
+struct Named<'a, T: serde::Serialize> {
+    /// The evaluator's build.
+    evaluator: &'a Build,
+    /// The report.
+    #[serde(flatten)]
+    report: &'a T,
+}
+
+/// Prints `report` as one JSON line with `--json`, named by the
+/// evaluator's build, else as `text`.
 fn print_report(report: &impl serde::Serialize, json: bool, text: String) -> Result<()> {
     match json {
         true => {
-            let line = serde_json::to_string(report)
+            let named = Named {
+                evaluator: &pin::evaluator(),
+                report,
+            };
+            let line = serde_json::to_string(&named)
                 .map_err(|e| Diagnostic::new(Kind::Invalid, e.to_string()))?;
             println!("{line}");
         }
@@ -193,9 +421,57 @@ fn record_line(report: &RecordReport) -> String {
     )
 }
 
-/// Runs `command`.
-fn run(command: Command, json: bool) -> Result<()> {
+/// Runs `command`, returning the code it exits with when it reached its
+/// result.
+fn run(command: Command, json: bool) -> Result<ExitCode> {
     match command {
+        Command::Run(flags) => {
+            let args = flags.args()?;
+            // Refuses a dirty or unidentified evaluator itself, in its report.
+            let evaluated = evaluate(&args, &ByCoverage, &pin::evaluator(), audit::seed())
+                .and_then(|report| {
+                    let line = match json {
+                        true => serde_json::to_string(&report)
+                            .map_err(|e| Diagnostic::new(Kind::Io, e.to_string()))?,
+                        false => run_line(&report),
+                    };
+                    println!("{line}");
+                    Ok(report)
+                });
+            // Once its input is read, any failure of the evaluator is its
+            // own: exit 1, whatever the diagnostic's kind.
+            if let Err(error) = &evaluated {
+                eprintln!("nakkash-eval: {error}");
+            }
+            Ok(ExitCode::from(exit_code(&evaluated)))
+        }
+        Command::Compare {
+            a,
+            b,
+            ledgers,
+            across_builds,
+        } => {
+            let ledgers = match ledgers.map(<[PathBuf; 2]>::try_from) {
+                Some(Err(_)) => {
+                    let message = "`--ledgers` takes two files";
+                    return Err(Diagnostic::new(Kind::Invalid, message));
+                }
+                Some(Ok(pair)) => Some(pair),
+                None => None,
+            };
+            let args = CompareArgs {
+                a,
+                b,
+                ledgers,
+                across_builds,
+            };
+            let report = compare(&args)?;
+            print_report(&report, json, report.text())?;
+            Ok(match report.identical {
+                true => ExitCode::SUCCESS,
+                false => ExitCode::FAILURE,
+            })
+        }
         Command::Record {
             bin,
             manifest,
@@ -205,6 +481,7 @@ fn run(command: Command, json: bool) -> Result<()> {
             record_cap,
             mem_cap_gib,
         } => {
+            pin::judges(&pin::evaluator())?;
             let args = RecordArgs {
                 bin,
                 manifest,
@@ -215,7 +492,8 @@ fn run(command: Command, json: bool) -> Result<()> {
                 mem_cap_gib,
             };
             let report = record(&args)?;
-            print_report(&report, json, record_line(&report))
+            print_report(&report, json, record_line(&report))?;
+            Ok(ExitCode::SUCCESS)
         }
         Command::Cover {
             bin,
@@ -229,6 +507,7 @@ fn run(command: Command, json: bool) -> Result<()> {
             phases,
             cargo_home,
         } => {
+            pin::judges(&pin::evaluator())?;
             let args = CoverArgs {
                 bin,
                 record,
@@ -242,7 +521,8 @@ fn run(command: Command, json: bool) -> Result<()> {
                 cargo_home,
             };
             let report = cover(&args)?;
-            print_report(&report, json, cover_line(&report))
+            print_report(&report, json, cover_line(&report))?;
+            Ok(ExitCode::SUCCESS)
         }
         Command::Select {
             record,
@@ -252,20 +532,17 @@ fn run(command: Command, json: bool) -> Result<()> {
             plans,
             policy,
         } => {
-            let policy = match policy {
-                PolicyArg::Whole => Policy::Whole,
-                PolicyArg::DrawPhase => Policy::DrawPhase,
-            };
             let args = SelectArgs {
                 record,
                 coverage,
                 base,
                 candidate,
                 plans,
-                policy,
+                policy: policy.into(),
             };
             let selection = select(&args)?;
-            print_report(&selection, json, select_line(&selection))
+            print_report(&selection, json, select_line(&selection))?;
+            Ok(ExitCode::SUCCESS)
         }
         Command::Rules => {
             let rules = Rules::compiled()?;
@@ -277,7 +554,7 @@ fn run(command: Command, json: bool) -> Result<()> {
                 "{}",
                 text.map_err(|e| Diagnostic::new(Kind::Invalid, e.to_string()))?
             );
-            Ok(())
+            Ok(ExitCode::SUCCESS)
         }
     }
 }
@@ -285,7 +562,7 @@ fn run(command: Command, json: bool) -> Result<()> {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     match run(cli.command, cli.json) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(code) => code,
         Err(error) => {
             eprintln!("nakkash-eval: {error}");
             failed(&error)

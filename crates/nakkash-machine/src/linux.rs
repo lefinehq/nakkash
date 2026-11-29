@@ -110,7 +110,18 @@ pub(crate) fn written() -> Option<u64> {
 /// The memory the process holds resident now: `/proc/self/statm`'s second
 /// figure, in pages.
 pub(crate) fn resident() -> Option<u64> {
-    let statm = fs::read_to_string("/proc/self/statm").ok()?;
+    statm_resident("/proc/self/statm")
+}
+
+/// The memory the process `pid` holds resident now, from its
+/// `/proc/<pid>/statm`.
+pub(crate) fn resident_of(pid: u32) -> Option<u64> {
+    statm_resident(&format!("/proc/{pid}/statm"))
+}
+
+/// The resident figure of the `statm` file at `path`, in bytes.
+fn statm_resident(path: &str) -> Option<u64> {
+    let statm = fs::read_to_string(path).ok()?;
     let pages: u64 = statm.split_whitespace().nth(1)?.parse().ok()?;
     Some(pages * crate::unix::page_size())
 }

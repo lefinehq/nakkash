@@ -13,10 +13,21 @@ use crate::Usage;
 
 /// What `getrusage` says this process used; zero if it fails.
 pub(crate) fn rusage() -> Usage {
+    rusage_of(libc::RUSAGE_SELF)
+}
+
+/// What `getrusage` says this process's children used, those waited for;
+/// zero if it fails.
+pub(crate) fn children_rusage() -> Usage {
+    rusage_of(libc::RUSAGE_CHILDREN)
+}
+
+/// What `getrusage` says of `who`; zero if it fails.
+fn rusage_of(who: libc::c_int) -> Usage {
     let mut usage = MaybeUninit::<libc::rusage>::zeroed();
     // SAFETY: `getrusage` writes one `rusage` into the pointer, which
     // points at one.
-    let done = unsafe { libc::getrusage(libc::RUSAGE_SELF, usage.as_mut_ptr()) };
+    let done = unsafe { libc::getrusage(who, usage.as_mut_ptr()) };
     if done != 0 {
         return Usage::default();
     }

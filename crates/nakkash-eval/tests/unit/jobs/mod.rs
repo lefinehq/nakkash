@@ -24,6 +24,7 @@ fn sh(dir: &Path, id: &str, cost: f64, peak_mib: u64, script: &str) -> Job {
         peak_mib,
         output: dir.join(format!("{id}.out")),
         log: dir.join("logs").join(format!("{id}.log")),
+        limits: Limits::default(),
     }
 }
 
@@ -51,6 +52,7 @@ fn run_here(
         progress: printed,
         grace: Duration::from_secs(5),
         settle: Duration::ZERO,
+        resident: &|_| None,
     };
     run_with(
         jobs,
@@ -67,6 +69,8 @@ const ONE: Policy = Policy {
     mem_cap_mib: u64::MAX,
     floor_mib: 0,
     fail_fast: false,
+    halt: false,
+    start: Start::LongestFirst,
 };
 
 #[test]
@@ -115,9 +119,9 @@ enum Held {
 /// the memory the system could give would fall below the floor, a job
 /// just started counted at its peak.
 #[rstest]
-#[case::cap(Policy { slots: 2, mem_cap_mib: 10_240, floor_mib: 0, fail_fast: false }, Held::Cap)]
-#[case::floor(Policy { slots: 2, mem_cap_mib: u64::MAX, floor_mib: 4096, fail_fast: false }, Held::Floor)]
-#[case::settling(Policy { slots: 2, mem_cap_mib: u64::MAX, floor_mib: 4096, fail_fast: false }, Held::Settling)]
+#[case::cap(Policy { slots: 2, mem_cap_mib: 10_240, floor_mib: 0, fail_fast: false, halt: false, start: Start::LongestFirst }, Held::Cap)]
+#[case::floor(Policy { slots: 2, mem_cap_mib: u64::MAX, floor_mib: 4096, fail_fast: false, halt: false, start: Start::LongestFirst }, Held::Floor)]
+#[case::settling(Policy { slots: 2, mem_cap_mib: u64::MAX, floor_mib: 4096, fail_fast: false, halt: false, start: Start::LongestFirst }, Held::Settling)]
 fn admission_holds_a_job_until_memory_frees(#[case] policy: Policy, #[case] held: Held) {
     let dir = scratch(&format!("jobs-admission-{held:?}"));
     let first = sh(
@@ -162,6 +166,7 @@ fn admission_holds_a_job_until_memory_frees(#[case] policy: Policy, #[case] held
             Held::Settling => Duration::from_secs(60),
             _ => Duration::ZERO,
         },
+        resident: &|_| None,
     };
     let done = |job: &Job| Ok(job.output.is_file());
     let outcomes = run_with(vec![second, first], &policy, done, &no_finish(), watch).unwrap();
@@ -238,6 +243,7 @@ fn an_interrupt_stops_only_its_own_children() {
         progress: &mut printed,
         grace: Duration::from_secs(5),
         settle: Duration::ZERO,
+        resident: &|_| None,
     };
     let started = Instant::now();
     let error = run_with(jobs, &policy, |_| Ok(false), &no_finish(), watch).unwrap_err();
@@ -290,6 +296,7 @@ fn a_stop_gives_up_on_a_hung_finish_step() {
         progress: &mut Vec::new(),
         grace: Duration::from_millis(200),
         settle: Duration::ZERO,
+        resident: &|_| None,
     };
     let started = Instant::now();
     let jobs = vec![sh(&dir, "hangs", 1.0, 0, "exit 0")];
@@ -318,7 +325,10 @@ fn a_reaped_child_group_is_never_signalled() {
         job: sh(&dir, "gone", 1.0, 0, ""),
         group: other.id(),
         started: Instant::now(),
+        exited: Arc::new(Mutex::new(None)),
         reaped: Arc::new(Mutex::new(true)),
+        stopping: None,
+        killed: false,
     };
     child.signal(Signal::Kill);
     assert!(
@@ -372,6 +382,7 @@ fn a_finish_step_runs_after_each_successful_job() {
         progress: &mut Vec::new(),
         grace: Duration::from_secs(5),
         settle: Duration::ZERO,
+        resident: &|_| None,
     };
     let policy = Policy {
         fail_fast: true,
@@ -381,6 +392,146 @@ fn a_finish_step_runs_after_each_successful_job() {
     assert_eq!(outcomes.len(), 1, "{outcomes:?}");
     assert!(outcomes[0].status.success() && !outcomes[0].succeeded());
     assert_eq!(outcomes[0].error.as_ref().unwrap().message, "fine read");
+}
+
+/// Runs `jobs` with `policy` and a short grace, never stopped, each
+/// child's memory read by `resident`.
+fn run_limited(
+    jobs: Vec<Job>,
+    policy: &Policy,
+    resident: &dyn Fn(u32) -> Option<u64>,
+) -> Vec<Outcome> {
+    let stop = AtomicBool::new(false);
+    let watch = Watch {
+        stop: &stop,
+        memory: &calm,
+        every: Duration::from_secs(60),
+        progress: &mut Vec::new(),
+        grace: Duration::from_millis(200),
+        settle: Duration::ZERO,
+        resident,
+    };
+    run_with(jobs, policy, |_| Ok(false), &no_finish(), watch).unwrap()
+}
+
+/// A job past its wall time, or above its resident memory, is stopped and
+/// says which limit stopped it; one within its limits is not.
+#[rstest]
+#[case::wall(Limits { wall_s: Some(0.3), resident_mib: None }, Some(Stopped::TimedOut))]
+#[case::memory(Limits { wall_s: None, resident_mib: Some(100) }, Some(Stopped::OverMemory))]
+#[case::within(Limits { wall_s: Some(60.0), resident_mib: Some(1 << 20) }, None)]
+fn a_job_past_its_limits_is_stopped(#[case] limits: Limits, #[case] stopped: Option<Stopped>) {
+    let dir = scratch(&format!("jobs-limits-{stopped:?}"));
+    let job = Job {
+        limits,
+        ..sh(&dir, "slow", 1.0, 0, "sleep 1")
+    };
+    // The child holds 200 MiB, as the reading says.
+    let started = Instant::now();
+    let outcomes = run_limited(vec![job], &ONE, &|_| Some(200 * nakkash_machine::MIB));
+    assert_eq!(outcomes.len(), 1);
+    assert_eq!(outcomes[0].stopped, stopped);
+    assert_eq!(outcomes[0].succeeded(), stopped.is_none());
+    match stopped {
+        Some(_) => assert!(started.elapsed() < Duration::from_millis(900)),
+        None => assert!(outcomes[0].status.success()),
+    }
+}
+
+/// A child that exited is never held to its wall limit, however long its
+/// finish step takes after it.
+#[test]
+fn a_job_that_exited_in_time_never_timed_out() {
+    let dir = scratch("jobs-exited-in-time");
+    let job = Job {
+        limits: Limits {
+            wall_s: Some(0.3),
+            resident_mib: None,
+        },
+        ..sh(&dir, "quick", 1.0, 0, "")
+    };
+    let finish: Finish = Arc::new(|_: &Job| {
+        thread::sleep(Duration::from_millis(800));
+        Ok(())
+    });
+    let stop = AtomicBool::new(false);
+    let watch = Watch {
+        stop: &stop,
+        memory: &calm,
+        every: Duration::from_secs(60),
+        progress: &mut Vec::new(),
+        grace: Duration::from_millis(200),
+        settle: Duration::ZERO,
+        resident: &|_| None,
+    };
+    let outcomes = run_with(vec![job], &ONE, |_| Ok(false), &finish, watch).unwrap();
+    assert_eq!(outcomes[0].stopped, None, "{outcomes:?}");
+    assert!(outcomes[0].succeeded());
+    assert!(outcomes[0].wall_s < 0.3, "{}", outcomes[0].wall_s);
+}
+
+/// A time-out stands only past the wall limit.
+#[rstest]
+#[case::in_time(Some(Stopped::TimedOut), 0.2, None)]
+#[case::late(Some(Stopped::TimedOut), 0.4, Some(Stopped::TimedOut))]
+#[case::memory(Some(Stopped::OverMemory), 0.2, Some(Stopped::OverMemory))]
+#[case::halted(Some(Stopped::Halted), 0.2, Some(Stopped::Halted))]
+#[case::running(None, 0.4, None)]
+fn a_time_out_stands_only_past_the_limit(
+    #[case] stopped: Option<Stopped>,
+    #[case] wall_s: f64,
+    #[case] expected: Option<Stopped>,
+) {
+    let limits = Limits {
+        wall_s: Some(0.3),
+        resident_mib: None,
+    };
+    assert_eq!(stopped_for(stopped, wall_s, &limits), expected);
+}
+
+#[test]
+fn a_run_that_halts_stops_the_running_jobs_at_a_failure() {
+    let dir = scratch("jobs-halt");
+    let jobs = vec![
+        sh(&dir, "fails", 1.0, 0, "sleep 0.2; exit 3"),
+        sh(&dir, "long", 2.0, 0, "sleep 30"),
+        sh(&dir, "later", 0.5, 0, "true"),
+    ];
+    let policy = Policy {
+        slots: 2,
+        halt: true,
+        start: Start::AsGiven,
+        ..ONE
+    };
+    let started = Instant::now();
+    let outcomes = run_limited(jobs, &policy, &|_| None);
+    assert!(started.elapsed() < Duration::from_secs(5));
+    let ended: Vec<(&str, Option<Stopped>)> = outcomes
+        .iter()
+        .map(|o| (o.job.as_str(), o.stopped))
+        .collect();
+    assert_eq!(ended, [("fails", None), ("long", Some(Stopped::Halted))]);
+}
+
+#[test]
+fn jobs_start_in_the_order_given_when_asked() {
+    let dir = scratch("jobs-as-given");
+    let append = r#"echo "$0" >> "$JOB_DIR/order""#;
+    let jobs = [("short", 1.0), ("long", 3.0), ("middle", 2.0)]
+        .map(|(id, cost)| Job {
+            argv: ["sh", "-c", append, id].map(OsString::from).to_vec(),
+            ..sh(&dir, id, cost, 0, "")
+        })
+        .to_vec();
+    let policy = Policy {
+        start: Start::AsGiven,
+        ..ONE
+    };
+    run_limited(jobs, &policy, &|_| None);
+    assert_eq!(
+        fs::read_to_string(dir.join("order")).unwrap(),
+        "short\nlong\nmiddle\n"
+    );
 }
 
 /// Each error text the runner stops with, pinned once.
