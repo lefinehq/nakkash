@@ -487,3 +487,25 @@ fn a_look_without_glitch_keeps_the_titles_way_in() {
     assert_eq!(displacements.len(), 1, "{fx:?}");
     assert!(displacements[0].get("anim").is_some());
 }
+
+/// A text layer's overlay ([D99]) recolours its glyphs where they land, so
+/// the look's text colour is laid in the overlay too, keys and all; a
+/// colour a slot gives stays the slot's, and a shadow keeps its colour, as
+/// the master's drop shadows do.
+///
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+#[test]
+fn a_texts_overlay_takes_the_looks_text_colour_and_its_shadow_stays() {
+    let step = look("ember");
+    let mut text = json!({"id":"t","text":"Sale","fill":"#000000","finish":[
+        {"overlay":"#FFFFFF","opacity":0.5,"anim":{"color":[[0,"#FFFFFF"],[10,"#00FFFF"]]}},
+        {"overlay":"$accent"},
+        {"shadow":5,"color":"#B4B8C8"}]});
+    assert!(set_text(text.as_object_mut().unwrap(), &step));
+    let finish = &text["finish"];
+    assert_eq!(finish[0]["overlay"], json!(step.palette.text));
+    assert_eq!(finish[0]["opacity"], json!(0.5));
+    assert!(finish[0]["anim"].get("color").is_none(), "{finish}");
+    assert_eq!(finish[1]["overlay"], json!("$accent"));
+    assert_eq!(finish[2], json!({"shadow":5,"color":"#B4B8C8"}));
+}

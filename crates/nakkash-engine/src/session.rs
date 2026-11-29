@@ -143,6 +143,7 @@ impl Session {
         raw: serde_json::Value,
     ) -> Result<Self> {
         let doc = stage("parse", || Document::from_value(raw))?;
+        crate::undrawn::Undrawn::warn(doc.scene());
         Ok(Self {
             path: Some(template.to_owned()),
             instance: Some(instance.to_owned()),
@@ -1006,6 +1007,7 @@ impl FromStr for Session {
         for note in doc.deprecations() {
             tracing::warn!(target: nakkash_format::deprecated::TARGET, "{note}");
         }
+        crate::undrawn::Undrawn::warn(doc.scene());
         Ok(Self {
             path: None,
             instance: None,

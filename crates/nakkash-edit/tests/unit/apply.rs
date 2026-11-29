@@ -364,3 +364,42 @@ fn an_invalid_inner_result_points_at_the_inner_layer() {
     let err = on_instances("second/title fill=red").unwrap_err();
     assert_eq!(err.path_text().as_deref(), Some("second/title.fill"));
 }
+
+/// A finish ([D99]) is edited by address as any item list is: by index or
+/// by id, a value checked against its kind's range where it is written.
+///
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+#[test]
+fn a_finish_is_edited_by_address() {
+    let finished = nakkash_format::parse_document(
+        r##"{"nakkash":1,"dur":"1s","layers":[{"id":"x","text":"Sale",
+          "finish":[{"overlay":"#FFFFFF"},{"shadow":5,"id":"lift"}]}]}"##,
+    )
+    .unwrap();
+    let edit = |l: &str| apply_edit(&finished, &parse_edit(l).unwrap());
+    // The overlay's colour is the value its key holds.
+    let out = edit("x finish[0].overlay=#00FFFF finish[lift].size=24").unwrap();
+    let layer = &out.scene().root.layers[0];
+    assert_eq!(
+        layer.finish[0].rest(nakkash_format::item::props::OVERLAY_COLOR),
+        nakkash_format::Value::Color([0.0, 1.0, 1.0, 1.0])
+    );
+    assert_eq!(
+        layer.finish[1].rest(nakkash_format::item::props::SHADOW_SIZE),
+        nakkash_format::Value::Number(24.0)
+    );
+    assert_eq!(out.raw()["layers"][0]["finish"][0]["overlay"], "#00FFFF");
+    let twice = edit("x finish[0].color=#00FFFF").unwrap_err();
+    assert_eq!(twice.path_text().as_deref(), Some("x.finish[0].color"));
+    let out = edit("x finish[1].mode=screen finish[1].knockout=off").unwrap();
+    let shadow = &out.scene().root.layers[0].finish[1];
+    assert_eq!(
+        (shadow.setting("mode"), shadow.setting("knockout")),
+        ("screen", "off")
+    );
+    let range = edit("x finish[lift].opacity=2").unwrap_err();
+    assert_eq!(range.kind, Kind::OutOfRange);
+    assert_eq!(range.path_text().as_deref(), Some("x.finish[1].opacity"));
+    let none = edit("x finish[0].knockout=off").unwrap_err();
+    assert_eq!(none.path_text().as_deref(), Some("x.finish[0].knockout"));
+}

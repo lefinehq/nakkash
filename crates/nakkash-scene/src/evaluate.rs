@@ -145,6 +145,7 @@ fn evaluate_nodes(graph: &SceneGraph, comp: &CompGraph, frame: f64) -> FrameStat
                 fill: node.fill,
                 mask: items_at(&node.mask, local),
                 fx: items_at(&node.fx, local),
+                finish: items_at(&node.finish, local),
                 seconds: local / fps,
                 pins: Vec::new(),
             }

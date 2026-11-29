@@ -31,9 +31,9 @@ const RAW_KEYS: [&str; 3] = ["at", "expect", "value"];
 /// What a section's story is: the words `sections` may give a section's
 /// `role`.
 pub const STORY_ROLES: [&str; 6] = ["hook", "problem", "feature", "proof", "cta", "unknown"];
-/// The first keys `raw` may never set: motion, timing, effects and drawn
-/// paths, which only the template's designer changes.
-pub const RAW_REFUSED: [&str; 16] = [
+/// The first keys `raw` may never set: motion, timing, effects, finishes
+/// and drawn paths, which only the template's designer changes.
+pub const RAW_REFUSED: [&str; 17] = [
     "anim",
     "keys",
     "in",
@@ -45,6 +45,7 @@ pub const RAW_REFUSED: [&str; 16] = [
     "remap",
     "speed",
     "fx",
+    "finish",
     "shapes",
     "mask",
     "animate",

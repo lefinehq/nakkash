@@ -122,6 +122,8 @@ pub mod key {
     pub const MASK: &str = "mask";
     /// A layer's effects.
     pub const FX: &str = "fx";
+    /// What is laid where a layer lands: shadows under it, overlays over it (D99).
+    pub const FINISH: &str = "finish";
     /// A layer whose effects apply to what is below it, where it draws.
     pub const ADJUST: &str = "adjust";
     /// A `comp` layer whose composition draws straight into its canvas.
@@ -197,7 +199,7 @@ pub const COMP_KEYS: [&str; 8] = [
 /// The keys allowed on a layer besides property names, in the order of
 /// `LayerDoc`'s fields. A property in the registry is also a layer key,
 /// holding its resting value; [`layer_keys`] lists both.
-pub const LAYER_KEYS: [&str; 41] = [
+pub const LAYER_KEYS: [&str; 42] = [
     key::ID,
     key::INHERITS,
     key::TEXT,
@@ -232,6 +234,7 @@ pub const LAYER_KEYS: [&str; 41] = [
     key::STRETCH,
     key::MASK,
     key::FX,
+    key::FINISH,
     key::ADJUST,
     key::COLLAPSE,
     key::HIDDEN,

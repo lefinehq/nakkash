@@ -281,6 +281,59 @@ fn effects_are_evaluated_on_the_layer_clock() {
     );
 }
 
+/// A layer's finish ([D99]) is evaluated as its effects are, on its own
+/// clock, with its hidden items left out; the renderer reads it there.
+///
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+#[test]
+fn finishes_are_evaluated_on_the_layer_clock() {
+    use nakkash_format::item::props::{
+        OVERLAY_COLOR, SHADOW_DISTANCE, SHADOW_OPACITY, SHADOW_SIZE,
+    };
+    let graph = graph(
+        r##"{"nakkash":1,"dur":"1s","fps":10,"layers":[{"id":"a","rect":"10x10","offset":"5f",
+          "finish":[{"overlay":"#00FFFF","hidden":true},
+                    {"shadow":12,"size":24,"knockout":"off","anim":{"opacity":"0 -> 1 @0-10f"}}]}]}"##,
+    );
+    let state = evaluate(&graph, 10.0);
+    let finish = &state.nodes[0].finish;
+    assert_eq!(finish.len(), 1, "the hidden overlay is left out");
+    assert_eq!(finish[0].kind.name, "shadow");
+    assert_eq!(finish[0].number(SHADOW_OPACITY), 0.5);
+    assert_eq!(finish[0].number(SHADOW_DISTANCE), 12.0);
+    assert_eq!(finish[0].number(SHADOW_SIZE), 24.0);
+    assert_eq!(
+        (finish[0].setting("mode"), finish[0].setting("knockout")),
+        ("multiply", "off")
+    );
+    let shown = graph_of_overlay();
+    assert_eq!(
+        evaluate(&shown, 0.0).nodes[0].finish[0].color(OVERLAY_COLOR),
+        [0.0, 1.0, 1.0, 1.0]
+    );
+}
+
+/// A one-layer scene whose finish is a shown overlay.
+fn graph_of_overlay() -> SceneGraph {
+    graph(
+        r##"{"nakkash":1,"dur":"1s","layers":[{"id":"a","text":"Hi","finish":[{"overlay":"#00FFFF"}]}]}"##,
+    )
+}
+
+/// A layer without a finish compiles and evaluates as before: no item
+/// state is made for it, and the rest of its state is the same with an
+/// empty `finish` written.
+#[test]
+fn a_layer_without_a_finish_evaluates_as_one_with_an_empty_finish() {
+    let without = graph(r#"{"nakkash":1,"dur":"1s","layers":[{"id":"a","rect":"10x10"}]}"#);
+    let empty =
+        graph(r#"{"nakkash":1,"dur":"1s","layers":[{"id":"a","rect":"10x10","finish":[]}]}"#);
+    assert_eq!(without, empty);
+    let state = evaluate(&without, 0.0);
+    assert!(state.nodes[0].finish.is_empty());
+    assert_eq!(state, evaluate(&empty, 0.0));
+}
+
 #[test]
 fn masks_are_evaluated_on_the_layer_clock() {
     use nakkash_format::item::props::{MASK_FEATHER, MASK_OPACITY};

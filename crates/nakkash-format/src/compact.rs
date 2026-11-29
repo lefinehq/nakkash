@@ -7,14 +7,14 @@
 //!   written at its default choice. Only exact registry rows: numbers,
 //!   points and angles equal to the rest, never a value that rests
 //!   somewhere the layer decides (an anchor at the box's centre).
-//! - **Styles.** An effect stack, or an animation, that two or more layers
-//!   write the same is written once in `styles`, and each of those layers
-//!   inherits it.
+//! - **Styles.** An effect stack, a finish, or an animation, that two or
+//!   more layers write the same is written once in `styles`, and each of
+//!   those layers inherits it.
 //! - **Eases.** A `speed(…)` or `cubic(…)` curve two or more keys write is
 //!   written once in `eases`, under a name that says its shape.
 //!
-//! Names are long and readable (`fx-glow-levels`, `anim-position-opacity`,
-//! `still-to-stop-95-97`): an agent reads them.
+//! Names are long and readable (`fx-glow-levels`, `finish-overlay-shadow`,
+//! `anim-position-opacity`, `still-to-stop-95-97`): an agent reads them.
 //!
 //! [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d91-an-agent-fills-a-template-through-a-pinned-instance-a-brief-and-one-merge-point
 
@@ -22,9 +22,10 @@ use std::collections::{BTreeMap, HashSet};
 
 use serde_json::{Map, Value as Json};
 
-use crate::item::{EFFECTS, ItemKind, MASKS, Primary, SHAPES};
+use crate::item::{EFFECTS, FINISH, ItemKind, MASKS, Primary, SHAPES};
 use crate::parse::key::{
-    ANIM, COMPS, EASES, FX, ID, INHERITS, LAYERS, MASK, SHAPES as SHAPES_KEY, STYLES,
+    ANIM, COMPS, EASES, FINISH as FINISH_KEY, FX, ID, INHERITS, LAYERS, MASK, SHAPES as SHAPES_KEY,
+    STYLES,
 };
 use crate::property::{PROPERTIES, PropertySpec, Rest};
 use crate::{Curve, Id, Result, Value};
@@ -176,6 +177,7 @@ fn defaults(
         (FX, &EFFECTS[..]),
         (MASK, &MASKS[..]),
         (SHAPES_KEY, &SHAPES[..]),
+        (FINISH_KEY, &FINISH[..]),
     ] {
         if let Some(Json::Array(items)) = layer.get_mut(key) {
             left += items
@@ -273,13 +275,24 @@ fn rests(spec: &PropertySpec, value: &Json) -> bool {
 
 // ---- Styles ------------------------------------------------------------
 
+/// The words that name a style of a value: what it holds, in order.
+type Words = fn(&Json) -> String;
+
+/// The layer keys a style may hold, in the order a layer inherits them,
+/// each with the words that name a style of its value.
+const STYLED: [(&str, Words); 3] = [
+    (FX, item_words),
+    (FINISH_KEY, item_words),
+    (ANIM, anim_words),
+];
+
 /// Writes every effect stack and animation that two or more layers write
 /// the same as a style they inherit.
 fn styles(scene: &mut Json, done: &mut Compacted) {
     // The text of each key's value, and the layers writing it.
     let mut seen: BTreeMap<(&'static str, String), usize> = BTreeMap::new();
     for_each_layer(scene, |layer| {
-        for key in [FX, ANIM] {
+        for (key, _) in STYLED {
             if let Some(value) = layer.get(key) {
                 *seen.entry((key, value.to_string())).or_default() += 1;
             }
@@ -293,10 +306,11 @@ fn styles(scene: &mut Json, done: &mut Compacted) {
     repeated.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     for ((key, text), uses) in repeated {
         let value: Json = serde_json::from_str(&text).expect("written by serde_json");
-        let base = match key {
-            FX => format!("fx-{}", effect_words(&value)),
-            _ => format!("anim-{}", anim_words(&value)),
-        };
+        let words = STYLED
+            .iter()
+            .find_map(|(k, words)| (*k == key).then_some(words))
+            .expect("a styled key");
+        let base = format!("{key}-{}", words(&value));
         let name = free(&base, &mut taken);
         // A style saves its value at every use but one, and costs a name at each.
         let cost = name.len() * (uses + 1) + 16 * uses;
@@ -315,7 +329,7 @@ fn styles(scene: &mut Json, done: &mut Compacted) {
     for_each_layer(scene, |layer| {
         let mut inherited: Vec<String> = Vec::new();
         let mut first: Option<String> = None;
-        for key in [FX, ANIM] {
+        for (key, _) in STYLED {
             if let Some(value) = layer.get(key)
                 && let Some(name) = names.get(&(key, value.to_string()))
             {
@@ -331,8 +345,9 @@ fn styles(scene: &mut Json, done: &mut Compacted) {
             [one] => Json::String(one.clone()),
             _ => Json::Array(inherited.iter().cloned().map(Json::String).collect()),
         };
-        let styled: Vec<&str> = [FX, ANIM]
+        let written: Vec<&str> = STYLED
             .into_iter()
+            .map(|(key, _)| key)
             .filter(|key| {
                 layer
                     .get(*key)
@@ -343,7 +358,7 @@ fn styles(scene: &mut Json, done: &mut Compacted) {
         for (key, value) in std::mem::take(layer) {
             if key == first {
                 out.insert(INHERITS.to_owned(), inherits.clone());
-            } else if styled.contains(&key.as_str()) {
+            } else if written.contains(&key.as_str()) {
                 continue;
             } else {
                 out.insert(key, value);
@@ -354,8 +369,9 @@ fn styles(scene: &mut Json, done: &mut Compacted) {
     insert_after(scene, STYLES, Json::Object(table));
 }
 
-/// The kinds of an effect stack's effects, in order, each once.
-fn effect_words(stack: &Json) -> String {
+/// The kinds of a list of items, an effect stack or a finish, in order,
+/// each once where it repeats.
+fn item_words(stack: &Json) -> String {
     let mut words: Vec<&str> = Vec::new();
     for item in stack.as_array().into_iter().flatten() {
         if let Some(kind) = item.as_object().and_then(|o| o.keys().next())

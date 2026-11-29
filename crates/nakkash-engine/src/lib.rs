@@ -39,6 +39,7 @@ mod session;
 mod sounds;
 mod stage;
 pub mod telemetry;
+pub mod undrawn;
 pub mod vary;
 
 #[cfg(test)]

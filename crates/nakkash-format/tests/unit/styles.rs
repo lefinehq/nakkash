@@ -99,3 +99,29 @@ fn a_layer_reads_its_keys_through_its_styles() {
         0.5
     );
 }
+
+/// A style may hold a finish ([D99]): a layer that inherits it reads the
+/// finish as its own, and a finish it writes itself wins whole.
+///
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+#[test]
+fn a_style_holds_a_finish_and_the_layers_own_wins_whole() {
+    let raw = scene(
+        json!({"styles":{"lifted":{"finish":[{"shadow":8,"size":24},{"overlay":"#FFFFFF"}]}}}),
+        json!([{"id":"a","text":"Sale","inherits":"lifted"},
+               {"id":"b","text":"Sale","inherits":"lifted","finish":[{"shadow":2}]}]),
+    );
+    let doc = parse_document(&raw.to_string()).unwrap();
+    let [a, b] = &doc.scene().root.layers[..] else {
+        panic!("two layers");
+    };
+    let kinds = |layer: &crate::Layer| -> Vec<&str> {
+        layer.finish.iter().map(|item| item.kind.name).collect()
+    };
+    assert_eq!(kinds(a), ["shadow", "overlay"]);
+    assert_eq!(
+        a.finish[0].rest(crate::item::props::SHADOW_SIZE),
+        crate::Value::Number(24.0)
+    );
+    assert_eq!(kinds(b), ["shadow"]);
+}

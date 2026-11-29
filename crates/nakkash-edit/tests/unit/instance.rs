@@ -175,6 +175,8 @@ fn raw_sets_static_values_and_never_motion_timing_or_effects() {
         ("dot.anim", "json", json!({})),
         ("dot.span", "string", json!("0s-1s")),
         ("dot.fx", "json", json!([])),
+        ("dot.finish", "json", json!([{"shadow": 5}])),
+        ("dot.finish[0].color", "string", json!("#FFFFFF")),
         ("scene.dur", "string", json!("2s")),
     ] {
         let m = merged(json!({"raw": [{"at": at, "expect": expect, "value": value}]}));

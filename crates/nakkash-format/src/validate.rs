@@ -2,6 +2,7 @@
 //! turning the document into the typed [`Scene`]. A rule reports its error
 //! without the enclosing path; the caller places it with [`Diagnostic::under`].
 
+mod finish;
 mod item;
 mod text;
 
@@ -22,13 +23,13 @@ use crate::doc::{
     PresetsDoc, SceneDoc, Shorthand, StartDoc, TrackDoc, ValueDoc,
 };
 use crate::edit_word::NONE;
-use crate::item::{EFFECTS, MASKS, Reads, SHAPES};
+use crate::item::{EFFECTS, FINISH, MASKS, Reads, SHAPES};
 use crate::parse::key::{
     ADJUST, ANIM, ANIMATE, AT, AUDIO, BG, BLEND, BOX, CAMERA, COLLAPSE, COMP, COMPS, CONTINUOUS,
-    CROP, CUTOUT, DUR, FILL, FIT, FONT, FPS, FX, ID, IMAGE, IN, LABELS, LAYERS, MASK, MATTE,
-    MOTION, NAKKASH, OFFSET, OUT, OVERRIDES, PARAGRAPHS, PARENT, PIVOT, PRESETS, RECT, RUNS,
-    SHAPES as SHAPES_KEY, SHUTTER, SIZE, SPAN, STRETCH, STYLE, TEXT, THREE_D, TRACKS, VIDEO,
-    comp_path, layer_path,
+    CROP, CUTOUT, DUR, FILL, FINISH as FINISH_KEY, FIT, FONT, FPS, FX, ID, IMAGE, IN, LABELS,
+    LAYERS, MASK, MATTE, MOTION, NAKKASH, OFFSET, OUT, OVERRIDES, PARAGRAPHS, PARENT, PIVOT,
+    PRESETS, RECT, RUNS, SHAPES as SHAPES_KEY, SHUTTER, SIZE, SPAN, STRETCH, STYLE, TEXT, THREE_D,
+    TRACKS, VIDEO, comp_path, layer_path,
 };
 use crate::parse::layer_keys;
 use crate::preset::{PresetSpec, Start, expand_as_anim, lookup, names};
@@ -618,6 +619,12 @@ fn layer(doc: &LayerDoc, context: &Context, before: Option<(Time, Time)>) -> Res
                 .map_err(|e| e.under(FX))?,
             None => Vec::new(),
         },
+        finish: match &*doc.finish {
+            Some(List(docs)) => item::items(docs, &FINISH, context.fps)
+                .and_then(|finish| item::unique_ids(&finish, "").map(|()| finish))
+                .map_err(|e| e.under(FINISH_KEY))?,
+            None => Vec::new(),
+        },
         adjust: false,
         collapse: doc.collapse.unwrap_or(false),
         hidden: doc.hidden.unwrap_or(false),
@@ -638,6 +645,7 @@ fn layer(doc: &LayerDoc, context: &Context, before: Option<(Time, Time)>) -> Res
         ..layer
     };
     depth(&layer, doc)?;
+    finish::lands(&layer)?;
     if let Some(span) = layer.span {
         span_runs_forward(span, context.fps).map_err(|e| e.under(SPAN))?;
     }
@@ -934,8 +942,11 @@ fn listens(layers: &[Layer]) -> Result<()> {
             .iter()
             .map(|track| (format!("{ANIM}.{}", track.target.name()), track))
             .collect();
-        let mut lists: Vec<(String, &[crate::Item])> =
-            vec![("fx".into(), &layer.fx), ("mask".into(), &layer.mask)];
+        let mut lists: Vec<(String, &[crate::Item])> = vec![
+            (FX.into(), &layer.fx),
+            (MASK.into(), &layer.mask),
+            (FINISH_KEY.into(), &layer.finish),
+        ];
         match &layer.content {
             Content::Shapes(items) => lists.push(("shapes".into(), items)),
             Content::Text(text) => lists.push(("animate".into(), &text.animators)),

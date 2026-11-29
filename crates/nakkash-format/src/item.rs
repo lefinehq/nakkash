@@ -1,8 +1,9 @@
-//! Shape items and effects: the parts a shape layer draws with and the
-//! effects any layer applies, each one of a kind from a table ([`SHAPES`],
-//! [`EFFECTS`]). A kind has its own property [`Registry`], so its values and
-//! tracks are checked like a layer's, and its fixed settings, such as a
-//! stroke's cap, are names from a list.
+//! Shape items, effects and finishes: the parts a shape layer draws with,
+//! the effects any layer applies and the finishes laid where it lands, each
+//! one of a kind from a table ([`SHAPES`], [`EFFECTS`], [`FINISH`]). A kind
+//! has its own property [`Registry`], so its values and tracks are checked
+//! like a layer's, and its fixed settings, such as a stroke's cap, are names
+//! from a list.
 //!
 //! A scene writes an item as an object whose kind's name is a key:
 //! `{"rect":[300,100],"round":12}`. That key holds the kind's primary value,
@@ -40,6 +41,17 @@ pub enum Role {
     Mask,
     /// One colour of the gradient a paint draws with.
     Stop,
+    /// Drawn under its layer where the layer lands, from the layer's alpha
+    /// after effects and transform, and laid on what is below by its own
+    /// mode: a shadow ([D99]).
+    ///
+    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+    Under,
+    /// Changes its layer's colours where it lands, keeping its alpha: a
+    /// colour overlay ([D99]).
+    ///
+    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+    Over,
 }
 
 /// What an item's kind key holds.
@@ -4350,6 +4362,128 @@ pub static MASKS: [ItemKind; 1] = [ItemKind {
     doc: "cuts what the layer draws to an outline, before its effects",
 }];
 
+/// The properties of a colour overlay: the colour it lays on its layer and
+/// how much of it. Defaults are the original's style's, so an import writes
+/// only what a project stores.
+pub static OVERLAY: Registry = Registry {
+    kind: "overlay",
+    rows: &[
+        color(
+            "color",
+            [1.0, 0.0, 0.0, 1.0],
+            "the colour it lays on the layer's pixels",
+        ),
+        opacity("how much of its colour it lays, 0 to 1"),
+    ],
+};
+
+/// The properties of a shadow. Its lengths are px of the composition the
+/// layer sits in, measured where the layer lands, never scaled by the
+/// layer's own transform ([D99]).
+///
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+pub static SHADOW: Registry = Registry {
+    kind: "shadow",
+    rows: &[
+        color("color", [0.0, 0.0, 0.0, 1.0], "the shadow's colour"),
+        number(
+            "opacity",
+            0.75,
+            Some((0.0, 1.0)),
+            "the shadow's opacity, 0 to 1",
+        ),
+        number(
+            "direction",
+            150.0,
+            None,
+            "where the shadow falls, in degrees clockwise from up",
+        ),
+        number(
+            "distance",
+            5.0,
+            Some((0.0, 4_000.0)),
+            "how far the shadow falls from the layer, in px where the layer lands",
+        ),
+        number(
+            "size",
+            5.0,
+            Some((0.0, 4_000.0)),
+            "how far the shadow's edge blurs, in px where the layer lands",
+        ),
+        number(
+            "spread",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much of `size` grows the shadow's outline before it blurs, 0 to 1",
+        ),
+        number(
+            "noise",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much the shadow's opacity jitters, 0 to 1, by a fixed pattern",
+        ),
+    ],
+};
+
+/// A finish's `mode`: one of the layer blend modes, [`crate::BLEND_MODES`],
+/// from `default`.
+const fn finish_mode(default: &'static str, doc: &'static str) -> SettingSpec {
+    SettingSpec {
+        name: "mode",
+        choices: &crate::scene::BLEND_MODES,
+        default,
+        doc,
+    }
+}
+
+/// The kinds of a layer's `finish` ([D99]): what is laid where the layer
+/// lands, after its masks, effects and transform. Each kind's role says
+/// whether it lies under its layer or over it.
+///
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+pub static FINISH: [ItemKind; 2] = [
+    ItemKind {
+        name: "overlay",
+        role: Role::Over,
+        registry: &OVERLAY,
+        primary: Primary::Property("color"),
+        settings: &[finish_mode(
+            "normal",
+            "how its colour lays on the layer's pixels, one of the layer blend modes",
+        )],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "lays a colour on the layer's pixels where it lands, keeping its alpha",
+    },
+    ItemKind {
+        name: "shadow",
+        role: Role::Under,
+        registry: &SHADOW,
+        primary: Primary::Property("distance"),
+        settings: &[
+            finish_mode(
+                "multiply",
+                "how the shadow lays on what is below the layer, one of the layer blend modes",
+            ),
+            SettingSpec {
+                name: "knockout",
+                choices: &["on", "off"],
+                default: "on",
+                doc: "`on` hides the shadow where the layer covers it, so a see-through \
+                      layer does not show its own shadow",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "casts the layer's outline, as it lands, under the layer: moved, blurred, \
+              coloured and laid by its own mode",
+    },
+];
+
 /// The shape item kind called `name`, if there is one.
 pub fn shape_kind(name: &str) -> Option<&'static ItemKind> {
     table::lookup(&SHAPES, name)
@@ -4365,12 +4499,17 @@ pub fn effect_kind(name: &str) -> Option<&'static ItemKind> {
     table::lookup(&EFFECTS, name)
 }
 
+/// The finish kind called `name`, if there is one.
+pub fn finish_kind(name: &str) -> Option<&'static ItemKind> {
+    table::lookup(&FINISH, name)
+}
+
 /// The properties code depends on, for the drawing and measuring of items.
 pub mod props {
     use super::{
         ANIMATOR, ELLIPSE, EXPAND, FILL, FILL_EFFECT, GRADIENT_FILL, GRADIENT_STROKE, GROUP, MASK,
-        PART, PATH, Prop, RANGE, RECT, REPEATER, ROUND_CORNERS, STAR, STOP, STROKE,
-        TRANSFORM_EFFECT, TRIM,
+        OVERLAY, PART, PATH, Prop, RANGE, RECT, REPEATER, ROUND_CORNERS, SHADOW, STAR, STOP,
+        STROKE, TRANSFORM_EFFECT, TRIM,
     };
 
     /// How far a shape group slants, in degrees.
@@ -4561,6 +4700,24 @@ pub mod props {
     pub const MASK_OPACITY: Prop = Prop::of(&MASK, 2);
     /// How far a mask's edge moves out.
     pub const MASK_EXPAND: Prop = Prop::of(&MASK, 3);
+    /// An overlay's colour.
+    pub const OVERLAY_COLOR: Prop = Prop::of(&OVERLAY, 0);
+    /// How much of its colour an overlay lays.
+    pub const OVERLAY_OPACITY: Prop = Prop::of(&OVERLAY, 1);
+    /// A shadow's colour.
+    pub const SHADOW_COLOR: Prop = Prop::of(&SHADOW, 0);
+    /// A shadow's opacity.
+    pub const SHADOW_OPACITY: Prop = Prop::of(&SHADOW, 1);
+    /// Where a shadow falls, in degrees clockwise from up.
+    pub const SHADOW_DIRECTION: Prop = Prop::of(&SHADOW, 2);
+    /// How far a shadow falls, in px where its layer lands.
+    pub const SHADOW_DISTANCE: Prop = Prop::of(&SHADOW, 3);
+    /// How far a shadow's edge blurs, in px where its layer lands.
+    pub const SHADOW_SIZE: Prop = Prop::of(&SHADOW, 4);
+    /// How much of its size grows a shadow's outline before it blurs.
+    pub const SHADOW_SPREAD: Prop = Prop::of(&SHADOW, 5);
+    /// How much a shadow's opacity jitters.
+    pub const SHADOW_NOISE: Prop = Prop::of(&SHADOW, 6);
 }
 
 #[cfg(test)]

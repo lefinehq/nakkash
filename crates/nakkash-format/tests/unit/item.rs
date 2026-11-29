@@ -12,6 +12,7 @@ fn kind_names_are_unique_in_each_table() {
         &SELECTORS[..],
         &PART_KINDS[..],
         &STOPS[..],
+        &FINISH[..],
     ] {
         let mut all: Vec<&str> = names(kinds).collect();
         let count = all.len();
@@ -30,6 +31,7 @@ fn all_kinds() -> impl Iterator<Item = &'static ItemKind> {
         .chain(&SELECTORS)
         .chain(&PART_KINDS)
         .chain(&STOPS)
+        .chain(&FINISH)
 }
 
 /// Particles are the one kind whose drawing runs on with time by itself,
@@ -156,6 +158,15 @@ fn the_constants_name_the_rows_code_reads() {
         (RANGE_SMOOTH, "range", "smooth"),
         (RANGE_EASE_HIGH, "range", "ease-high"),
         (RANGE_EASE_LOW, "range", "ease-low"),
+        (OVERLAY_COLOR, "overlay", "color"),
+        (OVERLAY_OPACITY, "overlay", "opacity"),
+        (SHADOW_COLOR, "shadow", "color"),
+        (SHADOW_OPACITY, "shadow", "opacity"),
+        (SHADOW_DIRECTION, "shadow", "direction"),
+        (SHADOW_DISTANCE, "shadow", "distance"),
+        (SHADOW_SIZE, "shadow", "size"),
+        (SHADOW_SPREAD, "shadow", "spread"),
+        (SHADOW_NOISE, "shadow", "noise"),
     ];
     for (prop, kind, name) in expected {
         assert_eq!((prop.registry().kind, prop.name()), (kind, name));
@@ -219,6 +230,7 @@ fn scene_format_doc_lists_every_kind_with_its_properties_and_settings() {
         ("| Selector |", &SELECTORS[..]),
         ("| Part |", &PART_KINDS[..]),
         ("| Stop |", &STOPS[..]),
+        ("| Finish |", &FINISH[..]),
     ] {
         let rows = documented(header);
         assert_eq!(rows.len(), kinds.len(), "{header}");
@@ -238,4 +250,101 @@ fn scene_format_doc_lists_every_kind_with_its_properties_and_settings() {
             assert_eq!(row[3], settings.join("; "), "{}", kind.name);
         }
     }
+}
+
+/// A finish ([D99]) is a colour `overlay` over its layer and a `shadow`
+/// under it, each with the defaults the original's styles rest at, so an
+/// import writes only what a project stores.
+///
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+#[test]
+fn the_finish_kinds_lie_over_and_under_their_layer_at_the_originals_defaults() {
+    let overlay = finish_kind("overlay").expect("an overlay");
+    assert_eq!(overlay.role, Role::Over);
+    assert_eq!(overlay.primary_name(), Some("color"));
+    assert_eq!(
+        overlay.registry.names().collect::<Vec<_>>(),
+        ["color", "opacity"]
+    );
+    let shadow = finish_kind("shadow").expect("a shadow");
+    assert_eq!(shadow.role, Role::Under);
+    assert_eq!(shadow.primary_name(), Some("distance"));
+    assert_eq!(
+        shadow.registry.names().collect::<Vec<_>>(),
+        [
+            "color",
+            "opacity",
+            "direction",
+            "distance",
+            "size",
+            "spread",
+            "noise"
+        ]
+    );
+    let rest = |kind: &'static ItemKind, name: &str| {
+        let prop = kind.registry.prop(name).expect("a row");
+        match &prop.spec().rest {
+            Rest::Value(value) => value.clone(),
+            other => panic!("{name} rests at {other:?}"),
+        }
+    };
+    assert_eq!(rest(overlay, "color"), Value::Color([1.0, 0.0, 0.0, 1.0]));
+    assert_eq!(rest(overlay, "opacity"), Value::Number(1.0));
+    let shadow_rests = [
+        ("color", Value::Color([0.0, 0.0, 0.0, 1.0])),
+        ("opacity", Value::Number(0.75)),
+        ("direction", Value::Number(150.0)),
+        ("distance", Value::Number(5.0)),
+        ("size", Value::Number(5.0)),
+        ("spread", Value::Number(0.0)),
+        ("noise", Value::Number(0.0)),
+    ];
+    for (name, value) in shadow_rests {
+        assert_eq!(rest(shadow, name), value, "shadow {name}");
+    }
+    // Both lay by the one table of layer blend modes, each from its own default.
+    for (kind, default) in [(overlay, "normal"), (shadow, "multiply")] {
+        let mode = kind.setting("mode").expect("a mode");
+        assert_eq!(mode.choices, crate::BLEND_MODES, "{}", kind.name);
+        assert_eq!(mode.default, default, "{}", kind.name);
+    }
+    let knockout = shadow.setting("knockout").expect("a knockout");
+    assert_eq!(
+        (knockout.choices, knockout.default),
+        (&["on", "off"][..], "on")
+    );
+    assert!(overlay.setting("knockout").is_none());
+    // Neither reads another layer, follows a mask, pins corners or runs on with time.
+    for kind in &FINISH {
+        assert_eq!(
+            (kind.input, kind.outline, kind.pivots, kind.timed),
+            (None, None, None, false),
+            "{}",
+            kind.name
+        );
+    }
+    assert!(finish_kind("drop-shadow").is_none());
+    assert!(effect_kind("shadow").is_none());
+}
+
+/// Lengths and shares have the ranges the design gives: a share from 0 to
+/// 1, a length from 0 px, and a direction any number of degrees.
+#[test]
+fn the_finish_rows_keep_to_their_ranges() {
+    let range = |kind: &str, name: &str| {
+        finish_kind(kind)
+            .and_then(|k| k.registry.prop(name))
+            .expect("a row")
+            .spec()
+            .range
+    };
+    assert_eq!(range("overlay", "color"), Some((0.0, 1.0)));
+    assert_eq!(range("overlay", "opacity"), Some((0.0, 1.0)));
+    for share in ["opacity", "spread", "noise"] {
+        assert_eq!(range("shadow", share), Some((0.0, 1.0)), "{share}");
+    }
+    for length in ["distance", "size"] {
+        assert_eq!(range("shadow", length), Some((0.0, 4_000.0)), "{length}");
+    }
+    assert_eq!(range("shadow", "direction"), None);
 }

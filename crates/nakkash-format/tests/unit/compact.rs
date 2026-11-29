@@ -140,3 +140,86 @@ fn a_curve_many_keys_write_becomes_an_ease_named_by_its_shape() {
     );
     same_scene(&raw, &compacted);
 }
+
+/// A finish ([D99]) leaves out what rests at its kind's defaults, and a
+/// finish two layers write the same becomes a style they inherit; the
+/// compact scene reads back as the scene written.
+///
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+#[test]
+fn a_finish_compacts_to_its_defaults_and_a_style_and_reads_back_the_same() {
+    let finish = json!([
+        {"overlay":"#FFFFFF","opacity":1,"mode":"normal"},
+        {"shadow":5,"opacity":0.75,"direction":-30,"size":15,"spread":0,"noise":0,
+         "color":"#B4B8C8","mode":"multiply","knockout":"on"}
+    ]);
+    let layers: Vec<Json> = (0..3)
+        .map(|i| json!({"id":format!("t{i}"),"text":"Sale","finish":finish}))
+        .collect();
+    let raw = scene(Json::Array(layers));
+    let (defaults, done) = compact(
+        &raw,
+        Parts {
+            defaults: true,
+            styles: false,
+            eases: false,
+        },
+    )
+    .unwrap();
+    // Opacity 1 and `normal` on the overlay; opacity, spread, noise,
+    // `multiply` and `on` on the shadow, whose key holds its distance and
+    // stays; on each layer.
+    assert_eq!(done.defaults, 3 * 7, "{done:?}");
+    assert_eq!(
+        defaults["layers"][0]["finish"],
+        json!([{"overlay":"#FFFFFF"},{"shadow":5,"direction":-30,"size":15,"color":"#B4B8C8"}])
+    );
+    let rows = default_rows(&raw).unwrap();
+    for row in ["overlay mode", "shadow knockout", "shadow noise"] {
+        assert!(rows.iter().any(|r| r == row), "{row}: {rows:?}");
+    }
+    // What was left out rests where it was written.
+    let finish_of = |json: &Json| {
+        parse_document(&json.to_string())
+            .unwrap()
+            .scene()
+            .root
+            .layers[0]
+            .finish
+            .clone()
+    };
+    for (written, left) in finish_of(&raw).iter().zip(finish_of(&defaults).iter()) {
+        assert_eq!(written.settings, left.settings);
+        for prop in written.kind.registry.props() {
+            assert_eq!(written.rest(prop), left.rest(prop), "{}", prop.name());
+        }
+    }
+
+    let (styled, done) = compact(&raw, Parts::ALL).unwrap();
+    assert_eq!((done.styles, done.inheriting), (1, 3), "{done:?}");
+    let style = &styled["styles"]["finish-overlay-shadow"];
+    assert_eq!(style["finish"], defaults["layers"][0]["finish"]);
+    for layer in styled["layers"].as_array().unwrap() {
+        assert_eq!(layer["inherits"], "finish-overlay-shadow");
+        assert!(layer.get("finish").is_none(), "{layer}");
+    }
+    same_scene(&styled, &defaults);
+}
+
+/// An effect stack and a finish that repeat apart are each one style, and
+/// a layer inherits both, its effects first.
+#[test]
+fn an_effect_stack_and_a_finish_are_styles_of_their_own() {
+    let fx = json!([{"glow":30},{"box-blur":14},{"levels":1,"channel":"alpha","input-white":0.1}]);
+    let finish = json!([{"shadow":12,"size":40,"color":"#B4B8C8","noise":0.02}]);
+    let layers: Vec<Json> = (0..4)
+        .map(|i| json!({"id":format!("l{i}"),"rect":"10x10","fx":fx,"finish":finish}))
+        .collect();
+    let raw = scene(Json::Array(layers));
+    let (styled, _) = compact(&raw, Parts::ALL).unwrap();
+    assert_eq!(
+        styled["layers"][0]["inherits"],
+        json!(["fx-glow-box-blur-levels", "finish-shadow"])
+    );
+    same_scene(&styled, &raw);
+}
