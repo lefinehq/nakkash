@@ -360,7 +360,18 @@ file = "crates/nakkash-eval/rules.toml"
 # describe the package: a change to these alone redraws nothing. A change
 # to any other part of any manifest is global.
 [manifest]
-harmless = ["description", "readme", "keywords", "categories", "repository", "homepage", "documentation", "authors", "license", "license-file"]
+harmless = [
+  "description",
+  "readme",
+  "keywords",
+  "categories",
+  "repository",
+  "homepage",
+  "documentation",
+  "authors",
+  "license",
+  "license-file",
+]
 
 # 5. The run conditions a coverage record is taken under (rulings G2, G12):
 # one thread and the production thread count, each at the default memory
@@ -381,4 +392,16 @@ mem_mib = 512
 # 6. What the mutation runs edit, and how (Plan B Tasks 15 and 21).
 [mutate]
 crates = ["nakkash-raster", "nakkash-engine"]
-operators = ["literal", "compare", "arith", "swap-args", "delete-stmt", "shadow", "const-eval", "table", "override", "import", "macro-impl"]
+operators = [
+  "literal",
+  "compare",
+  "arith",
+  "swap-args",
+  "delete-stmt",
+  "shadow",
+  "const-eval",
+  "table",
+  "override",
+  "import",
+  "macro-impl",
+]
