@@ -217,13 +217,15 @@ pub fn run(
     run_with(jobs, policy, done, finish, watch)
 }
 
-/// A running child: its job, the group it leads, when it started, whether
-/// it has been reaped, set under the lock its group is signalled under,
-/// and, once the runner stops it, why and when, and whether it was killed.
+/// A running child: its job, the group it leads, when it started, when its
+/// waiting thread saw it exit, whether it has been reaped, set under the
+/// lock its group is signalled under, and, once the runner stops it, why
+/// and when, and whether it was killed.
 struct Child {
     job: Job,
     group: u32,
     started: Instant,
+    exited: Arc<Mutex<Option<Instant>>>,
     reaped: Arc<Mutex<bool>>,
     stopping: Option<(Stopped, Instant)>,
     killed: bool,
@@ -244,6 +246,17 @@ impl Child {
         *self.reaped.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// When the child's waiting thread saw it exit, if it has.
+    fn exited(&self) -> Option<Instant> {
+        *self.exited.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// How long the child ran: to its exit once it exited, else to now.
+    fn wall_s(&self) -> f64 {
+        let end = self.exited().unwrap_or_else(Instant::now);
+        end.duration_since(self.started).as_secs_f64()
+    }
+
     /// Asks the child's group to stop, for `why`, unless it is stopping.
     fn stop(&mut self, why: Stopped) {
         if self.stopping.is_none() {
@@ -256,7 +269,7 @@ impl Child {
     /// `resident`.
     fn over(&self, resident: &dyn Fn(u32) -> Option<u64>) -> Option<Stopped> {
         let limits = self.job.limits;
-        let late = (limits.wall_s).is_some_and(|s| self.started.elapsed().as_secs_f64() > s);
+        let late = (limits.wall_s).is_some_and(|s| self.wall_s() > s);
         let big = || {
             (limits.resident_mib).is_some_and(|mib| {
                 resident(self.group).is_some_and(|bytes| bytes / nakkash_machine::MIB > mib)
@@ -278,6 +291,17 @@ impl Child {
             self.signal(Signal::Kill);
             self.killed = true;
         }
+    }
+}
+
+/// Why a child that ended for `stopped` after `wall_s` seconds is said to
+/// have stopped: a time-out only when it ran past its wall limit, so a
+/// child that exited in time, however late its exit was read, never timed
+/// out.
+pub fn stopped_for(stopped: Option<Stopped>, wall_s: f64, limits: &Limits) -> Option<Stopped> {
+    match stopped {
+        Some(Stopped::TimedOut) if limits.wall_s.is_none_or(|s| wall_s <= s) => None,
+        other => other,
     }
 }
 
@@ -363,7 +387,8 @@ pub fn run_with(
         // limit, nor is one already reaped whose exit is on its way.
         let mut arrived: Vec<Exit> = exits.try_iter().collect();
         for child in &mut running {
-            if arrived.iter().any(|exit| exit.0 == child.group) || child.reaped() {
+            let ended = child.exited().is_some() || child.reaped();
+            if ended || arrived.iter().any(|exit| exit.0 == child.group) {
                 continue;
             }
             if let Some(why) = child.over(watch.resident) {
@@ -385,12 +410,18 @@ pub fn run_with(
                         return Err(Diagnostic::new(Kind::Io, message));
                     }
                 };
+                let wall_s = child.wall_s();
+                let stopped = stopped_for(
+                    child.stopping.map(|(why, _)| why),
+                    wall_s,
+                    &child.job.limits,
+                );
                 let outcome = Outcome {
                     job: child.job.id,
                     status,
-                    wall_s: child.started.elapsed().as_secs_f64(),
+                    wall_s,
                     error,
-                    stopped: child.stopping.map(|(why, _)| why),
+                    stopped,
                 };
                 if !outcome.succeeded() && outcome.stopped != Some(Stopped::Halted) {
                     failed = true;
@@ -432,13 +463,25 @@ fn start_job(job: Job, sender: &mpsc::Sender<Exit>, finish: &Finish) -> Result<C
         .process_group(0)
         .spawn()
         .map_err(|e| Diagnostic::io("start", Path::new(program), &e))?;
+    let started = Instant::now();
     let group = child.id();
     let sender = sender.clone();
     let (finish, waited) = (Arc::clone(finish), job.clone());
     let reaped = Arc::new(Mutex::new(false));
     let reaping = Arc::clone(&reaped);
+    let exited = Arc::new(Mutex::new(None));
+    let stamping = Arc::clone(&exited);
     thread::spawn(move || {
-        let status = reap(&mut child, &reaping, wait_exited(group));
+        let stamp = || {
+            let mut at = stamping.lock().unwrap_or_else(PoisonError::into_inner);
+            at.get_or_insert_with(Instant::now);
+        };
+        let waited_exit = wait_exited(group);
+        if waited_exit.is_ok() {
+            stamp();
+        }
+        let status = reap(&mut child, &reaping, waited_exit);
+        stamp();
         let error = match &status {
             Ok(status) if status.success() => finish(&waited).err(),
             _ => None,
@@ -448,7 +491,8 @@ fn start_job(job: Job, sender: &mpsc::Sender<Exit>, finish: &Finish) -> Result<C
     Ok(Child {
         job,
         group,
-        started: Instant::now(),
+        started,
+        exited,
         reaped,
         stopping: None,
         killed: false,

@@ -325,6 +325,7 @@ fn a_reaped_child_group_is_never_signalled() {
         job: sh(&dir, "gone", 1.0, 0, ""),
         group: other.id(),
         started: Instant::now(),
+        exited: Arc::new(Mutex::new(None)),
         reaped: Arc::new(Mutex::new(true)),
         stopping: None,
         killed: false,
@@ -393,7 +394,6 @@ fn a_finish_step_runs_after_each_successful_job() {
     assert_eq!(outcomes[0].error.as_ref().unwrap().message, "fine read");
 }
 
-/// Each error text the runner stops with, pinned once.
 /// Runs `jobs` with `policy` and a short grace, never stopped, each
 /// child's memory read by `resident`.
 fn run_limited(
@@ -436,6 +436,57 @@ fn a_job_past_its_limits_is_stopped(#[case] limits: Limits, #[case] stopped: Opt
         Some(_) => assert!(started.elapsed() < Duration::from_millis(900)),
         None => assert!(outcomes[0].status.success()),
     }
+}
+
+/// A child that exited is never held to its wall limit, however long its
+/// finish step takes after it.
+#[test]
+fn a_job_that_exited_in_time_never_timed_out() {
+    let dir = scratch("jobs-exited-in-time");
+    let job = Job {
+        limits: Limits {
+            wall_s: Some(0.3),
+            resident_mib: None,
+        },
+        ..sh(&dir, "quick", 1.0, 0, "")
+    };
+    let finish: Finish = Arc::new(|_: &Job| {
+        thread::sleep(Duration::from_millis(800));
+        Ok(())
+    });
+    let stop = AtomicBool::new(false);
+    let watch = Watch {
+        stop: &stop,
+        memory: &calm,
+        every: Duration::from_secs(60),
+        progress: &mut Vec::new(),
+        grace: Duration::from_millis(200),
+        settle: Duration::ZERO,
+        resident: &|_| None,
+    };
+    let outcomes = run_with(vec![job], &ONE, |_| Ok(false), &finish, watch).unwrap();
+    assert_eq!(outcomes[0].stopped, None, "{outcomes:?}");
+    assert!(outcomes[0].succeeded());
+    assert!(outcomes[0].wall_s < 0.3, "{}", outcomes[0].wall_s);
+}
+
+/// A time-out stands only past the wall limit.
+#[rstest]
+#[case::in_time(Some(Stopped::TimedOut), 0.2, None)]
+#[case::late(Some(Stopped::TimedOut), 0.4, Some(Stopped::TimedOut))]
+#[case::memory(Some(Stopped::OverMemory), 0.2, Some(Stopped::OverMemory))]
+#[case::halted(Some(Stopped::Halted), 0.2, Some(Stopped::Halted))]
+#[case::running(None, 0.4, None)]
+fn a_time_out_stands_only_past_the_limit(
+    #[case] stopped: Option<Stopped>,
+    #[case] wall_s: f64,
+    #[case] expected: Option<Stopped>,
+) {
+    let limits = Limits {
+        wall_s: Some(0.3),
+        resident_mib: None,
+    };
+    assert_eq!(stopped_for(stopped, wall_s, &limits), expected);
 }
 
 #[test]
@@ -483,6 +534,7 @@ fn jobs_start_in_the_order_given_when_asked() {
     );
 }
 
+/// Each error text the runner stops with, pinned once.
 #[test]
 fn jobs_error_messages() {
     let dir = scratch("jobs-messages");
