@@ -42,7 +42,7 @@ This pins each face to an exact file in a lock beside the scene and downloads th
 
 ## The codec I asked for is not there
 
-`--codec` accepts only the codecs the build has on its platform: `h264`, `hevc` and `prores` on macOS, `av1` everywhere. Without `--codec`, a render takes the first of H.264 and AV1 that the build has. ProRes keeps alpha and is written in a `.mov` file ([Install](install.md#what-each-platform-encodes)).
+`--codec` accepts only the codecs the build has on its platform: `h264`, `hevc` and `prores` on macOS, `av1` on Linux and macOS. Without `--codec`, a render takes the first of H.264 and AV1 that the build has. ProRes keeps alpha and is written in a `.mov` file ([Install](install.md#what-each-platform-encodes)).
 
 ## Sound is refused in an MP4 file
 

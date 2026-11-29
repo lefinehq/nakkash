@@ -597,10 +597,15 @@ td.arg {
 td.arg code {
   white-space: nowrap;
 }
+/* A file or key name in a table's first column stays whole; the table
+   scrolls instead. */
+td:first-child > code,
+td:first-child > a > code,
 table.props td:first-child code,
 table.props td:nth-child(3) code,
 table.settings td:first-child code {
   white-space: nowrap;
+  overflow-wrap: normal;
 }
 .note {
   color: var(--fg-faint);

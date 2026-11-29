@@ -20,7 +20,6 @@ on:
 
 permissions:
   contents: read
-  deployments: write
 
 concurrency:
   group: site-deploy
@@ -28,21 +27,30 @@ concurrency:
 
 jobs:
   deploy:
-    if: ${{ vars.CLOUDFLARE_PAGES_PROJECT != '' }}
+    if: ${{ vars.CLOUDFLARE_PAGES_PROJECT != '' && vars.SITE_ORIGIN != '' }}
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: site
     env:
       SITE_ORIGIN: ${{ vars.SITE_ORIGIN }}
+      # Read from the environment by the check below, which refuses any
+      # name that could be more than a branch before the deploy uses it.
+      DEPLOY_BRANCH: ${{ inputs.branch }}
     steps:
       - uses: actions/checkout@v4
+      - name: Check the branch name
+        run: |
+          if ! [[ "$DEPLOY_BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+            echo "::error::branch must match ^[A-Za-z0-9._/-]+$"
+            exit 1
+          fi
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: site/package.json
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: site/.node-version
           cache: pnpm
           cache-dependency-path: site/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
@@ -51,4 +59,4 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy site/dist --project-name=${{ vars.CLOUDFLARE_PAGES_PROJECT }} --branch=${{ inputs.branch }}
+          command: pages deploy site/dist --project-name=${{ vars.CLOUDFLARE_PAGES_PROJECT }} --branch=${{ env.DEPLOY_BRANCH }}

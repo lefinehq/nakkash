@@ -19,7 +19,7 @@ export const site = {
   tagline:
     "An open-source, AI-native engine for programmable motion graphics and video.",
   /** Scheme and host only; the canonical links and the sitemap use it. */
-  origin: process.env.SITE_ORIGIN ?? "https://nakkash.pages.dev",
+  origin: process.env.SITE_ORIGIN || "https://nakkash.pages.dev",
   repo: "https://github.com/lefinehq/nakkash",
   /** The branch the site is built from, and the one source links point at. */
   branch: "development",
@@ -28,12 +28,28 @@ export const site = {
 /** A generated page, keyed by its route under `/docs/`. */
 export type Generated = { generated: "cli" | "scene-catalogue"; title: string };
 
-/** A sidebar entry: a repository path to a Markdown file, or a generated page. */
-export type Entry = string | Generated;
+/**
+ * A page listed under its own title, for a document whose first heading
+ * reads the same as another entry's.
+ */
+export type Titled = { path: string; title: string };
+
+/**
+ * A sidebar entry: a repository path to a Markdown file, the same with a
+ * title of its own, or a generated page.
+ */
+export type Entry = string | Titled | Generated;
 
 export type Group = {
   title: string;
   entries: Entry[];
+  /**
+   * Whether the pages show their status line (`Status: Draft · date`).
+   * Every document carries one, as the repository's writing rules ask; it
+   * matters where a document records a design or a plan, not on the guide
+   * and the reference, which say how things are.
+   */
+  status?: boolean;
 };
 
 export const sidebar: Group[] = [
@@ -47,7 +63,8 @@ export const sidebar: Group[] = [
       "docs/guide/from-scratch.md",
       "docs/guide/fill-a-template.md",
       "docs/guide/gallery.md",
-      "examples/README.md",
+      // Its heading is "Examples", as the gallery's films are too.
+      { path: "examples/README.md", title: "Basic examples" },
       "examples/advanced/README.md",
       "examples/showcase/README.md",
       "docs/guide/faq.md",
@@ -66,6 +83,7 @@ export const sidebar: Group[] = [
   },
   {
     title: "Design",
+    status: true,
     entries: [
       "docs/design/overview.md",
       "docs/design/scope.md",
@@ -82,6 +100,7 @@ export const sidebar: Group[] = [
   },
   {
     title: "Plans",
+    status: true,
     entries: ["docs/research", "docs/plans"],
   },
 ];

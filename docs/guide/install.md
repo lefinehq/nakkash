@@ -8,7 +8,9 @@ nakkash is built from source for now: clone the repository and build the `nakkas
 
 - **Git**, to clone the repository.
 - **A Rust toolchain from `rustup`.** The repository pins its version in [`rust-toolchain.toml`](../../rust-toolchain.toml), so `rustup` installs the right one the first time you build.
-- Nothing else. The AV1 encoder is compiled in, fonts are read by nakkash itself, and the family `Inter Variable` ships built in.
+- **A C compiler**, which a few dependencies use to build their native parts: the command line tools on macOS (`xcode-select --install`), or `build-essential` or your distribution's equivalent on Linux.
+
+Nothing else is needed at run time: the AV1 encoder is compiled in, fonts are read by nakkash itself, and the family `Inter Variable` ships built in.
 
 ## Build
 
@@ -18,7 +20,7 @@ cd nakkash
 cargo build --release --locked -p nakkash-cli
 ```
 
-The first build compiles the whole workspace once and takes a while; later builds only compile what changed. The binary is `target/release/nakkash`. Put it on your `PATH`, or call it by its path:
+The first build compiles the command and everything it depends on, and takes a while; later builds only compile what changed. The binary is `target/release/nakkash`. Put it on your `PATH`, or call it by its path:
 
 ```sh
 ./target/release/nakkash --version
@@ -37,9 +39,9 @@ cargo run -q -p nakkash-cli -- check examples/launch.json
 | Platform | Codecs today |
 |---|---|
 | macOS | H.264 (the default), HEVC and ProRes 4444 with alpha from the system's encoder; AV1 compiled in |
-| Linux, Windows | AV1, compiled in (the default) |
+| Linux | AV1, compiled in (the default) |
 
-H.264 on Linux and Windows is planned. PNG frames work everywhere: give `--out` a folder instead of a file name.
+Windows is not built or tested yet. H.264 on Linux is planned. PNG frames work on both: give `--out` a folder instead of a file name.
 
 Sound in an MP4 file needs the system's AAC encoder, which nakkash uses on macOS today. Elsewhere a scene with sound is refused in MP4, and `.mov` or `.wav` is offered instead.
 

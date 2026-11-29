@@ -36,7 +36,9 @@ function fileFor(path) {
 const pages = new Map();
 for (const file of htmlFiles(DIST)) {
   const html = readFileSync(file, "utf8");
-  const ids = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
+  const ids = new Set(
+    [...html.matchAll(/\sid=(?:"([^"]+)"|'([^']+)'|([^\s"'=<>`]+))/g)].map((m) => m[1] ?? m[2] ?? m[3]),
+  );
   pages.set(file, { route: routeOf(file), html, ids });
 }
 
@@ -45,8 +47,9 @@ let links = 0;
 for (const [file, page] of pages) {
   // Script and style bodies are not links.
   const html = page.html.replace(/<script[\s\S]*?<\/script>/g, "");
-  for (const m of html.matchAll(/\s(href|src)="([^"]*)"/g)) {
-    const target = m[2].replace(/&amp;/g, "&");
+  // Double-quoted, single-quoted or bare attribute values.
+  for (const m of html.matchAll(/\s(?:href|src)=(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g)) {
+    const target = (m[1] ?? m[2] ?? m[3]).replace(/&amp;/g, "&");
     if (/^(https?:|mailto:|data:|\/\/)/.test(target)) continue;
     links++;
     const [pathPart, hash] = target.split("#");

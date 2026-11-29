@@ -18,7 +18,7 @@ It is in early development and built from source ([Install](install.md)). The fo
 
 ## Which platforms does it run on?
 
-CI builds and tests it on Linux and macOS; one binary per platform, Windows included, is planned ([Rendering](../design/rendering.md#install-and-distribution)). Which codecs a render can write depends on the platform: H.264, HEVC and ProRes on macOS from the system's encoder, AV1 everywhere, and PNG frames everywhere ([Install](install.md#what-each-platform-encodes)).
+CI builds and tests it on Linux and macOS; one binary per platform, Windows included, is planned ([Rendering](../design/rendering.md#install-and-distribution)). Which codecs a render can write depends on the platform: H.264, HEVC and ProRes on macOS from the system's encoder, and AV1 and PNG frames on both ([Install](install.md#what-each-platform-encodes)).
 
 ## Do I need a GPU?
 

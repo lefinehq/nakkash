@@ -167,6 +167,18 @@ function readCli(): { root: CliCommand; platforms: string[] } {
     .sort((a, b) => a.platform.localeCompare(b.platform));
   const base = found.find((f) => f.platform === "linux") ?? found[0];
   if (!base) throw new Error(`${dir}: no command line snapshot`);
+  // Only the allowed values may differ between platforms: a command, an
+  // argument or a help text that one platform's build lacks would be
+  // shown for every platform, so it fails the build instead.
+  const shape = (root: CliCommand) =>
+    JSON.stringify(root, (key, value) => (key === "possible_values" ? undefined : value));
+  for (const other of found) {
+    if (shape(other.root) !== shape(base.root)) {
+      throw new Error(
+        `${dir}: the ${other.platform} and ${base.platform} command trees differ in more than their allowed values; the reference can only mark platform-only values`,
+      );
+    }
+  }
   const merge = (command: CliCommand, others: { platform: string; root: CliCommand }[]) => {
     for (const arg of command.args) {
       const lists = others.map((o) => ({

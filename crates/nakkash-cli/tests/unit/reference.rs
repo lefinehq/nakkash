@@ -13,7 +13,8 @@
 //! takes the codecs the build has, and H.264, HEVC and ProRes come from
 //! the system's encoder on macOS. So each platform has its snapshot,
 //! `@linux` and `@macos`, as CI tests on both; the site merges them and
-//! marks a value only one platform has.
+//! marks a value only one platform has. Other platforms have no snapshot,
+//! so the module is left out there.
 //!
 //! To accept a change, run `cargo insta review` (or set `INSTA_UPDATE=always`
 //! for this test) and commit the snapshot.

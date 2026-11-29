@@ -29,12 +29,15 @@ export async function pageAt(route: string): Promise<Page | undefined> {
   const navRoute = doc.folder
     ? order.find((i) => i.route !== "/docs/" && doc.route.startsWith(i.route))?.route
     : route;
-  const group = nav.find((g) => g.items.some((i) => i.route === navRoute))?.title;
+  const navGroup = nav.find((g) => g.items.some((i) => i.route === navRoute));
+  const group = navGroup?.title;
+  // The status line shows only where the group asks for it.
+  const status = navGroup?.status ?? false;
   const page: Page = {
     route: doc.route,
     title: doc.title,
-    status: doc.status,
-    date: doc.date,
+    status: status ? doc.status : undefined,
+    date: status ? doc.date : undefined,
     description: doc.description,
     toc: doc.toc,
     html: doc.html,

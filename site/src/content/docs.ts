@@ -61,7 +61,13 @@ export type Doc = {
 };
 
 export type NavItem = { title: string; route: string; children?: NavItem[] };
-export type NavGroup = { title: string; items: NavItem[] };
+export type NavGroup = { title: string; items: NavItem[]; status: boolean };
+
+/** The repository path an entry lists, if it lists a file or folder. */
+function entryPath(entry: Entry): string | undefined {
+  if (typeof entry === "string") return entry;
+  return "path" in entry ? entry.path : undefined;
+}
 
 type Parsed = Omit<Doc, "html"> & { tokens: Token[] };
 
@@ -158,7 +164,7 @@ async function build(): Promise<Store> {
 
   // Each document is in the sidebar or in an indexed folder.
   const listed = new Set(
-    sidebar.flatMap((g) => g.entries).filter((e) => typeof e === "string"),
+    sidebar.flatMap((g) => g.entries).map(entryPath).filter((p) => p !== undefined),
   );
   const unplaced = paths.filter((p) => !listed.has(p) && !folderOf(p));
   const missing = [...listed].filter(
@@ -206,6 +212,7 @@ async function build(): Promise<Store> {
   const nav = sidebar.map((group) => ({
     title: group.title,
     items: group.entries.map((e) => navItem(e, docs, generated)),
+    status: group.status ?? false,
   }));
   const order = nav.flatMap((g) => g.items);
   return { docs, byRoute, nav, order };
@@ -216,9 +223,12 @@ function navItem(
   docs: Map<string, Doc>,
   generated: { key: string; route: string }[],
 ): NavItem {
-  if (typeof entry !== "string") {
+  if (typeof entry !== "string" && "generated" in entry) {
     const g = generated.find((x) => x.key === entry.generated)!;
     return { title: entry.title, route: g.route };
+  }
+  if (typeof entry !== "string") {
+    return { title: entry.title, route: docs.get(entry.path)!.route };
   }
   if (entry in indexed) {
     return { title: indexed[entry].title, route: folderRoute(entry) };
