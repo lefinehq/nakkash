@@ -123,6 +123,7 @@ fn a_selection_of_another_shape_is_the_evaluators_fault() {
     let picked = Picked {
         plain: false,
         samples: BTreeMap::from([("m001".to_owned(), vec![Reason::Unaffected])]),
+        ..Picked::default()
     };
     assert!(matches!(
         check_shape(&picked, &BTreeMap::new()),
@@ -131,6 +132,7 @@ fn a_selection_of_another_shape_is_the_evaluators_fault() {
     let mixed = Picked {
         plain: false,
         samples: BTreeMap::new(),
+        ..Picked::default()
     };
     assert!(check_shape(&mixed, &BTreeMap::new()).is_ok());
 }

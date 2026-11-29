@@ -67,7 +67,8 @@ pub struct EvalReport {
     pub verdict: Verdict,
     /// The frames, by what made them drawn or not.
     pub frames: Frames,
-    /// Each thread count the affected frames were checked at, in order.
+    /// Each thread count frames were drawn at and held to the base record
+    /// (audit frames, first-difference passes, timing), in order.
     pub checked_threads: Vec<usize>,
     /// The limits each candidate job ran under.
     pub limits: LimitPolicy,
@@ -256,8 +257,13 @@ impl Verdict {
 pub struct Frames {
     /// The candidate's prepared frames.
     pub total: usize,
-    /// How many have each reason, by its name.
+    /// How many have each reason, by its name; a sample the base measured
+    /// and the candidate could not prepare counts its recorded frames as
+    /// `sample`.
     pub by_reason: BTreeMap<String, usize>,
+    /// How many would have each reason had only what ran while drawing
+    /// counted: the counterfactual of ruling G1, never drawn by.
+    pub draw_phase_by_reason: BTreeMap<String, usize>,
     /// How many the candidate drew, audit frames included, counted once
     /// whatever the thread counts.
     pub drawn: usize,

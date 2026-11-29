@@ -1,6 +1,6 @@
 ---
 source: crates/nakkash-eval/src/run/../../tests/unit/run/report.rs
-assertion_line: 172
+assertion_line: 173
 expression: "serde_json::to_string_pretty(&report).unwrap()"
 ---
 {
@@ -40,6 +40,10 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
     "by_reason": {
       "code": 4,
       "unaffected": 36
+    },
+    "draw_phase_by_reason": {
+      "code": 2,
+      "unaffected": 38
     },
     "drawn": 7,
     "audited": 3,

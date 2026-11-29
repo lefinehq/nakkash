@@ -96,6 +96,7 @@ fn report() -> EvalReport {
         frames: Frames {
             total: 40,
             by_reason: [("code".to_owned(), 4), ("unaffected".to_owned(), 36)].into(),
+            draw_phase_by_reason: [("code".to_owned(), 2), ("unaffected".to_owned(), 38)].into(),
             drawn: 7,
             audited: 3,
             audit_picked: 3,

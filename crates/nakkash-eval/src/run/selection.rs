@@ -50,6 +50,10 @@ pub struct Picked {
     /// Each prepared sample's frames' reasons, by id, one per frame of its
     /// plan.
     pub samples: BTreeMap<String, Vec<Reason>>,
+    /// The same frames' reasons had only what ran while drawing counted
+    /// ([`Policy::DrawPhase`]): evidence for ruling G1, never what the run
+    /// draws. Empty from a selector that has no such counterfactual.
+    pub draw_phase: BTreeMap<String, Vec<Reason>>,
 }
 
 impl Picked {
@@ -104,20 +108,25 @@ pub trait Selector {
     fn select(&self, inputs: &Inputs<'_>) -> Result<Picked>;
 }
 
-/// The selection of [`crate::select`] under a [`Policy`]: what the change
+/// The policy a run selects by: the whole frame process (ruling G1). The
+/// draw phase alone is reported beside it, never drawn by.
+pub const POLICY: Policy = Policy::Whole;
+
+/// The selection of [`crate::select`] under [`POLICY`]: what the change
 /// between the two trees affects, in the base's coverage, and each frame
 /// of each prepared sample's reason.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct ByCoverage {
-    /// Which of a frame's functions count as run by it.
-    pub policy: Policy,
-}
+pub struct ByCoverage;
 
 impl Selector for ByCoverage {
     fn select(&self, inputs: &Inputs<'_>) -> Result<Picked> {
         let rules = Rules::compiled()?;
         let base = Side::of(inputs.base_tree.root())?;
         let candidate = Side::of(inputs.candidate_tree.root())?;
+        // The source read must be what the binaries were built from: a
+        // tree that changed since it was checked is refused.
+        inputs.base_tree.unchanged()?;
+        inputs.candidate_tree.unchanged()?;
         let change = Change::of(&base, &candidate, &rules, Known::of(&inputs.run.platform))?;
         let affected = Affected::of(&change.verdict, &base.index, &inputs.coverage.table);
         let mut covered: BTreeMap<String, Vec<FrameCoverage>> = BTreeMap::new();
@@ -131,7 +140,7 @@ impl Selector for ByCoverage {
                 Prepared::Failed(_) => None,
             })
             .collect();
-        let selected = frames::select(inputs.records, &covered, &plans, &affected, self.policy);
+        let selected = frames::select(inputs.records, &covered, &plans, &affected, POLICY);
         Ok(picked(&affected, &plans, selected))
     }
 }
@@ -144,12 +153,18 @@ fn picked(
     plans: &BTreeMap<String, FramePlan>,
     selected: frames::Frames,
 ) -> Picked {
-    let samples = (selected.into_iter())
+    let (mut samples, mut draw_phase) = (BTreeMap::new(), BTreeMap::new());
+    for (id, frames) in selected
+        .into_iter()
         .filter(|(id, _)| plans.contains_key(id))
-        .map(|(id, frames)| (id, frames.into_iter().map(|f| f.reason).collect()))
-        .collect();
+    {
+        let (reasons, others) = frames.into_iter().map(|f| (f.reason, f.other)).unzip();
+        samples.insert(id.clone(), reasons);
+        draw_phase.insert(id, others);
+    }
     Picked {
         plain: matches!(affected, Affected::Plain(_)),
         samples,
+        draw_phase,
     }
 }

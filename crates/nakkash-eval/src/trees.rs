@@ -29,6 +29,9 @@ pub struct Tree {
     tree: Option<Hex128>,
 }
 
+/// What a tree must stay while it is judged.
+pub const UNCHANGED: &str = "a tree left as it is until the run has read it";
+
 /// An invalid diagnostic at `path`.
 fn invalid(path: &Path, message: impl Into<String>) -> Diagnostic {
     Diagnostic::new(Kind::Invalid, message).at(Place::other(path.display().to_string()))
@@ -128,6 +131,29 @@ impl Tree {
     /// The hash of the tree's changes from its commit; none when clean.
     pub fn changes(&self) -> Option<Hex128> {
         self.tree
+    }
+
+    /// Checks the tree is still what it was when read: the same commit
+    /// and the same changes. Called after reading its source, so what was
+    /// read is the code the tree's binary was built from.
+    ///
+    /// # Errors
+    /// An invalid diagnostic at the tree's top folder when it now names
+    /// another commit or other changes; an I/O one when it cannot be read.
+    pub fn unchanged(&self) -> Result<()> {
+        let now = Tree::at(&self.root)?;
+        match (&now.commit, now.tree) == (&self.commit, self.tree) {
+            true => Ok(()),
+            false => Err(invalid(
+                &self.root,
+                format!(
+                    "the tree changed while it was judged: it was at {}, and is at {}",
+                    named(Some(&self.commit), self.tree),
+                    named(Some(&now.commit), now.tree)
+                ),
+            )
+            .expected(UNCHANGED)),
+        }
     }
 
     /// Whether `build`, a binary's, was built from this tree: the same

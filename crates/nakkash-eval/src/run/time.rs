@@ -31,7 +31,7 @@ use std::sync::{Mutex, PoisonError};
 use std::thread;
 
 use nakkash_engine::Manifest;
-use nakkash_engine::record::{Build, FrameHashes, Platform, SampleRecord};
+use nakkash_engine::record::{Build, FrameHashes, FramePlan, Platform, SampleRecord};
 use nakkash_format::{Diagnostic, Kind, Place};
 use nakkash_machine::process::catch_stops;
 
@@ -78,6 +78,10 @@ pub struct Timing<'a> {
     pub records: &'a BTreeMap<String, SampleRecord>,
     /// Each job's limits, by its id.
     pub limits: &'a BTreeMap<String, Limits>,
+    /// The candidate's build, as it named itself.
+    pub candidate_build: &'a Build,
+    /// The candidate's plans, by sample.
+    pub plans: &'a BTreeMap<String, FramePlan>,
 }
 
 /// One side of a pair.
@@ -388,6 +392,15 @@ fn draw(
             message: e.to_string(),
         })
     })?;
+    // The candidate's draws are held to its plan as a pass's are.
+    if side == Side::Candidate {
+        let plan = timing.plans.get(&job.sample);
+        super::consistent(&draws, job, plan, timing.candidate_build, &dir).map_err(|e| {
+            failed(Failure::Output {
+                message: e.to_string(),
+            })
+        })?;
+    }
     let record = timing.records.get(&job.sample);
     let indices: Vec<usize> = draws.frames.iter().map(|f| f.index).collect();
     if indices != job.frames {

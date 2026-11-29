@@ -274,9 +274,6 @@ struct RunFlags {
     /// The slots timed pairs run on at once.
     #[arg(long, value_name = "N", default_value = "7", requires = "time_against")]
     time_slots: NonZero<usize>,
-    /// Which functions count as run by a frame, for the selection.
-    #[arg(long, value_enum, default_value = "whole")]
-    policy: PolicyArg,
 }
 
 impl RunFlags {
@@ -429,13 +426,10 @@ fn record_line(report: &RecordReport) -> String {
 fn run(command: Command, json: bool) -> Result<ExitCode> {
     match command {
         Command::Run(flags) => {
-            let selector = ByCoverage {
-                policy: flags.policy.into(),
-            };
             let args = flags.args()?;
             // Refuses a dirty or unidentified evaluator itself, in its report.
-            let evaluated =
-                evaluate(&args, &selector, &pin::evaluator(), audit::seed()).and_then(|report| {
+            let evaluated = evaluate(&args, &ByCoverage, &pin::evaluator(), audit::seed())
+                .and_then(|report| {
                     let line = match json {
                         true => serde_json::to_string(&report)
                             .map_err(|e| Diagnostic::new(Kind::Io, e.to_string()))?,

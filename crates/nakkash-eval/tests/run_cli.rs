@@ -187,6 +187,7 @@ done
 if [ -n "$only" ]; then mkdir -p "$(dirname "$report")"; cp "{at}/probe.json" "$report"; exit 0; fi
 if [ -n "$prepare" ]; then
   echo "{who} prepare $threads" >> "{at}/calls.log"
+  [ -e "{at}/edit-on-prepare" ] && echo "// edited" >> "$(cat "{at}/edit-on-prepare")"
   mkdir -p "$prepare"; cp -R "{at}/prepare/." "$prepare/"; exit 1
 fi
 if [ -n "$sample" ]; then
@@ -228,8 +229,16 @@ struct Setup {
     files: Vec<(&'static str, &'static str)>,
     /// The functions the coverage counts (a [`FunctionTable`]).
     table: serde_json::Value,
-    /// What frame `index` of sample `id` ran while drawing.
-    ran: fn(&str, usize) -> Executed,
+    /// What frame `index` of sample `id` ran before drawing and while.
+    ran: fn(&str, usize) -> Phases,
+}
+
+/// A frame that ran `functions` while drawing, nothing before.
+fn drawing(functions: Vec<(FnId, u8)>) -> Phases {
+    Phases {
+        prepare: Executed::default(),
+        draw: Executed(functions),
+    }
 }
 
 impl Default for Setup {
@@ -245,7 +254,7 @@ impl Default for Setup {
                 ],
                 "counted": {"count": 2, "hash": "00000000000000000000000000000003"},
             }),
-            ran: |_, _| Executed(vec![(FnId(0), 3), (FnId(1), 1)]),
+            ran: |_, _| drawing(vec![(FnId(0), 3), (FnId(1), 1)]),
         }
     }
 }
@@ -357,10 +366,7 @@ impl Fixture {
             );
             let covered: Vec<FrameCoverage> = (0..count)
                 .map(|index| {
-                    let ran = Phases {
-                        prepare: Executed::default(),
-                        draw: (setup.ran)(id, index),
-                    };
+                    let ran = (setup.ran)(id, index);
                     FrameCoverage {
                         index,
                         conditions: vec![ran; rules.condition.len()],
@@ -512,7 +518,7 @@ impl Fixture {
             tree: None,
             profile: "release".to_owned(),
         };
-        evaluate(&self.args, &ByCoverage::default(), &evaluator, 42).unwrap()
+        evaluate(&self.args, &ByCoverage, &evaluator, 42).unwrap()
     }
 
     /// Commits `text` as `file` in the candidate tree, and makes the stub
@@ -534,7 +540,12 @@ impl Fixture {
         let plain = SAMPLES
             .iter()
             .any(|&(id, ..)| reason(id, 0) == Reason::Plain);
-        self.evaluate(Picked { plain, samples }).unwrap()
+        self.evaluate(Picked {
+            plain,
+            samples,
+            ..Picked::default()
+        })
+        .unwrap()
     }
 
     /// Evaluates the candidate with the selection `picked`.
@@ -1258,6 +1269,7 @@ fn a_selection_of_the_wrong_shape_is_the_evaluators_failure() {
     let evaluated = fixture.evaluate(Picked {
         plain: false,
         samples,
+        ..Picked::default()
     });
     assert!(evaluated.is_err());
     assert_eq!(exit_code(&evaluated), 1);
@@ -1290,7 +1302,8 @@ pub fn content(a: u64, b: u64) -> u64 {
 ";
 
 /// A workspace the selection reads as `nakkash`'s, and coverage in which
-/// even frames run `even`, odd ones `odd`, and every frame `content`.
+/// even frames run `even`, odd ones `odd`, and every frame `content`;
+/// `m002`'s odd frame runs `odd` before drawing, not while.
 fn workspace() -> Setup {
     Setup {
         files: vec![
@@ -1321,9 +1334,13 @@ fn workspace() -> Setup {
             ],
             "counted": {"count": 3, "hash": "00000000000000000000000000000003"},
         }),
-        ran: |_, index| match index % 2 {
-            0 => Executed(vec![(FnId(0), 3), (FnId(2), 1)]),
-            _ => Executed(vec![(FnId(1), 3), (FnId(2), 1)]),
+        ran: |id, index| match (id, index % 2) {
+            (_, 0) => drawing(vec![(FnId(0), 3), (FnId(2), 1)]),
+            ("m002", _) => Phases {
+                prepare: Executed(vec![(FnId(1), 3)]),
+                draw: Executed(vec![(FnId(2), 1)]),
+            },
+            _ => drawing(vec![(FnId(1), 3), (FnId(2), 1)]),
         },
     }
 }
@@ -1406,10 +1423,76 @@ fn the_selection_of_a_function_change_draws_the_frames_that_ran_it() {
         report.frames.by_reason,
         BTreeMap::from([("code".to_owned(), 2), ("unaffected".to_owned(), 3)])
     );
+    // Had only the draws counted, m002's odd frame would be unaffected:
+    // reported, never drawn by.
+    assert_eq!(
+        report.frames.draw_phase_by_reason,
+        BTreeMap::from([("code".to_owned(), 1), ("unaffected".to_owned(), 4)])
+    );
     // The odd frames, and the audit's three of the three others.
     assert_eq!(
         from_draws(&fixture),
         [("m001".to_owned(), vec![1]), ("m002".to_owned(), vec![1])]
     );
     assert_eq!((report.frames.drawn, report.frames.audited), (5, 3));
+}
+
+/// A tree edited while the candidate prepares is refused: the selection
+/// would read other source than the binaries were built from.
+#[rstest::rstest]
+#[case::base(true)]
+#[case::candidate(false)]
+fn a_tree_edited_while_the_run_reads_it_is_refused(#[case] base: bool) {
+    let name = format!("select-edited-{}", if base { "base" } else { "candidate" });
+    let fixture = Fixture::of(&name, Mode::Ledger, &workspace());
+    let tree = match base {
+        true => &fixture.args.base_tree,
+        false => &fixture.args.candidate_tree,
+    };
+    let file = tree.join("crates/nakkash-cli/src/main.rs");
+    fs::write(fixture.stub.join("edit-on-prepare"), file.to_str().unwrap()).unwrap();
+    let report = fixture.select();
+    assert_eq!(report.verdict.exit_code(), 30, "{:?}", report.verdict);
+    let (path, expected) = refusal(&report.verdict);
+    assert_eq!(Path::new(&path), tree.canonicalize().unwrap());
+    assert_eq!(expected, nakkash_eval::trees::UNCHANGED);
+    assert!(frame_calls(&fixture.calls()).is_empty());
+}
+
+#[test]
+fn a_sample_the_candidate_could_not_prepare_is_a_change_in_a_ledger_run() {
+    let fixture = Fixture::new("lost-sample", Mode::Ledger);
+    let prepared = fixture.stub.join("prepare/m002");
+    fs::remove_file(prepared.join("plan.json")).unwrap();
+    let failed = SampleRun::Failed {
+        kind: Kind::Invalid,
+        message: "x".to_owned(),
+    };
+    fs::write(
+        prepared.join("failed.json"),
+        serde_json::to_vec(&failed).unwrap(),
+    )
+    .unwrap();
+    fixture.change_assembly(|run| {
+        run.samples.insert("m002".to_owned(), failed.clone());
+    });
+    let report = fixture
+        .evaluate(Picked {
+            plain: false,
+            samples: BTreeMap::from([("m001".to_owned(), vec![Reason::Unaffected; 3])]),
+            ..Picked::default()
+        })
+        .unwrap();
+    assert_eq!(
+        report.verdict,
+        Verdict::LedgerWritten,
+        "{:?}",
+        report.verdict
+    );
+    // m002's two recorded frames changed with it.
+    assert_eq!(
+        report.frames.by_reason,
+        BTreeMap::from([("sample".to_owned(), 2), ("unaffected".to_owned(), 3)])
+    );
+    assert!(report.ledger.is_some());
 }

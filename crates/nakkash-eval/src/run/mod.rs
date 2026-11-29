@@ -199,8 +199,8 @@ fn children_core_s() -> f64 {
 }
 
 impl Judge<'_> {
-    /// Notes a thread count frames were drawn and checked at, once, in the
-    /// order first used.
+    /// Notes a thread count frames were drawn at and held to the base
+    /// record, once, in the order first used.
     fn checked(&mut self, threads: usize) {
         if !self.report.checked_threads.contains(&threads) {
             self.report.checked_threads.push(threads);
@@ -1038,30 +1038,41 @@ impl Checker {
             true => FrameHashes::read(&dir.join(HASHES))?,
             false => FrameHashes::from(FrameDraws::read(dir)?),
         };
-        let plan = self
-            .plans
-            .get(&job.sample)
-            .ok_or_else(|| invalid(dir, "no plan"))?;
-        let indices: Vec<usize> = draws.frames.iter().map(|f| f.index).collect();
-        let same_lists = (draws.frames.iter())
-            .all(|f| (plan.frames.get(f.index)).is_some_and(|p| p.identities == f.identities));
-        let checks = [
-            (draws.sample != job.sample, "they are of another sample"),
-            (
-                draws.build != self.build,
-                "they were drawn by another build",
-            ),
-            (
-                (draws.scene, draws.replay) != (plan.scene, plan.replay),
-                "they were drawn from another scene or replay than the plan's",
-            ),
-            (indices != job.frames, "they are not the frames asked for"),
-            (!same_lists, "a frame drew other lists than the plan names"),
-        ];
-        match checks.into_iter().find(|(wrong, _)| *wrong) {
-            Some((_, message)) => Err(invalid(dir, format!("the job's draws: {message}"))),
-            None => Ok(draws),
-        }
+        consistent(&draws, job, self.plans.get(&job.sample), &self.build, dir)?;
+        Ok(draws)
+    }
+}
+
+/// Checks the candidate's `draws` of `job`, read from `dir`: the frames
+/// asked for, of the job's sample, by the candidate's `build`, from
+/// `plan`'s scene and replay, each drawing the lists `plan` names.
+///
+/// # Errors
+/// An invalid diagnostic at `dir` naming the first that fails.
+fn consistent(
+    draws: &FrameHashes,
+    job: &PlannedJob,
+    plan: Option<&FramePlan>,
+    build: &Build,
+    dir: &Path,
+) -> Result<()> {
+    let plan = plan.ok_or_else(|| invalid(dir, "no plan"))?;
+    let indices: Vec<usize> = draws.frames.iter().map(|f| f.index).collect();
+    let same_lists = (draws.frames.iter())
+        .all(|f| (plan.frames.get(f.index)).is_some_and(|p| p.identities == f.identities));
+    let checks = [
+        (draws.sample != job.sample, "they are of another sample"),
+        (draws.build != *build, "they were drawn by another build"),
+        (
+            (draws.scene, draws.replay) != (plan.scene, plan.replay),
+            "they were drawn from another scene or replay than the plan's",
+        ),
+        (indices != job.frames, "they are not the frames asked for"),
+        (!same_lists, "a frame drew other lists than the plan names"),
+    ];
+    match checks.into_iter().find(|(wrong, _)| *wrong) {
+        Some((_, message)) => Err(invalid(dir, format!("the job's draws: {message}"))),
+        None => Ok(()),
     }
 }
 
@@ -1377,13 +1388,25 @@ fn judge_run(judge: &mut Judge<'_>, selector: &dyn Selector) -> Step<Verdict> {
     };
     let picked = selector.select(&inputs)?;
     check_shape(&picked, &plans)?;
+    let counts = &mut judge.report.frames;
     for reason in picked.samples.values().flatten() {
-        *judge
-            .report
-            .frames
+        *counts
             .by_reason
             .entry(selection::name(reason).to_owned())
             .or_default() += 1;
+    }
+    for reason in picked.draw_phase.values().flatten() {
+        let name = selection::name(reason).to_owned();
+        *counts.draw_phase_by_reason.entry(name).or_default() += 1;
+    }
+    // A sample the base measured and the candidate could not prepare
+    // changed as a whole: its recorded frames count as the sample's.
+    let lost: usize = (base.records.iter())
+        .filter(|(id, _)| matches!(plans.get(*id), Some(Prepared::Failed(_))))
+        .map(|(_, record)| record.frames.len())
+        .sum();
+    if lost > 0 {
+        *counts.by_reason.entry("sample".to_owned()).or_default() += lost;
     }
     judge.phase("select");
     // 4. Plain.
@@ -1405,7 +1428,7 @@ fn judge_run(judge: &mut Judge<'_>, selector: &dyn Selector) -> Step<Verdict> {
             &plans,
             &picked,
             &build,
-            affected.is_empty(),
+            affected.is_empty() && lost == 0,
         ),
         Mode::FirstDifference => {
             first_difference(judge, &drawing, &base, &plans, &picked, &build, &affected)
@@ -1432,9 +1455,9 @@ fn ledger(
 
     let folder = args.out.join(DRAWS);
     let result = judge.draw_pass(drawing, &policy, &folder, plans, base, build)?;
-    result
-        .jobs
-        .iter()
+    // Only the audit frames are held to the record in a ledger run.
+    (result.jobs.iter())
+        .filter(|job| job.class == Class::Audit)
         .for_each(|job| judge.checked(job.threads));
     judge.report.frames.drawn = result.drawn.len();
     judge.report.frames.audited = result.audited;
@@ -1565,6 +1588,12 @@ fn first_difference(
         let limits: BTreeMap<String, Limits> = (jobs.iter())
             .map(|job| (job.id.clone(), base.job_limits(job, &args.limits)))
             .collect();
+        let prepared: BTreeMap<String, FramePlan> = (plans.iter())
+            .filter_map(|(id, p)| match p {
+                Prepared::Plan(plan) => Some((id.clone(), FramePlan::clone(plan))),
+                Prepared::Failed(_) => None,
+            })
+            .collect();
         let timed = time::Timing {
             args: timing,
             candidate: &args.candidate_bin,
@@ -1575,6 +1604,8 @@ fn first_difference(
             platform: &base.run.platform,
             records: &base.records,
             limits: &limits,
+            candidate_build: build,
+            plans: &prepared,
         };
         let against = time::time_against(&timed, &jobs)?;
         judge.checked(timing.threads);
@@ -1624,7 +1655,9 @@ fn plain(
     )?;
     let run = FidelityRun::read(&report).map_err(|e| bad_output(None, None, &e))?;
     judge.report.frames.drawn = judge.report.frames.total;
-    judge.checked(args.all_threads);
+    if args.mode == Mode::FirstDifference {
+        judge.checked(args.all_threads);
+    }
     judge.phase("plain");
     // A sample the candidate prepared and then failed to draw is its own
     // failure, as a draw job's is in a selective run.
