@@ -176,18 +176,7 @@ pub fn select(args: &SelectArgs) -> Result<Selection> {
     })?;
     outside(&exe, &[&base, &candidate])?;
     let dir = (args.coverage.clone()).unwrap_or_else(|| args.record.join("coverage"));
-    let coverage = Coverage::read(&dir)?;
-    let refuse = |message: &str| {
-        Diagnostic::new(Kind::Invalid, message.to_owned())
-            .at(Place::other(dir.display().to_string()))
-            .expected("the coverage record taken of this base record, on its platform")
-    };
-    if coverage.base != run.build {
-        return Err(refuse("the coverage record was taken of another build"));
-    }
-    if coverage.platform.unlike(&run.platform).is_some() {
-        return Err(refuse("the coverage record was taken on another platform"));
-    }
+    let coverage = coverage_of(&dir, &run)?;
     let rules = Rules::compiled()?;
     let (b, c) = (Side::of(base.root())?, Side::of(candidate.root())?);
     let change = Change::of(&b, &c, &rules, Known::of(&run.platform))?;
@@ -205,6 +194,28 @@ pub fn select(args: &SelectArgs) -> Result<Selection> {
     Ok(Selection::new(change.verdict, args.policy, frames))
 }
 
+/// The coverage record in `dir`, which must have been taken of `run`'s
+/// build, on its platform.
+///
+/// # Errors
+/// An invalid diagnostic at `dir` when it was taken of another build or
+/// on another platform; as [`Coverage::read`].
+pub(crate) fn coverage_of(dir: &Path, run: &FidelityRun) -> Result<Coverage> {
+    let coverage = Coverage::read(dir)?;
+    let refuse = |message: &str| {
+        Diagnostic::new(Kind::Invalid, message.to_owned())
+            .at(Place::other(dir.display().to_string()))
+            .expected("the coverage record taken of this base record, on its platform")
+    };
+    if coverage.base != run.build {
+        return Err(refuse("the coverage record was taken of another build"));
+    }
+    if coverage.platform.unlike(&run.platform).is_some() {
+        return Err(refuse("the coverage record was taken on another platform"));
+    }
+    Ok(coverage)
+}
+
 /// The plans in `dir`: each subfolder holding a `plan.json` of the sample
 /// it is named after, prepared by a build of `candidate`. A subfolder
 /// without one is a sample that was not prepared.
@@ -213,7 +224,7 @@ pub fn select(args: &SelectArgs) -> Result<Selection> {
 /// An I/O diagnostic when `dir` cannot be listed; an invalid one at a
 /// folder whose plan names another sample or was prepared by a build of
 /// another tree; as [`FramePlan::read`].
-fn plans(dir: &Path, candidate: &Tree) -> Result<BTreeMap<String, FramePlan>> {
+pub(crate) fn plans(dir: &Path, candidate: &Tree) -> Result<BTreeMap<String, FramePlan>> {
     let entries = fs::read_dir(dir).map_err(|e| Diagnostic::io("list", dir, &e))?;
     let mut plans = BTreeMap::new();
     for entry in entries {

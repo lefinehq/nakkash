@@ -1,0 +1,7 @@
+---
+source: crates/nakkash-eval/src/mutate/../../tests/unit/mutate/harness.rs
+expression: "lines.join(\"\\n\")"
+---
+<dir>/MUT/plan.json: the folder holds the plan of another mutation run; expected an empty folder, or this run's: the same base, seed, count and rules
+<dir>/MUT/mutations/0000.json: the result is of another mutation than the plan's; expected results this run's plan made
+<dir>/base/target/MUT: the run's folder lies in the base tree or record; expected folders apart from the base tree and record
