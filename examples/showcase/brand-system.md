@@ -21,15 +21,15 @@ The film is cut to **120 BPM**: a beat is 15 frames, a bar 60 frames (2 s). Ever
 | # | Act | Label | Frames | Time | What happens |
 |---|---|---|---|---|---|
 | 1 | Construction | `construct` | 0–120 | 0–4.0 s | Crop marks, a ruler and guides through the golden divisions draw from their middles; five rings of radius 320/φⁿ sweep on; the golden spiral draws through them; crosshairs, dimension lines and a spec column tick in. |
-| 2 | Mark | `mark` | 120–270 | 4.0–9.0 s | The tile's outline and the dot's ring draw; the tile fills as the guides fade; the bite grows out of the dot and is cut from the tile, with ripples; the corners round; a light sweep crosses it; at 8.0 s the mark moves into the lockup under motion blur. |
-| 3 | Wordmark | `word` | 270–420 | 9.0–14.0 s | Type metrics draw; the letters rise out of a baseline slot, skewed and blurred, while the tracking closes from +260 to −12; the tagline sets; an ember wave runs through the letters. |
+| 2 | Mark | `mark` | 120–255 | 4.0–8.5 s | The tile's outline and the dot's ring draw; the tile fills as the guides fade; the bite grows out of the dot and is cut from the tile, with ripples; the corners round; a light sweep crosses it; at 8.0 s the mark moves into the lockup under motion blur. |
+| 3 | Wordmark | `word` | 255–420 | 8.5–14.0 s | Type metrics draw; while the mark is still settling, the letters rise out of a baseline slot, skewed, while the tracking closes from +260 to −12; the tagline sets; an ember wave runs through the letters. |
 | 4 | Colour | `palette` | 420–570 | 14.0–19.0 s | On the bar: the palette opens through the mark's own outline (paper to ink). Five swatches grow; names rise, hex codes settle in random order, RGB values tick in, digit wheels roll to each colour's share; a stacked bar grows, a ring draws round the accent. |
 | 5 | Pattern | `pattern` | 570–720 | 19.0–24.0 s | Pushed in. One shape layer: the mark, a repeater that turns every other copy (0 → 90°), a second that turns the pair (0 → 180°), and two that tile it. |
-| 6 | Applications | `apps` | 720–900 | 24.0–30.0 s | The pattern shrinks into a window and becomes a display; the camera pulls back past a phone and two business cards to a wayfinding sign in one move. The sign's dot grows until it is the frame. |
-| 7 | The system | `burst` | 900–1010 | 30.0–33.7 s | On the bar: the lockup arrives on the ember the dot became (2 s), then four cuts on the beat, 15, 15, 10 and 10 frames, under one continuous push: the mark on ink, the pattern on tide, the mark on haze, the pattern on pollen. |
-| 8 | Lockup | `lockup` | 1010–1080 | 33.7–36.0 s | The mark comes in large and moves into place, landing on the bar at 34.1 s; the word rises, the tagline sets, construction rings redraw round the dot, crop marks return, a sweep crosses the word. Complete at 35.1 s and held, still moving, to the end. |
+| 6 | Applications | `apps` | 720–900 | 24.0–30.0 s | The pattern shrinks into a window and becomes a display; the camera pulls back past a phone whose screen is the pattern in tide and pollen and two business cards to a wayfinding sign in one move. The sign's dot grows until it is the frame. |
+| 7 | The system | `burst` | 900–1010 | 30.0–33.7 s | On the bar: the wordmark across the frame, set whole on the ember the dot became and pushing in (2 s); then four cuts on the beat, 15, 15, 10 and 10 frames, under one push from 100 % to 130 %: the mark on ink, the pattern on tide, the mark on haze, the pattern on pollen. |
+| 8 | Lockup | `lockup` | 1010–1080 | 33.7–36.0 s | The mark comes in large and moves into place, landing on the bar at 34.1 s; the word slides out from behind it (down from under it in 1:1), the tagline rises through its own slot, construction rings redraw round the dot, crop marks return, a sweep crosses the word. Complete at 35.0 s; the push runs on through the last frame. |
 
-The **sting** plays frames 75–315 of acts 1–3 (the mark already under construction at its first frame), then act 7's four cuts at 8.0 s and the lockup at 9.7 s, landing on the bar at 10.1 s.
+The **sting** plays frames 120–360 of acts 1–3 (it opens on the finished construction as the mark starts), then act 7's four cuts at 8.0 s and the lockup at 9.7 s, landing on the bar at 10.1 s.
 
 The **square** keeps every beat and time. What changes is the layout: the spec column gives way to the labels on the geometry, the type metrics are labelled at the right margin, the lockup stacks the mark over the word, the swatches narrow to 176 px and drop their RGB line, the applications' screen is square and the world behind it moves in to keep the same gaps.
 
@@ -46,7 +46,7 @@ Every move uses one of six curves, and durations grow with distance (12 frames p
 | `in-out-sine` | the camera and drifts, one key pair each |
 | `out-back(1)` | landings only, 3.7 % overshoot |
 
-Staggers are 2 frames (67 ms). A move leads and its fade follows: opacity has its own animator or track, on `out-sine`, never linear on a moving thing. The four cuts share one push (`cubic(.3,.25,.7,.8)`, scale 1 → 1.1 over 50 frames), so the motion carries across each cut.
+Staggers are 2 frames (67 ms). A move leads and its fade follows: opacity has its own animator or track, on `out-sine`, never linear on a moving thing. The four cuts share one push (`cubic(.3,.25,.7,.8)`, scale 1 → 1.3 over 50 frames), so the motion carries across each cut. The wordmark is never faded in: it rises through its baseline slot, slides out from behind the mark, or is set whole on a cut.
 
 ## Type and colour
 
@@ -59,13 +59,14 @@ Staggers are 2 frames (67 ms). A move leads and its fade follows: opacity has it
 
 | Measure | Film | Sting | Square |
 |---|---|---|---|
-| `nakkash check` | `OK 529`, nothing found | `OK 161`, nothing found | `OK 486`, nothing found |
-| Compositions, layers written | 13, 166 | 4, 53 | 13, 155 |
-| Animation | 325 tracks, 669 keys, 122 text animators | 169 tracks, 352 keys, 46 animators | 308 tracks, 635 keys, 107 animators |
-| Values that follow a slot | 302 | 132 | 291 |
+| `nakkash check` | `OK 499`, nothing found | `OK 155`, nothing found | `OK 456`, nothing found |
+| Compositions, layers written | 13, 157 | 4, 54 | 13, 146 |
+| Animation | 302 tracks, 623 keys, 109 text animators | 168 tracks, 350 keys, 45 animators | 285 tracks, 589 keys, 94 animators |
+| Values that follow a slot | 285 | 134 | 274 |
 | Render, `precise`, one core of a 16-core EPYC box | 2,479 s for 1,080 frames (2.3 s a frame) | 610 s for 360 frames | 1,234 s for 1,080 frames |
-| `check` on the same core | 883 s | 72 s of gates, 90 s in all | 749 s |
-| Stillness | Longest stretch where under 0.02 % of pixels change by more than 12 levels: 19 frames (0.63 s, the wordmark read before the palette opens) | 18 frames | 17 frames |
+| `check` on the same core | about 15 min | about 1.5 min | about 12 min |
+
+Render times were measured on the cut before the last revision (the first burst shot, the final lockup and the phone screen changed since); the scenes are no heavier now.
 
 The tests in `crates/nakkash-cli/tests/showcase.rs` keep all three passing `check`.
 
