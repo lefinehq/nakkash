@@ -280,6 +280,45 @@ fn the_base_is_its_own_candidate_on_the_real_box_pass() {
     assert_eq!(changed(&edited), ["box_pass"]);
 }
 
+/// Edits of the real `box_pass` a search would make to speed it up, each
+/// on the tree as the one before left it: the running sum's loops turned
+/// inside out, its window read with `chunks_exact`, the division by the
+/// width hoisted into a reciprocal, and the partial pixels' weight fused
+/// with `mul_add`. Every one is confined.
+#[test]
+fn optimisations_of_the_real_box_pass_are_confined() {
+    let b = crate::regions::tests::base_of(&real(), "confine-real-opt-b");
+    let regions = found(&b, vec![box_pass()]).unwrap();
+    let c = clone(&b, "confine-real-opt-c");
+    let edits = [
+        replace(
+            "src/blur.rs",
+            "    for p in &padded[1..2 * whole + 2] {\n        for c in 0..4 {\n            sum[c] += f64::from(p[c]);\n        }\n    }",
+            "    for c in 0..4 {\n        for p in &padded[1..2 * whole + 2] {\n            sum[c] += f64::from(p[c]);\n        }\n    }",
+        ),
+        replace(
+            "src/blur.rs",
+            "        for p in &padded[1..2 * whole + 2] {\n            sum[c] += f64::from(p[c]);\n        }",
+            "        for p in padded[1..2 * whole + 2].chunks_exact(1) {\n            sum[c] += f64::from(p[0][c]);\n        }",
+        ),
+        replace(
+            "src/blur.rs",
+            "    let width = (2 * whole + 1) as f32 + 2.0 * part;\n",
+            "    let width = (2 * whole + 1) as f32 + 2.0 * part;\n    let inverse = width.recip();\n",
+        ),
+        replace(
+            "src/blur.rs",
+            "            out[c] = ((sum[c] + f64::from(part) * f64::from(low[c] + high[c])) as f32) / width;",
+            "            out[c] = (f64::from(part).mul_add(f64::from(low[c] + high[c]), sum[c]) as f32) * inverse;",
+        ),
+    ];
+    for edit in edits {
+        apply(&c, std::slice::from_ref(&edit));
+        let edited = judged_trees(&b, &c, &regions);
+        assert_eq!(changed(&edited), ["box_pass"], "{edit:?}");
+    }
+}
+
 #[test]
 fn a_base_tree_that_moved_is_refused() {
     let b = base("confine-moved-b");

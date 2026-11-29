@@ -1,0 +1,5 @@
+---
+source: crates/nakkash-eval/src/confine/../../tests/unit/confine/text.rs
+expression: "format!(\"{line}: {}\", refused.reason)"
+---
+2: the region holds a cast to `usize` of `u32::from (x)`, which is no local, literal, constant, field, index, method call's result, arithmetic or cast: its type could be a function's, which can turn into an address

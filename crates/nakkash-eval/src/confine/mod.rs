@@ -20,7 +20,10 @@
 //!    lifted but a tool's, no length but a small literal, no generic
 //!    helper, and its own item under its name; every path it names is a
 //!    local, a helper, the prelude's, an allowed standard path or one the
-//!    base region names. Its own item keeps its visibility and
+//!    base region names; every method it calls is the base region's or a
+//!    pure one of the table; no function or closure is a value, only
+//!    called, and nothing whose type could be a function's is cast to an
+//!    integer. Its own item keeps its visibility and
 //!    signature, so its callers' code means what it meant; a helper is
 //!    private and takes a name the base never spells, so it shadows
 //!    nothing.

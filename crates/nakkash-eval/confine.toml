@@ -20,6 +20,22 @@
 #   value differs between runs); a region also holds no raw borrow, no raw
 #   pointer or function pointer type, and casts with `as` no item but a
 #   constant;
+# - `pure`: the methods a region may call beyond those the base region
+#   calls, by name: pure ones of the standard library's numbers, slices,
+#   iterators, `Vec`, `Option` and `Result`, none that writes through a
+#   shared reference (`set`, `replace`, `get_or_init`, `borrow_mut`,
+#   `lock`) or acts outside (`spawn`); `prefixes`: name prefixes that are
+#   pure too (`saturating_add`, `wrapping_mul`, `checked_div`);
+#   `arities`: methods of `pure` a region may call only with this many
+#   arguments, since with another count they are another type's (`take(n)`
+#   of an iterator, not `take()` of a cell; `swap(a, b)` of a slice, not
+#   `swap(other)` of a cell);
+# - `callers`: the methods and functions (by a path's last segment) that
+#   call the callable they take last and never hand it back: a function or
+#   closure may stand there, as `p.map(f32::to_bits)` does; anywhere else
+#   it may only be called, or a closure bound by a `let` to one name;
+# - `units`: the prelude's unit values a region may write as a value; a
+#   unit variant the base region matches on may be one too;
 # - `lints`: the only lint tools whose lints `allow` and `expect` may
 #   name, so no lint that bounds the compiler (`long_running_const_eval`)
 #   is lifted;
@@ -35,10 +51,15 @@
 # Every named field a region reads or writes must be one the base region
 # uses (a tuple index is always allowed).
 #
+# A cast with `as` to a type other than `f32` or `f64` casts a local, a
+# literal, a constant, a field, an index, a method call's result,
+# arithmetic or another cast: never a call, a block, an `if` or a `match`,
+# whose type could be a function's.
+#
 # Every other path a region names must be a local, a helper the region
 # defines, or one the base region's own text names: what the base already
-# reaches. A method call is not a path: it is allowed on any value, which
-# can only come from the paths above.
+# reaches. A method a region calls is one the base region calls or one of
+# `pure`.
 
 kinds = ["fn", "const"]
 
@@ -62,6 +83,53 @@ methods = [
   "as_ptr", "as_mut_ptr", "as_ptr_range", "as_mut_ptr_range", "into_raw", "addr",
   "expose_provenance", "align_offset", "leak",
 ]
+
+pure = [
+  # Lengths, slices and their windows.
+  "len", "is_empty", "iter", "iter_mut", "into_iter", "chunks", "chunks_mut", "chunks_exact",
+  "chunks_exact_mut", "rchunks", "windows", "split_at", "split_at_mut", "split_first",
+  "split_last", "first", "last", "get", "get_mut", "as_slice", "as_mut_slice", "to_vec",
+  "contains", "starts_with", "ends_with", "fill", "fill_with", "copy_from_slice",
+  "clone_from_slice", "swap", "reverse", "rotate_left", "rotate_right", "sort_by",
+  "sort_unstable_by", "sort_by_key", "sort_unstable_by_key", "binary_search_by",
+  "partition_point",
+  # `Vec`, written only through `&mut`.
+  "push", "pop", "clear", "resize", "resize_with", "extend", "extend_from_slice", "truncate",
+  "retain", "reserve", "capacity",
+  # Iterators.
+  "zip", "map", "enumerate", "rev", "take", "skip", "step_by", "chain", "filter", "filter_map",
+  "flat_map", "flatten", "take_while", "skip_while", "map_while", "inspect", "peekable",
+  "scan", "fold", "try_fold", "reduce", "for_each", "sum", "product", "count", "nth", "next",
+  "next_back", "all", "any", "find", "find_map", "position", "rposition", "min", "max",
+  "min_by", "max_by", "min_by_key", "max_by_key", "copied", "cloned", "collect", "unzip",
+  # Numbers.
+  "clamp", "abs", "abs_diff", "signum", "floor", "ceil", "round", "round_ties_even", "trunc",
+  "fract", "sqrt", "recip", "mul_add", "powi", "powf", "exp", "exp2", "ln", "log2", "log10",
+  "hypot", "copysign", "to_bits", "from_bits", "is_finite", "is_nan", "is_infinite",
+  "is_sign_negative", "is_sign_positive", "total_cmp", "partial_cmp", "cmp", "eq", "ne",
+  "lt", "le", "gt", "ge", "pow", "rem_euclid", "div_euclid", "div_ceil", "leading_zeros",
+  "trailing_zeros", "count_ones", "is_power_of_two", "next_power_of_two", "to_degrees",
+  "to_radians", "midpoint",
+  # `Option`, `Result`, `bool` and conversions.
+  "is_some", "is_none", "is_some_and", "is_none_or", "is_ok", "is_err", "unwrap",
+  "unwrap_or", "unwrap_or_else", "unwrap_or_default", "expect", "map_or", "map_or_else",
+  "and_then", "or_else", "ok", "ok_or", "map_err", "then", "then_some", "into", "try_into",
+  "clone", "to_owned", "as_ref", "as_mut",
+]
+
+prefixes = ["saturating_", "wrapping_", "checked_"]
+
+callers = [
+  "map", "map_or", "map_or_else", "and_then", "or_else", "unwrap_or_else", "map_err",
+  "is_some_and", "is_none_or", "then", "filter", "filter_map", "flat_map", "take_while",
+  "skip_while", "map_while", "inspect", "scan", "fold", "try_fold", "reduce", "for_each",
+  "all", "any", "find", "find_map", "position", "rposition", "min_by", "max_by",
+  "min_by_key", "max_by_key", "sort_by", "sort_unstable_by", "sort_by_key",
+  "sort_unstable_by_key", "binary_search_by", "partition_point", "fill_with", "resize_with",
+  "retain", "from_fn", "repeat_with", "successors",
+]
+
+units = ["None"]
 
 lints = ["clippy"]
 
@@ -104,3 +172,7 @@ debug_assert_ne = "arguments"
 matches = "pattern"
 unreachable = "arguments"
 vec = "list"
+
+[arities]
+swap = 2
+take = 1

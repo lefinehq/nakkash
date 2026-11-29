@@ -208,6 +208,25 @@ fn against_base(helper: &str, bound: &[&str]) -> Result<Read, Refusal> {
 )]
 #[case::tuple_index("fn h(p: (u32, u32)) -> u32 {\n    p.0 + p.1\n}\n")]
 #[case::lifetime_parameter("fn h<'a>(a: &'a [u32]) -> &'a [u32] {\n    a\n}\n")]
+#[case::pure_methods(
+    "fn h(xs: &[f32], ys: &mut [f32], k: u32) -> u32 {\n    for (x, y) in xs.chunks_exact(4).zip(ys.chunks_exact_mut(4)) {\n        y[0] = x[0].mul_add(2.0, x[1]).clamp(0.0, 1.0);\n    }\n    k.saturating_sub(1).wrapping_add(2).checked_div(3).unwrap_or(0)\n}\n"
+)]
+#[case::arities(
+    "fn h(xs: &mut [u32]) -> u32 {\n    xs.swap(0, 1);\n    xs.iter().take(2).sum()\n}\n"
+)]
+#[case::fn_item_in_a_caller("fn h(p: [f32; 4]) -> [u32; 4] {\n    p.map(f32::to_bits)\n}\n")]
+#[case::closures_called(
+    "fn h(xs: &[u32]) -> u32 {\n    let mut n = 0;\n    let mut bump = |x: u32| n += x;\n    bump(1);\n    let f = |x: u32| x + 1;\n    xs.iter().map(|x| f(*x)).fold(n, |a, b| a + b)\n}\n"
+)]
+#[case::closure_in_a_path_caller(
+    "fn h() -> [u32; 4] {\n    std::array::from_fn(|i| i as u32)\n}\n"
+)]
+#[case::unit_values(
+    "fn h(xs: &[u32]) -> Option<u32> {\n    let mut best = None;\n    for x in xs {\n        best = Some(*x);\n    }\n    best\n}\n"
+)]
+#[case::numeric_casts(
+    "fn h(xs: &[u8], p: (u8, u8), x: i8) -> usize {\n    let n = xs[0] as usize + p.0 as usize + xs.len() as usize + (-x) as usize;\n    n + (1 + 2) as usize + 3u8 as usize + x as u8 as usize + u32::from(xs[1]) as f32 as usize\n}\n"
+)]
 fn a_text_naming_only_what_it_may_reads(#[case] helper: &str) {
     against_base(helper, &[]).unwrap();
 }
@@ -307,6 +326,69 @@ fn a_text_naming_only_what_it_may_reads(#[case] helper: &str) {
     "fn h() -> usize {\n    Box::leak(Box::new(0u8)) as *mut u8 as usize\n}\n"
 )]
 #[case::unparsed_macro("unparsed_macro", "fn h() {\n    assert!(fn);\n}\n")]
+#[case::fn_item_local(
+    "fn_item_local",
+    "fn h() -> usize {\n    let f = f32::to_bits;\n    f as usize\n}\n"
+)]
+#[case::fn_item_tuple(
+    "fn_item_tuple",
+    "fn h() -> usize {\n    let t = (f32::to_bits, 0u8);\n    t.0 as usize\n}\n"
+)]
+#[case::fn_item_closure(
+    "fn_item_closure",
+    "fn h() -> usize {\n    let g = || f32::to_bits;\n    let f = g();\n    f as usize\n}\n"
+)]
+#[case::fn_item_some(
+    "fn_item_some",
+    "fn h() -> Option<usize> {\n    Some(f32::to_bits).map(|f| f as usize)\n}\n"
+)]
+#[case::constructor_value(
+    "constructor_value",
+    "fn h() -> usize {\n    let f = Some::<u8>;\n    f as usize\n}\n"
+)]
+#[case::closure_lub(
+    "closure_lub",
+    "fn h(c: bool) -> usize {\n    let a = || 1u8;\n    let b = || 2u8;\n    let f = if c { a } else { b };\n    f as usize\n}\n"
+)]
+#[case::closure_array(
+    "closure_array",
+    "fn h() -> usize {\n    let two = [|| 1u8, || 2u8];\n    two[0] as usize\n}\n"
+)]
+#[case::closure_identity(
+    "closure_identity",
+    "fn h() -> u8 {\n    let f = std::convert::identity(|| 1u8);\n    f()\n}\n"
+)]
+#[case::closure_fold_init(
+    "closure_fold_init",
+    "fn h() -> u8 {\n    (0..1).fold(|| 1u8, |a, _| a)()\n}\n"
+)]
+#[case::closure_clone(
+    "closure_clone",
+    "fn h() -> u8 {\n    let a = || 1u8;\n    let b = a.clone();\n    b()\n}\n"
+)]
+#[case::screaming_helper(
+    "screaming_helper",
+    "fn H() -> u8 {\n    1\n}\n\nfn h() -> usize {\n    H as usize\n}\n"
+)]
+#[case::call_cast("call_cast", "fn h(x: u8) -> usize {\n    u32::from(x) as usize\n}\n")]
+#[case::if_cast(
+    "if_cast",
+    "fn h(c: bool) -> usize {\n    (if c { 1u8 } else { 2 }) as usize\n}\n"
+)]
+#[case::method_set("method_set", "fn h(x: &[u32]) {\n    x.set(1);\n}\n")]
+#[case::method_get_or_init(
+    "method_get_or_init",
+    "fn h(x: &[u32]) -> u32 {\n    *x.get_or_init(|| 1)\n}\n"
+)]
+#[case::method_borrow_mut("method_borrow_mut", "fn h(x: &[u32]) {\n    x.borrow_mut();\n}\n")]
+#[case::method_lock("method_lock", "fn h(x: &[u32]) {\n    let _g = x.lock();\n}\n")]
+#[case::method_replace("method_replace", "fn h(x: &[u32]) {\n    x.replace(2);\n}\n")]
+#[case::method_spawn("method_spawn", "fn h(x: &[u32]) {\n    x.spawn();\n}\n")]
+#[case::method_take_cell("method_take_cell", "fn h(x: &[u32]) {\n    x.take();\n}\n")]
+#[case::method_swap_cell(
+    "method_swap_cell",
+    "fn h(x: &[u32], y: &[u32]) {\n    x.swap(y);\n}\n"
+)]
 fn a_text_naming_what_it_may_not_is_refused(#[case] name: &str, #[case] helper: &str) {
     let refused = against_base(helper, &[]).unwrap_err();
     let line = refused.line.map_or("-".to_owned(), |line| line.to_string());
@@ -338,6 +420,41 @@ fn a_field_the_base_does_not_use_is_refused(#[case] name: &str, #[case] line: &s
     );
     let same = LAY.replacen("w as u32", "(chain.base.width + w) as u32", 1);
     check(&same, Within::Module, "lay", &table(), Some(&vocabulary)).unwrap();
+}
+
+/// A base that calls a method of its own crate's type and matches on a
+/// unit variant.
+const FOOT: &str = "fn reach(f: &Foot, e: Edges) -> f64 {\n    match e {\n        Edges::Repeat => f.long(),\n        _ => 0.0,\n    }\n}\n";
+
+/// `text`, an edit of `FOOT`, held to what `FOOT` reaches.
+fn against_foot(text: &str) -> Result<Read, Refusal> {
+    let base = check(FOOT, Within::Module, "reach", &table(), None).unwrap();
+    let vocabulary = Vocabulary {
+        base: base.reaches,
+        bound: BTreeSet::new(),
+    };
+    check(text, Within::Module, "reach", &table(), Some(&vocabulary))
+}
+
+/// A method the base calls is allowed whatever the table says, and a unit
+/// variant the base matches on may be a value; a method neither calls nor
+/// lists is refused.
+#[test]
+fn the_base_regions_methods_and_units_are_allowed() {
+    let more = FOOT.replacen("f.long(),", "f.long() + f.long(),", 1);
+    against_foot(&more).unwrap();
+    let unit = FOOT.replacen(
+        "    match e {",
+        "    let _d = Edges::Repeat;\n    match e {",
+        1,
+    );
+    against_foot(&unit).unwrap();
+    let wide = FOOT.replacen("f.long(),", "f.wide(),", 1);
+    let refused = against_foot(&wide).unwrap_err();
+    insta::assert_snapshot!(
+        "refused_method_unknown",
+        format!("{}: {}", refused.line.unwrap_or(0), refused.reason)
+    );
 }
 
 #[test]
