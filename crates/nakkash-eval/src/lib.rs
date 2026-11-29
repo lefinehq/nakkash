@@ -35,9 +35,9 @@ pub mod plan;
 pub mod profile;
 pub mod record;
 pub mod rules;
+pub mod run;
 pub mod select;
 pub mod source;
-pub mod run;
 pub mod trees;
 
 #[cfg(test)]

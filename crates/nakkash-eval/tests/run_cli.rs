@@ -21,7 +21,7 @@ use nakkash_eval::plan::{self, FrameRef, Order};
 use nakkash_eval::profile::table::{Executed, FnId, FunctionTable};
 use nakkash_eval::rules::Rules;
 use nakkash_eval::run::report::{Against, Cause, EvalReport, Failure, LimitPolicy, Mode, Verdict};
-use nakkash_eval::run::selection::{Inputs, Picked, Reason, Selector};
+use nakkash_eval::run::selection::{ByCoverage, Inputs, Picked, Reason, Selector};
 use nakkash_eval::run::time::{self, TimeArgs};
 use nakkash_eval::run::{RunArgs, evaluate, exit_code};
 use nakkash_format::{Kind, Result};
@@ -222,15 +222,60 @@ exit 1
     )
 }
 
+/// What a fixture's trees hold and what its coverage says the frames ran.
+struct Setup {
+    /// The trees' files: each path and its text.
+    files: Vec<(&'static str, &'static str)>,
+    /// The functions the coverage counts (a [`FunctionTable`]).
+    table: serde_json::Value,
+    /// What frame `index` of sample `id` ran while drawing.
+    ran: fn(&str, usize) -> Executed,
+}
+
+impl Default for Setup {
+    /// One file no binary is built from; two functions every frame runs,
+    /// `draw` (bucket 3) and `blur` (bucket 1).
+    fn default() -> Setup {
+        Setup {
+            files: vec![("a.txt", "one")],
+            table: serde_json::json!({
+                "functions": [
+                    {"name": "_RNvCs0_3toy4draw", "file": "crates/toy/src/lib.rs", "first_line": 1, "last_line": 9},
+                    {"name": "_RNvCs0_3toy4blur", "file": "crates/toy/src/blur.rs", "first_line": 1, "last_line": 9},
+                ],
+                "counted": {"count": 2, "hash": "00000000000000000000000000000003"},
+            }),
+            ran: |_, _| Executed(vec![(FnId(0), 3), (FnId(1), 1)]),
+        }
+    }
+}
+
 impl Fixture {
     /// A base record of `m001` (3 frames) and `m002` (2), `m003` failed,
     /// made by a clean tree's build, and a candidate built from a clean
     /// clone of it that draws the record's bits.
     fn new(name: &str, mode: Mode) -> Fixture {
+        Fixture::of(name, mode, &Setup::default())
+    }
+
+    /// [`Fixture::new`] with the trees and coverage of `setup`.
+    fn of(name: &str, mode: Mode, setup: &Setup) -> Fixture {
         let dir = scratch(name);
         let base_tree = dir.join("base-tree");
         fs::create_dir_all(&base_tree).unwrap();
-        fs::write(base_tree.join("a.txt"), "one").unwrap();
+        for (file, text) in &setup.files {
+            let path = base_tree.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        if base_tree.join("Cargo.toml").exists() {
+            let locked = Command::new("cargo")
+                .args(["generate-lockfile", "--offline"])
+                .current_dir(&base_tree)
+                .output()
+                .unwrap();
+            assert!(locked.status.success(), "{locked:?}");
+        }
         git(&base_tree, &["init", "-q"]);
         git(&base_tree, &["add", "."]);
         git(&base_tree, &["commit", "-q", "-m", "first"]);
@@ -248,14 +293,7 @@ impl Fixture {
         let record = dir.join("R");
         let stub = dir.join("stub");
         let rules = Rules::compiled().unwrap();
-        let table: FunctionTable = serde_json::from_value(serde_json::json!({
-            "functions": [
-                {"name": "_RNvCs0_3toy4draw", "file": "crates/toy/src/lib.rs", "first_line": 1, "last_line": 9},
-                {"name": "_RNvCs0_3toy4blur", "file": "crates/toy/src/blur.rs", "first_line": 1, "last_line": 9},
-            ],
-            "counted": {"count": 2, "hash": "00000000000000000000000000000003"},
-        }))
-        .unwrap();
+        let table: FunctionTable = serde_json::from_value(setup.table.clone()).unwrap();
         let mut coverage = Coverage {
             schema: CoverageSchema::V1,
             base: build.clone(),
@@ -317,15 +355,16 @@ impl Fixture {
                     frames: reused,
                 },
             );
-            // Every frame runs `draw` (bucket 3), and `blur` (bucket 1).
-            let ran = Phases {
-                prepare: Executed::default(),
-                draw: Executed(vec![(FnId(0), 3), (FnId(1), 1)]),
-            };
             let covered: Vec<FrameCoverage> = (0..count)
-                .map(|index| FrameCoverage {
-                    index,
-                    conditions: vec![ran.clone(); rules.condition.len()],
+                .map(|index| {
+                    let ran = Phases {
+                        prepare: Executed::default(),
+                        draw: (setup.ran)(id, index),
+                    };
+                    FrameCoverage {
+                        index,
+                        conditions: vec![ran; rules.condition.len()],
+                    }
                 })
                 .collect();
             coverage
@@ -466,6 +505,26 @@ impl Fixture {
         }
     }
 
+    /// Evaluates with the selection itself, under the whole-process policy.
+    fn select(&self) -> EvalReport {
+        let evaluator = Build {
+            commit: Some("e0".to_owned()),
+            tree: None,
+            profile: "release".to_owned(),
+        };
+        evaluate(&self.args, &ByCoverage::default(), &evaluator, 42).unwrap()
+    }
+
+    /// Commits `text` as `file` in the candidate tree, and makes the stub
+    /// the build of that commit.
+    fn change_candidate(&self, file: &str, text: &str) {
+        let tree = &self.args.candidate_tree;
+        fs::write(tree.join(file), text).unwrap();
+        git(tree, &["commit", "-q", "-am", "change"]);
+        let commit = git(tree, &["rev-parse", "HEAD"]);
+        rebuild(&self.stub, self.build.commit.as_deref().unwrap(), &commit);
+    }
+
     /// Evaluates with every frame's reason given by `reason`.
     fn run(&self, reason: impl Fn(&str, usize) -> Reason) -> EvalReport {
         let samples = SAMPLES
@@ -545,6 +604,22 @@ impl Fixture {
             serde_json::to_string(&frame).unwrap(),
         )
         .unwrap();
+    }
+}
+
+/// Names `commit` for `old` in every file the stub writes as the
+/// candidate's (its probe, plans, draws and runs), not in its script.
+fn rebuild(dir: &Path, old: &str, commit: &str) {
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            if !path.ends_with("bin") {
+                rebuild(&path, old, commit);
+            }
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        fs::write(&path, text.replace(old, commit)).unwrap();
     }
 }
 
@@ -1187,4 +1262,154 @@ fn a_selection_of_the_wrong_shape_is_the_evaluators_failure() {
     assert!(evaluated.is_err());
     assert_eq!(exit_code(&evaluated), 1);
     assert!(!fixture.args.out.join("report.json").exists());
+}
+
+/// The engine of [`workspace`]: an even frame's function and an odd one's.
+const ENGINE: &str = "//! The engine.
+
+pub mod diff;
+
+/// An even frame.
+pub fn even(frame: u64) -> u64 {
+    frame * 2 + 1
+}
+
+/// An odd frame.
+pub fn odd(frame: u64) -> u64 {
+    frame * 3 + 1
+}
+";
+
+/// The measure of [`workspace`], a `[[metric]]` item.
+const MEASURE: &str = "//! The measure.
+
+/// The content error.
+pub fn content(a: u64, b: u64) -> u64 {
+    a.abs_diff(b)
+}
+";
+
+/// A workspace the selection reads as `nakkash`'s, and coverage in which
+/// even frames run `even`, odd ones `odd`, and every frame `content`.
+fn workspace() -> Setup {
+    Setup {
+        files: vec![
+            (
+                "Cargo.toml",
+                "[workspace]\nmembers = [\"crates/nakkash-engine\", \"crates/nakkash-cli\"]\nresolver = \"3\"\n",
+            ),
+            (
+                "crates/nakkash-engine/Cargo.toml",
+                "[package]\nname = \"nakkash-engine\"\nversion = \"0.1.0\"\nedition = \"2024\"\npublish = false\n",
+            ),
+            ("crates/nakkash-engine/src/lib.rs", ENGINE),
+            ("crates/nakkash-engine/src/diff.rs", MEASURE),
+            (
+                "crates/nakkash-cli/Cargo.toml",
+                "[package]\nname = \"nakkash-cli\"\nversion = \"0.1.0\"\nedition = \"2024\"\npublish = false\n\n[[bin]]\nname = \"nakkash\"\npath = \"src/main.rs\"\n\n[dependencies]\nnakkash-engine = { path = \"../nakkash-engine\" }\n",
+            ),
+            (
+                "crates/nakkash-cli/src/main.rs",
+                "//! Draws a frame.\n\nfn main() {\n    let frame = std::env::args().count() as u64;\n    let drawn = match frame % 2 {\n        0 => nakkash_engine::even(frame),\n        _ => nakkash_engine::odd(frame),\n    };\n    println!(\"{}\", nakkash_engine::diff::content(drawn, frame));\n}\n",
+            ),
+        ],
+        table: serde_json::json!({
+            "functions": [
+                {"name": "_RNvCs0_14nakkash_engine4even", "file": "crates/nakkash-engine/src/lib.rs", "first_line": 6, "last_line": 8},
+                {"name": "_RNvCs0_14nakkash_engine3odd", "file": "crates/nakkash-engine/src/lib.rs", "first_line": 11, "last_line": 13},
+                {"name": "_RNvNtCs0_14nakkash_engine4diff7content", "file": "crates/nakkash-engine/src/diff.rs", "first_line": 4, "last_line": 6},
+            ],
+            "counted": {"count": 3, "hash": "00000000000000000000000000000003"},
+        }),
+        ran: |_, index| match index % 2 {
+            0 => Executed(vec![(FnId(0), 3), (FnId(2), 1)]),
+            _ => Executed(vec![(FnId(1), 3), (FnId(2), 1)]),
+        },
+    }
+}
+
+/// The frames the reuse list takes from jobs' draws, by sample.
+fn from_draws(fixture: &Fixture) -> Vec<(String, Vec<usize>)> {
+    let reuse: Reuse =
+        serde_json::from_slice(&fs::read(fixture.stub.join("seen-reuse.json")).unwrap()).unwrap();
+    (reuse.samples.iter())
+        .flat_map(|(id, s)| {
+            (s.sources.iter())
+                .filter(|src| src.kind == SourceKind::Draws)
+                .map(move |src| (id.clone(), src.frames.keys().copied().collect()))
+        })
+        .collect()
+}
+
+#[test]
+fn the_selection_of_an_unchanged_candidate_assembles_without_drawing() {
+    let fixture = Fixture::of("select-same", Mode::Ledger, &workspace());
+    let report = fixture.select();
+    // Nothing affected: the ledger is still assembled.
+    assert_eq!(
+        report.verdict,
+        Verdict::AffectsNoFrame,
+        "{:?}",
+        report.verdict
+    );
+    assert!(report.ledger.is_some());
+    assert_eq!(
+        report.frames.by_reason,
+        BTreeMap::from([("unaffected".to_owned(), 5)])
+    );
+    // Only the audit draws, and the record vouches for every frame.
+    assert_eq!((report.frames.drawn, report.frames.audited), (3, 3));
+    assert!(from_draws(&fixture).is_empty());
+    assert_eq!(fixture.calls().last().unwrap(), "C assemble 4");
+}
+
+#[test]
+fn the_selection_of_a_metric_only_change_draws_nothing() {
+    let fixture = Fixture::of("select-metric", Mode::Ledger, &workspace());
+    fixture.change_candidate(
+        "crates/nakkash-engine/src/diff.rs",
+        &MEASURE.replace("a.abs_diff(b)", "a.abs_diff(b) * 2"),
+    );
+    let report = fixture.select();
+    // Nothing affected: the ledger is still assembled.
+    assert_eq!(
+        report.verdict,
+        Verdict::AffectsNoFrame,
+        "{:?}",
+        report.verdict
+    );
+    assert!(report.ledger.is_some());
+    assert_eq!(
+        report.frames.by_reason,
+        BTreeMap::from([("unaffected".to_owned(), 5)])
+    );
+    assert_eq!((report.frames.drawn, report.frames.audited), (3, 3));
+    assert!(from_draws(&fixture).is_empty());
+    assert!(!fixture.calls().iter().any(|c| c.contains("plain")));
+}
+
+#[test]
+fn the_selection_of_a_function_change_draws_the_frames_that_ran_it() {
+    let fixture = Fixture::of("select-odd", Mode::Ledger, &workspace());
+    fixture.change_candidate(
+        "crates/nakkash-engine/src/lib.rs",
+        &ENGINE.replace("frame * 3 + 1", "frame * 3 + 2"),
+    );
+    let report = fixture.select();
+    assert_eq!(
+        report.verdict,
+        Verdict::LedgerWritten,
+        "{:?}",
+        report.verdict
+    );
+    assert_eq!(
+        report.frames.by_reason,
+        BTreeMap::from([("code".to_owned(), 2), ("unaffected".to_owned(), 3)])
+    );
+    // The odd frames, and the audit's three of the three others.
+    assert_eq!(
+        from_draws(&fixture),
+        [("m001".to_owned(), vec![1]), ("m002".to_owned(), vec![1])]
+    );
+    assert_eq!((report.frames.drawn, report.frames.audited), (5, 3));
 }
