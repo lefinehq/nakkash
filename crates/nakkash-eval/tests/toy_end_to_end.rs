@@ -15,7 +15,8 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use nakkash_eval::change::{Change, Side};
 use nakkash_eval::mutate::{apply, generate};
@@ -101,23 +102,41 @@ fn build(tree: &Path, target: &Path, counted: bool) -> Option<PathBuf> {
     built.then(|| target.join("release/nakkash"))
 }
 
+/// How long one frame may draw: a mutation may make a loop endless (a
+/// deleted `+= 1`, a step of 0).
+const FRAME_LIMIT: Duration = Duration::from_secs(10);
+
 /// Each frame's hash line, drawn by `binary`, or how it failed.
 fn hashes(binary: &Path) -> Vec<String> {
-    (0..FRAMES)
-        .map(|frame| {
-            // A binary with counters writes them beside it, never into the
-            // folder the test runs in.
-            let output = Command::new(binary)
-                .arg(frame.to_string())
-                .env("LLVM_PROFILE_FILE", binary.with_extension("profraw"))
-                .output()
-                .unwrap();
-            match output.status.success() {
-                true => String::from_utf8_lossy(&output.stdout).into_owned(),
-                false => format!("failed: {}", output.status),
-            }
-        })
-        .collect()
+    (0..FRAMES).map(|frame| drawn(binary, frame)).collect()
+}
+
+/// Frame `frame`'s hash line, drawn by `binary`, or how it failed: its
+/// exit, or that it ran past [`FRAME_LIMIT`] and was stopped.
+fn drawn(binary: &Path, frame: u64) -> String {
+    // A binary with counters writes them beside it, never into the folder
+    // the test runs in.
+    let mut child = Command::new(binary)
+        .arg(frame.to_string())
+        .env("LLVM_PROFILE_FILE", binary.with_extension("profraw"))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let started = Instant::now();
+    while child.try_wait().unwrap().is_none() {
+        if started.elapsed() > FRAME_LIMIT {
+            child.kill().unwrap();
+            child.wait().unwrap();
+            return "failed: ran past the limit".to_owned();
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let output = child.wait_with_output().unwrap();
+    match output.status.success() {
+        true => String::from_utf8_lossy(&output.stdout).into_owned(),
+        false => format!("failed: {}", output.status),
+    }
 }
 
 /// The toolchain's tool folder and sysroot.
