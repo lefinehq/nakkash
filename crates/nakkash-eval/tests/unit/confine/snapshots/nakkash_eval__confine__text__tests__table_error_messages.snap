@@ -2,8 +2,10 @@
 source: crates/nakkash-eval/src/confine/../../tests/unit/confine/text.rs
 expression: "lines.join(\"\\n\")"
 ---
-crates/nakkash-eval/confine.toml: unknown field `more`, expected one of `kinds`, `refused`, `macros`, `in_macros`, `attributes`; expected a table as `crates/nakkash-eval/confine.toml` writes it
+crates/nakkash-eval/confine.toml: unknown field `more`, expected one of `kinds`, `refused`, `in_macros`, `attributes`, `lints`, `length_cap`, `prelude`, `roots`, `standard`, `macros`; expected a table as `crates/nakkash-eval/confine.toml` writes it
 crates/nakkash-eval/confine.toml: unknown variant `lambda`, expected one of `fn`, `const_fn`, `async_fn`, `const`, `static`, `struct`, `enum`, `union`, `type`, `trait`, `trait_alias`, `impl`, `use`, `mod`, `macro`, `extern_crate`, `foreign`, `other`; expected a table as `crates/nakkash-eval/confine.toml` writes it
 crates/nakkash-eval/confine.toml: `two words` is not one identifier; expected one identifier or keyword, such as `static`; expected a table as `crates/nakkash-eval/confine.toml` writes it
 crates/nakkash-eval/confine.toml: `::std::vec` is not a simple path; expected identifiers joined by `::`, such as `assert` or `rustfmt::skip`; expected a table as `crates/nakkash-eval/confine.toml` writes it
 crates/nakkash-eval/confine.toml: `Vec<u8>` is not a simple path; expected identifiers joined by `::`, such as `assert` or `rustfmt::skip`; expected a table as `crates/nakkash-eval/confine.toml` writes it
+crates/nakkash-eval/confine.toml: unknown variant `lambda`, expected one of `arguments`, `list`, `pattern`; expected a table as `crates/nakkash-eval/confine.toml` writes it
+crates/nakkash-eval/confine.toml: invalid value: integer `-1`, expected u64; expected a table as `crates/nakkash-eval/confine.toml` writes it

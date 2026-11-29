@@ -2,11 +2,14 @@
 //! case per check, every refusal's text pinned; the compiled table holds
 //! the ruled names; and the checks never panic, on any text.
 
+use std::collections::BTreeSet;
+
 use pretty_assertions::assert_eq;
 use proptest::prelude::*;
 use rstest::rstest;
 
 use super::*;
+use crate::confine::table::TABLE;
 
 /// The region text of the fixture's `box_pass`.
 const BOX_PASS: &str = "#[inline]
@@ -27,7 +30,7 @@ fn table() -> Table {
 
 /// `BOX_PASS` checked as a module's items.
 fn checked(text: &str) -> Result<Read, Refusal> {
-    check(text, Within::Module, "box_pass", &table())
+    check(text, Within::Module, "box_pass", &table(), None)
 }
 
 #[test]
@@ -62,12 +65,12 @@ fn a_text_the_table_allows_reads(#[case] helper: &str) {
 #[test]
 fn an_impl_region_parses_as_impl_items() {
     let text = "    pub fn spread(&self, x: u32) -> u32 {\n        x * self.0\n    }\n";
-    let read = check(text, Within::Impl, "spread", &table()).unwrap();
+    let read = check(text, Within::Impl, "spread", &table(), None).unwrap();
     assert_eq!(
         read.own.signature,
         "pub fn spread (& self , x : u32) -> u32"
     );
-    let refused = check("    type Out = u32;\n", Within::Impl, "Out", &table()).unwrap_err();
+    let refused = check("    type Out = u32;\n", Within::Impl, "Out", &table(), None).unwrap_err();
     assert!(refused.reason.contains("a type alias"), "{refused:?}");
 }
 
@@ -164,6 +167,144 @@ fn a_text_without_its_item_once_is_refused(#[case] name: &str, #[case] text: &st
     );
 }
 
+/// `helper` before `BOX_PASS`, held to what `BOX_PASS` reaches, in a
+/// module that binds `bound`.
+fn against_base(helper: &str, bound: &[&str]) -> Result<Read, Refusal> {
+    let vocabulary = Vocabulary {
+        base: checked(BOX_PASS).unwrap().reaches,
+        bound: bound.iter().map(|b| (*b).to_owned()).collect(),
+    };
+    let text = format!("{helper}{BOX_PASS}");
+    check(
+        &text,
+        Within::Module,
+        "box_pass",
+        &table(),
+        Some(&vocabulary),
+    )
+}
+
+#[rstest]
+#[case::standard(
+    "fn h(a: u32, b: u32) -> u32 {\n    core::cmp::max(a, b).min(std::cmp::min(a, 9))\n}\n"
+)]
+#[case::swap("fn h(mut a: u32, mut b: u32) {\n    std::mem::swap(&mut a, &mut b);\n}\n")]
+#[case::prelude_heads(
+    "fn h(a: u32) -> Vec<f64> {\n    let mut v = Vec::new();\n    v.push(f64::from(a));\n    v\n}\n"
+)]
+#[case::variants(
+    "fn h(a: Option<u32>) -> u32 {\n    match a {\n        Some(v) if v > 1 => v,\n        Some(_) | None => 0,\n    }\n}\n"
+)]
+#[case::closures_and_loops(
+    "fn h(xs: &[u32]) -> u32 {\n    let f = |x: u32| x + 1;\n    let mut t = 0;\n    for x in xs {\n        t += f(*x);\n    }\n    if let Some(y) = xs.first() {\n        t += y;\n    }\n    while let Some(z) = None::<u32> {\n        t += z;\n    }\n    t\n}\n"
+)]
+#[case::macro_arguments(
+    "fn h(a: u32) {\n    debug_assert!(matches!(a, x if x > 1), \"{a}\");\n    let _v = vec![0u32; 4];\n}\n"
+)]
+#[case::clippy_lint("#[allow(clippy::needless_range_loop)]\nfn h() {}\n")]
+#[case::small_lengths("const T: [u8; 4] = [0; 4];\n")]
+#[case::lifetime_parameter("fn h<'a>(a: &'a [u32]) -> &'a [u32] {\n    a\n}\n")]
+fn a_text_naming_only_what_it_may_reads(#[case] helper: &str) {
+    against_base(helper, &[]).unwrap();
+}
+
+/// Each case: a helper or statement held to what `BOX_PASS` reaches, and
+/// the snapshot its refusal is pinned under.
+#[rstest]
+#[case::crate_state(
+    "crate_state",
+    "fn h() {\n    crate::memory::set_budget(u64::MAX);\n}\n"
+)]
+#[case::crate_identity("crate_identity", "fn h() {\n    crate::identity::verify_hit();\n}\n")]
+#[case::rayon_pool(
+    "rayon_pool",
+    "fn h() {\n    let _ = rayon::ThreadPoolBuilder::new().num_threads(64).build_global();\n}\n"
+)]
+#[case::rayon_spawn("rayon_spawn", "fn h() {\n    rayon::spawn(|| loop {});\n}\n")]
+#[case::rayon_threads(
+    "rayon_threads",
+    "fn h() -> usize {\n    rayon::current_num_threads()\n}\n"
+)]
+#[case::other_crate_file(
+    "other_crate_file",
+    "fn h() {\n    let _ = nakkash_format::Sha256::of_file(\"/etc/hosts\".as_ref());\n}\n"
+)]
+#[case::stdout("stdout", "fn h() {\n    let _ = std::io::stdout();\n}\n")]
+#[case::stdin_in_assert(
+    "stdin_in_assert",
+    "fn h() {\n    assert!(true, \"{:?}\", std::io::stdin());\n}\n"
+)]
+#[case::panic_hook(
+    "panic_hook",
+    "fn h() {\n    std::panic::set_hook(Box::new(|_| {}));\n}\n"
+)]
+#[case::hash_map(
+    "hash_map",
+    "fn h() {\n    let _m = std::collections::HashMap::<u32, u32>::new();\n}\n"
+)]
+#[case::simd_level(
+    "simd_level",
+    "fn h() {\n    let _ = fearless_simd::Level::new();\n}\n"
+)]
+#[case::crate_simd_level("crate_simd_level", "fn h() {\n    let _ = crate::simd_level();\n}\n")]
+#[case::unknown_name("unknown_name", "fn h() {\n    let _ = simd_level();\n}\n")]
+#[case::leading_colon("leading_colon", "fn h() -> u32 {\n    ::std::cmp::max(1, 2)\n}\n")]
+#[case::qualified("qualified", "fn h() -> u32 {\n    <u32 as Default>::default()\n}\n")]
+#[case::out_of_scope(
+    "out_of_scope",
+    "fn h() {\n    {\n        let set_budget = 1;\n    }\n    set_budget(2);\n}\n"
+)]
+#[case::before_its_let("before_its_let", "fn h() {\n    let y = y;\n}\n")]
+#[case::self_in_module("self_in_module", "fn h() {\n    Self::other();\n}\n")]
+#[case::const_eval_lint(
+    "const_eval_lint",
+    "#[allow(long_running_const_eval)]\nconst X: u64 = 1;\n"
+)]
+#[case::expect_rustc_lint("expect_rustc_lint", "#[expect(unused)]\nfn h() {}\n")]
+#[case::shifted_length("shifted_length", "const HUGE: [u8; 1 << 36] = [0; 1 << 36];\n")]
+#[case::long_length("long_length", "fn h() {\n    let _a = [0u8; 65537];\n}\n")]
+#[case::named_length("named_length", "fn h() {\n    let _a = [0u8; usize::MAX];\n}\n")]
+#[case::generic_helper(
+    "generic_helper",
+    "fn grow<T: Clone>(t: T) {\n    grow::<(T, T)>((t.clone(), t));\n}\n"
+)]
+#[case::impl_trait_helper(
+    "impl_trait_helper",
+    "fn any(x: impl Clone) {\n    any((x.clone(), x));\n}\n"
+)]
+#[case::const_generic_helper("const_generic_helper", "fn c<const N: usize>() {}\n")]
+#[case::unparsed_macro("unparsed_macro", "fn h() {\n    assert!(fn);\n}\n")]
+fn a_text_naming_what_it_may_not_is_refused(#[case] name: &str, #[case] helper: &str) {
+    let refused = against_base(helper, &[]).unwrap_err();
+    let line = refused.line.map_or("-".to_owned(), |line| line.to_string());
+    insta::assert_snapshot!(
+        format!("refused_{name}"),
+        format!("{line}: {}", refused.reason)
+    );
+}
+
+#[test]
+fn a_prelude_name_the_module_binds_is_not_the_prelude() {
+    let helper = "fn h() -> Vec<u32> {\n    Vec::new()\n}\n";
+    against_base(helper, &[]).unwrap();
+    let refused = against_base(helper, &["Vec"]).unwrap_err();
+    assert!(refused.reason.contains("`Vec<u32>`"), "{refused:?}");
+}
+
+#[test]
+fn a_generic_own_item_may_not_call_itself_as_a_method() {
+    let base = "    fn spread<T>(&self, x: T) -> T {\n        x\n    }\n";
+    let read = check(base, Within::Impl, "spread", &table(), None).unwrap();
+    let vocabulary = Vocabulary {
+        base: read.reaches,
+        bound: BTreeSet::new(),
+    };
+    let grown =
+        "    fn spread<T>(&self, x: T) -> T {\n        self.spread::<(T, T)>((x, x)).0\n    }\n";
+    let refused = check(grown, Within::Impl, "spread", &table(), Some(&vocabulary)).unwrap_err();
+    assert!(refused.reason.contains("as a method"), "{refused:?}");
+}
+
 /// The ruled refused names (C-G3) are all in the compiled table, and the
 /// table is pinned whole.
 #[test]
@@ -210,13 +351,24 @@ fn the_compiled_table_holds_the_ruled_names() {
 /// Each text a table is refused with, pinned once.
 #[test]
 fn table_error_messages() {
-    let texts = [
-        "kinds = [\"fn\"]\nrefused = []\nmacros = []\nin_macros = []\nattributes = []\nmore = 1\n",
-        "kinds = [\"lambda\"]\nrefused = []\nmacros = []\nin_macros = []\nattributes = []\n",
-        "kinds = []\nrefused = [\"two words\"]\nmacros = []\nin_macros = []\nattributes = []\n",
-        "kinds = []\nrefused = []\nmacros = [\"::std::vec\"]\nin_macros = []\nattributes = []\n",
-        "kinds = []\nrefused = []\nmacros = [\"Vec<u8>\"]\nin_macros = []\nattributes = []\n",
+    let edits = [
+        (
+            "kinds = [\"fn\", \"const\"]",
+            "kinds = [\"fn\", \"const\"]\nmore = 1",
+        ),
+        ("kinds = [\"fn\", \"const\"]", "kinds = [\"lambda\"]"),
+        ("\"unsafe\", \"extern\"", "\"two words\", \"extern\""),
+        ("vec = \"list\"", "\"::std::vec\" = \"list\""),
+        ("vec = \"list\"", "\"Vec<u8>\" = \"list\""),
+        ("vec = \"list\"", "vec = \"lambda\""),
+        ("length_cap = 65536", "length_cap = -1"),
     ];
+    let texts: Vec<String> = (edits.iter())
+        .map(|(from, to)| {
+            assert!(TABLE.contains(from), "{from}");
+            TABLE.replacen(from, to, 1)
+        })
+        .collect();
     let lines: Vec<String> = (texts.iter())
         .map(|text| Table::parse(text).unwrap_err().to_string())
         .collect();
@@ -229,8 +381,8 @@ proptest! {
     /// The checks never panic, on any text.
     #[test]
     fn the_checks_never_panic_on_any_text(text in any::<String>()) {
-        let _ = check(&text, Within::Module, "box_pass", &table());
-        let _ = check(&text, Within::Impl, "box_pass", &table());
+        let _ = check(&text, Within::Module, "box_pass", &table(), None);
+        let _ = check(&text, Within::Impl, "box_pass", &table(), None);
     }
 
     /// Nor on the base text with any one character replaced, inserted or
@@ -244,6 +396,6 @@ proptest! {
             1 => { text.remove(at); }
             _ => { text.remove(at); text.insert(at, c); }
         }
-        let _ = check(&text, Within::Module, "box_pass", &table());
+        let _ = check(&text, Within::Module, "box_pass", &table(), None);
     }
 }

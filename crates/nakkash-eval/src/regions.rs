@@ -403,7 +403,7 @@ pub fn locate(
         u32::try_from(span.end.line).unwrap_or(u32::MAX),
     ];
     let text_of = &source[bytes.clone()];
-    let read = text::check(text_of, span.within, &spec.name, table).map_err(|refusal| {
+    let read = text::check(text_of, span.within, &spec.name, table, None).map_err(|refusal| {
         let line = lines[0] + refusal.line.unwrap_or(1) - 1;
         refused(
             format!("{}:{line}", item.file),

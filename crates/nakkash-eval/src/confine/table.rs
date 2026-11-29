@@ -4,6 +4,7 @@
 //! macros and attributes it may use. A pinned evaluator carries the table,
 //! so a candidate cannot change it.
 
+use std::collections::BTreeMap;
 use std::str::FromStr;
 
 use nakkash_format::{Diagnostic, Kind, Place, Result};
@@ -24,12 +25,36 @@ pub struct Table {
     pub kinds: Vec<RegionKind>,
     /// Identifiers no region may hold anywhere in its tokens.
     pub refused: Vec<Word>,
-    /// The only macros a region may invoke.
-    pub macros: Vec<SimplePath>,
     /// Words no macro's arguments may hold: they would write items.
     pub in_macros: Vec<Word>,
     /// The only attributes a region may carry.
     pub attributes: Vec<SimplePath>,
+    /// The only lint tools whose lints `allow` and `expect` may name.
+    pub lints: Vec<Word>,
+    /// The largest array length or repeat count a region may write.
+    pub length_cap: u64,
+    /// Names of the language and its prelude a region may use alone, or as
+    /// the head of a two-segment path.
+    pub prelude: Vec<Word>,
+    /// The roots of the standard paths.
+    pub roots: Vec<Word>,
+    /// The paths under a root a region may name, each with what follows it.
+    pub standard: Vec<SimplePath>,
+    /// The only macros a region may invoke, with the form their arguments
+    /// are read in.
+    pub macros: BTreeMap<SimplePath, MacroForm>,
+}
+
+/// The form a macro's arguments are read in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MacroForm {
+    /// Expressions separated by commas, a format string's included.
+    Arguments,
+    /// Those, or `value; count`.
+    List,
+    /// An expression, a pattern and an optional `if` guard.
+    Pattern,
 }
 
 /// The sorts of item a region's text may hold, as the table names them.
@@ -164,6 +189,11 @@ impl SimplePath {
 }
 
 impl SimplePath {
+    /// The path's identifiers.
+    pub fn segments(&self) -> &[String] {
+        &self.0
+    }
+
     /// The identifier of a path of one segment.
     pub fn single(&self) -> Option<&str> {
         match self.0.as_slice() {
@@ -224,6 +254,17 @@ impl Table {
     /// Whether `word` is a name no region may hold.
     pub fn refuses(&self, word: &str) -> bool {
         self.refused.iter().any(|refused| refused.as_str() == word)
+    }
+
+    /// The form of the macro at `path`, when the table lets a region invoke
+    /// it.
+    pub fn macro_form(&self, path: &SimplePath) -> Option<MacroForm> {
+        self.macros.get(path).copied()
+    }
+
+    /// Whether `words` holds `word`.
+    pub fn holds(words: &[Word], word: &str) -> bool {
+        words.iter().any(|w| w.as_str() == word)
     }
 
     /// Whether `word` may not appear in a macro's arguments.

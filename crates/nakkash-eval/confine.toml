@@ -7,10 +7,30 @@
 # - `refused`: identifiers no region may hold anywhere in its tokens,
 #   attributes and macro arguments included (a lifetime such as `'static`
 #   is no identifier);
-# - `macros`: the only macros a region may invoke, by path;
+# - `macros`: the only macros a region may invoke, by path, each with the
+#   form its arguments are read in (`arguments`: expressions separated by
+#   commas, a format string's included; `list`: those, or `value; count`;
+#   `pattern`: an expression, a pattern and an optional guard), so the
+#   paths inside them are held to the same lists;
 # - `in_macros`: words no macro's arguments may hold, since they would
 #   write items the source model cannot see;
-# - `attributes`: the only attributes a region may carry, by path.
+# - `attributes`: the only attributes a region may carry, by path;
+# - `lints`: the only lint tools whose lints `allow` and `expect` may
+#   name, so no lint that bounds the compiler (`long_running_const_eval`)
+#   is lifted;
+# - `length_cap`: the largest array length or repeat count a region may
+#   write, always as a literal;
+# - `prelude`: the names of the language and its prelude a region may use
+#   alone or as the head of a two-segment path (`f64::from`, `Vec::new`),
+#   unless the base's module declares or may import one of them;
+# - `roots` and `standard`: a path a region may name that starts with a
+#   root and goes on with one of the standard paths (`std::cmp::Ordering`,
+#   `core::mem::swap`).
+#
+# Every other path a region names must be a local, a helper the region
+# defines, or one the base region's own text names: what the base already
+# reaches. A method call is not a path: it is allowed on any value, which
+# can only come from the paths above.
 
 kinds = ["fn", "const"]
 
@@ -30,10 +50,27 @@ refused = [
   "macro_rules", "no_mangle", "export_name", "link", "link_section",
 ]
 
-macros = [
-  "assert", "assert_eq", "assert_ne",
-  "debug_assert", "debug_assert_eq", "debug_assert_ne",
-  "matches", "unreachable", "vec",
+lints = ["clippy"]
+
+length_cap = 65536
+
+prelude = [
+  # Primitive types.
+  "bool", "char", "str", "u8", "u16", "u32", "u64", "u128", "usize",
+  "i8", "i16", "i32", "i64", "i128", "isize", "f32", "f64",
+  # The prelude's types, variants, traits and `drop`.
+  "Option", "Some", "None", "Result", "Ok", "Err", "Vec", "Box", "String",
+  "ToString", "ToOwned", "Clone", "Copy", "Default", "Iterator", "IntoIterator",
+  "DoubleEndedIterator", "ExactSizeIterator", "Extend", "FromIterator",
+  "PartialEq", "Eq", "PartialOrd", "Ord", "Fn", "FnMut", "FnOnce", "Sized",
+  "AsRef", "AsMut", "From", "Into", "TryFrom", "TryInto", "drop",
+]
+
+roots = ["std", "core"]
+
+standard = [
+  "cmp", "mem::swap", "mem::replace", "mem::take", "ops", "iter", "slice", "array",
+  "num", "f32", "f64", "convert", "option", "result", "hint::black_box",
 ]
 
 in_macros = [
@@ -43,3 +80,14 @@ in_macros = [
 attributes = [
   "allow", "expect", "inline", "cold", "must_use", "track_caller", "doc", "rustfmt::skip",
 ]
+
+[macros]
+assert = "arguments"
+assert_eq = "arguments"
+assert_ne = "arguments"
+debug_assert = "arguments"
+debug_assert_eq = "arguments"
+debug_assert_ne = "arguments"
+matches = "pattern"
+unreachable = "arguments"
+vec = "list"

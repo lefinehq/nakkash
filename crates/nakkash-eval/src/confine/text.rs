@@ -13,18 +13,38 @@
 //!    or an impl's), each of a kind [`Table::kinds`] lists; nothing inside
 //!    them is an item (B4R-3: an item in a body may act outside it) or
 //!    syntax kept as tokens; it holds its own item once, under its name;
-//!    every other item, a helper, is private.
+//!    every other item, a helper, is private and has no type or const
+//!    parameter and no `impl Trait` argument (a generic function may
+//!    instantiate itself without end); a generic own item is not called as
+//!    a method.
 //! 4. **Names.** No identifier anywhere in its tokens, attributes and macro
 //!    arguments included, is in [`Table::refused`].
-//! 5. **Macros.** Every macro it invokes is in [`Table::macros`], and no
-//!    macro's arguments hold a word of [`Table::in_macros`], which would
-//!    write items.
+//! 5. **Macros.** Every macro it invokes is in [`Table::macros`], its
+//!    arguments read in the macro's form, and no macro's arguments hold a
+//!    word of [`Table::in_macros`].
 //! 6. **Attributes.** Every attribute it carries is in
-//!    [`Table::attributes`].
+//!    [`Table::attributes`]; `allow` and `expect` name only the lints of
+//!    [`Table::lints`]' tools.
+//! 7. **Lengths.** Every array length and repeat count is an integer
+//!    literal of at most [`Table::length_cap`].
+//! 8. **Paths.** Every path it names that no local binding names (the
+//!    scopes are the compiler's, as `walk.rs` reads them) is a helper of the
+//!    region, a name of [`Table::prelude`] the base's module does not bind
+//!    (alone, or as the head of two segments), a helper through `Self` in
+//!    an impl, a root of [`Table::roots`] followed by a path of
+//!    [`Table::standard`], or a path the base region itself names
+//!    ([`Vocabulary`]). So a region reaches only what the base region
+//!    reaches, the standard library's pure parts and its own code.
+//!
+//! A method call is no path: it is allowed on any value, and every value
+//! comes from the paths above, so a method reaches no global the base does
+//! not. What a format string's `{name}` reads is a local or a constant in
+//! scope, only formatted.
 
+use std::collections::BTreeSet;
 use std::str::FromStr;
 
-use proc_macro2::{Spacing, Span, TokenStream, TokenTree};
+use proc_macro2::{Spacing, TokenStream, TokenTree};
 use quote::ToTokens;
 use serde::Serialize;
 use syn::parse::{ParseStream, Parser};
@@ -33,6 +53,7 @@ use syn::visit::{self, Visit};
 use syn::{ImplItem, Item, Visibility};
 
 use super::table::{RegionKind, SimplePath, Table};
+use super::walk::{Named, Walk, line};
 
 /// The characters no region may hold, as inclusive ranges: controls other
 /// than the tab and the line feed, and the format characters that change
@@ -104,14 +125,48 @@ pub struct Read {
     pub own: Held,
     /// Its other items, in order.
     pub helpers: Vec<Held>,
+    /// The paths it names that no local binding names: what it reaches.
+    pub reaches: Reach,
+}
+
+/// The paths a region's text names that no local binding of it names, by
+/// their identifiers and as written (a qualified path, `<T as Tr>::f`, by
+/// its text alone).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Reach {
+    /// By identifiers.
+    pub paths: BTreeSet<SimplePath>,
+    /// As written, spaces left out.
+    pub written: BTreeSet<String>,
+}
+
+/// What a candidate's region may name beyond its locals, its helpers, the
+/// prelude and the standard paths: what the base region reaches, and the
+/// names the base may bind where the region stands, which the prelude's
+/// names then are not.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Vocabulary {
+    /// What the base region reaches.
+    pub base: Reach,
+    /// The names the base's code may bind in the region's module: its own
+    /// items' and imports', or every name the base declares when the module
+    /// imports with `*`.
+    pub bound: BTreeSet<String>,
 }
 
 /// `text`, a region standing `within` a module or an impl whose own item
-/// is named `own`, held to `table`.
+/// is named `own`, held to `table`. Its paths are held to `vocabulary`;
+/// without one (the base's own text), to what the text itself reaches.
 ///
 /// # Errors
 /// A [`Refusal`] from the first check that fails, in the module's order.
-pub fn check(text: &str, within: Within, own: &str, table: &Table) -> Result<Read, Refusal> {
+pub fn check(
+    text: &str,
+    within: Within,
+    own: &str,
+    table: &Table,
+    vocabulary: Option<&Vocabulary>,
+) -> Result<Read, Refusal> {
     characters(text)?;
     let tokens = TokenStream::from_str(text).map_err(|e| {
         Refusal::at(
@@ -128,7 +183,7 @@ pub fn check(text: &str, within: Within, own: &str, table: &Table) -> Result<Rea
     }
     let items = parse(tokens, within)?;
     let mut held = Vec::with_capacity(items.len());
-    let mut seen = Seen::default();
+    let mut walk = Walk::new(table);
     for item in &items {
         let one = item.held();
         if !table.kinds.contains(&one.kind) {
@@ -141,23 +196,32 @@ pub fn check(text: &str, within: Within, own: &str, table: &Table) -> Result<Rea
                 ),
             ));
         }
-        item.visit(&mut seen);
-        held.push((one, item.private()));
+        item.visit(&mut walk);
+        held.push((one, item.private(), item.generic()));
     }
+    let seen = walk.seen;
     if let Some((line, what)) = seen.nested.first() {
         return Err(Refusal::at(
             *line,
             format!("the region holds {what} inside a body, which may act outside it"),
         ));
     }
-    let read = own_and_helpers(held, own)?;
+    let (own_held, helpers, own_generic) = own_and_helpers(held, own)?;
+    if own_generic && let Some((line, _)) = seen.methods.iter().find(|(_, m)| m == own) {
+        return Err(Refusal::at(
+            *line,
+            format!(
+                "the region calls the generic `{own}` as a method, which could instantiate it without end"
+            ),
+        ));
+    }
     if let Some(word) = words.iter().find(|word| table.refuses(&word.text)) {
         return Err(Refusal::at(
             word.line,
             format!("the region names `{}`, which no region may name", word.text),
         ));
     }
-    if let Some(mac) = seen.macros.iter().find(|mac| !mac.in_list(&table.macros)) {
+    if let Some(mac) = (seen.macros.iter()).find(|mac| !mac.in_list(table.macros.keys())) {
         return Err(Refusal::at(
             mac.line,
             format!(
@@ -166,16 +230,27 @@ pub fn check(text: &str, within: Within, own: &str, table: &Table) -> Result<Rea
             ),
         ));
     }
-    if let Some(word) = (seen.macro_words.iter()).find(|word| table.refuses_in_macros(&word.text)) {
+    if let Some((mac, why)) = seen.unparsed.first() {
         return Err(Refusal::at(
-            word.line,
+            mac.line,
             format!(
-                "a macro's arguments hold `{}`, which would write an item the evaluator cannot see",
-                word.text
+                "the arguments of `{}!` do not read in its form: {why}",
+                mac.written
             ),
         ));
     }
-    if let Some(attr) = (seen.attributes.iter()).find(|attr| !attr.in_list(&table.attributes)) {
+    if let Some((line, word)) =
+        (seen.macro_words.iter()).find(|(_, word)| table.refuses_in_macros(word))
+    {
+        return Err(Refusal::at(
+            *line,
+            format!(
+                "a macro's arguments hold `{word}`, which would write an item the evaluator cannot see"
+            ),
+        ));
+    }
+    if let Some(attr) = (seen.attributes.iter()).find(|attr| !attr.in_list(table.attributes.iter()))
+    {
         return Err(Refusal::at(
             attr.line,
             format!(
@@ -184,12 +259,106 @@ pub fn check(text: &str, within: Within, own: &str, table: &Table) -> Result<Rea
             ),
         ));
     }
-    Ok(read)
+    let tool = |lint: &Named| {
+        (lint.path.as_ref()).is_some_and(|path| match path.segments() {
+            [tool, _, ..] => Table::holds(&table.lints, tool),
+            _ => false,
+        })
+    };
+    if let Some(lint) = seen.lints.iter().find(|lint| !tool(lint)) {
+        return Err(Refusal::at(
+            lint.line,
+            format!(
+                "the region allows or expects the lint `{}`; only the lints of {} may be",
+                lint.written,
+                words_list(&table.lints)
+            ),
+        ));
+    }
+    let cap = table.length_cap;
+    if let Some((line, written, _)) =
+        (seen.lengths.iter()).find(|(_, _, value)| value.is_none_or(|v| v > cap))
+    {
+        return Err(Refusal::at(
+            *line,
+            format!("the length `{written}` is not an integer literal of at most {cap}"),
+        ));
+    }
+    let reaches = Reach {
+        paths: seen.paths.iter().filter_map(|p| p.path.clone()).collect(),
+        written: seen.paths.iter().map(|p| p.written.clone()).collect(),
+    };
+    let own_vocabulary;
+    let vocabulary = match vocabulary {
+        Some(vocabulary) => vocabulary,
+        None => {
+            own_vocabulary = Vocabulary {
+                base: reaches.clone(),
+                bound: BTreeSet::new(),
+            };
+            &own_vocabulary
+        }
+    };
+    let helper_names: BTreeSet<&str> = helpers.iter().map(|h| h.name.as_str()).collect();
+    if let Some(path) =
+        (seen.paths.iter()).find(|path| !reachable(path, &helper_names, within, vocabulary, table))
+    {
+        return Err(Refusal::at(
+            path.line,
+            format!(
+                "the region names `{}`, which is no local, no helper of the region, not the prelude's, no allowed standard path and not named by the base region",
+                path.written
+            ),
+        ));
+    }
+    Ok(Read {
+        own: own_held,
+        helpers,
+        reaches,
+    })
 }
 
-/// The first line of `span`.
-fn line(span: Span) -> u32 {
-    u32::try_from(span.start().line).unwrap_or(u32::MAX)
+/// `words` as a list for people: `` `clippy` ``.
+fn words_list(words: &[super::table::Word]) -> String {
+    (words.iter())
+        .map(|w| format!("`{}`", w.as_str()))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Whether the region may name `path`: the base region names it; it is a
+/// helper, or the prelude's (alone, or as the head of two segments), or a
+/// helper of an impl region through `Self`; or it starts with a root and
+/// goes on with a standard path.
+fn reachable(
+    path: &Named,
+    helpers: &BTreeSet<&str>,
+    within: Within,
+    vocabulary: &Vocabulary,
+    table: &Table,
+) -> bool {
+    if vocabulary.base.written.contains(&path.written) {
+        return true;
+    }
+    let Some(simple) = &path.path else {
+        return false;
+    };
+    if vocabulary.base.paths.contains(simple) {
+        return true;
+    }
+    let prelude =
+        |name: &str| Table::holds(&table.prelude, name) && !vocabulary.bound.contains(name);
+    match simple.segments() {
+        [one] => helpers.contains(one.as_str()) || prelude(one),
+        [this, helper] if this == "Self" && within == Within::Impl => {
+            helpers.contains(helper.as_str())
+        }
+        [head, _] if prelude(head) => true,
+        [root, rest @ ..] if Table::holds(&table.roots, root) => {
+            (table.standard.iter()).any(|standard| rest.starts_with(standard.segments()))
+        }
+        _ => false,
+    }
 }
 
 /// Check 1: no invisible character, and an end at a line's end.
@@ -309,7 +478,7 @@ fn path_text(tokens: &impl ToTokens) -> String {
 }
 
 /// The kind and name of a module's item.
-fn item_kind(item: &Item) -> (RegionKind, String) {
+pub(super) fn item_kind(item: &Item) -> (RegionKind, String) {
     let named = |ident: &syn::Ident| ident.to_string();
     match item {
         Item::Fn(f) => (fn_kind(&f.sig), named(&f.sig.ident)),
@@ -390,6 +559,37 @@ impl Parsed {
         }
     }
 
+    /// Whether it has type or const parameters, or takes `impl Trait`
+    /// arguments: a generic function may instantiate itself without end.
+    fn generic(&self) -> bool {
+        let (generics, sig) = match self {
+            Parsed::Module(item) => match &**item {
+                Item::Fn(f) => (&f.sig.generics, Some(&f.sig)),
+                Item::Const(c) => (&c.generics, None),
+                _ => return false,
+            },
+            Parsed::Impl(item) => match &**item {
+                ImplItem::Fn(f) => (&f.sig.generics, Some(&f.sig)),
+                ImplItem::Const(c) => (&c.generics, None),
+                _ => return false,
+            },
+        };
+        let parameters =
+            (generics.params.iter()).any(|p| !matches!(p, syn::GenericParam::Lifetime(_)));
+        /// Finds an `impl Trait` type.
+        struct ImplTrait(bool);
+        impl<'ast> Visit<'ast> for ImplTrait {
+            fn visit_type_impl_trait(&mut self, _: &'ast syn::TypeImplTrait) {
+                self.0 = true;
+            }
+        }
+        let mut found = ImplTrait(false);
+        for input in sig.iter().flat_map(|sig| sig.inputs.iter()) {
+            found.visit_fn_arg(input);
+        }
+        parameters || found.0
+    }
+
     /// Whether it is private: no `pub` of any reach.
     fn private(&self) -> bool {
         let vis = match self {
@@ -408,7 +608,7 @@ impl Parsed {
     }
 
     /// Walks what is inside it, not counting itself as nested.
-    fn visit(&self, seen: &mut Seen) {
+    fn visit(&self, seen: &mut Walk<'_>) {
         match self {
             Parsed::Module(item) => visit::visit_item(seen, item),
             Parsed::Impl(item) => visit::visit_impl_item(seen, item),
@@ -416,12 +616,16 @@ impl Parsed {
     }
 }
 
-/// The region's own item and its helpers, from what it holds, each with
-/// whether it is private.
-fn own_and_helpers(held: Vec<(Held, bool)>, own: &str) -> Result<Read, Refusal> {
+/// The region's own item, its helpers, and whether the own item is
+/// generic, from what it holds, each with whether it is private and
+/// generic.
+fn own_and_helpers(
+    held: Vec<(Held, bool, bool)>,
+    own: &str,
+) -> Result<(Held, Vec<Held>, bool), Refusal> {
     let mut mine = None;
     let mut helpers = Vec::new();
-    for (one, private) in held {
+    for (one, private, generic) in held {
         match (one.name == own, &mine) {
             (true, Some(_)) => {
                 return Err(Refusal::at(
@@ -429,17 +633,17 @@ fn own_and_helpers(held: Vec<(Held, bool)>, own: &str) -> Result<Read, Refusal> 
                     format!("the region holds `{own}` twice"),
                 ));
             }
-            (true, None) => mine = Some(one),
-            (false, _) => helpers.push((one, private)),
+            (true, None) => mine = Some((one, generic)),
+            (false, _) => helpers.push((one, private, generic)),
         }
     }
-    let Some(own) = mine else {
+    let Some((own, own_generic)) = mine else {
         return Err(Refusal {
             reason: format!("the region no longer holds its item `{own}`"),
             line: None,
         });
     };
-    if let Some((helper, _)) = helpers.iter().find(|(_, private)| !private) {
+    if let Some((helper, _, _)) = helpers.iter().find(|(_, private, _)| !private) {
         return Err(Refusal::at(
             helper.line,
             format!(
@@ -448,103 +652,20 @@ fn own_and_helpers(held: Vec<(Held, bool)>, own: &str) -> Result<Read, Refusal> 
             ),
         ));
     }
-    Ok(Read {
+    if let Some((helper, _, _)) = helpers.iter().find(|(_, _, generic)| *generic) {
+        return Err(Refusal::at(
+            helper.line,
+            format!(
+                "the helper `{}` has type or const parameters or `impl Trait` arguments, so it could instantiate itself without end",
+                helper.name
+            ),
+        ));
+    }
+    Ok((
         own,
-        helpers: helpers.into_iter().map(|(helper, _)| helper).collect(),
-    })
-}
-
-/// What a walk inside a region's items saw.
-#[derive(Debug, Default)]
-struct Seen {
-    /// Items inside bodies, and syntax kept as tokens, with their lines.
-    nested: Vec<(u32, String)>,
-    /// Macro invocations, by path.
-    macros: Vec<Named>,
-    /// The identifiers of every macro invocation's arguments.
-    macro_words: Vec<Word>,
-    /// Attributes, by path.
-    attributes: Vec<Named>,
-}
-
-/// A macro's or an attribute's path as a table names it (none when it has
-/// a leading `::` or generic arguments, which no entry spells), and as it
-/// is written.
-#[derive(Debug, Clone)]
-struct Named {
-    /// Its line.
-    line: u32,
-    /// The path, when it is a simple one.
-    path: Option<SimplePath>,
-    /// The path as written.
-    written: String,
-}
-
-impl Named {
-    /// `path`, named.
-    fn of(path: &syn::Path) -> Named {
-        Named {
-            line: line(path.span()),
-            path: SimplePath::of(path),
-            written: path.to_token_stream().to_string().replace(' ', ""),
-        }
-    }
-
-    /// Whether `allowed` lists it.
-    fn in_list(&self, allowed: &[SimplePath]) -> bool {
-        self.path
-            .as_ref()
-            .is_some_and(|path| allowed.contains(path))
-    }
-}
-
-impl<'ast> Visit<'ast> for Seen {
-    fn visit_item(&mut self, item: &'ast Item) {
-        let (kind, name) = item_kind(item);
-        self.nested
-            .push((line(item.span()), format!("{} `{name}`", kind.named())));
-    }
-
-    fn visit_expr(&mut self, expr: &'ast syn::Expr) {
-        match expr {
-            syn::Expr::Verbatim(tokens) => self.nested.push((
-                line(tokens.span()),
-                "an expression the parser keeps as tokens".to_owned(),
-            )),
-            _ => visit::visit_expr(self, expr),
-        }
-    }
-
-    fn visit_type(&mut self, ty: &'ast syn::Type) {
-        match ty {
-            syn::Type::Verbatim(tokens) => self.nested.push((
-                line(tokens.span()),
-                "a type the parser keeps as tokens".to_owned(),
-            )),
-            _ => visit::visit_type(self, ty),
-        }
-    }
-
-    fn visit_pat(&mut self, pat: &'ast syn::Pat) {
-        match pat {
-            syn::Pat::Verbatim(tokens) => self.nested.push((
-                line(tokens.span()),
-                "a pattern the parser keeps as tokens".to_owned(),
-            )),
-            _ => visit::visit_pat(self, pat),
-        }
-    }
-
-    fn visit_macro(&mut self, mac: &'ast syn::Macro) {
-        self.macros.push(Named::of(&mac.path));
-        self.macro_words.extend(words(mac.tokens.clone()));
-        visit::visit_macro(self, mac);
-    }
-
-    fn visit_attribute(&mut self, attr: &'ast syn::Attribute) {
-        self.attributes.push(Named::of(attr.path()));
-        visit::visit_attribute(self, attr);
-    }
+        helpers.into_iter().map(|(helper, _, _)| helper).collect(),
+        own_generic,
+    ))
 }
 
 #[cfg(test)]

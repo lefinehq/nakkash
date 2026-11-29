@@ -16,8 +16,11 @@
 //!    base's bytes after it, exactly ([`around`]).
 //! 4. **The region's text** ([`text::check`]): it lexes and parses on its
 //!    own as items of the table's kinds, holds no item inside a body, no
-//!    refused name, no macro or attribute the table does not list, and its
-//!    own item under its name. Its own item keeps its visibility and
+//!    refused name, no macro or attribute the table does not list, no lint
+//!    lifted but a tool's, no length but a small literal, no generic
+//!    helper, and its own item under its name; every path it names is a
+//!    local, a helper, the prelude's, an allowed standard path or one the
+//!    base region names. Its own item keeps its visibility and
 //!    signature, so its callers' code means what it meant; a helper is
 //!    private and takes a name the base never spells, so it shadows
 //!    nothing.
@@ -31,6 +34,7 @@
 
 pub mod table;
 pub mod text;
+mod walk;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -407,7 +411,11 @@ fn held(region: &Located, candidate: &[u8], index: &SourceIndex, table: &Table) 
         return refuse("the candidate's region is not UTF-8", file, Some(first));
     };
     let name = region.region.item.name.as_deref().unwrap_or_default();
-    let read = match text::check(text, region.within, name, table) {
+    let vocabulary = text::Vocabulary {
+        base: region.read.reaches.clone(),
+        bound: bound_in(index, &region.region.item),
+    };
+    let read = match text::check(text, region.within, name, table, Some(&vocabulary)) {
         Ok(read) => read,
         Err(refusal) => {
             let line = refusal.line.map(|line| first + line - 1);
@@ -459,7 +467,7 @@ pub fn shadowed_macro<'a>(
     index: &'a SourceIndex,
     table: &Table,
 ) -> Result<Option<&'a Item>> {
-    let allowed: BTreeSet<&str> = (table.macros.iter())
+    let allowed: BTreeSet<&str> = (table.macros.keys())
         .filter_map(|path| path.single())
         .collect();
     for item in &index.items {
@@ -530,6 +538,28 @@ fn bindings(tree: &syn::UseTree, first: Option<&str>, bound: &mut Vec<(Option<St
             }
         }
     }
+}
+
+/// The names the base's code may bind in the module of `item`: those its
+/// items and imports declare, or, when it imports with `*`, every name the
+/// base declares.
+fn bound_in(index: &SourceIndex, item: &crate::rules::ItemPath) -> BTreeSet<String> {
+    let module: Vec<&Item> = (index.items.iter())
+        .filter(|i| {
+            i.key.path.krate == item.krate
+                && i.key.path.module == item.module
+                && i.key.path.impl_of.is_none()
+                && i.key.path.trait_of.is_none()
+        })
+        .collect();
+    let all = module.iter().any(|i| !i.declares.globs.is_empty());
+    let from: Vec<&Item> = match all {
+        true => index.items.iter().collect(),
+        false => module,
+    };
+    (from.iter())
+        .flat_map(|i| i.declares.names.iter().map(|n| n.as_str().to_owned()))
+        .collect()
 }
 
 /// Every identifier the base's code spells or declares.

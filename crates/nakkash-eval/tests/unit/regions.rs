@@ -35,8 +35,13 @@ fn copy(from: &Path, to: &Path) {
 
 /// The fixture tree as a clean git checkout for `name`.
 pub(crate) fn base(name: &str) -> PathBuf {
+    base_of(&fixture(), name)
+}
+
+/// The fixture tree at `from` as a clean git checkout for `name`.
+pub(crate) fn base_of(from: &Path, name: &str) -> PathBuf {
     let root = scratch(name);
-    copy(&fixture(), &root);
+    copy(from, &root);
     git(&root, &["init", "-q"]);
     git(&root, &["add", "."]);
     git(&root, &["commit", "-q", "-m", "base"]);

@@ -252,6 +252,34 @@ fn a_candidate_outside_its_regions_is_refused(#[case] name: &str, #[case] edits:
     insta::assert_snapshot!(format!("refused_{name}"), refusal(&confined));
 }
 
+/// The fixture holding a copy of `nakkash-raster`'s `blur.rs`.
+fn real() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/confine-real")
+}
+
+/// The base is its own candidate on the real `box_pass`: its text passes
+/// every check, the unchanged tree reaches no code, and an edit of its body
+/// in its own words is confined.
+#[test]
+fn the_base_is_its_own_candidate_on_the_real_box_pass() {
+    let b = crate::regions::tests::base_of(&real(), "confine-real-b");
+    let regions = found(&b, vec![box_pass()]).unwrap();
+    assert_eq!(regions.regions[0].lines, [79, 144]);
+    let c = clone(&b, "confine-real-c");
+    let same = judged_trees(&b, &c, &regions);
+    assert_eq!(refusal(&same), "-: the change reaches no code");
+    apply(
+        &c,
+        &[replace(
+            "src/blur.rs",
+            "    let pad = whole + 1;\n    padded.clear();",
+            "    let pad = 1 + whole;\n    padded.clear();",
+        )],
+    );
+    let edited = judged_trees(&b, &c, &regions);
+    assert_eq!(changed(&edited), ["box_pass"]);
+}
+
 #[test]
 fn a_base_tree_that_moved_is_refused() {
     let b = base("confine-moved-b");
