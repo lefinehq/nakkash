@@ -381,4 +381,4 @@ mem_mib = 512
 # 6. What the mutation runs edit, and how (Plan B Tasks 15 and 21).
 [mutate]
 crates = ["nakkash-raster", "nakkash-engine"]
-operators = ["literal", "compare", "arith", "swap-args", "delete-stmt", "shadow", "const-eval", "table", "override", "import"]
+operators = ["literal", "compare", "arith", "swap-args", "delete-stmt", "shadow", "const-eval", "table", "override", "import", "macro-impl"]

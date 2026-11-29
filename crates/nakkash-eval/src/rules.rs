@@ -536,6 +536,9 @@ pub enum Operator {
     Override,
     /// A trait import moved to another trait of the same name in the crate.
     Import,
+    /// A shadowing method as [`Operator::Shadow`] writes it, written by a
+    /// `macro_rules!` inside a method's body.
+    MacroImpl,
 }
 
 impl Rules {

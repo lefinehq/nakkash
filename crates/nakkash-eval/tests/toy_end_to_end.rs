@@ -4,7 +4,8 @@
 //! operator, a mutation of it is built, judged and selected, and every
 //! frame drawn again. Every frame the selection calls unaffected must print
 //! its base hash, and each operator must change at least one frame it calls
-//! affected.
+//! affected, by what it draws (a frame stopped for running too long does
+//! not count).
 //!
 //! It needs the toolchain's coverage tools (`llvm-tools`) and builds the
 //! toy many times, so it is ignored by default and runs in Plan B's
@@ -106,6 +107,9 @@ fn build(tree: &Path, target: &Path, counted: bool) -> Option<PathBuf> {
 /// deleted `+= 1`, a step of 0).
 const FRAME_LIMIT: Duration = Duration::from_secs(10);
 
+/// What a frame that ran past [`FRAME_LIMIT`] draws.
+const RAN_PAST: &str = "failed: ran past the limit";
+
 /// Each frame's hash line, drawn by `binary`, or how it failed.
 fn hashes(binary: &Path) -> Vec<String> {
     (0..FRAMES).map(|frame| drawn(binary, frame)).collect()
@@ -128,7 +132,7 @@ fn drawn(binary: &Path, frame: u64) -> String {
         if started.elapsed() > FRAME_LIMIT {
             child.kill().unwrap();
             child.wait().unwrap();
-            return "failed: ran past the limit".to_owned();
+            return RAN_PAST.to_owned();
         }
         std::thread::sleep(Duration::from_millis(10));
     }
@@ -207,6 +211,10 @@ fn toy_end_to_end() {
     let instrumented =
         build(&base, &scratch("target-counted"), true).expect("the toy builds with counters");
     let recorded = hashes(&plain);
+    assert!(
+        recorded.iter().all(|line| line.starts_with("{\"frame\"")),
+        "the base draws every frame: {recorded:?}"
+    );
     assert_eq!(hashes(&instrumented), recorded, "counters change no frame");
     let (table, ran) = coverage(&base, &instrumented, &scratch("work"));
     let base_side = Side::of(&base).unwrap();
@@ -251,7 +259,9 @@ fn toy_end_to_end() {
                     drawn[frame].trim(),
                     recorded[frame].trim()
                 );
-                changed_one |= affects(&affected, executed) && !same;
+                // A frame stopped at the limit shows the mutation reached
+                // it, not that the selection told it apart by its output.
+                changed_one |= affects(&affected, executed) && !same && drawn[frame] != RAN_PAST;
             }
         }
         assert!(

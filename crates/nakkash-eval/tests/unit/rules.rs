@@ -329,7 +329,7 @@ fn small_rules_read() {
     with("[[condition]]\nthreads = \"one\"\nmem_mib = \"default\""),
     "rules.toml"
 )]
-#[case::operator(RULES.replace("\"import\"]", "\"import\", \"flip\"]"), "rules.toml:")]
+#[case::operator(RULES.replace("\"macro-impl\"]", "\"macro-impl\", \"flip\"]"), "rules.toml:")]
 fn rules_refuse_unknown_keys(#[case] text: String, #[case] place: &str) {
     let error = Rules::parse(&text).unwrap_err();
     assert_eq!(error.kind, Kind::Invalid, "{error}");

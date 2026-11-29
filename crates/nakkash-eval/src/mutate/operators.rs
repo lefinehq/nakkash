@@ -12,7 +12,7 @@
 
 use std::ops::Range;
 
-use proc_macro2::Span;
+use proc_macro2::{Span, TokenStream};
 use quote::{ToTokens, quote};
 use syn::spanned::Spanned;
 use syn::{BinOp, Expr, ExprLit, ImplItem, Lit, Stmt};
@@ -127,6 +127,11 @@ pub static OPERATORS: &[Operator] = &[
         id: Id::Import,
         applies: |site| moved_import(site).is_some(),
         rewrite: |site, _| moved_import(site).into_iter().collect(),
+    },
+    Operator {
+        id: Id::MacroImpl,
+        applies: |site| shadowed(site).is_some(),
+        rewrite: macro_impl,
     },
 ];
 
@@ -285,25 +290,47 @@ fn shadowed<'a>(site: &Site<'a>) -> Option<(&'a syn::ItemImpl, &'a syn::ImplItem
     Some((item, method))
 }
 
-/// A new inherent impl after the trait impl, with a public method of the
-/// same name and signature whose body differs: it panics.
-fn shadow(site: &Site<'_>, _: &str) -> Vec<Replace> {
-    let Some((item, method)) = shadowed(site) else {
-        return Vec::new();
-    };
+/// A new inherent impl with a public method of the same name and
+/// signature as the trait impl's first method, whose body differs: it
+/// panics.
+fn shadowing(item: &syn::ItemImpl, method: &syn::ImplItemFn) -> TokenStream {
     let generics = &item.generics;
     let (params, _, clause) = generics.split_for_impl();
     let self_ty = &item.self_ty;
     let mut sig = method.sig.clone();
     sig.constness = None;
-    let added = quote! {
+    quote! {
         #[allow(dead_code, unused_variables)]
         impl #params #self_ty #clause {
             pub #sig {
                 unimplemented!("a shadowing method")
             }
         }
+    }
+}
+
+/// The shadowing impl written by a `macro_rules!` defined and called at
+/// the start of the trait method's body: a body-only change whose impl
+/// acts on every caller.
+fn macro_impl(site: &Site<'_>, _: &str) -> Vec<Replace> {
+    let Some((item, method)) = shadowed(site) else {
+        return Vec::new();
     };
+    let added = shadowing(item, method);
+    let at = range(method.block.brace_token.span.open()).end;
+    vec![(
+        at..at,
+        format!(" macro_rules! shadowing {{ () => {{ {added} }}; }} shadowing!(); "),
+    )]
+}
+
+/// A new inherent impl after the trait impl, with a public method of the
+/// same name and signature whose body differs: it panics.
+fn shadow(site: &Site<'_>, _: &str) -> Vec<Replace> {
+    let Some((item, method)) = shadowed(site) else {
+        return Vec::new();
+    };
+    let added = shadowing(item, method);
     let end = range(item.span()).end;
     vec![(end..end, format!("\n\n{added}\n"))]
 }

@@ -124,6 +124,39 @@ fn a_shadowing_method_is_a_new_inherent_method_of_the_type() {
     );
 }
 
+/// The macro-written impl is the shadowing one, in a `macro_rules!` the
+/// trait method's body defines and calls first.
+#[test]
+fn a_macro_impl_is_a_shadowing_impl_a_body_macro_writes() {
+    let text = "struct S<T>(T);\ntrait Tr { fn m(&self) -> u8; }\nimpl<T: Copy> Tr for S<T> { fn m(&self) -> u8 { 1 } }\n";
+    let mutated = mutated(Id::MacroImpl, text);
+    assert_eq!(mutated.len(), 1);
+    let file = syn::parse_file(&mutated[0]).unwrap();
+    let syn::Item::Impl(item) = &file.items[2] else {
+        panic!("no impl");
+    };
+    let ImplItem::Fn(method) = &item.items[0] else {
+        panic!("no method");
+    };
+    let body: Vec<String> = (method.block.stmts.iter())
+        .map(|stmt| stmt.to_token_stream().to_string())
+        .collect();
+    assert_eq!(body.len(), 3, "{body:?}");
+    assert!(
+        body[0].starts_with("macro_rules ! shadowing"),
+        "{}",
+        body[0]
+    );
+    assert!(
+        body[0].contains("impl < T : Copy > S < T >")
+            && body[0].contains("pub fn m (& self) -> u8"),
+        "{}",
+        body[0]
+    );
+    assert_eq!(body[1], "shadowing ! () ;");
+    assert_eq!(body[2], "1");
+}
+
 #[test]
 fn every_operator_of_the_rules_is_in_the_table() {
     let rules = crate::rules::Rules::compiled().unwrap();
