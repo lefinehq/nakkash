@@ -65,7 +65,10 @@ mod types;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-pub use draws::{Cost, DRAWS, Draw, DrawnFrame, DrawsSchema, FrameDraws, begin_draws, draw_frames};
+pub use draws::{
+    Cost, DRAWS, Draw, DrawnFrame, DrawsSchema, FrameDraws, FrameHashes, HashesSchema, begin_draws,
+    begin_hashes, draw_frames, hash_frames,
+};
 pub use pixels::{Stored, mask_hash, pixels_hash, read_frame, read_masks, read_ours, write_frame};
 pub use plan::{
     FAILED, FramePlan, PLAN, PlanSchema, PlannedFrame, begin_plan, read_failed, refuse_prepared,

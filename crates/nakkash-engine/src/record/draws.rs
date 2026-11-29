@@ -23,6 +23,14 @@
 //! between the two ([`Draw::listed`]), every frame's lists are built and
 //! identified first, the caller acts, and then they are drawn, none built
 //! again.
+//!
+//! Frames may also be drawn for their hashes alone (`nakkash frames
+//! --hashes FILE`, `nakkash.FrameHashes.1`): [`hash_frames`] lists,
+//! identifies and draws each frame as a drawing kept in a folder does, and
+//! writes `FILE`, a [`FrameHashes`], naming all that [`FrameDraws`] names,
+//! last and whole, and nothing else: no frame file, so nothing a run could
+//! reuse, and so a hashes file of another schema than drawn frames, which
+//! [`FrameDraws::read`] refuses.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -33,12 +41,12 @@ use nakkash_hash::content_hash;
 use nakkash_machine::MIB;
 use serde::{Deserialize, Serialize};
 
-use super::files::{sync_dir, write_whole};
+use super::files::{sync_dir, temporary, write_taken, write_whole};
 use super::pixels::Stored;
 use super::plan::{FAILED, PLAN};
 use super::replay::{Replayed, SCENE, open_replay};
-use super::reuse::same_folder;
-use super::sample::{RECORD, begin_folder};
+use super::reuse::{same_folder, within_folder};
+use super::sample::{RECORD, begin_folder, remove};
 use super::{
     Build, Hex128, Identities, Platform, Quota, Target, Times, mask_hash, pixels_hash, write_frame,
 };
@@ -197,30 +205,197 @@ impl FrameDraws {
         let bytes = fs::read(&path).map_err(|e| Diagnostic::io("read", &path, &e))?;
         let draws: FrameDraws = serde_json::from_slice(&bytes)
             .map_err(|e| Diagnostic::invalid_file(&path, e.to_string()).expected(EXPECTED))?;
-        let out_of_order = (draws.frames.windows(2))
-            .find(|pair| pair[0].index >= pair[1].index)
-            .map(|pair| {
-                format!(
-                    "frame {} follows frame {}, out of index order",
-                    pair[1].index, pair[0].index
-                )
-            });
-        let unmasked = || {
-            (draws.frames.iter())
-                .find(|frame| frame.identities.shown.is_some() != frame.shown_mask.is_some())
-                .map(|frame| {
-                    format!(
-                        "frame {} names a shown list without its mask, or a mask without its list",
-                        frame.index
-                    )
-                })
-        };
-        let wrong = out_of_order.or_else(unmasked);
-        match wrong {
+        match wrong_frames(&draws.frames) {
             Some(message) => Err(Diagnostic::invalid_file(&path, message).expected(EXPECTED)),
             None => Ok((draws, Hex128(content_hash(PIN, &bytes)))),
         }
     }
+}
+
+/// What is wrong with `frames` as a file of drawn frames lists them, if
+/// anything: frames out of index order or drawn twice, or a frame that
+/// names a shown list without a shown mask, or a mask without a list.
+fn wrong_frames(frames: &[DrawnFrame]) -> Option<String> {
+    let out_of_order = (frames.windows(2))
+        .find(|pair| pair[0].index >= pair[1].index)
+        .map(|pair| {
+            format!(
+                "frame {} follows frame {}, out of index order",
+                pair[1].index, pair[0].index
+            )
+        });
+    let unmasked = || {
+        (frames.iter())
+            .find(|frame| frame.identities.shown.is_some() != frame.shown_mask.is_some())
+            .map(|frame| {
+                format!(
+                    "frame {} names a shown list without its mask, or a mask without its list",
+                    frame.index
+                )
+            })
+    };
+    out_of_order.or_else(unmasked)
+}
+
+/// The form of a sample's frame hashes, written first so that a reader of
+/// another form, drawn frames' among them, refuses it rather than
+/// misreading it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum HashesSchema {
+    /// The form this module writes.
+    #[default]
+    #[serde(rename = "nakkash.FrameHashes.1")]
+    V1,
+}
+
+/// Frames of one sample drawn again for their hashes alone, and what
+/// drawing them cost: all that [`FrameDraws`] names, with no frame kept
+/// beside it. Not comparable by `==`, as its [`Platform`] is not.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FrameHashes {
+    /// The form of the file.
+    pub schema: HashesSchema,
+    /// The sample's id, as its record or plan names it.
+    pub sample: String,
+    /// The machine the frames were drawn on.
+    pub platform: Platform,
+    /// The build that drew them, as the binary names itself.
+    pub build: Build,
+    /// The content hash of the bytes of the `scene.json` they were drawn
+    /// from, as the sample's record or plan names it.
+    pub scene: Hex128,
+    /// The content hash of the bytes of the `sample.json` they were drawn
+    /// with, named as `scene` is.
+    pub replay: Hex128,
+    /// Each frame drawn, in index order, each once.
+    pub frames: Vec<DrawnFrame>,
+    /// What the process cost, up to the last draw.
+    pub cost: Cost,
+}
+
+impl From<FrameDraws> for FrameHashes {
+    fn from(draws: FrameDraws) -> FrameHashes {
+        let FrameDraws {
+            schema: DrawsSchema::V1,
+            sample,
+            platform,
+            build,
+            scene,
+            replay,
+            frames,
+            cost,
+        } = draws;
+        FrameHashes {
+            schema: HashesSchema::V1,
+            sample,
+            platform,
+            build,
+            scene,
+            replay,
+            frames,
+            cost,
+        }
+    }
+}
+
+/// The accepted form of a sample's frame hashes.
+const EXPECTED_HASHES: &str = r#"frame hashes written by `nakkash frames --hashes`: {"schema":"nakkash.FrameHashes.1","sample":"m001",…,"frames":[{"index":0,"time":0.0,"identities":{…},…}],"cost":{…}}"#;
+
+impl FrameHashes {
+    /// Writes these hashes as the file `file`, whole: to `file` with
+    /// `.tmp` added, flushed to disk, then renamed, and its folder flushed
+    /// after it. No quota holds it: it is a few hundred bytes a frame.
+    ///
+    /// # Errors
+    /// An I/O diagnostic when the file cannot be written.
+    pub fn write(&self, file: &Path) -> Result<()> {
+        let mut bytes = serde_json::to_vec_pretty(self).map_err(|e| {
+            Diagnostic::invalid_file(file, format!("cannot write the frame hashes: {e}"))
+        })?;
+        bytes.push(b'\n');
+        write_taken(file, &bytes)?;
+        sync_dir(folder_of(file))
+    }
+
+    /// Reads the frame hashes in the file `file`.
+    ///
+    /// # Errors
+    /// An I/O diagnostic when `file` cannot be read, or an invalid one,
+    /// with its path, when it is not frame hashes of this form: another
+    /// schema (drawn frames' among them), a key it does not know or lacks,
+    /// a value of another form, frames out of index order or drawn twice,
+    /// or a frame that names a shown list without a shown mask, or a mask
+    /// without a list.
+    pub fn read(file: &Path) -> Result<FrameHashes> {
+        let bytes = fs::read(file).map_err(|e| Diagnostic::io("read", file, &e))?;
+        let hashes: FrameHashes = serde_json::from_slice(&bytes)
+            .map_err(|e| Diagnostic::invalid_file(file, e.to_string()).expected(EXPECTED_HASHES))?;
+        match wrong_frames(&hashes.frames) {
+            Some(message) => Err(Diagnostic::invalid_file(file, message).expected(EXPECTED_HASHES)),
+            None => Ok(hashes),
+        }
+    }
+}
+
+/// The folder the file `file` is in: `.` for a bare name.
+fn folder_of(file: &Path) -> &Path {
+    match file.parent() {
+        Some(folder) if !folder.as_os_str().is_empty() => folder,
+        _ => Path::new("."),
+    }
+}
+
+/// Begins writing the frame hashes of the sample in the folder `sample`
+/// to the file `file`: removes `file`, and its temporary file, first, for
+/// good, so a drawing that stops part way leaves no hashes file but its
+/// own, which it writes last.
+///
+/// # Errors
+/// An invalid diagnostic, with the path, when `file`'s folder is not a
+/// folder that exists, when `file` is a folder, when `file` lies in the
+/// sample's folder or under it, under any spelling of its path, or when
+/// its folder holds a record, a plan, a failure or drawn frames: a file
+/// written there would sit beside files whose readers do not expect it.
+/// Otherwise an I/O one when the old file cannot be removed.
+pub fn begin_hashes(file: &Path, sample: &Path) -> Result<()> {
+    let folder = folder_of(file);
+    if !folder.is_dir() {
+        return Err(Diagnostic::invalid_file(
+            folder,
+            "the folder for the frame hashes is not a folder that exists",
+        )
+        .expected("an existing folder for the frame hashes"));
+    }
+    if file.is_dir() {
+        return Err(Diagnostic::invalid_file(
+            file,
+            "the frame hashes would be written over a folder",
+        )
+        .expected("a file for the frame hashes"));
+    }
+    if within_folder(folder, sample) {
+        return Err(Diagnostic::invalid_file(
+            file,
+            "the frame hashes would be written inside the folder they are drawn from",
+        )
+        .expected("a file for the frame hashes outside the sample's folder"));
+    }
+    if let Some(name) = [RECORD, PLAN, FAILED, DRAWS]
+        .into_iter()
+        .find(|name| folder.join(name).exists())
+    {
+        return Err(Diagnostic::invalid_file(
+            folder,
+            format!("the folder holds a {name}, and the frame hashes would sit beside its files"),
+        )
+        .expected(
+            "a folder for the frame hashes apart from the records, the prepared samples and the drawn frames",
+        ));
+    }
+    remove(file)?;
+    remove(&temporary(file))?;
+    sync_dir(folder)
 }
 
 /// Begins keeping frames of the sample in the folder `sample` drawn into
@@ -271,6 +446,36 @@ pub(super) fn refuse_draws(dir: &Path) -> Result<()> {
         .expected("a folder apart from the drawn frames")),
         false => Ok(()),
     }
+}
+
+/// Draws the frames `frames` lists of the sample recorded or prepared in
+/// `sample`, as [`draw_frames`] draws them with neither a folder to keep
+/// them in nor a caller between the phases: each frame's lists built,
+/// identified and drawn in turn, one frame's held at a time. Calls `each`
+/// on each frame in index order as it is drawn, then writes the frame
+/// hashes, with what the process cost, to the file `file`, last
+/// ([`FrameHashes::write`]); it writes nothing else.
+///
+/// # Errors
+/// As [`begin_hashes`], before anything is read; as [`draw_frames`]; or
+/// as [`FrameHashes::write`].
+pub fn hash_frames(
+    sample: &Path,
+    frames: &BTreeSet<usize>,
+    build: Build,
+    file: &Path,
+    each: &mut dyn FnMut(&DrawnFrame) -> Result<()>,
+) -> Result<FrameHashes> {
+    begin_hashes(file, sample)?;
+    let draw = Draw {
+        frames,
+        record: None,
+        build,
+        listed: None,
+    };
+    let hashes = FrameHashes::from(draw_frames(sample, &draw, each)?);
+    hashes.write(file)?;
+    Ok(hashes)
 }
 
 /// How [`draw_frames`] draws.

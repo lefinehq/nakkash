@@ -27,6 +27,12 @@
 //! `DIR/prepare.profraw` and reset; then the frames are drawn from those
 //! very lists, none built again, so the counters written at exit hold only
 //! the draws ([`nakkash_machine::coverage`]).
+//!
+//! With `--hashes FILE`, each frame's lists are built, identified and
+//! drawn in turn as with `--record`, but no frame is kept: `FILE`, written
+//! last, names what `draws.json` would ([`FrameHashes`]), and nothing else
+//! is written, so a runner that needs a frame's hashes, times and cost, not
+//! its pixels, reads them without the frames' files.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -35,8 +41,8 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use nakkash_engine::record::{
-    Draw, DrawnFrame, FrameDraws, Hex128, Quota, Replayed, SCENE, Target, Times, draw_frames,
-    mask_hash, open_replay, pixels_hash,
+    Draw, DrawnFrame, FrameDraws, FrameHashes, Hex128, Quota, Replayed, SCENE, Target, Times,
+    draw_frames, hash_frames, mask_hash, open_replay, pixels_hash,
 };
 use nakkash_engine::{Diagnostic, Kind, Quality, Result, Session};
 use serde::Serialize;
@@ -58,6 +64,9 @@ pub struct Args<'a> {
     /// Where to write the counters of the work before the draws, if
     /// anywhere.
     pub phases: Option<&'a Path>,
+    /// The file to write what each frame drew to, keeping no frame, if
+    /// any: never given with [`Args::record`] or [`Args::phases`].
+    pub hashes: Option<&'a Path>,
 }
 
 /// The file in `--phases DIR` that holds the counters of the work before
@@ -93,7 +102,8 @@ impl From<&DrawnFrame> for Line {
 
 /// Draws the frames `args` lists of the sample recorded or prepared in
 /// `sample`, and prints a line for each as it is drawn; with
-/// [`Args::record`], keeps them. The folder's `sample.json` and
+/// [`Args::record`], keeps them; with [`Args::hashes`], writes what they
+/// drew to its file alone. The folder's `sample.json` and
 /// `scene.json` are read only against its record or plan, and every index
 /// is checked, before any frame is drawn.
 ///
@@ -106,10 +116,16 @@ impl From<&DrawnFrame> for Line {
 /// when `sample.json` or `scene.json` is not the file its record or plan
 /// names, or the folder to keep the frames in is the sample's, a record's
 /// or a plan's; an out-of-range one for an index past the sample's
-/// frames; as the draws; or, with `--phases`, an I/O one when its folder
-/// cannot be made or the counters cannot be written.
+/// frames; as the draws; with `--phases`, an I/O one when its folder
+/// cannot be made or the counters cannot be written; or, with `--hashes`,
+/// as [`hash_frames`]: an invalid one when the file's folder does not
+/// exist, lies in the sample's folder or holds a record, a plan or drawn
+/// frames.
 pub fn run(sample: &Path, args: &Args<'_>) -> Result<ExitCode> {
     refuse_other_drawing(args.quality, args.gpu)?;
+    if let Some(file) = args.hashes {
+        return run_hashes(sample, args.frames, file);
+    }
     if args.record.is_none() && args.phases.is_none() {
         return run_plain(sample, args.frames);
     }
@@ -143,6 +159,21 @@ pub fn run(sample: &Path, args: &Args<'_>) -> Result<ExitCode> {
             .map(|split| split as &dyn Fn() -> Result<()>),
     };
     let _: FrameDraws = draw_frames(sample, &draw, &mut |frame| print(&Line::from(frame)))?;
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Draws the frames `frames` lists of the sample in `sample` as `--record`
+/// draws them, keeping none, prints a line for each as it is drawn, and
+/// writes what they drew to `file`, last ([`hash_frames`]).
+///
+/// # Errors
+/// As [`run`], with `--hashes`.
+fn run_hashes(sample: &Path, frames: &[usize], file: &Path) -> Result<ExitCode> {
+    let frames: BTreeSet<usize> = frames.iter().copied().collect();
+    let build = build_identity::current();
+    let _: FrameHashes = hash_frames(sample, &frames, build, file, &mut |frame| {
+        print(&Line::from(frame))
+    })?;
     Ok(ExitCode::SUCCESS)
 }
 

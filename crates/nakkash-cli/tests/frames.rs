@@ -4,13 +4,15 @@
 //! `draws.json` last, with what the process cost; an index past the
 //! sample, a folder that is not a recorded sample, a folder to keep frames
 //! in that is the sample's or a record's, and drawing other than the
-//! reference way are refused.
+//! reference way are refused. With `--hashes FILE`, what `draws.json`
+//! would name is written to FILE alone, at any thread count the same, and
+//! never inside the sample's folder.
 
 mod support;
 
 use std::path::{Path, PathBuf};
 
-use nakkash_engine::record::{DRAWS, FrameDraws, RECORD, read_sample};
+use nakkash_engine::record::{DRAWS, FrameDraws, FrameHashes, RECORD, read_sample};
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 use serde_json::Value;
@@ -360,4 +362,190 @@ fn frames_splits_phases_only_with_counters() {
     assert_eq!(stdout(&out), "");
     insta::assert_snapshot!(stderr(&out));
     assert!(!phases.exists());
+}
+
+/// The names of the entries of the folder `dir`, sorted.
+fn entries(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+}
+
+/// Draws `frames` of the sample in `folder` with `--hashes` into `file`,
+/// on `threads` threads; the run's output.
+fn hash(folder: &Path, frames: &str, file: &Path, threads: &str) -> std::process::Output {
+    let out = nakkash(&[
+        "--threads",
+        threads,
+        "frames",
+        arg(folder),
+        "--frames",
+        frames,
+        "--hashes",
+        arg(file),
+    ]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    out
+}
+
+/// `json` without the keys that say how a run went rather than what it
+/// drew: the schema, the cost and each frame's times.
+fn drawn_part(json: impl serde::Serialize) -> Value {
+    let mut json = serde_json::to_value(json).unwrap();
+    let object = json.as_object_mut().unwrap();
+    object.remove("schema");
+    object.remove("cost");
+    for frame in object["frames"].as_array_mut().unwrap() {
+        frame.as_object_mut().unwrap().remove("ms");
+    }
+    json
+}
+
+/// `--hashes` prints the lines a plain run prints and writes FILE alone,
+/// naming what `--record`'s `draws.json` names for the same frames, the
+/// record's lists and hashes among them; the sample's folder is left as
+/// it was.
+#[test]
+fn hashes_equal_the_record_and_keep_no_frame_files() {
+    let dir = scratch("frames-hashes-file");
+    let records = recorded(&dir);
+    for id in ["star", "hidden"] {
+        let folder = records.join(id);
+        let before = entries(&folder);
+        let out = dir.join(format!("hashes-{id}"));
+        std::fs::create_dir_all(&out).unwrap();
+        let file = out.join("frames.json");
+        let hashed = hash(&folder, "2,0", &file, "2");
+        let plain = nakkash(&["frames", arg(&folder), "--frames", "0,2"]);
+        assert_eq!(hashes(&hashed), hashes(&plain), "{id}");
+        assert_eq!(entries(&out), ["frames.json"], "{id}: the one file");
+        assert_eq!(entries(&folder), before, "{id}");
+        let written = FrameHashes::read(&file).unwrap();
+        let record = read_sample(&folder).unwrap();
+        assert_eq!(written.sample, id);
+        assert_eq!(
+            (written.scene, written.replay),
+            (record.scene, record.replay)
+        );
+        for frame in &written.frames {
+            let recorded = &record.frames[frame.index];
+            assert_eq!(frame.identities, recorded.identities(), "{id}");
+            assert_eq!(frame.ours_pixels, recorded.ours_pixels, "{id}");
+            assert_eq!(frame.coverage, recorded.coverage, "{id}");
+            assert_eq!(frame.shown_mask, recorded.shown_mask, "{id}");
+            assert!(frame.ms.draw > 0.0, "{id}");
+        }
+        assert_eq!((written.cost.threads, written.cost.mem_mib > 0), (2, true));
+        assert!(written.cost.max_rss_mib > 0 && written.cost.user_s > 0.0);
+        let kept = dir.join(format!("kept-{id}"));
+        let recording = nakkash(&[
+            "--threads",
+            "2",
+            "frames",
+            arg(&folder),
+            "--frames",
+            "0,2",
+            "--record",
+            arg(&kept),
+            "--record-cap",
+            "1",
+        ]);
+        assert!(recording.status.success(), "{}", stderr(&recording));
+        let draws = FrameDraws::read(&kept).unwrap();
+        assert_eq!(drawn_part(&written), drawn_part(&draws), "{id}");
+        assert_eq!(written.cost.threads, draws.cost.threads);
+        assert_eq!(written.cost.mem_mib, draws.cost.mem_mib);
+    }
+}
+
+/// What a frame drew does not depend on the thread count: one thread and
+/// four draw every frame to the same hashes, each run naming its own.
+#[test]
+fn hashes_at_one_and_four_threads_are_equal() {
+    let dir = scratch("frames-hashes-threads");
+    let records = recorded(&dir);
+    for id in ["star", "hidden"] {
+        let folder = records.join(id);
+        let [one, four] = ["1", "4"].map(|threads| {
+            let file = dir.join(format!("{id}-{threads}.json"));
+            hash(&folder, "0,1,2", &file, threads);
+            FrameHashes::read(&file).unwrap()
+        });
+        assert_eq!(drawn_part(&one), drawn_part(&four), "{id}");
+        assert_eq!((one.cost.threads, four.cost.threads), (1, 4));
+        assert_eq!(one.frames.len(), 3);
+    }
+}
+
+/// `--hashes` keeps no frame and splits no phase: it is refused beside
+/// `--record`, `--record-cap` or `--phases`, before anything is read or
+/// written.
+#[rstest]
+#[case::record(&["--record", "kept", "--record-cap", "1"])]
+#[case::record_cap(&["--record-cap", "1"])]
+#[case::phases(&["--phases", "phases"])]
+fn hashes_conflict_with_record_and_phases(#[case] extra: &[&str]) {
+    let dir = scratch(&format!(
+        "frames-hashes-conflict-{}",
+        extra[0].trim_start_matches('-')
+    ));
+    let file = dir.join("hashes.json");
+    let mut args = vec![
+        "frames",
+        "no-such-sample",
+        "--frames",
+        "0",
+        "--hashes",
+        arg(&file),
+    ];
+    args.extend_from_slice(extra);
+    let out = nakkash(&args);
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(stdout(&out), "");
+    let err = stderr(&out);
+    assert!(
+        err.starts_with("error: ") && err.contains("cannot be used with"),
+        "{err}"
+    );
+    assert_eq!(entries(&dir), Vec::<String>::new(), "nothing written");
+}
+
+/// FILE never lies in the sample's folder or under it, under any spelling
+/// of its path: refused before anything is drawn, the folder left as it
+/// was.
+#[rstest]
+#[case::in_the_sample("in")]
+#[case::under_the_sample("under")]
+#[case::another_spelling("spelling")]
+fn a_hashes_file_inside_the_sample_is_refused(#[case] name: &str) {
+    let dir = scratch(&format!("frames-hashes-inside-{name}"));
+    let records = recorded(&dir);
+    let folder = records.join("star");
+    std::fs::create_dir_all(folder.join("sub")).unwrap();
+    let before = entries(&folder);
+    let file = match name {
+        "in" => folder.join("hashes.json"),
+        "under" => folder.join("sub/hashes.json"),
+        _ => records.join("hidden/../star/hashes.json"),
+    };
+    let out = nakkash(&[
+        "frames",
+        arg(&folder),
+        "--frames",
+        "0",
+        "--hashes",
+        arg(&file),
+    ]);
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(stdout(&out), "");
+    let err = stderr(&out).replace(&records.display().to_string(), "<records>");
+    insta::assert_snapshot!(
+        format!("a_hashes_file_inside_the_sample_is_refused_{name}"),
+        err
+    );
+    assert_eq!(entries(&folder), before);
+    assert!(!file.exists());
 }
