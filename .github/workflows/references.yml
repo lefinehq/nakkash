@@ -1,0 +1,52 @@
+name: References
+
+# The snapshots the site's generated pages are rendered from (the command
+# line and the scene catalogue) are the code's own: a test whose snapshot
+# differs fails. Any crate can change them, since the command tree takes
+# values from the encoder and the engine, so this runs on every pull
+# request that touches Rust. The `check` job of ci.yml runs the same tests
+# in its workspace run after each push, so there is no push trigger here.
+#
+# The command line has a snapshot per platform, as `--codec` lists the
+# codecs each build has, so this runs on Linux and macOS. Accept a change
+# locally with `cargo insta review` and commit the snapshot. A snapshot of
+# the other platform can be taken from the run: a failing test writes its
+# new snapshot as `.snap.new`, uploaded as the `snapshots-<os>` artifact.
+on:
+  pull_request:
+    paths:
+      - "crates/**"
+      - "Cargo.lock"
+      - "Cargo.toml"
+      - "rust-toolchain.toml"
+      - ".github/workflows/references.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: references-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  snapshots:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      INSTA_UPDATE: new
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        run: rustup toolchain install
+      - run: cargo test --locked -p nakkash-format --test reference
+      - run: cargo test --locked -p nakkash-cli --bin nakkash reference
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapshots-${{ matrix.os }}
+          path: crates/**/*.snap.new
+          if-no-files-found: ignore

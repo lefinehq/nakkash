@@ -1,0 +1,8 @@
+# Build output
+/dist
+/server
+/tmp
+node_modules
+tsconfig.tsbuildinfo
+*.log
+.DS_Store

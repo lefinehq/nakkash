@@ -1,8 +1,6 @@
 # Compatibility
 
-nakkash reads files from desktop compositing and editing tools by their file format. This page says what works today and what is planned.
-
-nakkash reads files from desktop compositing and editing tools by their file format. Fidelity is measured against reference renders, sample by sample; nothing here is complete yet.
+nakkash reads files from desktop compositing and editing tools by their file format. This page says what works today and what is planned. Fidelity is measured against reference renders, sample by sample; nothing here is complete yet.
 
 | Format | State |
 |---|---|

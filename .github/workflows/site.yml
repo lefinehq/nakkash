@@ -1,0 +1,54 @@
+name: Site
+
+# Builds the documentation site and checks it: every link inside the
+# Markdown and the built pages resolves. It reads the generated references
+# from their committed snapshots; references.yml checks that those are what
+# the code gives. It deploys nothing; see site-deploy.yml.
+on:
+  pull_request:
+    paths:
+      - "site/**"
+      - "docs/**"
+      - "examples/**"
+      - "skills/**"
+      - "*.md"
+      - "crates/nakkash-cli/tests/unit/snapshots/**"
+      - "crates/nakkash-format/tests/snapshots/**"
+      - ".github/workflows/site.yml"
+  push:
+    branches: [main, development]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Builds the site from the committed snapshots, with no Rust toolchain,
+  # as the host does, then indexes it for search and checks every link.
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: site/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: site/.node-version
+          cache: pnpm
+          cache-dependency-path: site/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      # Builds, writes the search index and runs scripts/check-site.mjs.
+      - run: pnpm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: site/dist
+          retention-days: 7
