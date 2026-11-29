@@ -89,6 +89,9 @@ pub struct Processes<'a> {
     pub manifest: PathBuf,
     /// The threads each prepare and draw runs on.
     pub threads: usize,
+    /// The memory each child may use, in MiB: the budget a prepare or draw
+    /// is given (`--mem-mib`), and the cap it runs within.
+    pub mem_mib: u64,
     /// How long a prepare may take.
     pub prepare_limit: Duration,
     /// Set when the run must stop.
@@ -114,7 +117,7 @@ impl Lab for Processes<'_> {
             ..job("build", argv, log, None)
         };
         let binary = target.join("release").join(BINARY);
-        match run_one(build, self.stop)? {
+        match run_one(build, self.mem_mib, self.stop)? {
             Ended::Succeeded if binary.is_file() => Ok(Some(binary)),
             Ended::Succeeded => Err(Diagnostic::io(
                 "find",
@@ -130,15 +133,15 @@ impl Lab for Processes<'_> {
             bin.into(),
             "--threads".into(),
             self.threads.to_string().into(),
+            "--mem-mib".into(),
+            self.mem_mib.to_string().into(),
             "fidelity".into(),
             self.manifest.clone().into(),
             "--prepare".into(),
             plans.into(),
         ];
-        run_one(
-            job("prepare", argv, log, Some(self.prepare_limit)),
-            self.stop,
-        )
+        let prepare = job("prepare", argv, log, Some(self.prepare_limit));
+        run_one(prepare, self.mem_mib, self.stop)
     }
 
     fn draw(
@@ -155,6 +158,8 @@ impl Lab for Processes<'_> {
             bin.into(),
             "--threads".into(),
             self.threads.to_string().into(),
+            "--mem-mib".into(),
+            self.mem_mib.to_string().into(),
             "frames".into(),
             sample.into(),
             "--frames".into(),
@@ -162,25 +167,32 @@ impl Lab for Processes<'_> {
             "--hashes".into(),
             file.into(),
         ];
-        run_one(job("draw", argv, log, Some(limit)), self.stop)
+        run_one(job("draw", argv, log, Some(limit)), self.mem_mib, self.stop)
     }
 }
 
-/// How long a child asked to stop may take before its group is killed.
-const GRACE: Duration = Duration::from_secs(10);
+/// How long a child asked to stop may take before its group is killed:
+/// within the 10 s the render machine's queue gives a stopped job before
+/// it kills it.
+const GRACE: Duration = Duration::from_secs(5);
 
-/// Runs `job` alone through the crate's runner, stopped when `stop` is
-/// set: how it ended. Its output is not read for a resume: each call runs
+/// Runs `job` alone through the crate's runner, within `mem_mib` MiB (its
+/// predicted peak and the run's cap), stopped when `stop` is set: how it
+/// ended. Its output is not read for a resume: each call runs
 /// it again.
 ///
 /// # Errors
 /// An I/O diagnostic when its log cannot be made or it cannot be started
 /// or waited for; an invalid one when `stop` was set, once its group has
 /// exited.
-pub fn run_one(job: Job, stop: &AtomicBool) -> Result<Ended> {
+pub fn run_one(job: Job, mem_mib: u64, stop: &AtomicBool) -> Result<Ended> {
+    let job = Job {
+        peak_mib: mem_mib,
+        ..job
+    };
     let policy = Policy {
         slots: 1,
-        mem_cap_mib: u64::MAX,
+        mem_cap_mib: mem_mib,
         floor_mib: 0,
         fail_fast: false,
         halt: false,

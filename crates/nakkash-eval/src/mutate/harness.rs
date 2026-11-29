@@ -39,8 +39,10 @@ use std::sync::{Mutex, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use nakkash_engine::Manifest;
 use nakkash_engine::record::{
-    DrawnFrame, FidelityRun, FrameHashes, FramePlan, FrameRecord, SampleRecord,
+    Build, DrawnFrame, FidelityRun, FrameHashes, FramePlan, FrameRecord, Hex128, Platform,
+    SampleRecord,
 };
 use nakkash_format::{Diagnostic, Kind, Place, Result};
 
@@ -83,6 +85,8 @@ const DRAW_FLOOR: Duration = Duration::from_secs(30);
 pub struct Base {
     /// The base record's folder.
     pub record: PathBuf,
+    /// Its coverage record's folder.
+    pub coverage: PathBuf,
     /// The base tree: a clean checkout at the record's commit.
     pub tree: Tree,
     /// The base record's run.
@@ -120,6 +124,7 @@ impl Base {
         let side = Side::of(tree.root())?;
         Ok(Base {
             record: record.to_path_buf(),
+            coverage: coverage.to_path_buf(),
             tree,
             run,
             side,
@@ -160,8 +165,18 @@ pub struct Settings {
     /// The most unaffected frames drawn per mutation for the names it
     /// edits.
     pub name_frames: usize,
-    /// The threads each draw runs on, which scale its time limit.
+    /// The threads each prepare and draw runs on, which also scale a
+    /// draw's time limit.
     pub draw_threads: usize,
+    /// The memory each builder's children may use, in MiB: the budget each
+    /// prepare and draw is given (`--mem-mib`) and the cap they run within.
+    pub mem_mib: u64,
+    /// How long a prepare of the manifest may take, in seconds.
+    pub prepare_limit_s: u64,
+    /// The manifest the base record was made of.
+    pub manifest: PathBuf,
+    /// The evaluator's own build.
+    pub evaluator: Build,
     /// The rules, `[mutate]` among them.
     pub rules: Rules,
 }
@@ -186,12 +201,8 @@ pub struct MutateArgs {
     pub coverage: Option<PathBuf>,
     /// The base tree, `TB`.
     pub base_tree: PathBuf,
-    /// The manifest the base record was made of.
-    pub manifest: PathBuf,
     /// The cargo program.
     pub cargo: std::ffi::OsString,
-    /// How long a prepare may take.
-    pub prepare_limit: Duration,
     /// The run's settings, the evaluator's compiled rules among them.
     pub settings: Settings,
 }
@@ -208,15 +219,14 @@ pub fn mutate(args: &MutateArgs) -> Result<MutateReport> {
     let base = Base::read(&args.base, &coverage, &args.base_tree)?;
     let settings = &args.settings;
     let planned = plan(&base, settings)?;
-    let manifest = std::path::absolute(&args.manifest)
-        .map_err(|e| Diagnostic::io("resolve", &args.manifest, &e))?;
     let stops = nakkash_machine::process::catch_stops()
         .map_err(|e| Diagnostic::new(Kind::Io, format!("cannot catch interrupts: {e}")))?;
     let lab = super::lab::Processes {
         cargo: args.cargo.clone(),
-        manifest,
+        manifest: planned.manifest.clone(),
         threads: settings.draw_threads,
-        prepare_limit: args.prepare_limit,
+        mem_mib: settings.mem_mib,
+        prepare_limit: Duration::from_secs(settings.prepare_limit_s),
         stop: stops.flag(),
     };
     let mut stderr = std::io::stderr();
@@ -228,12 +238,21 @@ pub fn mutate(args: &MutateArgs) -> Result<MutateReport> {
     run(&base, settings, &planned, &lab, watch)
 }
 
-/// The plan of a run of `settings` against `base`: the mutations drawn
-/// and the cover set.
+/// The tag of a manifest's content hash in a plan.
+const MANIFEST_PIN: &str = "nakkash.eval.mutate.manifest";
+
+/// The plan of a run of `settings` against `base`: the mutations drawn,
+/// the cover set, and everything else a resumed run must judge with.
 ///
 /// # Errors
-/// As [`generate`].
+/// An I/O diagnostic when the manifest or the coverage folder cannot be
+/// read or resolved; as [`generate`].
 pub fn plan(base: &Base, settings: &Settings) -> Result<MutatePlan> {
+    let manifest = fs::canonicalize(&settings.manifest)
+        .map_err(|e| Diagnostic::io("resolve", &settings.manifest, &e))?;
+    let bytes = fs::read(&manifest).map_err(|e| Diagnostic::io("read", &manifest, &e))?;
+    let coverage = std::path::absolute(&base.coverage)
+        .map_err(|e| Diagnostic::io("resolve", &base.coverage, &e))?;
     let side = &base.side;
     let mutations = generate(
         &side.root,
@@ -246,8 +265,16 @@ pub fn plan(base: &Base, settings: &Settings) -> Result<MutatePlan> {
     Ok(MutatePlan {
         schema: Schema::Plan,
         base: base.run.build.clone(),
+        evaluator: settings.evaluator.clone(),
+        coverage,
+        manifest,
+        manifest_hash: Hex128(nakkash_hash::content_hash(MANIFEST_PIN, &bytes)),
         seed: settings.seed,
         count: settings.count,
+        name_frames: settings.name_frames,
+        draw_threads: settings.draw_threads,
+        mem_mib: settings.mem_mib,
+        prepare_limit_s: settings.prepare_limit_s,
         cover_set: cover_set::pick(&base.covered, &base.costs()),
         mutations,
     })
@@ -255,6 +282,58 @@ pub fn plan(base: &Base, settings: &Settings) -> Result<MutatePlan> {
 
 /// The exit code of a run that found an escape.
 pub const ESCAPED: u8 = 20;
+
+/// The exit code of a run that proved nothing: no mutation built, or no
+/// frame the selection called unaffected was drawn.
+pub const HOLLOW: u8 = 30;
+
+/// Why a finished run proved nothing, if it did not.
+pub fn hollow(report: &MutateReport) -> Option<&'static str> {
+    match (report.total.built, report.total.unaffected_drawn) {
+        (0, _) => Some("no mutation built, so the run proves nothing"),
+        (_, 0) => {
+            Some("no frame the selection called unaffected was drawn, so the run proves nothing")
+        }
+        _ => None,
+    }
+}
+
+/// The code a finished run exits with: [`ESCAPED`] when a frame escaped,
+/// else [`HOLLOW`] when it proved nothing, else 0.
+pub fn exit_code(report: &MutateReport) -> u8 {
+    match (report.escaped(), hollow(report)) {
+        (true, _) => ESCAPED,
+        (false, Some(_)) => HOLLOW,
+        (false, None) => 0,
+    }
+}
+
+/// Every sample of the manifest at `path` must be one the base record
+/// ran, and every sample it measured one of the manifest's: a sample it
+/// never ran has nothing to judge by, and one the manifest leaves out is
+/// never prepared, which would read as a change.
+///
+/// # Errors
+/// An invalid diagnostic naming the first sample either lacks; as
+/// [`Manifest::read`].
+pub fn check_manifest(path: &Path, base: &Base) -> Result<()> {
+    let manifest = Manifest::read(path)?;
+    let ids: BTreeSet<&str> = manifest.samples.iter().map(|s| s.id.as_str()).collect();
+    let refuse = |message: String, at: &Path| {
+        Diagnostic::invalid_file(at, message).expected("the manifest the base record was made of")
+    };
+    if let Some(absent) = ids.iter().find(|id| !base.run.samples.contains_key(**id)) {
+        let message = format!("{absent}: the base record never ran the sample");
+        return Err(refuse(message, &base.record.join(RUN)));
+    }
+    if let Some(left) = base.records.keys().find(|id| !ids.contains(id.as_str())) {
+        return Err(refuse(
+            format!("{left}: the manifest leaves out a sample the base record measured"),
+            path,
+        ));
+    }
+    Ok(())
+}
 
 /// Runs the mutations of `plan` against `base`, with `settings` and `lab`.
 ///
@@ -274,17 +353,27 @@ pub fn run(
 ) -> Result<MutateReport> {
     let out = folder(&settings.out)?;
     let work = folder(&settings.work)?;
+    let record =
+        fs::canonicalize(&base.record).map_err(|e| Diagnostic::io("resolve", &base.record, &e))?;
+    let clones: Vec<PathBuf> = (0..settings.builders.max(1))
+        .map(|at| Builder::tree_in(&work, at))
+        .collect();
     for (named, dir) in [("run's", &out), ("builders'", &work)] {
-        let record = fs::canonicalize(&base.record)
-            .map_err(|e| Diagnostic::io("resolve", &base.record, &e))?;
-        if dir.starts_with(base.tree.root()) || dir.starts_with(&record) {
+        let inside = std::iter::once(base.tree.root())
+            .chain([record.as_path()])
+            .chain(clones.iter().map(PathBuf::as_path))
+            .any(|tree| dir.starts_with(tree));
+        if inside {
             return Err(Diagnostic::invalid_file(
                 dir,
-                format!("the {named} folder lies in the base tree or record"),
+                format!(
+                    "the {named} folder lies in the base tree, the record or a builder's clone"
+                ),
             )
-            .expected("folders apart from the base tree and record"));
+            .expected("folders apart from the base tree, the record and the builders' clones"));
         }
     }
+    check_manifest(&settings.manifest, base)?;
     let plan_file = out.join(PLAN);
     match plan_file.exists() {
         true => {
@@ -294,7 +383,7 @@ pub fn run(
                     &plan_file,
                     "the folder holds the plan of another mutation run",
                 )
-                .expected("an empty folder, or this run's: the same base, seed, count and rules"));
+                .expected("an empty folder, or this run's plan: the same base, evaluator build (its rules and operators), coverage, manifest and its bytes, seed, count, name frames, draw threads, memory and prepare limit, which give the same mutations and cover set"));
             }
         }
         false => write_json(&plan_file, planned)?,
@@ -413,8 +502,8 @@ impl Builder {
     /// missing, then put at the base commit with every change of a run
     /// that stopped undone.
     fn new(base: &Base, work: &Path, at: usize) -> Result<Builder> {
+        let tree = Builder::tree_in(work, at);
         let dir = work.join(format!("b{at}"));
-        let tree = dir.join("tree");
         let commit = base.tree.commit();
         if !tree.join(".git").exists() {
             let _ = fs::remove_dir_all(&tree);
@@ -430,7 +519,7 @@ impl Builder {
             &["checkout", "--quiet", "--force", "--detach", commit],
             &[],
         )?;
-        git(&tree, &["clean", "-d", "--force", "--quiet"], &[])?;
+        git(&tree, &["clean", "-d", "-x", "--force", "--quiet"], &[])?;
         let checkout = Tree::base(&tree, &base.run.build)?;
         Ok(Builder {
             checkout,
@@ -439,6 +528,13 @@ impl Builder {
             hashes: dir.join("hashes"),
             logs: dir.join("logs"),
         })
+    }
+}
+
+impl Builder {
+    /// The clone of the builder `at` under `work`.
+    fn tree_in(work: &Path, at: usize) -> PathBuf {
+        work.join(format!("b{at}")).join("tree")
     }
 }
 
@@ -465,21 +561,6 @@ fn git(dir: &Path, args: &[&str], paths: &[&std::ffi::OsStr]) -> Result<()> {
             ),
         )
         .at(Place::other(dir.display().to_string()))),
-    }
-}
-
-/// Puts a file's text back when dropped: a mutation never outlives its
-/// judging, however it ends.
-struct Restore {
-    /// The file.
-    path: PathBuf,
-    /// Its text before.
-    text: String,
-}
-
-impl Drop for Restore {
-    fn drop(&mut self) {
-        let _ = fs::write(&self.path, &self.text);
     }
 }
 
@@ -591,16 +672,26 @@ impl Judge<'_> {
     }
 
     /// Judges the mutation `index` in `builder`'s clone.
+    /// The clone is checked clean at the base commit first, and the file
+    /// is put back after, however the judging ended: a file that cannot be
+    /// put back fails the mutation.
     fn one(&self, builder: &Builder, index: usize) -> Result<MutationResult> {
         let mutation = &self.plan.mutations[index];
+        Tree::base(builder.checkout.root(), &self.base.run.build)?;
         let file = (mutation.edits.first())
             .map(|edit| edit.file.under(builder.checkout.root()))
             .ok_or_else(|| Diagnostic::new(Kind::Invalid, "a mutation with no edit"))?;
         let text = fs::read_to_string(&file).map_err(|e| Diagnostic::io("read", &file, &e))?;
         let mutated = apply(&text, &mutation.edits)?;
-        let restore = Restore { path: file, text };
-        fs::write(&restore.path, mutated)
-            .map_err(|e| Diagnostic::io("write", &restore.path, &e))?;
+        fs::write(&file, mutated).map_err(|e| Diagnostic::io("write", &file, &e))?;
+        let judged = self.mutated(builder, index);
+        let restored = fs::write(&file, &text).map_err(|e| Diagnostic::io("put back", &file, &e));
+        restored.and(judged)
+    }
+
+    /// Judges the mutation `index`, applied in `builder`'s clone.
+    fn mutated(&self, builder: &Builder, index: usize) -> Result<MutationResult> {
+        let mutation = &self.plan.mutations[index];
         let started = Instant::now();
         let log = builder.logs.join("build.log");
         let built = self
@@ -617,7 +708,6 @@ impl Judge<'_> {
             }
             Some(binary) => Outcome::Built(Box::new(self.judge(builder, index, &binary)?)),
         };
-        drop(restore);
         Ok(MutationResult {
             schema: Schema::Mutation,
             index,
@@ -643,6 +733,7 @@ impl Judge<'_> {
         let prepare =
             (self.lab).prepare(binary, &builder.plans, &builder.logs.join("prepare.log"))?;
         let plans = plans(&builder.plans, &candidate)?;
+        self.judged_by_base(&plans, &builder.plans)?;
         let selected = frames::select(
             &base.records,
             &base.covered,
@@ -716,6 +807,32 @@ impl Judge<'_> {
         })
     }
 
+    /// Whether the base judges every plan: each made on the base record's
+    /// platform, of a sample the base record measured.
+    ///
+    /// # Errors
+    /// An invalid diagnostic at the first plan that is not.
+    fn judged_by_base(&self, plans: &BTreeMap<String, FramePlan>, dir: &Path) -> Result<()> {
+        for (id, plan) in plans {
+            let folder = dir.join(id);
+            if !self.base.records.contains_key(id) {
+                return Err(Diagnostic::invalid_file(
+                    &folder,
+                    format!("{id}: the base record failed the sample, and the mutated binary prepares it"),
+                )
+                .expected("a base record that measured every sample the binary prepares; record it again"));
+            }
+            if let Some(why) = self.base.run.platform.unlike(&plan.platform) {
+                return Err(Diagnostic::invalid_file(
+                    &folder,
+                    format!("the plan was made on another platform than the base record's: {why}"),
+                )
+                .expected("plans made on the base record's platform"));
+            }
+        }
+        Ok(())
+    }
+
     /// The frames to draw for a mutation whose selection gave `reasons`,
     /// with the candidate's `plans`, editing items of `names`, with the
     /// audit sample drawn from `seed`.
@@ -747,13 +864,10 @@ impl Judge<'_> {
         for at in named.into_iter().take(self.settings.name_frames) {
             add(at, Why::Name);
         }
-        let mut pool: Vec<&FrameRef> = (unaffected.iter().copied())
+        let pool: Vec<&FrameRef> = (unaffected.iter().copied())
             .filter(|at| !frames.contains_key(*at))
             .collect();
-        let share = (unaffected.len() as f64 * AUDIT_RATE).ceil() as usize;
-        let audit = share.max(AUDIT_MIN).min(pool.len());
-        Draw(seed).shuffle(&mut pool);
-        for at in pool.into_iter().take(audit) {
+        for at in audit(pool, unaffected.len(), seed) {
             frames.entry(at.clone()).or_default().insert(Why::Audit);
         }
         let mut affected: Vec<&FrameRef> = (reasons.iter())
@@ -845,6 +959,7 @@ impl Judge<'_> {
                 candidate,
                 plan,
                 record,
+                platform: &self.base.run.platform,
                 scale: self.base.run.threads as f64 / self.settings.draw_threads.max(1) as f64,
             };
             let together = sample_draw.frames(&indices)?;
@@ -876,6 +991,18 @@ struct Picked {
     frames: BTreeMap<FrameRef, BTreeSet<Why>>,
     /// The unaffected frames of the names left out.
     names_left_out: usize,
+}
+
+/// The audit sample of a mutation with `unaffected` unaffected frames:
+/// [`AUDIT_RATE`] of them, rounded up, at least [`AUDIT_MIN`], drawn from
+/// `pool` (those not drawn already) by a generator seeded with `seed`;
+/// all of `pool` when it holds fewer.
+pub fn audit(mut pool: Vec<&FrameRef>, unaffected: usize, seed: u64) -> Vec<&FrameRef> {
+    let share = (unaffected as f64 * AUDIT_RATE).ceil() as usize;
+    let count = share.max(AUDIT_MIN).min(pool.len());
+    Draw(seed).shuffle(&mut pool);
+    pool.truncate(count);
+    pool
 }
 
 /// The names of the items a change edits, adds or removes.
@@ -910,6 +1037,8 @@ struct SampleDraw<'a> {
     plan: &'a FramePlan,
     /// Its base record.
     record: &'a SampleRecord,
+    /// The base record's platform.
+    platform: &'a Platform,
     /// The base record's threads over the draw's, which scales recorded
     /// times.
     scale: f64,
@@ -946,6 +1075,13 @@ impl SampleDraw<'_> {
         }
         let hashes = FrameHashes::read(&file)?;
         self.candidate.binary_matches(&hashes.build)?;
+        if let Some(why) = self.platform.unlike(&hashes.platform) {
+            return Err(Diagnostic::invalid_file(
+                &file,
+                format!("the frames were drawn on another platform than the base record's: {why}"),
+            )
+            .expected("frames drawn on the base record's platform"));
+        }
         if (hashes.sample.as_str(), hashes.scene, hashes.replay)
             != (sample.as_str(), self.plan.scene, self.plan.replay)
         {

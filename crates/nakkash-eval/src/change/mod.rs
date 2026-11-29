@@ -40,7 +40,7 @@ use std::path::Path;
 
 use nakkash_engine::record::Platform;
 use nakkash_format::{Diagnostic, Result};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use self::cargo::{MANIFEST, ManifestChange};
 use self::files::FileChange;
@@ -87,7 +87,7 @@ impl Side {
 }
 
 /// Why a change makes a run plain or redraws every frame.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Cause {
     /// A rule of `rules.toml` names it.

@@ -1,8 +1,11 @@
 //! Unit tests for `src/mutate/harness.rs`, with a stub lab: a mutation
 //! that does not build is skipped and counted; an unaffected frame drawn
-//! otherwise is an escape, named by its mutation, frame and rule, and
-//! exits 20; a stopped run resumes per mutation; builders build in clones
-//! and targets of their own; and a folder of another run is refused.
+//! otherwise, failed or past its limit is an escape, named by its
+//! mutation, frame and rule, and exits 20; a run that proves nothing exits
+//! 30; a process that fails is drawn again frame by frame; hashes of
+//! another build or platform are refused; a stopped run resumes per
+//! mutation; a dirty clone is put back, and one a mutation leaves dirty is
+//! refused; and folders, manifests and plans of another run are refused.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -16,13 +19,14 @@ use nakkash_engine::record::{
     PlanSchema, PlannedFrame, RunSchema, SampleRecord, SampleRun, Schema as RecordSchema, Source,
 };
 use pretty_assertions::assert_eq;
+use rstest::rstest;
 
 use super::*;
 use crate::change::tests::{BASE, rules};
 use crate::cover::FIDELITY;
 use crate::cover::store::Phases;
 use crate::cover::tests::{platform, recorded};
-use crate::mutate::results::{Drawn, Rule};
+use crate::mutate::results::{Counts, Drawn, Rule};
 use crate::mutate::{Edit, Mutation};
 use crate::profile::table::Executed;
 use crate::rules::Operator;
@@ -31,7 +35,8 @@ use crate::source::tests::{library, repo};
 use crate::support::{git, scratch};
 
 /// The functions each base frame ran, by sample: `m001` has four frames,
-/// `m002` three; a frame's cost grows with its index.
+/// `m002` three; a frame's cost grows with its index. `m003` the base
+/// record failed.
 const RAN: &[(&str, &[&[&str]])] = &[
     (
         "m001",
@@ -41,7 +46,7 @@ const RAN: &[(&str, &[&[&str]])] = &[
 ];
 
 /// A base: a clean checkout of the fixture crate, a record of `RAN`'s
-/// samples made by it, and their coverage.
+/// samples made by it, their coverage, and the manifest it was made of.
 struct Fixture {
     /// The scratch folder.
     dir: PathBuf,
@@ -55,6 +60,14 @@ fn id_of(table: &FunctionTable, name: &str) -> FnId {
         .position(|f| f.name.split(" in `").next().unwrap().rsplit("::").next() == Some(name))
         .unwrap_or_else(|| panic!("no function {name}"));
     FnId(u32::try_from(at).unwrap())
+}
+
+/// A manifest of the samples `ids`.
+fn manifest(path: &Path, ids: &[&str]) {
+    let samples: Vec<serde_json::Value> = (ids.iter())
+        .map(|id| serde_json::json!({"id": id, "project": "a.aep", "reference": "frames/", "fps": 25}))
+        .collect();
+    fs::write(path, serde_json::json!({ "samples": samples }).to_string()).unwrap();
 }
 
 impl Fixture {
@@ -130,6 +143,13 @@ impl Fixture {
             );
             records.insert((*id).to_owned(), sample);
         }
+        samples.insert(
+            "m003".to_owned(),
+            SampleRun::Failed {
+                kind: Kind::Io,
+                message: "no project".to_owned(),
+            },
+        );
         let run = FidelityRun {
             schema: RunSchema::V1,
             platform: platform(1),
@@ -138,7 +158,9 @@ impl Fixture {
             samples,
         };
         run.write(&record.join(RUN)).unwrap();
+        manifest(&dir.join("manifest.json"), &["m001", "m002", "m003"]);
         let base = Base {
+            coverage: record.join("coverage"),
             record,
             tree: Tree::base(&tree, &run.build).unwrap(),
             run,
@@ -160,27 +182,29 @@ impl Fixture {
             count: 3,
             name_frames: 64,
             draw_threads: 2,
+            mem_mib: 1024,
+            prepare_limit_s: 60,
+            manifest: self.dir.join("manifest.json"),
+            evaluator: crate::pin::evaluator(),
             rules: rules(),
         }
     }
 
     /// The plan of `mutations`, with the base's cover set.
     fn plan(&self, mutations: Vec<Mutation>) -> MutatePlan {
+        let planned = plan(&self.base, &self.settings(1)).unwrap();
         MutatePlan {
-            schema: Schema::Plan,
-            base: self.base.run.build.clone(),
-            seed: 5,
             count: mutations.len(),
-            cover_set: cover_set::pick(&self.base.covered, &self.base.costs()),
             mutations,
+            ..planned
         }
     }
 
-    /// Runs `plan` with `builders` and `lab`, stopped when `stop`.
-    fn run(
+    /// Runs `plan` with `settings` and `lab`, stopped when `stop`.
+    fn run_with(
         &self,
         plan: &MutatePlan,
-        builders: usize,
+        settings: &Settings,
         lab: &Stub,
         stop: bool,
     ) -> (Result<MutateReport>, String) {
@@ -191,8 +215,36 @@ impl Fixture {
             every: Duration::from_secs(3600),
             progress: &mut progress,
         };
-        let report = run(&self.base, &self.settings(builders), plan, lab, watch);
+        let report = run(&self.base, settings, plan, lab, watch);
         (report, String::from_utf8(progress).unwrap())
+    }
+
+    /// Runs `plan` with `builders` and `lab`, stopped when `stop`.
+    fn run(
+        &self,
+        plan: &MutatePlan,
+        builders: usize,
+        lab: &Stub,
+        stop: bool,
+    ) -> (Result<MutateReport>, String) {
+        self.run_with(plan, &self.settings(builders), lab, stop)
+    }
+
+    /// The result of the mutation `index`.
+    fn result(&self, index: usize) -> MutationResult {
+        let path = self
+            .dir
+            .join("MUT")
+            .join(format!("mutations/{index:04}.json"));
+        read_json(&path, RESULT_FORM).unwrap()
+    }
+
+    /// The judgement of the mutation `index`, which built.
+    fn judged(&self, index: usize) -> Judgement {
+        match self.result(index).outcome {
+            Outcome::Built(judged) => *judged,
+            Outcome::Unbuilt => panic!("mutation {index} did not build"),
+        }
     }
 }
 
@@ -241,15 +293,45 @@ fn broken() -> Mutation {
 /// Which frames a stub binary built from a tree draws otherwise.
 type Changes = fn(&Path, &FrameRef) -> bool;
 
+/// How a stub draw of a sample's frames goes wrong, if it does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Misdraw {
+    /// It draws.
+    No,
+    /// The process fails.
+    Fails,
+    /// The process runs past its limit.
+    RunsPast,
+    /// It writes hashes another build drew.
+    OtherBuild,
+    /// It writes hashes drawn on another platform.
+    OtherPlatform,
+}
+
+/// How the stub draws the frames of a sample.
+type Misdraws = fn(&str, &[usize]) -> Misdraw;
+
+/// A stub that draws every frame.
+fn draws(_: &str, _: &[usize]) -> Misdraw {
+    Misdraw::No
+}
+
 /// A lab whose "binary" is a file in its target folder: it does not build
 /// a tree holding `BROKEN`, prepares every base sample as the base record
 /// has it, by a build of the tree, and draws each frame's base hashes but
-/// for the frames `changes` names, whose pixels differ.
+/// for the frames `changes` names, whose pixels differ, and the draws
+/// `misdraws` spoils.
 struct Stub {
     /// The base records.
     records: BTreeMap<String, SampleRecord>,
     /// The frames drawn otherwise.
     changes: Changes,
+    /// The draws that go wrong.
+    misdraws: Misdraws,
+    /// Whether a build leaves a file in the clone.
+    litters: bool,
+    /// Whether a prepare also prepares `m003`, which the base failed.
+    prepares_failed: bool,
     /// The tree each target was built from.
     built: Mutex<BTreeMap<PathBuf, PathBuf>>,
     /// Every build, prepare and draw, as `(what, folder)`.
@@ -261,6 +343,9 @@ impl Stub {
         Stub {
             records: fixture.base.records.clone(),
             changes,
+            misdraws: draws,
+            litters: false,
+            prepares_failed: false,
             built: Mutex::new(BTreeMap::new()),
             calls: Mutex::new(Vec::new()),
         }
@@ -289,6 +374,35 @@ impl Stub {
             .map(|(_, dir)| dir.clone())
             .collect()
     }
+
+    /// The draws, as `draw <sample> <frames>`.
+    fn draws(&self) -> Vec<String> {
+        (self.calls.lock().unwrap().iter())
+            .filter(|(kind, _)| kind.starts_with("draw"))
+            .map(|(kind, _)| kind.clone())
+            .collect()
+    }
+
+    /// The plan of `record`, prepared by a build of `tree`.
+    fn plan_of(record: &SampleRecord, id: &str, tree: &Path) -> FramePlan {
+        FramePlan {
+            schema: PlanSchema::V1,
+            sample: id.to_owned(),
+            platform: record.platform.clone(),
+            build: Stub::build_of(tree),
+            entry: record.entry,
+            scene: record.scene,
+            replay: record.replay,
+            frames: (record.frames.iter())
+                .map(|frame| PlannedFrame {
+                    index: frame.index,
+                    file: frame.file.clone(),
+                    time: frame.time,
+                    identities: frame.identities(),
+                })
+                .collect(),
+        }
+    }
 }
 
 /// Whether the source tree `tree` holds `text` in its shapes.
@@ -310,6 +424,9 @@ impl Lab for Stub {
             fs::write(log, "error: cannot find value `BROKEN`\n").unwrap();
             return Ok(None);
         }
+        if self.litters {
+            fs::write(tree.join("stray.txt"), "left by a build\n").unwrap();
+        }
         fs::write(log, "built\n").unwrap();
         let binary = target.join("release/nakkash");
         fs::create_dir_all(binary.parent().unwrap()).unwrap();
@@ -324,27 +441,18 @@ impl Lab for Stub {
             .lock()
             .unwrap()
             .push(("prepare".to_owned(), tree.clone()));
-        for (id, record) in &self.records {
-            let plan = FramePlan {
-                schema: PlanSchema::V1,
-                sample: id.clone(),
-                platform: record.platform.clone(),
-                build: Stub::build_of(&tree),
-                entry: record.entry,
-                scene: record.scene,
-                replay: record.replay,
-                frames: (record.frames.iter())
-                    .map(|frame| PlannedFrame {
-                        index: frame.index,
-                        file: frame.file.clone(),
-                        time: frame.time,
-                        identities: frame.identities(),
-                    })
-                    .collect(),
-            };
+        let mut samples: Vec<(&str, &SampleRecord)> = self
+            .records
+            .iter()
+            .map(|(id, r)| (id.as_str(), r))
+            .collect();
+        if self.prepares_failed {
+            samples.push(("m003", &self.records["m002"]));
+        }
+        for (id, record) in samples {
             let dir = plans.join(id);
             fs::create_dir_all(&dir).unwrap();
-            plan.write(&dir).unwrap();
+            Stub::plan_of(record, id, &tree).write(&dir).unwrap();
         }
         Ok(Ended::Succeeded)
     }
@@ -364,6 +472,12 @@ impl Lab for Stub {
             .lock()
             .unwrap()
             .push((format!("draw {} {frames:?}", plan.sample), tree.clone()));
+        let misdraw = (self.misdraws)(&plan.sample, frames);
+        match misdraw {
+            Misdraw::Fails => return Ok(Ended::Failed),
+            Misdraw::RunsPast => return Ok(Ended::RanPast),
+            _ => {}
+        }
         let record = &self.records[&plan.sample];
         let drawn = (frames.iter())
             .map(|index| {
@@ -387,11 +501,19 @@ impl Lab for Stub {
                 }
             })
             .collect();
+        let mut build = Stub::build_of(&tree);
+        if misdraw == Misdraw::OtherBuild {
+            build.commit = Some("0000000000000000000000000000000000000000".to_owned());
+        }
+        let mut drew_on = platform(1);
+        if misdraw == Misdraw::OtherPlatform {
+            drew_on.target = "x86_64-linux".to_owned();
+        }
         let hashes = FrameHashes {
             schema: HashesSchema::V1,
             sample: plan.sample.clone(),
-            platform: platform(1),
-            build: Stub::build_of(&tree),
+            platform: drew_on,
+            build,
             scene: plan.scene,
             replay: plan.replay,
             frames: drawn,
@@ -437,12 +559,19 @@ fn a_mutation_that_does_not_build_is_skipped_and_counted() {
     let plan = fixture.plan(vec![broken(), area()]);
     let (report, progress) = fixture.run(&plan, 1, &stub, false);
     let report = report.unwrap();
-    assert_eq!(report.total.mutations, 2);
-    assert_eq!(report.total.built, 1);
-    assert_eq!(report.total.unbuilt, 1);
-    assert_eq!(report.total.killed, 1);
-    assert_eq!(report.total.escapes, 0);
-    assert!(!report.escaped());
+    assert_eq!(
+        report.total,
+        Counts {
+            mutations: 2,
+            built: 1,
+            unbuilt: 1,
+            killed: 1,
+            escaped: 0,
+            escapes: 0,
+            unaffected_drawn: 4,
+        }
+    );
+    assert_eq!(exit_code(&report), 0);
     assert_eq!(report.by_operator[&Operator::Literal].unbuilt, 1);
     assert_eq!(report.by_operator[&Operator::Arith].killed, 1);
     assert_eq!(report.by_crate["fx"].mutations, 2);
@@ -453,27 +582,24 @@ fn a_mutation_that_does_not_build_is_skipped_and_counted() {
     let out = fixture.dir.join("MUT");
     let log = fs::read_to_string(out.join("logs/0000-build.log")).unwrap();
     assert!(log.contains("BROKEN"));
-    let first: MutationResult = read_json(&out.join("mutations/0000.json"), RESULT_FORM).unwrap();
-    assert_eq!(first.outcome, Outcome::Unbuilt);
+    assert_eq!(fixture.result(0).outcome, Outcome::Unbuilt);
     // The other: every unaffected frame drawn the same, the three cheapest
-    // affected drawn otherwise.
-    let second: MutationResult = read_json(&out.join("mutations/0001.json"), RESULT_FORM).unwrap();
-    let Outcome::Built(judged) = &second.outcome else {
-        panic!("not built: {second:?}");
-    };
+    // affected drawn otherwise; the two unaffected frames outside the
+    // cover set are the audit sample.
+    let judged = fixture.judged(1);
     assert_eq!(judged.rules, [Rule::Fn]);
     assert_eq!(judged.names, ["area"]);
-    let unaffected: Vec<&FrameRef> = (judged.drawn.iter())
+    let unaffected: Vec<(&FrameRef, &[Why])> = (judged.drawn.iter())
         .filter(|f| !f.reason.affected())
-        .map(|f| &f.frame)
+        .map(|f| (&f.frame, f.why.as_slice()))
         .collect();
     assert_eq!(
         unaffected,
         [
-            &frame("m001", 1),
-            &frame("m001", 3),
-            &frame("m002", 0),
-            &frame("m002", 2)
+            (&frame("m001", 1), &[Why::Audit][..]),
+            (&frame("m001", 3), &[Why::Audit][..]),
+            (&frame("m002", 0), &[Why::Cover][..]),
+            (&frame("m002", 2), &[Why::Cover][..]),
         ]
     );
     assert!((judged.drawn.iter()).all(|f| f.reason.affected() || f.drawn == Drawn::Same));
@@ -489,6 +615,11 @@ fn a_mutation_that_does_not_build_is_skipped_and_counted() {
             (&frame("m001", 2), &otherwise),
             (&frame("m002", 1), &otherwise)
         ]
+    );
+    // One process per sample drew them.
+    assert_eq!(
+        stub.draws(),
+        ["draw m001 [0, 1, 2, 3]", "draw m002 [0, 1, 2]"]
     );
     // The working tree is the base's again.
     let tree = fixture.dir.join("WT/b0/tree");
@@ -509,6 +640,8 @@ fn an_escape_exits_20_and_names_its_rule() {
     assert!(report.escaped());
     assert_eq!(report.total.escaped, 1);
     assert_eq!(report.total.escapes, 1);
+    // The code `main` exits with.
+    assert_eq!(exit_code(&report), ESCAPED);
     assert_eq!(ESCAPED, 20);
     let escapes: Escapes = read_json(&fixture.dir.join("MUT").join(ESCAPES), "escapes").unwrap();
     let mutation = area();
@@ -525,6 +658,152 @@ fn an_escape_exits_20_and_names_its_rule() {
             drawn: Drawn::Differs(vec![Field::OursPixels]),
         }]
     );
+}
+
+#[test]
+fn a_run_that_proves_nothing_exits_30() {
+    let fixture = Fixture::new("mutate-hollow");
+    let stub = Stub::new(&fixture, honest);
+    let plan = fixture.plan(vec![broken()]);
+    let report = fixture.run(&plan, 1, &stub, false).0.unwrap();
+    assert_eq!(report.total.built, 0);
+    assert_eq!(exit_code(&report), HOLLOW);
+    assert_eq!(HOLLOW, 30);
+    let mut drew_none = report.clone();
+    drew_none.total.built = 1;
+    assert_eq!(exit_code(&drew_none), HOLLOW);
+    drew_none.total.unaffected_drawn = 1;
+    assert_eq!(exit_code(&drew_none), 0);
+    // An escape is said over a hollow run.
+    drew_none.total = Counts {
+        escapes: 1,
+        ..Counts::default()
+    };
+    assert_eq!(exit_code(&drew_none), ESCAPED);
+}
+
+/// A stub whose draw of several `m001` frames fails when frame 1 is among
+/// them, as it does alone; and whose draw of `m002`'s frame 0 runs past
+/// its limit, alone or not.
+fn spoiled(sample: &str, frames: &[usize]) -> Misdraw {
+    match sample {
+        "m001" if frames.contains(&1) => Misdraw::Fails,
+        "m002" if frames.contains(&0) => Misdraw::RunsPast,
+        _ => Misdraw::No,
+    }
+}
+
+#[test]
+fn a_draw_that_fails_is_drawn_again_frame_by_frame() {
+    let fixture = Fixture::new("mutate-redraw");
+    let mut stub = Stub::new(&fixture, honest);
+    stub.misdraws = spoiled;
+    let plan = fixture.plan(vec![area()]);
+    let report = fixture.run(&plan, 1, &stub, false).0.unwrap();
+    assert_eq!(
+        stub.draws(),
+        [
+            "draw m001 [0, 1, 2, 3]",
+            "draw m001 [0]",
+            "draw m001 [1]",
+            "draw m001 [2]",
+            "draw m001 [3]",
+            "draw m002 [0, 1, 2]",
+            "draw m002 [0]",
+            "draw m002 [1]",
+            "draw m002 [2]",
+        ]
+    );
+    let judged = fixture.judged(0);
+    let drawn: BTreeMap<&FrameRef, &Drawn> = (judged.drawn.iter())
+        .map(|f| (&f.frame, &f.drawn))
+        .collect();
+    assert_eq!(drawn[&frame("m001", 1)], &Drawn::Failed);
+    assert_eq!(drawn[&frame("m002", 0)], &Drawn::RanPast);
+    assert_eq!(drawn[&frame("m001", 3)], &Drawn::Same);
+    // Both are unaffected: escapes, each with what it did.
+    let escaped: Vec<(&FrameRef, &Drawn)> = (judged.escapes.iter())
+        .map(|e| (&e.frame, &e.drawn))
+        .collect();
+    assert_eq!(
+        escaped,
+        [
+            (&frame("m001", 1), &Drawn::Failed),
+            (&frame("m002", 0), &Drawn::RanPast)
+        ]
+    );
+    assert_eq!(exit_code(&report), ESCAPED);
+}
+
+/// A frame record and a drawn frame that drew what it records.
+fn same_frame() -> (FrameRecord, DrawnFrame) {
+    let recorded = recorded(1, 0);
+    let drew = DrawnFrame {
+        index: 0,
+        time: recorded.time,
+        identities: recorded.identities(),
+        ours_pixels: recorded.ours_pixels,
+        coverage: recorded.coverage,
+        shown_mask: recorded.shown_mask,
+        ms: recorded.ms,
+    };
+    (recorded, drew)
+}
+
+#[rstest]
+#[case(Field::Ours, |d: &mut DrawnFrame| d.identities.ours = Hex128(1))]
+#[case(Field::Bare, |d: &mut DrawnFrame| d.identities.bare = Hex128(1))]
+#[case(Field::Shown, |d: &mut DrawnFrame| d.identities.shown = Some(Hex128(1)))]
+#[case(Field::OursPixels, |d: &mut DrawnFrame| d.ours_pixels = Hex128(1))]
+#[case(Field::Coverage, |d: &mut DrawnFrame| d.coverage = Hex128(1))]
+#[case(Field::ShownMask, |d: &mut DrawnFrame| d.shown_mask = Some(Hex128(1)))]
+fn every_field_a_frame_draws_is_compared(#[case] field: Field, #[case] spoil: fn(&mut DrawnFrame)) {
+    let (recorded, mut drew) = same_frame();
+    assert_eq!(compare(&drew, &recorded), Drawn::Same);
+    spoil(&mut drew);
+    assert_eq!(compare(&drew, &recorded), Drawn::Differs(vec![field]));
+    // Times are not what a frame draws.
+    let (recorded, mut drew) = same_frame();
+    drew.ms.draw += 5.0;
+    drew.time += 1.0;
+    assert_eq!(compare(&drew, &recorded), Drawn::Same);
+}
+
+#[test]
+fn the_audit_draws_a_share_of_the_unaffected_frames_by_its_seed() {
+    let frames: Vec<FrameRef> = (0..1000).map(|i| frame("m001", i)).collect();
+    let pool: Vec<&FrameRef> = frames.iter().collect();
+    // 1 % of 1000, of a pool of the 900 not drawn already.
+    let picked = audit(pool[100..].to_vec(), 1000, 7);
+    assert_eq!(picked.len(), 10);
+    assert!(picked.iter().all(|at| at.index >= 100));
+    assert_eq!(picked, audit(pool[100..].to_vec(), 1000, 7));
+    assert_ne!(picked, audit(pool[100..].to_vec(), 1000, 8));
+    // At least 3, rounded up; all of a pool that holds fewer.
+    assert_eq!(audit(pool.clone(), 120, 7).len(), 3);
+    assert_eq!(audit(pool.clone(), 301, 7).len(), 4);
+    assert_eq!(audit(pool[..2].to_vec(), 1000, 7).len(), 2);
+}
+
+#[rstest]
+#[case(Misdraw::OtherBuild)]
+#[case(Misdraw::OtherPlatform)]
+fn hashes_another_build_or_platform_drew_are_refused(#[case] misdraw: Misdraw) {
+    let fixture = Fixture::new("mutate-other-hashes");
+    let mut stub = Stub::new(&fixture, honest);
+    stub.misdraws = match misdraw {
+        Misdraw::OtherBuild => |_, _| Misdraw::OtherBuild,
+        _ => |_, _| Misdraw::OtherPlatform,
+    };
+    let plan = fixture.plan(vec![area()]);
+    let error = fixture.run(&plan, 1, &stub, false).0.unwrap_err();
+    assert_eq!(error.kind, Kind::Invalid);
+    // Nothing was judged, and the tree is the base's again.
+    assert!(!fixture.dir.join("MUT/mutations/0000.json").exists());
+    assert!(holds(
+        &fixture.dir.join("WT/b0/tree"),
+        "self.side * self.side"
+    ));
 }
 
 #[test]
@@ -551,19 +830,61 @@ fn an_interrupted_run_resumes_per_mutation() {
     assert_eq!(resumed.0.unwrap(), whole);
     assert!(resumed.1.contains("(2 resumed)"));
     assert_eq!(again.calls("build").len(), 1);
-    let third: MutationResult = read_json(&out.join("mutations/0002.json"), RESULT_FORM).unwrap();
-    assert_eq!(third.mutation, grown());
+    assert_eq!(fixture.result(2).mutation, grown());
     // A run with done results judges nothing.
     let none = Stub::new(&fixture, honest);
     assert_eq!(fixture.run(&plan, 2, &none, false).0.unwrap(), whole);
     assert!(none.calls("build").is_empty());
 }
 
-/// The text of `error`, with the scratch folder `dir` named `<dir>`.
+#[test]
+fn a_dirty_clone_is_put_back_before_it_builds() {
+    let fixture = Fixture::new("mutate-dirty");
+    let stub = Stub::new(&fixture, honest);
+    let plan = fixture.plan(vec![area()]);
+    fixture.run(&plan, 1, &stub, false).0.unwrap();
+    // A run that stopped mid-mutation: the file edited, files left beside
+    // it, one of them ignored.
+    let tree = fixture.dir.join("WT/b0/tree");
+    fs::write(tree.join("src/shapes.rs"), "mutated\n").unwrap();
+    fs::write(tree.join("stray.txt"), "left\n").unwrap();
+    fs::write(tree.join(".git/info/exclude"), "ignored.txt\n").unwrap();
+    fs::write(tree.join("ignored.txt"), "left\n").unwrap();
+    fs::remove_file(fixture.dir.join("MUT/mutations/0000.json")).unwrap();
+    let again = Stub::new(&fixture, honest);
+    fixture.run(&plan, 1, &again, false).0.unwrap();
+    assert_eq!(again.calls("build").len(), 1);
+    assert!(holds(&tree, "self.side * self.side"));
+    assert!(!tree.join("stray.txt").exists());
+    assert!(!tree.join("ignored.txt").exists());
+}
+
+/// What spoils a stub for one case.
+type Spoil = fn(&mut Stub);
+
+/// The text of `error`, with the scratch folder `dir` named `<dir>` and
+/// each commit or hash, which differ from run to run, named `<hash>`.
 fn text(error: &Diagnostic, dir: &Path) -> String {
-    error
+    let named = error
         .to_string()
-        .replace(&dir.display().to_string(), "<dir>")
+        .replace(&dir.display().to_string(), "<dir>");
+    let mut out = String::with_capacity(named.len());
+    let mut run = String::new();
+    for c in named.chars().chain(std::iter::once(' ')) {
+        match c.is_ascii_hexdigit() {
+            true => run.push(c),
+            false => {
+                out.push_str(match run.len() >= 32 {
+                    true => "<hash>",
+                    false => &run,
+                });
+                run.clear();
+                out.push(c);
+            }
+        }
+    }
+    out.pop();
+    out
 }
 
 #[test]
@@ -572,29 +893,87 @@ fn mutate_harness_error_messages() {
     let stub = Stub::new(&fixture, honest);
     let plan = fixture.plan(vec![area()]);
     fixture.run(&plan, 1, &stub, false).0.unwrap();
+    let mut errors = Vec::new();
     // Another plan in the same folder.
     let other = fixture.plan(vec![grown()]);
-    let another_plan = fixture.run(&other, 1, &stub, false).0.unwrap_err();
+    errors.push(fixture.run(&other, 1, &stub, false).0.unwrap_err());
     // A result of another mutation at the plan's index.
     let out = fixture.dir.join("MUT");
-    let mut result: MutationResult = read_json(&out.join("mutations/0000.json"), "r").unwrap();
+    let mut result = fixture.result(0);
     result.mutation = grown();
     write_json(&out.join("mutations/0000.json"), &result).unwrap();
-    let another_result = fixture.run(&plan, 1, &stub, false).0.unwrap_err();
-    // The run's folder inside the base tree.
-    let mut inside = fixture.settings(1);
-    inside.out = fixture.base.tree.root().join("target/MUT");
-    let stop = AtomicBool::new(false);
-    let mut sink = Vec::new();
-    let watch = Watch {
-        stop: &stop,
-        every: Duration::from_secs(3600),
-        progress: &mut sink,
-    };
-    let in_tree = run(&fixture.base, &inside, &plan, &stub, watch).unwrap_err();
-    let lines: Vec<String> = [another_plan, another_result, in_tree]
+    errors.push(fixture.run(&plan, 1, &stub, false).0.unwrap_err());
+    // The run's folder inside the base tree, and inside a builder's clone.
+    for out in [
+        fixture.base.tree.root().join("target/MUT"),
+        fixture.dir.join("WT/b0/tree/MUT"),
+    ] {
+        let settings = Settings {
+            out,
+            ..fixture.settings(1)
+        };
+        errors.push(
+            fixture
+                .run_with(&plan, &settings, &stub, false)
+                .0
+                .unwrap_err(),
+        );
+    }
+    // A manifest with a sample the base never ran, and one leaving out a
+    // sample it measured.
+    for (name, ids) in [
+        ("absent", &["m001", "m002", "m004"][..]),
+        ("short", &["m001"][..]),
+    ] {
+        let path = fixture.dir.join(format!("{name}.json"));
+        manifest(&path, ids);
+        let settings = Settings {
+            manifest: path,
+            out: fixture.dir.join(format!("MUT-{name}")),
+            ..fixture.settings(1)
+        };
+        errors.push(
+            fixture
+                .run_with(&plan, &settings, &stub, false)
+                .0
+                .unwrap_err(),
+        );
+    }
+    // Each in a run of its own: a binary that prepares a sample the base
+    // failed, hashes of another build and platform, and a build that
+    // leaves the clone dirty.
+    let mut alone = Vec::new();
+    let cases: [(&str, Spoil); 4] = [
+        ("failed", |stub| stub.prepares_failed = true),
+        ("build", |stub| stub.misdraws = |_, _| Misdraw::OtherBuild),
+        ("platform", |stub| {
+            stub.misdraws = |_, _| Misdraw::OtherPlatform
+        }),
+        ("litter", |stub| stub.litters = true),
+    ];
+    for (name, spoil) in cases {
+        let fixture = Fixture::new(&format!("mutate-errors-{name}"));
+        let mut stub = Stub::new(&fixture, honest);
+        spoil(&mut stub);
+        let plan = fixture.plan(vec![area(), grown()]);
+        let error = fixture.run(&plan, 1, &stub, false).0.unwrap_err();
+        alone.push(text(&error, &fixture.dir));
+    }
+    let hollow_run = Fixture::new("mutate-errors-hollow");
+    let report = hollow_run
+        .run(
+            &hollow_run.plan(vec![broken()]),
+            1,
+            &Stub::new(&hollow_run, honest),
+            false,
+        )
+        .0
+        .unwrap();
+    let mut lines: Vec<String> = errors
         .iter()
         .map(|error| text(error, &fixture.dir))
         .collect();
+    lines.extend(alone);
+    lines.push(hollow(&report).unwrap().to_owned());
     insta::assert_snapshot!(lines.join("\n"));
 }

@@ -16,9 +16,9 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use nakkash_engine::record::Build;
+use nakkash_engine::record::{Build, Hex128};
 use nakkash_format::{Diagnostic, Result};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 use super::Mutation;
 use super::cover_set::FrameRef;
 use super::lab::Ended;
-use crate::change::Verdict;
+use crate::change::{Cause, Verdict};
 use crate::cover::store::write_whole;
 use crate::rules::{Operator, RepoPath};
 use crate::select::frames::Reason;
@@ -72,10 +72,27 @@ pub struct MutatePlan {
     pub schema: Schema,
     /// The base record's build.
     pub base: Build,
+    /// The evaluator's own build, whose rules and operators made the plan.
+    pub evaluator: Build,
+    /// The base's coverage record's folder.
+    pub coverage: PathBuf,
+    /// The manifest the samples are prepared from.
+    pub manifest: PathBuf,
+    /// The content hash of its bytes.
+    pub manifest_hash: Hex128,
     /// The seed the mutations were drawn with.
     pub seed: u64,
     /// How many were asked for.
     pub count: usize,
+    /// The most unaffected frames drawn per mutation for the names it
+    /// edits.
+    pub name_frames: usize,
+    /// The threads each prepare and draw runs on.
+    pub draw_threads: usize,
+    /// The memory budget each prepare and draw is given (`--mem-mib`).
+    pub mem_mib: u64,
+    /// How long a prepare may take, in seconds.
+    pub prepare_limit_s: u64,
     /// The cover set: frames that together ran every function any frame
     /// of the base ran, cheapest first.
     pub cover_set: Vec<FrameRef>,
@@ -217,17 +234,12 @@ pub struct Judged {
     /// The modules whose imports changed.
     pub modules: Vec<String>,
     /// Why the run is plain or global, as the change names it.
-    pub causes: Vec<serde_json::Value>,
+    pub causes: Vec<Cause>,
 }
 
 impl Judged {
     /// `verdict`, as a result keeps it.
     pub fn of(verdict: &Verdict) -> Judged {
-        let causes = |causes: &[crate::change::Cause]| {
-            (causes.iter())
-                .filter_map(|cause| serde_json::to_value(cause).ok())
-                .collect()
-        };
         let empty = |kind| Judged {
             kind,
             fns: Vec::new(),
@@ -237,11 +249,11 @@ impl Judged {
         };
         match verdict {
             Verdict::Plain(found) => Judged {
-                causes: causes(found),
+                causes: found.clone(),
                 ..empty(VerdictKind::Plain)
             },
             Verdict::Global(found) => Judged {
-                causes: causes(found),
+                causes: found.clone(),
                 ..empty(VerdictKind::Global)
             },
             Verdict::Nothing => empty(VerdictKind::Nothing),
@@ -380,6 +392,9 @@ pub struct Counts {
     pub escaped: usize,
     /// Their escaped frames: must be 0.
     pub escapes: usize,
+    /// The frames drawn that the selection called unaffected: the run's
+    /// proof, which must not be 0.
+    pub unaffected_drawn: usize,
 }
 
 impl Counts {
@@ -393,6 +408,9 @@ impl Counts {
                 self.killed += usize::from(judgement.killed);
                 self.escaped += usize::from(!judgement.escapes.is_empty());
                 self.escapes += judgement.escapes.len();
+                self.unaffected_drawn += (judgement.drawn.iter())
+                    .filter(|frame| !frame.reason.affected())
+                    .count();
             }
         }
     }
