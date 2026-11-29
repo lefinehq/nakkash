@@ -1,0 +1,5 @@
+---
+source: crates/nakkash-cli/tests/frames.rs
+expression: err
+---
+error: <records>/hidden/../star/hashes.json: the frame hashes would be written inside the folder they are drawn from; expected a file for the frame hashes outside the sample's folder

@@ -511,6 +511,21 @@ enum Command {
         /// counters' file given at start-up, holding `%`.
         #[arg(long, value_name = "DIR")]
         phases: Option<PathBuf>,
+        /// Write what each frame drew to FILE, and nothing else: the frames
+        /// are listed, identified and drawn as with `--record`, but no
+        /// frame is kept, and FILE (`nakkash.FrameHashes.1`), written last,
+        /// names what `draws.json` would: each frame's identities, hashes
+        /// and times, the build, the platform, the scene and replay drawn
+        /// from, and what the process cost. FILE's folder must exist, lie
+        /// outside the sample's folder and hold no record, plan, failure
+        /// (`failed.json`) or drawn frames; a FILE from before is removed
+        /// first.
+        #[arg(
+            long,
+            value_name = "FILE",
+            conflicts_with_all = ["record", "record_cap", "phases"]
+        )]
+        hashes: Option<PathBuf>,
     },
     /// Import an `.aep` project or a `.mogrt` template as a scene, and print
     /// what the import mapped, defaulted, ignored or could not support yet.
@@ -826,6 +841,7 @@ fn main() -> ExitCode {
             record,
             record_cap,
             phases,
+            hashes,
         } => commands::frames::run(
             &sample,
             &commands::frames::Args {
@@ -834,6 +850,7 @@ fn main() -> ExitCode {
                 gpu,
                 record: record.as_deref().zip(record_cap),
                 phases: phases.as_deref(),
+                hashes: hashes.as_deref(),
             },
         ),
         Command::Import {

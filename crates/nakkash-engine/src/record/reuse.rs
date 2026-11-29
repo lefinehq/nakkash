@@ -729,6 +729,12 @@ pub(super) fn same_folder(a: &Path, b: &Path) -> bool {
     matches!((resolved(a), resolved(b)), (Some(a), Some(b)) if a == b)
 }
 
+/// Whether `inner` is the folder `outer` or lies under it, each path
+/// resolved as [`same_folder`] resolves it.
+pub(super) fn within_folder(inner: &Path, outer: &Path) -> bool {
+    matches!((resolved(inner), resolved(outer)), (Some(inner), Some(outer)) if inner.starts_with(&outer))
+}
+
 /// `path` from the root, resolved part by part: each part that exists to
 /// the folder it is, links followed, so a `..` after it leaves the folder
 /// it really is in; a part that does not exist, which cannot be a link, as

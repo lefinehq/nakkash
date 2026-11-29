@@ -1,7 +1,10 @@
 //! Unit tests for `src/record/draws.rs`: frames of a recorded sample drawn
 //! again and kept hash and identify as their record names them, and read
 //! back whole; drawn frames of another form are refused; and a folder of
-//! drawn frames is never a sample's, a record's or a plan's.
+//! drawn frames is never a sample's, a record's or a plan's. Frame hashes
+//! name what kept draws name, with no frame file, are read back whole,
+//! refused in another form, never reused, and never written in a sample's
+//! folder or beside a record's, a plan's or drawn frames' files.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -16,7 +19,10 @@ use super::*;
 use crate::diff::tests::{Steps, counting};
 use crate::fidelity::tests::{scratch, star_sample};
 use crate::record::tests::{as_json, room};
-use crate::record::{Replay, SampleRecord, begin_recording, open_replay, read_frame, read_sample};
+use crate::record::{
+    DrawnFrom, FrameSource, Replay, Reusing, SampleRecord, SampleReuse, SourceKind,
+    begin_recording, open_replay, read_frame, read_sample,
+};
 use crate::{MeasureOptions, Recording, Sample, Session, measure, prepare};
 use nakkash_format::Kind;
 
@@ -414,5 +420,272 @@ proptest! {
         let dir = scratch("draws-any");
         fs::write(dir.join(DRAWS), &bytes).unwrap();
         let _ = FrameDraws::read(&dir);
+    }
+}
+
+/// The names of the entries of the folder `dir`, sorted.
+fn entries(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+}
+
+/// Frame hashes name all that kept draws of the same frames name, the
+/// record's lists and hashes among them, and write the one file named,
+/// last and whole: no frame file, no temporary file.
+#[rstest]
+#[case::plain(false)]
+#[case::with_an_ignored_layer(true)]
+fn hashes_name_what_the_kept_draws_name(#[case] ignored: bool) {
+    let dir = scratch(&format!("hashes-kept-{ignored}"));
+    let folder = recorded(&star(&dir, ignored), &dir);
+    let record = read_sample(&folder).unwrap();
+    let kept = drawn(&folder, &[0, 2], Some(&dir.join("draws")));
+    let out = dir.join("hashes");
+    fs::create_dir_all(&out).unwrap();
+    let file = out.join("star.json");
+    let mut seen = Vec::new();
+    let hashes = hash_frames(&folder, &[2, 0].into(), build(), &file, &mut |frame| {
+        seen.push(frame.index);
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(seen, [0, 2], "each frame once, in index order");
+    assert_eq!(hashes.schema, HashesSchema::V1);
+    assert_eq!(hashes.sample, kept.sample);
+    assert_eq!(hashes.build, kept.build);
+    assert_eq!((hashes.scene, hashes.replay), (kept.scene, kept.replay));
+    assert_eq!(hashes.platform.unlike(&kept.platform), None);
+    assert_eq!(timeless(&hashes.frames), timeless(&kept.frames));
+    let expected: Vec<DrawnFrame> = [0, 2].map(|i| as_drawn(&record.frames[i])).into();
+    assert_eq!(timeless(&hashes.frames), expected);
+    assert!(hashes.frames.iter().all(|f| f.ms.draw > 0.0));
+    assert_eq!(hashes.cost.threads, crate::threads());
+    assert_eq!(
+        as_json(&FrameHashes::read(&file).unwrap()),
+        as_json(&hashes)
+    );
+    assert_eq!(
+        entries(&out),
+        ["star.json"],
+        "the one file, and nothing else"
+    );
+}
+
+/// Two frame hashes on a platform and build given here: [`draws`], as
+/// hashes.
+fn hashes() -> FrameHashes {
+    FrameHashes::from(draws())
+}
+
+/// A hashes file carries every field drawn frames carry, each as they do,
+/// under its own schema: nothing is lost in the conversion.
+#[test]
+fn frame_hashes_carry_all_that_drawn_frames_carry() {
+    let mut drawn = as_json(&draws());
+    let mut hashed = as_json(&hashes());
+    let tag = |json: &mut serde_json::Value| json.as_object_mut().unwrap().remove("schema");
+    assert_eq!(tag(&mut drawn), Some("nakkash.FrameDraws.1".into()));
+    assert_eq!(tag(&mut hashed), Some("nakkash.FrameHashes.1".into()));
+    assert_eq!(hashed, drawn);
+}
+
+#[test]
+fn frame_hashes_are_written_as_pinned() {
+    let dir = scratch("hashes-form");
+    let file = dir.join("hashes.json");
+    hashes().write(&file).unwrap();
+    insta::assert_snapshot!("hashes", fs::read_to_string(&file).unwrap());
+    assert_eq!(
+        as_json(&FrameHashes::read(&file).unwrap()),
+        as_json(&hashes())
+    );
+    assert_eq!(entries(&dir), ["hashes.json"], "written whole");
+}
+
+/// Frame hashes are refused unless of this form, drawn frames' schema
+/// among the others, each frame once, in index order, naming a shown mask
+/// exactly when they name a shown list.
+#[rstest]
+#[case::unknown_key("\"cost\"", "\"extra\":1,\"cost\"")]
+#[case::unknown_frame_key("\"index\":1", "\"extra\":1,\"index\":1")]
+#[case::unknown_cost_key("\"threads\"", "\"extra\":1,\"threads\"")]
+#[case::drawn_frames("\"nakkash.FrameHashes.1\"", "\"nakkash.FrameDraws.1\"")]
+#[case::schema("\"nakkash.FrameHashes.1\"", "\"nakkash.FrameHashes.2\"")]
+#[case::missing_cost(",\"cost\":{", ",\"x\":{")]
+#[case::missing_shown_mask("\"shown_mask\":null", "\"x\":null")]
+#[case::out_of_order("\"index\":3", "\"index\":0")]
+#[case::twice("\"index\":3", "\"index\":1")]
+#[case::shown_without_mask(
+    "\"shown_mask\":\"0000000000000000000000000000000c\"",
+    "\"shown_mask\":null"
+)]
+fn frame_hashes_of_another_form_are_invalid(#[case] from: &str, #[case] to: &str) {
+    let dir = scratch(&format!(
+        "hashes-form-{}-{}-{}",
+        from.len(),
+        to.len(),
+        to.as_bytes()[1]
+    ));
+    let file = dir.join("hashes.json");
+    hashes().write(&file).unwrap();
+    let compact: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+    let compact = serde_json::to_string(&compact).unwrap();
+    assert!(compact.contains(from), "{compact}");
+    fs::write(&file, compact.replacen(from, to, 1)).unwrap();
+    let error = FrameHashes::read(&file).unwrap_err();
+    assert_eq!(error.kind, Kind::Invalid, "{error}");
+    let place = error.path.expect("the error has a path").to_string();
+    assert!(place.ends_with("hashes.json"), "{place}");
+    assert!(error.expected.is_some_and(|e| e.contains("FrameHashes.1")));
+}
+
+#[test]
+fn missing_frame_hashes_are_an_io_error() {
+    let dir = scratch("hashes-missing");
+    let error = FrameHashes::read(&dir.join("hashes.json")).unwrap_err();
+    assert_eq!(error.kind, Kind::Io);
+}
+
+/// A hashes file, even one named as drawn frames are and pinned as the
+/// runner would pin it, is never a source of frames to reuse: it keeps no
+/// pixels, and its schema is not drawn frames'.
+#[test]
+fn a_hashes_file_is_refused_as_a_reuse_source() {
+    let dir = scratch("hashes-reuse");
+    let mut written = hashes();
+    written.platform = Platform::current();
+    written.write(&dir.join(DRAWS)).unwrap();
+    let bytes = fs::read(dir.join(DRAWS)).unwrap();
+    let source = FrameSource {
+        dir: dir.clone(),
+        kind: SourceKind::Draws,
+        pin: Hex128(nakkash_hash::content_hash("nakkash.record.draws", &bytes)),
+        frames: (written.frames.iter())
+            .map(|frame| (frame.index, frame.identities))
+            .collect(),
+    };
+    let reuse = SampleReuse {
+        sources: vec![source],
+    };
+    let from = DrawnFrom {
+        sample: written.sample.clone(),
+        scene: written.scene,
+        replay: written.replay,
+    };
+    let Err(error) = Reusing::open(&reuse, &from) else {
+        panic!("a hashes file was opened as a reuse source");
+    };
+    assert_eq!(error.kind, Kind::Invalid, "{error}");
+    let place = error.path.expect("the error has a path").to_string();
+    assert!(place.ends_with(DRAWS), "{place}");
+    assert!(error.expected.is_some_and(|e| e.contains("FrameDraws.1")));
+}
+
+/// A hashes file is written only in a folder that exists, never over a
+/// folder, never in the sample's folder or under it, under any spelling,
+/// and never beside a record's, a plan's or drawn frames' files; each is
+/// left as it was.
+#[test]
+fn a_hashes_file_keeps_to_its_own_folder() {
+    let dir = scratch("hashes-folders");
+    let sample = star(&dir, false);
+    let folder = recorded(&sample, &dir);
+    fs::create_dir_all(folder.join("sub")).unwrap();
+    let plans = dir.join("plans");
+    prepare(&sample, &plans, &build()).unwrap();
+    let draws = dir.join("draws");
+    drawn(&folder, &[0], Some(&draws));
+    let other = dir.join("other-record");
+    fs::create_dir_all(&other).unwrap();
+    fs::copy(folder.join(RECORD), other.join(RECORD)).unwrap();
+    fs::create_dir_all(dir.join("a-folder")).unwrap();
+    let before = entries(&folder);
+    for file in [
+        dir.join("no-such-folder/h.json"),
+        dir.join("a-folder"),
+        folder.join("h.json"),
+        folder.join("sub/h.json"),
+        dir.join("records/../records/star/h.json"),
+        other.join("h.json"),
+        plans.join("star/h.json"),
+        draws.join("h.json"),
+    ] {
+        let error = begin_hashes(&file, &folder).unwrap_err();
+        assert_eq!(error.kind, Kind::Invalid, "{}: {error}", file.display());
+        assert!(!file.is_file(), "{}", file.display());
+    }
+    assert_eq!(entries(&folder), before);
+    assert!(dir.join("a-folder").is_dir());
+    assert!(draws.join(DRAWS).exists() && draws.join("f0000.ours.lz4").exists());
+}
+
+/// Hashing again removes the file before it, and its temporary file,
+/// before anything is read: a drawing that stops part way leaves no
+/// hashes file, not even the one before it.
+#[test]
+fn hashing_again_removes_the_file_before() {
+    let dir = scratch("hashes-again");
+    let folder = recorded(&star(&dir, false), &dir);
+    let out = dir.join("hashes");
+    fs::create_dir_all(&out).unwrap();
+    let file = out.join("star.json");
+    hash_frames(&folder, &[0].into(), build(), &file, &mut |_| Ok(())).unwrap();
+    fs::write(out.join("star.json.tmp"), "part").unwrap();
+    fs::write(out.join("notes.txt"), "kept").unwrap();
+    let error = hash_frames(&folder, &[1, 7].into(), build(), &file, &mut |_| Ok(())).unwrap_err();
+    assert_eq!(error.kind, Kind::OutOfRange, "{error}");
+    assert_eq!(entries(&out), ["notes.txt"]);
+}
+
+proptest! {
+    /// Reading frame hashes never panics, whatever the file holds.
+    #[test]
+    fn reading_any_hashes_never_panics(bytes in proptest::collection::vec(any::<u8>(), 0..256)) {
+        let dir = scratch("hashes-any");
+        let file = dir.join("hashes.json");
+        fs::write(&file, &bytes).unwrap();
+        let _ = FrameHashes::read(&file);
+    }
+
+    /// Frame hashes with any frames read back as written, or are refused
+    /// as invalid: never misread, never a panic.
+    #[test]
+    fn any_frame_hashes_read_back_or_are_refused(
+        indices in proptest::collection::vec(0usize..6, 0..5),
+        shown in proptest::collection::vec(any::<(bool, bool)>(), 5),
+    ) {
+        let dir = scratch("hashes-frames");
+        let file = dir.join("hashes.json");
+        let mut written = hashes();
+        let model = written.frames[0].clone();
+        written.frames = (indices.iter().zip(&shown))
+            .map(|(&index, &(list, mask))| DrawnFrame {
+                index,
+                identities: Identities {
+                    shown: list.then_some(Hex128(0x3333)),
+                    ..model.identities
+                },
+                shown_mask: mask.then_some(Hex128(0xc)),
+                ..model.clone()
+            })
+            .collect();
+        written.write(&file).unwrap();
+        let ordered = indices.windows(2).all(|pair| pair[0] < pair[1]);
+        let masked = (shown.iter().take(indices.len())).all(|(list, mask)| list == mask);
+        match FrameHashes::read(&file) {
+            Ok(read) => {
+                prop_assert!(ordered && masked);
+                prop_assert_eq!(as_json(&read), as_json(&written));
+            }
+            Err(error) => {
+                prop_assert!(!(ordered && masked), "{error}");
+                prop_assert_eq!(error.kind, Kind::Invalid);
+            }
+        }
     }
 }

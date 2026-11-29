@@ -68,7 +68,7 @@ pub(super) fn begin_folder(dir: &Path, last: &str, others: &[&str]) -> Result<()
 }
 
 /// Removes the file at `path`, if there is one.
-fn remove(path: &Path) -> Result<()> {
+pub(super) fn remove(path: &Path) -> Result<()> {
     match fs::remove_file(path) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Err(Diagnostic::io("remove", path, &e)),
         _ => Ok(()),
