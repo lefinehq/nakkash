@@ -517,8 +517,9 @@ enum Command {
         /// names what `draws.json` would: each frame's identities, hashes
         /// and times, the build, the platform, the scene and replay drawn
         /// from, and what the process cost. FILE's folder must exist, lie
-        /// outside the sample's folder and hold no record, plan or drawn
-        /// frames; a FILE from before is removed first.
+        /// outside the sample's folder and hold no record, plan, failure
+        /// (`failed.json`) or drawn frames; a FILE from before is removed
+        /// first.
         #[arg(
             long,
             value_name = "FILE",

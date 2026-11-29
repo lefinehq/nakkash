@@ -119,8 +119,8 @@ impl From<&DrawnFrame> for Line {
 /// frames; as the draws; with `--phases`, an I/O one when its folder
 /// cannot be made or the counters cannot be written; or, with `--hashes`,
 /// as [`hash_frames`]: an invalid one when the file's folder does not
-/// exist, lies in the sample's folder or holds a record, a plan or drawn
-/// frames.
+/// exist, lies in the sample's folder or holds a record, a plan, a
+/// failure or drawn frames.
 pub fn run(sample: &Path, args: &Args<'_>) -> Result<ExitCode> {
     refuse_other_drawing(args.quality, args.gpu)?;
     if let Some(file) = args.hashes {

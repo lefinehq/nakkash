@@ -549,3 +549,28 @@ fn a_hashes_file_inside_the_sample_is_refused(#[case] name: &str) {
     assert_eq!(entries(&folder), before);
     assert!(!file.exists());
 }
+
+/// A run stopped by an index past the sample leaves no FILE, not even the
+/// one before it, and prints nothing.
+#[test]
+fn a_stopped_hashes_run_leaves_no_file() {
+    let dir = scratch("frames-hashes-stopped");
+    let records = recorded(&dir);
+    let folder = records.join("star");
+    let out = dir.join("hashes");
+    std::fs::create_dir_all(&out).unwrap();
+    let file = out.join("star.json");
+    hash(&folder, "0", &file, "1");
+    assert!(FrameHashes::read(&file).is_ok());
+    let stopped = nakkash(&[
+        "frames",
+        arg(&folder),
+        "--frames",
+        "0,3",
+        "--hashes",
+        arg(&file),
+    ]);
+    assert_eq!(stopped.status.code(), Some(2));
+    assert_eq!(stdout(&stopped), "");
+    assert_eq!(entries(&out), Vec::<String>::new(), "no FILE, no FILE.tmp");
+}
