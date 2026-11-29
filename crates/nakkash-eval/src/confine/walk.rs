@@ -117,6 +117,11 @@ pub(super) struct Seen {
     pub methods: Vec<(u32, String)>,
     /// Every path that no local binding names.
     pub paths: Vec<Named>,
+    /// What takes or turns into an address: a raw borrow, a raw pointer
+    /// or function pointer type, a cast of an item that is no constant.
+    pub addresses: Vec<(u32, String)>,
+    /// The named fields read or written (tuple indexes left out).
+    pub fields: Vec<(u32, String)>,
 }
 
 /// A walk over a region's items, with the scopes of its local bindings.
@@ -189,6 +194,31 @@ impl<'t> Walk<'t> {
                 syn::FnArg::Typed(typed) => self.bind(&typed.pat),
             }
         }
+    }
+
+    /// The item `expr` names when it is a path that is no local and no
+    /// constant (its last segment not in SCREAMING_CASE): casting it with
+    /// `as` would turn a function into its address.
+    fn cast_item(&self, expr: &Expr) -> Option<String> {
+        let mut expr = expr;
+        while let Expr::Paren(syn::ExprParen { expr: inner, .. })
+        | Expr::Group(syn::ExprGroup { expr: inner, .. }) = expr
+        {
+            expr = inner;
+        }
+        let Expr::Path(path) = expr else {
+            return None;
+        };
+        let last = path.path.segments.last()?.ident.to_string();
+        let single = path.qself.is_none()
+            && path.path.leading_colon.is_none()
+            && path.path.segments.len() == 1;
+        let local = single && self.bound(&last);
+        let constant = last.chars().any(|c| c.is_ascii_uppercase())
+            && last
+                .chars()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_');
+        (!local && !constant).then(|| written(&path.path))
     }
 
     /// Records the length `expr` of an array or a repeat.
@@ -472,6 +502,21 @@ impl<'ast> Visit<'ast> for Walk<'_> {
                 line(tokens.span()),
                 "an expression the parser keeps as tokens".to_owned(),
             )),
+            Expr::RawAddr(raw) => {
+                self.seen
+                    .addresses
+                    .push((line(raw.span()), "a raw borrow (`&raw`)".to_owned()));
+                visit::visit_expr(self, expr);
+            }
+            Expr::Cast(cast) => {
+                if let Some(item) = self.cast_item(&cast.expr) {
+                    self.seen.addresses.push((
+                        line(cast.span()),
+                        format!("a cast of the item `{item}` (no constant)"),
+                    ));
+                }
+                visit::visit_expr(self, expr);
+            }
             _ => visit::visit_expr(self, expr),
         }
     }
@@ -482,8 +527,47 @@ impl<'ast> Visit<'ast> for Walk<'_> {
                 line(tokens.span()),
                 "a type the parser keeps as tokens".to_owned(),
             )),
+            syn::Type::Ptr(ptr) => {
+                self.seen
+                    .addresses
+                    .push((line(ptr.span()), "a raw pointer type".to_owned()));
+                visit::visit_type(self, ty);
+            }
+            syn::Type::BareFn(bare) => {
+                self.seen
+                    .addresses
+                    .push((line(bare.span()), "a function pointer type".to_owned()));
+                visit::visit_type(self, ty);
+            }
             _ => visit::visit_type(self, ty),
         }
+    }
+
+    fn visit_expr_field(&mut self, node: &'ast syn::ExprField) {
+        if let syn::Member::Named(ident) = &node.member {
+            self.seen
+                .fields
+                .push((line(ident.span()), ident.to_string()));
+        }
+        visit::visit_expr_field(self, node);
+    }
+
+    fn visit_field_value(&mut self, node: &'ast syn::FieldValue) {
+        if let syn::Member::Named(ident) = &node.member {
+            self.seen
+                .fields
+                .push((line(ident.span()), ident.to_string()));
+        }
+        visit::visit_field_value(self, node);
+    }
+
+    fn visit_field_pat(&mut self, node: &'ast syn::FieldPat) {
+        if let syn::Member::Named(ident) = &node.member {
+            self.seen
+                .fields
+                .push((line(ident.span()), ident.to_string()));
+        }
+        visit::visit_field_pat(self, node);
     }
 
     fn visit_pat(&mut self, pat: &'ast Pat) {

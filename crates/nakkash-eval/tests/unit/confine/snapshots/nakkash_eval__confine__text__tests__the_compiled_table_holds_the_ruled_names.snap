@@ -61,6 +61,17 @@ expression: "serde_json::to_string_pretty(&table).unwrap()"
     "doc",
     "rustfmt::skip"
   ],
+  "methods": [
+    "as_ptr",
+    "as_mut_ptr",
+    "as_ptr_range",
+    "as_mut_ptr_range",
+    "into_raw",
+    "addr",
+    "expose_provenance",
+    "align_offset",
+    "leak"
+  ],
   "lints": [
     "clippy"
   ],

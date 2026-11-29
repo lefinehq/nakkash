@@ -29,6 +29,9 @@ pub struct Table {
     pub in_macros: Vec<Word>,
     /// The only attributes a region may carry.
     pub attributes: Vec<SimplePath>,
+    /// Methods and functions no region may call, by their last segment:
+    /// they take or turn into an address.
+    pub methods: Vec<Word>,
     /// The only lint tools whose lints `allow` and `expect` may name.
     pub lints: Vec<Word>,
     /// The largest array length or repeat count a region may write.

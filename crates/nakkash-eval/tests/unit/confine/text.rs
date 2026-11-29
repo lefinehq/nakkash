@@ -203,6 +203,10 @@ fn against_base(helper: &str, bound: &[&str]) -> Result<Read, Refusal> {
 )]
 #[case::clippy_lint("#[allow(clippy::needless_range_loop)]\nfn h() {}\n")]
 #[case::small_lengths("const T: [u8; 4] = [0; 4];\n")]
+#[case::casts_of_locals_and_constants(
+    "fn h(whole: usize) -> f32 {\n    (whole as f32) + (u8::MAX as f32)\n}\n"
+)]
+#[case::tuple_index("fn h(p: (u32, u32)) -> u32 {\n    p.0 + p.1\n}\n")]
 #[case::lifetime_parameter("fn h<'a>(a: &'a [u32]) -> &'a [u32] {\n    a\n}\n")]
 fn a_text_naming_only_what_it_may_reads(#[case] helper: &str) {
     against_base(helper, &[]).unwrap();
@@ -273,6 +277,35 @@ fn a_text_naming_only_what_it_may_reads(#[case] helper: &str) {
     "fn any(x: impl Clone) {\n    any((x.clone(), x));\n}\n"
 )]
 #[case::const_generic_helper("const_generic_helper", "fn c<const N: usize>() {}\n")]
+#[case::as_ptr_cast(
+    "as_ptr_cast",
+    "fn h(line: &[u32]) -> usize {\n    line.as_ptr() as usize\n}\n"
+)]
+#[case::raw_borrow(
+    "raw_borrow",
+    "fn h(whole: usize) -> usize {\n    &raw const whole as usize\n}\n"
+)]
+#[case::pointer_cast(
+    "pointer_cast",
+    "fn h(whole: usize) -> usize {\n    &whole as *const usize as usize\n}\n"
+)]
+#[case::into_raw(
+    "into_raw",
+    "fn h() -> usize {\n    Box::into_raw(Box::new(0u8)) as usize\n}\n"
+)]
+#[case::fn_item_cast("fn_item_cast", "fn h() -> usize {\n    f32::to_bits as usize\n}\n")]
+#[case::fn_pointer_cast(
+    "fn_pointer_cast",
+    "fn h() -> usize {\n    (|| 0u8) as fn() -> u8 as usize\n}\n"
+)]
+#[case::pointer_compare(
+    "pointer_compare",
+    "fn h(line: &[u32], padded: &[u32]) -> bool {\n    line.as_ptr() == padded.as_ptr()\n}\n"
+)]
+#[case::leak(
+    "leak",
+    "fn h() -> usize {\n    Box::leak(Box::new(0u8)) as *mut u8 as usize\n}\n"
+)]
 #[case::unparsed_macro("unparsed_macro", "fn h() {\n    assert!(fn);\n}\n")]
 fn a_text_naming_what_it_may_not_is_refused(#[case] name: &str, #[case] helper: &str) {
     let refused = against_base(helper, &[]).unwrap_err();
@@ -281,6 +314,30 @@ fn a_text_naming_what_it_may_not_is_refused(#[case] name: &str, #[case] helper: 
         format!("refused_{name}"),
         format!("{line}: {}", refused.reason)
     );
+}
+
+/// A base like `lay_tile`, which reads `chain.base.width`.
+const LAY: &str = "fn lay(chain: &Chain, data: &mut [u32]) {\n    let w = chain.base.width;\n    data[0] = w as u32;\n}\n";
+
+/// A field the base region does not use is refused.
+#[rstest]
+#[case::halves_first("halves_first", "    let _ = chain.halves.first();\n")]
+#[case::halves_set("halves_set", "    chain.halves[0].set(1);\n")]
+fn a_field_the_base_does_not_use_is_refused(#[case] name: &str, #[case] line: &str) {
+    let base = check(LAY, Within::Module, "lay", &table(), None).unwrap();
+    let vocabulary = Vocabulary {
+        base: base.reaches,
+        bound: BTreeSet::new(),
+    };
+    let text = LAY.replacen("    data[0]", &format!("{line}    data[0]"), 1);
+    let refused = check(&text, Within::Module, "lay", &table(), Some(&vocabulary)).unwrap_err();
+    let at = refused.line.map_or("-".to_owned(), |line| line.to_string());
+    insta::assert_snapshot!(
+        format!("refused_{name}"),
+        format!("{at}: {}", refused.reason)
+    );
+    let same = LAY.replacen("w as u32", "(chain.base.width + w) as u32", 1);
+    check(&same, Within::Module, "lay", &table(), Some(&vocabulary)).unwrap();
 }
 
 #[test]

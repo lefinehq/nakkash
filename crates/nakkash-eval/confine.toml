@@ -15,6 +15,11 @@
 # - `in_macros`: words no macro's arguments may hold, since they would
 #   write items the source model cannot see;
 # - `attributes`: the only attributes a region may carry, by path;
+# - `methods`: methods and functions no region may call, by name or a
+#   path's last segment, since they take or turn into an address (whose
+#   value differs between runs); a region also holds no raw borrow, no raw
+#   pointer or function pointer type, and casts with `as` no item but a
+#   constant;
 # - `lints`: the only lint tools whose lints `allow` and `expect` may
 #   name, so no lint that bounds the compiler (`long_running_const_eval`)
 #   is lifted;
@@ -26,6 +31,9 @@
 # - `roots` and `standard`: a path a region may name that starts with a
 #   root and goes on with one of the standard paths (`std::cmp::Ordering`,
 #   `core::mem::swap`).
+#
+# Every named field a region reads or writes must be one the base region
+# uses (a tuple index is always allowed).
 #
 # Every other path a region names must be a local, a helper the region
 # defines, or one the base region's own text names: what the base already
@@ -48,6 +56,11 @@ refused = [
   "arch", "target_feature", "is_x86_feature_detected", "is_aarch64_feature_detected", "cfg",
   # Symbol and linker control.
   "macro_rules", "no_mangle", "export_name", "link", "link_section",
+]
+
+methods = [
+  "as_ptr", "as_mut_ptr", "as_ptr_range", "as_mut_ptr_range", "into_raw", "addr",
+  "expose_provenance", "align_offset", "leak",
 ]
 
 lints = ["clippy"]

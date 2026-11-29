@@ -27,19 +27,27 @@
 //!    [`Table::lints`]' tools.
 //! 7. **Lengths.** Every array length and repeat count is an integer
 //!    literal of at most [`Table::length_cap`].
-//! 8. **Paths.** Every path it names that no local binding names (the
-//!    scopes are the compiler's, as `walk.rs` reads them) is a helper of the
-//!    region, a name of [`Table::prelude`] the base's module does not bind
-//!    (alone, or as the head of two segments), a helper through `Self` in
-//!    an impl, a root of [`Table::roots`] followed by a path of
-//!    [`Table::standard`], or a path the base region itself names
-//!    ([`Vocabulary`]). So a region reaches only what the base region
-//!    reaches, the standard library's pure parts and its own code.
+//! 8. **Addresses.** No raw borrow, raw pointer or function pointer type,
+//!    no `as` cast of an item that is no constant (SCREAMING_CASE), and no
+//!    call whose method name or path's last segment is in
+//!    [`Table::methods`] (`as_ptr`, `into_raw`, `leak`, …): an address
+//!    differs between runs.
+//! 9. **Fields.** Every named field it reads or writes is one the base
+//!    region uses ([`Reach::fields`]); a tuple index is always allowed.
+//! 10. **Paths.** Every path it names that no local binding names (the
+//!     scopes are the compiler's, as `walk.rs` reads them) is a helper of the
+//!     region, a name of [`Table::prelude`] the base's module does not bind
+//!     (alone, or as the head of two segments), a helper through `Self` in
+//!     an impl, a root of [`Table::roots`] followed by a path of
+//!     [`Table::standard`], or a path the base region itself names
+//!     ([`Vocabulary`]). So a region reaches only what the base region
+//!     reaches, the standard library's pure parts and its own code.
 //!
-//! A method call is no path: it is allowed on any value, and every value
-//! comes from the paths above, so a method reaches no global the base does
-//! not. What a format string's `{name}` reads is a local or a constant in
-//! scope, only formatted.
+//! A method call is no path: but for [`Table::methods`], it is allowed on
+//! any value, and every value comes from the paths above (a method
+//! allow-list is a follow-up). What a format string's `{name}` reads is a
+//! local or a constant in scope, only formatted, and only on a path that
+//! panics.
 
 use std::collections::BTreeSet;
 use std::str::FromStr;
@@ -138,6 +146,8 @@ pub struct Reach {
     pub paths: BTreeSet<SimplePath>,
     /// As written, spaces left out.
     pub written: BTreeSet<String>,
+    /// The named fields it reads or writes.
+    pub fields: BTreeSet<String>,
 }
 
 /// What a candidate's region may name beyond its locals, its helpers, the
@@ -284,9 +294,28 @@ pub fn check(
             format!("the length `{written}` is not an integer literal of at most {cap}"),
         ));
     }
+    if let Some((line, what)) = seen.addresses.first() {
+        return Err(Refusal::at(
+            *line,
+            format!("the region holds {what}, which can take or turn into an address"),
+        ));
+    }
+    let mut called = (seen.methods.iter().map(|(line, m)| (*line, m.as_str()))).chain(
+        (seen.paths.iter()).filter_map(|named| {
+            let last = named.path.as_ref()?.segments().last()?;
+            Some((named.line, last.as_str()))
+        }),
+    );
+    if let Some((line, method)) = called.find(|(_, m)| Table::holds(&table.methods, m)) {
+        return Err(Refusal::at(
+            line,
+            format!("the region calls `{method}`, which can take or turn into an address"),
+        ));
+    }
     let reaches = Reach {
         paths: seen.paths.iter().filter_map(|p| p.path.clone()).collect(),
         written: seen.paths.iter().map(|p| p.written.clone()).collect(),
+        fields: seen.fields.iter().map(|(_, f)| f.clone()).collect(),
     };
     let own_vocabulary;
     let vocabulary = match vocabulary {
@@ -299,6 +328,14 @@ pub fn check(
             &own_vocabulary
         }
     };
+    if let Some((line, field)) =
+        (seen.fields.iter()).find(|(_, f)| !vocabulary.base.fields.contains(f))
+    {
+        return Err(Refusal::at(
+            *line,
+            format!("the region uses the field `{field}`, which the base region does not use"),
+        ));
+    }
     let helper_names: BTreeSet<&str> = helpers.iter().map(|h| h.name.as_str()).collect();
     if let Some(path) =
         (seen.paths.iter()).find(|path| !reachable(path, &helper_names, within, vocabulary, table))
