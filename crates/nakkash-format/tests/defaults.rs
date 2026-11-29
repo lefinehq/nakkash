@@ -11,7 +11,7 @@
 use std::fmt::Write;
 
 use nakkash_format::item::{
-    ANIMATORS, EFFECTS, ItemKind, MASKS, PART_KINDS, SELECTORS, SHAPES, STOPS,
+    ANIMATORS, EFFECTS, FINISH, ItemKind, MASKS, PART_KINDS, SELECTORS, SHAPES, STOPS,
 };
 use nakkash_format::property::{PROPERTIES, PropertySpec, Rest};
 
@@ -28,7 +28,7 @@ fn the_defaults_of_format_version_1() {
     for spec in PROPERTIES {
         writeln!(table, "layer {} = {}", spec.name, rest(spec)).unwrap();
     }
-    let lists: [&[ItemKind]; 7] = [
+    let lists: [&[ItemKind]; 8] = [
         &SHAPES,
         &EFFECTS,
         &ANIMATORS,
@@ -36,6 +36,7 @@ fn the_defaults_of_format_version_1() {
         &PART_KINDS,
         &MASKS,
         &STOPS,
+        &FINISH,
     ];
     for kind in lists.into_iter().flatten() {
         for row in kind.registry.rows {

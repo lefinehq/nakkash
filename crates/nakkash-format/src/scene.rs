@@ -177,6 +177,13 @@ pub struct Layer {
     pub mask: Vec<Item>,
     /// Effects on what it draws, applied in order.
     pub fx: Vec<Item>,
+    /// What is laid where it lands, after its masks, effects and transform
+    /// ([D99]): each item of a [`Role::Under`](crate::item::Role::Under)
+    /// kind under it, of a [`Role::Over`](crate::item::Role::Over) kind on
+    /// its pixels, in order. Empty, it changes nothing.
+    ///
+    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+    pub finish: Vec<Item>,
     /// Its effects apply to what is below it in its composition instead,
     /// where it draws (everywhere for a filter layer, which draws nothing),
     /// and it does not draw itself.

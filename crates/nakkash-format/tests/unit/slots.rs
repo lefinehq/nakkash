@@ -388,3 +388,39 @@ fn the_length_and_background_may_follow_slots() {
     let background = listed.iter().find(|l| &*l.slot.id == "background").unwrap();
     assert_eq!(background.followers, ["bg"]);
 }
+
+/// A finish's values follow slots as any item's do ([D99]).
+///
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+#[test]
+fn a_finish_follows_the_scenes_slots() {
+    let doc = parse_document(
+        &scene(json!({
+            "slots":{"accent":"#00FFFF","lift":12},
+            "layers":[{"id":"t","text":"Sale","finish":[{"overlay":"$accent"},{"shadow":"$lift"}]}]
+        }))
+        .to_string(),
+    )
+    .unwrap();
+    let finish = &doc.scene().root.layers[0].finish;
+    assert_eq!(
+        finish[0].rest(crate::item::props::OVERLAY_COLOR),
+        crate::Value::Color([0.0, 1.0, 1.0, 1.0])
+    );
+    assert_eq!(
+        finish[1].rest(crate::item::props::SHADOW_DISTANCE),
+        crate::Value::Number(12.0)
+    );
+    let listed = doc.slots();
+    let follows = |id: &str| {
+        listed
+            .iter()
+            .find(|l| &*l.slot.id == id)
+            .map(|l| l.followers.clone())
+    };
+    assert_eq!(
+        follows("accent"),
+        Some(vec!["t.finish[0].overlay".to_owned()])
+    );
+    assert_eq!(follows("lift"), Some(vec!["t.finish[1].shadow".to_owned()]));
+}

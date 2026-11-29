@@ -48,3 +48,33 @@ fn a_bottom_layer_over_the_canvas_hides_the_background() {
     assert_eq!(found[0], ("bg".into(), false, true, false));
     assert_eq!(found[1], ("layers[0].fill".into(), false, true, true));
 }
+
+/// A finish's colours ([D99]) are colour places of their own: the
+/// overlay's in its key, the shadow's in `color`, keys and all. They show
+/// where the layer draws, as its effects' colours do.
+///
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+#[test]
+fn a_finish_holds_colour_places_that_show_where_the_layer_draws() {
+    let scene = json!({"nakkash":1,"size":"100x100","dur":"1s","layers":[
+        {"id":"t","text":"Hi","fill":"#000000","finish":[
+            {"overlay":"$accent"},
+            {"shadow":5,"color":"#B4B8C8","anim":{"color":[[0,"#000000"],[10,"#FFFFFF"]]}}]},
+        {"id":"h","text":"Hi","hidden":true,"finish":[{"overlay":"#FFFFFF"}]}
+    ]});
+    let found = listed(&scene);
+    let at = |path: &str| found.iter().find(|p| p.0 == path).cloned();
+    assert_eq!(
+        at("layers[0].finish[0].overlay"),
+        Some(("layers[0].finish[0].overlay".into(), false, false, true))
+    );
+    assert_eq!(at("layers[0].finish[1].color").map(|p| p.3), Some(true));
+    assert!(
+        at("layers[0].finish[1].anim.color[1][1]").is_some(),
+        "{found:?}"
+    );
+    // A hidden layer shows none of its colours.
+    assert_eq!(at("layers[1].finish[0].overlay").map(|p| p.3), Some(false));
+    // Lengths and shares are no colours.
+    assert!(found.iter().all(|p| !p.0.ends_with("shadow")));
+}
