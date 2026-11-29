@@ -42,13 +42,15 @@ pub(crate) fn git(dir: &Path, args: &[&str]) -> String {
 }
 
 /// A git checkout in a scratch folder for `name`, with one committed
-/// file, and its commit.
+/// file, and its commit. The message names the checkout, so two checkouts
+/// made in the same second still have different commits: tests tell base
+/// records apart by their commit.
 pub(crate) fn checkout(name: &str) -> (PathBuf, String) {
     let dir = scratch(name);
     fs::write(dir.join("a.txt"), "one").unwrap();
     git(&dir, &["init", "-q"]);
     git(&dir, &["add", "."]);
-    git(&dir, &["commit", "-q", "-m", "first"]);
+    git(&dir, &["commit", "-q", "-m", &format!("first {name}")]);
     let commit = git(&dir, &["rev-parse", "HEAD"]);
     (dir, commit)
 }
