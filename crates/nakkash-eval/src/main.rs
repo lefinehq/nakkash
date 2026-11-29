@@ -7,8 +7,10 @@
 //! verdict names ([`nakkash_eval::run::report`]): 0, 10, 20, 30 or 40.
 //! Every report names the evaluator's own build; `run`, `cover` and
 //! `record` refuse (30) to work from a build with changes or without a
-//! commit ([`nakkash_eval::pin`]).
+//! commit ([`nakkash_eval::pin`]). `mutate` exits 20 when a frame escaped
+//! the selection, and 30 when it proved nothing.
 
+use std::ffi::OsString;
 use std::num::NonZero;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -17,6 +19,10 @@ use clap::{Parser, Subcommand, ValueEnum};
 use nakkash_engine::record::Build;
 use nakkash_eval::compare::{CompareArgs, compare};
 use nakkash_eval::cover::{CoverArgs, CoverReport, cover};
+use nakkash_eval::mutate::harness::{
+    MutateArgs, Settings, exit_code as mutate_exit, hollow, mutate,
+};
+use nakkash_eval::mutate::results::MutateReport;
 use nakkash_eval::pin;
 use nakkash_eval::plan::{self, Order, audit};
 use nakkash_eval::record::{RecordArgs, RecordReport, mem_cap_mib, record};
@@ -161,6 +167,64 @@ enum Command {
         /// Compare runs of two builds; without it both must be one build's.
         #[arg(long)]
         across_builds: bool,
+    },
+    /// Test the selection against mechanical edits of the crates the rules
+    /// name: each mutation built in a clone of the base tree, selected, and
+    /// the frames it calls unaffected drawn and compared with the base
+    /// record (the cover set, those of the edited names, an audit sample),
+    /// with the cheapest affected ones. Exits 20 when an unaffected frame
+    /// drew otherwise, naming it in `OUT/escapes.json`, and 30 when no
+    /// mutation built or no unaffected frame was drawn. Resumes per
+    /// mutation.
+    Mutate {
+        /// The base record's folder, as `nakkash-eval record` made it.
+        #[arg(long, value_name = "R")]
+        base: PathBuf,
+        /// Its coverage record; `R/coverage` when not given.
+        #[arg(long, value_name = "DIR")]
+        coverage: Option<PathBuf>,
+        /// The base tree: a clean checkout at the record's commit.
+        #[arg(long, value_name = "TB")]
+        base_tree: PathBuf,
+        /// The builders' folder: a clone of the base tree and a target
+        /// folder for each.
+        #[arg(long, value_name = "WT")]
+        work: PathBuf,
+        /// The manifest the base record was made of.
+        #[arg(long, value_name = "M")]
+        manifest: PathBuf,
+        /// How many mutations, drawn stratified over operators and crates.
+        #[arg(long, value_name = "N")]
+        count: usize,
+        /// The seed they are drawn with.
+        #[arg(long, value_name = "S")]
+        seed: u64,
+        /// The run's folder: its plan, each mutation's result, the report
+        /// and the escapes.
+        #[arg(long, value_name = "MUT")]
+        out: PathBuf,
+        /// How many mutations are built and judged at once.
+        #[arg(long, value_name = "N", default_value = "2")]
+        builders: NonZero<usize>,
+        /// The threads each prepare and draw runs on; the machine's
+        /// default over the builders when not given.
+        #[arg(long, value_name = "T")]
+        draw_threads: Option<NonZero<usize>>,
+        /// The most unaffected frames drawn per mutation for the names it
+        /// edits, the cheapest.
+        #[arg(long, value_name = "N", default_value = "64")]
+        name_frames: usize,
+        /// How long one prepare of the manifest may take, in seconds.
+        #[arg(long, value_name = "S", default_value = "1800")]
+        prepare_limit_s: u64,
+        /// The memory each builder's prepares and draws may use, in MiB:
+        /// their budget (`--mem-mib`) and cap; three quarters of the
+        /// machine's memory over the builders when not given.
+        #[arg(long, value_name = "MIB")]
+        mem_mib: Option<NonZero<u64>>,
+        /// The cargo program the mutations are built with.
+        #[arg(long, value_name = "PROGRAM", default_value = "cargo")]
+        cargo: OsString,
     },
 }
 
@@ -410,6 +474,22 @@ fn select_line(selection: &Selection) -> String {
     )
 }
 
+/// What a `mutate` run says.
+fn mutate_line(report: &MutateReport) -> String {
+    let total = report.total;
+    format!(
+        "{} of {} mutations judged: {} built, {} did not build, {} killed, {} escaped ({} frames), {} unaffected frames drawn",
+        total.mutations,
+        report.planned,
+        total.built,
+        total.unbuilt,
+        total.killed,
+        total.escaped,
+        total.escapes,
+        total.unaffected_drawn
+    )
+}
+
 /// What a `record` run says.
 fn record_line(report: &RecordReport) -> String {
     format!(
@@ -543,6 +623,58 @@ fn run(command: Command, json: bool) -> Result<ExitCode> {
             let selection = select(&args)?;
             print_report(&selection, json, select_line(&selection))?;
             Ok(ExitCode::SUCCESS)
+        }
+        Command::Mutate {
+            base,
+            coverage,
+            base_tree,
+            work,
+            manifest,
+            count,
+            seed,
+            out,
+            builders,
+            draw_threads,
+            name_frames,
+            prepare_limit_s,
+            mem_mib,
+            cargo,
+        } => {
+            pin::judges(&pin::evaluator())?;
+            let mem_mib = match mem_mib {
+                Some(mib) => mib.get(),
+                None => mem_cap_mib(None, nakkash_machine::memory())? / builders.get() as u64,
+            };
+            let draw_threads = draw_threads.map_or_else(
+                || (nakkash_machine::default_threads() / builders.get()).max(1),
+                NonZero::get,
+            );
+            let args = MutateArgs {
+                base,
+                coverage,
+                base_tree,
+                cargo,
+                settings: Settings {
+                    out,
+                    work,
+                    builders: builders.get(),
+                    seed,
+                    count,
+                    name_frames,
+                    draw_threads,
+                    mem_mib,
+                    prepare_limit_s,
+                    manifest,
+                    evaluator: pin::evaluator(),
+                    rules: Rules::compiled()?,
+                },
+            };
+            let report = mutate(&args)?;
+            print_report(&report, json, mutate_line(&report))?;
+            if let Some(why) = hollow(&report) {
+                eprintln!("nakkash-eval: {why}");
+            }
+            Ok(ExitCode::from(mutate_exit(&report)))
         }
         Command::Rules => {
             let rules = Rules::compiled()?;

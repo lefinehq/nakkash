@@ -74,6 +74,12 @@ pub struct Job {
     pub log: PathBuf,
     /// The most it may take, past which it is stopped.
     pub limits: Limits,
+    /// The folder it runs in; the evaluator's when none.
+    pub dir: Option<PathBuf>,
+    /// Variables taken out of its environment, after `env` is set: such
+    /// as the flags of another build, which an empty value would not undo
+    /// (cargo reads an empty `RUSTFLAGS` as no flags, over its config's).
+    pub unset: Vec<OsString>,
 }
 
 /// What a job may take before it is stopped.
@@ -454,13 +460,21 @@ fn start_job(job: Job, sender: &mpsc::Sender<Exit>, finish: &Finish) -> Result<C
         .argv
         .split_first()
         .ok_or_else(|| Diagnostic::new(Kind::Invalid, format!("job {} has no program", job.id)))?;
-    let mut child = Command::new(program)
+    let mut command = Command::new(program);
+    command
         .args(args)
         .envs(job.env.iter().map(|(k, v)| (k, v)))
         .stdin(Stdio::null())
         .stdout(log)
         .stderr(err)
-        .process_group(0)
+        .process_group(0);
+    for name in &job.unset {
+        command.env_remove(name);
+    }
+    if let Some(dir) = &job.dir {
+        command.current_dir(dir);
+    }
+    let mut child = command
         .spawn()
         .map_err(|e| Diagnostic::io("start", Path::new(program), &e))?;
     let started = Instant::now();

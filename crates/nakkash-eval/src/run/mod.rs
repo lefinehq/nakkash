@@ -1202,6 +1202,8 @@ impl Judge<'_> {
             log: dir.with_extension("log"),
             output: dir,
             limits: base.job_limits(planned, &args.limits),
+            dir: None,
+            unset: Vec::new(),
         })
     }
 }

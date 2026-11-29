@@ -522,6 +522,8 @@ fn plan(
                     output: output.clone(),
                     log: work.join("log.txt"),
                     limits: jobs::Limits::default(),
+                    dir: None,
+                    unset: Vec::new(),
                 };
                 let frame_job = FrameJob {
                     sample: sample.id.clone(),

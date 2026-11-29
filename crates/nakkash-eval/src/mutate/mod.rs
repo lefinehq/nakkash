@@ -7,15 +7,23 @@
 //! crates: each stratum shuffled by a seeded generator, then taken in turn,
 //! so a small count still spans every operator and crate. A mutation is a
 //! list of byte-range edits of one file, from `proc-macro2` spans.
+//!
+//! [`harness`] runs `nakkash-eval mutate`: each mutation built, selected
+//! and drawn, against the base record ([`cover_set`], [`lab`],
+//! [`results`]).
 
+pub mod cover_set;
+pub mod harness;
+pub mod lab;
 pub mod operators;
+pub mod results;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
 use nakkash_format::{Diagnostic, Kind, Place, Result};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use syn::visit::{self, Visit};
 use syn::{Attribute, Expr, Meta};
 
@@ -25,7 +33,8 @@ use crate::source::crates::{CrateKind, CrateRoot};
 use crate::source::{ItemKind, SourceIndex};
 
 /// One edit of a file: the bytes `byte_range` of its text become `text`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Edit {
     /// The file, from the tree's top folder.
     pub file: RepoPath,
@@ -36,7 +45,8 @@ pub struct Edit {
 }
 
 /// One mutation: an operator's edits at one site.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Mutation {
     /// Its operator.
     pub operator: Id,
@@ -84,11 +94,11 @@ pub fn apply(text: &str, edits: &[Edit]) -> Result<String> {
 }
 
 /// A small seeded generator (SplitMix64): the same seed, the same draw.
-struct Draw(u64);
+pub(crate) struct Draw(pub(crate) u64);
 
 impl Draw {
     /// The next number.
-    fn next(&mut self) -> u64 {
+    pub(crate) fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let mut z = self.0;
         z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
@@ -97,7 +107,7 @@ impl Draw {
     }
 
     /// `items` in an order drawn from this generator.
-    fn shuffle<T>(&mut self, items: &mut [T]) {
+    pub(crate) fn shuffle<T>(&mut self, items: &mut [T]) {
         for at in (1..items.len()).rev() {
             let other = usize::try_from(self.next() % (at as u64 + 1)).unwrap_or(0);
             items.swap(at, other);

@@ -20,7 +20,7 @@ use std::collections::BTreeSet;
 use std::fmt;
 
 use nakkash_engine::record::Hex128;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 pub use self::cfg::Cfg;
 pub use crate::rules::{ItemPath, RepoPath};
@@ -291,7 +291,7 @@ pub struct Unmodelled {
 }
 
 /// Why the model cannot see into some code.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Reason {
     /// A macro invoked where items go: the items it expands to are unknown.

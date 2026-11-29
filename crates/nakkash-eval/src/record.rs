@@ -221,6 +221,8 @@ pub fn record(args: &RecordArgs) -> Result<RecordReport> {
                 log: args.out.join(RUNS).join(format!("{}.log", sample.id)),
                 output,
                 limits: jobs::Limits::default(),
+                dir: None,
+                unset: Vec::new(),
             }
         })
         .collect();
