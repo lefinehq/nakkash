@@ -1,0 +1,1422 @@
+{
+  "nakkash": 1,
+  "size": "1920x1080",
+  "fps": 30,
+  "dur": "360f",
+  "bg": "$paper",
+  "shutter": "180 -90 16",
+  "slots": {
+    "paper": {"color": "#F1EEE7", "label": "Paper (ground)", "role": "paper"},
+    "ink": {"color": "#15171C", "label": "Ink (mark, type)", "role": "ink"},
+    "ember": {"color": "#E2583E", "label": "Ember (accent, the dot)", "role": "ember"},
+    "pollen": {"color": "#F2B544", "label": "Pollen", "role": "pollen"},
+    "tide": {"color": "#2F5D62", "label": "Tide", "role": "tide"},
+    "haze": {"color": "#B9C3D6", "label": "Haze", "role": "haze"},
+    "name": {"text": "halvane", "label": "Wordmark", "role": "name"},
+    "tagline": {"text": "Studio for form and motion", "label": "Tagline", "role": "tagline"}
+  },
+  "roles": {"logo": "lockup/tile", "headline": "lockup/word", "tagline": "lockup/tagline", "accent": "$ember", "bg": "$paper"},
+  "labels": {"construct": "0f", "mark": "60f", "word": "210f", "burst": "240f", "lockup": "290f"},
+  "comps": {
+    "identity": {
+      "size": "1920x1080",
+      "dur": "300f",
+      "bg": "$paper",
+      "labels": {
+        "construct": "0f",
+        "mark": "120f",
+        "settle": "210f",
+        "move": "240f",
+        "word": "270f",
+        "hold": "350f",
+        "iris": "420f"
+      },
+      "layers": [
+        {
+          "id": "sheet",
+          "position": [0, 0],
+          "anchor": [0, 0],
+          "shapes": [
+            {
+              "group": [
+                {"path": "M48,82 L48,48 L82,48"},
+                {"stroke": "$ink", "width": 2, "cap": "butt"},
+                {"trim": 0, "anim": {"end": [[-8, 0, "cubic(.45,0,.2,1)"], [10, 1]]}}
+              ]
+            },
+            {
+              "group": [
+                {"path": "M1872,82 L1872,48 L1838,48"},
+                {"stroke": "$ink", "width": 2, "cap": "butt"},
+                {"trim": 0, "anim": {"end": [[-5, 0, "cubic(.45,0,.2,1)"], [13, 1]]}}
+              ]
+            },
+            {
+              "group": [
+                {"path": "M1872,998 L1872,1032 L1838,1032"},
+                {"stroke": "$ink", "width": 2, "cap": "butt"},
+                {"trim": 0, "anim": {"end": [[-2, 0, "cubic(.45,0,.2,1)"], [16, 1]]}}
+              ]
+            },
+            {
+              "group": [
+                {"path": "M48,998 L48,1032 L82,1032"},
+                {"stroke": "$ink", "width": 2, "cap": "butt"},
+                {"trim": 0, "anim": {"end": "0 -> 1 @1f-19f cubic(.45,0,.2,1)"}}
+              ]
+            },
+            {
+              "group": [
+                {
+                  "group": [{"path": "M0,0 L0,10"}, {"stroke": "$ink", "width": 1.5, "cap": "butt"}],
+                  "position": [120, 1032]
+                },
+                {
+                  "repeater": 0,
+                  "position": [20, 0],
+                  "start-opacity": 0.55,
+                  "end-opacity": 0.55,
+                  "anim": {"copies": [[-4, 0, "out-sine"], [40, 85]]}
+                }
+              ]
+            },
+            {
+              "group": [
+                {
+                  "group": [{"path": "M0,-6 L0,10"}, {"stroke": "$ink", "width": 2, "cap": "butt"}],
+                  "position": [120, 1032]
+                },
+                {
+                  "repeater": 0,
+                  "position": [200, 0],
+                  "start-opacity": 0.8,
+                  "end-opacity": 0.8,
+                  "anim": {"copies": "0 -> 9 @0f-40f out-sine"}
+                }
+              ]
+            }
+          ],
+          "anim": {"opacity": "1 -> 0 @234f-258f in-out-sine"}
+        },
+        {
+          "id": "sheet-title",
+          "text": "HALVANE  /  IDENTITY SYSTEM",
+          "font": "Inter Variable 28 600",
+          "fill": "$ink",
+          "anchor": [0, 0],
+          "position": [96, 84],
+          "style": {"tracking": 40},
+          "span": "0f-260f",
+          "animate": [
+            {
+              "animator": [{"range": "char", "smooth": 0, "anim": {"start": [[-26, 0, "out-sine"], [-4, 1]]}}],
+              "opacity": 0
+            },
+            {"animator": [{"range": "char", "smooth": 0, "anim": {"end": "0 -> 1 @240f-256f in-sine"}}], "opacity": 0}
+          ]
+        },
+        {
+          "id": "ch-construct",
+          "text": "01  CONSTRUCTION",
+          "font": "Inter Variable 28 600",
+          "fill": "$ink l+0.2807 c+0.0098 h-0.6",
+          "anchor": [0, 0],
+          "position": [1820, 84],
+          "style": {"align": "right", "tracking": 40},
+          "span": "2f-126f",
+          "animate": [
+            {"animator": [{"range": "char", "smooth": 0, "anim": {"start": "0 -> 1 @2f-16f out-sine"}}], "opacity": 0},
+            {"animator": [{"range": "char", "smooth": 0, "anim": {"end": "0 -> 1 @110f-122f in-sine"}}], "opacity": 0}
+          ]
+        },
+        {
+          "id": "ch-mark",
+          "text": "02  MARK",
+          "font": "Inter Variable 28 600",
+          "fill": "$ink l+0.2807 c+0.0098 h-0.6",
+          "anchor": [0, 0],
+          "position": [1820, 84],
+          "style": {"align": "right", "tracking": 40},
+          "span": "126f-248f",
+          "animate": [
+            {
+              "animator": [{"range": "char", "smooth": 0, "anim": {"start": "0 -> 1 @126f-140f out-sine"}}],
+              "opacity": 0
+            },
+            {"animator": [{"range": "char", "smooth": 0, "anim": {"end": "0 -> 1 @232f-244f in-sine"}}], "opacity": 0}
+          ]
+        },
+        {
+          "id": "ch-word",
+          "text": "03  WORDMARK",
+          "font": "Inter Variable 28 600",
+          "fill": "$ink l+0.2807 c+0.0098 h-0.6",
+          "anchor": [0, 0],
+          "position": [1820, 84],
+          "style": {"align": "right", "tracking": 40},
+          "span": "272f-418f",
+          "animate": [
+            {
+              "animator": [{"range": "char", "smooth": 0, "anim": {"start": "0 -> 1 @272f-286f out-sine"}}],
+              "opacity": 0
+            },
+            {"animator": [{"range": "char", "smooth": 0, "anim": {"end": "0 -> 1 @402f-414f in-sine"}}], "opacity": 0}
+          ]
+        },
+        {"id": "drift", "pivot": true, "position": [960, 540], "anim": {"scale": "1 -> 1.025 @268f-420f in-out-sine"}},
+        {
+          "id": "stage",
+          "pivot": true,
+          "parent": "drift",
+          "position": [-98.9, 80],
+          "mblur": true,
+          "anim": {
+            "position": "-98.9,80 -> -423,-52 @240f-268f cubic(.65,0,.35,1)",
+            "scale": [
+              [0, [1.04, 1.04], "in-out-sine"],
+              [180, [1, 1], "cubic(.65,0,.35,1)"],
+              [240, [1, 1], "cubic(.65,0,.35,1)"],
+              [268, [0.525, 0.525]]
+            ]
+          }
+        },
+        {
+          "id": "guides",
+          "parent": "stage",
+          "position": [0, 0],
+          "shapes": [
+            {
+              "group": [
+                {"path": "M-770,0 L960,0"},
+                {"stroke": "$ink", "width": 1.5, "cap": "butt", "opacity": 0.45},
+                {
+                  "trim": 0.5,
+                  "start": 0.5,
+                  "anim": {
+                    "start": [[-18, 0.5, "cubic(.45,0,.2,1)"], [8, 0]],
+                    "end": [[-18, 0.5, "cubic(.45,0,.2,1)"], [8, 1]]
+                  }
+                }
+              ]
+            },
+            {
+              "group": [
+                {"path": "M0,-530 L0,380"},
+                {"stroke": "$ink", "width": 1.5, "cap": "butt", "opacity": 0.45},
+                {
+                  "trim": 0.5,
+                  "start": 0.5,
+                  "anim": {
+                    "start": [[-15, 0.5, "cubic(.45,0,.2,1)"], [11, 0]],
+                    "end": [[-15, 0.5, "cubic(.45,0,.2,1)"], [11, 1]]
+                  }
+                }
+              ]
+            },
+            {
+              "group": [
+                {"path": "M-770,-160 L960,-160"},
+                {"stroke": "$ink", "width": 1.25, "cap": "butt", "opacity": 0.3},
+                {
+                  "trim": 0.5,
+                  "start": 0.5,
+                  "anim": {
+                    "start": [[-12, 0.5, "cubic(.45,0,.2,1)"], [14, 0]],
+                    "end": [[-12, 0.5, "cubic(.45,0,.2,1)"], [14, 1]]
+                  }
+                }
+              ]
+            },
+            {
+              "group": [
+                {"path": "M-160,-530 L-160,380"},
+                {"stroke": "$ink", "width": 1.25, "cap": "butt", "opacity": 0.3},
+                {
+                  "trim": 0.5,
+                  "start": 0.5,
+                  "anim": {
+                    "start": [[-9, 0.5, "cubic(.45,0,.2,1)"], [17, 0]],
+                    "end": [[-9, 0.5, "cubic(.45,0,.2,1)"], [17, 1]]
+                  }
+                }
+              ]
+            },
+            {
+              "group": [
+                {"path": "M-770,160 L960,160"},
+                {"stroke": "$ink", "width": 1.25, "cap": "butt", "opacity": 0.3},
+                {
+                  "trim": 0.5,
+                  "start": 0.5,
+                  "anim": {
+                    "start": [[-6, 0.5, "cubic(.45,0,.2,1)"], [20, 0]],
+                    "end": [[-6, 0.5, "cubic(.45,0,.2,1)"], [20, 1]]
+                  }
+                }
+              ]
+            },
+            {
+              "group": [
+                {"path": "M160,-530 L160,380"},
+                {"stroke": "$ink", "width": 1.25, "cap": "butt", "opacity": 0.3},
+                {
+                  "trim": 0.5,
+                  "start": 0.5,
+                  "anim": {
+                    "start": [[-3, 0.5, "cubic(.45,0,.2,1)"], [23, 0]],
+                    "end": [[-3, 0.5, "cubic(.45,0,.2,1)"], [23, 1]]
+                  }
+                }
+              ]
+            },
+            {
+              "group": [
+                {"path": "M357.8,-530 L357.8,380"},
+                {"stroke": "$ink", "width": 1.25, "cap": "butt", "opacity": 0.3},
+                {
+                  "trim": 0.5,
+                  "start": 0.5,
+                  "anim": {"start": "0.5 -> 0 @0f-26f cubic(.45,0,.2,1)", "end": "0.5 -> 1 @0f-26f cubic(.45,0,.2,1)"}
+                }
+              ]
+            },
+            {
+              "group": [
+                {"path": "M-770,37.77 L960,37.77"},
+                {"stroke": "$ink", "width": 1.25, "cap": "butt", "opacity": 0.3},
+                {
+                  "trim": 0.5,
+                  "start": 0.5,
+                  "anim": {"start": "0.5 -> 0 @3f-29f cubic(.45,0,.2,1)", "end": "0.5 -> 1 @3f-29f cubic(.45,0,.2,1)"}
+                }
+              ]
+            },
+            {
+              "group": [
+                {"path": "M235.5,-530 L235.5,380"},
+                {"stroke": "$ink", "width": 1.25, "cap": "butt", "opacity": 0.3},
+                {
+                  "trim": 0.5,
+                  "start": 0.5,
+                  "anim": {"start": "0.5 -> 0 @6f-32f cubic(.45,0,.2,1)", "end": "0.5 -> 1 @6f-32f cubic(.45,0,.2,1)"}
+                }
+              ]
+            },
+            {
+              "group": [
+                {"path": "M-770,84.46 L960,84.46"},
+                {"stroke": "$ink", "width": 1.25, "cap": "butt", "opacity": 0.3},
+                {
+                  "trim": 0.5,
+                  "start": 0.5,
+                  "anim": {"start": "0.5 -> 0 @9f-35f cubic(.45,0,.2,1)", "end": "0.5 -> 1 @9f-35f cubic(.45,0,.2,1)"}
+                }
+              ]
+            }
+          ],
+          "anim": {"opacity": "1 -> 0.55 -> 0 @144f-242f in-out-sine"}
+        },
+        {
+          "id": "golden",
+          "parent": "stage",
+          "position": [0, 0],
+          "shapes": [
+            {
+              "group": [
+                {"path": "M-160,-160 L357.8,-160 L357.8,160 L-160,160 Z"},
+                {"stroke": "$ink", "width": 2, "cap": "butt", "opacity": 0.55},
+                {"trim": 0, "anim": {"end": "0 -> 1 @16f-50f cubic(.65,0,.35,1)"}}
+              ]
+            },
+            {
+              "group": [
+                {"path": "M160,-160 L160,160"},
+                {"path": "M160,37.77 L357.8,37.77"},
+                {"path": "M235.5,37.77 L235.5,160"},
+                {"path": "M160,84.46 L235.5,84.46"},
+                {"stroke": "$ink", "width": 1.5, "cap": "butt", "opacity": 0.45},
+                {"trim": 0, "mode": "joined", "anim": {"end": "0 -> 1 @34f-70f cubic(.65,0,.35,1)"}}
+              ]
+            }
+          ],
+          "anim": {"opacity": "1 -> 0 @210f-242f in-out-sine"}
+        },
+        {
+          "id": "rings",
+          "parent": "stage",
+          "position": [0, 0],
+          "shapes": [
+            {
+              "group": [
+                {"ellipse": [640, 640], "position": [160, -160]},
+                {"stroke": "$ink", "width": 1.5, "cap": "round", "opacity": 0.3},
+                {
+                  "trim": 0,
+                  "anim": {"end": "0 -> 1 @6f-36f cubic(.45,0,.2,1)", "offset": "-120 -> 0 @6f-36f cubic(.45,0,.2,1)"}
+                }
+              ]
+            },
+            {
+              "group": [
+                {"ellipse": [395.5, 395.5], "position": [160, -160]},
+                {"stroke": "$ink", "width": 1.5, "cap": "round", "opacity": 0.3},
+                {
+                  "trim": 0,
+                  "anim": {"end": "0 -> 1 @10f-40f cubic(.45,0,.2,1)", "offset": "-120 -> 0 @10f-40f cubic(.45,0,.2,1)"}
+                }
+              ]
+            },
+            {
+              "group": [
+                {"ellipse": [244.5, 244.5], "position": [160, -160]},
+                {"stroke": "$ink", "width": 1.5, "cap": "round", "opacity": 0.3},
+                {
+                  "trim": 0,
+                  "anim": {"end": "0 -> 1 @14f-44f cubic(.45,0,.2,1)", "offset": "-120 -> 0 @14f-44f cubic(.45,0,.2,1)"}
+                }
+              ]
+            },
+            {
+              "group": [
+                {"ellipse": [151.1, 151.1], "position": [160, -160]},
+                {"stroke": "$ember", "width": 1.5, "cap": "round", "opacity": 0.75},
+                {
+                  "trim": 0,
+                  "anim": {"end": "0 -> 1 @18f-48f cubic(.45,0,.2,1)", "offset": "-120 -> 0 @18f-48f cubic(.45,0,.2,1)"}
+                }
+              ]
+            },
+            {
+              "group": [
+                {"ellipse": [93.38, 93.38], "position": [160, -160]},
+                {"stroke": "$ink", "width": 1.5, "cap": "round", "opacity": 0.3},
+                {
+                  "trim": 0,
+                  "anim": {"end": "0 -> 1 @22f-52f cubic(.45,0,.2,1)", "offset": "-120 -> 0 @22f-52f cubic(.45,0,.2,1)"}
+                }
+              ]
+            }
+          ],
+          "anim": {"opacity": "1 -> 0.6 -> 0 @144f-240f in-out-sine"}
+        },
+        {
+          "id": "spiral",
+          "parent": "stage",
+          "position": [0, 0],
+          "shapes": [
+            {
+              "path": "M-160,160 C-160,-16.73 -16.73,-160 160,-160 C269.2,-160 357.8,-71.45 357.8,37.77 C357.8,105.3 303,160 235.5,160 C193.8,160 160,126.2 160,84.46 C160,58.67 180.9,37.77 206.7,37.77 C222.6,37.77 235.5,50.69 235.5,66.63 C235.5,76.47 227.6,84.46 217.7,84.46"
+            },
+            {"stroke": "$ember", "width": 3, "cap": "round"},
+            {"trim": 0, "anim": {"end": "0 -> 1 @38f-98f cubic(.65,0,.35,1)"}}
+          ],
+          "fx": [{"glow": 14, "threshold": 0.3, "intensity": 0.35}],
+          "anim": {"opacity": "1 -> 0 @150f-230f in-out-sine"}
+        },
+        {
+          "id": "crosshairs",
+          "parent": "stage",
+          "position": [0, 0],
+          "shapes": [
+            {
+              "group": [
+                {"ellipse": [14, 14]},
+                {"path": "M-16,0 L-9,0"},
+                {"path": "M9,0 L16,0"},
+                {"path": "M0,-16 L0,-9"},
+                {"path": "M0,9 L0,16"},
+                {"stroke": "$ember", "width": 1.5, "cap": "round", "opacity": 0.9}
+              ],
+              "position": [160, -160],
+              "anim": {
+                "scale": [[-8, [0, 0], "out-back(1)"], [4, [1, 1]], [210, [1, 1], "cubic(.7,0,.84,0)"], [222, [0, 0]]],
+                "rotate": [[-8, -90, "cubic(.16,1,.3,1)"], [8, 0]]
+              }
+            },
+            {
+              "group": [
+                {"ellipse": [14, 14]},
+                {"path": "M-16,0 L-9,0"},
+                {"path": "M9,0 L16,0"},
+                {"path": "M0,-16 L0,-9"},
+                {"path": "M0,9 L0,16"},
+                {"stroke": "$ink", "width": 1.5, "cap": "round", "opacity": 0.6}
+              ],
+              "position": [160, 160],
+              "anim": {
+                "scale": [[34, [0, 0], "out-back(1)"], [46, [1, 1]], [210, [1, 1], "cubic(.7,0,.84,0)"], [222, [0, 0]]],
+                "rotate": "-90 -> 0 @34f-50f cubic(.16,1,.3,1)"
+              }
+            },
+            {
+              "group": [
+                {"ellipse": [14, 14]},
+                {"path": "M-16,0 L-9,0"},
+                {"path": "M9,0 L16,0"},
+                {"path": "M0,-16 L0,-9"},
+                {"path": "M0,9 L0,16"},
+                {"stroke": "$ink", "width": 1.5, "cap": "round", "opacity": 0.6}
+              ],
+              "position": [160, 37.77],
+              "anim": {
+                "scale": [[38, [0, 0], "out-back(1)"], [50, [1, 1]], [210, [1, 1], "cubic(.7,0,.84,0)"], [222, [0, 0]]],
+                "rotate": "-90 -> 0 @38f-54f cubic(.16,1,.3,1)"
+              }
+            },
+            {
+              "group": [
+                {"ellipse": [14, 14]},
+                {"path": "M-16,0 L-9,0"},
+                {"path": "M9,0 L16,0"},
+                {"path": "M0,-16 L0,-9"},
+                {"path": "M0,9 L0,16"},
+                {"stroke": "$ink", "width": 1.5, "cap": "round", "opacity": 0.6}
+              ],
+              "position": [235.5, 37.77],
+              "anim": {
+                "scale": [[42, [0, 0], "out-back(1)"], [54, [1, 1]], [210, [1, 1], "cubic(.7,0,.84,0)"], [222, [0, 0]]],
+                "rotate": "-90 -> 0 @42f-58f cubic(.16,1,.3,1)"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dims",
+          "parent": "stage",
+          "position": [0, 0],
+          "shapes": [
+            {
+              "group": [
+                {"path": "M-160,-206 L160,-206"},
+                {"stroke": "$ink", "width": 1.25, "cap": "butt", "opacity": 0.7},
+                {
+                  "trim": 0.5,
+                  "start": 0.5,
+                  "anim": {"start": "0.5 -> 0 @54f-72f cubic(.45,0,.2,1)", "end": "0.5 -> 1 @54f-72f cubic(.45,0,.2,1)"}
+                }
+              ]
+            },
+            {
+              "group": [
+                {"path": "M-160,-216 L-160,-196"},
+                {"path": "M160,-216 L160,-196"},
+                {"stroke": "$ink", "width": 1.5, "cap": "butt", "opacity": 0.8},
+                {
+                  "trim": 0.5,
+                  "start": 0.5,
+                  "anim": {"start": "0.5 -> 0 @62f-72f cubic(.45,0,.2,1)", "end": "0.5 -> 1 @62f-72f cubic(.45,0,.2,1)"}
+                }
+              ]
+            },
+            {
+              "group": [
+                {"path": "M160,-206 L357.8,-206"},
+                {"stroke": "$ink", "width": 1.25, "cap": "butt", "opacity": 0.7},
+                {
+                  "trim": 0.5,
+                  "start": 0.5,
+                  "anim": {"start": "0.5 -> 0 @60f-78f cubic(.45,0,.2,1)", "end": "0.5 -> 1 @60f-78f cubic(.45,0,.2,1)"}
+                }
+              ]
+            },
+            {
+              "group": [
+                {"path": "M160,-216 L160,-196"},
+                {"path": "M357.8,-216 L357.8,-196"},
+                {"stroke": "$ink", "width": 1.5, "cap": "butt", "opacity": 0.8},
+                {
+                  "trim": 0.5,
+                  "start": 0.5,
+                  "anim": {"start": "0.5 -> 0 @68f-78f cubic(.45,0,.2,1)", "end": "0.5 -> 1 @68f-78f cubic(.45,0,.2,1)"}
+                }
+              ]
+            },
+            {
+              "group": [
+                {"path": "M-160,206 L357.8,206"},
+                {"stroke": "$ink", "width": 1.25, "cap": "butt", "opacity": 0.7},
+                {
+                  "trim": 0.5,
+                  "start": 0.5,
+                  "anim": {"start": "0.5 -> 0 @66f-84f cubic(.45,0,.2,1)", "end": "0.5 -> 1 @66f-84f cubic(.45,0,.2,1)"}
+                }
+              ]
+            },
+            {
+              "group": [
+                {"path": "M-160,196 L-160,216"},
+                {"path": "M357.8,196 L357.8,216"},
+                {"stroke": "$ink", "width": 1.5, "cap": "butt", "opacity": 0.8},
+                {
+                  "trim": 0.5,
+                  "start": 0.5,
+                  "anim": {"start": "0.5 -> 0 @74f-84f cubic(.45,0,.2,1)", "end": "0.5 -> 1 @74f-84f cubic(.45,0,.2,1)"}
+                }
+              ]
+            },
+            {
+              "group": [
+                {"path": "M167,-167 L386.3,-386.3"},
+                {"stroke": "$ink", "width": 1.25, "cap": "butt", "opacity": 0.7},
+                {
+                  "trim": 0.5,
+                  "start": 0.5,
+                  "anim": {"start": "0.5 -> 0 @80f-98f cubic(.45,0,.2,1)", "end": "0.5 -> 1 @80f-98f cubic(.45,0,.2,1)"}
+                }
+              ]
+            },
+            {
+              "group": [
+                {"path": "M162.1,-171.9 L171.9,-162.1"},
+                {"path": "M381.3,-391.2 L391.2,-381.3"},
+                {"stroke": "$ink", "width": 1.5, "cap": "butt", "opacity": 0.8},
+                {
+                  "trim": 0.5,
+                  "start": 0.5,
+                  "anim": {"start": "0.5 -> 0 @88f-98f cubic(.45,0,.2,1)", "end": "0.5 -> 1 @88f-98f cubic(.45,0,.2,1)"}
+                }
+              ]
+            },
+            {
+              "group": [
+                {"path": "M187,-199 L199,-187"},
+                {"stroke": "$ember", "width": 2, "cap": "butt", "opacity": 0.9},
+                {
+                  "trim": 0.5,
+                  "start": 0.5,
+                  "anim": {"start": "0.5 -> 0 @88f-96f cubic(.45,0,.2,1)", "end": "0.5 -> 1 @88f-96f cubic(.45,0,.2,1)"}
+                }
+              ]
+            },
+            {
+              "group": [
+                {"path": "M207.4,-219.4 L219.4,-207.4"},
+                {"stroke": "$ember", "width": 2, "cap": "butt", "opacity": 0.9},
+                {
+                  "trim": 0.5,
+                  "start": 0.5,
+                  "anim": {"start": "0.5 -> 0 @91f-99f cubic(.45,0,.2,1)", "end": "0.5 -> 1 @91f-99f cubic(.45,0,.2,1)"}
+                }
+              ]
+            },
+            {
+              "group": [
+                {"path": "M240.4,-252.4 L252.4,-240.4"},
+                {"stroke": "$ember", "width": 2, "cap": "butt", "opacity": 0.9},
+                {
+                  "trim": 0.5,
+                  "start": 0.5,
+                  "anim": {"start": "0.5 -> 0 @94f-102f cubic(.45,0,.2,1)", "end": "0.5 -> 1 @94f-102f cubic(.45,0,.2,1)"}
+                }
+              ]
+            },
+            {
+              "group": [
+                {"path": "M293.8,-305.8 L305.8,-293.8"},
+                {"stroke": "$ember", "width": 2, "cap": "butt", "opacity": 0.9},
+                {
+                  "trim": 0.5,
+                  "start": 0.5,
+                  "anim": {"start": "0.5 -> 0 @97f-105f cubic(.45,0,.2,1)", "end": "0.5 -> 1 @97f-105f cubic(.45,0,.2,1)"}
+                }
+              ]
+            }
+          ],
+          "anim": {"opacity": "1 -> 0 @134f-154f in-out-sine"}
+        },
+        {
+          "id": "lbl-320",
+          "text": "320",
+          "font": "Inter Variable 28 500",
+          "fill": "$ink l+0.204 c+0.0092 h-2.1",
+          "parent": "stage",
+          "anchor": [0, 0],
+          "position": [-18, -220],
+          "span": "62f-141f",
+          "animate": [
+            {
+              "animator": [{"range": "char", "smooth": 0, "anim": {"start": "0 -> 1 @62f-69f out-sine"}}],
+              "opacity": 0
+            },
+            {"animator": [{"range": "char", "smooth": 0, "anim": {"end": "0 -> 1 @132f-138f in-sine"}}], "opacity": 0}
+          ]
+        },
+        {
+          "id": "lbl-198",
+          "text": "198",
+          "font": "Inter Variable 28 500",
+          "fill": "$ink l+0.204 c+0.0092 h-2.1",
+          "parent": "stage",
+          "anchor": [0, 0],
+          "position": [241, -220],
+          "span": "68f-143f",
+          "animate": [
+            {
+              "animator": [{"range": "char", "smooth": 0, "anim": {"start": "0 -> 1 @68f-75f out-sine"}}],
+              "opacity": 0
+            },
+            {"animator": [{"range": "char", "smooth": 0, "anim": {"end": "0 -> 1 @134f-140f in-sine"}}], "opacity": 0}
+          ]
+        },
+        {
+          "id": "lbl-ratio",
+          "text": "1 : 1.618  golden ratio",
+          "font": "Inter Variable 28 500",
+          "fill": "$ink l+0.204 c+0.0092 h-2.1",
+          "parent": "stage",
+          "anchor": [0, 0],
+          "position": [0, 238],
+          "span": "74f-165f",
+          "animate": [
+            {
+              "animator": [{"range": "char", "smooth": 0, "anim": {"start": "0 -> 1 @74f-101f out-sine"}}],
+              "opacity": 0
+            },
+            {"animator": [{"range": "char", "smooth": 0, "anim": {"end": "0 -> 1 @136f-159f in-sine"}}], "opacity": 0}
+          ]
+        },
+        {
+          "id": "lbl-r76",
+          "text": "r 76",
+          "font": "Inter Variable 28 500",
+          "fill": "$ember l-0.1585 c-0.0322 h+2.8",
+          "parent": "stage",
+          "anchor": [0, 0],
+          "position": [232, -272],
+          "span": "92f-148f",
+          "animate": [
+            {
+              "animator": [{"range": "char", "smooth": 0, "anim": {"start": "0 -> 1 @92f-100f out-sine"}}],
+              "opacity": 0
+            },
+            {"animator": [{"range": "char", "smooth": 0, "anim": {"end": "0 -> 1 @138f-144f in-sine"}}], "opacity": 0}
+          ]
+        },
+        {
+          "id": "lbl-r198",
+          "text": "r 198",
+          "font": "Inter Variable 28 500",
+          "fill": "$ember l-0.1585 c-0.0322 h+2.8",
+          "parent": "stage",
+          "anchor": [0, 0],
+          "position": [322, -366],
+          "span": "98f-151f",
+          "animate": [
+            {
+              "animator": [{"range": "char", "smooth": 0, "anim": {"start": "0 -> 1 @98f-107f out-sine"}}],
+              "opacity": 0
+            },
+            {"animator": [{"range": "char", "smooth": 0, "anim": {"end": "0 -> 1 @140f-146f in-sine"}}], "opacity": 0}
+          ]
+        },
+        {
+          "id": "spec-rule",
+          "position": [0, 0],
+          "anchor": [0, 0],
+          "shapes": [
+            {
+              "group": [
+                {"path": "M98,414 L358,414"},
+                {"stroke": "$ember", "width": 2, "cap": "butt"},
+                {
+                  "trim": 0,
+                  "anim": {"end": "0 -> 1 @36f-56f cubic(.45,0,.2,1)", "start": "0 -> 1 @146f-164f cubic(.45,0,.2,1)"}
+                }
+              ]
+            }
+          ],
+          "span": "30f-166f"
+        },
+        {
+          "id": "spec-head",
+          "text": "CONSTRUCTION",
+          "font": "Inter Variable 28 600",
+          "fill": "$ink l+0.204 c+0.0092 h-2.1",
+          "anchor": [0, 0],
+          "position": [96, 400],
+          "span": "34f-168f",
+          "animate": [
+            {
+              "animator": [{"range": "char", "smooth": 0, "anim": {"start": "0 -> 1 @34f-50f out-sine"}}],
+              "opacity": 0
+            },
+            {"animator": [{"range": "char", "smooth": 0, "anim": {"end": "0 -> 1 @150f-162f in-sine"}}], "opacity": 0}
+          ],
+          "style": {"tracking": 40}
+        },
+        {
+          "id": "spec-sq",
+          "text": "Square  320",
+          "font": "Inter Variable 28 500",
+          "fill": "$ink l+0.204 c+0.0092 h-2.1",
+          "anchor": [0, 0],
+          "position": [96, 450],
+          "span": "44f-170f",
+          "animate": [
+            {
+              "animator": [{"range": "char", "smooth": 0, "anim": {"start": "0 -> 1 @44f-59f out-sine"}}],
+              "opacity": 0
+            },
+            {"animator": [{"range": "char", "smooth": 0, "anim": {"end": "0 -> 1 @153f-164f in-sine"}}], "opacity": 0}
+          ]
+        },
+        {
+          "id": "spec-ratio",
+          "text": "Ratio  1 : 1.618",
+          "font": "Inter Variable 28 500",
+          "fill": "$ink l+0.204 c+0.0092 h-2.1",
+          "anchor": [0, 0],
+          "position": [96, 496],
+          "span": "50f-178f",
+          "animate": [
+            {
+              "animator": [{"range": "char", "smooth": 0, "anim": {"start": "0 -> 1 @50f-70f out-sine"}}],
+              "opacity": 0
+            },
+            {"animator": [{"range": "char", "smooth": 0, "anim": {"end": "0 -> 1 @156f-172f in-sine"}}], "opacity": 0}
+          ]
+        },
+        {
+          "id": "spec-radii",
+          "text": "Radii  47  76  122  198  320",
+          "font": "Inter Variable 28 500",
+          "fill": "$ink l+0.204 c+0.0092 h-2.1",
+          "anchor": [0, 0],
+          "position": [96, 542],
+          "span": "56f-193f",
+          "animate": [
+            {
+              "animator": [{"range": "char", "smooth": 0, "anim": {"start": "0 -> 1 @56f-88f out-sine"}}],
+              "opacity": 0
+            },
+            {"animator": [{"range": "char", "smooth": 0, "anim": {"end": "0 -> 1 @159f-187f in-sine"}}], "opacity": 0}
+          ]
+        },
+        {
+          "id": "spec-grid",
+          "text": "Guides  10",
+          "font": "Inter Variable 28 500",
+          "fill": "$ink l+0.204 c+0.0092 h-2.1",
+          "anchor": [0, 0],
+          "position": [96, 588],
+          "span": "62f-178f",
+          "animate": [
+            {
+              "animator": [{"range": "char", "smooth": 0, "anim": {"start": "0 -> 1 @62f-76f out-sine"}}],
+              "opacity": 0
+            },
+            {"animator": [{"range": "char", "smooth": 0, "anim": {"end": "0 -> 1 @162f-172f in-sine"}}], "opacity": 0}
+          ]
+        },
+        {
+          "id": "mark",
+          "parent": "stage",
+          "position": [0, 0],
+          "shapes": [
+            {
+              "group": [
+                {"ellipse": [152, 152], "position": [160, -160]},
+                {"fill": "$ember", "opacity": 0, "anim": {"opacity": "0 -> 1 @144f-154f out-sine"}},
+                {"stroke": "$ember", "width": 3, "cap": "round"},
+                {
+                  "trim": 0,
+                  "anim": {"end": "0 -> 1 @128f-148f cubic(.45,0,.2,1)", "offset": "-90 -> 0 @128f-148f cubic(.45,0,.2,1)"}
+                }
+              ],
+              "anchor": [160, -160],
+              "position": [160, -160],
+              "anim": {"scale": [[144, [0.82, 0.82], "out-back(1)"], [158, [1, 1]]]}
+            },
+            {
+              "group": [
+                {"ellipse": [152, 152], "position": [160, -160]},
+                {
+                  "expand": 40,
+                  "join": "round",
+                  "copies": 3,
+                  "copy-offset": 0,
+                  "anim": {"copy-offset": "0 -> 1.6 @170f-210f cubic(.16,1,.3,1)"}
+                },
+                {"stroke": "$ember", "width": 1.5, "cap": "round"}
+              ],
+              "opacity": 0,
+              "anim": {"opacity": "0 -> 0.8 -> 0 @170f-210f in-out-sine"}
+            },
+            {
+              "group": [
+                {"ellipse": [152, 152], "position": [160, -160]},
+                {
+                  "expand": 36,
+                  "join": "round",
+                  "copies": 4,
+                  "copy-offset": 0,
+                  "anim": {"copy-offset": "0 -> 1.4 @374f-418f cubic(.16,1,.3,1)"}
+                },
+                {"stroke": "$ember", "width": 2.5, "cap": "round"}
+              ],
+              "opacity": 0,
+              "anim": {"opacity": "0 -> 0.7 -> 0 @374f-418f in-out-sine"}
+            },
+            {
+              "group": [
+                {"path": "M-160,-160 L160,-160 L160,160 L-160,160 Z"},
+                {"stroke": "$ink", "width": 3, "cap": "butt"},
+                {"trim": 0, "anim": {"end": "0 -> 1 @116f-142f cubic(.45,0,.2,1)"}}
+              ],
+              "anim": {"opacity": "1 -> 0 @152f-168f in-out-sine"}
+            },
+            {
+              "group": [
+                {
+                  "group": [
+                    {"rect": [320, 320]},
+                    {"round-corners": 0, "anim": {"radius": "0 -> 56 @194f-216f cubic(.16,1,.3,1)"}}
+                  ]
+                },
+                {
+                  "group": [
+                    {"ellipse": [152, 152], "position": [160, -160]},
+                    {"expand": -75, "join": "round", "anim": {"amount": "-75 -> 122.2 @170f-200f cubic(.65,0,.35,1)"}}
+                  ]
+                },
+                {"merge": "subtract"},
+                {"fill": "$ink", "opacity": 0, "anim": {"opacity": "0 -> 1 @144f-160f out-sine"}}
+              ],
+              "anchor": [0, 0],
+              "anim": {"scale": [[144, [0.97, 0.97], "cubic(.16,1,.3,1)"], [168, [1, 1]]]}
+            }
+          ]
+        },
+        {
+          "id": "sweep-mark",
+          "parent": "stage",
+          "position": [0, 0],
+          "matte": "mark",
+          "blend": "screen",
+          "span": "214f-246f",
+          "shapes": [
+            {
+              "group": [{"rect": [90, 900]}, {"fill": "#FFFFFF", "opacity": 0.3}],
+              "rotate": 24,
+              "anim": {"position": "-420,0 -> 520,0 @214f-244f cubic(.65,0,.35,1)"}
+            }
+          ],
+          "fx": [{"gaussian-blur": 40}]
+        },
+        {
+          "id": "metrics",
+          "position": [0, 0],
+          "anchor": [0, 0],
+          "shapes": [
+            {
+              "group": [
+                {"path": "M680,572 L1500,572"},
+                {"stroke": "$ember", "width": 1.25, "cap": "butt", "opacity": 0.9},
+                {"trim": 0, "anim": {"end": "0 -> 1 @256f-284f cubic(.45,0,.2,1)"}}
+              ]
+            },
+            {
+              "group": [
+                {"path": "M680,465 L1500,465"},
+                {"stroke": "$ink", "width": 1.25, "cap": "butt", "opacity": 0.35},
+                {"trim": 0, "anim": {"end": "0 -> 1 @259f-287f cubic(.45,0,.2,1)"}}
+              ]
+            },
+            {
+              "group": [
+                {"path": "M680,428 L1500,428"},
+                {"stroke": "$ink", "width": 1.25, "cap": "butt", "opacity": 0.35},
+                {"trim": 0, "anim": {"end": "0 -> 1 @262f-290f cubic(.45,0,.2,1)"}}
+              ]
+            },
+            {
+              "group": [
+                {"path": "M726,402 L726,598"},
+                {"stroke": "$ink", "width": 1.25, "cap": "butt", "opacity": 0.35},
+                {
+                  "trim": 0.5,
+                  "start": 0.5,
+                  "anim": {"start": "0.5 -> 0 @274f-292f cubic(.45,0,.2,1)", "end": "0.5 -> 1 @274f-292f cubic(.45,0,.2,1)"}
+                }
+              ]
+            },
+            {
+              "group": [
+                {"path": "M1457,402 L1457,598"},
+                {"stroke": "$ink", "width": 1.25, "cap": "butt", "opacity": 0.35},
+                {
+                  "trim": 0.5,
+                  "start": 0.5,
+                  "anim": {"start": "0.5 -> 0 @277f-295f cubic(.45,0,.2,1)", "end": "0.5 -> 1 @277f-295f cubic(.45,0,.2,1)"}
+                }
+              ]
+            }
+          ],
+          "span": "256f-380f",
+          "anim": {"opacity": "1 -> 0 @346f-372f in-out-sine"}
+        },
+        {
+          "id": "lbl-base",
+          "text": "baseline",
+          "font": "Inter Variable 28 500",
+          "fill": "$ember l-0.1585 c-0.0322 h+2.8",
+          "anchor": [0, 0],
+          "position": [1514, 581],
+          "span": "266f-358f",
+          "animate": [
+            {
+              "animator": [{"range": "char", "smooth": 0, "anim": {"start": "0 -> 1 @266f-278f out-sine"}}],
+              "opacity": 0
+            },
+            {"animator": [{"range": "char", "smooth": 0, "anim": {"end": "0 -> 1 @344f-352f in-sine"}}], "opacity": 0}
+          ]
+        },
+        {
+          "id": "lbl-xh",
+          "text": "x-height",
+          "font": "Inter Variable 28 500",
+          "fill": "$ink l+0.204 c+0.0092 h-2.1",
+          "anchor": [0, 0],
+          "position": [1514, 474],
+          "span": "269f-360f",
+          "animate": [
+            {
+              "animator": [{"range": "char", "smooth": 0, "anim": {"start": "0 -> 1 @269f-281f out-sine"}}],
+              "opacity": 0
+            },
+            {"animator": [{"range": "char", "smooth": 0, "anim": {"end": "0 -> 1 @346f-354f in-sine"}}], "opacity": 0}
+          ]
+        },
+        {
+          "id": "lbl-asc",
+          "text": "ascender",
+          "font": "Inter Variable 28 500",
+          "fill": "$ink l+0.204 c+0.0092 h-2.1",
+          "anchor": [0, 0],
+          "position": [1514, 437],
+          "span": "272f-362f",
+          "animate": [
+            {
+              "animator": [{"range": "char", "smooth": 0, "anim": {"start": "0 -> 1 @272f-284f out-sine"}}],
+              "opacity": 0
+            },
+            {"animator": [{"range": "char", "smooth": 0, "anim": {"end": "0 -> 1 @348f-356f in-sine"}}], "opacity": 0}
+          ]
+        },
+        {
+          "id": "lbl-track",
+          "text": "tracking  -12",
+          "font": "Inter Variable 28 500",
+          "fill": "$ink l+0.204 c+0.0092 h-2.1",
+          "anchor": [0, 0],
+          "position": [1514, 620],
+          "span": "302f-361f",
+          "animate": [
+            {
+              "animator": [{"range": "char", "smooth": 0, "anim": {"start": "0 -> 1 @302f-319f out-sine"}}],
+              "opacity": 0
+            },
+            {"animator": [{"range": "char", "smooth": 0, "anim": {"end": "0 -> 1 @342f-355f in-sine"}}], "opacity": 0}
+          ]
+        },
+        {
+          "id": "wordmark",
+          "text": "$name",
+          "font": "Inter Variable 196 700",
+          "fill": "$ink",
+          "anchor": [0, 0],
+          "position": [722, 572],
+          "style": {"tracking": -12},
+          "span": "270f-300f",
+          "mask": [{"mask": "M-60,-260 L900,-260 L900,40 L-60,40 Z", "feather": 6}],
+          "animate": [
+            {
+              "animator": [{"range": "char", "anim": {"amount": "1 -> 0 @270f-292f cubic(.16,1,.3,1)"}}],
+              "by": "char",
+              "stagger": 2,
+              "order": "first",
+              "position": [0, 210],
+              "skew": -10
+            },
+            {
+              "animator": [{"range": "char", "anim": {"amount": "1 -> 0 @272f-288f out-sine"}}],
+              "by": "char",
+              "stagger": 2,
+              "order": "first",
+              "opacity": 0,
+              "blur": 14
+            },
+            {"animator": [{"range": "char", "anim": {"amount": "1 -> 0 @270f-334f out-quint"}}], "tracking": 260},
+            {
+              "animator": [
+                {
+                  "range": "char",
+                  "shape": "triangle",
+                  "start": 0,
+                  "end": 0.45,
+                  "ease-high": 0.5,
+                  "ease-low": 0.5,
+                  "anim": {"offset": "-0.45 -> 1 @354f-396f in-out-sine"}
+                }
+              ],
+              "fill": "$ember",
+              "position": [0, -12]
+            }
+          ]
+        }
+      ]
+    },
+    "lk-mark": {
+      "size": "1920x1080",
+      "dur": "15f",
+      "bg": "$ground",
+      "slots": {
+        "ground": {"color": "#E2583E"},
+        "tile": {"color": "#15171C"},
+        "dot": {"color": "#F1EEE7"},
+        "type": {"color": "#15171C"}
+      },
+      "layers": [
+        {"id": "ground", "rect": "1920x1080", "fill": "$ground", "at": "center center"},
+        {
+          "id": "mark",
+          "position": [922, 578],
+          "shapes": [
+            {
+              "group": [{"ellipse": [152, 152], "position": [160, -160]}, {"fill": "$dot"}],
+              "anchor": [160, -160],
+              "position": [160, -160]
+            },
+            {
+              "group": [
+                {"group": [{"rect": [320, 320]}, {"round-corners": 56}]},
+                {"group": [{"ellipse": [395.5, 395.5], "position": [160, -160]}]},
+                {"merge": "subtract"},
+                {"fill": "$tile"}
+              ]
+            }
+          ],
+          "anim": {"rotate": "-1.5 -> 1.5 @0f-15f in-out-sine"}
+        }
+      ]
+    },
+    "lk-pattern": {
+      "size": "1920x1080",
+      "dur": "15f",
+      "bg": "$ground",
+      "slots": {
+        "ground": {"color": "#E2583E"},
+        "tile": {"color": "#15171C"},
+        "dot": {"color": "#F1EEE7"},
+        "type": {"color": "#15171C"}
+      },
+      "layers": [
+        {"id": "ground", "rect": "1920x1080", "fill": "$ground", "at": "center center"},
+        {
+          "id": "pattern",
+          "position": [0, 0],
+          "anchor": [0, 0],
+          "shapes": [
+            {
+              "group": [
+                {
+                  "group": [
+                    {
+                      "group": [
+                        {
+                          "group": [
+                            {"group": [{"ellipse": [57, 57], "position": [60, -60]}, {"fill": "$dot"}]},
+                            {
+                              "group": [
+                                {"group": [{"rect": [120, 120]}, {"round-corners": 21}]},
+                                {"group": [{"ellipse": [148.3, 148.3], "position": [60, -60]}]},
+                                {"merge": "subtract"},
+                                {"fill": "$tile"}
+                              ]
+                            }
+                          ]
+                        },
+                        {"repeater": 2, "position": [150, 0], "rotate": 90},
+                        {"repeater": 2, "position": [0, 150], "anchor": [75.0, 0], "rotate": 180}
+                      ]
+                    },
+                    {"repeater": 9, "position": [300, 0], "anim": {"offset": "0 -> 0.35 @0f-15f in-out-sine"}}
+                  ]
+                },
+                {"repeater": 7, "position": [0, 300]}
+              ],
+              "position": [-330, -420]
+            }
+          ]
+        }
+      ]
+    },
+    "lockup": {
+      "size": "1920x1080",
+      "dur": "70f",
+      "bg": "$paper",
+      "layers": [
+        {
+          "id": "sheet",
+          "position": [0, 0],
+          "anchor": [0, 0],
+          "shapes": [
+            {
+              "group": [
+                {"path": "M48,82 L48,48 L82,48"},
+                {"stroke": "$ink", "width": 2, "cap": "butt"},
+                {"trim": 0, "anim": {"end": "0 -> 1 @18f-36f cubic(.45,0,.2,1)"}}
+              ]
+            },
+            {
+              "group": [
+                {"path": "M1872,82 L1872,48 L1838,48"},
+                {"stroke": "$ink", "width": 2, "cap": "butt"},
+                {"trim": 0, "anim": {"end": "0 -> 1 @20f-38f cubic(.45,0,.2,1)"}}
+              ]
+            },
+            {
+              "group": [
+                {"path": "M1872,998 L1872,1032 L1838,1032"},
+                {"stroke": "$ink", "width": 2, "cap": "butt"},
+                {"trim": 0, "anim": {"end": "0 -> 1 @22f-40f cubic(.45,0,.2,1)"}}
+              ]
+            },
+            {
+              "group": [
+                {"path": "M48,998 L48,1032 L82,1032"},
+                {"stroke": "$ink", "width": 2, "cap": "butt"},
+                {"trim": 0, "anim": {"end": "0 -> 1 @24f-42f cubic(.45,0,.2,1)"}}
+              ]
+            }
+          ]
+        },
+        {
+          "id": "drift",
+          "pivot": true,
+          "position": [960, 540],
+          "scale": [1.025, 1.025],
+          "anim": {"scale": "1.025,1.025 -> 1.045,1.045 @14f-70f in-out-sine"}
+        },
+        {
+          "id": "stage",
+          "pivot": true,
+          "parent": "drift",
+          "mblur": true,
+          "anim": {
+            "position": "-37.07,37.07 -> -423,-52 @0f-16f cubic(.65,0,.35,1)",
+            "scale": "0.9756,0.9756 -> 0.525,0.525 @0f-16f cubic(.65,0,.35,1)"
+          }
+        },
+        {
+          "id": "rings",
+          "parent": "stage",
+          "position": [160, -160],
+          "shapes": [
+            {
+              "group": [
+                {"ellipse": [244.5, 244.5]},
+                {"stroke": "$ink", "width": 2.5, "cap": "round", "opacity": 0.2},
+                {
+                  "trim": 0,
+                  "anim": {"end": "0 -> 1 @18f-54f cubic(.45,0,.2,1)", "offset": "-90 -> 0 @18f-54f cubic(.45,0,.2,1)"}
+                }
+              ]
+            },
+            {
+              "group": [
+                {"ellipse": [395.5, 395.5]},
+                {"stroke": "$ink", "width": 2.5, "cap": "round", "opacity": 0.2},
+                {
+                  "trim": 0,
+                  "anim": {"end": "0 -> 1 @22f-58f cubic(.45,0,.2,1)", "offset": "-90 -> 0 @22f-58f cubic(.45,0,.2,1)"}
+                }
+              ]
+            },
+            {
+              "group": [
+                {"ellipse": [640, 640]},
+                {"stroke": "$ink", "width": 2.5, "cap": "round", "opacity": 0.2},
+                {
+                  "trim": 0,
+                  "anim": {"end": "0 -> 1 @26f-62f cubic(.45,0,.2,1)", "offset": "-90 -> 0 @26f-62f cubic(.45,0,.2,1)"}
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "tile",
+          "parent": "stage",
+          "position": [0, 0],
+          "shapes": [
+            {
+              "group": [
+                {"group": [{"ellipse": [152, 152], "position": [160, -160]}, {"fill": "$ember"}]},
+                {
+                  "group": [
+                    {"group": [{"rect": [320, 320]}, {"round-corners": 56}]},
+                    {"group": [{"ellipse": [395.5, 395.5], "position": [160, -160]}]},
+                    {"merge": "subtract"},
+                    {"fill": "$ink"}
+                  ]
+                }
+              ],
+              "scale": [1.0, 1.0]
+            }
+          ]
+        },
+        {
+          "id": "word",
+          "parent": "drift",
+          "text": "$name",
+          "font": "Inter Variable 196 700",
+          "fill": "$ink",
+          "anchor": [0, 0],
+          "position": [-238, 32],
+          "style": {"tracking": -12},
+          "mask": [{"mask": "M-60,-260 L900,-260 L900,40 L-60,40 Z", "feather": 6}],
+          "animate": [
+            {
+              "animator": [{"range": "char", "anim": {"amount": "1 -> 0 @6f-26f cubic(.16,1,.3,1)"}}],
+              "by": "char",
+              "stagger": 2,
+              "position": [0, 210],
+              "skew": -10
+            },
+            {
+              "animator": [{"range": "char", "anim": {"amount": "1 -> 0 @8f-22f out-sine"}}],
+              "by": "char",
+              "stagger": 2,
+              "opacity": 0,
+              "blur": 14
+            },
+            {"animator": [{"range": "char", "anim": {"amount": "1 -> 0 @6f-44f out-quint"}}], "tracking": 120}
+          ]
+        },
+        {
+          "id": "sweep",
+          "matte": "word",
+          "blend": "screen",
+          "position": [0, 0],
+          "anchor": [0, 0],
+          "span": "32f-66f",
+          "shapes": [
+            {
+              "group": [{"rect": [90, 600]}, {"fill": "#FFFFFF", "opacity": 0.28}],
+              "rotate": 22,
+              "anim": {"position": "640,480 -> 1560,480 @32f-64f cubic(.65,0,.35,1)"}
+            }
+          ],
+          "fx": [{"gaussian-blur": 44}]
+        },
+        {
+          "id": "tagline",
+          "text": "$tagline",
+          "font": "Inter Variable 40 500",
+          "fill": "$ink l+0.2807 c+0.0098 h-0.6",
+          "anchor": [0, 0],
+          "position": [-232, 112],
+          "parent": "drift",
+          "animate": [
+            {
+              "animator": [{"range": "word", "anim": {"amount": "1 -> 0 @12f-30f cubic(.16,1,.3,1)"}}],
+              "by": "word",
+              "stagger": 3,
+              "position": [0, 26]
+            },
+            {
+              "animator": [{"range": "word", "anim": {"amount": "1 -> 0 @14f-28f out-sine"}}],
+              "by": "word",
+              "stagger": 3,
+              "opacity": 0
+            }
+          ]
+        },
+        {
+          "id": "foot",
+          "text": "IDENTITY SYSTEM  /  07",
+          "font": "Inter Variable 28 600",
+          "fill": "$ink l+0.204 c+0.0092 h-2.1",
+          "anchor": [0, 0],
+          "position": [96, 1000],
+          "style": {"tracking": 40},
+          "animate": [
+            {
+              "animator": [{"range": "char", "smooth": 0, "anim": {"start": "0 -> 1 @20f-36f out-sine"}}],
+              "opacity": 0
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "layers": [
+    {"id": "identity", "comp": "identity", "at": "center center", "offset": "-60f", "span": "0f-240f"},
+    {
+      "id": "burst-cam",
+      "pivot": true,
+      "position": [960, 540],
+      "anim": {"scale": "1,1 -> 1.1,1.1 @240f-290f cubic(.3,.25,.7,.8)"}
+    },
+    {
+      "id": "s-mark-ink",
+      "comp": "lk-mark",
+      "span": "240f-255f",
+      "offset": "240f",
+      "overrides": {"$ground": "$ink", "$tile": "$paper", "$dot": "$ember", "$type": "$paper"},
+      "parent": "burst-cam",
+      "anchor": [960, 540],
+      "position": [0, 0]
+    },
+    {
+      "id": "s-pattern-tide",
+      "comp": "lk-pattern",
+      "span": "255f-270f",
+      "offset": "255f",
+      "overrides": {"$ground": "$tide", "$tile": "$paper", "$dot": "$pollen", "$type": "$paper"},
+      "parent": "burst-cam",
+      "anchor": [960, 540],
+      "position": [0, 0]
+    },
+    {
+      "id": "s-mark-haze",
+      "comp": "lk-mark",
+      "span": "270f-280f",
+      "offset": "270f",
+      "overrides": {"$ground": "$haze", "$tile": "$ink", "$dot": "$ember", "$type": "$ink"},
+      "parent": "burst-cam",
+      "anchor": [960, 540],
+      "position": [0, 0]
+    },
+    {
+      "id": "s-pattern-pollen",
+      "comp": "lk-pattern",
+      "span": "280f-290f",
+      "offset": "280f",
+      "overrides": {"$ground": "$pollen", "$tile": "$ink", "$dot": "$paper", "$type": "$ink"},
+      "parent": "burst-cam",
+      "anchor": [960, 540],
+      "position": [0, 0]
+    },
+    {"id": "lockup", "comp": "lockup", "at": "center center", "offset": "lockup", "span": "lockup-360f"},
+    {
+      "id": "grain",
+      "rect": "1920x1080",
+      "fill": "#808080",
+      "at": "center center",
+      "blend": "overlay",
+      "opacity": 0.16,
+      "fx": [
+        {
+          "fractal-noise": 0,
+          "scale": 0.022,
+          "complexity": 1,
+          "contrast": 1.6,
+          "mode": "replace",
+          "anim": {"evolution": "0 -> 400 @0f-360f"}
+        }
+      ]
+    }
+  ]
+}

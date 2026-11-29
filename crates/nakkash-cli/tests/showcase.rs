@@ -87,7 +87,7 @@ fn brand_system_json_string(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-/// The brand-system film (32 s, 3D planes and motion blur) passes `nakkash
+/// The brand-system film (36 s, 3D planes and motion blur) passes `nakkash
 /// check`. A debug build checks that its rules find no error, as a batch
 /// of it would (three titles sit 2 px past the safe area, a warning); a
 /// release build runs its gates too, and `nakkash batch --check` on it,
@@ -116,6 +116,19 @@ fn brand_system_passes_check() {
         "{text}"
     );
     assert_eq!(out.status.code(), Some(0));
+}
+
+/// The brand-system film's two cuts beside it, the 12 s sting and the
+/// 1:1 layout, pass `nakkash check`.
+#[test]
+fn brand_system_cuts_pass_check() {
+    for name in ["brand-system-sting.json", "brand-system-square.json"] {
+        if cfg!(debug_assertions) {
+            rules_pass(name);
+        } else {
+            check_passes(name);
+        }
+    }
 }
 
 /// The data story (1176 frames, one page read by a camera) passes `nakkash
