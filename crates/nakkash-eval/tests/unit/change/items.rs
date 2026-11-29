@@ -171,7 +171,7 @@ fn platform_items_of_this_repository_are_decided_where_they_can_be() {
 /// those it defines inside function bodies nested code: a change to any
 /// redraws every frame.
 #[test]
-fn this_repositorys_linked_and_macro_written_code_is_seen() {
+fn the_repository_s_linked_and_macro_written_code_is_seen() {
     let tree = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let roots = crate::source::crates::closure(&tree).unwrap();
     let index = index(&tree, &roots).unwrap();
