@@ -1,0 +1,5 @@
+---
+source: crates/nakkash-eval/src/confine/../../tests/unit/confine/text.rs
+expression: "format!(\"{line}: {}\", refused.reason)"
+---
+2: the region calls the method `spawn`, which the base region does not call and the table does not list as pure

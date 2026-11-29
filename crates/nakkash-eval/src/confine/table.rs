@@ -32,6 +32,19 @@ pub struct Table {
     /// Methods and functions no region may call, by their last segment:
     /// they take or turn into an address.
     pub methods: Vec<Word>,
+    /// The methods a region may call beyond those the base region calls:
+    /// pure ones of the standard library.
+    pub pure: Vec<Word>,
+    /// Name prefixes of pure methods (`saturating_`).
+    pub prefixes: Vec<Word>,
+    /// Methods of [`Table::pure`] a region may call only with this many
+    /// arguments: with another count they are another type's.
+    pub arities: BTreeMap<Word, usize>,
+    /// The methods and functions, by a path's last segment, that call the
+    /// callable they take last and never hand it back.
+    pub callers: Vec<Word>,
+    /// The prelude's unit values a region may write as a value.
+    pub units: Vec<Word>,
     /// The only lint tools whose lints `allow` and `expect` may name.
     pub lints: Vec<Word>,
     /// The largest array length or repeat count a region may write.
@@ -268,6 +281,27 @@ impl Table {
     /// Whether `words` holds `word`.
     pub fn holds(words: &[Word], word: &str) -> bool {
         words.iter().any(|w| w.as_str() == word)
+    }
+
+    /// Why a region may not call the method `name` with `arguments`
+    /// arguments when the base region does not call it, if it may not:
+    /// it is not in [`Table::pure`] and has none of [`Table::prefixes`],
+    /// or [`Table::arities`] gives it another count.
+    pub fn refuses_method(&self, name: &str, arguments: usize) -> Option<String> {
+        let prefixed = (self.prefixes.iter())
+            .any(|prefix| name.len() > prefix.as_str().len() && name.starts_with(prefix.as_str()));
+        if !Table::holds(&self.pure, name) && !prefixed {
+            return Some(format!(
+                "the region calls the method `{name}`, which the base region does not call and the table does not list as pure"
+            ));
+        }
+        let arity = (self.arities.iter()).find(|(word, _)| word.as_str() == name);
+        match arity {
+            Some((_, count)) if *count != arguments => Some(format!(
+                "the region calls `{name}` with {arguments} argument(s); the base region does not call it, and the table's pure `{name}` takes {count}"
+            )),
+            _ => None,
+        }
     }
 
     /// Whether `word` may not appear in a macro's arguments.

@@ -28,10 +28,14 @@
 //! 7. **Lengths.** Every array length and repeat count is an integer
 //!    literal of at most [`Table::length_cap`].
 //! 8. **Addresses.** No raw borrow, raw pointer or function pointer type,
-//!    no `as` cast of an item that is no constant (SCREAMING_CASE), and no
-//!    call whose method name or path's last segment is in
-//!    [`Table::methods`] (`as_ptr`, `into_raw`, `leak`, …): an address
-//!    differs between runs.
+//!    no `as` cast of an item that is no constant (SCREAMING_CASE, and no
+//!    function of the region), no call whose method name or path's last
+//!    segment is in [`Table::methods`] (`as_ptr`, `into_raw`, `leak`, …),
+//!    and no `as` cast to a type other than `f32` or `f64` (to which no
+//!    function casts) of anything but a local, a literal, a constant, a
+//!    field, an index, a method call's result, arithmetic or another cast:
+//!    a call, a block, an `if` or a `match` could have a function's type.
+//!    An address differs between runs.
 //! 9. **Fields.** Every named field it reads or writes is one the base
 //!    region uses ([`Reach::fields`]); a tuple index is always allowed.
 //! 10. **Paths.** Every path it names that no local binding names (the
@@ -42,12 +46,33 @@
 //!     [`Table::standard`], or a path the base region itself names
 //!     ([`Vocabulary`]). So a region reaches only what the base region
 //!     reaches, the standard library's pure parts and its own code.
+//! 11. **Methods.** Every method it calls is one the base region calls
+//!     ([`Reach::methods`]), one of its own helpers or its own item called
+//!     on `self` in an impl, or one of [`Table::pure`] (or with a name of
+//!     [`Table::prefixes`]), with the count of arguments
+//!     [`Table::arities`] gives it, if any. So no method writes through a
+//!     shared reference (`set`, `get_or_init`, `borrow_mut`, `lock`) or
+//!     acts outside (`spawn`).
+//! 12. **Callables.** A function, a constructor or a closure is only
+//!     called: as a call's callee, or as the last argument of one of
+//!     [`Table::callers`] (`p.map(f32::to_bits)`); a closure may also be
+//!     the value of a `let` binding one name, and that local is held to the
+//!     same. So none becomes a value, which a cast or the coercion of two
+//!     closures to one function pointer (`if c { a } else { b } as usize`)
+//!     would turn into an address, and the casts check 8 allows (a local, a
+//!     method call's result) never hold one.
+//! 13. **Units.** A CamelCase path written as a value is a unit value of
+//!     [`Table::units`] (`None`), or one the base region writes as a
+//!     pattern of its own (`Edges::Repeat =>`, which no constructor can be)
+//!     or as a value ([`Reach::units`]).
 //!
-//! A method call is no path: but for [`Table::methods`], it is allowed on
-//! any value, and every value comes from the paths above (a method
-//! allow-list is a follow-up). What a format string's `{name}` reads is a
-//! local or a constant in scope, only formatted, and only on a path that
-//! panics.
+//! What a format string's `{name}` reads is a local or a constant in
+//! scope, only formatted, and only on a path that panics. Two residuals
+//! need types this check does not have: a method of the table's name on a
+//! type of the base's own crates is that type's, not the standard
+//! library's, and a function, constant or field the base reaches whose
+//! type is a function pointer would cast to its address; neither is in the
+//! regions D98 names.
 
 use std::collections::BTreeSet;
 use std::str::FromStr;
@@ -61,7 +86,7 @@ use syn::visit::{self, Visit};
 use syn::{ImplItem, Item, Visibility};
 
 use super::table::{RegionKind, SimplePath, Table};
-use super::walk::{Named, Walk, line};
+use super::walk::{Method, Named, Walk, line};
 
 /// The characters no region may hold, as inclusive ranges: controls other
 /// than the tab and the line feed, and the format characters that change
@@ -148,6 +173,11 @@ pub struct Reach {
     pub written: BTreeSet<String>,
     /// The named fields it reads or writes.
     pub fields: BTreeSet<String>,
+    /// The methods it calls, by name.
+    pub methods: BTreeSet<String>,
+    /// The CamelCase paths it writes as values or as patterns of their own:
+    /// its unit values.
+    pub units: BTreeSet<String>,
 }
 
 /// What a candidate's region may name beyond its locals, its helpers, the
@@ -193,7 +223,12 @@ pub fn check(
     }
     let items = parse(tokens, within)?;
     let mut held = Vec::with_capacity(items.len());
-    let mut walk = Walk::new(table);
+    let functions = (items.iter())
+        .map(Parsed::held)
+        .filter(|one| one.kind != RegionKind::Const)
+        .map(|one| one.name)
+        .collect();
+    let mut walk = Walk::new(table, functions);
     for item in &items {
         let one = item.held();
         if !table.kinds.contains(&one.kind) {
@@ -217,7 +252,7 @@ pub fn check(
         ));
     }
     let (own_held, helpers, own_generic) = own_and_helpers(held, own)?;
-    if own_generic && let Some((line, _)) = seen.methods.iter().find(|(_, m)| m == own) {
+    if own_generic && let Some(Method { line, .. }) = seen.methods.iter().find(|m| m.name == own) {
         return Err(Refusal::at(
             *line,
             format!(
@@ -300,7 +335,7 @@ pub fn check(
             format!("the region holds {what}, which can take or turn into an address"),
         ));
     }
-    let mut called = (seen.methods.iter().map(|(line, m)| (*line, m.as_str()))).chain(
+    let mut called = (seen.methods.iter().map(|m| (m.line, m.name.as_str()))).chain(
         (seen.paths.iter()).filter_map(|named| {
             let last = named.path.as_ref()?.segments().last()?;
             Some((named.line, last.as_str()))
@@ -312,10 +347,22 @@ pub fn check(
             format!("the region calls `{method}`, which can take or turn into an address"),
         ));
     }
+    if let Some((line, what)) = seen.casts.first() {
+        return Err(Refusal::at(
+            *line,
+            format!(
+                "the region holds {what}: its type could be a function's, which can turn into an address"
+            ),
+        ));
+    }
     let reaches = Reach {
         paths: seen.paths.iter().filter_map(|p| p.path.clone()).collect(),
         written: seen.paths.iter().map(|p| p.written.clone()).collect(),
         fields: seen.fields.iter().map(|(_, f)| f.clone()).collect(),
+        methods: seen.methods.iter().map(|m| m.name.clone()).collect(),
+        units: (seen.units.iter().chain(&seen.patterns))
+            .map(unit_key)
+            .collect(),
     };
     let own_vocabulary;
     let vocabulary = match vocabulary {
@@ -348,11 +395,51 @@ pub fn check(
             ),
         ));
     }
+    let own_method = |m: &Method| {
+        m.on_self
+            && within == Within::Impl
+            && (m.name == own || helper_names.contains(m.name.as_str()))
+    };
+    let method = |m: &Method| match vocabulary.base.methods.contains(&m.name) || own_method(m) {
+        true => None,
+        false => table.refuses_method(&m.name, m.arguments),
+    };
+    if let Some((line, why)) =
+        (seen.methods.iter()).find_map(|m| method(m).map(|why| (m.line, why)))
+    {
+        return Err(Refusal::at(line, why));
+    }
+    if let Some((line, why)) = seen.callables.first() {
+        return Err(Refusal::at(*line, why.clone()));
+    }
+    let unit = |named: &Named| {
+        let single = named.path.as_ref().and_then(|p| p.single());
+        single.is_some_and(|name| Table::holds(&table.units, name))
+            || vocabulary.base.units.contains(&unit_key(named))
+    };
+    if let Some(named) = seen.units.iter().find(|named| !unit(named)) {
+        return Err(Refusal::at(
+            named.line,
+            format!(
+                "the region writes `{}` as a value, which is no local, no constant and no unit value the base region writes or the table lists; {}",
+                named.written, "a constructor's value can turn into an address"
+            ),
+        ));
+    }
     Ok(Read {
         own: own_held,
         helpers,
         reaches,
     })
+}
+
+/// How a unit value is held: by its identifiers, generic arguments left
+/// out, or as written.
+fn unit_key(named: &Named) -> String {
+    match &named.path {
+        Some(path) => path.to_string(),
+        None => named.written.clone(),
+    }
 }
 
 /// `words` as a list for people: `` `clippy` ``.
