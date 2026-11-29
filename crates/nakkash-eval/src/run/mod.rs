@@ -40,6 +40,7 @@ pub mod time;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fs::{self, File};
+use std::num::NonZero;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -135,6 +136,9 @@ pub struct RunArgs {
     pub audit_min: usize,
     /// How frames become jobs; its order is the mode's.
     pub policy: plan::Policy,
+    /// The most threads the running frame jobs may draw on together; the
+    /// slots times the widest job's threads when none.
+    pub threads_cap: Option<NonZero<usize>>,
     /// The threads the candidate's prepare, plain run and assembly draw on.
     pub all_threads: usize,
     /// The thread counts of a first-difference run's passes; the policy's
@@ -1115,6 +1119,7 @@ impl Judge<'_> {
         });
         let runner = jobs::Policy {
             slots: policy.slots.max(1),
+            threads_cap: args.threads_cap,
             mem_cap_mib: policy.mem_cap_mib,
             floor_mib: 1024,
             fail_fast: true,
@@ -1198,6 +1203,7 @@ impl Judge<'_> {
             argv,
             env: Vec::new(),
             cost: planned.cost_s(),
+            threads: planned.threads,
             peak_mib: planned.peak_mib,
             log: dir.with_extension("log"),
             output: dir,

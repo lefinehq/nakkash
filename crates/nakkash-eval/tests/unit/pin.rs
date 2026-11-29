@@ -49,6 +49,7 @@ fn a_dirty_evaluator_build_is_refused() {
             fixed_threads: None,
             order: Order::Longest,
         },
+        threads_cap: None,
         all_threads: 2,
         check_threads: Vec::new(),
         limits: LimitPolicy {

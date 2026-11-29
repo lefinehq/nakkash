@@ -491,6 +491,7 @@ impl Fixture {
                 fixed_threads: None,
                 order: Order::Longest,
             },
+            threads_cap: None,
             all_threads: 4,
             check_threads: Vec::new(),
             limits: LimitPolicy {

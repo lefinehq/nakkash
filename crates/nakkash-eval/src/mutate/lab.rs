@@ -192,6 +192,7 @@ pub fn run_one(job: Job, mem_mib: u64, stop: &AtomicBool) -> Result<Ended> {
     };
     let policy = Policy {
         slots: 1,
+        threads_cap: None,
         mem_cap_mib: mem_mib,
         floor_mib: 0,
         fail_fast: false,
@@ -227,6 +228,8 @@ fn job(id: &str, argv: Vec<OsString>, log: &Path, limit: Option<Duration>) -> Jo
         argv,
         env: Vec::new(),
         cost: 1.0,
+        // Run alone (`run_one`): its threads hold no other job back.
+        threads: 1,
         peak_mib: 0,
         output: log.to_path_buf(),
         log: log.to_path_buf(),

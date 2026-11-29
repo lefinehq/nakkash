@@ -2,18 +2,22 @@
 //! under every run condition (design §4 P4).
 //!
 //! `nakkash-eval cover --bin COV_BIN --record R --tree T --out R/coverage
-//! --profile-tools DIR --slots N --mem-cap-gib G [--production-threads P]
-//! [--phases]`:
+//! --profile-tools DIR --slots N --mem-cap-gib G [--threads-cap N]
+//! [--production-threads P] [--phases]`:
 //!
 //! 1. **Provenance.** `R/run.json` names the base build; `T` must be a
 //!    clean checkout at its commit, every sample's record must be that
 //!    build's, and the evaluator must lie outside `T`.
 //! 2. **Table.** The coverage tool exports `COV_BIN`'s coverage map with
 //!    an empty profile; its functions under `T` are the table every frame
-//!    is matched against.
+//!    is matched against, pinned to what a run of `COV_BIN --version`
+//!    counts. A counted symbol the map does not name must be of a crate
+//!    outside the tree's (`cargo metadata`'s closure of the binary): such
+//!    symbols are counted and reported ([`crate::profile::table`]).
 //! 3. **Jobs.** One fresh process per (sample, frame, condition), the run
 //!    conditions of the compiled rules, longest first by the record's draw
-//!    times ([`crate::jobs`]): `COV_BIN` draws the frame from its record
+//!    times, each counting its condition's threads against the threads
+//!    cap ([`crate::jobs`]): `COV_BIN` draws the frame from its record
 //!    with its counters on, into a work folder of its own. Each job's
 //!    finish step ([`frame`]) checks the frame's identities and hashes
 //!    against the record's: a frame the instrumented build draws otherwise
@@ -26,7 +30,7 @@
 pub mod frame;
 pub mod store;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::num::NonZero;
 use std::path::{Component, Path, PathBuf};
@@ -42,7 +46,7 @@ use self::store::{Coverage, CoverageSchema, FrameCoverage, JobResult};
 use crate::history::{History, SampleHistory};
 use crate::jobs::{self, Finish, Job, Outcome, Policy};
 use crate::profile::export;
-use crate::profile::table::{Function, FunctionTable, Roots};
+use crate::profile::table::{Function, FunctionTable, Roots, Unmapped};
 use crate::profile::text::Counted;
 use crate::rules::{Condition, MemMib, Rules};
 use crate::trees::{Tree, outside};
@@ -81,6 +85,9 @@ pub struct CoverArgs {
     pub slots: usize,
     /// The most the running jobs' predicted peaks may sum to, in GiB.
     pub mem_cap_gib: u64,
+    /// The most threads the running jobs may draw on together; the slots
+    /// times the widest job's threads when none.
+    pub threads_cap: Option<NonZero<usize>>,
     /// The production thread count; the machine's default when none.
     pub production_threads: Option<NonZero<usize>>,
     /// Whether each frame's counters are split at its lists (`frames
@@ -134,6 +141,9 @@ pub struct CoverReport {
     pub drawn: usize,
     /// The functions of the binary's table.
     pub functions: usize,
+    /// The symbols a run of the binary counts of crates outside the tree
+    /// that its coverage map does not name.
+    pub unmapped: Unmapped,
 }
 
 /// One sample of the base record: its id and record.
@@ -196,6 +206,7 @@ pub fn cover(args: &CoverArgs) -> Result<CoverReport> {
             jobs: jobs_count,
             drawn: 0,
             functions: done.table.functions().len(),
+            unmapped: done.table.unmapped().clone(),
         });
     }
     let table = Arc::new(table(args, tree.root(), &settings)?);
@@ -221,6 +232,7 @@ pub fn cover(args: &CoverArgs) -> Result<CoverReport> {
     });
     let policy = Policy {
         slots: args.slots,
+        threads_cap: args.threads_cap,
         mem_cap_mib: args.mem_cap_gib.saturating_mul(1024),
         floor_mib: FLOOR_MIB,
         fail_fast: true,
@@ -245,6 +257,7 @@ pub fn cover(args: &CoverArgs) -> Result<CoverReport> {
         jobs: jobs_count,
         drawn: outcomes.len(),
         functions,
+        unmapped: table.unmapped().clone(),
     })
 }
 
@@ -381,8 +394,9 @@ fn baseline(args: &CoverArgs) -> Result<Vec<Counted>> {
 
 /// The function table of `args.bin`, built from the tree at `root`: its
 /// coverage map exported with an empty profile, pinned to what a run of it
-/// counts. The table must hold functions of the workspace's crates (any
-/// function of the tree, for a tree without `crates/`). A table left by a
+/// counts, the tree's crates named by the closure of its `nakkash` binary.
+/// The table must hold functions of the workspace's crates (any function
+/// of the tree, for a tree without `crates/`). A table left by a
 /// run that stopped must be the same, with the same `settings`, or its job
 /// results are another binary's or other settings'.
 fn table(args: &CoverArgs, root: &Path, settings: &Settings) -> Result<FunctionTable> {
@@ -408,7 +422,10 @@ fn table(args: &CoverArgs, root: &Path, settings: &Settings) -> Result<FunctionT
         }
     };
     let roots = roots(args, root)?;
-    let table = FunctionTable::from_export(&exported, &roots, &baseline(args)?)?;
+    let crates: BTreeSet<String> = (crate::source::crates::closure(root)?.into_iter())
+        .map(|root| root.krate)
+        .collect();
+    let table = FunctionTable::from_export(&exported, &roots, &baseline(args)?, &crates)?;
     let crates = root.join("crates").is_dir();
     let in_crates = |f: &Function| !crates || f.file.as_str().starts_with("crates/");
     if !table.functions().iter().any(in_crates) {
@@ -518,6 +535,7 @@ fn plan(
                     argv,
                     env: vec![("LLVM_PROFILE_FILE".into(), work.join(DRAW).into())],
                     cost: ms / 1000.0,
+                    threads,
                     peak_mib: peak_mib(condition, threads),
                     output: output.clone(),
                     log: work.join("log.txt"),

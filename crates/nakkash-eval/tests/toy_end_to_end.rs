@@ -185,7 +185,11 @@ fn coverage(tree: &Path, binary: &Path, work: &Path) -> (FunctionTable, Vec<Exec
         cargo_home,
     };
     let baseline = text::parse(&counted(binary, &tools, work, 0)).unwrap();
-    let table = FunctionTable::from_export(&exported, &roots, &baseline).unwrap();
+    let crates: BTreeSet<String> = (nakkash_eval::source::crates::closure(tree).unwrap())
+        .into_iter()
+        .map(|root| root.krate)
+        .collect();
+    let table = FunctionTable::from_export(&exported, &roots, &baseline, &crates).unwrap();
     let ran = (0..FRAMES)
         .map(|frame| {
             let profile = text::parse(&counted(binary, &tools, work, frame)).unwrap();

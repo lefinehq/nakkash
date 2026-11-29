@@ -6,7 +6,7 @@ use nakkash_engine::record::Hex128;
 use super::*;
 use crate::profile::export::{read, tests::fixture};
 use crate::profile::table::FnId;
-use crate::profile::table::tests::roots;
+use crate::profile::table::tests::{roots, toy};
 use crate::profile::text::{parse, tests::fixture as profile};
 use crate::rules::{MemMib, Threads};
 use crate::support::scratch;
@@ -17,6 +17,7 @@ fn coverage() -> Coverage {
         &read(fixture("macos").as_bytes()).unwrap(),
         &roots("/build/toy"),
         &parse(&profile("macos")).unwrap(),
+        &toy(),
     )
     .unwrap();
     Coverage {

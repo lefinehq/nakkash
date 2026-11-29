@@ -21,6 +21,7 @@ fn sh(dir: &Path, id: &str, cost: f64, peak_mib: u64, script: &str) -> Job {
         argv: ["sh", "-c", script].map(OsString::from).to_vec(),
         env: vec![("JOB_DIR".into(), dir.into())],
         cost,
+        threads: 1,
         peak_mib,
         output: dir.join(format!("{id}.out")),
         log: dir.join("logs").join(format!("{id}.log")),
@@ -68,6 +69,7 @@ fn run_here(
 /// One slot, no memory limit.
 const ONE: Policy = Policy {
     slots: 1,
+    threads_cap: None,
     mem_cap_mib: u64::MAX,
     floor_mib: 0,
     fail_fast: false,
@@ -121,9 +123,9 @@ enum Held {
 /// the memory the system could give would fall below the floor, a job
 /// just started counted at its peak.
 #[rstest]
-#[case::cap(Policy { slots: 2, mem_cap_mib: 10_240, floor_mib: 0, fail_fast: false, halt: false, start: Start::LongestFirst }, Held::Cap)]
-#[case::floor(Policy { slots: 2, mem_cap_mib: u64::MAX, floor_mib: 4096, fail_fast: false, halt: false, start: Start::LongestFirst }, Held::Floor)]
-#[case::settling(Policy { slots: 2, mem_cap_mib: u64::MAX, floor_mib: 4096, fail_fast: false, halt: false, start: Start::LongestFirst }, Held::Settling)]
+#[case::cap(Policy { slots: 2, threads_cap: None, mem_cap_mib: 10_240, floor_mib: 0, fail_fast: false, halt: false, start: Start::LongestFirst }, Held::Cap)]
+#[case::floor(Policy { slots: 2, threads_cap: None, mem_cap_mib: u64::MAX, floor_mib: 4096, fail_fast: false, halt: false, start: Start::LongestFirst }, Held::Floor)]
+#[case::settling(Policy { slots: 2, threads_cap: None, mem_cap_mib: u64::MAX, floor_mib: 4096, fail_fast: false, halt: false, start: Start::LongestFirst }, Held::Settling)]
 fn admission_holds_a_job_until_memory_frees(#[case] policy: Policy, #[case] held: Held) {
     let dir = scratch(&format!("jobs-admission-{held:?}"));
     let first = sh(
@@ -179,6 +181,66 @@ fn admission_holds_a_job_until_memory_frees(#[case] policy: Policy, #[case] held
     assert_eq!(outcomes.len(), 2);
     assert!(outcomes.iter().all(|o| o.status.success()));
     assert!(readings.load(Ordering::SeqCst) > 1);
+}
+
+/// A job whose threads would pass the cap beside what runs waits for it
+/// to end, whatever the slots: two of two threads under a cap of two, and
+/// a job wider than the cap, which runs alone.
+#[rstest]
+#[case::two_of_two_threads(2, 2)]
+#[case::wider_than_the_cap(4, 1)]
+fn the_threads_cap_holds_a_job_until_threads_free(#[case] first: usize, #[case] second: usize) {
+    let dir = scratch(&format!("jobs-threads-{first}-{second}"));
+    let first = Job {
+        threads: first,
+        ..sh(
+            &dir,
+            "first",
+            2.0,
+            0,
+            r#"sleep 0.3; touch "$JOB_DIR/first.end""#,
+        )
+    };
+    // Started beside the first, it would find no end mark.
+    let second = Job {
+        threads: second,
+        ..sh(
+            &dir,
+            "second",
+            1.0,
+            0,
+            r#"test -e "$JOB_DIR/first.end" && touch "$JOB_DIR/second.after""#,
+        )
+    };
+    let policy = Policy {
+        slots: 2,
+        threads_cap: std::num::NonZero::new(2),
+        ..ONE
+    };
+    let outcomes = run_here(vec![second, first], &policy, &calm, &mut Vec::new()).unwrap();
+    assert!(
+        dir.join("second.after").is_file(),
+        "the second job started before the first ended"
+    );
+    assert!(outcomes.iter().all(|o| o.status.success()));
+}
+
+/// With no cap given, jobs of any width share the slots as before.
+#[test]
+fn without_a_threads_cap_the_slots_decide() {
+    let dir = scratch("jobs-threads-default");
+    // Each waits for the other's start mark: they must run side by side.
+    let meet = r#"touch "$JOB_DIR/$0.start"; i=0; while [ ! -e "$JOB_DIR/$1.start" ] && [ $i -lt 100 ]; do sleep 0.05; i=$((i+1)); done; test -e "$JOB_DIR/$1.start""#;
+    let jobs: Vec<Job> = [("a", "b", 2.0), ("b", "a", 1.0)]
+        .map(|(id, other, cost)| Job {
+            argv: ["sh", "-c", meet, id, other].map(OsString::from).to_vec(),
+            threads: 14,
+            ..sh(&dir, id, cost, 0, "")
+        })
+        .to_vec();
+    let policy = Policy { slots: 2, ..ONE };
+    let outcomes = run_here(jobs, &policy, &calm, &mut Vec::new()).unwrap();
+    assert!(outcomes.iter().all(|o| o.status.success()), "{outcomes:?}");
 }
 
 #[test]

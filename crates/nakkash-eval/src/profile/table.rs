@@ -19,6 +19,17 @@
 //! a profile is read only when it counts exactly that set: an empty
 //! profile, or one of another binary, is refused, never read as "ran
 //! nothing".
+//!
+//! Every symbol that run counts must be one the coverage map names, with
+//! one exception. A macOS build's coverage map leaves out some
+//! instantiations of other crates' generics whose counters the binary still
+//! has (72 of 141,599 counted symbols in one build, all of registry crates;
+//! none on Linux). A counted symbol the map does not name is read for its
+//! crate ([`super::symbol`]): one of a crate of the tree (the workspace's
+//! and `vendor/`, by name) or of no crate that can be read refuses the
+//! table, and one of another crate is kept out of it and counted
+//! ([`Unmapped`]), since only the tree's functions are ever in a table. A
+//! profile that counts no function of the tree is refused as well.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -31,6 +42,7 @@ use serde::de::{self, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use super::export::Export;
+use super::symbol;
 use super::text::Counted;
 use crate::rules::RepoPath;
 
@@ -64,6 +76,47 @@ pub struct CountedSet {
     /// by symbol.
     pub hash: Hex128,
 }
+
+/// The symbols a run of the binary counts that its coverage map does not
+/// name, every one of a crate outside the tree: how many, and how many of
+/// each crate.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Unmapped {
+    /// How many symbols.
+    pub count: u64,
+    /// How many of them each crate defines, by its name.
+    pub crates: BTreeMap<String, u64>,
+}
+
+impl Unmapped {
+    /// Whether there are none.
+    pub fn is_empty(&self) -> bool {
+        self.count == 0 && self.crates.is_empty()
+    }
+
+    /// Counts `krate`'s symbol.
+    fn add(&mut self, krate: String) {
+        self.count += 1;
+        *self.crates.entry(krate).or_default() += 1;
+    }
+}
+
+impl fmt::Display for Unmapped {
+    /// The count and each crate's, most first: `72 (objc2 32, zerovec 15)`.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut crates: Vec<(&String, &u64)> = self.crates.iter().collect();
+        crates.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
+        let each: Vec<String> = crates
+            .iter()
+            .map(|(name, n)| format!("{name} {n}"))
+            .collect();
+        write!(f, "{} ({})", self.count, each.join(", "))
+    }
+}
+
+/// What a profile that is not the binary's is expected to be.
+const THE_BINARYS: &str = "a profile written by the binary the coverage map was exported from";
 
 /// The tag of a [`CountedSet`]'s hash.
 const COUNTED: &str = "nakkash.eval.counted.2";
@@ -165,6 +218,11 @@ pub struct FunctionTable {
     functions: Vec<Function>,
     /// The symbols a run of the binary counts.
     counted: CountedSet,
+    /// The symbols it counts of crates outside the tree that its coverage
+    /// map does not name; written only when there are some, so a table
+    /// without them reads as one written before they were kept.
+    #[serde(skip_serializing_if = "Unmapped::is_empty")]
+    unmapped: Unmapped,
     /// Each function's id by its symbol.
     #[serde(skip)]
     by_name: BTreeMap<String, FnId>,
@@ -253,17 +311,21 @@ fn bucket(count: u64) -> u8 {
 impl FunctionTable {
     /// The functions of `export` that lie in the tree of `roots`, with
     /// paths from it, pinned to the symbols `counted`, the profile of a run
-    /// of the same binary, counts.
+    /// of the same binary, counts. `crates` names the tree's crates as Rust
+    /// names them (`nakkash_engine`): a counted symbol of one of them must
+    /// be one the export maps.
     ///
     /// # Errors
     /// An invalid diagnostic when a file of the export lies in none of the
     /// roots (the binary was built in another folder), when one symbol
     /// names two functions in different places, or when `counted` counts a
-    /// symbol the export does not map, one twice, or none.
+    /// symbol the export does not map whose crate is one of `crates` or
+    /// cannot be read, one symbol twice, none, or no function of the tree.
     pub fn from_export(
         export: &Export,
         roots: &Roots,
         counted: &[Counted],
+        crates: &BTreeSet<String>,
     ) -> Result<FunctionTable> {
         if counted.is_empty() {
             return Err(
@@ -274,6 +336,7 @@ impl FunctionTable {
         let mut table = FunctionTable {
             functions: Vec::new(),
             counted: CountedSet::of(counted)?,
+            unmapped: Unmapped::default(),
             by_name: BTreeMap::new(),
         };
         let mut mapped = BTreeSet::new();
@@ -307,15 +370,35 @@ impl FunctionTable {
                 }
             }
         }
-        if let Some(foreign) = counted.iter().find(|c| !mapped.contains(c.name.as_str())) {
+        for unnamed in counted.iter().filter(|c| !mapped.contains(c.name.as_str())) {
+            let krate = symbol::crate_of(&unnamed.name).map_err(|e| {
+                Diagnostic::new(
+                    Kind::Invalid,
+                    format!(
+                        "the profile counts `{}`, which the binary's coverage map does not name, of no crate that can be read ({})",
+                        unnamed.name, e.message
+                    ),
+                )
+                .expected(THE_BINARYS)
+            })?;
+            if crates.contains(&krate.name) {
+                return Err(Diagnostic::new(
+                    Kind::Invalid,
+                    format!(
+                        "the profile counts `{}`, a function of the tree's crate `{}`, which the binary's coverage map does not name",
+                        unnamed.name, krate.name
+                    ),
+                )
+                .expected(THE_BINARYS));
+            }
+            table.unmapped.add(krate.name);
+        }
+        if !counted.iter().any(|c| table.by_name.contains_key(&c.name)) {
             return Err(Diagnostic::new(
                 Kind::Invalid,
-                format!(
-                    "the profile counts `{}`, which the binary's coverage map does not name",
-                    foreign.name
-                ),
+                "the binary's profile counts no function of the tree",
             )
-            .expected("a profile written by the binary the coverage map was exported from"));
+            .expected("a profile written by a binary built from the tree with coverage counters"));
         }
         Ok(table)
     }
@@ -362,6 +445,12 @@ impl FunctionTable {
         self.counted
     }
 
+    /// The symbols a run of the binary counts of crates outside the tree
+    /// that its coverage map does not name.
+    pub fn unmapped(&self) -> &Unmapped {
+        &self.unmapped
+    }
+
     /// The table's functions that `counted`, a profile of the binary, says
     /// ran. Functions outside the tree (the toolchain's, the registry's)
     /// are left out.
@@ -405,11 +494,20 @@ impl<'de> Deserialize<'de> for FunctionTable {
         struct Written {
             functions: Vec<Function>,
             counted: CountedSet,
+            #[serde(default)]
+            unmapped: Unmapped,
         }
         let written = Written::deserialize(deserializer)?;
+        let each = (written.unmapped.crates.values()).try_fold(0u64, |sum, &n| sum.checked_add(n));
+        if each != Some(written.unmapped.count) {
+            return Err(serde::de::Error::custom(
+                "the unmapped symbols' count is not the sum of their crates' counts",
+            ));
+        }
         let mut table = FunctionTable {
             functions: Vec::with_capacity(written.functions.len().min(1 << 16)),
             counted: written.counted,
+            unmapped: written.unmapped,
             by_name: BTreeMap::new(),
         };
         for function in written.functions {

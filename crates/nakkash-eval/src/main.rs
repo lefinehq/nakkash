@@ -74,6 +74,10 @@ enum Command {
         /// How many threads each sample draws on.
         #[arg(long, value_name = "N", default_value = "2")]
         threads: NonZero<usize>,
+        /// The most threads the running samples may draw on together; the
+        /// slots times the threads when not given.
+        #[arg(long, value_name = "N")]
+        threads_cap: Option<NonZero<usize>>,
         /// The most each sample's records may take, in GiB, such as `8`.
         #[arg(long, value_name = "GIB")]
         record_cap: String,
@@ -110,6 +114,11 @@ enum Command {
         /// GiB.
         #[arg(long, value_name = "G")]
         mem_cap_gib: NonZero<u64>,
+        /// The most threads the frame processes may draw on together, each
+        /// its condition's threads; a process wider than the cap runs
+        /// alone. The slots times the production threads when not given.
+        #[arg(long, value_name = "N")]
+        threads_cap: Option<NonZero<usize>>,
         /// The production thread count; the machine's default when not
         /// given.
         #[arg(long, value_name = "P")]
@@ -319,6 +328,10 @@ struct RunFlags {
     /// The threads a heavy frame's job draws on; the slots when not given.
     #[arg(long, value_name = "N")]
     heavy_threads: Option<NonZero<usize>>,
+    /// The most threads the frame jobs may draw on together; the slots
+    /// times the widest job's threads when not given.
+    #[arg(long, value_name = "N")]
+    threads_cap: Option<NonZero<usize>>,
     /// A frame whose recorded draws took more seconds is a job alone.
     #[arg(long, value_name = "S", default_value = "60")]
     heavy_cost_s: f64,
@@ -409,6 +422,7 @@ impl RunFlags {
             audit_rate: self.audit_rate,
             audit_min: self.audit_min,
             policy,
+            threads_cap: self.threads_cap,
             all_threads: self
                 .all_threads
                 .map_or_else(nakkash_machine::default_threads, NonZero::get),
@@ -489,7 +503,7 @@ fn print_report(report: &impl serde::Serialize, json: bool, text: String) -> Res
 
 /// What a `cover` run says.
 fn cover_line(report: &CoverReport) -> String {
-    format!(
+    let mut line = format!(
         "covered {} samples, {} frames, {} jobs ({} drawn now) against {} functions into {}",
         report.samples,
         report.frames,
@@ -497,7 +511,14 @@ fn cover_line(report: &CoverReport) -> String {
         report.drawn,
         report.functions,
         report.out.display()
-    )
+    );
+    if !report.unmapped.is_empty() {
+        line.push_str(&format!(
+            "; counted symbols of crates outside the tree that the coverage map does not name: {}",
+            report.unmapped
+        ));
+    }
+    line
 }
 
 /// What a `select` run says.
@@ -620,6 +641,7 @@ fn run(command: Command, json: bool) -> Result<ExitCode> {
             out,
             slots,
             threads,
+            threads_cap,
             record_cap,
             mem_cap_gib,
         } => {
@@ -630,6 +652,7 @@ fn run(command: Command, json: bool) -> Result<ExitCode> {
                 out,
                 slots: slots.get(),
                 threads,
+                threads_cap,
                 record_cap,
                 mem_cap_gib,
             };
@@ -645,6 +668,7 @@ fn run(command: Command, json: bool) -> Result<ExitCode> {
             profile_tools,
             slots,
             mem_cap_gib,
+            threads_cap,
             production_threads,
             phases,
             cargo_home,
@@ -658,6 +682,7 @@ fn run(command: Command, json: bool) -> Result<ExitCode> {
                 profile_tools,
                 slots: slots.get(),
                 mem_cap_gib: mem_cap_gib.get(),
+                threads_cap,
                 production_threads,
                 phases,
                 cargo_home,
