@@ -1,0 +1,75 @@
+---
+source: crates/nakkash-eval/src/confine/../../tests/unit/confine/text.rs
+expression: "serde_json::to_string_pretty(&table).unwrap()"
+---
+{
+  "kinds": [
+    "fn",
+    "const"
+  ],
+  "refused": [
+    "unsafe",
+    "extern",
+    "asm",
+    "global_asm",
+    "static",
+    "thread_local",
+    "include",
+    "include_str",
+    "include_bytes",
+    "mod",
+    "path",
+    "env",
+    "option_env",
+    "fs",
+    "process",
+    "net",
+    "thread",
+    "time",
+    "Instant",
+    "SystemTime",
+    "arch",
+    "target_feature",
+    "is_x86_feature_detected",
+    "is_aarch64_feature_detected",
+    "cfg",
+    "macro_rules",
+    "no_mangle",
+    "export_name",
+    "link",
+    "link_section"
+  ],
+  "macros": [
+    "assert",
+    "assert_eq",
+    "assert_ne",
+    "debug_assert",
+    "debug_assert_eq",
+    "debug_assert_ne",
+    "matches",
+    "unreachable",
+    "vec"
+  ],
+  "in_macros": [
+    "fn",
+    "struct",
+    "enum",
+    "union",
+    "trait",
+    "impl",
+    "type",
+    "use",
+    "const",
+    "macro"
+  ],
+  "attributes": [
+    "allow",
+    "expect",
+    "inline",
+    "cold",
+    "must_use",
+    "track_caller",
+    "doc",
+    "rustfmt::skip"
+  ]
+}

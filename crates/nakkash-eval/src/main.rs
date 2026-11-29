@@ -26,6 +26,7 @@ use nakkash_eval::mutate::results::MutateReport;
 use nakkash_eval::pin;
 use nakkash_eval::plan::{self, Order, audit};
 use nakkash_eval::record::{RecordArgs, RecordReport, mem_cap_mib, record};
+use nakkash_eval::regions::{Regions, RegionsArgs, regions};
 use nakkash_eval::rules::Rules;
 use nakkash_eval::run::report::{EvalReport, LimitPolicy, Mode};
 use nakkash_eval::run::selection::ByCoverage;
@@ -225,6 +226,21 @@ enum Command {
         /// The cargo program the mutations are built with.
         #[arg(long, value_name = "PROGRAM", default_value = "cargo")]
         cargo: OsString,
+    },
+    /// Name the lines of the items a spec lists in a clean base tree, the
+    /// only lines a search's candidate may change, into a regions file
+    /// (`nakkash.Regions.1`).
+    Regions {
+        /// The base tree: a clean checkout.
+        #[arg(long, value_name = "TB")]
+        tree: PathBuf,
+        /// The spec: `[[region]]` tables of `id`, `crate`, `module`,
+        /// `impl` and `name`.
+        #[arg(long, value_name = "SPEC")]
+        spec: PathBuf,
+        /// Where the regions file goes.
+        #[arg(long, value_name = "REG")]
+        out: PathBuf,
     },
 }
 
@@ -490,6 +506,19 @@ fn mutate_line(report: &MutateReport) -> String {
     )
 }
 
+/// What a `regions` run says.
+fn regions_line(regions: &Regions) -> String {
+    let each: Vec<String> = (regions.regions.iter())
+        .map(|r| format!("{} {}:{}-{}", r.id, r.file, r.lines[0], r.lines[1]))
+        .collect();
+    format!(
+        "{} regions at {}: {}",
+        each.len(),
+        regions.tree.commit,
+        each.join(", ")
+    )
+}
+
 /// What a `record` run says.
 fn record_line(report: &RecordReport) -> String {
     format!(
@@ -675,6 +704,11 @@ fn run(command: Command, json: bool) -> Result<ExitCode> {
                 eprintln!("nakkash-eval: {why}");
             }
             Ok(ExitCode::from(mutate_exit(&report)))
+        }
+        Command::Regions { tree, spec, out } => {
+            let found = regions(&RegionsArgs { tree, spec, out })?;
+            print_report(&found, json, regions_line(&found))?;
+            Ok(ExitCode::SUCCESS)
         }
         Command::Rules => {
             let rules = Rules::compiled()?;

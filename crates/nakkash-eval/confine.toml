@@ -1,0 +1,45 @@
+# What a candidate may write inside a region (Plan C Task 3). Compiled into
+# the evaluator (`include_str!`), as `rules.toml` is, so a pinned evaluator
+# carries it and a candidate cannot change it. `regions` holds the base's
+# region text to it too, so a region the base itself breaks is never named.
+#
+# - `kinds`: the items a region may hold, its own item and any helper;
+# - `refused`: identifiers no region may hold anywhere in its tokens,
+#   attributes and macro arguments included (a lifetime such as `'static`
+#   is no identifier);
+# - `macros`: the only macros a region may invoke, by path;
+# - `in_macros`: words no macro's arguments may hold, since they would
+#   write items the source model cannot see;
+# - `attributes`: the only attributes a region may carry, by path.
+
+kinds = ["fn", "const"]
+
+refused = [
+  # Code that is unsafe or leaves Rust.
+  "unsafe", "extern", "asm", "global_asm",
+  # State shared across calls, which would also make a frame depend on the
+  # frames drawn before it.
+  "static", "thread_local",
+  # Other source files.
+  "include", "include_str", "include_bytes", "mod", "path",
+  # The outside world.
+  "env", "option_env", "fs", "process", "net", "thread", "time", "Instant", "SystemTime",
+  # Platform-dependent code.
+  "arch", "target_feature", "is_x86_feature_detected", "is_aarch64_feature_detected", "cfg",
+  # Symbol and linker control.
+  "macro_rules", "no_mangle", "export_name", "link", "link_section",
+]
+
+macros = [
+  "assert", "assert_eq", "assert_ne",
+  "debug_assert", "debug_assert_eq", "debug_assert_ne",
+  "matches", "unreachable", "vec",
+]
+
+in_macros = [
+  "fn", "struct", "enum", "union", "trait", "impl", "type", "use", "const", "macro",
+]
+
+attributes = [
+  "allow", "expect", "inline", "cold", "must_use", "track_caller", "doc", "rustfmt::skip",
+]

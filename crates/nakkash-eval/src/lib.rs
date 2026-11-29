@@ -20,12 +20,16 @@
 //! - [`run`]: a candidate judged against a base record, its ledger
 //!   assembled through the exact reuse path;
 //! - [`compare`]: two runs, frame by frame, bit for bit;
-//! - [`pin`]: the evaluator's own build, which must be a clean commit's.
+//! - [`pin`]: the evaluator's own build, which must be a clean commit's;
+//! - [`regions`]: the lines of listed items in a base tree, the only lines
+//!   a search's candidate may change, and [`confine`], which refuses a
+//!   candidate that changes anything else, before it is built.
 //!
 //! It runs on Unix: its children are stopped by their process groups.
 
 pub mod change;
 pub mod compare;
+pub mod confine;
 pub mod cover;
 pub mod history;
 pub mod jobs;
@@ -34,6 +38,7 @@ pub mod pin;
 pub mod plan;
 pub mod profile;
 pub mod record;
+pub mod regions;
 pub mod rules;
 pub mod run;
 pub mod select;
