@@ -230,7 +230,9 @@ impl Walk {
                 | Role::Animator
                 | Role::Selector
                 | Role::Mask
-                | Role::Stop => {}
+                | Role::Stop
+                | Role::Under
+                | Role::Over => {}
             }
         }
         above

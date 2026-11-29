@@ -52,6 +52,10 @@ pub struct NodeState {
     pub mask: Vec<ItemState>,
     /// Its effects at this frame, in order.
     pub fx: Vec<ItemState>,
+    /// What is laid where it lands at this frame, in order ([D99]).
+    ///
+    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+    pub finish: Vec<ItemState>,
     /// Its own time at this frame, in seconds, which effects that run
     /// over time, such as particles, read.
     pub seconds: f64,
@@ -195,6 +199,7 @@ impl NodeState {
             fill: [1.0; 4],
             mask: Vec::new(),
             fx: Vec::new(),
+            finish: Vec::new(),
             seconds: 0.0,
             pins: Vec::new(),
         }

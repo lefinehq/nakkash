@@ -119,3 +119,22 @@ fn a_level_above_one_counts_as_full() {
         Some(1.0)
     );
 }
+
+/// A finish's tracks listen as any item's do ([D99]).
+///
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+#[test]
+fn a_finish_track_is_heard() {
+    let scene = nakkash_format::parse_document(
+        r#"{"nakkash":1,"fps":10,"dur":"1s","layers":[
+          {"id":"music","audio":"music.mp3"},
+          {"id":"t","text":"Hi","finish":[{"shadow":5,"anim":{"size":"5 -> 40 @level music"}}]}]}"#,
+    )
+    .unwrap()
+    .scene()
+    .clone();
+    assert_eq!(
+        hearings(&scene),
+        [hearing(&scene.root.id, "music", None, 0.0)]
+    );
+}

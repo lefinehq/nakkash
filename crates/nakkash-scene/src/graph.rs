@@ -222,6 +222,11 @@ pub struct Node {
     pub mask: Vec<ItemNode>,
     /// Effects on what it draws, in order; hidden ones are left out.
     pub fx: Vec<ItemNode>,
+    /// What is laid where it lands, in order; hidden ones are left out
+    /// ([D99]).
+    ///
+    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+    pub finish: Vec<ItemNode>,
     /// Left out of the frame; its children still move with it.
     pub hidden: bool,
     /// Its effects apply to what is below it, where it draws.

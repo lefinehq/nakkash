@@ -480,6 +480,7 @@ fn node(
         ),
         mask: item_nodes(&layer.mask, fps, ear),
         fx: item_nodes(&layer.fx, fps, ear),
+        finish: item_nodes(&layer.finish, fps, ear),
         hidden: layer.hidden,
         adjust: layer.adjust,
         collapse: layer.collapse,
