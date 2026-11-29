@@ -31,12 +31,12 @@ use std::sync::{Mutex, PoisonError};
 use std::thread;
 
 use nakkash_engine::Manifest;
-use nakkash_engine::record::{Build, FrameDraws, Platform, SampleRecord};
+use nakkash_engine::record::{Build, FrameHashes, Platform, SampleRecord};
 use nakkash_format::{Diagnostic, Kind, Place};
 use nakkash_machine::process::catch_stops;
 
 use super::report::{Against, Failure, Interleaved, JobTiming, Percentiles, Round, Verdict};
-use super::{Ended, Step, Stop, pixels, run_limited, same_pixels};
+use super::{Ended, HASHES, Step, Stop, pixels, run_limited, same_pixels};
 use crate::cover::FIDELITY;
 use crate::jobs::Limits;
 use crate::plan::PlannedJob;
@@ -356,11 +356,10 @@ fn draw(
         from.join(&job.sample).into(),
         "--frames".into(),
         list.join(",").into(),
-        "--record".into(),
-        dir.clone().into(),
-        "--record-cap".into(),
-        job.frames.len().clamp(1, 8).to_string().into(),
+        "--hashes".into(),
+        dir.join(HASHES).into(),
     ]);
+    fs::create_dir_all(&dir).map_err(|e| Diagnostic::io("create", &dir, &e))?;
     let wall = timing.limits.get(&job.id).and_then(|l| l.wall_s);
     let ended = run_limited(bin, &argv, &dir.with_extension("log"), wall, stop)?;
     let failed = |reason: Failure| -> Stop {
@@ -384,7 +383,7 @@ fn draw(
         Ended::Exited(Some(0)) => {}
         Ended::Exited(code) => return Err(failed(Failure::Exited { code })),
     }
-    let draws = FrameDraws::read(&dir).map_err(|e| {
+    let draws = FrameHashes::read(&dir.join(HASHES)).map_err(|e| {
         failed(Failure::Output {
             message: e.to_string(),
         })

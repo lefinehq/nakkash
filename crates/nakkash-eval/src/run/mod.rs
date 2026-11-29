@@ -50,8 +50,8 @@ use std::time::{Duration, Instant};
 
 use nakkash_engine::Manifest;
 use nakkash_engine::record::{
-    Build, FAILED, FidelityRun, FrameDraws, FramePlan, FrameRecord, Hex128, PLAN, SampleRecord,
-    SampleRun, read_failed, read_pinned,
+    Build, FAILED, FidelityRun, FrameDraws, FrameHashes, FramePlan, FrameRecord, Hex128, PLAN,
+    SampleRecord, SampleRun, read_failed, read_pinned,
 };
 use nakkash_format::{Diagnostic, Kind, Place, Result};
 use nakkash_machine::process::{Signal, signal_group};
@@ -103,6 +103,11 @@ const LEDGER_PIN: &str = "nakkash.eval.ledger";
 /// The most a job's drawn frames may take, in GiB a frame, at most
 /// [`FRAMES_CAP_GIB`] a job.
 const FRAME_CAP_GIB: usize = 1;
+
+/// The file a first-difference job writes its frames' hashes to, in its
+/// folder (`frames --hashes`, `nakkash.FrameHashes.1`): no frame is kept,
+/// as nothing assembles from them.
+const HASHES: &str = "hashes.json";
 
 /// The most a job's drawn frames may take, in GiB.
 const FRAMES_CAP_GIB: usize = 8;
@@ -1026,9 +1031,13 @@ impl Checker {
 
     /// The draws in `dir` of `job`, which must be the frames it asked for,
     /// each drawing the lists the candidate's plan names, from the plan's
-    /// scene and replay, by the candidate's build.
-    fn consistent(&self, job: &PlannedJob, dir: &Path) -> Result<FrameDraws> {
-        let draws = FrameDraws::read(dir)?;
+    /// scene and replay, by the candidate's build: a first-difference
+    /// job's hashes, a ledger job's recorded draws.
+    fn consistent(&self, job: &PlannedJob, dir: &Path) -> Result<FrameHashes> {
+        let draws = match self.first_difference {
+            true => FrameHashes::read(&dir.join(HASHES))?,
+            false => FrameHashes::from(FrameDraws::read(dir)?),
+        };
         let plan = self
             .plans
             .get(&job.sample)
@@ -1087,7 +1096,7 @@ impl Judge<'_> {
         });
         let jobs: Vec<Job> = (planned.iter())
             .map(|planned| self.job(planned, folder, base))
-            .collect();
+            .collect::<Result<_>>()?;
         let finishing = Arc::clone(&checker);
         let finish: jobs::Finish = Arc::new(move |job: &Job| match finishing.by_job.get(&job.id) {
             Some(planned) => finishing.finish(planned, &job.output),
@@ -1130,15 +1139,20 @@ impl Judge<'_> {
         })
     }
 
-    /// The runner's job drawing `planned` into `folder`.
-    fn job(&self, planned: &PlannedJob, folder: &Path, base: &Base) -> Job {
+    /// The runner's job drawing `planned` into `folder`: in a ledger run
+    /// it records the frames, which the assembly reuses; in a
+    /// first-difference run it writes their hashes alone.
+    ///
+    /// # Errors
+    /// An I/O diagnostic when the folder a job's hashes go to cannot be
+    /// made.
+    fn job(&self, planned: &PlannedJob, folder: &Path, base: &Base) -> Result<Job> {
         let args = self.args;
         let dir = folder.join(&planned.sample).join(format!(
             "{:05}",
             planned.frames.first().copied().unwrap_or(0)
         ));
         let list: Vec<String> = planned.frames.iter().map(usize::to_string).collect();
-        let cap = (planned.frames.len() * FRAME_CAP_GIB).clamp(1, FRAMES_CAP_GIB);
         let mut argv: Vec<OsString> = vec![
             args.candidate_bin.clone().into(),
             "--threads".into(),
@@ -1152,12 +1166,23 @@ impl Judge<'_> {
             args.out.join(PREPARE).join(&planned.sample).into(),
             "--frames".into(),
             list.join(",").into(),
-            "--record".into(),
-            dir.clone().into(),
-            "--record-cap".into(),
-            cap.to_string().into(),
         ]);
-        Job {
+        match args.mode {
+            Mode::FirstDifference => {
+                fs::create_dir_all(&dir).map_err(|e| Diagnostic::io("create", &dir, &e))?;
+                argv.extend(["--hashes".into(), dir.join(HASHES).into()]);
+            }
+            Mode::Ledger => {
+                let cap = (planned.frames.len() * FRAME_CAP_GIB).clamp(1, FRAMES_CAP_GIB);
+                argv.extend([
+                    "--record".into(),
+                    dir.clone().into(),
+                    "--record-cap".into(),
+                    cap.to_string().into(),
+                ]);
+            }
+        }
+        Ok(Job {
             id: planned.id.clone(),
             argv,
             env: Vec::new(),
@@ -1166,7 +1191,7 @@ impl Judge<'_> {
             log: dir.with_extension("log"),
             output: dir,
             limits: base.job_limits(planned, &args.limits),
-        }
+        })
     }
 }
 

@@ -163,7 +163,7 @@ fn stub_script(stub: &Path, who: &str) -> String {
     let at = stub.display();
     format!(
         r#"# {who}
-threads=; mem=; only=; report=; prepare=; reuse=; ledger=; sample=; list=; out=
+threads=; mem=; only=; report=; prepare=; reuse=; ledger=; sample=; list=; out=; hashes=
 while [ $# -gt 0 ]; do
   case "$1" in
     --threads) threads=$2; shift 2;;
@@ -180,6 +180,7 @@ while [ $# -gt 0 ]; do
     --frames) list=$2; shift 2;;
     --record) out=$2; shift 2;;
     --record-cap) shift 2;;
+    --hashes) hashes=$2; shift 2;;
     *) echo "unknown argument $1" >&2; exit 9;;
   esac
 done
@@ -193,14 +194,24 @@ if [ -n "$sample" ]; then
   echo "{who} frames $id $list $threads" >> "{at}/calls.log"
   [ -e "{at}/sleep" ] && sleep "$(cat "{at}/sleep")"
   [ -e "{at}/fail-$id" ] && exit 3
-  mkdir -p "$out"
+  if [ -n "$hashes" ]; then
+    [ -d "$(dirname "$hashes")" ] || exit 8
+    echo "{who} hashes" >> "{at}/kinds.log"
+  else
+    mkdir -p "$out"; echo "{who} record" >> "{at}/kinds.log"
+  fi
   frames=; for i in $(echo "$list" | tr , ' '); do
     f="{at}/draws/$id/$i.json"
     [ -e "{at}/{who}-draws/$id/$i.json" ] && f="{at}/{who}-draws/$id/$i.json"
     [ -e "{at}/{who}-$threads-draws/$id/$i.json" ] && f="{at}/{who}-$threads-draws/$id/$i.json"
     if [ -z "$frames" ]; then frames=$(cat "$f"); else frames="$frames,$(cat "$f")"; fi
   done
-  printf '%s%s%s' "$(cat "{at}/draws/$id/head")" "$frames" "$(cat "{at}/draws/$id/tail")" > "$out/draws.json"
+  body=$(printf '%s%s%s' "$(cat "{at}/draws/$id/head")" "$frames" "$(cat "{at}/draws/$id/tail")")
+  if [ -n "$hashes" ]; then
+    printf '%s' "$body" | sed 's/nakkash.FrameDraws.1/nakkash.FrameHashes.1/' > "$hashes"
+  else
+    printf '%s' "$body" > "$out/draws.json"
+  fi
   exit 0
 fi
 if [ -n "$reuse" ]; then echo "{who} assemble $threads" >> "{at}/calls.log"; cp "$reuse" "{at}/seen-reuse.json"; cp "{at}/assembly.json" "$report"
@@ -478,6 +489,12 @@ impl Fixture {
         evaluate(&self.args, &selector, &evaluator, 42)
     }
 
+    /// How the stub's frame jobs drew, in order: `C record` or `C hashes`.
+    fn kinds(&self) -> Vec<String> {
+        let log = fs::read_to_string(self.stub.join("kinds.log")).unwrap_or_default();
+        log.lines().map(str::to_owned).collect()
+    }
+
     /// The stub's calls, in order.
     fn calls(&self) -> Vec<String> {
         let log = fs::read_to_string(self.stub.join("calls.log")).unwrap_or_default();
@@ -589,6 +606,8 @@ fn an_unaffected_run_assembles_without_drawing() {
         BTreeMap::from([("code".to_owned(), 1), ("unaffected".to_owned(), 4)])
     );
     assert_eq!(fixture.calls().last().unwrap(), "C assemble 4");
+    // A ledger run's jobs record their frames: the assembly reuses them.
+    assert_eq!(fixture.kinds(), ["C record"; 4]);
     // The reuse list vouches for every frame once: the drawn one from its
     // job, every other from the record, the audit frames among them.
     let reuse: Reuse =
@@ -769,6 +788,8 @@ fn first_difference_stops_at_the_first_differing_frame() {
     );
     assert_eq!(report.verdict.exit_code(), 10);
     assert_eq!(frame_calls(&fixture.calls()), ["C frames m001 1 1"]);
+    // A first-difference job writes its hashes alone.
+    assert_eq!(fixture.kinds(), ["C hashes"]);
     assert_eq!(report.ledger, None);
     assert!(!fixture.calls().iter().any(|c| c.contains("assemble")));
     // The frame that caught it is in the report, the run's folder and
@@ -941,6 +962,8 @@ fn a_and_c_alternate_by_job_and_round() {
     ]
     .concat();
     assert_eq!(timed, expected);
+    // Every pass and timed draw writes hashes alone.
+    assert!(fixture.kinds().iter().all(|k| k.ends_with(" hashes")));
     let Some(Against::Interleaved(interleaved)) = &report.time.against else {
         panic!("{:?}", report.time.against);
     };
