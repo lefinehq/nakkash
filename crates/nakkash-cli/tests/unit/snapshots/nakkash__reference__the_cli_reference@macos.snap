@@ -428,7 +428,7 @@ expression: text
           "defaults": [],
           "possible_values": [],
           "conflicts_with": [],
-          "help": "An axis, repeatable: `palette[=rotate|analogous|complementary|invert]`, `brand=#0F62FE`, `type[=contrast|same]`, `copy=long`, `fonts=<dir>`, `format=9:16`, `timing=15s`, `bpm=120`, `music=<file>`, `pace=snappy|calm`, `rows=<file>`, `look[=aurora|riso|ember]`, `look-fonts=<dir>`",
+          "help": "An axis, repeatable: `palette[=rotate|analogous|complementary|invert]`, `brand=#0F62FE`, `type[=contrast|same]`, `copy=long|<text>`, `fonts=<dir>`, `rows=<file>`, `timing=15s|450f|67%`, `bpm=120`, `music=<file>`, `pace=snappy|calm`, `format[=9:16|16:9|1:1|4:5|5:4|<w>x<h>]`, `look[=aurora|riso|ember]`, `look-fonts=<dir>`. Given again, an axis offers another choice, and the variants take each axis's choices in turn, so every one is made before any is made twice; `brand`, `fonts`, `look-fonts` add up; `copy`, `rows`, `bpm`, `music` take one value",
           "long_help": null
         },
         {

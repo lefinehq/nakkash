@@ -21,13 +21,24 @@ use nakkash_scene::walk;
 use serde::{Deserialize, Serialize};
 
 use super::TimingSpec;
-use super::rng::Rng;
+use super::axis::in_turn;
 use super::wrap::TimeMap;
 use crate::session::Session;
 
 /// How fast moves play.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    strum::EnumString,
+    strum::VariantNames,
+)]
 #[serde(rename_all = "lowercase")]
+#[strum(serialize_all = "lowercase")]
 pub enum Pace {
     /// Moves take 3/4 of their time.
     Snappy,
@@ -83,13 +94,14 @@ impl fmt::Display for TimingStep {
     }
 }
 
-/// Draws a timing step from `spec`: one of its lengths, its grid (from
-/// its tempo, or found in its track) and its pace.
+/// The timing step of a variant's `turn` on the timing axis: `spec`'s
+/// lengths and paces in turn, and its grid (from its tempo, or found in
+/// its track).
 pub(crate) fn draw(
     master: &Session,
     spec: &TimingSpec,
     base: &Path,
-    rng: &mut Rng,
+    turn: usize,
 ) -> Result<TimingStep> {
     let fps = master.scene().root.fps;
     let own = master.scene().root.duration.to_frames(fps) / fps;
@@ -104,7 +116,7 @@ pub(crate) fn draw(
             None => Ok(d.parse::<Time>()?.to_frames(fps) / fps),
         })
         .collect::<Result<_>>()?;
-    let seconds = rng.pick(&lengths).copied();
+    let seconds = in_turn(&lengths, turn).copied();
     let offset = match &spec.offset {
         Some(o) => o.parse::<Time>()?.to_frames(fps) / fps,
         None => 0.0,
@@ -121,7 +133,7 @@ pub(crate) fn draw(
     Ok(TimingStep {
         seconds,
         beats,
-        pace: spec.pace,
+        pace: in_turn(&spec.pace, turn).copied(),
         music,
     })
 }

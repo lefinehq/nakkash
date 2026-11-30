@@ -166,12 +166,9 @@ enum Command {
         /// How many variants.
         #[arg(long, short = 'n')]
         count: Option<usize>,
-        /// An axis, repeatable: `palette[=rotate|analogous|complementary|invert]`,
-        /// `brand=#0F62FE`, `type[=contrast|same]`, `copy=long`, `fonts=<dir>`,
-        /// `format=9:16`, `timing=15s`, `bpm=120`, `music=<file>`,
-        /// `pace=snappy|calm`, `rows=<file>`, `look[=aurora|riso|ember]`,
-        /// `look-fonts=<dir>`.
-        #[arg(long = "axis", value_name = "AXIS")]
+        // The help is written from the engine's table of axes, so it names
+        // every scheme, size, pace and look the build has (D78).
+        #[arg(long = "axis", value_name = "AXIS", help = nakkash_engine::vary::Axis::help())]
         axes: Vec<String>,
         /// Apply the check's repairs after the axes, keeping each only when
         /// the report is no worse; alone, it improves the scene itself.

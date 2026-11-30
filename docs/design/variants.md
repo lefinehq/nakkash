@@ -85,12 +85,14 @@ slots   $accent color #E63946 (14) · $headline text "Launch Week" (1) · card-2
 | Kind | What changes | How nakkash does it | What `check` guards |
 |---|---|---|---|
 | **Swap** | Text, images, colours within the palette, product shots | Edits on roles | Overflow, reading time, contrast |
-| **Reframe** | 16:9 to 9:16, 1:1 or 4:5 | Re-lays out each role inside the new safe zones; reframes wide shots with the camera | Safe areas, overlap, cropped content |
+| **Reframe** | 16:9 to 9:16, 1:1 or 4:5 | Re-lays out each role inside the new safe zones; a band across the frame (a rectangle or a picture edge to edge) spans the new one and rides with what sits on it; reframes wide shots with the camera | Safe areas, overlap, cropped content |
 | **Cut down** | 30 s to 15 s to 6 s | Drops or shortens beats by priority, retimes motion while keeping each easing curve's shape, and always keeps the logo and the call to action | Reading time, motion cut off, rushed beats |
 | **Localise** | Language | Replaces text and fits it within limits; mirrors layout and motion direction for right-to-left scripts; picks fonts per script | Overflow, reading time, missing glyphs |
 | **Reinterpret** | Hook, pacing, emphasis, order, motion | New choices made only from the master's style profile (see [D26](decisions.md#d26-reinterpretation-stays-inside-the-masters-style)) | Craft lint, plus a style check: only easings and durations from the profile |
 
 Variants combine. For example: German, 9:16, 15 seconds, with a new hook.
+
+`nakkash vary` walks a master along axes ([D78](decisions.md#d78-generated-variants-move-along-measured-axes-and-pass-when-they-add-no-error)). An axis given more than once offers each value as a choice, and the variants take an axis's choices in turn: `--axis format=9:16 --axis format=1:1 -n 2` makes one of each, and with more variants than choices every choice is made before any is made twice. Folders of fonts and brand colours add up; `copy`, `rows`, `bpm` and `music` take one value. `nakkash vary --help` lists every axis and the names it takes, from the engine's own table.
 
 ## Quality
 

@@ -9,6 +9,7 @@
 //!
 //! [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d78-generated-variants-move-along-measured-axes-and-pass-when-they-add-no-error
 
+mod axis;
 mod colour;
 mod content;
 mod format;
@@ -33,12 +34,13 @@ use serde_json::Value as Json;
 
 use crate::session::Session;
 
+pub use axis::{Axis, Repeat, Takes};
 pub use look::{LOOKS, LookStep, Treatment};
-pub use palette::{SCHEMES, Scheme};
+pub use palette::{BRAND, SCHEMES, Scheme};
 pub use sheet::{Sheet, sheet};
 pub use timing::Pace;
 pub use timing::{Beats, TimingStep};
-pub use typeface::{Family, TypeStep};
+pub use typeface::{Family, Pairs, TypeStep};
 
 use places::Held;
 use rng::Rng;
@@ -75,7 +77,8 @@ pub struct Spec {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct PaletteSpec {
-    /// The schemes to draw from ([`SCHEMES`]); all but `brand` when empty.
+    /// The schemes the variants take in turn ([`SCHEMES`], and [`BRAND`]
+    /// with brand colours); every one but `brand` when empty.
     pub schemes: Vec<String>,
     /// Brand colours, `#RRGGBB`, for the `brand` scheme.
     pub brand: Vec<String>,
@@ -85,9 +88,10 @@ pub struct PaletteSpec {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct TypeSpec {
-    /// `contrast` pairs a family of another class with the headline's,
-    /// `same` one of its own class; either when unset.
-    pub pairs: Option<String>,
+    /// How the variants pair the headline's new family with its old one,
+    /// in turn ([`Pairs`]); either, drawn, when empty.
+    #[serde(deserialize_with = "axis::one_or_many")]
+    pub pairs: Vec<Pairs>,
     /// Families to draw from instead of every one the scene can load.
     pub families: Vec<String>,
     /// New copy for every text: `long` makes each about twice as long, from
@@ -110,8 +114,8 @@ pub struct ContentSpec {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct TimingSpec {
-    /// New lengths to draw from, such as `15s`, `450f`, or `67%` of the
-    /// master's.
+    /// New lengths the variants take in turn, such as `15s`, `450f`, or
+    /// `67%` of the master's.
     pub durations: Vec<String>,
     /// A tempo in beats a minute, for a beat grid.
     pub bpm: Option<f64>,
@@ -119,15 +123,17 @@ pub struct TimingSpec {
     pub offset: Option<String>,
     /// A music track: its beats are found, and it plays at the root.
     pub music: Option<PathBuf>,
-    /// `snappy` or `calm`.
-    pub pace: Option<Pace>,
+    /// Paces the variants take in turn ([`Pace`]); the master's when empty.
+    #[serde(deserialize_with = "axis::one_or_many")]
+    pub pace: Vec<Pace>,
 }
 
 /// The format axis of a spec.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct FormatSpec {
-    /// Sizes to draw from: `9:16`, `1:1`, `4:5`, `16:9` or `1080x1350`.
+    /// Sizes the variants take in turn: `9:16`, `1:1`, `4:5`, `16:9` or
+    /// `1080x1350`; every aspect but the master's when empty.
     pub sizes: Vec<String>,
 }
 
@@ -208,13 +214,16 @@ impl fmt::Display for Recipe {
 }
 
 /// Plans every variant of a run: each axis the spec names gives each
-/// variant one step, drawn from its own stream of the seed. `base` is the
-/// folder the spec's files are relative to.
+/// variant one step, which takes the axis's choices in turn (a scheme, a
+/// size, a length) and draws the rest from the axis's own stream of the
+/// seed. `base` is the folder the spec's files are relative to.
 ///
 /// # Errors
-/// A diagnostic for a size, duration or brand colour that does not read,
-/// or a content file that cannot be read.
+/// A diagnostic for a scheme or a look the engine does not have, a size,
+/// duration or brand colour that does not read, or a content file that
+/// cannot be read.
 pub fn plan(master: &Session, spec: &Spec, base: &Path) -> Result<Vec<Recipe>> {
+    spec.check_names()?;
     let held = Held::of(master.scene(), master.document().raw());
     let rows = match spec.content.as_ref().and_then(|c| c.rows.as_ref()) {
         Some(rows) => content::read_rows(&base.join(rows))?,
@@ -253,17 +262,24 @@ pub fn plan(master: &Session, spec: &Spec, base: &Path) -> Result<Vec<Recipe>> {
         spec.look.is_some(),
     ];
     let named: Vec<usize> = (0..axes.len()).filter(|&i| axes[i]).collect();
+    // Each axis's turn: how many variants before took it. An axis's
+    // choices are taken in turn ([`axis::in_turn`]), so apart, where a
+    // variant takes one axis alone, each axis still walks its own.
+    let mut turns = [0_usize; 6];
     for index in 0..count {
         // Apart, variant i takes the i-th axis named, in turn.
         let takes = |axis: usize| {
             axes[axis] && (!spec.apart || named.get(index % named.len().max(1)) == Some(&axis))
         };
+        let turn: [usize; 6] = turns;
+        for (axis, t) in turns.iter_mut().enumerate() {
+            *t += usize::from(takes(axis));
+        }
         let mut steps = Vec::new();
-        if takes(0) {
-            let row = index % rows.len();
+        if let Some(row) = axis::in_turn(&rows, turn[0]).filter(|_| takes(0)) {
             steps.push(Step::Content {
-                row: row + 1,
-                values: rows[row].clone(),
+                row: turn[0] % rows.len() + 1,
+                values: row.clone(),
             });
         }
         if let Some(t) = spec.typeface.as_ref().filter(|_| takes(1)) {
@@ -273,6 +289,7 @@ pub fn plan(master: &Session, spec: &Spec, base: &Path) -> Result<Vec<Recipe>> {
                 t,
                 &faces,
                 held.typefaces,
+                turn[1],
                 &mut rng,
             )?));
         }
@@ -285,31 +302,21 @@ pub fn plan(master: &Session, spec: &Spec, base: &Path) -> Result<Vec<Recipe>> {
             }
             let mut rng = Rng::new(spec.seed, index, "palette");
             steps.push(Step::Palette {
-                scheme: palette::draw(&p.schemes, &p.brand, held.palette, &mut rng),
+                scheme: palette::draw(&p.schemes, &p.brand, held.palette, turn[2], &mut rng),
             });
         }
         if let Some(t) = spec.timing.as_ref().filter(|_| takes(3)) {
-            let mut rng = Rng::new(spec.seed, index, "timing");
-            steps.push(Step::Timing(timing::draw(master, t, base, &mut rng)?));
+            steps.push(Step::Timing(timing::draw(master, t, base, turn[3])?));
         }
         if let Some(f) = spec.format.as_ref().filter(|_| takes(4)) {
-            let mut rng = Rng::new(spec.seed, index, "format");
-            let (width, height) = format::draw(master, &f.sizes, &mut rng)?;
+            let (width, height) = format::draw(master, &f.sizes, turn[4])?;
             steps.push(Step::Format { width, height });
         }
         if let Some(l) = spec.look.as_ref().filter(|_| takes(5)) {
             let mut rng = Rng::new(spec.seed, index, "look");
-            // Apart, the look of a variant is its turn among the looks.
-            let turn = match spec.apart {
-                true => recipes
-                    .iter()
-                    .filter(|r: &&Recipe| r.steps.iter().any(|s| matches!(s, Step::Look(_))))
-                    .count(),
-                false => index,
-            };
             let step = look::draw(
                 &l.looks,
-                turn,
+                turn[5],
                 &look::Faces {
                     families: &look_faces,
                     fonts: &l.fonts,

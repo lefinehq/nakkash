@@ -92,8 +92,8 @@ fn invert_keeps_every_contrast_ratio() {
 
 #[test]
 fn a_scheme_is_drawn_the_same_from_the_same_seed() {
-    let a = draw(&[], &[], false, &mut Rng::new(7, 2, "palette"));
-    let b = draw(&[], &[], false, &mut Rng::new(7, 2, "palette"));
+    let a = draw(&[], &[], false, 2, &mut Rng::new(7, 2, "palette"));
+    let b = draw(&[], &[], false, 2, &mut Rng::new(7, 2, "palette"));
     assert_eq!(a, b);
 }
 
