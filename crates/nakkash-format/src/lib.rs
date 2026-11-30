@@ -25,6 +25,7 @@ mod parse;
 pub mod path;
 pub mod preset;
 pub mod property;
+mod rewrite;
 pub mod roles;
 mod scene;
 mod sha256;
@@ -70,6 +71,7 @@ pub fn is_color(value: &serde_json::Value) -> bool {
 pub fn color(value: &serde_json::Value) -> Option<[f64; 4]> {
     text::color(value).ok()
 }
+pub use rewrite::write_over;
 pub use spring::Spring;
 pub use validate::CONTENT_KEYS;
 pub use value::{Value, ValueType};

@@ -921,12 +921,7 @@ impl Session {
             .unwrap_or(Path::new(""));
         let to = path.parent().unwrap_or(Path::new(""));
         crate::relocate::files(&mut raw, from, to);
-        let tmp = temp_path(path);
-        fs::write(&tmp, write_document(&raw)).map_err(|e| Diagnostic::io("write", path, &e))?;
-        fs::rename(&tmp, path).map_err(|e| {
-            let _ = fs::remove_file(&tmp);
-            Diagnostic::io("write", path, &e)
-        })
+        write_file(path, &write_document(&raw))
     }
 
     /// Writes the scene split ([D91]): the scene to `path`, with each
@@ -959,14 +954,20 @@ impl Session {
         fs::write(path, write_document(&top)).map_err(|e| Diagnostic::io("write", path, &e))
     }
 
-    /// Writes the scene, in canonical form, back to its file (step `save`),
-    /// through a renamed temp file so a failed write never leaves half a scene.
+    /// Writes the scene back to its file (step `save`), over the text the
+    /// file holds, so only the values its edits changed are written again
+    /// and the rest keeps its bytes ([D105]); a split scene goes back to the
+    /// files it was read from. Each file is written through a renamed temp
+    /// file, so a failed write never leaves half a scene.
+    ///
+    /// [D105]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d105-an-edit-writes-over-the-text-it-read
     ///
     /// # Errors
-    /// A [`Kind::Io`] diagnostic when the file cannot be written, a
-    /// [`Kind::Missing`] one when the session has no file, or a
+    /// A [`Kind::Io`] diagnostic when a file cannot be read or written, a
+    /// [`Kind::Missing`] one when the session has no file, a
     /// [`Kind::Conflict`] one when its scene was merged from an instance,
-    /// whose template is locked.
+    /// whose template is locked, or the format's when the file is no longer
+    /// JSON or the text written would not read back as the scene.
     pub fn save(&self) -> Result<()> {
         stage("save", || {
             if let Some(instance) = &self.instance {
@@ -983,17 +984,10 @@ impl Session {
                 Diagnostic::new(Kind::Missing, "the scene has no file to save to")
                     .expected("a session from `Session::open`")
             })?;
-            if crate::includes::is_split(path) {
-                return Err(crate::includes::refused(path));
+            for (file, text) in crate::includes::saved(path, self.doc.raw())? {
+                write_file(&file, &text)?;
             }
-            let tmp = temp_path(path);
-            fs::write(&tmp, write_document(self.doc.raw()))
-                .map_err(|e| Diagnostic::io("write", path, &e))?;
-            fs::rename(&tmp, path).map_err(|e| {
-                // Best effort: the rename error is the one worth reporting.
-                let _ = fs::remove_file(&tmp);
-                Diagnostic::io("write", path, &e)
-            })
+            Ok(())
         })
     }
 }
@@ -1055,6 +1049,21 @@ fn is_lock(path: &Path) -> bool {
 /// positive, and the cast saturates, so a side is never wrapped.
 fn pixels(side: f64) -> u32 {
     side.round() as u32
+}
+
+/// Writes `text` to `path` through a sibling temp file renamed over it, so
+/// a failed write never leaves half a file.
+///
+/// # Errors
+/// A [`Kind::Io`] diagnostic when the file cannot be written.
+fn write_file(path: &Path, text: &str) -> Result<()> {
+    let tmp = temp_path(path);
+    fs::write(&tmp, text).map_err(|e| Diagnostic::io("write", path, &e))?;
+    fs::rename(&tmp, path).map_err(|e| {
+        // Best effort: the rename error is the one worth reporting.
+        let _ = fs::remove_file(&tmp);
+        Diagnostic::io("write", path, &e)
+    })
 }
 
 /// The sibling file the new text is written to before it replaces `path`.

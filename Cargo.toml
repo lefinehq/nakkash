@@ -27,6 +27,11 @@ serde = { version = "1", features = ["derive"] }
 # written from, so a fidelity record's unrounded errors read back bit for bit.
 serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 serde_path_to_error = "0.1"
+# Scene text read with the byte range of every value, so that an edit
+# writes over only the values it changes (D105).
+jsonc-parser = { version = "0.34", default-features = false }
+# The alignment of a container's entries before and after an edit (D105).
+similar = { version = "2", default-features = false }
 indexmap = { version = "2", features = ["serde"] }
 winnow = "1"
 proptest = "1"

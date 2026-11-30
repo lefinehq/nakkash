@@ -68,6 +68,7 @@ Libraries never print: they return a `Diagnostic` or log with `tracing`, and onl
 | Shorthand grammars: units, rect, font, position, behaviour, tracks | `crates/nakkash-format/src/units.rs`, `shorthand/`, `anim.rs`, `curve.rs` |
 | Validation: every rule beyond the shape | `crates/nakkash-format/src/validate.rs` |
 | The edit line grammar and path edits | `crates/nakkash-edit/src/parse.rs`, `apply.rs` |
+| Writing a saved file: the canonical form for a new file, and an edited value written over the text it was read from, split scenes back to their files (D105) | `crates/nakkash-format/src/write.rs`, `rewrite/`, `crates/nakkash-engine/src/includes.rs` |
 | `.aep` chunks, binary records and the one binrw-to-`Diagnostic` mapping | `crates/nakkash-import/src/rifx.rs`, `record.rs` |
 | The object syntax of `.aep` text documents, and serde records over it | `crates/nakkash-import/src/cos.rs`, `cos/de.rs`, `decode/text.rs` |
 | The `.aep` model, and the table of property bodies | `crates/nakkash-import/src/model.rs`, `decode/property.rs` |

@@ -155,9 +155,20 @@ fn apply(instance: &mut Instance, line: &str) -> Result<()> {
     Ok(())
 }
 
-/// Writes `instance` to `path`, through a renamed temp file.
+/// Writes `instance` to `path`, through a renamed temp file: over the text
+/// the file holds, so only the values that changed are written again
+/// ([D105]), or pretty when there is no file yet.
+///
+/// [D105]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d105-an-edit-writes-over-the-text-it-read
 fn write(path: &Path, instance: &Instance) -> Result<()> {
-    let text = serde_json::to_string_pretty(&instance.to_json()).expect("JSON writes") + "\n";
+    let json = instance.to_json();
+    let text = match fs::read_to_string(path) {
+        Ok(was) => nakkash_engine::write_over(&was, &json)?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            serde_json::to_string_pretty(&json).expect("JSON writes") + "\n"
+        }
+        Err(e) => return Err(Diagnostic::io("read", path, &e)),
+    };
     let tmp = path.with_extension("json.tmp");
     fs::write(&tmp, text).map_err(|e| Diagnostic::io("write", path, &e))?;
     fs::rename(&tmp, path).map_err(|e| {

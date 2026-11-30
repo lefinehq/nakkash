@@ -289,3 +289,30 @@ fn an_instance_written_by_a_bare_name_pins_its_template_by_a_relative_path() {
         "promo.json"
     );
 }
+
+/// An edit of an instance written by hand keeps the file's layout: only
+/// the line of the slot it sets changes (D105).
+#[test]
+fn an_edit_keeps_the_instances_layout() {
+    let dir = scratch("edit-layout");
+    let at = pinned(&dir, "de.json", false);
+    let mut instance = read(&at);
+    instance["slots"] = json!({"headline": "Jeden Markt", "ending": "end-left"});
+    // Written as a person might: the pin on one line, a slot a line.
+    let pin = serde_json::to_string(&instance["template"]).expect("JSON");
+    let before = format!(
+        "{{\n    \"schema\": {},\n    \"template\": {pin},\n    \"slots\": {{\n        \"headline\": \"Jeden Markt\",\n        \"ending\": \"end-left\"\n    }}\n}}\n",
+        instance["schema"]
+    );
+    fs::write(&at, &before).expect("write");
+    let out = nakkash(&["edit", path(&at), "$headline=\"Jeder Markt\""]);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}{}",
+        stdout(&out),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let after = fs::read_to_string(&at).expect("read");
+    assert_eq!(after, before.replace("Jeden Markt", "Jeder Markt"));
+}

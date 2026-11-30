@@ -68,13 +68,14 @@ fn a_missing_file_is_an_io_diagnostic() {
 }
 
 #[test]
-fn edit_then_save_writes_the_canonical_file() {
+fn edit_then_save_writes_the_edited_value_over_the_file() {
     let path = scratch_copy("edit_save");
     let mut session = Session::open(&path).expect("open");
     let report = session.edit("card at=\"center 2000\"").expect("edit");
     assert!(report.has_errors(), "{report}");
     session.save().expect("save");
     let text = fs::read_to_string(&path).expect("read back");
+    // The example is in canonical form, which the edit keeps.
     assert_eq!(text, write_document(session.doc.raw()));
     let reopened = Session::open(&path).expect("reopen");
     assert_eq!(reopened.scene(), session.scene());
@@ -725,4 +726,240 @@ fn check_and_at_measure_a_fitted_text_as_it_is_drawn() {
     let roomy = session(r#","fit":"shrink 4000x1000""#);
     assert_eq!(written.at("0s", &ids), roomy.at("0s", &ids));
     assert_eq!(written.display_list(0.0), roomy.display_list(0.0));
+}
+
+/// A layout a scene file may be written in, as the tool or person that
+/// wrote it would write any value.
+#[derive(Debug, Clone, Copy)]
+enum Layout {
+    /// The canonical form: keys on the first line, one layer per line.
+    Canonical,
+    /// Two spaces a level, one key per line.
+    Indent2,
+    /// Four spaces a level.
+    Indent4,
+    /// One line, no spaces.
+    Minified,
+    /// Two spaces a level, lines ended with CR LF.
+    Crlf,
+}
+
+impl Layout {
+    /// `value` written in this layout.
+    fn write(self, value: &serde_json::Value) -> String {
+        use serde::Serialize;
+        let pretty = |indent: &[u8]| {
+            let mut out = Vec::new();
+            let formatter = serde_json::ser::PrettyFormatter::with_indent(indent);
+            let mut serializer = serde_json::Serializer::with_formatter(&mut out, formatter);
+            value.serialize(&mut serializer).unwrap();
+            String::from_utf8(out).unwrap() + "\n"
+        };
+        match self {
+            Layout::Canonical => write_document(value),
+            Layout::Indent2 => pretty(b"  "),
+            Layout::Indent4 => pretty(b"    "),
+            Layout::Minified => value.to_string(),
+            Layout::Crlf => pretty(b"  ").replace('\n', "\r\n"),
+        }
+    }
+}
+
+/// A scene with what edits reach: slots, roles, a composition shown by a
+/// layer, text, and numbers in lists.
+fn edited_scene() -> serde_json::Value {
+    serde_json::json!({
+        "nakkash": 1, "size": "1920x1080", "fps": 30, "dur": "30f", "bg": "$paper",
+        "slots": {"paper": "#F1EEE7", "ink": "#15171C"},
+        "roles": {"headline": "title", "accent": "$ink"},
+        "comps": {"card": {"size": "600x300", "dur": "30f", "layers": [
+            {"id": "label", "text": "New", "font": "Inter Variable 48 700", "fill": "$ink"}
+        ]}},
+        "layers": [
+            {"id": "title", "text": "Every frame, checked.", "font": "Inter Variable 150 800",
+             "fill": "$ink", "anchor": [0, 0], "position": [320, 600]},
+            {"id": "card", "comp": "card", "position": [960, 300]}
+        ]
+    })
+}
+
+/// The scene written in `layout` to a fresh folder; split, the scene
+/// file and its composition's file.
+fn written_scene(name: &str, layout: Layout, split: bool) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("nakkash-engine-{}-{name}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join("comps")).expect("create scratch dir");
+    let path = dir.join("scene.json");
+    let raw = edited_scene();
+    let (top, comps) = match split {
+        true => nakkash_format::include::split(&raw),
+        false => (raw, Vec::new()),
+    };
+    for (file, comp) in comps {
+        fs::write(dir.join(file), layout.write(&comp)).expect("write composition");
+    }
+    fs::write(&path, layout.write(&top)).expect("write scene");
+    path
+}
+
+/// Each file of the scene at `path`, with its text.
+fn texts(path: &Path) -> Vec<(PathBuf, String)> {
+    let card = path.with_file_name("comps").join("card.json");
+    [path.to_owned(), card]
+        .into_iter()
+        .filter(|file| file.exists())
+        .map(|file| {
+            let text = fs::read_to_string(&file).expect("read");
+            (file, text)
+        })
+        .collect()
+}
+
+/// An edit saved over a scene file, in any layout and split or not, is
+/// the edited scene in that layout: every byte it does not change is
+/// kept, and what it adds is written as its neighbours are.
+#[rstest]
+fn a_saved_edit_keeps_the_layout(
+    #[values(
+        Layout::Canonical,
+        Layout::Indent2,
+        Layout::Indent4,
+        Layout::Minified,
+        Layout::Crlf
+    )]
+    layout: Layout,
+    #[values(false, true)] split: bool,
+    #[values(
+        "title fill=#E2583E",
+        "title position=[320,650]",
+        "$paper=#15171C $ink=#F1EEE7",
+        "@headline text=\"Every cut, checked.\"",
+        "@accent=#E2583E",
+        "card/label text=Sale",
+        "title anchor=none",
+        "title hidden=true",
+        "scene comps.card.layers[label].text=Sale",
+        "scene layers[card]=none"
+    )]
+    line: &str,
+) {
+    let words: String = line.chars().filter(char::is_ascii_alphanumeric).collect();
+    let name = format!("layout-{layout:?}-{split}-{words}");
+    let path = written_scene(&name, layout, split);
+    let mut session = Session::open(&path).expect("open");
+    session.apply(line).expect("edit");
+    session.save().expect("save");
+    let raw = session.document().raw();
+    let (top, comps) = match split {
+        true => nakkash_format::include::split(raw),
+        false => (raw.clone(), Vec::new()),
+    };
+    let mut want = vec![(path.clone(), layout.write(&top))];
+    for (file, comp) in comps {
+        want.push((path.with_file_name(file), layout.write(&comp)));
+    }
+    assert_eq!(texts(&path), want, "{line} in {layout:?}, split {split}");
+    assert_eq!(
+        Session::open(&path).expect("reopen").scene(),
+        session.scene()
+    );
+}
+
+/// The finding's repro: a scene written two spaces a level, one key per
+/// line, was written back whole in canonical form by `title
+/// fill=#E2583E`; the edit changes that one line now.
+#[test]
+fn a_one_value_edit_of_a_pretty_file_is_a_one_line_diff() {
+    let before = r##"{
+  "nakkash": 1,
+  "size": "1920x1080",
+  "fps": 30,
+  "dur": "30f",
+  "bg": "#F1EEE7",
+  "layers": [
+    {
+      "id": "title",
+      "text": "Every frame, checked.",
+      "font": "Inter Variable 150 800",
+      "fill": "#15171C",
+      "anchor": [
+        0,
+        0
+      ],
+      "position": [
+        320,
+        600
+      ]
+    }
+  ]
+}
+"##;
+    let path = scratch_copy("pretty_repro");
+    fs::write(&path, before).expect("write");
+    let mut session = Session::open(&path).expect("open");
+    session.edit("title fill=#E2583E").expect("edit");
+    session.save().expect("save");
+    let after = fs::read_to_string(&path).expect("read back");
+    assert_eq!(after, before.replace("#15171C", "#E2583E"));
+    let changed: Vec<(&str, &str)> = before
+        .lines()
+        .zip(after.lines())
+        .filter(|(was, now)| was != now)
+        .collect();
+    assert_eq!(
+        changed,
+        [(
+            "      \"fill\": \"#15171C\",",
+            "      \"fill\": \"#E2583E\","
+        )]
+    );
+}
+
+/// A scene file that is no longer JSON when the session saves is not
+/// written over.
+#[test]
+fn a_file_that_turned_to_another_text_is_not_written_over() {
+    let path = scratch_copy("turned");
+    let mut session = Session::open(&path).expect("open");
+    session.apply("card fill=#E2583E").expect("edit");
+    fs::write(&path, "not json").expect("write");
+    assert_eq!(session.save().unwrap_err().kind, Kind::Syntax);
+    assert_eq!(fs::read_to_string(&path).expect("read"), "not json");
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(24))]
+
+    /// Whatever values an edit sets, the scene saved over its file reads
+    /// back as exactly the edited scene.
+    #[test]
+    fn a_saved_edit_reads_back_as_the_edited_scene(
+        layout in proptest::prop_oneof![
+            proptest::prelude::Just(Layout::Canonical),
+            proptest::prelude::Just(Layout::Indent2),
+            proptest::prelude::Just(Layout::Minified),
+            proptest::prelude::Just(Layout::Crlf),
+        ],
+        split in proptest::bool::ANY,
+        fill in "#[0-9A-F]{6}",
+        x in -4000i32..4000,
+        y in -4000.0f64..4000.0,
+        text in "[A-Za-z0-9 ,.!]{0,24}",
+    ) {
+        let path = written_scene("property", layout, split);
+        let mut session = Session::open(&path).expect("open");
+        let line = format!(
+            "title fill={fill} position=[{x},{y}] text={}",
+            serde_json::Value::from(text.as_str())
+        );
+        session.apply(&line).expect("edit");
+        session.apply(&format!("card/label text={}", serde_json::Value::from(text))).expect("edit");
+        session.save().expect("save");
+        let reopened = Session::open(&path).expect("reopen");
+        proptest::prop_assert_eq!(
+            nakkash_format::canon::canonical(reopened.document().raw()),
+            nakkash_format::canon::canonical(session.document().raw())
+        );
+        proptest::prop_assert_eq!(reopened.scene(), session.scene());
+    }
 }

@@ -88,11 +88,37 @@ pub fn flatten(raw: &Json, mut read: impl FnMut(&str) -> Result<String>) -> Resu
 /// include of `comps/<id>.json`, and each composition with the path its
 /// file takes, in the scene's order.
 pub fn split(raw: &Json) -> (Json, Vec<(String, Json)>) {
+    split_by(raw, |id| Some(format!("comps/{id}.json")))
+}
+
+/// `raw`, a scene's JSON, split as `written`, the scene as its file holds
+/// it, is: each composition `written` includes moved to the file it names,
+/// and the others left in the scene. What saving an edit of a split scene
+/// writes, so each composition goes back to its own file ([D105]).
+///
+/// [D105]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d105-an-edit-writes-over-the-text-it-read
+pub fn split_as(raw: &Json, written: &Json) -> (Json, Vec<(String, Json)>) {
+    let included = |id: &str| {
+        written
+            .get(COMPS)?
+            .get(id)?
+            .get(INCLUDE)?
+            .as_str()
+            .map(str::to_owned)
+    };
+    split_by(raw, included)
+}
+
+/// `raw` with each composition `file` gives a path for moved to that file:
+/// its entry an include of the path, and the composition with the path.
+fn split_by(raw: &Json, file: impl Fn(&str) -> Option<String>) -> (Json, Vec<(String, Json)>) {
     let mut top = raw.clone();
     let mut files = Vec::new();
     if let Some(comps) = top.get_mut(COMPS).and_then(Json::as_object_mut) {
         for (id, comp) in comps.iter_mut() {
-            let path = format!("comps/{id}.json");
+            let Some(path) = file(id) else {
+                continue;
+            };
             let mut entry = Map::new();
             entry.insert(INCLUDE.to_owned(), Json::String(path.clone()));
             files.push((path, std::mem::replace(comp, Json::Object(entry))));
