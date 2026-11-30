@@ -18,13 +18,16 @@
 //! - [`localise`]: what in nakkash's own frame makes a region differ from
 //!   a reference render;
 //! - [`case`]: a scene with its predicate, frames and signature, as a
-//!   folder a test replays.
+//!   folder a test replays;
+//! - [`generate`]: scenes drawn from the format's tables, and mutated with
+//!   the same pieces.
 //!
 //! [D103]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d103-bugs-are-shrunk-to-minimal-scenes-by-delta-debugging-and-found-by-scenes-generated-from-the-formats-tables-and-judged-by-metamorphic-relations
 
 pub mod case;
 pub mod ddmin;
 pub mod exec;
+pub mod generate;
 pub mod localise;
 pub mod oracle;
 pub mod pointer;

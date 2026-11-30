@@ -1,0 +1,336 @@
+//! The written form of every key the format's tables list but do not
+//! describe: one row per key of a scene, a composition, a layer and a text
+//! style, in the tables' own order ([D103]).
+//!
+//! The registries say what a property holds; nothing says how `rect`,
+//! `at`, `span` or `font` are written but their grammars. A row names the
+//! [`Form`] the generator draws for its key, how often an optional key is
+//! written, or why the key is left out. A test holds each table to the
+//! format's list of keys, so a new key fails it until it has a row.
+//!
+//! [D103]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d103-bugs-are-shrunk-to-minimal-scenes-by-delta-debugging-and-found-by-scenes-generated-from-the-formats-tables-and-judged-by-metamorphic-relations
+
+use nakkash_format::shorthand::MATTE_MODES;
+use nakkash_format::text::{ALIGNS, ANCHORS_BY, CAPS, KERNINGS, PAINT_ORDERS, PAINTS_ACROSS};
+use nakkash_format::{BLEND_MODES, key};
+
+/// How a key's value is written.
+#[derive(Debug, Clone, Copy)]
+pub enum Form {
+    /// The format version, `1`.
+    Version,
+    /// A canvas size, `<width>x<height>`.
+    Size,
+    /// Frames per second.
+    Fps,
+    /// A length in frames, `<n>f`.
+    Dur,
+    /// A colour, `#RRGGBB`.
+    Colour,
+    /// A shutter, `<angle> [<phase> [<samples>]]`.
+    Shutter,
+    /// The compositions, each drawn from the composition table.
+    Comps,
+    /// A list of layers, each drawn from the layer table.
+    Layers,
+    /// A layer's id, unique in its list.
+    Id,
+    /// A line or two of words.
+    Text,
+    /// A rectangle, `<width>x<height> [r<radius>]`.
+    Rect,
+    /// A list of items of the kinds the key holds (`tree::ITEM_LISTS`).
+    Items,
+    /// The id of a composition of the scene.
+    CompRef,
+    /// `true`: a content that is only a flag (`pivot`, `camera`).
+    True,
+    /// `true` or `false`.
+    Flag,
+    /// A font, `<family> <size> [<weight>]`.
+    Font,
+    /// An object of text style keys, each from the style table.
+    Style,
+    /// A list of character styles, each over a range of the text.
+    Runs,
+    /// A list of paragraph styles, one for each paragraph in turn.
+    Paragraphs,
+    /// A size `[width, height]`.
+    Box,
+    /// How a text fits, `shrink <w>x<h>` or `wrap <w>x<h>`.
+    Fit,
+    /// A place, `<x> <y>`, each px or `center`.
+    At,
+    /// An entrance, `<preset> [<n>px] [<n>f] [<curve>] [@<time>]`, which
+    /// on a text may run over its parts, `word stagger 3f`.
+    Entrance,
+    /// An exit, written as an entrance is; it moves the whole layer, as an
+    /// exit cannot move a text's parts.
+    Exit,
+    /// Tracks of the layer's properties.
+    Anim,
+    /// The id of an earlier layer of the same list.
+    Parent,
+    /// A stretch of the layer's time, `<start>-<end>f`.
+    Span,
+    /// A time, `<n>f`.
+    Offset,
+    /// A factor above zero.
+    Stretch,
+    /// An earlier layer of the same list and a mode, `<id> <mode>`.
+    Matte,
+    /// One of a list of names.
+    Choice(fn() -> Vec<&'static str>),
+    /// A number from the first to the second, inclusive.
+    Number(f64, f64),
+    /// `auto` or a number of px.
+    Leading,
+    /// A point of two fractions from -1 to 1.
+    Fraction,
+}
+
+/// Whether and how a key is drawn.
+#[derive(Debug, Clone, Copy)]
+pub enum Use {
+    /// Drawn with this chance, or always when the format requires the key.
+    Draw(Form, f64),
+    /// What a layer draws: one of these is chosen for each layer.
+    Content(Form),
+    /// Never drawn, for this reason.
+    Left(&'static str),
+}
+
+/// One key and how it is drawn.
+#[derive(Debug, Clone, Copy)]
+pub struct Row {
+    /// The key.
+    pub key: &'static str,
+    /// How it is drawn.
+    pub use_: Use,
+    /// Keys it is drawn only beside: `adjust` lays the layer's `fx`.
+    pub needs: &'static [&'static str],
+    /// Keys it is never drawn beside, either way round: `at` and
+    /// `position` both place a layer.
+    pub apart: &'static [&'static str],
+    /// Contents it is never drawn on, beyond what `ONLY_ON` says: a pivot
+    /// has nothing for a finish to land on.
+    pub not_on: &'static [&'static str],
+}
+
+impl Row {
+    /// The row, drawn only beside `keys`.
+    const fn needs(self, keys: &'static [&'static str]) -> Row {
+        Row {
+            needs: keys,
+            ..self
+        }
+    }
+
+    /// The row, never drawn beside `keys`.
+    const fn apart(self, keys: &'static [&'static str]) -> Row {
+        Row {
+            apart: keys,
+            ..self
+        }
+    }
+
+    /// The row, never drawn on `contents`.
+    const fn not_on(self, contents: &'static [&'static str]) -> Row {
+        Row {
+            not_on: contents,
+            ..self
+        }
+    }
+}
+
+const fn of(key: &'static str, use_: Use) -> Row {
+    Row {
+        key,
+        use_,
+        needs: &[],
+        apart: &[],
+        not_on: &[],
+    }
+}
+
+const fn draw(key: &'static str, form: Form, chance: f64) -> Row {
+    of(key, Use::Draw(form, chance))
+}
+
+const fn content(key: &'static str, form: Form) -> Row {
+    of(key, Use::Content(form))
+}
+
+const fn left(key: &'static str, why: &'static str) -> Row {
+    of(key, Use::Left(why))
+}
+
+/// The contents that draw nothing of their own.
+const DRAWS_NOTHING: &[&str] = &[key::PIVOT, key::CAMERA, key::AUDIO];
+
+/// Names out of a table of named values.
+fn names<T>(table: &[(&'static str, T)]) -> Vec<&'static str> {
+    table.iter().map(|(name, _)| *name).collect()
+}
+
+/// Why the keys of media are left out.
+const MEDIA: &str = "reads a media file; drawn from a folder of fixtures once one is given";
+
+/// The scene keys, in `SCENE_KEYS` order.
+pub const SCENE: [Row; 17] = [
+    draw(key::NAKKASH, Form::Version, 1.0),
+    draw(key::SIZE, Form::Size, 1.0),
+    draw(key::FPS, Form::Fps, 0.5),
+    draw(key::DUR, Form::Dur, 1.0),
+    draw(key::BG, Form::Colour, 0.7),
+    draw(key::SHUTTER, Form::Shutter, 0.15),
+    left(
+        key::LABELS,
+        "names moments; spans and offsets are drawn in frames instead",
+    ),
+    left(
+        key::PRESETS,
+        "a scene's own presets; entrances draw the built-in ones",
+    ),
+    left(
+        key::STYLES,
+        "styles that layers inherit; a layer's own style is drawn instead",
+    ),
+    left(key::EASES, "named curves; keys draw the built-in curves"),
+    left(
+        key::FONTS,
+        "font files; text is set in the built-in faces, which need no file",
+    ),
+    left(
+        key::SLOTS,
+        "a template's inputs, which change no frame until they are filled",
+    ),
+    left(key::ROLES, "names layers for agents; changes no frame"),
+    left(
+        key::LOCKS,
+        "keeps agents' edits off layers; changes no frame",
+    ),
+    left(key::LOOKS, "names looks for agents; changes no frame"),
+    draw(key::COMPS, Form::Comps, 0.3),
+    draw(key::LAYERS, Form::Layers, 1.0),
+];
+
+/// The composition keys, in `COMP_KEYS` order.
+pub const COMP: [Row; 8] = [
+    draw(key::SIZE, Form::Size, 1.0),
+    draw(key::FPS, Form::Fps, 0.2),
+    draw(key::DUR, Form::Dur, 1.0),
+    draw(key::BG, Form::Colour, 0.4),
+    draw(key::SHUTTER, Form::Shutter, 0.1),
+    left(
+        key::LABELS,
+        "names moments; spans and offsets are drawn in frames instead",
+    ),
+    left(
+        key::SLOTS,
+        "a template's inputs, which change no frame until they are filled",
+    ),
+    draw(key::LAYERS, Form::Layers, 1.0),
+];
+
+/// The layer keys, in `LAYER_KEYS` order. Its properties are drawn from
+/// the layer registry, not from here.
+pub const LAYER: [Row; 42] = [
+    draw(key::ID, Form::Id, 1.0),
+    left(
+        key::INHERITS,
+        "names styles of the scene's `styles`, which are left out",
+    ),
+    content(key::TEXT, Form::Text),
+    content(key::RECT, Form::Rect),
+    content(key::SHAPES, Form::Items),
+    content(key::COMP, Form::CompRef),
+    left(
+        key::OVERRIDES,
+        "addresses into the instance's composition; not drawn yet",
+    ),
+    left(key::IMAGE, MEDIA),
+    left(key::VIDEO, MEDIA),
+    left(key::AUDIO, MEDIA),
+    content(key::PIVOT, Form::True),
+    content(key::CAMERA, Form::True),
+    draw(key::FONT, Form::Font, 0.5),
+    draw(key::FILL, Form::Colour, 0.7),
+    draw(key::STYLE, Form::Style, 0.3),
+    draw(key::RUNS, Form::Runs, 0.2),
+    draw(key::PARAGRAPHS, Form::Paragraphs, 0.1),
+    draw(key::BOX, Form::Box, 0.2),
+    left(key::CROP, MEDIA),
+    left(key::CONTINUOUS, MEDIA),
+    draw(key::FIT, Form::Fit, 0.15),
+    left(key::CUTOUT, MEDIA),
+    left(key::TRACKS, MEDIA),
+    draw(key::ANIMATE, Form::Items, 0.3),
+    draw(key::AT, Form::At, 0.4).apart(&["position", "target"]),
+    draw(key::IN, Form::Entrance, 0.3),
+    draw(key::OUT, Form::Exit, 0.2),
+    draw(key::ANIM, Form::Anim, 0.6),
+    draw(key::PARENT, Form::Parent, 0.25),
+    draw(key::SPAN, Form::Span, 0.25),
+    draw(key::OFFSET, Form::Offset, 0.1),
+    draw(key::STRETCH, Form::Stretch, 0.1),
+    draw(key::MASK, Form::Items, 0.2),
+    draw(key::FX, Form::Items, 0.35),
+    draw(key::FINISH, Form::Items, 0.15)
+        .not_on(DRAWS_NOTHING)
+        .apart(&[key::ADJUST]),
+    draw(key::ADJUST, Form::Flag, 0.05).needs(&[key::FX]),
+    draw(key::COLLAPSE, Form::Flag, 0.4).apart(&[key::ADJUST]),
+    draw(key::HIDDEN, Form::Flag, 0.03),
+    draw(key::MATTE, Form::Matte, 0.15),
+    draw(key::BLEND, Form::Choice(|| BLEND_MODES.to_vec()), 0.2),
+    draw(key::MBLUR, Form::Flag, 0.2),
+    draw(key::THREE_D, Form::Flag, 0.15).not_on(&[key::CAMERA]),
+];
+
+/// The modes a matte is read in.
+pub fn matte_modes() -> Vec<&'static str> {
+    names(&MATTE_MODES)
+}
+
+/// Language tags a text may be set in, Latin and not.
+const LANGS: [&str; 6] = ["en", "tr", "de", "pt-BR", "ar", "ja"];
+
+/// The text style keys, in `STYLE_KEYS` order.
+pub const STYLE: [Row; 26] = [
+    draw("font", Form::Font, 0.3),
+    draw("italic", Form::Flag, 0.2),
+    draw("fill", Form::Colour, 0.4),
+    draw("stroke", Form::Colour, 0.2),
+    draw("stroke-width", Form::Number(0.0, 12.0), 0.2),
+    draw("paint", Form::Choice(|| names(&PAINT_ORDERS)), 0.1),
+    draw("tracking", Form::Number(-200.0, 800.0), 0.3),
+    draw("kerning", Form::Choice(|| names(&KERNINGS)), 0.1),
+    draw("horizontal-scale", Form::Number(0.25, 3.0), 0.15),
+    draw("vertical-scale", Form::Number(0.25, 3.0), 0.15),
+    draw("leading", Form::Leading, 0.2),
+    draw("baseline", Form::Number(-30.0, 30.0), 0.1),
+    draw("caps", Form::Choice(|| names(&CAPS)), 0.15),
+    draw("faux-bold", Form::Flag, 0.1),
+    draw("faux-italic", Form::Flag, 0.1),
+    draw("lang", Form::Choice(|| LANGS.to_vec()), 0.1),
+    draw("align", Form::Choice(|| names(&ALIGNS)), 0.3),
+    draw("indent-first", Form::Number(-40.0, 60.0), 0.1),
+    draw("indent-start", Form::Number(0.0, 60.0), 0.1),
+    draw("indent-end", Form::Number(0.0, 60.0), 0.1),
+    draw("space-before", Form::Number(0.0, 60.0), 0.1),
+    draw("space-after", Form::Number(0.0, 60.0), 0.1),
+    draw("auto-leading", Form::Number(0.0, 3.0), 0.1),
+    draw("anchor-by", Form::Choice(|| names(&ANCHORS_BY)), 0.2),
+    draw("anchor-align", Form::Fraction, 0.15),
+    draw("paint-across", Form::Choice(|| names(&PAINTS_ACROSS)), 0.1),
+];
+
+/// The row of `key` in `table`.
+pub fn row<'a>(table: &'a [Row], key: &str) -> Option<&'a Row> {
+    table.iter().find(|row| row.key == key)
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/generate/forms.rs"]
+mod tests;
