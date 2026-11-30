@@ -556,10 +556,21 @@ impl Plan {
         // by whole px lays the buffer's px exactly on the canvas's. A
         // buffer drawn larger than it lands starts on a whole px of the
         // canvas instead, so its halved copies' px fall on the canvas's.
+        // Where a map all but flattens an axis (a scale keyed to 0), one px
+        // of the canvas is thousands of the layer's units, and the origin
+        // the canvas's grid gives can lie that far off: the buffer would
+        // pass `MAX_SIDE` and the 16-bit sides the rasteriser takes. Such a
+        // buffer starts where its region does instead.
+        let fits = |r: Rect| r.width() * scale <= room && r.height() * scale <= room;
         let aligned = least > most || (maps.len() == 1 && px_for_px(&maps[0], scale));
-        let region = match (aligned, on_canvas_grid(region, &maps[0])) {
-            (true, Some(origin)) => Rect::new(origin.x, origin.y, region.x1, region.y1),
-            _ => {
+        let grid = aligned
+            .then(|| on_canvas_grid(region, &maps[0]))
+            .flatten()
+            .map(|origin| Rect::new(origin.x, origin.y, region.x1, region.y1))
+            .filter(|grown| fits(*grown));
+        let region = match grid {
+            Some(grown) => grown,
+            None => {
                 let snap = |v: f64| (v * scale).floor() / scale;
                 Rect::new(snap(region.x0), snap(region.y0), region.x1, region.y1)
             }

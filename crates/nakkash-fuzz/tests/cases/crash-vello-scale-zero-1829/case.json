@@ -1,10 +1,10 @@
 {
   "schema": "nakkash.Case.1",
-  "status": "open",
+  "status": "fixed",
   "predicate": "crash",
   "frames": [],
   "signature": "panic vello_common-0.4.0/src/util.rs: called `Option::unwrap()` on a `None` value",
-  "note": "found by the fuzz campaign (unguided hour, case 1829): a one-word text whose word blurs, scaled to 0 across and under motion blur, panics in the rasteriser's dependency (`vello_common` util, an unwrap of None)",
+  "note": "found by the fuzz campaign (unguided hour, case 1829): a one-word text whose word blurs, scaled to 0 across and under motion blur, panics in the rasteriser's dependency (`vello_common` util, an unwrap of None); fixed: a projected layer drawn larger than it lands started its buffer on the canvas's grid, which through a map that all but flattens an axis lay tens of thousands of px off, past the rasteriser's 16-bit sides; such a buffer now starts where its region does.",
   "reduction": {
     "tests": 91,
     "cached": 47,

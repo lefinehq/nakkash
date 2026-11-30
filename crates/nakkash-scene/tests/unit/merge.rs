@@ -132,3 +132,18 @@ fn a_merge_with_nothing_above_it_does_nothing() {
     assert_eq!(all.len(), 1);
     assert_eq!(subpaths(&all[0].outline), 2);
 }
+
+/// The reduced repros of `crash-linesweeper-exclude-4092`: a repeater
+/// whose copies scale past 10⁴⁰ px under an `exclude` merge, which
+/// panicked in the sweep. Each merges into one outline, as any merge does.
+#[rstest::rstest]
+#[case::rect_and_triangle_under_a_keyed_repeater(
+    r#"{"group":[{"group":[{"rect":[2,80]},{"path":"M37.38,232.58 L30.98,167.12 L48.86,19.95 Z"},{"repeater":84,"anchor":[27.12,12.82],"anim":{"rotate":[[2,-7,"out-in-cubic"]],"scale-y":[[0,16,"in-circ"]]}}]}]},{"merge":"exclude"}"#
+)]
+#[case::star_under_a_repeater_scaled_minus_9_minus_21(
+    r#"{"group":[{"group":[{"star":11},{"round-corners":0,"anim":{"radius":[[7,2]]}},{"repeater":0,"rotate":1,"anim":{"offset":[[3,23,"out-in-bounce"]],"scale":[[13,[-9,-21]]],"copies":[[7,28,"in-out-cubic"]]}}]},{"merge":"exclude"}]}"#
+)]
+fn an_exclude_of_copies_scaled_past_any_canvas_merges(#[case] shapes: &str) {
+    let path = one(&format!("{shapes},{FILL}"));
+    assert!(path.is_finite());
+}

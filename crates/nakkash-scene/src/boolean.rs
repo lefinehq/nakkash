@@ -111,8 +111,24 @@ fn finite(path: BezPath) -> BezPath {
     }
 }
 
+/// The finest accuracy the sweep is asked for, as a share of the largest
+/// coordinate: 2^20 units in the last place of it, about 2.3 × 10⁻¹⁰.
+///
+/// The sweep's own choice is 64 units in the last place, an analysis its
+/// authors made for lines; on cubics it can lose the order of two curves
+/// and panic (an unwrap of `None` in `linesweeper`'s curve module, or a
+/// debug assertion on the same order in a debug build). A repeater whose
+/// copies scale by hundreds of percent each reaches it within a few
+/// copies (case `crash-linesweeper-exclude-4092`). Of 400 random merges
+/// of such repeaters, 64 units panicked on 1 in an optimised build and 14
+/// in a debug one; 2^20 on none in either, nor on any of the cases' sweeps
+/// at any scale from 2^-175 to 1. Below a reach of about 4.3 × 10⁶ px
+/// [`ACCURACY`] is the coarser, so this changes nothing a canvas shows.
+const RELATIVE_ACCURACY: f64 = f64::EPSILON * 1_048_576.0;
+
 /// The sweep's accuracy for two outlines: [`ACCURACY`], or coarser where
-/// their coordinates are so large that floating point cannot do better.
+/// their coordinates are so large that floating point cannot do better
+/// ([`RELATIVE_ACCURACY`] of the largest).
 fn accuracy(a: &BezPath, b: &BezPath) -> f64 {
     let bounds = [a, b]
         .into_iter()
@@ -126,7 +142,7 @@ fn accuracy(a: &BezPath, b: &BezPath) -> f64 {
             .max(r.min_y().abs())
             .max(r.max_y().abs())
     });
-    ACCURACY.max(reach * f64::EPSILON * 64.0)
+    ACCURACY.max(reach * RELATIVE_ACCURACY)
 }
 
 #[cfg(test)]

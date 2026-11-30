@@ -115,3 +115,18 @@ fn an_outline_that_is_not_finite_covers_nothing() {
     let b = square(0.0, 0.0, 10.0);
     near(area(&combine(&b, &broken, Op::Difference)), 100.0, 1e-6);
 }
+
+#[rstest::rstest]
+// A canvas, and a shape far larger than any: a thousandth of a px.
+#[case::a_canvas(1920.0, ACCURACY)]
+#[case::four_million_px(4.0e6, ACCURACY)]
+// Past about 4.3 million px the share of the reach is the coarser.
+#[case::a_billion_px(1.0e9, 1.0e9 * RELATIVE_ACCURACY)]
+#[case::a_repeater_scaled_past_any_canvas(1.0e42, 1.0e42 * RELATIVE_ACCURACY)]
+fn the_accuracy_is_a_thousandth_of_a_px_until_the_reach_needs_coarser(
+    #[case] reach: f64,
+    #[case] expected: f64,
+) {
+    let far = square(reach - 1.0, 0.0, 1.0);
+    assert_eq!(accuracy(&far, &BezPath::new()), expected);
+}
