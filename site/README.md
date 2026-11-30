@@ -18,6 +18,8 @@ pnpm run build    # dist/: the pages, the search index, then a check of every li
 | The pages generated from code | `src/content/generated.ts` |
 | `llms.txt`, generated from the skills and the pages | `src/content/llms.ts` |
 | The layout, search and theme | `src/components/`, `src/routes/`, `src/global.css` |
+| The landing page (`/`): its words, commands and films | `src/components/landing/content.ts`; its look in `landing.css` (the brand's tokens), its behaviour in `motion.js` |
+| The landing page's films and fonts | `public/film/` (web encodes of nakkash renders, each under 2 MB), `public/fonts/` (subset WOFF2, SIL OFL), and the hero film's own scene, `public/scenes/reel.json` |
 | The check of the built pages | `scripts/check-site.mjs` |
 
 ## Adding a document
