@@ -1151,21 +1151,21 @@
           "parent": "ui"
         },
         {
-          "id": "alert-1",
+          "id": "alert-3",
           "comp": "alert",
           "collapse": true,
-          "span": "94f-140f",
+          "span": "146f-192f",
           "mblur": true,
-          "overrides": {"$app": "Chat", "$msg": "New reply", "$tone": "#7B83FF"},
+          "overrides": {"$app": "Docs", "$msg": "2 new edits", "$tone": "#4FD8B0"},
           "anim": {
             "position": [
-              {"t": 94, "v": [195, 62], "curve": "cubic(.4,0,.2,1)"},
-              {"t": 112, "v": [195, 84], "curve": "hold"},
-              {"t": 122, "v": [195, 84], "curve": "cubic(.65,0,.35,1)", "path": [[60, 140], [40, -80]]},
-              {"t": 140, "v": [305, 578]}
+              {"t": 146, "v": [195, 62], "curve": "cubic(.4,0,.2,1)"},
+              {"t": 164, "v": [195, 84], "curve": "hold"},
+              {"t": 174, "v": [195, 84], "curve": "cubic(.65,0,.35,1)", "path": [[60, 140], [40, -80]]},
+              {"t": 192, "v": [305, 578]}
             ],
-            "scale": [[122, 1, "cubic(.65,0,.35,1)"], [140, 0.2]],
-            "opacity": [[94, 0, "out-quad"], [106, 1, "hold"], [122, 1, "in-quad"], [128, 0.6, "linear"], [140, 0]]
+            "scale": [[172, 1, "cubic(.65,0,.35,1)"], [182, 0.2]],
+            "opacity": [[146, 0, "out-quad"], [158, 1, "hold"], [174, 1, "in-quad"], [180, 0.6, "linear"], [192, 0]]
           },
           "parent": "ui"
         },
@@ -1183,27 +1183,27 @@
               {"t": 148, "v": [195, 84], "curve": "cubic(.65,0,.35,1)", "path": [[60, 140], [40, -80]]},
               {"t": 166, "v": [305, 578]}
             ],
-            "scale": [[148, 1, "cubic(.65,0,.35,1)"], [166, 0.2]],
+            "scale": [[146, 1, "cubic(.65,0,.35,1)"], [156, 0.2]],
             "opacity": [[120, 0, "out-quad"], [132, 1, "hold"], [148, 1, "in-quad"], [154, 0.6, "linear"], [166, 0]]
           },
           "parent": "ui"
         },
         {
-          "id": "alert-3",
+          "id": "alert-1",
           "comp": "alert",
           "collapse": true,
-          "span": "146f-192f",
+          "span": "94f-140f",
           "mblur": true,
-          "overrides": {"$app": "Docs", "$msg": "2 new edits", "$tone": "#4FD8B0"},
+          "overrides": {"$app": "Chat", "$msg": "New reply", "$tone": "#7B83FF"},
           "anim": {
             "position": [
-              {"t": 146, "v": [195, 62], "curve": "cubic(.4,0,.2,1)"},
-              {"t": 164, "v": [195, 84], "curve": "hold"},
-              {"t": 174, "v": [195, 84], "curve": "cubic(.65,0,.35,1)", "path": [[60, 140], [40, -80]]},
-              {"t": 192, "v": [305, 578]}
+              {"t": 94, "v": [195, 62], "curve": "cubic(.4,0,.2,1)"},
+              {"t": 112, "v": [195, 84], "curve": "hold"},
+              {"t": 122, "v": [195, 84], "curve": "cubic(.65,0,.35,1)", "path": [[60, 140], [40, -80]]},
+              {"t": 140, "v": [305, 578]}
             ],
-            "scale": [[174, 1, "cubic(.65,0,.35,1)"], [192, 0.2]],
-            "opacity": [[146, 0, "out-quad"], [158, 1, "hold"], [174, 1, "in-quad"], [180, 0.6, "linear"], [192, 0]]
+            "scale": [[120, 1, "cubic(.65,0,.35,1)"], [130, 0.2]],
+            "opacity": [[94, 0, "out-quad"], [106, 1, "hold"], [122, 1, "in-quad"], [128, 0.6, "linear"], [140, 0]]
           },
           "parent": "ui"
         },

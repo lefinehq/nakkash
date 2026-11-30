@@ -20,7 +20,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-CI runs the same commands on Linux and macOS on each push to `development` and `main`. On pull requests it runs only the quick jobs: formatting, cargo-deny and the hygiene checks.
+CI runs the same commands on Linux and macOS on each push to `development` and `main`. On pull requests it runs the quick jobs (formatting, cargo-deny and the hygiene checks) and the examples' check: `cargo nextest run -p nakkash-cli --test examples`, which runs `nakkash check`, pixel gates included, on every scene in `examples/` and fails on anything it finds ([D107](docs/design/decisions.md#d107-every-shipped-example-passes-the-whole-check-on-every-pull-request)). Run it before you open a pull request that changes what a scene draws or what the check reports, or that edits an example: it takes about 4 minutes on four threads.
 
 ## Branches
 

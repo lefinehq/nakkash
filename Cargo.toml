@@ -28,9 +28,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 serde_path_to_error = "0.1"
 # Scene text read with the byte range of every value, so that an edit
-# writes over only the values it changes (D105).
+# writes over only the values it changes (D107).
 jsonc-parser = { version = "0.34", default-features = false }
-# The alignment of a container's entries before and after an edit (D105).
+# The alignment of a container's entries before and after an edit (D107).
 similar = { version = "2", default-features = false }
 indexmap = { version = "2", features = ["serde"] }
 winnow = "1"
@@ -110,7 +110,8 @@ lz4_flex = "0.11"
 # Tests draw and encode real frames: the rasteriser, the shaper, the picture
 # codecs and the AV1 encoder are compiled optimised even in debug builds, so a
 # 1080x1920 golden frame takes milliseconds rather than minutes. Our own crates
-# stay unoptimised for debugging.
+# stay unoptimised for debugging, but for the few that hold the pixel loops,
+# named at the end of this list.
 [profile.dev.package.vello_cpu]
 opt-level = 3
 [profile.dev.package.vello_common]
@@ -139,9 +140,32 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.rav1e]
 opt-level = 3
+# Boolean operations on paths (`merge`), which a shape layer runs every
+# frame: the sweep, its root finder and the geometry under them.
+[profile.dev.package.linesweeper]
+opt-level = 3
+[profile.dev.package.polycool]
+opt-level = 3
+[profile.dev.package.kurbo]
+opt-level = 3
 # The AV1 encoder is generic over its pixel type, so most of it is compiled
 # where `nakkash-encode` names `u8`: that crate, a thin layer, is optimised too.
 [profile.dev.package.nakkash-encode]
+opt-level = 3
+# The pixel loops of a frame: compositing, effects and fills, the scene's
+# evaluation and the checks' gates. `nakkash check` draws every frame of a
+# film for its gates, and the examples test runs it on every shipped example
+# in every profile (D107). Optimised, a debug check of `screen-pin.json` takes
+# 14 s instead of 299 s (5.9 s in a release build), and a rebuild after an
+# edit to `nakkash-raster` 4.6 s instead of 3.6 s. They still check overflow
+# and debug assertions.
+[profile.dev.package.nakkash-raster]
+opt-level = 3
+[profile.dev.package.nakkash-fill]
+opt-level = 3
+[profile.dev.package.nakkash-scene]
+opt-level = 3
+[profile.dev.package.nakkash-engine]
 opt-level = 3
 
 # The rasteriser as published (0.4.0, verbatim but for what D90 changes):

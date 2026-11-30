@@ -130,25 +130,6 @@ fn the_skill_is_the_guide(#[case] guide: &str, #[case] skill: &str) {
     assert_eq!(body, linked, "regenerate the skill from its guide");
 }
 
-/// The scenes written from scratch in `examples/`, which agents read as a
-/// guide: each passes every rule and gate with nothing found.
-#[rstest]
-#[case::social("social-916.json")]
-#[case::lower_third("lower-third.json")]
-#[case::title_card("title-card.json")]
-#[case::instance_template("instance/promo.json")]
-#[case::styled_cards("styled-cards.json")]
-fn an_example_written_from_scratch_passes_check(#[case] name: &str) {
-    let path = format!("{}/../../examples/{name}", env!("CARGO_MANIFEST_DIR"));
-    let out = nakkash(&["check", &path]);
-    let text = stdout(&out);
-    assert!(
-        text.starts_with("OK ") && text.lines().count() == 1,
-        "{name}: {text}"
-    );
-    assert_eq!(out.status.code(), Some(0));
-}
-
 #[test]
 fn check_offscreen_exits_one() {
     let out = nakkash(&["check", OFFSCREEN]);

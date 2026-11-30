@@ -1,0 +1,84 @@
+//! Every scene shipped in `examples/` passes `nakkash check` with nothing
+//! found: the whole command, its rules over every frame and its pixel
+//! gates (`contrast`, `flash`), held to a single `OK` line and exit code 0.
+//! Every batch shipped there checks each of its variants the same way.
+//!
+//! The cases are the files themselves (`#[files]`), so a new example is
+//! checked without being listed. Two kinds of file are not scenes and are
+//! left out of the scene cases: a batch (`batch.json`), which has its own
+//! case, and the compositions of a split scene (`split/comps/`), which are
+//! checked as part of the scene that includes them.
+//!
+//! The check is the same in every build profile: no profile runs less of
+//! it. Its gates draw every frame of a film, which in a plain debug build,
+//! where our crates are not optimised, took 50 to 110 times a release
+//! build's time (`screen-pin.json`: 299 s against 5.9 s; the three films
+//! from 16 minutes to over an hour each). So the crates that draw a frame,
+//! and the path operations under `merge`, are optimised in debug builds too
+//! (`Cargo.toml`), keeping their overflow checks and debug assertions: a
+//! debug check of `screen-pin.json` then takes 14 s, and this whole file
+//! about 4 minutes on four test threads, the product launch film being the
+//! longest at under 4 minutes. A release build was the other way to make
+//! it affordable, but it would have been a second build in CI and a test
+//! that differs between profiles; an optimised crate costs about a second
+//! more to rebuild after an edit.
+//!
+//! CI runs this file in a job of its own on every pull request and push,
+//! as well as in the workspace run on push, so a change that breaks an
+//! example fails before it merges ([D107]).
+//!
+//! [D107]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d107-every-shipped-example-passes-the-whole-check-on-every-pull-request
+
+mod support;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use rstest::rstest;
+use support::{arg, nakkash, stdout};
+
+/// `nakkash check` on `scene` prints a single `OK` line and exits 0.
+fn passes_check(scene: &Path) {
+    let out = nakkash(&["check", arg(scene)]);
+    let text = stdout(&out);
+    assert!(
+        text.starts_with("OK ") && text.lines().count() == 1,
+        "{}:\n{text}",
+        scene.display()
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", scene.display());
+}
+
+/// `nakkash batch --check` on `batch` applies and checks each of its
+/// `variants`, rendering nothing, and every one passes.
+fn every_variant_passes_check(batch: &Path, variants: usize) {
+    let out = nakkash(&["batch", arg(batch), "--check"]);
+    let text = stdout(&out);
+    assert!(
+        text.ends_with(&format!(
+            "{variants} checked, 0 refused, 0 failed their check\n"
+        )),
+        "{}:\n{text}",
+        batch.display()
+    );
+    assert_eq!(out.status.code(), Some(0), "{}:\n{text}", batch.display());
+}
+
+#[rstest]
+fn a_shipped_example_passes_check(
+    #[files("../../examples/**/*.json")]
+    #[exclude("/batch\\.json$")]
+    #[exclude("/split/comps/")]
+    scene: PathBuf,
+) {
+    passes_check(&scene);
+}
+
+#[rstest]
+fn a_shipped_batch_checks_every_variant(#[files("../../examples/**/batch.json")] batch: PathBuf) {
+    let text = fs::read_to_string(&batch).expect("read the batch");
+    let manifest: serde_json::Value = serde_json::from_str(&text).expect("a JSON batch");
+    let variants = manifest["variants"].as_array().expect("variants").len();
+    assert!(variants > 0, "{}: no variants", batch.display());
+    every_variant_passes_check(&batch, variants);
+}

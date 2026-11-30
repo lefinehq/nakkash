@@ -12,7 +12,7 @@ Each scene has one small motion system, and every move in it uses the same few c
 | `in-out-sine`, whole clip | camera moves and drifts, so the speed never jumps |
 | `out-back(1)` / `cubic(.34,1.4,.64,1)` | emphasis, overshooting by about 4 % |
 
-Staggers are 2 frames (67 ms at 30 fps). Each text stays readable for longer than it takes to read, which `check` enforces. A test checks that each scene passes `nakkash check` with nothing found, and that the batch makes every variant (`crates/nakkash-cli/tests/examples_advanced.rs`).
+Staggers are 2 frames (67 ms at 30 fps). Each text stays readable for longer than it takes to read, which `check` enforces. A test checks that each scene passes `nakkash check` with nothing found and that the batch checks every variant (`crates/nakkash-cli/tests/examples.rs`), and another that the batch makes every variant (`crates/nakkash-cli/tests/examples_advanced.rs`).
 
 To render any scene:
 

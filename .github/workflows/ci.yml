@@ -1,9 +1,10 @@
 name: CI
 
-# Pull requests run only the quick jobs (fmt, deny, hygiene) and merge into
-# `development` after the contributor's local checks. The full Linux and macOS
-# builds, tests and coverage run on each push to `development` and `main`, and
-# `main` moves to a `development` commit only after they passed on it.
+# Pull requests run the quick jobs (fmt, deny, hygiene) and the examples'
+# check, and merge into `development` after the contributor's local checks.
+# The full Linux and macOS builds, tests and coverage run on each push to
+# `development` and `main`, and `main` moves to a `development` commit only
+# after they passed on it.
 on:
   push:
     branches: [main, development]
@@ -74,6 +75,24 @@ jobs:
       - name: Install toolchain
         run: rustup toolchain install
       - run: cargo fmt --all -- --check
+
+  # Every shipped example passes `nakkash check`, its pixel gates included
+  # (D107), on pull requests too, so no change breaks an example unseen. The
+  # crates that draw a frame are optimised in debug builds (Cargo.toml),
+  # so this is the test `check` runs too, in the same build. The cache is
+  # shared by every run of this job, so a pull request starts from the build
+  # of the last push.
+  examples:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: examples
+      - uses: taiki-e/install-action@cargo-nextest
+      - run: cargo nextest run --locked -p nakkash-cli --test examples
 
   # Licences, advisories, bans and sources, as configured in deny.toml.
   deny:
