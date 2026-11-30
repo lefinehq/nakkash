@@ -17,6 +17,8 @@
 //!   acts outside the body (an `impl`, an exported macro or symbol) is
 //!   also recorded as code the model cannot see into
 //!   ([`Reason::NestedItem`]).
+//! - **A `use` line** is keyed by what it imports (`uses`), so removing
+//!   one changes the key of no other.
 //! - **An impl or a trait** is recorded by its header, and each of its items
 //!   as an item of its own, named by the impl's self type and trait.
 
@@ -42,6 +44,7 @@ mod attrs;
 mod declares;
 mod modules;
 mod nested;
+mod uses;
 
 use attrs::{attrs, impl_item_attrs, item_attrs, trait_item_attrs};
 use declares::{declares, fn_kind, signature, type_name, type_names, unraw};
@@ -323,7 +326,10 @@ impl Indexer {
             syn::Item::Enum(e) => found(Ok(ItemKind::Enum), Some(&e.ident), None),
             syn::Item::Union(u) => found(Ok(ItemKind::Union), Some(&u.ident), None),
             syn::Item::Type(t) => found(Ok(ItemKind::Type), Some(&t.ident), None),
-            syn::Item::Use(_) => found(Ok(ItemKind::Use), None, None),
+            syn::Item::Use(u) => Found {
+                header: Some(uses::header(u)),
+                ..found(Ok(ItemKind::Use), None, None)
+            },
             syn::Item::ExternCrate(e) => {
                 let bound = e.rename.as_ref().map_or(&e.ident, |(_, name)| name);
                 found(Ok(ItemKind::ExternCrate), Some(bound), None)
