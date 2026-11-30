@@ -84,14 +84,21 @@ pub struct Folder {
 pub fn write(dir: &Path, case: &Case, scene: &Value) -> Result<()> {
     Document::from_value(scene.clone())?;
     fs::create_dir_all(dir).map_err(|e| Diagnostic::invalid_file(dir, e.to_string()))?;
-    let scene_path = dir.join(SCENE);
-    fs::write(&scene_path, write_document(scene))
-        .map_err(|e| Diagnostic::invalid_file(&scene_path, e.to_string()))?;
+    write_scene(&dir.join(SCENE), scene)?;
     let text = serde_json::to_string_pretty(case)
         .map_err(|e| Diagnostic::new(Kind::Invalid, e.to_string()))?;
     let case_path = dir.join(CASE);
     fs::write(&case_path, format!("{text}\n"))
         .map_err(|e| Diagnostic::invalid_file(&case_path, e.to_string()))
+}
+
+/// Writes `scene` to `path` as the format's writer writes it.
+///
+/// # Errors
+/// An I/O diagnostic when the file cannot be written.
+pub fn write_scene(path: &Path, scene: &Value) -> Result<()> {
+    fs::write(path, write_document(scene))
+        .map_err(|e| Diagnostic::invalid_file(path, e.to_string()))
 }
 
 /// Reads the case folder `dir`.

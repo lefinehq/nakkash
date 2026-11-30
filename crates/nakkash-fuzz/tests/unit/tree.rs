@@ -1,7 +1,9 @@
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
-use super::{NodeKind, Owner, Size, fields, nodes, nodes_at, under_layer, values};
+use super::{
+    NodeKind, Owner, Size, fields, layer_pointer, nodes, nodes_at, tidy, under_layer, values,
+};
 use crate::pointer::Pointer;
 
 /// A scene with a composition, an instance, an item list with a nested
@@ -100,12 +102,9 @@ fn fields_leave_out_what_says_what_an_object_is_and_what_holds_nodes() {
         [
             "/size",
             "/fps",
-            "/dur",
             "/bg",
             "/layers/0/position",
             "/layers/1/opacity",
-            "/comps/card/size",
-            "/comps/card/dur",
             "/comps/card/layers/0/fill",
             "/comps/card/layers/1/parent",
         ]
@@ -185,4 +184,43 @@ fn size_counts_nodes_fields_and_bytes() {
             bytes: scene.to_string().len()
         }
     );
+}
+
+#[test]
+fn tidy_takes_out_empty_holders_and_tracks_to_a_fixed_point() {
+    let mut scene = json!({"nakkash": 1, "dur": "1f", "labels": {}, "comps": {"c": {"size": "4x4", "dur": "1f", "layers": [], "slots": {}}},
+        "layers": [{"id": "a", "shapes": [], "fx": [], "anim": {"x": []}, "runs": []}]});
+    let removed = tidy(&mut scene);
+    assert_eq!(
+        scene,
+        json!({"nakkash": 1, "dur": "1f", "comps": {"c": {"size": "4x4", "dur": "1f", "layers": []}},
+            "layers": [{"id": "a", "shapes": []}]})
+    );
+    assert_eq!(removed, 6);
+}
+
+#[test]
+fn a_layer_is_found_by_its_address() {
+    let scene = sample();
+    assert_eq!(
+        layer_pointer(&scene, &["s"]),
+        Some(Pointer::root().key("layers").index(1))
+    );
+    assert_eq!(
+        layer_pointer(&scene, &["inst", "word"]),
+        Some(
+            Pointer::root()
+                .key("comps")
+                .key("card")
+                .key("layers")
+                .index(1)
+        )
+    );
+    assert_eq!(
+        layer_pointer(&scene, &["s", "word"]),
+        None,
+        "s shows no composition"
+    );
+    assert_eq!(layer_pointer(&scene, &["nope"]), None);
+    assert_eq!(layer_pointer(&scene, &[] as &[&str]), None);
 }

@@ -12,6 +12,11 @@
 //!   to the smallest scene that keeps a predicate;
 //! - [`predicate`]: what a reduction keeps true, and what a test of it
 //!   answers;
+//! - [`probe`]: one nakkash process observing one candidate, and
+//!   [`exec`], where it runs: here, or in a bounded child of any binary;
+//! - [`oracle`]: the predicates of a case, tested by probes;
+//! - [`localise`]: what in nakkash's own frame makes a region differ from
+//!   a reference render;
 //! - [`case`]: a scene with its predicate, frames and signature, as a
 //!   folder a test replays.
 //!
@@ -19,8 +24,12 @@
 
 pub mod case;
 pub mod ddmin;
+pub mod exec;
+pub mod localise;
+pub mod oracle;
 pub mod pointer;
 pub mod predicate;
+pub mod probe;
 pub mod reduce;
 pub mod refs;
 pub mod tree;

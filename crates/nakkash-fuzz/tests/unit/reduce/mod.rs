@@ -71,9 +71,9 @@ fn every_candidate_shown_is_a_scene() {
 fn stats_say_what_it_did() {
     let reduced = reduce(film(), vec![0, 10, 20], &mut has_glow, Options::default()).unwrap();
     let stats = &reduced.stats;
-    assert_eq!(stats.before, Some(Size::of(&film())));
-    assert_eq!(stats.after, Some(Size::of(&reduced.scene)));
-    assert!(stats.after.unwrap().nodes < stats.before.unwrap().nodes);
+    assert_eq!(stats.before, Size::of(&film()));
+    assert_eq!(stats.after, Size::of(&reduced.scene));
+    assert!(stats.after.nodes < stats.before.nodes);
     assert_eq!(stats.frames, [3, 0]);
     assert!(stats.tests > 0 && stats.rounds >= 2);
     assert_eq!(stats.slipped, 0);

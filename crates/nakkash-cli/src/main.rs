@@ -573,6 +573,46 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Reduce a scene to the smallest one on which a predicate still holds
+    /// with what it saw first, and write it, with its frames, as a case a
+    /// test replays: `case.json` and `scene.json` in DIR (D103). Probes run
+    /// in children of this binary, each bounded, unless `--in-process`.
+    Reduce {
+        /// Path to the scene file.
+        scene: PathBuf,
+        /// The case folder to write, created if missing.
+        #[arg(long, value_name = "DIR")]
+        out: PathBuf,
+        /// The frames the predicate looks at.
+        #[arg(long, value_name = "N,...", value_delimiter = ',', default_value = "0")]
+        frames: Vec<u32>,
+        /// The nakkash binary probes run in; this one when not given.
+        #[arg(long, value_name = "FILE")]
+        bin: Option<PathBuf>,
+        /// Run probes in this process: faster, but no limit holds them and a
+        /// crash that does not unwind ends the reduction.
+        #[arg(long, conflicts_with = "bin")]
+        in_process: bool,
+        /// The longest a probe may run, in seconds.
+        #[arg(long, value_name = "S", default_value = "60")]
+        probe_seconds: u64,
+        /// The most resident memory a probe may hold, in MiB.
+        #[arg(long, value_name = "MIB", default_value = "4096")]
+        probe_mib: u64,
+        /// The threads each probe draws on (`threads` sets its own).
+        #[arg(long, value_name = "N", default_value = "4")]
+        probe_threads: usize,
+        /// A line on what the case shows, kept in it.
+        #[arg(long)]
+        note: Option<String>,
+        /// What the reduced scene must keep true.
+        #[command(subcommand)]
+        predicate: commands::reduce::PredicateArg,
+    },
+    /// Answer one probe's request, read on stdin, on stdout: what `reduce`
+    /// runs in its children (D103).
+    #[command(hide = true)]
+    Probe,
     /// Fonts: find the ones a scene uses and lock them.
     Fonts {
         #[command(subcommand)]
@@ -636,7 +676,8 @@ impl Command {
             | Command::Render { scene, .. }
             | Command::Diff { scene, .. }
             | Command::Export { scene, .. }
-            | Command::Vary { scene, .. } => scene,
+            | Command::Vary { scene, .. }
+            | Command::Reduce { scene, .. } => scene,
             Command::Migrate { instance, .. } => instance,
             Command::Frames { sample, .. } => sample,
             Command::Brief { scene, .. } => scene,
@@ -649,6 +690,7 @@ impl Command {
             #[cfg(feature = "ml")]
             Command::Ml { command } => command.file(),
             Command::Skill { command } => return command.file(),
+            Command::Probe => return None,
         })
     }
 }
@@ -902,6 +944,34 @@ fn main() -> ExitCode {
                 },
         } => commands::fonts::fetch(&scene, update, release.as_deref()),
         Command::Inspect { project, json } => commands::inspect::run(&project, json),
+        Command::Reduce {
+            scene,
+            out,
+            frames,
+            bin,
+            in_process,
+            probe_seconds,
+            probe_mib,
+            probe_threads,
+            note,
+            predicate,
+        } => commands::reduce::run(
+            &scene,
+            &predicate,
+            &commands::reduce::Args {
+                out: &out,
+                frames: &frames,
+                bin: bin.as_deref(),
+                in_process,
+                limits: nakkash_fuzz::exec::Limits {
+                    wall_ms: probe_seconds.saturating_mul(1000),
+                    resident_mib: probe_mib,
+                },
+                threads: probe_threads,
+                note: note.as_deref(),
+            },
+        ),
+        Command::Probe => commands::probe::run(),
         Command::Skill { command } => command.run(),
         #[cfg(feature = "ml")]
         Command::Ml { command } => command.run(cli.threads),

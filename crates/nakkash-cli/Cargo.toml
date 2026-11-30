@@ -28,6 +28,8 @@ nakkash-audio = { path = "../nakkash-audio" }
 nakkash-encode = { path = "../nakkash-encode" }
 nakkash-engine = { path = "../nakkash-engine", features = ["bake", "gpu"] }
 nakkash-fonts = { path = "../nakkash-fonts", features = ["fetch"] }
+# `reduce` and its probes (D103).
+nakkash-fuzz = { path = "../nakkash-fuzz" }
 # What a command cost, for `--stats` (D90).
 nakkash-machine = { path = "../nakkash-machine" }
 nakkash-baked = { path = "../nakkash-baked", optional = true }

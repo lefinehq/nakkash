@@ -70,13 +70,20 @@ pub enum Spec {
     /// A probe panics, is stopped by a signal, or exits with a code no
     /// diagnostic gives.
     Crash,
-    /// The check reports a finding of `rule`, on `layer` when one is given.
+    /// The check reports a finding of `rule`, on `layer` when one is given,
+    /// over one of the case's frames, and, with a witness, the frames
+    /// contradict it there.
     Finding {
         /// The rule's short name, as the check prints it: `offscreen`.
         rule: String,
         /// The layer's address, as the check prints it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         layer: Option<String>,
+        /// What the frames must show against the finding, for a finding the
+        /// check gets wrong; without one a reduction may reach a scene the
+        /// finding is right about.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        witness: Option<Witness>,
     },
     /// A metamorphic relation is violated.
     Relation {
@@ -88,12 +95,16 @@ pub enum Spec {
         /// The thread counts compared.
         counts: Vec<usize>,
     },
-    /// The frames' digests differ between two nakkash binaries.
+    /// What two nakkash binaries print differs: the frames' digests, or the
+    /// check.
     Builds {
-        /// The binary the frames were right in.
+        /// The binary that was right.
         old: PathBuf,
-        /// The binary they differ in.
+        /// The binary that differs.
         new: PathBuf,
+        /// What is compared.
+        #[serde(default)]
+        compare: Compare,
     },
     /// A region of a frame differs from a stored frame nakkash drew.
     Region {
@@ -103,6 +114,33 @@ pub enum Spec {
         rect: [u32; 4],
         /// The largest channel difference allowed, in 8-bit levels.
         max: u8,
+    },
+}
+
+/// What two builds' outputs a `builds` predicate compares.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, strum::Display)]
+#[serde(rename_all = "kebab-case")]
+#[strum(serialize_all = "kebab-case")]
+pub enum Compare {
+    /// `render --digest` of the frames.
+    #[default]
+    Digests,
+    /// `check`, its lines and exit code.
+    Check,
+}
+
+/// What the frames show against a finding, at the first of the case's
+/// frames it holds over: what makes it a finding the check gets wrong.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub enum Witness {
+    /// The layer shows nowhere: hiding it changes no pixel.
+    Unseen,
+    /// The layer and `other` both show, and no pixel shows both: hiding
+    /// either changes pixels the other's hiding does not.
+    Apart {
+        /// The other layer's address.
+        other: String,
     },
 }
 

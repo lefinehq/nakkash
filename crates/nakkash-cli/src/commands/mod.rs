@@ -18,6 +18,8 @@ pub mod inspect;
 pub mod instance;
 #[cfg(feature = "ml")]
 pub mod ml;
+pub mod probe;
+pub mod reduce;
 pub mod render;
 pub mod roles;
 pub mod skill;
