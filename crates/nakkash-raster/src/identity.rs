@@ -478,6 +478,7 @@ impl Identities {
             bounds,
             time,
             motion,
+            shutter,
             projection,
             // A mark of sharing, not of content.
             shared: _,
@@ -544,6 +545,7 @@ impl Identities {
             |h, t| h.f64(*t),
         );
         h.all(motion, |h, m| h.affine(*m));
+        h.bool(*shutter);
         h.option(projection.as_ref(), |h, projection| {
             let Projection { matrix, samples } = projection;
             h.homography(matrix);

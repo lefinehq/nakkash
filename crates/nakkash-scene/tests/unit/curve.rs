@@ -231,3 +231,48 @@ fn a_family_scales_with_the_change_so_equal_keys_hold() {
     assert!(ease.is_still());
     assert_eq!(ease.sample(5.0, 5.0, 0.4), 5.0);
 }
+
+/// Progress on one stretch has one value, and the value jumps between
+/// stretches; an ease that moves without jumps has none.
+#[rstest::rstest]
+#[case::hold_before_the_end(Curve::Hold, 0.0, Some(0))]
+#[case::hold_just_short_of_the_end(Curve::Hold, 0.999, Some(0))]
+#[case::hold_at_the_end(Curve::Hold, 1.0, Some(1))]
+#[case::steps_on_the_first(Curve::Steps { count: 4, start: false }, 0.2, Some(0))]
+#[case::steps_on_a_step(Curve::Steps { count: 4, start: false }, 0.25, Some(1))]
+#[case::steps_before_the_end(Curve::Steps { count: 4, start: false }, 0.99, Some(3))]
+#[case::steps_at_the_end(Curve::Steps { count: 4, start: false }, 1.0, Some(4))]
+#[case::start_steps_at_the_start(Curve::Steps { count: 4, start: true }, 0.0, Some(0))]
+#[case::start_steps_just_after(Curve::Steps { count: 4, start: true }, 0.01, Some(1))]
+#[case::start_steps_on_a_step(Curve::Steps { count: 4, start: true }, 0.75, Some(3))]
+#[case::start_steps_at_the_end(Curve::Steps { count: 4, start: true }, 1.0, Some(4))]
+#[case::past_the_end(Curve::Hold, 1.5, Some(1))]
+#[case::linear(Curve::Linear, 0.5, None)]
+#[case::a_bezier(Curve::Bezier(0.4, 0.0, 0.2, 1.0), 0.5, None)]
+fn a_stretch_is_a_run_of_one_value(
+    #[case] curve: Curve,
+    #[case] p: f64,
+    #[case] stretch: Option<u32>,
+) {
+    let ease = Ease::from_curve(curve, 1.0, 1.0);
+    assert_eq!(ease.stretch(p), stretch);
+}
+
+/// Two progresses on one stretch sample to one value.
+#[test]
+fn a_stretch_holds_one_value() {
+    let ease = Ease::from_curve(
+        Curve::Steps {
+            count: 5,
+            start: true,
+        },
+        1.0,
+        1.0,
+    );
+    let at = |p: f64| (ease.stretch(p), ease.sample(0.0, 1.0, p));
+    for k in 1..100 {
+        let (p, q) = (f64::from(k) / 100.0, f64::from(k + 1) / 100.0);
+        let ((a, va), (b, vb)) = (at(p), at(q));
+        assert_eq!(a == b, va == vb, "{p} and {q}");
+    }
+}

@@ -27,6 +27,7 @@ fn a_plain_layer_only_moves_its_children() {
     ..Layer::new(Vec::new())
 })]
 #[case::flag(Layer { isolate: true, ..Layer::new(Vec::new()) })]
+#[case::shutter(Layer { shutter: true, ..Layer::new(Vec::new()) })]
 fn opacity_blending_clips_effects_and_the_flag_each_isolate(#[case] layer: Layer) {
     assert!(layer.is_isolated(), "{layer:?}");
 }

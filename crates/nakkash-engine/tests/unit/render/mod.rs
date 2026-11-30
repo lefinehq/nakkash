@@ -1130,3 +1130,124 @@ fn a_blurred_particle_streaks_along_its_flight() {
     assert!(blurred >= 3 * sharp, "{blurred} blurred, {sharp} sharp");
     assert!(blurred_peak < sharp_peak, "{blurred_peak} vs {sharp_peak}");
 }
+
+/// The frame `frame` of `scene` drawn at `quality`.
+fn drawn_at(scene: &str, frame: f64, quality: nakkash_raster::Quality) -> nakkash_raster::Image {
+    let options = nakkash_raster::RenderOptions {
+        quality,
+        ..nakkash_raster::RenderOptions::GOLDEN
+    };
+    session(scene).render_with(frame, options).unwrap()
+}
+
+/// One-file finding 1: six cards in `#F1EEE7` (one `#E2583E`), still at
+/// frame 10, under their own `mblur`, a blurred pivot's, or none. Fast
+/// quality drew the blurred ones with each channel rounded up to a
+/// multiple of 16 (`#FFF0F0`, `#F06040`); now each card's centre is its
+/// colour exactly, at either quality.
+#[test]
+fn a_still_blurred_layer_keeps_its_colour_at_fast_quality() {
+    let scene = r##"{"nakkash":1,"size":"400x200","fps":30,"dur":"1s","bg":"#808080","layers":[
+        {"id":"p","pivot":true,"anchor":[0,0],"position":[0,0],"mblur":true},
+        {"id":"a","rect":"90x90","fill":"#F1EEE7","anchor":[0,0],"position":[5,5]},
+        {"id":"b","rect":"90x90","fill":"#F1EEE7","anchor":[0,0],"position":[105,5],"parent":"p"},
+        {"id":"c","rect":"90x90","fill":"#F1EEE7","anchor":[0,0],"position":[205,5],"anim":{"scale-x":[[0,0,"ease-out"],[2,1]]}},
+        {"id":"d","rect":"90x90","fill":"#F1EEE7","anchor":[0,0],"position":[305,5],"parent":"p","anim":{"scale-x":[[0,0,"ease-out"],[2,1]]}},
+        {"id":"e","rect":"90x90","fill":"#F1EEE7","anchor":[0,0],"position":[5,105],"mblur":true},
+        {"id":"f","rect":"90x90","fill":"#E2583E","mblur":true,"anchor":[0,0],"position":[105,105]}]}"##;
+    let cream = [241, 238, 231, 255];
+    let centres = [
+        ((50, 50), cream),
+        ((150, 50), cream),
+        ((250, 50), cream),
+        ((350, 50), cream),
+        ((50, 150), cream),
+        ((150, 150), [226, 88, 62, 255]),
+    ];
+    for quality in [
+        nakkash_raster::Quality::Fast,
+        nakkash_raster::Quality::Precise,
+    ] {
+        let image = drawn_at(scene, 10.0, quality);
+        for ((x, y), colour) in centres {
+            assert_eq!(
+                image.pixel(x, y).unwrap(),
+                colour,
+                "({x}, {y}) at {quality:?}"
+            );
+        }
+    }
+}
+
+/// A moving blurred layer at fast quality is within a level of precise.
+#[test]
+fn a_moving_blurred_layer_at_fast_quality_is_within_a_level_of_precise() {
+    let scene = r##"{"nakkash":1,"size":"200x100","fps":30,"dur":"1s","bg":"#808080","layers":[
+        {"id":"r","rect":"40x40","fill":"#E2583E","mblur":true,"anim":{"x":"20 -> 180 @0-1s"}}]}"##;
+    let fast = drawn_at(scene, 12.0, nakkash_raster::Quality::Fast);
+    let precise = drawn_at(scene, 12.0, nakkash_raster::Quality::Precise);
+    let most = fast
+        .pixels()
+        .iter()
+        .zip(precise.pixels())
+        .map(|(a, b)| a.abs_diff(*b))
+        .max()
+        .unwrap();
+    assert!(most <= 1, "fast is {most} levels off precise");
+}
+
+/// A 30 fps counter keyed "10" at frame 0, "47" at 5 and "93" at 10, under
+/// a pivot with `mblur` (`pivot`) or its own (`own`), the pivot moving by
+/// `anim`.
+fn counter(blur: &str, anim: &str) -> String {
+    let (pivot, own) = match blur {
+        "pivot" => (r#","mblur":true"#, ""),
+        "own" => ("", r#","mblur":true"#),
+        _ => ("", ""),
+    };
+    format!(
+        r##"{{"nakkash":1,"size":"400x200","fps":30,"dur":"20f","bg":"#F1EEE7","layers":[
+            {{"id":"p","pivot":true,"anchor":[0,0],"position":[0,0]{pivot}{anim}}},
+            {{"id":"n","parent":"p","text":"10","font":"Inter Variable 120 800","fill":"#15171C",
+              "at":"200 100"{own},"anim":{{"text":[[0,"10"],[5,"47"],[10,"93"]]}}}}]}}"##
+    )
+}
+
+/// One-file finding 9: keyed words are discrete, so the shutter does not
+/// blend the words before and after a key. At the key's frame, with
+/// nothing moving, the blurred frame is the unblurred one exactly (it
+/// drew both words: 346 colours against 201).
+#[rstest]
+#[case::by_a_pivot("pivot")]
+#[case::by_its_own_blur("own")]
+fn keyed_words_do_not_ghost_through_the_shutter(#[case] blur: &str) {
+    let precise = nakkash_raster::Quality::Precise;
+    let sharp = drawn_at(&counter("none", ""), 5.0, precise);
+    let blurred = drawn_at(&counter(blur, ""), 5.0, precise);
+    assert!(
+        sharp.pixels() == blurred.pixels(),
+        "the blurred frame differs"
+    );
+}
+
+/// Keyed words that move still blur their motion: the moments show the
+/// frame's words where each moment puts them, the same as words keyed
+/// once to those words.
+#[test]
+fn moving_keyed_words_still_blur() {
+    let moving = r#","anim":{"x":"0 -> 120 @0-10f"}"#;
+    let precise = nakkash_raster::Quality::Precise;
+    let keyed = drawn_at(&counter("pivot", moving), 5.0, precise);
+    let sharp = drawn_at(&counter("none", moving), 5.0, precise);
+    let once =
+        counter("pivot", moving).replace(r#"[[0,"10"],[5,"47"],[10,"93"]]"#, r#"[[0,"47"]]"#);
+    let unkeyed = drawn_at(&once, 5.0, precise);
+    assert!(
+        keyed.pixels() != sharp.pixels(),
+        "the moving words did not blur"
+    );
+    assert!(
+        keyed.pixels() == unkeyed.pixels(),
+        "the moments showed other words"
+    );
+}

@@ -187,6 +187,21 @@ impl PropertyTrack {
         }
     }
 
+    /// The value at `frame` as a moment of a shutter open around `anchor`
+    /// sees it ([`Track::sample_near`]).
+    pub fn sample_near(&self, frame: f64, anchor: f64, ty: ValueType) -> Value {
+        match self {
+            PropertyTrack::Whole(track) => track.sample_near(frame, anchor),
+            PropertyTrack::Split(tracks) => {
+                let components: Vec<f64> = tracks
+                    .iter()
+                    .map(|t| t.sample_near(frame, anchor).components()[0])
+                    .collect();
+                Value::from_components(ty, &components)
+            }
+        }
+    }
+
     /// Whether the value is the same at every frame.
     pub fn is_constant(&self) -> bool {
         match self {

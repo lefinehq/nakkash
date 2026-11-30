@@ -30,7 +30,9 @@ pub use audio::{Playing, Route, routes, routes_from};
 pub use changes::changed_paths;
 pub use compile::{compile, compile_with};
 pub use curve::Ease;
-pub use evaluate::{evaluate, evaluate_comp, local_transform};
+pub use evaluate::{
+    Moment, evaluate, evaluate_at, evaluate_comp, evaluate_comp_at, local_transform,
+};
 pub use graph::{CompGraph, ItemNode, Node, NodeContent, PropertyTrack, SceneGraph, Timing};
 pub use level::{Hearing, Levels, hearings};
 pub use rect::content_rects;

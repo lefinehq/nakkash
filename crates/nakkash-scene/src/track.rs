@@ -260,6 +260,104 @@ impl Track {
         let p = (frame - left.frame) / (right.frame - left.frame);
         self.segments[i].sample(&left.value, &right.value, p)
     }
+
+    /// The value at `frame` as a moment of a shutter open around `anchor`
+    /// sees it ([D57]): the track's value there, except that a moment
+    /// never crosses a jump. Between the anchor and the moment, a value
+    /// jumps at the end of a held span, at each step of a span of steps,
+    /// and between two keys on one frame; a component that jumps keeps
+    /// the value it has on the anchor's side of the jump nearest the
+    /// anchor. So a discrete change shows at the frame it is keyed at,
+    /// whole, and what moves without jumps still moves over the shutter.
+    ///
+    /// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d57-motion-blur-samples-a-layers-motion-over-the-shutter
+    pub fn sample_near(&self, frame: f64, anchor: f64) -> Value {
+        let value = self.sample(frame);
+        let jumps = |s: &Segment| s.eases().any(|ease| ease.stretch(0.0).is_some());
+        let coincide = self
+            .keys
+            .windows(2)
+            .any(|pair| pair[0].frame == pair[1].frame);
+        if frame == anchor || !(coincide || self.segments.iter().any(jumps)) {
+            return value;
+        }
+        let near = self.sample(anchor);
+        let (moment, from) = (self.place(frame), self.place(anchor));
+        let components: Vec<f64> = value
+            .components()
+            .iter()
+            .enumerate()
+            .map(|(c, &v)| self.kept(c, from, moment, &near).unwrap_or(v))
+            .collect();
+        value.with_components(&components)
+    }
+
+    /// Where `frame` lies on the track: the span it lies in, by the index
+    /// of its first key (`-1` before the first key, the number of spans
+    /// after the last), and how far through that span, 0 to 1.
+    fn place(&self, frame: f64) -> (isize, f64) {
+        let span = self.keys.partition_point(|k| k.frame <= frame) as isize - 1;
+        let progress = match usize::try_from(span)
+            .ok()
+            .filter(|&s| s < self.segments.len())
+        {
+            // A span `frame` lies in is never of no length.
+            Some(s) => (frame - self.keys[s].frame) / (self.keys[s + 1].frame - self.keys[s].frame),
+            None => 0.0,
+        };
+        (span, progress)
+    }
+
+    /// Component `c` of a moment at `moment` of a shutter open around
+    /// `from` (each a [`Track::place`]) when the track jumps between them:
+    /// its value on the anchor's side of the jump nearest the anchor,
+    /// `near` being the value at the anchor. `None` when it does not jump.
+    fn kept(
+        &self,
+        c: usize,
+        from: (isize, f64),
+        moment: (isize, f64),
+        near: &Value,
+    ) -> Option<f64> {
+        let last = self.segments.len() as isize - 1;
+        let forward = moment.0 > from.0 || (moment.0 == from.0 && moment.1 > from.1);
+        // The spans between the two, from the anchor's out, each with the
+        // part of it passed.
+        let spans: Vec<isize> = match forward {
+            true => (from.0.max(0)..=moment.0.min(last)).collect(),
+            false => (moment.0.max(0)..=from.0.min(last)).rev().collect(),
+        };
+        let passed = |s: isize| {
+            // A span passed whole is entered at one end and left at the other.
+            let (enter, leave) = match forward {
+                true => (0.0, 1.0),
+                false => (1.0, 0.0),
+            };
+            let a = if s == from.0 { from.1 } else { enter };
+            let m = if s == moment.0 { moment.1 } else { leave };
+            (a.min(m), a.max(m))
+        };
+        spans.into_iter().find_map(|s| {
+            let i = s as usize;
+            let (lo, hi) = passed(s);
+            let jumps = match self.keys[i].frame == self.keys[i + 1].frame {
+                true => {
+                    self.keys[i].value.components()[c] != self.keys[i + 1].value.components()[c]
+                }
+                false => {
+                    self.segments[i].jumps(c, &self.keys[i].value, &self.keys[i + 1].value, lo, hi)
+                }
+            };
+            jumps.then(|| match (s == from.0, forward) {
+                // On the anchor's own span, the anchor's stretch.
+                (true, _) => near.components()[c],
+                // Before a jump ahead, the span's first value; after one
+                // behind, its last.
+                (false, true) => self.keys[i].value.components()[c],
+                (false, false) => self.keys[i + 1].value.components()[c],
+            })
+        })
+    }
 }
 
 /// A number's running total over its own time in seconds: its integral
@@ -365,6 +463,30 @@ impl Segment {
                 Value::Orientation(crate::space::angles(from.slerp(to, progress)))
             }
         }
+    }
+
+    /// The eases of its components: one for a span that moves its value as
+    /// a whole.
+    fn eases(&self) -> impl Iterator<Item = Ease> + '_ {
+        let (all, one) = match self {
+            Segment::Components(eases) => (eases.as_slice(), None),
+            Segment::Path(span) => (&[][..], Some(span.ease)),
+            Segment::Turn { ease, .. } => (&[][..], Some(*ease)),
+        };
+        all.iter().copied().chain(one)
+    }
+
+    /// Whether component `c` jumps between progress `lo` and `hi` of the
+    /// span from `from` to `to`: its ease moves by jumps and they lie on
+    /// different stretches ([`Ease::stretch`]), and the span moves it at
+    /// all. A span that moves its value as a whole jumps as a whole.
+    fn jumps(&self, c: usize, from: &Value, to: &Value, lo: f64, hi: f64) -> bool {
+        let (ease, moves) = match self {
+            Segment::Components(eases) => (eases[c], from.components()[c] != to.components()[c]),
+            Segment::Path(span) => (span.ease, span.length > 0.0),
+            Segment::Turn { ease, angle } => (*ease, *angle > 0.0),
+        };
+        moves && ease.stretch(lo) != ease.stretch(hi)
     }
 
     /// Whether the span never leaves its first value when both keys are equal.

@@ -1104,3 +1104,118 @@ fn cover_rect(width: f64, height: f64, color: Color) -> Node {
         style: DrawStyle::Fill(FillRule::NonZero),
     })
 }
+
+/// A shutter of `moments`, each a 6x6 square from (1, 1) in its colour at
+/// its share of the opacity, added, as the engine writes motion blur drawn
+/// afresh at each moment; `None` draws nothing at that moment.
+fn shutter(moments: &[Option<[u8; 3]>]) -> Frame {
+    let share = 1.0 / moments.len() as f32;
+    let children = moments
+        .iter()
+        .map(|colour| {
+            let drawn = colour.map(|[r, g, b]| {
+                let c = |v: u8| f32::from(v) / 255.0;
+                let square = Rect::new(1.0, 1.0, 7.0, 7.0).to_path(0.1);
+                Node::Path(PathDraw {
+                    path: square,
+                    paint: Paint::Solid(Color::rgba(c(r), c(g), c(b), 1.0)),
+                    style: DrawStyle::Fill(FillRule::NonZero),
+                })
+            });
+            Node::Layer(Layer {
+                opacity: share,
+                blend: BlendMode::Add,
+                ..Layer::new(drawn.into_iter().collect())
+            })
+        })
+        .collect();
+    Frame {
+        nodes: vec![Node::Layer(Layer {
+            shutter: true,
+            ..Layer::new(children)
+        })],
+        ..Frame::default()
+    }
+}
+
+/// The centre pixel of `frame`, 8x8, at `quality`.
+fn centre_at(frame: &Frame, quality: Quality) -> [u8; 4] {
+    let options = RenderOptions {
+        quality,
+        ..RenderOptions::GOLDEN
+    };
+    render_with(frame, 8, 8, options)
+        .unwrap()
+        .pixel(4, 4)
+        .unwrap()
+}
+
+/// Every moment of a shutter the same colour sums to that colour exactly,
+/// at either quality, whatever the count: the ends of a channel, odd
+/// counts, and the most moments a layer takes. Added in 8 bits, each
+/// moment was rounded on its own: under 16 moments `#F1EEE7` came out
+/// `#FFF0F0` and `#E2583E` `#F06040` at fast quality (one-file finding 1).
+#[rstest]
+fn a_still_shutter_keeps_its_colour_at_either_quality(
+    #[values([0, 0, 0], [255, 255, 255], [241, 238, 231], [226, 88, 62], [1, 254, 127])]
+    colour: [u8; 3],
+    #[values(1, 2, 3, 7, 16, 37, 128)] count: usize,
+    #[values(Quality::Fast, Quality::Precise)] quality: Quality,
+) {
+    let frame = shutter(&vec![Some(colour); count]);
+    let [r, g, b] = colour;
+    assert_eq!(
+        centre_at(&frame, quality),
+        [r, g, b, 255],
+        "{count} moments"
+    );
+}
+
+/// Moments of different colours, or some drawing nothing, sum to their
+/// average, rounded once (an image keeps its colours unpremultiplied):
+/// fast quality gives what precise does.
+#[rstest]
+#[case::thirds(&[Some([0, 0, 0]), Some([0, 0, 0]), Some([255, 255, 255])], [85, 85, 85, 255])]
+#[case::halves(&[Some([255, 0, 0]), Some([0, 0, 255])], [128, 0, 128, 255])]
+#[case::one_of_three_drawn(&[Some([255, 255, 255]), None, None], [255, 255, 255, 85])]
+#[case::none_drawn(&[None, None, None], [0, 0, 0, 0])]
+fn a_shutter_sums_its_moments_once(#[case] moments: &[Option<[u8; 3]>], #[case] sum: [u8; 4]) {
+    let frame = shutter(moments);
+    let precise = centre_at(&frame, Quality::Precise);
+    assert!(near(precise, sum), "precise {precise:?}, the sum {sum:?}");
+    assert_eq!(centre_at(&frame, Quality::Fast), precise);
+}
+
+/// A shutter's sum is laid where its moments draw, also partly off the
+/// frame, and blends with what is below as one layer: over a background,
+/// fast quality gives the colours precise does.
+#[test]
+fn a_shutter_over_a_background_draws_as_at_precise_quality() {
+    let moving: Vec<Option<[u8; 3]>> = (0..16).map(|_| Some([226, 88, 62])).collect();
+    let mut frame = shutter(&moving);
+    frame.background = Some(Color::rgba(0.5, 0.5, 0.5, 1.0));
+    let Node::Layer(group) = &mut frame.nodes[0] else {
+        unreachable!("the shutter is a layer");
+    };
+    // Each moment a px further right, the last ones past the frame's edge.
+    for (k, moment) in group.children.iter_mut().enumerate() {
+        let Node::Layer(moment) = moment else {
+            unreachable!("each moment is a layer");
+        };
+        moment.transform = Affine::translate((k as f64 * 0.5, 0.0));
+    }
+    let draw = |quality| {
+        let options = RenderOptions {
+            quality,
+            ..RenderOptions::GOLDEN
+        };
+        render_with(&frame, 8, 8, options).unwrap()
+    };
+    let (fast, precise) = (draw(Quality::Fast), draw(Quality::Precise));
+    for y in 0..8 {
+        for x in 0..8 {
+            let (a, b) = (fast.pixel(x, y).unwrap(), precise.pixel(x, y).unwrap());
+            assert!(near(a, b), "({x}, {y}): fast {a:?}, precise {b:?}");
+        }
+    }
+}

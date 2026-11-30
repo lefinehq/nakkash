@@ -97,6 +97,17 @@ pub struct Layer {
     /// laid at each move and averaged, before it blends. Empty for a
     /// projected layer, whose moves are [`Projection::samples`].
     pub motion: Vec<Affine>,
+    /// Motion blur drawn afresh at each moment ([D57]): its children are
+    /// the moments of one shutter, each at its share of the opacity and
+    /// added ([`BlendMode::Add`]). Their sum is worked out in floats at
+    /// either quality, and the layer then blends as one. Added in 8 bits,
+    /// each moment of `n` would be rounded to a whole level on its own, so
+    /// the sum could be off by up to `n / 2` levels: a still layer under a
+    /// shutter of 16 came out with each channel rounded up to a multiple of
+    /// 16.
+    ///
+    /// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d57-motion-blur-samples-a-layers-motion-over-the-shutter
+    pub shutter: bool,
     /// A plane seen through a camera ([D58]): when set, the layer is drawn
     /// in its own coordinates and laid onto its parent's through this map,
     /// and `transform` is not used.
@@ -256,6 +267,7 @@ impl Layer {
             bounds: None,
             time: 0.0,
             motion: Vec::new(),
+            shutter: false,
             projection: None,
             shared: None,
         }
@@ -270,6 +282,7 @@ impl Layer {
             || !self.effects.is_empty()
             || !self.masks.is_empty()
             || !self.motion.is_empty()
+            || self.shutter
             || self.projection.is_some()
             || self.matte.is_some()
             || self
