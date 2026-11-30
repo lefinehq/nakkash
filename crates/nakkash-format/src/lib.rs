@@ -71,6 +71,7 @@ pub fn color(value: &serde_json::Value) -> Option<[f64; 4]> {
     text::color(value).ok()
 }
 pub use spring::Spring;
+pub use validate::CONTENT_KEYS;
 pub use value::{Value, ValueType};
 pub use write::write_document;
 

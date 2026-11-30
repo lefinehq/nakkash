@@ -1167,7 +1167,7 @@ fn layer_id(id: &str) -> Result<()> {
 }
 
 /// The keys that say what a layer draws, of which it has exactly one.
-const CONTENT_KEYS: [&str; 9] = [
+pub const CONTENT_KEYS: [&str; 9] = [
     TEXT, RECT, SHAPES_KEY, COMP, IMAGE, VIDEO, AUDIO, PIVOT, CAMERA,
 ];
 
