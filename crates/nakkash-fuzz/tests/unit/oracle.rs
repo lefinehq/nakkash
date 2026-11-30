@@ -2,7 +2,7 @@ use pretty_assertions::assert_eq;
 use rstest::rstest;
 use serde_json::{Value, json};
 
-use super::{Oracle, hide_numbers, panic_signature};
+use super::{Oracle, crate_file, hide_numbers, panic_signature};
 use crate::exec::{Child, Runner};
 use crate::predicate::{Candidate, Compare, Predicate, Signature, Spec, Verdict, Witness};
 use crate::probe::Panic;
@@ -265,6 +265,42 @@ fn a_panic_is_signed_by_its_file_and_message_not_its_line() {
     assert_eq!(panic_signature(&at(10)), panic_signature(&at(99)));
     assert_eq!(
         panic_signature(&at(10)),
-        Signature("panic crates/x/src/a.rs: len # index #".into())
+        Signature("panic x/src/a.rs: len # index #".into())
     );
+}
+
+#[rstest]
+#[case::registry(
+    "/Users/someone/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/vello_common-0.4.0/src/util.rs",
+    "vello_common-0.4.0/src/util.rs"
+)]
+#[case::workspace(
+    "crates/nakkash-raster/src/fill/mod.rs",
+    "nakkash-raster/src/fill/mod.rs"
+)]
+#[case::checkout(
+    "/home/ci/work/nakkash/crates/nakkash-raster/src/fill.rs",
+    "nakkash-raster/src/fill.rs"
+)]
+#[case::toolchain("/rustc/0123abcd/library/core/src/option.rs", "core/src/option.rs")]
+#[case::windows(
+    r"C:\Users\a\.cargo\registry\src\idx\linesweeper-0.5.0\src\curve\mod.rs",
+    "linesweeper-0.5.0/src/curve/mod.rs"
+)]
+#[case::no_src("build.rs", "build.rs")]
+#[case::src_first("src/main.rs", "src/main.rs")]
+fn a_panic_s_file_is_named_from_its_crate_folder_on(#[case] file: &str, #[case] expected: &str) {
+    assert_eq!(crate_file(file), expected);
+}
+
+#[test]
+fn a_panic_is_signed_alike_on_every_machine() {
+    let at = |file: &str| Panic {
+        file: file.into(),
+        line: 7,
+        message: "called `Option::unwrap()` on a `None` value".into(),
+    };
+    let mac = "/Users/a/.cargo/registry/src/index.crates.io-1/linesweeper-0.5.0/src/curve/mod.rs";
+    let linux = "/home/b/.cargo/registry/src/index.crates.io-2/linesweeper-0.5.0/src/curve/mod.rs";
+    assert_eq!(panic_signature(&at(mac)), panic_signature(&at(linux)));
 }

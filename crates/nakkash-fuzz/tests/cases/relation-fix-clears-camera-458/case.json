@@ -1,0 +1,35 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "open",
+  "predicate": {
+    "relation": {
+      "name": "fix-clears"
+    }
+  },
+  "frames": [],
+  "signature": "relation fix-clears",
+  "note": "found by the fuzz campaign (guided hour, case 458): the fix line printed for a rect whose exit outlasts a one-frame scene, with a camera parented to it, is refused or leaves its finding",
+  "reduction": {
+    "tests": 63,
+    "cached": 35,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 44,
+    "rounds": 2,
+    "before": {
+      "nodes": 89,
+      "fields": 45,
+      "bytes": 2826
+    },
+    "after": {
+      "nodes": 2,
+      "fields": 4,
+      "bytes": 159
+    },
+    "frames": [
+      3,
+      0
+    ],
+    "seconds": 1.177058083
+  }
+}

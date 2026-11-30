@@ -1,0 +1,5 @@
+{"nakkash":1,"size":"156x28","dur":"1f",
+"layers":[
+{"id":"l0","rect":"133x41","out":"rise 19f"},
+{"id":"l1","camera":true,"parent":"l0","orient":[59,-129,170]}
+]}

@@ -1,0 +1,4 @@
+{"nakkash":1,"dur":"1f",
+"layers":[
+{"id":"l1","shapes":[{"group":[{"group":[{"rect":[2,80]},{"path":"M37.38,232.58 L30.98,167.12 L48.86,19.95 Z"},{"repeater":84,"anchor":[27.12,12.82],"anim":{"rotate":[[2,-7,"out-in-cubic"]],"scale-y":[[0,16,"in-circ"]]}}]}]},{"merge":"exclude"}]}
+]}
