@@ -73,6 +73,23 @@ fn supersample_doubles_the_canvas_and_the_instance() {
     assert_eq!(other.view, View::Half);
 }
 
+#[rstest::rstest]
+// The first campaign's three cases (D103): an effect that reads the grid,
+// in a layer and in a composition, and a pattern that repeats in 1 px.
+#[case::a_bevel(json!({"nakkash":1,"size":"18x143","dur":"11f","layers":[{"id":"l0","shapes":[{"group":[{"star":1}]},{"stroke":"#FFFFFF"}],"fx":[{"bevel":1}]}]}), false)]
+#[case::polar_coordinates_in_a_composition(json!({"nakkash":1,"size":"62x29","dur":"1f","comps":{"c0":{"size":"108x82","dur":"8f","layers":[{"id":"l0","text":"Ö"}]},"w0":{"size":"124x58","dur":"9f","layers":[{"id":"l2","comp":"c0","fx":[{"polar-coordinates":0.1}]}]}},"layers":[{"id":"l2","comp":"w0"}]}), false)]
+#[case::a_1_px_dash_pattern(json!({"nakkash":1,"size":"94x80","dur":"1f","layers":[{"id":"l0","shapes":[{"path":"M85.33,17.08 L54.55,57.34 L67.13,78.58 Z"},{"stroke":"#FFFFFF","gap-2":1,"cap":"square"}]}]}), false)]
+#[case::an_animated_dash_pattern(json!({"nakkash":1,"size":"94x80","dur":"2f","layers":[{"id":"l0","shapes":[{"rect":[40,40]},{"stroke":"#FFFFFF","dash":6,"anim":{"gap":[[0,1],[1,8]]}}]}]}), false)]
+// A pattern of 2 px or more, a solid stroke, and effects that do not read
+// the grid are compared.
+#[case::a_2_px_dash_pattern(json!({"nakkash":1,"size":"94x80","dur":"1f","layers":[{"id":"l0","shapes":[{"rect":[40,40]},{"stroke":"#FFFFFF","gap-2":2,"cap":"square"}]}]}), true)]
+#[case::a_solid_stroke(json!({"nakkash":1,"size":"94x80","dur":"1f","layers":[{"id":"l0","shapes":[{"rect":[40,40]},{"stroke":"#FFFFFF"}]}]}), true)]
+#[case::a_blur(json!({"nakkash":1,"size":"94x80","dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"gaussian-blur":4}]}]}), true)]
+fn supersample_leaves_out_what_draws_on_the_grid(#[case] scene: Value, #[case] compared: bool) {
+    valid(&scene);
+    assert_eq!(supersample(&scene).is_some(), compared);
+}
+
 #[test]
 fn remap_identity_maps_the_layer_s_time_to_itself() {
     let other = remap_identity(&simple()).unwrap();
