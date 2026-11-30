@@ -1,6 +1,6 @@
 [package]
 name = "nakkash-fuzz"
-description = "Finds and shrinks nakkash's bugs with nakkash alone: delta debugging over a scene's own tree to the smallest scene that keeps a predicate, and the cases a test replays (D103)."
+description = "Finds and shrinks nakkash's bugs with nakkash alone: delta debugging over a scene's own tree to the smallest scene that keeps a predicate, probes that observe a candidate in a bounded child process, and the cases a test replays (D103)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -15,10 +15,18 @@ publish.workspace = true
 nakkash-format = { path = "../nakkash-format" }
 # The canonical hash a candidate is cached by.
 nakkash-hash = { path = "../nakkash-hash" }
+# The session a probe opens a candidate in, checks and draws.
+nakkash-engine = { path = "../nakkash-engine" }
+# The resident memory of a probe's child, held to its limit.
+nakkash-machine = { path = "../nakkash-machine" }
+# Frame digests as `render --digest` prints them.
+sha2.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 # The passes of a reduction, iterated in order and named in its stats.
 strum.workspace = true
+# Why a candidate was refused, at debug level.
+tracing.workspace = true
 
 [dev-dependencies]
 pretty_assertions.workspace = true

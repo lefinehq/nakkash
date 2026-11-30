@@ -1871,6 +1871,7 @@ dependencies = [
  "nakkash-engine",
  "nakkash-fonts",
  "nakkash-format",
+ "nakkash-fuzz",
  "nakkash-machine",
  "nakkash-ml",
  "nakkash-onnx",
@@ -2039,14 +2040,18 @@ dependencies = [
 name = "nakkash-fuzz"
 version = "0.0.0"
 dependencies = [
+ "nakkash-engine",
  "nakkash-format",
  "nakkash-hash",
+ "nakkash-machine",
  "pretty_assertions",
  "proptest",
  "rstest",
  "serde",
  "serde_json",
+ "sha2",
  "strum",
+ "tracing",
 ]
 
 [[package]]

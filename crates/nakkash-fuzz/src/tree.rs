@@ -13,11 +13,12 @@
 //!
 //! The keys of a scene, a composition, a layer or an item other than the
 //! ones that hold nodes are its [`Field`]s, all but those that say what the
-//! object is: the scene's version, a layer's id and content key
-//! ([`CONTENT_KEYS`]), an item's kind key.
+//! object is or that it may not leave out: the scene's and compositions'
+//! required keys ([`SCENE_REQUIRED`], [`COMP_REQUIRED`]), a layer's id and
+//! content key ([`CONTENT_KEYS`]), an item's kind key.
 
 use nakkash_format::item::{ANIMATORS, EFFECTS, FINISH, MASKS, SHAPES};
-use nakkash_format::{CONTENT_KEYS, ItemKind, key};
+use nakkash_format::{COMP_REQUIRED, CONTENT_KEYS, ItemKind, SCENE_REQUIRED, key};
 use serde_json::{Map, Value};
 
 use crate::pointer::Pointer;
@@ -146,9 +147,6 @@ const LAYER_HOLDS: [(&str, Holds); 3] = [
     (key::PARAGRAPHS, Holds::Runs),
 ];
 
-/// The scene keys that say what the scene is: never taken out.
-const SCENE_PROTECTED: [&str; 2] = [key::NAKKASH, key::MOTION];
-
 /// Every node of `scene`, parents before their children.
 pub fn nodes(scene: &Value) -> Vec<Node> {
     let mut out = Vec::new();
@@ -228,11 +226,33 @@ pub fn values(scene: &Value) -> Vec<Field> {
 }
 
 /// Takes out every key that holds nodes but holds none, as an empty list
-/// or object reads as one left out: `"fx": []`, `"comps": {}`. A list of
-/// layers and a content key stay, as what they hold says what their object
-/// is. Returns how many it took out.
+/// or object reads as one left out (`"fx": []`, `"comps": {}`), and every
+/// track left without keys, to a fixed point. A list of layers and a
+/// content key stay, as what they hold says what their object is. Returns
+/// how many it took out.
 pub fn tidy(scene: &mut Value) -> usize {
-    let mut empty: Vec<Pointer> = std::iter::once((Pointer::root(), None))
+    let mut removed = 0;
+    loop {
+        let mut empty = empty_holders(scene);
+        if empty.is_empty() {
+            return removed;
+        }
+        empty.sort();
+        for at in empty.iter().rev() {
+            at.remove(scene);
+        }
+        removed += empty.len();
+    }
+}
+
+/// The keys that hold nodes but hold none, and the tracks that hold no
+/// keys, of `scene`.
+fn empty_holders(scene: &Value) -> Vec<Pointer> {
+    let tracks = nodes(scene)
+        .into_iter()
+        .filter(|node| node.kind == NodeKind::Track && node.at.get(scene).is_some_and(is_empty))
+        .map(|node| node.at);
+    std::iter::once((Pointer::root(), None))
         .chain(
             nodes(scene)
                 .into_iter()
@@ -267,12 +287,8 @@ pub fn tidy(scene: &mut Value) -> usize {
             Some(keys)
         })
         .flatten()
-        .collect();
-    empty.sort();
-    for at in empty.iter().rev() {
-        at.remove(scene);
-    }
-    empty.len()
+        .chain(tracks)
+        .collect()
 }
 
 /// Whether a value is an empty list or object.
@@ -284,8 +300,29 @@ fn is_empty(value: &Value) -> bool {
     }
 }
 
+/// The place of the layer `ids` name: the first in the scene's list, each
+/// next one in the composition the one before it shows.
+pub fn layer_pointer(scene: &Value, ids: &[impl AsRef<str>]) -> Option<Pointer> {
+    let (first, rest) = ids.split_first()?;
+    let find = |list: &Pointer, id: &str| {
+        let layers = list.get(scene)?.as_array()?;
+        let index = layers
+            .iter()
+            .position(|l| l.get(key::ID).and_then(Value::as_str) == Some(id))?;
+        Some(list.index(index))
+    };
+    let top = find(&Pointer::root().key(key::LAYERS), first.as_ref())?;
+    rest.iter().try_fold(top, |at, id| {
+        let comp = at.key(key::COMP).get(scene)?.as_str()?;
+        find(
+            &Pointer::root().key(key::COMPS).key(comp).key(key::LAYERS),
+            id.as_ref(),
+        )
+    })
+}
+
 /// How big a scene is, by what a reduction counts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Size {
     /// Its nodes.
@@ -459,8 +496,8 @@ fn holds_nodes(owner: Owner, key: &str) -> bool {
 /// Whether `key` says what its object is.
 fn protected(owner: Owner, key: &str) -> bool {
     match owner {
-        Owner::Scene => SCENE_PROTECTED.contains(&key),
-        Owner::Comp => false,
+        Owner::Scene => SCENE_REQUIRED.contains(&key) || key == key::MOTION,
+        Owner::Comp => COMP_REQUIRED.contains(&key),
         Owner::Layer => key == key::ID || CONTENT_KEYS.contains(&key),
         Owner::Item(kind) => key == kind.name,
     }

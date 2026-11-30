@@ -372,3 +372,53 @@ fn a_missing_version_asks_for_the_new_name() {
     assert_eq!(e.message, "missing `nakkash`");
     assert_eq!(e.expected.as_deref(), Some(r#"e.g. "nakkash":1"#));
 }
+
+/// The scene a test of required keys starts from: every key a scene and
+/// a composition require, and nothing else.
+fn least() -> serde_json::Value {
+    json!({"nakkash": 1, "dur": "1s", "layers": [{"id": "i", "comp": "c"}],
+           "comps": {"c": {"size": "10x10", "dur": "1s", "layers": []}}})
+}
+
+#[test]
+fn a_scene_of_only_the_required_keys_reads() {
+    Document::from_value(least()).unwrap();
+}
+
+#[test]
+fn every_required_key_is_refused_when_left_out() {
+    for key in SCENE_REQUIRED {
+        let mut scene = least();
+        scene.as_object_mut().unwrap().remove(key);
+        let e = Document::from_value(scene).unwrap_err();
+        assert_eq!(
+            (e.kind, e.message),
+            (Kind::Missing, format!("missing `{key}`")),
+            "{key}"
+        );
+    }
+    for key in COMP_REQUIRED {
+        let mut scene = least();
+        scene["comps"]["c"].as_object_mut().unwrap().remove(key);
+        let e = Document::from_value(scene).unwrap_err();
+        assert_eq!(
+            (e.kind, e.message),
+            (Kind::Missing, format!("missing `{key}`")),
+            "{key}"
+        );
+    }
+}
+
+#[test]
+fn every_other_scene_and_composition_key_may_be_left_out() {
+    let optional = |keys: &[&str], required: &[&str]| -> Vec<String> {
+        keys.iter()
+            .filter(|k| !required.contains(k))
+            .map(|k| (*k).to_owned())
+            .collect()
+    };
+    assert!(optional(&SCENE_KEYS, &SCENE_REQUIRED).contains(&"size".to_owned()));
+    assert!(optional(&COMP_KEYS, &COMP_REQUIRED).contains(&"bg".to_owned()));
+    assert!(SCENE_REQUIRED.iter().all(|k| SCENE_KEYS.contains(k)));
+    assert!(COMP_REQUIRED.iter().all(|k| COMP_KEYS.contains(k)));
+}

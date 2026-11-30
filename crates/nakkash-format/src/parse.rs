@@ -196,6 +196,14 @@ pub const COMP_KEYS: [&str; 8] = [
     key::SLOTS,
     key::LAYERS,
 ];
+/// The scene keys a scene may not leave out: its version, duration and
+/// layers. Validation refuses a scene without one; a test keeps the two in
+/// step.
+pub const SCENE_REQUIRED: [&str; 3] = [key::NAKKASH, key::DUR, key::LAYERS];
+
+/// The keys a composition may not leave out: its size, duration and layers.
+pub const COMP_REQUIRED: [&str; 3] = [key::SIZE, key::DUR, key::LAYERS];
+
 /// The keys allowed on a layer besides property names, in the order of
 /// `LayerDoc`'s fields. A property in the registry is also a layer key,
 /// holding its resting value; [`layer_keys`] lists both.

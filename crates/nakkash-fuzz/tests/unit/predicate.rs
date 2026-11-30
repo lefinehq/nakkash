@@ -2,17 +2,25 @@ use pretty_assertions::assert_eq;
 use rstest::rstest;
 use serde_json::json;
 
-use super::{Candidate, Predicate, Signature, Spec, Verdict};
+use super::{Candidate, Predicate, Signature, Spec, Verdict, Witness};
 
 #[rstest]
 #[case::crash(Spec::Crash, json!("crash"))]
 #[case::finding(
-    Spec::Finding { rule: "offscreen".into(), layer: Some("title".into()) },
+    Spec::Finding { rule: "offscreen".into(), layer: Some("title".into()), witness: None },
     json!({"finding": {"rule": "offscreen", "layer": "title"}})
 )]
 #[case::finding_any_layer(
-    Spec::Finding { rule: "overlap".into(), layer: None },
+    Spec::Finding { rule: "overlap".into(), layer: None, witness: None },
     json!({"finding": {"rule": "overlap"}})
+)]
+#[case::finding_unseen(
+    Spec::Finding { rule: "contrast".into(), layer: Some("w".into()), witness: Some(Witness::Unseen) },
+    json!({"finding": {"rule": "contrast", "layer": "w", "witness": "unseen"}})
+)]
+#[case::finding_apart(
+    Spec::Finding { rule: "overlap".into(), layer: Some("b".into()), witness: Some(Witness::Apart { other: "a".into() }) },
+    json!({"finding": {"rule": "overlap", "layer": "b", "witness": {"apart": {"other": "a"}}}})
 )]
 #[case::relation(Spec::Relation { name: "threads".into() }, json!({"relation": {"name": "threads"}}))]
 #[case::threads(Spec::Threads { counts: vec![1, 2, 14] }, json!({"threads": {"counts": [1, 2, 14]}}))]

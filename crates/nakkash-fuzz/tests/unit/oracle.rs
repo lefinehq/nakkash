@@ -1,0 +1,270 @@
+use pretty_assertions::assert_eq;
+use rstest::rstest;
+use serde_json::{Value, json};
+
+use super::{Oracle, hide_numbers, panic_signature};
+use crate::exec::{Child, Runner};
+use crate::predicate::{Candidate, Compare, Predicate, Signature, Spec, Verdict, Witness};
+use crate::probe::Panic;
+use crate::support::scratch;
+
+fn scene() -> Value {
+    json!({"nakkash": 1, "size": "64x32", "fps": 10, "dur": "3f", "bg": "#808080", "layers": [
+        {"id": "sq", "rect": "8x8", "fill": "#FF0000", "position": [8, 8], "anchor": [0, 0]},
+        {"id": "title", "text": "Far away words", "font": "Inter Variable 12 400", "fill": "#000000", "position": [400, 10]}
+    ]})
+}
+
+fn oracle(spec: Spec, name: &str) -> Oracle {
+    let work = scratch(name);
+    Oracle {
+        spec,
+        runner: Runner::InProcess,
+        path: work.join("scene.json"),
+        work,
+    }
+}
+
+fn test(oracle: &mut Oracle, scene: &Value, frames: &[u32]) -> Verdict {
+    oracle.test(Candidate { scene, frames })
+}
+
+#[test]
+fn a_finding_by_rule_and_layer() {
+    let mut on_title = oracle(
+        Spec::Finding {
+            rule: "offscreen".into(),
+            layer: Some("title".into()),
+            witness: None,
+        },
+        "o-find",
+    );
+    assert_eq!(
+        test(&mut on_title, &scene(), &[0]),
+        Verdict::Holds(Signature("finding offscreen title".into()))
+    );
+    let mut on_square = oracle(
+        Spec::Finding {
+            rule: "offscreen".into(),
+            layer: Some("sq".into()),
+            witness: None,
+        },
+        "o-find-2",
+    );
+    assert_eq!(test(&mut on_square, &scene(), &[0]), Verdict::Fails);
+    let mut any = oracle(
+        Spec::Finding {
+            rule: "offscreen".into(),
+            layer: None,
+            witness: None,
+        },
+        "o-find-3",
+    );
+    assert_eq!(
+        test(&mut any, &scene(), &[0]),
+        Verdict::Holds(Signature("finding offscreen".into()))
+    );
+}
+
+#[test]
+fn a_scene_that_does_not_open_is_unresolved() {
+    let mut find = oracle(
+        Spec::Finding {
+            rule: "offscreen".into(),
+            layer: None,
+            witness: None,
+        },
+        "o-bad",
+    );
+    let bad = json!({"nakkash": 1, "dur": "1f", "layers": [{"id": "a"}]});
+    assert!(matches!(
+        test(&mut find, &bad, &[0]),
+        Verdict::Unresolved(_)
+    ));
+}
+
+#[test]
+fn thread_counts_that_draw_alike_do_not_hold() {
+    let mut threads = oracle(
+        Spec::Threads {
+            counts: vec![1, 2, 3],
+        },
+        "o-threads",
+    );
+    assert_eq!(test(&mut threads, &scene(), &[0, 2]), Verdict::Fails);
+}
+
+#[test]
+fn a_region_past_its_stored_frame() {
+    let dir = scratch("o-region");
+    let session = nakkash_engine::Session::open_text("scene.json", scene().to_string()).unwrap();
+    std::fs::write(
+        dir.join("f.png"),
+        session.render(0.0).unwrap().to_png().unwrap(),
+    )
+    .unwrap();
+    let spec = |max| Spec::Region {
+        frame: dir.join("f.png"),
+        rect: [0, 0, 64, 32],
+        max,
+    };
+    let mut exact = oracle(spec(0), "o-region-a");
+    assert_eq!(test(&mut exact, &scene(), &[0]), Verdict::Fails);
+    let mut moved = scene();
+    moved["layers"][0]["fill"] = json!("#FF0010");
+    assert_eq!(
+        test(&mut exact, &moved, &[0]),
+        Verdict::Holds(Signature("region".into()))
+    );
+    let mut loose = oracle(spec(16), "o-region-b");
+    assert_eq!(test(&mut loose, &moved, &[0]), Verdict::Fails);
+    assert_eq!(
+        test(&mut exact, &scene(), &[]),
+        Verdict::Fails,
+        "a region needs a frame"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn builds_differ_by_their_output_or_exit() {
+    let spec = |old: &str, new: &str| Spec::Builds {
+        old: old.into(),
+        new: new.into(),
+        compare: Compare::Digests,
+    };
+    let mut same = oracle(spec("/bin/echo", "/bin/echo"), "o-builds-a");
+    assert_eq!(test(&mut same, &scene(), &[0, 2]), Verdict::Fails);
+    let mut differ = oracle(spec("/bin/echo", "/usr/bin/true"), "o-builds-b");
+    assert_eq!(
+        test(&mut differ, &scene(), &[0]),
+        Verdict::Holds(Signature("builds digests differ".into()))
+    );
+    let mut exits = oracle(spec("/usr/bin/true", "/usr/bin/false"), "o-builds-c");
+    assert_eq!(
+        test(&mut exits, &scene(), &[0]),
+        Verdict::Holds(Signature("builds digests exit Some(0)/Some(1)".into()))
+    );
+    assert_eq!(
+        test(&mut same, &scene(), &[]),
+        Verdict::Fails,
+        "digests need a frame"
+    );
+    let mut checks = oracle(
+        Spec::Builds {
+            old: "/bin/echo".into(),
+            new: "/usr/bin/true".into(),
+            compare: Compare::Check,
+        },
+        "o-builds-d",
+    );
+    let Verdict::Holds(Signature(seen)) = test(&mut checks, &scene(), &[]) else {
+        panic!("echo and true print differently")
+    };
+    assert!(seen.starts_with("builds check -check "), "{seen}");
+}
+
+#[test]
+fn a_finding_must_hold_over_a_frame_of_the_case() {
+    let mut on_title = oracle(
+        Spec::Finding {
+            rule: "offscreen".into(),
+            layer: Some("title".into()),
+            witness: None,
+        },
+        "o-frames",
+    );
+    assert_eq!(test(&mut on_title, &scene(), &[]), Verdict::Fails);
+    assert_eq!(
+        test(&mut on_title, &scene(), &[9]),
+        Verdict::Fails,
+        "past the scene's 3 frames"
+    );
+    assert!(matches!(
+        test(&mut on_title, &scene(), &[9, 1]),
+        Verdict::Holds(_)
+    ));
+}
+
+#[test]
+fn a_witness_holds_against_the_finding() {
+    let witness = |w| Spec::Finding {
+        rule: "offscreen".into(),
+        layer: Some("title".into()),
+        witness: Some(w),
+    };
+    // The title is past the edge: it shows nowhere.
+    let mut unseen = oracle(witness(Witness::Unseen), "o-unseen");
+    assert_eq!(
+        test(&mut unseen, &scene(), &[0]),
+        Verdict::Holds(Signature("finding offscreen title unseen".into()))
+    );
+    let mut seen = scene();
+    seen["layers"][1]["position"] = json!([50, 10]);
+    seen["dur"] = json!("3f");
+    // On the canvas it shows, and no longer leaves it either way.
+    assert_eq!(test(&mut unseen, &seen, &[0]), Verdict::Fails);
+    // Apart from the square: one of the two shows nothing, so not apart.
+    let mut apart = oracle(witness(Witness::Apart { other: "sq".into() }), "o-apart");
+    assert_eq!(test(&mut apart, &scene(), &[0]), Verdict::Fails);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_crash_of_a_child_holds_by_how_it_ended() {
+    // `false` exits 1 without an answer: a crash, by its code.
+    let mut crash = Oracle {
+        runner: Runner::Child(Child::of("/usr/bin/false")),
+        ..oracle(Spec::Crash, "o-crash")
+    };
+    assert_eq!(
+        test(&mut crash, &scene(), &[0]),
+        Verdict::Holds(Signature("exit 1".into()))
+    );
+}
+
+#[test]
+fn a_scene_that_draws_does_not_crash() {
+    let mut crash = oracle(Spec::Crash, "o-no-crash");
+    assert_eq!(test(&mut crash, &scene(), &[0]), Verdict::Fails);
+}
+
+#[test]
+fn the_lines_two_checks_differ_by() {
+    let old = b"E offscreen title 0-29f +69px; fix: title at=\"795 center\"\nW text_hold title 0-29f 1s <1.1\nOK 2\n";
+    let new = b"E offscreen title 0-29f +69px; fix: title position=[155,600]\nW text_hold title 0-29f 1s <1.1\nOK 2\n";
+    assert_eq!(
+        super::line_difference(old, new),
+        "-E offscreen title #-#f +#px; fix: title at=\"# center\" | +E offscreen title #-#f +#px; fix: title position=[#,#]"
+    );
+    assert_eq!(
+        super::line_difference(b"OK 3\n", b"OK 4\n"),
+        "",
+        "only numbers differ"
+    );
+}
+
+#[rstest]
+#[case(
+    "index out of bounds: the len is 3 but the index is 12",
+    "index out of bounds: the len is # but the index is #"
+)]
+#[case("frame 0042 of 120f", "frame # of #f")]
+#[case("no digits", "no digits")]
+fn numbers_are_hidden(#[case] text: &str, #[case] expected: &str) {
+    assert_eq!(hide_numbers(text), expected);
+}
+
+#[test]
+fn a_panic_is_signed_by_its_file_and_message_not_its_line() {
+    let at = |line| Panic {
+        file: "crates/x/src/a.rs".into(),
+        line,
+        message: "len 3 index 9".into(),
+    };
+    assert_eq!(panic_signature(&at(10)), panic_signature(&at(99)));
+    assert_eq!(
+        panic_signature(&at(10)),
+        Signature("panic crates/x/src/a.rs: len # index #".into())
+    );
+}

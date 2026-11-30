@@ -1,0 +1,6 @@
+{"nakkash":1,"dur":"19f",
+"layers":[
+{"id":"a","text":"D"},
+{"id":"mb","rect":"1920x1080","hidden":true,"anchor":[0,0],"position":[0,0],"anim":{"scale-x":[[10,0.001,"cubic(.65,0,.35,1)"],[28,1]]}},
+{"id":"b","text":"Final cut.","font":"Inter Variable 168 800","matte":"mb alpha"}
+]}

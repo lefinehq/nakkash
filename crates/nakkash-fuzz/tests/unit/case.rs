@@ -12,6 +12,7 @@ fn case() -> Case {
         predicate: Spec::Finding {
             rule: "offscreen".into(),
             layer: Some("title".into()),
+            witness: None,
         },
         frames: vec![0, 4],
         signature: Signature("offscreen title".into()),

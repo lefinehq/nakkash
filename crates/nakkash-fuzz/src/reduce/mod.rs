@@ -3,7 +3,8 @@
 //! still holds on with the signature it saw first.
 //!
 //! A reduction runs its passes in order, coarse to fine, and runs them all
-//! again until a round changes nothing ([`Pass`]):
+//! again until a round changes nothing ([`Pass`]; [`Options::passes`] may
+//! choose fewer):
 //!
 //! 1. **Frames**: [`ddmin`] over the frames the predicate looks at.
 //! 2. **Duration**: the scene's `dur` cut to just past the last of them.
@@ -44,7 +45,7 @@ use crate::refs::repair;
 use crate::tree::{self, Size, fields, nodes, nodes_at};
 
 /// The passes of a round, in order.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::EnumIter)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display)]
 #[strum(serialize_all = "kebab-case")]
 pub enum Pass {
     /// The frames the predicate looks at.
@@ -63,6 +64,22 @@ pub enum Pass {
     Canvas,
 }
 
+/// Every pass, in the order a round runs them.
+pub const ALL_PASSES: [Pass; 7] = [
+    Pass::Frames,
+    Pass::Duration,
+    Pass::Flatten,
+    Pass::Nodes,
+    Pass::Fields,
+    Pass::Values,
+    Pass::Canvas,
+];
+
+/// The passes that take out or flatten parts of the scene and change
+/// nothing else: what keeps a region of a frame where it is, for
+/// localising.
+pub const STRUCTURE_PASSES: [Pass; 2] = [Pass::Flatten, Pass::Nodes];
+
 /// How a reduction runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Options {
@@ -70,6 +87,8 @@ pub struct Options {
     pub max_rounds: usize,
     /// The smallest side the canvas is halved to, in px.
     pub min_side: u32,
+    /// The passes a round runs, in order.
+    pub passes: &'static [Pass],
 }
 
 impl Default for Options {
@@ -77,6 +96,7 @@ impl Default for Options {
         Options {
             max_rounds: 12,
             min_side: 16,
+            passes: &ALL_PASSES,
         }
     }
 }
@@ -98,9 +118,9 @@ pub struct Stats {
     /// Rounds run.
     pub rounds: usize,
     /// The scene's size before.
-    pub before: Option<Size>,
+    pub before: Size,
     /// Its size after.
-    pub after: Option<Size>,
+    pub after: Size,
     /// Frames before and after.
     pub frames: [usize; 2],
     /// Seconds the reduction took.
@@ -159,7 +179,7 @@ pub fn reduce(
         signature,
         cache: HashMap::new(),
         stats: Stats {
-            before: Some(Size::of(&scene)),
+            before: Size::of(&scene),
             frames: [frames.len(), 0],
             ..Stats::default()
         },
@@ -176,7 +196,7 @@ pub fn reduce(
         mut stats,
         ..
     } = search;
-    stats.after = Some(Size::of(&scene));
+    stats.after = Size::of(&scene);
     stats.frames[1] = frames.len();
     stats.seconds = started.elapsed().as_secs_f64();
     Ok(Reduced {
@@ -211,10 +231,10 @@ struct Search<'p> {
 impl Search<'_> {
     /// Rounds of every pass until one changes nothing.
     fn run(&mut self) {
-        use strum::IntoEnumIterator;
         while self.stats.rounds < self.options.max_rounds {
             self.stats.rounds += 1;
-            let changed: Vec<bool> = Pass::iter().map(|pass| self.pass(pass)).collect();
+            let passes = self.options.passes;
+            let changed: Vec<bool> = passes.iter().map(|pass| self.pass(*pass)).collect();
             if !changed.contains(&true) {
                 break;
             }
@@ -371,8 +391,9 @@ impl Search<'_> {
             return *outcome;
         }
         let outcome = match Document::from_value(scene.clone()) {
-            Err(_) => {
+            Err(refusal) => {
                 self.stats.refused += 1;
+                tracing::debug!(target: "nakkash_fuzz::refused", %refusal, "a candidate the format refuses");
                 Outcome::Unresolved
             }
             Ok(_) => {

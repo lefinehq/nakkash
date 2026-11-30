@@ -1,0 +1,39 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "open",
+  "predicate": {
+    "finding": {
+      "rule": "contrast",
+      "layer": "word",
+      "witness": "unseen"
+    }
+  },
+  "frames": [
+    15
+  ],
+  "signature": "finding contrast word unseen",
+  "reduction": {
+    "tests": 12,
+    "cached": 0,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 0,
+    "rounds": 2,
+    "before": {
+      "nodes": 6,
+      "fields": 9,
+      "bytes": 424
+    },
+    "after": {
+      "nodes": 2,
+      "fields": 0,
+      "bytes": 95
+    },
+    "frames": [
+      1,
+      1
+    ],
+    "seconds": 0.464385917
+  },
+  "note": "the contrast rule measures text that an opaque layer above it hides: the text shows nowhere, yet the check reports E contrast"
+}
