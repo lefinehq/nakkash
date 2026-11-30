@@ -63,6 +63,114 @@ fn the_closure_is_the_binarys_crates_in_the_tree() {
     );
 }
 
+/// A package of the tree, keyed as the lock names it.
+fn tree_package(name: &str) -> PackageKey {
+    PackageKey {
+        name: name.to_owned(),
+        version: "0.0.0".to_owned(),
+        source: None,
+    }
+}
+
+#[test]
+fn every_package_of_the_closure_is_kept_as_the_lock_resolves_it() {
+    let read = read(&fixture("workspace")).unwrap();
+    assert_eq!(read.roots, closure(&fixture("workspace")).unwrap());
+    let packages: Vec<(&str, Vec<&str>)> = (read.resolved.packages.iter())
+        .map(|(key, resolution)| {
+            assert_eq!((key.version.as_str(), key.source.as_ref()), ("0.0.0", None));
+            let deps = resolution
+                .deps
+                .iter()
+                .map(|dep| dep.name.as_str())
+                .collect();
+            (key.name.as_str(), deps)
+        })
+        .collect();
+    // The development dependency `fx-dev` builds no binary, and `fx-unused`
+    // is no dependency: neither is in the closure, nor a dependency in it.
+    assert_eq!(
+        packages,
+        [
+            ("fx-app", vec!["fx-base"]),
+            ("fx-base", vec!["fx-derive", "fx-gen", "fx-vend"]),
+            ("fx-derive", vec![]),
+            ("fx-gen", vec![]),
+            ("fx-vend", vec![]),
+        ]
+    );
+}
+
+/// A closure of `packages`, each a name, its features and what it depends
+/// on.
+fn resolved_of(packages: &[(&str, &[&str], &[&str])]) -> Resolved {
+    Resolved {
+        packages: (packages.iter())
+            .map(|(name, features, deps)| {
+                let resolution = Resolution {
+                    features: features.iter().map(|f| (*f).to_owned()).collect(),
+                    deps: deps.iter().map(|dep| tree_package(dep)).collect(),
+                };
+                (tree_package(name), resolution)
+            })
+            .collect(),
+    }
+}
+
+#[test]
+fn packages_resolved_otherwise_are_changed() {
+    let base = resolved_of(&[
+        ("app", &[], &["lib"]),
+        ("lib", &["a"], &[]),
+        ("old", &[], &[]),
+    ]);
+    let same = base.clone();
+    assert!(base.changed(&same).is_empty());
+    let candidate = resolved_of(&[
+        ("app", &[], &["lib"]),
+        ("lib", &["a", "b"], &[]),
+        ("new", &[], &[]),
+    ]);
+    let changed: Vec<&str> = (base.changed(&candidate).into_iter())
+        .map(|key| key.name.as_str())
+        .collect();
+    assert_eq!(changed, ["lib", "new", "old"]);
+    // Another version is another package.
+    let mut bumped = base.clone();
+    let (key, resolution) = bumped.packages.pop_first().unwrap();
+    bumped.packages.insert(
+        PackageKey {
+            version: "0.0.1".into(),
+            ..key
+        },
+        resolution,
+    );
+    let changed: Vec<&str> = (base.changed(&bumped).into_iter())
+        .map(|key| key.name.as_str())
+        .collect();
+    assert_eq!(changed, ["app", "app"]);
+}
+
+#[test]
+fn a_package_s_dependants_are_found_through_any_number_of_dependencies() {
+    let resolved = resolved_of(&[
+        ("bin", &[], &["mid"]),
+        ("mid", &[], &["leaf"]),
+        ("leaf", &[], &[]),
+        ("other", &[], &[]),
+    ]);
+    let names = |seeds: &[&str]| -> Vec<String> {
+        resolved
+            .dependants(&seeds.iter().copied().collect())
+            .into_iter()
+            .collect()
+    };
+    assert_eq!(names(&["leaf"]), ["bin", "leaf", "mid"]);
+    assert_eq!(names(&["other"]), ["other"]);
+    assert_eq!(names(&["absent"]), Vec::<String>::new());
+    assert_eq!(names(&[]), Vec::<String>::new());
+}
+
 #[test]
 fn the_closure_and_sources_of_this_repository_read() {
     let tree = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");

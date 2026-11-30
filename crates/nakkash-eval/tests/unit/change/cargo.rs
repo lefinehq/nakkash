@@ -75,3 +75,23 @@ proptest! {
         let _ = diff(Some(&a), Some(&b), &rules().manifest);
     }
 }
+
+#[rstest]
+#[case::a_package("[package]\nname = \"fx\"\nversion = \"1.0.0\"\n", Some("fx"))]
+#[case::a_package_and_its_tables(
+    "[package]\nname = \"fx\"\n\n[dependencies]\nserde = \"1\"\n\n[features]\nrc = []\n",
+    Some("fx")
+)]
+#[case::a_workspace_root_with_a_package(
+    "[package]\nname = \"fx\"\n\n[workspace]\nmembers = []\n",
+    None
+)]
+#[case::a_virtual_workspace("[workspace]\nmembers = [\"a\"]\n", None)]
+#[case::not_toml("[package", None)]
+#[case::a_package_without_a_name("[package]\nversion = \"1.0.0\"\n", None)]
+fn a_manifest_names_its_package_when_it_is_no_workspace_s_root(
+    #[case] text: &str,
+    #[case] expected: Option<&str>,
+) {
+    assert_eq!(package(text).as_deref(), expected);
+}

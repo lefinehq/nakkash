@@ -11,7 +11,7 @@ use proptest::prelude::*;
 use rstest::rstest;
 
 use super::*;
-use crate::source::crates::{CrateKind, CrateRoot};
+use crate::source::crates::{CrateKind, CrateRoot, PackageKey, Resolution, Resolved};
 use crate::source::tests::{library, repo};
 use crate::support::{git, scratch};
 
@@ -788,4 +788,155 @@ proptest! {
     fn a_never_panicking_file_list_reader(bytes in any::<Vec<u8>>()) {
         let _ = files::parse(&bytes);
     }
+}
+
+/// The fixture's closure as the lock resolves it: `fx` on `serde` of
+/// `serde_version` with `features`, and a tool's `object` that `fx` does
+/// not depend on, which is so in no closure of the binary and is left out.
+fn fixture_resolved(serde_version: &str, features: &[&str]) -> Resolved {
+    let serde = PackageKey {
+        name: "serde".to_owned(),
+        version: serde_version.to_owned(),
+        source: Some("registry+https://github.com/rust-lang/crates.io-index".to_owned()),
+    };
+    let fx = PackageKey {
+        name: "fx".to_owned(),
+        version: "0.0.0".to_owned(),
+        source: None,
+    };
+    let serde_resolution = Resolution {
+        features: features.iter().map(|f| (*f).to_owned()).collect(),
+        deps: BTreeSet::new(),
+    };
+    let fx_resolution = Resolution {
+        features: BTreeSet::new(),
+        deps: BTreeSet::from([serde.clone()]),
+    };
+    Resolved {
+        packages: BTreeMap::from([(serde, serde_resolution), (fx, fx_resolution)]),
+    }
+}
+
+/// The change from the base tree to it with `edits`, on a Mac, each tree
+/// read with the closure `resolved` gives it.
+fn judged_resolved(
+    name: &str,
+    edits: &[(&str, Option<&str>)],
+    resolved: (Resolved, Resolved),
+) -> Change {
+    let base = checkout_of(&format!("{name}-b"), BASE);
+    let files = edited(BASE, edits);
+    let borrowed: Vec<(&str, &str)> = files
+        .iter()
+        .map(|(p, t)| (p.as_str(), t.as_str()))
+        .collect();
+    let candidate = checkout_of(&format!("{name}-c"), &borrowed);
+    let b = Side {
+        resolved: Some(resolved.0),
+        ..Side::read(&base, roots(false)).unwrap()
+    };
+    let c = Side {
+        resolved: Some(resolved.1),
+        ..Side::read(&candidate, roots(false)).unwrap()
+    };
+    Change::of(&b, &c, &rules(), Known::named("aarch64-macos")).unwrap()
+}
+
+/// The crates a code verdict scopes whole.
+fn whole_crates(verdict: &Verdict) -> Vec<String> {
+    match verdict {
+        Verdict::Code { modules, .. } => (modules.iter())
+            .inspect(|scope| assert!(scope.module.is_empty(), "{scope:?}"))
+            .map(|scope| scope.krate.clone())
+            .collect(),
+        other => panic!("not code: {other:?}"),
+    }
+}
+
+#[test]
+fn a_lock_change_reaches_the_crates_of_the_packages_it_resolves_otherwise() {
+    let lock = [("Cargo.lock", Some("# lock 2\n"))];
+    // `serde` moved: `fx` depends on it, so `fx` is reached, whole.
+    let moved = (
+        fixture_resolved("1.0.0", &[]),
+        fixture_resolved("1.0.1", &[]),
+    );
+    let change = judged_resolved("resolved-version", &lock, moved);
+    assert_eq!(whole_crates(&change.verdict), ["fx"]);
+    // Another feature of it is another build of it.
+    let featured = (
+        fixture_resolved("1.0.0", &[]),
+        fixture_resolved("1.0.0", &["rc"]),
+    );
+    let change = judged_resolved("resolved-feature", &lock, featured);
+    assert_eq!(whole_crates(&change.verdict), ["fx"]);
+    // The binary's closure resolved alike: the lock changed for another
+    // build, and the binary's code did not.
+    let alike = (
+        fixture_resolved("1.0.0", &[]),
+        fixture_resolved("1.0.0", &[]),
+    );
+    let change = judged_resolved("resolved-alike", &lock, alike);
+    assert_eq!(change.verdict, Verdict::Nothing);
+}
+
+#[test]
+fn a_package_manifest_reaches_its_package_and_its_dependants() {
+    let alike = || {
+        (
+            fixture_resolved("1.0.0", &[]),
+            fixture_resolved("1.0.0", &[]),
+        )
+    };
+    // The fixture's manifest declares `fx`: a change that builds other
+    // code reaches `fx`, though its closure resolves alike.
+    let edition = replaced(
+        "Cargo.toml",
+        "description",
+        "edition = \"2024\"\ndescription",
+    );
+    let change = judged_resolved(
+        "resolved-manifest",
+        &[("Cargo.toml", Some(edition.as_str()))],
+        alike(),
+    );
+    assert_eq!(whole_crates(&change.verdict), ["fx"]);
+    // A tool's package, in no closure of the binary, reaches nothing.
+    let tool = "[package]\nname = \"tool\"\nversion = \"0.1.0\"\n";
+    let change = judged_resolved(
+        "resolved-tool",
+        &[("tools/x/Cargo.toml", Some(tool))],
+        alike(),
+    );
+    assert_eq!(change.verdict, Verdict::Nothing);
+    // A harmless change stays nothing; a plain rule still speaks first.
+    let words = replaced("Cargo.toml", "a fixture", "the fixture");
+    let change = judged_resolved(
+        "resolved-words",
+        &[("Cargo.toml", Some(words.as_str()))],
+        alike(),
+    );
+    assert_eq!(change.verdict, Verdict::Nothing);
+}
+
+#[test]
+fn a_workspace_root_and_a_tree_read_without_its_closure_stay_global() {
+    let alike = (
+        fixture_resolved("1.0.0", &[]),
+        fixture_resolved("1.0.0", &[]),
+    );
+    let root = replaced(
+        "Cargo.toml",
+        "[dependencies]",
+        "[workspace]\n\n[dependencies]",
+    );
+    let change = judged_resolved(
+        "resolved-root",
+        &[("Cargo.toml", Some(root.as_str()))],
+        alike,
+    );
+    assert_eq!(is(&change.verdict), Is::Global);
+    // Without the closures the lock is global, as the rules say.
+    let change = judged("resolved-none", &[("Cargo.lock", Some("# lock 2\n"))]);
+    assert_eq!(is(&change.verdict), Is::Global);
 }

@@ -3,14 +3,50 @@
 //! harmless` names (under `[package]` or `[workspace.package]`) builds the
 //! same code; any other change may not ([`CodeKind::Manifest`]).
 //!
+//! A manifest of one package, not a workspace's root, is also read for
+//! that package's name ([`package`]), so its change can be scoped to the
+//! code built from that package and what depends on it.
+//!
 //! [`CodeKind::Manifest`]: crate::rules::CodeKind::Manifest
 
+use serde::Deserialize;
+use serde::de::IgnoredAny;
 use toml::Table;
 
 use crate::rules::{Manifest, PackageKey};
 
 /// The file name of a Cargo manifest.
 pub const MANIFEST: &str = "Cargo.toml";
+
+/// The file name of a Cargo lock.
+pub const LOCK: &str = "Cargo.lock";
+
+/// What a manifest declares, as far as [`package`] reads it.
+#[derive(Debug, Deserialize)]
+struct Declares {
+    /// Its package.
+    package: Option<Named>,
+    /// Its workspace, when it is a workspace's root.
+    workspace: Option<IgnoredAny>,
+}
+
+/// A package's name.
+#[derive(Debug, Deserialize)]
+struct Named {
+    /// The name.
+    name: String,
+}
+
+/// The package the manifest `text` declares, when it declares one and is
+/// no workspace's root: a root's tables (its profiles, patches, shared
+/// dependencies) reach every package of the workspace.
+pub fn package(text: &str) -> Option<String> {
+    let declares: Declares = toml::from_str(text).ok()?;
+    match (declares.package, declares.workspace) {
+        (Some(package), None) => Some(package.name),
+        _ => None,
+    }
+}
 
 /// The tables a package's harmless keys are under, each a path of keys.
 const PACKAGE_TABLES: &[&[&str]] = &[&["package"], &["workspace", "package"]];
