@@ -1,0 +1,54 @@
+Status: Accepted · 2026-11-30
+
+# A minimal-repro factory and a scene fuzzer
+
+**Goal:** nakkash finds and shrinks its own bugs ([D103](../design/decisions.md#d103-bugs-are-shrunk-to-minimal-scenes-by-delta-debugging-and-found-by-scenes-generated-from-the-formats-tables-and-judged-by-metamorphic-relations)). `nakkash reduce` turns a scene and a predicate into the smallest scene that keeps it, written as a case a test replays; `nakkash fuzz` generates and mutates scenes from the format's tables, judges them by metamorphic relations, keeps the ones that reach new code and hands every violation to `reduce`.
+
+```text
+$ nakkash reduce film.json --predicate 'relation still-blur' --out cases/keyed-text-blur
+reduced 1,204 nodes to 4 in 212 tests (31 cached, 0 refused), 9.8 s
+$ nakkash fuzz --out runs/r1 --jobs 4 --hours 1 --cover-bin target-cov/release/nakkash --profile-tools "$TOOLS" --stats
+```
+
+## Where we start
+
+The triage of the showcase films (2026-11-30) found 19 engine findings by watching frames, and cut each to a repro by hand: 20 scenes of 212 to 757 bytes. Nothing in the repository makes a repro, generates a scene, or checks a relation between two renders; the only frame-level oracles are the golden images, the thread-count test of [D75](../design/decisions.md#d75-a-frame-is-drawn-on-every-thread-of-its-render) on a fixed set, and the fidelity corpus against references. The evaluator ([D98](../design/decisions.md#d98-the-evaluator-decides-which-frames-a-change-can-affect-from-the-code-each-frame-ran)) counts the functions a frame runs, with a build made with coverage counters.
+
+A child `nakkash render --digest` of a small scene takes 10 to 20 ms on the Mac (release, one thread), so a probe per test is affordable.
+
+## Steps
+
+Each is one pull request, merged when its checks pass and the touched crates' tests pass locally.
+
+| # | What | Crates |
+|---|---|---|
+| 0 | D103 and this plan | docs |
+| a | The reduce core: generic `ddmin` and hierarchical delta debugging; the scene as a tree from the format's tables with its references; the reducers, valid by construction; the predicate interface; the case and its fixture; the replay test of `tests/cases/` | `nakkash-fuzz` (new) |
+| b | `nakkash reduce` and `nakkash probe`; the predicates `crash`, `finding`, `threads`, `builds` and `region`; bounded child probes; `--localise` for fidelity; measured on the showcase repros | `nakkash-fuzz`, `nakkash-cli` |
+| c | The generator from the format's tables, with its form table checked against `LAYER_KEYS` and `CONTENT_KEYS`, and scene mutation | `nakkash-fuzz`, `nakkash-format` (tables made public) |
+| d | The metamorphic relations, each calibrated, and the `relation` predicate | `nakkash-fuzz` |
+| e | The fuzz loop: corpus, features from coverage through `nakkash-profile` (the evaluator's reader, moved), handoff to `reduce`, dedupe, bounds and `--stats` | `nakkash-fuzz`, `nakkash-profile` (new), `nakkash-eval`, `nakkash-cli` |
+| f | The first campaign on the Mac, 4 jobs; findings filed with their cases | reports only |
+
+## Targets
+
+Measured on the Mac (`nice -n 10`, at most 4 probes at once), each filled in by the step that reaches it.
+
+| Target | Before | Goal | Measured |
+|---|---|---|---|
+| Showcase repros reduced automatically, each from the hand-made repro and from its film where the film still shows it on the build it was found on | 0 of 20 (by hand) | every one that a predicate of D103 can express | — |
+| Reduced size against the hand-made repro, in nodes | hand-made | no larger, median | — |
+| Time per reduction | a person's session | median under 60 s | — |
+| Candidates refused by validation | — | under 5 % | — |
+| Generated scenes the validation accepts | — | 99 %, every refusal filed | — |
+| Relations implemented, calibrated, each with a test that catches a seeded violation | 0 | 12 of the 15 of D103 | — |
+| Known findings found again by the fuzzer on the build before their fixes (`cf908b77`): a fix line the edit refuses, a fix line that leaves the layer unsafe (both fixed by #347), an instance's value not reaching its composition's `bg` (#346), `fast` quality losing colour under motion blur, keyed text ghosting through the shutter, `edit` rewriting the file's layout | 0 | 3 of 6 within one CPU-hour | — |
+| New functions reached per hour, guided against unguided, first hour | — | guided 1.5 × unguided | — |
+| Bugs found per CPU-hour, distinct signatures | — | reported | — |
+| Swap growth, frames written to disk | — | none | — |
+
+## Rules for the campaign
+
+- At most 4 probes at once under `nice -n 10`, each within a memory budget and a resident-memory limit, with a wall-time limit; the run stops itself when swap grows.
+- No frame is written; the corpus is scene files, the findings are case folders.
+- A violation is a finding only after its case is reduced and replays from its folder alone. Engine bugs found are listed, with their cases, in the run's findings; they are fixed in pull requests of their own, never in this work.
