@@ -174,6 +174,39 @@ fn swap_changes_read_as_a_line() {
     assert_eq!(Swap::Used(0).since(before), "unknown");
 }
 
+#[test]
+fn swap_grown_counts_only_what_was_added() {
+    let before = Swap::Pages { ins: 10, outs: 5 };
+    // Pages read back in add no swap; pages written out do, by the page.
+    assert_eq!(
+        Swap::Pages { ins: 99, outs: 5 }.grown(before, 4096),
+        Some(0)
+    );
+    assert_eq!(
+        Swap::Pages { ins: 10, outs: 8 }.grown(before, 4096),
+        Some(3 * 4096)
+    );
+    assert_eq!(
+        Swap::Pages { ins: 10, outs: 8 }.grown(before, 16384),
+        Some(3 * 16384)
+    );
+    // Swap used: the rise, and none when it fell.
+    assert_eq!(
+        Swap::Used(3 * MIB).grown(Swap::Used(MIB), 4096),
+        Some(2 * MIB)
+    );
+    assert_eq!(Swap::Used(MIB).grown(Swap::Used(3 * MIB), 4096), Some(0));
+    // Counts of two kinds say nothing.
+    assert_eq!(Swap::Used(MIB).grown(before, 4096), None);
+    assert_eq!(before.grown(Swap::Used(0), 4096), None);
+}
+
+#[test]
+fn a_page_is_a_power_of_two_of_at_least_4_kib() {
+    let page = page_size();
+    assert!(page >= 4096 && page.is_power_of_two(), "{page}");
+}
+
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
 fn the_machine_says_what_it_holds_and_what_was_used() {

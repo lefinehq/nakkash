@@ -2,7 +2,8 @@
 //! merged profile ([`text`]: each function's counters, by its symbol) and
 //! the JSON export of a binary's coverage map ([`export`]: each function's
 //! symbol, file and lines). A symbol's crate is read from its mangling
-//! ([`symbol`]).
+//! ([`symbol`]), and a raw profile is merged into text by the toolchain's
+//! profile tool ([`merge`]).
 //!
 //! Function symbols and hashes depend on the build (its paths and its
 //! platform), so a profile is only ever matched against the export of the
@@ -17,5 +18,6 @@
 //! [D98]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d98-the-evaluator-decides-which-frames-a-change-can-affect-from-the-code-each-frame-ran
 
 pub mod export;
+pub mod merge;
 pub mod symbol;
 pub mod text;

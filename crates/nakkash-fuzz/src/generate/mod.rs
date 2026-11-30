@@ -95,6 +95,21 @@ impl Tally {
         }
     }
 
+    /// Adds what `other` counted to this tally, keeping the first message
+    /// of a key refused in both.
+    pub fn absorb(&mut self, other: Tally) {
+        self.scenes += other.scenes;
+        self.clean += other.clean;
+        self.keys += other.keys;
+        for (key, refusal) in other.refused {
+            let kept = self.refused.entry(key).or_insert_with(|| Refusal {
+                count: 0,
+                message: refusal.message,
+            });
+            kept.count += refusal.count;
+        }
+    }
+
     /// The share of scenes drawn with no key refused, from 0 to 1.
     pub fn clean_share(&self) -> f64 {
         match self.scenes {

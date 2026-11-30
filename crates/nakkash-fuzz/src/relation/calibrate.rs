@@ -183,7 +183,7 @@ fn keep(work: &Path, relation: &str, seed: u64, scene: &Value, frames: &[u32]) {
 }
 
 /// The first, middle and last frame of `scene`.
-fn frames(scene: &Value) -> Vec<u32> {
+pub(crate) fn frames(scene: &Value) -> Vec<u32> {
     let last = Document::from_value(scene.clone())
         .ok()
         .map(|d| {

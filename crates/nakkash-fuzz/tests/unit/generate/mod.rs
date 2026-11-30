@@ -107,3 +107,32 @@ fn a_fresh_id_is_the_first_free_one() {
     assert_eq!(fresh(&["l0".to_owned(), "l2".to_owned()], "l"), "l1");
     assert_eq!(fresh(&[], "w"), "w0");
 }
+
+#[test]
+fn tallies_absorb_each_other_keeping_the_first_message() {
+    use super::Refusal;
+    let refusal = |count, message: &str| Refusal {
+        count,
+        message: message.to_owned(),
+    };
+    let mut one = Tally {
+        scenes: 2,
+        clean: 1,
+        keys: 10,
+        refused: [("layer.fx".to_owned(), refusal(1, "first"))].into(),
+    };
+    let two = Tally {
+        scenes: 3,
+        clean: 3,
+        keys: 5,
+        refused: [
+            ("layer.fx".to_owned(), refusal(2, "second")),
+            ("layer.at".to_owned(), refusal(1, "only")),
+        ]
+        .into(),
+    };
+    one.absorb(two);
+    assert_eq!((one.scenes, one.clean, one.keys), (5, 4, 15));
+    assert_eq!(one.refused["layer.fx"], refusal(3, "first"));
+    assert_eq!(one.refused["layer.at"], refusal(1, "only"));
+}

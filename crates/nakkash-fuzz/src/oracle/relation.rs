@@ -13,7 +13,7 @@ use crate::relation::{self, Other, Relation, Test, transform};
 
 /// The verdict of the relation `name` on what its test observed: it holds,
 /// as a bug does, when the rule was broken.
-fn verdict(name: &str, judged: Result<Judged, Verdict>) -> Verdict {
+pub(crate) fn verdict(name: &str, judged: Result<Judged, Verdict>) -> Verdict {
     match judged {
         Ok(Judged { kept: true, .. }) => Verdict::Fails,
         Ok(Judged { kept: false, .. }) => Verdict::Holds(Signature(format!("relation {name}"))),

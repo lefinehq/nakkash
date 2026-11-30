@@ -33,6 +33,7 @@ use crate::probe::{Answer, Ask, Panic, Request, RequestSchema};
 mod relation;
 
 pub use relation::Judged;
+pub(crate) use relation::verdict as relation_verdict;
 
 /// A case's predicate, tested by probes.
 #[derive(Debug, Clone)]
@@ -90,21 +91,7 @@ impl Oracle {
                 frames: c.frames.to_vec(),
             },
         ];
-        match self.ask(&self.runner, c.scene, asks) {
-            Run::Observed(observed) => observed.panic.map_or(Verdict::Fails, |panic| {
-                Verdict::Holds(panic_signature(&panic))
-            }),
-            Run::Crashed {
-                signal: Some(signal),
-                ..
-            } => Verdict::Holds(Signature(format!("signal {signal}"))),
-            Run::Crashed { code, .. } => Verdict::Holds(Signature(format!(
-                "exit {}",
-                code.map_or("none".to_owned(), |c| c.to_string())
-            ))),
-            Run::Stopped(limit) => Verdict::Unresolved(format!("stopped by its {limit} limit")),
-            Run::Failed(why) => Verdict::Unresolved(why),
-        }
+        crashed(&self.ask(&self.runner, c.scene, asks))
     }
 
     /// Holds when the check finds `rule`, on `layer` when one is given,
@@ -403,6 +390,30 @@ fn failed(answer: &Answer) -> Option<&str> {
     match answer {
         Answer::Failed { message } => Some(message),
         _ => None,
+    }
+}
+
+/// What a probe that checked a scene and drew its frames says of a crash:
+/// it holds, signed by the panic, the signal or the exit code, when the
+/// probe panicked or ended without an answer; it fails when the probe
+/// answered without a panic; it is unresolved when a limit stopped the
+/// probe or it could not be run. The `crash` predicate, and how the fuzz
+/// loop reads every probe it runs.
+pub fn crashed(run: &Run) -> Verdict {
+    match run {
+        Run::Observed(observed) => observed.panic.as_ref().map_or(Verdict::Fails, |panic| {
+            Verdict::Holds(panic_signature(panic))
+        }),
+        Run::Crashed {
+            signal: Some(signal),
+            ..
+        } => Verdict::Holds(Signature(format!("signal {signal}"))),
+        Run::Crashed { code, .. } => Verdict::Holds(Signature(format!(
+            "exit {}",
+            code.map_or("none".to_owned(), |c| c.to_string())
+        ))),
+        Run::Stopped(limit) => Verdict::Unresolved(format!("stopped by its {limit} limit")),
+        Run::Failed(why) => Verdict::Unresolved(why.clone()),
     }
 }
 
