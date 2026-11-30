@@ -1,6 +1,6 @@
 {
   "schema": "nakkash.Case.1",
-  "status": "open",
+  "status": "fixed",
   "predicate": {
     "relation": {
       "name": "remap-identity"
@@ -33,5 +33,5 @@
     ],
     "seconds": 4.399907167
   },
-  "note": "found by calibration (seed 139): an animated text with parts, laid through a composition with an identity remap, differs by more than a level at frame 6"
+  "note": "found by calibration (seed 139): an animated text with parts, laid through a composition with an identity remap, differs by more than a level at frame 6; fixed: a remapped moment within a millionth of a frame of a whole one is that frame; the identity remap's keys in seconds gave a frame a hair off the one it meant"
 }

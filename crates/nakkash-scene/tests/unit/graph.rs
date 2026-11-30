@@ -85,3 +85,31 @@ fn content_plays_its_own_time_unless_it_remaps() {
     assert_eq!(own.content(30.0, 0.5, 25.0), 30.0);
     assert_eq!(remapped.content(30.0, 0.5, 25.0), 12.5);
 }
+
+#[rstest::rstest]
+// Keys of 0 and 0.12 s at 25 fps, two thirds of the way: 0.08 s, frame 2,
+// which seconds times the rate make 1.9999999999999998 (case
+// `relation-remap-identity-span-1118`, where a span starting at 2 did not
+// show yet).
+#[case::a_hair_before_a_frame(0.12 * (2.0 / 3.0), 25.0, 2.0)]
+#[case::a_hair_after_a_frame(0.1 + 0.2, 10.0, 3.0)]
+#[case::on_a_frame(0.08, 25.0, 2.0)]
+// A time a remap means to show between frames is kept.
+#[case::between_frames(0.1, 25.0, 2.5)]
+#[case::a_thousandth_of_a_frame_before(1.999 / 25.0, 25.0, 1.999)]
+fn a_remapped_time_on_a_frame_up_to_float_noise_is_that_frame(
+    #[case] seconds: f64,
+    #[case] fps: f64,
+    #[case] frame: f64,
+) {
+    let remaps = Timing {
+        remaps: true,
+        ..Timing::ALWAYS
+    };
+    assert_eq!(remaps.content(7.0, seconds, fps), frame);
+    // Its own time is kept as it is without a remap.
+    assert_eq!(
+        Timing::ALWAYS.content(1.0 - 1e-12, seconds, fps),
+        1.0 - 1e-12
+    );
+}

@@ -136,6 +136,11 @@ impl Timing {
         remaps: false,
     };
 
+    /// How close to a whole frame a remapped time counts as on it: far
+    /// below any time a remap means to show between frames, far above the
+    /// noise of seconds times a rate on any timeline.
+    pub const ON_FRAME: f64 = 1e-6;
+
     /// The node's own frame at the composition's `frame`.
     pub fn local(&self, frame: f64) -> f64 {
         (frame - self.offset) / self.stretch
@@ -144,9 +149,22 @@ impl Timing {
     /// The frame of its content it shows at its own frame `local`, given
     /// its `remap` value there in seconds and the frame rate of its
     /// composition: its own frame unless it remaps.
+    ///
+    /// A remapped time within [`Timing::ON_FRAME`] of a whole frame is that frame:
+    /// seconds times a rate lose the last bits, and a frame's time
+    /// interpolated from keys in seconds lands a hair before or after it
+    /// (`0.12 × 2/3 × 25` is `1.9999999999999998`), where a span starting
+    /// on it would not show yet.
     pub fn content(&self, local: f64, remap: f64, fps: f64) -> f64 {
         match self.remaps {
-            true => remap * fps,
+            true => {
+                let frame = remap * fps;
+                let whole = frame.round();
+                match (frame - whole).abs() <= Self::ON_FRAME {
+                    true => whole,
+                    false => frame,
+                }
+            }
             false => local,
         }
     }

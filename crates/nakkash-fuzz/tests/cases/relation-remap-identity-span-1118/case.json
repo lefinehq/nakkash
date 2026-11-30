@@ -1,6 +1,6 @@
 {
   "schema": "nakkash.Case.1",
-  "status": "open",
+  "status": "fixed",
   "predicate": {
     "relation": {
       "name": "remap-identity"
@@ -10,7 +10,7 @@
     2
   ],
   "signature": "relation remap-identity",
-  "note": "found by the fuzz campaign (unguided hour, case 1118; guided, case 192): a still one-letter text with a span ending on the last frame, laid through a composition with an identity remap, differs at that frame; the animated text of relation-remap-identity-139 is likely the same cause",
+  "note": "found by the fuzz campaign (unguided hour, case 1118; guided, case 192): a still one-letter text with a span ending on the last frame, laid through a composition with an identity remap, differs at that frame; the animated text of relation-remap-identity-139 is likely the same cause; fixed: a remapped moment within a millionth of a frame of a whole one is that frame; the identity remap's keys in seconds gave frame 1.9999999999999998 for 2, where a span starting at 2 did not show yet",
   "reduction": {
     "tests": 31,
     "cached": 17,
