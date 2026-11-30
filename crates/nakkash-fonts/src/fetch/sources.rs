@@ -134,7 +134,10 @@ impl Sources {
     /// case, as a render compares families, else the Google Fonts folder
     /// that holds it, else none.
     pub(crate) fn of(&self, prefix: &str, http: &Http) -> Result<Vec<Source>> {
-        let listed = self.families.iter().find(|f| f.prefix.eq_ignore_ascii_case(prefix));
+        let listed = self
+            .families
+            .iter()
+            .find(|f| f.prefix.eq_ignore_ascii_case(prefix));
         if let Some(family) = listed {
             return Ok(family.sources.clone());
         }

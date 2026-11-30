@@ -175,7 +175,10 @@ impl Release {
     pub(crate) fn family_files(files: &[RemoteFile], family: &str) -> Vec<RemoteFile> {
         let mut flavours: BTreeMap<(String, String), Vec<RemoteFile>> = BTreeMap::new();
         for file in files.iter().filter(|f| f.is_of(family)) {
-            flavours.entry(file.flavour()).or_default().push(file.clone());
+            flavours
+                .entry(file.flavour())
+                .or_default()
+                .push(file.clone());
         }
         let mut first = flavours.into_values().next().unwrap_or_default();
         first.sort_by(|a, b| a.path.cmp(&b.path));

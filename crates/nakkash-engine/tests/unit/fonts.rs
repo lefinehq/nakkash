@@ -221,7 +221,11 @@ fn a_lock_adds_each_file_once_in_its_order() {
 
 #[test]
 fn a_lock_sets_a_family_asked_by_weight_in_the_face_it_pins() {
-    let (session, _) = locked_scene_of("by-family", &SCENE.replace("FixtureSans-Black 40", "FixtureSans 40 900"), true);
+    let (session, _) = locked_scene_of(
+        "by-family",
+        &SCENE.replace("FixtureSans-Black 40", "FixtureSans 40 900"),
+        true,
+    );
     let fonts = session.fonts().unwrap();
     let asks = font_asks(session.scene());
     let ask = asks.iter().find(|a| a.name == "FixtureSans").unwrap();

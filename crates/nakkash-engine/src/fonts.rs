@@ -45,7 +45,8 @@ pub fn font_names(scene: &Scene) -> Vec<String> {
 pub fn font_asks(scene: &Scene) -> Vec<FontAsk> {
     let mut found: Vec<FontAsk> = Vec::new();
     for content in text_layers(scene) {
-        let styles = std::iter::once(&content.base).chain(content.runs.iter().map(|run| &run.style));
+        let styles =
+            std::iter::once(&content.base).chain(content.runs.iter().map(|run| &run.style));
         for ask in styles.map(font_ask) {
             if !found.contains(&ask) {
                 found.push(ask);

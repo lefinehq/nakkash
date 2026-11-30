@@ -160,7 +160,12 @@ fn a_postscript_name_wins_over_an_earlier_face_that_answers_to_it() {
 }
 
 #[rstest]
-#[case::by_postscript_name_at_any_weight("InterVariable-Bold", 100.0, Slant::Normal, "InterVariable-Bold")]
+#[case::by_postscript_name_at_any_weight(
+    "InterVariable-Bold",
+    100.0,
+    Slant::Normal,
+    "InterVariable-Bold"
+)]
 #[case::by_family_weight_and_slant("Inter Variable", 500.0, Slant::Normal, "InterVariable-Medium")]
 #[case::italic("inter variable", 900.0, Slant::Italic, "InterVariableItalic-Black")]
 fn a_lookup_finds_the_face_a_render_sets(
@@ -209,7 +214,10 @@ fn a_family_without_the_face_lists_its_faces(
         .unwrap_err();
     assert_eq!(error.kind, Kind::UnknownName);
     let expected = error.expected.as_deref().unwrap_or_default();
-    let others = set.faces().iter().filter(|f| !f.family.eq_ignore_ascii_case(family));
+    let others = set
+        .faces()
+        .iter()
+        .filter(|f| !f.family.eq_ignore_ascii_case(family));
     for face in others {
         assert!(!expected.contains(&face.postscript_name), "{expected}");
     }
@@ -226,7 +234,10 @@ fn lookup_error_messages() {
     };
     let report: Vec<String> = [
         ("a static family", ask("Brand Sans", 500.0, Slant::Normal)),
-        ("a variable family", ask("Inter Variable", 950.0, Slant::Normal)),
+        (
+            "a variable family",
+            ask("Inter Variable", 950.0, Slant::Normal),
+        ),
         ("a slant", ask("Inter Variable", 400.0, Slant::Oblique)),
         ("no such family", ask("Nope Sans", 400.0, Slant::Normal)),
     ]

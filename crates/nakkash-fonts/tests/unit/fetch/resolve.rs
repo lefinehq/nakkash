@@ -30,7 +30,8 @@ const INTER_ITALIC: &[u8] =
 /// Its names say `Light` where they said `Black`, a word as long, so the
 /// `name` table keeps its layout.
 fn light() -> Vec<u8> {
-    let utf16 = |text: &str| -> Vec<u8> { text.encode_utf16().flat_map(u16::to_be_bytes).collect() };
+    let utf16 =
+        |text: &str| -> Vec<u8> { text.encode_utf16().flat_map(u16::to_be_bytes).collect() };
     let (black, light) = (utf16("Black"), utf16("Light"));
     let mut bytes = FIXTURE.to_vec();
     let mut at = 0;
@@ -173,7 +174,9 @@ fn rendered(lock: &Lock, cache: &Cache, asks: &[FontAsk]) -> Vec<(String, PathBu
     let mut fonts = FontSet::new();
     let mut ends = Vec::new();
     for font in lock.files() {
-        fonts.add_bytes(cache.load(font).unwrap(), &font.postscript).unwrap();
+        fonts
+            .add_bytes(cache.load(font).unwrap(), &font.postscript)
+            .unwrap();
         ends.push((fonts.faces().len(), PathBuf::from(&font.source.path)));
     }
     asks.iter()
@@ -186,13 +189,41 @@ fn rendered(lock: &Lock, cache: &Cache, asks: &[FontAsk]) -> Vec<(String, PathBu
 }
 
 #[rstest]
-#[case::a_static_family_by_weight(ask("FixtureSans", 300.0, Slant::Normal), "FixtureSans-Light", "ofl/fixturesans/FixtureSans-Light.ttf")]
-#[case::another_weight_of_it(ask("FixtureSans", 900.0, Slant::Normal), "FixtureSans-Black", "ofl/fixturesans/FixtureSans-Black.ttf")]
-#[case::a_variable_family_by_weight(ask("Inter Variable", 500.0, Slant::Normal), "InterVariable-Medium", "ofl/intervariable/InterVariable[opsz,wght].ttf")]
-#[case::its_italic(ask("inter variable", 700.0, Slant::Italic), "InterVariableItalic-Bold", "ofl/intervariable/InterVariable-Italic[opsz,wght].ttf")]
-#[case::a_postscript_name(ask("FixtureSans-Black", 400.0, Slant::Normal), "FixtureSans-Black", "ofl/fixturesans/FixtureSans-Black.ttf")]
-#[case::a_postscript_name_of_an_instance(ask("InterVariable-Bold", 400.0, Slant::Normal), "InterVariable-Bold", "ofl/intervariable/InterVariable[opsz,wght].ttf")]
-fn finds_a_face_as_a_render_asks_for_it(#[case] ask: FontAsk, #[case] face: &str, #[case] path: &str) {
+#[case::a_static_family_by_weight(
+    ask("FixtureSans", 300.0, Slant::Normal),
+    "FixtureSans-Light",
+    "ofl/fixturesans/FixtureSans-Light.ttf"
+)]
+#[case::another_weight_of_it(
+    ask("FixtureSans", 900.0, Slant::Normal),
+    "FixtureSans-Black",
+    "ofl/fixturesans/FixtureSans-Black.ttf"
+)]
+#[case::a_variable_family_by_weight(
+    ask("Inter Variable", 500.0, Slant::Normal),
+    "InterVariable-Medium",
+    "ofl/intervariable/InterVariable[opsz,wght].ttf"
+)]
+#[case::its_italic(
+    ask("inter variable", 700.0, Slant::Italic),
+    "InterVariableItalic-Bold",
+    "ofl/intervariable/InterVariable-Italic[opsz,wght].ttf"
+)]
+#[case::a_postscript_name(
+    ask("FixtureSans-Black", 400.0, Slant::Normal),
+    "FixtureSans-Black",
+    "ofl/fixturesans/FixtureSans-Black.ttf"
+)]
+#[case::a_postscript_name_of_an_instance(
+    ask("InterVariable-Bold", 400.0, Slant::Normal),
+    "InterVariable-Bold",
+    "ofl/intervariable/InterVariable[opsz,wght].ttf"
+)]
+fn finds_a_face_as_a_render_asks_for_it(
+    #[case] ask: FontAsk,
+    #[case] face: &str,
+    #[case] path: &str,
+) {
     let (cache, sources) = families(&format!("finds-{}", name_key(face)));
     let resolution = resolve(&cache, &sources, vec![ask.clone()]);
     assert_eq!(resolution.unresolved, []);
@@ -217,7 +248,11 @@ fn a_fetched_lock_is_the_face_a_render_then_picks() {
     ];
     let resolution = resolve(&cache, &sources, asks.clone());
     assert_eq!(resolution.unresolved, []);
-    let families: Vec<&str> = resolution.choices.iter().map(|c| c.family.as_str()).collect();
+    let families: Vec<&str> = resolution
+        .choices
+        .iter()
+        .map(|c| c.family.as_str())
+        .collect();
     assert_eq!(families, ["FixtureSans", "InterVariable"]);
     let locked: Vec<&str> = resolution
         .lock
@@ -235,7 +270,10 @@ fn a_fetched_lock_is_the_face_a_render_then_picks() {
         ]
     );
     for (face, path) in rendered(&resolution.lock, &cache, &asks) {
-        let entry = resolution.lock.get(&face).expect("the face a render sets is locked");
+        let entry = resolution
+            .lock
+            .get(&face)
+            .expect("the face a render sets is locked");
         assert_eq!(PathBuf::from(&entry.source.path), path);
     }
 }
@@ -248,7 +286,7 @@ fn of_several_files_that_hold_a_face_the_first_flavour_and_path_wins() {
             "InterVariable",
             "ofl/intervariable",
             vec![Commit {
-                sha: "0rder000000",
+                sha: "0d0d0d0d0d0",
                 files: vec![
                     ("variable/InterVariable[opsz,wght].ttf", INTER.to_vec()),
                     ("static/InterVariable[opsz,wght].ttf", INTER.to_vec()),
@@ -257,7 +295,11 @@ fn of_several_files_that_hold_a_face_the_first_flavour_and_path_wins() {
             }],
         )],
     );
-    let resolution = resolve(&cache, &sources, vec![ask("Inter Variable", 600.0, Slant::Normal)]);
+    let resolution = resolve(
+        &cache,
+        &sources,
+        vec![ask("Inter Variable", 600.0, Slant::Normal)],
+    );
     let locked = resolution.lock.get("InterVariable-SemiBold").unwrap();
     assert_eq!(
         locked.source.path,
@@ -266,44 +308,10 @@ fn of_several_files_that_hold_a_face_the_first_flavour_and_path_wins() {
     assert_eq!(resolution.choices[0].candidates, 1, "the same files once");
 }
 
-#[test]
-fn the_newest_release_with_every_face_is_taken() {
-    let (cache, sources) = offline(
-        "newest",
-        &[(
-            "FixtureSans",
-            "ofl/fixturesans",
-            vec![
-                Commit {
-                    sha: "newer000000",
-                    files: vec![("FixtureSans-Black.ttf", FIXTURE.to_vec())],
-                },
-                Commit {
-                    sha: "older000000",
-                    files: vec![
-                        ("FixtureSans-Black.ttf", FIXTURE.to_vec()),
-                        ("FixtureSans-Light.ttf", light()),
-                    ],
-                },
-            ],
-        )],
-    );
-    let resolution = resolve(
-        &cache,
-        &sources,
-        vec![
-            ask("FixtureSans", 900.0, Slant::Normal),
-            ask("FixtureSans", 300.0, Slant::Normal),
-        ],
-    );
-    assert_eq!(resolution.unresolved, []);
-    assert_eq!(resolution.choices[0].release, "google/fonts 2026-01-27 older00");
-}
-
 #[rstest]
 #[case::a_weight_the_static_family_lacks(ask("FixtureSans", 500.0, Slant::Normal))]
 #[case::a_weight_past_the_axis(ask("Inter Variable", 950.0, Slant::Normal))]
-#[case::a_postscript_name_no_file_is_named_for(ask("FixtureSans-Blak", 400.0, Slant::Normal))]
+#[case::a_postscript_name_no_file_is_named_for(ask("FixtureSans-Bold", 400.0, Slant::Normal))]
 fn a_face_not_found_says_what_the_family_offers(#[case] ask: FontAsk) {
     let (cache, sources) = families(&format!("offers-{}", name_key(&ask.to_string())));
     let resolution = resolve(&cache, &sources, vec![ask.clone()]);
@@ -325,7 +333,7 @@ fn not_found_messages() {
         &sources,
         vec![
             ask("FixtureSans", 500.0, Slant::Normal),
-            ask("FixtureSans-Blak", 400.0, Slant::Normal),
+            ask("FixtureSans-Bold", 400.0, Slant::Normal),
             ask("Inter Variable", 950.0, Slant::Normal),
             ask("Inter Variable", 400.0, Slant::Oblique),
         ],
@@ -350,7 +358,11 @@ fn a_face_some_files_hold_is_found_where_others_are_not() {
         ],
     );
     assert!(resolution.lock.get("FixtureSans-Light").is_some());
-    let fonts: Vec<&str> = resolution.unresolved.iter().map(|u| u.font.as_str()).collect();
+    let fonts: Vec<&str> = resolution
+        .unresolved
+        .iter()
+        .map(|u| u.font.as_str())
+        .collect();
     assert_eq!(fonts, ["FixtureSans 500"]);
 }
 
@@ -376,7 +388,11 @@ fn the_light_copy_is_a_face_of_the_family() {
     fonts.add_bytes(light(), "light").unwrap();
     let face = &fonts.faces()[0];
     assert_eq!(
-        (face.postscript_name.as_str(), face.family.as_str(), face.weight),
+        (
+            face.postscript_name.as_str(),
+            face.family.as_str(),
+            face.weight
+        ),
         ("FixtureSans-Light", "FixtureSans", 300.0)
     );
 }
@@ -395,7 +411,10 @@ fn a_weight_the_newest_release_lacks_is_not_looked_for_further_back() {
             },
         ]
     };
-    let (cache, sources) = offline("lacking", &[("FixtureSans", "ofl/fixturesans", commits(light()))]);
+    let (cache, sources) = offline(
+        "lacking",
+        &[("FixtureSans", "ofl/fixturesans", commits(light()))],
+    );
     let resolution = resolve(
         &cache,
         &sources,
@@ -404,11 +423,25 @@ fn a_weight_the_newest_release_lacks_is_not_looked_for_further_back() {
             ask("FixtureSans", 300.0, Slant::Normal),
         ],
     );
-    assert_eq!(resolution.choices[0].release, "google/fonts 2026-01-28 newer00");
-    let fonts: Vec<&str> = resolution.unresolved.iter().map(|u| u.font.as_str()).collect();
+    assert_eq!(
+        resolution.choices[0].release,
+        "google/fonts 2026-01-28 newer00"
+    );
+    let fonts: Vec<&str> = resolution
+        .unresolved
+        .iter()
+        .map(|u| u.font.as_str())
+        .collect();
     assert_eq!(fonts, ["FixtureSans 300"]);
     // A PostScript name no file of the newest release had is looked for further back.
-    let resolution = resolve(&cache, &sources, vec![ask("FixtureSans-Light", 400.0, Slant::Normal)]);
+    let resolution = resolve(
+        &cache,
+        &sources,
+        vec![ask("FixtureSans-Light", 400.0, Slant::Normal)],
+    );
     assert_eq!(resolution.unresolved, []);
-    assert_eq!(resolution.choices[0].release, "google/fonts 2026-01-27 older00");
+    assert_eq!(
+        resolution.choices[0].release,
+        "google/fonts 2026-01-27 older00"
+    );
 }

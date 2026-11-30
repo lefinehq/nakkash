@@ -69,7 +69,10 @@ pub struct Unresolved {
 }
 
 /// A diagnostic as the text it shows.
-fn as_text<S: Serializer>(diagnostic: &Diagnostic, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+fn as_text<S: Serializer>(
+    diagnostic: &Diagnostic,
+    serializer: S,
+) -> std::result::Result<S::Ok, S::Error> {
     serializer.collect_str(diagnostic)
 }
 
@@ -620,10 +623,13 @@ fn settle(work: &[FamilyWork]) -> Lock {
         .iter()
         .filter_map(|family| family.chosen.map(|c| (family, &family.candidates[c])))
         .collect();
-    let found = chosen.iter().flat_map(|(_, candidate)| candidate.faces.values());
+    let found = chosen
+        .iter()
+        .flat_map(|(_, candidate)| candidate.faces.values());
     let mut entries: Vec<LockedFont> = found.clone().map(Found::locked).collect();
-    let by_hash: BTreeMap<Sha256, &Arc<Read>> =
-        found.map(|found| (found.read.sha256, &found.read)).collect();
+    let by_hash: BTreeMap<Sha256, &Arc<Read>> = found
+        .map(|found| (found.read.sha256, &found.read))
+        .collect();
     let mut locked = Loaded::default();
     for font in Lock::new(entries.clone()).files() {
         if let Some(read) = by_hash.get(&font.sha256) {

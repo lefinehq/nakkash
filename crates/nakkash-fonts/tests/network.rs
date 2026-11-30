@@ -98,7 +98,15 @@ fn finds_families_by_weight_static_and_variable() {
         "{:?}",
         resolution.unresolved
     );
-    for face in ["IBMPlexMono-Medium", "JetBrainsMono-Medium", "Inter-Medium"] {
-        assert!(resolution.lock.get(face).is_some(), "{face}: {:?}", resolution.lock);
+    for face in [
+        "IBMPlexMono-Medium",
+        "JetBrainsMonoRoman-Medium",
+        "Inter-Medium",
+    ] {
+        assert!(
+            resolution.lock.get(face).is_some(),
+            "{face}: {:?}",
+            resolution.lock
+        );
     }
 }

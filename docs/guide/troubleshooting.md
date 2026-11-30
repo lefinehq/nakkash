@@ -43,7 +43,7 @@ This pins each face to an exact file in a lock beside the scene and downloads th
 The fetch looks for a face the way a render does: `IBM Plex Mono 56 500` by family and weight, `IBMPlexMono-Medium 56` by PostScript name. When a family has no face at the weight or slant asked for, it prints what the family has:
 
 ```text
-  not found: IBM Plex Mono 800: ... `IBM Plex Mono` has no upright face of weight 800; expected one of its faces: IBMPlexMono-Thin 100, ..., IBMPlexMono-Bold 700, ...
+  not found: IBM Plex Mono 800: <release>: unknown font `IBM Plex Mono 800 Normal`: `IBM Plex Mono` has no upright face of weight 800; expected one of its faces: IBMPlexMono-Thin 100, IBMPlexMono-ExtraLight 200, …, IBMPlexMono-Bold 700, IBMPlexMono-ThinItalic 100 italic, …
 ```
 
 Change the weight in `font` to one listed, or name a listed face by its PostScript name. A variable font's faces are its named instances; a weight between two of them is not a face.

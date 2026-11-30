@@ -140,7 +140,9 @@ impl Lock {
     /// for by family, weight and slant is looked for among them.
     pub fn files(&self) -> impl Iterator<Item = &LockedFont> {
         let mut seen = BTreeSet::new();
-        self.fonts.iter().filter(move |font| seen.insert(font.sha256))
+        self.fonts
+            .iter()
+            .filter(move |font| seen.insert(font.sha256))
     }
 }
 
