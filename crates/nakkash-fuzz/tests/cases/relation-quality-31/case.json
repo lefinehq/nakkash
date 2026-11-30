@@ -1,6 +1,6 @@
 {
   "schema": "nakkash.Case.1",
-  "status": "open",
+  "status": "fixed",
   "predicate": {
     "relation": {
       "name": "quality"
@@ -33,5 +33,5 @@
     ],
     "seconds": 0.578586583
   },
-  "note": "found by calibration (seed 31): a still text with `mblur` drawn `fast` is more than two levels from `precise`, on one frame (the showcase's `fast` quality finding); replays in an optimised build only: a debug build draws its `fast` frame within two levels"
+  "note": "found by calibration (seed 31): a still text with `mblur` drawn `fast` is more than two levels from `precise`, on one frame (the showcase's `fast` quality finding); replays in an optimised build only: a debug build draws its `fast` frame within two levels; fixed by #349 (motion blur keeps colour at fast quality): it holds on development with #349 reverted and not without the revert, which is the showcase's known finding found again"
 }

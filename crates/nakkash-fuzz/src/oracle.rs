@@ -417,14 +417,29 @@ pub fn crashed(run: &Run) -> Verdict {
     }
 }
 
-/// A panic's signature: its file, and its message with every run of digits
-/// written `#`.
+/// A panic's signature: its file from its crate's folder on
+/// ([`crate_file`]), and its message with every run of digits written `#`.
 pub fn panic_signature(panic: &Panic) -> Signature {
     Signature(format!(
         "panic {}: {}",
-        panic.file,
+        crate_file(&panic.file),
         hide_numbers(&panic.message)
     ))
+}
+
+/// A source file as named from its crate's folder on: the folder holding
+/// the last `src` of the path, and what follows it. What the path says of
+/// the machine (a home folder, cargo's registry and its hash, a checkout
+/// or the toolchain's hash) is left out, so a panic is signed alike on
+/// every machine and build: `vello_common-0.4.0/src/util.rs`,
+/// `nakkash-raster/src/fill.rs`, `core/src/option.rs`. A path with no
+/// `src` folder is kept as it is.
+pub fn crate_file(file: &str) -> String {
+    let parts: Vec<&str> = file.split(['/', '\\']).filter(|p| !p.is_empty()).collect();
+    match parts.iter().rposition(|p| *p == "src") {
+        Some(at) if at > 0 => parts[at - 1..].join("/"),
+        _ => file.to_owned(),
+    }
 }
 
 /// `text` with every run of ASCII digits written as one `#`.

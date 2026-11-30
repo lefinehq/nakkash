@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "open",
+  "predicate": {
+    "relation": {
+      "name": "supersample"
+    }
+  },
+  "frames": [
+    0
+  ],
+  "signature": "relation supersample",
+  "note": "found by the fuzz campaign (guided hour, case 4809): a text laid through two compositions, the inner one under `polar-coordinates`, drawn twice the size and averaged differs past the rule's mean and share at frame 0",
+  "reduction": {
+    "tests": 117,
+    "cached": 69,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 12,
+    "rounds": 5,
+    "before": {
+      "nodes": 98,
+      "fields": 61,
+      "bytes": 3416
+    },
+    "after": {
+      "nodes": 6,
+      "fields": 1,
+      "bytes": 255
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 3.487668334
+  }
+}

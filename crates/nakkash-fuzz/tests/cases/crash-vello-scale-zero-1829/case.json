@@ -1,0 +1,31 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "open",
+  "predicate": "crash",
+  "frames": [],
+  "signature": "panic vello_common-0.4.0/src/util.rs: called `Option::unwrap()` on a `None` value",
+  "note": "found by the fuzz campaign (unguided hour, case 1829): a one-word text whose word blurs, scaled to 0 across and under motion blur, panics in the rasteriser's dependency (`vello_common` util, an unwrap of None)",
+  "reduction": {
+    "tests": 91,
+    "cached": 47,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 0,
+    "rounds": 2,
+    "before": {
+      "nodes": 100,
+      "fields": 69,
+      "bytes": 3314
+    },
+    "after": {
+      "nodes": 6,
+      "fields": 2,
+      "bytes": 188
+    },
+    "frames": [
+      3,
+      0
+    ],
+    "seconds": 18.80389775
+  }
+}
