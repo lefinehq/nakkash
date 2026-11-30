@@ -878,6 +878,52 @@ fn a_selection_past_the_share_is_drawn_whole_by_one_process(
     );
 }
 
+/// A ledger run reports the same counts however it draws: `m001`'s frame
+/// 1, which the selection calls affected, draws other pixels than the base
+/// record and is counted as differing, whether jobs draw it, one plain run
+/// draws the selection whole, or the change is plain; the audit frames a
+/// whole run draws are counted as audited, held at its thread count.
+#[rstest::rstest]
+#[case::by_jobs("jobs", 1.0, (1, 2, vec![2]))]
+#[case::drawn_whole("whole", 0.5, (1, 2, vec![4]))]
+#[case::plain("plain", 1.0, (1, 0, vec![]))]
+fn a_ledger_run_counts_what_it_drew_however_it_draws(
+    #[case] route: &str,
+    #[case] plain_above: f64,
+    #[case] counts: (usize, usize, Vec<usize>),
+) {
+    let mut fixture = Fixture::new(&format!("counts-{route}"), Mode::Ledger);
+    fixture.args.plain_above = plain_above;
+    fixture.draws_otherwise("C", "m001", 1);
+    let differ = |run: &mut FidelityRun| {
+        let Some(SampleRun::Measured { frames, .. }) = run.samples.get_mut("m001") else {
+            panic!("m001 is measured");
+        };
+        frames[1].frame.ours_pixels = Hex128(0xdead);
+    };
+    fixture.change_plain(differ);
+    fixture.change_assembly(differ);
+    let report = match route {
+        "plain" => fixture.run(|_, _| Reason::Plain),
+        _ => fixture.run(m001_runs_code),
+    };
+    assert_eq!(
+        report.verdict,
+        Verdict::LedgerWritten,
+        "{:?}",
+        report.verdict
+    );
+    assert_eq!(report.frames.drawn_whole, route == "whole");
+    assert_eq!(
+        (
+            report.frames.differing,
+            report.frames.audited,
+            report.checked_threads
+        ),
+        counts
+    );
+}
+
 #[test]
 fn a_selection_within_the_share_or_asking_for_jobs_draws_jobs() {
     // At the share, not past it: jobs.
