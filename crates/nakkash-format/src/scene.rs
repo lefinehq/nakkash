@@ -107,16 +107,23 @@ impl Scene {
         }
     }
 
-    /// The layers a `comp` layer draws: its own instance when it overrides
-    /// any, else its composition's. `None` for any other layer.
-    pub fn drawn<'a>(&'a self, layer: &'a Layer) -> Option<&'a [Layer]> {
+    /// The composition a `comp` layer draws: its own instance when it
+    /// overrides any, else the one every such layer shares. `None` for any
+    /// other layer.
+    pub fn drawn_comp<'a>(&'a self, layer: &'a Layer) -> Option<&'a Comp> {
         let Content::Comp(comp) = &layer.content else {
             return None;
         };
         match &comp.instance {
-            Some(layers) => Some(layers),
-            None => self.comp(&comp.id).map(|c| c.layers.as_slice()),
+            Some(instance) => Some(instance),
+            None => self.comp(&comp.id),
         }
+    }
+
+    /// The layers a `comp` layer draws, those of [`Scene::drawn_comp`].
+    /// `None` for any other layer.
+    pub fn drawn<'a>(&'a self, layer: &'a Layer) -> Option<&'a [Layer]> {
+        self.drawn_comp(layer).map(|c| c.layers.as_slice())
     }
 
     /// The address of every layer at any depth, in paint order: each layer,
@@ -305,10 +312,12 @@ pub struct CameraContent {
 pub struct CompContent {
     /// The composition's id under `comps`.
     pub id: String,
-    /// The composition's layers with the layer's overrides set over them,
-    /// validated as any composition's layers are; `None` when it writes
-    /// none, and draws the composition every such layer shares.
-    pub instance: Option<Vec<Layer>>,
+    /// The composition as this layer draws it, when it writes `overrides`:
+    /// read again with the slot values they give, so its `bg`, its `dur`
+    /// and its layers' values follow them, and with their layer keys set
+    /// over its layers, validated as any composition is. `None` when it
+    /// writes none, and draws the composition every such layer shares.
+    pub instance: Option<Box<Comp>>,
 }
 
 /// An image layer's picture and where it goes.

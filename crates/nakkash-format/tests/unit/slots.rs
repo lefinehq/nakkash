@@ -6,6 +6,7 @@ use serde_json::json;
 
 use super::*;
 use crate::parse_document;
+use crate::units::Color;
 
 fn scene(extra: Json) -> Json {
     let mut scene = json!({"nakkash":1,"size":"200x100","dur":"1s","layers":[]});
@@ -184,7 +185,7 @@ fn card(overrides: Json) -> Json {
 fn drawn(scene: &Json) -> Vec<crate::Layer> {
     let doc = parse_document(&scene.to_string()).unwrap();
     match &doc.scene().root.layers[0].content {
-        crate::Content::Comp(comp) => comp.instance.clone().unwrap(),
+        crate::Content::Comp(comp) => comp.instance.clone().unwrap().layers,
         other => panic!("not a comp layer: {other:?}"),
     }
 }
@@ -215,7 +216,7 @@ fn an_instance_gives_slots_through_the_compositions_it_draws() {
         let crate::Content::Comp(inner) = &drawn(&nested(overrides))[0].content else {
             panic!("not a comp layer");
         };
-        format!("{:?}", inner.instance.as_ref().unwrap()[0].content)
+        format!("{:?}", inner.instance.as_ref().unwrap().layers[0].content)
     };
     assert!(text(json!({"$label":"Nested"})).contains("Nested"));
     assert!(text(json!({"inner":{"opacity":1}})).contains("Outer"));
@@ -232,6 +233,86 @@ fn an_instance_value_that_does_not_fit_is_placed_at_its_entry(
 ) {
     let err = error(&card(given));
     assert_eq!((err.kind, err.path_text().as_deref()), (kind, Some(place)));
+}
+
+/// A composition `c` whose `bg` and `dur` follow its slots `g` and `d`,
+/// drawn by each of `layers`, with an empty layer `e` after them.
+fn canvas_slots(layers: Json) -> Json {
+    let mut layers = layers.as_array().unwrap().clone();
+    layers.push(json!({"id":"e","rect":"1x1","offset":"<"}));
+    scene(json!({
+        "comps":{"c":{"size":"100x100","dur":"$d","bg":"$g",
+            "slots":{"g":{"color":"#FF0000"},"d":1},"layers":[]}},
+        "layers":layers
+    }))
+}
+
+/// An opaque colour.
+fn rgb(r: u8, g: u8, b: u8) -> Color {
+    Color { r, g, b, a: 255 }
+}
+
+/// The composition the root's layer `index` draws, as it draws it.
+fn drawn_comp(scene: &Json, index: usize) -> crate::Comp {
+    let doc = parse_document(&scene.to_string()).unwrap();
+    let scene = doc.scene();
+    scene
+        .drawn_comp(&scene.root.layers[index])
+        .expect("a comp layer")
+        .clone()
+}
+
+#[test]
+fn an_instance_gives_its_slot_to_the_background_of_its_composition() {
+    // The finding's repro: the override drew the composition's own red.
+    let repro = json!({"comps":{"c":{"size":"100x100","dur":"1f","bg":"$g",
+        "slots":{"g":{"color":"#FF0000"}},"layers":[]}},
+        "layers":[{"id":"a","comp":"c","overrides":{"$g":"#0000FF"}}]});
+    assert_eq!(drawn_comp(&scene(repro), 0).background, rgb(0, 0, 255));
+}
+
+#[test]
+fn two_instances_of_one_composition_draw_their_own_canvas_values() {
+    let s = canvas_slots(json!([
+        {"id":"blue","comp":"c","overrides":{"$g":"#0000FF","$d":2}},
+        {"id":"green","comp":"c","overrides":{"$g":"#00FF00"}},
+        {"id":"shared","comp":"c"}
+    ]));
+    let [blue, green, shared] = [0, 1, 2].map(|i| drawn_comp(&s, i));
+    assert_eq!(blue.background, rgb(0, 0, 255));
+    assert_eq!(green.background, rgb(0, 255, 0));
+    assert_eq!(blue.duration.to_frames(30.0), 60.0);
+    assert_eq!(green.duration.to_frames(30.0), 30.0);
+    // A layer without overrides draws the composition as declared.
+    assert_eq!(shared.background, rgb(255, 0, 0));
+    // The slots as each instance gives them.
+    let value = |comp: &crate::Comp, id: &str| {
+        let slot = comp.slots.iter().find(|s| &*s.id == id).unwrap();
+        slot.value.clone()
+    };
+    assert_eq!(value(&blue, "g"), json!("#0000FF"));
+    assert_eq!(value(&green, "d"), json!(1));
+}
+
+#[rstest]
+#[case::own_length(json!({"$d":2}), 2.0)]
+#[case::declared_length(json!({"$g":"#000000"}), 1.0)]
+fn the_layer_after_an_instance_follows_the_length_it_gives(
+    #[case] given: Json,
+    #[case] seconds: f64,
+) {
+    let s = canvas_slots(json!([{"id":"a","comp":"c","overrides":given}]));
+    let doc = parse_document(&s.to_string()).unwrap();
+    let after = &doc.scene().root.layers[1];
+    assert_eq!(after.offset.to_frames(30.0), seconds * 30.0);
+}
+
+#[test]
+fn a_canvas_value_an_instance_gives_that_does_not_read_is_placed_at_its_entry() {
+    // A number slot takes -1, which no length is.
+    let given = json!([{"id":"a","comp":"c","overrides":{"$d":-1}}]);
+    let err = error(&canvas_slots(given));
+    assert_eq!(err.path_text().as_deref(), Some("a.overrides.$d"));
 }
 
 #[test]

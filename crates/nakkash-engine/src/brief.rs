@@ -638,7 +638,8 @@ pub fn brief(session: &Session, file: &str, instance: Option<Pinned<'_>>) -> Res
         let Content::Comp(drawn) = &layer.content else {
             continue;
         };
-        let Some(comp) = scene.comp(&drawn.id) else {
+        // As this layer draws it: its length may follow a slot it gives.
+        let Some(comp) = scene.drawn_comp(layer) else {
             continue;
         };
         let span = shown(scene, None, layer);

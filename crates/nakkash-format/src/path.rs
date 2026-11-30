@@ -112,6 +112,55 @@ impl Path {
     pub fn same_shape(&self, other: &Path) -> bool {
         self.closed == other.closed && self.numbers.len() == other.numbers.len()
     }
+
+    /// The same outline with its closing side ending on a vertex of its own
+    /// at the start: that vertex takes the handle arriving at the first,
+    /// and the first arrives without one, so the closing side runs to the
+    /// new vertex and a side of no length joins it to the first. `None` for
+    /// an open or empty path, which has no closing side.
+    ///
+    /// A closed path written with a last segment back to its start and one
+    /// written without it read as the same vertices: that segment's end is
+    /// joined to the first. This is the first written the other way.
+    pub fn with_closing_vertex(&self) -> Option<Path> {
+        let first = self.vertices().next().filter(|_| self.closed)?;
+        let opened = Vertex {
+            arriving: [0.0; 2],
+            ..first
+        };
+        let closing = Vertex {
+            leaving: [0.0; 2],
+            ..first
+        };
+        let rest = self.vertices().skip(1);
+        Some(Path::new(
+            true,
+            std::iter::once(opened).chain(rest).chain([closing]),
+        ))
+    }
+}
+
+/// Brings the keys of one track, `paths`, to one vertex structure where
+/// they differ only by a closing vertex ([`Path::with_closing_vertex`]):
+/// when every path is closed and the most vertices any has is one more than
+/// the fewest, each with the fewest gets its closing vertex. Whether the
+/// last point of a closed path lands on its start, and so is joined to it
+/// when read, then never decides whether two keys move vertex by vertex.
+/// Any other mix of counts or closures is left as it is.
+pub fn line_up<'p>(paths: impl IntoIterator<Item = &'p mut Path>) {
+    let mut paths: Vec<&mut Path> = paths.into_iter().collect();
+    let counts = paths.iter().map(|path| path.len());
+    let (Some(fewest), Some(most)) = (counts.clone().min(), counts.max()) else {
+        return;
+    };
+    if most != fewest + 1 || !paths.iter().all(|path| path.closed()) {
+        return;
+    }
+    for path in paths.iter_mut().filter(|path| path.len() == fewest) {
+        if let Some(lined) = path.with_closing_vertex() {
+            **path = lined;
+        }
+    }
 }
 
 impl FromStr for Path {

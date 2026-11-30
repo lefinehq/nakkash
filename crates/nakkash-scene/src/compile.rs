@@ -68,11 +68,11 @@ pub fn compile_with(
         .iter()
         .map(|comp| {
             build
-                .comp_graph(comp, &comp.layers)
+                .comp_graph(comp)
                 .map_err(|e| e.under(nakkash_format::key::comp_path(&comp.id)))
         })
         .collect::<Result<Vec<CompGraph>>>()?;
-    let root = build.comp_graph(&scene.root, &scene.root.layers)?;
+    let root = build.comp_graph(&scene.root)?;
     comps.append(&mut build.instances);
     // Counting walks every track, so skip it when nobody listens.
     if !span.is_disabled() {
@@ -101,9 +101,9 @@ struct Build<'a> {
 }
 
 impl Build<'_> {
-    /// One composition, the scene's root, one under `comps` or one a `comp`
-    /// layer overrides, drawn with `layers`, with paths relative to it.
-    fn comp_graph(&mut self, comp: &Comp, layers: &[Layer]) -> Result<CompGraph> {
+    /// One composition, the scene's root, one under `comps` or the instance
+    /// a `comp` layer with overrides draws, with paths relative to it.
+    fn comp_graph(&mut self, comp: &Comp) -> Result<CompGraph> {
         let canvas = Rect::new(
             0.0,
             0.0,
@@ -119,7 +119,7 @@ impl Build<'_> {
             background: rgba(comp.background),
             shutter: comp.shutter,
             nodes: self.nodes(
-                layers,
+                &comp.layers,
                 (canvas, comp.duration.to_frames(comp.fps)),
                 comp.fps,
                 &comp.id,
@@ -323,8 +323,8 @@ impl Build<'_> {
                     .expect("validation checks every comp exists");
                 match &comp.instance {
                     None => NodeContent::Comp(shared),
-                    Some(layers) => {
-                        let graph = self.comp_graph(&self.scene.comps[shared], layers)?;
+                    Some(instance) => {
+                        let graph = self.comp_graph(instance)?;
                         self.instances.push(graph);
                         NodeContent::Comp(self.scene.comps.len() + self.instances.len() - 1)
                     }
