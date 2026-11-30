@@ -36,10 +36,10 @@ Measured on the Mac (`nice -n 10`, at most 4 probes at once), each filled in by 
 
 | Target | Before | Goal | Measured |
 |---|---|---|---|
-| Showcase repros reduced automatically, each from the hand-made repro and from its film where the film still shows it on the build it was found on | 0 of 20 (by hand) | every one that a predicate of D103 can express | — |
-| Reduced size against the hand-made repro, in nodes | hand-made | no larger, median | — |
-| Time per reduction | a person's session | median under 60 s | — |
-| Candidates refused by validation | — | under 5 % | — |
+| Showcase repros reduced automatically, each from the hand-made repro and from its film where the film still shows it on the build it was found on | 0 of 20 (by hand) | every one that a predicate of D103 can express | step b: 10 of the hand-made repros, by `finding` with a witness (2), `builds` by digests (2) and `builds --check` (6); the four of motion blur and quality (`keyed-text-mblur`, `remap-blur`, `stagger-range`, `rect`) wait for the relations of step d, `pretty` is the layout `edit` writes, which no predicate reads, and the rest are controls. Of the films, the two overlap findings are refused as true on their build (the titles share 3,246 px of ink at frame 308), and `one-file`'s `builds --check` reduction ran past an hour, each candidate costing a `check` of the 130 KB film on both builds |
+| Reduced size against the hand-made repro, in nodes | hand-made | no larger, median | never larger: nodes 2 of 6, 6 of 13, 3 of 4, the other seven as many; bytes a median 0.62 of the hand-made (0.22 to 0.88) |
+| Time per reduction | a person's session | median under 60 s | median 1.2 s, 0.5 to 6.2 s, at 4 threads |
+| Candidates refused by validation | — | under 5 % | 2 of 454 (0.4 %), both on `comp-bg-override` |
 | Generated scenes the validation accepts | — | 99 %, every refusal filed | — |
 | Relations implemented, calibrated, each with a test that catches a seeded violation | 0 | 12 of the 15 of D103 | — |
 | Known findings found again by the fuzzer on the build before their fixes (`cf908b77`): a fix line the edit refuses, a fix line that leaves the layer unsafe (both fixed by #347), an instance's value not reaching its composition's `bg` (#346), `fast` quality losing colour under motion blur, keyed text ghosting through the shutter, `edit` rewriting the file's layout | 0 | 3 of 6 within one CPU-hour | — |

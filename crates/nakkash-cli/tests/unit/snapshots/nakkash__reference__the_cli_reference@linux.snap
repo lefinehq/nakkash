@@ -2220,6 +2220,494 @@ expression: text
       "commands": []
     },
     {
+      "name": "reduce",
+      "path": "nakkash reduce",
+      "usage": "Usage: nakkash reduce [OPTIONS] --out <DIR> <SCENE> <COMMAND>",
+      "about": "Reduce a scene to the smallest one on which a predicate still holds with what it saw first, and write it, with its frames, as a case a test replays: `case.json` and `scene.json` in DIR (D103). Probes run in children of this binary, each bounded, unless `--in-process`",
+      "long_about": null,
+      "args": [
+        {
+          "id": "scene",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the scene file",
+          "long_help": null
+        },
+        {
+          "id": "out",
+          "long": "out",
+          "short": null,
+          "value_names": [
+            "DIR"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The case folder to write, created if missing",
+          "long_help": null
+        },
+        {
+          "id": "frames",
+          "long": "frames",
+          "short": null,
+          "value_names": [
+            "N,..."
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": true,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "0"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The frames the predicate looks at",
+          "long_help": null
+        },
+        {
+          "id": "bin",
+          "long": "bin",
+          "short": null,
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The nakkash binary probes run in; this one when not given",
+          "long_help": null
+        },
+        {
+          "id": "in_process",
+          "long": "in-process",
+          "short": null,
+          "value_names": [
+            "IN_PROCESS"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [
+            "bin"
+          ],
+          "help": "Run probes in this process: faster, but no limit holds them and a crash that does not unwind ends the reduction",
+          "long_help": null
+        },
+        {
+          "id": "probe_seconds",
+          "long": "probe-seconds",
+          "short": null,
+          "value_names": [
+            "S"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "60"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The longest a probe may run, in seconds",
+          "long_help": null
+        },
+        {
+          "id": "probe_mib",
+          "long": "probe-mib",
+          "short": null,
+          "value_names": [
+            "MIB"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "4096"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The most resident memory a probe may hold, in MiB",
+          "long_help": null
+        },
+        {
+          "id": "probe_threads",
+          "long": "probe-threads",
+          "short": null,
+          "value_names": [
+            "N"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "4"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The threads each probe draws on (`threads` sets its own)",
+          "long_help": null
+        },
+        {
+          "id": "note",
+          "long": "note",
+          "short": null,
+          "value_names": [
+            "NOTE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "A line on what the case shows, kept in it",
+          "long_help": null
+        }
+      ],
+      "commands": [
+        {
+          "name": "crash",
+          "path": "nakkash reduce crash",
+          "usage": "Usage: nakkash reduce --out <DIR> <SCENE> crash [OPTIONS]",
+          "about": "A probe panics, is stopped by a signal, or exits without an answer: kept by the panic's file and message, or the signal",
+          "long_about": null,
+          "args": [],
+          "commands": []
+        },
+        {
+          "name": "finding",
+          "path": "nakkash reduce finding",
+          "usage": "Usage: nakkash reduce --out <DIR> <SCENE> finding [OPTIONS] <RULE>",
+          "about": "The check finds RULE (`offscreen`), on LAYER when given, over one of the frames. For a finding the check gets wrong, give a witness the frames must keep showing at its first frame, or the reduction may reach a scene the finding is right about",
+          "long_about": null,
+          "args": [
+            {
+              "id": "rule",
+              "long": null,
+              "short": null,
+              "value_names": [
+                "RULE"
+              ],
+              "positional": true,
+              "takes_value": true,
+              "repeatable": false,
+              "required": true,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The rule's short name, as the check prints it",
+              "long_help": null
+            },
+            {
+              "id": "layer",
+              "long": "layer",
+              "short": null,
+              "value_names": [
+                "LAYER"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The layer's address, as the check prints it",
+              "long_help": null
+            },
+            {
+              "id": "unseen",
+              "long": "unseen",
+              "short": null,
+              "value_names": [
+                "UNSEEN"
+              ],
+              "positional": false,
+              "takes_value": false,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "false"
+              ],
+              "possible_values": [],
+              "conflicts_with": [
+                "apart"
+              ],
+              "help": "Witness: the layer shows nowhere (hiding it changes no pixel)",
+              "long_help": null
+            },
+            {
+              "id": "apart",
+              "long": "apart",
+              "short": null,
+              "value_names": [
+                "LAYER"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "Witness: the layer and this one both show, and never on one pixel",
+              "long_help": null
+            }
+          ],
+          "commands": []
+        },
+        {
+          "name": "threads",
+          "path": "nakkash reduce threads",
+          "usage": "Usage: nakkash reduce --out <DIR> <SCENE> threads [OPTIONS]",
+          "about": "The frames' digests differ between thread counts",
+          "long_about": null,
+          "args": [
+            {
+              "id": "counts",
+              "long": "counts",
+              "short": null,
+              "value_names": [
+                "COUNTS"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": true,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "1,2,14"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The thread counts compared",
+              "long_help": null
+            }
+          ],
+          "commands": []
+        },
+        {
+          "name": "builds",
+          "path": "nakkash reduce builds",
+          "usage": "Usage: nakkash reduce --out <DIR> <SCENE> builds [OPTIONS] <OLD> <NEW>",
+          "about": "What two nakkash binaries print differs: their `render --digest` of the frames, or with `--check` their `check`. A regression bisected by scene",
+          "long_about": null,
+          "args": [
+            {
+              "id": "old",
+              "long": null,
+              "short": null,
+              "value_names": [
+                "OLD"
+              ],
+              "positional": true,
+              "takes_value": true,
+              "repeatable": false,
+              "required": true,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The binary that was right",
+              "long_help": null
+            },
+            {
+              "id": "new",
+              "long": null,
+              "short": null,
+              "value_names": [
+                "NEW"
+              ],
+              "positional": true,
+              "takes_value": true,
+              "repeatable": false,
+              "required": true,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The binary that differs",
+              "long_help": null
+            },
+            {
+              "id": "check",
+              "long": "check",
+              "short": null,
+              "value_names": [
+                "CHECK"
+              ],
+              "positional": false,
+              "takes_value": false,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "false"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "Compare their `check` instead of their frames",
+              "long_help": null
+            }
+          ],
+          "commands": []
+        },
+        {
+          "name": "region",
+          "path": "nakkash reduce region",
+          "usage": "Usage: nakkash reduce --out <DIR> <SCENE> region [OPTIONS] --rect <X,Y,W,H> <STORED>",
+          "about": "The first frame's region differs from a stored frame nakkash drew by more than MAX 8-bit levels in some channel. Not for reference renders: use `localise`",
+          "long_about": null,
+          "args": [
+            {
+              "id": "stored",
+              "long": null,
+              "short": null,
+              "value_names": [
+                "STORED"
+              ],
+              "positional": true,
+              "takes_value": true,
+              "repeatable": false,
+              "required": true,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The stored frame, a PNG file",
+              "long_help": null
+            },
+            {
+              "id": "rect",
+              "long": "rect",
+              "short": null,
+              "value_names": [
+                "X,Y,W,H"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": true,
+              "required": true,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The region: left, top, width and height in px",
+              "long_help": null
+            },
+            {
+              "id": "max",
+              "long": "max",
+              "short": null,
+              "value_names": [
+                "MAX"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "0"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The largest channel difference allowed",
+              "long_help": null
+            }
+          ],
+          "commands": []
+        },
+        {
+          "name": "localise",
+          "path": "nakkash reduce localise",
+          "usage": "Usage: nakkash reduce --out <DIR> <SCENE> localise [OPTIONS] --rect <X,Y,W,H> <REFERENCE>",
+          "about": "Not a reduction: the smallest part of the scene that draws the first frame's region as the whole scene does, and how far the region is from the reference without each of its layers and items",
+          "long_about": null,
+          "args": [
+            {
+              "id": "reference",
+              "long": null,
+              "short": null,
+              "value_names": [
+                "REFERENCE"
+              ],
+              "positional": true,
+              "takes_value": true,
+              "repeatable": false,
+              "required": true,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The reference frame, a PNG file",
+              "long_help": null
+            },
+            {
+              "id": "rect",
+              "long": "rect",
+              "short": null,
+              "value_names": [
+                "X,Y,W,H"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": true,
+              "required": true,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The region: left, top, width and height in px",
+              "long_help": null
+            }
+          ],
+          "commands": []
+        }
+      ]
+    },
+    {
       "name": "fonts",
       "path": "nakkash fonts",
       "usage": "Usage: nakkash fonts [OPTIONS] <COMMAND>",

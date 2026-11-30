@@ -21,7 +21,7 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::num::NonZero;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
@@ -303,14 +303,14 @@ impl Oracle {
 
     /// Holds when the first frame's region is farther than `max` from the
     /// stored frame.
-    fn region(&self, c: Candidate<'_>, stored: &PathBuf, rect: [u32; 4], max: u8) -> Verdict {
+    fn region(&self, c: Candidate<'_>, stored: &Path, rect: [u32; 4], max: u8) -> Verdict {
         let Some(&frame) = c.frames.first() else {
             return Verdict::Fails;
         };
         let ask = Ask::Error {
             frame,
             rect,
-            reference: stored.clone(),
+            reference: stored.to_path_buf(),
         };
         match self.answers(&self.runner, c.scene, vec![ask]).as_deref() {
             Ok([Answer::Error { largest, .. }]) if *largest > max => {
