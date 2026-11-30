@@ -190,15 +190,17 @@ fn missing_file_exits_two() {
     assert_eq!(stderr(&out), error_line(&open_error(missing)));
 }
 
+/// An edit writes its value over the file and keeps the rest of it, here
+/// one minified line (D105), and prints the report.
 #[test]
-fn edit_writes_canonical_file_and_prints_report() {
-    let path = copy_to("edit_canonical", OFFSCREEN);
+fn edit_writes_the_value_over_the_file_and_prints_report() {
+    let path = copy_to("edit_over", OFFSCREEN);
     let out = nakkash(&["edit", &path, "card at=\"center 700\""]);
     assert_eq!(stdout(&out), "OK 2\n");
     assert_eq!(out.status.code(), Some(0));
     let text = fs::read_to_string(&path).expect("read back");
-    assert!(nakkash_format::parse_document(&text).is_ok());
-    assert_eq!(text.lines().nth(1), Some("\"layers\":["));
+    let before = fs::read_to_string(OFFSCREEN).expect("read");
+    assert_eq!(text, before.replace("center 1000", "center 700"));
 }
 
 #[test]
@@ -1181,7 +1183,8 @@ fn vary_without_an_axis_says_what_to_ask_for() {
 }
 
 /// A scene split into a file per composition, and flattened back, reads and
-/// draws as the scene (D91); a split scene is never saved over as one file.
+/// draws as the scene (D91); an edit of a split scene goes back to the file
+/// that holds what it changes, one line of it (D105).
 #[test]
 fn a_split_scene_draws_as_the_scene_and_flattens_back() {
     let scene = format!(
@@ -1243,10 +1246,61 @@ fn a_split_scene_draws_as_the_scene_and_flattens_back() {
     let example_flat: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(example_flat).unwrap()).unwrap();
     assert_eq!(example_flat.to_string(), original.to_string());
+    let hook_file = dir.join("comps/hook.json");
+    let files = |paths: &[&Path]| -> Vec<String> {
+        paths
+            .iter()
+            .map(|p| fs::read_to_string(p).unwrap())
+            .collect()
+    };
+    let before = files(&[&split, &hook_file]);
     let edit = nakkash(&["edit", split_path, "hook hidden=true"]);
-    assert_ne!(edit.status.code(), Some(0));
-    assert!(String::from_utf8_lossy(&edit.stderr).contains("flatten"));
+    assert_eq!(edit.status.code(), Some(0), "{}", stderr(&edit));
+    let after = files(&[&split, &hook_file]);
+    assert_eq!(after[1], before[1], "the composition's file is as it was");
+    assert_eq!(changed_lines(&before[0], &after[0]), 1);
+    let inside = nakkash(&[
+        "edit",
+        split_path,
+        "scene comps.hook.layers[headline].fill=#FFD166",
+    ]);
+    assert_eq!(inside.status.code(), Some(0), "{}", stderr(&inside));
+    let inside_after = files(&[&split, &hook_file]);
+    assert_eq!(inside_after[0], after[0], "the scene's file is as it was");
+    assert_eq!(changed_lines(&after[1], &inside_after[1]), 1);
+    let top: serde_json::Value = serde_json::from_str(&inside_after[0]).unwrap();
+    assert_eq!(
+        top["comps"]["hook"],
+        serde_json::json!({"include":"comps/hook.json"})
+    );
     let _ = fs::remove_dir_all(&dir);
+}
+
+/// How many lines of `before` are not the same in `after`, for two texts
+/// of the same number of lines.
+fn changed_lines(before: &str, after: &str) -> usize {
+    assert_eq!(before.lines().count(), after.lines().count());
+    before
+        .lines()
+        .zip(after.lines())
+        .filter(|(was, now)| was != now)
+        .count()
+}
+
+/// The finding's repro (D105): `nakkash edit` of a scene written two
+/// spaces a level, one key per line, wrote the whole file back in the
+/// canonical form; it changes the one line of the value now.
+#[test]
+fn an_edit_keeps_the_files_layout() {
+    let dir = scratch("edit-layout");
+    let scene = dir.join("pretty.json");
+    let before = "{\n  \"nakkash\": 1,\n  \"size\": \"1920x1080\",\n  \"fps\": 30,\n  \"dur\": \"30f\",\n  \"bg\": \"#F1EEE7\",\n  \"layers\": [\n    {\n      \"id\": \"title\",\n      \"text\": \"Every frame, checked.\",\n      \"font\": \"Inter Variable 150 800\",\n      \"fill\": \"#15171C\",\n      \"anchor\": [\n        0,\n        0\n      ],\n      \"position\": [\n        320,\n        600\n      ]\n    }\n  ]\n}\n";
+    fs::write(&scene, before).unwrap();
+    let out = nakkash(&["edit", scene.to_str().unwrap(), "title fill=#E2583E"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let after = fs::read_to_string(&scene).unwrap();
+    assert_eq!(after, before.replace("#15171C", "#E2583E"));
+    assert_eq!(changed_lines(before, &after), 1);
 }
 
 /// A template's hash is of the one scene it reads as, so splitting it

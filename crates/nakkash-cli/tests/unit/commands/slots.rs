@@ -144,8 +144,11 @@ fn marking_writes_what_verify_saw() {
         ],
         together: None,
     };
-    assert_eq!(mark(&path, &session, &verified).unwrap(), 2);
-    let written: Json = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(mark(&session, &verified).unwrap(), 2);
+    let text = fs::read_to_string(&path).unwrap();
+    // Saved as an edit is (D105): the file keeps its one line.
+    assert_eq!(text.lines().count(), 1);
+    let written: Json = serde_json::from_str(&text).unwrap();
     // A shorthand is written out typed to take its mark; a slot seen to
     // change loses its mark; one not tried keeps what it had.
     assert_eq!(

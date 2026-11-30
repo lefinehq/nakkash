@@ -46,7 +46,7 @@ pub fn run(path: &Path, args: &Args) -> Result<ExitCode> {
         let verified = verify(&session, args)?;
         print(&verified, args.json, |v| v.to_string())?;
         if args.mark {
-            let marked = mark(path, &session, &verified)?;
+            let marked = mark(&session, &verified)?;
             if !args.json {
                 println!("{marked} slots marked unseen in {}", path.display());
             }
@@ -461,15 +461,18 @@ fn declarations(raw: &Json) -> Vec<&serde_json::Map<String, Json>> {
         .collect()
 }
 
-/// Marks each slot of the scene at `path` that `verified` found changes
+/// Marks each slot of the session's scene that `verified` found changes
 /// nothing `"seen": false`, writing a shorthand declaration out typed, and
 /// clears the mark of each it saw change the render; slots it did not try
-/// keep theirs. Says how many are marked.
+/// keep theirs. Saves the scene as an edit is saved, over its file's text
+/// ([D105]). Says how many are marked.
+///
+/// [D105]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d105-an-edit-writes-over-the-text-it-read
 ///
 /// # Errors
-/// An I/O diagnostic when the scene cannot be written, or the format's
-/// when the marked scene does not validate, a bug.
-fn mark(path: &Path, session: &Session, verified: &Verification) -> Result<usize> {
+/// As [`Session::save`], or the format's when the marked scene does not
+/// validate, a bug.
+fn mark(session: &Session, verified: &Verification) -> Result<usize> {
     let mut raw = session.document().raw().clone();
     let mut marked = 0;
     for slot in &verified.slots {
@@ -501,9 +504,9 @@ fn mark(path: &Path, session: &Session, verified: &Verification) -> Result<usize
             }
         }
     }
-    let written = nakkash_engine::write_document(&raw);
-    written.parse::<Session>()?;
-    fs::write(path, written).map_err(|e| Diagnostic::io("write", path, &e))?;
+    let mut saved = session.variant();
+    saved.replace(raw)?;
+    saved.save()?;
     Ok(marked)
 }
 

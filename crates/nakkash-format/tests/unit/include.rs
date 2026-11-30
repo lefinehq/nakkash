@@ -40,3 +40,33 @@ fn a_split_scene_read_without_its_files_says_how_to_open_it() {
     let error = crate::parse_document(&top.to_string()).unwrap_err();
     assert!(error.to_string().contains("flatten"), "{error}");
 }
+
+/// A scene split as its file is: the compositions the file includes go
+/// back to the files it names, and one written in the scene stays there.
+#[test]
+fn a_scene_splits_as_its_file_does() {
+    let raw = json!({"nakkash":1,"comps":{"card":{"size":"100x100","layers":[]},
+                     "end":{"size":"100x100","layers":[]},"new":{"size":"1x1","layers":[]}},
+                     "layers":[{"id":"c","comp":"card"}]});
+    let written = json!({"nakkash":1,"comps":{"card":{"include":"sections/card.json"},
+                         "end":{"size":"100x100","layers":[]}},"layers":[]});
+    let (top, files) = split_as(&raw, &written);
+    assert_eq!(
+        top["comps"]["card"],
+        json!({"include":"sections/card.json"})
+    );
+    assert_eq!(top["comps"]["end"], raw["comps"]["end"]);
+    assert_eq!(top["comps"]["new"], raw["comps"]["new"]);
+    assert_eq!(
+        files,
+        vec![(
+            "sections/card.json".to_owned(),
+            raw["comps"]["card"].clone()
+        )]
+    );
+    let flat = flatten(&top, |_| Ok(files[0].1.to_string())).unwrap();
+    assert_eq!(flat.to_string(), raw.to_string());
+    let (unsplit, none) = split_as(&raw, &json!({"nakkash":1}));
+    assert_eq!(unsplit, raw);
+    assert!(none.is_empty());
+}
