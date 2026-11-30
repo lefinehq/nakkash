@@ -20,6 +20,7 @@ use nakkash_format::{Listed, ValueType};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value as Json};
 
+use super::axis::in_turn;
 use super::colour::{self, Rgba};
 use super::places::{self, Held, Visit};
 use super::rng::Rng;
@@ -73,27 +74,38 @@ impl fmt::Display for Scheme {
     }
 }
 
-/// The schemes a spec may name.
-pub const SCHEMES: [&str; 5] = ["rotate", "analogous", "complementary", "invert", "brand"];
+/// The schemes a spec or `--axis palette=` may name.
+pub const SCHEMES: [&str; 4] = ["rotate", "analogous", "complementary", "invert"];
 
-/// Draws a scheme from those `names`, or every unlocked one; `brand` needs
-/// `brand` colours. A locked palette only swaps.
-pub(crate) fn draw(names: &[String], brand: &[String], locked: bool, rng: &mut Rng) -> Scheme {
+/// The scheme brand colours choose (`--axis brand=`), not named alone.
+pub const BRAND: &str = "brand";
+
+/// The scheme of a variant's `turn` on the palette axis: `names` in turn,
+/// or every one of [`SCHEMES`] (`brand` alone when there are brand
+/// colours), its angles drawn from `rng`. `brand` needs `brand` colours.
+/// A locked palette only swaps.
+pub(crate) fn draw(
+    names: &[String],
+    brand: &[String],
+    locked: bool,
+    turn: usize,
+    rng: &mut Rng,
+) -> Scheme {
     if locked {
         return Scheme::Swap { seed: rng.next() };
     }
     let names: Vec<&str> = match names.is_empty() {
-        true if brand.is_empty() => SCHEMES[..4].to_vec(),
-        true => vec!["brand"],
+        true if brand.is_empty() => SCHEMES.to_vec(),
+        true => vec![BRAND],
         false => names.iter().map(String::as_str).collect(),
     };
-    let name = rng.pick(&names).copied().unwrap_or("rotate");
+    let name = in_turn(&names, turn).copied().unwrap_or(SCHEMES[0]);
     let hue = rng.range(0.0, 360.0);
     match name {
         "analogous" => Scheme::Analogous { hue },
         "complementary" => Scheme::Complementary { hue },
         "invert" => Scheme::Invert,
-        "brand" if !brand.is_empty() => Scheme::Brand {
+        BRAND if !brand.is_empty() => Scheme::Brand {
             colours: brand.to_vec(),
         },
         // A turn of less than 60° reads as the same palette.

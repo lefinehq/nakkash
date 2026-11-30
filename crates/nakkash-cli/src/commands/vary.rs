@@ -9,8 +9,7 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use nakkash_engine::vary::{
-    ContentSpec, Distance, FormatSpec, LOOKS, LookSpec, Made, Pace, PaletteSpec, Recipe, Sheet,
-    Spec, TimingSpec, TypeSpec, clipped, clipped_failure, colour_twin, distance, filter,
+    Distance, Made, Recipe, Sheet, Spec, clipped, clipped_failure, colour_twin, distance, filter,
     filter_failure, gate, make, plan, repair, samples, sheet,
 };
 use nakkash_engine::{
@@ -35,9 +34,8 @@ pub struct Asked {
     pub seed: Option<u64>,
     /// How many variants, over the spec's.
     pub count: Option<usize>,
-    /// `--axis` values: `palette`, `palette=invert`, `type`,
-    /// `type=contrast`, `copy=long`, `format=9:16`, `timing=15s`,
-    /// `bpm=120`, `music=track.wav`, `pace=snappy`, `rows=rows.csv`.
+    /// `--axis` values, as [`nakkash_engine::vary::Axis`] reads them:
+    /// `palette`, `format=9:16`, `look=riso,ember`.
     pub axes: Vec<String>,
     /// `--improve`.
     pub improve: bool,
@@ -77,9 +75,7 @@ pub fn run(scene: &Path, asked: &Asked) -> Result<ExitCode> {
         }
         None => (Spec::default(), PathBuf::new()),
     };
-    for axis in &asked.axes {
-        add_axis(&mut spec, axis)?;
-    }
+    spec.add_axes(&asked.axes)?;
     if let Some(seed) = asked.seed {
         spec.seed = seed;
     }
@@ -359,95 +355,6 @@ fn render(session: &Session, dir: &Path) -> Result<String> {
         Encoding::named(None, None)?,
     )?;
     Ok(written.out.display().to_string())
-}
-
-/// Adds `--axis` value `axis` to `spec`.
-fn add_axis(spec: &mut Spec, axis: &str) -> Result<()> {
-    let (name, value) = match axis.split_once('=') {
-        Some((n, v)) => (n, Some(v.to_owned())),
-        None => (axis, None),
-    };
-    let bad = || {
-        Diagnostic::new(Kind::Invalid, format!("`{axis}` is not an axis"))
-            .expected(format!(
-                "palette[=scheme], brand=#hex, type[=contrast|same], copy=long|<text>, format=9:16, timing=15s, bpm=120, music=<file>, pace=snappy|calm, rows=<file>, look[={}], look-fonts=<dir>",
-                LOOKS.join("|")
-            ))
-    };
-    match name {
-        "palette" => {
-            let p = spec.palette.get_or_insert_with(PaletteSpec::default);
-            p.schemes.extend(value);
-        }
-        "brand" => {
-            let p = spec.palette.get_or_insert_with(PaletteSpec::default);
-            p.brand.extend(
-                value
-                    .into_iter()
-                    .flat_map(|v| v.split(',').map(str::to_owned).collect::<Vec<_>>()),
-            );
-            p.schemes.push("brand".into());
-        }
-        "type" => {
-            let t = spec.typeface.get_or_insert_with(TypeSpec::default);
-            t.pairs = value;
-        }
-        "copy" => {
-            let t = spec.typeface.get_or_insert_with(TypeSpec::default);
-            t.copy = value;
-        }
-        "fonts" => {
-            let t = spec.typeface.get_or_insert_with(TypeSpec::default);
-            t.fonts.extend(value.map(PathBuf::from));
-        }
-        "format" => {
-            let f = spec.format.get_or_insert_with(FormatSpec::default);
-            f.sizes.extend(value);
-        }
-        "timing" => {
-            let t = spec.timing.get_or_insert_with(TimingSpec::default);
-            t.durations.extend(value);
-        }
-        "bpm" => {
-            let t = spec.timing.get_or_insert_with(TimingSpec::default);
-            t.bpm = Some(value.ok_or_else(bad)?.parse().map_err(|_| bad())?);
-        }
-        "music" => {
-            let t = spec.timing.get_or_insert_with(TimingSpec::default);
-            t.music = value.map(PathBuf::from);
-        }
-        "look" => {
-            let l = spec.look.get_or_insert_with(LookSpec::default);
-            // `look=riso,ember` names several, taken in turn.
-            for name in value.iter().flat_map(|v| v.split(',')).map(str::trim) {
-                if !LOOKS.contains(&name) {
-                    return Err(
-                        Diagnostic::new(Kind::Invalid, format!("`{name}` is not a look"))
-                            .expected(format!("one of {}", LOOKS.join(", "))),
-                    );
-                }
-                l.looks.push(name.to_owned());
-            }
-        }
-        "look-fonts" => {
-            let l = spec.look.get_or_insert_with(LookSpec::default);
-            l.fonts.extend(value.map(PathBuf::from));
-        }
-        "pace" => {
-            let t = spec.timing.get_or_insert_with(TimingSpec::default);
-            t.pace = Some(match value.as_deref() {
-                Some("snappy") => Pace::Snappy,
-                Some("calm") => Pace::Calm,
-                _ => return Err(bad()),
-            });
-        }
-        "rows" => {
-            let c = spec.content.get_or_insert_with(ContentSpec::default);
-            c.rows = value.map(PathBuf::from);
-        }
-        _ => return Err(bad()),
-    }
-    Ok(())
 }
 
 fn pretty(value: &Json) -> Result<String> {

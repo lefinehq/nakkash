@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value as Json, json};
 
 use super::TypeSpec;
+use super::axis::in_turn;
 use super::places::{self, Held, Place, Visit};
 use super::rng::Rng;
 use crate::session::Session;
@@ -54,6 +55,31 @@ pub struct Family {
     pub source: Option<PathBuf>,
 }
 
+/// The copy that makes each text about twice as long, from its own words;
+/// any other copy replaces the text.
+pub const LONG: &str = "long";
+
+/// How the headline's new family pairs with its old one.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    strum::EnumString,
+    strum::VariantNames,
+)]
+#[serde(rename_all = "lowercase")]
+#[strum(serialize_all = "lowercase")]
+pub enum Pairs {
+    /// A family of another class: a serif under a sans headline.
+    Contrast,
+    /// A family of the headline's own class.
+    Same,
+}
+
 /// The type step of a recipe.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TypeStep {
@@ -81,7 +107,7 @@ impl fmt::Display for TypeStep {
         }
         if let Some(copy) = &self.copy {
             match copy.as_str() {
-                "long" => write!(f, ", long copy")?,
+                LONG => write!(f, ", long copy")?,
                 _ => write!(f, ", new copy")?,
             }
         }
@@ -187,13 +213,16 @@ fn family_of(font: &Font, set: &FontSet) -> String {
         .map_or_else(|| font.family.clone(), |face| face.family.clone())
 }
 
-/// Draws a type step: new families for the headline and the rest, and the
-/// copy the spec asks for.
+/// Draws the type step of a variant's `turn` on the type axis: new
+/// families for the headline and the rest, paired as the spec's pairings
+/// say in turn (either, drawn, when it gives none), and the copy the spec
+/// asks for.
 pub(crate) fn draw(
     master: &Session,
     spec: &TypeSpec,
     families: &[Family],
     locked: bool,
+    turn: usize,
     rng: &mut Rng,
 ) -> Result<TypeStep> {
     let set = master.fonts()?;
@@ -217,10 +246,10 @@ pub(crate) fn draw(
     let mut body = None;
     if let Some(lead_family) = &lead_family {
         let own = class_of(lead_family);
-        let contrast = match spec.pairs.as_deref() {
-            Some("contrast") => true,
-            Some("same") => false,
-            _ => rng.unit() < 0.5,
+        let contrast = match in_turn(&spec.pairs, turn) {
+            Some(Pairs::Contrast) => true,
+            Some(Pairs::Same) => false,
+            None => rng.unit() < 0.5,
         };
         let choices: Vec<&&Family> = pool
             .iter()
@@ -480,7 +509,7 @@ pub(crate) fn apply_within(
             Some(Json::String(t)) => {
                 // Long copy keeps the master's lines, as many and as even.
                 let new = match copy {
-                    "long" => balanced(&long_copy(&t.replace('\n', " ")), t.split('\n').count()),
+                    LONG => balanced(&long_copy(&t.replace('\n', " ")), t.split('\n').count()),
                     other => other.to_owned(),
                 };
                 layer.insert("text".into(), json!(new));
@@ -512,9 +541,7 @@ pub(crate) fn apply_within(
                     .unwrap_or_default()
                     .to_owned();
                 let new = match value.as_str() {
-                    "long" => {
-                        balanced(&long_copy(&old.replace('\n', " ")), old.split('\n').count())
-                    }
+                    LONG => balanced(&long_copy(&old.replace('\n', " ")), old.split('\n').count()),
                     other => other.to_owned(),
                 };
                 *slot = match slot {

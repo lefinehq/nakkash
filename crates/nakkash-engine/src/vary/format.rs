@@ -2,14 +2,19 @@
 //! what matters re-placed rather than cropped.
 //!
 //! The master is evaluated and walked as `check` walks it. Each layer that
-//! draws is either background, covering most of the canvas, or content: a
-//! text, a logo, a picture, a shape. A `comp` layer that covers the canvas
-//! is opened, so its own layers count; a smaller one counts as one piece,
-//! a card or a lockup. Content whose boxes over time touch is one group.
-//! Each group is scaled into the new title-safe area, placed where it sat
-//! relative to the old one, and stacked away from the groups it would now
-//! overlap. Backgrounds are scaled to cover the new canvas, aimed at their
-//! busiest window: the one whose drawn edges are strongest.
+//! draws is a background, covering most of the canvas; a band, a rectangle
+//! or a picture that rests across the whole canvas on one axis only, such
+//! as a strip across the frame behind a line; or content: a text, a logo, a
+//! picture, a shape. A `comp` layer that covers the canvas is opened, so
+//! its own layers count; a smaller one counts as one piece, a card or a
+//! lockup. Content whose boxes over time touch is one group. Each group is
+//! scaled into the new title-safe area, placed where it sat relative to
+//! the old one, and stacked away from the groups it would now overlap.
+//! Backgrounds are scaled to cover the new canvas, aimed at their busiest
+//! window: the one whose drawn edges are strongest. A band spans the new
+//! canvas on the axis it bleeds on and rides with the group that sits on
+//! it on the other, so it no longer makes everything it touches one group
+//! as wide as the canvas.
 //!
 //! [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d78-generated-variants-move-along-measured-axes-and-pass-when-they-add-no-error
 
@@ -20,12 +25,12 @@ use nakkash_format::{Diagnostic, Kind, Result};
 use nakkash_raster::kurbo::{self, Rect};
 use nakkash_scene::{ContentState, walk};
 
-use super::rng::Rng;
+use super::axis::in_turn;
 use super::wrap::{Layout, Shown, Wrap};
 use crate::session::Session;
 
 /// Sizes a spec may name by their aspect, on the master's short side.
-const ASPECTS: [(&str, u32, u32); 5] = [
+pub(crate) const ASPECTS: [(&str, u32, u32); 5] = [
     ("9:16", 9, 16),
     ("16:9", 16, 9),
     ("1:1", 1, 1),
@@ -48,8 +53,9 @@ const MOST_GROUPS: usize = 8;
 /// The title-safe inset, as `check` measures it.
 const SAFE: f64 = 0.05;
 
-/// Draws one of `sizes` (every aspect but the master's when empty).
-pub(crate) fn draw(master: &Session, sizes: &[String], rng: &mut Rng) -> Result<(u32, u32)> {
+/// The size of a variant's `turn` on the format axis: `sizes` in turn,
+/// or every aspect but the master's when empty.
+pub(crate) fn draw(master: &Session, sizes: &[String], turn: usize) -> Result<(u32, u32)> {
     let size = &master.scene().root.size;
     let (w, h) = (size.width, size.height);
     let names: Vec<String> = match sizes.is_empty() {
@@ -60,7 +66,9 @@ pub(crate) fn draw(master: &Session, sizes: &[String], rng: &mut Rng) -> Result<
             .collect(),
         false => sizes.to_vec(),
     };
-    let name = rng.pick(&names).cloned().unwrap_or_else(|| "9:16".into());
+    let name = in_turn(&names, turn)
+        .cloned()
+        .unwrap_or_else(|| "9:16".into());
     parse_size(&name, w.min(h))
 }
 
@@ -119,11 +127,18 @@ struct Seen {
 /// What a layer is, for placing it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 enum Piece {
+    /// Vector shapes.
     #[default]
     Shape,
+    /// A plain rectangle.
+    Rect,
+    /// Words.
     Text,
+    /// An image or a video.
     Picture,
+    /// A composition placed whole.
     Comp,
+    /// What draws nothing a layout places.
     Nothing,
 }
 
@@ -152,7 +167,8 @@ pub(crate) fn layout(session: &Session, width: u32, height: u32) -> Result<(Layo
                     ContentState::Text { .. } => Piece::Text,
                     ContentState::Image(_) | ContentState::Video { .. } => Piece::Picture,
                     ContentState::Comp(..) => Piece::Comp,
-                    ContentState::Rect(_) | ContentState::Shapes(_) => Piece::Shape,
+                    ContentState::Rect(_) => Piece::Rect,
+                    ContentState::Shapes(_) => Piece::Shape,
                     _ => Piece::Nothing,
                 };
                 Seen {
@@ -247,14 +263,30 @@ pub(crate) fn layout(session: &Session, width: u32, height: u32) -> Result<(Layo
         piece.coverage = per.values().map(|b| b.area() / area).sum();
         piece.boxes = per.into_iter().collect();
     }
-    let (backgrounds, content): (Vec<&Seen>, Vec<&Seen>) = pieces
-        .values()
-        .filter(|p| !p.boxes.is_empty())
-        .partition(|p| p.kind != Piece::Text && share(p) >= BACKGROUND);
-    let groups = group(&content, mw.min(mh) * TOUCHING);
+    let mut backgrounds: Vec<&Seen> = Vec::new();
+    let mut bands: Vec<(&Seen, usize)> = Vec::new();
+    let mut content: Vec<&Seen> = Vec::new();
+    for piece in pieces.values().filter(|p| !p.boxes.is_empty()) {
+        match part(piece, canvas) {
+            Part::Background => backgrounds.push(piece),
+            Part::Band(axis) => bands.push((piece, axis)),
+            Part::Content => content.push(piece),
+        }
+    }
+    let mut groups = group(&content, mw.min(mh) * TOUCHING);
+    // Each band rides with the group that sits on it, which is placed as
+    // tall as the band (as wide, for a band down the frame): the band is
+    // part of its layout on the axis it does not bleed on.
+    let hosts: Vec<Option<usize>> = bands.iter().map(|(b, _)| host(b, &groups)).collect();
+    for ((band, axis), host) in bands.iter().zip(&hosts) {
+        if let Some(g) = host.map(|h| &mut groups[h]) {
+            g.bounds = spanned(g.bounds, resting(&band.boxes), 1 - axis);
+        }
+    }
     let address = |ids: &[String]| ids.join("/");
     let all_content: Vec<String> = content.iter().map(|p| address(&p.ids)).collect();
     let all_backgrounds: Vec<String> = backgrounds.iter().map(|p| address(&p.ids)).collect();
+    let all_bands: Vec<String> = bands.iter().map(|(p, _)| address(&p.ids)).collect();
     let (nw, nh) = (f64::from(width), f64::from(height));
     let safe = Rect::new(nw * SAFE, nh * SAFE, nw * (1.0 - SAFE), nh * (1.0 - SAFE));
     let old_safe = Rect::new(mw * SAFE, mh * SAFE, mw * (1.0 - SAFE), mh * (1.0 - SAFE));
@@ -262,8 +294,10 @@ pub(crate) fn layout(session: &Session, width: u32, height: u32) -> Result<(Layo
     // A hair past covering, so no edge of a background lands on the frame's.
     let cover = (nw / mw).max(nh / mh) * 1.004;
     let mut note_bg = String::from("no background");
-    if !backgrounds.is_empty() || groups.is_empty() {
-        let centre = busiest(session, &all_content, cover, (nw, nh))?;
+    // What the backgrounds' layer hides: the content and the bands.
+    let fore: Vec<String> = all_content.iter().chain(&all_bands).cloned().collect();
+    if !backgrounds.is_empty() || (groups.is_empty() && bands.is_empty()) {
+        let centre = busiest(session, &fore, cover, (nw, nh))?;
         // What the backgrounds draw whole on the master's canvas, at every
         // frame: the new frame's edges should not cut through it.
         let whole: Vec<Vec<Rect>> = seen
@@ -287,10 +321,10 @@ pub(crate) fn layout(session: &Session, width: u32, height: u32) -> Result<(Layo
             .collect();
         let centre = uncut(centre, (nw / cover, nh / cover), &whole, (mw, mh));
         shown.push(Shown {
-            hide: all_content.clone(),
+            hide: fore.clone(),
             anchor: centre,
             position: [nw / 2.0, nh / 2.0],
-            scale: cover,
+            scale: [cover; 2],
         });
         note_bg = format!(
             "{} backgrounds at {:.2}x, centred on {:.0},{:.0}",
@@ -325,8 +359,26 @@ pub(crate) fn layout(session: &Session, width: u32, height: u32) -> Result<(Layo
     for (p, g) in placed.iter_mut().zip(&groups) {
         keep_on_canvas(p, g.path, canvas, Rect::new(0.0, 0.0, nw, nh));
     }
-    for (g, (r, _, scale, anchor)) in groups.iter().zip(&placed) {
+    // Bands under the groups, over the backgrounds.
+    for ((band, axis), host) in bands.iter().zip(&hosts) {
         let mut hide: Vec<String> = all_backgrounds.clone();
+        hide.extend(fore.iter().filter(|a| **a != address(&band.ids)).cloned());
+        let (anchor, position, scale) = across(
+            band,
+            *axis,
+            host.map(|h| &placed[h]),
+            ([mw, mh], [nw, nh]),
+            nominal,
+        );
+        shown.push(Shown {
+            hide,
+            anchor,
+            position,
+            scale,
+        });
+    }
+    for (g, (r, _, scale, anchor)) in groups.iter().zip(&placed) {
+        let mut hide: Vec<String> = all_backgrounds.iter().chain(&all_bands).cloned().collect();
         hide.extend(
             all_content
                 .iter()
@@ -337,16 +389,17 @@ pub(crate) fn layout(session: &Session, width: u32, height: u32) -> Result<(Layo
             hide,
             anchor: *anchor,
             position: [r.center().x, r.center().y],
-            scale: *scale,
+            scale: [*scale; 2],
         });
     }
     let texts = content.iter().filter(|p| p.kind == Piece::Text).count();
     let scales: Vec<String> = placed.iter().map(|p| format!("{:.2}", p.2)).collect();
     let note = format!(
-        "format {width}x{height}: {} groups of {} pieces ({texts} text) at {}; {note_bg}",
+        "format {width}x{height}: {} groups of {} pieces ({texts} text) at {}; {} bands; {note_bg}",
         groups.len(),
         content.len(),
-        scales.join(" ")
+        scales.join(" "),
+        bands.len(),
     );
     Ok((
         Layout {
@@ -362,6 +415,147 @@ pub(crate) fn layout(session: &Session, width: u32, height: u32) -> Result<(Layo
 /// background that fades in or out is still one.
 fn share(s: &Seen) -> f64 {
     (s.coverage / s.boxes.len().max(1) as f64).min(1.0)
+}
+
+impl Piece {
+    /// Whether a piece of this kind can be a band: one that shows the same
+    /// drawn across a canvas of another length. A rectangle's fill does,
+    /// stretched; a picture does, scaled to cover, as a background is.
+    /// Words that wide are cut, a composition is judged by what it holds,
+    /// and vector shapes (rings, a ridge, a column of cards) would change
+    /// their drawing either way, so they stay content.
+    fn bleeds(self) -> bool {
+        matches!(self, Piece::Rect | Piece::Picture)
+    }
+
+    /// Whether it may be stretched along the axis it bleeds on: a
+    /// rectangle's fill reads the same drawn longer, where a picture would
+    /// distort.
+    fn stretches(self) -> bool {
+        matches!(self, Piece::Rect)
+    }
+}
+
+/// What a piece is to the layout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Part {
+    /// Behind everything, scaled to cover the new canvas.
+    Background,
+    /// A band: it rests across the whole canvas on one axis only (0
+    /// across, 1 down), as a strip behind a line of text does. It spans the new
+    /// canvas on that axis and rides with what sits on it on the other
+    /// ([`across`]), so it does not make everything it touches one group
+    /// as wide as the canvas.
+    Band(usize),
+    /// What matters: grouped, scaled and placed in the new safe area.
+    Content,
+}
+
+/// How near a canvas edge, in px, a box must rest to reach it.
+const BLEED: f64 = 0.5;
+
+/// What `piece` is to the layout on the master's `canvas`. A piece that
+/// covers most of the canvas is a background, and so is one that rests
+/// across the whole canvas both ways; one of a kind that [bleeds] and
+/// rests across it edge to edge on one axis only bleeds on that axis, and
+/// is a band. `check` reads a box larger than an area on an axis the same
+/// way: a bleed on that axis, not an overshoot. A box that only passes the
+/// safe area, such as a progress bar inside the frame, is content, and so
+/// is one that never rests: a feed scrolling through spans the canvas only
+/// over its whole path.
+///
+/// [bleeds]: Piece::bleeds
+fn part(piece: &Seen, canvas: Rect) -> Part {
+    // Boxes are clipped to the canvas, so one that reaches past an edge
+    // rests on it.
+    let spans = |rest: Rect| {
+        [
+            rest.x0 <= canvas.x0 + BLEED && rest.x1 >= canvas.x1 - BLEED,
+            rest.y0 <= canvas.y0 + BLEED && rest.y1 >= canvas.y1 - BLEED,
+        ]
+    };
+    let bleeds = still(&piece.boxes)
+        .filter(|_| piece.kind.bleeds())
+        .map_or([false; 2], spans);
+    match bleeds {
+        _ if piece.kind != Piece::Text && share(piece) >= BACKGROUND => Part::Background,
+        [true, true] => Part::Background,
+        [true, false] => Part::Band(0),
+        [false, true] => Part::Band(1),
+        [false, false] => Part::Content,
+    }
+}
+
+/// A group as placed: its box on the new canvas, the sampled frames it
+/// shows at, its scale, and the point of the master's canvas at its middle.
+type Placed = (Rect, BTreeSet<usize>, f64, [f64; 2]);
+
+/// The group that sits on `band` most while both show: the one whose
+/// resting box covers most of the band's. `None` when none touches it.
+fn host(band: &Seen, groups: &[Group]) -> Option<usize> {
+    let rest = resting(&band.boxes);
+    let frames: BTreeSet<usize> = band.boxes.iter().map(|(n, _)| *n).collect();
+    groups
+        .iter()
+        .enumerate()
+        .filter(|(_, g)| !g.frames.is_disjoint(&frames))
+        .map(|(i, g)| (g.bounds.intersect(rest).area(), i))
+        .filter(|(area, _)| *area > 0.0)
+        .max_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, i)| i)
+}
+
+/// `bounds` grown to take in `other`'s span on `axis` (0 across, 1 down).
+fn spanned(bounds: Rect, other: Rect, axis: usize) -> Rect {
+    let mut lo = [bounds.x0, bounds.y0];
+    let mut hi = [bounds.x1, bounds.y1];
+    lo[axis] = lo[axis].min([other.x0, other.y0][axis]);
+    hi[axis] = hi[axis].max([other.x1, other.y1][axis]);
+    Rect::new(lo[0], lo[1], hi[0], hi[1])
+}
+
+/// Where `band`, which bleeds on `axis` (0 across, 1 down), is drawn: the
+/// anchor, position and scale of its layer. On its axis the master's
+/// canvas maps onto the new one, a hair past it, so the band spans the new
+/// canvas as it spanned the master's. On the other axis it rides with its
+/// `host` ([`host`]), at its scale and where it is placed; with none, it
+/// keeps its share of the canvas at the `nominal` scale. A rectangle is
+/// stretched along its axis; a picture is scaled alike on both, at least
+/// enough to span it. The pair are the master's canvas and the new one.
+fn across(
+    band: &Seen,
+    axis: usize,
+    host: Option<&Placed>,
+    (master, canvas): ([f64; 2], [f64; 2]),
+    nominal: f64,
+) -> ([f64; 2], [f64; 2], [f64; 2]) {
+    let other = 1 - axis;
+    let rest = resting(&band.boxes);
+    let middle = [rest.center().x, rest.center().y];
+    let (at, ride) = match host {
+        Some((r, _, scale, anchor)) => {
+            let centre = [r.center().x, r.center().y];
+            (
+                centre[other] + (middle[other] - anchor[other]) * scale,
+                *scale,
+            )
+        }
+        None => (middle[other] / master[other] * canvas[other], nominal),
+    };
+    let span = canvas[axis] / master[axis] * 1.004;
+    let scale = match band.kind.stretches() {
+        true => {
+            let mut scale = [ride; 2];
+            scale[axis] = span;
+            scale
+        }
+        false => [ride.max(span); 2],
+    };
+    let mut anchor = [0.0; 2];
+    let mut position = [0.0; 2];
+    (anchor[axis], position[axis]) = (master[axis] / 2.0, canvas[axis] / 2.0);
+    (anchor[other], position[other]) = (middle[other], at);
+    (anchor, position, scale)
 }
 
 /// A group of content placed together.
@@ -456,18 +650,25 @@ fn join(into: &mut Group, other: Group) {
 /// A piece that slides in from an edge is placed where it lands, not over
 /// the whole path it travels.
 fn resting(boxes: &[(usize, Rect)]) -> Rect {
-    let still = boxes.windows(2).filter_map(|w| {
-        let ((_, a), (_, b)) = (w[0], w[1]);
-        let same = (a.x0 - b.x0).abs() < 0.5
-            && (a.y0 - b.y0).abs() < 0.5
-            && (a.x1 - b.x1).abs() < 0.5
-            && (a.y1 - b.y1).abs() < 0.5;
-        same.then_some(b)
-    });
-    still
-        .reduce(|a, b| a.union(b))
+    still(boxes)
         .or_else(|| boxes.iter().map(|(_, b)| *b).reduce(|a, b| a.union(b)))
         .unwrap_or_default()
+}
+
+/// The union of `boxes` at the samples where the piece has not moved since
+/// the one before; `None` when it never rests.
+fn still(boxes: &[(usize, Rect)]) -> Option<Rect> {
+    boxes
+        .windows(2)
+        .filter_map(|w| {
+            let ((_, a), (_, b)) = (w[0], w[1]);
+            let same = (a.x0 - b.x0).abs() < 0.5
+                && (a.y0 - b.y0).abs() < 0.5
+                && (a.x1 - b.x1).abs() < 0.5
+                && (a.y1 - b.y1).abs() < 0.5;
+            same.then_some(b)
+        })
+        .reduce(|a, b| a.union(b))
 }
 
 /// The gap between two boxes, 0 when they touch.
@@ -617,7 +818,7 @@ fn busiest(
                 hide: content.to_vec(),
                 anchor: middle,
                 position: middle,
-                scale: 1.0,
+                scale: [1.0; 2],
             }],
         }),
         None,

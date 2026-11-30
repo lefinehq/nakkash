@@ -1945,6 +1945,7 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
+ "strum",
  "tracing",
  "tracing-subscriber",
  "winnow",

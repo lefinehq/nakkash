@@ -1163,6 +1163,50 @@ fn vary_without_an_axis_says_what_to_ask_for() {
     );
 }
 
+#[test]
+fn vary_refuses_a_look_the_build_does_not_have() {
+    // `vary --help` once listed looks the build refused (chrome, acid...).
+    let out = nakkash(&["vary", LAUNCH, "--axis", "look=chrome", "--dry-run"]);
+    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+}
+
+#[test]
+fn vary_makes_every_size_given_once_each() {
+    // Two sizes on two variants made two 1080x1920 variants: one dropped.
+    let dir = scratch("vary_sizes");
+    let card = dir.join("card.json");
+    fs::write(
+        &card,
+        r##"{"nakkash":1,"size":"320x180","fps":10,"dur":"1s","layers":[
+        {"id":"title","rect":"200x100","fill":"#1D3557","at":"center center"}]}"##,
+    )
+    .expect("write the master");
+    let out = dir.join("out");
+    let o = nakkash(&[
+        "vary",
+        &card.to_string_lossy(),
+        "--axis",
+        "format=9:16",
+        "--axis",
+        "format=1:1",
+        "-n",
+        "2",
+        "--seed",
+        "7",
+        "--no-check",
+        "--out",
+        &out.to_string_lossy(),
+    ]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let size = |id: &str| {
+        let text = fs::read_to_string(out.join(id).join("scene.json")).expect("a scene");
+        let scene: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+        scene["size"].as_str().map(str::to_owned)
+    };
+    assert_eq!(size("v1").as_deref(), Some("180x320"));
+    assert_eq!(size("v2").as_deref(), Some("180x180"));
+}
+
 /// A scene split into a file per composition, and flattened back, reads and
 /// draws as the scene (D91); an edit of a split scene goes back to the file
 /// that holds what it changes, one line of it (D105).

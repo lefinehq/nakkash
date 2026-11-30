@@ -36,6 +36,8 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# The `vary` axes' names, for the parser and the help.
+strum.workspace = true
 # Footage paths written relative to the scene that names them.
 pathdiff = "0.2"
 rayon.workspace = true
