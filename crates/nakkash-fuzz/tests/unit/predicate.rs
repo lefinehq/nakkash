@@ -28,6 +28,14 @@ use super::{Candidate, Predicate, Signature, Spec, Verdict, Witness};
     Spec::Region { frame: "f.png".into(), rect: [1, 2, 3, 4], max: 2 },
     json!({"region": {"frame": "f.png", "rect": [1, 2, 3, 4], "max": 2}})
 )]
+#[case::limit(
+    Spec::Limit { limit: crate::exec::Limit::Memory, budget_mib: Some(512) },
+    json!({"limit": {"limit": "memory", "budget-mib": 512}})
+)]
+#[case::limit_without_a_budget(
+    Spec::Limit { limit: crate::exec::Limit::Time, budget_mib: None },
+    json!({"limit": {"limit": "time"}})
+)]
 fn specs_write_and_read_back(#[case] spec: Spec, #[case] written: serde_json::Value) {
     assert_eq!(serde_json::to_value(&spec).unwrap(), written);
     assert_eq!(serde_json::from_value::<Spec>(written).unwrap(), spec);

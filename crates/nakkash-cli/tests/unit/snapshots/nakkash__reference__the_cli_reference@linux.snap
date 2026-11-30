@@ -2501,7 +2501,7 @@ expression: text
           "name": "relation",
           "path": "nakkash reduce relation",
           "usage": "Usage: nakkash reduce --out <DIR> <SCENE> relation [OPTIONS] <NAME>",
-          "about": "The frames' digests differ between thread counts. A metamorphic relation is violated on the frames (D103)",
+          "about": "A metamorphic relation is violated on the frames (D103)",
           "long_about": null,
           "args": [
             {
@@ -2529,7 +2529,7 @@ expression: text
           "name": "threads",
           "path": "nakkash reduce threads",
           "usage": "Usage: nakkash reduce --out <DIR> <SCENE> threads [OPTIONS]",
-          "about": null,
+          "about": "The frames' digests differ between thread counts",
           "long_about": null,
           "args": [
             {
@@ -2682,6 +2682,61 @@ expression: text
               "possible_values": [],
               "conflicts_with": [],
               "help": "The largest channel difference allowed",
+              "long_help": null
+            }
+          ],
+          "commands": []
+        },
+        {
+          "name": "limit",
+          "path": "nakkash reduce limit",
+          "usage": "Usage: nakkash reduce --out <DIR> <SCENE> limit [OPTIONS] <LIMIT>",
+          "about": "A probe that checks the scene and draws the frames is stopped by LIMIT, `time` or `memory`, as `--probe-seconds` and `--probe-mib` bound it: what a fuzz probe a limit stopped is reduced by. Give bounds below the ones it was stopped by, so each test ends soon",
+          "long_about": null,
+          "args": [
+            {
+              "id": "limit",
+              "long": null,
+              "short": null,
+              "value_names": [
+                "LIMIT"
+              ],
+              "positional": true,
+              "takes_value": true,
+              "repeatable": false,
+              "required": true,
+              "global": false,
+              "defaults": [],
+              "possible_values": [
+                {
+                  "name": "time",
+                  "help": "Its wall time"
+                },
+                {
+                  "name": "memory",
+                  "help": "Its resident memory"
+                }
+              ],
+              "conflicts_with": [],
+              "help": "The limit that must stop the probe",
+              "long_help": null
+            },
+            {
+              "id": "budget_mib",
+              "long": "budget-mib",
+              "short": null,
+              "value_names": [
+                "MIB"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The budget each probe draws within, in MiB (`--mem-mib`)",
               "long_help": null
             }
           ],

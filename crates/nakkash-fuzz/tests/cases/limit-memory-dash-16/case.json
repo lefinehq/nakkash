@@ -1,0 +1,36 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "open",
+  "predicate": {
+    "limit": {
+      "limit": "memory",
+      "budget-mib": 512
+    }
+  },
+  "frames": [],
+  "signature": "stopped by its memory limit",
+  "reduction": {
+    "tests": 228,
+    "cached": 292,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 0,
+    "rounds": 12,
+    "before": {
+      "nodes": 111,
+      "fields": 86,
+      "bytes": 3965
+    },
+    "after": {
+      "nodes": 8,
+      "fields": 2,
+      "bytes": 202
+    },
+    "frames": [
+      3,
+      0
+    ],
+    "seconds": 267.191406208
+  },
+  "note": "found by the fuzz campaign (finding 16: 105 cases guided, 136 unguided, all near one scene), reduced with `limit memory --budget-mib 512` under `--probe-mib 1024`: a 100 x 1 ellipse under a repeater of 3 copies, each 99 times the one before across, expanded by 9 and stroked with a dash pattern that repeats every 0.6 units. The third copy's outline runs about two million units, so the stroke is cut into about three million dashes, nearly all far off the canvas; `check` holds 1.9 GB and draws for 3.6 s within a 512 MiB budget, which counts grids and blocks, not outlines. Without the dashes it holds 21 MB, with 2 copies 46 MB, with a 2-unit pattern 541 MB. Read, not replayed: a limit needs a probe in a child"
+}

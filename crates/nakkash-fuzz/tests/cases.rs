@@ -5,7 +5,8 @@
 //! flipping its status in the same change.
 //!
 //! Probes run in this process, so a case's crash must unwind; a case of two
-//! builds names binaries no checkout has and is read, not replayed.
+//! builds names binaries no checkout has, and one of a limit needs a probe
+//! in a child, so both are read, not replayed.
 //!
 //! [D103]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d103-bugs-are-shrunk-to-minimal-scenes-by-delta-debugging-and-found-by-scenes-generated-from-the-formats-tables-and-judged-by-metamorphic-relations
 
@@ -57,8 +58,10 @@ fn every_case_replays_as_its_status_says() {
     let mut replayed = Vec::new();
     for dir in case::folders(&cases()).unwrap() {
         let folder = case::read(&dir).unwrap();
-        if matches!(folder.case.predicate, Spec::Builds { .. })
-            || release_only(&folder.case.predicate)
+        if matches!(
+            folder.case.predicate,
+            Spec::Builds { .. } | Spec::Limit { .. }
+        ) || release_only(&folder.case.predicate)
         {
             continue;
         }

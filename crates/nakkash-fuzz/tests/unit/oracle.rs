@@ -2,10 +2,10 @@ use pretty_assertions::assert_eq;
 use rstest::rstest;
 use serde_json::{Value, json};
 
-use super::{Oracle, crate_file, hide_numbers, panic_signature};
-use crate::exec::{Child, Runner};
+use super::{Oracle, crate_file, hide_numbers, panic_signature, stopped};
+use crate::exec::{Child, Limit, Limits, Run, Runner};
 use crate::predicate::{Candidate, Compare, Predicate, Signature, Spec, Verdict, Witness};
-use crate::probe::Panic;
+use crate::probe::{Observed, ObservedSchema, Panic};
 use crate::support::scratch;
 
 fn scene() -> Value {
@@ -303,4 +303,64 @@ fn a_panic_is_signed_alike_on_every_machine() {
     let mac = "/Users/a/.cargo/registry/src/index.crates.io-1/linesweeper-0.5.0/src/curve/mod.rs";
     let linux = "/home/b/.cargo/registry/src/index.crates.io-2/linesweeper-0.5.0/src/curve/mod.rs";
     assert_eq!(panic_signature(&at(mac)), panic_signature(&at(linux)));
+}
+
+#[rstest]
+#[case::its_limit(Run::Stopped(Limit::Memory), Limit::Memory, Verdict::Holds(Signature("stopped by its memory limit".into())))]
+#[case::the_other_limit(Run::Stopped(Limit::Time), Limit::Memory, Verdict::Unresolved("stopped by its time limit".into()))]
+#[case::an_answer(Run::Observed(Observed { schema: ObservedSchema::V1, answers: vec![], panic: None }), Limit::Time, Verdict::Fails)]
+#[case::a_crash(Run::Crashed { code: Some(101), signal: None, stderr: String::new() }, Limit::Time, Verdict::Fails)]
+#[case::no_probe(Run::Failed("no binary".into()), Limit::Time, Verdict::Unresolved("no binary".into()))]
+fn a_limit_holds_only_when_it_stopped_the_probe(
+    #[case] run: Run,
+    #[case] limit: Limit,
+    #[case] expected: Verdict,
+) {
+    assert_eq!(stopped(&run, limit), expected);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_child_past_its_wall_time_holds_a_time_limit() {
+    // `yes` writes its arguments until it is stopped.
+    let child = Child {
+        limits: Limits {
+            wall_ms: 200,
+            resident_mib: 4096,
+        },
+        ..Child::of("/usr/bin/yes")
+    };
+    let spec = |limit| Spec::Limit {
+        limit,
+        budget_mib: Some(512),
+    };
+    let mut time = Oracle {
+        runner: Runner::Child(child.clone()),
+        ..oracle(spec(Limit::Time), "o-limit-time")
+    };
+    assert_eq!(
+        test(&mut time, &scene(), &[0]),
+        Verdict::Holds(Signature("stopped by its time limit".into()))
+    );
+    let mut memory = Oracle {
+        runner: Runner::Child(child),
+        ..oracle(spec(Limit::Memory), "o-limit-memory")
+    };
+    assert_eq!(
+        test(&mut memory, &scene(), &[0]),
+        Verdict::Unresolved("stopped by its time limit".into())
+    );
+}
+
+#[test]
+fn a_limit_needs_a_probe_in_a_child() {
+    let spec = Spec::Limit {
+        limit: Limit::Memory,
+        budget_mib: None,
+    };
+    let mut in_process = oracle(spec, "o-limit-in-process");
+    assert!(matches!(
+        test(&mut in_process, &scene(), &[0]),
+        Verdict::Unresolved(_)
+    ));
 }
