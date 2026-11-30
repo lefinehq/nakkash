@@ -2510,10 +2510,38 @@ expression: text
           "commands": []
         },
         {
+          "name": "relation",
+          "path": "nakkash reduce relation",
+          "usage": "Usage: nakkash reduce --out <DIR> <SCENE> relation [OPTIONS] <NAME>",
+          "about": "The frames' digests differ between thread counts. A metamorphic relation is violated on the frames (D103)",
+          "long_about": null,
+          "args": [
+            {
+              "id": "name",
+              "long": null,
+              "short": null,
+              "value_names": [
+                "NAME"
+              ],
+              "positional": true,
+              "takes_value": true,
+              "repeatable": false,
+              "required": true,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The relation's name, as `nakkash fuzz calibrate` lists them",
+              "long_help": null
+            }
+          ],
+          "commands": []
+        },
+        {
           "name": "threads",
           "path": "nakkash reduce threads",
           "usage": "Usage: nakkash reduce --out <DIR> <SCENE> threads [OPTIONS]",
-          "about": "The frames' digests differ between thread counts",
+          "about": null,
           "long_about": null,
           "args": [
             {
@@ -2788,6 +2816,222 @@ expression: text
               "possible_values": [],
               "conflicts_with": [],
               "help": "Only take releases whose tag or commit starts with this",
+              "long_help": null
+            }
+          ],
+          "commands": []
+        }
+      ]
+    },
+    {
+      "name": "fuzz",
+      "path": "nakkash fuzz",
+      "usage": "Usage: nakkash fuzz [OPTIONS] <COMMAND>",
+      "about": "Scenes generated from the format's tables, judged by metamorphic relations (D103): `calibrate` measures each relation's rule on them",
+      "long_about": null,
+      "args": [],
+      "commands": [
+        {
+          "name": "calibrate",
+          "path": "nakkash fuzz calibrate",
+          "usage": "Usage: nakkash fuzz calibrate [OPTIONS]",
+          "about": "Judge every relation, or those named, on scenes generated from seeds, and print for each how many it was tested on, could not be made of and was violated by, and the farthest a kept scene came",
+          "long_about": null,
+          "args": [
+            {
+              "id": "seeds",
+              "long": "seeds",
+              "short": null,
+              "value_names": [
+                "SEEDS"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "100"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "How many scenes, drawn from consecutive seeds",
+              "long_help": null
+            },
+            {
+              "id": "from",
+              "long": "from",
+              "short": null,
+              "value_names": [
+                "FROM"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "0"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The first seed",
+              "long_help": null
+            },
+            {
+              "id": "relations",
+              "long": "relation",
+              "short": null,
+              "value_names": [
+                "NAME"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": true,
+              "required": false,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The relations to judge, by name; every one when none is given",
+              "long_help": null
+            },
+            {
+              "id": "jobs",
+              "long": "jobs",
+              "short": null,
+              "value_names": [
+                "JOBS"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "4"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "How many scenes are judged at once, each probe in a child",
+              "long_help": null
+            },
+            {
+              "id": "probe_threads",
+              "long": "probe-threads",
+              "short": null,
+              "value_names": [
+                "PROBE_THREADS"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "1"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The threads each probe draws on; also the most `threads` asks for",
+              "long_help": null
+            },
+            {
+              "id": "probe_seconds",
+              "long": "probe-seconds",
+              "short": null,
+              "value_names": [
+                "PROBE_SECONDS"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "60"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The longest a probe may run, in seconds",
+              "long_help": null
+            },
+            {
+              "id": "probe_mib",
+              "long": "probe-mib",
+              "short": null,
+              "value_names": [
+                "PROBE_MIB"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "2048"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The most resident memory a probe may hold, in MiB",
+              "long_help": null
+            },
+            {
+              "id": "frames",
+              "long": "frames",
+              "short": null,
+              "value_names": [
+                "FRAMES"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "24"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The most frames a scene lasts",
+              "long_help": null
+            },
+            {
+              "id": "work",
+              "long": "work",
+              "short": null,
+              "value_names": [
+                "WORK"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "fuzz-work"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "A folder of the run's own, for the files probes read",
+              "long_help": null
+            },
+            {
+              "id": "out",
+              "long": "out",
+              "short": null,
+              "value_names": [
+                "OUT"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "Where to write the calibration as JSON (`nakkash.Calibration.1`)",
               "long_help": null
             }
           ],

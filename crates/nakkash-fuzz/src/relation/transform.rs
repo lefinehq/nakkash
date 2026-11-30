@@ -32,7 +32,7 @@ pub const MARGIN: u32 = 32;
 const RUN: &str = "relation-run";
 
 /// The properties [`rest_explicit`] writes, in the order it tries them.
-const RESTS: [&str; 3] = ["opacity", "rotate", "scale"];
+pub const RESTS: [&str; 3] = ["opacity", "rotate", "scale"];
 
 /// The canvas's size, rate and length in frames, read back through the
 /// format.

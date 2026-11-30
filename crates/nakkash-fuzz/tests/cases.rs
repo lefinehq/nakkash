@@ -40,12 +40,25 @@ fn oracle(folder: &Folder) -> Oracle {
     }
 }
 
+/// The relations whose cases only an optimised build replays: the `quality`
+/// cases' `fast` frames are within the rule in a debug build and past it in
+/// a release one, and why is part of what the cases name.
+const RELEASE_ONLY: [&str; 1] = ["quality"];
+
+/// Whether `predicate` is replayed only by an optimised build.
+fn release_only(predicate: &Spec) -> bool {
+    cfg!(debug_assertions)
+        && matches!(predicate, Spec::Relation { name } if RELEASE_ONLY.contains(&name.as_str()))
+}
+
 #[test]
 fn every_case_replays_as_its_status_says() {
     let mut replayed = Vec::new();
     for dir in case::folders(&cases()).unwrap() {
         let folder = case::read(&dir).unwrap();
-        if matches!(folder.case.predicate, Spec::Builds { .. }) {
+        if matches!(folder.case.predicate, Spec::Builds { .. })
+            || release_only(&folder.case.predicate)
+        {
             continue;
         }
         let verdict = oracle(&folder).test(Candidate {

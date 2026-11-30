@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "open",
+  "predicate": {
+    "relation": {
+      "name": "quality"
+    }
+  },
+  "frames": [
+    0
+  ],
+  "signature": "relation quality",
+  "reduction": {
+    "tests": 20,
+    "cached": 0,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 0,
+    "rounds": 2,
+    "before": {
+      "nodes": 63,
+      "fields": 44,
+      "bytes": 2003
+    },
+    "after": {
+      "nodes": 1,
+      "fields": 1,
+      "bytes": 71
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 0.578586583
+  },
+  "note": "found by calibration (seed 31): a still text with `mblur` drawn `fast` is more than two levels from `precise`, on one frame (the showcase's `fast` quality finding); replays in an optimised build only: a debug build draws its `fast` frame within two levels"
+}
