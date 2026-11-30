@@ -34,7 +34,7 @@ pub(super) const UNSAFE: Rule = Rule {
 
 /// The whole canvas.
 fn canvas(graph: &SceneGraph) -> Rect {
-    Rect::new(0.0, 0.0, graph.root.width, graph.root.height)
+    graph.root.canvas()
 }
 
 /// The title-safe area of the canvas.

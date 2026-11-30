@@ -34,6 +34,7 @@ fn root(node: &NodeState) -> Visit<'_> {
         visible: node.visible(),
         opacity: node.number(Prop::OPACITY),
         clip: None,
+        masked: None,
     }
 }
 

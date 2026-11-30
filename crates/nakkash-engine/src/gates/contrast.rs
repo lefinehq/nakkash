@@ -2,11 +2,14 @@
 //! WCAG 2's contrast ratio, at least 4.5:1, or 3:1 for text of 24 px and up
 //! on a canvas whose short side is 1080 px.
 //!
-//! The scene is drawn twice for each readable text layer at a sample of
-//! frames: once without the layer, for what is behind it (the `bg` of the
-//! scene and of each composition it sits in, and the layers below it), and
-//! once with only the layer, inside the `comp` layers it sits in but with no
-//! `bg` drawn, for its glyphs.
+//! The scene is drawn for each readable text layer at a sample of frames:
+//! without the layer, for what is behind it (the `bg` of the scene and of
+//! each composition it sits in, and the layers below it); with only the
+//! layer, inside the `comp` layers it sits in but with no `bg` drawn, for
+//! its glyphs; and with only what is drawn over it, for where it shows
+//! ([D104]). What is drawn over a glyph hides it by its alpha, so the text
+//! is measured on the coverage that shows: a text covered whole at a sample
+//! is not measured there.
 //!
 //! Copies of one text, the same words drawn over each other where a
 //! template stacks them for a split, an echo or a glow, are read as one
@@ -14,14 +17,19 @@
 //! every copy would read 1:1, and no change to the film around them could
 //! read worse. The copies are drawn together, and measured against what
 //! is behind all of them.
+//!
+//! [D104]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d104-the-checks-measure-text-where-it-can-show
 
+use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
 use nakkash_format::Result;
 use nakkash_query::{Code, Measure, Report, Severity, Unit, Violation};
-use nakkash_raster::Image;
 use nakkash_raster::kurbo::Rect;
-use nakkash_scene::{ContentState, FrameState, NodeState, SceneGraph, Visit, address_of, walk};
+use nakkash_raster::{BlendMode, Image};
+use nakkash_scene::{
+    ContentState, FrameState, Node, NodeState, SceneGraph, Visit, address_of, walk,
+};
 
 use super::{luminance, over_black, shrunk};
 use crate::session::Session;
@@ -67,7 +75,7 @@ pub(super) fn check(session: &Session, drawn_whole: bool) -> Result<Report> {
     let graph = session.graph()?;
     let frames = session.frames()?.end;
     let stride = ((graph.root.fps / SAMPLES_A_SECOND).round() as u32).max(1);
-    let bare = bare(graph);
+    let bare = bare(graph, |_| true);
     let samples: Vec<(u32, FrameState)> = (0..frames.div_ceil(stride))
         .map(|sample| {
             let frame = sample * stride;
@@ -89,6 +97,7 @@ pub(super) fn check(session: &Session, drawn_whole: bool) -> Result<Report> {
                     frame: *frame,
                     index: visit.index,
                     ids: visit.ids.iter().map(|id| (*id).to_owned()).collect(),
+                    holders: holders(state, &visit.ids),
                     size,
                     scale: visit.transform.determinant().abs().sqrt(),
                     words: text.content.text.clone(),
@@ -98,12 +107,19 @@ pub(super) fn check(session: &Session, drawn_whole: bool) -> Result<Report> {
         })
         .collect();
     let groups = copies(&texts);
+    let unders = unders(graph, &groups, &texts);
     let measured = Mutex::new(Vec::with_capacity(groups.len()));
     let count = u32::try_from(groups.len()).unwrap_or(u32::MAX);
     session.on_threads(0..count, |item| {
         let members: Vec<&Text> = groups[item as usize].iter().map(|&i| &texts[i]).collect();
         let state = &samples[members[0].sample].1;
-        let found = measure(session, graph, &bare, state, &members, drawn_whole);
+        let under = unders.get(&holding(&members)).unwrap_or(graph);
+        let graphs = Graphs {
+            graph,
+            bare: &bare,
+            under,
+        };
+        let found = measure(session, graphs, state, &members, drawn_whole);
         measured
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -173,6 +189,9 @@ struct Text {
     index: usize,
     /// The ids leading to it.
     ids: Vec<String>,
+    /// The compositions it sits in, by their index in the graph's comps,
+    /// outermost first.
+    holders: Vec<usize>,
     /// The smallest size it is set in, in its own px.
     size: f64,
     /// How much its transform scales it, on the canvas.
@@ -228,27 +247,96 @@ fn overlap(a: Rect, b: Rect) -> f64 {
     }
 }
 
-/// `graph` with no composition drawing a background, for the glyphs alone:
-/// a `comp` layer draws its composition's `bg` across its canvas, which
-/// would cover the glyphs' surroundings and read as glyphs.
-fn bare(graph: &SceneGraph) -> SceneGraph {
+/// `graph` with no background drawn by the compositions `picked` picks, by
+/// their index in its comps. A `comp` layer draws its composition's `bg`
+/// across its canvas: behind the text it holds, which would cover the
+/// glyphs' surroundings and read as glyphs, or over a text it does not.
+fn bare(graph: &SceneGraph, picked: impl Fn(usize) -> bool) -> SceneGraph {
     let mut bare = graph.clone();
-    for comp in &mut bare.comps {
-        comp.background = [0.0; 4];
+    for (index, comp) in bare.comps.iter_mut().enumerate() {
+        if picked(index) {
+            comp.background = [0.0; 4];
+        }
     }
     bare
 }
 
+/// The indices, in the graph's comps, of the compositions the node `ids`
+/// leads to sits in, in `state`, outermost first.
+fn holders(state: &FrameState, ids: &[&str]) -> Vec<usize> {
+    let mut found = Vec::new();
+    let mut list = state;
+    for id in ids.iter().take(ids.len().saturating_sub(1)) {
+        let node = list.nodes.iter().find(|node| node.id == *id);
+        let Some(ContentState::Comp(index, Some(inner))) = node.map(|node| &node.content) else {
+            break;
+        };
+        found.push(*index);
+        list = inner;
+    }
+    found
+}
+
+/// The compositions any of `members` sits in, sorted, each once: the key
+/// of the graph [`unders`] draws what is over them in.
+fn holding(members: &[&Text]) -> Vec<usize> {
+    let mut held: Vec<usize> = members
+        .iter()
+        .flat_map(|t| t.holders.iter().copied())
+        .collect();
+    held.sort_unstable();
+    held.dedup();
+    held
+}
+
+/// For each set of compositions the copies of a text in `groups` sit in,
+/// as [`holding`] gives it, the graph what is over them is drawn in: their
+/// own backgrounds, which are behind them, left out, every other
+/// composition's drawn. A text in no composition needs none: the scene's
+/// own graph draws it.
+fn unders(
+    graph: &SceneGraph,
+    groups: &[Vec<usize>],
+    texts: &[Text],
+) -> BTreeMap<Vec<usize>, SceneGraph> {
+    let mut unders = BTreeMap::new();
+    for group in groups {
+        let members: Vec<&Text> = group.iter().map(|&i| &texts[i]).collect();
+        let held = holding(&members);
+        if !held.is_empty() && !unders.contains_key(&held) {
+            let under = bare(graph, |index| held.binary_search(&index).is_ok());
+            unders.insert(held, under);
+        }
+    }
+    unders
+}
+
+/// The graphs one text is drawn in.
+#[derive(Clone, Copy)]
+struct Graphs<'a> {
+    /// The scene's, for the frame whole and what is behind the text.
+    graph: &'a SceneGraph,
+    /// With no composition's background ([`bare`]), for its glyphs.
+    bare: &'a SceneGraph,
+    /// With no background of the compositions it sits in ([`unders`]), for
+    /// what is drawn over it.
+    under: &'a SceneGraph,
+}
+
 /// `members`, the copies of one text, measured together at their sample,
-/// `state`: one measure for each, the same ratio against its own limit.
-/// `bare` is the graph as [`bare`] gives it. None when their glyphs cover
-/// less than a px. With
-/// `drawn_whole`, as [`check`] says, what is behind such glyphs is not
-/// drawn; else it is drawn first, so a failure to draw it is the one met.
+/// `state`, in `graphs`: one measure for each, the same ratio against its
+/// own limit. None when the glyph coverage that shows, what is drawn over
+/// them taken off, is less than a px. With `drawn_whole`, as [`check`]
+/// says, what is behind such glyphs is not drawn; else it is drawn first,
+/// so a failure to draw it is the one met.
+///
+/// Each text at each sample is drawn four times: its glyphs (their shape
+/// and where their drawing reaches, two drawings of the text alone), what
+/// is drawn over it, the frame without it, and the frame whole, which the
+/// texts of one sample share.
 fn measure(
     session: &Session,
-    graph: &SceneGraph,
-    bare: &SceneGraph,
+    graphs: Graphs<'_>,
     state: &FrameState,
     members: &[&Text],
     drawn_whole: bool,
@@ -258,54 +346,35 @@ fn measure(
         .map(|text| text.ids.iter().map(String::as_str).collect())
         .collect();
     let only = alone(state, &all);
-    let draw = |state: &FrameState| {
-        session.list_in(bare, state).and_then(|mut list| {
+    let draw = |graph: &SceneGraph, state: &FrameState| {
+        session.list_in(graph, state).and_then(|mut list| {
             list.background = None;
             shrunk(session, list)
         })
     };
     // The glyphs' shape, where their drawing reaches: an effect that wipes
     // or mattes the text away leaves no glyph there.
-    let glyphs =
-        draw(&shape(&only)).and_then(|shape| draw(&only).and_then(|drawn| reached(&shape, &drawn)));
-    if drawn_whole && glyphs.as_ref().is_ok_and(|g| coverage(g) < 1.0) {
+    let glyphs = draw(graphs.bare, &shape(&only))
+        .and_then(|shape| draw(graphs.bare, &only).and_then(|drawn| reached(&shape, &drawn)));
+    // What is drawn over the glyphs, which hides them by its alpha.
+    let over = draw(graphs.under, &above(graphs.graph, state, &all));
+    if drawn_whole
+        && let (Ok(glyphs), Ok(over)) = (&glyphs, &over)
+        && showing(glyphs, over) < 1.0
+    {
         return Ok(Vec::new());
     }
     let behind = shrunk(session, session.list_of(&without(state, &all))?)?;
     let whole = shrunk(session, session.list_of(state)?)?;
-    let over = draw(&above(state, &all))?;
+    let over = over?;
     let glyphs = glyphs?;
-    if let Ok(dir) = std::env::var("NK_DUMP")
-        && members.len() > 20
-    {
-        let f = members[0].frame;
-        for (n, im) in [
-            ("glyphs", &glyphs),
-            ("behind", &behind),
-            ("whole", &whole),
-            ("over", &over),
-        ] {
-            let _ = std::fs::write(
-                format!("{dir}/{f:03}-{n}.png"),
-                im.to_png().unwrap_or_default(),
-            );
-        }
-        let _ = std::fs::write(
-            format!("{dir}/{f:03}-members.txt"),
-            members
-                .iter()
-                .map(|m| m.ids.join("/"))
-                .collect::<Vec<_>>()
-                .join("\n"),
-        );
-    }
     let Some(ratio) = ratio(&glyphs, &behind, &whole, &over) else {
         return Ok(Vec::new());
     };
     Ok(members
         .iter()
         .map(|text| {
-            let short = graph.root.width.min(graph.root.height);
+            let short = graphs.graph.root.width.min(graphs.graph.root.height);
             let large = text.size * text.scale * 1080.0 / short;
             Seen {
                 index: text.index,
@@ -331,11 +400,17 @@ fn readable(visit: &Visit<'_>) -> Option<f64> {
     Some(sizes.fold(content.base.font.size, f64::min))
 }
 
-/// The ratio [`MOST_OF`] of the glyphs' coverage reaches, px by px, read
-/// in the frame as drawn: `glyphs` is the shape of the text alone, with no
-/// effect of its own or of its compositions, where its drawing reaches, `whole` the frame and
-/// `behind` the frame without the text. `None` when the glyphs cover less
-/// than a px.
+/// The ratio [`MOST_OF`] of the glyphs' coverage that shows reaches, px by
+/// px, read in the frame as drawn: `glyphs` is the shape of the text
+/// alone, with no effect of its own or of its compositions, where its
+/// drawing reaches, `whole` the frame, `behind` the frame without the text
+/// and `over` what is drawn over it alone. `None` when the coverage that
+/// shows is less than a px.
+///
+/// What is drawn over a glyph hides it by its alpha: a px's coverage that
+/// shows is the glyph's times what `over` leaves through. A text something
+/// opaque covers whole is not read; one under a veil is read where the
+/// veil lets it through, as the frame shows it.
 ///
 /// The text's colour is the frame's where its glyphs are, with all that
 /// is drawn over it, its effects and its compositions' and the way they
@@ -344,8 +419,7 @@ fn readable(visit: &Visit<'_>) -> Option<f64> {
 /// what is behind at the glyph's cover, and that cover is taken off again,
 /// so the edge reads as the core does; where that gives the glyph's own
 /// colour, within the frame's rounding, the text is drawn as set and its
-/// colour is read exactly. Px where something drawn over the text covers
-/// it are left out.
+/// colour is read exactly.
 fn ratio(glyphs: &Image, behind: &Image, whole: &Image, over: &Image) -> Option<f64> {
     let mut seen: Vec<(f64, f64)> = Vec::new();
     let mut total = 0.0;
@@ -357,20 +431,12 @@ fn ratio(glyphs: &Image, behind: &Image, whole: &Image, over: &Image) -> Option<
         .zip(over.pixels().chunks_exact(4));
     for (((glyph, behind), whole), over) in all {
         let a = f64::from(glyph[3]) / 255.0;
-        if a <= 0.0 {
+        let shows = shown(glyph, over);
+        if shows <= 0.0 {
             continue;
         }
         let back = over_black(behind);
         let drawn = over_black(whole);
-        // Where what is drawn over the text is opaque and the frame is
-        // what is behind, within its rounding, though the glyph's own
-        // colour would stand out there, the text is covered: those px are
-        // not shown, and a text covered whole is not read at all.
-        let unchanged = (0..3).all(|c| drawn[c].abs_diff(back[c]) <= 1);
-        let own = [glyph[0], glyph[1], glyph[2]];
-        if over[3] >= OPAQUE && unchanged && contrast(own, back) >= COVERED {
-            continue;
-        }
         let unmixed: [f64; 3] =
             std::array::from_fn(|c| (f64::from(drawn[c]) - (1.0 - a) * f64::from(back[c])) / a);
         // Within the frame's rounding of the glyph's own colour, the text
@@ -382,8 +448,8 @@ fn ratio(glyphs: &Image, behind: &Image, whole: &Image, over: &Image) -> Option<
             false => unmixed.map(|v| v.round().clamp(0.0, 255.0) as u8),
         };
         let ratio = contrast(text, back);
-        seen.push((ratio, a));
-        total += a;
+        seen.push((ratio, shows));
+        total += shows;
     }
     if total < 1.0 {
         return None;
@@ -402,22 +468,21 @@ fn contrast(a: [u8; 3], b: [u8; 3]) -> f64 {
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
-/// How far a glyph's own colour must stand out from what is behind it for
-/// a frame that does not change there to mean the glyph is covered rather
-/// than drawn in the colour behind it.
-const COVERED: f64 = 1.5;
+/// How much of a px the glyph px `glyph` covers shows through `over`, the
+/// px drawn over it: its coverage times what `over`'s alpha leaves.
+fn shown(glyph: &[u8], over: &[u8]) -> f64 {
+    f64::from(glyph[3]) / 255.0 * (1.0 - f64::from(over[3]) / 255.0)
+}
 
-/// How opaque what is drawn over a glyph must be to cover it.
-const OPAQUE: u8 = 242;
-
-/// How many px the glyphs in `glyphs` cover, adding up their coverage in
-/// px order.
-fn coverage(glyphs: &Image) -> f64 {
+/// How many px of the glyphs in `glyphs` show through `over`, what is
+/// drawn over them ([`shown`]), adding up px by px.
+fn showing(glyphs: &Image, over: &Image) -> f64 {
     glyphs
         .pixels()
         .chunks_exact(4)
-        .filter(|glyph| glyph[3] > 0)
-        .map(|glyph| f64::from(glyph[3]) / 255.0)
+        .zip(over.pixels().chunks_exact(4))
+        .filter(|(glyph, _)| glyph[3] > 0)
+        .map(|(glyph, over)| shown(glyph, over))
         .sum()
 }
 
@@ -441,18 +506,22 @@ fn alone(state: &FrameState, all: &[Vec<&str>]) -> FrameState {
     state
 }
 
-/// `state` with only what is drawn over the nodes at each of `all`: at
-/// each level of the compositions they lie in, the nodes painted after
-/// the last of them. Track mattes and adjustments drawn there count, as
-/// the renderer draws them.
-fn above(state: &FrameState, all: &[Vec<&str>]) -> FrameState {
-    fn mark(state: &mut FrameState, all: &[&[&str]]) {
+/// `state`, a frame of `graph`, with only what is drawn over the nodes at
+/// each of `all` and hides them: at each level of the compositions they
+/// lie in, the nodes painted after the last of them, with their masks,
+/// mattes, opacity and effects, inside the `comp` layers around them with
+/// theirs. A node painted after them that does not lay its px over what is
+/// below ([`hides`]) mixes with the text rather than hiding it, and is left
+/// out: what it does to the text is read off the frame.
+fn above(graph: &SceneGraph, state: &FrameState, all: &[Vec<&str>]) -> FrameState {
+    fn mark(graph: &SceneGraph, nodes: &[Node], state: &mut FrameState, all: &[&[&str]]) {
         let on = |node: &NodeState| all.iter().any(|ids| ids.first() == Some(&node.id.as_str()));
         let Some(last) = state.nodes.iter().rposition(on) else {
             return;
         };
         for (i, node) in state.nodes.iter_mut().enumerate() {
             if i > last {
+                over(graph, nodes.get(i), node);
                 continue;
             }
             let inner: Vec<&[&str]> = all
@@ -463,15 +532,41 @@ fn above(state: &FrameState, all: &[Vec<&str>]) -> FrameState {
                 .filter(|inner| !inner.is_empty())
                 .collect();
             match (&mut node.content, inner.is_empty()) {
-                (ContentState::Comp(_, Some(comp)), false) => mark(comp, &inner),
+                (ContentState::Comp(index, Some(comp)), false) => {
+                    mark(graph, &graph.comps[*index].nodes, comp, &inner);
+                }
                 _ => node.hidden = true,
             }
         }
     }
     let mut state = state.clone();
     let all: Vec<&[&str]> = all.iter().map(Vec::as_slice).collect();
-    mark(&mut state, &all);
+    mark(graph, &graph.root.nodes, &mut state, &all);
     state
+}
+
+/// `node`, a node painted over a text, and `drawn`, its state, left to
+/// draw only where it hides the text: hidden when it does not ([`hides`]),
+/// else with each node inside its composition that does not hidden too.
+fn over(graph: &SceneGraph, node: Option<&Node>, drawn: &mut NodeState) {
+    if !node.is_some_and(hides) {
+        drawn.hidden = true;
+        return;
+    }
+    if let ContentState::Comp(index, Some(inner)) = &mut drawn.content {
+        let nodes = &graph.comps[*index].nodes;
+        for (i, drawn) in inner.nodes.iter_mut().enumerate() {
+            over(graph, nodes.get(i), drawn);
+        }
+    }
+}
+
+/// Whether `node`, drawn over a text, hides it by its alpha: it lays its
+/// px over what is below, in the normal blend mode, and is no adjusting
+/// layer. One that multiplies, screens or adjusts what is below changes
+/// the text's colour where it shows instead.
+fn hides(node: &Node) -> bool {
+    !node.adjust && BlendMode::named(node.blend).is_ok_and(|mode| mode == BlendMode::Normal)
 }
 
 /// `shape` where `drawn` reaches: each px's cover the less of the two.

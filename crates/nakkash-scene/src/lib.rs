@@ -12,6 +12,7 @@ mod evaluate;
 mod expand;
 mod graph;
 mod level;
+mod mask;
 mod merge;
 pub mod pin;
 mod rect;
@@ -35,6 +36,7 @@ pub use evaluate::{
 };
 pub use graph::{CompGraph, ItemNode, Node, NodeContent, PropertyTrack, SceneGraph, Timing};
 pub use level::{Hearing, Levels, hearings};
+pub use mask::mask_box;
 pub use rect::content_rects;
 pub use shape::{ShapeDraw, bezier, outline};
 pub use state::{ContentState, FrameState, ItemState, NodeState};

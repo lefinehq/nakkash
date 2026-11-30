@@ -204,3 +204,91 @@ fn a_matte_layer_outside_its_span_lets_nothing_draw() {
     let state = evaluate(&g, 20.0);
     assert!(walk(&g, &state).last().unwrap().drawn().is_some());
 }
+
+/// [`NESTED`] with `card` cut by `card_mask` and `title` by `title_mask`,
+/// JSON lists, each in its own coordinates.
+fn nested_masked(card_mask: &str, title_mask: &str) -> SceneGraph {
+    graph(
+        &NESTED
+            .replace(
+                r#""comp":"card","#,
+                &format!(r#""comp":"card","mask":{card_mask},"#),
+            )
+            .replace(
+                r#""rect":"10x10","position":[15,25]"#,
+                &format!(r#""rect":"10x10","position":[15,25],"mask":{title_mask}"#),
+            ),
+    )
+}
+
+#[test]
+fn masks_limit_where_a_node_shows_through_its_comps() {
+    // `card` and `panel` land with their top left at 100,100, `title`
+    // (10x10, centred at 15,25 in panel) at 110,120.
+    let g = nested_masked(
+        r#"[{"mask":"M0,0 L150,0 L150,200 L0,200 Z"}]"#,
+        r#"[{"mask":"M5,0 L10,0 L10,10 L5,10 Z"}]"#,
+    );
+    let state = evaluate(&g, 0.0);
+    let visits: Vec<Visit> = walk(&g, &state).collect();
+    assert_eq!(visits[0].masked, None);
+    let edge = 3.0;
+    let card = kurbo::Rect::new(100.0, 100.0, 250.0, 300.0).inflate(edge, edge);
+    assert_eq!(visits[1].masked, Some(card));
+    // `panel` has no mask of its own: card's holds.
+    assert_eq!(visits[2].masked, Some(card));
+    let title = kurbo::Rect::new(115.0, 120.0, 120.0, 130.0).inflate(edge, edge);
+    assert_eq!(visits[3].masked, Some(card.intersect(title)));
+    // Masks do not change what the bounds rules measure.
+    assert_eq!(visits[3].drawn(), Some(visits[3].bounds()));
+    assert_eq!(
+        visits[3].showing(visits[3].bounds()),
+        Some(visits[3].bounds().intersect(title))
+    );
+}
+
+#[test]
+fn a_node_its_comps_masks_cut_away_shows_nothing() {
+    // Card keeps only its right 100 px, right of where the title is.
+    let g = nested_masked(r#"[{"mask":"M300,0 L400,0 L400,200 L300,200 Z"}]"#, "[]");
+    let state = evaluate(&g, 0.0);
+    let title = walk(&g, &state).last().unwrap();
+    assert_eq!(title.ids, ["card", "panel", "title"]);
+    assert_eq!(title.showing(title.bounds()), None);
+    assert!(title.drawn().is_some());
+}
+
+#[rstest::rstest]
+// The slot draws 300..700 by 850..950: what it lets show of the title.
+#[case::alpha("slot", Some(kurbo::Rect::new(300.0, 910.0, 700.0, 950.0)))]
+// An inverted matte does not limit it.
+#[case::alpha_inverted(
+    "slot alpha-inverted",
+    Some(kurbo::Rect::new(300.0, 910.0, 700.0, 1010.0))
+)]
+fn showing_keeps_a_box_inside_the_matte(#[case] matte: &str, #[case] shown: Option<kurbo::Rect>) {
+    let g = matted(matte);
+    let state = evaluate(&g, 0.0);
+    let title = walk(&g, &state).last().unwrap();
+    assert_eq!(title.showing(title.bounds()), shown);
+}
+
+#[test]
+fn showing_an_empty_box_is_nothing() {
+    let g = graph(NESTED);
+    let state = evaluate(&g, 0.0);
+    let back = walk(&g, &state).next().unwrap();
+    assert_eq!(back.showing(kurbo::Rect::new(5.0, 5.0, 5.0, 9.0)), None);
+    assert_eq!(
+        back.showing(kurbo::Rect::new(5.0, 5.0, 8.0, 9.0)),
+        Some(kurbo::Rect::new(5.0, 5.0, 8.0, 9.0))
+    );
+}
+
+#[test]
+fn a_comp_has_its_canvas() {
+    let g = graph(NESTED);
+    let panel = g.comps.iter().find(|c| c.id == "panel").unwrap();
+    assert_eq!(panel.canvas(), kurbo::Rect::new(0.0, 0.0, 200.0, 100.0));
+    assert_eq!(g.root.canvas(), kurbo::Rect::new(0.0, 0.0, 1000.0, 1000.0));
+}

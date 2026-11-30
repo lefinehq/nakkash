@@ -401,7 +401,7 @@ fn look(
     let sample = sample(frame, visit, blurred[visit.index]);
     let inks = text_hold::may_hold(&sample).then(|| {
         let inks = laid[visit.index].get_or_init(|| overlap::layout_inks(visit));
-        let mut inks = overlap::canvas_inks(visit, inks);
+        let mut inks = overlap::canvas_inks(visit, inks, graph);
         overlap::sort_inks(&mut inks);
         inks
     });

@@ -15,6 +15,7 @@ use nakkash_format::Address;
 use nakkash_format::address::Id;
 use nakkash_format::property::Prop;
 
+use crate::mask::{mask_box, narrowed};
 use crate::space;
 use crate::state::box_through;
 use crate::{CompGraph, ContentState, FrameState, NodeContent, NodeState, SceneGraph};
@@ -54,6 +55,11 @@ pub struct Visit<'a> {
     /// it or on a `comp` node around it, to the box its matte layer draws.
     /// `None` when nothing limits it.
     pub clip: Option<Rect>,
+    /// The part of the scene's canvas its masks, and those of each `comp`
+    /// node around it, may let it draw in ([`mask_box`]); `None` when no
+    /// mask limits it. [`Visit::drawn`] leaves it out; [`Visit::showing`]
+    /// takes it in.
+    pub masked: Option<Rect>,
 }
 
 impl Visit<'_> {
@@ -76,25 +82,58 @@ impl Visit<'_> {
     /// Through cameras, what is behind them is left out; a node wholly
     /// behind one covers an empty box where its origin is seen straight on.
     pub fn bounds(&self) -> Rect {
-        if !self.projected {
-            return box_through(self.transform, self.node.local_bounds);
-        }
-        space::bbox(&space::outline(self.plane, self.node.local_bounds)).unwrap_or_else(|| {
+        self.on_canvas(self.node.local_bounds).unwrap_or_else(|| {
             let origin = self.transform * kurbo::Point::ZERO;
             Rect::from_points(origin, origin)
         })
     }
 
-    /// The part of [`Visit::bounds`] the `comp` nodes around it let it draw,
-    /// or `None` when they clip all of it away.
+    /// The part of [`Visit::bounds`] the `comp` nodes around it and its
+    /// matte let it draw ([`Visit::clip`]), or `None` when they clip all of
+    /// it away.
     pub fn drawn(&self) -> Option<Rect> {
         let bounds = self.bounds();
-        let Some(clip) = self.clip else {
-            return Some(bounds);
-        };
-        let inside = bounds.intersect(clip);
-        (inside.width() > 0.0 && inside.height() > 0.0).then_some(inside)
+        self.clip.map_or(Some(bounds), |clip| cut(bounds, [clip]))
     }
+
+    /// The part of `rect`, a box on the scene's canvas, where the node may
+    /// show: inside its [clip](Visit::clip) and what its masks and those of
+    /// the `comp` nodes around it [let it draw in](Visit::masked). `None`
+    /// when nothing of it is left, as for an empty `rect`.
+    ///
+    /// Each limit is a box no drawn px falls outside, so what this cuts
+    /// away cannot show, though not all of what it leaves does.
+    pub fn showing(&self, rect: Rect) -> Option<Rect> {
+        cut(rect, [self.clip, self.masked].into_iter().flatten())
+    }
+
+    /// The axis-aligned box `rect`, in the node's own coordinates, covers
+    /// on the scene's canvas; through cameras, `None` when all of it is
+    /// behind them.
+    fn on_canvas(&self, rect: Rect) -> Option<Rect> {
+        match self.projected {
+            false => Some(box_through(self.transform, rect)),
+            true => space::bbox(&space::outline(self.plane, rect)),
+        }
+    }
+
+    /// The box, on the scene's canvas, its own masks let it draw in, inside
+    /// `around`, the box those of the `comp` nodes around it do. `None`
+    /// when neither limits it. Masks it cannot place, wholly behind a
+    /// camera, do not limit it.
+    fn masked_in(&self, around: Option<Rect>) -> Option<Rect> {
+        let own = mask_box(&self.node.mask).and_then(|own| self.on_canvas(own));
+        narrowed(around, own)
+    }
+}
+
+/// The part of `rect` inside every one of `limits`, or `None` when no
+/// area is left.
+fn cut(rect: Rect, limits: impl IntoIterator<Item = Rect>) -> Option<Rect> {
+    let inside = limits
+        .into_iter()
+        .fold(rect, |rect, limit| rect.intersect(limit));
+    (inside.width() > 0.0 && inside.height() > 0.0).then_some(inside)
 }
 
 /// The address of the node `ids` lead to from the scene's root, as
@@ -127,6 +166,7 @@ pub fn walk<'a>(graph: &'a SceneGraph, state: &'a FrameState) -> Walk<'a> {
             visible: true,
             opacity: 1.0,
             clip: None,
+            masked: None,
         }],
     }
 }
@@ -159,6 +199,7 @@ struct Level<'a> {
     visible: bool,
     opacity: f64,
     clip: Option<Rect>,
+    masked: Option<Rect>,
 }
 
 impl<'a> Iterator for Walk<'a> {
@@ -177,7 +218,7 @@ impl<'a> Iterator for Walk<'a> {
             ids.push(node.id.as_str());
             let index = self.next_index;
             self.next_index += 1;
-            let visit = Visit {
+            let mut visit = Visit {
                 index,
                 ids,
                 node,
@@ -192,14 +233,16 @@ impl<'a> Iterator for Walk<'a> {
                 clip: level.matted(at, MATTE_DEPTH).map_or(level.clip, |matte| {
                     Some(level.clip.map_or(matte, |clip| clip.intersect(matte)))
                 }),
+                masked: None,
             };
+            visit.masked = visit.masked_in(level.masked);
             if let ContentState::Comp(comp, None) = &node.content {
                 // Not evaluated at this frame: nothing inside it is met.
                 self.next_index += self.sizes[*comp];
             }
             if let ContentState::Comp(index, Some(inner)) = &node.content {
                 let comp = &self.graph.comps[*index];
-                let whole = Rect::new(0.0, 0.0, comp.width, comp.height);
+                let whole = comp.canvas();
                 let canvas = match visit.projected {
                     false => box_through(visit.transform, whole),
                     true => space::bbox(&space::outline(visit.plane, whole)).unwrap_or(Rect::ZERO),
@@ -215,6 +258,7 @@ impl<'a> Iterator for Walk<'a> {
                     visible: visit.visible,
                     opacity: visit.opacity,
                     clip: Some(visit.clip.map_or(canvas, |outer| outer.intersect(canvas))),
+                    masked: visit.masked,
                 });
             }
             return Some(visit);
@@ -255,6 +299,7 @@ impl Level<'_> {
             visible: true,
             opacity: 1.0,
             clip: None,
+            masked: None,
         };
         let drawn = seen.bounds();
         Some(
