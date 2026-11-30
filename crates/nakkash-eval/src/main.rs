@@ -29,6 +29,7 @@ use nakkash_eval::plan::{self, Order, audit};
 use nakkash_eval::record::{RecordArgs, RecordReport, mem_cap_mib, record};
 use nakkash_eval::regions::{Regions, RegionsArgs, regions};
 use nakkash_eval::rules::Rules;
+use nakkash_eval::run::PLAIN_ABOVE;
 use nakkash_eval::run::report::{EvalReport, LimitPolicy, Mode};
 use nakkash_eval::run::selection::ByCoverage;
 use nakkash_eval::run::time::TimeArgs;
@@ -319,6 +320,10 @@ struct RunFlags {
     /// The fewest audit frames, unless there are fewer.
     #[arg(long, value_name = "N", default_value_t = audit::MIN)]
     audit_min: usize,
+    /// The share of the prepared frames past which a selection's draws
+    /// are drawn by one plain run instead of jobs, every frame; 1 never.
+    #[arg(long, value_name = "SHARE", default_value_t = PLAIN_ABOVE)]
+    plain_above: f64,
     /// The most frame jobs at once.
     #[arg(long, value_name = "N", default_value = "7")]
     slots: NonZero<usize>,
@@ -421,6 +426,7 @@ impl RunFlags {
             mode,
             audit_rate: self.audit_rate,
             audit_min: self.audit_min,
+            plain_above: self.plain_above,
             policy,
             threads_cap: self.threads_cap,
             all_threads: self

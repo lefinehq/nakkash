@@ -1,6 +1,5 @@
 ---
 source: crates/nakkash-eval/src/run/../../tests/unit/run/report.rs
-assertion_line: 173
 expression: "serde_json::to_string_pretty(&report).unwrap()"
 ---
 {
@@ -49,7 +48,8 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
     "audited": 3,
     "audit_picked": 3,
     "audit_seed": 42,
-    "differing": 0
+    "differing": 0,
+    "drawn_whole": false
   },
   "checked_threads": [
     1,

@@ -13,7 +13,13 @@
 //! 3. **Select** ([`selection`]): each prepared frame's reason. Frames
 //!    called unaffected are checked against what the run sees itself.
 //! 4. **Plain.** A change that reaches what judges frames runs `BIN`'s
-//!    plain `fidelity`, every frame drawn.
+//!    plain `fidelity`, every frame drawn. So does a selection whose draws
+//!    (its affected frames and the audit's) pass `--plain-above` of the
+//!    prepared frames, without timing or thread checks: one process draws
+//!    every frame faster than jobs draw that many, since each job pays its
+//!    start and its sample's loading alone. Every frame the selection
+//!    called unaffected is then held to the base record, as an audit frame
+//!    is.
 //! 5. **Draw** ([`crate::plan`]): the affected frames and the audit's, in
 //!    jobs of `BIN frames … --record`, under per-job limits. A ledger run
 //!    draws once, longest first; a first-difference run makes one full
@@ -113,6 +119,14 @@ const HASHES: &str = "hashes.json";
 /// The most a job's drawn frames may take, in GiB.
 const FRAMES_CAP_GIB: usize = 8;
 
+/// The share of the prepared frames past which a selection's draws are
+/// drawn by one plain run (`--plain-above`). Measured on the Mac record of
+/// `ed79f700` (2,940 frames, 10 threads): jobs of 2 threads, 5 at once,
+/// drew every frame in 727-785 s where one process took 489-692 s, each
+/// job paying its start and its sample's loading alone; the two cross at
+/// about 1,350 frames, 46 %.
+pub const PLAIN_ABOVE: f64 = 0.45;
+
 /// What `run` takes.
 #[derive(Debug, Clone)]
 pub struct RunArgs {
@@ -134,6 +148,9 @@ pub struct RunArgs {
     pub audit_rate: f64,
     /// The fewest audit frames, unless there are fewer.
     pub audit_min: usize,
+    /// The share of the prepared frames past which a selection's draws
+    /// are drawn by one plain run instead of jobs; 1 never.
+    pub plain_above: f64,
     /// How frames become jobs; its order is the mode's.
     pub policy: plan::Policy,
     /// The most threads the running frame jobs may draw on together; the
@@ -355,6 +372,11 @@ fn check_args(args: &RunArgs) -> Result<()> {
             args.audit_min < audit::MIN,
             "the audit takes fewer than 3 frames",
             "`--audit-min` of 3 or more",
+        ),
+        (
+            !(args.plain_above > 0.0 && args.plain_above <= 1.0),
+            "the share past which a selection is drawn whole is not above 0 and at most 1",
+            "`--plain-above` above 0 and at most 1",
         ),
         (
             (limits.iter().chain(&args.process_limit_s)).any(|x| !x.is_finite() || *x <= 0.0),
@@ -928,6 +950,38 @@ fn pixels(drawn: &nakkash_engine::record::DrawnFrame) -> (Hex128, Hex128, Option
     (drawn.ours_pixels, drawn.coverage, drawn.shown_mask)
 }
 
+/// Whether a selection that draws `drawing` of `total` prepared frames is
+/// drawn by one plain run: past the share `--plain-above` names, when
+/// neither timing nor thread checks ask for jobs.
+fn draws_whole(args: &RunArgs, drawing: usize, total: usize) -> bool {
+    let jobs_asked = args.time.is_some() || !args.check_threads.is_empty();
+    !jobs_asked && drawing as f64 > args.plain_above * total as f64
+}
+
+/// The first frame of a whole run `run` that the selection `picked`
+/// called unaffected and that drew other bits than the base record: an
+/// escape, as an audit frame's would be.
+fn unaffected_differing(run: &FidelityRun, base: &Base, picked: &Picked) -> Option<FrameRef> {
+    (run.samples.iter()).find_map(|(id, sample)| {
+        let (SampleRun::Measured { frames, .. }, Some(record), Some(reasons)) =
+            (sample, base.records.get(id), picked.samples.get(id))
+        else {
+            return None;
+        };
+        (frames.iter().zip(&record.frames).zip(reasons))
+            .filter(|(_, reason)| **reason == Reason::Unaffected)
+            .find(|((drawn, recorded), _)| {
+                let ours = &drawn.frame;
+                let pixels = (ours.ours_pixels, ours.coverage, ours.shown_mask);
+                ours.identities() != recorded.identities() || !same_pixels(pixels, recorded)
+            })
+            .map(|((drawn, _), _)| FrameRef {
+                sample: id.clone(),
+                index: drawn.frame.index,
+            })
+    })
+}
+
 /// Whether an audit frame drew what the base record's `recorded` did: its
 /// lists as well as its pixels, since the selection called it unchanged.
 fn same_bits(drawn: &nakkash_engine::record::DrawnFrame, recorded: &FrameRecord) -> bool {
@@ -1427,6 +1481,10 @@ fn judge_run(judge: &mut Judge<'_>, selector: &dyn Selector) -> Step<Verdict> {
     judge.report.frames.audit_picked = audit.len();
     let mut drawing = affected.clone();
     drawing.extend(audit_frames(&audit, &base));
+    if draws_whole(args, drawing.len(), judge.report.frames.total) {
+        judge.report.frames.drawn_whole = true;
+        return plain(judge, &base, &plans, &picked, &build);
+    }
     // 5–7. Draw, audit, first difference.
     match args.mode {
         Mode::Ledger => ledger(
@@ -1685,6 +1743,17 @@ fn plain(
     // A plain run draws every frame itself: the reuse path judges nothing.
     let reasons: BTreeMap<String, Vec<Reason>> = picked.samples.clone();
     assemble::check_plain(&report, &run, build, plans, &reasons)?;
+    // A selection drawn whole is still held to: every frame it called
+    // unaffected must draw the base record's bits.
+    if let Some(frame) = unaffected_differing(&run, base, picked) {
+        let reason = "drew other lists or pixels than the base record in the whole run".to_owned();
+        return Err(Stop::Verdict(escape(
+            &frame,
+            (Cause::AuditBits, reason),
+            base,
+            picked,
+        )));
+    }
     match args.mode {
         Mode::Ledger => {
             judge.report.ledger = Some(ledger_file(&ledger)?);

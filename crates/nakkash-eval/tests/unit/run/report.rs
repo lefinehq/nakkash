@@ -102,6 +102,7 @@ fn report() -> EvalReport {
             audit_picked: 3,
             audit_seed: 42,
             differing: 0,
+            drawn_whole: false,
         },
         checked_threads: vec![1, 2, 2],
         limits: LimitPolicy {
