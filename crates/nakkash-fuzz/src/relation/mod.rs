@@ -164,7 +164,9 @@ pub const RELATIONS: [Relation; 14] = [
         reason: "a scene drawn at twice the size and averaged over 2 × 2 blocks is the scene; \
                  the two sample edges' coverage differently, so the mean and the share past a \
                  level are bounded, never the largest (calibrated: at most a mean of 0.2 and \
-                 0.3 % past 32 levels)",
+                 0.3 % past 32 levels); a scene that draws on the grid of px it runs on, by an \
+                 effect of `transform::ON_THE_GRID` or dashes repeating within 2 px, is left \
+                 out, as twice the px draw it otherwise",
     },
     Relation {
         name: "remap-identity",

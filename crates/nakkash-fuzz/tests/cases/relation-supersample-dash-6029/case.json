@@ -1,6 +1,6 @@
 {
   "schema": "nakkash.Case.1",
-  "status": "open",
+  "status": "fixed",
   "predicate": {
     "relation": {
       "name": "supersample"
@@ -10,7 +10,7 @@
     0
   ],
   "signature": "relation supersample",
-  "note": "found by the fuzz campaign (unguided hour, case 6029): a path stroked with square caps and a 1 px second gap, drawn twice the size and averaged, differs past the rule's mean and share; a dash pattern this fine may round differently at the two sizes",
+  "note": "found by the fuzz campaign (unguided hour, case 6029): a path stroked with square caps and a 1 px second gap, drawn twice the size and averaged, differs past the rule's mean and share; a dash pattern this fine may round differently at the two sizes; not a bug: the relation was too strict for what draws on the grid of px it runs on, and leaves it out now (`transform::ON_THE_GRID`, `LEAST_DASH_REPEAT`); the same scene with features several px wide holds the rule",
   "reduction": {
     "tests": 87,
     "cached": 31,
