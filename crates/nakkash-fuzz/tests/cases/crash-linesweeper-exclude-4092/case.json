@@ -1,10 +1,10 @@
 {
   "schema": "nakkash.Case.1",
-  "status": "open",
+  "status": "fixed",
   "predicate": "crash",
   "frames": [],
   "signature": "panic linesweeper-0.5.0/src/curve/mod.rs: called `Option::unwrap()` on a `None` value",
-  "note": "found by the fuzz campaign (unguided hour, case 4092): an `exclude` merge over a repeater of 84 copies whose height scale is keyed panics in the path boolean dependency (`linesweeper` curve, an unwrap of None); a second repro, a repeater with keyed copies and a scale of (-9, -21) over a star, panics at the same place",
+  "note": "found by the fuzz campaign (unguided hour, case 4092): an `exclude` merge over a repeater of 84 copies whose height scale is keyed panics in the path boolean dependency (`linesweeper` curve, an unwrap of None); a second repro, a repeater with keyed copies and a scale of (-9, -21) over a star, panics at the same place; fixed: the sweep is asked for at least 2^20 units in the last place of the outlines' largest coordinate, where 64 (the dependency's own choice, made for lines) lost the order of two curves.",
   "reduction": {
     "tests": 118,
     "cached": 73,

@@ -682,6 +682,36 @@ fn the_buffer_is_capped_in_scale_and_side() {
     assert!(f64::from(plan.width) <= MAX_SIDE, "{}", plan.width);
 }
 
+#[rstest]
+// The x scale of a blurred word keyed to 0 under motion blur, at three
+// moments of its shutter (case `crash-vello-scale-zero-1829`): a canvas
+// px is up to 93,000 of the layer's units across.
+#[case::flattened_to_a_27th_thousandth(3.725_290_298_461_914e-5)]
+#[case::flattened_to_a_48th_thousandth(2.101_689_209_177_415_3e-5)]
+#[case::flattened_to_a_93rd_thousandth(1.077_372_350_810_623_7e-5)]
+fn a_buffer_drawn_larger_than_it_lands_stays_within_its_side(#[case] across: f64) {
+    // Drawn at least a px per unit, as a blurred layer is, through a map
+    // that all but flattens it across: the canvas's grid would start the
+    // buffer tens of thousands of px to the left, past the rasteriser's
+    // 16-bit sides, where it panicked.
+    let map = Homography::new([
+        [across, 0.0, 239.999],
+        [0.0, 0.345, 141.024],
+        [0.0, 0.0, 1.0],
+    ]);
+    let extent = Extent::Box(Rect::new(-8.0, -38.0, 32.5, 0.6));
+    let plan = Plan::at_least(extent, Some(2.0), &[map], 480, 270, 1.0).unwrap();
+    assert!(f64::from(plan.width) <= MAX_SIDE, "{}", plan.width);
+    assert!(f64::from(plan.height) <= MAX_SIDE, "{}", plan.height);
+    // It still holds the whole layer, from a whole buffer px.
+    assert!(
+        plan.region.x0 <= -8.0 && plan.region.x1 >= 32.5,
+        "{:?}",
+        plan.region
+    );
+    assert_eq!(plan.region.x0, plan.region.x0.floor());
+}
+
 /// `card` with one `effect` of `params`, its transform scaled by `own`.
 fn card_with(name: &str, params: &[(&str, ParamValue)], own: f64) -> Layer {
     Layer {

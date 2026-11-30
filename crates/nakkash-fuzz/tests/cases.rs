@@ -40,37 +40,16 @@ fn oracle(folder: &Folder) -> Oracle {
     }
 }
 
-/// What an optimised build alone replays, as a debug build sees another
-/// signature.
-#[derive(Debug, Clone, Copy)]
-enum ReleaseOnly {
-    /// Every case of this relation.
-    Relation(&'static str),
-    /// The case in this folder.
-    Case(&'static str),
-}
-
-/// The cases only an optimised build replays, each with why:
+/// The relations whose cases only an optimised build replays, as a debug
+/// build sees another signature, each with why:
 /// - `quality`: its `fast` frames are within the rule in a debug build and
 ///   past it in a release one, and why is part of what the cases name.
-/// - `crash-linesweeper-exclude-4092`: a debug build stops at the path
-///   boolean dependency's debug assertion on the same curve, before the
-///   unwrap a release build panics at.
-const RELEASE_ONLY: [ReleaseOnly; 2] = [
-    ReleaseOnly::Relation("quality"),
-    ReleaseOnly::Case("crash-linesweeper-exclude-4092"),
-];
+const RELEASE_ONLY: [&str; 1] = ["quality"];
 
-/// Whether the case in `dir`, of `predicate`, is replayed only by an
-/// optimised build.
-fn release_only(dir: &Path, predicate: &Spec) -> bool {
-    let named = dir.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+/// Whether a case of `predicate` is replayed only by an optimised build.
+fn release_only(predicate: &Spec) -> bool {
     cfg!(debug_assertions)
-        && RELEASE_ONLY.iter().any(|only| match (only, predicate) {
-            (ReleaseOnly::Relation(relation), Spec::Relation { name }) => relation == name,
-            (ReleaseOnly::Case(case), _) => *case == named,
-            (ReleaseOnly::Relation(_), _) => false,
-        })
+        && matches!(predicate, Spec::Relation { name } if RELEASE_ONLY.contains(&name.as_str()))
 }
 
 #[test]
@@ -79,7 +58,7 @@ fn every_case_replays_as_its_status_says() {
     for dir in case::folders(&cases()).unwrap() {
         let folder = case::read(&dir).unwrap();
         if matches!(folder.case.predicate, Spec::Builds { .. })
-            || release_only(&dir, &folder.case.predicate)
+            || release_only(&folder.case.predicate)
         {
             continue;
         }
