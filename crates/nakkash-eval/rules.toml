@@ -327,6 +327,9 @@ under = "crates/nakkash-onnx/tests/"
 under = "crates/nakkash-postscript/tests/"
 
 [[ignore]]
+under = "crates/nakkash-profile/tests/"
+
+[[ignore]]
 under = "crates/nakkash-query/tests/"
 
 [[ignore]]

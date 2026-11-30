@@ -124,5 +124,5 @@ pub fn parse(text: &str) -> Result<Vec<Counted>> {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/profile/text.rs"]
+#[path = "../tests/unit/text.rs"]
 pub(crate) mod tests;

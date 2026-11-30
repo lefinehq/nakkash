@@ -22,10 +22,10 @@ use std::time::{Duration, Instant};
 use nakkash_eval::change::{Change, Side};
 use nakkash_eval::mutate::{apply, generate};
 use nakkash_eval::profile::table::{Executed, FunctionTable, Roots};
-use nakkash_eval::profile::{export, text};
 use nakkash_eval::rules::{Operator, Rules};
 use nakkash_eval::select::Affected;
 use nakkash_eval::source::cfg::Known;
+use nakkash_profile::{export, text};
 
 /// The toy's frames.
 const FRAMES: u64 = 7;

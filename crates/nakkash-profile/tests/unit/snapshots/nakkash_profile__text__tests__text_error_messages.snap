@@ -1,5 +1,5 @@
 ---
-source: crates/nakkash-eval/src/profile/../../tests/unit/profile/text.rs
+source: crates/nakkash-profile/src/../tests/unit/text.rs
 expression: "lines.join(\"\\n\")"
 ---
 the text profile does not read at line 1; expected a function's symbol on a line of its own

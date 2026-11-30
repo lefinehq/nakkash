@@ -1,4 +1,4 @@
-//! Unit tests for `src/profile/export.rs`: the toy's exports of both
+//! Unit tests for `src/export.rs`: the toy's exports of both
 //! platforms read, and an export of another version or form is refused.
 
 use proptest::prelude::*;
@@ -7,9 +7,9 @@ use rstest::rstest;
 use super::*;
 
 /// The toy's export from `platform` (`macos` or `linux`), as text.
-pub(crate) fn fixture(platform: &str) -> String {
+fn fixture(platform: &str) -> String {
     let path = format!(
-        "{}/tests/fixtures/profile/{platform}.export.json",
+        "{}/tests/fixtures/{platform}.export.json",
         env!("CARGO_MANIFEST_DIR")
     );
     std::fs::read_to_string(path).unwrap()

@@ -8,12 +8,13 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
+use nakkash_profile::export::read;
+use nakkash_profile::text::parse;
 use proptest::prelude::*;
 use rstest::rstest;
 
 use super::*;
-use crate::profile::export::{read, tests::fixture};
-use crate::profile::text::{parse, tests::fixture as profile};
+use crate::support::{export_fixture as fixture, profile_fixture as profile};
 
 /// The roots of a build in `tree`, with cargo's home at `/opt/cargo`.
 pub(crate) fn roots(tree: &str) -> Roots {

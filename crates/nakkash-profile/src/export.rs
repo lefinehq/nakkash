@@ -319,5 +319,5 @@ pub fn read(reader: impl Read) -> Result<Export> {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/profile/export.rs"]
+#[path = "../tests/unit/export.rs"]
 pub(crate) mod tests;

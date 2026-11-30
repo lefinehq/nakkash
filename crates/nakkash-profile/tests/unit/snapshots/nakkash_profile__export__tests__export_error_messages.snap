@@ -1,5 +1,5 @@
 ---
-source: crates/nakkash-eval/src/profile/../../tests/unit/profile/export.rs
+source: crates/nakkash-profile/src/../tests/unit/export.rs
 expression: "lines.join(\"\\n\")"
 ---
 a coverage export of version 2.0.1; expected the coverage tool's JSON export, version 3.0.1: {"data":[{"files":[…],"functions":[…],"totals":{…}}],"type":"llvm.coverage.json.export","version":"3.0.1"}

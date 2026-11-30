@@ -23,10 +23,10 @@ use std::process::Command;
 
 use nakkash_engine::record::{DrawnFrame, FrameDraws, Platform, SampleRecord, read_sample};
 use nakkash_format::{Diagnostic, Kind, Place, Result};
+use nakkash_profile::text::{self, Counted};
 
 use super::store::{JobResult, JobSchema, Phases};
 use crate::profile::table::{Executed, FunctionTable};
-use crate::profile::text::{self, Counted};
 use crate::rules::Condition;
 
 /// The profile the instrumented binary writes at exit, in a job's work
