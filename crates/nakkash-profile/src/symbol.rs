@@ -494,5 +494,5 @@ pub fn crate_of<'s>(symbol: &'s str) -> Result<Crate> {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/profile/symbol.rs"]
+#[path = "../tests/unit/symbol.rs"]
 pub(crate) mod tests;

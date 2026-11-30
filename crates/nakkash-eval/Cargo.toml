@@ -21,12 +21,15 @@ nakkash-format = { path = "../nakkash-format" }
 nakkash-hash = { path = "../nakkash-hash" }
 # The memory jobs are admitted within, and the process groups it stops.
 nakkash-machine = { path = "../nakkash-machine" }
+# What the toolchain's coverage tools write: merged profiles, coverage maps
+# and a symbol's crate.
+nakkash-profile = { path = "../nakkash-profile" }
 clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 # A sample's coverage, compressed.
 lz4_flex.workspace = true
-# The text form of a merged coverage profile.
+# The grammars of the text it reads: git's file lists, names, regions.
 winnow.workspace = true
 # `rules.toml`, read with serde (only the parser: nothing writes TOML).
 toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }

@@ -2,14 +2,14 @@
 //! written, and a sample's file is read only as the record names it.
 
 use nakkash_engine::record::Hex128;
+use nakkash_profile::export::read;
+use nakkash_profile::text::parse;
 
 use super::*;
-use crate::profile::export::{read, tests::fixture};
 use crate::profile::table::FnId;
 use crate::profile::table::tests::{roots, toy};
-use crate::profile::text::{parse, tests::fixture as profile};
 use crate::rules::{MemMib, Threads};
-use crate::support::scratch;
+use crate::support::{export_fixture as fixture, profile_fixture as profile, scratch};
 
 /// A coverage record of the toy, with no sample yet.
 fn coverage() -> Coverage {

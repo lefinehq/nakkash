@@ -1,4 +1,4 @@
-//! Unit tests for `src/profile/text.rs`: the toy's text profiles of both
+//! Unit tests for `src/text.rs`: the toy's text profiles of both
 //! platforms read, records of another form are refused at their line, and
 //! no text makes the parser panic.
 
@@ -9,9 +9,9 @@ use super::*;
 use nakkash_format::Kind;
 
 /// The toy's text profile from `platform` (`macos` or `linux`).
-pub(crate) fn fixture(platform: &str) -> String {
+fn fixture(platform: &str) -> String {
     let path = format!(
-        "{}/tests/fixtures/profile/{platform}.proftext",
+        "{}/tests/fixtures/{platform}.proftext",
         env!("CARGO_MANIFEST_DIR")
     );
     std::fs::read_to_string(path).unwrap()

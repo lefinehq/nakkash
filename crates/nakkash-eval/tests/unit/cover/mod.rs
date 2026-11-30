@@ -250,7 +250,7 @@ impl Fixture {
             fs::write(profiles.join(format!("{name}.proftext")), profile(&ran)).unwrap();
         }
         // The toy is a crate of the workspace the tree holds.
-        let export = crate::profile::export::tests::fixture("macos")
+        let export = crate::support::export_fixture("macos")
             .replace("/build/toy", &tree.join("crates/toy").display().to_string());
         fs::write(stub.join("export.json"), export).unwrap();
         let tools = stub.join("toolchain/lib/rustlib/host/bin");

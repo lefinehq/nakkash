@@ -1962,6 +1962,7 @@ dependencies = [
  "nakkash-format",
  "nakkash-hash",
  "nakkash-machine",
+ "nakkash-profile",
  "pretty_assertions",
  "proc-macro2",
  "proptest",
@@ -2160,6 +2161,19 @@ dependencies = [
  "proptest",
  "rstest",
  "vello_cpu",
+]
+
+[[package]]
+name = "nakkash-profile"
+version = "0.0.0"
+dependencies = [
+ "insta",
+ "nakkash-format",
+ "proptest",
+ "rstest",
+ "serde",
+ "serde_json",
+ "winnow",
 ]
 
 [[package]]

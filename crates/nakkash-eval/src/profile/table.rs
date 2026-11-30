@@ -25,7 +25,7 @@
 //! instantiations of other crates' generics whose counters the binary still
 //! has (72 of 141,599 counted symbols in one build, all of registry crates;
 //! none on Linux). A counted symbol the map does not name is read for its
-//! crate ([`super::symbol`]): one of a crate of the tree (the workspace's
+//! crate ([`nakkash_profile::symbol`]): one of a crate of the tree (the workspace's
 //! and `vendor/`, by name) or of no crate that can be read refuses the
 //! table, and one of another crate is kept out of it and counted
 //! ([`Unmapped`]), since only the tree's functions are ever in a table. A
@@ -38,12 +38,12 @@ use std::path::{Component, Path, PathBuf};
 use nakkash_engine::record::Hex128;
 use nakkash_format::{Diagnostic, Kind, Result};
 use nakkash_hash::ContentHasher;
+use nakkash_profile::export::Export;
+use nakkash_profile::symbol;
+use nakkash_profile::text::Counted;
 use serde::de::{self, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
-use super::export::Export;
-use super::symbol;
-use super::text::Counted;
 use crate::rules::RepoPath;
 
 /// A function's index in its [`FunctionTable`].

@@ -1,4 +1,4 @@
-//! Unit tests for `src/profile/symbol.rs`: a v0 symbol's defining crate
+//! Unit tests for `src/symbol.rs`: a v0 symbol's defining crate
 //! is read through nested paths, generic arguments, impls and back
 //! references, the crate that instantiated it is not taken for it, and a
 //! symbol of another form is refused, never guessed at.
@@ -72,7 +72,7 @@ fn the_disambiguator_is_kept() {
 #[test]
 fn the_unmapped_symbols_of_a_macos_build_name_their_crates() {
     let path = format!(
-        "{}/tests/fixtures/profile/macos.unmapped.txt",
+        "{}/tests/fixtures/macos.unmapped.txt",
         env!("CARGO_MANIFEST_DIR")
     );
     let text = std::fs::read_to_string(path).unwrap();

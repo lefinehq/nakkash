@@ -1,5 +1,5 @@
 ---
-source: crates/nakkash-eval/src/profile/../../tests/unit/profile/symbol.rs
+source: crates/nakkash-profile/src/../tests/unit/symbol.rs
 expression: "lines.join(\"\\n\")"
 ---
 the symbol `_ZN3toy4main17h0123456789abcdefE` does not read at byte 0; expected a Rust symbol in the v0 mangling, which begins `_R`

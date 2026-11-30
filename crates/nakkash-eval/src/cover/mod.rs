@@ -39,15 +39,15 @@ use std::sync::Arc;
 
 use nakkash_engine::record::{Build, FidelityRun, SampleRecord, SampleRun, read_sample};
 use nakkash_format::{Diagnostic, Kind, Place, Result};
+use nakkash_profile::export;
+use nakkash_profile::text::Counted;
 use serde::{Deserialize, Serialize};
 
 use self::frame::{DRAW, DRAWS, Finisher, FrameJob, PHASES, check_frame};
 use self::store::{Coverage, CoverageSchema, FrameCoverage, JobResult};
 use crate::history::{History, SampleHistory};
 use crate::jobs::{self, Finish, Job, Outcome, Policy};
-use crate::profile::export;
 use crate::profile::table::{Function, FunctionTable, Roots, Unmapped};
-use crate::profile::text::Counted;
 use crate::rules::{Condition, MemMib, Rules};
 use crate::trees::{Tree, outside};
 
