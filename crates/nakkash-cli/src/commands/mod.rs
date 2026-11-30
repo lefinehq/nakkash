@@ -13,6 +13,7 @@ pub mod export;
 pub mod fidelity;
 pub mod fonts;
 pub mod frames;
+pub mod fuzz;
 pub mod import;
 pub mod inspect;
 pub mod instance;

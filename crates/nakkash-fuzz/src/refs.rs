@@ -181,6 +181,22 @@ pub fn dangling(scene: &Value) -> Vec<Dangling> {
 }
 
 /// The dangling references of one layer and its items.
+/// The ids of the layers `layer`, at `at`, names: its parent and matte,
+/// its items' inputs and pivots, as [`REFERENCES`] lists them.
+pub fn layers_named(scene: &Value, layer: &Value, at: &Pointer) -> Vec<String> {
+    REFERENCES
+        .iter()
+        .filter(|r| {
+            matches!(
+                r.site,
+                Site::LayerKey(_) | Site::Matte | Site::Input | Site::Pivots
+            )
+        })
+        .flat_map(|r| sites(scene, layer, at, r.site))
+        .flat_map(|(_, names)| names)
+        .collect()
+}
+
 fn layer_dangling(scene: &Value, layer: &Value, at: &Pointer, scope: &Scope<'_>) -> Vec<Dangling> {
     REFERENCES
         .iter()

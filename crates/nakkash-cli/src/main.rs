@@ -625,6 +625,12 @@ enum Command {
         #[command(subcommand)]
         command: commands::ml::MlCommand,
     },
+    /// Scenes generated from the format's tables, judged by metamorphic
+    /// relations (D103): `calibrate` measures each relation's rule on them.
+    Fuzz {
+        #[command(subcommand)]
+        command: commands::fuzz::FuzzCommand,
+    },
     /// Agent skills: install the ones this nakkash carries into an agent's
     /// skills folder.
     Skill {
@@ -690,6 +696,7 @@ impl Command {
             #[cfg(feature = "ml")]
             Command::Ml { command } => command.file(),
             Command::Skill { command } => return command.file(),
+            Command::Fuzz { command } => return command.file(),
             Command::Probe => return None,
         })
     }
@@ -973,6 +980,7 @@ fn main() -> ExitCode {
         ),
         Command::Probe => commands::probe::run(),
         Command::Skill { command } => command.run(),
+        Command::Fuzz { command } => command.run(),
         #[cfg(feature = "ml")]
         Command::Ml { command } => command.run(cli.threads),
     };

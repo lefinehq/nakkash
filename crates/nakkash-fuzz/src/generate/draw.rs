@@ -21,9 +21,10 @@ use super::{items, tracks, values};
 /// no fetch.
 pub const FAMILY: &str = "Inter Variable";
 
-/// Words a text is set from: Latin, with marks, and a word of another
-/// script, which falls back to another face.
-const WORDS: [&str; 12] = [
+/// Words a text is set from: Latin, with marks, and Greek and Cyrillic,
+/// all of which the built-in faces cover. A script they do not cover is
+/// refused when a run names their font, so it is left out.
+const WORDS: [&str; 13] = [
     "Away",
     "the",
     "quick",
@@ -33,9 +34,10 @@ const WORDS: [&str; 12] = [
     "çağ",
     "Öl",
     "naïve",
-    "مرحبا",
+    "Привет",
     "1234",
     "AVAWAY",
+    "Ωμέγα",
 ];
 
 /// The frame rates a scene or composition is drawn at.
