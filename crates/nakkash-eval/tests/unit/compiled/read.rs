@@ -254,7 +254,7 @@ fn a_changed_constant_changes_the_code_that_points_at_it() {
     for format in [BinaryFormat::MachO, BinaryFormat::Elf] {
         let [one, _] = shapes(format);
         let changed = Shape {
-            holds: b"constanT",
+            holds: b"literal8",
             ..shapes(format)[0]
         };
         let digest = |shape: &Shape<'_>, name: &str| {
@@ -413,7 +413,7 @@ fn a_place_relative_addend_reaches_the_atom_it_falls_short_of() {
     };
     assert_ne!(
         digest(relative_object(b"constant")),
-        digest(relative_object(b"constanT"))
+        digest(relative_object(b"literal8"))
     );
 }
 
