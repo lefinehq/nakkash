@@ -367,6 +367,38 @@ fn a_comp_layer_with_overrides_draws_a_composition_of_its_own() {
 }
 
 #[test]
+fn an_instance_draws_the_canvas_values_its_slots_give() {
+    // `comp-bg-override.json` with a second instance: each draws the `bg`
+    // and `dur` its own value of the slot gives, and the shared one the
+    // composition's.
+    let g = compile_json(
+        r##"{"nakkash":1,"dur":"1s","comps":{
+          "c":{"size":"100x100","dur":"$d","bg":"$g",
+            "slots":{"g":{"color":"#FF0000"},"d":1},"layers":[]}},
+        "layers":[{"id":"blue","comp":"c","overrides":{"$g":"#0000FF","$d":0.5}},
+          {"id":"green","comp":"c","overrides":{"$g":"#00FF00"}},
+          {"id":"red","comp":"c"}]}"##,
+    );
+    let drawn: Vec<([f64; 4], f64)> = g
+        .root
+        .nodes
+        .iter()
+        .map(|n| match n.content {
+            NodeContent::Comp(index) => (g.comps[index].background, g.comps[index].duration_frames),
+            _ => panic!("a comp node"),
+        })
+        .collect();
+    assert_eq!(
+        drawn,
+        [
+            ([0.0, 0.0, 1.0, 1.0], 15.0),
+            ([0.0, 1.0, 0.0, 1.0], 30.0),
+            ([1.0, 0.0, 0.0, 1.0], 30.0),
+        ]
+    );
+}
+
+#[test]
 fn an_effect_follows_the_shown_mask_its_outline_names() {
     let g = compile_json(
         r#"{"nakkash":1,"size":"100x100","fps":30,"dur":"1s","layers":[

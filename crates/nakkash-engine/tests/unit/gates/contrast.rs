@@ -235,6 +235,23 @@ fn text_on_a_composition_background_of_its_own_tone_is_an_error() {
     );
 }
 
+#[test]
+fn each_instance_reads_against_the_background_its_slot_gives() {
+    // One title composition whose `bg` follows a slot, drawn twice with
+    // words of their own: the instance that gives it the title's own tone
+    // fails, the one that gives it white passes, and the composition's own
+    // black is read by neither.
+    let scene = r##"{"nakkash":1,"size":"1920x1080","fps":30,"dur":"2s","bg":"#f5f4f0",
+        "comps":{"a":{"size":"960x1080","dur":"2s","bg":"$ground",
+            "slots":{"ground":"#000000","title":{"text":"Hello"}},
+            "layers":[{"id":"h","text":"$title","font":"Inter Variable 96 500","fill":"#111111","at":"center center"}]}},
+        "layers":[
+            {"id":"dark","comp":"a","position":[480,540],"overrides":{"$ground":"#0b0b0b","$title":"Dark"}},
+            {"id":"light","comp":"a","position":[1440,540],"overrides":{"$ground":"#FFFFFF","$title":"Light"}}]}"##;
+    let report = check(&Session::from_str(scene).expect("scene"), false).expect("contrast");
+    assert_eq!(report.to_string(), "E contrast dark/h 0-45f 1:1 <3\nOK 1");
+}
+
 /// Texts: one plain, one too faint to read, one clipped to a sliver by a
 /// matte, one scaled to nothing, so some glyphs cover under a px.
 const SOME_UNSEEN: &str = r##"{"nakkash":1,"size":"640x360","fps":4,"dur":"2s","bg":"#202020","layers":[

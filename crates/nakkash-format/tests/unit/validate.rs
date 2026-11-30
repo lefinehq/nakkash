@@ -680,14 +680,18 @@ fn overrides_set_keys_over_the_inner_layer_of_one_instance() {
     };
     // A layer without overrides draws the composition every such layer shares.
     assert_eq!(drawn(first).instance, None);
-    let inner = drawn(second).instance.as_ref().expect("an instance");
+    let inner = &drawn(second).instance.as_ref().expect("an instance").layers;
     assert_eq!(words(&inner[1]), "Sale");
     assert_eq!(inner[0].fill, [1.0, 0.0, 0.0, 1.0]);
     // The composition itself does not change.
     assert_eq!(words(&d.scene().comps[0].layers[1]), "Shared");
     // Deeper addresses go on as the inner `comp` layer's own overrides.
-    let label = &drawn(deep).instance.as_ref().expect("an instance")[0];
-    let title = &drawn(label).instance.as_ref().expect("an inner instance")[1];
+    let label = &drawn(deep).instance.as_ref().expect("an instance").layers[0];
+    let title = &drawn(label)
+        .instance
+        .as_ref()
+        .expect("an inner instance")
+        .layers[1];
     assert_eq!(words(title), "Deep");
 }
 
@@ -896,4 +900,53 @@ fn compositions_keep_their_own_shutter_and_layers_ask_for_motion_blur() {
 /// A scene of one rect layer with `keys` at the top level.
 fn scene_with(keys: &str) -> String {
     format!(r#"{{"nakkash":1,"dur":"1s",{keys},"layers":[{{"id":"a","rect":"1x1"}}]}}"#)
+}
+
+/// A closed key whose closing point rounds off its start, and one that
+/// ends on its start: read alone, the first keeps a vertex the second
+/// joins to its first.
+const ROUNDED: &str = r#"[[0,"M10,0 C20,0 20,10 10,10 C0,10 0,0.1 10,0.1 Z"],[9,"M240,0 C480,0 480,240 240,240 C0,240 0,0 240,0 Z"]]"#;
+
+/// The vertex count of each key of the one path track of the scene's
+/// first layer: its first mask's, or its first shape's.
+fn key_counts(json: &str) -> Vec<usize> {
+    let d = doc(json);
+    let layer = &d.scene().root.layers[0];
+    let item = match &layer.content {
+        Content::Shapes(items) => &items[0],
+        _ => &layer.mask[0],
+    };
+    item.anim[0]
+        .keys
+        .iter()
+        .map(|key| key.value.set().unwrap().as_path().unwrap().len())
+        .collect()
+}
+
+#[rstest::rstest]
+// The finding's repro, `path-rounding.json`.
+#[case::mask(format!(
+    r##"{{"nakkash":1,"size":"400x400","fps":30,"dur":"10f","bg":"#FFFFFF","layers":[{{"id":"r","rect":"400x400","fill":"#000000","anchor":[0,0],"position":[0,0],"mask":[{{"mask":"M10,0 C20,0 20,10 10,10 C0,10 0,0.1 10,0.1 Z","anim":{{"path":{ROUNDED}}}}}]}}]}}"##
+))]
+#[case::shape(scene(&format!(
+    r#"{{"id":"s","shapes":[{{"path":"M10,0 L20,0 Z","anim":{{"path":{ROUNDED}}}}}]}}"#
+)))]
+fn path_keys_apart_only_by_a_rounded_closing_point_move_vertex_by_vertex(#[case] json: String) {
+    assert_eq!(key_counts(&json), [3, 3]);
+}
+
+#[rstest::rstest]
+#[case::two_vertices_apart(
+    r#"[[0,"M0,0 L10,0 Z"],[9,"M0,0 L10,0 L10,10 L0,10 Z"]]"#,
+    "s.shapes[0].anim.path[1]"
+)]
+#[case::open_and_closed(
+    r#"[[0,"M0,0 L10,0"],[9,"M0,0 L10,0 L10,10 Z"]]"#,
+    "s.shapes[0].anim.path[1]"
+)]
+fn path_keys_of_another_structure_are_still_refused(#[case] keys: &str, #[case] place: &str) {
+    let json = scene(&format!(
+        r#"{{"id":"s","shapes":[{{"path":"M0,0 L10,0 Z","anim":{{"path":{keys}}}}}]}}"#
+    ));
+    assert_eq!(fails(&json), at(Kind::Invalid, place));
 }

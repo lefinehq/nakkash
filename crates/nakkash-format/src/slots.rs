@@ -674,10 +674,7 @@ pub(crate) fn given<'g>(
     entries
         .into_iter()
         .map(|(id, value)| {
-            let at = Place::Scene(Address {
-                layers: Vec::new(),
-                keys: vec![Step::Key(format!("${id}"))],
-            });
+            let at = entry(id);
             let Some(slot) = declared.iter().find(|s| &*s.id == id) else {
                 let known = declared.iter().map(|s| format!("${}", s.id));
                 let unknown = Diagnostic::unknown("slot", format!("${id}"), known);
@@ -699,6 +696,15 @@ pub(crate) fn given<'g>(
             })
         })
         .collect()
+}
+
+/// The place of the entry of `overrides` that gives slot `id` a value,
+/// `$id`, relative to `overrides`.
+pub(crate) fn entry(id: &str) -> Place {
+    Place::Scene(Address {
+        layers: Vec::new(),
+        keys: vec![Step::Key(format!("${id}"))],
+    })
 }
 
 fn invalid(written: &Json) -> Diagnostic {
@@ -771,13 +777,19 @@ impl Resolved {
         let Some(path) = diagnostic.path_text() else {
             return diagnostic;
         };
-        if let Some(followed) = self.followed.iter().find(|f| f.place == path) {
-            diagnostic.message = format!(
-                "{} (the value of slot `${}`)",
-                diagnostic.message, followed.slot
-            );
+        if let Some(slot) = self.slot_at(&path) {
+            diagnostic.message = format!("{} (the value of slot `${slot}`)", diagnostic.message);
         }
         diagnostic
+    }
+
+    /// The slot the value at `place`, as validation names it, followed;
+    /// none when it followed none.
+    pub(crate) fn slot_at(&self, place: &str) -> Option<&Id> {
+        self.followed
+            .iter()
+            .find(|f| f.place == place)
+            .map(|f| &f.slot)
     }
 }
 
@@ -800,13 +812,28 @@ pub(crate) fn resolve<'j>(raw: &'j Json, declared: &Declared) -> Result<(Cow<'j,
     if let Some(comps) = copy.get_mut(COMPS).and_then(Json::as_object_mut) {
         for (id, comp) in comps {
             let scopes = [declared.of_comp(id), declared.scene.as_slice()];
-            resolve_canvas(comp, &scopes, Some(id), &mut resolved)?;
-            if let Some(layers) = comp.get_mut(LAYERS) {
-                resolve_layers(layers, &scopes, Some(id), &mut resolved)?;
-            }
+            resolve_comp(comp, &scopes, id, &mut resolved)?;
         }
     }
     Ok((Cow::Owned(copy), resolved))
+}
+
+/// Resolves the references in `comp`, the JSON of the composition `id`:
+/// its canvas keys and its layers, each looked up in `scopes` in order. The
+/// one place a composition's values follow its slots, so an instance that
+/// gives them values of its own ([`given`]) draws the composition with
+/// them everywhere: its layers, its `bg` and its `dur`.
+pub(crate) fn resolve_comp(
+    comp: &mut Json,
+    scopes: &[&[Slot]],
+    id: &str,
+    resolved: &mut Resolved,
+) -> Result<()> {
+    resolve_canvas(comp, scopes, Some(id), resolved)?;
+    match comp.get_mut(LAYERS) {
+        Some(layers) => resolve_layers(layers, scopes, Some(id), resolved),
+        None => Ok(()),
+    }
 }
 
 /// Resolves the references in the canvas keys of the scene or of the
@@ -869,7 +896,7 @@ fn has_dollar(json: &Json) -> bool {
 /// Resolves the references in a list of layers of composition `comp`, none
 /// for the scene's own. The scopes are searched in order, and the last is
 /// the scene's slots: a slot found in any other is the composition's.
-pub(crate) fn resolve_layers(
+fn resolve_layers(
     layers: &mut Json,
     scopes: &[&[Slot]],
     comp: Option<&str>,

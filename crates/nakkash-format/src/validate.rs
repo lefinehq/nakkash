@@ -158,7 +158,7 @@ pub(crate) fn scene(
         .iter()
         .zip(&canvases)
         .map(|((id, Object(comp_doc)), canvas)| {
-            listed_comp(canvas, comp_doc, &shared, declared.of_comp(id))
+            listed_comp(canvas, comp_doc, &shared, declared.of_comp(id), |d| d)
                 .map_err(|e| e.under(comp_path(id)))
         })
         .collect::<Result<Vec<_>>>()?;
@@ -265,9 +265,16 @@ fn canvases(docs: &CompsDoc, scene_fps: f64) -> Result<Vec<Canvas>> {
 }
 
 /// One composition under `comps`, with paths relative to it: its background
-/// defaults to clear.
-fn listed_comp(canvas: &Canvas, doc: &CompDoc, shared: &Shared, slots: &[Slot]) -> Result<Comp> {
-    let clock = clock(canvas.fps, &doc.dur, &doc.bg, &doc.shutter, CLEAR)?;
+/// defaults to clear. `at_clock` places an error in its canvas keys, which
+/// an instance puts at the value it gives the slot the key follows.
+fn listed_comp(
+    canvas: &Canvas,
+    doc: &CompDoc,
+    shared: &Shared,
+    slots: &[Slot],
+    at_clock: impl FnOnce(Diagnostic) -> Diagnostic,
+) -> Result<Comp> {
+    let clock = clock(canvas.fps, &doc.dur, &doc.bg, &doc.shutter, CLEAR).map_err(at_clock)?;
     let List(layer_docs) = required(doc.layers.as_ref(), LAYERS, "[]")?;
     comp(
         &canvas.id,
@@ -492,13 +499,18 @@ fn extent(layer: &Layer, context: &Context) -> (Time, Time) {
     }
     let end = match &layer.content {
         Content::Comp(comp) => {
-            let canvas = context
-                .shared
-                .comps
-                .iter()
-                .find(|c| c.id == comp.id)
-                .expect("a composition the layer draws exists");
-            let seconds = canvas.duration.to_frames(canvas.fps) / canvas.fps * layer.stretch.abs();
+            // An instance's length may follow a slot it gives a value of its own.
+            let (duration, fps) = match &comp.instance {
+                Some(drawn) => (drawn.duration, drawn.fps),
+                None => context
+                    .shared
+                    .comps
+                    .iter()
+                    .find(|c| c.id == comp.id)
+                    .map(|canvas| (canvas.duration, canvas.fps))
+                    .expect("a composition the layer draws exists"),
+            };
+            let seconds = duration.to_frames(fps) / fps * layer.stretch.abs();
             add(layer.offset, Time::Seconds(seconds), context.fps)
         }
         _ => context.duration,
@@ -1266,7 +1278,7 @@ fn content(doc: &LayerDoc, context: &Context) -> Result<Content> {
             let Object(overrides) = &doc.overrides;
             let instance = match overrides.is_empty() {
                 true => None,
-                false => Some(instance(canvas, overrides, context.shared)?),
+                false => Some(Box::new(instance(canvas, overrides, context.shared)?)),
             };
             Ok(Content::Comp(CompContent { id, instance }))
         }
@@ -1298,11 +1310,17 @@ fn content(doc: &LayerDoc, context: &Context) -> Result<Content> {
     }
 }
 
-/// The layers of the composition `canvas` names with `overrides` set over
-/// them ([`crate::overrides`]), with paths relative to the `comp` layer:
-/// the list is validated as any composition's layers are, so an error
-/// points at the inner layer, `title.text`.
-fn instance(canvas: &Canvas, overrides: &OverridesDoc, shared: &Shared) -> Result<Vec<Layer>> {
+/// The composition `canvas` names as one `comp` layer draws it ([D43],
+/// [D44]): read again from the scene as written, with the slot values
+/// `overrides` gives first, so every value that follows a slot takes the
+/// instance's, its `bg` and `dur` as much as its layers', and with the
+/// layer keys `overrides` sets over its layers ([`crate::overrides`]).
+/// Paths are relative to the `comp` layer, and the result is validated as
+/// any composition is, so an error points at the inner layer, `title.text`.
+///
+/// [D43]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d43-one-layer-address-and-edits-per-instance
+/// [D44]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d44-slots-are-named-values-that-layers-follow
+fn instance(canvas: &Canvas, overrides: &OverridesDoc, shared: &Shared) -> Result<Comp> {
     let at_overrides = |d: Diagnostic| d.under(OVERRIDES);
     // The slot values this instance gives, then the layer keys it sets.
     let (slot_entries, layer_entries): (Vec<_>, Vec<_>) = overrides
@@ -1323,8 +1341,7 @@ fn instance(canvas: &Canvas, overrides: &OverridesDoc, shared: &Shared) -> Resul
         .written
         .get(COMPS)
         .and_then(|comps| comps.get(&canvas.id))
-        .and_then(|comp| comp.get(LAYERS))
-        .filter(|layers| layers.is_array())
+        .filter(|comp| comp.is_object())
         .cloned()
         .expect("the composition was read from this JSON");
     let scopes = [
@@ -1332,15 +1349,8 @@ fn instance(canvas: &Canvas, overrides: &OverridesDoc, shared: &Shared) -> Resul
         comp_slots,
         shared.declared.scene.as_slice(),
     ];
-    crate::slots::resolve_layers(
-        &mut written,
-        &scopes,
-        Some(&canvas.id),
-        &mut Default::default(),
-    )?;
-    let serde_json::Value::Array(mut written) = written else {
-        unreachable!("filtered to an array above");
-    };
+    let mut followed = crate::slots::Resolved::default();
+    crate::slots::resolve_comp(&mut written, &scopes, &canvas.id, &mut followed)?;
     let at_target = |d: Diagnostic| d.at(OVERRIDES);
     for (target, OverrideEntry(keys)) in layer_entries {
         let Some(keys) = keys.as_object() else {
@@ -1379,8 +1389,13 @@ fn instance(canvas: &Canvas, overrides: &OverridesDoc, shared: &Shared) -> Resul
                 .expected("the keys to change; the id stays the layer's own"),
             ));
         }
-        if !crate::overrides::set_over(&mut written, &address.layers, keys) {
-            let known: Vec<&str> = written.iter().filter_map(written_id).collect();
+        let layers = written
+            .get_mut(LAYERS)
+            .and_then(serde_json::Value::as_array_mut)
+            .map(Vec::as_mut_slice)
+            .unwrap_or_default();
+        if !crate::overrides::set_over(layers, &address.layers, keys) {
+            let known: Vec<&str> = layers.iter().filter_map(written_id).collect();
             return Err(at_target(Diagnostic::unknown(
                 "layer",
                 address.layers[0].as_ref(),
@@ -1388,24 +1403,31 @@ fn instance(canvas: &Canvas, overrides: &OverridesDoc, shared: &Shared) -> Resul
             )));
         }
     }
-    let raw = serde_json::json!({ LAYERS: written });
-    let read = crate::de::from_value::<List<LayersDoc>>(&raw[LAYERS]).map_err(|mut d| {
-        d.path = Some(
-            Place::from(LAYERS)
-                .join(d.path.take().unwrap_or_else(|| Place::from("")))
-                .by_layer_ids(&raw),
-        );
+    let Object(doc) = crate::de::from_value::<Object<CompDoc>>(&written).map_err(|mut d| {
+        d.path = d.path.take().map(|place| place.by_layer_ids(&written));
         d
-    });
-    let List(docs) = read?;
-    let context = Context {
-        shared,
-        fps: canvas.fps,
-        size: canvas.size,
-        duration: canvas.duration,
-        labels: &canvas.labels,
+    })?;
+    // A canvas key the composition reads fails here only on a value this
+    // instance gives its slot: the error is that entry's.
+    let at_entry = |d: Diagnostic| {
+        let place = comp_path(&canvas.id).join(d.path.clone().unwrap_or_else(|| Place::from("")));
+        match followed.slot_at(&place.to_string()) {
+            Some(slot) => d.at(crate::slots::entry(slot)).under(OVERRIDES),
+            None => d,
+        }
     };
-    layers(&docs, &context)
+    // The slots as this instance gives them.
+    let slots: Vec<Slot> = comp_slots
+        .iter()
+        .map(|slot| {
+            given
+                .iter()
+                .find(|g| g.id == slot.id)
+                .unwrap_or(slot)
+                .clone()
+        })
+        .collect();
+    listed_comp(canvas, &doc, shared, &slots, at_entry)
 }
 
 /// An image layer: a picture file, relative to the scene file, fitted to
@@ -1705,7 +1727,7 @@ fn track(name: &str, doc: &TrackDoc, registry: &'static Registry, fps: f64) -> R
     {
         return listening(&level?, target);
     }
-    let keys = match doc {
+    let mut keys = match doc {
         TrackDoc::Line(_) if target.value_type() == ValueType::Path => {
             return Err(Diagnostic::new(
                 Kind::Invalid,
@@ -1716,7 +1738,7 @@ fn track(name: &str, doc: &TrackDoc, registry: &'static Registry, fps: f64) -> R
         TrackDoc::Line(text) => line(text, target, fps)?,
         TrackDoc::Keys(keys) => key_list(keys, target, fps)?,
     };
-    one_shape(&keys)?;
+    one_shape(&mut keys)?;
     Ok(AnimTrack {
         target,
         keys,
@@ -1776,8 +1798,13 @@ fn known_target(name: &str, registry: &'static Registry) -> Result<Target> {
 }
 
 /// Every key of a track has the first key's shape, so a path can move
-/// between them vertex by vertex.
-fn one_shape(keys: &[AnimKey]) -> Result<()> {
+/// between them vertex by vertex, once keys that differ only by a closing
+/// vertex are brought to one structure ([`crate::path::line_up`]).
+fn one_shape(keys: &mut [AnimKey]) -> Result<()> {
+    crate::path::line_up(keys.iter_mut().filter_map(|key| match &mut key.value {
+        KeyValue::Set(Value::Path(path)) => Some(path),
+        _ => None,
+    }));
     let Some(first) = keys.first() else {
         return Ok(());
     };
