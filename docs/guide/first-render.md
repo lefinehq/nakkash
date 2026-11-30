@@ -74,6 +74,13 @@ nakkash render my-film/launch.json --out my-film/launch.mp4
 
 The frames are drawn on every core and encoded in order as they are drawn. On macOS the file is H.264; elsewhere it is AV1 ([Install](install.md#what-each-platform-encodes)). `--video-quality draft` makes a quick file to check timing.
 
+For a small scene, encoding takes far longer than drawing when the file is AV1. AV1 is encoded in software, so it dominates a render on few cores; H.264, HEVC and ProRes use the system's encoder on macOS and cost little. *Measured* on one thread, 30 frames of a 1920x1080 scene drawn in 72 ms: AV1 took 17.7 s to encode at `--video-quality web` (the default) and 9.1 s at `draft`, H.264 0.27 s. For drafts:
+
+- On macOS, keep the default codec, H.264, with `--video-quality draft`.
+- Elsewhere, write PNG frames (`--out` a folder), which skips encoding, or pass `--video-quality draft`, which halves AV1's time. Encode at `web` once the timing is right.
+- `--quality fast` draws faster too, for previews; delivered files stay at the default, `precise`.
+- `--timings` prints the `encode` step apart from drawing.
+
 ## Next
 
 - [Getting started](getting-started.md): why nakkash works this way, and every command with an example.

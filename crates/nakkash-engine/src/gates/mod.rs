@@ -61,6 +61,7 @@ pub(crate) fn shrunk_by(
             bounds: None,
             time: 0.0,
             motion: Vec::new(),
+            shutter: false,
             projection: None,
             shared: None,
         })],

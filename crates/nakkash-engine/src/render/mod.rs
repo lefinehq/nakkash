@@ -46,7 +46,8 @@ use crate::pictures::Still;
 use nakkash_format::shorthand::Shutter;
 use nakkash_scene::space::{self, View};
 use nakkash_scene::{
-    CompGraph, ContentState, FrameState, ItemState, Node as GraphNode, NodeState, SceneGraph,
+    CompGraph, ContentState, FrameState, ItemState, Moment, Node as GraphNode, NodeState,
+    SceneGraph,
 };
 
 /// How closely curves are flattened into the outlines this module builds
@@ -137,18 +138,18 @@ impl Canvas {
 /// States of canvases at the moments motion blur samples, kept for one
 /// frame so layers that share a moment evaluate it once.
 #[derive(Default)]
-pub(crate) struct Moments(RefCell<HashMap<(Canvas, u64), Rc<FrameState>>>);
+pub(crate) struct Moments(RefCell<HashMap<(Canvas, u64, u64), Rc<FrameState>>>);
 
 impl Moments {
-    /// `canvas` evaluated at its own `frame`.
-    fn at(&self, graph: &SceneGraph, canvas: Canvas, frame: f64) -> Rc<FrameState> {
-        let key = (canvas, frame.to_bits());
+    /// `canvas` evaluated at `moment` of its own clock.
+    fn at(&self, graph: &SceneGraph, canvas: Canvas, moment: Moment) -> Rc<FrameState> {
+        let key = (canvas, moment.frame.to_bits(), moment.anchor.to_bits());
         if let Some(state) = self.0.borrow().get(&key) {
             return Rc::clone(state);
         }
         let state = Rc::new(match canvas {
-            Canvas::Root => nakkash_scene::evaluate(graph, frame),
-            Canvas::Comp(index) => nakkash_scene::evaluate_comp(graph, index, frame),
+            Canvas::Root => nakkash_scene::evaluate_at(graph, moment),
+            Canvas::Comp(index) => nakkash_scene::evaluate_comp_at(graph, index, moment),
         });
         self.0.borrow_mut().insert(key, Rc::clone(&state));
         state
@@ -564,6 +565,9 @@ const MOVED_GROWTH: u32 = 2;
 /// - A shape, text, rect or video layer without effects, or an image
 ///   layer with masks, is drawn at each moment, at `1/n` of its opacity
 ///   and added, in a group of its own, so what moves inside it blurs too.
+///   The group is a shutter (`Layer::shutter`): the rasteriser sums it in
+///   floats at either quality, so a layer that stands still keeps its
+///   colour exactly.
 /// - An image layer without masks or effects is drawn once at the frame
 ///   and moved to where each moment puts it (`Layer::motion`, or
 ///   `Projection::samples` for a 3D one): its picture is the same at every
@@ -586,7 +590,15 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
     if !shutter.open() {
         return layer(sources, node, &state.view, &state.nodes[i]);
     }
-    let moment = |frame: f64| sources.moments.at(graph, at, frame);
+    // Each moment of the frame's shutter: what changes by jumps, such as
+    // keyed words, is read as the frame sees it ([`Moment`]).
+    let moment = |frame: f64| {
+        let moment = Moment {
+            frame,
+            anchor: state.frame,
+        };
+        sources.moments.at(graph, at, moment)
+    };
     let opens = moment(state.frame + shutter.phase / 360.0);
     let closes = moment(state.frame + (shutter.phase + shutter.angle) / 360.0);
     let frame_node = &state.nodes[i];
@@ -683,7 +695,7 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
     }
     Ok((!samples.is_empty()).then(|| {
         Node::Layer(Layer {
-            isolate: true,
+            shutter: true,
             ..Layer::new(samples)
         })
     }))

@@ -210,25 +210,28 @@ fn count(
             *left.entry(id).or_default() += 1;
             seen.insert(id)
         };
-        let mut inner: Vec<&[Node]> = Vec::new();
+        // Each drawing inside, with whether it is drawn with float colours.
+        let mut inner: Vec<(&[Node], bool)> = Vec::new();
         for input in layer.effects.iter().filter_map(|effect| effect.input()) {
             let input = std::slice::from_ref(&**input);
             if drawn_alone(input, ids, seen) {
-                inner.push(input);
+                inner.push((input, floats));
             }
         }
         if let Some(matte) = &layer.matte {
             let source = std::slice::from_ref(&*matte.source);
             if drawn_alone(source, ids, seen) {
-                inner.push(source);
+                inner.push((source, floats));
             }
         }
         if !crate::render::draws_children_alone(layer, floats)
             || drawn_alone(&layer.children, ids, seen)
         {
-            inner.push(&layer.children);
+            // The moments of a shutter are drawn with float colours at
+            // either quality ([`Layer::shutter`]).
+            inner.push((&layer.children, floats || layer.shutter));
         }
-        for nodes in inner {
+        for (nodes, floats) in inner {
             count(nodes, floats, ids, left, seen);
         }
     }

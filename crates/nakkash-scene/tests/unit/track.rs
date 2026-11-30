@@ -402,3 +402,130 @@ fn the_integral_adds_clamped_values() {
             .all(|w| w[1].total >= w[0].total - 1e-9)
     );
 }
+
+/// A track without jumps reads the same at a moment as at its frame.
+#[rstest]
+#[case::before(8.0, 10.0)]
+#[case::after(12.5, 10.0)]
+#[case::past_the_keys(31.0, 29.0)]
+#[case::before_the_keys(-1.0, 0.5)]
+fn a_moment_of_a_track_without_jumps_is_its_value_then(#[case] frame: f64, #[case] anchor: f64) {
+    let t = numbers(vec![
+        key(0.0, n(0.0), Curve::Bezier(0.4, 0.0, 0.2, 1.0)),
+        KeySpec::linear(10.0, n(5.0)),
+        KeySpec::linear(30.0, n(1.0)),
+    ]);
+    assert_eq!(t.sample_near(frame, anchor), t.sample(frame));
+}
+
+/// The shutter around a frame never crosses a jump: each moment keeps the
+/// value on the frame's side of the jump nearest the frame, and moves
+/// where the track moves.
+#[rstest]
+// A held span: 0 until frame 10, then 5, moving to 15 by frame 20.
+#[case::held_before_the_jump(9.9, 9.8, 0.0)]
+#[case::held_past_the_jump(10.1, 9.9, 0.0)]
+#[case::after_the_jump_looking_back(9.8, 10.0, 5.0)]
+#[case::after_the_jump_moving_on(10.4, 10.2, 5.4)]
+#[case::moving_back_to_the_jump(9.9, 10.2, 5.0)]
+#[case::far_past_the_jump(25.0, 5.0, 0.0)]
+fn a_moment_keeps_the_frames_side_of_a_held_jump(
+    #[case] frame: f64,
+    #[case] anchor: f64,
+    #[case] value: f64,
+) {
+    let t = numbers(vec![
+        key(0.0, n(0.0), Curve::Hold),
+        KeySpec::linear(10.0, n(5.0)),
+        KeySpec::linear(20.0, n(15.0)),
+    ]);
+    assert!(
+        close(t.sample_near(frame, anchor).as_number().unwrap(), value),
+        "{frame} around {anchor}: {:?}",
+        t.sample_near(frame, anchor)
+    );
+}
+
+/// A move that ends in a short hold: past the hold's end a moment keeps
+/// the held value, which the move reached, not the frame's.
+#[test]
+fn a_moment_past_a_short_hold_keeps_the_held_value() {
+    let t = numbers(vec![
+        KeySpec::linear(0.0, n(0.0)),
+        key(10.0, n(10.0), Curve::Hold),
+        KeySpec::linear(10.5, n(20.0)),
+    ]);
+    assert_eq!(t.sample_near(10.6, 9.9), n(10.0));
+    assert_eq!(t.sample_near(10.2, 9.9), n(10.0));
+    assert!(close(t.sample_near(9.8, 9.9).as_number().unwrap(), 9.8));
+}
+
+/// Steps: a moment stays on the frame's step, whichever way it lies.
+#[rstest]
+#[case::end_steps_ahead(Curve::Steps { count: 4, start: false }, 2.2, 1.5, 1.0)]
+#[case::end_steps_behind(Curve::Steps { count: 4, start: false }, 1.9, 2.0, 2.0)]
+#[case::end_steps_on_the_step(Curve::Steps { count: 4, start: false }, 1.9, 1.1, 1.0)]
+#[case::start_steps_ahead(Curve::Steps { count: 4, start: true }, 2.2, 1.5, 2.0)]
+#[case::start_steps_behind(Curve::Steps { count: 4, start: true }, 1.9, 2.1, 3.0)]
+#[case::past_the_last_key(Curve::Steps { count: 4, start: false }, 4.2, 3.9, 3.0)]
+fn a_moment_stays_on_the_frames_step(
+    #[case] curve: Curve,
+    #[case] frame: f64,
+    #[case] anchor: f64,
+    #[case] value: f64,
+) {
+    let t = numbers(vec![key(0.0, n(0.0), curve), KeySpec::linear(4.0, n(4.0))]);
+    assert_eq!(t.sample_near(frame, anchor), n(value));
+}
+
+/// Two keys on one frame are a jump: a moment before it, around a frame
+/// after it, reads the last key; one after it, around a frame before it,
+/// reads the move's end at the first key.
+#[test]
+fn keys_on_one_frame_are_a_jump() {
+    let t = numbers(vec![
+        KeySpec::linear(0.0, n(0.0)),
+        KeySpec::linear(5.0, n(1.0)),
+        KeySpec::linear(5.0, n(9.0)),
+        KeySpec::linear(10.0, n(9.0)),
+    ]);
+    assert_eq!(t.sample_near(4.9, 5.0), n(9.0));
+    assert_eq!(t.sample_near(5.1, 4.9), n(1.0));
+    assert!(close(t.sample_near(4.8, 4.9).as_number().unwrap(), 0.96));
+}
+
+/// Each component keeps its own side: a point whose x is held and whose
+/// y moves keeps the frame's x past the jump and moves its y.
+#[test]
+fn each_component_keeps_its_own_side_of_a_jump() {
+    let t = Track::new(
+        ValueType::Point,
+        vec![
+            KeySpec {
+                easing: Easing::Each(vec![Curve::Hold, Curve::Linear]),
+                ..KeySpec::linear(0.0, p(0.0, 0.0))
+            },
+            KeySpec::linear(10.0, p(100.0, 100.0)),
+        ],
+        10.0,
+        false,
+    );
+    assert_eq!(t.sample_near(10.2, 9.9), p(0.0, 100.0));
+    assert_eq!(t.sample_near(9.5, 9.9), p(0.0, 95.0));
+}
+
+/// A spatial point held along its path jumps as a whole.
+#[test]
+fn a_held_spatial_span_jumps_as_a_whole() {
+    let t = Track::new(
+        ValueType::Point,
+        vec![
+            key(0.0, p(0.0, 0.0), Curve::Hold),
+            KeySpec::linear(10.0, p(30.0, 40.0)),
+        ],
+        10.0,
+        true,
+    );
+    assert_eq!(t.sample_near(10.1, 9.9), p(0.0, 0.0));
+    assert_eq!(t.sample_near(9.9, 10.1), p(30.0, 40.0));
+}

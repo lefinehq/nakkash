@@ -478,6 +478,29 @@ impl<'a> Painter<'a> {
         )
     }
 
+    /// A painter of this one's size, drawing with float colours whatever
+    /// this one's quality, to draw something alone that 8-bit integers
+    /// would round too coarsely: the moments of a shutter.
+    fn alone_in_floats(&self) -> Painter<'a> {
+        self.in_floats(self.width, self.height)
+    }
+
+    /// A painter of a `width` by `height` grid, drawing with float colours
+    /// whatever this one's quality, sharing the frame's reads.
+    fn in_floats(&self, width: u16, height: u16) -> Painter<'a> {
+        Painter::new(
+            width,
+            height,
+            RenderOptions {
+                quality: Quality::Precise,
+                ..self.options
+            },
+            self.level,
+            Arc::clone(&self.reads),
+            self.accel,
+        )
+    }
+
     /// Whether pixels are laid on a float canvas.
     fn floats(&self) -> bool {
         self.options.quality == Quality::Precise
@@ -1492,9 +1515,15 @@ impl<'a> Painter<'a> {
         }
         let moved = steps.moved.transform;
         let cuts = layer.masks.iter().any(|m| m.mode != MaskMode::None);
+        // The moments of a shutter are summed with float colours, on a
+        // canvas of their own when the context's are 8 bits.
+        let summed = layer.shutter && !self.floats();
         if steps.on_pixels.is_empty() && !cuts && steps.motion.is_empty() {
             self.pending = true;
-            let drawn = self.nodes(&layer.children, transform * moved);
+            let drawn = match summed {
+                true => self.summed(&layer.children, transform * moved),
+                false => self.nodes(&layer.children, transform * moved),
+            };
             let mut effects = EffectContext {
                 ctx: &mut self.ctx,
                 width: self.width,
@@ -1519,7 +1548,10 @@ impl<'a> Painter<'a> {
         let mut pixels = self
             .reads
             .drawn(&layer.children, at, size, self.accel, || {
-                let mut painter = self.alone();
+                let mut painter = match summed {
+                    true => self.alone_in_floats(),
+                    false => self.alone(),
+                };
                 painter.nodes(&layer.children, at)?;
                 match held {
                     Some(accel) => painter.finish()?.into_held(accel),
@@ -1552,6 +1584,45 @@ impl<'a> Painter<'a> {
             pixels = Surface::Cpu(moved_average(&drawn, steps.motion, parent));
         }
         self.draw_pixels(pixels)
+    }
+
+    /// Draws `moments`, the children of a shutter ([`Layer::shutter`]), in
+    /// coordinates `transform` maps to the grid, when the context's colours
+    /// are 8 bits: they are summed with float colours on a canvas of their
+    /// own, cut to the whole px where they draw, and the sum is laid px for
+    /// px as a picture, rounded to 8 bits once. The context would round
+    /// each moment as it adds it.
+    fn summed(&mut self, moments: &[Node], transform: Affine) -> Result<()> {
+        let grid = Rect::new(0.0, 0.0, f64::from(self.width), f64::from(self.height));
+        let reach = match projected::nodes_extent(moments) {
+            Extent::Nothing => return Ok(()),
+            // A px more each way for the antialiased rim.
+            Extent::Box(drawn) => transform.transform_rect_bbox(drawn).inflate(1.0, 1.0),
+            Extent::Everywhere => grid,
+        };
+        let cut = reach.intersect(grid).expand();
+        if !(cut.width() > 0.0 && cut.height() > 0.0) {
+            return Ok(());
+        }
+        // Within the grid, so each side fits the grid's 16 bits.
+        let (wide, high) = (cut.width() as u16, cut.height() as u16);
+        let corner = Affine::translate((cut.x0, cut.y0));
+        let mut sum = self.in_floats(wide, high);
+        sum.nodes(moments, corner.inverse() * transform)?;
+        let pixmap = match sum.finish()? {
+            Drawn::Bytes(pixmap) => pixmap,
+            Drawn::Floats(surface) => surface.into_pixels(self.accel)?.to_pixmap(),
+        };
+        self.ctx.set_transform(corner);
+        self.ctx.reset_paint_transform();
+        self.ctx.set_paint(vello_cpu::Image {
+            image: ImageSource::Pixmap(Arc::new(pixmap)),
+            // Pixel for pixel: its grid lines up with the frame's.
+            sampler: ImageSampler::new().with_quality(ImageQuality::Low),
+        });
+        self.ctx
+            .fill_rect(&Rect::new(0.0, 0.0, f64::from(wide), f64::from(high)));
+        Ok(())
     }
 
     fn path(&mut self, draw: &PathDraw, transform: Affine) {

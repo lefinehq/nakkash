@@ -444,3 +444,83 @@ fn a_layer_without_remap_plays_its_own_time() {
     let graph = graph(COMP);
     assert!(!graph.root.nodes[0].timing.remaps);
 }
+
+/// The words a text node shows.
+fn words(n: &NodeState) -> &Arc<crate::TextNode> {
+    match &n.content {
+        ContentState::Text { text, .. } => text,
+        other => panic!("not text: {other:?}"),
+    }
+}
+
+/// A 30 fps text counter keyed "10" at frame 0, "47" at 5 and "93" at
+/// 10, its x held at 0 until frame 5, then 100 moving to 200 by frame 15.
+const COUNTER: &str = r#"{"nakkash":1,"fps":30,"dur":"20f","layers":[{"id":"n","text":"10",
+  "anim":{"text":[[0,"10"],[5,"47"],[10,"93"]],"x":[[0,0,"hold"],[5,100],[15,200]]}}]}"#;
+
+/// A moment of the shutter around a frame shows the frame's keyed words,
+/// on either side of a key: keyed words change by jumps, which motion blur
+/// does not blend (one-file finding 9).
+#[rstest]
+#[case::before_the_key(4.875, 5.0)]
+#[case::after_the_key(5.125, 5.0)]
+#[case::around_a_frame_before_the_key(5.1, 4.9)]
+fn a_moment_shows_the_frames_keyed_words(#[case] frame: f64, #[case] anchor: f64) {
+    let g = graph(COUNTER);
+    let moment = evaluate_at(&g, Moment { frame, anchor });
+    let at_anchor = evaluate(&g, anchor);
+    assert!(Arc::ptr_eq(
+        words(&moment.nodes[0]),
+        words(&at_anchor.nodes[0])
+    ));
+    // The moment's own time still holds for what moves.
+    assert_eq!(moment.frame, frame);
+}
+
+/// A held value does not cross its jump inside the shutter, and a value
+/// that moves still moves.
+#[rstest]
+#[case::held_before_its_jump(5.1, 4.9, 0.0)]
+#[case::after_its_jump(4.9, 5.1, 100.0)]
+#[case::moving(10.25, 10.0, 152.5)]
+fn a_moment_keeps_a_held_value_on_the_frames_side(
+    #[case] frame: f64,
+    #[case] anchor: f64,
+    #[case] want: f64,
+) {
+    let g = graph(COUNTER);
+    let n = &evaluate_at(&g, Moment { frame, anchor }).nodes[0];
+    assert!((x(n) - want).abs() < 1e-9, "x {}", x(n));
+}
+
+/// A frame is a moment around itself.
+#[test]
+fn a_frame_is_its_own_moment() {
+    let g = graph(COUNTER);
+    for frame in [0.0, 4.5, 5.0, 12.25] {
+        assert_eq!(evaluate_at(&g, Moment::at(frame)), evaluate(&g, frame));
+    }
+}
+
+/// A clip's frames change by jumps: a moment shows the clip at the frame's
+/// time, while the layer still moves (a remapped clip too).
+#[rstest]
+#[case::its_own_time(r#""video":"clip.mp4""#, 0.4)]
+#[case::remapped(r#""video":"clip.mp4","anim":{"remap":"0 -> 2 @0-20f"}"#, 0.4)]
+fn a_moment_shows_the_frames_frame_of_a_clip(#[case] video: &str, #[case] seconds: f64) {
+    let g = graph(&format!(
+        r#"{{"nakkash":1,"fps":10,"dur":"2s","layers":[{{"id":"v","box":[40,30],{video}}}]}}"#
+    ));
+    let n = &evaluate_at(
+        &g,
+        Moment {
+            frame: 4.25,
+            anchor: 4.0,
+        },
+    )
+    .nodes[0];
+    match &n.content {
+        ContentState::Video { seconds: shown, .. } => assert!((shown - seconds).abs() < 1e-9),
+        other => panic!("not a video: {other:?}"),
+    }
+}

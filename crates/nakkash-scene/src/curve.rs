@@ -88,6 +88,28 @@ impl Ease {
         }
     }
 
+    /// Which flat stretch of a span that moves by jumps progress `p`
+    /// (clamped to 0..=1) lies on, counted from 0: two progresses on one
+    /// stretch have one value, and the value jumps between stretches. A
+    /// held span is one stretch and its end, a span of steps one stretch a
+    /// step. `None` for an ease that moves without jumps.
+    pub fn stretch(self, p: f64) -> Option<u32> {
+        let p = p.clamp(0.0, 1.0);
+        match self {
+            Ease::Hold => Some(u32::from(p >= 1.0)),
+            // As `steps` counts them, so one stretch is one value.
+            Ease::Steps { count, start } => {
+                let n = f64::from(count.max(1));
+                let step = match start {
+                    true => (p * n).ceil(),
+                    false => (p * n).floor(),
+                };
+                Some(step as u32)
+            }
+            Ease::Linear | Ease::Bezier { .. } | Ease::Shaped(..) | Ease::Spring(_) => None,
+        }
+    }
+
     /// Whether the span holds its first value when both keys are equal: a
     /// bézier whose handles add no value, or any ease that scales the change.
     pub fn is_still(self) -> bool {

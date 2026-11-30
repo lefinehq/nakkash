@@ -116,6 +116,7 @@ fn a_change_to_any_field_changes_the_identity() {
         ("adjust", Box::new(|l| l.adjust = true)),
         ("bounds", Box::new(|l| l.bounds = None)),
         ("motion", Box::new(|l| l.motion.push(Affine::scale(2.0)))),
+        ("shutter", Box::new(|l| l.shutter = true)),
         ("projection", Box::new(|l| l.projection = None)),
     ];
     for (field, change) in changes {

@@ -835,6 +835,12 @@ Above, every line starts 75 px low and invisible. As `offset` moves the range of
 - **Each part's anchor** is the middle of its baseline, moved by the animator's `anchor`; parts scale, slant and turn about it, in that order. `skew` slants a part by that many degrees along the direction `skew-axis` degrees clockwise from across: with an axis of 0, a positive skew leans its top forward, as an italic does. The skew is held within -85 and 85 degrees. The text's `anchor-by` style key gives every character the anchor of its word, its line or the whole text instead of its own (a space keeps its own under `word`), and `anchor-align` moves every anchor across by fractions of its part's width and down by fractions of its font's size: `[-0.5, 0]` is the start of the part's baseline, `[0, -0.3]` 30 % of the size above it.
 - **Stagger.** With `stagger` above 0, the parts counted by `by` take turns: each part sees the animator, its selectors included, as it was its wait earlier, so every part makes the whole motion with its own curve. A part waits `stagger` frames per turn. `order` sets the turns: `first` in reading order, `last` the reverse, `center` outward from the middle (the two middle parts of an even count go together, half a turn in), `edges` inward from both ends, and `random` a shuffle picked by `seed`. A glyph in no part, such as a space under `word`, sees the animator as it is.
 
+  Turns count from the text's first part, not from the first part a selector chooses: a range over the 11th to the 20th characters with `stagger` 1 starts its 11th character 10 frames late, as if the first ten took their turns too. To start a range's turns on time, key the animator that many turns earlier; keys may lie before frame 0. Below, the range's `amount` keyed at `0f` and `5f` would leave the range hidden until frame 10; keyed at `-10f` and `-5f`, the 11th character starts at frame 0 and each after it a frame later.
+
+  ```json
+  "animate":[{"animator":[{"range":"char","start":0.5,"end":1,"anim":{"amount":[{"t":"-10f","v":1},{"t":"-5f","v":0}]}}],"by":"char","opacity":0,"stagger":1}]
+  ```
+
 | Animator | Key holds | Properties | Settings |
 |---|---|---|---|
 | `animator` | its items | `position`, `anchor`, `scale`, `rotate`, `skew`, `skew-axis`, `opacity`, `fill`, `stroke`, `stroke-width`, `tracking`, `blur`, `stagger`, `seed` | `by`: `char`, `char-no-space`, `word`, `line`; `order`: `first`, `last`, `center`, `edges`, `random` |

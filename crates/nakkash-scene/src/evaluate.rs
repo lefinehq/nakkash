@@ -1,5 +1,7 @@
 //! Step 3 (Evaluate): every node's values, transform and content at one
-//! frame, compositions at their nodes' own time.
+//! frame, compositions at their nodes' own time; or at one moment of a
+//! motion-blur shutter, where what changes by jumps is read as the
+//! shutter's frame sees it ([`Moment`]).
 
 use std::sync::Arc;
 
@@ -13,15 +15,68 @@ use crate::shape::{self, ShapeDraw};
 use crate::space::{self, View};
 use crate::{
     CompGraph, ContentState, FrameState, ItemNode, ItemState, Node, NodeContent, NodeState,
-    PropertyTrack, SceneGraph,
+    PropertyTrack, SceneGraph, Timing,
 };
 use nakkash_format::item::props;
 
+/// A time a scene is evaluated at: a frame, or a moment of the motion-blur
+/// shutter open around one ([D57]).
+///
+/// A moment sees what moves without jumps as it is at the moment, and what
+/// changes by jumps as the shutter's frame sees it, so motion blur never
+/// blends two values a jump keeps apart:
+///
+/// - a track's value never crosses a jump between the frame and the moment
+///   ([`Track::sample_near`]): the end of a held span, a step, two keys on
+///   one frame;
+/// - a text's keyed words ([D92]) are the frame's;
+/// - a video shows the frame's frame of its clip.
+///
+/// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d57-motion-blur-samples-a-layers-motion-over-the-shutter
+/// [D92]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d92-a-text-layers-words-may-be-keyed
+/// [`Track::sample_near`]: crate::Track::sample_near
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Moment {
+    /// When it is, in frames; it may be fractional.
+    pub frame: f64,
+    /// The frame whose shutter it is a moment of, in frames of the same
+    /// clock; `frame` itself for a frame.
+    pub anchor: f64,
+}
+
+impl Moment {
+    /// The frame `frame` itself.
+    pub const fn at(frame: f64) -> Moment {
+        Moment {
+            frame,
+            anchor: frame,
+        }
+    }
+
+    /// The same moment on a node's own clock.
+    fn local(self, timing: &Timing) -> Moment {
+        self.map(|frame| timing.local(frame))
+    }
+
+    /// The moment with its time and its anchor's each changed by `f`.
+    fn map(self, f: impl Fn(f64) -> f64) -> Moment {
+        Moment {
+            frame: f(self.frame),
+            anchor: f(self.anchor),
+        }
+    }
+}
+
 /// Evaluates every node of `graph` at `frame`, which may be fractional (sub-frame samples).
+pub fn evaluate(graph: &SceneGraph, frame: f64) -> FrameState {
+    evaluate_at(graph, Moment::at(frame))
+}
+
+/// Evaluates every node of `graph` at `moment`.
 // `trace`: it runs per frame, and costs one cached level check when disabled.
 #[instrument(level = "trace", skip(graph))]
-pub fn evaluate(graph: &SceneGraph, frame: f64) -> FrameState {
-    evaluate_nodes(graph, &graph.root, frame)
+pub fn evaluate_at(graph: &SceneGraph, moment: Moment) -> FrameState {
+    evaluate_nodes(graph, &graph.root, moment)
 }
 
 /// Evaluates the composition at `index` of `graph.comps` at its own `frame`.
@@ -29,13 +84,23 @@ pub fn evaluate(graph: &SceneGraph, frame: f64) -> FrameState {
 /// # Panics
 /// If `index` is not a composition of `graph`.
 pub fn evaluate_comp(graph: &SceneGraph, index: usize, frame: f64) -> FrameState {
-    evaluate_nodes(graph, &graph.comps[index], frame)
+    evaluate_comp_at(graph, index, Moment::at(frame))
 }
 
-/// The state of the nodes of `comp`, one canvas, at `frame` of its clock.
-fn evaluate_nodes(graph: &SceneGraph, comp: &CompGraph, frame: f64) -> FrameState {
+/// Evaluates the composition at `index` of `graph.comps` at `moment` of
+/// its own clock.
+///
+/// # Panics
+/// If `index` is not a composition of `graph`.
+pub fn evaluate_comp_at(graph: &SceneGraph, index: usize, moment: Moment) -> FrameState {
+    evaluate_nodes(graph, &graph.comps[index], moment)
+}
+
+/// The state of the nodes of `comp`, one canvas, at `moment` of its clock.
+fn evaluate_nodes(graph: &SceneGraph, comp: &CompGraph, moment: Moment) -> FrameState {
     let (nodes, fps) = (comp.nodes.as_slice(), comp.fps);
-    let values: Vec<Vec<Value>> = nodes.iter().map(|n| values(n, frame)).collect();
+    let frame = moment.frame;
+    let values: Vec<Vec<Value>> = nodes.iter().map(|n| values(n, moment)).collect();
     let mut world: Vec<Option<Placed>> = vec![None; nodes.len()];
     for i in 0..nodes.len() {
         place(nodes, &values, &mut world, i);
@@ -56,12 +121,24 @@ fn evaluate_nodes(graph: &SceneGraph, comp: &CompGraph, frame: f64) -> FrameStat
         .zip(world)
         .zip(mattes)
         .map(|(((node, values), world), matte)| {
-            let local = node.timing.local(frame);
-            let remap = values[Prop::REMAP.index()]
-                .as_number()
-                .expect("remap is a number");
-            // What its content shows: its own frame, or the time it remaps to.
-            let content_frame = node.timing.content(local, remap, fps);
+            let local = moment.local(&node.timing);
+            let remap = |values: &[Value]| {
+                values[Prop::REMAP.index()]
+                    .as_number()
+                    .expect("remap is a number")
+            };
+            // What its content shows: its own frame, or the time it remaps
+            // to, at the moment and at its anchor.
+            let content = Moment {
+                frame: node.timing.content(local.frame, remap(&values), fps),
+                anchor: match moment.frame == moment.anchor {
+                    true => node.timing.content(local.anchor, remap(&values), fps),
+                    false => {
+                        let at_anchor = sample(PROPERTIES, &node.tracks, Moment::at(local.anchor));
+                        node.timing.content(local.anchor, remap(&at_anchor), fps)
+                    }
+                },
+            };
             let mut shown = node.timing.shows_at(frame);
             let content = match &node.content {
                 NodeContent::Text {
@@ -70,7 +147,9 @@ fn evaluate_nodes(graph: &SceneGraph, comp: &CompGraph, frame: f64) -> FrameStat
                     animators,
                 } => {
                     // Animators count the parts of the words shown now.
-                    let text = crate::text::shown(text, keys, local);
+                    // Keyed words change by jumps: a moment shows the
+                    // anchor's.
+                    let text = crate::text::shown(text, keys, local.anchor);
                     ContentState::Text {
                         text: text.clone(),
                         glyphs: match animators.is_empty() {
@@ -97,16 +176,18 @@ fn evaluate_nodes(graph: &SceneGraph, comp: &CompGraph, frame: f64) -> FrameStat
                 NodeContent::Comp(index) => {
                     let comp = &graph.comps[*index];
                     // The node's own time, in seconds, is the composition's.
-                    let inner = content_frame * comp.fps / fps;
-                    shown &= (0.0..comp.duration_frames).contains(&inner);
+                    let inner = content.map(|frame| frame * comp.fps / fps);
+                    shown &= (0.0..comp.duration_frames).contains(&inner.frame);
                     let state = (shown && (!node.hidden || matte))
-                        .then(|| Box::new(evaluate_comp(graph, *index, inner)));
+                        .then(|| Box::new(evaluate_comp_at(graph, *index, inner)));
                     ContentState::Comp(*index, state)
                 }
                 NodeContent::Image(image) => ContentState::Image(Arc::clone(image)),
+                // A clip's frames change by jumps: a moment shows the
+                // anchor's.
                 NodeContent::Video(video) => ContentState::Video {
                     video: Arc::clone(video),
-                    seconds: content_frame / fps,
+                    seconds: content.anchor / fps,
                 },
                 NodeContent::Audio(_) => ContentState::Audio,
                 NodeContent::Pivot => ContentState::Pivot,
@@ -146,7 +227,7 @@ fn evaluate_nodes(graph: &SceneGraph, comp: &CompGraph, frame: f64) -> FrameStat
                 mask: items_at(&node.mask, local),
                 fx: items_at(&node.fx, local),
                 finish: items_at(&node.finish, local),
-                seconds: local / fps,
+                seconds: local.frame / fps,
                 pins: Vec::new(),
             }
         })
@@ -192,8 +273,8 @@ fn view(comp: &CompGraph, values: &[Vec<Value>], world: &[Option<Placed>], frame
         )
 }
 
-/// Items at a node's own frame `local`.
-fn items_at(items: &[ItemNode], local: f64) -> Vec<ItemState> {
+/// Items at a moment `local` of a node's own clock.
+fn items_at(items: &[ItemNode], local: Moment) -> Vec<ItemState> {
     items
         .iter()
         .map(|item| ItemState {
@@ -209,7 +290,7 @@ fn items_at(items: &[ItemNode], local: f64) -> Vec<ItemState> {
 
 /// A staggered animator as each part sees it at `local`: as it was each
 /// part's wait earlier. The stagger, order and seed are read at `local`.
-fn turns(node: &ItemNode, item: &ItemState, parts: &Parts, local: f64) -> Option<Turns> {
+fn turns(node: &ItemNode, item: &ItemState, parts: &Parts, local: Moment) -> Option<Turns> {
     let stagger = item.number(props::ANIMATOR_STAGGER);
     if stagger <= 0.0 {
         return None;
@@ -226,27 +307,28 @@ fn turns(node: &ItemNode, item: &ItemState, parts: &Parts, local: f64) -> Option
     let parts = waits
         .into_iter()
         .map(|wait| {
-            let mut seen = items_at(std::slice::from_ref(node), local - wait * stagger);
+            let earlier = local.map(|frame| frame - wait * stagger);
+            let mut seen = items_at(std::slice::from_ref(node), earlier);
             seen.pop().expect("one item in, one out")
         })
         .collect();
     Some(Turns { by, parts })
 }
 
-/// One node's values at the parent's `frame`, sampled at its own time.
-fn values(node: &Node, frame: f64) -> Vec<Value> {
-    sample(PROPERTIES, &node.tracks, node.timing.local(frame))
+/// One node's values at the parent's `moment`, sampled at its own time.
+fn values(node: &Node, moment: Moment) -> Vec<Value> {
+    sample(PROPERTIES, &node.tracks, moment.local(&node.timing))
 }
 
 /// The value of each of `rows` from its track at `local`, each component
 /// clamped to its row's range.
-fn sample(rows: &[PropertySpec], tracks: &[PropertyTrack], local: f64) -> Vec<Value> {
+fn sample(rows: &[PropertySpec], tracks: &[PropertyTrack], local: Moment) -> Vec<Value> {
     // `zip` would silently drop a missing track, so check the invariant.
     debug_assert_eq!(tracks.len(), rows.len());
     rows.iter()
         .zip(tracks)
         .map(|(spec, track)| {
-            let value = track.sample(local, spec.ty);
+            let value = track.sample_near(local.frame, local.anchor, spec.ty);
             // A custom curve may spring past its target; opacity must not.
             match spec.range {
                 None => value,
