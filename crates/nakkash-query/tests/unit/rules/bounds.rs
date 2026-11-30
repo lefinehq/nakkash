@@ -188,3 +188,13 @@ fn a_node_showing_a_comp_is_judged_by_what_the_comp_draws() {
         Some(300.0)
     );
 }
+
+#[test]
+fn a_shape_may_bleed_and_a_pivot_draws_nothing_to_bleed() {
+    assert!(bleeds(&root(&node(500.0, 250.0, 2000.0, 100.0, 1.0))));
+    // 2000 wide on a 1000 canvas is bleed for a shape, so only the top is measured.
+    assert_eq!(
+        outside_safe_area(&root(&node(500.0, 0.0, 2000.0, 100.0, 1.0)), &graph()).map(|o| o.amount),
+        Some(75.0)
+    );
+}
