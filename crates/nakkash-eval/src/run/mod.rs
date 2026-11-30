@@ -10,7 +10,8 @@
 //!    the evaluator lies outside both trees.
 //! 2. **Prepare.** `BIN fidelity M --prepare RUN/prepare`: each sample's
 //!    lists, drawn by nothing.
-//! 3. **Select** ([`selection`]): each prepared frame's reason. Frames
+//! 3. **Select** ([`selection`]): each prepared frame's reason, by the
+//!    compiled code of both trees when `--compiled` gives it (D106). Frames
 //!    called unaffected are checked against what the run sees itself.
 //! 4. **Plain.** A change that reaches what judges frames runs `BIN`'s
 //!    plain `fidelity`, every frame drawn. So does a selection whose draws

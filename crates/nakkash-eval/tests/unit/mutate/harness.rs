@@ -187,6 +187,7 @@ impl Fixture {
             manifest: self.dir.join("manifest.json"),
             evaluator: crate::pin::evaluator(),
             rules: rules(),
+            compiled: None,
         }
     }
 
@@ -336,6 +337,8 @@ struct Stub {
     built: Mutex<BTreeMap<PathBuf, PathBuf>>,
     /// Every build, prepare and draw, as `(what, folder)`.
     calls: Mutex<Vec<(String, PathBuf)>>,
+    /// The coverage's functions, which its compiled code is made of.
+    functions: Vec<String>,
 }
 
 impl Stub {
@@ -348,6 +351,38 @@ impl Stub {
             prepares_failed: false,
             built: Mutex::new(BTreeMap::new()),
             calls: Mutex::new(Vec::new()),
+            functions: (fixture.base.table.functions().iter())
+                .map(|function| function.name.clone())
+                .collect(),
+        }
+    }
+
+    /// A build of `tree`'s code: an atom per function of the coverage, of
+    /// one digest but `area`'s, which `area` gives another.
+    fn compiled_of(&self, tree: &Tree) -> crate::compiled::Compiled {
+        let mutated = holds(tree.root(), "self.side * 2");
+        let atoms = (self.functions.iter())
+            .map(|name| {
+                let area = name.split(" in `").next().unwrap().ends_with("::area");
+                crate::compiled::Atom {
+                    names: vec![name.clone()],
+                    class: crate::compiled::Class::Code,
+                    digest: Hex128(1 + u128::from(area && mutated)),
+                    refs: Vec::new(),
+                }
+            })
+            .collect();
+        crate::compiled::Compiled {
+            schema: crate::compiled::CompiledSchema::V1,
+            source: crate::compiled::Source {
+                commit: tree.commit().to_owned(),
+                changes: tree.changes(),
+            },
+            toolchain: "rustc".to_owned(),
+            recipe: Hex128(1),
+            link: Vec::new(),
+            unreadable: Vec::new(),
+            atoms,
         }
     }
 
@@ -413,6 +448,14 @@ fn holds(tree: &Path, text: &str) -> bool {
 }
 
 impl Lab for Stub {
+    fn compile(&self, tree: &Path, _: &Path) -> Result<crate::compiled::Compiled> {
+        self.calls
+            .lock()
+            .unwrap()
+            .push(("compile".to_owned(), tree.to_path_buf()));
+        Ok(self.compiled_of(&Tree::candidate(tree)?))
+    }
+
     fn build(&self, tree: &Path, target: &Path, log: &Path) -> Result<Option<PathBuf>> {
         self.calls
             .lock()
@@ -658,6 +701,40 @@ fn an_escape_exits_20_and_names_its_rule() {
             drawn: Drawn::Differs(vec![Field::OursPixels]),
         }]
     );
+}
+
+#[test]
+fn the_compiled_code_decides_each_mutation_s_selection_when_given() {
+    let fixture = Fixture::new("mutate-compiled");
+    let stub = Stub::new(&fixture, honest);
+    let plan = fixture.plan(vec![area()]);
+    let file = fixture.dir.join("base.compiled");
+    stub.compiled_of(&fixture.base.tree).write(&file).unwrap();
+    let settings = Settings {
+        compiled: Some(CompiledBase {
+            file: file.clone(),
+            cache: None,
+        }),
+        ..fixture.settings(1)
+    };
+    let report = fixture.run_with(&plan, &settings, &stub, false).0.unwrap();
+    assert_eq!((report.total.built, report.total.escapes), (1, 0));
+    assert_eq!(stub.calls("compile").len(), 1);
+    // The frames that ran `area` are the affected ones: drawn as such.
+    let judged = fixture.judged(0);
+    assert!(
+        judged.affected > 0 && judged.affected < judged.frames,
+        "{judged:?}"
+    );
+    // A base file of another tree is refused.
+    let mut other = stub.compiled_of(&fixture.base.tree);
+    other.source.commit = "0".repeat(40);
+    other.write(&file).unwrap();
+    let settings = Settings {
+        out: fixture.dir.join("MUT-other"),
+        ..settings
+    };
+    assert!(fixture.run_with(&plan, &settings, &stub, false).0.is_err());
 }
 
 #[test]

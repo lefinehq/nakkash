@@ -375,3 +375,32 @@ proptest! {
         prop_assert_eq!((read.name.as_str(), read.disambiguator), (name, disambiguator), "{}", symbol);
     }
 }
+
+#[rstest::rstest]
+#[case::instantiated_elsewhere(
+    "__RNvNtNtNtCsiThrkg7suPy_3std3sys3pal4unix17decode_error_kindCseWZyRYy7ZFO_14nakkash_raster",
+    "__RNvNtNtNtCsiThrkg7suPy_3std3sys3pal4unix17decode_error_kind"
+)]
+#[case::without_an_instantiating_crate(
+    "_RNvNtCs5cRQ9zZ0GG6_14nakkash_engine9admission4note",
+    "_RNvNtCs5cRQ9zZ0GG6_14nakkash_engine9admission4note"
+)]
+#[case::a_vendor_suffix_stays("_RNvCs1_1x1fCs2_1y.llvm.123", "_RNvCs1_1x1f.llvm.123")]
+fn a_symbol_is_named_without_the_crate_that_instantiated_it(
+    #[case] symbol: &str,
+    #[case] expected: &str,
+) {
+    assert_eq!(without_instantiating(symbol).unwrap(), expected);
+}
+
+#[test]
+fn two_crates_instantiating_one_generic_name_it_alike() {
+    let one = "_RINvCs1_1x3getmECs2_1a";
+    let two = "_RINvCs1_1x3getmECs3_1b";
+    assert_ne!(one, two);
+    assert_eq!(
+        without_instantiating(one).unwrap(),
+        without_instantiating(two).unwrap()
+    );
+    assert!(without_instantiating("not a symbol").is_err());
+}

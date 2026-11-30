@@ -47,11 +47,24 @@ syn = { version = "2", default-features = false, features = [
   "visit-mut",
 ] }
 
+# The compiled code (D106): the objects of a build, and their symbols'
+# names as the compiler wrote them.
+object = { version = "0.40", default-features = false, features = [
+  "archive",
+  "elf",
+  "macho",
+  "read_core",
+  "std",
+] }
+rustc-demangle = "0.1"
+
 [build-dependencies]
 # How the evaluator names its own build.
 nakkash-checkout = { path = "../nakkash-checkout" }
 
 [dev-dependencies]
+# Objects made by hand, for the reader of compiled code to read.
+object = { version = "0.40", default-features = false, features = ["elf", "macho", "write_std"] }
 insta.workspace = true
 proptest.workspace = true
 rstest.workspace = true

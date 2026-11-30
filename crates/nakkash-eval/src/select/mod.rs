@@ -7,10 +7,13 @@
 //!   resolve otherwise;
 //! - [`spans`]: from items to the coverage functions of their code;
 //! - [`frames`]: from functions to the frames that ran them, and every
-//!   frame's reason.
+//!   frame's reason;
+//! - [`compiled`]: what a change affects when the compiled code of both
+//!   trees decides it (D106).
 //!
 //! `nakkash-eval select` writes the result as `nakkash.Selection.1`.
 
+pub mod compiled;
 pub mod frames;
 pub mod names;
 pub mod scopes;
@@ -26,6 +29,7 @@ use serde::{Deserialize, Serialize};
 
 use self::frames::{FrameSelection, Policy};
 use crate::change::{Cause, Change, Side, Verdict};
+use crate::compiled::Compiled;
 use crate::cover::RUN;
 use crate::cover::store::{Coverage, FrameCoverage};
 use crate::profile::table::{FnId, FunctionTable};
@@ -122,6 +126,9 @@ pub struct Selection {
     pub affected: usize,
     /// How many under the other policy.
     pub affected_other: usize,
+    /// What the compiled code found, when it decided.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compiled: Option<compiled::Explained>,
     /// Each sample's frames, by id.
     pub samples: BTreeMap<String, Vec<FrameSelection>>,
 }
@@ -137,6 +144,7 @@ impl Selection {
             affected: all().filter(|frame| frame.reason.affected()).count(),
             affected_other: all().filter(|frame| frame.other.affected()).count(),
             verdict,
+            compiled: None,
             samples,
         }
     }
@@ -158,6 +166,34 @@ pub struct SelectArgs {
     pub plans: PathBuf,
     /// Which functions count as run by a frame.
     pub policy: Policy,
+    /// The base's and the candidate's compiled files (`nakkash-eval
+    /// compile`): when given, the compiled code decides what the source
+    /// model would read as names, scopes or a global rule (D106).
+    pub compiled: Option<CompiledPair>,
+}
+
+/// The base's and the candidate's compiled files.
+#[derive(Debug, Clone)]
+pub struct CompiledPair {
+    /// The base tree's.
+    pub base: PathBuf,
+    /// The candidate tree's.
+    pub candidate: PathBuf,
+}
+
+impl CompiledPair {
+    /// Both files, each checked to be its tree's.
+    ///
+    /// # Errors
+    /// As [`crate::compiled::Compiled::read`] and
+    /// [`crate::compiled::Compiled::of_tree`].
+    pub fn read(&self, base: &Tree, candidate: &Tree) -> Result<(Compiled, Compiled)> {
+        let b = Compiled::read(&self.base)?;
+        b.of_tree(base)?;
+        let c = Compiled::read(&self.candidate)?;
+        c.of_tree(candidate)?;
+        Ok((b, c))
+    }
 }
 
 /// The selection for the candidate tree against the base record.
@@ -180,7 +216,13 @@ pub fn select(args: &SelectArgs) -> Result<Selection> {
     let rules = Rules::compiled()?;
     let (b, c) = (Side::of(base.root())?, Side::of(candidate.root())?);
     let change = Change::of(&b, &c, &rules, Known::of(&run.platform))?;
-    let affected = Affected::of(&change.verdict, &b.index, &coverage.table);
+    let (affected, explained) = affected_by(
+        &change.verdict,
+        &b.index,
+        &coverage.table,
+        &rules,
+        (args.compiled.as_ref()).map(|pair| (pair, &base, &candidate)),
+    )?;
     let records: BTreeMap<String, SampleRecord> = (crate::cover::samples(&args.record, &run)?)
         .into_iter()
         .map(|sample| (sample.id, sample.record))
@@ -191,7 +233,39 @@ pub fn select(args: &SelectArgs) -> Result<Selection> {
     }
     let plans = plans(&args.plans, &candidate)?;
     let frames = frames::select(&records, &covered, &plans, &affected, args.policy);
-    Ok(Selection::new(change.verdict, args.policy, frames))
+    let mut selection = Selection::new(change.verdict, args.policy, frames);
+    selection.compiled = explained;
+    Ok(selection)
+}
+
+/// What `verdict` affects in the base `index`, whose coverage's functions
+/// `table` names, judged by `rules`: by the source model alone, or, given
+/// the trees' compiled files, as the compiled code decides
+/// ([`compiled::affected`]), with what it found.
+///
+/// # Errors
+/// As [`CompiledPair::read`] and [`crate::compiled::Table::compiled`].
+pub fn affected_by(
+    verdict: &Verdict,
+    index: &SourceIndex,
+    table: &FunctionTable,
+    rules: &Rules,
+    compiled: Option<(&CompiledPair, &Tree, &Tree)>,
+) -> Result<(Affected, Option<compiled::Explained>)> {
+    let Some((pair, base, candidate)) = compiled else {
+        return Ok((Affected::of(verdict, index, table), None));
+    };
+    let (base_code, candidate_code) = pair.read(base, candidate)?;
+    let (affected, explained) = compiled::affected(
+        verdict,
+        &base_code,
+        &candidate_code,
+        index,
+        table,
+        rules,
+        &crate::compiled::Table::compiled()?,
+    );
+    Ok((affected, Some(explained)))
 }
 
 /// The coverage record in `dir`, which must have been taken of `run`'s

@@ -14,6 +14,8 @@
 //! - [`source`]: every item of the code the binary is built from, with its
 //!   lines and the names it uses;
 //! - [`change`]: what differs between two trees, judged by the rules;
+//! - [`compiled`]: each tree's compiled code, cut into atoms and digested,
+//!   and what differs between two trees' (D106);
 //! - [`select`]: the frames a change can affect, each with its reason;
 //! - [`mutate`]: mechanical edits that test the selection;
 //! - [`plan`]: a selective run's frame jobs, their order and its audit;
@@ -29,6 +31,7 @@
 
 pub mod change;
 pub mod compare;
+pub mod compiled;
 pub mod confine;
 pub mod cover;
 pub mod history;

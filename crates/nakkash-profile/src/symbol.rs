@@ -493,6 +493,52 @@ pub fn crate_of<'s>(symbol: &'s str) -> Result<Crate> {
     }
 }
 
+/// `symbol`, a v0 symbol, without the crate that instantiated it: the
+/// same generic instantiated with the same arguments by two crates, or by
+/// one crate in one build and another in the next, is one function. A
+/// vendor's suffix stays. Leading underscores a platform adds before `_R`
+/// are kept.
+///
+/// # Errors
+/// As [`crate_of`].
+pub fn without_instantiating<'s>(symbol: &'s str) -> Result<String> {
+    let lead = symbol.len() - symbol.trim_start_matches('_').len();
+    let start = lead.saturating_sub(1);
+    let bytes = &symbol.as_bytes()[start..];
+    let reader = Reader {
+        body: bytes.get(2..).unwrap_or_default(),
+        depth: Cell::new(0),
+        steps: Cell::new(0),
+    };
+    // Where the instantiating crate's path begins and ends, from the end.
+    let span = Cell::new((0usize, 0usize));
+    let grammar = |input: &mut &'s [u8]| -> Read<()> {
+        literal(b"_R").context(Reason::Prefix).parse_next(input)?;
+        if peek(input).is_some_and(|b| b.is_ascii_digit()) {
+            return refuse(input, Reason::Version);
+        }
+        reader.path(input)?;
+        let after_own = input.len();
+        if peek(input).is_some_and(|b| b != b'.' && b != b'$') {
+            reader.path(input)?;
+        }
+        span.set((after_own, input.len()));
+        take_while(0.., |_| true).parse_next(input)?;
+        Ok(())
+    };
+    parse_at(bytes, grammar, |reason, offset| {
+        Diagnostic::syntax(format!(
+            "the symbol `{symbol}` does not read at byte {offset}"
+        ))
+        .expected(reason.unwrap_or(Reason::Tag).expected())
+    })?;
+    let (own_end, crate_end) = span.get();
+    let total = bytes.len();
+    let own = &symbol[..start + total - own_end];
+    let suffix = &symbol[start + total - crate_end..];
+    Ok(format!("{own}{suffix}"))
+}
+
 #[cfg(test)]
 #[path = "../tests/unit/symbol.rs"]
 pub(crate) mod tests;

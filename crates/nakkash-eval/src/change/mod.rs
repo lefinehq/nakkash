@@ -136,6 +136,12 @@ pub enum Cause {
         /// The import.
         at: String,
     },
+    /// The compiled code (D106): the builds differ as a whole, or a change
+    /// reaches where the program starts.
+    Compiled {
+        /// Why.
+        reason: String,
+    },
 }
 
 /// What one difference asks of the run.
