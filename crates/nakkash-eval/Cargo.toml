@@ -64,11 +64,7 @@ nakkash-checkout = { path = "../nakkash-checkout" }
 
 [dev-dependencies]
 # Objects made by hand, for the reader of compiled code to read.
-object = { version = "0.40", default-features = false, features = [
-  "elf",
-  "macho",
-  "write_std",
-] }
+object = { version = "0.40", default-features = false, features = ["elf", "macho", "write_std"] }
 insta.workspace = true
 proptest.workspace = true
 rstest.workspace = true
