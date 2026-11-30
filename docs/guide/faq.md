@@ -34,7 +34,7 @@ No. Frames are drawn on the CPU, at float precision, and the same scene, version
 
 ## How does an agent use it?
 
-It reads what a scene holds (`roles`, `slots`, `brief`, `at`), changes it with `nakkash edit`, checks it with `nakkash check`, and renders it. The guide for agents is [Writing a video from scratch](from-scratch.md), which also ships as an agent skill in [`skills/nakkash/SKILL.md`](../../skills/nakkash/SKILL.md); for templates, [Filling a template](fill-a-template.md).
+It reads what a scene holds (`roles`, `slots`, `brief`, `at`), changes it with `nakkash edit`, checks it with `nakkash check`, and renders it. The guide for agents is [Writing a video from scratch](from-scratch.md), which also ships as an agent skill in [`skills/nakkash/SKILL.md`](../../skills/nakkash/SKILL.md); for templates, [Filling a template](fill-a-template.md). `nakkash skill install --to project` installs both skills, and [For agents](for-agents.md) shows the rest.
 
 ## Why was it called motion?
 

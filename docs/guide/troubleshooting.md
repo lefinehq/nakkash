@@ -10,7 +10,7 @@ What to do when a command fails or a render is not what you expected. Most answe
 |---|---|
 | 0 | The command did what it was asked. |
 | 1 | A check found an error: for example `check` found one, `edit` made a new one, or a variant of `batch` was refused or failed. |
-| 2 | The input is unusable: a file, a time or an edit line that could not be read or is not valid. |
+| 2 | The input is unusable: a file, a time or an edit line that could not be read or is not valid, or a file `skill install` would write over without `--force`. |
 
 ## Reading an error
 

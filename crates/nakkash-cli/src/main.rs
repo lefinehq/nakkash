@@ -169,7 +169,7 @@ enum Command {
         /// An axis, repeatable: `palette[=rotate|analogous|complementary|invert]`,
         /// `brand=#0F62FE`, `type[=contrast|same]`, `copy=long`, `fonts=<dir>`,
         /// `format=9:16`, `timing=15s`, `bpm=120`, `music=<file>`,
-        /// `pace=snappy|calm`, `rows=<file>`, `look[=chrome|acid|amber|paper|duotone|crimson]`,
+        /// `pace=snappy|calm`, `rows=<file>`, `look[=aurora|riso|ember]`,
         /// `look-fonts=<dir>`.
         #[arg(long = "axis", value_name = "AXIS")]
         axes: Vec<String>,
@@ -585,6 +585,12 @@ enum Command {
         #[command(subcommand)]
         command: commands::ml::MlCommand,
     },
+    /// Agent skills: install the ones this nakkash carries into an agent's
+    /// skills folder.
+    Skill {
+        #[command(subcommand)]
+        command: commands::skill::SkillCommand,
+    },
     /// Print an `.aep` project, or the one inside a `.mogrt` template: its
     /// items, layers and properties, then what the reader could not decode
     /// yet.
@@ -616,9 +622,9 @@ enum FontsCommand {
 }
 
 impl Command {
-    /// The file the command works on.
-    fn file(&self) -> &Path {
-        match self {
+    /// The file the command works on, when it works on one.
+    fn file(&self) -> Option<&Path> {
+        Some(match self {
             Command::Check { scene, .. }
             | Command::At { scene, .. }
             | Command::Slots { scene, .. }
@@ -642,7 +648,8 @@ impl Command {
             } => scene,
             #[cfg(feature = "ml")]
             Command::Ml { command } => command.file(),
-        }
+            Command::Skill { command } => return command.file(),
+        })
     }
 }
 
@@ -670,7 +677,10 @@ fn main() -> ExitCode {
     let command: &str = (&cli.command).into();
     info!(
         command,
-        file = %cli.command.file().display(),
+        file = cli
+            .command
+            .file()
+            .map(|file| tracing::field::display(file.display())),
         "running"
     );
     let result = match cli.command {
@@ -892,6 +902,7 @@ fn main() -> ExitCode {
                 },
         } => commands::fonts::fetch(&scene, update, release.as_deref()),
         Command::Inspect { project, json } => commands::inspect::run(&project, json),
+        Command::Skill { command } => command.run(),
         #[cfg(feature = "ml")]
         Command::Ml { command } => command.run(cli.threads),
     };
@@ -934,3 +945,9 @@ fn log_timings(timings: &Timings) {
 ))]
 #[path = "../tests/unit/reference.rs"]
 mod reference;
+
+/// The help of an option that lists the values the code takes names those
+/// values, so the reference cannot drift from what a command accepts.
+#[cfg(test)]
+#[path = "../tests/unit/help.rs"]
+mod help;

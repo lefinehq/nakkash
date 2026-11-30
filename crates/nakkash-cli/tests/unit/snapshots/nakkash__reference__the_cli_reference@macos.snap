@@ -428,7 +428,7 @@ expression: text
           "defaults": [],
           "possible_values": [],
           "conflicts_with": [],
-          "help": "An axis, repeatable: `palette[=rotate|analogous|complementary|invert]`, `brand=#0F62FE`, `type[=contrast|same]`, `copy=long`, `fonts=<dir>`, `format=9:16`, `timing=15s`, `bpm=120`, `music=<file>`, `pace=snappy|calm`, `rows=<file>`, `look[=chrome|acid|amber|paper|duotone|crimson]`, `look-fonts=<dir>`",
+          "help": "An axis, repeatable: `palette[=rotate|analogous|complementary|invert]`, `brand=#0F62FE`, `type[=contrast|same]`, `copy=long`, `fonts=<dir>`, `format=9:16`, `timing=15s`, `bpm=120`, `music=<file>`, `pace=snappy|calm`, `rows=<file>`, `look[=aurora|riso|ember]`, `look-fonts=<dir>`",
           "long_help": null
         },
         {
@@ -2300,6 +2300,138 @@ expression: text
               "possible_values": [],
               "conflicts_with": [],
               "help": "Only take releases whose tag or commit starts with this",
+              "long_help": null
+            }
+          ],
+          "commands": []
+        }
+      ]
+    },
+    {
+      "name": "skill",
+      "path": "nakkash skill",
+      "usage": "Usage: nakkash skill [OPTIONS] <COMMAND>",
+      "about": "Agent skills: install the ones this nakkash carries into an agent's skills folder",
+      "long_about": null,
+      "args": [],
+      "commands": [
+        {
+          "name": "install",
+          "path": "nakkash skill install",
+          "usage": "Usage: nakkash skill install [OPTIONS] <--dir <DIR>|--to <TO>> [SKILL]...",
+          "about": "Install the agent skills this nakkash carries into an agent's skills folder: one folder per skill, holding its `SKILL.md`. A file that is there and differs is left alone unless `--force` is given",
+          "long_about": null,
+          "args": [
+            {
+              "id": "skills",
+              "long": null,
+              "short": null,
+              "value_names": [
+                "SKILL"
+              ],
+              "positional": true,
+              "takes_value": true,
+              "repeatable": true,
+              "required": false,
+              "global": false,
+              "defaults": [],
+              "possible_values": [
+                {
+                  "name": "nakkash",
+                  "help": null
+                },
+                {
+                  "name": "nakkash-template",
+                  "help": null
+                }
+              ],
+              "conflicts_with": [],
+              "help": "The skills to install, by name; every one when none is given",
+              "long_help": null
+            },
+            {
+              "id": "dir",
+              "long": "dir",
+              "short": null,
+              "value_names": [
+                "DIR"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The skills folder to install into, which holds one folder per skill; created if missing",
+              "long_help": null
+            },
+            {
+              "id": "to",
+              "long": "to",
+              "short": null,
+              "value_names": [
+                "TO"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [],
+              "possible_values": [
+                {
+                  "name": "project",
+                  "help": "`.agents/skills` in the current folder, for agents working in this project"
+                },
+                {
+                  "name": "home",
+                  "help": "`.agents/skills` in your home folder, for every project"
+                }
+              ],
+              "conflicts_with": [],
+              "help": "A skills folder by convention: `.agents/skills` in this project or in your home folder",
+              "long_help": null
+            },
+            {
+              "id": "force",
+              "long": "force",
+              "short": null,
+              "value_names": [
+                "FORCE"
+              ],
+              "positional": false,
+              "takes_value": false,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "false"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "Replace files that are there and differ from the skill",
+              "long_help": null
+            },
+            {
+              "id": "dry_run",
+              "long": "dry-run",
+              "short": null,
+              "value_names": [
+                "DRY_RUN"
+              ],
+              "positional": false,
+              "takes_value": false,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "false"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "Print what would be written, and write nothing",
               "long_help": null
             }
           ],
