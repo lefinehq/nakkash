@@ -971,16 +971,74 @@ fn unaffected_differing(run: &FidelityRun, base: &Base, picked: &Picked) -> Opti
         };
         (frames.iter().zip(&record.frames).zip(reasons))
             .filter(|(_, reason)| **reason == Reason::Unaffected)
-            .find(|((drawn, recorded), _)| {
-                let ours = &drawn.frame;
-                let pixels = (ours.ours_pixels, ours.coverage, ours.shown_mask);
-                ours.identities() != recorded.identities() || !same_pixels(pixels, recorded)
-            })
+            .find(|((drawn, recorded), _)| !drew_as_recorded(&drawn.frame, recorded))
             .map(|((drawn, _), _)| FrameRef {
                 sample: id.clone(),
                 index: drawn.frame.index,
             })
     })
+}
+
+/// Whether a whole run's frame `ours` drew what the base record's
+/// `recorded` did, as an audit frame is held: its lists and its pixels.
+fn drew_as_recorded(ours: &FrameRecord, recorded: &FrameRecord) -> bool {
+    let pixels = (ours.ours_pixels, ours.coverage, ours.shown_mask);
+    ours.identities() == recorded.identities() && same_pixels(pixels, recorded)
+}
+
+/// The frame `index` a whole run `run` drew of `sample`, when it measured
+/// that sample.
+fn whole_frame<'a>(run: &'a FidelityRun, sample: &str, index: usize) -> Option<&'a FrameRecord> {
+    match run.samples.get(sample) {
+        Some(SampleRun::Measured { frames, .. }) => (frames.iter())
+            .map(|drawn| &drawn.frame)
+            .find(|frame| frame.index == index),
+        _ => None,
+    }
+}
+
+/// How many of the `audit` frames a whole run `run` drew as the base
+/// record did, lists and pixels: an audit pass's `audited`.
+fn audited_whole(run: &FidelityRun, base: &Base, audit: &[FrameRef]) -> usize {
+    (audit.iter())
+        .filter(|frame| {
+            let recorded =
+                (base.records.get(&frame.sample)).and_then(|r| r.frames.get(frame.index));
+            match (whole_frame(run, &frame.sample, frame.index), recorded) {
+                (Some(ours), Some(recorded)) => drew_as_recorded(ours, recorded),
+                _ => false,
+            }
+        })
+        .count()
+}
+
+/// How many frames a whole run `run` drew that the selection `picked`
+/// called affected (any reason but unaffected, `plain` among them) and
+/// whose pixels differ from the base record's, or that the record lacks:
+/// what a ledger pass counts of its jobs' affected frames.
+fn affected_differing(run: &FidelityRun, base: &Base, picked: &Picked) -> usize {
+    (run.samples.iter())
+        .map(|(id, sample)| {
+            let (SampleRun::Measured { frames, .. }, Some(reasons)) =
+                (sample, picked.samples.get(id))
+            else {
+                return 0;
+            };
+            let record = base.records.get(id);
+            (frames.iter().map(|drawn| &drawn.frame))
+                .filter(|ours| {
+                    reasons
+                        .get(ours.index)
+                        .is_some_and(|r| *r != Reason::Unaffected)
+                })
+                .filter(|ours| {
+                    let drew = (ours.ours_pixels, ours.coverage, ours.shown_mask);
+                    !(record.and_then(|r| r.frames.get(ours.index)))
+                        .is_some_and(|recorded| same_pixels(drew, recorded))
+                })
+                .count()
+        })
+        .sum()
 }
 
 /// Whether an audit frame drew what the base record's `recorded` did: its
@@ -1474,7 +1532,7 @@ fn judge_run(judge: &mut Judge<'_>, selector: &dyn Selector) -> Step<Verdict> {
     judge.phase("select");
     // 4. Plain.
     if picked.plain {
-        return plain(judge, &base, &plans, &picked, &build);
+        return plain(judge, &base, &plans, &picked, &build, &[]);
     }
     guard(&picked, &base, &plans)?;
     let (affected, unaffected) = frames(&picked, &base, &catches, &args.base.join(COVERAGE_DIR))?;
@@ -1484,7 +1542,7 @@ fn judge_run(judge: &mut Judge<'_>, selector: &dyn Selector) -> Step<Verdict> {
     drawing.extend(audit_frames(&audit, &base));
     if draws_whole(args, drawing.len(), judge.report.frames.total) {
         judge.report.frames.drawn_whole = true;
-        return plain(judge, &base, &plans, &picked, &build);
+        return plain(judge, &base, &plans, &picked, &build, &audit);
     }
     // 5–7. Draw, audit, first difference.
     match args.mode {
@@ -1682,13 +1740,17 @@ fn first_difference(
     Ok(Verdict::PixelsIdentical)
 }
 
-/// A plain run: the candidate's own `fidelity`, every frame drawn.
+/// A plain run: the candidate's own `fidelity`, every frame drawn, the
+/// `audit` frames among them when a selection is drawn whole. Its report
+/// counts what a ledger pass's would: the audit frames that drew the base
+/// record's bits, and the affected frames whose pixels differ from it.
 fn plain(
     judge: &mut Judge<'_>,
     base: &Base,
     plans: &BTreeMap<String, Prepared>,
     picked: &Picked,
     build: &Build,
+    audit: &[FrameRef],
 ) -> Step<Verdict> {
     let args = judge.args;
     if args.time.is_some() || !args.check_threads.is_empty() {
@@ -1722,7 +1784,9 @@ fn plain(
     )?;
     let run = FidelityRun::read(&report).map_err(|e| bad_output(None, None, &e))?;
     judge.report.frames.drawn = judge.report.frames.total;
-    if args.mode == Mode::FirstDifference {
+    // Its audit frames are held to the base record at its thread count,
+    // as an audit job's are at theirs.
+    if args.mode == Mode::FirstDifference || !audit.is_empty() {
         judge.checked(args.all_threads);
     }
     judge.phase("plain");
@@ -1755,8 +1819,10 @@ fn plain(
             picked,
         )));
     }
+    judge.report.frames.audited = audited_whole(&run, base, audit);
     match args.mode {
         Mode::Ledger => {
+            judge.report.frames.differing = affected_differing(&run, base, picked);
             judge.report.ledger = Some(ledger_file(&ledger)?);
             Ok(Verdict::LedgerWritten)
         }

@@ -267,14 +267,18 @@ pub struct Frames {
     /// How many the candidate drew, audit frames included, counted once
     /// whatever the thread counts.
     pub drawn: usize,
-    /// How many audit frames were drawn and matched the base record.
+    /// How many audit frames were drawn and matched the base record, by
+    /// their jobs or by a plain run that drew the selection whole.
     pub audited: usize,
     /// How many audit frames were picked.
     pub audit_picked: usize,
     /// The seed the audit frames were picked with.
     pub audit_seed: u64,
-    /// How many drawn affected frames differ from the base record, in a
-    /// ledger run.
+    /// How many drawn affected frames differ from the base record in
+    /// their pixels, or are frames it lacks, in a ledger run: drawn by jobs
+    /// or by one plain run, whose frames of a plain change are all
+    /// affected. 0 in a first-difference run, whose verdict names the first
+    /// such frame.
     pub differing: usize,
     /// Whether a selection drew past the share `--plain-above` names and
     /// was drawn by one plain run, every frame.
