@@ -15,18 +15,24 @@
 //! 1. **Plain** (`[[plain]]`): the reuse machinery changed (ruling G3). An
 //!    item of a plain file that `[[metric]]` names stays metric (ruling
 //!    T7-b).
-//! 2. **Global** (`[[global]]`, and what the model cannot see into): files
+//! 2. **Resolved**: the lock, or a manifest of one package, when both
+//!    trees were read with their closures
+//!    ([`crates::Resolved`]), reaches the
+//!    crates of the binary built from a package the trees resolve
+//!    otherwise or the manifest declares, or depending on one, each whole;
+//!    nothing when no package of the binary changed.
+//! 3. **Global** (`[[global]]`, and what the model cannot see into): files
 //!    and kinds of code every frame may depend on; a module's declaration;
 //!    an item under a `cfg` the platform does not decide; a file no rule
 //!    classifies, named so the rules can grow.
-//! 3. **Fn bodies**: a changed function adds itself; a changed signature
+//! 4. **Fn bodies**: a changed function adds itself; a changed signature
 //!    also adds its name.
-//! 4. **Other items**: a changed, added or removed item of any other kind,
+//! 5. **Other items**: a changed, added or removed item of any other kind,
 //!    a `const fn`'s body included, adds the names it declares (G9, G10).
-//! 5. **Include targets**: a changed file an item includes changes that
+//! 6. **Include targets**: a changed file an item includes changes that
 //!    item.
-//! 6. **Metric** (`[[metric]]`): a change to these alone redraws nothing.
-//! 7. **Ignored**: test files, test code and `[[ignore]]`d files add
+//! 7. **Metric** (`[[metric]]`): a change to these alone redraws nothing.
+//! 8. **Ignored**: test files, test code and `[[ignore]]`d files add
 //!    nothing (but an include target is never ignored).
 
 pub mod cargo;
@@ -42,12 +48,12 @@ use nakkash_engine::record::Platform;
 use nakkash_format::{Diagnostic, Result};
 use serde::{Deserialize, Serialize};
 
-use self::cargo::{MANIFEST, ManifestChange};
+use self::cargo::{LOCK, MANIFEST, ManifestChange};
 use self::files::FileChange;
 use self::items::{ItemChange, ItemChangeKind, ItemChanges, ModuleChange, Presence, presence};
 use crate::rules::{CodeKind, ItemPath, Match, RepoPath, Rules};
 use crate::source::cfg::Known;
-use crate::source::crates::{self, CrateKind, CrateRoot};
+use crate::source::crates::{self, CrateKind, CrateRoot, Resolved};
 use crate::source::{Ident, IncludeKind, ItemKey, ItemKind, Reason, SourceIndex};
 
 /// One tree as the change model reads it: its top folder, the crates of
@@ -60,6 +66,9 @@ pub struct Side {
     pub roots: Vec<CrateRoot>,
     /// Their items.
     pub index: SourceIndex,
+    /// Every package of the binary's closure, as the lock resolves it;
+    /// none when the tree was read without it.
+    pub resolved: Option<Resolved>,
 }
 
 impl Side {
@@ -73,6 +82,7 @@ impl Side {
             root: root.to_path_buf(),
             roots,
             index,
+            resolved: None,
         })
     }
 
@@ -82,7 +92,11 @@ impl Side {
     /// # Errors
     /// As [`crates::closure`] and [`Side::read`].
     pub fn of(root: &Path) -> Result<Side> {
-        Side::read(root, crates::closure(root)?)
+        let closure = crates::read(root)?;
+        Ok(Side {
+            resolved: Some(closure.resolved),
+            ..Side::read(root, closure.roots)?
+        })
     }
 }
 
@@ -376,6 +390,7 @@ pub const FILE_STAGE_NAMES: &[&str] = &[
     "ignored",
     "harmless manifest",
     "plain",
+    "resolved",
     "global",
     "unclassified",
 ];
@@ -394,6 +409,7 @@ const FILE_STAGES: &[(&str, FileStage)] = &[
         judge.harmless_manifest(change)
     }),
     ("plain", |judge, change| judge.plain_file(change)),
+    ("resolved", |judge, change| judge.resolved_file(change)),
     ("global", |judge, change| judge.global_file(change)),
     ("unclassified", |judge, change| judge.unclassified(change)),
 ];
@@ -730,6 +746,71 @@ impl Judge<'_> {
     /// A manifest whose only change is to words about its package.
     fn harmless_manifest(&self, change: &FileChange) -> Result<Option<Finding>> {
         Ok((self.manifest(change)? == Some(ManifestChange::Harmless)).then_some(Finding::Nothing))
+    }
+
+    /// The lock, or a manifest of one package, when both trees were read
+    /// with their closures: what it reaches is the code of the binary's
+    /// crates built from a package that the trees resolve otherwise, or
+    /// that a changed manifest declares, or that depends on one, through
+    /// any number of dependencies (a dependency's code runs inside its
+    /// dependants', and a feature or a version changes it). The scope is
+    /// each such crate whole; none when no package of the binary changed.
+    fn resolved_file(&self, change: &FileChange) -> Result<Option<Finding>> {
+        let (Some(base), Some(candidate)) = (&self.base.resolved, &self.candidate.resolved) else {
+            return Ok(None);
+        };
+        let lock = Path::new(change.path.as_str()).file_name() == Some(std::ffi::OsStr::new(LOCK));
+        let declared = match self.manifest(change)? {
+            Some(_) => self.manifest_package(change)?,
+            None => None,
+        };
+        if !lock && declared.is_none() {
+            return Ok(None);
+        }
+        let mut seeds: BTreeSet<&str> = (base.changed(candidate).into_iter())
+            .map(|key| key.name.as_str())
+            .collect();
+        seeds.extend(declared.as_deref());
+        let reached: BTreeSet<String> = (base.dependants(&seeds).into_iter())
+            .chain(candidate.dependants(&seeds))
+            .collect();
+        let modules: BTreeSet<ModuleScope> = (self.base.roots.iter())
+            .chain(&self.candidate.roots)
+            .filter(|root| reached.contains(&root.package))
+            .map(|root| ModuleScope {
+                krate: root.krate.clone(),
+                module: Vec::new(),
+            })
+            .collect();
+        Ok(Some(match modules.is_empty() {
+            true => Finding::Nothing,
+            false => Finding::Code {
+                fns: BTreeSet::new(),
+                names: BTreeSet::new(),
+                modules,
+                imports: BTreeSet::new(),
+            },
+        }))
+    }
+
+    /// The package a changed manifest declares, when each tree that has it
+    /// reads it as one package's (no workspace's root), of one name.
+    fn manifest_package(&self, change: &FileChange) -> Result<Option<String>> {
+        // None when the tree lacks the file; then what it declares.
+        let package = |side: &Side| -> Result<Option<Option<String>>> {
+            let path = change.path.under(&side.root);
+            match fs::read_to_string(&path) {
+                Ok(text) => Ok(Some(cargo::package(&text))),
+                Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+                Err(e) => Err(Diagnostic::io("read", &path, &e)),
+            }
+        };
+        let (b, c) = (package(self.base)?, package(self.candidate)?);
+        Ok(match (b, c) {
+            (Some(Some(b)), Some(Some(c))) if b == c => Some(b),
+            (Some(Some(one)), None) | (None, Some(Some(one))) => Some(one),
+            _ => None,
+        })
     }
 
     /// How a changed manifest differs; none for another file.

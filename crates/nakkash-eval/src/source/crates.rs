@@ -9,6 +9,11 @@
 //! compile time when its code runs while compiling: a procedural macro, a
 //! build script, or anything either depends on. A crate may be both.
 //!
+//! Every package of the closure, the tree's and others, is kept as the
+//! lock resolves it ([`Resolved`]): its version, source, features and
+//! dependencies, so two trees' closures can be compared package by
+//! package.
+//!
 //! The metadata is read with serde. Every object it is read through refuses
 //! keys it does not know: the toolchain is pinned, so its keys are fixed.
 //! The values the closure does not use are skipped unread
@@ -152,10 +157,8 @@ struct Package {
     _repository: IgnoredAny,
     #[serde(default, rename = "rust_version")]
     _rust_version: IgnoredAny,
-    #[serde(default, rename = "source")]
-    _source: IgnoredAny,
-    #[serde(default, rename = "version")]
-    _version: IgnoredAny,
+    source: Option<String>,
+    version: String,
 }
 
 /// One target of a package.
@@ -229,10 +232,9 @@ struct Resolve {
 struct Node {
     id: String,
     deps: Vec<Dep>,
+    features: Vec<String>,
     #[serde(default, rename = "dependencies")]
     _dependencies: IgnoredAny,
-    #[serde(default, rename = "features")]
-    _features: IgnoredAny,
 }
 
 /// One resolved dependency.
@@ -263,14 +265,95 @@ enum DepKind {
     Build,
 }
 
+/// A package as the lock names it, the same in every tree: a package of
+/// the tree has no source, so its folder is no part of it.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+pub struct PackageKey {
+    /// Its name, as Cargo names it.
+    pub name: String,
+    /// Its version.
+    pub version: String,
+    /// Where it comes from (a registry, a git commit); none in the tree.
+    pub source: Option<String>,
+}
+
+/// One package as the lock resolves it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Resolution {
+    /// The features it is built with.
+    pub features: BTreeSet<String>,
+    /// What it depends on to be built and to run: its normal and build
+    /// dependencies, not its development ones.
+    pub deps: BTreeSet<PackageKey>,
+}
+
+/// Every package of the binary's closure, as the lock resolves it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Resolved {
+    /// Each package, by key.
+    pub packages: BTreeMap<PackageKey, Resolution>,
+}
+
+impl Resolved {
+    /// The packages either closure has that the other resolves otherwise
+    /// or lacks: another version, source, features or dependencies.
+    pub fn changed<'a>(&'a self, other: &'a Resolved) -> BTreeSet<&'a PackageKey> {
+        let differs = |one: &'a Resolved, two: &'a Resolved| {
+            (one.packages.iter())
+                .filter(move |(key, resolution)| two.packages.get(*key) != Some(*resolution))
+                .map(|(key, _)| key)
+        };
+        differs(self, other).chain(differs(other, self)).collect()
+    }
+
+    /// The names of the packages of this closure that are, or depend on,
+    /// a package `seeds` names, through any number of dependencies.
+    pub fn dependants(&self, seeds: &BTreeSet<&str>) -> BTreeSet<String> {
+        let mut found: BTreeSet<&PackageKey> = (self.packages.keys())
+            .filter(|key| seeds.contains(key.name.as_str()))
+            .collect();
+        loop {
+            let more: Vec<&PackageKey> = (self.packages.iter())
+                .filter(|(key, resolution)| {
+                    !found.contains(key) && resolution.deps.iter().any(|dep| found.contains(dep))
+                })
+                .map(|(key, _)| key)
+                .collect();
+            if more.is_empty() {
+                return found.into_iter().map(|key| key.name.clone()).collect();
+            }
+            found.extend(more);
+        }
+    }
+}
+
+/// The binary's closure: its crates in the tree, and every package it is
+/// built from, resolved.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Closure {
+    /// Its crates in the tree, sorted by their root files.
+    pub roots: Vec<CrateRoot>,
+    /// Every package of it.
+    pub resolved: Resolved,
+}
+
 /// The crates the `nakkash` binary is built from that live in the tree
 /// whose top folder is `tree`, sorted by their root files.
+///
+/// # Errors
+/// As [`read`].
+pub fn closure(tree: &Path) -> Result<Vec<CrateRoot>> {
+    read(tree).map(|closure| closure.roots)
+}
+
+/// The closure of the `nakkash` binary in the tree whose top folder is
+/// `tree`.
 ///
 /// # Errors
 /// An I/O diagnostic when `cargo` cannot be run or `tree` resolved; an
 /// invalid one at `tree` when `cargo metadata` fails (its message holds
 /// Cargo's); and as [`from_metadata`].
-pub fn closure(tree: &Path) -> Result<Vec<CrateRoot>> {
+pub fn read(tree: &Path) -> Result<Closure> {
     let tree = tree
         .canonicalize()
         .map_err(|e| Diagnostic::io("resolve", tree, &e))?;
@@ -301,7 +384,7 @@ pub fn closure(tree: &Path) -> Result<Vec<CrateRoot>> {
 /// output: a key it does not know or a value of another form, another
 /// format version, no resolved graph, or no package with the binary
 /// target `nakkash`.
-pub fn from_metadata(json: &[u8], tree: &Path) -> Result<Vec<CrateRoot>> {
+pub fn from_metadata(json: &[u8], tree: &Path) -> Result<Closure> {
     let refuse = |message: String| {
         Diagnostic::new(Kind::Invalid, message)
             .at(Place::other("cargo metadata"))
@@ -346,7 +429,39 @@ pub fn from_metadata(json: &[u8], tree: &Path) -> Result<Vec<CrateRoot>> {
             });
         }
     }
-    Ok(roots.into_iter().collect())
+    Ok(Closure {
+        roots: roots.into_iter().collect(),
+        resolved: resolved(&metadata.packages, &resolve.nodes, &uses),
+    })
+}
+
+/// The packages `uses` reaches, each as `nodes` resolve it.
+fn resolved(packages: &[Package], nodes: &[Node], uses: &BTreeMap<&str, Uses>) -> Resolved {
+    let keys: BTreeMap<&str, PackageKey> = (packages.iter())
+        .map(|package| {
+            let key = PackageKey {
+                name: package.name.clone(),
+                version: package.version.clone(),
+                source: package.source.clone(),
+            };
+            (package.id.as_str(), key)
+        })
+        .collect();
+    let built = |dep: &Dep| (dep.dep_kinds.iter()).any(|kinds| kinds.kind != Some(DepKind::Dev));
+    let packages = (nodes.iter())
+        .filter(|node| uses.contains_key(node.id.as_str()))
+        .filter_map(|node| {
+            let resolution = Resolution {
+                features: node.features.iter().cloned().collect(),
+                deps: (node.deps.iter())
+                    .filter(|dep| built(dep))
+                    .filter_map(|dep| keys.get(dep.pkg.as_str()).cloned())
+                    .collect(),
+            };
+            Some((keys.get(node.id.as_str())?.clone(), resolution))
+        })
+        .collect();
+    Resolved { packages }
 }
 
 /// The crate root `target` is, of the starting package when `start`:
