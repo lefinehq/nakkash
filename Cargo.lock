@@ -2045,6 +2045,7 @@ dependencies = [
  "nakkash-format",
  "nakkash-hash",
  "nakkash-machine",
+ "nakkash-profile",
  "pretty_assertions",
  "proptest",
  "rstest",

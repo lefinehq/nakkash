@@ -19,11 +19,10 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use nakkash_engine::record::{DrawnFrame, FrameDraws, Platform, SampleRecord, read_sample};
 use nakkash_format::{Diagnostic, Kind, Place, Result};
-use nakkash_profile::text::{self, Counted};
+use nakkash_profile::merge::{Functions, merged};
 
 use super::store::{JobResult, JobSchema, Phases};
 use crate::profile::table::{Executed, FunctionTable};
@@ -41,9 +40,6 @@ pub const PHASES: &str = "phases";
 
 /// The profile of the work before the draws, in the phase folder.
 const PREPARE: &str = "prepare.profraw";
-
-/// The profile tool, in the tools folder.
-const PROFDATA: &str = "llvm-profdata";
 
 /// One frame drawn under one condition.
 #[derive(Debug, Clone, PartialEq)]
@@ -190,35 +186,6 @@ fn check_draws<'d>(
     }
 }
 
-/// The profile at `path`, merged into text by the profile tool in
-/// `tools` and read.
-///
-/// # Errors
-/// An I/O diagnostic when the tool cannot run or fails; a syntax one when
-/// its text does not read.
-pub fn merged(tools: &Path, path: &Path) -> Result<Vec<Counted>> {
-    let tool = tools.join(PROFDATA);
-    let output = Command::new(&tool)
-        .args(["merge", "--text", "-o", "-"])
-        .arg(path)
-        .output()
-        .map_err(|e| Diagnostic::io("run", &tool, &e))?;
-    if !output.status.success() {
-        let said = String::from_utf8_lossy(&output.stderr);
-        return Err(Diagnostic::new(
-            Kind::Io,
-            format!("cannot merge `{}`: {}", path.display(), said.trim()),
-        ));
-    }
-    let text = String::from_utf8(output.stdout).map_err(|_| {
-        Diagnostic::new(
-            Kind::Invalid,
-            format!("the merged profile of `{}` is not text", path.display()),
-        )
-    })?;
-    text::parse(&text).map_err(|e| e.under(Place::other(path.display().to_string())))
-}
-
 /// The functions of the tree the profile at `path`, of the frame `job`'s
 /// `phase`, says ran.
 ///
@@ -227,7 +194,7 @@ pub fn merged(tools: &Path, path: &Path) -> Result<Vec<Counted>> {
 /// the frame when no function of the tree ran: a profile not written
 /// whole.
 fn executed(finisher: &Finisher, job: &FrameJob, path: &Path, phase: &str) -> Result<Executed> {
-    let counted = merged(&finisher.tools, path)?;
+    let counted = merged(&finisher.tools, path, Functions::All)?;
     let place = frame_place(&job.sample, job.index);
     let ran = finisher
         .table

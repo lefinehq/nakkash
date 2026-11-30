@@ -387,7 +387,11 @@ fn baseline(args: &CoverArgs) -> Result<Vec<Counted>> {
         let message = format!("`{} --version` exited with {status}", args.bin.display());
         return Err(Diagnostic::new(Kind::Io, message));
     }
-    let counted = frame::merged(&args.profile_tools, &path)?;
+    let counted = nakkash_profile::merge::merged(
+        &args.profile_tools,
+        &path,
+        nakkash_profile::merge::Functions::All,
+    )?;
     fs::remove_file(&path).map_err(|e| Diagnostic::io("remove", &path, &e))?;
     Ok(counted)
 }

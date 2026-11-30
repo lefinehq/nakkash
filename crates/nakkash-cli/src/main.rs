@@ -980,7 +980,7 @@ fn main() -> ExitCode {
         ),
         Command::Probe => commands::probe::run(),
         Command::Skill { command } => command.run(),
-        Command::Fuzz { command } => command.run(),
+        Command::Fuzz { command } => command.run(cli.stats),
         #[cfg(feature = "ml")]
         Command::Ml { command } => command.run(cli.threads),
     };

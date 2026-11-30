@@ -330,6 +330,30 @@ impl Swap {
             _ => "unknown".to_owned(),
         }
     }
+
+    /// The swap added from `before` to `self`, in bytes: the rise in swap
+    /// used, or the pages written out since, of `page` bytes each. Swap
+    /// given back counts as none added; two counts of different kinds say
+    /// nothing. What a long run is stopped by when the machine starts to
+    /// swap.
+    pub fn grown(self, before: Swap, page: u64) -> Option<u64> {
+        match (before, self) {
+            (Swap::Pages { outs: o0, .. }, Swap::Pages { outs, .. }) => {
+                Some(outs.saturating_sub(o0).saturating_mul(page))
+            }
+            (Swap::Used(b0), Swap::Used(b)) => Some(b.saturating_sub(b0)),
+            _ => None,
+        }
+    }
+}
+
+/// The size of a memory page, in bytes: what [`Swap::Pages`] counts in.
+/// 4096 where the system does not say.
+pub fn page_size() -> u64 {
+    #[cfg(unix)]
+    return unix::page_size();
+    #[cfg(not(unix))]
+    return 4096;
 }
 
 /// The machine's swap now, when its system says.

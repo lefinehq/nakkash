@@ -17,8 +17,12 @@ nakkash-format = { path = "../nakkash-format" }
 nakkash-hash = { path = "../nakkash-hash" }
 # The session a probe opens a candidate in, checks and draws.
 nakkash-engine = { path = "../nakkash-engine" }
-# The resident memory of a probe's child, held to its limit.
+# The resident memory of a probe's child, held to its limit; the swap and
+# memory pressure a fuzz run stops on, and what it cost.
 nakkash-machine = { path = "../nakkash-machine" }
+# A coverage build's counters, merged by the profile tool and read: what a
+# fuzz case reached (D103), without linking the evaluator (D98).
+nakkash-profile = { path = "../nakkash-profile" }
 # Frame digests as `render --digest` prints them.
 sha2.workspace = true
 serde.workspace = true

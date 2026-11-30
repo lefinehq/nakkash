@@ -94,7 +94,6 @@ pub(crate) fn glibc_version() -> Option<String> {
 }
 
 /// The size of a memory page, in bytes.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code, reason = "read on Linux"))]
 pub(crate) fn page_size() -> u64 {
     // SAFETY: `sysconf` only reads a configuration value.
     let size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };

@@ -7,7 +7,7 @@ Status: Accepted · 2026-11-30
 ```text
 $ nakkash reduce film.json --predicate 'relation still-blur' --out cases/keyed-text-blur
 reduced 1,204 nodes to 4 in 212 tests (31 cached, 0 refused), 9.8 s
-$ nakkash fuzz --out runs/r1 --jobs 4 --hours 1 --cover-bin target-cov/release/nakkash --profile-tools "$TOOLS" --stats
+$ nakkash fuzz run --out runs/r1 --jobs 2 --production-threads 2 --minutes 60 --coverage-bin target-cov/release/nakkash --profile-tools "$TOOLS" --stats
 ```
 
 ## Where we start
@@ -43,9 +43,9 @@ Measured on the Mac (`nice -n 10`, at most 4 probes at once), each filled in by 
 | Generated scenes the validation accepts | — | 99 %, every refusal filed | step c: 3,000 of 3,000 seeds drawn with nothing refused, 89,455 keys; the last refusals found (three `collapse` beside `adjust` in 3,000) are now a row, and what validation knew that no table said is now a format table (`ONLY_ON`, `Prop::PLAYED`, `PART_PROPS`); mutants: 19 of 2,759 (0.7 %) refused, for cycles |
 | Relations implemented, calibrated, each with a test that catches a seeded violation | 0 | 12 of the 15 of D103 | step d: 14 of 15 (`vary-seed` needs a variation spec); calibrated on 200 generated scenes in 12 minutes at 3 jobs. Two rules were widened by one level for the arithmetic that explains it (`reorder`: the ink seen is 8-bit; `remap-identity`: laid through `precomp`'s composition), and `supersample` was narrowed to what was measured. The seeded tests perturb the other side of every relation that draws both sides (all three views), and an edit's inverse; `threads`, `split` and `fix-clears` are tested through their verdicts. The rest of the calibration's violations are findings: 8 reduced, in 0.6 to 264 s, and filed as open cases |
 | Known findings found again by the fuzzer on the build before their fixes (`cf908b77`): a fix line the edit refuses, a fix line that leaves the layer unsafe (both fixed by #347), an instance's value not reaching its composition's `bg` (#346), `fast` quality losing colour under motion blur, keyed text ghosting through the shutter, `edit` rewriting the file's layout | 0 | 3 of 6 within one CPU-hour | — |
-| New functions reached per hour, guided against unguided, first hour | — | guided 1.5 × unguided | — |
+| New functions reached per hour, guided against unguided, first hour | — | guided 1.5 × unguided | step e smoke, 5 minutes each at 2 jobs of 2 threads: guided 16,499 functions in 129 cases, unguided 17,077 in 232. Guided scenes cost more to probe. Merging a case's profile takes 0.8 s, more than half of an unguided run's processor time. The hour is step f's |
 | Bugs found per CPU-hour, distinct signatures | — | reported | — |
-| Swap growth, frames written to disk | — | none | — |
+| Swap growth, frames written to disk | — | none | step e smoke: no swap added over 2 × 5 minutes, no frame written; peak 1,024 MiB |
 
 ## Rules for the campaign
 

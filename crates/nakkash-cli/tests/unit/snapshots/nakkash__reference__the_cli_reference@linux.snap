@@ -2867,24 +2867,6 @@ expression: text
               "long_help": null
             },
             {
-              "id": "relations",
-              "long": "relation",
-              "short": null,
-              "value_names": [
-                "NAME"
-              ],
-              "positional": false,
-              "takes_value": true,
-              "repeatable": true,
-              "required": false,
-              "global": false,
-              "defaults": [],
-              "possible_values": [],
-              "conflicts_with": [],
-              "help": "The relations to judge, by name; every one when none is given",
-              "long_help": null
-            },
-            {
               "id": "jobs",
               "long": "jobs",
               "short": null,
@@ -2902,6 +2884,26 @@ expression: text
               "possible_values": [],
               "conflicts_with": [],
               "help": "How many scenes are judged at once, each probe in a child",
+              "long_help": null
+            },
+            {
+              "id": "probe_seconds",
+              "long": "probe-seconds",
+              "short": null,
+              "value_names": [
+                "PROBE_SECONDS"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "60"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The longest a probe may run, in seconds",
               "long_help": null
             },
             {
@@ -2925,11 +2927,11 @@ expression: text
               "long_help": null
             },
             {
-              "id": "probe_seconds",
-              "long": "probe-seconds",
+              "id": "work",
+              "long": "work",
               "short": null,
               "value_names": [
-                "PROBE_SECONDS"
+                "WORK"
               ],
               "positional": false,
               "takes_value": true,
@@ -2937,11 +2939,47 @@ expression: text
               "required": false,
               "global": false,
               "defaults": [
-                "60"
+                "fuzz-work"
               ],
               "possible_values": [],
               "conflicts_with": [],
-              "help": "The longest a probe may run, in seconds",
+              "help": "A folder of the run's own, for the files probes read",
+              "long_help": null
+            },
+            {
+              "id": "out",
+              "long": "out",
+              "short": null,
+              "value_names": [
+                "OUT"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "Where to write the calibration as JSON (`nakkash.Calibration.1`)",
+              "long_help": null
+            },
+            {
+              "id": "relations",
+              "long": "relation",
+              "short": null,
+              "value_names": [
+                "NAME"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": true,
+              "required": false,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The relations to judge, by name; every one when none is given",
               "long_help": null
             },
             {
@@ -2983,27 +3021,17 @@ expression: text
               "conflicts_with": [],
               "help": "The most frames a scene lasts",
               "long_help": null
-            },
-            {
-              "id": "work",
-              "long": "work",
-              "short": null,
-              "value_names": [
-                "WORK"
-              ],
-              "positional": false,
-              "takes_value": true,
-              "repeatable": false,
-              "required": false,
-              "global": false,
-              "defaults": [
-                "fuzz-work"
-              ],
-              "possible_values": [],
-              "conflicts_with": [],
-              "help": "A folder of the run's own, for the files probes read",
-              "long_help": null
-            },
+            }
+          ],
+          "commands": []
+        },
+        {
+          "name": "run",
+          "path": "nakkash fuzz run",
+          "usage": "Usage: nakkash fuzz run [OPTIONS]",
+          "about": "Run the fuzz loop: scenes drawn and mutated, each probed for a crash and judged by a relation in turn, kept when they reach code no case reached (with `--coverage-bin`), and every violation reduced and filed under the run's `findings/`. With `--stats`, also what it cost and reached",
+          "long_about": null,
+          "args": [
             {
               "id": "out",
               "long": "out",
@@ -3016,10 +3044,344 @@ expression: text
               "repeatable": false,
               "required": false,
               "global": false,
+              "defaults": [
+                "fuzz-run"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The run's folder: `corpus/`, `findings/` and `run.json`",
+              "long_help": null
+            },
+            {
+              "id": "minutes",
+              "long": "minutes",
+              "short": null,
+              "value_names": [
+                "MINUTES"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "10"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The longest the run lasts, in minutes",
+              "long_help": null
+            },
+            {
+              "id": "cases",
+              "long": "cases",
+              "short": null,
+              "value_names": [
+                "CASES"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
               "defaults": [],
               "possible_values": [],
               "conflicts_with": [],
-              "help": "Where to write the calibration as JSON (`nakkash.Calibration.1`)",
+              "help": "The most cases it runs",
+              "long_help": null
+            },
+            {
+              "id": "seed",
+              "long": "seed",
+              "short": null,
+              "value_names": [
+                "SEED"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "0"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The seed every case's draws start from",
+              "long_help": null
+            },
+            {
+              "id": "jobs",
+              "long": "jobs",
+              "short": null,
+              "value_names": [
+                "JOBS"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "2"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "How many cases run at once",
+              "long_help": null
+            },
+            {
+              "id": "production_threads",
+              "long": "production-threads",
+              "short": null,
+              "value_names": [
+                "PRODUCTION_THREADS"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "2"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The threads a probe of the production conditions draws on; a run holds at most jobs times this many",
+              "long_help": null
+            },
+            {
+              "id": "coverage_bin",
+              "long": "coverage-bin",
+              "short": null,
+              "value_names": [
+                "COVERAGE_BIN"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "A nakkash built with coverage counters and `--cfg nakkash_coverage`: each case's first probe runs there, and what it reached guides the run",
+              "long_help": null
+            },
+            {
+              "id": "profile_tools",
+              "long": "profile-tools",
+              "short": null,
+              "value_names": [
+                "PROFILE_TOOLS"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The toolchain's `lib/rustlib/<host>/bin` folder, holding the profile tool the coverage build's counters are merged by",
+              "long_help": null
+            },
+            {
+              "id": "unguided",
+              "long": "unguided",
+              "short": null,
+              "value_names": [
+                "UNGUIDED"
+              ],
+              "positional": false,
+              "takes_value": false,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "false"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "Count what cases reach but let it guide nothing: the baseline",
+              "long_help": null
+            },
+            {
+              "id": "generate",
+              "long": "generate",
+              "short": null,
+              "value_names": [
+                "GENERATE"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "0.25"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The share of cases drawn afresh once the corpus holds scenes",
+              "long_help": null
+            },
+            {
+              "id": "reductions",
+              "long": "reductions",
+              "short": null,
+              "value_names": [
+                "REDUCTIONS"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "2"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The most reductions of one signature",
+              "long_help": null
+            },
+            {
+              "id": "reservoir",
+              "long": "reservoir",
+              "short": null,
+              "value_names": [
+                "RESERVOIR"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "256"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The most scenes an unguided corpus holds",
+              "long_help": null
+            },
+            {
+              "id": "swap_mib",
+              "long": "swap-mib",
+              "short": null,
+              "value_names": [
+                "SWAP_MIB"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "64"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The most swap the machine may add before the run stops, in MiB",
+              "long_help": null
+            },
+            {
+              "id": "sample_seconds",
+              "long": "sample-seconds",
+              "short": null,
+              "value_names": [
+                "SAMPLE_SECONDS"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "60"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "How often the timeline is sampled, in seconds",
+              "long_help": null
+            },
+            {
+              "id": "probe_seconds",
+              "long": "probe-seconds",
+              "short": null,
+              "value_names": [
+                "PROBE_SECONDS"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "30"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The longest a probe may run, in seconds. A small generated scene is checked and drawn in a second or two, five on a loaded machine; one that runs past this is filed as a limit finding",
+              "long_help": null
+            },
+            {
+              "id": "relations",
+              "long": "relation",
+              "short": null,
+              "value_names": [
+                "NAME"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": true,
+              "required": false,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The relations to judge, by name; every one when none is given",
+              "long_help": null
+            },
+            {
+              "id": "probe_mib",
+              "long": "probe-mib",
+              "short": null,
+              "value_names": [
+                "PROBE_MIB"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "2048"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The most resident memory a probe may hold, in MiB",
+              "long_help": null
+            },
+            {
+              "id": "frames",
+              "long": "frames",
+              "short": null,
+              "value_names": [
+                "FRAMES"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "24"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The most frames a scene lasts",
               "long_help": null
             }
           ],
