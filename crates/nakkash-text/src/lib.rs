@@ -5,8 +5,8 @@
 //! - [`FontSet`] holds the faces text may use. They come from explicit files
 //!   and folders, or the built-in Inter; never from the system or the
 //!   network. A face is found by its PostScript name or by family, weight
-//!   and slant; an import also finds it by the other names its font gives
-//!   it ([`FontSet::named`]).
+//!   and slant ([`FontSet::lookup`] of a [`FontAsk`]); an import also finds
+//!   it by the other names its font gives it ([`FontSet::named`]).
 //! - [`StyledText`] is the input: text split into paragraphs by `\n`, runs of
 //!   [`CharacterStyle`], a [`ParagraphStyle`] per paragraph and a
 //!   [`TextFrame`] (point or box text).
@@ -23,6 +23,7 @@
 //!
 //! [D33]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d33-text-is-shaped-from-font-assets
 
+mod ask;
 mod caps;
 mod class;
 mod fallback;
@@ -38,8 +39,9 @@ mod typeset;
 #[path = "../tests/unit/support.rs"]
 mod test_support;
 
+pub use ask::FontAsk;
 pub use class::{Class, Metrics};
-pub use font::{Face, Slant};
+pub use font::{Face, Slant, name_key};
 pub use layout::{Glyph, GlyphRun, Line, TextLayout};
 pub use set::{FontQuery, FontSet};
 pub use style::{

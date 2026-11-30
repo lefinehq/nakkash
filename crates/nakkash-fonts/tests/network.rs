@@ -6,6 +6,16 @@
 
 use nakkash_fonts::fetch::{Fetcher, Request, Sources};
 use nakkash_fonts::{Cache, Licence};
+use nakkash_text::{FontAsk, Slant};
+
+/// An upright face asked for by `name` at `weight`.
+fn ask(name: &str, weight: f32) -> FontAsk {
+    FontAsk {
+        name: name.into(),
+        weight,
+        slant: Slant::Normal,
+    }
+}
 
 /// A scratch cache for `name`.
 fn cache(name: &str) -> Cache {
@@ -24,7 +34,7 @@ fn pins_a_release_of_a_family_repository() {
     let mut fetcher = Fetcher::new(cache.clone(), Sources::builtin());
     let resolution = fetcher
         .resolve(Request {
-            fonts: vec!["Montserrat-ExtraBold".into()],
+            fonts: vec![ask("Montserrat-ExtraBold", 400.0)],
             judge: None,
             release: Some("v3.100".into()),
         })
@@ -58,11 +68,37 @@ fn reports_fonts_no_open_source_has() {
     let mut fetcher = Fetcher::new(cache("licensed"), Sources::builtin());
     let resolution = fetcher
         .resolve(Request {
-            fonts: vec!["Helvetica".into()],
+            fonts: vec![ask("Helvetica", 400.0)],
             judge: None,
             release: None,
         })
         .unwrap();
     assert!(resolution.lock.fonts.is_empty());
-    assert_eq!(resolution.unresolved[0].postscript, "Helvetica");
+    assert_eq!(resolution.unresolved[0].font, "Helvetica 400");
+}
+
+#[test]
+#[ignore = "needs the network"]
+fn finds_families_by_weight_static_and_variable() {
+    let mut fetcher = Fetcher::new(cache("by-family"), Sources::builtin());
+    let resolution = fetcher
+        .resolve(Request {
+            fonts: vec![
+                ask("IBM Plex Mono", 500.0),
+                ask("JetBrains Mono", 500.0),
+                ask("Inter", 500.0),
+                ask("IBMPlexMono-Medium", 400.0),
+            ],
+            judge: None,
+            release: None,
+        })
+        .unwrap();
+    assert!(
+        resolution.unresolved.is_empty(),
+        "{:?}",
+        resolution.unresolved
+    );
+    for face in ["IBMPlexMono-Medium", "JetBrainsMono-Medium", "Inter-Medium"] {
+        assert!(resolution.lock.get(face).is_some(), "{face}: {:?}", resolution.lock);
+    }
 }

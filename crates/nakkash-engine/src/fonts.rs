@@ -7,11 +7,12 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use nakkash_fonts::{FontFile, Judge, LINE_OFF_CAP, LinesScore, TextScore};
+use nakkash_fonts::{Cache, FontFile, Judge, LINE_OFF_CAP, LinesScore, Lock, TextScore};
 use nakkash_format::text::TextContent;
 use nakkash_format::{Content, Layer, Result, Scene, key};
 use nakkash_import::map::StoredText;
-use nakkash_text::{FontSet, Typesetter};
+use nakkash_scene::font_ask;
+use nakkash_text::{FontAsk, FontSet, Typesetter};
 use serde_json::Value;
 
 use crate::geometry::{TEXT_TOLERANCE, check_text, content_of};
@@ -33,37 +34,70 @@ pub fn lock_path(scene: &Path) -> PathBuf {
 /// alike, in order and once each.
 pub fn font_names(scene: &Scene) -> Vec<String> {
     let mut names = BTreeSet::new();
-    let layers = scene
-        .root
-        .layers
-        .iter()
-        .chain(scene.comps.iter().flat_map(|c| &c.layers));
-    for content in layers.filter_map(text_of) {
+    for content in text_layers(scene) {
         names.extend(asks(content));
     }
     names.into_iter().collect()
 }
 
-/// The names among [`font_names`] that `fonts` has no face for, by
-/// PostScript name or family: what a fetch has to find.
-pub fn missing_fonts(scene: &Scene, fonts: &FontSet) -> Vec<String> {
-    font_names(scene)
+/// Every face the scene's text asks for, each once, in order of name,
+/// weight and slant: what a render looks up ([`FontSet::lookup`]).
+pub fn font_asks(scene: &Scene) -> Vec<FontAsk> {
+    let mut found: Vec<FontAsk> = Vec::new();
+    for content in text_layers(scene) {
+        let styles = std::iter::once(&content.base).chain(content.runs.iter().map(|run| &run.style));
+        for ask in styles.map(font_ask) {
+            if !found.contains(&ask) {
+                found.push(ask);
+            }
+        }
+    }
+    found.sort_by(|a, b| {
+        a.name
+            .cmp(&b.name)
+            .then(a.weight.total_cmp(&b.weight))
+            .then(a.slant.cmp(&b.slant))
+    });
+    found
+}
+
+/// The faces among [`font_asks`] that `fonts` has none for, found as a
+/// render finds them: what a fetch has to find.
+pub fn missing_fonts(scene: &Scene, fonts: &FontSet) -> Vec<FontAsk> {
+    font_asks(scene)
         .into_iter()
-        .filter(|name| !has_face(fonts, name))
+        .filter(|ask| fonts.lookup(ask).is_err())
         .collect()
 }
 
-/// The names among [`missing_fonts`] that no face of `fonts` answers to by
-/// the names its font gives it either ([`FontSet::named`]): what the fetch
-/// of an import has to find. The import names the others by their faces'
-/// own names ([D61]).
+/// The faces among [`missing_fonts`] whose name no face of `fonts` answers
+/// to by the names its font gives it either ([`FontSet::named`]): what the
+/// fetch of an import has to find. The import names the others by their
+/// faces' own names ([D61]).
 ///
 /// [D61]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d61-a-font-is-found-by-the-names-its-face-gives-itself
-pub fn unnamed_fonts(scene: &Scene, fonts: &FontSet) -> Vec<String> {
+pub fn unnamed_fonts(scene: &Scene, fonts: &FontSet) -> Vec<FontAsk> {
     missing_fonts(scene, fonts)
         .into_iter()
-        .filter(|name| fonts.named(name).is_none())
+        .filter(|ask| fonts.named(&ask.name).is_none())
         .collect()
+}
+
+/// Adds to `fonts` every file `lock` pins, from `cache`, each once and in
+/// the lock's order: how a render loads a lock, and so where it finds the
+/// faces a fetch locked.
+///
+/// # Errors
+/// A diagnostic for a file the cache lacks or whose hash differs, naming
+/// the command that fetches it, or for one that is not a font.
+pub fn add_locked(fonts: &mut FontSet, lock: &Lock, cache: &Cache) -> Result<usize> {
+    let mut added = 0;
+    for font in lock.files() {
+        let bytes = cache.load(font)?;
+        let source = format!("{} ({} {})", font.postscript, font.family, font.version);
+        added += fonts.add_bytes(bytes, &source)?;
+    }
+    Ok(added)
 }
 
 /// Whether `fonts` has a face for `name`, by PostScript name or family.
@@ -72,6 +106,16 @@ pub(crate) fn has_face(fonts: &FontSet, name: &str) -> bool {
         .faces()
         .iter()
         .any(|face| face.postscript_name == name || face.family == name)
+}
+
+/// The text of every text layer of the scene, its compositions' included.
+fn text_layers(scene: &Scene) -> impl Iterator<Item = &TextContent> {
+    scene
+        .root
+        .layers
+        .iter()
+        .chain(scene.comps.iter().flat_map(|c| &c.layers))
+        .filter_map(text_of)
 }
 
 fn text_of(layer: &Layer) -> Option<&TextContent> {

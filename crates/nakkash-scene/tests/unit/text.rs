@@ -251,3 +251,16 @@ fn keyed_words_a_font_cannot_set_are_an_error_at_the_key() {
         "{error:?}"
     );
 }
+
+#[test]
+fn a_style_asks_for_its_font_name_weight_and_slant() {
+    let text = content(r#""text":"a","font":"IBM Plex Mono 56 500","style":{"italic":true}"#);
+    assert_eq!(
+        font_ask(&text.base),
+        FontAsk {
+            name: "IBM Plex Mono".into(),
+            weight: 500.0,
+            slant: Slant::Italic,
+        }
+    );
+}

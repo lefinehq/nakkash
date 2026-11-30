@@ -10,7 +10,7 @@ use crate::animate::Parts;
 use nakkash_format::key::{ANIM, FONT, RUNS, TEXT};
 use nakkash_format::text::{Align, Caps, CharacterStyle, Kerning, Leading, TextContent, TextFit};
 use nakkash_text::{
-    Fit, FontQuery, FontSet, Slant, StyledRun, StyledText, TextFrame, TextLayout, Typesetter,
+    Fit, FontAsk, FontQuery, FontSet, Slant, StyledRun, StyledText, TextFrame, TextLayout, Typesetter,
 };
 
 /// A text layer, set: its content and the lines and glyphs it lays out to.
@@ -264,21 +264,27 @@ fn character(style: &CharacterStyle, fonts: &FontSet) -> nakkash_text::Character
     out
 }
 
-/// How a style asks for its face: by PostScript name when the font's name
-/// is one the set has (`Lato-Black`), else by family, weight and slant.
-fn query(style: &CharacterStyle, fonts: &FontSet) -> FontQuery {
-    let name = &style.font.family;
-    if fonts.faces().iter().any(|f| &f.postscript_name == name) {
-        return FontQuery::PostScript(name.clone());
-    }
-    FontQuery::Family {
-        family: name.clone(),
+/// What a style asks for: its font's name, which may be a PostScript name
+/// or a family, its weight, and its slant. What a fetch finds for a scene
+/// is what this asks for ([D61]).
+///
+/// [D61]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d61-a-font-is-found-by-the-names-its-face-gives-itself
+pub fn font_ask(style: &CharacterStyle) -> FontAsk {
+    FontAsk {
+        name: style.font.family.clone(),
         weight: f32::from(style.font.weight),
         slant: match style.italic {
             true => Slant::Italic,
             false => Slant::Normal,
         },
     }
+}
+
+/// How a style asks for its face: by PostScript name when the font's name
+/// is one the set has (`Lato-Black`), else by family, weight and slant
+/// ([`FontAsk::query`]).
+fn query(style: &CharacterStyle, fonts: &FontSet) -> FontQuery {
+    font_ask(style).query(fonts)
 }
 
 fn justification(align: Align) -> nakkash_text::Justification {

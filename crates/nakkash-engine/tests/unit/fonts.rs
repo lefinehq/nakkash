@@ -9,6 +9,7 @@ use nakkash_fonts::{Cache, Licence, Lock, LockedFont, Origin, Score, Sha256};
 use nakkash_import::{ComposedLine, ComposedSegment};
 use nakkash_scene::set_text;
 use pretty_assertions::assert_eq;
+use rstest::rstest;
 
 use super::*;
 use crate::{Kind, Session};
@@ -52,8 +53,13 @@ fn locked(bytes: &[u8]) -> LockedFont {
 /// `SCENE` in a fresh folder with its lock beside it, and a cache that has
 /// the locked file when `cached` is set.
 fn locked_scene(name: &str, cached: bool) -> (Session, Cache) {
+    locked_scene_of(name, SCENE, cached)
+}
+
+/// As [`locked_scene`], for the scene `text`.
+fn locked_scene_of(name: &str, text: &str, cached: bool) -> (Session, Cache) {
     let dir = scratch(name);
-    fs::write(dir.join("scene.json"), SCENE).unwrap();
+    fs::write(dir.join("scene.json"), text).unwrap();
     Lock::new(vec![locked(FIXTURE)])
         .write(&lock_path(&dir.join("scene.json")))
         .unwrap();
@@ -141,13 +147,89 @@ fn a_lock_is_named_after_its_scene() {
     );
 }
 
+/// The names of `asks`, as the scene writes them.
+fn names(asks: &[FontAsk]) -> Vec<&str> {
+    asks.iter().map(|ask| ask.name.as_str()).collect()
+}
+
 #[test]
 fn lists_the_fonts_the_set_lacks() {
     let session: Session = SCENE.parse().unwrap();
     assert_eq!(
-        missing_fonts(session.scene(), &FontSet::builtin()),
+        names(&missing_fonts(session.scene(), &FontSet::builtin())),
         ["FixtureSans-Black"]
     );
+}
+
+#[test]
+fn lists_every_face_the_text_asks_for_once_by_name_weight_and_slant() {
+    let session: Session = r#"{"nakkash":1,"dur":"1s","layers":[
+{"id":"a","text":"a","font":"IBM Plex Mono 56 500"},
+{"id":"b","text":"b","font":"IBM Plex Mono 56 500"},
+{"id":"c","text":"c","font":"IBM Plex Mono 56 500","style":{"italic":true}},
+{"id":"d","text":"d","font":"IBM Plex Mono 56 300"},
+{"id":"e","text":"e","font":"Inter Variable 20 700"}]}"#
+        .parse()
+        .unwrap();
+    let asks: Vec<String> = font_asks(session.scene())
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        asks,
+        [
+            "IBM Plex Mono 300",
+            "IBM Plex Mono 500",
+            "IBM Plex Mono 500 italic",
+            "Inter Variable 700"
+        ]
+    );
+    // The built-in family has every weight; a family it lacks is missing at
+    // each weight and slant the text asks for.
+    assert_eq!(
+        names(&missing_fonts(session.scene(), &FontSet::builtin())),
+        ["IBM Plex Mono", "IBM Plex Mono", "IBM Plex Mono"]
+    );
+}
+
+#[rstest]
+#[case::its_postscript_name("FixtureSans-Black 40", true)]
+#[case::its_family_weight("FixtureSans 40 900", true)]
+#[case::another_weight("FixtureSans 40 500", false)]
+fn a_face_of_the_family_at_another_weight_is_still_missing(#[case] font: &str, #[case] has: bool) {
+    let session: Session = SCENE.replace("FixtureSans-Black 40", font).parse().unwrap();
+    let mut fonts = FontSet::builtin();
+    fonts.add_bytes(FIXTURE.to_vec(), "fixture").unwrap();
+    assert_eq!(missing_fonts(session.scene(), &fonts).is_empty(), has);
+}
+
+#[test]
+fn a_lock_adds_each_file_once_in_its_order() {
+    let dir = scratch("add-locked");
+    let cache = Cache::new(dir.join("cache"));
+    cache.put(FIXTURE).unwrap();
+    let mut other = locked(FIXTURE);
+    other.postscript = "FixtureSans-Other".into();
+    let mut fonts = FontSet::new();
+    let lock = Lock::new(vec![locked(FIXTURE), other]);
+    assert_eq!(add_locked(&mut fonts, &lock, &cache).unwrap(), 1);
+    assert_eq!(fonts.faces()[0].postscript_name, "FixtureSans-Black");
+    let empty = Cache::new(dir.join("empty"));
+    let error = add_locked(&mut FontSet::new(), &lock, &empty).unwrap_err();
+    assert_eq!(error.kind, Kind::Missing);
+}
+
+#[test]
+fn a_lock_sets_a_family_asked_by_weight_in_the_face_it_pins() {
+    let (session, _) = locked_scene_of("by-family", &SCENE.replace("FixtureSans-Black 40", "FixtureSans 40 900"), true);
+    let fonts = session.fonts().unwrap();
+    let asks = font_asks(session.scene());
+    let ask = asks.iter().find(|a| a.name == "FixtureSans").unwrap();
+    assert_eq!(
+        fonts.faces()[fonts.lookup(ask).unwrap()].postscript_name,
+        "FixtureSans-Black"
+    );
+    assert!(session.graph().is_ok());
 }
 
 #[test]
@@ -158,13 +240,13 @@ fn a_font_a_face_answers_to_by_its_own_names_is_not_fetched() {
         .unwrap();
     let mut fonts = FontSet::builtin();
     assert_eq!(
-        unnamed_fonts(session.scene(), &fonts),
+        names(&unnamed_fonts(session.scene(), &fonts)),
         ["fixturesans black"]
     );
     fonts.add_bytes(FIXTURE.to_vec(), "fixture").unwrap();
     // The scene still names no face exactly; the import renames it.
     assert_eq!(
-        missing_fonts(session.scene(), &fonts),
+        names(&missing_fonts(session.scene(), &fonts)),
         ["fixturesans black"]
     );
     assert!(unnamed_fonts(session.scene(), &fonts).is_empty());

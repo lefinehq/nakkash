@@ -271,16 +271,7 @@ impl Session {
             Some(cache) => cache.clone(),
             None => Cache::user()?,
         };
-        let mut added = 0;
-        let mut loaded = std::collections::BTreeSet::new();
-        for font in &lock.fonts {
-            if loaded.insert(font.sha256) {
-                let bytes = cache.load(font)?;
-                let source = format!("{} ({} {})", font.postscript, font.family, font.version);
-                added += fonts.add_bytes(bytes, &source)?;
-            }
-        }
-        Ok(added)
+        crate::fonts::add_locked(fonts, &lock, &cache)
     }
 
     /// The store of baked assets video layers' cutouts read ([D85]): the

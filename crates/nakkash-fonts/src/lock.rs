@@ -1,5 +1,6 @@
 //! [`Lock`]: the exact font files a scene is set in.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
@@ -133,60 +134,16 @@ impl Lock {
     pub fn get(&self, postscript: &str) -> Option<&LockedFont> {
         self.fonts.iter().find(|font| font.postscript == postscript)
     }
+
+    /// The first entry of each file, in the lock's order: the order a
+    /// render loads a lock's files in, so the order in which a face asked
+    /// for by family, weight and slant is looked for among them.
+    pub fn files(&self) -> impl Iterator<Item = &LockedFont> {
+        let mut seen = BTreeSet::new();
+        self.fonts.iter().filter(move |font| seen.insert(font.sha256))
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use pretty_assertions::assert_eq;
-
-    use super::*;
-
-    fn font(postscript: &str) -> LockedFont {
-        LockedFont {
-            postscript: postscript.into(),
-            family: "Montserrat".into(),
-            version: "Version 3.100".into(),
-            licence: Licence::Ofl,
-            source: Origin {
-                repository: "JulietaUla/Montserrat".into(),
-                reference: "v3.100".into(),
-                path: format!("otf/{postscript}.otf"),
-            },
-            sha256: Sha256::of(postscript.as_bytes()),
-            size: 53144,
-        }
-    }
-
-    #[test]
-    fn keeps_its_entries_in_order() {
-        let lock = Lock::new(vec![
-            font("Montserrat-Medium"),
-            font("Montserrat-ExtraBold"),
-            font("Montserrat-Medium"),
-        ]);
-        let names: Vec<_> = lock.fonts.iter().map(|f| f.postscript.as_str()).collect();
-        assert_eq!(names, ["Montserrat-ExtraBold", "Montserrat-Medium"]);
-    }
-
-    #[test]
-    fn reads_what_it_writes() {
-        let lock = Lock::new(vec![font("Montserrat-ExtraBold")]);
-        assert_eq!(Lock::parse(&lock.to_json()).unwrap(), lock);
-        assert!(lock.to_json().contains(r#""ref": "v3.100""#));
-        assert!(lock.to_json().contains(r#""licence": "OFL-1.1""#));
-    }
-
-    #[test]
-    fn rejects_another_version_and_unknown_keys() {
-        let lock = Lock::new(vec![font("Montserrat-ExtraBold")]).to_json();
-        let later = lock.replace(r#""lock": 1"#, r#""lock": 2"#);
-        assert!(
-            Lock::parse(&later)
-                .unwrap_err()
-                .message
-                .contains("version 2")
-        );
-        let extra = lock.replace(r#""lock": 1"#, r#""lock": 1, "url": "x""#);
-        assert!(Lock::parse(&extra).is_err());
-    }
-}
+#[path = "../tests/unit/lock.rs"]
+mod tests;
