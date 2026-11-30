@@ -7,6 +7,8 @@ use crate::exec::{Child, Limit, Limits, Run, Runner};
 use crate::predicate::{Candidate, Compare, Predicate, Signature, Spec, Verdict, Witness};
 use crate::probe::{Observed, ObservedSchema, Panic};
 use crate::support::scratch;
+#[cfg(unix)]
+use crate::support::script;
 
 fn scene() -> Value {
     json!({"nakkash": 1, "size": "64x32", "fps": 10, "dur": "3f", "bg": "#808080", "layers": [
@@ -322,13 +324,23 @@ fn a_limit_holds_only_when_it_stopped_the_probe(
 #[cfg(unix)]
 #[test]
 fn a_child_past_its_wall_time_holds_a_time_limit() {
-    // `yes` writes its arguments until it is stopped.
+    // A stand-in that sleeps past its wall time once it is started as the
+    // limit predicate starts a binary, its budget then `probe`, and exits
+    // otherwise: a system tool stood in before, and GNU `yes` refuses
+    // `--mem-mib` where BSD `yes` prints it, so the test failed on Linux
+    // alone.
+    let bin = script(
+        &scratch("o-limit-bin"),
+        "nakkash",
+        r#"[ "$*" = "--mem-mib 512 probe" ] || exit 3
+exec sleep 30"#,
+    );
     let child = Child {
         limits: Limits {
             wall_ms: 200,
             resident_mib: 4096,
         },
-        ..Child::of("/usr/bin/yes")
+        ..Child::of(bin)
     };
     let spec = |limit| Spec::Limit {
         limit,
