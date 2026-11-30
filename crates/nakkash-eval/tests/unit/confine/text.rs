@@ -531,7 +531,7 @@ fn table_error_messages() {
             "kinds = [\"fn\", \"const\"]\nmore = 1",
         ),
         ("kinds = [\"fn\", \"const\"]", "kinds = [\"lambda\"]"),
-        ("\"unsafe\", \"extern\"", "\"two words\", \"extern\""),
+        ("\"unsafe\",", "\"two words\","),
         ("vec = \"list\"", "\"::std::vec\" = \"list\""),
         ("vec = \"list\"", "\"Vec<u8>\" = \"list\""),
         ("vec = \"list\"", "vec = \"lambda\""),
