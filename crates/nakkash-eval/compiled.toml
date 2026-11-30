@@ -1,0 +1,129 @@
+# What the compiled-code comparison (D106) builds, and how it reads the
+# objects a build leaves. Compiled into the evaluator, as `rules.toml` is:
+# a candidate tree cannot change what judges it.
+
+# The symbols the loader starts the program at.
+entries = ["main", "_main"]
+
+# Names the compiler makes up for what has no name of its own: constants,
+# literals, tables and labels. They differ between two builds of the same
+# code, so what a local symbol of these names holds is known by its content
+# instead. A global symbol is always known by its name, which the link
+# resolves.
+anonymous = [
+  "l_",
+  ".L",
+  "ltmp",
+  "lCPI",
+  "GCC_except_table",
+  "__unnamed_",
+  "anon.",
+  "alloc_",
+  "str.",
+  "switch.table.",
+  "__const.",
+]
+
+# How far short of its target a place-relative relocation's addend may fall:
+# some formats write the target less the distance from the field to where
+# the processor counts from (the end of the instruction), which no
+# instruction makes longer than this. A place known by such an addend may
+# lie in any atom this many bytes on.
+relative_reach = 16
+
+# The build both trees are compiled by. Each setting changes how the code is
+# laid out or optimised, never what it does: debug assertions, overflow
+# checks, the panic strategy, features and target stay the tree's release
+# profile's, as the binaries that draw are built. No optimisation means no
+# inlining, so a function's code holds its own source alone (but for
+# `#[inline(always)]` callees), and a change shows where it is.
+[recipe]
+package = "nakkash-cli"
+bin = "nakkash"
+profile = "release"
+config = [
+  "profile.release.opt-level=0",
+  "profile.release.codegen-units=1",
+  "profile.release.debug=0",
+  "profile.release.incremental=false",
+  "profile.release.lto=false",
+]
+# For every crate: names that hold a generic's arguments and a closure's
+# place, as the coverage build's do (`-C instrument-coverage` implies them).
+#
+# And no jump tables: the compiler writes a function's jump table into a
+# piece of read-only data with no symbol of its own, beside every other
+# function's, so a change to one function's table would read as a change to
+# all of them. A density no switch reaches makes every switch a tree of
+# comparisons, which does the same thing; the table then holds only data
+# with symbols of its own.
+rustflags = [
+  "-Csymbol-mangling-version=v0",
+  "-Cllvm-args=-jump-table-density=101",
+  "-Cllvm-args=-optsize-jump-table-density=101",
+]
+# For the binary's own crate: keep its objects, which the link reads and
+# then deletes.
+rustc = ["-Csave-temps"]
+# The variables a build script sets to name the build it is part of (its
+# commit and changes), which differ between every two trees and say nothing
+# of what the code does: the wrapper gives every compilation one value for
+# them. The binaries that draw keep theirs, and the evaluator checks each
+# against its tree.
+same_env = ["NAKKASH_BUILD_COMMIT", "NAKKASH_BUILD_TREE"]
+
+# The global rules and findings of `rules.toml` whose every effect on a
+# frame is in the code the build compiles, and which the comparison of that
+# code therefore decides instead of redrawing every frame. The rest (the
+# toolchain, the files git ignores, files no rule classifies) stay global.
+[sees]
+global = [
+  { file = "Cargo.lock" },
+  { kind = "build_script" },
+  { kind = "macro_rules" },
+  { kind = "proc_macro" },
+  { kind = "platform_cfg" },
+  { kind = "manifest" },
+]
+causes = ["unmodelled", "module", "glob_import"]
+
+# Sections by what reads them, each named exactly or by a prefix. A section
+# none names is classed by the kind of its contents: code, data, or skipped
+# (debug information); any other kind is a root, read by the loader or the
+# runtime, so a change to it redraws every frame.
+[sections]
+# Read by the loader or the runtime: what they point at runs without code of
+# the program calling it.
+root = [
+  { name = "__mod_init_func" },
+  { name = "__mod_term_func" },
+  { name = "__init_offsets" },
+  { prefix = "__objc_classlist" },
+  { prefix = "__objc_nlclslist" },
+  { prefix = "__objc_catlist" },
+  { prefix = "__objc_nlcatlist" },
+  { prefix = "__objc_protolist" },
+  { prefix = ".init_array" },
+  { prefix = ".fini_array" },
+  { prefix = ".preinit_array" },
+  { prefix = ".ctors" },
+  { prefix = ".dtors" },
+]
+# How to unwind through each function: made from the function's own code,
+# so equal code has equal tables, and read only while a panic unwinds, which
+# ends the frame's process (no frame code catches a panic for good).
+unwind = [
+  { name = "__compact_unwind" },
+  { name = "__eh_frame" },
+  { prefix = ".eh_frame" },
+  { name = "__gcc_except_tab" },
+  { prefix = ".gcc_except_table" },
+]
+# Read by no running code: the linker's notes, the compiler's.
+skip = [
+  { name = ".llvm_addrsig" },
+  { name = "__llvm_addrsig" },
+  { name = ".comment" },
+  { prefix = ".note" },
+  { name = ".rustc" },
+]

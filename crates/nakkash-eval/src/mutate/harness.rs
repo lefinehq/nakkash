@@ -55,12 +55,13 @@ use super::results::{
 };
 use super::{Draw, apply, generate};
 use crate::change::{Change, Side};
+use crate::compiled::Compiled;
 use crate::cover::RUN;
 use crate::cover::store::FrameCoverage;
 use crate::profile::table::{FnId, FunctionTable};
 use crate::rules::Rules;
 use crate::select::frames::{self, Policy, Reason};
-use crate::select::{Affected, coverage_of, plans, spans};
+use crate::select::{self, Affected, coverage_of, plans, spans};
 use crate::source::ItemKind;
 use crate::source::cfg::Known;
 use crate::trees::{Tree, outside};
@@ -179,6 +180,20 @@ pub struct Settings {
     pub evaluator: Build,
     /// The rules, `[mutate]` among them.
     pub rules: Rules,
+    /// When given, each mutation's tree is compiled by the comparison's
+    /// recipe too, and the compiled code decides its selection, as `run
+    /// --compiled` does (D106).
+    pub compiled: Option<CompiledBase>,
+}
+
+/// The base tree's compiled code, for a run whose selections the compiled
+/// code decides.
+#[derive(Debug, Clone)]
+pub struct CompiledBase {
+    /// The base tree's compiled file (`compile`).
+    pub file: PathBuf,
+    /// A compiler cache each mutation's build compiles through.
+    pub cache: Option<PathBuf>,
 }
 
 /// What a run reads and writes besides its children: when to stop, and
@@ -227,6 +242,7 @@ pub fn mutate(args: &MutateArgs) -> Result<MutateReport> {
         threads: settings.draw_threads,
         mem_mib: settings.mem_mib,
         prepare_limit: Duration::from_secs(settings.prepare_limit_s),
+        cache: (settings.compiled.as_ref()).and_then(|compiled| compiled.cache.clone()),
         stop: stops.flag(),
     };
     let mut stderr = std::io::stderr();
@@ -489,6 +505,8 @@ struct Builder {
     checkout: Tree,
     /// Its target folder.
     target: PathBuf,
+    /// The target folder of its builds by the comparison's recipe.
+    compiled: PathBuf,
     /// Where the binary prepares the samples.
     plans: PathBuf,
     /// Where the draws write their hashes.
@@ -524,6 +542,7 @@ impl Builder {
         Ok(Builder {
             checkout,
             target: dir.join("target"),
+            compiled: dir.join("compiled"),
             plans: dir.join("plans"),
             hashes: dir.join("hashes"),
             logs: dir.join("logs"),
@@ -727,7 +746,28 @@ impl Judge<'_> {
         let side = Side::read(candidate.root(), base.side.roots.clone())?;
         let known = Known::of(&base.run.platform);
         let change = Change::of(&base.side, &side, &self.settings.rules, known)?;
-        let affected = Affected::of(&change.verdict, &base.side.index, &base.table);
+        let affected = match &self.settings.compiled {
+            None => Affected::of(&change.verdict, &base.side.index, &base.table),
+            Some(compiled) => {
+                let base_code = Compiled::read(&compiled.file)?;
+                base_code.of_tree(&base.tree)?;
+                let candidate_code = self.lab.compile(candidate.root(), &builder.compiled)?;
+                let table = crate::compiled::Table::compiled()?;
+                let rules = &self.settings.rules;
+                let index = &base.side.index;
+                let verdict = &change.verdict;
+                (select::compiled::affected(
+                    verdict,
+                    &base_code,
+                    &candidate_code,
+                    index,
+                    &base.table,
+                    rules,
+                    &table,
+                ))
+                .0
+            }
+        };
         empty_folder(&builder.plans)?;
         empty_folder(&builder.hashes)?;
         let prepare =

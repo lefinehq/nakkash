@@ -520,7 +520,7 @@ impl Fixture {
             tree: None,
             profile: "release".to_owned(),
         };
-        evaluate(&self.args, &ByCoverage, &evaluator, 42).unwrap()
+        evaluate(&self.args, &ByCoverage::default(), &evaluator, 42).unwrap()
     }
 
     /// Commits `text` as `file` in the candidate tree, and makes the stub

@@ -18,10 +18,11 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand, ValueEnum};
 use nakkash_engine::record::Build;
 use nakkash_eval::compare::{CompareArgs, compare};
+use nakkash_eval::compiled::recipe::{CompileArgs, compile};
 use nakkash_eval::confine::{ConfineArgs, Confined, Outcome, confine};
 use nakkash_eval::cover::{CoverArgs, CoverReport, cover};
 use nakkash_eval::mutate::harness::{
-    MutateArgs, Settings, exit_code as mutate_exit, hollow, mutate,
+    CompiledBase, MutateArgs, Settings, exit_code as mutate_exit, hollow, mutate,
 };
 use nakkash_eval::mutate::results::MutateReport;
 use nakkash_eval::pin;
@@ -35,7 +36,7 @@ use nakkash_eval::run::selection::ByCoverage;
 use nakkash_eval::run::time::TimeArgs;
 use nakkash_eval::run::{RunArgs, evaluate, exit_code};
 use nakkash_eval::select::frames::Policy;
-use nakkash_eval::select::{SelectArgs, Selection, select};
+use nakkash_eval::select::{CompiledPair, SelectArgs, Selection, select};
 use nakkash_format::{Diagnostic, Kind, Result};
 
 /// Judge a candidate tree against a base record, drawing only the frames
@@ -155,6 +156,35 @@ enum Command {
         /// Which functions count as run by a frame.
         #[arg(long, value_enum, default_value = "whole")]
         policy: PolicyArg,
+        /// The base's and the candidate's compiled files (`compile`): the
+        /// compiled code then decides what the source model would read as
+        /// names or a global rule.
+        #[arg(long, num_args = 2, value_names = ["BASE", "CANDIDATE"])]
+        compiled: Option<Vec<PathBuf>>,
+    },
+    /// Build a tree by the comparison's recipe (no optimisation, the
+    /// release profile's meaning) and write its compiled code, cut into
+    /// atoms and digested, as `nakkash.Compiled.1` (D106).
+    Compile {
+        /// The tree.
+        #[arg(long, value_name = "T")]
+        tree: PathBuf,
+        /// The target folder: absent, empty, or one this command built in
+        /// (a build of another tree is removed first).
+        #[arg(long, value_name = "DIR")]
+        target: PathBuf,
+        /// A compiler cache to compile through, keyed by content.
+        #[arg(long, value_name = "PROGRAM")]
+        cache: Option<PathBuf>,
+        /// The compiled file.
+        #[arg(long, value_name = "FILE")]
+        out: PathBuf,
+        /// The most compilations at once.
+        #[arg(long, default_value_t = 4)]
+        jobs: usize,
+        /// The memory the build may use, in GiB.
+        #[arg(long, default_value_t = 16)]
+        mem_cap_gib: u64,
     },
     /// Judge a candidate against a base record, drawing only the frames its
     /// change can reach, and write `RUN/report.json` (`nakkash.EvalReport.1`).
@@ -237,6 +267,14 @@ enum Command {
         /// The cargo program the mutations are built with.
         #[arg(long, value_name = "PROGRAM", default_value = "cargo")]
         cargo: OsString,
+        /// The base tree's compiled file (`compile`): each mutation's tree
+        /// is then compiled by the recipe too, and the compiled code
+        /// decides its selection (D106).
+        #[arg(long, value_name = "FILE")]
+        compiled: Option<PathBuf>,
+        /// A compiler cache the recipe's builds compile through.
+        #[arg(long, value_name = "PROGRAM", requires = "compiled")]
+        compile_cache: Option<PathBuf>,
     },
     /// Name the lines of the items a spec lists in a clean base tree, the
     /// only lines a search's candidate may change, into a regions file
@@ -377,6 +415,11 @@ struct RunFlags {
     /// finds a frame differing.
     #[arg(long, value_name = "FILE")]
     catches: Option<PathBuf>,
+    /// The base's and the candidate's compiled files (`compile`): the
+    /// compiled code then decides what the source model would read as
+    /// names or a global rule (D106).
+    #[arg(long, num_args = 2, value_names = ["BASE", "CANDIDATE"])]
+    compiled: Option<Vec<PathBuf>>,
     /// Time the candidate against this base binary after every pass found
     /// no difference.
     #[arg(long, value_name = "A")]
@@ -595,10 +638,17 @@ fn record_line(report: &RecordReport) -> String {
 fn run(command: Command, json: bool) -> Result<ExitCode> {
     match command {
         Command::Run(flags) => {
+            let flags_compiled = flags.compiled.clone();
             let args = flags.args()?;
             // Refuses a dirty or unidentified evaluator itself, in its report.
-            let evaluated = evaluate(&args, &ByCoverage, &pin::evaluator(), audit::seed())
-                .and_then(|report| {
+            let selector = ByCoverage {
+                compiled: (flags_compiled.clone()).map(|pair| CompiledPair {
+                    base: pair[0].clone(),
+                    candidate: pair[1].clone(),
+                }),
+            };
+            let evaluated =
+                evaluate(&args, &selector, &pin::evaluator(), audit::seed()).and_then(|report| {
                     let line = match json {
                         true => serde_json::to_string(&report)
                             .map_err(|e| Diagnostic::new(Kind::Io, e.to_string()))?,
@@ -704,6 +754,7 @@ fn run(command: Command, json: bool) -> Result<ExitCode> {
             candidate,
             plans,
             policy,
+            compiled,
         } => {
             let args = SelectArgs {
                 record,
@@ -712,9 +763,39 @@ fn run(command: Command, json: bool) -> Result<ExitCode> {
                 candidate,
                 plans,
                 policy: policy.into(),
+                compiled: compiled.map(|pair| CompiledPair {
+                    base: pair[0].clone(),
+                    candidate: pair[1].clone(),
+                }),
             };
             let selection = select(&args)?;
             print_report(&selection, json, select_line(&selection))?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Compile {
+            tree,
+            target,
+            cache,
+            out,
+            jobs,
+            mem_cap_gib,
+        } => {
+            let args = CompileArgs {
+                tree,
+                target,
+                cache,
+                jobs,
+                mem_mib: mem_cap_gib * 1024,
+            };
+            let compiled = compile(&args)?;
+            compiled.write(&out)?;
+            let line = format!(
+                "compiled {} atoms; {} unreadable; wrote {}",
+                compiled.atoms.len(),
+                compiled.unreadable.len(),
+                out.display()
+            );
+            println!("{line}");
             Ok(ExitCode::SUCCESS)
         }
         Command::Mutate {
@@ -732,6 +813,8 @@ fn run(command: Command, json: bool) -> Result<ExitCode> {
             prepare_limit_s,
             mem_mib,
             cargo,
+            compiled,
+            compile_cache,
         } => {
             pin::judges(&pin::evaluator())?;
             let mem_mib = match mem_mib {
@@ -760,6 +843,10 @@ fn run(command: Command, json: bool) -> Result<ExitCode> {
                     manifest,
                     evaluator: pin::evaluator(),
                     rules: Rules::compiled()?,
+                    compiled: compiled.map(|file| CompiledBase {
+                        file,
+                        cache: compile_cache,
+                    }),
                 },
             };
             let report = mutate(&args)?;
@@ -814,6 +901,9 @@ fn run(command: Command, json: bool) -> Result<ExitCode> {
 }
 
 fn main() -> ExitCode {
+    if nakkash_eval::compiled::wrapper::active() {
+        return nakkash_eval::compiled::wrapper::run();
+    }
     let cli = Cli::parse();
     match run(cli.command, cli.json) {
         Ok(code) => code,

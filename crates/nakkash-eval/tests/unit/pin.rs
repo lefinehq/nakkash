@@ -63,7 +63,7 @@ fn a_dirty_evaluator_build_is_refused() {
         time: None,
     };
     let dirty = from_script("c0ffee", "0000000000000000000000000000000a", "release");
-    let report = evaluate(&args, &ByCoverage, &dirty, 1).unwrap();
+    let report = evaluate(&args, &ByCoverage::default(), &dirty, 1).unwrap();
     assert!(
         matches!(&report.verdict, Verdict::Refused { problem: Kind::Invalid, expected: Some(e), .. } if e.contains("pinned build")),
         "{:?}",

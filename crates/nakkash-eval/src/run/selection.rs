@@ -26,7 +26,7 @@ use crate::change::{Change, Side};
 use crate::cover::store::{self, FrameCoverage};
 use crate::profile::table::FnId;
 use crate::rules::Rules;
-use crate::select::{Affected, frames};
+use crate::select::{Affected, CompiledPair, affected_by, frames};
 use crate::source::cfg::Known;
 use crate::trees::Tree;
 
@@ -114,9 +114,13 @@ pub const POLICY: Policy = Policy::Whole;
 
 /// The selection of [`crate::select`] under [`POLICY`]: what the change
 /// between the two trees affects, in the base's coverage, and each frame
-/// of each prepared sample's reason.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct ByCoverage;
+/// of each prepared sample's reason; with the trees' compiled files, as
+/// the compiled code decides (D106).
+#[derive(Debug, Clone, Default)]
+pub struct ByCoverage {
+    /// The base's and the candidate's compiled files, when given.
+    pub compiled: Option<CompiledPair>,
+}
 
 impl Selector for ByCoverage {
     fn select(&self, inputs: &Inputs<'_>) -> Result<Picked> {
@@ -128,7 +132,13 @@ impl Selector for ByCoverage {
         inputs.base_tree.unchanged()?;
         inputs.candidate_tree.unchanged()?;
         let change = Change::of(&base, &candidate, &rules, Known::of(&inputs.run.platform))?;
-        let affected = Affected::of(&change.verdict, &base.index, &inputs.coverage.table);
+        let (affected, _) = affected_by(
+            &change.verdict,
+            &base.index,
+            &inputs.coverage.table,
+            &rules,
+            (self.compiled.as_ref()).map(|pair| (pair, inputs.base_tree, inputs.candidate_tree)),
+        )?;
         let mut covered: BTreeMap<String, Vec<FrameCoverage>> = BTreeMap::new();
         for id in inputs.coverage.samples.keys() {
             let frames = inputs.coverage.frames(inputs.coverage_dir, id)?;

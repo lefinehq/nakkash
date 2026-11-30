@@ -17,6 +17,8 @@ use std::time::Duration;
 use nakkash_format::{Diagnostic, Kind, Result};
 use serde::{Deserialize, Serialize};
 
+use crate::compiled::Compiled;
+use crate::compiled::recipe::CompileArgs;
 use crate::jobs::{self, Job, Limits, Policy, Start, Stopped, Watch};
 use crate::source::crates::BINARY;
 
@@ -43,6 +45,20 @@ pub trait Lab: Sync {
     /// An I/O diagnostic when the build cannot be run; an invalid one when
     /// the run is stopped.
     fn build(&self, tree: &Path, target: &Path, log: &Path) -> Result<Option<PathBuf>>;
+
+    /// Builds the tree at `tree` by the comparison's recipe into the target
+    /// folder `target` and reads its compiled code
+    /// ([`crate::compiled::recipe::compile`]); a lab that compiles nothing
+    /// refuses.
+    ///
+    /// # Errors
+    /// As [`crate::compiled::recipe::compile`]; an invalid diagnostic from
+    /// a lab that compiles nothing.
+    fn compile(&self, tree: &Path, target: &Path) -> Result<Compiled> {
+        let _ = (tree, target);
+        Err(Diagnostic::new(Kind::Invalid, "this lab compiles no tree")
+            .expected("a run without compiled files"))
+    }
 
     /// Prepares the manifest's samples with `bin` into `plans`, a folder
     /// per sample (`fidelity --prepare`). A sample that fails is a folder
@@ -94,11 +110,23 @@ pub struct Processes<'a> {
     pub mem_mib: u64,
     /// How long a prepare may take.
     pub prepare_limit: Duration,
+    /// A compiler cache the recipe's builds compile through.
+    pub cache: Option<PathBuf>,
     /// Set when the run must stop.
     pub stop: &'a AtomicBool,
 }
 
 impl Lab for Processes<'_> {
+    fn compile(&self, tree: &Path, target: &Path) -> Result<Compiled> {
+        crate::compiled::recipe::compile(&CompileArgs {
+            tree: tree.to_path_buf(),
+            target: target.to_path_buf(),
+            cache: self.cache.clone(),
+            jobs: self.threads,
+            mem_mib: self.mem_mib,
+        })
+    }
+
     fn build(&self, tree: &Path, target: &Path, log: &Path) -> Result<Option<PathBuf>> {
         let argv: Vec<OsString> = [
             self.cargo.as_os_str(),

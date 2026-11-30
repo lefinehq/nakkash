@@ -368,6 +368,9 @@ file = "crates/nakkash-eval/build.rs"
 [[ignore]]
 file = "crates/nakkash-eval/confine.toml"
 
+[[ignore]]
+file = "crates/nakkash-eval/compiled.toml"
+
 # The documentation site: built from the repository by its own tools, and
 # read by no build of the binary (a test checks no Rust source names it).
 [[ignore]]
