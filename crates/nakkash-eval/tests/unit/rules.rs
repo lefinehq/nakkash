@@ -229,6 +229,30 @@ fn every_crates_tests_are_ignored_and_no_build_script_reads_them() {
     assert!(unlisted.is_empty(), "{unlisted:?}");
 }
 
+/// The documentation site is ignored, and no source of the binary's
+/// crates, build scripts included, names its folder: what is built from
+/// the repository never reads it.
+#[test]
+fn the_site_is_ignored_and_no_build_reads_it() {
+    let rules = Rules::compiled().unwrap();
+    let site = Folder::try_from("site/".to_owned()).unwrap();
+    assert!(rules.ignore.contains(&Match::Under(site)));
+    let mut files = Vec::new();
+    sources(&repository().join("crates"), &mut files);
+    sources(&repository().join("vendor"), &mut files);
+    assert!(files.len() > 100, "{}", files.len());
+    let readers: Vec<String> = (files.iter())
+        .filter(|file| {
+            let text = fs::read_to_string(file).unwrap();
+            ["\"site/", "/site/", "../site"]
+                .iter()
+                .any(|named| text.contains(named))
+        })
+        .map(|file| file.display().to_string())
+        .collect();
+    assert!(readers.is_empty(), "{readers:#?}");
+}
+
 /// A harmless package key is one no code of the tree is built from: no
 /// source names the variable cargo hands its value to the compiler in.
 #[test]

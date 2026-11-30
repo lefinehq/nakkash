@@ -362,6 +362,14 @@ file = "crates/nakkash-eval/rules.toml"
 [[ignore]]
 file = "crates/nakkash-eval/build.rs"
 
+[[ignore]]
+file = "crates/nakkash-eval/confine.toml"
+
+# The documentation site: built from the repository by its own tools, and
+# read by no build of the binary (a test checks no Rust source names it).
+[[ignore]]
+under = "site/"
+
 # The keys of a manifest's [package] or [workspace.package] that only
 # describe the package: a change to these alone redraws nothing. A change
 # to any other part of any manifest is global.
