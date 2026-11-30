@@ -43,6 +43,22 @@ fn a_child_past_its_time_is_stopped() {
 
 #[cfg(unix)]
 #[test]
+fn what_a_child_started_is_stopped_with_it() {
+    // `sleep` runs in a process of its own, as a command followed by
+    // another is not the shell's last; it holds the child's pipes, so the
+    // run would wait the 5 s for it were only the shell killed (as on
+    // Linux before the child's group was).
+    let limits = Limits {
+        wall_ms: 100,
+        resident_mib: 4096,
+    };
+    let exit = sh(limits).run(&args("sleep 5; true"), b"").unwrap();
+    assert_eq!(exit.status, Err(Limit::Time));
+    assert!(exit.elapsed.as_millis() < 3000, "{:?}", exit.elapsed);
+}
+
+#[cfg(unix)]
+#[test]
 fn a_child_ended_by_a_signal_crashed() {
     let exit = sh(Limits::default())
         .run(&args("kill -SEGV $$"), b"")
