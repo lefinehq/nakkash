@@ -2,30 +2,132 @@
 //! They measure what is drawn, so they draw the scene, at a quarter of its
 //! size; `nakkash-query` reads the scene and draws nothing.
 //!
+//! Both are measured in one pass over the frames ([D90]). Each frame is
+//! evaluated once, and every display list made of it shares that state
+//! and the moments its motion blur evaluates, which cost far more than
+//! the rest of a list. `flash` draws each frame whole, copied from a frame
+//! of the same identity drawn before ([`crate::held`]); at each of
+//! `contrast`'s samples the texts read are drawn alone, over and without,
+//! against that same drawing of the frame.
+//!
 //! [D59]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d59-craft-lint-measures-motion-from-the-scene-and-reports-numbers
+//! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
 
 mod contrast;
 mod flash;
 
-use std::sync::LazyLock;
+use std::sync::{LazyLock, Mutex, PoisonError};
 
 use nakkash_format::Result;
 use nakkash_query::Report;
 use nakkash_raster::kurbo::Affine;
 use nakkash_raster::{BlendMode, Frame, Image, Layer, Node, RenderOptions};
+use nakkash_scene::{FrameState, SceneGraph};
 
+use crate::held::Held;
+use crate::render::Moments;
 use crate::session::Session;
+use contrast::{Contrast, Sampled};
+use flash::CELLS;
 
 /// How much smaller than the canvas the gates draw it, on each side.
 const SHRINK: f64 = 0.25;
 
 /// Both gates over the whole scene: `flash`, then `contrast`.
+///
+/// # Errors
+/// The failure to draw a frame whole, of the lowest frame that fails; else
+/// `contrast`'s first failure, in frame order and then paint order.
 pub(crate) fn gates(session: &Session) -> Result<Report> {
-    let mut report = flash::check(session)?;
-    // `flash` draws every frame whole, unless the scene has one frame.
-    let drawn_whole = session.frames()?.len() >= 2;
-    report.join(contrast::check(session, drawn_whole)?);
-    Ok(report)
+    let Found {
+        mut flash,
+        contrast,
+    } = pass(session)?;
+    flash.join(contrast);
+    Ok(flash)
+}
+
+/// What the pass over the frames found, gate by gate.
+struct Found {
+    /// `flash`'s report: nothing measured for a scene of one frame.
+    flash: Report,
+    /// `contrast`'s report.
+    contrast: Report,
+}
+
+/// Both gates measured in one pass over the frames of `session`'s scene,
+/// as [`gates`] fails.
+fn pass(session: &Session) -> Result<Found> {
+    let graph = session.graph()?;
+    let frames = session.frames()?;
+    let fps = graph.root.fps;
+    // A scene of one frame cannot flash, so its frame is drawn whole only
+    // if a text is measured.
+    let flashes = frames.len() >= 2;
+    let contrast = Contrast::new(graph);
+    let held = held(session)?;
+    let means = Mutex::new(vec![[0.0; CELLS]; frames.len()]);
+    let samples: Mutex<Vec<Sampled>> = Mutex::new(Vec::new());
+    session.on_threads(frames, |frame| {
+        let state = session.frame(f64::from(frame)).map_err(|d| (frame, d))?;
+        // Every list of this frame shares the moments its motion blur
+        // evaluates.
+        let moments = Moments::new(graph);
+        let lists =
+            |graph: &SceneGraph, state: &FrameState| session.list_in(graph, state, &moments);
+        let whole = match flashes {
+            true => Some(
+                lists(graph, &state)
+                    .and_then(|list| whole(session, &held, list))
+                    .map_err(|d| (frame, d))?,
+            ),
+            false => None,
+        };
+        if let Some(whole) = &whole {
+            means.lock().unwrap_or_else(PoisonError::into_inner)[frame as usize] =
+                flash::cells(whole);
+        }
+        if contrast.samples(frame) {
+            let seen = contrast.sample(session, frame, &state, &lists, whole.as_ref());
+            samples
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push((frame, seen));
+        }
+        Ok(())
+    })?;
+    let flash = match flashes {
+        true => {
+            let means = means.into_inner().unwrap_or_else(PoisonError::into_inner);
+            flash::report(&means, fps)
+        }
+        false => Report {
+            violations: Vec::new(),
+            passed: 0,
+        },
+    };
+    let samples = samples.into_inner().unwrap_or_else(PoisonError::into_inner);
+    let contrast = contrast.report(samples)?;
+    Ok(Found { flash, contrast })
+}
+
+/// The frames drawn whole by the gates, by identity: room for two a
+/// thread, within the memory budget.
+fn held(session: &Session) -> Result<Held> {
+    let (width, height) = small_size(session, SHRINK)?;
+    let bytes = u64::from(width) * u64::from(height) * 4;
+    Ok(Held::new(bytes, crate::session::threads()))
+}
+
+/// `list`, a frame of `session`'s scene, drawn whole at [`SHRINK`] of its
+/// size: copied when a frame of the same identity was drawn before and is
+/// still held.
+fn whole(session: &Session, held: &Held, list: Frame) -> Result<Image> {
+    let small = shrunk_list(list, SHRINK);
+    let (width, height) = small_size(session, SHRINK)?;
+    let options = RenderOptions::default();
+    let id = nakkash_raster::frame_identity(&small, width, height, options);
+    held.image(id, || draw_small(session, &small, SHRINK, options))
 }
 
 /// `list`, a frame of `session`'s scene, drawn at [`SHRINK`] of its size.
@@ -42,9 +144,20 @@ pub(crate) fn shrunk_by(
     scale: f64,
     options: RenderOptions,
 ) -> Result<Image> {
+    draw_small(session, &shrunk_list(list, scale), scale, options)
+}
+
+/// The size in px of `session`'s canvas drawn at `scale` of its size.
+fn small_size(session: &Session, scale: f64) -> Result<(u32, u32)> {
     let (width, height) = session.canvas()?;
     let side = |px: u32| ((f64::from(px) * scale).ceil() as u32).max(1);
-    let small = Frame {
+    Ok((side(width), side(height)))
+}
+
+/// `list` drawn at `scale` of its size: its nodes in one layer that scales
+/// them.
+fn shrunk_list(list: Frame, scale: f64) -> Frame {
+    Frame {
         background: list.background,
         blending: list.blending,
         nodes: vec![Node::Layer(Layer {
@@ -65,13 +178,21 @@ pub(crate) fn shrunk_by(
             projection: None,
             shared: None,
         })],
-    };
+    }
+}
+
+/// `small`, a list [`shrunk_list`] made at `scale`, drawn with `options`.
+fn draw_small(
+    session: &Session,
+    small: &Frame,
+    scale: f64,
+    options: RenderOptions,
+) -> Result<Image> {
+    let (width, height) = small_size(session, scale)?;
     // On the render's threads, as every drawing is: off them, the rows
     // would go to the thread pool library's own pool, one thread per
     // processor whatever `--threads` says.
-    crate::session::on_pool(|| {
-        nakkash_raster::render_with(&small, side(width), side(height), options)
-    })
+    crate::session::on_pool(|| nakkash_raster::render_with(small, width, height, options))
 }
 
 /// Frame `frame` of `session`'s scene drawn at `shrink` of its size: what
