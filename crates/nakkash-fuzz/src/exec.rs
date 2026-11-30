@@ -2,9 +2,10 @@
 //! nakkash binary, alone, within a wall time and a resident memory.
 //!
 //! A child is `BIN [--threads N] [--mem-mib M] probe`, the request on its
-//! stdin and its answer on its stdout. It is watched while it runs: past
-//! its wall time, or holding more resident memory than its limit, it is
-//! killed and the run says which limit stopped it. A child that exits
+//! stdin and its answer on its stdout, in a process group of its own. It
+//! is watched while it runs: past its wall time, or holding more resident
+//! memory than its limit, its group is killed, with whatever it started,
+//! and the run says which limit stopped it. A child that exits
 //! without an answer crashed: a signal, or an exit code with what it wrote
 //! on stderr. Its stdout and stderr are read while it runs, so neither
 //! pipe fills.
@@ -20,6 +21,7 @@ use std::process::{Command, ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use nakkash_machine::process::{self, Signal};
 use serde::{Deserialize, Serialize};
 
 use crate::probe::{Observed, Request, observe};
@@ -185,12 +187,19 @@ impl Child {
     /// The reason, when it cannot be started.
     pub fn run(&self, args: &[OsString], input: &[u8]) -> Result<Exit, String> {
         let started = Instant::now();
-        let mut child = Command::new(&self.bin)
+        let mut command = Command::new(&self.bin);
+        command
             .args(args)
             .envs(self.env.iter().map(|(k, v)| (k, v)))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
+            .stderr(Stdio::piped());
+        // A group of its own, which a limit stops whole: a process the
+        // child started would otherwise outlive it holding its pipes, and
+        // the run would wait for it, past the limit.
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut command, 0);
+        let mut child = command
             .spawn()
             .map_err(|e| format!("{}: {e}", self.bin.display()))?;
         let stdin = child.stdin.take();
@@ -255,7 +264,11 @@ fn watch(
         .into_iter()
         .find_map(|(limit, past)| past.then_some(limit));
         if let Some(limit) = over {
-            let _ = child.kill();
+            // The child is not reaped yet, so its group's id is still its
+            // own; where groups cannot be signalled, the child alone stops.
+            if process::signal_group(child.id(), Signal::Kill).is_err() {
+                let _ = child.kill();
+            }
             let _ = child.wait();
             return (Err(limit), peak);
         }
