@@ -1,6 +1,6 @@
 {
   "schema": "nakkash.Case.1",
-  "status": "open",
+  "status": "fixed",
   "predicate": {
     "finding": {
       "rule": "overlap",
@@ -39,5 +39,5 @@
     ],
     "seconds": 5.310624875
   },
-  "note": "the overlap rule compares glyph boxes, not the ink that shows: two words a matte keeps apart are reported as overlapping"
+  "note": "the overlap rule compares glyph boxes, not the ink that shows: two words a matte keeps apart are reported as overlapping; fixed by #351 (D104), which this case now replays as fixed"
 }

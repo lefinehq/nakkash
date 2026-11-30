@@ -1,6 +1,6 @@
 {
   "schema": "nakkash.Case.1",
-  "status": "open",
+  "status": "fixed",
   "predicate": {
     "finding": {
       "rule": "contrast",
@@ -35,5 +35,5 @@
     ],
     "seconds": 0.464385917
   },
-  "note": "the contrast rule measures text that an opaque layer above it hides: the text shows nowhere, yet the check reports E contrast"
+  "note": "the contrast rule measures text that an opaque layer above it hides: the text shows nowhere, yet the check reports E contrast; fixed by #351 (D104), which this case now replays as fixed"
 }
