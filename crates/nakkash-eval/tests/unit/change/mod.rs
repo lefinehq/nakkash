@@ -399,6 +399,41 @@ fn causes(verdict: &Verdict) -> &[Cause] {
     vec![("src/shapes.rs", Some(replaced("src/shapes.rs", "use crate::TABLE;", "use crate::*;")))],
     Is::Global
 )]
+#[case::the_visibility_of_a_plain_item_is_code(
+    "vis-plain-item",
+    vec![("src/lib.rs", Some(replaced("src/lib.rs", "pub fn stamp", "pub(crate) fn stamp")))],
+    Is::Code
+)]
+#[case::the_visibility_of_an_item_of_a_plain_file_is_code(
+    "vis-plain-file",
+    vec![("src/identity.rs", Some(replaced("src/identity.rs", "pub fn identity", "fn identity")))],
+    Is::Code
+)]
+#[case::the_visibility_of_a_metric_item_is_code(
+    "vis-metric",
+    vec![("src/diff.rs", Some(replaced("src/diff.rs", "pub fn error", "pub(crate) fn error")))],
+    Is::Code
+)]
+#[case::the_visibility_of_a_platform_cfg_item_is_code(
+    "vis-platform",
+    vec![("src/lib.rs", Some(replaced("src/lib.rs", "pub fn wide", "fn wide")))],
+    Is::Code
+)]
+#[case::the_visibility_of_a_field_is_code(
+    "vis-field",
+    vec![("src/shapes.rs", Some(replaced("src/shapes.rs", "pub side: u32", "pub(crate) side: u32")))],
+    Is::Code
+)]
+#[case::the_visibility_of_a_module_is_code(
+    "vis-module",
+    vec![("src/lib.rs", Some(replaced("src/lib.rs", "mod shapes;", "pub mod shapes;")))],
+    Is::Code
+)]
+#[case::a_visibility_and_a_body_of_a_plain_item_is_plain(
+    "vis-and-body",
+    vec![("src/lib.rs", Some(replaced("src/lib.rs", "pub fn stamp() -> u32 {\n    7", "fn stamp() -> u32 {\n    8")))],
+    Is::Plain
+)]
 #[case::a_build_script_is_global(
     "build",
     vec![("build.rs", Some("fn main() {}\n".to_owned()))],
@@ -412,6 +447,28 @@ fn each_rule_judges_its_change(
     let edits: Vec<(&str, Option<&str>)> = edits.iter().map(|(p, t)| (*p, t.as_deref())).collect();
     let change = judged(&format!("change-{name}"), &edits);
     assert_eq!(is(&change.verdict), expected, "{:#?}", change.verdict);
+}
+
+#[rstest]
+#[case::an_item("vis-names-item", "src/lib.rs", "pub fn stamp", "fn stamp", &["stamp"])]
+#[case::a_struct_s_field("vis-names-field", "src/shapes.rs", "pub side: u32", "side: u32", &["Shape", "side"])]
+#[case::a_module("vis-names-module", "src/lib.rs", "mod shapes;", "pub(crate) mod shapes;", &["shapes"])]
+fn a_change_of_visibility_alone_reaches_the_code_naming_what_it_declares(
+    #[case] name: &str,
+    #[case] path: &str,
+    #[case] from: &str,
+    #[case] to: &str,
+    #[case] names: &[&str],
+) {
+    let text = replaced(path, from, to);
+    let change = judged(&format!("change-{name}"), &[(path, Some(text.as_str()))]);
+    let kinds: Vec<ItemChangeKind> = (change.items.items.iter().map(|item| item.kind))
+        .chain(change.items.modules.iter().map(|module| module.kind))
+        .collect();
+    assert_eq!(kinds, [ItemChangeKind::Visibility]);
+    let (fns, found) = code(&change.verdict);
+    assert!(fns.is_empty(), "{fns:?}");
+    assert_eq!(found, names);
 }
 
 #[test]
@@ -462,7 +519,7 @@ fn a_fn_signature_adds_its_name() {
     let edit = replaced(
         "src/shapes.rs",
         "pub fn area(&self)",
-        "pub(crate) fn area(&self)",
+        "pub fn area(self: &Self)",
     );
     let change = judged(
         "change-signature",

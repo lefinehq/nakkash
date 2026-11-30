@@ -106,6 +106,10 @@ pub struct Item {
     /// trait's covers its header and attributes; its items are items of
     /// their own.
     pub tokens: TokenDigest,
+    /// The digest of its tokens as [`Item::tokens`], with every visibility
+    /// in them made private: equal on both sides of a change of who may
+    /// name it alone.
+    pub bare: TokenDigest,
     /// For a function, the digest of its signature and attributes without
     /// doc attributes, so a change to its body alone can be told apart.
     pub signature: Option<TokenDigest>,
@@ -161,6 +165,9 @@ pub struct ModuleDecl {
     pub conditions: Vec<Cfg>,
     /// The digest of its declaration without doc attributes.
     pub declared: TokenDigest,
+    /// The digest of its declaration as [`ModuleDecl::declared`], its
+    /// visibility made private.
+    pub bare: TokenDigest,
     /// The digest of its file's inner attributes without doc attributes.
     pub inner: TokenDigest,
 }

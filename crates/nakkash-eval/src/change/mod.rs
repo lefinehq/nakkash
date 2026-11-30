@@ -44,7 +44,7 @@ use serde::{Deserialize, Serialize};
 
 use self::cargo::{MANIFEST, ManifestChange};
 use self::files::FileChange;
-use self::items::{ItemChange, ItemChangeKind, ItemChanges, Presence, presence};
+use self::items::{ItemChange, ItemChangeKind, ItemChanges, ModuleChange, Presence, presence};
 use crate::rules::{CodeKind, ItemPath, Match, RepoPath, Rules};
 use crate::source::cfg::Known;
 use crate::source::crates::{self, CrateKind, CrateRoot};
@@ -249,10 +249,7 @@ impl Change {
             findings.push(judge.in_file(&entry.entry.file, cause));
         }
         for module in &items.modules {
-            let cause = Cause::Module {
-                at: format!("{} in {}", module.module.key, module.module.file),
-            };
-            findings.push(judge.in_file(&module.module.file, cause));
+            findings.push(judge.module(module));
         }
         for file in &files {
             findings.extend(judge.includes(file, &items));
@@ -484,10 +481,34 @@ impl Judge<'_> {
         }
     }
 
+    /// A module whose declaration or inner attributes differ: every frame
+    /// may depend on it, unless its visibility alone differs, which binds
+    /// its name where it was not bound (a glob import, a path that now
+    /// resolves) and so reaches the code that names it.
+    fn module(&self, change: &ModuleChange) -> Finding {
+        let module = &change.module;
+        match change.kind.changes_code() {
+            true => self.in_file(
+                &module.file,
+                Cause::Module {
+                    at: format!("{} in {}", module.key, module.file),
+                },
+            ),
+            false => Finding::Code {
+                fns: BTreeSet::new(),
+                names: (module.key.path.name.iter()).map(Ident::new).collect(),
+                modules: BTreeSet::new(),
+                imports: BTreeSet::new(),
+            },
+        }
+    }
+
     /// Stage 1: the reuse machinery. A plain item rule always speaks; a
     /// plain file, folder or extension rule only for items `[[metric]]`
-    /// does not name.
+    /// does not name. A change of visibility alone changes no code, so no
+    /// rule speaks for it.
     fn plain_item(&self, change: &ItemChange) -> Option<Finding> {
+        change.kind.changes_code().then_some(())?;
         let metric = self.is_metric(change);
         let rule = (self.rules.plain.iter()).find(|rule| match rule {
             Match::Item(_) | Match::Kind(_) => self.names(rule, change),
@@ -500,14 +521,14 @@ impl Judge<'_> {
     }
 
     /// Stage 2: what every frame may depend on, by the rules, and a glob
-    /// import, which binds names it does not spell.
+    /// import, which binds names it does not spell, its visibility too. A
+    /// change of visibility alone changes no code, so no rule speaks for
+    /// it.
     fn global_item(&self, change: &ItemChange) -> Option<Finding> {
-        if let Some(rule) = self
-            .rules
-            .global
-            .iter()
-            .find(|rule| self.names(rule, change))
-        {
+        let rule = (self.rules.global.iter())
+            .filter(|_| change.kind.changes_code())
+            .find(|rule| self.names(rule, change));
+        if let Some(rule) = rule {
             return Some(Finding::Global(Cause::Rule {
                 rule: rule.clone(),
                 at: change.key.to_string(),
@@ -523,9 +544,10 @@ impl Judge<'_> {
             })
     }
 
-    /// Stage 6: the measure alone.
+    /// Stage 6: the measure alone, which a change of visibility alone does
+    /// not change.
     fn metric_item(&self, change: &ItemChange) -> Option<Finding> {
-        self.is_metric(change).then(|| Finding::Metric {
+        (change.kind.changes_code() && self.is_metric(change)).then(|| Finding::Metric {
             at: change.key.to_string(),
         })
     }

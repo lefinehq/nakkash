@@ -52,10 +52,21 @@ pub enum ItemChangeKind {
         /// A function's signature or attributes differ.
         signature: bool,
     },
+    /// Both trees have it, its tokens differing in visibility alone: who
+    /// may name it, not what the compiler makes of it.
+    Visibility,
     /// Only the candidate has it.
     Added,
     /// Only the base has it.
     Removed,
+}
+
+impl ItemChangeKind {
+    /// Whether the change may change what the compiler makes of the item:
+    /// any but one of visibility alone.
+    pub fn changes_code(self) -> bool {
+        self != ItemChangeKind::Visibility
+    }
 }
 
 /// One item that differs, as each tree has it.
@@ -133,6 +144,7 @@ pub fn diff(base: &SourceIndex, candidate: &SourceIndex, known: Known) -> ItemCh
         let (before, after) = (b.get(key), c.get(key));
         let kind = match (before, after) {
             (Some(x), Some(y)) if x.tokens == y.tokens => None,
+            (Some(x), Some(y)) if x.bare == y.bare => Some(ItemChangeKind::Visibility),
             (Some(x), Some(y)) => Some(ItemChangeKind::Changed {
                 signature: x.signature != y.signature,
             }),
@@ -197,13 +209,22 @@ fn modules(base: &SourceIndex, candidate: &SourceIndex, known: Known) -> Vec<Mod
     };
     let digests =
         |module: &ModuleDecl| -> (TokenDigest, TokenDigest) { (module.declared, module.inner) };
+    let bare = |module: &ModuleDecl| -> (TokenDigest, TokenDigest) { (module.bare, module.inner) };
     let (b, c) = (modules(base), modules(candidate));
     (b.iter())
         .filter_map(|(key, before)| {
             let after = c.get(key)?;
-            (digests(before) != digests(after)).then(|| ModuleChange {
+            let kind = match (
+                digests(before) == digests(after),
+                bare(before) == bare(after),
+            ) {
+                (true, _) => None,
+                (false, true) => Some(ItemChangeKind::Visibility),
+                (false, false) => Some(ItemChangeKind::Changed { signature: false }),
+            }?;
+            Some(ModuleChange {
                 module: before.clone(),
-                kind: ItemChangeKind::Changed { signature: false },
+                kind,
             })
         })
         .collect()

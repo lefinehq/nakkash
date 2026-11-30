@@ -95,6 +95,36 @@ fn items_are_matched_by_key_and_compared_by_digest() {
 }
 
 #[test]
+fn a_change_of_visibility_alone_is_told_apart() {
+    let base = indexed(
+        "visibility-base",
+        "pub fn a() {}\npub fn b() {}\nstruct S { x: u8 }\nmod m { fn f() {} }\n",
+    );
+    let candidate = indexed(
+        "visibility-candidate",
+        "fn a() {}\npub(crate) fn b() { 1; }\nstruct S { pub x: u8 }\npub mod m { fn f() {} }\n",
+    );
+    let changes = diff(&base, &candidate, Known::named("aarch64-macos"));
+    let found: Vec<(&str, ItemChangeKind)> = (changes.items.iter())
+        .map(|change| (change.key.path.name.as_deref().unwrap(), change.kind))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("S", ItemChangeKind::Visibility),
+            ("a", ItemChangeKind::Visibility),
+            ("b", ItemChangeKind::Changed { signature: true }),
+        ]
+    );
+    let modules: Vec<(Option<&str>, ItemChangeKind)> = (changes.modules.iter())
+        .map(|m| (m.module.key.path.name.as_deref(), m.kind))
+        .collect();
+    assert_eq!(modules, [(Some("m"), ItemChangeKind::Visibility)]);
+    assert!(!ItemChangeKind::Visibility.changes_code());
+    assert!(ItemChangeKind::Changed { signature: false }.changes_code());
+}
+
+#[test]
 fn an_item_compiled_elsewhere_changes_nothing_here() {
     let base = indexed("elsewhere-base", "#[cfg(windows)] fn f() { 1; }\n");
     let candidate = indexed("elsewhere-candidate", "#[cfg(windows)] fn f() { 2; }\n");

@@ -36,16 +36,21 @@ impl Indexer {
         let mut path = module.path.clone();
         path.push(name.clone());
         // The declaration without the module's items: its attributes (an
-        // inline module's inner ones too), visibility and name.
-        let mut head = TokenStream::new();
-        for attr in &declared.attrs {
-            attr.to_tokens(&mut head);
-        }
-        declared.vis.to_tokens(&mut head);
-        declared.mod_token.to_tokens(&mut head);
-        declared.ident.to_tokens(&mut head);
+        // inline module's inner ones too), visibility and name; and the
+        // same with its visibility made private.
+        let head = |vis: &syn::Visibility| {
+            let mut head = TokenStream::new();
+            for attr in &declared.attrs {
+                attr.to_tokens(&mut head);
+            }
+            vis.to_tokens(&mut head);
+            declared.mod_token.to_tokens(&mut head);
+            declared.ident.to_tokens(&mut head);
+            names::walk(head).digest
+        };
         let decl = Declared {
-            digest: names::walk(head).digest,
+            digest: head(&declared.vis),
+            bare: head(&syn::Visibility::Inherited),
             file: module.repo.clone(),
             lines: lines(declared.span()),
         };
@@ -220,6 +225,7 @@ impl Indexer {
                 path: Indexer::path(module, None, None, Some(unraw(&declared.ident))),
                 header: None,
                 tokens: declared.to_token_stream(),
+                bare: super::visibility::bare(declared),
                 signature: None,
                 span: declared.span(),
                 cfg,
@@ -254,6 +260,7 @@ impl Indexer {
             cfg: module.cfg,
             conditions: module.conditions.clone(),
             declared: module.declared.digest,
+            bare: module.declared.bare,
             inner,
         });
     }
