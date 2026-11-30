@@ -247,12 +247,16 @@ pub(crate) fn visible(visit: &Visit<'_>) -> bool {
     visit.visible && visit.opacity > INVISIBLE && visit.drawn().is_some()
 }
 
-/// Whether a node draws anything of its own: a pivot or a sound draws
-/// nothing, so it may sit anywhere.
+/// Whether a node draws anything of its own: a pivot, a camera or a sound
+/// draws nothing, so it may sit anywhere. A camera is the viewpoint its
+/// composition's 3D layers are seen from, not something seen: its box has
+/// no size, and its world transform holds its turn in 3D, which no edit of
+/// its placement moves the way a fix line computes (case
+/// `relation-fix-clears-camera-458`).
 pub(crate) fn draws(visit: &Visit<'_>) -> bool {
     !matches!(
         visit.node.content,
-        ContentState::Pivot | ContentState::Audio
+        ContentState::Pivot | ContentState::Camera | ContentState::Audio
     )
 }
 

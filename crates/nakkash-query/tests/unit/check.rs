@@ -1366,3 +1366,30 @@ fn cut_by_the_layout(from: f64) -> Vec<Measure> {
 fn what_the_layout_cuts_is_found_under_a_push_in(#[case] from: f64, #[case] amount: f64) {
     assert_eq!(cut_by_the_layout(from), [Measure::Overshoot(amount)]);
 }
+
+/// A camera is not measured by the layout rules: it draws nothing, so it
+/// may sit anywhere, as a pivot may. Its world transform holds its turn in
+/// 3D, so a fix line computed for it moved it further off (case
+/// `relation-fix-clears-camera-458`, reduced by the fuzz campaign).
+#[rstest]
+#[case::the_reduced_repro_parented_to_a_rect_that_rises_out(
+    r#"{"id":"l0","rect":"133x41","out":"rise 19f"},
+    {"id":"l1","camera":true,"parent":"l0","orient":[59,-129,170]}"#
+)]
+#[case::turned_and_placed_off_the_canvas(
+    r#"{"id":"l0","rect":"133x41"},
+    {"id":"l1","camera":true,"position":[78,-26],"orient":[59,-129,170]}"#
+)]
+#[case::unturned_under_a_parent_off_the_canvas(
+    r#"{"id":"l0","rect":"133x41","out":"rise 19f"},{"id":"l1","camera":true,"parent":"l0"}"#
+)]
+fn a_camera_off_the_canvas_is_not_checked(#[case] layers: &str) {
+    let r = check_json(&format!(
+        r#"{{"nakkash":1,"size":"156x28","dur":"1f","layers":[{layers}]}}"#
+    ));
+    assert!(
+        r.violations.iter().all(|v| v.address.to_string() != "l1"),
+        "{:?}",
+        r.violations
+    );
+}
