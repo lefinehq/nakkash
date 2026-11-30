@@ -1,0 +1,29 @@
+[package]
+name = "nakkash-fuzz"
+description = "Finds and shrinks nakkash's bugs with nakkash alone: delta debugging over a scene's own tree to the smallest scene that keeps a predicate, and the cases a test replays (D103)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The scene's tables (keys, registries, item kinds) the tree is read from,
+# its validation, which every candidate passes before a predicate sees it,
+# and the one diagnostic type.
+nakkash-format = { path = "../nakkash-format" }
+# The canonical hash a candidate is cached by.
+nakkash-hash = { path = "../nakkash-hash" }
+serde.workspace = true
+serde_json.workspace = true
+# The passes of a reduction, iterated in order and named in its stats.
+strum.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+proptest.workspace = true
+rstest.workspace = true
+
+[lints]
+workspace = true

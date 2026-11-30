@@ -2028,6 +2028,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "nakkash-fuzz"
+version = "0.0.0"
+dependencies = [
+ "nakkash-format",
+ "nakkash-hash",
+ "pretty_assertions",
+ "proptest",
+ "rstest",
+ "serde",
+ "serde_json",
+ "strum",
+]
+
+[[package]]
 name = "nakkash-gpu"
 version = "0.0.0"
 dependencies = [

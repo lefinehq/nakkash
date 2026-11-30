@@ -303,6 +303,9 @@ under = "crates/nakkash-fonts/tests/"
 under = "crates/nakkash-format/tests/"
 
 [[ignore]]
+under = "crates/nakkash-fuzz/tests/"
+
+[[ignore]]
 under = "crates/nakkash-gpu/tests/"
 
 [[ignore]]
