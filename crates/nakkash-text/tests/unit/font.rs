@@ -53,6 +53,12 @@ fn faces_carry_their_weight_slant_and_axes(
         face.variations,
         [(Tag::new(b"opsz"), 14.0), (Tag::new(b"wght"), weight)]
     );
+    assert_eq!(face.weight_axis, Some(100.0..=900.0));
+}
+
+#[test]
+fn a_static_face_has_no_weight_axis() {
+    assert_eq!(regular().weight_axis, None);
 }
 
 #[rstest]

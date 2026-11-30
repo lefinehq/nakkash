@@ -4,6 +4,7 @@
 //! `name` table gives it ([`Face::answers_to`]), so a project that stored an
 //! earlier build's name for it still finds it.
 
+use std::ops::RangeInclusive;
 use std::sync::Arc;
 
 use nakkash_format::{Diagnostic, Kind, Result};
@@ -16,8 +17,8 @@ use skrifa::{FontRef, MetadataProvider, Tag};
 /// Font bytes shared by every face read from them, and by the renderer.
 pub(crate) type Bytes = Arc<dyn AsRef<[u8]> + Send + Sync>;
 
-/// The slant of a face.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// The slant of a face, ordered upright first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Slant {
     /// Upright.
     Normal,
@@ -56,6 +57,11 @@ pub struct Face {
     /// For a named instance of a variable font, its axis settings in user
     /// units, such as `wght` 700; empty for a static face.
     pub variations: Vec<(Tag, f32)>,
+    /// For a named instance of a variable font with a weight axis, the
+    /// lightest and heaviest weight the axis reaches. A render sets only
+    /// named instances, so a weight between two of them is no face; an
+    /// error that lists a family's faces says how far its axis reaches.
+    pub weight_axis: Option<RangeInclusive<f32>>,
     /// The font bytes and the face's index in them, shared with the renderer.
     pub data: FontData,
 }
@@ -115,10 +121,16 @@ fn faces_of(font: &FontRef, data: &FontData, source: &str) -> Result<Vec<Face>> 
             weight: attributes.weight.value(),
             slant,
             variations: Vec::new(),
+            weight_axis: None,
             data: data.clone(),
         }]);
     }
     let axes: Vec<Tag> = font.axes().iter().map(|axis| axis.tag()).collect();
+    let weight_axis = font
+        .axes()
+        .iter()
+        .find(|axis| axis.tag() == WEIGHT_AXIS)
+        .map(|axis| axis.min_value()..=axis.max_value());
     // Named instances without a PostScript name of their own take the
     // variations prefix (or the family without spaces) and the subfamily.
     let prefix = name(font, StringId::VARIATIONS_POSTSCRIPT_NAME_PREFIX)
@@ -152,6 +164,7 @@ fn faces_of(font: &FontRef, data: &FontData, source: &str) -> Result<Vec<Face>> 
                 weight,
                 slant,
                 variations,
+                weight_axis: weight_axis.clone(),
                 data: data.clone(),
             })
         })
@@ -176,8 +189,11 @@ impl Face {
 
 /// `name` as names are compared: in lower case, without spaces or
 /// punctuation, so `Open Sans ExtraBold`, `OpenSans-Extrabold` and
-/// `opensans_extrabold` are one name.
-pub(crate) fn name_key(name: &str) -> String {
+/// `opensans_extrabold` are one name. A fetch compares the names of font
+/// files with a family the same way ([D61]).
+///
+/// [D61]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d61-a-font-is-found-by-the-names-its-face-gives-itself
+pub fn name_key(name: &str) -> String {
     name.chars()
         .filter(|c| c.is_alphanumeric())
         .flat_map(char::to_lowercase)

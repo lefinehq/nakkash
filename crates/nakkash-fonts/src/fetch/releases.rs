@@ -7,6 +7,8 @@ use base64::Engine;
 use nakkash_format::{Diagnostic, Kind, Result};
 use serde::Deserialize;
 
+use nakkash_text::{FontAsk, name_key};
+
 use super::http::Http;
 use super::sources::{GOOGLE_FONTS, Source};
 use crate::{Licence, Origin, Sha256};
@@ -76,15 +78,49 @@ impl RemoteFile {
         stem.contains('[') || stem.ends_with("VF") || stem.contains("Variable")
     }
 
-    /// Whether it may hold the face `postscript`.
-    fn may_hold(&self, postscript: &str) -> bool {
-        if !self.is_variable() {
-            return self.stem() == postscript || self.postscript.as_deref() == Some(postscript);
-        }
-        let italic = |name: &str| name.contains("Italic");
-        italic(self.stem()) == italic(postscript)
+    /// Whether it may hold the face `ask` asks for, by its name alone: a
+    /// static file named for it as a PostScript name (by its stem or the
+    /// name its listing gives), a variable font of its slant, or any file
+    /// of the family it names. Only the faces the file's own `name` table
+    /// gives decide, once it is read.
+    fn may_hold(&self, ask: &FontAsk) -> bool {
+        let name = ask.name.as_str();
+        let named = match self.is_variable() {
+            false => self.stem() == name || self.postscript.as_deref() == Some(name),
+            true => is_italic(self.stem()) == is_italic(name),
+        };
+        named || self.is_of(name)
+    }
+
+    /// Whether its name says it is a file of `family`, as names are
+    /// compared ([`name_key`]), with or without a mark of a variable font:
+    /// `IBMPlexMono-Medium.ttf` is a file of `IBM Plex Mono`, and
+    /// `Inter-Italic[opsz,wght].ttf` and `InterVariable.ttf` are files of
+    /// `Inter`; `InterVariable.ttf` is one of `Inter Variable` too.
+    pub(crate) fn is_of(&self, family: &str) -> bool {
+        let stem = self.stem();
+        let part = stem.split(['-', '[']).next().unwrap_or(stem);
+        let (key, family) = (name_key(part), name_key(family));
+        let unmarked = VARIABLE_MARKS
+            .iter()
+            .find_map(|mark| key.strip_suffix(mark).filter(|rest| !rest.is_empty()));
+        !family.is_empty() && (key == family || unmarked == Some(family.as_str()))
     }
 }
+
+/// What a variable font's file name may end its family with, as names are
+/// compared: `InterVariable.ttf`, `MontserratVF.ttf`.
+const VARIABLE_MARKS: &[&str] = &["variable", "vf"];
+
+/// Whether a file stem or a PostScript name is an italic one.
+fn is_italic(name: &str) -> bool {
+    name.contains("Italic")
+}
+
+/// The files of one flavour of a release that may hold each face asked
+/// for: the index of the ask, and its files in the order a render would
+/// take them.
+pub(crate) type Pick = Vec<(usize, Vec<RemoteFile>)>;
 
 /// Whether `path` is a font file a render can read.
 fn is_font(path: &str) -> bool {
@@ -101,33 +137,52 @@ impl Release {
         }
     }
 
-    /// The flavours of `files` that may hold some of `wanted`, each as the
-    /// file that may hold each face; static files before variable ones.
-    pub(crate) fn candidates(
-        files: &[RemoteFile],
-        wanted: &[String],
-    ) -> Vec<Vec<(String, RemoteFile)>> {
+    /// The flavours of `files` that may hold some of `asks`, in order of
+    /// folder and extension, each with the files that may hold each face:
+    /// static files before variable ones, each in path order. A render
+    /// that loads them in that order takes the first face that answers,
+    /// so that is the file a fetch keeps.
+    pub(crate) fn candidates(files: &[RemoteFile], asks: &[FontAsk]) -> Vec<Pick> {
         let mut flavours: BTreeMap<(String, String), Vec<&RemoteFile>> = BTreeMap::new();
         for file in files {
             flavours.entry(file.flavour()).or_default().push(file);
         }
         flavours
             .into_values()
-            .filter_map(|files| {
-                let picked: Vec<(String, RemoteFile)> = wanted
+            .filter_map(|mut files| {
+                files.sort_by(|a, b| (a.is_variable(), &a.path).cmp(&(b.is_variable(), &b.path)));
+                let picked: Pick = asks
                     .iter()
-                    .filter_map(|name| {
-                        let statics = files.iter().filter(|f| !f.is_variable());
-                        let variables = files.iter().filter(|f| f.is_variable());
-                        statics
-                            .chain(variables)
-                            .find(|f| f.may_hold(name))
-                            .map(|f| (name.clone(), (*f).clone()))
+                    .enumerate()
+                    .filter_map(|(i, ask)| {
+                        let holding: Vec<RemoteFile> = files
+                            .iter()
+                            .filter(|f| f.may_hold(ask))
+                            .map(|f| (*f).clone())
+                            .collect();
+                        (!holding.is_empty()).then_some((i, holding))
                     })
                     .collect();
                 (!picked.is_empty()).then_some(picked)
             })
             .collect()
+    }
+
+    /// The files of one flavour of `files`, the first in order of folder
+    /// and extension that has any, that are files of `family` by their
+    /// names ([`RemoteFile::is_of`]), in path order: what a family offers,
+    /// read when nothing asked for named a file of it.
+    pub(crate) fn family_files(files: &[RemoteFile], family: &str) -> Vec<RemoteFile> {
+        let mut flavours: BTreeMap<(String, String), Vec<RemoteFile>> = BTreeMap::new();
+        for file in files.iter().filter(|f| f.is_of(family)) {
+            flavours
+                .entry(file.flavour())
+                .or_default()
+                .push(file.clone());
+        }
+        let mut first = flavours.into_values().next().unwrap_or_default();
+        first.sort_by(|a, b| a.path.cmp(&b.path));
+        first
     }
 }
 
@@ -378,105 +433,5 @@ fn json<T: for<'de> Deserialize<'de>>(url: &str, body: &[u8]) -> Result<T> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn file(path: &str) -> RemoteFile {
-        RemoteFile {
-            path: path.into(),
-            sha256: None,
-            postscript: None,
-        }
-    }
-
-    #[test]
-    fn reads_the_files_of_a_metadata_file() {
-        let text = r#"name: "Montserrat"
-fonts {
-  name: "Montserrat"
-  filename: "Montserrat[wght].ttf"
-  post_script_name: "Montserrat-Thin"
-}
-fonts {
-  filename: "Montserrat-Italic[wght].ttf"
-  post_script_name: "Montserrat-ThinItalic"
-}
-axes {
-  tag: "wght"
-}
-source {
-  files {
-    filename: "not-a-font"
-  }
-}
-"#;
-        assert_eq!(
-            metadata_files(text),
-            [
-                (
-                    "Montserrat[wght].ttf".into(),
-                    Some("Montserrat-Thin".into())
-                ),
-                (
-                    "Montserrat-Italic[wght].ttf".into(),
-                    Some("Montserrat-ThinItalic".into())
-                ),
-            ]
-        );
-    }
-
-    #[test]
-    fn a_flavour_offers_a_file_for_each_face() {
-        let files = [
-            file("otf/Montserrat-ExtraBold.otf"),
-            file("otf/Montserrat-Medium.otf"),
-            file("ttf/Montserrat-ExtraBold.ttf"),
-            file("variable/Montserrat[wght].ttf"),
-            file("variable/Montserrat-Italic[wght].ttf"),
-        ];
-        let wanted = [
-            "Montserrat-ExtraBold".to_owned(),
-            "Montserrat-MediumItalic".to_owned(),
-        ];
-        let paths: Vec<Vec<String>> = Release::candidates(&files, &wanted)
-            .into_iter()
-            .map(|c| c.into_iter().map(|(_, f)| f.path).collect())
-            .collect();
-        assert_eq!(
-            paths,
-            [
-                vec!["otf/Montserrat-ExtraBold.otf".to_owned()],
-                vec!["ttf/Montserrat-ExtraBold.ttf".to_owned()],
-                vec![
-                    "variable/Montserrat[wght].ttf".to_owned(),
-                    "variable/Montserrat-Italic[wght].ttf".to_owned()
-                ],
-            ]
-        );
-    }
-
-    #[test]
-    fn urls_escape_what_paths_may_hold() {
-        let origin = |repository: &str, reference: &str, path: &str| Origin {
-            repository: repository.into(),
-            reference: reference.into(),
-            path: path.into(),
-        };
-        assert_eq!(
-            url(&origin(
-                "google/fonts",
-                "abc",
-                "ofl/montserrat/Montserrat[wght].ttf"
-            )),
-            "https://raw.githubusercontent.com/google/fonts/abc/ofl/montserrat/Montserrat%5Bwght%5D.ttf"
-        );
-        assert_eq!(
-            url(&origin(
-                "JulietaUla/Montserrat",
-                "v3.100",
-                "otf/Montserrat-ExtraBold.otf"
-            )),
-            "https://raw.githubusercontent.com/JulietaUla/Montserrat/v3.100/otf/Montserrat-ExtraBold.otf"
-        );
-    }
-}
+#[path = "../../tests/unit/fetch/releases.rs"]
+mod tests;

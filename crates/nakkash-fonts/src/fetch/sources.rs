@@ -130,10 +130,15 @@ impl Sources {
         prefix.replace(' ', "")
     }
 
-    /// The sources of the family `prefix`: those listed, else the Google
-    /// Fonts folder that holds it, else none.
+    /// The sources of the family `prefix`: those listed under it in any
+    /// case, as a render compares families, else the Google Fonts folder
+    /// that holds it, else none.
     pub(crate) fn of(&self, prefix: &str, http: &Http) -> Result<Vec<Source>> {
-        if let Some(family) = self.families.iter().find(|f| f.prefix == prefix) {
+        let listed = self
+            .families
+            .iter()
+            .find(|f| f.prefix.eq_ignore_ascii_case(prefix));
+        if let Some(family) = listed {
             return Ok(family.sources.clone());
         }
         let folder = prefix.to_lowercase();

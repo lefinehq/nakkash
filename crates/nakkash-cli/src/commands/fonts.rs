@@ -10,8 +10,8 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use nakkash_engine::{
-    Diagnostic, Kind, LayoutJudge, Result, Session, StoredText, add_fonts_entry, lock_path,
-    missing_fonts, unnamed_fonts, write_document,
+    Diagnostic, Kind, LayoutJudge, Result, Session, StoredText, add_fonts_entry, add_locked,
+    lock_path, missing_fonts, unnamed_fonts, write_document,
 };
 use nakkash_fonts::fetch::{Choice, Fetcher, Request, Resolution, Sources, Unresolved};
 use nakkash_fonts::{Cache, Lock};
@@ -33,16 +33,18 @@ pub struct Fetched {
     pub downloaded: usize,
 }
 
-/// A fetcher on this user's cache and the built-in sources, reporting its
-/// steps on stderr.
-fn fetcher() -> Result<Fetcher> {
-    Ok(Fetcher::new(Cache::user()?, Sources::builtin())
-        .with_progress(|line| eprintln!("  fonts: {line}")))
+/// A fetcher on `cache` and the built-in sources, reporting its steps on
+/// stderr.
+fn fetcher(cache: Cache) -> Fetcher {
+    Fetcher::new(cache, Sources::builtin()).with_progress(|line| eprintln!("  fonts: {line}"))
 }
 
 /// `nakkash fonts fetch`: locks the faces `scene` lacks, keeps the ones its
 /// lock has unless `update`, downloads what the cache lacks, and names the
-/// lock in the scene's `fonts`. Exits 1 when a face was not found.
+/// lock in the scene's `fonts`. A face is wanted when a render would not
+/// find it, by PostScript name or by family, weight and slant, among the
+/// scene's other fonts and the faces its lock keeps. Exits 1 when a face
+/// was not found.
 pub fn fetch(scene: &Path, update: bool, release: Option<&str>) -> Result<ExitCode> {
     let session = Session::open(scene)?;
     let lock_file = session
@@ -51,14 +53,16 @@ pub fn fetch(scene: &Path, update: bool, release: Option<&str>) -> Result<ExitCo
         .next()
         .unwrap_or_else(|| lock_path(scene));
     let kept = match !update && lock_file.is_file() {
-        true => Lock::read(&lock_file)?.fonts,
-        false => Vec::new(),
+        true => Lock::read(&lock_file)?,
+        false => Lock::new(Vec::new()),
     };
-    let wanted: Vec<String> = missing_fonts(session.scene(), &session.unlocked_fonts()?)
-        .into_iter()
-        .filter(|name| !kept.iter().any(|f| &f.postscript == name))
-        .collect();
-    let mut fetcher = fetcher()?;
+    let cache = Cache::user()?;
+    let mut fetcher = fetcher(cache.clone());
+    // What the lock keeps is looked in as a render will look in it.
+    fetcher.install(&kept)?;
+    let mut have = session.unlocked_fonts()?;
+    add_locked(&mut have, &kept, &cache)?;
+    let wanted = missing_fonts(session.scene(), &have);
     let resolution = match wanted.is_empty() {
         true => None,
         false => Some(fetcher.resolve(Request {
@@ -67,7 +71,7 @@ pub fn fetch(scene: &Path, update: bool, release: Option<&str>) -> Result<ExitCo
             release: release.map(str::to_owned),
         })?),
     };
-    let mut fonts = kept;
+    let mut fonts = kept.fonts;
     let (choices, unresolved) = match resolution {
         Some(Resolution {
             lock,
@@ -111,7 +115,7 @@ pub fn for_import(scene: &Path, json: &mut Value, texts: &[StoredText]) -> Resul
         return Ok(Fetched::default());
     }
     let mut judge = LayoutJudge::new(session.scene(), texts, base);
-    let mut fetcher = fetcher()?;
+    let mut fetcher = fetcher(Cache::user()?);
     let resolution = fetcher.resolve(Request {
         fonts: wanted,
         judge: Some(&mut judge),
@@ -174,7 +178,7 @@ pub fn print(fetched: &Fetched) {
         );
     }
     for face in &fetched.unresolved {
-        println!("  not found: {}: {}", face.postscript, face.why);
+        println!("  not found: {}: {}", face.font, face.why);
     }
     if let Some(lock) = &fetched.lock {
         println!(

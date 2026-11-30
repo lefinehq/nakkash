@@ -66,8 +66,8 @@ pub use fidelity::{
     Sample, Scoreboard, Verdict, Window, compare, measure, prepare,
 };
 pub use fonts::{
-    LOCK_EXTENSION, LayoutJudge, add_fonts_entry, font_names, lock_path, missing_fonts,
-    unnamed_fonts,
+    LOCK_EXTENSION, LayoutJudge, add_fonts_entry, add_locked, font_asks, font_names, lock_path,
+    missing_fonts, unnamed_fonts,
 };
 pub use geometry::{
     LineCheck, LineGeometry, TEXT_TOLERANCE, TextCheck, TextGeometry, box_for_breaks, check_text,

@@ -23,8 +23,10 @@ nakkash-text = { path = "../nakkash-text", optional = true }
 ureq = { workspace = true, optional = true }
 
 [dev-dependencies]
+insta.workspace = true
 pretty_assertions.workspace = true
 rstest.workspace = true
+skrifa.workspace = true
 
 [lints]
 workspace = true
