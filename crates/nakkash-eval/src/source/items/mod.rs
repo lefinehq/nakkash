@@ -19,6 +19,8 @@
 //!   ([`Reason::NestedItem`]).
 //! - **A `use` line** is keyed by what it imports (`uses`), so removing
 //!   one changes the key of no other.
+//! - **A visibility** is left out of a second digest of each item
+//!   (`visibility`), so a change to it alone tells itself apart.
 //! - **An impl or a trait** is recorded by its header, and each of its items
 //!   as an item of its own, named by the impl's self type and trait.
 
@@ -45,6 +47,7 @@ mod declares;
 mod modules;
 mod nested;
 mod uses;
+mod visibility;
 
 use attrs::{attrs, impl_item_attrs, item_attrs, trait_item_attrs};
 use declares::{declares, fn_kind, signature, type_name, type_names, unraw};
@@ -83,6 +86,7 @@ pub fn index(tree: &Path, roots: &[CrateRoot]) -> Result<SourceIndex> {
             attr_conditions: Vec::new(),
             declared: Declared {
                 digest: names::walk(TokenStream::new()).digest,
+                bare: names::walk(TokenStream::new()).digest,
                 file: root.root.clone(),
                 lines: (1, 1),
             },
@@ -159,6 +163,8 @@ struct Module {
 struct Declared {
     /// The digest of `mod name` with its attributes.
     digest: TokenDigest,
+    /// The same, its visibility made private.
+    bare: TokenDigest,
     /// The file it is written in.
     file: RepoPath,
     /// Its lines.
@@ -191,6 +197,8 @@ struct Found<'a> {
     header: Option<String>,
     /// Its tokens.
     tokens: TokenStream,
+    /// Its tokens with every visibility made private.
+    bare: TokenStream,
     /// A function's signature and attributes.
     signature: Option<TokenStream>,
     /// Its span.
@@ -303,6 +311,7 @@ impl Indexer {
             path: Indexer::path(module, None, None, name.map(unraw)),
             header: None,
             tokens: item.to_token_stream(),
+            bare: visibility::bare(item),
             signature,
             span: item.span(),
             cfg,
@@ -381,6 +390,7 @@ impl Indexer {
                 path: Indexer::path(module, None, None, Some(name.clone())),
                 header: None,
                 tokens,
+                bare: visibility::bare(&header),
                 signature: None,
                 span: declared.span(),
                 cfg,
@@ -418,6 +428,7 @@ impl Indexer {
                     path: Indexer::path(module, None, Some(name.clone()), ident.map(unraw)),
                     header: None,
                     tokens: member.to_token_stream(),
+                    bare: visibility::bare(member),
                     signature,
                     span: member.span(),
                     cfg: cfg.max(attrs.cfg),
@@ -488,6 +499,7 @@ impl Indexer {
                 path: Indexer::path(module, impl_of.clone(), trait_of.clone(), None),
                 header: header.clone(),
                 tokens,
+                bare: visibility::bare(&head),
                 signature: None,
                 span: declared.span(),
                 cfg,
@@ -538,6 +550,7 @@ impl Indexer {
                     ),
                     header: header.clone(),
                     tokens: member.to_token_stream(),
+                    bare: visibility::bare(member),
                     signature,
                     span: member.span(),
                     cfg: cfg.max(attrs.cfg),
@@ -589,6 +602,7 @@ impl Indexer {
             mut names,
             calls,
         } = names::walk(found.tokens);
+        let bare = names::walk(found.bare).digest;
         names.extend(found.inherited.iter().cloned());
         let mut opaque = Vec::new();
         for call in &calls {
@@ -661,6 +675,7 @@ impl Indexer {
                 conditions: found.conditions,
                 attr_conditions: found.attr_conditions,
                 tokens: digest,
+                bare,
                 signature: found.signature.map(|tokens| names::walk(tokens).digest),
                 names,
                 declares: found.declares,

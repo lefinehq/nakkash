@@ -618,7 +618,7 @@ fn the_change(change: &Change, located: &[Located]) -> Checked<()> {
     }
     for item in &change.items.items {
         let ours = located.iter().any(|l| match item.kind {
-            ItemChangeKind::Changed { .. } => item.key == l.key,
+            ItemChangeKind::Changed { .. } | ItemChangeKind::Visibility => item.key == l.key,
             ItemChangeKind::Added => item.candidate.as_ref().is_some_and(|c| {
                 c.file == l.region.file
                     && c.key.path.krate == l.region.item.krate

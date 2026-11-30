@@ -44,6 +44,7 @@ syn = { version = "2", default-features = false, features = [
   "parsing",
   "printing",
   "visit",
+  "visit-mut",
 ] }
 
 [build-dependencies]
