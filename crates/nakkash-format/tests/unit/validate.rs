@@ -950,3 +950,95 @@ fn path_keys_of_another_structure_are_still_refused(#[case] keys: &str, #[case] 
     ));
     assert_eq!(fails(&json), at(Kind::Invalid, place));
 }
+
+/// A value of the written form of each key of [`crate::ONLY_ON`].
+fn only_on_value(key: &str) -> &'static str {
+    match key {
+        "fill" => r##""#FFFFFF""##,
+        "overrides" => r#"{"t":{"opacity":0.5}}"#,
+        "crop" => "[0,0,10,10]",
+        "fit" => r#""shrink""#,
+        "box" => "[100,50]",
+        "cutout" => r#"{"prompts":[{"frame":0,"box":[0,0,10,10]}]}"#,
+        "tracks" => r#"[{"id":"a","corners":[[0,0],[1,0],[1,1],[0,1]]}]"#,
+        "font" => r#""Inter 20""#,
+        "style" => r#"{"tracking":20}"#,
+        "runs" | "paragraphs" | "animate" => "[]",
+        _ => "true",
+    }
+}
+
+#[test]
+fn a_key_only_some_contents_take_is_refused_on_any_other() {
+    for only in crate::ONLY_ON {
+        assert!(crate::LAYER_KEYS.contains(&only.key), "{}", only.key);
+        assert!(
+            only.contents
+                .iter()
+                .all(|c| crate::CONTENT_KEYS.contains(c)),
+            "{}",
+            only.key
+        );
+        let json = format!(
+            r#"{{"nakkash":1,"dur":"1s","layers":[{{"id":"p","pivot":true,"{}":{}}}]}}"#,
+            only.key,
+            only_on_value(only.key)
+        );
+        let e = err(&json);
+        assert_eq!(e.kind, Kind::Conflict, "{}: {e}", only.key);
+        assert!(
+            e.message
+                .contains(&format!("`{}` only applies to", only.key)),
+            "{e}"
+        );
+    }
+}
+
+#[test]
+fn a_filter_layer_is_held_only_to_the_rows_that_say_so() {
+    for only in crate::ONLY_ON {
+        let json = format!(
+            r#"{{"nakkash":1,"dur":"1s","layers":[{{"id":"f","fx":[{{"gaussian-blur":4}}],"{}":{}}}]}}"#,
+            only.key,
+            only_on_value(only.key)
+        );
+        let refused = parse_document(&json)
+            .err()
+            .is_some_and(|e| e.message.contains("only applies to"));
+        assert_eq!(refused, only.on_filter, "{}", only.key);
+    }
+}
+
+#[test]
+fn a_played_row_is_refused_on_every_content_but_its_own() {
+    use crate::property::Prop;
+    // A layer of each content that needs no file, and audio, whose file
+    // validation does not open.
+    let layers = [
+        ("text", r#""text":"Hi""#),
+        ("rect", r#""rect":"10x10""#),
+        ("shapes", r#""shapes":[{"rect":[4,4]}]"#),
+        ("comp", r#""comp":"c""#),
+        ("pivot", r#""pivot":true"#),
+        ("camera", r#""camera":true"#),
+        ("audio", r#""audio":"a.wav""#),
+    ];
+    for (prop, contents) in Prop::PLAYED {
+        for (content, written) in layers {
+            let json = format!(
+                r#"{{"nakkash":1,"dur":"1s","comps":{{"c":{{"size":"10x10","dur":"1s","layers":[]}}}},"layers":[{{"id":"l",{written},"{}":1}}]}}"#,
+                prop.name()
+            );
+            let refused = parse_document(&json).err().is_some_and(|e| {
+                e.message
+                    .contains(&format!("`{}` only applies to", prop.name()))
+            });
+            assert_eq!(
+                refused,
+                !contents.contains(&content),
+                "{} on {content}",
+                prop.name()
+            );
+        }
+    }
+}

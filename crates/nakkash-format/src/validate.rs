@@ -749,7 +749,7 @@ fn adjusts(doc: &LayerDoc, layer: &Layer) -> Result<bool> {
 
 /// The layer properties an entrance can move text parts by: those a text
 /// animator has under the same name and meaning.
-pub(crate) const PART_PROPS: [&str; 4] = ["position", "scale", "rotate", "opacity"];
+pub const PART_PROPS: [&str; 4] = ["position", "scale", "rotate", "opacity"];
 
 /// Checks an entrance that moves the parts of a text: the layer must be
 /// text, and its preset may move only what a text animator can.
@@ -1203,14 +1203,9 @@ fn content(doc: &LayerDoc, context: &Context) -> Result<Content> {
         (Some(key), None) => key,
         // Only effects: a filter layer.
         (None, _) if doc.fx.as_ref().is_some_and(|List(fx)| !fx.is_empty()) => {
-            only_on(doc.fill.is_some(), FILL, FX, &[TEXT, RECT])?;
-            only_on(doc.frame.is_some(), BOX, FX, &[TEXT, IMAGE, VIDEO])?;
-            only_on(doc.collapse.is_some(), COLLAPSE, FX, &[COMP])?;
-            only_on(doc.crop.is_some(), CROP, FX, &[IMAGE])?;
-            only_on(doc.continuous.is_some(), CONTINUOUS, FX, &[IMAGE])?;
-            only_on(doc.fit.is_some(), FIT, FX, &[TEXT, IMAGE, VIDEO])?;
-            only_on(doc.cutout.is_some(), CUTOUT, FX, &[VIDEO])?;
-            only_on(doc.tracks.is_some(), TRACKS, FX, &[VIDEO])?;
+            for only in ONLY_ON.iter().filter(|only| only.on_filter) {
+                only_on((only.written)(doc), only.key, FX, only.contents)?;
+            }
             return Ok(Content::Filter);
         }
         (None, _) => return Err(Diagnostic::new(Kind::Missing, one_of()).expected(EXAMPLE)),
@@ -1220,24 +1215,8 @@ fn content(doc: &LayerDoc, context: &Context) -> Result<Content> {
                 .expected(EXAMPLE));
         }
     };
-    only_on(doc.fill.is_some(), FILL, key, &[TEXT, RECT])?;
-    only_on(!doc.overrides.0.is_empty(), OVERRIDES, key, &[COMP])?;
-    only_on(doc.collapse.is_some(), COLLAPSE, key, &[COMP])?;
-    only_on(doc.crop.is_some(), CROP, key, &[IMAGE])?;
-    only_on(doc.continuous.is_some(), CONTINUOUS, key, &[IMAGE])?;
-    only_on(doc.fit.is_some(), FIT, key, &[TEXT, IMAGE, VIDEO])?;
-    only_on(doc.frame.is_some(), BOX, key, &[TEXT, IMAGE, VIDEO])?;
-    only_on(doc.cutout.is_some(), CUTOUT, key, &[VIDEO])?;
-    only_on(doc.tracks.is_some(), TRACKS, key, &[VIDEO])?;
-    let Object(style) = &doc.style;
-    for (written, name) in [
-        (doc.font.is_some(), FONT),
-        (!style.is_empty(), STYLE),
-        (doc.runs.is_some(), RUNS),
-        (doc.paragraphs.is_some(), PARAGRAPHS),
-        (doc.animate.is_some(), ANIMATE),
-    ] {
-        only_on(written, name, key, &[TEXT])?;
+    for only in &ONLY_ON {
+        only_on((only.written)(doc), only.key, key, only.contents)?;
     }
     match key {
         TEXT => Ok(Content::Text(Box::new(text::text(
@@ -1526,6 +1505,53 @@ fn default_font() -> Font {
         weight: 400,
     }
 }
+
+/// A layer key that only some contents take.
+#[derive(Debug, Clone, Copy)]
+pub struct OnlyOn {
+    /// The key.
+    pub key: &'static str,
+    /// The [`CONTENT_KEYS`] of the layers that take it.
+    pub contents: &'static [&'static str],
+    /// Whether a filter layer, which has only `fx`, is held to it too.
+    pub on_filter: bool,
+    /// Whether a layer writes it.
+    written: fn(&LayerDoc) -> bool,
+}
+
+/// The layer keys only some contents take, in the order validation checks
+/// them: a key not listed applies to every layer.
+pub const ONLY_ON: [OnlyOn; 14] = {
+    const fn row(
+        key: &'static str,
+        contents: &'static [&'static str],
+        on_filter: bool,
+        written: fn(&LayerDoc) -> bool,
+    ) -> OnlyOn {
+        OnlyOn {
+            key,
+            contents,
+            on_filter,
+            written,
+        }
+    }
+    [
+        row(FILL, &[TEXT, RECT], true, |d| d.fill.is_some()),
+        row(OVERRIDES, &[COMP], false, |d| !d.overrides.0.is_empty()),
+        row(COLLAPSE, &[COMP], true, |d| d.collapse.is_some()),
+        row(CROP, &[IMAGE], true, |d| d.crop.is_some()),
+        row(CONTINUOUS, &[IMAGE], true, |d| d.continuous.is_some()),
+        row(FIT, &[TEXT, IMAGE, VIDEO], true, |d| d.fit.is_some()),
+        row(BOX, &[TEXT, IMAGE, VIDEO], true, |d| d.frame.is_some()),
+        row(CUTOUT, &[VIDEO], true, |d| d.cutout.is_some()),
+        row(TRACKS, &[VIDEO], true, |d| d.tracks.is_some()),
+        row(FONT, &[TEXT], false, |d| d.font.is_some()),
+        row(STYLE, &[TEXT], false, |d| !d.style.0.is_empty()),
+        row(RUNS, &[TEXT], false, |d| d.runs.is_some()),
+        row(PARAGRAPHS, &[TEXT], false, |d| d.paragraphs.is_some()),
+        row(ANIMATE, &[TEXT], false, |d| d.animate.is_some()),
+    ]
+};
 
 /// `key`, when written, needs a layer that draws one of `contents`.
 fn only_on(written: bool, key: &str, content: &str, contents: &[&str]) -> Result<()> {

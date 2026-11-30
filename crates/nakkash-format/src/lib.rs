@@ -76,7 +76,7 @@ pub fn color(value: &serde_json::Value) -> Option<[f64; 4]> {
 }
 pub use rewrite::write_over;
 pub use spring::Spring;
-pub use validate::CONTENT_KEYS;
+pub use validate::{CONTENT_KEYS, ONLY_ON, OnlyOn, PART_PROPS};
 pub use value::{Value, ValueType};
 pub use write::write_document;
 

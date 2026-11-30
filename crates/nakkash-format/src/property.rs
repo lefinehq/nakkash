@@ -518,6 +518,15 @@ impl Prop {
     /// The rows only a camera may set or animate.
     pub const CAMERA: [Prop; 3] = [Prop::ZOOM, Prop::TARGET, Prop::TARGET_Z];
 
+    /// The rows only layers that play content may set or animate, each with
+    /// the content keys of those layers: the time a composition or a video
+    /// shows, the gain of a sound. Validation refuses them on any other
+    /// layer; a test keeps the two in step.
+    pub const PLAYED: [(Prop, &'static [&'static str]); 2] = [
+        (Prop::REMAP, &[crate::key::COMP, crate::key::VIDEO]),
+        (Prop::VOLUME, &[crate::key::AUDIO, crate::key::COMP]),
+    ];
+
     const fn layer(index: usize) -> Prop {
         Prop::of(&LAYER, index)
     }
