@@ -531,12 +531,25 @@ fn items_with_one_path_are_told_apart_by_their_count() {
         )],
     );
     let index = index(&root, &[library()]).unwrap();
-    let keys: Vec<(Option<&str>, u32)> = (index.items.iter())
-        .map(|item| (item.key.path.name.as_deref(), item.key.nth))
+    let keys: Vec<(Option<&str>, Option<&str>, u32)> = (index.items.iter())
+        .map(|item| {
+            (
+                item.key.path.name.as_deref(),
+                item.key.header.as_deref(),
+                item.key.nth,
+            )
+        })
         .collect();
+    // Two `use` lines are told apart by what they import, each first of
+    // its own.
     assert_eq!(
         keys,
-        [(Some("twice"), 0), (Some("twice"), 1), (None, 0), (None, 1)]
+        [
+            (Some("twice"), None, 0),
+            (Some("twice"), None, 1),
+            (None, Some("use a :: b ;"), 0),
+            (None, Some("use c :: d ;"), 0)
+        ]
     );
 }
 
