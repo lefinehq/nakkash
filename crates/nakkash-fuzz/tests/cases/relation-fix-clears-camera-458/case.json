@@ -1,6 +1,6 @@
 {
   "schema": "nakkash.Case.1",
-  "status": "open",
+  "status": "fixed",
   "predicate": {
     "relation": {
       "name": "fix-clears"
@@ -8,7 +8,7 @@
   },
   "frames": [],
   "signature": "relation fix-clears",
-  "note": "found by the fuzz campaign (guided hour, case 458): the fix line printed for a rect whose exit outlasts a one-frame scene, with a camera parented to it, is refused or leaves its finding",
+  "note": "found by the fuzz campaign (guided hour, case 458): the fix line printed for a rect whose exit outlasts a one-frame scene, with a camera parented to it, is refused or leaves its finding; fixed: a camera draws nothing, so the layout rules no longer measure it, as they do not measure a pivot; its world transform holds its turn in 3D, so the fix line printed for it moved it further off",
   "reduction": {
     "tests": 63,
     "cached": 35,
