@@ -1,7 +1,7 @@
 // Checks the built site in `dist/`: every link and asset a page points at
 // inside the site exists, every `#anchor` is a heading or element on the
 // page it names, and the files a static host needs are there (the 404
-// page, the sitemap, the search index). Links that leave the site are not
+// page, the sitemap, the search index, `llms.txt`). Links that leave the site are not
 // fetched: the build stays offline. The build already fails on a broken
 // link inside the Markdown (`src/content/docs.ts`); this catches what the
 // layout and the generated pages link to.
@@ -73,7 +73,7 @@ for (const [file, page] of pages) {
   }
 }
 
-for (const required of ["404.html", "sitemap.xml", "pagefind/pagefind.js", "robots.txt"]) {
+for (const required of ["404.html", "sitemap.xml", "pagefind/pagefind.js", "robots.txt", "llms.txt"]) {
   if (!existsSync(join(DIST, required))) problems.push(`dist/${required} is missing`);
 }
 

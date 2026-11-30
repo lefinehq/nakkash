@@ -60,6 +60,7 @@ export const sidebar: Group[] = [
       "docs/guide/install.md",
       "docs/guide/first-render.md",
       "docs/guide/getting-started.md",
+      "docs/guide/for-agents.md",
       "docs/guide/from-scratch.md",
       "docs/guide/fill-a-template.md",
       "docs/guide/gallery.md",

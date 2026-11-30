@@ -16,6 +16,7 @@ pnpm run build    # dist/: the pages, the search index, then a check of every li
 | The sidebar, the site's origin and the repository's address | `site.config.ts` |
 | Markdown to pages, and how each relative link resolves | `src/content/docs.ts`, `src/content/markdown.ts` |
 | The pages generated from code | `src/content/generated.ts` |
+| `llms.txt`, generated from the skills and the pages | `src/content/llms.ts` |
 | The layout, search and theme | `src/components/`, `src/routes/`, `src/global.css` |
 | The check of the built pages | `scripts/check-site.mjs` |
 

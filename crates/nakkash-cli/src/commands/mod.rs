@@ -20,6 +20,7 @@ pub mod instance;
 pub mod ml;
 pub mod render;
 pub mod roles;
+pub mod skill;
 pub mod slots;
 pub mod vary;
 

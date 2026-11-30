@@ -43,7 +43,7 @@ nakkash at my-film/launch.json 1s title
 ```
 
 ```text
-title x=960 y=260 w=580.8 h=115.2
+title x=960 y=260 w=633.42 h=116.16
 ```
 
 `at` tells you where a layer is at a moment and how big it is, without rendering a frame.

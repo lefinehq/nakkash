@@ -369,7 +369,10 @@ fn add_axis(spec: &mut Spec, axis: &str) -> Result<()> {
     };
     let bad = || {
         Diagnostic::new(Kind::Invalid, format!("`{axis}` is not an axis"))
-            .expected("palette[=scheme], brand=#hex, type[=contrast|same], copy=long|<text>, format=9:16, timing=15s, bpm=120, music=<file>, pace=snappy|calm, rows=<file>, look[=chrome|acid|amber|paper|duotone|crimson], look-fonts=<dir>")
+            .expected(format!(
+                "palette[=scheme], brand=#hex, type[=contrast|same], copy=long|<text>, format=9:16, timing=15s, bpm=120, music=<file>, pace=snappy|calm, rows=<file>, look[={}], look-fonts=<dir>",
+                LOOKS.join("|")
+            ))
     };
     match name {
         "palette" => {
@@ -415,7 +418,7 @@ fn add_axis(spec: &mut Spec, axis: &str) -> Result<()> {
         }
         "look" => {
             let l = spec.look.get_or_insert_with(LookSpec::default);
-            // `look=acid,amber` names several, taken in turn.
+            // `look=riso,ember` names several, taken in turn.
             for name in value.iter().flat_map(|v| v.split(',')).map(str::trim) {
                 if !LOOKS.contains(&name) {
                     return Err(
