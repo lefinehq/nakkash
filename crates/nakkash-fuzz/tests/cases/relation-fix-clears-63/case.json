@@ -1,0 +1,35 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "open",
+  "predicate": {
+    "relation": {
+      "name": "fix-clears"
+    }
+  },
+  "frames": [],
+  "signature": "relation fix-clears",
+  "reduction": {
+    "tests": 31,
+    "cached": 13,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 14,
+    "rounds": 2,
+    "before": {
+      "nodes": 64,
+      "fields": 56,
+      "bytes": 2394
+    },
+    "after": {
+      "nodes": 3,
+      "fields": 1,
+      "bytes": 169
+    },
+    "frames": [
+      3,
+      0
+    ],
+    "seconds": 3.25312425
+  },
+  "note": "found by calibration (seed 63): the fix line printed for an instance of a composition larger than the canvas, holding a text, is refused or leaves its finding"
+}

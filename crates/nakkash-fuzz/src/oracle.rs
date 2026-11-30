@@ -13,7 +13,8 @@
 //! - `threads`: which thread counts drew alike, as groups (`1|2,14`);
 //! - `builds`: that two binaries' digests differ, the lines only one of
 //!   their checks prints (numbers hidden), or how their exits differ;
-//! - `region`: that the region differs from the stored frame past `max`.
+//! - `region`: that the region differs from the stored frame past `max`;
+//! - `relation`: that a metamorphic relation is violated ([`crate::relation`]).
 //!
 //! A probe a limit stopped, or that crashed when the predicate is not
 //! `crash`, leaves the candidate unresolved.
@@ -28,6 +29,10 @@ use serde_json::Value;
 use crate::exec::{Child, Run, Runner};
 use crate::predicate::{Candidate, Compare, Predicate, Signature, Spec, Verdict, Witness};
 use crate::probe::{Answer, Ask, Panic, Request, RequestSchema};
+
+mod relation;
+
+pub use relation::Judged;
 
 /// A case's predicate, tested by probes.
 #[derive(Debug, Clone)]
@@ -53,9 +58,7 @@ impl Predicate for Oracle {
                 layer,
                 witness,
             } => self.finding(candidate, rule, layer.as_deref(), witness.as_ref()),
-            Spec::Relation { name } => {
-                Verdict::Unresolved(format!("the relation `{name}` is not one this build tests"))
-            }
+            Spec::Relation { name } => self.relation(candidate, name),
             Spec::Threads { counts } => self.threads(candidate, counts),
             Spec::Builds { old, new, compare } => self.builds(candidate, old, new, *compare),
             Spec::Region { frame, rect, max } => self.region(candidate, frame, *rect, *max),
@@ -167,8 +170,20 @@ impl Oracle {
 
     /// Holds when the frames' digests differ between thread counts.
     fn threads(&self, c: Candidate<'_>, counts: &[usize]) -> Verdict {
+        // A child's own thread count caps the counts, so a run on a shared
+        // machine holds to its share: 1, 2 and 14 at a cap of 4 are 1, 2, 4.
+        let cap = match &self.runner {
+            Runner::Child(child) => child.threads,
+            Runner::InProcess => None,
+        };
+        let mut capped: Vec<usize> = Vec::new();
+        for count in counts.iter().map(|&n| cap.map_or(n, |cap| n.min(cap))) {
+            if !capped.contains(&count) {
+                capped.push(count);
+            }
+        }
         let mut drawn: Vec<(usize, Vec<Answer>)> = Vec::new();
-        for &count in counts {
+        for &count in &capped {
             let runner = match &self.runner {
                 Runner::Child(child) => Runner::Child(Child {
                     threads: Some(count),

@@ -15,6 +15,8 @@
 //! - [`probe`]: one nakkash process observing one candidate, and
 //!   [`exec`], where it runs: here, or in a bounded child of any binary;
 //! - [`oracle`]: the predicates of a case, tested by probes;
+//! - [`relation`]: the metamorphic relations, each a test, a rule and a
+//!   reason, and [`compare`], how far one frame is from another;
 //! - [`localise`]: what in nakkash's own frame makes a region differ from
 //!   a reference render;
 //! - [`case`]: a scene with its predicate, frames and signature, as a
@@ -25,6 +27,7 @@
 //! [D103]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d103-bugs-are-shrunk-to-minimal-scenes-by-delta-debugging-and-found-by-scenes-generated-from-the-formats-tables-and-judged-by-metamorphic-relations
 
 pub mod case;
+pub mod compare;
 pub mod ddmin;
 pub mod exec;
 pub mod generate;
@@ -35,6 +38,7 @@ pub mod predicate;
 pub mod probe;
 pub mod reduce;
 pub mod refs;
+pub mod relation;
 pub mod tree;
 
 #[cfg(test)]

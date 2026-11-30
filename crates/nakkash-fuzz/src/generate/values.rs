@@ -2,8 +2,8 @@
 //! number, a point `[x, y]`, a colour `#RRGGBB`, path data, three angles.
 //!
 //! Most draws fall inside the range. A side the range leaves open is drawn
-//! at a scale from a tenth to a few hundred away from the rest, on either
-//! side, so a scale is as often 0.4 as 40 and a turn as often 3° as 300°.
+//! at a scale from a tenth to a hundred away from the rest, on either
+//! side, so a scale is as often 0.4 as 40 and a turn as often 3° as 90°.
 //! About one draw in four is an edge the code may treat apart: an end of
 //! the range, zero, the rest, or a hair inside an end. Nothing is drawn
 //! outside the range: validation refuses such a value, so it would test
@@ -19,7 +19,7 @@ use super::rng::Rng;
 const EDGE: f64 = 0.25;
 
 /// The widest step from the rest on an open side: ten to this power.
-const OPEN_DECADES: f64 = 2.6;
+const OPEN_DECADES: f64 = 2.0;
 
 /// A hair inside an end.
 const HAIR: f64 = 0.01;
@@ -69,7 +69,7 @@ pub fn draw(rng: &mut Rng, spec: &PropertySpec) -> f64 {
     rounded(n).clamp(lo, hi)
 }
 
-/// A distance from a tenth to a few hundred, even in its logarithm.
+/// A distance from a tenth to a hundred, even in its logarithm.
 fn away(rng: &mut Rng) -> f64 {
     10_f64.powf(-1.0 + (OPEN_DECADES + 1.0) * rng.unit())
 }

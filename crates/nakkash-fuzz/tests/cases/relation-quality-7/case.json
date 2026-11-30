@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "open",
+  "predicate": {
+    "relation": {
+      "name": "quality"
+    }
+  },
+  "frames": [
+    0
+  ],
+  "signature": "relation quality",
+  "reduction": {
+    "tests": 85,
+    "cached": 94,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 0,
+    "rounds": 5,
+    "before": {
+      "nodes": 70,
+      "fields": 47,
+      "bytes": 2286
+    },
+    "after": {
+      "nodes": 3,
+      "fields": 3,
+      "bytes": 169
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 4.244904709
+  },
+  "note": "found by calibration (seed 7): a text scaled by a text animator drawn `fast` is more than two levels from `precise`; replays in an optimised build only: a debug build draws its `fast` frame within two levels"
+}

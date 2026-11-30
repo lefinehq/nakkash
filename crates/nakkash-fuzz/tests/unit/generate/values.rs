@@ -57,8 +57,10 @@ fn an_open_side_is_drawn_near_and_far_on_both_sides_of_the_rest() {
     let mut rng = Rng::new(5);
     let drawn: Vec<f64> = (0..400).map(|_| draw(&mut rng, spec("rotate"))).collect();
     assert!(drawn.iter().any(|n| n.abs() > 0.0 && n.abs() < 1.0));
-    assert!(drawn.iter().any(|n| *n > 100.0));
-    assert!(drawn.iter().any(|n| *n < -100.0));
+    // A hundred at most from the rest, on either side.
+    assert!(drawn.iter().any(|n| *n > 50.0));
+    assert!(drawn.iter().any(|n| *n < -50.0));
+    assert!(drawn.iter().all(|n| n.abs() <= 100.0));
 }
 
 #[test]

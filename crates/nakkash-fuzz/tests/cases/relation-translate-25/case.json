@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "open",
+  "predicate": {
+    "relation": {
+      "name": "translate"
+    }
+  },
+  "frames": [
+    7
+  ],
+  "signature": "relation translate",
+  "reduction": {
+    "tests": 57,
+    "cached": 26,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 2,
+    "rounds": 3,
+    "before": {
+      "nodes": 83,
+      "fields": 49,
+      "bytes": 2429
+    },
+    "after": {
+      "nodes": 4,
+      "fields": 0,
+      "bytes": 112
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 1.757440208
+  },
+  "note": "found by calibration (seed 25): a star stroked under a `wrap` effect does not move by the 3 px its composition moves; 21 levels apart inside the 32 px margin"
+}

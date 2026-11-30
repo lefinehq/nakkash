@@ -1,0 +1,35 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "open",
+  "predicate": {
+    "relation": {
+      "name": "fix-clears"
+    }
+  },
+  "frames": [],
+  "signature": "relation fix-clears",
+  "reduction": {
+    "tests": 53,
+    "cached": 26,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 14,
+    "rounds": 3,
+    "before": {
+      "nodes": 154,
+      "fields": 79,
+      "bytes": 4136
+    },
+    "after": {
+      "nodes": 4,
+      "fields": 2,
+      "bytes": 136
+    },
+    "frames": [
+      3,
+      0
+    ],
+    "seconds": 2.161249083
+  },
+  "note": "found by calibration (seed 28): the fix line the check prints for a rect whose scale-x track and anchor carry it off the canvas is refused or leaves its finding"
+}

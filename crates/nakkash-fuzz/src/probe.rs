@@ -21,13 +21,14 @@ use std::sync::{Mutex, PoisonError};
 
 use std::str::FromStr;
 
-use nakkash_engine::{Diagnostic, Image, Kind, Result, Session};
+use nakkash_engine::{Diagnostic, Image, Kind, Quality, RenderOptions, Result, Session};
 use nakkash_format::Address;
 use nakkash_format::key;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+use crate::compare::{Distance, View, distance as how_far};
 use crate::tree::layer_pointer;
 
 /// The schema a request names.
@@ -98,6 +99,32 @@ pub enum Ask {
         /// The stored frame.
         reference: PathBuf,
     },
+    /// How far each frame is from the same frame of another scene, seen
+    /// through a view: the farthest over the frames.
+    Compare {
+        /// The other scene, read as the same file.
+        other: Value,
+        /// The frames.
+        frames: Vec<u32>,
+        /// How the other's pixels line up with ours.
+        view: View,
+        /// Whether the other is drawn `fast` rather than `precise`.
+        fast: bool,
+        /// The level channels are counted past.
+        level: u8,
+    },
+    /// An edit line and its inverse, made in turn: whether the scene's
+    /// text and frames are as they were.
+    EditInverse {
+        /// The edit.
+        line: String,
+        /// The edit that writes the old value back.
+        inverse: String,
+        /// The frames.
+        frames: Vec<u32>,
+    },
+    /// Each fix line the check prints, applied on its own: what it left.
+    FixClears,
 }
 
 /// What one ask observed.
@@ -134,6 +161,28 @@ pub enum Answer {
         largest: u8,
         /// The channels compared.
         channels: usize,
+    },
+    /// How far the other scene's frames are.
+    Compare {
+        /// The farthest over the frames.
+        distance: Distance,
+    },
+    /// What an edit and its inverse left.
+    EditInverse {
+        /// Whether the scene's text is as it was.
+        text: bool,
+        /// Whether every frame is as it was.
+        frames: bool,
+    },
+    /// What the fix lines left: each one the edit refused or that left its
+    /// finding, as `<rule> <layer>`.
+    FixClears {
+        /// The fix lines applied.
+        applied: usize,
+        /// The fixes the edit refused.
+        refused: Vec<String>,
+        /// The fixes that left their finding.
+        kept: Vec<String>,
     },
     /// The ask could not be answered: the scene did not open or draw, with
     /// the diagnostic's text.
@@ -275,7 +324,85 @@ fn answer(request: &Request, session: &Session, ask: &Ask) -> Result<Answer> {
             let (ours, theirs) = (region(&image, rect), region(&stored, rect));
             Ok(distance(&ours, &theirs))
         }
+        Ask::Compare {
+            other,
+            frames,
+            view,
+            fast,
+            level,
+        } => {
+            let theirs = open(other, &request.path)?;
+            let options = RenderOptions {
+                quality: match fast {
+                    true => Quality::Fast,
+                    false => Quality::Precise,
+                },
+                ..RenderOptions::default()
+            };
+            let mut farthest: Option<Distance> = None;
+            for frame in frames {
+                let ours = session.render(f64::from(*frame))?;
+                let drawn = theirs.render_with(f64::from(*frame), options)?;
+                let d = how_far(&ours, &drawn, *view, *level);
+                farthest = Some(farthest.map_or(d, |f| f.worst(d)));
+            }
+            Ok(Answer::Compare {
+                distance: farthest.unwrap_or_default(),
+            })
+        }
+        Ask::EditInverse {
+            line,
+            inverse,
+            frames,
+        } => {
+            let mut edited = session.variant();
+            edited.edit(line)?;
+            edited.edit(inverse)?;
+            let written = |s: &Session| nakkash_format::write_document(s.document().raw());
+            let digests = |s: &Session| -> Result<Vec<String>> {
+                frames
+                    .iter()
+                    .map(|f| s.render(f64::from(*f)).map(|i| digest(i.pixels())))
+                    .collect()
+            };
+            Ok(Answer::EditInverse {
+                text: written(session) == written(&edited),
+                frames: digests(session)? == digests(&edited)?,
+            })
+        }
+        Ask::FixClears => fix_clears(session),
     }
+}
+
+/// Applies each fix line of the check's findings to a copy of the scene,
+/// and keeps the fixes the edit refused and those whose finding is still
+/// there after.
+fn fix_clears(session: &Session) -> Result<Answer> {
+    let report = session.full_check()?;
+    let (mut applied, mut refused, mut kept) = (0, Vec::new(), Vec::new());
+    for finding in &report.violations {
+        let Some(fix) = &finding.fix else { continue };
+        let name = format!("{} {}", finding.code, finding.address);
+        let mut fixed = session.variant();
+        applied += 1;
+        if fixed.edit(fix).is_err() {
+            refused.push(name);
+            continue;
+        }
+        let after = fixed.full_check()?;
+        let same = after
+            .violations
+            .iter()
+            .any(|v| v.code == finding.code && v.address == finding.address);
+        if same {
+            kept.push(name);
+        }
+    }
+    Ok(Answer::FixClears {
+        applied,
+        refused,
+        kept,
+    })
 }
 
 /// What each of `layers` shows in `frame`: the pixels that change when it

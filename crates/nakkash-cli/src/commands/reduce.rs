@@ -41,6 +41,11 @@ pub enum PredicateArg {
         apart: Option<String>,
     },
     /// The frames' digests differ between thread counts.
+    /// A metamorphic relation is violated on the frames (D103).
+    Relation {
+        /// The relation's name, as `nakkash fuzz calibrate` lists them.
+        name: String,
+    },
     Threads {
         /// The thread counts compared.
         #[arg(long, value_delimiter = ',', default_value = "1,2,14")]
@@ -188,6 +193,7 @@ fn spec(predicate: &PredicateArg) -> Result<Spec> {
                 (false, None) => None,
             },
         },
+        PredicateArg::Relation { name } => Spec::Relation { name: name.clone() },
         PredicateArg::Threads { counts } => Spec::Threads {
             counts: counts.clone(),
         },
