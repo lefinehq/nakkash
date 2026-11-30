@@ -45,6 +45,13 @@ pub struct CompGraph {
     pub nodes: Vec<Node>,
 }
 
+impl CompGraph {
+    /// Its canvas, from its top left: what its nodes draw in.
+    pub fn canvas(&self) -> Rect {
+        Rect::new(0.0, 0.0, self.width, self.height)
+    }
+}
+
 /// What a node draws.
 #[derive(Debug, Clone, PartialEq)]
 pub enum NodeContent {

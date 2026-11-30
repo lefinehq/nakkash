@@ -313,13 +313,159 @@ fn a_text_nothing_covers_reads_1_to_1_where_the_frame_does_not_show_it() {
 #[test]
 fn a_text_set_in_the_colour_behind_it_still_reads_1_to_1() {
     // The frame does not change, and the glyphs would not stand out there
-    // either: a faint text, read even under a card.
-    let glyphs = row(&[[250, 250, 250, 255]; 2]);
-    let behind = row(&[[255, 255, 255, 255]; 2]);
-    let whole = row(&[[255, 255, 255, 255]; 2]);
-    let card = row(&[[255, 255, 255, 255]; 2]);
-    let r = ratio(&glyphs, &behind, &whole, &card).unwrap();
+    // either: a faint text, read even under a veil, where it shows.
+    let glyphs = row(&[[250, 250, 250, 255]; 3]);
+    let behind = row(&[[255, 255, 255, 255]; 3]);
+    let whole = row(&[[255, 255, 255, 255]; 3]);
+    let veil = row(&[[255, 255, 255, 128]; 3]);
+    let r = ratio(&glyphs, &behind, &whole, &veil).unwrap();
     assert!(r < 1.1, "{r}");
+}
+
+#[test]
+fn a_text_set_in_the_colour_of_what_covers_it_is_not_read() {
+    // Finding 5 of the showcase triage: ink glyphs under an opaque card of
+    // the same ink. The frame is the card's, as it is without the text,
+    // and the glyphs would not stand out against it; the card hides them.
+    let glyphs = row(&[[21, 23, 28, 255]; 3]);
+    let card = row(&[[21, 23, 28, 255]; 3]);
+    assert_eq!(ratio(&glyphs, &card, &card, &card), None);
+}
+
+#[test]
+fn a_text_under_a_veil_reads_as_the_veil_lets_it_show() {
+    // White glyphs on black under a half-opaque black veil: the frame is
+    // mid-grey where they are, black around them, about 5.3:1.
+    let glyphs = row(&[[255, 255, 255, 255]; 4]);
+    let behind = row(&[[0, 0, 0, 255]; 4]);
+    let whole = row(&[[128, 128, 128, 255]; 4]);
+    let veil = row(&[[0, 0, 0, 128]; 4]);
+    let r = ratio(&glyphs, &behind, &whole, &veil).unwrap();
+    assert!((5.0..5.6).contains(&r), "{r}");
+    // Its coverage that shows is half of each px: two px of glyphs under
+    // it show less than one, and are not read.
+    let r = ratio(
+        &row(&[[255, 255, 255, 255]; 2]),
+        &row(&[[0, 0, 0, 255]; 2]),
+        &row(&[[128, 128, 128, 255]; 2]),
+        &row(&[[0, 0, 0, 128]; 2]),
+    );
+    assert_eq!(r, None);
+}
+
+#[test]
+fn the_worst_tenth_is_of_the_coverage_that_shows() {
+    // Twenty px of white glyphs: one on white, nineteen on black. With
+    // nothing over them, the one on white is under a tenth: 21:1.
+    let glyphs = row(&[[255, 255, 255, 255]; 20]);
+    let mut behind = [[0, 0, 0, 255]; 20];
+    behind[0] = [255, 255, 255, 255];
+    let whole = row(&[[255, 255, 255, 255]; 20]);
+    assert_eq!(
+        ratio(&glyphs, &row(&behind), &whole, &clear(&glyphs)),
+        Some(21.0)
+    );
+    // A black card covers seventeen of those on black: of the three px
+    // that show, the one on white is more than a tenth, 1:1.
+    let mut whole = [[0, 0, 0, 255]; 20];
+    let mut card = [[0, 0, 0, 255]; 20];
+    for px in 0..3 {
+        whole[px] = [255, 255, 255, 255];
+        card[px] = [0, 0, 0, 0];
+    }
+    assert_eq!(
+        ratio(&glyphs, &row(&behind), &row(&whole), &row(&card)),
+        Some(1.0)
+    );
+}
+
+#[test]
+fn glyphs_that_show_less_than_a_px_are_not_measured() {
+    let glyphs = row(&[[255, 255, 255, 255]; 4]);
+    let over = row(&[[0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 0]]);
+    let half = row(&[
+        [0, 0, 0, 255],
+        [0, 0, 0, 255],
+        [0, 0, 0, 128],
+        [0, 0, 0, 128],
+    ]);
+    assert_eq!(showing(&glyphs, &over), 1.0);
+    assert!(showing(&glyphs, &half) < 1.0);
+}
+
+/// The repro of finding 5 of the showcase triage (`contrast-covered.json`):
+/// a full-frame opaque rect whose mask grows over an ink title, from a
+/// 20 px square at frame 0 to the whole frame at 10. It was
+/// `E contrast word 15-15f 1:1 <3` at frame 15, where no px of the title
+/// shows.
+const COVERED: &str = r##"{"nakkash":1,"size":"1920x1080","fps":30,"dur":"30f","bg":"#F1EEE7","layers":[
+    {"id":"word","text":"Covered","font":"Inter Variable 160 800","fill":"#15171C","at":"center center"},
+    {"id":"cover","rect":"1920x1080","fill":"#15171C","anchor":[0,0],"position":[0,0],
+     "mask":[{"mask":"M950,530 L970,530 L970,550 L950,550 Z","anim":{"path":[[0,"M950,530 L970,530 L970,550 L950,550 Z"],[10,"M0,0 L1920,0 L1920,1080 L0,1080 Z"]]}}]}]}"##;
+
+#[rstest::rstest]
+#[case::drawn_whole(true)]
+#[case::drawn_here(false)]
+fn a_text_covered_whole_at_a_sample_is_not_measured_there(#[case] drawn_whole: bool) {
+    let session = Session::from_str(COVERED).expect("scene");
+    // Read at frame 0, where it shows but for the square, and passed.
+    let report = check(&session, drawn_whole).expect("contrast");
+    assert_eq!(report.to_string(), "OK 1");
+}
+
+/// A dark title on a light scene with `over`, a layer over it, after it.
+fn under(over: &str) -> String {
+    let scene = format!(
+        r##"{{"nakkash":1,"size":"640x360","fps":4,"dur":"1s","bg":"#F1EEE7",
+        "comps":{{"card":{{"size":"640x360","dur":"1s","bg":"#15171C","layers":[]}}}},
+        "layers":[
+        {{"id":"title","text":"Hidden","font":"Inter Variable 60 800","fill":"#15171C","at":"center center"}},
+        {over}]}}"##
+    );
+    let report = check(&Session::from_str(&scene).expect("scene"), false).expect("contrast");
+    report.to_string()
+}
+
+#[rstest::rstest]
+// An opaque card in the title's ink hides it: it is not read.
+#[case::rect(
+    r##"{"id":"card","rect":"640x360","fill":"#15171C","at":"center center"}"##,
+    "OK 0"
+)]
+// So does a composition drawn over it, by the background it draws.
+#[case::composition_background(r#"{"id":"card","comp":"card"}"#, "OK 0")]
+// A layer that multiplies or adjusts changes what shows, not whether: the
+// title is read, near 1:1 where ink multiplies it, as set under a tint.
+#[case::multiplied(
+    r##"{"id":"card","rect":"640x360","fill":"#15171C","at":"center center","blend":"multiply"}"##,
+    "E contrast title 0-2f 1.1:1 <3\nOK 0"
+)]
+#[case::adjusting(
+    r##"{"id":"card","rect":"640x360","fill":"#15171C","at":"center center","adjust":true,"fx":[{"tint":1}]}"##,
+    "OK 1"
+)]
+// A card past the canvas hides nothing: dark on light passes.
+#[case::aside(
+    r##"{"id":"card","rect":"640x360","fill":"#15171C","at":"1500 center"}"##,
+    "OK 1"
+)]
+fn what_is_drawn_over_a_text_hides_it_by_its_alpha(#[case] over: &str, #[case] report: &str) {
+    assert_eq!(under(over), report);
+}
+
+#[test]
+fn a_composition_holding_the_text_draws_its_background_behind_it_only() {
+    // The text sits in `held`, whose background is behind it; `frame`,
+    // drawn over it from frame 2, covers it with its own.
+    let scene = r##"{"nakkash":1,"size":"640x360","fps":4,"dur":"1s","bg":"#000000",
+        "comps":{
+          "held":{"size":"640x360","dur":"1s","bg":"#F1EEE7","layers":[
+            {"id":"title","text":"Inside","font":"Inter Variable 60 800","fill":"#15171C","at":"center center"}]},
+          "frame":{"size":"640x360","dur":"1s","bg":"#15171C","layers":[]}},
+        "layers":[{"id":"held","comp":"held"},{"id":"frame","comp":"frame","span":"0.5s-1s"}]}"##;
+    let report = check(&Session::from_str(scene).expect("scene"), false).expect("contrast");
+    // Read at frame 0, under nothing; covered at frame 2.
+    assert_eq!(report.to_string(), "OK 1");
 }
 
 #[test]

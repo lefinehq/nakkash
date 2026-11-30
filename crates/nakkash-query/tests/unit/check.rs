@@ -946,6 +946,98 @@ fn text_running_into_text_is_found(#[case] sub_y: u32, #[case] kv: &str, #[case]
     assert_eq!(overlaps(&two_lines(sub_y, kv)), found);
 }
 
+/// A mask far from any ink of the layer it cuts, with the extra keys `more`.
+fn far_mask(more: &str) -> String {
+    format!(r#","mask":[{{"mask":"M-5000,-5000 L-4900,-5000 L-4900,-4900 L-5000,-4900 Z"{more}}}]"#)
+}
+
+#[rstest]
+// A mask that keeps none of `sub` where `title` is leaves no ink to run in.
+#[case::masked_away(far_mask(""), &[])]
+#[case::intersected_away(far_mask(r#","mode":"intersect""#), &[])]
+// One that takes away, or keeps the outside, may leave all of it.
+#[case::subtracted(far_mask(r#","mode":"subtract""#), &["title over sub"])]
+#[case::kept_outside(far_mask(r#","keep":"outside""#), &["title over sub"])]
+#[case::not_cutting(far_mask(r#","mode":"none""#), &["title over sub"])]
+fn only_ink_masks_let_show_overlaps(#[case] kv: String, #[case] found: &[&str]) {
+    assert_eq!(overlaps(&two_lines(430, &kv)), found);
+}
+
+/// [`two_lines`] at 430 with `sub` matted by `matte`, a 1000x100 rect at
+/// `y` that draws nothing of its own.
+fn matted_lines(y: u32, matte: &str) -> Report {
+    check_json(&format!(
+        r#"{{"nakkash":1,"size":"1000x1000","dur":"1s","layers":[
+          {{"id":"m","rect":"1000x100","hidden":true,"at":"center {y}"}},
+          {{"id":"sub","text":"8 haftada.","font":"Inter Variable 100 900","at":"center 430","matte":"{matte}"}},
+          {{"id":"title","text":"Sıfırdan 5K'ya,","font":"Inter Variable 100 900","at":"center 400"}}]}}"#
+    ))
+}
+
+#[rstest]
+// The matte's layer draws far below both lines: nothing of `sub` shows.
+#[case::alpha(900, "m", &[])]
+#[case::luma(900, "m luma", &[])]
+// An inverted one shows it where the matte's layer does not draw.
+#[case::alpha_inverted(900, "m alpha-inverted", &["title over sub"])]
+// Over both lines, it lets them run in.
+#[case::over_both(430, "m", &["title over sub"])]
+fn only_ink_a_matte_lets_show_overlaps(
+    #[case] y: u32,
+    #[case] matte: &str,
+    #[case] found: &[&str],
+) {
+    assert_eq!(overlaps(&matted_lines(y, matte)), found);
+}
+
+#[test]
+fn ink_past_the_canvas_does_not_overlap() {
+    // Both lines sit wholly past the right edge.
+    let r = check_json(
+        r#"{"nakkash":1,"size":"1000x1000","dur":"1s","layers":[
+          {"id":"sub","text":"8 haftada.","font":"Inter Variable 100 900","at":"2500 430"},
+          {"id":"title","text":"Sıfırdan 5K'ya,","font":"Inter Variable 100 900","at":"2500 400"}]}"#,
+    );
+    assert_eq!(overlaps(&r), Vec::<String>::new(), "{r}");
+}
+
+#[test]
+fn ink_a_composition_cuts_away_does_not_overlap() {
+    // `sub` sits in a composition whose 1000x100 canvas lands at y 850 to
+    // 950, far below where it would meet the title.
+    let r = check_json(
+        r#"{"nakkash":1,"size":"1000x1000","dur":"1s",
+          "comps":{"strip":{"size":"1000x100","dur":"1s","layers":[
+            {"id":"sub","text":"8 haftada.","font":"Inter Variable 100 900","at":"center -420"}]}},
+          "layers":[
+          {"id":"strip","comp":"strip","at":"center 900"},
+          {"id":"title","text":"Sıfırdan 5K'ya,","font":"Inter Variable 100 900","at":"center 400"}]}"#,
+    );
+    assert_eq!(overlaps(&r), Vec::<String>::new(), "{r}");
+}
+
+/// Finding 6 of the showcase triage (`wipe-overlap.json`): two texts in a
+/// wipe whose hidden track mattes never let them draw over each other were
+/// `W overlap b 18-20f +79px over a`.
+const WIPE: &str = r##"{"nakkash":1,"size":"1920x1080","fps":30,"dur":"40f","bg":"#F1EEE7",
+"layers":[
+{"id":"ma","rect":"1920x1080","fill":"#FFFFFF","hidden":true,"anchor":[0,540],"position":[0,540],"anim":{"x":[[10,0,"cubic(.65,0,.35,1)"],[28,1920]],"scale-x":[[10,1,"cubic(.65,0,.35,1)"],[28,0.001]]}},
+{"id":"a","text":"Draft one.","font":"Inter Variable 168 800","fill":"#15171C","at":"960 540","matte":"ma alpha"},
+{"id":"mb","rect":"1920x1080","fill":"#FFFFFF","hidden":true,"anchor":[0,540],"position":[0,540],"span":"10f-40f","anim":{"scale-x":[[10,0.001,"cubic(.65,0,.35,1)"],[28,1]]}},
+{"id":"b","text":"Final cut.","font":"Inter Variable 168 800","fill":"#15171C","at":"960 540","span":"10f-40f","matte":"mb alpha"}
+]}"##;
+
+#[test]
+fn texts_a_wipe_keeps_apart_do_not_overlap() {
+    let r = check_json(WIPE);
+    assert_eq!(overlaps(&r), Vec::<String>::new(), "{r}");
+    // Without the mattes, the two titles run into each other.
+    let bare = WIPE
+        .replace(r#","matte":"ma alpha""#, "")
+        .replace(r#","matte":"mb alpha""#, "");
+    assert_eq!(overlaps(&check_json(&bare)), ["b over a"]);
+}
+
 #[test]
 fn an_overlap_prints_both_layers_and_how_deep() {
     let r = two_lines(430, "");
@@ -1106,15 +1198,17 @@ fn a_pivot_scaled_up_for_good_is_the_layout() {
 
 /// Two beats, as in #305: `b1` leaves by `push-up 12f` at frames 11-23
 /// and `b2` arrives by `in`, its span and its time starting at `b2_from`.
-/// `b1`'s text runs past the foot of its beat, where its composition cuts
-/// it, so it meets `b2`'s, at the top of its beat, while the two push.
+/// Each beat's composition is 80 px taller than the canvas it pushes a
+/// whole canvas across, so `b1`'s text, at the foot of its beat, meets
+/// `b2`'s, at the top of its own, inside both compositions while the two
+/// push.
 fn beats(b2_from: &str, b2_in: &str) -> String {
     format!(
         r#"{{"nakkash":1,"size":"1080x1920","fps":30,"dur":"2s",
         "comps":{{
-          "one":{{"size":"1080x1920","dur":"2s","layers":[
+          "one":{{"size":"1080x2000","dur":"2s","layers":[
             {{"id":"k","text":"Kart 12","font":"Inter Variable 100 700","at":"540 1950"}}]}},
-          "two":{{"size":"1080x1920","dur":"2s","layers":[
+          "two":{{"size":"1080x2000","dur":"2s","layers":[
             {{"id":"code","text":"JA 0042","font":"Inter Variable 100 700","at":"540 60"}}]}}}},
         "layers":[
           {{"id":"b1","comp":"one","span":"0f-24f","out":"push-up 12f in-out-cubic","mblur":true}},

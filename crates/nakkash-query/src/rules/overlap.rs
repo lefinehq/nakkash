@@ -2,7 +2,13 @@
 //! when one line's descenders touch the next line's capitals.
 //!
 //! Each glyph is measured by the box its outline covers on the canvas, after
-//! its animators, so lines set close but clear of each other pass.
+//! its animators, so lines set close but clear of each other pass, and only
+//! where that box can show ([D104]): inside the canvas, each composition's
+//! canvas around it, the box its track matte's layer draws and what its
+//! masks and those of the compositions around it keep. Two texts a wipe's
+//! mattes never let draw over each other do not overlap.
+//!
+//! [D104]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d104-the-checks-measure-text-where-it-can-show
 
 use super::{Finding, px};
 use kurbo::{Affine, Rect};
@@ -15,14 +21,20 @@ const TOUCHING: f64 = 1.0;
 /// A glyph at least this opaque is read, as a layer is.
 const READ: f64 = 0.9;
 
-/// The boxes, on the scene's canvas, that the glyphs of the text node in
-/// `visit` cover where they are drawn; `inks` are their boxes as laid out,
-/// one per glyph in run order, as [`layout_inks`] gives them. Glyphs that
-/// draw nothing, or that animators leave faint, are left out.
-pub(crate) fn canvas_inks(visit: &Visit<'_>, inks: &[Option<Rect>]) -> Vec<Rect> {
+/// The boxes, on the canvas of `graph`, that the glyphs of the text node in
+/// `visit` cover where they are drawn and can show ([`Visit::showing`],
+/// inside the canvas); `inks` are their boxes as laid out, one per glyph in
+/// run order, as [`layout_inks`] gives them. Glyphs that draw nothing, that
+/// animators leave faint, or that nothing of can show are left out.
+pub(crate) fn canvas_inks(
+    visit: &Visit<'_>,
+    inks: &[Option<Rect>],
+    graph: &SceneGraph,
+) -> Vec<Rect> {
     let ContentState::Text { glyphs, .. } = &visit.node.content else {
         return Vec::new();
     };
+    let canvas = graph.root.canvas();
     inks.iter()
         .enumerate()
         .filter_map(|(i, ink)| {
@@ -32,10 +44,11 @@ pub(crate) fn canvas_inks(visit: &Visit<'_>, inks: &[Option<Rect>]) -> Vec<Rect>
                 return None;
             }
             let moved = glyph.map_or(Affine::IDENTITY, |g| g.transform);
-            match visit.projected {
+            let drawn = match visit.projected {
                 false => Some((visit.transform * moved).transform_rect_bbox(ink)),
                 true => space::bbox(&space::outline(visit.plane * space::projective(moved), ink)),
-            }
+            }?;
+            visit.showing(drawn.intersect(canvas))
         })
         .collect()
 }
