@@ -480,6 +480,7 @@ impl Fixture {
             mode,
             audit_rate: 0.01,
             audit_min: 3,
+            plain_above: 1.0,
             policy: plan::Policy {
                 slots: 1,
                 threads: 2,
@@ -846,6 +847,83 @@ fn a_plain_change_runs_the_plain_fidelity() {
     );
     assert_eq!(report.frames.drawn, 5);
     assert!(report.ledger.is_some());
+}
+
+/// `m001`'s frames run code; `m002`'s are unaffected: three frames to
+/// draw and two to audit, five of five.
+fn m001_runs_code(id: &str, _: usize) -> Reason {
+    match id {
+        "m001" => Reason::Code(vec![FnId(0)]),
+        _ => Reason::Unaffected,
+    }
+}
+
+#[rstest::rstest]
+#[case::a_ledger(Mode::Ledger, Verdict::LedgerWritten)]
+#[case::first_difference(Mode::FirstDifference, Verdict::PixelsIdentical)]
+fn a_selection_past_the_share_is_drawn_whole_by_one_process(
+    #[case] mode: Mode,
+    #[case] verdict: Verdict,
+) {
+    let mut fixture = Fixture::new(&format!("whole-{mode:?}"), mode);
+    fixture.args.plain_above = 0.5;
+    let report = fixture.run(m001_runs_code);
+    assert_eq!(report.verdict, verdict);
+    assert_eq!(fixture.calls(), ["C prepare 4", "C plain 4"]);
+    assert!(report.frames.drawn_whole);
+    assert_eq!(report.frames.drawn, 5);
+    assert_eq!(
+        report.frames.by_reason,
+        BTreeMap::from([("code".to_owned(), 3), ("unaffected".to_owned(), 2)])
+    );
+}
+
+#[test]
+fn a_selection_within_the_share_or_asking_for_jobs_draws_jobs() {
+    // At the share, not past it: jobs.
+    let mut fixture = Fixture::new("whole-at-share", Mode::Ledger);
+    fixture.args.plain_above = 1.0;
+    let report = fixture.run(m001_runs_code);
+    assert_eq!(report.verdict, Verdict::LedgerWritten);
+    assert!(!report.frames.drawn_whole);
+    assert!(!fixture.calls().iter().any(|c| c.contains("plain")));
+    // Thread checks ask for jobs at their counts, whatever the share.
+    let mut fixture = Fixture::new("whole-checks", Mode::FirstDifference);
+    fixture.args.plain_above = 0.5;
+    fixture.args.check_threads = vec![1];
+    let report = fixture.run(m001_runs_code);
+    assert_eq!(report.verdict, Verdict::PixelsIdentical);
+    assert!(!report.frames.drawn_whole);
+    assert!(!fixture.calls().iter().any(|c| c.contains("plain")));
+}
+
+#[test]
+fn an_unaffected_frame_that_differs_in_a_whole_run_is_an_escape() {
+    let mut fixture = Fixture::new("whole-escape", Mode::Ledger);
+    fixture.args.plain_above = 0.5;
+    fixture.change_plain(|run| {
+        let Some(SampleRun::Measured { frames, .. }) = run.samples.get_mut("m002") else {
+            panic!("m002 is measured");
+        };
+        frames[1].frame.ours_pixels = Hex128(0xdead);
+    });
+    let report = fixture.run(m001_runs_code);
+    let Verdict::Escape {
+        sample,
+        index,
+        cause,
+        ..
+    } = &report.verdict
+    else {
+        panic!("{:?}", report.verdict);
+    };
+    assert_eq!(
+        (sample.as_str(), *index, *cause),
+        ("m002", 1, Cause::AuditBits)
+    );
+    assert_eq!(report.verdict.exit_code(), 20);
+    assert!(report.ledger.is_none());
+    assert!(!fixture.args.out.join("ledger.json").exists());
 }
 
 #[test]

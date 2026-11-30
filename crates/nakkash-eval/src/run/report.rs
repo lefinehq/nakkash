@@ -276,6 +276,9 @@ pub struct Frames {
     /// How many drawn affected frames differ from the base record, in a
     /// ledger run.
     pub differing: usize,
+    /// Whether a selection drew past the share `--plain-above` names and
+    /// was drawn by one plain run, every frame.
+    pub drawn_whole: bool,
 }
 
 /// The limits a candidate job runs under (C-G6).

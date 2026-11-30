@@ -149,6 +149,7 @@ fn args() -> RunArgs {
         mode: Mode::Ledger,
         audit_rate: 0.01,
         audit_min: 3,
+        plain_above: 1.0,
         policy: plan::Policy {
             slots: 1,
             threads: 2,
