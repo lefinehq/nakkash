@@ -1,6 +1,7 @@
 //! Unit tests for `src/gates/contrast.rs`.
 
 use super::*;
+use crate::render::Moments;
 use pretty_assertions::assert_eq;
 use std::str::FromStr;
 
@@ -73,6 +74,15 @@ fn glyphs_covering_less_than_a_px_are_not_measured() {
     assert_eq!(read(&glyphs, &behind), None);
 }
 
+/// `contrast`'s report on `session` as the gates' one pass over its frames
+/// measures it, held to the straightforward reference's.
+fn contrast(session: &Session) -> Report {
+    let passed = super::super::pass(session).expect("the gates").contrast;
+    let reference = super::super::tests::reference(session).expect("the reference");
+    assert_eq!(passed, reference.contrast, "pass and reference");
+    passed
+}
+
 /// A scene of one title, `fill` on `bg`, at `size` px.
 fn titled(fill: &str, bg: &str, size: u32) -> String {
     titled_on("1080p", fill, bg, size)
@@ -80,15 +90,11 @@ fn titled(fill: &str, bg: &str, size: u32) -> String {
 
 /// [`titled`] on a canvas of `canvas`.
 fn titled_on(canvas: &str, fill: &str, bg: &str, size: u32) -> String {
-    let report = check(
-        &Session::from_str(&format!(
+    let report = contrast(&Session::from_str(&format!(
             r##"{{"nakkash":1,"size":"{canvas}","dur":"1s","bg":"{bg}","layers":[
                 {{"id":"title","text":"Launch Week","font":"Inter Variable {size} 700","fill":"{fill}","at":"center center"}}]}}"##
         ))
-        .expect("scene"),
-        false,
-    )
-    .expect("contrast");
+        .expect("scene"));
     report.to_string()
 }
 
@@ -156,15 +162,13 @@ fn stacked(fill: &str, bg: &str, copies: usize) -> String {
             )
         })
         .collect();
-    let report = check(
+    let report = contrast(
         &Session::from_str(&format!(
             r##"{{"nakkash":1,"size":"1080p","dur":"1s","bg":"{bg}","layers":[{}]}}"##,
             layers.join(",")
         ))
         .expect("scene"),
-        false,
-    )
-    .expect("contrast");
+    );
     report.to_string()
 }
 
@@ -191,7 +195,7 @@ fn instances_of_one_composition_are_copies_wherever_they_are_moved() {
         "layers":[
             {"id":"c-1","comp":"word","position":[960,470]},
             {"id":"c","comp":"word"}]}"##;
-    let report = check(&Session::from_str(scene).expect("scene"), false).expect("contrast");
+    let report = contrast(&Session::from_str(scene).expect("scene"));
     assert_eq!(report.to_string(), "OK 2");
     assert!(instances(
         &["c-2".into(), "t".into()],
@@ -206,17 +210,13 @@ fn instances_of_one_composition_are_copies_wherever_they_are_moved() {
 /// A scene whose one layer is a composition with `bg`, holding a title in
 /// `fill`, over a scene `bg` of off-white.
 fn titled_in_comp(fill: &str, bg: &str) -> String {
-    let report = check(
-        &Session::from_str(&format!(
+    let report = contrast(&Session::from_str(&format!(
             r##"{{"nakkash":1,"size":"1920x1080","fps":30,"dur":"2s","bg":"#f5f4f0",
             "comps":{{"a":{{"size":"1920x1080","dur":"2s","bg":"{bg}","layers":[
                 {{"id":"h","text":"Hello there","font":"Inter Variable 96 500","fill":"{fill}","at":"center center"}}]}}}},
             "layers":[{{"id":"a","comp":"a"}}]}}"##
         ))
-        .expect("scene"),
-        false,
-    )
-    .expect("contrast");
+        .expect("scene"));
     report.to_string()
 }
 
@@ -248,7 +248,7 @@ fn each_instance_reads_against_the_background_its_slot_gives() {
         "layers":[
             {"id":"dark","comp":"a","position":[480,540],"overrides":{"$ground":"#0b0b0b","$title":"Dark"}},
             {"id":"light","comp":"a","position":[1440,540],"overrides":{"$ground":"#FFFFFF","$title":"Light"}}]}"##;
-    let report = check(&Session::from_str(scene).expect("scene"), false).expect("contrast");
+    let report = contrast(&Session::from_str(scene).expect("scene"));
     assert_eq!(report.to_string(), "E contrast dark/h 0-45f 1:1 <3\nOK 1");
 }
 
@@ -262,9 +262,11 @@ const SOME_UNSEEN: &str = r##"{"nakkash":1,"size":"640x360","fps":4,"dur":"2s","
 
 #[test]
 fn passing_over_glyphs_under_a_px_changes_nothing() {
+    // The pass draws no frame without a text whose glyphs show less than a
+    // px; the reference draws it for every text. `contrast` holds the two
+    // equal.
     let session = Session::from_str(SOME_UNSEEN).expect("scene");
-    let drawn = check(&session, false).expect("contrast").to_string();
-    assert_eq!(check(&session, true).expect("contrast").to_string(), drawn);
+    assert_eq!(contrast(&session).to_string(), "OK 1");
 }
 
 #[test]
@@ -403,13 +405,11 @@ const COVERED: &str = r##"{"nakkash":1,"size":"1920x1080","fps":30,"dur":"30f","
     {"id":"cover","rect":"1920x1080","fill":"#15171C","anchor":[0,0],"position":[0,0],
      "mask":[{"mask":"M950,530 L970,530 L970,550 L950,550 Z","anim":{"path":[[0,"M950,530 L970,530 L970,550 L950,550 Z"],[10,"M0,0 L1920,0 L1920,1080 L0,1080 Z"]]}}]}]}"##;
 
-#[rstest::rstest]
-#[case::drawn_whole(true)]
-#[case::drawn_here(false)]
-fn a_text_covered_whole_at_a_sample_is_not_measured_there(#[case] drawn_whole: bool) {
+#[test]
+fn a_text_covered_whole_at_a_sample_is_not_measured_there() {
     let session = Session::from_str(COVERED).expect("scene");
     // Read at frame 0, where it shows but for the square, and passed.
-    let report = check(&session, drawn_whole).expect("contrast");
+    let report = contrast(&session);
     assert_eq!(report.to_string(), "OK 1");
 }
 
@@ -422,7 +422,7 @@ fn under(over: &str) -> String {
         {{"id":"title","text":"Hidden","font":"Inter Variable 60 800","fill":"#15171C","at":"center center"}},
         {over}]}}"##
     );
-    let report = check(&Session::from_str(&scene).expect("scene"), false).expect("contrast");
+    let report = contrast(&Session::from_str(&scene).expect("scene"));
     report.to_string()
 }
 
@@ -463,7 +463,7 @@ fn a_composition_holding_the_text_draws_its_background_behind_it_only() {
             {"id":"title","text":"Inside","font":"Inter Variable 60 800","fill":"#15171C","at":"center center"}]},
           "frame":{"size":"640x360","dur":"1s","bg":"#15171C","layers":[]}},
         "layers":[{"id":"held","comp":"held"},{"id":"frame","comp":"frame","span":"0.5s-1s"}]}"##;
-    let report = check(&Session::from_str(scene).expect("scene"), false).expect("contrast");
+    let report = contrast(&Session::from_str(scene).expect("scene"));
     // Read at frame 0, under nothing; covered at frame 2.
     assert_eq!(report.to_string(), "OK 1");
 }
@@ -473,8 +473,7 @@ fn a_corner_pinned_text_is_read_where_its_pin_lays_it() {
     // The glyphs are drawn without the text's effects but its pins: a pin
     // lays the layer's plane in the frame, and without its effect the pin
     // had nothing to resolve.
-    let report = check(
-        &Session::from_str(
+    let report = contrast(&Session::from_str(
             r##"{"nakkash":1,"size":"1080p","dur":"1s","bg":"#000000","layers":[
             {"id":"screen-tl","pivot":true,"position":[700,300]},
             {"id":"screen-tr","pivot":true,"position":[1200,320]},
@@ -483,9 +482,46 @@ fn a_corner_pinned_text_is_read_where_its_pin_lays_it() {
             {"id":"title","text":"Launch Week","font":"Inter Variable 96 700","fill":"#FFFFFF","at":"center center",
              "fx":[{"corner-pin":[0,0],"pivots":"screen"}]}]}"##,
         )
-        .expect("scene"),
-        false,
-    )
-    .expect("contrast");
+        .expect("scene"));
     assert_eq!(report.to_string(), "OK 1");
+}
+
+#[test]
+fn moments_shared_by_a_frame_s_lists_are_the_ones_each_list_evaluates() {
+    // A list made with the moments another list of its frame evaluated,
+    // in another graph, has the identity of the list made afresh.
+    let session: Session = super::super::tests::SHARED.parse().expect("scene");
+    let graph = session.graph().expect("graph");
+    let bare = bare(graph, |_| true);
+    for frame in [0.0, 7.0, 13.0] {
+        let state = session.frame(frame).expect("frame");
+        let moments = Moments::new(graph);
+        let identity = |list: Frame| {
+            nakkash_raster::frame_identity(
+                &list,
+                640,
+                360,
+                nakkash_raster::RenderOptions::default(),
+            )
+        };
+        let shared =
+            |graph: &SceneGraph| identity(session.list_in(graph, &state, &moments).expect("list"));
+        let afresh = |graph: &SceneGraph| {
+            identity(
+                session
+                    .list_in(graph, &state, &Moments::new(graph))
+                    .expect("list"),
+            )
+        };
+        assert_eq!(
+            shared(graph),
+            afresh(graph),
+            "frame {frame}, the scene's graph"
+        );
+        assert_eq!(
+            shared(&bare),
+            afresh(&bare),
+            "frame {frame}, with no background"
+        );
+    }
 }

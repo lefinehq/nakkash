@@ -77,7 +77,7 @@ pub(crate) struct Sources<'a> {
     /// The sounds of audio layers, stereo at the mix rate.
     pub(crate) sounds: &'a Sounds<'a>,
     /// The moments motion blur has evaluated so far.
-    pub(crate) moments: &'a Moments,
+    pub(crate) moments: &'a Moments<'a>,
     /// The compositions drawn so far this frame, by the time they show.
     pub(crate) instances: &'a Instances,
 }
@@ -135,23 +135,44 @@ impl Canvas {
     }
 }
 
-/// States of canvases at the moments motion blur samples, kept for one
-/// frame so layers that share a moment evaluate it once.
-#[derive(Default)]
-pub(crate) struct Moments(RefCell<HashMap<(Canvas, u64, u64), Rc<FrameState>>>);
+/// States of canvases at the moments motion blur samples, evaluated in
+/// one graph and kept, so layers that share a moment evaluate it once.
+///
+/// A render keeps them for one display list. The gates keep them for every
+/// list they make of one frame ([D90]): the frame whole, and the frame
+/// with layers hidden or with compositions' backgrounds left out, which
+/// change what is drawn but nothing that is evaluated. A moment is
+/// evaluated from the graph, never from the frame's state, so the layers a
+/// list hides do not reach it either.
+///
+/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+pub(crate) struct Moments<'a> {
+    /// The graph the moments are evaluated in.
+    graph: &'a SceneGraph,
+    /// Each canvas's state, by the bits of its moment's frame and anchor.
+    states: RefCell<HashMap<(Canvas, u64, u64), Rc<FrameState>>>,
+}
 
-impl Moments {
+impl<'a> Moments<'a> {
+    /// No moment yet, to be evaluated in `graph`.
+    pub(crate) fn new(graph: &'a SceneGraph) -> Moments<'a> {
+        Moments {
+            graph,
+            states: RefCell::default(),
+        }
+    }
+
     /// `canvas` evaluated at `moment` of its own clock.
-    fn at(&self, graph: &SceneGraph, canvas: Canvas, moment: Moment) -> Rc<FrameState> {
+    fn at(&self, canvas: Canvas, moment: Moment) -> Rc<FrameState> {
         let key = (canvas, moment.frame.to_bits(), moment.anchor.to_bits());
-        if let Some(state) = self.0.borrow().get(&key) {
+        if let Some(state) = self.states.borrow().get(&key) {
             return Rc::clone(state);
         }
         let state = Rc::new(match canvas {
-            Canvas::Root => nakkash_scene::evaluate_at(graph, moment),
-            Canvas::Comp(index) => nakkash_scene::evaluate_comp_at(graph, index, moment),
+            Canvas::Root => nakkash_scene::evaluate_at(self.graph, moment),
+            Canvas::Comp(index) => nakkash_scene::evaluate_comp_at(self.graph, index, moment),
         });
-        self.0.borrow_mut().insert(key, Rc::clone(&state));
+        self.states.borrow_mut().insert(key, Rc::clone(&state));
         state
     }
 }
@@ -597,7 +618,7 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
             frame,
             anchor: state.frame,
         };
-        sources.moments.at(graph, at, moment)
+        sources.moments.at(at, moment)
     };
     let opens = moment(state.frame + shutter.phase / 360.0);
     let closes = moment(state.frame + (shutter.phase + shutter.angle) / 360.0);

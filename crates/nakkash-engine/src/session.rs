@@ -366,13 +366,20 @@ impl Session {
     /// The display list of `state`, a frame of the scene, perhaps with
     /// nodes hidden: as [`Session::display_list`].
     pub(crate) fn list_of(&self, state: &FrameState) -> Result<Frame> {
-        self.list_in(self.graph()?, state)
+        let graph = self.graph()?;
+        self.list_in(graph, state, &Moments::new(graph))
     }
 
     /// The display list of `state` drawn by `graph`, the scene's graph or a
     /// copy of it with only what is drawn changed, such as its
-    /// compositions' backgrounds: as [`Session::list_of`].
-    pub(crate) fn list_in(&self, graph: &SceneGraph, state: &FrameState) -> Result<Frame> {
+    /// compositions' backgrounds, with the motion blur `moments` of its
+    /// frame evaluated so far: as [`Session::list_of`].
+    pub(crate) fn list_in(
+        &self,
+        graph: &SceneGraph,
+        state: &FrameState,
+        moments: &Moments<'_>,
+    ) -> Result<Frame> {
         let base = self.base();
         let pictures = |path: &str| self.pictures.get(&base.join(path));
         let store = || self.baked_store();
@@ -380,14 +387,13 @@ impl Session {
             self.clips.frame(&base.join(path), seconds, cutout, &store)
         };
         let sounds = |path: &str| self.sounds.get(&base.join(path));
-        let moments = Moments::default();
         let instances = Instances::default();
         let sources = Sources {
             graph,
             pictures: &pictures,
             clips: &clips,
             sounds: &sounds,
-            moments: &moments,
+            moments,
             instances: &instances,
         };
         stage("display", || display_list(sources, state))

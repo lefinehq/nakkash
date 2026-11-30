@@ -18,15 +18,22 @@
 //! read worse. The copies are drawn together, and measured against what
 //! is behind all of them.
 //!
+//! A sample is measured as the one pass over the frames meets it
+//! ([`super::gates`], [D90]): each of its drawings is made from the frame
+//! evaluated once, its motion blur's moments too, and the frame whole is
+//! the one `flash` drew.
+//!
+//! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
 //! [D104]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d104-the-checks-measure-text-where-it-can-show
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use nakkash_format::Result;
 use nakkash_query::{Code, Measure, Report, Severity, Unit, Violation};
 use nakkash_raster::kurbo::Rect;
-use nakkash_raster::{BlendMode, Image};
+use nakkash_raster::{BlendMode, Frame, Image};
 use nakkash_scene::{
     ContentState, FrameState, Node, NodeState, SceneGraph, Visit, address_of, walk,
 };
@@ -51,7 +58,7 @@ const READABLE: f64 = 0.9;
 const SAMPLES_A_SECOND: f64 = 2.0;
 
 /// One text layer measured at one frame.
-struct Seen {
+pub(super) struct Seen {
     /// Its place in the graph's paths.
     index: usize,
     frame: u32,
@@ -61,129 +68,182 @@ struct Seen {
     limit: f64,
 }
 
-/// The `contrast` report of the scene: one error line per run of failing
-/// samples of a text layer, and a pass for each text layer measured that
-/// never fails.
-///
-/// Each readable text at each sample is measured on its own thread. When
-/// `drawn_whole`, every frame of the scene has been drawn whole without
-/// failing (by `flash`), so drawing a frame with one layer left out cannot
-/// fail either; then a text whose glyphs cover less than a px is passed
-/// over without drawing what is behind it, which it would not be measured
-/// against.
-pub(super) fn check(session: &Session, drawn_whole: bool) -> Result<Report> {
-    let graph = session.graph()?;
-    let frames = session.frames()?.end;
-    let stride = ((graph.root.fps / SAMPLES_A_SECOND).round() as u32).max(1);
-    let bare = bare(graph, |_| true);
-    let samples: Vec<(u32, FrameState)> = (0..frames.div_ceil(stride))
-        .map(|sample| {
-            let frame = sample * stride;
-            session.frame(f64::from(frame)).map(|state| (frame, state))
-        })
-        .collect::<Result<_>>()?;
-    // Every readable text of every sample, in frame order, then paint order.
-    let texts: Vec<Text> = samples
-        .iter()
-        .enumerate()
-        .flat_map(|(at, (frame, state))| {
-            walk(graph, state).filter_map(move |visit| {
-                let size = readable(&visit)?;
-                let ContentState::Text { text, .. } = &visit.node.content else {
-                    return None;
-                };
-                Some(Text {
-                    sample: at,
-                    frame: *frame,
-                    index: visit.index,
-                    ids: visit.ids.iter().map(|id| (*id).to_owned()).collect(),
-                    holders: holders(state, &visit.ids),
-                    size,
-                    scale: visit.transform.determinant().abs().sqrt(),
-                    words: text.content.text.clone(),
-                    area: visit.transform.transform_rect_bbox(text.layout.bounds()),
-                })
-            })
-        })
-        .collect();
-    let groups = copies(&texts);
-    let unders = unders(graph, &groups, &texts);
-    let measured = Mutex::new(Vec::with_capacity(groups.len()));
-    let count = u32::try_from(groups.len()).unwrap_or(u32::MAX);
-    session.on_threads(0..count, |item| {
-        let members: Vec<&Text> = groups[item as usize].iter().map(|&i| &texts[i]).collect();
-        let state = &samples[members[0].sample].1;
-        let under = unders.get(&holding(&members)).unwrap_or(graph);
-        let graphs = Graphs {
+/// What one sample found, by its frame: each text measured, or the first
+/// failure to draw.
+pub(super) type Sampled = (u32, Result<Vec<Seen>>);
+
+/// Makes the display list of a frame's state in a graph: the scene's, or a
+/// copy of it with only what is drawn changed ([`bare`], [`Contrast::under`]). The
+/// gates pass one that shares what the lists of one frame evaluate.
+pub(super) type Lists<'a> = dyn Fn(&SceneGraph, &FrameState) -> Result<Frame> + 'a;
+
+/// The `contrast` gate over one scene: what its samples share. The pass
+/// over the frames ([`super::gates`]) measures each sample with
+/// [`Contrast::sample`] as it meets it, and [`Contrast::report`] reads
+/// them all.
+pub(super) struct Contrast<'a> {
+    /// The scene's graph.
+    graph: &'a SceneGraph,
+    /// It with no composition's background ([`bare`]).
+    bare: SceneGraph,
+    /// The graphs what is drawn over a text is drawn in
+    /// ([`Contrast::under`]), made
+    /// as the samples first need them.
+    unders: Mutex<BTreeMap<Vec<usize>, Arc<SceneGraph>>>,
+    /// Frames from one sample to the next.
+    stride: u32,
+}
+
+impl<'a> Contrast<'a> {
+    /// The gate over `graph`'s scene, sampled [`SAMPLES_A_SECOND`] times a
+    /// second.
+    pub(super) fn new(graph: &'a SceneGraph) -> Contrast<'a> {
+        Contrast {
             graph,
-            bare: &bare,
-            under,
-        };
-        let found = measure(session, graphs, state, &members, drawn_whole);
-        measured
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push((item, found));
-        Ok(())
-    })?;
-    let mut measured = measured
-        .into_inner()
-        .unwrap_or_else(PoisonError::into_inner);
-    measured.sort_by_key(|(item, _)| *item);
-    let mut seen = Vec::new();
-    for (item, found) in measured {
-        // The first failure in frame order, then paint order, as one frame
-        // after another would meet it.
-        match found {
-            Ok(found) => seen.extend(found),
-            Err(mut d) => {
-                let first = groups[item as usize][0];
-                d.message = format!("frame {}: {}", texts[first].frame, d.message);
-                return Err(d);
+            bare: bare(graph, |_| true),
+            unders: Mutex::default(),
+            stride: ((graph.root.fps / SAMPLES_A_SECOND).round() as u32).max(1),
+        }
+    }
+
+    /// Whether `frame` is one of the samples.
+    pub(super) fn samples(&self, frame: u32) -> bool {
+        frame.is_multiple_of(self.stride)
+    }
+
+    /// Every readable text of `state`, the sample at `frame`, measured: one
+    /// measure for each text, in paint order, the copies of one text
+    /// measured together ([`copies`]). Each display list is made by
+    /// `lists`. `whole` is the frame drawn whole, when it has been drawn
+    /// without failing: then drawing it with texts left out cannot fail
+    /// either, and a text whose glyphs show less than a px is passed over
+    /// without drawing what is behind it, which it would not be measured
+    /// against. Without it, the frame is drawn for each text.
+    ///
+    /// # Errors
+    /// The first failure to draw, in paint order.
+    pub(super) fn sample(
+        &self,
+        session: &Session,
+        frame: u32,
+        state: &FrameState,
+        lists: &Lists<'_>,
+        whole: Option<&Image>,
+    ) -> Result<Vec<Seen>> {
+        let texts = texts(self.graph, frame, state);
+        let mut seen = Vec::new();
+        for group in copies(&texts) {
+            let members: Vec<&Text> = group.iter().map(|&i| &texts[i]).collect();
+            let under = self.under(holding(&members));
+            let graphs = Graphs {
+                graph: self.graph,
+                bare: &self.bare,
+                under: under.as_deref().unwrap_or(self.graph),
+            };
+            seen.extend(measure(session, graphs, state, &members, lists, whole)?);
+        }
+        Ok(seen)
+    }
+
+    /// The graph what is drawn over a text sitting in the compositions
+    /// `held` is drawn in: their own backgrounds, which are behind it, left
+    /// out, every other composition's drawn. A text in no composition
+    /// needs none: the scene's own graph draws it.
+    fn under(&self, held: Vec<usize>) -> Option<Arc<SceneGraph>> {
+        if held.is_empty() {
+            return None;
+        }
+        let mut unders = self.unders.lock().unwrap_or_else(PoisonError::into_inner);
+        let under = unders.entry(held).or_insert_with_key(|held| {
+            Arc::new(bare(self.graph, |index| held.binary_search(&index).is_ok()))
+        });
+        Some(Arc::clone(under))
+    }
+
+    /// The `contrast` report of the scene from what each sample found, by
+    /// its frame: one error line per run of failing samples of a text
+    /// layer, and a pass for each text layer measured that never fails.
+    ///
+    /// # Errors
+    /// The failure of the first sample that failed, in frame order, with
+    /// its frame.
+    pub(super) fn report(&self, mut found: Vec<Sampled>) -> Result<Report> {
+        found.sort_by_key(|(frame, _)| *frame);
+        let mut seen = Vec::new();
+        for (frame, found) in found {
+            // The first failure in frame order, then paint order, as one
+            // frame after another would meet it.
+            match found {
+                Ok(found) => seen.extend(found),
+                Err(mut d) => {
+                    d.message = format!("frame {frame}: {}", d.message);
+                    return Err(d);
+                }
             }
         }
-    }
-    seen.sort_by_key(|s| (s.index, s.frame));
+        seen.sort_by_key(|s| (s.index, s.frame));
 
-    let paths = graph.paths();
-    let mut report = Report {
-        violations: Vec::new(),
-        passed: 0,
-    };
-    for layer in seen.chunk_by(|a, b| a.index == b.index) {
-        let failing: Vec<&Seen> = layer.iter().filter(|s| s.ratio < s.limit).collect();
-        if failing.is_empty() {
-            report.passed += 1;
+        let paths = self.graph.paths();
+        let mut report = Report {
+            violations: Vec::new(),
+            passed: 0,
+        };
+        for layer in seen.chunk_by(|a, b| a.index == b.index) {
+            let failing: Vec<&Seen> = layer.iter().filter(|s| s.ratio < s.limit).collect();
+            if failing.is_empty() {
+                report.passed += 1;
+            }
+            for run in failing.chunk_by(|a, b| b.frame == a.frame + self.stride) {
+                let worst = run.iter().min_by(|a, b| a.ratio.total_cmp(&b.ratio));
+                let worst = worst.expect("a run has a sample");
+                report.violations.push(Violation {
+                    severity: Severity::Error,
+                    code: Code::Contrast,
+                    address: address_of(&paths[worst.index]),
+                    first_frame: run[0].frame,
+                    last_frame: run[run.len() - 1].frame,
+                    // Down to a tenth, so a ratio just short never prints
+                    // as its limit.
+                    measure: Measure::Below {
+                        value: (worst.ratio * 10.0).floor() / 10.0,
+                        limit: worst.limit,
+                        unit: Unit::Ratio,
+                    },
+                    fix: None,
+                    with: None,
+                });
+            }
         }
-        for run in failing.chunk_by(|a, b| b.frame == a.frame + stride) {
-            let worst = run.iter().min_by(|a, b| a.ratio.total_cmp(&b.ratio));
-            let worst = worst.expect("a run has a sample");
-            report.violations.push(Violation {
-                severity: Severity::Error,
-                code: Code::Contrast,
-                address: address_of(&paths[worst.index]),
-                first_frame: run[0].frame,
-                last_frame: run[run.len() - 1].frame,
-                // Down to a tenth, so a ratio just short never prints as
-                // its limit.
-                measure: Measure::Below {
-                    value: (worst.ratio * 10.0).floor() / 10.0,
-                    limit: worst.limit,
-                    unit: Unit::Ratio,
-                },
-                fix: None,
-                with: None,
-            });
-        }
+        Ok(report)
     }
-    Ok(report)
+}
+
+/// Every text of `state`, the sample at `frame` of `graph`'s scene, that is
+/// readable there, in paint order.
+fn texts(graph: &SceneGraph, frame: u32, state: &FrameState) -> Vec<Text> {
+    walk(graph, state)
+        .filter_map(|visit| {
+            let size = readable(&visit)?;
+            let ContentState::Text { text, .. } = &visit.node.content else {
+                return None;
+            };
+            Some(Text {
+                frame,
+                index: visit.index,
+                ids: visit.ids.iter().map(|id| (*id).to_owned()).collect(),
+                holders: holders(state, &visit.ids),
+                size,
+                scale: visit.transform.determinant().abs().sqrt(),
+                words: text.content.text.clone(),
+                area: visit.transform.transform_rect_bbox(text.layout.bounds()),
+            })
+        })
+        .collect()
 }
 
 /// A text layer readable at one sample, to be measured there.
 struct Text {
-    /// Which sample it is read at.
-    sample: usize,
-    /// The frame of that sample.
+    /// The frame of its sample.
     frame: u32,
     /// Its place in the graph's paths.
     index: usize,
@@ -206,18 +266,18 @@ struct Text {
 /// of the same words to be copies of one.
 const SAME_PLACE: f64 = 0.6;
 
-/// `texts` gathered into the copies of one text, in the order they come:
-/// at one sample, the same words over most of the same box as the first of
-/// the gathering, or the same text layer drawn by instances of the same
-/// compositions (paths as long, to the same layer), wherever a split or a
-/// glitch has moved each. Each gathering is measured once.
+/// `texts`, the texts of one sample, gathered into the copies of one
+/// text, in the order they come: the same words over most of the same box
+/// as the first of the gathering, or the same text layer drawn by
+/// instances of the same compositions (paths as long, to the same layer),
+/// wherever a split or a glitch has moved each. Each gathering is measured
+/// once.
 fn copies(texts: &[Text]) -> Vec<Vec<usize>> {
     let mut groups: Vec<Vec<usize>> = Vec::new();
     for (i, text) in texts.iter().enumerate() {
         let found = groups.iter_mut().find(|group| {
             let first = &texts[group[0]];
-            first.sample == text.sample
-                && first.words == text.words
+            first.words == text.words
                 && (overlap(first.area, text.area) >= SAME_PLACE
                     || instances(&first.ids, &text.ids))
         });
@@ -278,7 +338,7 @@ fn holders(state: &FrameState, ids: &[&str]) -> Vec<usize> {
 }
 
 /// The compositions any of `members` sits in, sorted, each once: the key
-/// of the graph [`unders`] draws what is over them in.
+/// of the graph [`Contrast::under`] draws what is over them in.
 fn holding(members: &[&Text]) -> Vec<usize> {
     let mut held: Vec<usize> = members
         .iter()
@@ -289,28 +349,6 @@ fn holding(members: &[&Text]) -> Vec<usize> {
     held
 }
 
-/// For each set of compositions the copies of a text in `groups` sit in,
-/// as [`holding`] gives it, the graph what is over them is drawn in: their
-/// own backgrounds, which are behind them, left out, every other
-/// composition's drawn. A text in no composition needs none: the scene's
-/// own graph draws it.
-fn unders(
-    graph: &SceneGraph,
-    groups: &[Vec<usize>],
-    texts: &[Text],
-) -> BTreeMap<Vec<usize>, SceneGraph> {
-    let mut unders = BTreeMap::new();
-    for group in groups {
-        let members: Vec<&Text> = group.iter().map(|&i| &texts[i]).collect();
-        let held = holding(&members);
-        if !held.is_empty() && !unders.contains_key(&held) {
-            let under = bare(graph, |index| held.binary_search(&index).is_ok());
-            unders.insert(held, under);
-        }
-    }
-    unders
-}
-
 /// The graphs one text is drawn in.
 #[derive(Clone, Copy)]
 struct Graphs<'a> {
@@ -318,28 +356,30 @@ struct Graphs<'a> {
     graph: &'a SceneGraph,
     /// With no composition's background ([`bare`]), for its glyphs.
     bare: &'a SceneGraph,
-    /// With no background of the compositions it sits in ([`unders`]), for
-    /// what is drawn over it.
+    /// With no background of the compositions it sits in
+    /// ([`Contrast::under`]), for what is drawn over it.
     under: &'a SceneGraph,
 }
 
 /// `members`, the copies of one text, measured together at their sample,
-/// `state`, in `graphs`: one measure for each, the same ratio against its
-/// own limit. None when the glyph coverage that shows, what is drawn over
-/// them taken off, is less than a px. With `drawn_whole`, as [`check`]
-/// says, what is behind such glyphs is not drawn; else it is drawn first,
-/// so a failure to draw it is the one met.
+/// `state`, in `graphs`, each display list made by `lists`: one measure for
+/// each, the same ratio against its own limit. None when the glyph
+/// coverage that shows, what is drawn over them taken off, is less than a
+/// px. With `whole`, the frame drawn whole, as [`Contrast::sample`] says,
+/// what is behind such glyphs is not drawn; else it is drawn first, so a
+/// failure to draw it is the one met.
 ///
 /// Each text at each sample is drawn four times: its glyphs (their shape
 /// and where their drawing reaches, two drawings of the text alone), what
-/// is drawn over it, the frame without it, and the frame whole, which the
-/// texts of one sample share.
+/// is drawn over it and the frame without it; and the frame whole, which
+/// the texts of one sample share with `flash` when it has drawn it.
 fn measure(
     session: &Session,
     graphs: Graphs<'_>,
     state: &FrameState,
     members: &[&Text],
-    drawn_whole: bool,
+    lists: &Lists<'_>,
+    whole: Option<&Image>,
 ) -> Result<Vec<Seen>> {
     let all: Vec<Vec<&str>> = members
         .iter()
@@ -347,7 +387,7 @@ fn measure(
         .collect();
     let only = alone(state, &all);
     let draw = |graph: &SceneGraph, state: &FrameState| {
-        session.list_in(graph, state).and_then(|mut list| {
+        lists(graph, state).and_then(|mut list| {
             list.background = None;
             shrunk(session, list)
         })
@@ -358,14 +398,17 @@ fn measure(
         .and_then(|shape| draw(graphs.bare, &only).and_then(|drawn| reached(&shape, &drawn)));
     // What is drawn over the glyphs, which hides them by its alpha.
     let over = draw(graphs.under, &above(graphs.graph, state, &all));
-    if drawn_whole
+    if whole.is_some()
         && let (Ok(glyphs), Ok(over)) = (&glyphs, &over)
         && showing(glyphs, over) < 1.0
     {
         return Ok(Vec::new());
     }
-    let behind = shrunk(session, session.list_of(&without(state, &all))?)?;
-    let whole = shrunk(session, session.list_of(state)?)?;
+    let behind = shrunk(session, lists(graphs.graph, &without(state, &all))?)?;
+    let whole = match whole {
+        Some(whole) => Cow::Borrowed(whole),
+        None => Cow::Owned(shrunk(session, lists(graphs.graph, state)?)?),
+    };
     let over = over?;
     let glyphs = glyphs?;
     let Some(ratio) = ratio(&glyphs, &behind, &whole, &over) else {

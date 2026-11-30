@@ -1,20 +1,22 @@
 //! `flash`: a quarter or more of the frame flashing more than three times
 //! in a second, as WCAG 2's general flash threshold counts flashes.
+//!
+//! Every frame is drawn whole, in the one pass over the frames
+//! ([`super::gates`]), and read as the mean luminance of each cell of a
+//! grid; the report reads those means in frame order. A scene of one frame
+//! cannot flash, and is not drawn for it.
 
-use std::sync::{Mutex, PoisonError};
-
+use nakkash_format::Address;
 use nakkash_format::address::SCENE;
-use nakkash_format::{Address, Result};
 use nakkash_query::{Code, Measure, Report, Severity, Unit, Violation};
 use nakkash_raster::Image;
 
-use super::{luminance, over_black, shrunk};
-use crate::session::Session;
+use super::{luminance, over_black};
 
 /// The frame is measured in this many rows and columns of cells.
 const GRID: usize = 4;
 /// Cells in the frame.
-const CELLS: usize = GRID * GRID;
+pub(super) const CELLS: usize = GRID * GRID;
 /// A quarter of the frame, in cells.
 const QUARTER: usize = CELLS / 4;
 /// The least change of a cell's mean relative luminance that counts.
@@ -24,56 +26,37 @@ const DARK: f64 = 0.8;
 /// The most flashes a second.
 const MOST: f64 = 3.0;
 
-/// The `flash` report of the scene: one error line per run of frames, on
-/// `scene`, or one pass. A scene of one frame cannot flash.
-pub(super) fn check(session: &Session) -> Result<Report> {
-    let frames = session.frames()?;
-    let mut report = Report {
-        violations: Vec::new(),
-        passed: 0,
-    };
-    if frames.len() < 2 {
-        return Ok(report);
-    }
-    let fps = session.graph()?.root.fps;
-    let means = Mutex::new(vec![[0.0; CELLS]; frames.len()]);
-    session.on_threads(frames, |frame| {
-        let drawn = session
-            .display_list(f64::from(frame))
-            .and_then(|list| shrunk(session, list))
-            .map_err(|d| (frame, d))?;
-        means.lock().unwrap_or_else(PoisonError::into_inner)[frame as usize] = cells(&drawn);
-        Ok(())
-    })?;
-    let means = means.into_inner().unwrap_or_else(PoisonError::into_inner);
-    let runs = runs(&rates(&means, fps));
-    if runs.is_empty() {
-        report.passed = 1;
-    }
+/// The `flash` report of a scene at `fps` whose frames, in order, have the
+/// cells `means` ([`cells`]): one error line per run of frames, on
+/// `scene`, or one pass.
+pub(super) fn report(means: &[[f64; CELLS]], fps: f64) -> Report {
+    let runs = runs(&rates(means, fps));
     let scene: Address = SCENE.parse().expect("the scene's address");
-    report.violations = runs
-        .into_iter()
-        .map(|(first, last, worst)| Violation {
-            severity: Severity::Error,
-            code: Code::Flash,
-            address: scene.clone(),
-            first_frame: first,
-            last_frame: last,
-            measure: Measure::Above {
-                value: worst,
-                limit: MOST,
-                unit: Unit::PerSecond,
-            },
-            fix: None,
-            with: None,
-        })
-        .collect();
-    Ok(report)
+    Report {
+        passed: usize::from(runs.is_empty()),
+        violations: runs
+            .into_iter()
+            .map(|(first, last, worst)| Violation {
+                severity: Severity::Error,
+                code: Code::Flash,
+                address: scene.clone(),
+                first_frame: first,
+                last_frame: last,
+                measure: Measure::Above {
+                    value: worst,
+                    limit: MOST,
+                    unit: Unit::PerSecond,
+                },
+                fix: None,
+                with: None,
+            })
+            .collect(),
+    }
 }
 
 /// The mean relative luminance over black of each cell of `image`, row by
 /// row.
-fn cells(image: &Image) -> [f64; CELLS] {
+pub(super) fn cells(image: &Image) -> [f64; CELLS] {
     let (width, height) = (image.width() as usize, image.height() as usize);
     let mut sum = [0.0; CELLS];
     let mut count = [0_u32; CELLS];
