@@ -14,10 +14,13 @@
 //! - `builds`: that two binaries' digests differ, the lines only one of
 //!   their checks prints (numbers hidden), or how their exits differ;
 //! - `region`: that the region differs from the stored frame past `max`;
+//! - `limit`: the limit that stopped the probe, as the fuzz loop signs it
+//!   (`stopped by its memory limit`);
 //! - `relation`: that a metamorphic relation is violated ([`crate::relation`]).
 //!
-//! A probe a limit stopped, or that crashed when the predicate is not
-//! `crash`, leaves the candidate unresolved.
+//! A probe a limit stopped, when the predicate is not `limit` or names the
+//! other limit, or that crashed when the predicate is not `crash`, leaves
+//! the candidate unresolved.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -26,7 +29,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::exec::{Child, Run, Runner};
+use crate::exec::{Child, Limit, Run, Runner};
 use crate::predicate::{Candidate, Compare, Predicate, Signature, Spec, Verdict, Witness};
 use crate::probe::{Answer, Ask, Panic, Request, RequestSchema};
 
@@ -63,6 +66,7 @@ impl Predicate for Oracle {
             Spec::Threads { counts } => self.threads(candidate, counts),
             Spec::Builds { old, new, compare } => self.builds(candidate, old, new, *compare),
             Spec::Region { frame, rect, max } => self.region(candidate, frame, *rect, *max),
+            Spec::Limit { limit, budget_mib } => self.limit(candidate, *limit, *budget_mib),
         }
     }
 }
@@ -92,6 +96,27 @@ impl Oracle {
             },
         ];
         crashed(&self.ask(&self.runner, c.scene, asks))
+    }
+
+    /// Holds when a probe that checks the scene and draws its frames, as
+    /// the fuzz loop's do, is stopped by `limit`, drawing within
+    /// `budget_mib` when given. Only a child is bounded, so a runner in this
+    /// process leaves it unresolved.
+    fn limit(&self, c: Candidate<'_>, limit: Limit, budget_mib: Option<u64>) -> Verdict {
+        let Runner::Child(child) = &self.runner else {
+            return Verdict::Unresolved("a limit bounds only a probe in a child".to_owned());
+        };
+        let runner = Runner::Child(Child {
+            mem_mib: budget_mib.or(child.mem_mib),
+            ..child.clone()
+        });
+        let asks = vec![
+            Ask::Check,
+            Ask::Digests {
+                frames: c.frames.to_vec(),
+            },
+        ];
+        stopped(&self.ask(&runner, c.scene, asks), limit)
     }
 
     /// Holds when the check finds `rule`, on `layer` when one is given,
@@ -413,6 +438,21 @@ pub fn crashed(run: &Run) -> Verdict {
             code.map_or("none".to_owned(), |c| c.to_string())
         ))),
         Run::Stopped(limit) => Verdict::Unresolved(format!("stopped by its {limit} limit")),
+        Run::Failed(why) => Verdict::Unresolved(why.clone()),
+    }
+}
+
+/// What a probe says of `limit`: it holds, signed as the fuzz loop signs
+/// a limit (`stopped by its memory limit`), when that limit stopped the
+/// probe; it fails when the probe answered or crashed, another bug; it is
+/// unresolved when the other limit stopped it or it could not be run.
+pub fn stopped(run: &Run, limit: Limit) -> Verdict {
+    match run {
+        Run::Stopped(by) if *by == limit => {
+            Verdict::Holds(Signature(format!("stopped by its {limit} limit")))
+        }
+        Run::Stopped(by) => Verdict::Unresolved(format!("stopped by its {by} limit")),
+        Run::Observed(_) | Run::Crashed { .. } => Verdict::Fails,
         Run::Failed(why) => Verdict::Unresolved(why.clone()),
     }
 }

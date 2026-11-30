@@ -1,0 +1,36 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "open",
+  "predicate": {
+    "limit": {
+      "limit": "time",
+      "budget-mib": 512
+    }
+  },
+  "frames": [],
+  "signature": "stopped by its time limit",
+  "reduction": {
+    "tests": 190,
+    "cached": 276,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 0,
+    "rounds": 12,
+    "before": {
+      "nodes": 77,
+      "fields": 37,
+      "bytes": 2226
+    },
+    "after": {
+      "nodes": 5,
+      "fields": 3,
+      "bytes": 179
+    },
+    "frames": [
+      1,
+      0
+    ],
+    "seconds": 312.690701584
+  },
+  "note": "found by the fuzz campaign (finding 17: 208 cases guided, 187 unguided, stopped at 30 s), reduced with `limit time --budget-mib 512` under `--probe-seconds 10` on the Mac: a stroked 100-point star under a repeater of 14 copies, each 7 times taller than the one before, with motion blur, beside a one-letter text. The last copy is about 10^11 units tall, and its stroke is expanded whole, though almost none of it is on the canvas: a drawing of the frame takes about 0.7 s, motion blur draws it 16 times, and the check draws the frame again for the text, so `check` takes 11.7 s and `render` 6 s. Filled rather than stroked it takes 0.03 s; with 10 copies 5.7 s; without the text the check draws nothing (0.01 s). Read, not replayed: a limit needs a probe in a child, and a time limit depends on the machine"
+}

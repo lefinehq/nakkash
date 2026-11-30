@@ -9,7 +9,7 @@ use std::process::ExitCode;
 use clap::Subcommand;
 use nakkash_engine::{Diagnostic, Kind, Result, Session};
 use nakkash_fuzz::case::{self, Case, Schema, Status};
-use nakkash_fuzz::exec::{Child, Limits, Runner};
+use nakkash_fuzz::exec::{Child, Limit, Limits, Runner};
 use nakkash_fuzz::localise::{Localised, Region, localise};
 use nakkash_fuzz::oracle::Oracle;
 use nakkash_fuzz::predicate::{Compare, Spec, Witness};
@@ -40,12 +40,12 @@ pub enum PredicateArg {
         #[arg(long, value_name = "LAYER", requires = "layer")]
         apart: Option<String>,
     },
-    /// The frames' digests differ between thread counts.
     /// A metamorphic relation is violated on the frames (D103).
     Relation {
         /// The relation's name, as `nakkash fuzz calibrate` lists them.
         name: String,
     },
+    /// The frames' digests differ between thread counts.
     Threads {
         /// The thread counts compared.
         #[arg(long, value_delimiter = ',', default_value = "1,2,14")]
@@ -76,6 +76,17 @@ pub enum PredicateArg {
         #[arg(long, default_value = "0")]
         max: u8,
     },
+    /// A probe that checks the scene and draws the frames is stopped by
+    /// LIMIT, `time` or `memory`, as `--probe-seconds` and `--probe-mib`
+    /// bound it: what a fuzz probe a limit stopped is reduced by. Give
+    /// bounds below the ones it was stopped by, so each test ends soon.
+    Limit {
+        /// The limit that must stop the probe.
+        limit: LimitArg,
+        /// The budget each probe draws within, in MiB (`--mem-mib`).
+        #[arg(long, value_name = "MIB")]
+        budget_mib: Option<u64>,
+    },
     /// Not a reduction: the smallest part of the scene that draws the
     /// first frame's region as the whole scene does, and how far the region
     /// is from the reference without each of its layers and items.
@@ -86,6 +97,24 @@ pub enum PredicateArg {
         #[arg(long, value_delimiter = ',', value_name = "X,Y,W,H", required = true)]
         rect: Vec<u32>,
     },
+}
+
+/// A probe's limit, as the command line names it.
+#[derive(clap::ValueEnum, Debug, Clone, Copy)]
+pub enum LimitArg {
+    /// Its wall time.
+    Time,
+    /// Its resident memory.
+    Memory,
+}
+
+impl From<LimitArg> for Limit {
+    fn from(limit: LimitArg) -> Limit {
+        match limit {
+            LimitArg::Time => Limit::Time,
+            LimitArg::Memory => Limit::Memory,
+        }
+    }
 }
 
 /// What `nakkash reduce` takes besides the scene and the predicate.
@@ -204,6 +233,10 @@ fn spec(predicate: &PredicateArg) -> Result<Spec> {
                 true => Compare::Check,
                 false => Compare::Digests,
             },
+        },
+        PredicateArg::Limit { limit, budget_mib } => Spec::Limit {
+            limit: (*limit).into(),
+            budget_mib: *budget_mib,
         },
         PredicateArg::Region { stored, rect, max } => Spec::Region {
             frame: stored.clone(),

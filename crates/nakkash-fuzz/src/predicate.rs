@@ -16,6 +16,8 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::exec::Limit;
+
 /// A candidate: a scene the format accepts, and the frames to look at.
 #[derive(Debug, Clone, Copy)]
 pub struct Candidate<'a> {
@@ -105,6 +107,20 @@ pub enum Spec {
         /// What is compared.
         #[serde(default)]
         compare: Compare,
+    },
+    /// A probe that checks the scene and draws its frames, in a child, is
+    /// stopped by `limit`: its wall time or its resident memory, as the
+    /// runner bounds it. What a probe a limit stopped is reduced by.
+    Limit {
+        /// The limit that must stop it.
+        limit: Limit,
+        /// The budget the probe draws within (`--mem-mib`), when given.
+        #[serde(
+            default,
+            rename = "budget-mib",
+            skip_serializing_if = "Option::is_none"
+        )]
+        budget_mib: Option<u64>,
     },
     /// A region of a frame differs from a stored frame nakkash drew.
     Region {
