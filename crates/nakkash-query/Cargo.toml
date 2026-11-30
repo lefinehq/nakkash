@@ -24,6 +24,8 @@ proptest.workspace = true
 pretty_assertions.workspace = true
 insta.workspace = true
 nakkash-text = { path = "../nakkash-text" }
+# Applies fix hints as edit lines, as an agent does.
+nakkash-edit = { path = "../nakkash-edit" }
 
 [lints]
 workspace = true

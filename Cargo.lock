@@ -2141,6 +2141,7 @@ version = "0.0.0"
 dependencies = [
  "insta",
  "kurbo",
+ "nakkash-edit",
  "nakkash-format",
  "nakkash-machine",
  "nakkash-scene",

@@ -13,12 +13,13 @@ fn typesetter() -> nakkash_text::Typesetter {
 
 /// Checks the scene in `json`.
 fn check_json(json: &str) -> Report {
-    let scene = nakkash_format::parse_document(json)
-        .unwrap()
-        .scene()
-        .clone();
-    let graph = nakkash_scene::compile(&scene, &mut typesetter()).unwrap();
-    check(&scene, &graph)
+    check_scene(nakkash_format::parse_document(json).unwrap().scene())
+}
+
+/// Checks `scene`.
+fn check_scene(scene: &nakkash_format::Scene) -> Report {
+    let graph = nakkash_scene::compile(scene, &mut typesetter()).unwrap();
+    check(scene, &graph)
 }
 
 /// Checks a one-second scene with one layer.
@@ -213,8 +214,13 @@ fn reports(#[case] json: &str, #[case] expected: Report) {
 )]
 // x is driven by anim, so only y moves: from 10 px out at the top into the safe area.
 #[case::an_anim_driven_axis_gets_no_fix_shift(
+    r#"{"id":"a","rect":"100x100","at":"500 40","anim":{"x":"500 -> 500 @0-10f"}}"#,
+    report(vec![offscreen("a", 0..=29, 10.0, Some(r#"a at="500 104""#))], 0)
+)]
+// x is anim-driven and off the left edge: moving y alone would not clear it.
+#[case::no_hint_that_only_clears_one_axis(
     r#"{"id":"a","rect":"100x100","at":"500 40","anim":{"x":"-20 -> -20 @0-10f"}}"#,
-    report(vec![offscreen("a", 0..=29, 70.0, Some(r#"a at="500 104""#))], 0)
+    report(vec![offscreen("a", 0..=29, 70.0, None)], 0)
 )]
 // x is anim-driven and off the left edge; y is fine.
 #[case::no_hint_when_no_axis_can_move(
@@ -340,9 +346,11 @@ fn a_fix_under_a_scaled_parent_moves_at_in_the_parents_units() {
         .find(|v| v.address.to_string() == "kid")
         .unwrap();
     assert_eq!(kid.code, Code::Offscreen);
-    // The safe area ends at 950: 100 canvas px back is 33.33 of the parent's units.
+    // The safe area ends at 950: 100 canvas px back is 33.33 of the
+    // parent's units. Printed to two decimals, 306.67 would leave it
+    // 0.01 px out, so it is rounded the way that lands it.
     let fix = kid.fix.as_deref().unwrap();
-    assert!(fix.starts_with(r#"kid at="306.67 "#), "{fix}");
+    assert!(fix.starts_with(r#"kid at="306.66 "#), "{fix}");
 }
 
 #[test]
@@ -358,19 +366,212 @@ fn a_fix_under_a_turned_parent_follows_its_axes() {
     assert!(fix.starts_with(r#"kid at="440 "#), "{fix}");
 }
 
-#[test]
-fn no_fix_while_the_parent_moves() {
-    let r = check_json(
-        r#"{"nakkash":1,"size":"1000x1000","fps":10,"dur":"1s","layers":[
-        {"id":"box","rect":"100x100","at":"0 0","anchor":[0,0],"anim":{"x":"0 -> 100 @0-10f"}},
-        {"id":"kid","rect":"20x20","parent":"box","at":"2000 50"}]}"#,
-    );
-    let kid = r
+/// A 1000x1000 scene whose `kid` sits past the right edge in `box`, which
+/// has `anim`.
+fn kid_of(anim: &str) -> String {
+    format!(
+        r#"{{"nakkash":1,"size":"1000x1000","fps":10,"dur":"1s","layers":[
+        {{"id":"box","rect":"100x100","at":"0 0","anchor":[0,0],"anim":{{{anim}}}}},
+        {{"id":"kid","rect":"20x20","parent":"box","at":"2000 50"}}]}}"#
+    )
+}
+
+/// The fix of the first finding on the layer at `address` in `report`.
+fn fix_of<'r>(report: &'r Report, address: &str) -> Option<&'r str> {
+    report
         .violations
         .iter()
-        .find(|v| v.address.to_string() == "kid")
-        .unwrap();
-    assert_eq!(kid.fix, None);
+        .find(|v| v.address.to_string() == address)
+        .and_then(|v| v.fix.as_deref())
+}
+
+#[test]
+fn a_parent_that_only_moves_shifts_every_frame_alike_so_a_fix_is_given() {
+    // The box slides 100 px right; one edit of the kid's `at` moves each of
+    // its frames by the same amount, and its sweep, 1990..2110 by 40..60,
+    // fits the safe area.
+    let r = check_json(&kid_of(r#""x":"0 -> 100 @0-10f""#));
+    assert_eq!(fix_of(&r, "kid"), Some(r#"kid at="850 60""#), "{r}");
+}
+
+#[rstest]
+#[case::scales(r#""scale":"1 -> 2 @0-10f""#)]
+#[case::turns(r#""rotate":"0 -> 30 @0-10f""#)]
+fn no_fix_while_the_parent_scales_or_turns(#[case] anim: &str) {
+    let r = check_json(&kid_of(anim));
+    assert!(
+        r.violations.iter().any(|v| v.address.to_string() == "kid"),
+        "{r}"
+    );
+    assert_eq!(fix_of(&r, "kid"), None, "{r}");
+}
+
+/// The repro of a title placed by `position` (`fix-position.json`).
+const BY_POSITION: &str = r##"{"nakkash":1,"size":"1920x1080","fps":30,"dur":"30f","bg":"#F1EEE7",
+"layers":[{"id":"title","text":"Every frame, checked.","font":"Inter Variable 150 800","fill":"#15171C","anchor":[0,0],"position":[320,600]}]}"##;
+
+/// The repro of a title too wide for the safe area (`unsafe-static.json`),
+/// centred at `x`.
+fn too_wide(x: u32) -> String {
+    format!(
+        r##"{{"nakkash":1,"size":"1920x1080","fps":30,"dur":"60f","bg":"#F1EEE7","layers":[{{"id":"title","font":"Inter Variable 168 800","fill":"#15171C","style":{{"tracking":-30}},"text":"Every frame, checked.","at":"{x} 520"}}]}}"##
+    )
+}
+
+/// The repro of a title under a pivot that drifts (`drift.json`).
+const DRIFT: &str = r##"{"nakkash":1,"size":"1920x1080","fps":30,"dur":"180f","bg":"#F1EEE7","layers":[{"id":"drift","pivot":true,"position":[0,0],"anim":{"x":[[0,0,"in-out-sine"],[179,-150]]}},{"id":"title","parent":"drift","text":"Every frame.","font":"Inter Variable 168 800","fill":"#15171C","style":{"tracking":-30},"at":"960 500","anim":{"text":[[0,"Every frame."],[37,"Every frame, checked."]]}},{"id":"deck","parent":"title","text":"One line of copy changed at 37f.","font":"Inter Variable 60 500","fill":"#15171C","anchor":[0,0],"position":[0,330]}]}"##;
+
+#[test]
+fn a_layer_placed_by_position_is_fixed_by_its_position() {
+    // `at` would clash with its `position`; the fix moves that instead, in
+    // its own coordinates: 69 px past the right edge, back to 1824.
+    let r = check_json(BY_POSITION);
+    assert_eq!(fix_of(&r, "title"), Some("title position=[155,600]"), "{r}");
+}
+
+#[rstest]
+// Centred, 1762.8 px of words in a 1728 px safe area: 17.4 px past each
+// side. It needs no move.
+#[case::centred_in_the_canvas(960, Code::Unsafe, 18.0, "title scale=0.98")]
+// The shipped fix: on the canvas, still 95.4 px past the safe area.
+#[case::where_a_move_alone_left_it(1038, Code::Unsafe, 96.0, r#"title at="960 520" scale=0.98"#)]
+// The repro: 27 px past the canvas.
+#[case::past_the_canvas(1065, Code::Offscreen, 27.0, r#"title at="960 520" scale=0.98"#)]
+fn text_wider_than_the_safe_area_is_unsafe_and_its_fix_scales_it(
+    #[case] x: u32,
+    #[case] code: Code,
+    #[case] amount: f64,
+    #[case] fix: &str,
+) {
+    let r = check_json(&too_wide(x));
+    assert_eq!(
+        layout(&r),
+        [("title".into(), code, 0..=59, Measure::Overshoot(amount))],
+        "{r}"
+    );
+    // Moving cannot bring it in: the fix scales it to fit, and centres it.
+    assert_eq!(fix_of(&r, "title"), Some(fix), "{r}");
+}
+
+#[test]
+fn a_shape_wider_than_the_safe_area_still_bleeds() {
+    // 1800 px wide inside the canvas: a backdrop, not cut.
+    let r = one(r#"{"id":"band","rect":"1800x100","at":"center center"}"#);
+    assert_eq!(r, report(vec![], 2));
+}
+
+#[test]
+fn a_title_under_a_drifting_pivot_gets_a_fix() {
+    // The repro gave no fix; the drift only moves the pivot. The sweep of
+    // the words and the drift, 1913 px, is wider than the safe area, so the
+    // fix scales them too.
+    let r = check_json(DRIFT);
+    assert_eq!(
+        layout(&r),
+        [(
+            "title".into(),
+            Code::Offscreen,
+            37..=179,
+            Measure::Overshoot(284.0)
+        )]
+    );
+    assert_eq!(
+        fix_of(&r, "title"),
+        Some(r#"title at="704 500" scale=0.9"#),
+        "{r}"
+    );
+}
+
+#[test]
+fn text_whose_scale_moves_is_moved_onto_the_canvas_only() {
+    // Its scale is animated, if to where it rests, so the fix cannot
+    // write one that would draw: it brings the
+    // words onto the canvas, which clears `offscreen`, and `unsafe` then
+    // says they are still past the safe area, with no fix.
+    let json = too_wide(1065).replace(
+        r#""at":"1065 520""#,
+        r#""at":"1065 520","anim":{"scale":"1 -> 1 @0-10f"}"#,
+    );
+    let r = check_json(&json);
+    let fix = fix_of(&r, "title").expect("a fix onto the canvas");
+    let after = edited(&json, fix);
+    assert_eq!(
+        layout(&after)
+            .into_iter()
+            .map(|(_, code, ..)| code)
+            .collect::<Vec<_>>(),
+        [Code::Unsafe],
+        "{fix}\n{after}"
+    );
+    assert_eq!(fix_of(&after, "title"), None, "{after}");
+}
+
+/// `json` checked after the edit `line`, applied as `nakkash edit` applies it.
+fn edited(json: &str, line: &str) -> Report {
+    let doc = nakkash_format::parse_document(json).unwrap();
+    let doc = nakkash_edit::edit_line(&doc, line).unwrap_or_else(|e| panic!("{line}: {e}"));
+    check_scene(doc.scene())
+}
+
+/// Every layout finding with a fix in `json`'s check is cleared by its fix,
+/// applied as printed through the edit path: the line applies, and the
+/// layer then has no layout finding left.
+#[rstest]
+#[case::placed_by_at(
+    r#"{"nakkash":1,"dur":"1s","layers":[{"id":"c","rect":"300x200","at":"1900 1000"}]}"#
+)]
+#[case::only_unsafe(
+    r#"{"nakkash":1,"dur":"1s","layers":[{"id":"b","rect":"300x100","at":"center 1010"}]}"#
+)]
+#[case::placed_by_position(BY_POSITION)]
+#[case::under_a_scaled_parent(
+    r#"{"nakkash":1,"size":"1000x1000","dur":"1s","layers":[
+    {"id":"box","rect":"100x100","at":"0 0","anchor":[0,0],"scale":3},
+    {"id":"kid","rect":"20x20","parent":"box","at":"340 50"}]}"#
+)]
+#[case::placed_by_position_under_a_turned_parent(
+    r#"{"nakkash":1,"size":"1000x1000","dur":"1s","layers":[
+    {"id":"box","rect":"100x100","at":"500 500","anchor":[0,0],"rotate":90},
+    {"id":"kid","rect":"20x20","parent":"box","position":[490,0]}]}"#
+)]
+#[case::under_a_parent_that_moves(&kid_of(r#""x":"0 -> 100 @0-10f""#))]
+#[case::inside_an_instance(
+    r#"{"nakkash":1,"size":"1000x1000","dur":"1s",
+    "comps":{"card":{"size":"400x200","dur":"1s","layers":[{"id":"title","rect":"10x10","at":"395 100"}]}},
+    "layers":[{"id":"card","comp":"card","position":[850,500]}]}"#
+)]
+#[case::placed_by_position_inside_an_instance(
+    r#"{"nakkash":1,"size":"1000x1000","dur":"1s",
+    "comps":{"card":{"size":"400x200","dur":"1s","layers":[{"id":"title","rect":"10x10","position":[395,100]}]}},
+    "layers":[{"id":"card","comp":"card","position":[850,500]}]}"#
+)]
+#[case::text_wider_than_the_safe_area(&too_wide(1065))]
+#[case::text_moved_onto_the_canvas_by_the_old_fix(&too_wide(1038))]
+#[case::text_under_a_drifting_pivot(DRIFT)]
+#[case::text_keyed_wider(
+    r##"{"nakkash":1,"size":"1920x1080","fps":30,"dur":"60f","bg":"#F1EEE7","layers":[{"id":"title","font":"Inter Variable 168 800","fill":"#15171C","style":{"tracking":-30},"text":"Every frame.","at":"661 520","anim":{"text":[[0,"Every frame."],[10,"Every frame, checked."]]}}]}"##
+)]
+#[case::the_layout_under_a_push_in(&push_in_json(
+    "480 100",
+    r#","anim":{"scale":[["0f",1,"cubic(.65,0,.35,1)"],["30f",1.3]]}"#,
+))]
+fn a_fix_applies_as_printed_and_clears_its_finding(#[case] json: &str) {
+    let before = check_json(json);
+    let fixes: Vec<(String, &str)> = before
+        .violations
+        .iter()
+        .filter(|v| matches!(v.code, Code::Offscreen | Code::Unsafe))
+        .filter_map(|v| Some((v.address.to_string(), v.fix.as_deref()?)))
+        .collect();
+    assert!(!fixes.is_empty(), "no fix to apply: {before}");
+    for (address, fix) in fixes {
+        let after = edited(json, fix);
+        let left: Vec<_> = layout(&after)
+            .into_iter()
+            .filter(|(at, ..)| *at == address)
+            .collect();
+        assert_eq!(left, [], "{fix}\n{after}");
+    }
 }
 
 /// A 1000x1000 scene whose `card` layer, centred at `card_x`, shows the
@@ -846,12 +1047,17 @@ fn an_adjustment_layer_past_the_edge_is_not_offscreen() {
 /// holds, drifting to `held`; `t1` sits next to it at `t1_at` in the
 /// pivot's units, and `rig_kv` is on the pivot.
 fn push_in(t1_at: &str, rig_kv: &str) -> Report {
-    check_json(&format!(
+    check_json(&push_in_json(t1_at, rig_kv))
+}
+
+/// The scene [`push_in`] checks.
+fn push_in_json(t1_at: &str, rig_kv: &str) -> String {
+    format!(
         r##"{{"nakkash":1,"size":"1080x1920","fps":30,"dur":"4s","bg":"#0b0b0b","layers":[
           {{"id":"rig","pivot":true,"at":"540 960"{rig_kv}}},
           {{"id":"t1","text":"Total 43,90","font":"Inter Variable 40 600","fill":"#f5f4f0","parent":"rig","at":"{t1_at}"}},
           {{"id":"t2","text":"Pay","font":"Inter Variable 40 600","fill":"#f5f4f0","parent":"rig","at":"0 0"}}]}}"##
-    ))
+    )
 }
 
 /// The pivot's push-in of #306: 1 to 2.8 over a second, then a drift to 2.88.
@@ -970,4 +1176,99 @@ fn an_edit_that_matches_a_push_checks_as_the_scene_from_scratch() {
     let edited = kept.after((&before, &was), (&after, &graph), threads);
     assert_eq!(edited.report(), &check(&after, &graph));
     assert_eq!(overlaps(edited.report()), Vec::<String>::new());
+}
+
+/// The repro of a push-in in a composition around the layer
+/// (`unsafe-nested-comp.json`): `cam` pushes in from 1 to 1.1 and carries
+/// `inst`, which shows `c`, whose `t` sits near its top-left corner.
+const PUSH_IN_AROUND: &str = r##"{"nakkash":1,"size":"1920x1080","fps":30,"dur":"60f","bg":"#F1EEE7","comps":{"c":{"size":"1920x1080","dur":"60f","layers":[{"id":"t","text":"Edge words here","font":"Inter Variable 100 800","fill":"#15171C","anchor":[0,0],"position":[140,180]}]}},"layers":[{"id":"cam","pivot":true,"anchor":[960,540],"position":[960,540],"anim":{"scale":[[0,1],[59,1.1]]}},{"id":"inst","comp":"c","parent":"cam","anchor":[960,540],"position":[960,540]}]}"##;
+
+#[test]
+fn a_push_in_in_a_composition_around_the_layer_is_measured_as_the_layout() {
+    // As drawn, `inst/t` runs 38 px past the safe area from frame 32; at
+    // the pivot's scale 1 it is inside.
+    let r = check_json(PUSH_IN_AROUND);
+    assert_eq!(layout(&r), [], "{r}");
+    // Without the push-in, scaled up for good, the same crop is the layout.
+    let held = check_json(
+        &PUSH_IN_AROUND.replace(r#""anim":{"scale":[[0,1],[59,1.1]]}"#, r#""scale":1.1"#),
+    );
+    assert_eq!(
+        layout(&held)
+            .into_iter()
+            .map(|(address, code, ..)| (address, code))
+            .collect::<Vec<_>>(),
+        [("inst/t".into(), Code::Unsafe)],
+        "{held}"
+    );
+}
+
+/// A 1000x1000 scene: `cam` pushes in about the centre with `cam_kv`, and
+/// carries `inst`, which shows the 800x800 composition `c` centred, whose
+/// 200x100 `t` sits at 850 400, past its right edge.
+fn clipped_push_in(cam_kv: &str) -> Report {
+    check_json(&format!(
+        r#"{{"nakkash":1,"size":"1000x1000","fps":30,"dur":"1s",
+        "comps":{{"c":{{"size":"800x800","dur":"1s","layers":[{{"id":"t","rect":"200x100","at":"850 400"}}]}}}},
+        "layers":[{{"id":"cam","pivot":true,"anchor":[500,500],"position":[500,500]{cam_kv}}},
+        {{"id":"inst","comp":"c","parent":"cam","position":[500,500]}}]}}"#
+    ))
+}
+
+#[test]
+fn a_push_in_around_a_composition_also_lays_out_its_canvas() {
+    // At scale 1 the composition's canvas ends at 900, so `t` draws
+    // 850..900, inside the safe area. Pushed in to 1.3, the canvas reaches
+    // 1020 and `t` draws 955..1020: past the edge as drawn, and past it
+    // still if only `t`, not the canvas that clips it, were laid out.
+    let pushed = clipped_push_in(r#","anim":{"scale":"1 -> 1.3 @0-29f"}"#);
+    assert_eq!(layout(&pushed), [], "{pushed}");
+    let held = clipped_push_in(r#","scale":1.3"#);
+    assert_eq!(
+        layout(&held),
+        [(
+            "inst/t".into(),
+            Code::Offscreen,
+            0..=29,
+            Measure::Overshoot(20.0)
+        )],
+        "{held}"
+    );
+}
+
+#[test]
+fn a_pivot_laid_out_above_1_pushes_in_from_its_first_key() {
+    // The repro `unsafe-start-above.json`: 1.02 rising to 1.1. Measured at
+    // 1.02, where the layout puts it, `t` is inside the safe area.
+    let r = check_json(
+        r##"{"nakkash":1,"size":"1920x1080","fps":30,"dur":"60f","bg":"#F1EEE7","layers":[{"id":"cam","pivot":true,"anchor":[960,540],"position":[960,540],"anim":{"scale":[[0,1.02],[59,1.1]]}},{"id":"t","text":"Edge words here","font":"Inter Variable 100 800","fill":"#15171C","anchor":[0,0],"position":[140,180],"parent":"cam"}]}"##,
+    );
+    assert_eq!(layout(&r), [], "{r}");
+}
+
+/// The offscreen findings on `t1` of [`push_in`] with `t1` 51 px past the
+/// right edge at scale 1, under a pivot whose scale runs `from` to 1.3.
+fn cut_by_the_layout(from: f64) -> Vec<Measure> {
+    let r = push_in(
+        "480 100",
+        &format!(r#","anim":{{"scale":[["0f",{from},"cubic(.65,0,.35,1)"],["30f",1.3]]}}"#),
+    );
+    r.violations
+        .iter()
+        .filter(|v| v.address.to_string() == "t1" && v.code == Code::Offscreen)
+        .map(|v| v.measure)
+        .collect()
+}
+
+#[rstest]
+// Laid out at 0.8, the push-in is measured at 1, not 0.8, which would
+// pass what 1 cuts: the 51 px are found.
+#[case::laid_out_below_1(0.8, 51.0)]
+#[case::laid_out_at_1(1.0, 51.0)]
+// Laid out at 1.1, the layout itself reaches farther: its right edge,
+// 540 px plus the overshoot at 1 from the pivot, lands 1.1 times as far,
+// 54 px plus 1.1 times that overshoot past the edge.
+#[case::laid_out_above_1(1.1, 110.0)]
+fn what_the_layout_cuts_is_found_under_a_push_in(#[case] from: f64, #[case] amount: f64) {
+    assert_eq!(cut_by_the_layout(from), [Measure::Overshoot(amount)]);
 }

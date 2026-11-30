@@ -3,6 +3,7 @@
 
 mod at;
 mod check;
+mod fix;
 mod report;
 mod rules;
 

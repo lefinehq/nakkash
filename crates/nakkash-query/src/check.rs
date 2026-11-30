@@ -8,20 +8,21 @@
 //!
 //! [D79]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d79-an-edit-checks-only-what-it-can-change
 
+use crate::fix::{self, Frame, Sweep};
 use crate::report::{Code, Measure, Report, Severity, Violation};
+use crate::rules::push_in::{Canvases, before_push_in};
 use crate::rules::{
     CRAFT, Craft, EPSILON, Finding, Measured, Move, Overshoot, RULES, Reads, Rule, Sample, bounds,
-    crowd, draws, overlap, push, shift, text_hold, visible,
+    crowd, draws, overlap, push, text_hold, visible,
 };
-use kurbo::{Affine, Point, Rect, Vec2};
+use kurbo::{Affine, Point, Rect};
 use nakkash_format::address::SCENE;
-use nakkash_format::key::AT;
-use nakkash_format::shorthand::{Coord, Position};
+use nakkash_format::property::Prop;
 use nakkash_format::{Address, Layer, Scene};
 use nakkash_scene::pin::Fault;
 use nakkash_scene::{
-    CompGraph, ContentState, Node, SceneGraph, Visit, address_of, changed_paths, evaluate,
-    local_transform, walk,
+    CompGraph, ContentState, FrameState, Node, SceneGraph, Visit, address_of, changed_paths,
+    evaluate, local_transform, walk,
 };
 use std::collections::BTreeMap;
 use std::num::NonZero;
@@ -331,8 +332,9 @@ struct Look {
     drawn: Option<Rect>,
     /// What each layout rule finds at the frame, parallel to [`RULES`].
     found: Vec<Option<Overshoot>>,
-    /// Its parents' transform to the canvas, when it draws.
-    parent: Option<Affine>,
+    /// Where the layout rules measure it, when it draws, and its parents'
+    /// transform to the canvas there: what a fix hint moves.
+    placed: Option<(Sweep, Affine)>,
     /// What craft rules see of it.
     sample: Sample,
     /// Where its glyphs draw on the canvas, for a text that may be read at
@@ -356,49 +358,70 @@ fn look_at(
     pushes: &[push::Push],
 ) -> (Vec<Look>, Vec<usize>) {
     let state = evaluate(graph, f64::from(frame));
-    let looks = walk(graph, &state)
-        .filter(|visit| fresh[visit.index])
-        .map(|visit| {
-            let drawn = visit.drawn().filter(|_| visible(&visit) && draws(&visit));
-            // Under a pivot that pushes in, the bounds rules measure the layout ([D95]).
-            //
-            // [D95]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d95-a-push-in-and-a-matched-push-are-checked-as-the-layout-and-the-beats-not-as-their-crossing
-            let laid_out = bounds::before_push_in(&visit, graph, &state);
-            let measured = laid_out.as_ref().unwrap_or(&visit);
-            let found = RULES
-                .iter()
-                .map(|rule| (rule.evaluate)(measured, graph))
-                .collect();
-            // Its parents' transform is its own world transform without its local one.
-            let parent =
-                drawn.map(|_| visit.transform * local_transform(&visit.node.values).inverse());
-            let sample = sample(frame, &visit, blurred[visit.index]);
-            let inks = text_hold::may_hold(&sample).then(|| {
-                let inks = laid[visit.index].get_or_init(|| overlap::layout_inks(&visit));
-                let mut inks = overlap::canvas_inks(&visit, inks);
-                overlap::sort_inks(&mut inks);
-                inks
-            });
-            let pin = (!visit.node.pins.is_empty()).then(|| {
-                visit
-                    .node
-                    .pins
-                    .iter()
-                    .find_map(|pin| pin.fault)
-                    .filter(|_| visit.visible && visit.opacity > 0.0)
-            });
-            Look {
-                index: visit.index,
-                drawn,
-                found,
-                parent,
-                sample,
-                inks,
-                pin,
-            }
-        })
-        .collect();
+    let mut canvases = Canvases::new();
+    let mut looks = Vec::new();
+    for visit in walk(graph, &state) {
+        canvases.enter(&visit, graph);
+        if fresh[visit.index] {
+            looks.push(look(&visit, graph, &state, &canvases, frame, blurred, laid));
+        }
+    }
     (looks, push::under_way(pushes, &state))
+}
+
+/// What `frame`, evaluated as `state`, shows the check of the node in
+/// `visit`, met by a walk whose clips are `canvases`.
+fn look(
+    visit: &Visit<'_>,
+    graph: &SceneGraph,
+    state: &FrameState,
+    canvases: &Canvases,
+    frame: u32,
+    blurred: &[bool],
+    laid: &[OnceLock<Vec<Option<Rect>>>],
+) -> Look {
+    let drawn = visit.drawn().filter(|_| visible(visit) && draws(visit));
+    // Under a pivot that pushes in, the bounds rules measure the layout ([D95]).
+    //
+    // [D95]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d95-a-push-in-and-a-matched-push-are-checked-as-the-layout-and-the-beats-not-as-their-crossing
+    let laid_out = before_push_in(visit, graph, state, canvases);
+    let measured = laid_out.as_ref().unwrap_or(visit);
+    let found = RULES
+        .iter()
+        .map(|rule| (rule.evaluate)(measured, graph))
+        .collect();
+    let placed = drawn.and_then(|_| {
+        // Its parents' transform is its own world transform without its local one.
+        let parent = measured.transform * local_transform(&measured.node.values).inverse();
+        let [x, y] = measured.node.values[Prop::POSITION.index()].as_point()?;
+        let anchor = parent * Point::new(x, y);
+        let sweep = Sweep::of(measured.drawn()?, anchor, bounds::bleeds(measured));
+        Some((sweep, parent))
+    });
+    let sample = sample(frame, visit, blurred[visit.index]);
+    let inks = text_hold::may_hold(&sample).then(|| {
+        let inks = laid[visit.index].get_or_init(|| overlap::layout_inks(visit));
+        let mut inks = overlap::canvas_inks(visit, inks);
+        overlap::sort_inks(&mut inks);
+        inks
+    });
+    let pin = (!visit.node.pins.is_empty()).then(|| {
+        visit
+            .node
+            .pins
+            .iter()
+            .find_map(|pin| pin.fault)
+            .filter(|_| visit.visible && visit.opacity > 0.0)
+    });
+    Look {
+        index: visit.index,
+        drawn,
+        found,
+        placed,
+        sample,
+        inks,
+        pin,
+    }
 }
 
 /// What craft rules see of the layer at `frame`.
@@ -556,7 +579,7 @@ impl<'a> Pass<'a> {
             .enumerate()
             .map(|(index, ((ids, address), (scan, mut found)))| {
                 if fresh[index] {
-                    // A fix hint edits the layer's `at` where the instance draws it.
+                    // A fix hint edits the layer where the instance draws it.
                     let layer = scene.layer(&address.layers);
                     let placed = layer.zip(graph.node_at(ids));
                     let mut report = Report {
@@ -651,18 +674,18 @@ fn in_parallel<T: Send>(
 struct LayerScan {
     /// What each layout rule has seen, parallel to [`RULES`].
     runs: Vec<LayoutScan>,
-    /// The box the layer covers over its visible frames on the canvas. Fix hints
-    /// clamp this whole sweep, since moving `at` moves every frame, so they settle
-    /// in one edit.
-    sweep: Option<Rect>,
-    /// The box it covers over its frames wholly off the canvas, which fix
+    /// What the layer covers over its visible frames on the canvas. Fix
+    /// hints clamp this whole sweep, since moving the layer moves every
+    /// frame, so they settle in one edit.
+    sweep: Option<Sweep>,
+    /// What it covers over its frames wholly off the canvas, which fix
     /// hints clamp instead when it never comes on.
-    off_sweep: Option<Rect>,
+    off_sweep: Option<Sweep>,
     /// The frame it was last seen at and the box it drew there, to tell a
     /// layer in motion from one at rest.
     seen: Option<(u32, Rect)>,
-    /// Where its `at` lives: the transform from its parent's coordinates to the
-    /// canvas over its visible frames.
+    /// Where its placement lives: the transform from its parent's
+    /// coordinates to the canvas over its visible frames.
     frame: Frame,
     /// What craft rules saw of it at the frame before, if it was walked.
     previous: Option<Sample>,
@@ -837,36 +860,6 @@ impl CraftScan {
     }
 }
 
-/// The transform a layer's `at` is read through, over the frames seen so far.
-#[derive(Clone, Copy)]
-enum Frame {
-    /// No visible frame yet.
-    Unseen,
-    /// The same at every visible frame.
-    Steady(Affine),
-    /// It changes, so no single `at` edit moves every frame by the same amount.
-    Moving,
-}
-
-impl Frame {
-    /// The frame after also seeing `parent`.
-    fn and(self, parent: Affine) -> Frame {
-        match self {
-            Frame::Unseen => Frame::Steady(parent),
-            Frame::Steady(seen) if same(seen, parent) => self,
-            Frame::Steady(_) | Frame::Moving => Frame::Moving,
-        }
-    }
-}
-
-/// Whether two transforms agree up to float noise.
-fn same(a: Affine, b: Affine) -> bool {
-    a.as_coeffs()
-        .iter()
-        .zip(b.as_coeffs())
-        .all(|(x, y)| (x - y).abs() < EPSILON)
-}
-
 impl LayerScan {
     fn new() -> LayerScan {
         LayerScan {
@@ -919,13 +912,13 @@ impl LayerScan {
         for (scan, found) in self.runs.iter_mut().zip(&look.found) {
             scan.observe(frame, place, *found, brief);
         }
-        if let (Some(b), Some(parent)) = (drawn, look.parent) {
+        if let Some((seen, parent)) = look.placed {
             self.frame = self.frame.and(parent);
             let sweep = match place {
                 Place::Off => &mut self.off_sweep,
                 _ => &mut self.sweep,
             };
-            *sweep = Some(sweep.map_or(b, |a| a.union(b)));
+            *sweep = Some(sweep.map_or(seen, |so_far| so_far.and(seen)));
         }
     }
 
@@ -958,7 +951,7 @@ impl LayerScan {
                 .or(self.off_sweep)
                 .zip(placed)
                 .and_then(|(sweep, placed)| {
-                    fix_hint(rule, sweep, self.frame, address, placed, graph)
+                    fix::hint(rule, sweep, self.frame, address, placed, graph)
                 });
             let violations = runs
                 .into_iter()
@@ -1183,77 +1176,6 @@ impl Run {
             with: None,
         }
     }
-}
-
-/// The `at` edit that moves `sweep` into `rule`'s aim, on the axes that follow
-/// `at`. The shift is on the canvas; `at` lives in the parent's coordinates, so
-/// it goes back through the parents' transform, which must hold still.
-fn fix_hint(
-    rule: &Rule,
-    sweep: Rect,
-    frame: Frame,
-    address: &Address,
-    (layer, (node, comp)): (&Layer, (&Node, &CompGraph)),
-    graph: &SceneGraph,
-) -> Option<String> {
-    let Frame::Steady(parent) = frame else {
-        return None;
-    };
-    let (area, aim) = (rule.areas)(graph);
-    let Vec2 { x: dx, y: dy } = shift(sweep, area, aim);
-    let inverse = parent.inverse();
-    let local = inverse * Point::new(dx, dy) - inverse * Point::ORIGIN;
-    if !(local.x.is_finite() && local.y.is_finite()) {
-        return None;
-    }
-    // Moving `at` cannot shift an axis that does not follow it; a turned
-    // parent mixes the axes, so then both must follow.
-    let (follows_x, follows_y) = node.follows_at;
-    let mixes = parent.as_coeffs()[1].abs() > EPSILON || parent.as_coeffs()[2].abs() > EPSILON;
-    if mixes && !(follows_x && follows_y) {
-        return None;
-    }
-    let only_followed = |delta: f64, follows: bool| if follows { delta } else { 0.0 };
-    // `at` keywords resolve in the parent's box, or on the canvas of the
-    // composition the layer sits in.
-    let extent = node.parent.map_or((comp.width, comp.height), |p| {
-        let parent = comp.nodes[p].bounds;
-        (parent.width(), parent.height())
-    });
-    fix(
-        address,
-        layer.at,
-        Vec2::new(
-            only_followed(snap(local.x), follows_x),
-            only_followed(snap(local.y), follows_y),
-        ),
-        extent,
-    )
-}
-
-/// A shift with float noise removed, so a whole-pixel shift prints whole.
-fn snap(v: f64) -> f64 {
-    let near = v.round();
-    if (v - near).abs() < 1e-9 { near } else { v }
-}
-
-/// `id at="x y"` for a shift, or `None` if nothing moves. An axis that does not
-/// move keeps its coordinate, so `center` stays `center`.
-fn fix(
-    address: &Address,
-    at: Position,
-    Vec2 { x: dx, y: dy }: Vec2,
-    (width, height): (f64, f64),
-) -> Option<String> {
-    if dx == 0.0 && dy == 0.0 {
-        return None;
-    }
-    let moved = |c: Coord, delta: f64, extent: f64| match delta {
-        0.0 => c,
-        d => Coord::Px(c.resolve(extent) + d),
-    };
-    let (x, y) = (moved(at.x, dx, width), moved(at.y, dy, height));
-    Some(format!("{address} {AT}=\"{x} {y}\""))
 }
 
 #[cfg(test)]

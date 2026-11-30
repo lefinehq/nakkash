@@ -21,6 +21,7 @@ mod easing;
 mod judder;
 pub(crate) mod overlap;
 pub(crate) mod push;
+pub(crate) mod push_in;
 pub(crate) mod text_hold;
 
 use crate::report::{Code, Measure, Severity};
@@ -63,8 +64,7 @@ pub(crate) struct Rule {
     pub suppressed_by: Option<Code>,
     /// The finding for a node at one frame, at any depth and in scene
     /// space, or `None` when it is fine. Under a pivot that pushes in, the
-    /// node is seen where the pivot's scale 1 puts it
-    /// ([`bounds::before_push_in`]).
+    /// node is seen where the layout puts it ([`push_in::before_push_in`]).
     pub evaluate: fn(&Visit<'_>, &SceneGraph) -> Option<Overshoot>,
     /// `(area, aim)`: the rule's area and the one its fix hint aims at, which may be
     /// stricter so one edit clears later rules too.
@@ -257,19 +257,22 @@ pub(crate) fn draws(visit: &Visit<'_>) -> bool {
 }
 
 /// How far the part of a node that draws leaves `area`. An axis on which
-/// that part is larger is deliberate bleed (a full-bleed background), so it
-/// is not measured.
-pub(super) fn overshoot(visit: &Visit<'_>, area: Rect) -> Option<Overshoot> {
+/// that part is larger is deliberate bleed (a full-bleed background) when
+/// the node `bleeds`, so it is not measured; one that does not, such as
+/// words, is cut, by what it reaches past the area on its farther side.
+pub(super) fn overshoot(visit: &Visit<'_>, area: Rect, bleeds: bool) -> Option<Overshoot> {
     let b = visit.drawn()?;
-    let x = axis_amount(b.x0, b.x1, (area.x0, area.x1));
-    let y = axis_amount(b.y0, b.y1, (area.y0, area.y1));
+    let x = axis_amount((b.x0, b.x1), (area.x0, area.x1), bleeds);
+    let y = axis_amount((b.y0, b.y1), (area.y0, area.y1), bleeds);
     let amount = [x, y].into_iter().flatten().max_by(f64::total_cmp)?;
     Some(Overshoot { amount })
 }
 
-/// One axis of [`overshoot`] for the box `lo..hi`.
-fn axis_amount(lo: f64, hi: f64, area: (f64, f64)) -> Option<f64> {
-    if hi - lo > area.1 - area.0 + EPSILON {
+/// One axis of [`overshoot`] for the span `(lo, hi)` in the span `area`:
+/// how far it leaves the area on its farther side, or `None` when it lies
+/// inside, or bleeds past both sides when it `bleeds`.
+pub(crate) fn axis_amount((lo, hi): (f64, f64), area: (f64, f64), bleeds: bool) -> Option<f64> {
+    if bleeds && hi - lo > area.1 - area.0 + EPSILON {
         return None;
     }
     let amount = (area.0 - lo).max(hi - area.1);
