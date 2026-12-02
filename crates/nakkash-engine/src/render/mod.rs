@@ -46,8 +46,8 @@ use crate::pictures::Still;
 use nakkash_format::shorthand::Shutter;
 use nakkash_scene::space::{self, View};
 use nakkash_scene::{
-    CompGraph, ContentState, FrameState, ItemState, Moment, Node as GraphNode, NodeState,
-    SceneGraph,
+    CompGraph, ContentState, FrameState, ItemState, Moment, Need, Node as GraphNode, NodeMoment,
+    NodeState, SceneGraph,
 };
 
 /// How closely curves are flattened into the outlines this module builds
@@ -135,8 +135,17 @@ impl Canvas {
     }
 }
 
-/// States of canvases at the moments motion blur samples, evaluated in
-/// one graph and kept, so layers that share a moment evaluate it once.
+/// States of the nodes motion blur samples, at the moments it samples,
+/// each evaluated alone and kept, so lists that blur a node at a moment
+/// evaluate it once.
+///
+/// A moment evaluates only what the blurred node depends on
+/// ([`nakkash_scene::evaluate_node_at`]): its values and its parents',
+/// the camera's, the places its corner pins rest on, and its own content,
+/// whose own composition only when it is drawn afresh at each moment
+/// ([`Need`]). It is the node as the whole canvas's evaluation has it, bit
+/// for bit; the whole canvas would evaluate every other node's shapes,
+/// words and compositions, which no blurred node reads ([D90]).
 ///
 /// A render keeps them for one display list. The gates keep them for every
 /// list they make of one frame ([D90]): the frame whole, and the frame
@@ -149,9 +158,14 @@ impl Canvas {
 pub(crate) struct Moments<'a> {
     /// The graph the moments are evaluated in.
     graph: &'a SceneGraph,
-    /// Each canvas's state, by the bits of its moment's frame and anchor.
-    states: RefCell<HashMap<(Canvas, u64, u64), Rc<FrameState>>>,
+    /// Each node's state, by its canvas, the bits of its moment's frame
+    /// and anchor, its index and what was needed of it.
+    states: RefCell<HashMap<MomentKey, Rc<NodeMoment>>>,
 }
+
+/// A node at a moment: its canvas, the bits of the moment's frame and
+/// anchor, its index in the canvas and what is needed of it.
+type MomentKey = (Canvas, u64, u64, usize, Need);
 
 impl<'a> Moments<'a> {
     /// No moment yet, to be evaluated in `graph`.
@@ -162,18 +176,42 @@ impl<'a> Moments<'a> {
         }
     }
 
-    /// `canvas` evaluated at `moment` of its own clock.
-    fn at(&self, canvas: Canvas, moment: Moment) -> Rc<FrameState> {
-        let key = (canvas, moment.frame.to_bits(), moment.anchor.to_bits());
+    /// Node `i` of `canvas` evaluated at `moment` of the canvas's clock,
+    /// as much of it as `need` asks, and the canvas's view then.
+    fn at(&self, canvas: Canvas, moment: Moment, i: usize, need: Need) -> Rc<NodeMoment> {
+        let key = (
+            canvas,
+            moment.frame.to_bits(),
+            moment.anchor.to_bits(),
+            i,
+            need,
+        );
         if let Some(state) = self.states.borrow().get(&key) {
             return Rc::clone(state);
         }
-        let state = Rc::new(match canvas {
-            Canvas::Root => nakkash_scene::evaluate_at(self.graph, moment),
-            Canvas::Comp(index) => nakkash_scene::evaluate_comp_at(self.graph, index, moment),
-        });
+        let comp = match canvas {
+            Canvas::Root => None,
+            Canvas::Comp(index) => Some(index),
+        };
+        let state = Rc::new(nakkash_scene::evaluate_node_at(
+            self.graph, comp, moment, i, need,
+        ));
         self.states.borrow_mut().insert(key, Rc::clone(&state));
         state
+    }
+
+    /// Each node state it holds, by its canvas, node and need, with
+    /// whether its content holds a composition evaluated: in no order.
+    #[cfg(test)]
+    fn held(&self) -> Vec<(Canvas, usize, Need, bool)> {
+        self.states
+            .borrow()
+            .iter()
+            .map(|(&(canvas, _, _, i, need), state)| {
+                let inner = matches!(state.node.content, ContentState::Comp(_, Some(_)));
+                (canvas, i, need, inner)
+            })
+            .collect()
     }
 }
 
@@ -611,17 +649,6 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
     if !shutter.open() {
         return layer(sources, node, &state.view, &state.nodes[i]);
     }
-    // Each moment of the frame's shutter: what changes by jumps, such as
-    // keyed words, is read as the frame sees it ([`Moment`]).
-    let moment = |frame: f64| {
-        let moment = Moment {
-            frame,
-            anchor: state.frame,
-        };
-        sources.moments.at(at, moment)
-    };
-    let opens = moment(state.frame + shutter.phase / 360.0);
-    let closes = moment(state.frame + (shutter.phase + shutter.angle) / 360.0);
     let frame_node = &state.nodes[i];
     // A picture without masks draws the same at every moment, so drawing it
     // once and moving it is exact, and it holds one drawing rather than one
@@ -633,6 +660,22 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
     // cannot show: its layer is drawn at each moment, at its time then.
     let timed = frame_node.fx.iter().any(|item| item.kind.timed);
     let moved = !timed && (still || comp || !frame_node.fx.is_empty());
+    // Each moment of the frame's shutter: what changes by jumps, such as
+    // keyed words, is read as the frame sees it ([`Moment`]). A layer moved
+    // reads where the node is at each moment, not what it draws then.
+    let need = match moved {
+        true => Need::Place,
+        false => Need::Draw,
+    };
+    let moment = |frame: f64| {
+        let moment = Moment {
+            frame,
+            anchor: state.frame,
+        };
+        sources.moments.at(at, moment, i, need)
+    };
+    let opens = moment(state.frame + shutter.phase / 360.0);
+    let closes = moment(state.frame + (shutter.phase + shutter.angle) / 360.0);
     // A moment drawn with effects, once and moved or afresh, is a pass over
     // the frame's pixels.
     let growth = match !still && (comp || !frame_node.fx.is_empty()) {
@@ -640,7 +683,7 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
         false => Shutter::MAX_GROWTH,
     };
     let most = shutter.samples * growth;
-    let travel = travel(&opens.nodes[i], &closes.nodes[i]).ceil();
+    let travel = travel(&opens.node, &closes.node).ceil();
     let n = match travel.is_finite() {
         true => (travel.min(f64::from(most)) as u32).max(shutter.samples),
         false => most,
@@ -654,7 +697,7 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
         if let Some(projection) = drawn.projection.clone() {
             let samples = shutter
                 .moments(state.frame, n)
-                .filter_map(|frame| moment(frame).nodes[i].plane.map(homography))
+                .filter_map(|frame| moment(frame).node.plane.map(homography))
                 .collect();
             return Ok(Some(Node::Layer(Layer {
                 projection: Some(Projection {
@@ -668,20 +711,20 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
         let frames: Vec<f64> = shutter.moments(state.frame, n).collect();
         let motion = frames
             .iter()
-            .map(|&frame| moment(frame).nodes[i].transform * back)
+            .map(|&frame| moment(frame).node.transform * back)
             .collect();
         // A corner pin is laid through its corners at each moment too,
         // paired with the layer's move then ([D89]).
         //
         // [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
-        let moments: Vec<Rc<FrameState>> = match frame_node.pins.is_empty() {
+        let moments: Vec<Rc<NodeMoment>> = match frame_node.pins.is_empty() {
             true => Vec::new(),
             false => frames.iter().map(|&frame| moment(frame)).collect(),
         };
         let effects = effect::with_moments(
             drawn.effects,
             frame_node,
-            |k| &moments[k].nodes[i],
+            |k| &moments[k].node,
             moments.len(),
         )
         .map_err(|e| e.under(Place::of_layer(&frame_node.id)))?;
@@ -694,7 +737,7 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
     let mut samples = Vec::with_capacity(n as usize);
     for frame in shutter.moments(state.frame, n) {
         let at_moment = moment(frame);
-        let sampled = &at_moment.nodes[i];
+        let sampled = &at_moment.node;
         let outside;
         let sampled = match sampled.shown {
             true => sampled,

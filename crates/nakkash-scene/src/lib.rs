@@ -32,7 +32,8 @@ pub use changes::changed_paths;
 pub use compile::{compile, compile_with};
 pub use curve::Ease;
 pub use evaluate::{
-    Moment, evaluate, evaluate_at, evaluate_comp, evaluate_comp_at, local_transform,
+    Moment, Need, NodeMoment, evaluate, evaluate_at, evaluate_comp, evaluate_comp_at,
+    evaluate_node_at, local_transform,
 };
 pub use graph::{CompGraph, ItemNode, Node, NodeContent, PropertyTrack, SceneGraph, Timing};
 pub use level::{Hearing, Levels, hearings};

@@ -106,133 +106,23 @@ fn evaluate_nodes(graph: &SceneGraph, comp: &CompGraph, moment: Moment) -> Frame
         place(nodes, &values, &mut world, i);
     }
     let view = view(comp, &values, &world, frame);
-    // A hidden node another uses as its matte, or whose drawing another's
-    // effect reads, is still drawn, into the mask or for the effect.
-    let mattes: Vec<bool> = (0..nodes.len())
-        .map(|i| {
-            nodes.iter().any(|n| {
-                n.matte.is_some_and(|(source, _)| source == i) || n.inputs.contains(&Some(i))
-            })
-        })
-        .collect();
-    let nodes = nodes
-        .iter()
-        .zip(values)
+    let at = At {
+        graph,
+        comp,
+        view: &view,
+        moment,
+    };
+    let mut nodes: Vec<NodeState> = values
+        .into_iter()
         .zip(world)
-        .zip(mattes)
-        .map(|(((node, values), world), matte)| {
-            let local = moment.local(&node.timing);
-            let remap = |values: &[Value]| {
-                values[Prop::REMAP.index()]
-                    .as_number()
-                    .expect("remap is a number")
-            };
-            // What its content shows: its own frame, or the time it remaps
-            // to, at the moment and at its anchor.
-            let content = Moment {
-                frame: node.timing.content(local.frame, remap(&values), fps),
-                anchor: match moment.frame == moment.anchor {
-                    true => node.timing.content(local.anchor, remap(&values), fps),
-                    false => {
-                        let at_anchor = sample(PROPERTIES, &node.tracks, Moment::at(local.anchor));
-                        node.timing.content(local.anchor, remap(&at_anchor), fps)
-                    }
-                },
-            };
-            let mut shown = node.timing.shows_at(frame);
-            let content = match &node.content {
-                NodeContent::Text {
-                    text,
-                    keys,
-                    animators,
-                } => {
-                    // Animators count the parts of the words shown now.
-                    // Keyed words change by jumps: a moment shows the
-                    // anchor's.
-                    let text = crate::text::shown(text, keys, local.anchor);
-                    ContentState::Text {
-                        text: text.clone(),
-                        glyphs: match animators.is_empty() {
-                            true => Vec::new(),
-                            false => {
-                                let animators: Vec<AnimatorState> = animators
-                                    .iter()
-                                    .zip(items_at(animators, local))
-                                    .map(|(node, item)| AnimatorState {
-                                        turns: turns(node, &item, &text.parts, local),
-                                        item,
-                                        applies: node.written.clone(),
-                                    })
-                                    .collect();
-                                animate::glyph_states(text, &text.parts, &animators)
-                            }
-                        },
-                    }
-                }
-                NodeContent::Rect(r) => ContentState::Rect(*r),
-                NodeContent::Shapes(items) => ContentState::Shapes(shape::draws(items, local)),
-                NodeContent::Comp(index) => {
-                    let comp = &graph.comps[*index];
-                    // The node's own time, in seconds, is the composition's.
-                    let inner = content.map(|frame| frame * comp.fps / fps);
-                    shown &= (0.0..comp.duration_frames).contains(&inner.frame);
-                    let state = (shown && (!node.hidden || matte))
-                        .then(|| Box::new(evaluate_comp_at(graph, *index, inner)));
-                    ContentState::Comp(*index, state)
-                }
-                NodeContent::Image(image) => ContentState::Image(Arc::clone(image)),
-                // A clip's frames change by jumps: a moment shows the
-                // anchor's.
-                NodeContent::Video(video) => ContentState::Video {
-                    video: Arc::clone(video),
-                    seconds: content.anchor / fps,
-                },
-                NodeContent::Audio(_) => ContentState::Audio,
-                NodeContent::Pivot => ContentState::Pivot,
-                NodeContent::Camera { .. } => ContentState::Camera,
-                NodeContent::Filter => ContentState::Filter,
-            };
-            let local_bounds = match &content {
-                ContentState::Text { text, glyphs } if !glyphs.is_empty() => {
-                    animate::bounds(text, glyphs)
-                }
-                // Keyed words cover the lines shown now; a text's own
-                // words cover its box.
-                ContentState::Text { text, .. } => text.layout.bounds(),
-                ContentState::Shapes(draws) => draws
-                    .iter()
-                    .map(ShapeDraw::bounds)
-                    .reduce(|a, b| a.union(b))
-                    .unwrap_or(Rect::ZERO),
-                _ => node.bounds,
-            };
+        .enumerate()
+        .map(|(i, (values, world))| {
             let world = world.expect("every transform is computed");
-            NodeState {
-                id: node.id.clone(),
-                values,
-                transform: world.flat,
-                space: world.space,
-                plane: match &node.content {
-                    NodeContent::Camera { .. } => None,
-                    _ => world.space.map(|space| view.plane(space)),
-                },
-                shown,
-                hidden: node.hidden,
-                content,
-                own_box: node.bounds,
-                local_bounds,
-                fill: node.fill,
-                mask: items_at(&node.mask, local),
-                fx: items_at(&node.fx, local),
-                finish: items_at(&node.finish, local),
-                seconds: local.frame / fps,
-                pins: Vec::new(),
-            }
+            node_state(at, i, values, world, Need::Draw)
         })
         .collect();
     // Corner pins rest on where other nodes land, so they are resolved
     // once every node is placed.
-    let mut nodes: Vec<NodeState> = nodes;
     let pins = crate::pin::of_frame(graph, comp, &nodes);
     for (node, pins) in nodes.iter_mut().zip(pins) {
         node.pins = pins;
@@ -245,30 +135,298 @@ fn evaluate_nodes(graph: &SceneGraph, comp: &CompGraph, moment: Moment) -> Frame
     }
 }
 
+/// How much of a node a motion-blur moment needs ([`evaluate_node_at`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Need {
+    /// Everything its canvas's evaluation holds of it, a composition
+    /// node's own composition too: what a layer drawn afresh at each
+    /// moment reads.
+    Draw,
+    /// Everything but a composition node's own composition, which is left
+    /// unevaluated (`ContentState::Comp(index, None)`): what a layer drawn
+    /// once and moved reads at each moment, its transform, plane, box and
+    /// corner pins.
+    Place,
+}
+
+/// One node of a canvas at one moment, as [`evaluate_node_at`] evaluates
+/// it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NodeMoment {
+    /// The node, as its canvas's whole evaluation has it (but for what
+    /// [`Need::Place`] leaves out).
+    pub node: NodeState,
+    /// The camera its canvas is seen through then.
+    pub view: View,
+}
+
+/// Node `i` of a canvas evaluated at `moment` of the canvas's clock, and
+/// the canvas's camera then: the root's canvas when `comp` is `None`,
+/// else the composition at that index of `graph.comps`.
+///
+/// It evaluates only what the node depends on: the values and places of
+/// the node, its parents, the camera and its parents, and the nodes its
+/// corner pins rest on and their parents, and the node's own content. Each
+/// is computed as [`evaluate_at`] and [`evaluate_comp_at`] compute it, so
+/// the node and the view are those of the whole canvas's evaluation, bit
+/// for bit, but for a composition node's own composition under
+/// [`Need::Place`]. Motion blur reads one node at each of its moments; the
+/// whole canvas would evaluate every other node's shapes, words and
+/// compositions too ([D90]).
+///
+/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+///
+/// # Panics
+/// If `comp` is not a composition of `graph`, or `i` not a node of the
+/// canvas.
+pub fn evaluate_node_at(
+    graph: &SceneGraph,
+    comp: Option<usize>,
+    moment: Moment,
+    i: usize,
+    need: Need,
+) -> NodeMoment {
+    let canvas = comp.map_or(&graph.root, |index| &graph.comps[index]);
+    let nodes = canvas.nodes.as_slice();
+    let frame = moment.frame;
+    let camera = camera(canvas, frame);
+    let pivots: Vec<usize> = nodes[i]
+        .pivots
+        .iter()
+        .flatten()
+        .flat_map(|corners| corners.iter().copied())
+        .collect();
+    // The nodes whose values are read: each of those placed, and their
+    // parents, which place them.
+    let mut read = vec![false; nodes.len()];
+    for start in std::iter::once(i)
+        .chain(camera)
+        .chain(pivots.iter().copied())
+    {
+        let mut at = Some(start);
+        while let Some(k) = at.filter(|&k| !read[k]) {
+            read[k] = true;
+            at = nodes[k].parent;
+        }
+    }
+    let values: Vec<Vec<Value>> = nodes
+        .iter()
+        .zip(&read)
+        .map(|(node, &read)| match read {
+            true => values(node, moment),
+            false => Vec::new(),
+        })
+        .collect();
+    let mut world: Vec<Option<Placed>> = vec![None; nodes.len()];
+    for (k, _) in read.iter().enumerate().filter(|(_, read)| **read) {
+        place(nodes, &values, &mut world, k);
+    }
+    let view = view_of(canvas, camera, &values, &world);
+    let at = At {
+        graph,
+        comp: canvas,
+        view: &view,
+        moment,
+    };
+    let state = |k: usize, need: Need| {
+        let placed = world[k].expect("every node read is placed");
+        node_state(at, k, values[k].clone(), placed, need)
+    };
+    let mut node = state(i, need);
+    if crate::pin::has_pin(&node) {
+        // A pin reads where its pivots land, which no pivot's own
+        // composition changes.
+        let landed: Vec<(usize, NodeState)> =
+            pivots.iter().map(|&k| (k, state(k, Need::Place))).collect();
+        let of = |k: usize| match k == i {
+            true => &node,
+            false => {
+                &landed
+                    .iter()
+                    .find(|(at, _)| *at == k)
+                    .expect("every pivot is evaluated")
+                    .1
+            }
+        };
+        let pins = crate::pin::pins(graph, canvas, &nodes[i], &of, i);
+        node.pins = pins;
+    }
+    NodeMoment { node, view }
+}
+
+/// Where and when nodes are evaluated: the canvas `comp` of `graph`, seen
+/// through `view`, at `moment` of its clock.
+#[derive(Clone, Copy)]
+struct At<'a> {
+    graph: &'a SceneGraph,
+    comp: &'a CompGraph,
+    view: &'a View,
+    moment: Moment,
+}
+
+/// Whether another node of `nodes` reads node `i`'s drawing, as its matte
+/// or by an effect: a hidden node read so is still drawn, into the mask or
+/// for the effect.
+fn read_by_another(nodes: &[Node], i: usize) -> bool {
+    nodes
+        .iter()
+        .any(|n| n.matte.is_some_and(|(source, _)| source == i) || n.inputs.contains(&Some(i)))
+}
+
+/// The state of node `i` of `at.comp` at `at.moment`, from its `values`
+/// and its place `world` then; its corner pins are left empty, to be
+/// resolved once the nodes they rest on are placed.
+fn node_state(at: At<'_>, i: usize, values: Vec<Value>, world: Placed, need: Need) -> NodeState {
+    let At {
+        graph,
+        comp,
+        view,
+        moment,
+    } = at;
+    let (node, fps, frame) = (&comp.nodes[i], comp.fps, moment.frame);
+    let matte = read_by_another(&comp.nodes, i);
+    let local = moment.local(&node.timing);
+    let remap = |values: &[Value]| {
+        values[Prop::REMAP.index()]
+            .as_number()
+            .expect("remap is a number")
+    };
+    // What its content shows: its own frame, or the time it remaps
+    // to, at the moment and at its anchor.
+    let content = Moment {
+        frame: node.timing.content(local.frame, remap(&values), fps),
+        anchor: match moment.frame == moment.anchor {
+            true => node.timing.content(local.anchor, remap(&values), fps),
+            false => {
+                let at_anchor = sample(PROPERTIES, &node.tracks, Moment::at(local.anchor));
+                node.timing.content(local.anchor, remap(&at_anchor), fps)
+            }
+        },
+    };
+    let mut shown = node.timing.shows_at(frame);
+    let content = match &node.content {
+        NodeContent::Text {
+            text,
+            keys,
+            animators,
+        } => {
+            // Animators count the parts of the words shown now.
+            // Keyed words change by jumps: a moment shows the
+            // anchor's.
+            let text = crate::text::shown(text, keys, local.anchor);
+            ContentState::Text {
+                text: text.clone(),
+                glyphs: match animators.is_empty() {
+                    true => Vec::new(),
+                    false => {
+                        let animators: Vec<AnimatorState> = animators
+                            .iter()
+                            .zip(items_at(animators, local))
+                            .map(|(node, item)| AnimatorState {
+                                turns: turns(node, &item, &text.parts, local),
+                                item,
+                                applies: node.written.clone(),
+                            })
+                            .collect();
+                        animate::glyph_states(text, &text.parts, &animators)
+                    }
+                },
+            }
+        }
+        NodeContent::Rect(r) => ContentState::Rect(*r),
+        NodeContent::Shapes(items) => ContentState::Shapes(shape::draws(items, local)),
+        NodeContent::Comp(index) => {
+            let inner_comp = &graph.comps[*index];
+            // The node's own time, in seconds, is the composition's.
+            let inner = content.map(|frame| frame * inner_comp.fps / fps);
+            shown &= (0.0..inner_comp.duration_frames).contains(&inner.frame);
+            let state = (shown && (!node.hidden || matte) && need == Need::Draw)
+                .then(|| Box::new(evaluate_comp_at(graph, *index, inner)));
+            ContentState::Comp(*index, state)
+        }
+        NodeContent::Image(image) => ContentState::Image(Arc::clone(image)),
+        // A clip's frames change by jumps: a moment shows the
+        // anchor's.
+        NodeContent::Video(video) => ContentState::Video {
+            video: Arc::clone(video),
+            seconds: content.anchor / fps,
+        },
+        NodeContent::Audio(_) => ContentState::Audio,
+        NodeContent::Pivot => ContentState::Pivot,
+        NodeContent::Camera { .. } => ContentState::Camera,
+        NodeContent::Filter => ContentState::Filter,
+    };
+    let local_bounds = match &content {
+        ContentState::Text { text, glyphs } if !glyphs.is_empty() => animate::bounds(text, glyphs),
+        // Keyed words cover the lines shown now; a text's own
+        // words cover its box.
+        ContentState::Text { text, .. } => text.layout.bounds(),
+        ContentState::Shapes(draws) => draws
+            .iter()
+            .map(ShapeDraw::bounds)
+            .reduce(|a, b| a.union(b))
+            .unwrap_or(Rect::ZERO),
+        _ => node.bounds,
+    };
+    NodeState {
+        id: node.id.clone(),
+        values,
+        transform: world.flat,
+        space: world.space,
+        plane: match &node.content {
+            NodeContent::Camera { .. } => None,
+            _ => world.space.map(|space| view.plane(space)),
+        },
+        shown,
+        hidden: node.hidden,
+        content,
+        own_box: node.bounds,
+        local_bounds,
+        fill: node.fill,
+        mask: items_at(&node.mask, local),
+        fx: items_at(&node.fx, local),
+        finish: items_at(&node.finish, local),
+        seconds: local.frame / fps,
+        pins: Vec::new(),
+    }
+}
+
 /// The camera `comp` is seen through at `frame`: its last camera node that
 /// shows, or the default camera.
 fn view(comp: &CompGraph, values: &[Vec<Value>], world: &[Option<Placed>], frame: f64) -> View {
-    comp.nodes
-        .iter()
-        .enumerate()
-        .rev()
-        .find(|(_, node)| {
-            matches!(node.content, NodeContent::Camera { .. })
-                && !node.hidden
-                && node.timing.shows_at(frame)
-        })
-        .map_or_else(
-            || View::default_for(comp.width, comp.height),
-            |(i, _)| {
-                let zoom = values[i][Prop::ZOOM.index()]
-                    .as_number()
-                    .expect("a number property");
-                let space = world[i]
-                    .and_then(|placed| placed.space)
-                    .expect("a camera is placed in space");
-                View::camera(space, zoom, comp.width, comp.height)
-            },
-        )
+    view_of(comp, camera(comp, frame), values, world)
+}
+
+/// The camera node `comp` is seen through at `frame`: its last camera node
+/// that shows, if any.
+fn camera(comp: &CompGraph, frame: f64) -> Option<usize> {
+    comp.nodes.iter().rposition(|node| {
+        matches!(node.content, NodeContent::Camera { .. })
+            && !node.hidden
+            && node.timing.shows_at(frame)
+    })
+}
+
+/// The view through `camera`, a node of `comp` whose values and place are
+/// computed, or the default camera.
+fn view_of(
+    comp: &CompGraph,
+    camera: Option<usize>,
+    values: &[Vec<Value>],
+    world: &[Option<Placed>],
+) -> View {
+    camera.map_or_else(
+        || View::default_for(comp.width, comp.height),
+        |i| {
+            let zoom = values[i][Prop::ZOOM.index()]
+                .as_number()
+                .expect("a number property");
+            let space = world[i]
+                .and_then(|placed| placed.space)
+                .expect("a camera is placed in space");
+            View::camera(space, zoom, comp.width, comp.height)
+        },
+    )
 }
 
 /// Items at a moment `local` of a node's own clock.

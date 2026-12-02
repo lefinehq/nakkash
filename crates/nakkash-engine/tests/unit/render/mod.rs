@@ -1251,3 +1251,72 @@ fn moving_keyed_words_still_blur() {
         "the moments showed other words"
     );
 }
+
+/// A scene shuttered at its root: a composition and a rect that move, blurred,
+/// a still rect, and a composition that blurs inside by its own shutter.
+const MOMENTS_SCENE: &str = r##"{"nakkash":1,"size":"200x100","fps":10,"dur":"1s","shutter":"180 -90 4",
+  "comps":{
+    "slide":{"size":"60x40","dur":"1s","layers":[
+      {"id":"bar","rect":"20x10","fill":"#FF0000","anim":{"x":"0 -> 40 @0-10f"}}]},
+    "spin":{"size":"60x40","dur":"1s","shutter":"180 -90 4","layers":[
+      {"id":"tick","rect":"20x10","fill":"#00FF00","mblur":true,"anim":{"rotate":"0 -> 90 @0-10f"}}]}},
+  "layers":[
+    {"id":"still","rect":"40x20","fill":"#0000FF"},
+    {"id":"moved","comp":"slide","mblur":true,"anim":{"x":"20 -> 180 @0-10f"}},
+    {"id":"drawn","rect":"30x30","fill":"#FFFFFF","mblur":true,"anim":{"y":"10 -> 90 @0-10f"}},
+    {"id":"inside","comp":"spin","at":"center center"}]}"##;
+
+/// Motion blur evaluates the nodes it blurs, alone: a composition layer
+/// moved as a whole only placed, without its composition, a rect drawn at
+/// each moment in full, a layer inside a composition on that composition's
+/// canvas, and nothing of a layer that does not blur.
+#[test]
+fn moments_evaluate_only_the_nodes_they_blur() {
+    let session = session(MOMENTS_SCENE);
+    let graph = session.graph().expect("graph");
+    let state = session.frame(5.0).expect("frame");
+    let moments = Moments::new(graph);
+    session.list_in(graph, &state, &moments).expect("list");
+    let held = moments.held();
+    let root = |id: &str| graph.root.nodes.iter().position(|n| n.id == id).unwrap();
+    let of = |canvas: Canvas, i: usize| -> Vec<(Need, bool)> {
+        let mut of: Vec<(Need, bool)> = held
+            .iter()
+            .filter(|h| (h.0, h.1) == (canvas, i))
+            .map(|h| (h.2, h.3))
+            .collect();
+        of.dedup();
+        of
+    };
+    assert_eq!(of(Canvas::Root, root("moved")), [(Need::Place, false)]);
+    assert_eq!(of(Canvas::Root, root("drawn")), [(Need::Draw, false)]);
+    assert_eq!(of(Canvas::Comp(1), 0), [(Need::Draw, false)]);
+    let blurred = [
+        (Canvas::Root, root("moved")),
+        (Canvas::Root, root("drawn")),
+        (Canvas::Comp(1), 0),
+    ];
+    assert!(
+        held.iter().all(|h| blurred.contains(&(h.0, h.1))),
+        "only blurred nodes: {held:?}"
+    );
+}
+
+/// A second list of the same frame, made with the same moments, evaluates
+/// nothing more, and is the list made afresh.
+#[test]
+fn a_frame_s_lists_share_its_moments() {
+    let session = session(MOMENTS_SCENE);
+    let graph = session.graph().expect("graph");
+    let state = session.frame(5.0).expect("frame");
+    let moments = Moments::new(graph);
+    let first = session.list_in(graph, &state, &moments).expect("list");
+    let count = moments.held().len();
+    let again = session.list_in(graph, &state, &moments).expect("list");
+    assert_eq!(moments.held().len(), count);
+    assert_eq!(first, again);
+    let afresh = session
+        .list_in(graph, &state, &Moments::new(graph))
+        .expect("list");
+    assert_eq!(first, afresh);
+}
