@@ -34,3 +34,36 @@ One job is one fresh process drawing one frame from its record (as `cover` runs 
 | one thread | 2.53 | 1.93 |
 | production | 1.79 | 2.10 |
 | production at 512 MiB | 1.88 | 2.20 |
+
+## The whole base, and the selections
+
+All 8,820 base jobs (2,940 frames × 3 conditions) drew their frame equal to P's record, bit for bit, and exited 0. The ten changes on P, frames selected of 2,940 (both phases; the draw phase alone in brackets), against the counters' compiled selection (D106) of the same change:
+
+| change on P | changed frames | flags select | counters select |
+|---|---|---|---|
+| #349 | 1 | 2,940 (2,940) | plain by rule |
+| #346 | 0 | 2,940 (2,940) | 2,940 |
+| #359 | 0 | 0 (0) | 0 |
+| #365 | 0 | 2,940 (2,940) | 2,940 |
+| box-first-baseline | 240 | 2,940 (2,940) | 2,940 |
+| color-overlay-style | 69 | 2,940 (2,793) | 2,940 |
+| glow-luma-709 | 147 | 870 (870) | 1,043 |
+| box-runs | 0 | 2,940 (2,940) | 1,080 |
+| effect-regions | 0 | 2,793 (2,792) | 1,791 |
+| glow-without-light | 0 | 2,793 (2,792) | 1,079 |
+
+No changed frame is missed. Over the nine changes both judge, flags select 21,156 frames and counters 14,753. Where flags select more, the changed callees were inlined into code every drawing frame runs (`Painter::draw_pixels`, `Reads::drawn`, the drop of `Painter`, rayon's bridges with their closures): the spread D106 avoids by comparing unoptimised code.
+
+## Cost per pin
+
+| | counters | flags |
+|---|---|---|
+| frame jobs, core-s (user + sys) | 333,488 (ed79f700) | 11,159 |
+| ratio | 1 | 1/30 |
+| on 8 cores, ideal | 11.6 h | 23 min |
+| the base's build | one counter build | one flag build, 389 s on 5 threads |
+| each candidate's build | `compile`, 67–95 s | `compile --flags`, 243–419 s |
+
+Measured here: 70 min of wall on 5 threads, beside other jobs (load about 20). The normal record of the same base costs 2,885 core-s, so the flag coverage is 3.9× a record.
+
+**Inside the record run:** not taken. A record draws one condition, and frames drawn side by side in one process share the process's flags, so it gives no frame's own set; the three conditions still need their jobs.
