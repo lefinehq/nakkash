@@ -4,7 +4,7 @@ use pretty_assertions::assert_eq;
 
 use super::*;
 use crate::test_support::build::{
-    comp, expressed, layer, number, point, project, property, slider, transform,
+    comp, expressed, group, layer, number, point, project, property, slider, transform,
 };
 
 /// Main: CONTROLS (a slider left at its default), and Title (opacity at
@@ -92,6 +92,39 @@ fn scale_and_opacity_read_in_percent() {
         host.value_at(scale, 0.0, false),
         Ok(Val::Vector(vec![100.0; 2]))
     );
+}
+
+#[test]
+fn a_mask_opacity_reads_in_percent() {
+    let mask = Child::Group(crate::model::Group {
+        mask: Some(crate::model::MaskSettings {
+            inverted: false,
+            motion_blur: 0,
+            linear_falloff: false,
+            mode: 1,
+            id: 1,
+        }),
+        ..group(
+            "ADBE Mask Atom",
+            vec![Child::Property(property("ADBE Mask Opacity", number(0.8)))],
+        )
+    });
+    let masked = layer(
+        1,
+        "Masked",
+        vec![Child::Group(group("ADBE Mask Parade", vec![mask]))],
+    );
+    let project = project(vec![(5, "Main", comp(vec![masked], 2.0))]);
+    let (host, _) = ProjectHost::new(&project, &super::super::Layouts::default());
+    let main = child(&host, PROJECT, Select::Name("Main"));
+    let masked = child(&host, main, Select::Name("Masked"));
+    let atom = child(
+        &host,
+        child(&host, masked, Select::Attribute("mask")),
+        Select::Index(1),
+    );
+    let opacity = child(&host, atom, Select::Attribute("maskOpacity"));
+    assert_eq!(host.value_at(opacity, 0.0, false), Ok(Val::Number(80.0)));
 }
 
 #[test]

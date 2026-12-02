@@ -1367,7 +1367,9 @@ const VECTOR_TRANSFORM: [Row; 7] = [
 /// The groups that become scene items, by match name.
 pub(super) static KINDS: [Kind; 65] = [
     // A mask: its path in the mask space, which the import scales to the
-    // layer's px; its mode and side come from its `mkif`.
+    // layer's px; its mode and side come from its `mkif`. Its opacity is a
+    // fraction in the file, as a layer's is (`0.8` for 80 %), not percent
+    // as the effects' and shape items' opacities are.
     Kind {
         match_name: "ADBE Mask Atom",
         item: "mask",
@@ -1383,8 +1385,8 @@ pub(super) static KINDS: [Kind; 65] = [
             row(
                 "ADBE Mask Opacity",
                 To::Prop("opacity"),
-                Percent,
-                Missing::Number(100.0),
+                Number,
+                Missing::Number(1.0),
             ),
             row(
                 "ADBE Mask Offset",
