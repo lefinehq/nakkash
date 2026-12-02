@@ -59,7 +59,7 @@ impl Moment {
     }
 
     /// The moment with its time and its anchor's each changed by `f`.
-    fn map(self, f: impl Fn(f64) -> f64) -> Moment {
+    pub(crate) fn map(self, f: impl Fn(f64) -> f64) -> Moment {
         Moment {
             frame: f(self.frame),
             anchor: f(self.anchor),
@@ -170,9 +170,7 @@ fn evaluate_nodes(graph: &SceneGraph, comp: &CompGraph, moment: Moment) -> Frame
                     }
                 }
                 NodeContent::Rect(r) => ContentState::Rect(*r),
-                NodeContent::Shapes(items) => {
-                    ContentState::Shapes(shape::draws(&items_at(items, local)))
-                }
+                NodeContent::Shapes(items) => ContentState::Shapes(shape::draws(items, local)),
                 NodeContent::Comp(index) => {
                     let comp = &graph.comps[*index];
                     // The node's own time, in seconds, is the composition's.
@@ -274,7 +272,7 @@ fn view(comp: &CompGraph, values: &[Vec<Value>], world: &[Option<Placed>], frame
 }
 
 /// Items at a moment `local` of a node's own clock.
-fn items_at(items: &[ItemNode], local: Moment) -> Vec<ItemState> {
+pub(crate) fn items_at(items: &[ItemNode], local: Moment) -> Vec<ItemState> {
     items
         .iter()
         .map(|item| ItemState {

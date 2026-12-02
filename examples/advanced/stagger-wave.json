@@ -1,0 +1,44 @@
+{
+  "nakkash": 1,
+  "size": "1920x1080",
+  "fps": 30,
+  "dur": "4s",
+  "bg": "#F4F1EA",
+  "layers": [
+    {
+      "id": "bars",
+      "at": "960 560",
+      "shapes": [
+        {
+          "group": [
+            {"rect": [24, 300], "round": 12},
+            {
+              "fill": "#14161C",
+              "anim": {"color": [{"t": "8f", "v": "#14161C", "curve": "in-out-cubic"}, {"t": "30f", "v": "#E4572E"}]}
+            }
+          ],
+          "anchor": [0, 150],
+          "position": [-644, 150],
+          "anim": {
+            "scale": [
+              {"t": 0, "v": [1, 0.08], "curve": "cubic(.16,1,.3,1)"},
+              {"t": "20f", "v": [1, 1], "curve": "in-out-cubic"},
+              {"t": "44f", "v": [1, 0.4]}
+            ]
+          }
+        },
+        {"repeater": 24, "position": [56, 0], "stagger": 2, "order": "center"}
+      ]
+    },
+    {
+      "id": "dots",
+      "at": "960 850",
+      "shapes": [
+        {"ellipse": [0, 0], "position": [-300, -60], "anim": {"size": "0,0 -> 16,16 @36f-50f out-back(1)"}},
+        {"fill": "#14161C"},
+        {"repeater": 16, "position": [40, 0], "stagger": 2},
+        {"repeater": 4, "position": [0, 40], "stagger": 2}
+      ]
+    }
+  ]
+}

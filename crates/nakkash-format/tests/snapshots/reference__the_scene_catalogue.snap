@@ -1417,7 +1417,7 @@ expression: text
     {
       "name": "repeater",
       "role": "repeater",
-      "doc": "draws everything above it in its group again as copies, outlines and paints alike, each moved, turned, scaled and faded one step further",
+      "doc": "draws everything above it in its group again as copies, outlines and paints alike, each moved, turned, scaled and faded one step further, and with a `stagger` each its turn later",
       "primary": {
         "property": "copies"
       },
@@ -1535,6 +1535,30 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "the opacity the copies fade towards, one step past the last"
+        },
+        {
+          "name": "stagger",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many frames each copy waits after the one before it in the order, showing what is above the repeater as it was that much earlier; negative runs each ahead"
+        },
+        {
+          "name": "seed",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "which shuffle the `random` order takes"
         }
       ],
       "settings": [
@@ -1546,6 +1570,18 @@ expression: text
           ],
           "default": "below",
           "doc": "`below` draws each copy under the one before, so the first is on top; `above` draws each over it"
+        },
+        {
+          "name": "order",
+          "choices": [
+            "first",
+            "last",
+            "center",
+            "edges",
+            "random"
+          ],
+          "default": "first",
+          "doc": "which copy goes first when it staggers: from the first copy, from the last, outward from the middle, inward from both ends, or shuffled by `seed`"
         }
       ],
       "input": null,

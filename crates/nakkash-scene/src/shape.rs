@@ -16,13 +16,16 @@
 //! copies: as if those items were replaced by one group per copy, each
 //! under the copy's transform and opacity. So the paints before it draw
 //! each copy faded by the copy's opacity, and the modifiers and paints after
-//! it reach the outlines of every copy.
+//! it reach the outlines of every copy. A staggered repeater's copies are
+//! those items as they were at each copy's own moment, so the walk keeps
+//! the compiled items beside their values, to sample them again.
 
 use kurbo::{Affine, BezPath, Point, Rect, Shape, Vec2};
 use nakkash_format::item::{Role, props};
 use nakkash_format::property::{GROUP, Prop, slant};
 
-use crate::evaluate::local_transform;
+use crate::evaluate::{Moment, items_at, local_transform};
+use crate::graph::ItemNode;
 use crate::state::ItemState;
 use crate::{expand, merge, repeater, round, trim};
 
@@ -126,10 +129,16 @@ pub fn outline(item: &ItemState) -> Option<BezPath> {
     Some(draw(item))
 }
 
-/// Every draw of `items`, back to front.
-pub(crate) fn draws(items: &[ItemState]) -> Vec<ShapeDraw> {
+/// Every draw of `items` at the moment `local` of their layer's own clock,
+/// back to front.
+pub(crate) fn draws(items: &[ItemNode], local: Moment) -> Vec<ShapeDraw> {
     let mut walk = Walk::default();
-    walk.group(items, Affine::IDENTITY, 1.0);
+    let seen = Seen {
+        items: &items_at(items, local),
+        nodes: items,
+        moment: local,
+    };
+    walk.group(seen, Affine::IDENTITY, 1.0);
     // Paints draw the outlines as every modifier left them, so they are
     // built only once the walk is done.
     let mut draws: Vec<ShapeDraw> = walk
@@ -161,6 +170,30 @@ struct Walk {
     paints: Vec<Paint>,
 }
 
+/// One group's items as the walk sees them: their values at `moment`,
+/// beside the compiled items they were sampled from, one for one, so a
+/// staggered repeater can sample them again at its copies' moments.
+#[derive(Clone, Copy)]
+struct Seen<'a> {
+    /// The items' values at `moment`.
+    items: &'a [ItemState],
+    /// The compiled items, in the same order.
+    nodes: &'a [ItemNode],
+    /// When the values are of, on the layer's own clock.
+    moment: Moment,
+}
+
+impl<'a> Seen<'a> {
+    /// The first `at` items.
+    fn before(self, at: usize) -> Seen<'a> {
+        Seen {
+            items: &self.items[..at],
+            nodes: &self.nodes[..at],
+            moment: self.moment,
+        }
+    }
+}
+
 /// A paint and the outlines it covers.
 struct Paint {
     /// The fill or stroke, with a gradient's stops as its items.
@@ -175,25 +208,22 @@ struct Paint {
 }
 
 impl Walk {
-    /// Walks one group's `items` in order and returns the outlines they hold,
+    /// Walks one group's items in order and returns the outlines they hold,
     /// with each one's transform into the group's space: `transform` takes
     /// the group's space to the layer's and `opacity` is the groups' product.
-    fn group(
-        &mut self,
-        items: &[ItemState],
-        transform: Affine,
-        opacity: f64,
-    ) -> Vec<(usize, Affine)> {
+    fn group(&mut self, seen: Seen<'_>, transform: Affine, opacity: f64) -> Vec<(usize, Affine)> {
+        debug_assert_eq!(seen.items.len(), seen.nodes.len());
+        let items = seen.items;
         // The last repeater copies everything before it, earlier repeaters
         // and their copies included.
-        let (mut above, rest) = match items.iter().rposition(|i| i.kind.role == Role::Repeater) {
+        let (mut above, from) = match items.iter().rposition(|i| i.kind.role == Role::Repeater) {
             Some(at) => (
-                self.repeat(&items[at], &items[..at], transform, opacity),
-                &items[at + 1..],
+                self.repeat(&items[at], seen.before(at), transform, opacity),
+                at + 1,
             ),
-            None => (Vec::new(), items),
+            None => (Vec::new(), 0),
         };
-        for item in rest {
+        for (item, node) in items[from..].iter().zip(&seen.nodes[from..]) {
             match item.kind.role {
                 Role::Geometry => {
                     above.push((self.outlines.len(), Affine::IDENTITY));
@@ -201,7 +231,12 @@ impl Walk {
                 }
                 Role::Group => {
                     let (own, own_opacity) = group_transform(item);
-                    let inner = self.group(&item.items, transform * own, opacity * own_opacity);
+                    let inner = Seen {
+                        items: &item.items,
+                        nodes: &node.items,
+                        moment: seen.moment,
+                    };
+                    let inner = self.group(inner, transform * own, opacity * own_opacity);
                     above.extend(inner.into_iter().map(|(at, into)| (at, own * into)));
                 }
                 Role::Modifier => {
@@ -238,20 +273,35 @@ impl Walk {
         above
     }
 
-    /// Walks `items`, the items before the repeater `item`, once for each
-    /// of its copies, top first, each copy as a group of its own, and
-    /// returns the outlines of every copy in the order of the copies.
+    /// Walks the items before the repeater `item` once for each of its
+    /// copies, top first, each copy as a group of its own, and returns the
+    /// outlines of every copy in the order of the copies. A copy with a
+    /// delay walks them sampled again that many frames earlier; one without
+    /// walks them as they are.
     fn repeat(
         &mut self,
         item: &ItemState,
-        items: &[ItemState],
+        seen: Seen<'_>,
         transform: Affine,
         opacity: f64,
     ) -> Vec<(usize, Affine)> {
         let mut copies: Vec<(usize, Vec<(usize, Affine)>)> = repeater::copies(item)
             .into_iter()
             .map(|copy| {
-                let inner = self.group(items, transform * copy.transform, opacity * copy.opacity);
+                let (transform, opacity) = (transform * copy.transform, opacity * copy.opacity);
+                let inner = match copy.delay {
+                    0.0 => self.group(seen, transform, opacity),
+                    delay => {
+                        let moment = seen.moment.map(|frame| frame - delay);
+                        let items = items_at(seen.nodes, moment);
+                        let earlier = Seen {
+                            items: &items,
+                            moment,
+                            ..seen
+                        };
+                        self.group(earlier, transform, opacity)
+                    }
+                };
                 let outlines = inner
                     .into_iter()
                     .map(|(at, into)| (at, copy.transform * into))

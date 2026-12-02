@@ -39,6 +39,7 @@ A move is one key on the layer. Presets are in [Scene format](../design/scene-fo
 | Words readable at once that still arrive | `"in":"slam 10f out-expo"` (from scale 1.6) or `"in":"rise 60px 10f out-back"` (from below); both stay opaque |
 | A line that fades into place | `"in":"fade-up 40px 12f out-cubic"` |
 | Words or characters in turn | `"in":"fade-up word 24px 10f out-cubic stagger 3f"` |
+| Shapes in turn: a wave of bars, a grid of dots popping in | key one item, then repeat it with a stagger, `{"repeater":24,"position":[56,0],"stagger":3,"order":"center"}`: each copy plays those keys its turn later (frames), so no copy needs keys of its own; a second staggered repeater after it makes a grid whose waits add up |
 | A beat pushed in from below and out at the top | `"in":"push-up 12f in-out-cubic"` on the beat, `"out":"push-up 12f in-out-cubic"` on the beat before, both with `"mblur":true`, the second's span starting where the first's exit starts |
 | A push-in on one control, as a camera moves into a screen | a `pivot` at the control with the screen's layers parented to it, `"anim":{"scale":[["0f",1,"cubic(.65,0,.35,1)"],["30f",2.8],["120f",2.88]]}`; the frame may crop the neighbours, which must fit inside it at scale 1 |
 | A 3D card or phone swinging in | `"3d":true,"in":"swing-in 18f out-back"` |
