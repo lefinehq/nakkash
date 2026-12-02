@@ -252,6 +252,12 @@ pub struct Item {
     pub pivots: Option<Pivots>,
 }
 
+/// The orders in which the parts of a staggered text animator, or the
+/// copies of a staggered repeater, take their turns: from the first, from
+/// the last, outward from the middle, inward from both ends, or shuffled
+/// by a seed.
+pub const ORDERS: [&str; 5] = ["first", "last", "center", "edges", "random"];
+
 /// The suffixes of the four corner pivots `nakkash ml track … --corners`
 /// writes after a pivot's id, in corner order: top left, then clockwise
 /// ([D88]).
@@ -2357,6 +2363,8 @@ pub static ROUND_CORNERS: Registry = Registry {
 /// The properties of a repeater. Copy `k` of `n` takes the transform
 /// `k + offset` times over: moved by that many `position`s, turned by that
 /// many `rotate`s and scaled by `scale` to that power, both about `anchor`.
+/// With a `stagger`, each copy shows what is above the repeater as it was
+/// its turns of `stagger` frames earlier, in the turns its `order` sets.
 pub static REPEATER: Registry = Registry {
     kind: "repeater",
     rows: &[
@@ -2422,6 +2430,14 @@ pub static REPEATER: Registry = Registry {
             Some((0.0, 1.0)),
             "the opacity the copies fade towards, one step past the last",
         ),
+        number(
+            "stagger",
+            0.0,
+            None,
+            "how many frames each copy waits after the one before it in the order, showing what \
+             is above the repeater as it was that much earlier; negative runs each ahead",
+        ),
+        number("seed", 0.0, None, "which shuffle the `random` order takes"),
     ],
 };
 
@@ -2693,19 +2709,29 @@ pub static SHAPES: [ItemKind; 14] = [
         role: Role::Repeater,
         registry: &REPEATER,
         primary: Primary::Property("copies"),
-        settings: &[SettingSpec {
-            name: "composite",
-            choices: &["below", "above"],
-            default: "below",
-            doc: "`below` draws each copy under the one before, so the first is on top; `above` \
-                  draws each over it",
-        }],
+        settings: &[
+            SettingSpec {
+                name: "composite",
+                choices: &["below", "above"],
+                default: "below",
+                doc: "`below` draws each copy under the one before, so the first is on top; \
+                      `above` draws each over it",
+            },
+            SettingSpec {
+                name: "order",
+                choices: &ORDERS,
+                default: "first",
+                doc: "which copy goes first when it staggers: from the first copy, from the last, \
+                      outward from the middle, inward from both ends, or shuffled by `seed`",
+            },
+        ],
         input: None,
         outline: None,
         pivots: None,
         timed: false,
         doc: "draws everything above it in its group again as copies, outlines and paints \
-              alike, each moved, turned, scaled and faded one step further",
+              alike, each moved, turned, scaled and faded one step further, and with a \
+              `stagger` each its turn later",
     },
     ItemKind {
         name: "expand",
@@ -4167,7 +4193,7 @@ pub static ANIMATORS: [ItemKind; 1] = [ItemKind {
         },
         SettingSpec {
             name: "order",
-            choices: &["first", "last", "center", "edges", "random"],
+            choices: &ORDERS,
             default: "first",
             doc: "which part goes first when it staggers: in reading order, the reverse, \
                   outward from the middle, inward from both ends, or shuffled by `seed`",
@@ -4636,6 +4662,11 @@ pub mod props {
     pub const REPEATER_START_OPACITY: Prop = Prop::of(&REPEATER, 6);
     /// The opacity a repeater's copies fade towards.
     pub const REPEATER_END_OPACITY: Prop = Prop::of(&REPEATER, 7);
+    /// How many frames each of a repeater's copies waits after the one
+    /// before it in its order.
+    pub const REPEATER_STAGGER: Prop = Prop::of(&REPEATER, 8);
+    /// Which shuffle a staggered repeater's `random` order takes.
+    pub const REPEATER_SEED: Prop = Prop::of(&REPEATER, 9);
     /// How far an expansion moves outlines out, in px.
     pub const EXPAND_AMOUNT: Prop = Prop::of(&EXPAND, 0);
     /// How far an expansion's miter joins may reach, in amounts.

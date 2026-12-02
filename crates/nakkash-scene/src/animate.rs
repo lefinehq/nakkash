@@ -141,7 +141,10 @@ impl AnimatorState {
 /// reading order picked by `seed`.
 ///
 /// # Panics
-/// If `order` is not one of the animator's `order` choices.
+/// If `order` is not one of [`ORDERS`], the `order` choices of an animator
+/// and of a repeater, whose copies take their turns by the same rule.
+///
+/// [`ORDERS`]: nakkash_format::item::ORDERS
 pub fn waits(order: &str, seed: f64, n: usize) -> Vec<f64> {
     let middle = (n as f64 - 1.0) / 2.0;
     let index = (0..n).map(|k| k as f64);

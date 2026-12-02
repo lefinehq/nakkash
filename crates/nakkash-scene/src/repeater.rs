@@ -8,10 +8,20 @@
 //! `copies`-th of the way, so the last copy stops one step short of
 //! `end-opacity`. A fractional count draws one more copy, faded by the
 //! fraction.
+//!
+//! With a `stagger`, each copy shows what is above the repeater as it was
+//! its delay earlier: its turns, in the copies' `order`, times `stagger`
+//! frames ([D108]). The repeater's own values are read at the moment its
+//! group is at; only what it copies waits. A copy whose moment lies before
+//! the first key of a track, or after its last, holds that key's value,
+//! as every track does.
+//!
+//! [D108]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d108-a-repeaters-copies-may-take-turns-in-time
 
 use kurbo::{Affine, Vec2};
 use nakkash_format::item::props;
 
+use crate::animate;
 use crate::state::ItemState;
 
 /// One copy a repeater draws.
@@ -23,6 +33,9 @@ pub(crate) struct Copy {
     pub transform: Affine,
     /// The opacity its paints take.
     pub opacity: f64,
+    /// How many frames earlier it shows what is above the repeater; 0
+    /// without a stagger, negative for a copy that runs ahead.
+    pub delay: f64,
 }
 
 /// The copies the repeater `item` draws, top first: the first copy on top
@@ -42,6 +55,12 @@ pub(crate) fn copies(item: &ItemState) -> Vec<Copy> {
         item.number(props::REPEATER_END_OPACITY),
     );
     let n = whole as usize;
+    let delays = delays(
+        item.setting("order"),
+        item.number(props::REPEATER_SEED),
+        item.number(props::REPEATER_STAGGER),
+        n,
+    );
     let copy = |index: usize| {
         let last = index + 1 == n;
         let fade = start + (end - start) * index as f64 / count;
@@ -49,11 +68,31 @@ pub(crate) fn copies(item: &ItemState) -> Vec<Copy> {
             index,
             transform: step(item, index as f64 + offset),
             opacity: fade * if last { part } else { 1.0 },
+            delay: delays[index],
         }
     };
     match item.setting("composite") == "above" {
         true => (0..n).rev().map(copy).collect(),
         false => (0..n).map(copy).collect(),
+    }
+}
+
+/// How many frames earlier each of `n` copies shows what is above its
+/// repeater: its wait in `order` ([`animate::waits`], the turns a text
+/// animator's parts take) times `stagger`. Without a stagger every delay is
+/// exactly 0 and no order is worked out.
+///
+/// # Panics
+/// If `order` is not one of [`ORDERS`].
+///
+/// [`ORDERS`]: nakkash_format::item::ORDERS
+pub(crate) fn delays(order: &str, seed: f64, stagger: f64, n: usize) -> Vec<f64> {
+    match stagger {
+        0.0 => vec![0.0; n],
+        stagger => animate::waits(order, seed, n)
+            .into_iter()
+            .map(|wait| wait * stagger)
+            .collect(),
     }
 }
 
