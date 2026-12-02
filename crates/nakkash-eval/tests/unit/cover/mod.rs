@@ -322,6 +322,7 @@ echo "$id $frame $threads $mem" >> "{at}/ran.log"
             production_threads: NonZero::new(4),
             phases,
             cargo_home: Some(self.stub.join("cargo")),
+            flags: false,
         }
     }
 

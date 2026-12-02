@@ -40,6 +40,7 @@ fn coverage() -> Coverage {
         production_threads: 10,
         phases: false,
         table,
+        source: CoverageSource::Counters,
         samples: BTreeMap::new(),
     }
 }

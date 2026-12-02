@@ -57,6 +57,7 @@ use super::{Draw, apply, generate};
 use crate::change::{Change, Side};
 use crate::compiled::Compiled;
 use crate::cover::RUN;
+use crate::cover::store::CoverageSource;
 use crate::cover::store::FrameCoverage;
 use crate::profile::table::{FnId, FunctionTable};
 use crate::rules::Rules;
@@ -114,6 +115,16 @@ impl Base {
         let run = FidelityRun::read(&record.join(RUN))?;
         let tree = Tree::base(tree, &run.build)?;
         let taken = coverage_of(coverage, &run)?;
+        if taken.source != CoverageSource::Counters {
+            // Each mutation would need its own flag build; the harness
+            // compiles by the recipe only.
+            return Err(Diagnostic::new(
+                Kind::Invalid,
+                "mutations are judged against a counter coverage only",
+            )
+            .at(Place::other(coverage.display().to_string()))
+            .expected("a coverage taken with counters (`cover` without `--flags`)"));
+        }
         let records = (crate::cover::samples(record, &run)?)
             .into_iter()
             .map(|sample| (sample.id, sample.record))
@@ -762,6 +773,7 @@ impl Judge<'_> {
                     &candidate_code,
                     index,
                     &base.table,
+                    CoverageSource::Counters,
                     rules,
                     &table,
                 ))

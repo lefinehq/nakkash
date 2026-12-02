@@ -15,7 +15,7 @@ use nakkash_engine::record::{
     SampleRun, Schema, Source, SourceKind, Times,
 };
 use nakkash_engine::{DiffError, FrameDiff};
-use nakkash_eval::cover::store::{Coverage, CoverageSchema, FrameCoverage, Phases};
+use nakkash_eval::cover::store::{Coverage, CoverageSchema, CoverageSource, FrameCoverage, Phases};
 use nakkash_eval::plan::history::Catches;
 use nakkash_eval::plan::{self, FrameRef, Order};
 use nakkash_eval::profile::table::{Executed, FnId, FunctionTable};
@@ -311,6 +311,7 @@ impl Fixture {
             production_threads: 4,
             phases: false,
             table,
+            source: CoverageSource::Counters,
             samples: BTreeMap::new(),
         };
         let mut samples = BTreeMap::new();

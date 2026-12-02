@@ -24,6 +24,8 @@ const FILE: &str = "compiled.toml";
 pub struct Table {
     /// How both trees are built.
     pub recipe: Recipe,
+    /// What the flag build changes of the recipe (D109).
+    pub flags: Flags,
     /// The symbols the loader starts the program at.
     pub entries: Vec<String>,
     /// The prefixes of the names the compiler makes up for a local symbol.
@@ -58,6 +60,23 @@ pub struct Recipe {
     /// The variables that name the build, given one value in every
     /// compilation.
     pub same_env: Vec<String>,
+}
+
+/// What the flag build (D109) changes of [`Recipe`]: the trees built
+/// optimised as they ship, with a flag in every block of every function
+/// and a table of where each flag lies, so a coverage run knows which
+/// atoms of this very build a frame ran.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Flags {
+    /// The settings changed for the build (`--config`), in place of the
+    /// recipe's.
+    pub config: Vec<String>,
+    /// The flags every crate is compiled with, after the recipe's.
+    pub rustflags: Vec<String>,
+    /// The runtime's symbols that a library linked on its own may leave
+    /// undefined, since only the binary defines them.
+    pub undefined: Vec<String>,
 }
 
 /// What the comparison of the compiled code decides in place of a rule.

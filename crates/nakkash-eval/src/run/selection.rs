@@ -136,6 +136,7 @@ impl Selector for ByCoverage {
             &change.verdict,
             &base.index,
             &inputs.coverage.table,
+            inputs.coverage.source,
             &rules,
             (self.compiled.as_ref()).map(|pair| (pair, inputs.base_tree, inputs.candidate_tree)),
         )?;

@@ -69,6 +69,7 @@ fn judged(verdict: &Verdict, base: &Compiled, candidate: &Compiled) -> (Affected
         candidate,
         &side.index,
         &table,
+        CoverageSource::Counters,
         &rules(),
         &compiled,
     )
@@ -147,4 +148,35 @@ fn a_build_that_differs_whole_or_a_changed_entry_is_every_frame() {
     let (affected, explained) = judged(&Verdict::Nothing, &base, &entry);
     assert!(matches!(affected, Affected::Global(_)), "{affected:?}");
     assert_eq!(explained.roots, ["_main"]);
+}
+
+/// A flag coverage (D109) names the flag build's atoms by their bare keys:
+/// a local copy's key in its object is matched without the object, a
+/// changed atom the table names selects its own entry, and the measure's
+/// spans take nothing away (no entry lies in a file of the tree).
+#[test]
+fn a_flag_coverage_names_atoms_by_their_bare_keys() {
+    let local = format!("{MEASURED} in fx-#.fx.#-cgu.0.rcgu.o");
+    let mut base = build(1, 2);
+    base.atoms[0].names = vec![local.clone()];
+    let mut candidate = build(3, 2);
+    candidate.atoms[0].names = vec![local];
+    let table = FunctionTable::of_flags(&[MEASURED.to_owned(), "_main".to_owned()]).unwrap();
+    let (side, _) = judged_with_base("select-compiled-flags", &[], "aarch64-macos");
+    let compiled = Table::compiled().unwrap();
+    let (affected, explained) = affected(
+        &Verdict::Nothing,
+        &base,
+        &candidate,
+        &side.index,
+        &table,
+        CoverageSource::Flags,
+        &rules(),
+        &compiled,
+    );
+    let Affected::Functions(functions) = affected else {
+        panic!("{affected:?}");
+    };
+    assert_eq!(functions.into_iter().collect::<Vec<_>>(), [FnId(0)]);
+    assert_eq!(explained.changed, 1);
 }

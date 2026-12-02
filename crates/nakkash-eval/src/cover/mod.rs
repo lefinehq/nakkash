@@ -23,9 +23,15 @@
 //!    against the record's: a frame the instrumented build draws otherwise
 //!    refuses the coverage record, naming the frame. A job whose result is
 //!    written is not run again.
+//!
 //! 4. **Record.** Each sample's frames are written to `<id>.lz4`, the
 //!    history of what they cost to `R/history.json`, then `coverage.json`
 //!    last ([`store`]); the job results are removed.
+//!
+//! With `--flags` (D109) `COV_BIN` is a flag build (`compile --flags
+//! --binary`): the table is its symbols that hold flags, read from the PC
+//! table a run of `COV_BIN --version` writes; each job's runtime writes its
+//! set flags in place of a profile, and no profile tools are read.
 
 pub mod frame;
 pub mod store;
@@ -44,7 +50,8 @@ use nakkash_profile::text::Counted;
 use serde::{Deserialize, Serialize};
 
 use self::frame::{DRAW, DRAWS, Finisher, FrameJob, PHASES, check_frame};
-use self::store::{Coverage, CoverageSchema, FrameCoverage, JobResult};
+use self::store::{Coverage, CoverageSchema, CoverageSource, FrameCoverage, JobResult};
+use crate::compiled::flags::{self, FlagTable};
 use crate::history::{History, SampleHistory};
 use crate::jobs::{self, Finish, Job, Outcome, Policy};
 use crate::profile::table::{Function, FunctionTable, Roots, Unmapped};
@@ -96,6 +103,10 @@ pub struct CoverArgs {
     /// Cargo's home the binary's dependencies were built from; `CARGO_HOME`,
     /// else `~/.cargo`, when none.
     pub cargo_home: Option<PathBuf>,
+    /// Whether `bin` is a flag build (D109, `compile --flags --binary`)
+    /// rather than a counter build: each frame's atoms are read from its
+    /// set flags, and the profile tools are not used.
+    pub flags: bool,
 }
 
 /// The settings a coverage record is taken with: a run that resumes, or
@@ -113,6 +124,9 @@ pub struct Settings {
     pub phases: bool,
     /// The samples covered, by id.
     pub samples: Vec<String>,
+    /// What the binary keeps of what ran.
+    #[serde(default, skip_serializing_if = "CoverageSource::is_counters")]
+    pub source: CoverageSource,
 }
 
 /// What a coverage run under way keeps beside its job results: its
@@ -182,6 +196,7 @@ pub fn cover(args: &CoverArgs) -> Result<CoverReport> {
         production_threads: production,
         phases: args.phases,
         samples: samples.iter().map(|s| s.id.clone()).collect(),
+        source: source_of(args),
     };
     if let Ok(done) = Coverage::read(&args.out) {
         let taken = Settings {
@@ -190,6 +205,7 @@ pub fn cover(args: &CoverArgs) -> Result<CoverReport> {
             production_threads: done.production_threads,
             phases: done.phases,
             samples: done.samples.keys().cloned().collect(),
+            source: done.source,
         };
         if taken != settings || done.platform.unlike(&run.platform).is_some() {
             return Err(Diagnostic::new(
@@ -209,11 +225,16 @@ pub fn cover(args: &CoverArgs) -> Result<CoverReport> {
             unmapped: done.table.unmapped().clone(),
         });
     }
-    let table = Arc::new(table(args, tree.root(), &settings)?);
+    let flags = match args.flags {
+        true => Some(Arc::new(flag_table(args)?)),
+        false => None,
+    };
+    let table = Arc::new(table(args, tree.root(), &settings, flags.as_deref())?);
     let functions = table.functions().len();
     let planned = plan(args, &samples, &rules.condition, production);
     let finisher = Arc::new(Finisher {
         table: Arc::clone(&table),
+        flags,
         tools: args.profile_tools.clone(),
         phases: args.phases,
     });
@@ -403,7 +424,11 @@ fn baseline(args: &CoverArgs) -> Result<Vec<Counted>> {
 /// of the tree, for a tree without `crates/`). A table left by a
 /// run that stopped must be the same, with the same `settings`, or its job
 /// results are another binary's or other settings'.
-fn table(args: &CoverArgs, root: &Path, settings: &Settings) -> Result<FunctionTable> {
+/// The counter build's table: its coverage map's functions of the tree.
+///
+/// # Errors
+/// As [`table`].
+fn counter_table(args: &CoverArgs, root: &Path) -> Result<FunctionTable> {
     let tool = args.profile_tools.join(COV);
     let mut child = Command::new(&tool)
         .args(["export", "-format=text", "-empty-profile"])
@@ -443,6 +468,19 @@ fn table(args: &CoverArgs, root: &Path, settings: &Settings) -> Result<FunctionT
         .at(Place::other(root.display().to_string()))
         .expected("a binary built from this tree with coverage counters"));
     }
+    Ok(table)
+}
+
+fn table(
+    args: &CoverArgs,
+    root: &Path,
+    settings: &Settings,
+    flags: Option<&FlagTable>,
+) -> Result<FunctionTable> {
+    let table = match flags {
+        Some(flags) => FunctionTable::of_flags(&flags.names)?,
+        None => counter_table(args, root)?,
+    };
     let under_way = UnderWay {
         settings: settings.clone(),
         table,
@@ -472,6 +510,58 @@ fn table(args: &CoverArgs, root: &Path, settings: &Settings) -> Result<FunctionT
 /// The profile of a run that does no work, in the coverage folder while it
 /// is read.
 const BASELINE: &str = "baseline.profraw";
+
+/// The variable that names the file a flag build's runtime writes its set
+/// flags to at exit.
+const FLAGS_VARIABLE: &str = "NAKKASH_FLAGCOV_FILE";
+
+/// The variable that names the file a flag build's runtime writes its PC
+/// table to at exit.
+const PCS_VARIABLE: &str = "NAKKASH_FLAGCOV_TABLE";
+
+/// The PC table of the flag build, in the coverage folder while it is read.
+const PCS: &str = "flags-pcs.bin";
+
+/// What `args` covers with.
+fn source_of(args: &CoverArgs) -> CoverageSource {
+    match args.flags {
+        true => CoverageSource::Flags,
+        false => CoverageSource::Counters,
+    }
+}
+
+/// The flag table of `args.bin`, a flag build (D109): its runtime writes
+/// the PC table at the exit of a run that does no work (`--version`), and
+/// each flag is named by the symbol of the binary that holds its block.
+///
+/// # Errors
+/// An I/O diagnostic when the binary cannot run or its files be read; an
+/// invalid one when it writes no table (not a flag build) or one that is
+/// not its own ([`flags::table`]).
+fn flag_table(args: &CoverArgs) -> Result<FlagTable> {
+    fs::create_dir_all(&args.out).map_err(|e| Diagnostic::io("create", &args.out, &e))?;
+    let path = args.out.join(PCS);
+    let status = Command::new(&args.bin)
+        .arg("--version")
+        .env(PCS_VARIABLE, &path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .status()
+        .map_err(|e| Diagnostic::io("run", &args.bin, &e))?;
+    let pcs = match (status.success(), fs::read(&path)) {
+        (true, Ok(bytes)) => flags::read_pcs(&bytes)?,
+        _ => {
+            return Err(Diagnostic::new(
+                Kind::Invalid,
+                format!("`{} --version` wrote no PC table", args.bin.display()),
+            )
+            .expected("a flag build (`nakkash-eval compile --flags --binary`)"));
+        }
+    };
+    fs::remove_file(&path).map_err(|e| Diagnostic::io("remove", &path, &e))?;
+    let binary = fs::read(&args.bin).map_err(|e| Diagnostic::io("read", &args.bin, &e))?;
+    flags::table(&binary, &pcs)
+}
 
 /// The table a coverage run under way keeps, in the coverage folder.
 const TABLE: &str = "table.json";
@@ -537,7 +627,10 @@ fn plan(
                 let job = Job {
                     id: format!("{}/{}/{condition}", sample.id, frame.index),
                     argv,
-                    env: vec![("LLVM_PROFILE_FILE".into(), work.join(DRAW).into())],
+                    env: vec![match args.flags {
+                        true => (FLAGS_VARIABLE.into(), work.join(DRAW).into()),
+                        false => ("LLVM_PROFILE_FILE".into(), work.join(DRAW).into()),
+                    }],
                     cost: ms / 1000.0,
                     threads,
                     peak_mib: peak_mib(condition, threads),
@@ -605,6 +698,7 @@ fn assemble(
         production_threads: production,
         phases: args.phases,
         table: table.clone(),
+        source: source_of(args),
         samples: BTreeMap::new(),
     };
     let mut history = History {

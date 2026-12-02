@@ -1,4 +1,4 @@
-//! A process's coverage counters split in two phases: what ran before a
+//! A process's coverage counters, or flags, split in two phases: what ran before a
 //! point, written to a file of its own, and what ran after it, written at
 //! exit, so the code that builds a frame's lists is told apart from the
 //! code that draws them.
@@ -7,6 +7,14 @@
 //! `--cfg nakkash_coverage`; there the runtime that keeps them is called
 //! through its own symbols, which are linked only when called. Everywhere
 //! else [`dump_phase`] refuses, touching nothing.
+//!
+//! A flag build (`--cfg nakkash_flagcov`, the evaluator's D109) keeps a
+//! flag per block instead, set by the code SanitizerCoverage put in it;
+//! its runtime is here (the module `counters` in that build): it writes the set
+//! flags' indices at exit to the file `NAKKASH_FLAGCOV_FILE` names, and
+//! [`dump_phase`] writes those so far and clears them, as the counters do.
+//! `NAKKASH_FLAGCOV_TABLE` names a file for the flags' PC table, written at
+//! exit too.
 //!
 //! At [`dump_phase`] the counters so far are written to its file, then
 //! reset, and the runtime is pointed back at the file it was given at
@@ -28,8 +36,14 @@ use std::path::Path;
 use nakkash_format::{Diagnostic, Kind, Result};
 
 /// Whether this binary was built with coverage counters
-/// (`cfg(nakkash_coverage)`).
-pub const COUNTED: bool = cfg!(nakkash_coverage);
+/// (`cfg(nakkash_coverage)`) or flags (`cfg(nakkash_flagcov)`).
+pub const COUNTED: bool = cfg!(any(nakkash_coverage, nakkash_flagcov));
+
+#[cfg(all(nakkash_coverage, nakkash_flagcov))]
+compile_error!("a binary keeps coverage counters or flags, not both");
+
+#[cfg(all(nakkash_flagcov, not(target_os = "macos")))]
+compile_error!("the flag runtime takes the image's slide from dyld: macOS only");
 
 /// Writes the coverage counters so far to `path`, which it replaces, and
 /// resets them, so the counters the process writes at exit hold only what
@@ -101,7 +115,7 @@ pub(crate) fn phase_files(
 }
 
 /// The stub of a binary built without coverage counters: it refuses.
-#[cfg(not(nakkash_coverage))]
+#[cfg(not(any(nakkash_coverage, nakkash_flagcov)))]
 mod counters {
     use std::path::Path;
 
@@ -200,6 +214,191 @@ mod counters {
             )
             .expected("a writable file for the counters")),
         }
+    }
+}
+
+/// The flags' runtime, in a flag build (`cfg(nakkash_flagcov)`): the
+/// symbols SanitizerCoverage's module constructors call with the flags'
+/// and the PC table's bounds, and the writes.
+///
+/// Every object of the build has a constructor that calls both with the
+/// bounds of the whole linked section, so each call gives the same bounds;
+/// one that gives others is reported at exit. The exit write is hooked at
+/// the first call, before `main`, so it runs after every exit handler the
+/// program registers later.
+#[cfg(nakkash_flagcov)]
+mod counters {
+    use std::io::Write;
+    use std::path::Path;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    use nakkash_format::{Diagnostic, Kind, Result};
+
+    /// The file the set flags' indices are written to at exit.
+    const FLAGS_VARIABLE: &str = "NAKKASH_FLAGCOV_FILE";
+    /// The file the PC table is written to at exit.
+    const TABLE_VARIABLE: &str = "NAKKASH_FLAGCOV_TABLE";
+
+    /// The flags' bounds.
+    static FLAGS: Bounds = Bounds::new();
+    /// The PC table's bounds.
+    static PCS: Bounds = Bounds::new();
+    /// Whether a constructor gave other bounds than the first.
+    static MISMATCH: AtomicBool = AtomicBool::new(false);
+    /// Whether the exit write is hooked.
+    static HOOKED: AtomicBool = AtomicBool::new(false);
+    /// Whether the process split its flags already.
+    static SPLIT: AtomicBool = AtomicBool::new(false);
+
+    unsafe extern "C" {
+        /// Calls `f` at exit, after the handlers registered later.
+        fn atexit(f: extern "C" fn()) -> i32;
+        /// How far the loader moved the image `image` (0: the program).
+        fn _dyld_get_image_vmaddr_slide(image: u32) -> isize;
+    }
+
+    /// A section's bounds as a constructor gave them.
+    struct Bounds {
+        start: AtomicUsize,
+        stop: AtomicUsize,
+    }
+
+    impl Bounds {
+        const fn new() -> Bounds {
+            Bounds {
+                start: AtomicUsize::new(0),
+                stop: AtomicUsize::new(0),
+            }
+        }
+
+        /// Keeps the first bounds; marks any other.
+        fn keep(&self, start: usize, stop: usize) {
+            let first =
+                (self.start).compare_exchange(0, start, Ordering::AcqRel, Ordering::Acquire);
+            match first {
+                Ok(_) => self.stop.store(stop, Ordering::Release),
+                Err(held) if held != start || self.stop.load(Ordering::Acquire) != stop => {
+                    MISMATCH.store(true, Ordering::Release);
+                }
+                Err(_) => {}
+            }
+            if !HOOKED.swap(true, Ordering::AcqRel) {
+                // SAFETY: `at_exit` takes nothing and lives as long as the
+                // program; a failed registration only loses the exit write,
+                // which the evaluator then finds missing.
+                unsafe { atexit(at_exit) };
+            }
+        }
+
+        /// The bounds, (0, 0) when no constructor gave any.
+        fn get(&self) -> (usize, usize) {
+            (
+                self.start.load(Ordering::Acquire),
+                self.stop.load(Ordering::Acquire),
+            )
+        }
+    }
+
+    /// Called by every object's constructor with the bounds of the flags.
+    ///
+    /// # Safety
+    /// `start..stop` is the linked section of the flags, which lives as
+    /// long as the program.
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __sanitizer_cov_bool_flag_init(start: *mut bool, stop: *mut bool) {
+        FLAGS.keep(start as usize, stop as usize);
+    }
+
+    /// Called by every object's constructor with the bounds of the PC
+    /// table.
+    ///
+    /// # Safety
+    /// `start..stop` is the linked section of the PC table, which lives as
+    /// long as the program.
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __sanitizer_cov_pcs_init(start: *const usize, stop: *const usize) {
+        PCS.keep(start as usize, stop as usize);
+    }
+
+    /// Each flag, read without tearing by the code that sets it.
+    fn flags() -> &'static [AtomicBool] {
+        let (start, stop) = FLAGS.get();
+        if start == 0 || stop <= start {
+            return &[];
+        }
+        // SAFETY: the bounds are the flags' linked section, which lives as
+        // long as the program; an `AtomicBool` has a `bool`'s layout, and
+        // instrumented code only ever stores 1 into a flag.
+        unsafe { std::slice::from_raw_parts(start as *const AtomicBool, stop - start) }
+    }
+
+    /// Writes the indices of the set flags to `path`, little-endian `u32`s.
+    fn write_set(path: &Path) -> std::io::Result<()> {
+        let set: Vec<u8> = (flags().iter().enumerate())
+            .filter(|(_, flag)| flag.load(Ordering::Relaxed))
+            .flat_map(|(at, _)| (at as u32).to_le_bytes())
+            .collect();
+        std::fs::write(path, set)
+    }
+
+    /// Writes the PC table to `path`: each flag's block address with the
+    /// image's slide taken off, then its flags, little-endian `u64`s.
+    fn write_table(path: &Path) -> std::io::Result<()> {
+        let (start, stop) = PCS.get();
+        let words = match start {
+            0 => &[][..],
+            // SAFETY: the bounds are the PC table's linked section, words
+            // that live as long as the program.
+            _ => unsafe { std::slice::from_raw_parts(start as *const usize, (stop - start) / 8) },
+        };
+        // SAFETY: takes an image index; 0 is the program, always loaded.
+        let slide = unsafe { _dyld_get_image_vmaddr_slide(0) } as usize;
+        let mut out = std::io::BufWriter::new(std::fs::File::create(path)?);
+        for entry in words.chunks_exact(2) {
+            out.write_all(&(entry[0].wrapping_sub(slide) as u64).to_le_bytes())?;
+            out.write_all(&(entry[1] as u64).to_le_bytes())?;
+        }
+        out.flush()
+    }
+
+    /// The exit write: the table, then the flags, each when asked for.
+    extern "C" fn at_exit() {
+        if MISMATCH.load(Ordering::Acquire) {
+            eprintln!("nakkash: the flags' constructors gave other bounds; no flags written");
+            return;
+        }
+        for (variable, write) in [
+            (
+                TABLE_VARIABLE,
+                write_table as fn(&Path) -> std::io::Result<()>,
+            ),
+            (FLAGS_VARIABLE, write_set),
+        ] {
+            if let Some(path) = std::env::var_os(variable)
+                && let Err(e) = write(Path::new(&path))
+            {
+                eprintln!("nakkash: cannot write {}: {e}", Path::new(&path).display());
+            }
+        }
+    }
+
+    /// Writes the flags so far to `path` and clears them.
+    ///
+    /// # Errors
+    /// As [`super::dump_phase`].
+    pub(super) fn dump(path: &Path) -> Result<()> {
+        if SPLIT.swap(true, Ordering::AcqRel) {
+            return Err(Diagnostic::new(
+                Kind::Invalid,
+                "the coverage flags were split once already in this process",
+            )
+            .expected("one split a process"));
+        }
+        write_set(path).map_err(|e| Diagnostic::io("write", path, &e))?;
+        for flag in flags() {
+            flag.store(false, Ordering::Relaxed);
+        }
+        Ok(())
     }
 }
 

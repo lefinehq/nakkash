@@ -29,9 +29,9 @@ use serde::{Deserialize, Serialize};
 
 use self::frames::{FrameSelection, Policy};
 use crate::change::{Cause, Change, Side, Verdict};
-use crate::compiled::Compiled;
+use crate::compiled::{Compiled, recipe};
 use crate::cover::RUN;
-use crate::cover::store::{Coverage, FrameCoverage};
+use crate::cover::store::{Coverage, CoverageSource, FrameCoverage};
 use crate::profile::table::{FnId, FunctionTable};
 use crate::rules::{RepoPath, Rules};
 use crate::source::cfg::Known;
@@ -220,6 +220,7 @@ pub fn select(args: &SelectArgs) -> Result<Selection> {
         &change.verdict,
         &b.index,
         &coverage.table,
+        coverage.source,
         &rules,
         (args.compiled.as_ref()).map(|pair| (pair, &base, &candidate)),
     )?;
@@ -249,23 +250,62 @@ pub fn affected_by(
     verdict: &Verdict,
     index: &SourceIndex,
     table: &FunctionTable,
+    source: CoverageSource,
     rules: &Rules,
     compiled: Option<(&CompiledPair, &Tree, &Tree)>,
 ) -> Result<(Affected, Option<compiled::Explained>)> {
     let Some((pair, base, candidate)) = compiled else {
-        return Ok((Affected::of(verdict, index, table), None));
+        return match source {
+            CoverageSource::Counters => Ok((Affected::of(verdict, index, table), None)),
+            CoverageSource::Flags => Err(Diagnostic::new(
+                Kind::Invalid,
+                "a flag coverage names the flag build's atoms, not source functions",
+            )
+            .expected("the base's and the candidate's flag builds (`--compiled`, D109)")),
+        };
     };
     let (base_code, candidate_code) = pair.read(base, candidate)?;
+    flag_builds(source, &pair.base, &base_code, &candidate_code)?;
     let (affected, explained) = compiled::affected(
         verdict,
         &base_code,
         &candidate_code,
         index,
         table,
+        source,
         rules,
         &crate::compiled::Table::compiled()?,
     );
     Ok((affected, Some(explained)))
+}
+
+/// Refuses compiled files of the other build than `source` reads: a flag
+/// coverage (D109) is matched against flag builds only, as its names are
+/// theirs, and counters against the recipe's plain builds.
+///
+/// # Errors
+/// An invalid diagnostic at `place` naming the build it expected.
+pub(crate) fn flag_builds(
+    source: CoverageSource,
+    place: &Path,
+    base: &Compiled,
+    candidate: &Compiled,
+) -> Result<()> {
+    let flagged = recipe::recipe_hash(recipe::Build::Flags);
+    let is_flags = |code: &Compiled| code.recipe == flagged;
+    let wanted = source == CoverageSource::Flags;
+    match is_flags(base) == wanted && is_flags(candidate) == wanted {
+        true => Ok(()),
+        false => Err(Diagnostic::new(
+            Kind::Invalid,
+            "the compiled files are not the builds the coverage was taken with",
+        )
+        .at(Place::other(place.display().to_string()))
+        .expected(match wanted {
+            true => "flag builds (`compile --flags`) for a flag coverage",
+            false => "the recipe's builds (`compile`) for counters",
+        })),
+    }
 }
 
 /// The coverage record in `dir`, which must have been taken of `run`'s
