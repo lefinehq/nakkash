@@ -524,3 +524,136 @@ fn a_moment_shows_the_frames_frame_of_a_clip(#[case] video: &str, #[case] second
         other => panic!("not a video: {other:?}"),
     }
 }
+
+/// A canvas with a node alone at a moment: a 3D camera on a moving rig, a
+/// chain of parents with a held key and a step, a composition shown twice
+/// (once hidden and read as a matte), and a corner pin resting on pivots
+/// that move with their own parent.
+const ALONE: &str = r#"{"nakkash":1,"size":"800x600","fps":24,"dur":"2s",
+  "comps":{"inner":{"size":"200x100","dur":"2s","layers":[
+    {"id":"dot","rect":"20x20","anim":{"x":"0 -> 180 @0-40f"}},
+    {"id":"cam","camera":true,"position":[100,50],"z":-300,"anim":{"x":"80 -> 120 @0-48f"}},
+    {"id":"tilt","rect":"60x40","3d":true,"anim":{"rotate-y":"0 -> 60 @0-30f"}}]}},
+  "layers":[
+    {"id":"rig","pivot":true,"anim":{"x":"0 -> 300 @0-24f","y":[["0f",0,"hold"],["10f",80]]}},
+    {"id":"arm","pivot":true,"parent":"rig","anim":{"rotate":[["0f",0,"hold"],["20f",90]]}},
+    {"id":"card","rect":"120x80","parent":"arm","mblur":true,
+     "anim":{"opacity":"1 -> 0 @30-40f","scale":"1 -> 1.5 @0-12f"}},
+    {"id":"shown","comp":"inner","at":"center center","mblur":true,"anim":{"x":"100 -> 600 @0-48f"}},
+    {"id":"read","comp":"inner","hidden":true,"at":"center center"},
+    {"id":"masked","rect":"200x200","matte":"read","mblur":true},
+    {"id":"screen-tl","pivot":true,"parent":"rig","position":[200,100]},
+    {"id":"screen-tr","pivot":true,"parent":"rig","position":[420,120]},
+    {"id":"screen-br","pivot":true,"parent":"rig","position":[400,380]},
+    {"id":"screen-bl","pivot":true,"parent":"rig","position":[190,350]},
+    {"id":"ui","rect":"120x240","at":"60 120","mblur":true,"anim":{"rotate":"0 -> 20 @0-48f"},
+     "fx":[{"corner-pin":[0,0],"pivots":"screen","bottom-right":[3,-2]}]}]}"#;
+
+/// Moments of shutters around frames, before, inside and past keys and
+/// spans: whole frames, and moments whose anchor is another frame.
+const MOMENTS: [(f64, f64); 7] = [
+    (0.0, 0.0),
+    (9.75, 10.0),
+    (10.25, 10.0),
+    (19.875, 20.0),
+    (24.0, 24.0),
+    (35.5, 35.0),
+    (47.9, 48.0),
+];
+
+/// Every node of every canvas of `g`, evaluated alone at each of
+/// `MOMENTS` with [`Need::Draw`], is its canvas's whole evaluation's
+/// node, bit for bit, and so is the view; with [`Need::Place`] it is too,
+/// but that a composition node's own composition is left out.
+fn alone_matches_whole(g: &SceneGraph) {
+    // `Debug` writes every float in full, and tells -0 from 0.
+    let bits = |value: &dyn std::fmt::Debug| format!("{value:?}");
+    let canvases = std::iter::once(None).chain((0..g.comps.len()).map(Some));
+    for comp in canvases {
+        for (frame, anchor) in MOMENTS {
+            let moment = Moment { frame, anchor };
+            let whole = match comp {
+                None => evaluate_at(g, moment),
+                Some(index) => evaluate_comp_at(g, index, moment),
+            };
+            for (i, want) in whole.nodes.iter().enumerate() {
+                let drawn = evaluate_node_at(g, comp, moment, i, Need::Draw);
+                let at = format!("{comp:?} node {} at {moment:?}", want.id);
+                assert_eq!(bits(&drawn.node), bits(want), "{at}");
+                assert_eq!(bits(&drawn.view), bits(&whole.view), "{at}");
+                let placed = evaluate_node_at(g, comp, moment, i, Need::Place);
+                let mut want = want.clone();
+                if let ContentState::Comp(_, inner) = &mut want.content {
+                    *inner = None;
+                }
+                assert_eq!(bits(&placed.node), bits(&want), "{at}, placed");
+                assert_eq!(bits(&placed.view), bits(&whole.view), "{at}, placed");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_node_alone_at_a_moment_is_the_whole_canvas_node() {
+    alone_matches_whole(&graph(ALONE));
+}
+
+/// The shipped examples with motion blur, corner pins, cameras and
+/// compositions, every node of every canvas.
+#[rstest]
+#[case::screen_pin(include_str!("../../../../examples/advanced/screen-pin.json"))]
+#[case::camera_depth(include_str!("../../../../examples/advanced/camera-depth.json"))]
+#[case::ui_reveal(include_str!("../../../../examples/advanced/ui-reveal.json"))]
+#[case::social(include_str!("../../../../examples/social-916.json"))]
+#[case::title_card(include_str!("../../../../examples/title-card.json"))]
+fn a_node_alone_matches_the_examples(#[case] json: &str) {
+    alone_matches_whole(&graph(json));
+}
+
+/// A node placed alone leaves its composition unevaluated, and one drawn
+/// alone evaluates it as the whole canvas does; a hidden composition read
+/// as a matte is evaluated, as the whole canvas evaluates it.
+#[test]
+fn only_a_drawn_composition_node_evaluates_its_composition() {
+    let g = graph(ALONE);
+    let index = |id: &str| g.root.nodes.iter().position(|n| n.id == id).unwrap();
+    let moment = Moment {
+        frame: 12.25,
+        anchor: 12.0,
+    };
+    for id in ["shown", "read"] {
+        let i = index(id);
+        let drawn = evaluate_node_at(&g, None, moment, i, Need::Draw);
+        assert!(
+            matches!(drawn.node.content, ContentState::Comp(0, Some(_))),
+            "{id}"
+        );
+        let placed = evaluate_node_at(&g, None, moment, i, Need::Place);
+        assert!(
+            matches!(placed.node.content, ContentState::Comp(0, None)),
+            "{id}"
+        );
+    }
+}
+
+/// A pin evaluated alone rests on where its pivots land then, as their
+/// parent moves them, and is the whole canvas's pin.
+#[test]
+fn a_pin_alone_rests_on_its_moving_pivots() {
+    let g = graph(ALONE);
+    let ui = g.root.nodes.iter().position(|n| n.id == "ui").unwrap();
+    let pins = |frame: f64| {
+        let moment = Moment {
+            frame,
+            anchor: frame,
+        };
+        let alone = evaluate_node_at(&g, None, moment, ui, Need::Place)
+            .node
+            .pins;
+        assert_eq!(alone, evaluate_at(&g, moment).nodes[ui].pins);
+        alone
+    };
+    let (at_start, later) = (pins(0.0), pins(12.0));
+    assert_eq!((at_start.len(), later.len()), (1, 1));
+    assert_ne!(at_start[0].to, later[0].to, "the rig moves the pivots");
+}
