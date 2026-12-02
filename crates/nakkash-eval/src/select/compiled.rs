@@ -17,8 +17,9 @@ use serde::Serialize;
 use super::{Affected, spans};
 use crate::change::{Cause, Verdict, names_item};
 use crate::compiled::diff::{self, Difference};
-use crate::compiled::names;
 use crate::compiled::{Atom, Compiled, Table};
+use crate::compiled::{flags, names};
+use crate::cover::store::CoverageSource;
 use crate::profile::table::{FnId, FunctionTable};
 use crate::rules::Rules;
 use crate::source::SourceIndex;
@@ -53,13 +54,20 @@ fn cause(reason: String) -> Cause {
 /// What `verdict`, the source model's, affects once the compiled code of
 /// `base` and `candidate` decides what it can: the base's `index` and its
 /// coverage's `table`, judged by `rules` and the comparison's `compiled`
-/// table.
+/// table. A flag coverage (`source`, D109) names the flag builds' atoms
+/// that hold flags by their [`flags::bare`] names; counters name source
+/// functions by [`names::function`].
+#[allow(
+    clippy::too_many_arguments,
+    reason = "each input is the selection's own"
+)]
 pub fn affected(
     verdict: &Verdict,
     base: &Compiled,
     candidate: &Compiled,
     index: &SourceIndex,
     table: &FunctionTable,
+    source: CoverageSource,
     rules: &Rules,
     compiled: &Table,
 ) -> (Affected, Explained) {
@@ -103,11 +111,16 @@ pub fn affected(
     }
     let by_name = functions_by_name(table);
     let named = |atom: &Atom| -> Option<Vec<FnId>> {
-        let found: Vec<FnId> = (atom.names.iter())
-            .filter_map(|name| by_name.get(&names::function(name)))
-            .flatten()
-            .copied()
-            .collect();
+        let found: Vec<FnId> = match source {
+            CoverageSource::Counters => (atom.names.iter())
+                .filter_map(|name| by_name.get(&names::function(name)))
+                .flatten()
+                .copied()
+                .collect(),
+            CoverageSource::Flags => (atom.names.iter())
+                .filter_map(|name| table.id(flags::bare(name)))
+                .collect(),
+        };
         (!found.is_empty()).then_some(found)
     };
     let reach = diff::reach(base, &changed, named, &compiled.entries);

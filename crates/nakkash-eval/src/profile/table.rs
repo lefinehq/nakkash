@@ -46,6 +46,13 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::rules::RepoPath;
 
+/// The file a flag coverage's entries name (D109): none of the tree, so no
+/// source span selects them; their names are the flag build's atoms'.
+pub const FLAG_FILE: &str = "<flag build>";
+
+/// The tag of a flag table's counted set.
+const FLAGGED: &str = "nakkash.eval.flagged";
+
 /// A function's index in its [`FunctionTable`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct FnId(pub u32);
@@ -401,6 +408,53 @@ impl FunctionTable {
             .expected("a profile written by a binary built from the tree with coverage counters"));
         }
         Ok(table)
+    }
+
+    /// The table of a flag coverage (D109): one entry per name of the flag
+    /// build's atoms that hold flags, in their order, each at
+    /// [`FLAG_FILE`], since an atom of optimised code is no one source
+    /// function. Its counted set is the names' count and hash.
+    ///
+    /// # Errors
+    /// An invalid diagnostic for a name given twice, or none.
+    pub fn of_flags(names: &[String]) -> Result<FunctionTable> {
+        let file = RepoPath::try_from(FLAG_FILE.to_owned())?;
+        let mut hasher = ContentHasher::new(FLAGGED);
+        hasher.u64(names.len() as u64);
+        for name in names {
+            hasher.bytes(name.as_bytes());
+        }
+        let mut table = FunctionTable {
+            functions: Vec::new(),
+            counted: CountedSet {
+                count: names.len() as u64,
+                hash: Hex128(hasher.finish()),
+            },
+            unmapped: Unmapped::default(),
+            by_name: BTreeMap::new(),
+        };
+        for name in names {
+            if table.by_name.contains_key(name) {
+                return Err(Diagnostic::new(
+                    Kind::Invalid,
+                    format!("the flag table names `{name}` twice"),
+                )
+                .expected("each flagged atom's name once"));
+            }
+            table.add(Function {
+                name: name.clone(),
+                file: file.clone(),
+                first_line: 0,
+                last_line: 0,
+            })?;
+        }
+        match table.functions.is_empty() {
+            true => Err(
+                Diagnostic::new(Kind::Invalid, "the flag table names no atom")
+                    .expected("a flag build's table"),
+            ),
+            false => Ok(table),
+        }
     }
 
     /// Adds `function`, once.

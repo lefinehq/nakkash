@@ -72,6 +72,37 @@ rustc = ["-Csave-temps"]
 # against its tree.
 same_env = ["NAKKASH_BUILD_COMMIT", "NAKKASH_BUILD_TREE"]
 
+# The flag build (D109): the recipe's build, but optimised as the release
+# profile ships (one codegen unit, so each crate's code is one object whose
+# name stays put), with a flag in every block of every function and a table
+# of where each flag lies (SanitizerCoverage's inline bool flags and PC
+# table, run after the whole optimisation pipeline, so the flags sit in the
+# code as it was optimised). A coverage run of this build knows which atoms
+# of this very build a frame ran: the atoms the comparison of two flag
+# builds reads. The recipe's flags apply as well; `--cfg nakkash_flagcov`
+# compiles the runtime that writes the set flags, which no other build has.
+# The build is for the host's target named outright, so build scripts and
+# procedural macros, built for the compiler, carry no flags.
+[flags]
+config = [
+  "profile.release.codegen-units=1",
+  "profile.release.debug=0",
+  "profile.release.strip=false",
+  "profile.release.incremental=false",
+  "profile.release.lto=false",
+]
+rustflags = [
+  "-Cpasses=sancov-module",
+  "-Cllvm-args=-sanitizer-coverage-level=3",
+  "-Cllvm-args=-sanitizer-coverage-inline-bool-flag",
+  "-Cllvm-args=-sanitizer-coverage-pc-table",
+  "-Cllvm-args=-sanitizer-coverage-prune-blocks=0",
+  "--cfg=nakkash_flagcov",
+]
+# Defined by the binary's runtime; a dynamic library some crate links on
+# its own calls them too, and finds them in the binary when it is loaded.
+undefined = ["__sanitizer_cov_bool_flag_init", "__sanitizer_cov_pcs_init"]
+
 # The global rules and findings of `rules.toml` whose every effect on a
 # frame is in the code the build compiles, and which the comparison of that
 # code therefore decides instead of redrawing every frame. The rest (the

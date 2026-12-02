@@ -25,7 +25,7 @@ use nakkash_hash::content_hash;
 
 use super::link::Link;
 use super::read::Objects;
-use super::table::{TABLE, Table};
+use super::table::{Recipe, TABLE, Table};
 use super::wrapper::{self, TARGET_NAME, TREE_NAME};
 use super::{Compiled, CompiledSchema, Source, digest};
 use crate::jobs::{Job, Limits};
@@ -66,18 +66,97 @@ pub struct CompileArgs {
     pub jobs: usize,
     /// The memory the build may use, in MiB.
     pub mem_mib: u64,
+    /// Which build of the tree.
+    pub build: Build,
+    /// Where the linked binary is copied to, if anywhere.
+    pub binary: Option<PathBuf>,
 }
 
-/// The cargo command line of the recipe, for the binary's link line to go
-/// to `link_args`.
-pub fn cargo_args(table: &Table, link_args: &Path, jobs: usize) -> Vec<OsString> {
-    let recipe = &table.recipe;
+/// Which build `compile` makes of a tree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Build {
+    /// The recipe's: no optimisation, compared per function (D106).
+    #[default]
+    Plain,
+    /// The flag build (D109): optimised as the release ships, with a flag
+    /// in every block, for the host's target.
+    Flags,
+}
+
+/// The recipe of `build` under `table`, and the target it names outright
+/// (none: the host's, unnamed), for a toolchain whose host is `host`.
+pub fn recipe_of(table: &Table, build: Build, host: &str) -> (Recipe, Option<String>) {
+    let mut recipe = table.recipe.clone();
+    match build {
+        Build::Plain => (recipe, None),
+        Build::Flags => {
+            recipe.config.clone_from(&table.flags.config);
+            recipe
+                .rustflags
+                .extend(table.flags.rustflags.iter().cloned());
+            // Mach-O's linker refuses an undefined symbol unless told; ELF's
+            // leaves a shared library's to the loader.
+            if host.contains("-apple-") {
+                let undefined = (table.flags.undefined.iter())
+                    .map(|symbol| format!("-Clink-arg=-Wl,-U,_{symbol}"));
+                recipe.rustflags.extend(undefined);
+            }
+            (recipe, Some(host.to_owned()))
+        }
+    }
+}
+
+/// The hash a compiled file names its recipe by: the table's, and for the
+/// flag build its own tag, so the two builds never compare as one.
+pub fn recipe_hash(build: Build) -> Hex128 {
+    let tag = match build {
+        Build::Plain => "nakkash.compiled.recipe",
+        Build::Flags => "nakkash.compiled.recipe.flags",
+    };
+    Hex128(content_hash(tag, TABLE.as_bytes()))
+}
+
+/// The host the toolchain `rustc -vV` described as `toolchain` builds on.
+///
+/// # Errors
+/// An invalid diagnostic when it names none.
+pub fn host_of(toolchain: &str) -> Result<String> {
+    (toolchain.lines())
+        .find_map(|line| line.strip_prefix("host: "))
+        .map(|host| host.trim().to_owned())
+        .ok_or_else(|| {
+            Diagnostic::new(Kind::Invalid, "rustc -vV names no host")
+                .expected("a `host:` line, as rustc prints it")
+        })
+}
+
+/// Where a build of `recipe` for `target` (none: the host's, unnamed)
+/// links its binary, in the target folder `dir`.
+pub fn binary_path(dir: &Path, recipe: &Recipe, target: Option<&str>) -> PathBuf {
+    let mut path = dir.to_path_buf();
+    if let Some(target) = target {
+        path.push(target);
+    }
+    path.join(&recipe.profile).join(&recipe.bin)
+}
+
+/// The cargo command line of `recipe`, for `target` when named, for the
+/// binary's link line to go to `link_args`.
+pub fn cargo_args(
+    recipe: &Recipe,
+    target: Option<&str>,
+    link_args: &Path,
+    jobs: usize,
+) -> Vec<OsString> {
     let mut argv: Vec<OsString> = ["rustc", "--locked", "--profile", &recipe.profile]
         .into_iter()
         .chain(["-p", &recipe.package, "--bin", &recipe.bin, "-j"])
         .map(OsString::from)
         .collect();
     argv.push(jobs.to_string().into());
+    if let Some(target) = target {
+        argv.extend(["--target".into(), target.into()]);
+    }
     for setting in &recipe.config {
         argv.push("--config".into());
         argv.push(setting.into());
@@ -104,6 +183,7 @@ pub fn compile(args: &CompileArgs) -> Result<Compiled> {
     let target =
         fs::canonicalize(&args.target).map_err(|e| Diagnostic::io("resolve", &args.target, &e))?;
     let toolchain = toolchain(tree.root())?;
+    let (recipe, target_named) = recipe_of(&table, args.build, &host_of(&toolchain)?);
     let link_args = target.join(LINK_ARGS);
     match fs::remove_file(&link_args) {
         Ok(()) => {}
@@ -114,8 +194,13 @@ pub fn compile(args: &CompileArgs) -> Result<Compiled> {
         Diagnostic::new(Kind::Io, format!("cannot find the evaluator's binary: {e}"))
     })?;
     let mut argv = vec![OsString::from("cargo")];
-    argv.extend(cargo_args(&table, &link_args, args.jobs));
-    let flags = table.recipe.rustflags.join("\u{1f}");
+    argv.extend(cargo_args(
+        &recipe,
+        target_named.as_deref(),
+        &link_args,
+        args.jobs,
+    ));
+    let flags = recipe.rustflags.join("\u{1f}");
     let log = target.join(LOG);
     let build = Job {
         id: "compile".to_owned(),
@@ -179,6 +264,10 @@ pub fn compile(args: &CompileArgs) -> Result<Compiled> {
         (temp.as_path(), "<temp>"),
     ];
     tree.unchanged()?;
+    if let Some(to) = &args.binary {
+        let from = binary_path(&target, &recipe, target_named.as_deref());
+        fs::copy(&from, to).map_err(|e| Diagnostic::io("copy", &from, &e))?;
+    }
     Ok(Compiled {
         schema: CompiledSchema::V1,
         source: Source {
@@ -186,7 +275,7 @@ pub fn compile(args: &CompileArgs) -> Result<Compiled> {
             changes: tree.changes(),
         },
         toolchain,
-        recipe: Hex128(content_hash("nakkash.compiled.recipe", TABLE.as_bytes())),
+        recipe: recipe_hash(args.build),
         link: link.flags(&folders),
         unreadable: objects.unreadable,
         atoms: digest::atoms(objects.atoms),

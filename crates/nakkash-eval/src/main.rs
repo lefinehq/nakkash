@@ -18,7 +18,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand, ValueEnum};
 use nakkash_engine::record::Build;
 use nakkash_eval::compare::{CompareArgs, compare};
-use nakkash_eval::compiled::recipe::{CompileArgs, compile};
+use nakkash_eval::compiled::recipe::{self, CompileArgs, compile};
 use nakkash_eval::confine::{ConfineArgs, Confined, Outcome, confine};
 use nakkash_eval::cover::{CoverArgs, CoverReport, cover};
 use nakkash_eval::mutate::harness::{
@@ -106,9 +106,15 @@ enum Command {
         /// Where the coverage record goes, usually `R/coverage`.
         #[arg(long, value_name = "DIR")]
         out: PathBuf,
-        /// The folder of the toolchain's profile and coverage tools.
-        #[arg(long, value_name = "DIR")]
-        profile_tools: PathBuf,
+        /// The folder of the toolchain's profile and coverage tools; a
+        /// counter build's coverage needs them.
+        #[arg(long, value_name = "DIR", required_unless_present = "flags")]
+        profile_tools: Option<PathBuf>,
+        /// The binary is a flag build (D109, `compile --flags --binary`):
+        /// each frame's atoms come from its set flags, without the profile
+        /// tools, and a selection compares flag builds.
+        #[arg(long)]
+        flags: bool,
         /// The most frame processes at once.
         #[arg(long, value_name = "N")]
         slots: NonZero<usize>,
@@ -185,6 +191,13 @@ enum Command {
         /// The memory the build may use, in GiB.
         #[arg(long, default_value_t = 16)]
         mem_cap_gib: u64,
+        /// Make the flag build (D109) instead: optimised as the release
+        /// ships, with a flag in every block, its runtime compiled in.
+        #[arg(long)]
+        flags: bool,
+        /// Copy the linked binary to this file.
+        #[arg(long, value_name = "FILE")]
+        binary: Option<PathBuf>,
     },
     /// Judge a candidate against a base record, drawing only the frames its
     /// change can reach, and write `RUN/report.json` (`nakkash.EvalReport.1`).
@@ -728,6 +741,7 @@ fn run(command: Command, json: bool) -> Result<ExitCode> {
             production_threads,
             phases,
             cargo_home,
+            flags,
         } => {
             pin::judges(&pin::evaluator())?;
             let args = CoverArgs {
@@ -735,13 +749,14 @@ fn run(command: Command, json: bool) -> Result<ExitCode> {
                 record,
                 tree,
                 out,
-                profile_tools,
+                profile_tools: profile_tools.unwrap_or_default(),
                 slots: slots.get(),
                 mem_cap_gib: mem_cap_gib.get(),
                 threads_cap,
                 production_threads,
                 phases,
                 cargo_home,
+                flags,
             };
             let report = cover(&args)?;
             print_report(&report, json, cover_line(&report))?;
@@ -779,6 +794,8 @@ fn run(command: Command, json: bool) -> Result<ExitCode> {
             out,
             jobs,
             mem_cap_gib,
+            flags,
+            binary,
         } => {
             let args = CompileArgs {
                 tree,
@@ -786,6 +803,12 @@ fn run(command: Command, json: bool) -> Result<ExitCode> {
                 cache,
                 jobs,
                 mem_mib: mem_cap_gib * 1024,
+                build: if flags {
+                    recipe::Build::Flags
+                } else {
+                    recipe::Build::Plain
+                },
+                binary,
             };
             let compiled = compile(&args)?;
             compiled.write(&out)?;

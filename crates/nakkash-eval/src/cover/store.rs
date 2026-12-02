@@ -43,6 +43,26 @@ pub enum CoverageSchema {
     V1,
 }
 
+/// What a coverage's binary kept of what each frame ran.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CoverageSource {
+    /// Coverage counters (`-C instrument-coverage`, D98): source functions,
+    /// counted wherever their code ran, inlined or not.
+    #[default]
+    Counters,
+    /// Flags (D109): the atoms of a flag build that a frame ran, compared
+    /// with the candidate's flag build by the compiled code alone.
+    Flags,
+}
+
+impl CoverageSource {
+    /// Whether this is [`CoverageSource::Counters`], the default.
+    pub fn is_counters(&self) -> bool {
+        *self == CoverageSource::Counters
+    }
+}
+
 /// Which functions each frame of a base record runs, under every run
 /// condition (`nakkash.Coverage.1`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -63,8 +83,12 @@ pub struct Coverage {
     /// --phases`); without it, `prepare` is empty and `draw` holds the
     /// whole process.
     pub phases: bool,
-    /// The instrumented binary's functions of the base tree.
+    /// The instrumented binary's functions of the base tree; in a flag
+    /// coverage, the flag build's atoms that hold flags.
     pub table: FunctionTable,
+    /// What the binary kept of what ran: counters (D98), or flags (D109).
+    #[serde(default, skip_serializing_if = "CoverageSource::is_counters")]
+    pub source: CoverageSource,
     /// Each sample's coverage file, by id.
     pub samples: BTreeMap<String, CoverageFile>,
 }

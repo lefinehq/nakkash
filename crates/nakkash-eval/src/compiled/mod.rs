@@ -12,7 +12,9 @@
 //! - [`names`]: a symbol's name as two builds share it;
 //! - [`digest`]: each atom's digest, from its bytes and what it points at;
 //! - [`diff`]: the atoms of the base that differ in the candidate, and the
-//!   functions of the coverage that reach them.
+//!   functions of the coverage that reach them;
+//! - [`flags`]: the flag build's coverage (D109): each flag's atom, and what
+//!   a change between two flag builds reaches.
 //!
 //! **Why it is exact.** Both trees are compiled by one recipe that keeps
 //! every setting that gives code its meaning (debug assertions, overflow
@@ -42,6 +44,7 @@
 
 pub mod diff;
 pub mod digest;
+pub mod flags;
 pub mod link;
 pub mod names;
 pub mod read;

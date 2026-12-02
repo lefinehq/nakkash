@@ -18,7 +18,7 @@ use nakkash_format::{Diagnostic, Kind, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::compiled::Compiled;
-use crate::compiled::recipe::CompileArgs;
+use crate::compiled::recipe::{Build, CompileArgs};
 use crate::jobs::{self, Job, Limits, Policy, Start, Stopped, Watch};
 use crate::source::crates::BINARY;
 
@@ -124,6 +124,8 @@ impl Lab for Processes<'_> {
             cache: self.cache.clone(),
             jobs: self.threads,
             mem_mib: self.mem_mib,
+            build: Build::Plain,
+            binary: None,
         })
     }
 

@@ -25,7 +25,8 @@ use nakkash_format::{Diagnostic, Kind, Place, Result};
 use nakkash_profile::merge::{Functions, merged};
 
 use super::store::{JobResult, JobSchema, Phases};
-use crate::profile::table::{Executed, FunctionTable};
+use crate::compiled::flags::FlagTable;
+use crate::profile::table::{Executed, FnId, FunctionTable};
 use crate::rules::Condition;
 
 /// The profile the instrumented binary writes at exit, in a job's work
@@ -68,6 +69,9 @@ pub struct FrameJob {
 pub struct Finisher {
     /// The instrumented binary's function table.
     pub table: std::sync::Arc<FunctionTable>,
+    /// A flag build's flag table (D109): each job's set flags name its
+    /// atoms, in `table`'s order; none for a counter build.
+    pub flags: Option<std::sync::Arc<crate::compiled::flags::FlagTable>>,
     /// The folder of the profile tools.
     pub tools: PathBuf,
     /// Whether the jobs split their counters at the lists.
@@ -194,12 +198,16 @@ fn check_draws<'d>(
 /// the frame when no function of the tree ran: a profile not written
 /// whole.
 fn executed(finisher: &Finisher, job: &FrameJob, path: &Path, phase: &str) -> Result<Executed> {
-    let counted = merged(&finisher.tools, path, Functions::All)?;
     let place = frame_place(&job.sample, job.index);
-    let ran = finisher
-        .table
-        .executed(&counted)
-        .map_err(|e| e.at(place.clone()))?;
+    let ran = match &finisher.flags {
+        Some(flags) => flagged(finisher, flags, path).map_err(|e| e.at(place.clone()))?,
+        None => {
+            let counted = merged(&finisher.tools, path, Functions::All)?;
+            (finisher.table)
+                .executed(&counted)
+                .map_err(|e| e.at(place.clone()))?
+        }
+    };
     match ran.0.is_empty() {
         false => Ok(ran),
         true => Err(Diagnostic::new(
@@ -212,6 +220,20 @@ fn executed(finisher: &Finisher, job: &FrameJob, path: &Path, phase: &str) -> Re
         .at(place)
         .expected("a profile the frame's process wrote whole at its exit")),
     }
+}
+
+/// The atoms of `finisher`'s table whose flags the flag file at `path`
+/// holds set, each counted once.
+///
+/// # Errors
+/// An I/O diagnostic when the file cannot be read; an invalid one when it
+/// is not a flag list of this build, or names an atom the table lacks.
+fn flagged(finisher: &Finisher, flags: &FlagTable, path: &Path) -> Result<Executed> {
+    let bytes = fs::read(path).map_err(|e| Diagnostic::io("read", path, &e))?;
+    let atoms = flags.atoms(&crate::compiled::flags::read_set(&bytes)?)?;
+    let ran = Executed(atoms.into_iter().map(|at| (FnId(at), 1)).collect());
+    ran.check(finisher.table.functions().len())?;
+    Ok(ran)
 }
 
 /// The finish step of `job`: checks what it drew, reads its functions,

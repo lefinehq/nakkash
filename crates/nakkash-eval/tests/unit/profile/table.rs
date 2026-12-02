@@ -444,3 +444,28 @@ proptest! {
         let _ = serde_json::from_value::<FunctionTable>(value);
     }
 }
+
+/// A flag coverage's table (D109): its names in order, each at the flag
+/// file, its counted set their count and hash; a name twice or none is
+/// refused, and it reads back as written.
+#[test]
+fn a_flag_table_names_the_atoms_that_hold_flags() {
+    let names = vec!["_RNvCs1_2fx1a".to_owned(), "memcpy".to_owned()];
+    let table = FunctionTable::of_flags(&names).unwrap();
+    let listed: Vec<(&str, &str)> = (table.functions().iter())
+        .map(|f| (f.name.as_str(), f.file.as_str()))
+        .collect();
+    assert_eq!(
+        listed,
+        [("_RNvCs1_2fx1a", FLAG_FILE), ("memcpy", FLAG_FILE)]
+    );
+    assert_eq!(table.id("memcpy"), Some(FnId(1)));
+    assert_eq!(table.counted().count, 2);
+    let other = FunctionTable::of_flags(&names[..1]).unwrap();
+    assert_ne!(table.counted().hash, other.counted().hash);
+    let read: FunctionTable = serde_json::from_slice(&serde_json::to_vec(&table).unwrap()).unwrap();
+    assert_eq!(read, table);
+    let twice = [names[0].clone(), names[0].clone()];
+    assert!(FunctionTable::of_flags(&twice).is_err());
+    assert!(FunctionTable::of_flags(&[]).is_err());
+}
