@@ -1,6 +1,6 @@
 # Advanced examples
 
-Six scenes written from scratch that use what nakkash can do: text animators, shape operations, a 2.5D camera, nested compositions with effects, an app pinned onto a moving phone, and one master that `nakkash batch` turns into several formats. Each scene uses the built-in `Inter Variable` and needs no media files.
+Seven scenes written from scratch that use what nakkash can do: text animators, shape operations, staggered repeaters, a 2.5D camera, nested compositions with effects, an app pinned onto a moving phone, and one master that `nakkash batch` turns into several formats. Each scene uses the built-in `Inter Variable` and needs no media files.
 
 Each scene has one small motion system, and every move in it uses the same few curves and durations:
 
@@ -48,6 +48,15 @@ nakkash render examples/advanced/<scene>.json --out <scene>.mp4
 - **A mask** with an animated path and `feather` wipes in the wordmark.
 - **A track matte** (`"matte":"wipe"`): the tagline shows only where a hidden bar is, and the bar grows from its left edge.
 - A `pivot` turns the whole mark a few degrees over the clip.
+
+## Staggered repeaters
+
+[`stagger-wave.json`](stagger-wave.json), 4 s. A row of 24 bars rises from its middle outward and settles, turning from ink to orange as it goes; then a grid of 64 dots pops in as a diagonal wave. One bar and one dot are keyed; repeaters do the rest ([D108](../../docs/design/decisions.md#d108-a-repeaters-copies-may-take-turns-in-time)).
+
+- **`stagger` with `order` `center`:** each bar plays the one keyed group, its scale and its fill's colour, 2 frames after its inner neighbour, so the wave leaves from the middle. The repeater's own step stays where it is; only what it copies waits.
+- **Two staggered repeaters in a row:** the second copies the first with its copies, so their waits add up, 2 frames a column and 2 a row: a diagonal wave.
+- **Holds at both ends:** a bar that has not had its turn holds its first key, and one that is done holds its last.
+- Written by hand, with a group per bar and an ellipse per dot, the same scene is 18 times the size: 13,973 bytes against 752, both minified.
 
 ## Camera and depth
 

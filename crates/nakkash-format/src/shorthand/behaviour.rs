@@ -29,8 +29,9 @@ const STAGGER: &str = "stagger";
 /// The parts a behaviour can move: a text animator's `by` choices.
 static PARTS: &[&str] = ANIMATORS[0].settings[0].choices;
 
-/// The orders of a stagger, `first` the default: a text animator's `order` choices.
-static ORDERS: &[&str] = ANIMATORS[0].settings[1].choices;
+/// The orders of a stagger, `first` the default: a text animator's `order`
+/// choices, which a repeater's share.
+static ORDERS: &[&str] = &crate::item::ORDERS;
 
 /// A parsed behaviour: a preset plus its tuning, with defaults filled in.
 #[derive(Debug, Clone, PartialEq)]

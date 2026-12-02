@@ -2,11 +2,11 @@
 //! the order copies draw in and what the items after a repeater reach.
 
 use super::*;
-use rstest::rstest;
 use crate::{ContentState, ShapeDraw, compile, evaluate};
 use kurbo::{Point, Rect, Shape};
 use nakkash_format::parse_document;
 use nakkash_text::{FontSet, Typesetter};
+use rstest::rstest;
 
 /// The frame-0 draws of a scene whose one layer holds `shapes`, back to
 /// front.
