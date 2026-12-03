@@ -7310,6 +7310,18 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "which shuffle the `random` order takes"
+        },
+        {
+          "name": "z",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far each part moves in depth, in px, away from the viewer as it grows: on a 3D layer, each part is a plane of its own, parallel to the layer's and seen through the camera (per-character 3D)"
         }
       ],
       "settings": [

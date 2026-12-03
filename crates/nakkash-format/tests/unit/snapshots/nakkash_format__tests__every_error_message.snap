@@ -78,6 +78,8 @@ expression: "report.join(\"\\n\\n\")"
 `{"id":"a","rect":"1x1","x":1}` → a.x: unknown layer key `x`; expected one of id, inherits, text, rect, shapes, comp, overrides, image, video, audio, pivot, camera, font, fill, style, runs, paragraphs, box, crop, continuous, fit, cutout, tracks, animate, at, in, out, anim, parent, span, offset, stretch, mask, fx, finish, adjust, collapse, hidden, matte, blend, mblur, 3d, position, anchor, scale, rotate, opacity, volume, z, anchor-z, scale-z, rotate-x, rotate-y, orient, zoom, target, target-z, remap
 `{"id":"a","rect":"1x1","z":10}` → a.z: `z` places a layer in depth, and `a` is flat; expected "3d":true on the layer
 `{"id":"a","rect":"1x1","anim":{"rotate-y":"0 -> 90 @0-5f"}}` → a.anim.rotate-y: `rotate-y` places a layer in depth, and `a` is flat; expected "3d":true on the layer
+`{"id":"a","text":"a","animate":[{"animator":[{"range":"char"}],"z":-200}]}` → a.animate[0].z: `z` moves a text animator's parts in depth, and `a` is flat; expected "3d":true on the layer
+`{"id":"a","text":"a","animate":[{"animator":[{"range":"char"}],"opacity":0},{"animator":[{"range":"char"}],"anim":{"z":"0 -> 90 @0-5f"}}]}` → a.animate[1].anim.z: `z` moves a text animator's parts in depth, and `a` is flat; expected "3d":true on the layer
 `{"id":"a","rect":"1x1","3d":true,"zoom":900}` → a.zoom: `zoom` is a camera's, and `a` is not a camera; expected "camera":true on the layer
 `{"id":"a","camera":false}` → a.camera: `camera` is `true` or left out; expected "camera":true
 `{"id":"a","camera":true,"3d":false}` → a.3d: a camera is always 3D; expected `3d` left out on a camera
@@ -377,9 +379,9 @@ expression: "report.join(\"\\n\\n\")"
 `{"id":"a","text":"x","animate":[{"animator":[{"range":"char","by":"word"}]}]}` → a.animate[0].animator[0].by: `by` is the value `range` holds; expected `by` written as the value of `range`
 `{"id":"a","text":"x","animate":[{"animator":[{"range":"char","amount":2}]}]}` → a.animate[0].animator[0].amount: value 2 is outside -1..=1; expected a number from -1 to 1
 `{"id":"a","text":"x","animate":[{"animator":[{"range":"char","shape":"wave"}]}]}` → a.animate[0].animator[0].shape: unknown range shape `wave`; expected one of square, ramp-up, ramp-down, triangle, round, smooth
-`{"id":"a","text":"x","animate":[{"animator":[],"y":3}]}` → a.animate[0].y: unknown animator key `y`; expected one of animator, id, hidden, anim, by, order, position, anchor, scale, rotate, skew, skew-axis, opacity, fill, stroke, stroke-width, tracking, blur, stagger, seed
+`{"id":"a","text":"x","animate":[{"animator":[],"y":3}]}` → a.animate[0].y: unknown animator key `y`; expected one of animator, id, hidden, anim, by, order, position, anchor, scale, rotate, skew, skew-axis, opacity, fill, stroke, stroke-width, tracking, blur, stagger, seed, z
 `{"id":"a","text":"x","animate":[{"animator":[],"opacity":2}]}` → a.animate[0].opacity: value 2 is outside 0..=1; expected a number from 0 to 1
-`{"id":"a","text":"x","animate":[{"animator":[],"anim":{"glow":"0 -> 1 @0-5f"}}]}` → a.animate[0].anim.glow: unknown animator property `glow`; expected one of position, anchor, scale, rotate, skew, skew-axis, opacity, fill, stroke, stroke-width, tracking, blur, stagger, seed, x, y, anchor-x, anchor-y, scale-x, scale-y, blur-x, blur-y
+`{"id":"a","text":"x","animate":[{"animator":[],"anim":{"glow":"0 -> 1 @0-5f"}}]}` → a.animate[0].anim.glow: unknown animator property `glow`; expected one of position, anchor, scale, rotate, skew, skew-axis, opacity, fill, stroke, stroke-width, tracking, blur, stagger, seed, z, x, y, anchor-x, anchor-y, scale-x, scale-y, blur-x, blur-y
 
 ## fonts
 `{"nakkash":1,"dur":"1s","fonts":"fonts","layers":[]}` → fonts: invalid type: string "fonts"; expected a list of font files and folders, e.g. ["fonts/lato"]

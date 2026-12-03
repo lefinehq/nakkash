@@ -21,15 +21,47 @@ use crate::model::{
 const NOT_APPLYING: &str =
     "it does not apply to the layer as it is (3D-only, or the unused half of a position)";
 
-/// The 3D properties of text animators whose depth the scene drops: an
-/// animator moves and anchors its parts in the plane. The project shows
-/// them (they are not hidden) only when the layer's per-character 3D is on,
-/// where a depth off 0 brings the parts towards the camera or away from it.
-const FLAT_DEPTH: [&str; 2] = ["ADBE Text Position 3D", "ADBE Text Anchor Point 3D"];
+/// A text animator's position, whose depth the scene keeps as the
+/// animator's `z` (per-character 3D). The project shows it (it is not
+/// hidden) only when the layer's per-character 3D is on, where a depth off
+/// 0 brings the parts towards the camera or away from it.
+const PART_DEPTH: (&str, &str) = ("ADBE Text Position 3D", "z");
 
-/// What the report says of a [`FLAT_DEPTH`] property whose depth is off 0.
+/// The 3D properties of text animators whose depth the scene drops: an
+/// animator anchors its parts in the plane. Shown, as [`PART_DEPTH`] is,
+/// only under per-character 3D.
+const FLAT_DEPTH: [&str; 1] = ["ADBE Text Anchor Point 3D"];
+
+/// What the report says of a [`FLAT_DEPTH`] property whose depth is off 0,
+/// and of a [`PART_DEPTH`] off 0 on a layer that is not 3D or under a
+/// random order.
 const PER_CHARACTER_DEPTH: &str =
     "per-character 3D: a text animator's depth, which the scene drops (drawn in the plane)";
+
+/// A text animator's match name.
+const ANIMATOR: &str = "ADBE Text Animator";
+
+/// Whether a selector of the text animator `group` chooses its parts in a
+/// random order (`ADBE Text Randomize Order` on, at rest or on a key),
+/// which the scene does not have: its range runs in reading order, so the
+/// animator moves other parts than the project's. A depth would carry
+/// those parts towards the camera, larger and on top of the rest, so it is
+/// dropped and reported there ([D114]).
+///
+/// [D114]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d114-a-text-animator-moves-parts-in-depth-under-the-camera
+fn shuffles(group: &Group) -> bool {
+    let on = |value: &Value| matches!(value, Value::Number(n) if *n != 0.0);
+    group.children.iter().any(|child| match child {
+        Child::Group(inner) => shuffles(inner),
+        Child::Property(p) => {
+            p.match_name == "ADBE Text Randomize Order"
+                && match &p.value {
+                    Stream::Static(value) => on(value),
+                    Stream::Animated(keys) => keys.iter().any(|key| on(&key.value)),
+                }
+        }
+    })
+}
 
 /// Whether a three-component value, or any key of one, has a depth off 0.
 fn has_depth(stream: &Stream) -> bool {
@@ -234,10 +266,19 @@ impl Walk<'_> {
                 }
             }
             To::Prop(target) => {
-                if FLAT_DEPTH.contains(&name) && has_depth(&property.value) {
+                let deep = has_depth(&property.value);
+                // Written only off 0, so the many animators that never
+                // leave the plane keep the scene they had.
+                let three_d = self
+                    .writing
+                    .is_some_and(|(_, layer)| layer.switches.three_d);
+                let depth = (name == PART_DEPTH.0 && deep && three_d && !self.shuffled)
+                    .then_some(PART_DEPTH.1);
+                let flat = (FLAT_DEPTH.contains(&name) || name == PART_DEPTH.0) && depth.is_none();
+                if flat && deep {
                     self.mapping.unsupported(&place.at, PER_CHARACTER_DEPTH);
                 }
-                self.put_value(row, (property, baked), (target, None), sink, out, place);
+                self.put_value(row, (property, baked), (target, depth), sink, out, place);
             }
             To::Split(point, depth) => {
                 self.put_value(
@@ -877,6 +918,7 @@ impl Walk<'_> {
                 sub_items = parts;
             }
         }
+        self.shuffled = kind.match_name == ANIMATOR && shuffles(group);
         self.rows(
             &properties,
             kind.rows_for(&properties),
@@ -884,6 +926,7 @@ impl Walk<'_> {
             &mut out,
             &place,
         );
+        self.shuffled = false;
         if kind.part(rows::DASHES).is_some() {
             self.repeat_dashes(&properties, &mut out, &place);
         }

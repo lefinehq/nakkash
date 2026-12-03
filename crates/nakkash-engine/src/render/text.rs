@@ -20,6 +20,17 @@
 //! Glyphs next to each other in a run whose states are equal, such as the
 //! glyphs of a line that an animator moves by line, are drawn as one run.
 //!
+//! # Depth
+//!
+//! On a 3D layer, a glyph an animator moves in depth (per-character 3D) is
+//! a plane of its own, parallel to the layer's. It is drawn into the
+//! layer's own coordinates where the camera sees it through the layer's
+//! plane ([`View::in_depth`]): scaled about the point of the plane in line
+//! with the camera, larger as it comes nearer. The layer's masks and
+//! effects then apply to it as to any glyph, and the layer is laid through
+//! the camera as before. A glyph the layer's plane cannot show, at or
+//! beyond the camera, is not drawn.
+//!
 //! # Faux bold and faux italic
 //!
 //! The scene format describes both as drawing effects on a face that lacks
@@ -46,6 +57,7 @@ use nakkash_raster::{
     Color, DrawStyle, Effect, FillRule, Glyph, GlyphDraw, Layer, Node, Paint, ParamValue,
     StrokeStyle,
 };
+use nakkash_scene::space::View;
 use nakkash_scene::{GlyphState, TextNode};
 use nakkash_text::GlyphRun;
 
@@ -83,7 +95,21 @@ fn glyph_shape(run: &GlyphRun, style: &CharacterStyle) -> Option<Affine> {
 
 /// Every glyph run of `text`, back to front. `glyphs` holds one state per
 /// glyph in the layout's run order, or none when no animator moves them.
-pub(super) fn draws(text: &TextNode, glyphs: &[GlyphState]) -> Vec<Node> {
+/// `space` is the view and the matrix of a 3D layer, which place the glyphs
+/// moved in depth; `None` on a flat layer, which has no depth.
+pub(super) fn draws(
+    text: &TextNode,
+    glyphs: &[GlyphState],
+    space: Option<(&View, glam::DMat4)>,
+) -> Vec<Node> {
+    let placed;
+    let glyphs = match space {
+        Some(space) if glyphs.iter().any(|g| g.depth != 0.0) => {
+            placed = in_depth(glyphs, space);
+            &placed
+        }
+        _ => glyphs,
+    };
     match text.content.whole.paint_across {
         PaintAcross::Each => pass(text, glyphs, None),
         PaintAcross::FillsOver => [
@@ -97,6 +123,37 @@ pub(super) fn draws(text: &TextNode, glyphs: &[GlyphState]) -> Vec<Node> {
         ]
         .concat(),
     }
+}
+
+/// `glyphs` with each one moved in depth placed in its 3D layer's own
+/// coordinates where the camera of `view` sees it ([`View::in_depth`]),
+/// and hidden where the layer's plane cannot show it. Glyphs at one depth
+/// share one map, so a line or a word moved alike still draws as one run.
+fn in_depth(glyphs: &[GlyphState], (view, world): (&View, glam::DMat4)) -> Vec<GlyphState> {
+    let mut last: Option<(f64, Option<Affine>)> = None;
+    glyphs
+        .iter()
+        .map(|glyph| {
+            if glyph.depth == 0.0 {
+                return glyph.clone();
+            }
+            let map = match last {
+                Some((depth, map)) if depth == glyph.depth => map,
+                _ => view.in_depth(world, glyph.depth),
+            };
+            last = Some((glyph.depth, map));
+            match map {
+                Some(map) => GlyphState {
+                    transform: map * glyph.transform,
+                    ..glyph.clone()
+                },
+                None => GlyphState {
+                    opacity: 0.0,
+                    ..glyph.clone()
+                },
+            }
+        })
+        .collect()
 }
 
 /// One of a glyph's two paints.
@@ -176,6 +233,7 @@ fn rest(style: &CharacterStyle) -> GlyphState {
         stroke: style.stroke,
         stroke_width: style.stroke_width,
         blur: [0.0, 0.0],
+        depth: 0.0,
     }
 }
 

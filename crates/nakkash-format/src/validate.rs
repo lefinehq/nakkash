@@ -704,6 +704,31 @@ fn depth(layer: &Layer, doc: &LayerDoc) -> Result<()> {
         );
         return Err(at(e, prop).expected(r#""3d":true on the layer"#));
     }
+    // An animator's depth moves its parts out of a 3D layer's plane
+    // (per-character 3D); a flat layer has no depth to move them in.
+    if let Content::Text(text) = &layer.content
+        && !layer.three_d
+    {
+        let z = crate::item::props::ANIMATOR_Z;
+        let deep = |a: &crate::item::Item| {
+            a.value(z).is_some() || a.anim.iter().any(|track| track.target.prop == z)
+        };
+        if let Some(i) = text.animators.iter().position(deep) {
+            let e = Diagnostic::new(
+                Kind::Invalid,
+                format!(
+                    "`z` moves a text animator's parts in depth, and `{}` is flat",
+                    layer.id
+                ),
+            );
+            let animator = format!("{ANIMATE}[{i}]");
+            let e = match text.animators[i].value(z) {
+                Some(_) => e.at(z.name()).under(animator),
+                None => e.at(z.name()).under(ANIM).under(animator),
+            };
+            return Err(e.expected(r#""3d":true on the layer"#));
+        }
+    }
     if !camera && let Some(prop) = Prop::CAMERA.into_iter().find(|&p| used(p)) {
         let e = Diagnostic::new(
             Kind::Invalid,
