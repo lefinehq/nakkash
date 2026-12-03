@@ -3172,6 +3172,22 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "simple-choker",
+        params: &[ParamSpec {
+            name: "choke",
+            default: ParamValue::Number(0.0),
+            range: Some((-100.0, 100.0)),
+            choices: &[],
+            doc: "how far the alpha's edge moves in, in px; below 0 it moves out",
+        }],
+        doc: "chokes or spreads the alpha by a disc",
+        reach: choker_reach,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: blur::simple_choker,
+        },
+    },
+    EffectSpec {
         name: "find-edges",
         params: &[
             ParamSpec {
@@ -4072,6 +4088,11 @@ fn bevel_reach(values: &[ParamValue]) -> Reach {
 }
 
 /// `glow` spreads by its radius, as a blurriness.
+/// A choke reads, and a spread reaches, as far as the disc's radius.
+fn choker_reach(values: &[ParamValue]) -> Reach {
+    Reach::Within(number_at(values, 0).abs().ceil() + 1.0)
+}
+
 fn glow_reach(values: &[ParamValue]) -> Reach {
     Reach::Within(gaussian_span(
         number_at(values, 1) * blur::SIGMA_PER_BLURRINESS,

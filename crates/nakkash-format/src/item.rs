@@ -2122,6 +2122,17 @@ pub static SHARPEN: Registry = Registry {
     )],
 };
 
+/// The properties of `simple-choker`.
+pub static SIMPLE_CHOKER: Registry = Registry {
+    kind: "simple-choker",
+    rows: &[number(
+        "choke",
+        0.0,
+        Some((-100.0, 100.0)),
+        "how far the alpha's edge moves in, in px; below 0 it moves out",
+    )],
+};
+
 /// The properties of `find-edges`.
 pub static FIND_EDGES: Registry = Registry {
     kind: "find-edges",
@@ -2889,7 +2900,7 @@ pub static SHAPES: [ItemKind; 14] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 46] = [
+pub static EFFECTS: [ItemKind; 47] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4093,6 +4104,18 @@ pub static EFFECTS: [ItemKind; 46] = [
         pivots: None,
         timed: false,
         doc: "sharpens edges by moving pixels away from their neighbours",
+    },
+    ItemKind {
+        name: "simple-choker",
+        role: Role::Effect,
+        registry: &SIMPLE_CHOKER,
+        primary: Primary::Property("choke"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "chokes the alpha's edge in by a disc of `choke` px, or spreads it out below 0, as After Effects' Simple Choker",
     },
     ItemKind {
         name: "find-edges",

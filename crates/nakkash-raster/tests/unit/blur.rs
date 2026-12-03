@@ -535,3 +535,116 @@ fn a_blur_over_runs_and_empty_columns_has_the_bits_of_its_reference() {
         }
     }
 }
+
+/// A `size` square grid, clear but for an opaque square of `colour` from
+/// `from` to `to` (exclusive) each way.
+fn square(size: u16, from: usize, to: usize, colour: [f32; 3]) -> Pixels {
+    let mut pixels = Pixels::transparent(size, size);
+    let width = usize::from(size);
+    for (i, p) in pixels.data_mut().iter_mut().enumerate() {
+        let (x, y) = (i % width, i / width);
+        if (from..to).contains(&x) && (from..to).contains(&y) {
+            *p = [colour[0], colour[1], colour[2], 1.0];
+        }
+    }
+    pixels
+}
+
+/// The alphas of row `y`.
+fn alphas(pixels: &Pixels, y: usize) -> Vec<f32> {
+    (0..usize::from(pixels.width()))
+        .map(|x| pixels.get(x as i64, y as i64)[3])
+        .collect()
+}
+
+#[test]
+fn a_choke_moves_the_alpha_edge_in_and_keeps_the_colour() {
+    let mut pixels = square(15, 3, 12, [0.2, 0.4, 0.6]);
+    simple_choker(&mut pixels, &[ParamValue::Number(2.0)], &ONE);
+    // The 9 px square loses 2 px on each side; its colour stays.
+    assert_eq!(
+        alphas(&pixels, 7),
+        [vec![0.0; 5], vec![1.0; 5], vec![0.0; 5]].concat()
+    );
+    assert_eq!(pixels.get(7, 7), [0.2, 0.4, 0.6, 1.0]);
+    assert_eq!(pixels.get(7, 4), [0.0; 4]);
+}
+
+#[test]
+fn a_fractional_choke_mixes_the_whole_discs_either_side() {
+    let mut pixels = square(15, 3, 12, [1.0; 3]);
+    simple_choker(&mut pixels, &[ParamValue::Number(0.25)], &ONE);
+    // A quarter of the way to a 1 px choke: the edge ring keeps 3/4.
+    let row = alphas(&pixels, 7);
+    assert_eq!(row[3], 0.75);
+    assert_eq!(row[4], 1.0);
+    assert_eq!(row[2], 0.0);
+    assert_eq!(pixels.get(3, 7), [0.75; 4]);
+}
+
+#[test]
+fn a_negative_choke_spreads_by_a_disc_with_its_colour() {
+    let mut pixels = Pixels::transparent(9, 9);
+    pixels.data_mut()[4 * 9 + 4] = [0.5, 0.0, 0.0, 0.5];
+    simple_choker(&mut pixels, &[ParamValue::Number(-1.0)], &ONE);
+    // A disc of radius 1 is a plus: the pixel and its four neighbours.
+    for (x, y) in [(4, 4), (3, 4), (5, 4), (4, 3), (4, 5)] {
+        assert_eq!(pixels.get(x, y), [0.5, 0.0, 0.0, 0.5], "{x} {y}");
+    }
+    assert_eq!(pixels.get(3, 3), [0.0; 4]);
+}
+
+#[test]
+fn a_choke_is_measured_in_the_layer_px_its_scale_draws() {
+    let doubled = Space {
+        transform: Affine::scale(2.0),
+        ..ONE
+    };
+    assert_eq!(
+        simple_choker_plan(&[ParamValue::Number(-1.5)], &doubled),
+        SimpleChoker {
+            radius: 3.0,
+            spread: true
+        }
+    );
+    let mut pixels = square(9, 2, 7, [1.0; 3]);
+    let before = pixels.clone();
+    simple_choker(&mut pixels, &[ParamValue::Number(0.0)], &ONE);
+    assert_eq!(pixels, before);
+}
+
+#[test]
+fn a_disc_morph_is_the_least_or_largest_within_the_disc() {
+    let (width, height) = (23usize, 17usize);
+    // A fixed scramble of values.
+    let plane: Vec<f32> = (0..width * height)
+        .map(|i| ((i * 7919 + 13) % 101) as f32 / 100.0)
+        .collect();
+    for radius in [1usize, 2, 3, 5] {
+        for dilate in [false, true] {
+            let fast = disc_morph(&plane, width, height, radius, dilate);
+            let r = radius as i64;
+            for y in 0..height as i64 {
+                for x in 0..width as i64 {
+                    let mut best = plane[(y as usize) * width + x as usize];
+                    for dy in -r..=r {
+                        for dx in -r..=r {
+                            if dx * dx + dy * dy > r * r {
+                                continue;
+                            }
+                            let sx = (x + dx).clamp(0, width as i64 - 1) as usize;
+                            let sy = (y + dy).clamp(0, height as i64 - 1) as usize;
+                            let v = plane[sy * width + sx];
+                            best = if dilate { best.max(v) } else { best.min(v) };
+                        }
+                    }
+                    assert_eq!(
+                        fast[(y as usize) * width + x as usize],
+                        best,
+                        "{radius} {dilate} {x} {y}"
+                    );
+                }
+            }
+        }
+    }
+}
