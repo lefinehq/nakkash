@@ -313,6 +313,50 @@ fn a_displacement_map_moves_pixels_by_its_levels() {
     assert_eq!(pixels.get(3, 0), [1.0, 0.0, 0.0, 1.0]);
 }
 
+#[test]
+fn a_map_centred_on_a_wider_layer_moves_only_what_it_reaches() {
+    let (mut pixels, mut space) = stripes();
+    // A map 2 px wide, all red, centred on the 4 px layer: it reaches
+    // x 1 to 3. As m820's wide noise on its tall glitch layers, After
+    // Effects moves nothing outside it, where the map has no colour.
+    let mut map = Pixels::transparent(8, 1);
+    map.data_mut()[..2].fill([1.0, 0.5, 0.0, 1.0]);
+    space.input = Some(Input::new(map, Some(Rect::new(0.0, 0.0, 2.0, 1.0))));
+    let values = [
+        Number(1.0),
+        Number(1.0),
+        Choice(0),
+        Choice(0),
+        Choice(0),
+        Choice(0),
+    ];
+    displacement_map(&mut pixels, &values, &space);
+    // Inside, each pixel reads the one to its right; outside, each keeps
+    // its own, where reading the map's clear black moved them 1 px left.
+    assert_eq!(pixels.get(0, 0), [1.0, 0.0, 0.0, 1.0]);
+    assert_eq!(pixels.get(1, 0), [0.0, 0.0, 1.0, 1.0]);
+    assert_eq!(pixels.get(2, 0), [1.0; 4]);
+    assert_eq!(pixels.get(3, 0), [1.0; 4]);
+}
+
+#[test]
+fn a_map_reaches_its_centred_box_the_stretched_layer_or_everywhere_tiled() {
+    let layer = Rect::new(0.0, 0.0, 1080.0, 1920.0);
+    let map = Rect::new(0.0, 0.0, 1920.0, 1080.0);
+    assert_eq!(
+        Lay::Center.reach(layer, map),
+        Some(Rect::new(-420.0, 420.0, 1500.0, 1500.0))
+    );
+    assert_eq!(Lay::Stretch.reach(layer, map), Some(layer));
+    assert_eq!(Lay::Tile.reach(layer, map), None);
+    // An empty map tiles nothing: it lies, and reaches, as a centred one.
+    let empty = Rect::new(10.0, 10.0, 10.0, 30.0);
+    assert_eq!(
+        Lay::Tile.reach(layer, empty),
+        Some(Rect::new(540.0, 950.0, 540.0, 970.0))
+    );
+}
+
 /// The values of a lens of `degrees` about `center`, removing the lens
 /// or adding it, over a `field` (0 width, 1 height, 2 diagonal), growing
 /// as `grow` says (0 off, 1 twice, 2 four times).

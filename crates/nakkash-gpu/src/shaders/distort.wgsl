@@ -53,6 +53,7 @@ struct Params {
     v2: vec4<f32>,
     v3: vec4<f32>,
     v4: vec4<f32>,
+    v5: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> params: Params;
@@ -712,11 +713,14 @@ fn displacement_map(@builtin(global_invocation_id) gid: vec3<u32>) {
         return;
     }
     let x = p.at;
-    // The map's point for the layer's, as an offset from it (`Lay::point`).
+    // The map's point for the layer's, as an offset from it (`Lay::point`),
+    // and whether the map reaches it (`Lay::reach`, v5; tiled, everywhere).
     var shift = vec2(0.0);
+    var reached = true;
     switch params.c {
         case 1u: {
             shift = on_grid(params.v2.xy + (x - params.v1.xy) * params.v1.zw);
+            reached = holds(params.v5, x);
         }
         case 2u: {
             let q = x - params.v4.xy;
@@ -728,14 +732,19 @@ fn displacement_map(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
         default: {
             shift = params.v0.zw;
+            reached = holds(params.v5, x);
         }
     }
-    let pixel = sample_map(p.x, p.y, shift + on_grid(p.rounded));
-    let most = params.v0.xy;
-    let d = vec2(
-        (level(params.a, pixel) - 0.5) * 2.0 * most.x,
-        (level(params.b, pixel) - 0.5) * 2.0 * most.y,
-    );
+    // Where the map does not reach, nothing moves.
+    var d = vec2(0.0);
+    if reached {
+        let pixel = sample_map(p.x, p.y, shift + on_grid(p.rounded));
+        let most = params.v0.xy;
+        d = vec2(
+            (level(params.a, pixel) - 0.5) * 2.0 * most.x,
+            (level(params.b, pixel) - 0.5) * 2.0 * most.y,
+        );
+    }
     var source = x + d;
     if params.d != 0u {
         for (var k = 0; k < 2; k++) {
