@@ -99,6 +99,7 @@
     {
       "id": "button",
       "comp": "button",
+      "collapse": true,
       "parent": "stage",
       "at": "0 250",
       "offset": "28f",
