@@ -64,7 +64,6 @@ impl Gpu {
     pub(crate) fn glow(&self, batch: &mut Batch<'_>, grid: &mut Grid, glow: &Glow) {
         let count = grid.count();
         let mut light = self.duplicate_grid(batch, grid);
-        let [r, g, b] = glow.luma;
         self.pixel_kernel(
             batch,
             "glow_threshold",
@@ -76,7 +75,7 @@ impl Gpu {
                     .f32(glow.threshold)
                     .f32(0.0)
                     .f32(0.0)
-                    .vec4([r, g, b, 0.0])
+                    .vec4([0.0; 4])
             },
             light.buffer(),
             None,

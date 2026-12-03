@@ -6369,7 +6369,7 @@ expression: text
           ],
           "broadcast": false,
           "spatial": false,
-          "doc": "the luma below which nothing glows, 0 to 1"
+          "doc": "the level below which a colour channel gives no light, 0 to 1"
         },
         {
           "name": "radius",

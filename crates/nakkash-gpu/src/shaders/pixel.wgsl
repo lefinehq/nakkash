@@ -21,7 +21,7 @@ struct Params {
     threshold: f32,
     intensity: f32,
     opacity: f32,
-    // The glow's luma weights, or the shadow's colour.
+    // The shadow's colour.
     colour: vec4<f32>,
 }
 
@@ -93,8 +93,9 @@ fn scale(@builtin(global_invocation_id) gid: vec3<u32>) {
     dst[i] = dst[i] * params.k;
 }
 
-// `glow`: a pixel whose unpremultiplied luma is below the threshold gives
-// no light.
+// `glow`: `glow_light` of `nakkash-raster`. Each channel whose straight
+// value is below the threshold gives no light, and a pixel with no channel
+// past it none at all.
 @compute @workgroup_size(256)
 fn glow_threshold(@builtin(global_invocation_id) gid: vec3<u32>) {
     let i = index(gid);
@@ -102,13 +103,17 @@ fn glow_threshold(@builtin(global_invocation_id) gid: vec3<u32>) {
         return;
     }
     let p = dst[i];
-    var luma = 0.0;
-    if p.a > 0.0 {
-        luma = (p.r * params.colour.r + p.g * params.colour.g + p.b * params.colour.b) / p.a;
-    }
-    if luma < params.threshold {
+    if p.a <= 0.0 {
         dst[i] = vec4(0.0);
+        return;
     }
+    // Tested as a product, as on the CPU: division may be off by an ulp.
+    let lit = p.rgb >= vec3(params.threshold * p.a);
+    if !any(lit) {
+        dst[i] = vec4(0.0);
+        return;
+    }
+    dst[i] = vec4(select(vec3(0.0), p.rgb, lit), p.a);
 }
 
 // `drop-shadow`: the alpha times the opacity, in the shadow's colour.

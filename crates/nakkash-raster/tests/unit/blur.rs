@@ -188,27 +188,55 @@ fn only_colours_past_the_threshold_glow() {
     assert_eq!(bright.get(10, 0)[3], 1.0);
 }
 
-#[test]
-fn the_threshold_reads_rec_709_luma() {
-    // A green whose Rec. 709 luma (0.658) is past 0.6 and whose Rec. 601
-    // luma (0.594) is not: it glows.
-    let mut pixels = Pixels::transparent(21, 1);
-    pixels.data_mut()[10] = [0.3, 0.8, 0.3, 1.0];
-    let values = [
-        ParamValue::Number(0.6),
+/// `glow`'s values: `threshold`, radius 10, intensity 1, both ways, laid
+/// over by add.
+fn glow_values(threshold: f32) -> [ParamValue; 6] {
+    [
+        ParamValue::Number(threshold),
         ParamValue::Number(10.0),
         ParamValue::Number(1.0),
         ParamValue::Choice(0),
-        ParamValue::Choice(1),
         ParamValue::Choice(0),
-    ];
-    glow(&mut pixels, &values, &ONE);
-    assert!(pixels.get(12, 0)[3] > 0.0);
-    // A blue past neither gives no light.
+        ParamValue::Choice(0),
+    ]
+}
+
+#[test]
+fn each_colour_channel_is_held_against_the_threshold() {
+    // Pure red (luma 0.21) is past 0.6 in its red channel: it glows red,
+    // and only red (m632's red text).
+    let mut pixels = Pixels::transparent(21, 1);
+    pixels.data_mut()[10] = [1.0, 0.0, 0.0, 1.0];
+    glow(&mut pixels, &glow_values(0.6), &ONE);
+    let [r, g, b, a] = pixels.get(12, 0);
+    assert!(r > 0.0 && a > 0.0);
+    assert_eq!([g, b], [0.0, 0.0]);
+    // A blue past 0.6 in blue alone lights blue alone; its red and green,
+    // below it, give nothing (m786's blue half).
     let mut pixels = Pixels::transparent(21, 1);
     pixels.data_mut()[10] = [0.3, 0.3, 1.0, 1.0];
-    glow(&mut pixels, &values, &ONE);
+    glow(&mut pixels, &glow_values(0.6), &ONE);
+    let [r, g, b, _] = pixels.get(12, 0);
+    assert_eq!([r, g], [0.0, 0.0]);
+    assert!(b > 0.0);
+    // A grey with no channel past it gives no light.
+    let mut pixels = Pixels::transparent(21, 1);
+    pixels.data_mut()[10] = [0.5, 0.55, 0.59, 1.0];
+    glow(&mut pixels, &glow_values(0.6), &ONE);
     assert_eq!(pixels.get(12, 0), [0.0; 4]);
+}
+
+#[test]
+fn a_glow_light_keeps_the_channels_past_the_threshold() {
+    // Straight colours are held, so half-covered red is as bright as red.
+    assert_eq!(glow_light([0.5, 0.1, 0.4, 0.5], 0.6), [0.5, 0.0, 0.4, 0.5]);
+    // At the threshold a channel gives light; just below it none.
+    assert_eq!(glow_light([0.6, 0.59, 0.0, 1.0], 0.6), [0.6, 0.0, 0.0, 1.0]);
+    assert_eq!(glow_light([0.59, 0.59, 0.59, 1.0], 0.6), [0.0; 4]);
+    // A clear pixel gives none, even at threshold 0.
+    assert_eq!(glow_light([0.0; 4], 0.0), [0.0; 4]);
+    // At threshold 0 every covered pixel gives all of itself.
+    assert_eq!(glow_light([0.0, 0.2, 0.0, 0.5], 0.0), [0.0, 0.2, 0.0, 0.5]);
 }
 
 /// A grey bar with a white pixel in its middle, glowing by `composite`
