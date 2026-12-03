@@ -192,7 +192,14 @@ struct Effect {
     /// How far it slants, in degrees, and along which direction.
     skew: f64,
     skew_axis: f64,
+    /// The tracking it adds after itself, before itself, and on each side
+    /// of itself where it has a neighbour on its line, in px.
     tracking: f64,
+    tracking_before: f64,
+    tracking_around: f64,
+    /// Its run's size, in px: an em, which tracking counts thousandths of
+    /// unless its animator counts px.
+    size: f64,
     state: GlyphState,
 }
 
@@ -217,6 +224,9 @@ pub fn glyph_states(
                 skew: 0.0,
                 skew_axis: 0.0,
                 tracking: 0.0,
+                tracking_before: 0.0,
+                tracking_around: 0.0,
+                size: run.size,
                 state: GlyphState {
                     transform: Affine::IDENTITY,
                     opacity: 1.0,
@@ -393,7 +403,18 @@ fn apply(item: &ItemState, applies: &[Prop], amounts: Vec2, effect: &mut Effect)
                 let b = across(vec(), amounts);
                 effect.state.blur = [effect.state.blur[0] + b.x, effect.state.blur[1] + b.y];
             }
-            p if p == props::ANIMATOR_TRACKING => effect.tracking += item.number(prop) * amount,
+            p if p == props::ANIMATOR_TRACKING => {
+                let unit = match item.setting("tracking-units") {
+                    "px" => 1.0,
+                    _ => effect.size / 1000.0,
+                };
+                let tracking = item.number(prop) * amount * unit;
+                match item.setting("track") {
+                    "around" => effect.tracking_around += tracking / 2.0,
+                    "before" => effect.tracking_before += tracking,
+                    _ => effect.tracking += tracking,
+                }
+            }
             // Depth is a single number, chosen as every other value is.
             p if p == props::ANIMATOR_Z => effect.state.depth += item.number(prop) * amount,
             // When each part moves, not what it does.
@@ -409,19 +430,46 @@ fn across(v: Vec2, amounts: Vec2) -> Vec2 {
 }
 
 /// Turns each glyph's accumulated effect into its transform: tracking
-/// shifts the glyphs after it on its line, keeping the line's alignment,
+/// after a glyph shifts the glyphs after it on its line, tracking before
+/// it shifts the glyph itself and those after it, tracking around it goes
+/// half towards each neighbour it has on its line (none beyond the line's
+/// ends), and the line keeps its alignment over the whole,
 /// and each glyph scales, slants and turns about its anchor ([`anchors`]),
 /// in that order.
 fn place(node: &TextNode, parts: &Parts, effects: &mut [Effect]) {
-    // Each glyph's shift from the tracking before it on its line, and each line's total.
+    // Each line's first and last glyph: tracking around a glyph goes only
+    // towards its neighbours on the line.
+    let mut ends: Vec<Option<(usize, usize)>> = vec![None; node.layout.lines.len()];
+    let mut at = 0;
+    for run in &node.layout.runs {
+        for _ in &run.glyphs {
+            let end = &mut ends[run.line];
+            *end = Some(end.map_or((at, at), |(first, _)| (first, at)));
+            at += 1;
+        }
+    }
+    // Each glyph's shift from the tracking before it on its line, its own
+    // before it included, and each line's total.
     let mut tracked = vec![0.0; node.layout.lines.len()];
     let mut shifts = Vec::with_capacity(effects.len());
     let mut at = 0;
     for run in &node.layout.runs {
+        let (first, last) = ends[run.line].expect("a run's line has its glyphs");
         for _ in &run.glyphs {
+            let effect = &effects[at];
+            let around_before = if at == first {
+                0.0
+            } else {
+                effect.tracking_around
+            };
+            let around_after = if at == last {
+                0.0
+            } else {
+                effect.tracking_around
+            };
+            tracked[run.line] += effect.tracking_before + around_before;
             shifts.push(tracked[run.line]);
-            // Tracking is in thousandths of an em of the run's size.
-            tracked[run.line] += effects[at].tracking * run.size / 1000.0;
+            tracked[run.line] += effect.tracking + around_after;
             at += 1;
         }
     }

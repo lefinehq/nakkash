@@ -340,6 +340,70 @@ fn tracking_pushes_the_glyphs_after_it_and_keeps_the_alignment() {
 }
 
 #[test]
+fn tracking_goes_after_around_or_before_each_glyph_as_the_animator_says() {
+    let shift = |track: &str, align: &str| {
+        let keys = format!(
+            r#""text":"abc","font":"Inter Variable 100","style":{{"align":"{align}"}},"animate":[{{"animator":[{{"range":"char"}}],"track":"{track}","tracking":100}}]"#
+        );
+        let state = frame(&keys, 0.0);
+        let (_, glyphs) = text_of(&state.nodes[0]);
+        glyphs
+            .iter()
+            .map(|g| g.transform.translation().x)
+            .collect::<Vec<_>>()
+    };
+    // 10 px of tracking a glyph: around it, 5 px towards each neighbour,
+    // none beyond the line's ends, so the first glyph stays and a centred
+    // line keeps its middle.
+    assert_eq!(shift("around", "left"), [0.0, 10.0, 20.0]);
+    assert_eq!(shift("around", "center"), [-10.0, 0.0, 10.0]);
+    assert_eq!(shift("around", "right"), [-20.0, -10.0, 0.0]);
+    assert_eq!(shift("before", "left"), [10.0, 20.0, 30.0]);
+    assert_eq!(shift("before", "center"), [-5.0, 5.0, 15.0]);
+    assert_eq!(shift("after", "left"), [0.0, 10.0, 20.0]);
+    assert_eq!(shift("after", "center"), [-15.0, -5.0, 5.0]);
+}
+
+#[test]
+fn tracking_around_a_glyph_takes_its_own_choice_on_either_side() {
+    // Only `b` is chosen: 5 px go before it and 5 px after it, so `a`
+    // stays, `b` moves 5 px and `c` 10 px.
+    let keys = r#""text":"abc","font":"Inter Variable 100","style":{"align":"left"},"animate":[{"animator":[{"range":"char","units":"index","start":1,"end":2}],"track":"around","tracking":100}]"#;
+    let state = frame(keys, 0.0);
+    let (_, glyphs) = text_of(&state.nodes[0]);
+    let x: Vec<f64> = glyphs.iter().map(|g| g.transform.translation().x).collect();
+    assert_eq!(x, [0.0, 5.0, 10.0]);
+    // Only `c`, the line's last: half goes towards `b`, none beyond.
+    let keys = r#""text":"abc","font":"Inter Variable 100","style":{"align":"left"},"animate":[{"animator":[{"range":"char","units":"index","start":2,"end":3}],"track":"around","tracking":100}]"#;
+    let state = frame(keys, 0.0);
+    let (_, glyphs) = text_of(&state.nodes[0]);
+    let x: Vec<f64> = glyphs.iter().map(|g| g.transform.translation().x).collect();
+    assert_eq!(x, [0.0, 0.0, 5.0]);
+}
+
+#[test]
+fn tracking_counts_px_whatever_the_size_when_its_animator_says_so() {
+    let shift = |units: &str| {
+        let keys = format!(
+            r#""text":"abc","font":"Inter Variable 50","style":{{"align":"left"}},"animate":[{{"animator":[{{"range":"char"}}],"tracking-units":"{units}","tracking":4}}]"#
+        );
+        let state = frame(&keys, 0.0);
+        let (_, glyphs) = text_of(&state.nodes[0]);
+        glyphs
+            .iter()
+            .map(|g| g.transform.translation().x)
+            .collect::<Vec<_>>()
+    };
+    // 4 px a glyph; as thousandths of a 50 px em, 0.2 px.
+    assert_eq!(shift("px"), [0.0, 4.0, 8.0]);
+    let em = shift("em");
+    assert!(
+        (em[1] - 0.2).abs() < 1e-12 && (em[2] - 0.4).abs() < 1e-12,
+        "{em:?}"
+    );
+}
+
+#[test]
 fn hidden_animators_and_unwritten_properties_do_nothing() {
     let keys = r##""text":"a","fill":"#000000","animate":[{"animator":[{"range":"char"}],"opacity":0,"hidden":true},{"animator":[{"range":"char"}],"rotate":10}]"##;
     let state = frame(keys, 0.0);

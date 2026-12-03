@@ -1,5 +1,6 @@
 ---
 source: crates/nakkash-format/tests/defaults.rs
+assertion_line: 54
 expression: table
 ---
 layer position = At
@@ -444,6 +445,8 @@ animator seed = Number(0.0)
 animator z = Number(0.0)
 animator by = "char"
 animator order = "first"
+animator track = "after"
+animator tracking-units = "em"
 range start = Number(0.0)
 range end = Number(1.0)
 range offset = Number(0.0)

@@ -2482,10 +2482,92 @@ fn the_whole_text_options_become_style_keys_and_blending_is_reported() {
     );
 }
 
+/// The sample project with one text animator on its title, of a range
+/// selector, the track type `track_type` (left out when `None`) and the
+/// tracking amount `tracking` (left out when `None`), imported.
+fn tracked(track_type: Option<crate::model::Stream>, tracking: Option<f64>) -> Import {
+    use crate::model::{Child, Group};
+    use crate::test_support::build::{group, number, property};
+    let mut values = Vec::new();
+    if let Some(track_type) = track_type {
+        values.push(Child::Property(property(
+            "ADBE Text Track Type",
+            track_type,
+        )));
+    }
+    if let Some(t) = tracking {
+        values.push(Child::Property(property(
+            "ADBE Text Tracking Amount",
+            number(t),
+        )));
+    }
+    let animator = group(
+        "ADBE Text Animator",
+        vec![
+            Child::Group(group(
+                "ADBE Text Selectors",
+                vec![Child::Group(group("ADBE Text Selector", vec![]))],
+            )),
+            Child::Group(group("ADBE Text Animator Properties", values)),
+        ],
+    );
+    let animators = Child::Group(group("ADBE Text Animators", vec![Child::Group(animator)]));
+    let mut sample = sample_project();
+    for item in &mut sample.items {
+        if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+            for layer in &mut c.layers {
+                for child in &mut layer.properties.children {
+                    if let Child::Group(Group {
+                        match_name,
+                        children,
+                        ..
+                    }) = child
+                        && match_name == "ADBE Text Properties"
+                    {
+                        children.push(animators.clone());
+                    }
+                }
+            }
+        }
+    }
+    import(&sample, &Options::default()).expect("the sample imports")
+}
+
+#[test]
+fn an_animators_tracking_counts_px_around_each_part() {
+    use crate::test_support::build::number;
+    let animator = |track_type, tracking| {
+        let import = tracked(track_type, tracking);
+        let animator = scene_layer(&import, "title")["animate"][0].clone();
+        (
+            animator["tracking"].clone(),
+            animator["tracking-units"].clone(),
+            animator["track"].clone(),
+        )
+    };
+    let json = |v: &str| serde_json::json!(v);
+    // "Before & After", set or left out: px, half before each part and
+    // half after it.
+    let around = (serde_json::json!(20), json("px"), json("around"));
+    assert_eq!(animator(Some(number(1.0)), Some(20.0)), around);
+    assert_eq!(animator(None, Some(20.0)), around);
+    // Another type keeps the scene's default place, which the report names.
+    assert_eq!(
+        animator(Some(number(2.0)), Some(20.0)),
+        (serde_json::json!(20), json("px"), serde_json::Value::Null)
+    );
+    // An animator that does not track says nothing of how it would.
+    let (_, units, track) = animator(Some(number(1.0)), None);
+    assert_eq!(
+        (units, track),
+        (serde_json::Value::Null, serde_json::Value::Null)
+    );
+}
+
 #[test]
 fn how_tracking_applies_is_reported_only_where_there_is_tracking() {
-    use crate::model::{Child, Group, Interpolation, Keyframe, Stream, Value};
-    use crate::test_support::build::{group, number, property};
+    use crate::model::{Interpolation, Keyframe, Stream, Value};
+    use crate::test_support::build::number;
     let key = |time: f64, n: f64| Keyframe {
         time,
         value: Value::Number(n),
@@ -2499,47 +2581,7 @@ fn how_tracking_applies_is_reported_only_where_there_is_tracking() {
         roving: false,
     };
     let reported = |track_type: Stream, tracking: Option<f64>| {
-        let mut values = vec![Child::Property(property(
-            "ADBE Text Track Type",
-            track_type,
-        ))];
-        if let Some(t) = tracking {
-            values.push(Child::Property(property(
-                "ADBE Text Tracking Amount",
-                number(t),
-            )));
-        }
-        let animator = group(
-            "ADBE Text Animator",
-            vec![
-                Child::Group(group(
-                    "ADBE Text Selectors",
-                    vec![Child::Group(group("ADBE Text Selector", vec![]))],
-                )),
-                Child::Group(group("ADBE Text Animator Properties", values)),
-            ],
-        );
-        let animators = Child::Group(group("ADBE Text Animators", vec![Child::Group(animator)]));
-        let mut sample = sample_project();
-        for item in &mut sample.items {
-            if let crate::model::ItemKind::Composition(c) = &mut item.kind {
-                for layer in &mut c.layers {
-                    for child in &mut layer.properties.children {
-                        if let Child::Group(Group {
-                            match_name,
-                            children,
-                            ..
-                        }) = child
-                            && match_name == "ADBE Text Properties"
-                        {
-                            children.push(animators.clone());
-                        }
-                    }
-                }
-            }
-        }
-        import(&sample, &Options::default())
-            .expect("the sample imports")
+        tracked(Some(track_type), tracking)
             .mapping
             .unsupported
             .iter()
