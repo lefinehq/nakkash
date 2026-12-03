@@ -87,14 +87,20 @@ pub(super) fn rename_key(map: &mut Map<String, Json>, from: &str, to: &str) {
         .keys()
         .filter(|key| {
             key.strip_prefix(MARK).is_some_and(|path| {
-                path == from || path.strip_prefix(from).is_some_and(|rest| rest.starts_with('/'))
+                path == from
+                    || path
+                        .strip_prefix(from)
+                        .is_some_and(|rest| rest.starts_with('/'))
             })
         })
         .cloned()
         .collect();
     for key in marks {
         if let Some(index) = map.remove(&key) {
-            map.insert(format!("{MARK}{to}{}", &key[MARK.len() + from.len()..]), index);
+            map.insert(
+                format!("{MARK}{to}{}", &key[MARK.len() + from.len()..]),
+                index,
+            );
         }
     }
 }

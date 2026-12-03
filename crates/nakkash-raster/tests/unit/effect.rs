@@ -99,7 +99,7 @@ fn unknown_names_wrong_types_and_ranges_are_reported_at_the_parameter() {
     );
     assert_eq!(
         e.expected.as_deref(),
-        Some("one of color, opacity, inverted")
+        Some("one of color, opacity, layer-opacity, inverted")
     );
 
     let e = Effect::new("fill", &[("color", ParamValue::Number(1.0))]).unwrap_err();

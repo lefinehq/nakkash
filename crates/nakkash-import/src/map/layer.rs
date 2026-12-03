@@ -12,11 +12,11 @@ use super::footage::{Media, media, vector_region};
 use super::items::{Out, Place, Sink};
 use super::keys::{Clock, num};
 use super::report::Fate;
-use super::sources::rename_key;
 use super::rows::{
     CAMERA_AIMED, CAMERA_FREE, CAMERA_OPTIONS, LAYER_ROOT, LIGHT_TRANSFORM, Row, TRANSFORM,
     TRANSFORM_3D,
 };
+use super::sources::rename_key;
 use super::{StoredText, Vector, Walk};
 use crate::model::{
     AutoOrient, BlendMode, Child, Composition, Footage, Group, Item, ItemKind, Layer, LayerKind,

@@ -5,7 +5,7 @@
    "anim":{"x":"60 -> 120 @0-1s","rotate":"15 -> 45 @0-1s"}}]},
 {"id":"faded","rect":"120x80","fill":"#E4572E","at":"340 340",
  "fx":[{"fill":"#101010","opacity":0.5,"inverted":"off"},{"transform":1,"anim":{"opacity":"1 -> 0 @0-1s","scale-y":"1 -> 2 @0-1s"}}]},
-{"id":"wash","fx":[{"fill":"#FFE000","opacity":0.4}],"opacity":0.5,"span":"0.5s-1s"},
+{"id":"wash","fx":[{"fill":"#FFE000","opacity":0.4,"layer-opacity":0.75}],"opacity":0.5,"span":"0.5s-1s"},
 {"id":"tinted","rect":"80x80","fill":"#3B82F6","at":"80 400","fx":[{"tint":0.75,"black":"#202040","white":"#FFE0A0"}]},
 {"id":"turned","rect":"80x80","fill":"#E4572E","at":"180 400","fx":[{"hue-saturation":120,"saturation":-0.25},{"hue-saturation":0,"mode":"colorize","colorize-hue":200}]},
 {"id":"exposed","rect":"80x80","fill":"#808080","at":"280 400","fx":[{"exposure":1,"space":"gamma","anim":{"exposure":"-1 -> 1 @0-1s"}}]},

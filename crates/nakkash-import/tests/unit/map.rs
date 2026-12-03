@@ -855,7 +855,10 @@ mod effects {
             Stream::Animated(vec![key(0.0, 0.5), key(1.0, 0.0)]),
         );
         let import = adjusting_shape(vec![
-            group("ADBE Fill", vec![Child::Property(number("ADBE Fill-0005", 0.75))]),
+            group(
+                "ADBE Fill",
+                vec![Child::Property(number("ADBE Fill-0005", 0.75))],
+            ),
             group("ADBE Fill", vec![Child::Property(keyed)]),
             group("ADBE Fill", vec![]),
         ]);
@@ -868,7 +871,12 @@ mod effects {
         for (i, fill) in fx.as_array().expect("effects").iter().enumerate() {
             assert!(fill.get("layer-opacity").is_none(), "{i}: {fill}");
             assert!(fill["anim"].get("layer-opacity").is_none(), "{i}: {fill}");
-            assert_eq!(fill.as_object().and_then(|f| f.keys().next()).map(String::as_str), Some("fill"));
+            assert_eq!(
+                fill.as_object()
+                    .and_then(|f| f.keys().next())
+                    .map(String::as_str),
+                Some("fill")
+            );
         }
     }
 
