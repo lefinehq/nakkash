@@ -168,6 +168,8 @@ fn every_error_message() {
                 r#"{"id":"a","rect":"1x1","x":1}"#,
                 r#"{"id":"a","rect":"1x1","z":10}"#,
                 r#"{"id":"a","rect":"1x1","anim":{"rotate-y":"0 -> 90 @0-5f"}}"#,
+                r#"{"id":"a","text":"a","animate":[{"animator":[{"range":"char"}],"z":-200}]}"#,
+                r#"{"id":"a","text":"a","animate":[{"animator":[{"range":"char"}],"opacity":0},{"animator":[{"range":"char"}],"anim":{"z":"0 -> 90 @0-5f"}}]}"#,
                 r#"{"id":"a","rect":"1x1","3d":true,"zoom":900}"#,
                 r#"{"id":"a","camera":false}"#,
                 r#"{"id":"a","camera":true,"3d":false}"#,

@@ -4129,6 +4129,14 @@ pub static ANIMATOR: Registry = Registry {
              animator as it was that much earlier",
         ),
         number("seed", 0.0, None, "which shuffle the `random` order takes"),
+        number(
+            "z",
+            0.0,
+            None,
+            "how far each part moves in depth, in px, away from the viewer as it grows: on a 3D \
+             layer, each part is a plane of its own, parallel to the layer's and seen through \
+             the camera (per-character 3D)",
+        ),
     ],
 };
 
@@ -4716,6 +4724,8 @@ pub mod props {
     pub const ANIMATOR_STAGGER: Prop = Prop::of(&ANIMATOR, 12);
     /// Which shuffle a staggered animator's `random` order takes.
     pub const ANIMATOR_SEED: Prop = Prop::of(&ANIMATOR, 13);
+    /// How far an animator moves each part in depth, on a 3D layer.
+    pub const ANIMATOR_Z: Prop = Prop::of(&ANIMATOR, 14);
     /// Where a range selector starts.
     pub const RANGE_START: Prop = Prop::of(&RANGE, 0);
     /// Where a range selector ends.

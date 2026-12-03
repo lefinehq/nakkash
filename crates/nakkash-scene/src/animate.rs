@@ -99,6 +99,11 @@ pub struct GlyphState {
     pub stroke_width: f64,
     /// How much it blurs across and down, in px of blurriness.
     pub blur: [f64; 2],
+    /// How far it moves in depth, in px, away from the viewer as it grows
+    /// (per-character 3D): on a 3D layer, the glyph is drawn on a plane of
+    /// its own, parallel to the layer's, this far along the layer's own z.
+    /// 0 keeps it in the layer's plane, and a flat layer has no depth.
+    pub depth: f64,
 }
 
 /// An animator at one frame: its values, which of them it applies, and its selectors.
@@ -219,6 +224,7 @@ pub fn glyph_states(
                     stroke: style.stroke,
                     stroke_width: style.stroke_width,
                     blur: [0.0, 0.0],
+                    depth: 0.0,
                 },
             })
         })
@@ -388,6 +394,8 @@ fn apply(item: &ItemState, applies: &[Prop], amounts: Vec2, effect: &mut Effect)
                 effect.state.blur = [effect.state.blur[0] + b.x, effect.state.blur[1] + b.y];
             }
             p if p == props::ANIMATOR_TRACKING => effect.tracking += item.number(prop) * amount,
+            // Depth is a single number, chosen as every other value is.
+            p if p == props::ANIMATOR_Z => effect.state.depth += item.number(prop) * amount,
             // When each part moves, not what it does.
             p if p == props::ANIMATOR_STAGGER || p == props::ANIMATOR_SEED => {}
             p => unreachable!("`{}` is not an animator property", p.name()),

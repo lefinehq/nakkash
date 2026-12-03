@@ -133,6 +133,42 @@ impl View {
         DMat3::from_cols(rows(m.x_axis), rows(m.y_axis), rows(m.w_axis))
     }
 
+    /// Where a part of a node whose matrix is `world`, moved `depth` px
+    /// along the node's own Z, shows on the node's plane: the map from the
+    /// part's coordinates to the node's own, so that the node's
+    /// [`plane`](View::plane) lays the part where the camera sees it. This
+    /// is how a glyph of a per-character 3D text layer is drawn.
+    ///
+    /// The part's plane is parallel to the node's, so the camera's rays
+    /// carry one onto the other by a scale about the camera, the ratio of
+    /// the two planes' distances from it: the map is a scale about the
+    /// point of the node's plane in line with the camera, and nearer parts
+    /// grow. Made of the two planes' projective matrices, its perspective
+    /// terms are rounding, and are dropped.
+    ///
+    /// `None` where the node's plane cannot show the part: the camera lies
+    /// between the two planes or on the part's, or the node's plane is
+    /// seen edge-on.
+    pub fn in_depth(&self, world: DMat4, depth: f64) -> Option<Affine> {
+        let node = self.plane(world);
+        let part = self.plane(world * DMat4::from_translation(DVec3::new(0.0, 0.0, depth)));
+        let m = node.inverse() * part;
+        let w = m.z_axis.z;
+        let map = Affine::new([
+            m.x_axis.x / w,
+            m.x_axis.y / w,
+            m.y_axis.x / w,
+            m.y_axis.y / w,
+            m.z_axis.x / w,
+            m.z_axis.y / w,
+        ]);
+        // The scale is the same both ways; below 0 the part is beyond the
+        // camera, seen from the node's side.
+        let [a, _, _, d, _, _] = map.as_coeffs();
+        let scale = (a + d) / 2.0;
+        (map.is_finite() && scale > 0.0).then_some(map)
+    }
+
     /// The depth in front of the camera of `point` on the plane of a node
     /// whose matrix is `world`: what 3D nodes are sorted by.
     pub fn depth(&self, world: DMat4, point: Point) -> f64 {

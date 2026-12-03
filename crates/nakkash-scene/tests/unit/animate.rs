@@ -292,6 +292,34 @@ fn blur_adds_up_scaled_by_the_choice_each_way() {
     assert_eq!(glyphs[1].blur, [7.0, 4.0]);
 }
 
+/// m570's titles: a range's amount keyed from 1 through 0.602 to -1 takes
+/// every letter from 2000 px nearer the camera to 2000 px beyond its plane;
+/// depths add over animators, and leave the flat transform alone.
+#[rstest]
+#[case::nearest(0.0, -2000.0)]
+#[case::held(5.0, -2000.0 * 0.602)]
+#[case::beyond(10.0, 2000.0)]
+fn depth_adds_up_scaled_by_the_choice(#[case] at: f64, #[case] depth: f64) {
+    let keys = r#""3d":true,"text":"ab","animate":[{"animator":[{"range":"char","anim":{"amount":[{"t":"0f","v":1},{"t":"5f","v":0.602},{"t":"10f","v":-1}]}}],"z":-2000},{"animator":[{"range":"char","start":0.5}],"z":30}]"#;
+    let state = frame(keys, at);
+    let (_, glyphs) = text_of(&state.nodes[0]);
+    assert!(
+        (glyphs[0].depth - depth).abs() < 1e-9,
+        "{}",
+        glyphs[0].depth
+    );
+    assert!(
+        (glyphs[1].depth - depth - 30.0).abs() < 1e-9,
+        "{}",
+        glyphs[1].depth
+    );
+    assert!(
+        glyphs
+            .iter()
+            .all(|g| g.transform == kurbo::Affine::IDENTITY)
+    );
+}
+
 #[test]
 fn tracking_pushes_the_glyphs_after_it_and_keeps_the_alignment() {
     let shift = |align: &str| {

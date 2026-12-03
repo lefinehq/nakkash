@@ -1,5 +1,6 @@
 //! Unit tests for `src/render/text.rs`.
 
+use nakkash_raster::kurbo::Point;
 use nakkash_scene::ContentState;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
@@ -13,7 +14,9 @@ fn text_draws(layer: &str, frame: f64) -> Vec<Node> {
     let session = session(&scene(&format!(r#"{{"id":"t",{layer}}}"#)));
     let state = session.frame(frame).unwrap();
     match &state.nodes[0].content {
-        ContentState::Text { text, glyphs } => draws(text, glyphs),
+        ContentState::Text { text, glyphs } => {
+            draws(text, glyphs, state.nodes[0].space.map(|w| (&state.view, w)))
+        }
         other => panic!("not text: {other:?}"),
     }
 }
@@ -174,6 +177,71 @@ fn glyphs_in_the_same_state_are_drawn_together() {
     assert_eq!(a.glyphs.len(), 1);
     assert_eq!(b.transform, Affine::translate((0.0, 10.0)));
     assert!(!b.is_isolated());
+}
+
+/// The draws of "ab" on a 3D layer at the canvas's centre, whose second
+/// glyph an animator moves `z` px in depth.
+fn second_in_depth(z: f64) -> Vec<Node> {
+    text_draws(
+        &format!(
+            r#""3d":true,"at":"100 50","text":"ab","font":"Inter Variable 20","animate":[{{"animator":[{{"range":"char","start":0.5}}],"z":{z}}}]"#
+        ),
+        0.0,
+    )
+}
+
+/// The default camera's zoom on the 200 px wide test canvas.
+fn zoom() -> f64 {
+    nakkash_format::property::default_zoom(200.0)
+}
+
+#[test]
+fn a_glyph_moved_in_depth_scales_about_the_point_in_line_with_the_camera() {
+    let mut fixed = Vec::new();
+    for (zooms, scale) in [(-0.5, 2.0), (1.0, 0.5), (3.0, 0.25)] {
+        let nodes = second_in_depth(zooms * zoom());
+        // a in the plane, then b scaled about the point of the layer's
+        // plane the default camera sees straight ahead.
+        let [Node::Glyphs(a), Node::Layer(b)] = nodes.as_slice() else {
+            panic!("two draws: {nodes:?}")
+        };
+        assert_eq!(a.glyphs.len(), 1);
+        let [xx, yx, xy, yy, x, y] = b.transform.as_coeffs();
+        for (got, want) in [(xx, scale), (yx, 0.0), (xy, 0.0), (yy, scale)] {
+            assert!((got - want).abs() < 1e-9, "{zooms}: {:?}", b.transform);
+        }
+        fixed.push(Point::new(x / (1.0 - scale), y / (1.0 - scale)));
+    }
+    // One point, whatever the depth.
+    for p in &fixed[1..] {
+        assert!(p.distance(fixed[0]) < 1e-6, "{fixed:?}");
+    }
+}
+
+#[rstest]
+#[case::at_the_camera(-1.0)]
+#[case::beyond_the_camera(-2.0)]
+fn a_glyph_moved_to_or_past_the_camera_is_not_drawn(#[case] zooms: f64) {
+    let nodes = second_in_depth(zooms * zoom());
+    let [Node::Glyphs(a)] = nodes.as_slice() else {
+        panic!("a alone: {nodes:?}")
+    };
+    assert_eq!(a.glyphs.len(), 1);
+}
+
+#[test]
+fn glyphs_at_one_depth_are_drawn_together() {
+    let nodes = text_draws(
+        r#""3d":true,"text":"ab","font":"Inter Variable 20","animate":[{"animator":[{"range":"char"}],"z":-100}]"#,
+        0.0,
+    );
+    let [Node::Layer(both)] = nodes.as_slice() else {
+        panic!("one draw: {nodes:?}")
+    };
+    let [Node::Glyphs(glyphs)] = both.children.as_slice() else {
+        panic!("one run: {both:?}")
+    };
+    assert_eq!(glyphs.glyphs.len(), 2);
 }
 
 #[test]

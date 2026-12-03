@@ -839,6 +839,12 @@ Above, every line starts 75 px low and invisible. As `offset` moves the range of
 
 - **What applies.** `position`, `rotate`, `skew` and `skew-axis` add. `scale` and `opacity` move from 1 toward the animator's value. `fill`, `stroke` and `stroke-width` move from the part's own toward the animator's. `tracking` adds space after each chosen part, and the parts after it on its line move along, keeping the line's alignment. `blur` adds up, across and down apart (`blur-x`, `blur-y`), and blurs each part in a buffer of its own, by the `blurriness` the `gaussian-blur` effect takes.
 - **Each part's anchor** is the middle of its baseline, moved by the animator's `anchor`; parts scale, slant and turn about it, in that order. `skew` slants a part by that many degrees along the direction `skew-axis` degrees clockwise from across: with an axis of 0, a positive skew leans its top forward, as an italic does. The skew is held within -85 and 85 degrees. The text's `anchor-by` style key gives every character the anchor of its word, its line or the whole text instead of its own (a space keeps its own under `word`), and `anchor-align` moves every anchor across by fractions of its part's width and down by fractions of its font's size: `[-0.5, 0]` is the start of the part's baseline, `[0, -0.3]` 30 % of the size above it.
+- **Depth (per-character 3D).** On a 3D layer, `z` moves each chosen part that many px in depth, away from the viewer as it grows, and adds as `position` does. A part off the layer's plane is a plane of its own, parallel to the layer's, seen through the composition's camera: it shows where the camera sees it through the layer's plane, scaled about the point of that plane in line with the camera, so a part moved towards the camera grows and one moved away shrinks. The layer's masks and effects apply to it there, and the layer is ordered among 3D layers by its own plane. A part at or beyond the camera is not drawn. A flat layer's animator may not set `z` ([D114](decisions.md#d114-a-text-animator-moves-parts-in-depth-under-the-camera)). Below, every letter comes from 400 px nearer the camera and leaves to 400 px beyond the layer:
+
+  ```json
+  {"id":"stomp","3d":true,"at":"960 540","text":"STOMP","font":"Inter Variable 100 800","animate":[{"animator":[{"range":"char","anim":{"amount":"1 -> -1 @0-10f"}}],"z":-400}]}
+  ```
+
 - **Stagger.** With `stagger` above 0, the parts counted by `by` take turns: each part sees the animator, its selectors included, as it was its wait earlier, so every part makes the whole motion with its own curve. A part waits `stagger` frames per turn. `order` sets the turns: `first` in reading order, `last` the reverse, `center` outward from the middle (the two middle parts of an even count go together, half a turn in), `edges` inward from both ends, and `random` a shuffle picked by `seed`. A glyph in no part, such as a space under `word`, sees the animator as it is.
 
   Turns count from the text's first part, not from the first part a selector chooses: a range over the 11th to the 20th characters with `stagger` 1 starts its 11th character 10 frames late, as if the first ten took their turns too. To start a range's turns on time, key the animator that many turns earlier; keys may lie before frame 0. Below, the range's `amount` keyed at `0f` and `5f` would leave the range hidden until frame 10; keyed at `-10f` and `-5f`, the 11th character starts at frame 0 and each after it a frame later.
@@ -849,7 +855,7 @@ Above, every line starts 75 px low and invisible. As `offset` moves the range of
 
 | Animator | Key holds | Properties | Settings |
 |---|---|---|---|
-| `animator` | its items | `position`, `anchor`, `scale`, `rotate`, `skew`, `skew-axis`, `opacity`, `fill`, `stroke`, `stroke-width`, `tracking`, `blur`, `stagger`, `seed` | `by`: `char`, `char-no-space`, `word`, `line`; `order`: `first`, `last`, `center`, `edges`, `random` |
+| `animator` | its items | `position`, `anchor`, `scale`, `rotate`, `skew`, `skew-axis`, `opacity`, `fill`, `stroke`, `stroke-width`, `tracking`, `blur`, `stagger`, `seed`, `z` | `by`: `char`, `char-no-space`, `word`, `line`; `order`: `first`, `last`, `center`, `edges`, `random` |
 
 | Selector | Key holds | Properties | Settings |
 |---|---|---|---|

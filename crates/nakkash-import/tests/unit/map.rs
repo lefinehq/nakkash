@@ -2682,13 +2682,16 @@ mod dashes {
 }
 
 /// m570's titles bring each letter 2000 px towards the camera with an
-/// animator's `ADBE Text Position 3D` under per-character 3D; the scene
-/// moves parts in the plane, so the depth is reported, not dropped silently.
-/// A depth of 0, static or on every key, says nothing.
+/// animator's `ADBE Text Position 3D` under per-character 3D. On a 3D layer
+/// the depth becomes the animator's `z`, written only off 0, so animators
+/// that stay in the plane keep their scene. Where the scene cannot keep it,
+/// an anchor's depth, a flat layer or an animator whose parts take a random
+/// order, it is reported, not dropped silently.
 #[test]
-fn a_text_animators_depth_is_reported_where_it_is_off_zero() {
+fn a_text_animators_depth_is_its_z_or_reported() {
     use crate::model::{Child, Group, Interpolation, Keyframe, Stream, Value};
     use crate::test_support::build::{group, property};
+    use serde_json::{Value as Json, json};
     let key = |time: f64, z: f64| Keyframe {
         time,
         value: Value::Vector3([0.0, 10.0, z]),
@@ -2701,13 +2704,21 @@ fn a_text_animators_depth_is_reported_where_it_is_off_zero() {
         auto_bezier: false,
         roving: false,
     };
-    let reported = |match_name: &str, value: Stream| {
+    // What is reported of per-character 3D, and the animator's `z`.
+    let imported_as = |match_name: &str, value: Stream, three_d: bool, shuffled: bool| {
+        let order = Stream::Static(Value::Number(f64::from(u8::from(shuffled))));
         let animator = group(
             "ADBE Text Animator",
             vec![
                 Child::Group(group(
                     "ADBE Text Selectors",
-                    vec![Child::Group(group("ADBE Text Selector", vec![]))],
+                    vec![Child::Group(group(
+                        "ADBE Text Selector",
+                        vec![Child::Property(property(
+                            "ADBE Text Randomize Order",
+                            order,
+                        ))],
+                    ))],
                 )),
                 Child::Group(group(
                     "ADBE Text Animator Properties",
@@ -2720,6 +2731,7 @@ fn a_text_animators_depth_is_reported_where_it_is_off_zero() {
         for item in &mut sample.items {
             if let crate::model::ItemKind::Composition(c) = &mut item.kind {
                 for layer in &mut c.layers {
+                    layer.switches.three_d = three_d;
                     for child in &mut layer.properties.children {
                         if let Child::Group(Group {
                             match_name,
@@ -2734,21 +2746,53 @@ fn a_text_animators_depth_is_reported_where_it_is_off_zero() {
                 }
             }
         }
-        import(&sample, &Options::default())
-            .expect("the sample imports")
+        let import = import(&sample, &Options::default()).expect("the sample imports");
+        let reported = import
             .mapping
             .unsupported
             .iter()
             .filter(|f| f.what.starts_with("per-character 3D"))
-            .count()
+            .count();
+        let layers = import.json["layers"].as_array().expect("layers").clone();
+        let animator = layers
+            .iter()
+            .find_map(|layer| layer.get("animate"))
+            .map(|animate| animate[0].clone())
+            .expect("an animator");
+        let z = animator
+            .get("z")
+            .or_else(|| animator.get("anim").and_then(|anim| anim.get("z")))
+            .cloned();
+        (reported, z)
+    };
+    let imported = |match_name: &str, value: Stream, three_d: bool| {
+        imported_as(match_name, value, three_d, false)
     };
     let flat = Stream::Static(Value::Vector3([0.0, 10.0, 0.0]));
     let deep = Stream::Static(Value::Vector3([0.0, 0.0, -2000.0]));
-    assert_eq!(reported("ADBE Text Position 3D", flat.clone()), 0);
-    assert_eq!(reported("ADBE Text Position 3D", deep.clone()), 1);
-    assert_eq!(reported("ADBE Text Anchor Point 3D", deep), 1);
-    assert_eq!(reported("ADBE Text Anchor Point 3D", flat), 0);
+    let position = "ADBE Text Position 3D";
+    let anchor = "ADBE Text Anchor Point 3D";
+    assert_eq!(imported(position, flat.clone(), true), (0, None));
+    assert_eq!(
+        imported(position, deep.clone(), true),
+        (0, Some(json!(-2000)))
+    );
+    assert_eq!(imported(position, deep.clone(), false), (1, None));
+    // Under a random order the scene's range moves other letters than the
+    // project's, so their depth is dropped and reported.
+    assert_eq!(imported_as(position, deep.clone(), true, true).0, 1);
+    assert_eq!(imported_as(position, deep.clone(), true, true).1, None);
+    assert_eq!(imported(anchor, deep.clone(), true), (1, None));
+    assert_eq!(imported(anchor, flat, true), (0, None));
     let keyed = |zs: [f64; 2]| Stream::Animated(vec![key(0.0, zs[0]), key(1.0, zs[1])]);
-    assert_eq!(reported("ADBE Text Position 3D", keyed([0.0, -300.0])), 1);
-    assert_eq!(reported("ADBE Text Position 3D", keyed([0.0, 0.0])), 0);
+    let (reported, z) = imported(position, keyed([0.0, -300.0]), true);
+    assert_eq!(reported, 0);
+    let keys: Vec<Json> = z
+        .and_then(|z| z.as_array().cloned())
+        .expect("z keyed")
+        .iter()
+        .map(|k| k["v"].clone())
+        .collect();
+    assert_eq!(keys, [json!(0), json!(-300)]);
+    assert_eq!(imported(position, keyed([0.0, 0.0]), true), (0, None));
 }

@@ -845,7 +845,9 @@ fn drawing(
             vec![rect(shape, node.fill)]
         }
         ContentState::Shapes(draws) => shape::draws(draws),
-        ContentState::Text { text, glyphs } => text::draws(text, glyphs),
+        ContentState::Text { text, glyphs } => {
+            text::draws(text, glyphs, node.space.map(|world| (view, world)))
+        }
         ContentState::Image(content) => {
             bounds = Some(content.frame);
             image(content, sources.pictures)

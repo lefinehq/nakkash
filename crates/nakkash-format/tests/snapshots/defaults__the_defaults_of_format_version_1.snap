@@ -440,6 +440,7 @@ animator tracking = Number(0.0)
 animator blur = Point([0.0, 0.0])
 animator stagger = Number(0.0)
 animator seed = Number(0.0)
+animator z = Number(0.0)
 animator by = "char"
 animator order = "first"
 range start = Number(0.0)
