@@ -856,7 +856,11 @@ impl<'a> Painter<'a> {
 
     /// Draws `below`, then `filter`'s effects on it: what they give is
     /// mixed in by the filter's opacity, its matte, and the alpha of what
-    /// its children draw, its region; without children, everywhere.
+    /// its children draw, its region; without children, everywhere. In a
+    /// blend mode other than normal it is laid onto `below` in that mode
+    /// by the same share rather than replacing it ([D115]).
+    ///
+    /// [D115]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d115-an-adjusting-layer-blends-its-result-in-its-blend-mode
     ///
     /// A projected filter's region is drawn on its plane, masks included,
     /// and laid onto the canvas; its effects run on the canvas, measured by
@@ -949,7 +953,10 @@ impl<'a> Painter<'a> {
         .flatten()
         .fold(Amount::constant(filter.opacity), Amount::and);
         let mut mixed = drawn;
-        mixed.mix(&changed, &amount, self.accel)?;
+        match filter.blend {
+            BlendMode::Normal => mixed.mix(&changed, &amount, self.accel)?,
+            mode => mixed.lay(&changed, mode, &amount, self.accel)?,
+        }
         drop(amount);
         self.draw_pixels(mixed)
     }

@@ -461,6 +461,51 @@ fn a_filter_layer_changes_what_is_below_it_and_not_what_is_above() {
     );
 }
 
+/// An adjusting layer in a blend mode lays what its effects give onto
+/// what is below in that mode, as After Effects blends an adjustment layer
+/// (m591's hard-light tints, m805's screened fill), and its opacity mixes
+/// that in; in the normal mode the result replaces what is below.
+#[test]
+fn a_filter_layer_in_a_blend_mode_blends_its_result_onto_what_is_below() {
+    let blue = Effect::new(
+        "fill",
+        &[("color", ParamValue::Color(Color::rgba(0.0, 0.0, 1.0, 1.0)))],
+    )
+    .unwrap();
+    let red = cover(8.0, Color::rgba(1.0, 0.0, 0.0, 1.0));
+    let frame = |blend, opacity| Frame {
+        background: Some(Color::BLACK),
+        nodes: vec![
+            red.clone(),
+            Node::Layer(Layer {
+                effects: vec![blue.clone()],
+                opacity,
+                blend,
+                adjust: true,
+                ..Layer::new(Vec::new())
+            }),
+        ],
+        ..Frame::default()
+    };
+    let at = |blend, opacity| {
+        render_with(&frame(blend, opacity), 8, 8, RenderOptions::GOLDEN)
+            .unwrap()
+            .pixel(3, 3)
+            .unwrap()
+    };
+    // Screened, blue on red is magenta; half of it at half opacity.
+    let screened = at(BlendMode::Screen, 1.0);
+    assert!(near(screened, [255, 0, 255, 255]), "{screened:?}");
+    let half = at(BlendMode::Screen, 0.5);
+    assert!(near(half, [255, 0, 128, 255]), "{half:?}");
+    // Multiplied, blue on red is black.
+    let multiplied = at(BlendMode::Multiply, 1.0);
+    assert!(near(multiplied, [0, 0, 0, 255]), "{multiplied:?}");
+    // Normal: the fill replaces the red.
+    let normal = at(BlendMode::Normal, 1.0);
+    assert!(near(normal, [0, 0, 255, 255]), "{normal:?}");
+}
+
 #[test]
 fn an_adjusting_layer_applies_only_where_its_children_draw() {
     let white = Effect::new("fill", &[("color", ParamValue::Color(Color::WHITE))]).unwrap();
