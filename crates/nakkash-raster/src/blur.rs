@@ -13,10 +13,6 @@ use vello_cpu::kurbo::{Affine, Vec2};
 
 use crate::colour::{choice, number, rgb};
 
-/// The weights of red, green and blue in the luma `glow` holds against
-/// its threshold: Rec. 709's, measured on the corpus against reference
-/// renders (belief G3 in the import's evidence).
-pub const GLOW_LUMA: [f32; 3] = [0.2126, 0.7152, 0.0722];
 use crate::composite::Operation;
 use crate::effect::{ParamValue, Space};
 use crate::memory;
@@ -390,12 +386,15 @@ pub(crate) const GLOW_OPERATIONS: &[&str] = &[
     "alpha-add",
 ];
 
-/// `glow`'s steps: the colours whose Rec. 709 luma ([`GLOW_LUMA`]) is
-/// past `threshold`, blurred by `radius` as a blurriness, times
-/// `intensity`, held to 0 to 1. With
-/// `composite` `with-original` the light is laid over the layer by
-/// `operation`; with `behind-original` the layer is laid over the light by
-/// it; with `glow-only` the light is drawn alone.
+/// `glow`'s steps: the light of the layer's bright parts ([`glow_light`]),
+/// blurred by `radius` as a blurriness, times `intensity`, held to 0 to 1.
+/// Each straight colour channel at or past `threshold` gives its own light
+/// and one below gives none ([D123]). With `composite` `with-original` the
+/// light is laid over the layer by `operation`; with `behind-original` the
+/// layer is laid over the light by it; with `glow-only` the light is drawn
+/// alone.
+///
+/// [D123]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d123-a-glow-holds-each-colour-channel-against-its-threshold
 pub(crate) fn glow_plan(values: &[ParamValue], space: &Space) -> Glow {
     let (threshold, radius, intensity) = (number(values, 0), number(values, 1), number(values, 2));
     let [x, y] = ways(choice(values, 3));
@@ -410,7 +409,6 @@ pub(crate) fn glow_plan(values: &[ParamValue], space: &Space) -> Glow {
     let [sx, sy] = scales(space);
     Glow {
         threshold,
-        luma: GLOW_LUMA,
         blur: Blur::gaussian(
             [
                 if x { sigma * sx } else { 0.0 },
@@ -428,7 +426,6 @@ pub(crate) fn glow_plan(values: &[ParamValue], space: &Space) -> Glow {
 pub(crate) fn glow(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let Glow {
         threshold,
-        luma: weights,
         blur: spread,
         intensity,
         composite,
@@ -438,16 +435,7 @@ pub(crate) fn glow(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     // not copied first.
     let source = pixels.data();
     let mut light = Pixels::made(pixels.width(), pixels.height(), |i| {
-        let p = source[i];
-        let a = p[3];
-        let luma = match a > 0.0 {
-            true => (p[0] * weights[0] + p[1] * weights[1] + p[2] * weights[2]) / a,
-            false => 0.0,
-        };
-        match luma < threshold {
-            true => [0.0; 4],
-            false => p,
-        }
+        glow_light(source[i], threshold)
     });
     blur(&mut light, &spread);
     par::each(light.data_mut(), |_, p| {
@@ -460,6 +448,28 @@ pub(crate) fn glow(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
             *pixels = light;
         }
         GlowComposite::WithOriginal => operation.pixels(pixels, &light),
+    }
+}
+
+/// The light premultiplied pixel `p` gives a glow of `threshold`, After
+/// Effects' Glow Based On Color Channels: each channel whose straight value
+/// is at or past the threshold keeps its value and the others are 0, at
+/// the pixel's alpha where any channel gives light. So pure red glows red
+/// at any threshold up to 1, though its luma is 0.21, and a blue past the
+/// threshold in blue alone lights blue alone. A clear pixel, or one with
+/// no channel past the threshold, gives none.
+pub(crate) fn glow_light(p: Pixel, threshold: f32) -> Pixel {
+    let a = p[3];
+    if a <= 0.0 {
+        return [0.0; 4];
+    }
+    // Straight `p[c] / a` against the threshold, tested as a product so
+    // that the GPU, whose division may be off by an ulp, tests the same.
+    let lit = |c: usize| p[c] >= threshold * a;
+    let keep = |c: usize| if lit(c) { p[c] } else { 0.0 };
+    match (0..3).any(lit) {
+        true => [keep(0), keep(1), keep(2), a],
+        false => [0.0; 4],
     }
 }
 

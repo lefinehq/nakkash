@@ -1977,7 +1977,7 @@ pub static GLOW: Registry = Registry {
             "threshold",
             0.6,
             Some((0.0, 1.0)),
-            "the luma below which nothing glows, 0 to 1",
+            "the level below which a colour channel gives no light, 0 to 1",
         ),
         number(
             "radius",

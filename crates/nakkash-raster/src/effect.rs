@@ -3109,7 +3109,7 @@ pub const EFFECTS: &[EffectSpec] = &[
                 default: ParamValue::Number(0.6),
                 range: Some((0.0, 1.0)),
                 choices: &[],
-                doc: "the luma below which nothing glows",
+                doc: "the level below which a colour channel gives no light",
             },
             ParamSpec {
                 name: "radius",

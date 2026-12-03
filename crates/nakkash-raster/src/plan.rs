@@ -160,12 +160,10 @@ impl Blur {
 /// layer by an operation.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Glow {
-    /// The luma, of the unpremultiplied colour by `luma`'s weights, below
-    /// which a pixel gives no light.
+    /// The level, 0 to 1, below which a straight colour channel gives no
+    /// light: each channel at or past it gives its own, and a pixel with
+    /// any such channel keeps its alpha in the light.
     pub threshold: f32,
-    /// The weights of red, green and blue in the luma: Rec. 709's
-    /// ([`crate::GLOW_LUMA`]).
-    pub luma: [f32; 3],
     /// How the light spreads, beyond the edges transparent.
     pub blur: Blur,
     /// What the spread light is multiplied by.
