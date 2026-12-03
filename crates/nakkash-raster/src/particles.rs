@@ -8,6 +8,12 @@
 //! Motion is in the layer's own px and seconds: a particle leaves the
 //! producer at its speed, is pulled down by gravity, and slowed by
 //! resistance (a drag in proportion to its velocity).
+//!
+//! A particle is drawn as a dot (soft, solid or a ring), a line, or a
+//! star. A line is a streak along the particle's own path, from where it
+//! was `streak` seconds before to where it is; its size does not count,
+//! as in After Effects' CC Particle Systems II, which greys the sizes out
+//! for lines. A star is a sparkle of four rays along the layer's axes.
 
 use vello_cpu::kurbo::Point;
 
@@ -26,6 +32,54 @@ fn point(values: &[ParamValue], i: usize) -> [f32; 2] {
 
 /// The most particles one frame draws, which keeps a frame's cost bounded.
 pub const MOST_PARTICLES: usize = 20_000;
+
+/// How far back in time a `line` particle reaches by default, in seconds:
+/// one frame at 24 frames a second, the motion CC Particle Systems II draws
+/// a line along (m827's streaks).
+pub const STREAK: f32 = 1.0 / 24.0;
+
+/// How wide a `line` particle is, in px of the layer: the streaks CC
+/// Particle Systems II draws are one pixel across at 100 % (m827's, two
+/// pixels sharing about 1.2 px of full colour across their run).
+pub const LINE_WIDTH: f32 = 1.0;
+
+/// How far a `star`'s rays reach from its centre, in its sizes: m827's
+/// stars of 4.7 px reach 9 to 10 px each way.
+pub const STAR_REACH: f32 = 2.0;
+
+/// How thick a `star`'s rays are at its centre, in its sizes: m827's are
+/// two pixels across at 4.7 px.
+pub const STAR_THICKNESS: f32 = 0.4;
+
+/// What a particle is drawn as: the `shape` setting's choices, in order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Shape {
+    /// A soft dot, densest at its centre.
+    Faded,
+    /// A solid dot with a soft pixel at its edge.
+    Disc,
+    /// A ring a fifth of its radius thick.
+    Bubble,
+    /// A streak along its path over the last `streak` seconds,
+    /// [`LINE_WIDTH`] wide, whatever its size.
+    Line,
+    /// Four rays along the layer's axes, [`STAR_REACH`] sizes long, thinning
+    /// and fading to their tips.
+    Star,
+}
+
+impl Shape {
+    /// The shape of choice `choice`.
+    fn of(choice: usize) -> Shape {
+        match choice {
+            0 => Shape::Faded,
+            1 => Shape::Disc,
+            2 => Shape::Bubble,
+            3 => Shape::Line,
+            _ => Shape::Star,
+        }
+    }
+}
 
 /// A random number from 0 to 1, the same for the same seed, particle and draw.
 fn random(seed: u32, particle: u64, draw: u32) -> f32 {
@@ -64,6 +118,7 @@ fn flight(start: [f32; 2], speed: [f32; 2], gravity: f32, resistance: f32, age: 
 /// `gravity` and `resistance`. Each grows from `birth-size` to `death-size`
 /// px across, varied by `size-variation`, turns from `birth-color` to
 /// `death-color`, and shows at up to `max-opacity` as `opacity-map` says.
+/// A `line` reaches back along its path `streak` seconds.
 pub(crate) fn particles(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let [rate, longevity] = [number(values, 0), number(values, 1)];
     let position = point(values, 2);
@@ -80,11 +135,12 @@ pub(crate) fn particles(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
         std::array::from_fn(|i| number(values, 10 + i));
     let (birth_color, death_color) = (rgb(values, 14), rgb(values, 15));
     let seed = number(values, 16).max(0.0) as u32;
+    let streak = number(values, 17).max(0.0);
     let (animation, shape, fade, transfer) = (
-        choice(values, 17),
         choice(values, 18),
-        choice(values, 19),
+        Shape::of(choice(values, 19)),
         choice(values, 20),
+        choice(values, 21),
     );
     let mut out = Pixels::transparent(pixels.width(), pixels.height());
     let now = space.time as f32;
@@ -104,6 +160,13 @@ pub(crate) fn particles(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
         let first = first.max((last + 1).saturating_sub(MOST_PARTICLES as u64));
         let [a, b, c, d, ..] = space.transform.as_coeffs();
         let scale = ((a * d - b * c).abs().sqrt()) as f32;
+        // The layer's axes on the grid, one px of the layer long, which a
+        // star's rays follow.
+        let axes = [[a as f32, b as f32], [c as f32, d as f32]];
+        let on_grid = |at: [f32; 2]| {
+            let p = space.transform * Point::new(f64::from(at[0]), f64::from(at[1]));
+            [p.x as f32, p.y as f32]
+        };
         for i in first..=last {
             // The total never falls, so once one is never born, none after it is.
             let Some(born) = births.passes(i as f32) else {
@@ -131,13 +194,8 @@ pub(crate) fn particles(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
                 }
             };
             let speed = velocity * (1.0 + (draw(3) - 0.5) * extra.min(2.0));
-            let at = flight(
-                start,
-                [heading.cos() * speed, heading.sin() * speed],
-                gravity,
-                resistance,
-                age,
-            );
+            let speed = [heading.cos() * speed, heading.sin() * speed];
+            let at = |age: f32| flight(start, speed, gravity, resistance, age);
             let size = (birth_size + (death_size - birth_size) * life)
                 * (1.0 + (draw(4) - 0.5) * 2.0 * variation);
             let opacity = max_opacity
@@ -155,75 +213,174 @@ pub(crate) fn particles(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
                 };
             let color: [f32; 3] =
                 std::array::from_fn(|c| birth_color[c] + (death_color[c] - birth_color[c]) * life);
-            let centre = space.transform * Point::new(f64::from(at[0]), f64::from(at[1]));
-            splat(
-                &mut out,
-                [centre.x as f32, centre.y as f32],
-                (size * scale / 2.0).max(0.35),
+            let paint = Paint {
                 color,
-                opacity.clamp(0.0, 1.0),
-                shape,
+                opacity: opacity.clamp(0.0, 1.0),
                 transfer,
-            );
+            };
+            let centre = on_grid(at(age));
+            match shape {
+                // Back along its path, no further than its birth.
+                Shape::Line => streak_line(
+                    &mut out,
+                    [on_grid(at((age - streak).max(0.0))), centre],
+                    LINE_WIDTH * scale,
+                    paint,
+                ),
+                Shape::Star => star(&mut out, centre, size.max(0.0), (axes, scale), paint),
+                dot => splat(&mut out, centre, (size * scale / 2.0).max(0.35), dot, paint),
+            }
         }
     }
     *pixels = out;
 }
 
-/// Draws one particle of `radius` px at `centre`: a soft dot (`faded`), a
-/// solid one (`disc`), or a ring (`bubble`), laid on by `transfer`:
-/// over (0), screen (1) or add (2).
-fn splat(
-    out: &mut Pixels,
-    centre: [f32; 2],
-    radius: f32,
+/// How a particle is laid on: its straight colour, its opacity, and the
+/// `transfer`, over (0), screen (1) or add (2).
+#[derive(Clone, Copy, Debug)]
+struct Paint {
     color: [f32; 3],
     opacity: f32,
-    shape: usize,
     transfer: usize,
+}
+
+impl Paint {
+    /// Lays the paint on `p` at `cover`, a share of the pixel.
+    fn lay(&self, p: &mut [f32; 4], cover: f32) {
+        let a = cover * self.opacity;
+        if a <= 0.0 {
+            return;
+        }
+        let src = [self.color[0] * a, self.color[1] * a, self.color[2] * a, a];
+        *p = match self.transfer {
+            1 => std::array::from_fn(|c| p[c] + src[c] - p[c] * src[c]),
+            2 => std::array::from_fn(|c| (p[c] + src[c]).min(1.0)),
+            _ => std::array::from_fn(|c| src[c] + p[c] * (1.0 - a)),
+        };
+    }
+}
+
+/// Lays `cover(x, y)` of `paint` on the pixels whose centres lie within
+/// `[x0, x1) × [y0, y1)` of the grid, clipped to the frame. `cover` gets
+/// the pixel's centre.
+fn cover_box(
+    out: &mut Pixels,
+    [x0, y0, x1, y1]: [f32; 4],
+    paint: Paint,
+    cover: impl Fn(f32, f32) -> f32,
 ) {
-    if opacity <= 0.0 {
+    if paint.opacity <= 0.0 {
         return;
     }
     let (width, height) = (i64::from(out.width()), i64::from(out.height()));
-    let reach = radius + 1.0;
-    let (x0, x1) = (
-        (centre[0] - reach).floor() as i64,
-        (centre[0] + reach).ceil() as i64,
-    );
-    let (y0, y1) = (
-        (centre[1] - reach).floor() as i64,
-        (centre[1] + reach).ceil() as i64,
-    );
+    let (x0, x1) = (x0.floor() as i64, x1.ceil() as i64);
+    let (y0, y1) = (y0.floor() as i64, y1.ceil() as i64);
     let data = out.data_mut();
     for y in y0.max(0)..y1.min(height) {
         for x in x0.max(0)..x1.min(width) {
-            let d = ((x as f32 + 0.5 - centre[0]).powi(2) + (y as f32 + 0.5 - centre[1]).powi(2))
-                .sqrt();
-            let cover = match shape {
-                // A soft dot, densest at its centre.
-                0 => {
-                    let t = (1.0 - d / radius).max(0.0);
-                    t * t
-                }
-                // A solid dot with a soft pixel at its edge.
-                1 => (radius - d + 0.5).clamp(0.0, 1.0),
-                // A ring a fifth of its radius thick.
-                _ => (radius * 0.1 + 0.5 - (d - radius * 0.9).abs()).clamp(0.0, 1.0),
-            };
-            let a = cover * opacity;
-            if a <= 0.0 {
-                continue;
+            let c = cover(x as f32 + 0.5, y as f32 + 0.5);
+            if c > 0.0 {
+                paint.lay(&mut data[(y * width + x) as usize], c);
             }
-            let p = &mut data[(y * width + x) as usize];
-            let src = [color[0] * a, color[1] * a, color[2] * a, a];
-            *p = match transfer {
-                1 => std::array::from_fn(|c| p[c] + src[c] - p[c] * src[c]),
-                2 => std::array::from_fn(|c| (p[c] + src[c]).min(1.0)),
-                _ => std::array::from_fn(|c| src[c] + p[c] * (1.0 - a)),
-            };
         }
     }
+}
+
+/// Draws one dot of `radius` px at `centre`: a soft dot ([`Shape::Faded`]),
+/// a solid one ([`Shape::Disc`]), or a ring ([`Shape::Bubble`]).
+fn splat(out: &mut Pixels, centre: [f32; 2], radius: f32, shape: Shape, paint: Paint) {
+    let reach = radius + 1.0;
+    let bounds = [
+        centre[0] - reach,
+        centre[1] - reach,
+        centre[0] + reach,
+        centre[1] + reach,
+    ];
+    cover_box(out, bounds, paint, |x, y| {
+        let d = ((x - centre[0]).powi(2) + (y - centre[1]).powi(2)).sqrt();
+        match shape {
+            Shape::Faded => {
+                let t = (1.0 - d / radius).max(0.0);
+                t * t
+            }
+            Shape::Disc => (radius - d + 0.5).clamp(0.0, 1.0),
+            _ => (radius * 0.1 + 0.5 - (d - radius * 0.9).abs()).clamp(0.0, 1.0),
+        }
+    });
+}
+
+/// How much of a pixel `d` px from a stroke's middle line a stroke `width`
+/// px wide covers: a box one pixel wide slid across it, so a stroke of 1 px
+/// on a pixel's centre fills it, and a thinner one fills its share at most.
+fn across(d: f32, width: f32) -> f32 {
+    (width / 2.0 + 0.5 - d).clamp(0.0, width.min(1.0))
+}
+
+/// Draws a streak from `ends[0]` to `ends[1]`, `width` px wide with round
+/// ends; one of no length is a dot `width` across.
+fn streak_line(out: &mut Pixels, [from, to]: [[f32; 2]; 2], width: f32, paint: Paint) {
+    let reach = width / 2.0 + 1.0;
+    let bounds = [
+        from[0].min(to[0]) - reach,
+        from[1].min(to[1]) - reach,
+        from[0].max(to[0]) + reach,
+        from[1].max(to[1]) + reach,
+    ];
+    let run = [to[0] - from[0], to[1] - from[1]];
+    let long = run[0] * run[0] + run[1] * run[1];
+    cover_box(out, bounds, paint, |x, y| {
+        let off = [x - from[0], y - from[1]];
+        // The nearest point of the segment.
+        let t = match long > 0.0 {
+            true => ((off[0] * run[0] + off[1] * run[1]) / long).clamp(0.0, 1.0),
+            false => 0.0,
+        };
+        across((off[0] - run[0] * t).hypot(off[1] - run[1] * t), width)
+    });
+}
+
+/// Draws a star `size` px of the layer at `centre`: four rays along the
+/// layer's `axes` (each one px of the layer on the grid, `scale` px across
+/// on average), reaching
+/// [`STAR_REACH`] sizes from the centre, [`STAR_THICKNESS`] sizes thick
+/// there, each thinning and fading to its tip as `1 - (d / reach)²`.
+fn star(
+    out: &mut Pixels,
+    centre: [f32; 2],
+    size: f32,
+    (axes, scale): ([[f32; 2]; 2], f32),
+    paint: Paint,
+) {
+    // Each ray on the grid: its unit direction and its reach in px.
+    let rays = axes.map(|axis| {
+        let long = axis[0].hypot(axis[1]);
+        match long > 0.0 {
+            true => ([axis[0] / long, axis[1] / long], STAR_REACH * size * long),
+            false => ([0.0, 0.0], 0.0),
+        }
+    });
+    let thickness = STAR_THICKNESS * size * scale;
+    let reach = rays[0].1.max(rays[1].1) + 1.0;
+    let bounds = [
+        centre[0] - reach,
+        centre[1] - reach,
+        centre[0] + reach,
+        centre[1] + reach,
+    ];
+    cover_box(out, bounds, paint, |x, y| {
+        let off = [x - centre[0], y - centre[1]];
+        rays.iter()
+            .map(|&(dir, reach)| {
+                if reach <= 0.0 {
+                    return 0.0;
+                }
+                let along = (off[0] * dir[0] + off[1] * dir[1]).abs();
+                let aside = (off[0] * dir[1] - off[1] * dir[0]).abs();
+                let left = (1.0 - (along / reach).powi(2)).max(0.0);
+                across(aside, thickness * left.sqrt()) * left
+            })
+            .fold(0.0, f32::max)
+    });
 }
 
 #[cfg(test)]

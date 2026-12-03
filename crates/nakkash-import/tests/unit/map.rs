@@ -539,6 +539,34 @@ mod effects {
         }
     }
 
+    /// CC Particle Systems II's Particle Type, Line (1) when the project
+    /// leaves it out, becomes `shape`: a line reaching back one frame of
+    /// its composition (10 a second here), a star, a shaded sphere as a
+    /// disc; a textured type, which the scene cannot draw, is reported.
+    #[rstest::rstest]
+    #[case::left_out(None, Some("line"))]
+    #[case::line(Some(1.0), Some("line"))]
+    #[case::star(Some(2.0), Some("star"))]
+    #[case::shaded_sphere(Some(4.0), Some("disc"))]
+    #[case::textured(Some(11.0), None)]
+    fn a_particle_type_becomes_a_shape(#[case] code: Option<f64>, #[case] shape: Option<&str>) {
+        let rows = code
+            .map(|code| Child::Property(number("CC Particle Systems II-0018", code)))
+            .into_iter()
+            .collect();
+        let import = imported(vec![group("CC Particle Systems II", rows)]).expect("imports");
+        let fx = &import.json["layers"][0]["fx"][0];
+        assert_eq!(fx["streak"], json!(0.1), "{fx}");
+        let reported = import
+            .mapping
+            .by_what()
+            .contains_key("a `shape` the scene does not have");
+        match shape {
+            Some(shape) => assert!(fx["shape"] == json!(shape) && !reported, "{fx}"),
+            None => assert!(fx.get("shape").is_none() && reported, "{fx}"),
+        }
+    }
+
     /// The channel menu and the sliders of a levels effect only show the
     /// levels its data keeps: without data, the effect changes nothing.
     #[test]

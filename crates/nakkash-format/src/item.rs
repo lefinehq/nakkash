@@ -827,6 +827,13 @@ pub static PARTICLES: Registry = Registry {
             Some((0.0, 100_000.0)),
             "which particles they are",
         ),
+        number(
+            "streak",
+            1.0 / 24.0,
+            Some((0.0, 10.0)),
+            "how far back in time a `line` particle reaches along its path, in seconds: \
+             one frame of the composition, as After Effects draws its lines",
+        ),
     ],
 };
 
@@ -2978,9 +2985,11 @@ pub static EFFECTS: [ItemKind; 46] = [
             },
             SettingSpec {
                 name: "shape",
-                choices: &["faded", "disc", "bubble"],
+                choices: &["faded", "disc", "bubble", "line", "star"],
                 default: "faded",
-                doc: "what a particle looks like: a soft dot, a solid one, or a ring",
+                doc: "what a particle looks like: a soft dot, a solid one, a ring, a streak \
+                      `streak` seconds of its path long whatever its size, or a star of four \
+                      rays reaching twice its size",
             },
             SettingSpec {
                 name: "opacity-map",

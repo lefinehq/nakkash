@@ -170,6 +170,7 @@ particles max-opacity = Number(0.75)
 particles birth-color = Color([0.98, 0.98, 0.125, 1.0])
 particles death-color = Color([0.784, 0.063, 0.063, 1.0])
 particles seed = Number(0.0)
+particles streak = Number(0.041666666666666664)
 particles animation = "explosive"
 particles shape = "faded"
 particles opacity-map = "fade-out"

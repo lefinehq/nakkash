@@ -267,6 +267,12 @@ const LINE_JOINS: &[(i64, &str)] = &[(1, "miter"), (2, "round"), (3, "bevel")];
 const FILL_RULES: &[(i64, &str)] = &[(1, "nonzero"), (2, "evenodd")];
 const GRADIENT_TYPES: &[(i64, &str)] = &[(1, "linear"), (2, "radial")];
 
+/// The properties that hold one frame of their layer's composition, in
+/// seconds, by the scene kind they belong to: what an effect works out over
+/// a frame, such as the stretch of path CC Particle Systems II draws a line
+/// particle along.
+pub(super) const FRAME_TIMES: &[(&str, &str)] = &[("particles", "streak")];
+
 /// The group of a stroke's dashes, whose properties are the stroke's own.
 pub(super) const DASHES: &str = "ADBE Vector Stroke Dashes";
 
@@ -360,8 +366,9 @@ const EXPOSURE_SPACES: &[(i64, &str)] = &[(0, "linear"), (1, "gamma")];
 // per unit of velocity and gravity, drag a second per unit of resistance,
 // px per unit of size. Read off the corpus's reference frames.
 const CC_RATE: f64 = 120.0;
-const CC_SPEED: f64 = 250.0;
-const CC_RESISTANCE: f64 = 0.1;
+const CC_SPEED: f64 = 800.0;
+const CC_GRAVITY: f64 = 250.0;
+const CC_RESISTANCE: f64 = 0.138;
 const CC_SIZE: f64 = 100.0;
 const CC_ANIMATIONS: &[(i64, &str)] = &[
     (1, "explosive"),
@@ -369,7 +376,14 @@ const CC_ANIMATIONS: &[(i64, &str)] = &[
     (8, "direction"),
     (9, "direction"),
 ];
-const CC_SHAPES: &[(i64, &str)] = &[(4, "disc"), (5, "faded"), (6, "faded"), (7, "bubble")];
+const CC_SHAPES: &[(i64, &str)] = &[
+    (1, "line"),
+    (2, "star"),
+    (4, "disc"),
+    (5, "faded"),
+    (6, "faded"),
+    (7, "bubble"),
+];
 const CC_OPACITY_MAPS: &[(i64, &str)] = &[
     (1, "constant"),
     (2, "fade-out-sharp"),
@@ -2750,7 +2764,7 @@ pub(super) static KINDS: [Kind; 65] = [
             row(
                 "CC Particle Systems II-0012",
                 To::Prop("gravity"),
-                Times(CC_SPEED),
+                Times(CC_GRAVITY),
                 Parameter,
             ),
             row(
@@ -2783,11 +2797,12 @@ pub(super) static KINDS: [Kind; 65] = [
                 Number,
                 Absent,
             ),
+            // Left out, it is the effect's default, Line (1).
             row(
                 "CC Particle Systems II-0018",
                 To::Setting("shape", CC_SHAPES),
                 Number,
-                Absent,
+                Missing::Number(1.0),
             ),
             row(
                 "CC Particle Systems II-0019",

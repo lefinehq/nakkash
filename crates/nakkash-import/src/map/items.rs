@@ -825,6 +825,21 @@ impl Walk<'_> {
         if kind.part(rows::DASHES).is_some() {
             self.repeat_dashes(&properties, &mut out, &place);
         }
+        for (_, target) in rows::FRAME_TIMES
+            .iter()
+            .filter(|(item, _)| *item == kind.item)
+        {
+            let frame = 1.0 / place.frame_rate;
+            let rest = sink
+                .registry
+                .target(target)
+                .and_then(rest_json)
+                .and_then(|rest| rest.as_f64());
+            // The scene's rest is a frame at 24 a second, to a float's rounding.
+            if frame.is_finite() && rest.is_none_or(|rest| (rest - frame).abs() > 1e-6) {
+                out.keys.insert((*target).into(), json!(frame));
+            }
+        }
         let primary = match scene_kind.primary {
             // A gradient's stops come from its colours' row.
             Primary::Items(_) if sub_items.is_empty() => {
