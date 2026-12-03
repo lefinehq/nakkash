@@ -599,10 +599,11 @@ impl ProjectHost {
 }
 
 /// How many of an expression's units make one of the project's: a layer's
-/// scale and opacity are percent to an expression and fractions in the file.
+/// scale and opacity and a mask's opacity are percent to an expression and
+/// fractions in the file.
 fn unit(match_name: &str) -> f64 {
     match match_name {
-        "ADBE Scale" | "ADBE Opacity" => 100.0,
+        "ADBE Scale" | "ADBE Opacity" | "ADBE Mask Opacity" => 100.0,
         _ => 1.0,
     }
 }
