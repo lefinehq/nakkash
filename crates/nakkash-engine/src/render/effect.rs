@@ -20,7 +20,8 @@ use super::color;
 /// A diagnostic at `fx[i]` for an effect or parameter the rasteriser has no
 /// row for, or a value it does not accept.
 pub(super) fn effects(node: &NodeState, outlines: &[Option<usize>]) -> Result<Vec<Effect>> {
-    node.fx
+    let mut effects = node
+        .fx
         .iter()
         .enumerate()
         .map(|(i, item)| {
@@ -31,7 +32,50 @@ pub(super) fn effects(node: &NodeState, outlines: &[Option<usize>]) -> Result<Ve
                 None => effect,
             })
         })
-        .collect()
+        .collect::<Result<Vec<_>>>()?;
+    for (i, item) in node.finish.iter().enumerate() {
+        if let Some(overlay) = overlay(item).map_err(|e| e.under(format!("finish[{i}]")))? {
+            effects.push(overlay);
+        }
+    }
+    Ok(effects)
+}
+
+/// A finish this build draws, as the last of its layer's effects ([D99]):
+/// a colour `overlay` laid by `normal`. Such an overlay changes each pixel's
+/// colour towards its own by its opacity and keeps the pixel's alpha, which
+/// on premultiplied pixels is linear in colour and alpha alike. A linear
+/// change of each pixel is the same before or after anything else linear
+/// the layer goes through on its way to where it lands: its transform's
+/// resampling, its 3D projection, its masks, matte and opacity, motion
+/// blur's averaging. So the `fill` effect run last, in the layer's own
+/// space, gives the pixels the overlay gives where the layer lands. `None`
+/// for a shadow, and for an overlay by any other mode, which the renderer
+/// leaves out ([`crate::undrawn`]).
+///
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+fn overlay(item: &ItemState) -> Result<Option<Effect>> {
+    use nakkash_format::item::props::{OVERLAY_COLOR, OVERLAY_OPACITY};
+    if !drawn(item) {
+        return Ok(None);
+    }
+    let fill = Effect::new(
+        "fill",
+        &[
+            ("color", ParamValue::Color(color(item.color(OVERLAY_COLOR)))),
+            (
+                "opacity",
+                ParamValue::Number(item.number(OVERLAY_OPACITY).clamp(0.0, 1.0) as f32),
+            ),
+        ],
+    )?;
+    Ok(Some(fill))
+}
+
+/// Whether this build draws the finish `item`: a colour overlay laid by
+/// `normal` ([`overlay`]).
+pub(crate) fn drawn(item: &ItemState) -> bool {
+    item.kind.name == "overlay" && item.setting("mode") == "normal"
 }
 
 /// `effects`, the rasteriser's effects for `node`'s `fx`, with each corner

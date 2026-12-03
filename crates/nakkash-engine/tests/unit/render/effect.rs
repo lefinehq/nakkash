@@ -101,6 +101,44 @@ fn a_layers_effects_keep_their_order_and_values() {
     assert!(effects.iter().all(|e| e.spec().name == "fill"));
 }
 
+/// A colour overlay by normal is drawn as a `fill` after the layer's own
+/// effects, with its colour and opacity ([D112]); a shadow and an overlay by
+/// another mode add nothing, and a hidden overlay is not drawn.
+///
+/// [D112]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d112-a-colour-overlay-laid-by-normal-is-drawn-as-its-layers-last-effect
+#[test]
+fn a_normal_overlay_is_the_layers_last_effect_a_fill() {
+    let frame = list(
+        &scene(
+            r##"{"id":"a","rect":"10x10","fx":[{"fill":"#0000FF"}],"finish":[
+              {"shadow":5},
+              {"overlay":"#FFFFFF","opacity":0.5},
+              {"overlay":"#00FF00","mode":"multiply"},
+              {"overlay":"#FF0000","hidden":true}]}"##,
+        ),
+        0.0,
+    );
+    let effects = &only_layer(&frame).effects;
+    let values: Vec<&[ParamValue]> = effects.iter().map(Effect::values).collect();
+    assert_eq!(
+        values,
+        [
+            &[
+                ParamValue::Color(nakkash_raster::Color::rgba(0.0, 0.0, 1.0, 1.0)),
+                ParamValue::Number(1.0),
+                ParamValue::Number(1.0),
+                ParamValue::Choice(0)
+            ][..],
+            &[
+                ParamValue::Color(nakkash_raster::Color::rgba(1.0, 1.0, 1.0, 1.0)),
+                ParamValue::Number(0.5),
+                ParamValue::Number(1.0),
+                ParamValue::Choice(0)
+            ][..],
+        ]
+    );
+}
+
 /// A path through `points`, with no handles.
 fn path(points: &[[f64; 2]]) -> Value {
     Value::Path(Path::new(

@@ -1,8 +1,9 @@
 //! What a scene holds that this build reads and keeps but does not draw
-//! yet: a layer's `finish` ([D99]). The format reads it, the scene compiles
-//! and evaluates it, and the renderer leaves it out, so every frame is drawn
-//! as it was before finishes were read. A session says so once, when it
-//! opens, through the [`TARGET`] log target, which the CLI shows whatever
+//! yet: the items of a layer's `finish` ([D99]) other than a colour
+//! `overlay` laid by `normal`, which the renderer draws as the layer's last
+//! effect. The format reads every finish, the scene compiles and evaluates
+//! it, and the renderer leaves the others out. A session says so once, when
+//! it opens, through the [`TARGET`] log target, which the CLI shows whatever
 //! its log level, as it shows deprecations.
 //!
 //! [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
@@ -10,6 +11,7 @@
 use std::fmt;
 
 use nakkash_format::Scene;
+use nakkash_format::item::Item;
 
 /// The `tracing` target of the note, which the CLI shows whatever its log
 /// level.
@@ -28,15 +30,16 @@ pub struct Undrawn {
 
 impl Undrawn {
     /// The layers of `scene`, at any depth, with a finish item that is not
-    /// hidden; `None` when there is none.
+    /// hidden and that this build does not draw ([`drawn`]); `None` when
+    /// there is none.
     pub fn of(scene: &Scene) -> Option<Undrawn> {
         let layers: Vec<String> = scene
             .addresses()
             .into_iter()
             .filter(|address| {
-                scene
-                    .find(address)
-                    .is_some_and(|layer| layer.finish.iter().any(|item| !item.hidden))
+                scene.find(address).is_some_and(|layer| {
+                    layer.finish.iter().any(|item| !item.hidden && !drawn(item))
+                })
             })
             .map(|address| address.to_string())
             .collect();
@@ -49,6 +52,12 @@ impl Undrawn {
             tracing::warn!(target: TARGET, "{undrawn}");
         }
     }
+}
+
+/// Whether this build draws the finish item `item`: a colour `overlay`
+/// laid by `normal`, as the renderer's effects do.
+pub fn drawn(item: &Item) -> bool {
+    item.kind.name == "overlay" && item.setting("mode") == "normal"
 }
 
 impl fmt::Display for Undrawn {
