@@ -107,7 +107,7 @@ impl<'p> Walk<'p> {
         // A shape or text layer is always continuously rasterised: a flat
         // one runs its effects over the composition it sits in, after its
         // transform, with their points in that composition's px (D120).
-        let continuous = matches!(layer.kind, LayerKind::Shape | LayerKind::Text)
+        let continuous = matches!(layer.kind, LayerKind::Shape)
             && !layer.switches.three_d
             && !layer.switches.adjustment;
         let place = Place {
