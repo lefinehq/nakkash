@@ -480,8 +480,14 @@ fn matted(
                     && !matches!(state.nodes[i].content, ContentState::Comp(..))
                     && !matches!(std::env::var("NK_FX_SPACE").as_deref(), Err(_) | Ok("canvas"))
                 {
-                    true => fx_space(&state.nodes[i]).inverse(),
+                    true => fx_space(&state.nodes[i]).inverse() * state.nodes[i].transform,
                     false => Affine::IDENTITY,
+                };
+                // EXPERIMENT: a collapsed shape or text layer lays what it
+                // reads on its own box, as uncollapsed, then into its space.
+                let onto = match space == Affine::IDENTITY {
+                    true => onto,
+                    false => effect_box(sources, &state.nodes[i], around),
                 };
                 Arc::new(Node::Layer(Layer {
                     transform: space * laid(item, from, onto),
