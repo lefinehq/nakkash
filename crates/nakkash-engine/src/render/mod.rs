@@ -1013,7 +1013,7 @@ fn drawing(
         const POINTS: &[&str] = &[
             "start", "end", "center", "point-1", "point-2", "point-3", "point-4", "to",
             "top-left", "top-right", "bottom-left", "bottom-right", "corner", "start-x",
-            "start-y", "end-x", "end-y", "anchor", "position", "offset",
+            "start-y", "end-x", "end-y", "anchor", "position", "offset", "sub-offset",
         ];
         let back = m.inverse();
         let effects = effects
