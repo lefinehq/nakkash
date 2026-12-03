@@ -251,7 +251,13 @@ fn fine_dashes(item: &Map<String, Value>) -> bool {
 
 /// Every root layer moved into a composition shown at twice its size on a
 /// canvas twice the size; none when the scene draws something of
-/// [`ON_THE_GRID`] or dashes finer than [`LEAST_DASH_REPEAT`].
+/// [`ON_THE_GRID`] or dashes finer than [`LEAST_DASH_REPEAT`]. The instance
+/// collapses its composition, so its outlines are drawn at twice their
+/// size: an uncollapsed one, magnified, is drawn as its own px and
+/// resampled, as After Effects draws it ([D122]), which is not the same
+/// drawing at a finer grid.
+///
+/// [D122]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d122-an-uncollapsed-composition-is-drawn-on-its-own-px-and-resampled
 pub fn supersample(scene: &Value) -> Option<Other> {
     if drawn_on_the_grid(scene) {
         return None;
@@ -260,6 +266,7 @@ pub fn supersample(scene: &Value) -> Option<Other> {
     let mut doubled = precomp_with(scene, true, |shown| {
         shown.insert("scale".to_owned(), json!([2, 2]));
         shown.insert("position".to_owned(), json!([w, h]));
+        shown.insert("collapse".to_owned(), json!(true));
     })?;
     doubled[key::SIZE] = json!(format!("{}x{}", 2.0 * w, 2.0 * h));
     Some(Other {
