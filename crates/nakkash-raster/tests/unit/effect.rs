@@ -18,6 +18,56 @@ fn every_effect_has_a_unique_name_and_documented_parameters() {
 }
 
 #[test]
+fn spreading_effects_spill_past_the_box_by_their_reach() {
+    let effect = |name: &str, params: &[(&str, ParamValue)]| Effect::new(name, params).unwrap();
+    let blur = |edges| {
+        effect(
+            "gaussian-blur",
+            &[
+                ("blurriness", ParamValue::Number(20.0)),
+                ("edges", ParamValue::Choice(edges)),
+            ],
+        )
+    };
+    // Four standard deviations of the Gaussian a blurriness gives.
+    assert!((blur(0).spills().unwrap() - 24.0).abs() < 1e-4);
+    assert_eq!(blur(1).spills(), None);
+    let boxes = |edges| {
+        effect(
+            "box-blur",
+            &[
+                ("radius", ParamValue::Number(3.0)),
+                ("edges", ParamValue::Choice(edges)),
+            ],
+        )
+    };
+    // The radius and the px beyond it, once for each of its three default passes.
+    assert_eq!(boxes(0).spills(), Some(12.0));
+    assert_eq!(boxes(1).spills(), None);
+    assert_eq!(
+        effect("drop-shadow", &[("distance", ParamValue::Number(30.0))]).spills(),
+        Some(30.0)
+    );
+    assert!(
+        effect("glow", &[("radius", ParamValue::Number(87.0))])
+            .spills()
+            .unwrap()
+            > 87.0
+    );
+    // Nothing spreads at a reach of 0, and effects that do not spread stay put.
+    assert_eq!(
+        effect("gaussian-blur", &[("blurriness", ParamValue::Number(0.0))]).spills(),
+        None
+    );
+    assert_eq!(effect("invert", &[]).spills(), None);
+    assert_eq!(effect("wrap", &[]).spills(), None);
+    // The box grows by the spill on every side.
+    let grown = effect("drop-shadow", &[("distance", ParamValue::Number(30.0))])
+        .grown(Rect::new(0.0, 0.0, 100.0, 50.0));
+    assert_eq!(grown, Rect::new(-30.0, -30.0, 130.0, 80.0));
+}
+
+#[test]
 fn every_effect_says_how_far_it_reaches() {
     for spec in EFFECTS {
         let effect = Effect::new(spec.name, &[]).unwrap();

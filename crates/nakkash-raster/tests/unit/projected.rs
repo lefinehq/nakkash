@@ -631,7 +631,21 @@ fn extents_grow_by_effects_and_shrink_to_the_clip() {
         vec![Effect::new("gaussian-blur", &[("blurriness", ParamValue::Number(10.0))]).unwrap()];
     assert!(near(extent(&layer), Rect::new(-12.0, -12.0, 112.0, 62.0)));
     assert!((read_reach(&layer).unwrap() - 12.0).abs() < 1e-4);
+    // The blur spreads past the clip as far as it reaches (D116): the clip
+    // grows by its 12 px, and what the blur draws stays inside both.
     layer.clip = Some(Clip::Rect(Rect::new(0.0, 0.0, 50.0, 200.0)));
+    assert!(near(extent(&layer), Rect::new(-12.0, -12.0, 62.0, 62.0)));
+    // A blur that repeats its edges spreads nothing past them: the clip cuts it.
+    layer.effects = vec![
+        Effect::new(
+            "gaussian-blur",
+            &[
+                ("blurriness", ParamValue::Number(10.0)),
+                ("edges", ParamValue::Choice(1)),
+            ],
+        )
+        .unwrap(),
+    ];
     assert!(near(extent(&layer), Rect::new(0.0, 0.0, 50.0, 62.0)));
     // Tiles grow the box and the clip with it, by how far they reach.
     layer.effects = vec![
