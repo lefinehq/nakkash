@@ -1,14 +1,17 @@
 name: CI
 
-# Pull requests run the quick jobs (fmt, deny, hygiene) and the examples'
-# check, and merge into `development` after the contributor's local checks.
-# The full Linux and macOS builds, tests and coverage run on each push to
-# `development` and `main`, and `main` moves to a `development` commit only
-# after they passed on it.
+# Pull requests and the merge queue run the Linux `check` (build, clippy,
+# every workspace test, doctests, docs) and the quick jobs (fmt, examples,
+# deny, hygiene). `development` takes changes only through the merge queue,
+# which runs these jobs again on the queued commits combined with the newest
+# `development`, so two changes that each pass alone but break together never
+# land. The macOS `check` and coverage run on each push to `development` and
+# `main`, and `main` moves to a `development` commit only after they passed.
 on:
   push:
     branches: [main, development]
   pull_request:
+  merge_group:
   workflow_dispatch:
 
 # One run per branch at a time. A push waits for the run before it to finish
@@ -20,11 +23,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Linux only on pull requests and in the merge queue; Linux and macOS on push.
   check:
-    if: github.event_name != 'pull_request'
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -32,6 +35,10 @@ jobs:
       # installs the toolchain pinned in rust-toolchain.toml.
       - name: Install toolchain
         run: rustup toolchain install
+      # Pull requests and queued changes start from the last push's build.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: check
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       # The learned-model commands are behind the CLI's `ml` feature (D80),
@@ -53,7 +60,7 @@ jobs:
   # inference runtime and the models, and its gates run where they are
   # (D81, D86).
   coverage:
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -66,9 +73,9 @@ jobs:
       - uses: taiki-e/install-action@cargo-nextest
       - run: cargo llvm-cov nextest --workspace --locked --exclude-from-report nakkash-gpu --exclude-from-report nakkash-onnx --fail-under-lines 85
 
-  # Formatting, the one part of `check` that is quick enough for pull requests.
+  # Formatting on its own, so a pull request sees a format slip in seconds.
   fmt:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -113,3 +120,13 @@ jobs:
       - run: taplo fmt --check
       # Our crates only: the owned rasteriser crate in vendor/ keeps its own manifest.
       - run: cargo machete crates
+      # Decision records are numbered once: two changes written side by side
+      # can claim the same number, and the merge queue runs this on them
+      # combined, so the second one is sent back to take the next free number.
+      - name: Decision numbers are unique
+        run: |
+          dup=$(grep -oE '^### D[0-9]+\.' docs/design/decisions.md | sort | uniq -d)
+          if [ -n "$dup" ]; then
+            echo "::error file=docs/design/decisions.md::decision numbers used twice: $dup; renumber yours to the next free one"
+            exit 1
+          fi

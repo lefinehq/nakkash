@@ -20,11 +20,12 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-CI runs the same commands on Linux and macOS on each push to `development` and `main`. On pull requests it runs the quick jobs (formatting, cargo-deny and the hygiene checks) and the examples' check: `cargo nextest run -p nakkash-cli --test examples`, which runs `nakkash check`, pixel gates included, on every scene in `examples/` and fails on anything it finds ([D107](docs/design/decisions.md#d107-every-shipped-example-passes-the-whole-check-on-every-pull-request)). Run it before you open a pull request that changes what a scene draws or what the check reports, or that edits an example: it takes about 4 minutes on four threads.
+CI runs these commands on Linux on every pull request and again in the merge queue, and on Linux and macOS on each push to `development` and `main`. Pull requests also run the quick jobs (formatting, cargo-deny and the hygiene checks) and the examples' check: `cargo nextest run -p nakkash-cli --test examples`, which runs `nakkash check`, pixel gates included, on every scene in `examples/` and fails on anything it finds ([D107](docs/design/decisions.md#d107-every-shipped-example-passes-the-whole-check-on-every-pull-request)). Run it before you open a pull request that changes what a scene draws or what the check reports, or that edits an example: it takes about 4 minutes on four threads.
 
 ## Branches
 
-- Open pull requests against `development`. They merge once these local checks pass.
+- Open pull requests against `development`. They land through the merge queue: `gh pr merge --squash --auto` queues the pull request once its checks pass, and the queue runs CI again on it combined with the newest `development` before it lands. A pull request the queue sends back needs a rebase and a fix; nothing lands on `development` any other way.
+- A new decision record takes the next free number on `development` when you open the pull request. CI fails when two records share a number, and the later one takes the next free number.
 - `main` only moves forward to a `development` commit whose CI run passed, so `main` is always a commit CI has passed.
 
 ## Where tests live
