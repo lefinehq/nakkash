@@ -124,17 +124,20 @@ fn a_sample_measured_against_its_own_frames_has_no_error() {
         bg: None,
         folder: PathBuf::new(),
     };
-    // The reference: the imported scene itself, drawn every two seconds,
-    // as a sample at half a frame a second compares it.
+    // The reference: the imported scene itself, drawn every second, as a
+    // sample at one frame a second compares it. The star's composition
+    // lasts 4 s, so its frames end before 4 s: at its very end its layer,
+    // which ends with it, no longer shows (D62), and a frame there would
+    // be empty.
     let import = import_scene(STAR, &Options::default(), None).unwrap();
     let session: Session = write_document(&import.json).parse().unwrap();
     let fps = import.json["fps"].as_f64().unwrap();
     fs::create_dir_all(&first.reference).unwrap();
-    for (i, frame) in [0.0, 2.0 * fps, 4.0 * fps].iter().enumerate() {
+    for (i, frame) in [0.0, fps, 2.0 * fps].iter().enumerate() {
         let png = session.render(*frame).unwrap().to_png().unwrap();
         fs::write(first.reference.join(format!("f{i}.png")), png).unwrap();
     }
-    let sample = Sample { fps: 0.5, ..first };
+    let sample = Sample { fps: 1.0, ..first };
     let measure = measure(&sample, &work, &with_images(true)).unwrap().measure;
     assert!(measure.unsupported.is_empty(), "{measure:?}");
     assert_eq!((measure.texts, measure.text_worst), (0, Some(0.0)));
