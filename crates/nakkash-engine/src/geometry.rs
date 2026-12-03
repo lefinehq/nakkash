@@ -61,7 +61,8 @@ pub struct LineGeometry {
     pub start: f64,
     /// Its baseline's y.
     pub baseline: f64,
-    /// How far its characters advance.
+    /// How far all its characters advance, trailing white space included,
+    /// as a project stores it.
     pub width: f64,
     /// Each character's advance, cumulative from `start`; empty where the
     /// project stores none.
@@ -361,7 +362,9 @@ fn lines(text: &StoredText, layout: &TextLayout) -> Vec<LineCheck> {
             characters,
             start: line.x,
             baseline: line.baseline,
-            width: line.width,
+            // A project's width is all its characters advance, trailing
+            // white space included: where the last advance ends.
+            width: line.advances.last().copied().unwrap_or(0.0),
             advances: line.advances.clone(),
             glyphs: layout
                 .runs
