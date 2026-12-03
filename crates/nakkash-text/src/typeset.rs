@@ -41,12 +41,52 @@ use crate::style::{
 
 /// How one justification lays out: Parley's alignment in a box, the last
 /// line's, and for point text where the line sits on the origin (0 starts
-/// there, 0.5 is centred on it, 1 ends there).
+/// there, 0.5 is centred on it, 1 ends there) and which indent moves it.
 struct JustificationRule {
     justification: Justification,
     in_box: Alignment,
     last_line: Option<Alignment>,
     point_anchor: f64,
+    point_indent: PointIndent,
+}
+
+/// Which of its paragraph's indents moves a point-text line, as After
+/// Effects lays it out: the start indent moves a line that starts on the
+/// origin to the right, the end indent moves one that ends there to the
+/// left, and a centred line moves with neither. The layouts After Effects
+/// stores in its projects show it: lines with start and end indents of 53 px
+/// start 53 px right of the origin flush left, end 53 px left of it flush
+/// right, and centre on it, as do centred lines with only an end indent.
+#[derive(Clone, Copy)]
+enum PointIndent {
+    /// The start indent, added.
+    Start,
+    /// The end indent, taken away.
+    End,
+    /// Neither.
+    Neither,
+}
+
+impl PointIndent {
+    /// How far the indent moves a line of `style`, in pixels.
+    fn shift(self, style: &ParagraphStyle) -> f64 {
+        match self {
+            PointIndent::Start => style.start_indent,
+            PointIndent::End => -style.end_indent,
+            PointIndent::Neither => 0.0,
+        }
+    }
+}
+
+/// How far into the space a line leaves Parley's `alignment` moves it: 0 for
+/// flush left (and a justified line, which leaves none), 0.5 centred, 1
+/// flush right.
+fn alignment_anchor(alignment: Alignment) -> f64 {
+    match alignment {
+        Alignment::Center => 0.5,
+        Alignment::Right | Alignment::End => 1.0,
+        Alignment::Left | Alignment::Start | Alignment::Justify => 0.0,
+    }
 }
 
 /// Every justification, as data. A point-text line is its paragraph's last
@@ -57,42 +97,49 @@ const JUSTIFICATIONS: &[JustificationRule] = &[
         in_box: Alignment::Left,
         last_line: None,
         point_anchor: 0.0,
+        point_indent: PointIndent::Start,
     },
     JustificationRule {
         justification: Justification::Right,
         in_box: Alignment::Right,
         last_line: None,
         point_anchor: 1.0,
+        point_indent: PointIndent::End,
     },
     JustificationRule {
         justification: Justification::Center,
         in_box: Alignment::Center,
         last_line: None,
         point_anchor: 0.5,
+        point_indent: PointIndent::Neither,
     },
     JustificationRule {
         justification: Justification::JustifyLastLeft,
         in_box: Alignment::Justify,
         last_line: Some(Alignment::Left),
         point_anchor: 0.0,
+        point_indent: PointIndent::Start,
     },
     JustificationRule {
         justification: Justification::JustifyLastRight,
         in_box: Alignment::Justify,
         last_line: Some(Alignment::Right),
         point_anchor: 1.0,
+        point_indent: PointIndent::End,
     },
     JustificationRule {
         justification: Justification::JustifyLastCenter,
         in_box: Alignment::Justify,
         last_line: Some(Alignment::Center),
         point_anchor: 0.5,
+        point_indent: PointIndent::Neither,
     },
     JustificationRule {
         justification: Justification::JustifyAll,
         in_box: Alignment::Justify,
         last_line: Some(Alignment::Justify),
         point_anchor: 0.0,
+        point_indent: PointIndent::Start,
     },
 ];
 
@@ -327,7 +374,8 @@ impl Typesetter {
             registered: &self.registered,
             base: paragraph.set.start,
         };
-        for line in layout.lines() {
+        let count = layout.len();
+        for (index, line) in layout.lines().enumerate() {
             let metrics = line.metrics();
             let ascent = f64::from(metrics.baseline - metrics.content_block_min_coord);
             let descent = f64::from(metrics.content_block_max_coord - metrics.baseline);
@@ -342,10 +390,24 @@ impl Typesetter {
                 // A point line aligns on its width less the tracking after
                 // its last character, which its width still holds.
                 TextFrame::Point => {
-                    paragraph.style.start_indent + content
+                    rule.point_indent.shift(paragraph.style) + content
                         - rule.point_anchor * (placed.width - placed.trailing)
                 }
-                TextFrame::Box { left, .. } => left + paragraph.style.start_indent + content,
+                // Parley aligns a box line on its whole width; After Effects
+                // on its width less that tracking, as point text, so an
+                // aligned line moves on by its share of it.
+                TextFrame::Box { left, .. } => {
+                    let alignment = match (index + 1 == count, rule.last_line) {
+                        (true, Some(last)) => last,
+                        _ => alignment,
+                    };
+                    let aligned = metrics.offset > 0.0;
+                    let share = match aligned {
+                        true => alignment_anchor(alignment) * placed.trailing,
+                        false => 0.0,
+                    };
+                    left + paragraph.style.start_indent + content + share
+                }
             };
             let shift = line_start - content;
             out.runs.extend(placed.runs.into_iter().map(|mut run| {

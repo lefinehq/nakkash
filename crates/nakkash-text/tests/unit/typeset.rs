@@ -224,6 +224,71 @@ fn tracked_point_lines_align_without_the_tracking_after_their_last_character(
     assert!(close(line.x, -anchor * line.width), "{}", line.x);
 }
 
+/// After Effects' layouts of point text with start and end indents (53 px
+/// each in its own projects): flush left starts at the start indent, flush
+/// right ends at minus the end indent, centred sits on the origin.
+#[rstest]
+#[case::left(Justification::Left, 0.0, 20.0)]
+#[case::right(Justification::Right, 1.0, -30.0)]
+#[case::center(Justification::Center, 0.5, 0.0)]
+#[case::last_left(Justification::JustifyLastLeft, 0.0, 20.0)]
+#[case::last_right(Justification::JustifyLastRight, 1.0, -30.0)]
+#[case::last_center(Justification::JustifyLastCenter, 0.5, 0.0)]
+#[case::all(Justification::JustifyAll, 0.0, 20.0)]
+fn point_lines_move_by_the_indent_of_the_side_they_are_anchored_on(
+    #[case] justification: Justification,
+    #[case] anchor: f64,
+    #[case] shift: f64,
+) {
+    let mut point = StyledText::plain("Hello\nworld", style(REGULAR, 50.0));
+    for paragraph in &mut point.paragraphs {
+        paragraph.justification = justification;
+        paragraph.start_indent = 20.0;
+        paragraph.end_indent = 30.0;
+    }
+    let point = lay(&point);
+    for (i, line) in point.lines.iter().enumerate() {
+        assert!(close(line.x, shift - anchor * line.width), "{}", line.x);
+        let first = point.runs.iter().find(|run| run.line == i).unwrap();
+        assert!(close(first.glyphs[0].x, line.x));
+    }
+}
+
+/// After Effects aligns a box line as it does a point line, on its width
+/// less the tracking after its last character: a centred line moves right
+/// by half that tracking, a flush right one by all of it, and a flush left
+/// or justified one not at all.
+#[rstest]
+#[case::left(Justification::Left, 0.0)]
+#[case::right(Justification::Right, 1.0)]
+#[case::center(Justification::Center, 0.5)]
+#[case::last_right(Justification::JustifyLastRight, 1.0)]
+#[case::last_center(Justification::JustifyLastCenter, 0.5)]
+fn tracked_box_lines_align_without_the_tracking_after_their_last_character(
+    #[case] justification: Justification,
+    #[case] anchor: f64,
+) {
+    let mut styled = boxed("Track", REGULAR, 50.0, justification);
+    styled.runs[0].style.tracking = 200.0;
+    styled.paragraphs[0].start_indent = 20.0;
+    styled.paragraphs[0].end_indent = 30.0;
+    let layout = lay(&styled);
+    let line = &layout.lines[0];
+    let after = 200.0 / 1000.0 * 50.0;
+    let free = 300.0 - 20.0 - 30.0 - (line.width - after);
+    assert!(close(line.x, 10.0 + 20.0 + anchor * free), "{}", line.x);
+    assert!(close(layout.runs[0].glyphs[0].x, line.x));
+}
+
+#[test]
+fn a_box_line_too_wide_to_align_starts_at_the_box() {
+    let mut styled = boxed("Overflowing", REGULAR, 80.0, Justification::Center);
+    styled.runs[0].style.tracking = 200.0;
+    let layout = lay(&styled);
+    assert!(layout.lines[0].width > 300.0);
+    assert!(close(layout.lines[0].x, 10.0), "{}", layout.lines[0].x);
+}
+
 #[rstest]
 #[case::last_left(Justification::JustifyLastLeft, Some(0.0))]
 #[case::last_right(Justification::JustifyLastRight, Some(1.0))]
