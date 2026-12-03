@@ -211,10 +211,12 @@ fn tracked_point_lines_align_without_the_tracking_after_their_last_character(
     point.paragraphs[0].justification = justification;
     let point = lay(&point);
     let line = &point.lines[0];
-    // The width holds the tracking after the last letter, and not the
-    // trailing space; alignment leaves that tracking out too.
+    // The line aligns on all it advances, the trailing space included, less
+    // the tracking after its last character, the space.
     let after = 200.0 / 1000.0 * 50.0;
-    assert!(close(line.x, -anchor * (line.width - after)), "{}", line.x);
+    let full = *line.advances.last().unwrap();
+    assert!(full > line.width, "the width leaves the space out");
+    assert!(close(line.x, -anchor * (full - after)), "{}", line.x);
     // Faux bold's extra advance is not tracking: it aligns like an advance.
     let mut bold = StyledText::plain("Track", style(REGULAR, 50.0));
     bold.runs[0].style.faux_bold = true;
@@ -278,6 +280,92 @@ fn tracked_box_lines_align_without_the_tracking_after_their_last_character(
     let free = 300.0 - 20.0 - 30.0 - (line.width - after);
     assert!(close(line.x, 10.0 + 20.0 + anchor * free), "{}", line.x);
     assert!(close(layout.runs[0].glyphs[0].x, line.x));
+}
+
+/// After Effects counts a point line's trailing white space when it aligns
+/// it: `I Love You ` in m549 is centred on all 220.96 px it advances, and
+/// `creators ` in m596 ends its 282.67 px, space included, on the origin.
+#[rstest]
+#[case::left(Justification::Left, 0.0)]
+#[case::right(Justification::Right, 1.0)]
+#[case::center(Justification::Center, 0.5)]
+fn point_lines_align_on_their_trailing_white_space(
+    #[case] justification: Justification,
+    #[case] anchor: f64,
+) {
+    let mut point = StyledText::plain("Hello  \nworld", style(REGULAR, 50.0));
+    point
+        .paragraphs
+        .iter_mut()
+        .for_each(|p| p.justification = justification);
+    let point = lay(&point);
+    let spaced = &point.lines[0];
+    let full = *spaced.advances.last().unwrap();
+    assert!(full > spaced.width + 20.0, "two spaces: {full}");
+    assert!(close(spaced.x, -anchor * full), "{}", spaced.x);
+    let plain = &point.lines[1];
+    assert!(close(plain.x, -anchor * plain.width), "{}", plain.x);
+}
+
+/// A point line a fit wraps lets the space it wrapped at hang, as a box
+/// line does; only the paragraph's last line counts its trailing space.
+#[test]
+fn a_wrapped_point_line_lets_its_space_hang() {
+    let mut point = StyledText::plain("Hello world again ", style(REGULAR, 50.0));
+    point.paragraphs[0].justification = Justification::Center;
+    let layout = setter().set(&point, Some(200.0)).unwrap();
+    let (last, wrapped) = layout.lines.split_last().unwrap();
+    assert!(!wrapped.is_empty());
+    for line in wrapped {
+        assert!(
+            *line.advances.last().unwrap() > line.width,
+            "it ends in a space"
+        );
+        assert!(close(line.x, -0.5 * line.width), "{}", line.x);
+    }
+    let full = *last.advances.last().unwrap();
+    assert!(close(last.x, -0.5 * full), "{}", last.x);
+}
+
+/// In a box, After Effects lets a line's trailing white space hang past the
+/// edge it aligns to, at a paragraph's end as at a wrap: `Ultra-slim &
+/// screwless ` in m618 ends its letters on the box's right edge and its
+/// space 10.2 px past it.
+#[rstest]
+#[case::left(Justification::Left, 0.0)]
+#[case::right(Justification::Right, 1.0)]
+#[case::center(Justification::Center, 0.5)]
+#[case::last_right(Justification::JustifyLastRight, 1.0)]
+fn box_lines_hang_their_trailing_white_space(
+    #[case] justification: Justification,
+    #[case] anchor: f64,
+) {
+    let text = "Hello  \nThe quick brown fox jumps over the lazy dog";
+    let layout = lay(&boxed(text, REGULAR, 40.0, justification));
+    let ends: Vec<bool> = (0..layout.lines.len())
+        .map(|i| {
+            layout
+                .lines
+                .get(i + 1)
+                .is_none_or(|next| next.paragraph != layout.lines[i].paragraph)
+        })
+        .collect();
+    assert!(layout.lines.len() > 3, "the second paragraph wraps");
+    for (line, ends) in layout.lines.iter().zip(ends) {
+        // A justified paragraph's lines before its last fill the box.
+        let anchor = match justification {
+            Justification::JustifyLastRight if !ends => continue,
+            _ => anchor,
+        };
+        assert!(
+            close(line.x, 10.0 + anchor * (300.0 - line.width)),
+            "{} {}",
+            line.x,
+            line.width
+        );
+    }
+    let spaced = &layout.lines[0];
+    assert!(*spaced.advances.last().unwrap() > spaced.width + 15.0);
 }
 
 #[test]

@@ -24,7 +24,7 @@ use parley::fontique::{
     SourceCache,
 };
 use parley::{
-    Alignment, AlignmentOptions, FontContext, FontFamily, FontFeatures, FontVariation,
+    Alignment, AlignmentOptions, BreakReason, FontContext, FontFamily, FontFeatures, FontVariation,
     FontVariations, IndentOptions, Language, Layout, LayoutContext, LineHeight,
     PositionedLayoutItem, StyleProperty,
 };
@@ -387,26 +387,47 @@ impl Typesetter {
             let content = f64::from(metrics.inline_min_coord + metrics.offset);
             let placed = reader.read(&line, out.lines.len(), baseline)?;
             let line_start = match text.frame {
-                // A point line aligns on its width less the tracking after
-                // its last character, which its width still holds.
+                // A point line aligns on all it advances, trailing white
+                // space included, less the tracking after its last
+                // character, which that advance still holds. A line a fit
+                // wrapped lets its white space hang, as a box line does.
                 TextFrame::Point => {
-                    rule.point_indent.shift(paragraph.style) + content
-                        - rule.point_anchor * (placed.width - placed.trailing)
+                    let wrapped = matches!(
+                        line.break_reason(),
+                        BreakReason::Regular | BreakReason::Emergency
+                    );
+                    let span = match wrapped {
+                        true => placed.width - placed.trailing,
+                        false => placed.advance - placed.advance_trailing,
+                    };
+                    rule.point_indent.shift(paragraph.style) + content - rule.point_anchor * span
                 }
-                // Parley aligns a box line on its whole width; After Effects
-                // on its width less that tracking, as point text, so an
-                // aligned line moves on by its share of it.
-                TextFrame::Box { left, .. } => {
+                // A box line aligns on what it shows: its width, trailing
+                // white space left to hang past the box's edge, less the
+                // tracking after its last shown character. Parley lets white
+                // space hang only on a wrapped line, so the line is placed
+                // here, from where Parley starts it before aligning it.
+                TextFrame::Box {
+                    left,
+                    width: frame_width,
+                    ..
+                } => {
                     let alignment = match (index + 1 == count, rule.last_line) {
                         (true, Some(last)) => last,
                         _ => alignment,
                     };
-                    let aligned = metrics.offset > 0.0;
-                    let share = match aligned {
-                        true => alignment_anchor(alignment) * placed.trailing,
+                    let indent = f64::from(metrics.indent);
+                    let free =
+                        f64::from(inside(frame_width)) - indent - (placed.width - placed.trailing);
+                    // A line too wide to align starts where its indents say.
+                    let aligned = match free > 0.0 {
+                        true => alignment_anchor(alignment) * free,
                         false => 0.0,
                     };
-                    left + paragraph.style.start_indent + content + share
+                    left + paragraph.style.start_indent
+                        + f64::from(metrics.inline_min_coord)
+                        + indent
+                        + aligned
                 }
             };
             let shift = line_start - content;
@@ -756,6 +777,11 @@ struct Placed {
     /// The tracking after that last character: its run's tracking, not the
     /// extra advance of faux bold, which aligns like an advance.
     trailing: f64,
+    /// How far all its characters advance, trailing white space included:
+    /// the width a project stores for it.
+    advance: f64,
+    /// The tracking after the last character of [`Placed::advance`].
+    advance_trailing: f64,
     advances: Vec<f64>,
     runs: Vec<GlyphRun>,
 }
@@ -824,6 +850,8 @@ impl Reader<'_> {
         let mut pen = 0.0;
         let mut width: f64 = 0.0;
         let mut trailing = 0.0;
+        let mut advance = 0.0;
+        let mut advance_trailing = 0.0;
         for cluster in &clusters {
             let chars: Vec<usize> = self.text.text[cluster.source.clone()]
                 .char_indices()
@@ -840,6 +868,10 @@ impl Reader<'_> {
             if !cluster.blank && pen >= width {
                 width = pen;
                 trailing = self.tracking_after(&cluster.source);
+            }
+            if !cluster.control {
+                advance = pen;
+                advance_trailing = self.tracking_after(&cluster.source);
             }
         }
         let line_text = line.text_range();
@@ -863,6 +895,8 @@ impl Reader<'_> {
             range,
             width,
             trailing,
+            advance,
+            advance_trailing,
             advances,
             runs,
         })
