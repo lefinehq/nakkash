@@ -839,6 +839,7 @@ fn drawing(
     let mut isolate = false;
     let mut bounds = None;
     let mut shared = None;
+    let mut rasterized = false;
     let children = match &node.content {
         ContentState::Rect(shape) => {
             bounds = Some(Rect::new(0.0, 0.0, shape.width, shape.height));
@@ -910,6 +911,9 @@ fn drawing(
                 Ok(children)
             })?;
             shared = Some(instance);
+            // After Effects draws an uncollapsed composition as pixels on
+            // its own grid, then resamples them where it lands ([D122]).
+            rasterized = true;
             children
         }
         ContentState::Comp(_, None)
@@ -955,6 +959,7 @@ fn drawing(
         bounds,
         time: node.seconds,
         shared,
+        rasterized,
         ..Layer::new(children)
     })))
 }

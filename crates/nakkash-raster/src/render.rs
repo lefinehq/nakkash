@@ -23,7 +23,7 @@ use crate::list::{
 };
 use crate::par;
 use crate::pixels::Pixels;
-use crate::projected::{self, Buffer, Extent, Filter, Landing, Plan};
+use crate::projected::{self, Buffer, Density, Extent, Filter, Landing, Plan};
 use crate::reads::Reads;
 use crate::style::{Color, DrawStyle};
 
@@ -974,10 +974,22 @@ impl<'a> Painter<'a> {
             return self.nothing_laid(layer.blend);
         }
         if let Some(projection) = &layer.projection {
-            return self.projected(layer, projection, &steps, opacity, parent, 0.0);
+            let density = Density::AtLeast(0.0);
+            return self.projected(layer, projection, &steps, opacity, parent, density);
         }
+        // Precise colours draw a layer After Effects draws as pixels, where
+        // it lands magnified, on its own px ([D122]).
+        let own = (self.floats() && self.open == 0)
+            .then(|| projected::own_px(layer, parent))
+            .flatten();
         if let Some(flat) = self.whole_box(layer, parent) {
-            return self.projected(layer, &flat, &steps, opacity, parent, 0.0);
+            let density = own.map_or(Density::AtLeast(0.0), Density::Exactly);
+            return self.projected(layer, &flat, &steps, opacity, parent, density);
+        }
+        if let Some(scale) = own {
+            let flat = Projection::new(Homography::from(layer.transform));
+            let density = Density::Exactly(scale);
+            return self.projected(layer, &flat, &steps, opacity, parent, density);
         }
         let transform = parent * layer.transform;
         if !layer.is_isolated() {
@@ -990,7 +1002,8 @@ impl<'a> Painter<'a> {
         let on_canvas = self.floats() && self.open == 0;
         if let Some(own) = projected::whole_scale(layer, parent).filter(|_| on_canvas) {
             let flat = Projection::new(Homography::from(layer.transform));
-            return self.projected(layer, &flat, &steps, opacity, parent, own);
+            let density = Density::AtLeast(own);
+            return self.projected(layer, &flat, &steps, opacity, parent, density);
         }
         // An effect that reads round each pixel, run on the canvas's grid,
         // finds that grid cut where the canvas ends: what it gives near the
@@ -1231,7 +1244,7 @@ impl<'a> Painter<'a> {
         steps: &Steps<'_>,
         opacity: f32,
         parent: Affine,
-        least: f64,
+        density: Density,
     ) -> Result<()> {
         if !layer.motion.is_empty() {
             return Err(Diagnostic::new(
@@ -1247,7 +1260,7 @@ impl<'a> Painter<'a> {
         };
         let extent = projected::extent(layer);
         let reach = projected::read_reach(layer);
-        let Some(plan) = Plan::at_least(extent, reach, &maps, self.width, self.height, least)
+        let Some(plan) = Plan::at(extent, reach, &maps, self.width, self.height, density)
         else {
             return self.nothing_laid(layer.blend);
         };

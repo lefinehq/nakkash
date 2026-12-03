@@ -1366,3 +1366,98 @@ fn pinned_text_enlarged_into_perspective_stays_sharp() {
     assert!(pin.1 > moved.1, "pin {pin:?}, moved {moved:?}");
     assert!((0.85..1.15).contains(&pin.1), "pin {pin:?}");
 }
+
+// Uncollapsed compositions ([D122]): After Effects draws one as pixels on
+// its own grid and resamples them where it lands.
+
+/// A 4 by 4 composition, white on its left half and black on its right,
+/// as a layer drawn as pixels or not, under `transform`.
+fn halves(rasterized: bool, transform: Affine) -> Layer {
+    let side = 4.0;
+    Layer {
+        transform,
+        isolate: true,
+        rasterized,
+        clip: Some(Clip::Rect(Rect::new(0.0, 0.0, side, side))),
+        bounds: Some(Rect::new(0.0, 0.0, side, side)),
+        ..Layer::new(vec![
+            fill(Rect::new(0.0, 0.0, 2.0, side).to_path(0.1), Color::WHITE),
+            fill(Rect::new(2.0, 0.0, side, side).to_path(0.1), Color::BLACK),
+        ])
+    }
+}
+
+/// The red of each px of row `y` of `layer` drawn on a 16 by 16 canvas.
+fn row(layer: Layer, y: u32) -> Vec<u8> {
+    let image = draw(vec![Node::Layer(layer)], 16, 16);
+    (0..16).map(|x| image.pixel(x, y).unwrap()[0]).collect()
+}
+
+#[rstest]
+// Magnified: drawn on its own px.
+#[case::magnified(true, Affine::scale(2.0), Affine::IDENTITY, Some(1.0))]
+// Magnified by what holds it.
+#[case::held_magnified(true, Affine::IDENTITY, Affine::scale(3.0), Some(1.0))]
+// Magnified along one axis only is still magnified.
+#[case::one_axis(true, Affine::scale_non_uniform(1.5, 0.5), Affine::IDENTITY, Some(1.0))]
+// At its size: drawing where it lands is the same grid.
+#[case::own_size(true, Affine::translate((3.0, 1.0)), Affine::IDENTITY, None)]
+// Shrunk: drawn where it lands, within the tolerance (D76).
+#[case::shrunk(true, Affine::scale(0.5), Affine::IDENTITY, None)]
+// A layer drawn as outlines is always drawn where it lands.
+#[case::outlines(false, Affine::scale(2.0), Affine::IDENTITY, None)]
+fn a_layer_drawn_as_pixels_is_drawn_on_its_own_px_where_it_lands_magnified(
+    #[case] rasterized: bool,
+    #[case] own: Affine,
+    #[case] parent: Affine,
+    #[case] expected: Option<f64>,
+) {
+    assert_eq!(own_px(&halves(rasterized, own), parent), expected);
+}
+
+#[test]
+fn a_layer_drawn_as_pixels_with_moves_for_motion_blur_is_drawn_where_it_lands() {
+    let layer = Layer {
+        motion: vec![Affine::IDENTITY, Affine::translate((4.0, 0.0))],
+        ..halves(true, Affine::scale(2.0))
+    };
+    assert_eq!(own_px(&layer, Affine::IDENTITY), None);
+}
+
+#[test]
+fn a_magnified_layer_drawn_as_pixels_shows_its_px_resampled_bilinearly() {
+    // Four times: each px of the composition spans four of the canvas,
+    // and the edge between its white px 1 and black px 2 lies at x = 8.
+    let sharp = row(halves(false, Affine::scale(4.0)), 8);
+    assert_eq!(&sharp[..8], &[255; 8]);
+    assert_eq!(&sharp[8..], &[0; 8]);
+    let soft = row(halves(true, Affine::scale(4.0)), 8);
+    // Canvas px x has its centre at x + 0.5, which is (x + 0.5) / 4 in the
+    // composition; bilinear sampling mixes px 1 (centre 1.5, white) and
+    // px 2 (centre 2.5, black) between canvas centres 6 and 10.
+    for x in 0..16 {
+        let u = (f64::from(x) + 0.5) / 4.0;
+        let white = (2.5 - u).clamp(0.0, 1.0);
+        let expected = (white * 255.0).round();
+        let got = f64::from(soft[x as usize]);
+        assert!(
+            (got - expected).abs() <= 2.0,
+            "px {x}: {got} where bilinear sampling gives {expected} ({soft:?})"
+        );
+    }
+}
+
+#[test]
+fn a_layer_drawn_as_pixels_at_its_size_or_smaller_draws_as_one_drawn_as_outlines() {
+    for transform in [
+        Affine::translate((5.0, 3.0)),
+        Affine::translate((2.0, 2.0)) * Affine::scale(0.75),
+    ] {
+        for y in [2, 4, 6] {
+            assert_eq!(
+                row(halves(true, transform), y),
+                row(halves(false, transform), y)
+            );
+        }
+    }
+}
