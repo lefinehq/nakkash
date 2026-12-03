@@ -91,13 +91,16 @@ impl BoxTest {
 
 /// `fill`'s plan on pixels: the colour, at its alpha times the effect's
 /// opacity, laid "source-atop" each pixel, or "xor" each pixel of the
-/// layer's box when inverted.
+/// layer's box when inverted; then every pixel faded by `layer-opacity`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Fill {
     /// The colour, straight red, green and blue.
     pub rgb: [f32; 3],
     /// How much of it replaces the content: its alpha times the opacity.
     pub share: f32,
+    /// What every channel of the result, alpha too, is multiplied by
+    /// afterwards: the effect's `layer-opacity`.
+    pub fade: f32,
     /// Whether it fills where the content is not, rather than the content.
     pub inverted: bool,
     /// Inverted, the layer's box, where it fills; `None` for every pixel,
@@ -110,6 +113,7 @@ pub(crate) fn fill_plan(values: &[ParamValue], space: &Space) -> Fill {
     let [
         ParamValue::Color(color),
         ParamValue::Number(opacity),
+        ParamValue::Number(layer_opacity),
         ParamValue::Choice(invert),
     ] = values
     else {
@@ -119,6 +123,7 @@ pub(crate) fn fill_plan(values: &[ParamValue], space: &Space) -> Fill {
     Fill {
         rgb: [color.r, color.g, color.b],
         share: color.a * opacity,
+        fade: *layer_opacity,
         inverted,
         inside: match inverted {
             true => space.bounds.map(|bounds| BoxTest {

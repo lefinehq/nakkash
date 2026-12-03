@@ -807,6 +807,31 @@ mod effects {
         assert_eq!(what, ["a `operation` the scene does not have"]);
     }
 
+    /// After Effects' Fill replaces the layer's colour whatever its opacity,
+    /// and fades the filled layer by it: the opacity is the scene fill's
+    /// `layer-opacity`, and its own `opacity`, the mix with the layer's
+    /// colour, stays whole.
+    #[test]
+    fn a_fills_opacity_fades_its_layer_and_does_not_mix_colours() {
+        let import = imported(vec![
+            group(
+                "ADBE Fill",
+                vec![Child::Property(number("ADBE Fill-0005", 0.75))],
+            ),
+            group("ADBE Fill", vec![]),
+        ])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["layer-opacity"], 0.75, "{fx}");
+        assert!(fx[0].get("opacity").is_none(), "{fx}");
+        assert!(fx[1].get("layer-opacity").is_none(), "{fx}");
+        assert!(
+            import.mapping.by_what().is_empty(),
+            "{:?}",
+            import.mapping.by_what()
+        );
+    }
+
     /// The solid composite takes its opacities as shares and its blending
     /// mode by the project's menu, separators counted.
     #[test]

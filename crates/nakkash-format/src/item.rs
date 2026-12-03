@@ -666,6 +666,13 @@ pub static FILL_EFFECT: Registry = Registry {
             "the colour every drawn pixel of the layer takes",
         ),
         opacity("how much of the colour shows over the layer, 0 to 1"),
+        number(
+            "layer-opacity",
+            1.0,
+            Some((0.0, 1.0)),
+            "how opaque the filled layer stays, 0 to 1: the effect's result, colour and alpha, \
+             is faded by it, as After Effects' Fill fades its layer by its opacity",
+        ),
     ],
 };
 

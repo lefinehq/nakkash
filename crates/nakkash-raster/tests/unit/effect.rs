@@ -66,6 +66,7 @@ fn left_out_parameters_take_their_defaults() {
         [
             ParamValue::Color(Color::rgba(1.0, 0.0, 0.0, 1.0)),
             ParamValue::Number(1.0),
+            ParamValue::Number(1.0),
             ParamValue::Choice(0)
         ]
     );

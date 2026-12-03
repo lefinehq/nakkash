@@ -268,7 +268,7 @@ An `expand` moves every side of an outline `amount` px to its left, which is out
 
 | Effect | Key holds | Properties | Settings |
 |---|---|---|---|
-| `fill` | `color` | `color`, `opacity` | `inverted`: `off`, `on` |
+| `fill` | `color` | `color`, `opacity`, `layer-opacity` | `inverted`: `off`, `on` |
 | `solid-composite` | `color` | `source-opacity`, `color`, `opacity` | `mode`: `normal`, `add`, `multiply`, `screen`, `overlay`, `soft-light`, `hard-light`, `color-dodge`, `color-burn`, `darken`, `lighten`, `difference`, `exclusion`, `hue`, `saturation`, `color`, `luminosity` |
 | `transform` | `scale` | `position`, `anchor`, `scale`, `rotate`, `opacity`, `skew`, `skew-axis` | |
 | `tint` | `amount` | `black`, `white`, `amount` | |
