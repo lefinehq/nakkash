@@ -978,6 +978,12 @@ fn drawing(
                 let c = node.transform.as_coeffs();
                 at * Affine::scale_non_uniform(c[0].hypot(c[1]), c[2].hypot(c[3]))
             }
+            "maxuni" => {
+                let [sx, sy] = node.values[nakkash_format::property::Prop::SCALE.index()]
+                    .as_point()
+                    .unwrap_or([1.0, 1.0]);
+                at * Affine::scale((sx * sy).abs().sqrt().max(1.0))
+            }
             "maxown" => {
                 let [sx, sy] = node.values[nakkash_format::property::Prop::SCALE.index()]
                     .as_point()
