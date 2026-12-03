@@ -702,6 +702,74 @@ fn an_effect_that_grows_the_box_grows_the_clip_with_it() {
     assert_eq!(image.pixel(6, 4), Some([0, 0, 0, 0]));
 }
 
+#[test]
+fn a_glow_or_blur_spreads_past_the_clip_and_a_colour_effect_does_not() {
+    // A white 8 px square in a 16 px canvas, its layer's box and clip the
+    // square itself, as a nested composition's is, under one effect.
+    let boxed = |effect: Effect| Layer {
+        clip: Some(Clip::Rect(Rect::new(4.0, 4.0, 12.0, 12.0))),
+        bounds: Some(Rect::new(4.0, 4.0, 12.0, 12.0)),
+        effects: vec![effect],
+        ..Layer::new(vec![cover(16.0, Color::WHITE)])
+    };
+    let drawn = |effect: Effect| {
+        render_with(
+            &Frame {
+                nodes: vec![Node::Layer(boxed(effect))],
+                ..Frame::default()
+            },
+            16,
+            16,
+            RenderOptions::GOLDEN,
+        )
+        .unwrap()
+    };
+    // Whether anything shows outside the box.
+    let past = |effect: Effect| {
+        let image = drawn(effect);
+        (0..16u32)
+            .flat_map(|y| (0..16u32).map(move |x| (x, y)))
+            .filter(|&(x, y)| !(4..12).contains(&x) || !(4..12).contains(&y))
+            .any(|(x, y)| image.pixel(x, y).unwrap()[3] > 0)
+    };
+    let glow = Effect::new(
+        "glow",
+        &[
+            ("threshold", ParamValue::Number(0.5)),
+            ("radius", ParamValue::Number(4.0)),
+        ],
+    )
+    .unwrap();
+    let blur = |edges: u8| {
+        Effect::new(
+            "gaussian-blur",
+            &[
+                ("blurriness", ParamValue::Number(4.0)),
+                ("edges", ParamValue::Choice(edges)),
+            ],
+        )
+        .unwrap()
+    };
+    let shadow = Effect::new("drop-shadow", &[("distance", ParamValue::Number(2.0))]).unwrap();
+    // The content is cut to its box first: what lies past it draws nothing
+    // the effect could spread from, so each spills only as far as it reaches.
+    for (name, effect) in [("glow", glow), ("blur", blur(0)), ("shadow", shadow)] {
+        assert!(
+            drawn(effect.clone()).pixel(8, 8).unwrap()[3] > 0,
+            "{name} keeps the square"
+        );
+        assert!(past(effect), "{name} spreads past the box");
+    }
+    // A blur that repeats its edges spreads nothing past them, and an effect
+    // that changes pixels where they are stays in the box.
+    for (name, effect) in [
+        ("repeating blur", blur(1)),
+        ("invert", Effect::new("invert", &[]).unwrap()),
+    ] {
+        assert!(!past(effect), "{name} stays in the box");
+    }
+}
+
 #[rstest]
 fn every_quality_and_instruction_set_draws_the_same_picture(
     #[values(Quality::Precise, Quality::Fast)] quality: Quality,

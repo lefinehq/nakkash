@@ -334,11 +334,12 @@ impl Layer {
     }
 }
 
-/// Whether one of `effects` draws beyond the box.
+/// Whether one of `effects` draws beyond the box: it grows it, or it
+/// spreads what the layer drew past it ([`Effect::spills`]).
 pub(crate) fn grow(effects: &[Effect]) -> bool {
     effects
         .iter()
-        .any(|effect| matches!(effect.reach(), crate::Reach::Grows(_)))
+        .any(|effect| matches!(effect.reach(), crate::Reach::Grows(_)) || effect.spills().is_some())
 }
 
 impl Layer {

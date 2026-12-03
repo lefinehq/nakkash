@@ -3623,9 +3623,35 @@ impl Effect {
         (self.spec.reach)(&self.values)
     }
 
+    /// How far it draws past its layer's box, in px of the layer's own
+    /// coordinates, for an effect that spreads what the layer drew: `glow`,
+    /// `drop-shadow`, and `gaussian-blur` and `box-blur` with `transparent`
+    /// edges. After Effects grows such an effect's output beyond the layer's
+    /// bounds rather than cutting it there, so the glow of a nested
+    /// composition's text near its edge shows past the composition's box
+    /// (m786, D116). `None` for every other effect, whose drawing stays in
+    /// the box, and for a blur that repeats its edges, which spreads nothing
+    /// past them.
+    pub fn spills(&self) -> Option<f32> {
+        let Reach::Within(by) = self.reach() else {
+            return None;
+        };
+        let transparent = |i: usize| matches!(self.values[i], ParamValue::Choice(0));
+        let spills = match self.spec.name {
+            "glow" | "drop-shadow" => true,
+            "gaussian-blur" => transparent(2),
+            "box-blur" => transparent(3),
+            _ => false,
+        };
+        (spills && by > 0.0).then_some(by)
+    }
+
     /// The layer's box once it has run: `bounds` grown as far as it draws
-    /// beyond them ([`Reach::Grows`]).
+    /// beyond them ([`Reach::Grows`], [`Effect::spills`]).
     pub fn grown(&self, bounds: Rect) -> Rect {
+        if let Some(by) = self.spills() {
+            return bounds.inflate(f64::from(by), f64::from(by));
+        }
         match self.reach() {
             Reach::Grows(Growth::By([left, top, right, bottom])) => Rect::new(
                 bounds.x0 - f64::from(left),
