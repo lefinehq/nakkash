@@ -63,6 +63,37 @@ fn shuffles(group: &Group) -> bool {
     })
 }
 
+/// The match name of a text animator's track type, whose value 1 (its
+/// default, "Before & After") tracks each part half before and half after
+/// it ([D119]).
+///
+/// [D119]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d119-a-text-animators-tracking-counts-as-after-effects-counts-it
+const TRACK_TYPE: &str = "ADBE Text Track Type";
+
+/// Whether the text animator written into `out` tracks: its `tracking`
+/// rests or moves there.
+fn tracks(out: &Out) -> bool {
+    out.keys.contains_key("tracking") || out.anim.contains_key("tracking")
+}
+
+/// Whether a text animator of `properties` tracks around each part: its
+/// track type is "Before & After", left out, set so, or keyed so at every
+/// key. Its letters then sit as far from the letters on either side, and a
+/// centred line keeps its middle (m570). The other types are reported as
+/// the scene's default, `after`.
+fn before_and_after(properties: &[&Property]) -> bool {
+    properties
+        .iter()
+        .find(|p| p.match_name == TRACK_TYPE)
+        .is_none_or(|p| {
+            let one = |value: &Value| matches!(value, Value::Number(n) if *n == 1.0);
+            match &p.value {
+                Stream::Static(value) => one(value),
+                Stream::Animated(keys) => keys.iter().all(|key| one(&key.value)),
+            }
+        })
+}
+
 /// Whether a three-component value, or any key of one, has a depth off 0.
 fn has_depth(stream: &Stream) -> bool {
     let deep = |value: &Value| matches!(value, Value::Vector3([_, _, z]) if *z != 0.0);
@@ -927,6 +958,13 @@ impl Walk<'_> {
             &place,
         );
         self.shuffled = false;
+        if kind.match_name == ANIMATOR && tracks(&out) {
+            // After Effects tracks in px of the layer, whatever the size.
+            out.keys.insert("tracking-units".into(), json!("px"));
+            if before_and_after(&properties) {
+                out.keys.insert("track".into(), json!("around"));
+            }
+        }
         if kind.part(rows::DASHES).is_some() {
             self.repeat_dashes(&properties, &mut out, &place);
         }

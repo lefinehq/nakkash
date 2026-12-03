@@ -4222,6 +4222,19 @@ pub static ANIMATORS: [ItemKind; 1] = [ItemKind {
             doc: "which part goes first when it staggers: in reading order, the reverse, \
                   outward from the middle, inward from both ends, or shuffled by `seed`",
         },
+        SettingSpec {
+            name: "track",
+            choices: &["after", "around", "before"],
+            default: "after",
+            doc: "where a part's `tracking` goes: after it, half towards each neighbour it \
+                  has on its line, or before it",
+        },
+        SettingSpec {
+            name: "tracking-units",
+            choices: &["em", "px"],
+            default: "em",
+            doc: "what `tracking` counts: thousandths of an em of each part's size, or px",
+        },
     ],
     input: None,
     outline: None,

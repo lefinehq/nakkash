@@ -216,9 +216,6 @@ pub fn parts_animator(
             }
         })
         .collect();
-    let [by, order] = ANIMATORS[0].settings else {
-        unreachable!("an animator has `by` and `order`")
-    };
     let selector = Item {
         kind: &SELECTORS[0],
         id: None,
@@ -245,10 +242,15 @@ pub fn parts_animator(
             props::ANIMATOR_STAGGER,
             Value::Number(behaviour.stagger.to_frames(fps)),
         )],
-        settings: vec![
-            choice(by.choices, parts),
-            choice(order.choices, behaviour.order),
-        ],
+        settings: ANIMATORS[0]
+            .settings
+            .iter()
+            .map(|s| match s.name {
+                "by" => choice(s.choices, parts),
+                "order" => choice(s.choices, behaviour.order),
+                _ => choice(s.choices, s.default),
+            })
+            .collect(),
         items: vec![selector],
         anim,
         hidden: false,
