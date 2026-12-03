@@ -303,7 +303,7 @@ fn node_state(at: At<'_>, i: usize, values: Vec<Value>, world: Placed, need: Nee
             }
         },
     };
-    let mut shown = node.timing.shows_at(frame);
+    let mut shown = node.timing.shows_in(frame, comp.duration_frames);
     let content = match &node.content {
         NodeContent::Text {
             text,
@@ -339,7 +339,12 @@ fn node_state(at: At<'_>, i: usize, values: Vec<Value>, world: Placed, need: Nee
             let inner_comp = &graph.comps[*index];
             // The node's own time, in seconds, is the composition's.
             let inner = content.map(|frame| frame * inner_comp.fps / fps);
-            shown &= (0.0..inner_comp.duration_frames).contains(&inner.frame);
+            // A remap may show the composition's very end, its last
+            // moment included, as a layer's time cannot.
+            shown &= match node.timing.remaps {
+                true => (0.0..=inner_comp.duration_frames).contains(&inner.frame),
+                false => (0.0..inner_comp.duration_frames).contains(&inner.frame),
+            };
             let state = (shown && (!node.hidden || matte) && need == Need::Draw)
                 .then(|| Box::new(evaluate_comp_at(graph, *index, inner)));
             ContentState::Comp(*index, state)
@@ -403,7 +408,7 @@ fn camera(comp: &CompGraph, frame: f64) -> Option<usize> {
     comp.nodes.iter().rposition(|node| {
         matches!(node.content, NodeContent::Camera { .. })
             && !node.hidden
-            && node.timing.shows_at(frame)
+            && node.timing.shows_in(frame, comp.duration_frames)
     })
 }
 

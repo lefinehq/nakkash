@@ -751,7 +751,10 @@ impl<'p> Walk<'p> {
         let end = last;
         if end <= start {
             out.keys.insert("hidden".into(), json!(true));
-        } else if start > 0.0 || end < composition.duration {
+        } else if start > 0.0 || end != composition.duration {
+            // A span past the composition's end is kept: a remap may
+            // show the composition at its end, where such a layer still
+            // shows and one that ends there does not.
             out.keys.insert(
                 "span".into(),
                 json!(format!("{}s-{}s", num(start), num(end))),

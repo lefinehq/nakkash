@@ -3,7 +3,7 @@ source: crates/nakkash-engine/tests/compat.rs
 expression: meaning
 ---
 frame 0: 648b5c8c1591f14e
-  back (not shown) [1 0 0 1 40 20] 80,30 | 40,10 | 1,1 | 0 | 1 | 1
+  back [1 0 0 1 40 20] 80,30 | 40,10 | 1,1 | 0 | 1 | 1
   still [1 0 0 1 64 57] 80,65 | 16,8 | 1,1 | 0 | 1 | 1
 
 frame 17: 4b84513b2884e18e
