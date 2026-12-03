@@ -439,6 +439,47 @@ fn a_still_remap_holds_one_moment_and_one_past_the_end_shows_nothing() {
     }
 }
 
+/// A remap to the card's very end, 2 s, draws the card at its end, as
+/// After Effects does: a layer whose span runs past the end shows there,
+/// one that ends there and one without a span (which lasts as long as its
+/// composition) do not. Its own time cannot reach the end: an unremapped
+/// card shows nothing once its layer's time is 2 s.
+#[test]
+fn a_remap_to_the_end_draws_the_layers_that_run_past_it() {
+    let card = |remap: &str| {
+        graph(&format!(
+            r##"{{"nakkash":1,"dur":"10s","fps":25,
+  "comps":{{"card":{{"size":"400x200","fps":10,"dur":"2s","layers":[
+    {{"id":"past","rect":"10x10","span":"0s-2.5s"}},
+    {{"id":"ends","rect":"10x10","span":"1s-2s"}},
+    {{"id":"whole","rect":"10x10"}}]}}}},
+  "layers":[{{"id":"c","comp":"card",{remap}}}]}}"##
+        ))
+    };
+    let state = evaluate(&card(r#""remap":2"#), 0.0);
+    assert!(state.nodes[0].shown);
+    let shown: Vec<bool> = inner(&state)
+        .expect("the card is drawn at its end")
+        .nodes
+        .iter()
+        .map(|n| n.shown)
+        .collect();
+    assert_eq!(shown, [true, false, false]);
+    // A hair before the end, every layer still shows.
+    let state = evaluate(&card(r#""remap":1.99"#), 0.0);
+    let shown: Vec<bool> = inner(&state)
+        .unwrap()
+        .nodes
+        .iter()
+        .map(|n| n.shown)
+        .collect();
+    assert_eq!(shown, [true, true, true]);
+    // Played by its own time, the card ends with its 2 s.
+    let own = card(r#""span":"0s-5s""#);
+    assert!(evaluate(&own, 49.0).nodes[0].shown);
+    assert!(!evaluate(&own, 50.0).nodes[0].shown);
+}
+
 #[test]
 fn a_layer_without_remap_plays_its_own_time() {
     let graph = graph(COMP);

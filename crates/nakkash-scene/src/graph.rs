@@ -116,7 +116,8 @@ pub struct ItemNode {
 /// timeline (parenting moves a layer, not its time).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Timing {
-    /// The frames it shows in, `[start, end)`; always when `None`.
+    /// The frames it shows in, `[start, end)`; when `None`, until its
+    /// composition's end, which only a remap to that end reaches.
     pub span: Option<(f64, f64)>,
     /// Where its own frame 0 falls.
     pub offset: f64,
@@ -169,7 +170,20 @@ impl Timing {
         }
     }
 
-    /// Whether it shows at the composition's `frame`.
+    /// Whether it shows at `frame` of a composition `duration` frames
+    /// long: within its span, or before the composition's end without
+    /// one. Only a remap to a composition's very end draws it at a frame
+    /// that is not before its end, where a span that runs past the end
+    /// shows and one that ends there does not, as in After Effects.
+    pub fn shows_in(&self, frame: f64, duration: f64) -> bool {
+        match self.span {
+            Some((start, end)) => frame >= start && frame < end,
+            None => frame < duration,
+        }
+    }
+
+    /// Whether it shows at the composition's `frame`, its end aside (see
+    /// [`Timing::shows_in`]).
     pub fn shows_at(&self, frame: f64) -> bool {
         self.span
             .is_none_or(|(start, end)| frame >= start && frame < end)

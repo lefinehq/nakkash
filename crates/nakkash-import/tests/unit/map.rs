@@ -173,6 +173,33 @@ fn a_layer_running_backwards_shows_between_its_points() {
     assert_eq!(timing(0)[3], json!(true));
 }
 
+/// A layer that runs past its composition's end keeps its span, which a
+/// remap to the composition's end needs to tell it from one that ends
+/// there; one that starts at 0 and ends with the composition needs none.
+#[test]
+fn a_span_past_the_composition_end_is_kept() {
+    use crate::test_support::build::{comp, layer, project, solid};
+    let timed = |id: u32, out_point: f64| {
+        let mut timed = layer(id, &format!("Layer {id}"), vec![]);
+        timed.source = Some(9);
+        (timed.in_point, timed.out_point) = (0.0, out_point);
+        timed
+    };
+    let mut project = project(vec![(
+        1,
+        "Main",
+        comp(vec![timed(2, 4.0), timed(3, 6.5), timed(4, 3.0)], 4.0),
+    )]);
+    project.items.push(solid(9, 20, 10));
+    let import = import(&project, &Options::default()).expect("it imports");
+    let span = |i: usize| import.json["layers"][i]["span"].clone();
+    // Layers are written top first: the last one listed is drawn first.
+    assert_eq!(
+        [span(2), span(1), span(0)],
+        [Json::Null, json!("0s-6.5s"), json!("0s-3s")]
+    );
+}
+
 /// The sample project with a second composition called `name`, item id 4,
 /// 300 wide where the first is not.
 fn with_second(name: &str) -> Project {
