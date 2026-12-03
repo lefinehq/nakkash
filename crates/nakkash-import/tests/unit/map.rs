@@ -425,11 +425,12 @@ mod effects {
         property(match_name, Stream::Static(Value::Number(n)))
     }
 
-    /// A shape layer's effect space is a box the size of its composition
-    /// with the layer's origin in the middle, so the default anchor, the
-    /// middle of that box, is the origin, the scene's own rest.
+    /// A flat shape layer runs its effects over its composition, after its
+    /// transform (D120): it is collapsed, and its effects' points are that
+    /// composition's px from its top left. The default anchor, the middle
+    /// of that box, is the scene's own rest.
     #[test]
-    fn the_transform_effect_takes_its_points_in_pixels_of_the_layer() {
+    fn the_transform_effect_takes_its_points_in_pixels_of_the_composition() {
         let import = imported(vec![transform(vec![
             property(
                 "ADBE Geometry2-0002",
@@ -444,13 +445,61 @@ mod effects {
         .expect("imports");
         assert_eq!(
             import.json["layers"][0]["fx"],
-            json!([{"transform":1.5,"position":[-50,0],"rotate":30,"opacity":0.5}])
+            json!([{"transform":1.5,"position":[50,50],"rotate":30,"opacity":0.5}])
         );
+        assert_eq!(import.json["layers"][0]["collapse"], true);
         assert!(
             import.mapping.unsupported.is_empty(),
             "{:?}",
             import.mapping.unsupported
         );
+    }
+
+    /// A shape layer with `effects`, 3D when `three_d` says so, in a 200 by
+    /// 100 comp, imported as the project writes it.
+    fn shape_with(effects: Vec<Group>, three_d: bool) -> serde_json::Value {
+        let mut shape = layer(1, "Shape", vec![]);
+        shape.kind = LayerKind::Shape;
+        shape.switches.three_d = three_d;
+        shape.properties.children = vec![
+            Child::Group(group(
+                "ADBE Root Vectors Group",
+                vec![Child::Group(group("ADBE Vector Shape - Rect", vec![]))],
+            )),
+            Child::Group(group(
+                "ADBE Effect Parade",
+                effects.into_iter().map(Child::Group).collect(),
+            )),
+        ];
+        let mut project = project(vec![(2, "Main", comp(vec![shape], 2.0))]);
+        project.effects.insert("ADBE Geometry2".into(), geometry());
+        let options = Options {
+            plain: true,
+            ..Options::default()
+        };
+        let import = import(&project, &options).expect("imports");
+        import.json["layers"][0].clone()
+    }
+
+    /// A 3D shape layer runs its effects in its own coordinates, before its
+    /// plane: it is not collapsed, and its effects' points are measured from
+    /// the middle of its box. One without effects has nothing to collapse.
+    #[test]
+    fn a_3d_shape_layer_or_one_without_effects_is_not_collapsed() {
+        let point = || {
+            vec![transform(vec![property(
+                "ADBE Geometry2-0002",
+                Stream::Static(Value::Vector2([0.25, 0.5])),
+            )])]
+        };
+        let flat = shape_with(point(), false);
+        assert_eq!(flat["collapse"], true);
+        assert_eq!(flat["fx"], json!([{"transform":1,"position":[50,50]}]));
+        let deep = shape_with(point(), true);
+        assert!(deep.get("collapse").is_none(), "{deep}");
+        assert_eq!(deep["fx"], json!([{"transform":1,"position":[-50,0]}]));
+        let bare = shape_with(Vec::new(), false);
+        assert!(bare.get("collapse").is_none() && bare.get("fx").is_none(), "{bare}");
     }
 
     /// A layer with a source measures its effects' points from the

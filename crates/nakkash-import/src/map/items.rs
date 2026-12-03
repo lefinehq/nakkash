@@ -94,7 +94,9 @@ pub(super) struct Place<'p> {
     /// Where the layer's own origin sits in the box of `size` its effects'
     /// points are measured in: the top left for a layer with a source, the
     /// middle for a shape or text layer, whose content is drawn about its
-    /// origin in a box the size of its composition.
+    /// origin in a box the size of its composition. A flat shape or text
+    /// layer runs its effects over its composition (D120), so their points
+    /// are measured from that composition's top left.
     pub origin: [f64; 2],
     /// What one unit of the geometry the project stores in the layer's own
     /// space spans, in px: its source's size, as the project keeps a

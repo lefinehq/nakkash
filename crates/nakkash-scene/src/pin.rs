@@ -143,6 +143,23 @@ pub fn effect_box(graph: &SceneGraph, node: &NodeState, around: Rect) -> Rect {
     }
 }
 
+/// Whether `node` runs its effects over the canvas it sits in, in that
+/// canvas's coordinates, after its transform: a collapsed `comp` layer
+/// ([D54]), or a collapsed `shapes` or `text` layer that is flat ([D120]).
+/// A 3D one runs them in its own coordinates, before its plane, as an
+/// uncollapsed layer does.
+///
+/// [D54]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d54-a-collapsed-composition-draws-into-the-canvas-it-sits-in
+/// [D120]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d120-a-collapsed-shape-or-text-layer-runs-its-effects-after-its-transform
+pub fn collapses(compiled: &Node, node: &NodeState) -> bool {
+    compiled.collapse
+        && match node.content {
+            ContentState::Comp(..) => true,
+            ContentState::Shapes(_) | ContentState::Text { .. } => node.plane.is_none(),
+            _ => false,
+        }
+}
+
 /// Where node `i` of a composition's nodes lands its anchor on the
 /// composition's canvas: through its parents, and its plane when it is
 /// 3D. `None` when it lands behind the camera.
@@ -208,9 +225,9 @@ pub(crate) fn pins<'a>(
 ) -> Vec<Pin> {
     let node = nodes(i);
     let around = Rect::new(0.0, 0.0, comp.width, comp.height);
-    // A collapsed composition runs its effects in the coordinates of the
-    // canvas it draws into, on its canvas where it lands there.
-    let collapsed = compiled.collapse && matches!(node.content, ContentState::Comp(..));
+    // A collapsed layer runs its effects in the coordinates of the canvas
+    // it draws into, on its box where it lands there.
+    let collapsed = collapses(compiled, node);
     let (from, back) = match collapsed {
         true => (
             node.transform

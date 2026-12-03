@@ -1563,7 +1563,7 @@ pub const ONLY_ON: [OnlyOn; 14] = {
     [
         row(FILL, &[TEXT, RECT], true, |d| d.fill.is_some()),
         row(OVERRIDES, &[COMP], false, |d| !d.overrides.0.is_empty()),
-        row(COLLAPSE, &[COMP], true, |d| d.collapse.is_some()),
+        row(COLLAPSE, &[COMP, SHAPES_KEY, TEXT], true, |d| d.collapse.is_some()),
         row(CROP, &[IMAGE], true, |d| d.crop.is_some()),
         row(CONTINUOUS, &[IMAGE], true, |d| d.continuous.is_some()),
         row(FIT, &[TEXT, IMAGE, VIDEO], true, |d| d.fit.is_some()),

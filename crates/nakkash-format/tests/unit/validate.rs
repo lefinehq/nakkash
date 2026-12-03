@@ -1042,3 +1042,31 @@ fn a_played_row_is_refused_on_every_content_but_its_own() {
         }
     }
 }
+
+#[test]
+fn collapse_applies_to_comp_shapes_and_text_layers_alone() {
+    // A collapsed composition draws into its canvas (D54); a collapsed
+    // shape or text layer runs its effects there (D120). Other contents
+    // have no drawing of their own to collapse.
+    let layers = [
+        ("comp", r#""comp":"c""#, true),
+        ("shapes", r#""shapes":[{"rect":[4,4]}]"#, true),
+        ("text", r#""text":"Hi""#, true),
+        ("rect", r#""rect":"10x10""#, false),
+        ("pivot", r#""pivot":true"#, false),
+    ];
+    for (content, written, takes) in layers {
+        let json = format!(
+            r#"{{"nakkash":1,"dur":"1s","comps":{{"c":{{"size":"10x10","dur":"1s","layers":[]}}}},"layers":[{{"id":"l",{written},"collapse":true}}]}}"#
+        );
+        match takes {
+            true => assert!(doc(&json).scene().root.layers[0].collapse, "{content}"),
+            false => assert!(
+                err(&json)
+                    .message
+                    .contains("`collapse` only applies to `comp` or `shapes` or `text` layers"),
+                "{content}"
+            ),
+        }
+    }
+}
