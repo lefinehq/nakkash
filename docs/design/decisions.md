@@ -1588,3 +1588,17 @@ Status: Draft · 2026-11-17
   - **Instrumenting before inlining** (an LLVM pass plugin at the pipeline's start, or non-atomic counters): exact for source functions, but needs a nightly option or an upstream change, and stops vectorisation where it sits.
   - **The coverage inside the normal record:** one condition only, and frames drawn side by side in one process share their flags; kept separate.
 - **Measured** (Mac, P = `ed79f700`, 2,940 frames): see `docs/plans/2026-12-03-flag-coverage.md`.
+
+### D111. Text lines are placed as the layouts After Effects stores say
+
+- **Decision:** where a text line starts follows the layouts After Effects stores in its projects, which the import holds the scene's layout against (D35), rule by rule, each read off those layouts before it was written.
+  - **A point line moves by the indent of the side it is anchored on.** Flush left (and justified, whose point lines align as their last line would) starts the start indent right of the origin, flush right ends the end indent left of it, and centred sits on the origin whatever its indents. Until now every point line moved by its start indent.
+  - **A box line aligns on its width less the tracking after its last character**, as a point line already did: centred, it moves right by half that tracking from where Parley centres it, flush right by all of it. A flush-left line, a justified one and one too wide to align do not move.
+- **Why:**
+  - The corpus's stored layouts are exact, so a rule either reproduces them to a hundredth of a pixel or it does not. With these two rules, 1,022 of the 1,036 point lines in the corpus whose layer has a single style sit where After Effects put them to 0.02 px, and 83 of the 87 box lines that are not justified; the rest are lines whose width differs, which is not where they start.
+  - The indents: lines with start and end indents of 53 px (m639, m640, m641) start at +53 flush left, end at −53 flush right, and centre on 0; centred lines with an end indent of 1 px and no start indent (m571–m575, m594, m783, 33 lines) centre on exactly 0. Six text layers of m639 were 53.8 px off and are now 0.84 px off, the difference of their fonts' widths; two right-aligned ones of m641 were 106 px off and are now 0.01 px off.
+  - The tracking: `high-quality` in m627 (tracking 603 at 65 px, centred in a box) starts 19.6 px right of where Parley centres it, half the 39.2 px of tracking after its last letter; it was 20.2 px off and is now 0.65 px off. Two centred box titles of m791, tracked 63 and −57, were 16.7 and 15.1 px off and are now 0.003 px off.
+- **Rejected:**
+  - A centred point line moving by half its start indent less half its end indent, as a box line does: the 33 lines with only an end indent of 1 px would centre 0.5 px left of the origin, and After Effects centres them on it.
+  - Horizontal scale as the cause of m639's offset, which the evolver's first search followed in `glyph_runs`: the offset was exactly the 53 px start indent, and the line's scaled width is already the one After Effects stores, within the font's 1.7 px.
+- **Not now:** six centred point lines (m548, m549, m645, m760) that After Effects centres on their width less twice their trailing tracking, with nothing in their style to tell them apart yet; and widths, which are mostly another release of the font than the one the corpus has (Poppins-ExtraBold is wider on all 50 of its lines).
