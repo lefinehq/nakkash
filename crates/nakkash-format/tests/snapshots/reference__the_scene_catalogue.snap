@@ -2750,6 +2750,21 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "which particles they are"
+        },
+        {
+          "name": "streak",
+          "type": "number",
+          "rest": {
+            "value": "0.04"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far back in time a `line` particle reaches along its path, in seconds: one frame of the composition, as After Effects draws its lines"
         }
       ],
       "settings": [
@@ -2767,10 +2782,12 @@ expression: text
           "choices": [
             "faded",
             "disc",
-            "bubble"
+            "bubble",
+            "line",
+            "star"
           ],
           "default": "faded",
-          "doc": "what a particle looks like: a soft dot, a solid one, or a ring"
+          "doc": "what a particle looks like: a soft dot, a solid one, a ring, a streak `streak` seconds of its path long whatever its size, or a star of four rays reaching twice its size"
         },
         {
           "name": "opacity-map",

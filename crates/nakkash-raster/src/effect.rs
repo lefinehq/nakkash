@@ -992,6 +992,13 @@ pub const EFFECTS: &[EffectSpec] = &[
                 doc: "which particles they are",
             },
             ParamSpec {
+                name: "streak",
+                default: ParamValue::Number(particles::STREAK),
+                range: Some((0.0, 10.0)),
+                choices: &[],
+                doc: "how far back in time a `line` particle reaches along its path, in seconds",
+            },
+            ParamSpec {
                 name: "animation",
                 default: ParamValue::Choice(0),
                 range: None,
@@ -1002,8 +1009,9 @@ pub const EFFECTS: &[EffectSpec] = &[
                 name: "shape",
                 default: ParamValue::Choice(0),
                 range: None,
-                choices: &["faded", "disc", "bubble"],
-                doc: "what a particle looks like: a soft dot, a solid one, or a ring",
+                choices: &["faded", "disc", "bubble", "line", "star"],
+                doc: "what a particle looks like: a soft dot, a solid one, a ring, a streak \
+                      along its path, or a four-rayed star",
             },
             ParamSpec {
                 name: "opacity-map",
