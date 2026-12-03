@@ -1260,8 +1260,7 @@ impl<'a> Painter<'a> {
         };
         let extent = projected::extent(layer);
         let reach = projected::read_reach(layer);
-        let Some(plan) = Plan::at(extent, reach, &maps, self.width, self.height, density)
-        else {
+        let Some(plan) = Plan::at(extent, reach, &maps, self.width, self.height, density) else {
             return self.nothing_laid(layer.blend);
         };
         let clip = layer.shown_clip();
