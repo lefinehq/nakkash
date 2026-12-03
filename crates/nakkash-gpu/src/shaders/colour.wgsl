@@ -428,7 +428,7 @@ fn black_white(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 
 // `fill_pixels`: the colour laid "source-atop" every pixel, or, inverted,
-// "xor" every pixel of the box.
+// "xor" every pixel of the box; then every pixel faded by `layer-opacity`.
 @compute @workgroup_size(256)
 fn fill(@builtin(global_invocation_id) gid: vec3<u32>) {
     let i = index(gid);
@@ -437,19 +437,22 @@ fn fill(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     let colour = params.first.rgb;
     let share = params.numbers.x;
+    let fade = params.numbers.y;
     var p = dst[i];
     if params.choice == 0u {
         let alpha = p.a;
-        dst[i] = vec4(colour * share * alpha + p.rgb * (1.0 - share), alpha);
+        dst[i] = vec4(colour * share * alpha + p.rgb * (1.0 - share), alpha) * fade;
         return;
     }
+    var inside = true;
     if params.boxed != 0u {
         let x = f32(i % params.width);
         let y = i / params.width;
-        if x < table[2u * y] || x >= table[2u * y + 1u] {
-            return;
-        }
+        inside = x >= table[2u * y] && x < table[2u * y + 1u];
     }
-    let clear = 1.0 - p.a;
-    dst[i] = vec4(colour * share * clear + p.rgb * (1.0 - share), share * clear + p.a * (1.0 - share));
+    if inside {
+        let clear = 1.0 - p.a;
+        p = vec4(colour * share * clear + p.rgb * (1.0 - share), share * clear + p.a * (1.0 - share));
+    }
+    dst[i] = p * fade;
 }

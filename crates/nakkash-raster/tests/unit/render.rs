@@ -299,6 +299,53 @@ fn the_fill_effect_mixes_towards_its_colour_and_keeps_alpha() {
     );
 }
 
+/// After Effects' Fill: the colour replaces the layer's, and `layer-opacity`
+/// fades the result, alpha too, on the painted path and on pixels alike.
+#[test]
+fn the_fill_effects_layer_opacity_fades_the_filled_layer_on_both_paths() {
+    let fill = |inverted| {
+        Effect::new(
+            "fill",
+            &[
+                ("color", ParamValue::Color(Color::rgba(0.6, 0.95, 0.0, 1.0))),
+                ("layer-opacity", ParamValue::Number(0.75)),
+                ("inverted", ParamValue::Choice(inverted)),
+            ],
+        )
+        .unwrap()
+    };
+    // Exposure at its rest changes nothing but reads the pixels, so the
+    // fill after it runs on them rather than painted over the content.
+    let reads = Effect::new("exposure", &[]).unwrap();
+    assert!(!fill(0).reads_pixels());
+    let white = Node::Path(PathDraw {
+        path: Rect::new(0.0, 0.0, 4.0, 8.0).to_path(0.1),
+        paint: Paint::Solid(Color::WHITE),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    for inverted in [0, 1] {
+        for effects in [vec![fill(inverted)], vec![reads.clone(), fill(inverted)]] {
+            let frame = Frame {
+                nodes: vec![Node::Layer(Layer {
+                    effects,
+                    bounds: Some(Rect::new(0.0, 0.0, 8.0, 8.0)),
+                    ..Layer::new(vec![white.clone()])
+                })],
+                ..Frame::default()
+            };
+            let image = render_with(&frame, 8, 8, RenderOptions::GOLDEN).unwrap();
+            let [drawn, empty] = [1, 6].map(|x| image.pixel(x, 4).unwrap());
+            let (filled, cleared) = match inverted {
+                0 => (drawn, empty),
+                _ => (empty, drawn),
+            };
+            // No white is left in the colour: only the alpha is faded.
+            assert!(near(filled, [153, 242, 0, 191]), "{inverted} {filled:?}");
+            assert!(near(cleared, [0, 0, 0, 0]), "{inverted} {cleared:?}");
+        }
+    }
+}
+
 #[test]
 fn an_inverted_fill_fills_the_rest_of_the_box_and_clears_the_content() {
     let inverted = Effect::new(

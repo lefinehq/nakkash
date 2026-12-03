@@ -475,7 +475,7 @@ impl Gpu {
             inside.as_ref(),
             [0, u32::from(fill.inverted), u32::from(inside.is_some())],
             [
-                [fill.share, 0.0, 0.0, 0.0],
+                [fill.share, fill.fade, 0.0, 0.0],
                 [0.0; 4],
                 [r, g, b, 0.0],
                 [0.0; 4],

@@ -76,6 +76,35 @@ impl Marks {
     }
 }
 
+/// Moves the value under `from` in a written object to `to`, with the
+/// marks of where it, or anything inside it, came from; the key keeps no
+/// place in the order of `map`'s keys. Nothing changes without `from`.
+pub(super) fn rename_key(map: &mut Map<String, Json>, from: &str, to: &str) {
+    if let Some(value) = map.remove(from) {
+        map.insert(to.to_owned(), value);
+    }
+    let marks: Vec<String> = map
+        .keys()
+        .filter(|key| {
+            key.strip_prefix(MARK).is_some_and(|path| {
+                path == from
+                    || path
+                        .strip_prefix(from)
+                        .is_some_and(|rest| rest.starts_with('/'))
+            })
+        })
+        .cloned()
+        .collect();
+    for key in marks {
+        if let Some(index) = map.remove(&key) {
+            map.insert(
+                format!("{MARK}{to}{}", &key[MARK.len() + from.len()..]),
+                index,
+            );
+        }
+    }
+}
+
 /// Takes every mark out of `json`, and gives, for each, the path it marks
 /// and its source number.
 pub(super) fn extract(json: &mut Json) -> Vec<(Vec<Step>, usize)> {

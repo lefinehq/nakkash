@@ -2028,7 +2028,12 @@ pub(super) static KINDS: [Kind; 65] = [
                 Number,
                 Parameter,
             ),
-            row("ADBE Fill-0005", To::Prop("opacity"), Number, Parameter),
+            row(
+                "ADBE Fill-0005",
+                To::Prop("layer-opacity"),
+                Number,
+                Parameter,
+            ),
         ],
         parts: &[],
         switch: None,

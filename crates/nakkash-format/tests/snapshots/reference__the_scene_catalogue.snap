@@ -1708,6 +1708,21 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "how much of the colour shows over the layer, 0 to 1"
+        },
+        {
+          "name": "layer-opacity",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how opaque the filled layer stays, 0 to 1: the effect's result, colour and alpha, is faded by it, as After Effects' Fill fades its layer by its opacity"
         }
       ],
       "settings": [

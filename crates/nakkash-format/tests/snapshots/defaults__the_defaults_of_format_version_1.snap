@@ -105,6 +105,7 @@ expand copy-offset = Number(0.0)
 expand join = "miter"
 fill color = Color([1.0, 1.0, 1.0, 1.0])
 fill opacity = Number(1.0)
+fill layer-opacity = Number(1.0)
 fill inverted = "off"
 solid-composite source-opacity = Number(1.0)
 solid-composite color = Color([1.0, 1.0, 1.0, 1.0])

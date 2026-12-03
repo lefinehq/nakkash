@@ -807,6 +807,79 @@ mod effects {
         assert_eq!(what, ["a `operation` the scene does not have"]);
     }
 
+    /// After Effects' Fill replaces the layer's colour whatever its opacity,
+    /// and fades the filled layer by it: the opacity is the scene fill's
+    /// `layer-opacity`, and its own `opacity`, the mix with the layer's
+    /// colour, stays whole.
+    #[test]
+    fn a_fills_opacity_fades_its_layer_and_does_not_mix_colours() {
+        let import = imported(vec![
+            group(
+                "ADBE Fill",
+                vec![Child::Property(number("ADBE Fill-0005", 0.75))],
+            ),
+            group("ADBE Fill", vec![]),
+        ])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["layer-opacity"], 0.75, "{fx}");
+        assert!(fx[0].get("opacity").is_none(), "{fx}");
+        assert!(fx[1].get("layer-opacity").is_none(), "{fx}");
+        assert!(
+            import.mapping.by_what().is_empty(),
+            "{:?}",
+            import.mapping.by_what()
+        );
+    }
+
+    /// On an adjustment layer the Fill's opacity mixes its colour into what
+    /// is below, as m614 shows, rather than fading the composition: it is
+    /// the scene fill's `opacity`, static or keyed, and nothing fades.
+    #[test]
+    fn a_fills_opacity_on_an_adjustment_layer_mixes_its_colour() {
+        use crate::model::{Interpolation, Keyframe};
+        let key = |time: f64, n: f64| Keyframe {
+            time,
+            value: Value::Number(n),
+            in_interpolation: Interpolation::Linear,
+            out_interpolation: Interpolation::Linear,
+            in_ease: Vec::new(),
+            out_ease: Vec::new(),
+            spatial: None,
+            continuous: false,
+            auto_bezier: false,
+            roving: false,
+        };
+        let keyed = property(
+            "ADBE Fill-0005",
+            Stream::Animated(vec![key(0.0, 0.5), key(1.0, 0.0)]),
+        );
+        let import = adjusting_shape(vec![
+            group(
+                "ADBE Fill",
+                vec![Child::Property(number("ADBE Fill-0005", 0.75))],
+            ),
+            group("ADBE Fill", vec![Child::Property(keyed)]),
+            group("ADBE Fill", vec![]),
+        ]);
+        let layer = &import.json["layers"][0];
+        assert_eq!(layer["adjust"], true, "{layer}");
+        let fx = &layer["fx"];
+        assert_eq!(fx[0]["opacity"], 0.75, "{fx}");
+        assert!(fx[1]["anim"]["opacity"].is_array(), "{fx}");
+        assert!(fx[2].get("opacity").is_none(), "{fx}");
+        for (i, fill) in fx.as_array().expect("effects").iter().enumerate() {
+            assert!(fill.get("layer-opacity").is_none(), "{i}: {fill}");
+            assert!(fill["anim"].get("layer-opacity").is_none(), "{i}: {fill}");
+            assert_eq!(
+                fill.as_object()
+                    .and_then(|f| f.keys().next())
+                    .map(String::as_str),
+                Some("fill")
+            );
+        }
+    }
+
     /// The solid composite takes its opacities as shares and its blending
     /// mode by the project's menu, separators counted.
     #[test]

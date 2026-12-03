@@ -376,6 +376,14 @@ pub const EFFECTS: &[EffectSpec] = &[
                 doc: "how much of the colour replaces the content's own, 0 to 1",
             },
             ParamSpec {
+                name: "layer-opacity",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how opaque the result stays, 0 to 1: every channel of the filled pixel, \
+                      alpha too, is multiplied by it",
+            },
+            ParamSpec {
                 name: "inverted",
                 default: ParamValue::Choice(0),
                 range: None,
@@ -3799,6 +3807,7 @@ fn fill(ctx: &mut EffectContext<'_>, values: &[ParamValue]) {
     let [
         ParamValue::Color(color),
         ParamValue::Number(opacity),
+        ParamValue::Number(layer_opacity),
         ParamValue::Choice(invert),
     ] = values
     else {
@@ -3807,6 +3816,11 @@ fn fill(ctx: &mut EffectContext<'_>, values: &[ParamValue]) {
     match invert {
         0 => ctx.cover(color.with_opacity(*opacity), Compose::SrcAtop),
         _ => ctx.cover_box(color.with_opacity(*opacity), Compose::Xor),
+    }
+    // Faded: "destination-in" a colour of alpha `layer_opacity` multiplies
+    // every premultiplied channel of every pixel by it.
+    if *layer_opacity < 1.0 {
+        ctx.cover(Color::rgba(0.0, 0.0, 0.0, *layer_opacity), Compose::DestIn);
     }
 }
 
@@ -3817,28 +3831,27 @@ fn fill_pixels(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let crate::colour::Fill {
         rgb,
         share,
+        fade,
         inverted,
         inside,
     } = crate::colour::fill_plan(values, space);
-    if !inverted {
-        for pixel in pixels.data_mut() {
+    let width = usize::from(pixels.width());
+    for (i, pixel) in pixels.data_mut().iter_mut().enumerate() {
+        if !inverted {
             let alpha = pixel[3];
             for c in 0..3 {
                 pixel[c] = rgb[c] * share * alpha + pixel[c] * (1.0 - share);
             }
+        } else if inside.is_none_or(|inside| inside.contains(i % width, i / width)) {
+            let clear = 1.0 - pixel[3];
+            for c in 0..3 {
+                pixel[c] = rgb[c] * share * clear + pixel[c] * (1.0 - share);
+            }
+            pixel[3] = share * clear + pixel[3] * (1.0 - share);
         }
-        return;
-    }
-    let width = usize::from(pixels.width());
-    for (i, pixel) in pixels.data_mut().iter_mut().enumerate() {
-        if !inside.is_none_or(|inside| inside.contains(i % width, i / width)) {
-            continue;
+        if fade < 1.0 {
+            *pixel = pixel.map(|c| c * fade);
         }
-        let clear = 1.0 - pixel[3];
-        for c in 0..3 {
-            pixel[c] = rgb[c] * share * clear + pixel[c] * (1.0 - share);
-        }
-        pixel[3] = share * clear + pixel[3] * (1.0 - share);
     }
 }
 

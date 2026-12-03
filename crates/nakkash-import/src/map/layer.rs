@@ -16,6 +16,7 @@ use super::rows::{
     CAMERA_AIMED, CAMERA_FREE, CAMERA_OPTIONS, LAYER_ROOT, LIGHT_TRANSFORM, Row, TRANSFORM,
     TRANSFORM_3D,
 };
+use super::sources::rename_key;
 use super::{StoredText, Vector, Walk};
 use crate::model::{
     AutoOrient, BlendMode, Child, Composition, Footage, Group, Item, ItemKind, Layer, LayerKind,
@@ -275,6 +276,9 @@ impl<'p> Walk<'p> {
         {
             out.keys.insert("adjust".into(), json!(true));
             self.mapping.count("layer: adjustment", Fate::Mapped);
+            if let Some(effects) = out.keys.get_mut("fx") {
+                fills_mix_where_they_adjust(effects);
+            }
         }
         self.switches(layer, composition, ids, &mut out, &place);
         self.audio_switch(layer, source, plays, &mut out);
@@ -829,7 +833,29 @@ pub(super) fn effects(layer: &Layer) -> impl Iterator<Item = &Group> {
         })
 }
 
-/// Whether `layer` has an effect, switched on, that the scene draws.
+/// On an adjustment layer, After Effects' Fill mixes its colour into what
+/// is below by its opacity, where on any other layer it fades the layer
+/// (`layer-opacity`): the import wrote the opacity to `layer-opacity`, and
+/// this moves it, keys and tracks, to the fill's `opacity`.
+///
+/// Measured: m614's adjustment layer with a white Fill keyed 50 % to 0 %
+/// shows AE's frame as the mix, where fading leaves its composition half
+/// transparent; m567's and m636's Fill on text and shapes fade.
+fn fills_mix_where_they_adjust(effects: &mut Json) {
+    let fills = effects
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+        .filter_map(Json::as_object_mut)
+        .filter(|effect| effect.keys().next().is_some_and(|name| name == "fill"));
+    for fill in fills {
+        rename_key(fill, "layer-opacity", "opacity");
+        if let Some(Json::Object(tracks)) = fill.get_mut("anim") {
+            rename_key(tracks, "layer-opacity", "opacity");
+        }
+    }
+}
+
 /// Whether `layer` is an adjustment layer none of whose effects the scene
 /// draws, so it changes nothing and draws nothing of its own.
 fn adjusts_nothing(layer: &Layer) -> bool {
