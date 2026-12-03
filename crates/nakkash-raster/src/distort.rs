@@ -1236,6 +1236,22 @@ impl Lay {
     }
 }
 
+impl Lay {
+    /// The part of the layer's box `target`, in the layer's own
+    /// coordinates, that `map`, laid this way, reaches: the map's box
+    /// moved onto the layer's middle, the layer's box when stretched over
+    /// it, and none when tiled, which reaches everywhere.
+    pub fn reach(self, target: Rect, map: Rect) -> Option<Rect> {
+        match self {
+            Lay::Center => Some(map + (target.center() - map.center())),
+            Lay::Stretch => Some(target),
+            Lay::Tile if map.width() > 0.0 && map.height() > 0.0 => None,
+            // An empty map tiles nothing and lies as a centred one.
+            Lay::Tile => Some(map + (target.center() - map.center())),
+        }
+    }
+}
+
 /// The placements of `displacement-map`'s `behaviour`, in the order of
 /// its choices.
 const MAP_LAYS: [Lay; 3] = [Lay::Center, Lay::Stretch, Lay::Tile];
@@ -1257,7 +1273,9 @@ pub(crate) fn displacement_map_plan(values: &[ParamValue]) -> DisplacementMap {
 /// `vertical` px away, by levels of the map layer (its own drawing when it
 /// names none) at the same place: 0.5 moves nothing, 1 the most one way
 /// and 0 the other. The map's box sits centred on the layer's, stretched
-/// over it, or tiled from it, as `behaviour` says; with `edges` `wrap`,
+/// over it, or tiled from it, as `behaviour` says; a point the map's box
+/// does not reach, such as the top and bottom of a tall layer under a
+/// wide map centred on it, does not move; with `edges` `wrap`,
 /// what moves past the layer's box comes back on the other side.
 pub(crate) fn displacement_map(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let DisplacementMap {
@@ -1274,14 +1292,24 @@ pub(crate) fn displacement_map(pixels: &mut Pixels, values: &[ParamValue], space
         None => (None, target),
     };
     let to = space.transform;
+    let reach = lay.reach(target, map_box);
     remap_reading(pixels, space, |p, own| {
-        let [mx, my] = lay.point(target, map_box, p.map(f64::from));
-        let there = to * Point::new(mx, my);
-        let level = input.unwrap_or(own).sample(there.x, there.y);
-        let d = [
-            (from[0].level(level) - 0.5) * 2.0 * most_x,
-            (from[1].level(level) - 0.5) * 2.0 * most_y,
-        ];
+        let at = p.map(f64::from);
+        // Where the map does not reach, the top and bottom of a tall layer
+        // under a wide map centred on it, nothing moves: After Effects
+        // leaves the layer there as it is.
+        let d = match reach.is_none_or(|r| r.contains(Point::new(at[0], at[1]))) {
+            true => {
+                let [mx, my] = lay.point(target, map_box, at);
+                let there = to * Point::new(mx, my);
+                let level = input.unwrap_or(own).sample(there.x, there.y);
+                [
+                    (from[0].level(level) - 0.5) * 2.0 * most_x,
+                    (from[1].level(level) - 0.5) * 2.0 * most_y,
+                ]
+            }
+            false => [0.0; 2],
+        };
         let at = [p[0] + d[0], p[1] + d[1]];
         if !wrap {
             return Some(at);

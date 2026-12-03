@@ -54,7 +54,7 @@ struct DistortParams {
     to: [f32; 4],
     origin: [f32; 4],
     inside: [f32; 4],
-    v: [[f32; 4]; 5],
+    v: [[f32; 4]; 6],
 }
 
 impl DistortParams {
@@ -85,7 +85,7 @@ impl DistortParams {
                 bounds.height() as f32,
             ],
             inside: inside(bounds),
-            v: [[0.0; 4]; 5],
+            v: [[0.0; 4]; 6],
         }
     }
 
@@ -474,6 +474,9 @@ fn displacement_map(
     p.v[4] = [k.x as f32, k.y as f32, j.x as f32, j.y as f32];
     let [r, g, b] = LUMA;
     p.v[3] = [r, g, b, 0.0];
+    // The box the map reaches, for `Rect::contains`; tiled, it reaches
+    // everywhere and the kernel does not read it.
+    p.v[5] = plan.lay.reach(target, map).map_or([0.0; 4], inside);
     let tiled = map.width() > 0.0 && map.height() > 0.0;
     p.choices = [
         level_row(plan.from[0]),

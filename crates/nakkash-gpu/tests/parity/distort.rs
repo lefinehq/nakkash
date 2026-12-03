@@ -333,8 +333,8 @@ fn displacement_maps_read_their_own_pixels_as_on_the_cpu() {
 #[test]
 fn displacement_maps_read_another_layer_as_on_the_cpu() {
     let pixels = pattern(183, 119, 51);
-    // A map of its own size, and one larger that the layer reads part of,
-    // each with transparent areas and opaque.
+    // A map of its own size, one larger that the layer reads part of,
+    // each with transparent areas and opaque, and one smaller.
     let maps = [
         (pattern(183, 119, 77), None, false),
         (opaque(183, 119, 79), None, true),
@@ -346,6 +346,13 @@ fn displacement_maps_read_another_layer_as_on_the_cpu() {
         (
             opaque(211, 140, 80),
             Some(Rect::new(-31.0, 12.5, 452.0, 288.0)),
+            true,
+        ),
+        // One smaller than the layer: centred, it leaves a margin it does
+        // not reach, where nothing moves.
+        (
+            opaque(183, 119, 81),
+            Some(Rect::new(20.25, 30.5, 96.0, 71.0)),
             true,
         ),
     ];
