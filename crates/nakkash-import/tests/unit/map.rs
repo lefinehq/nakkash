@@ -1695,6 +1695,116 @@ mod effects {
         );
     }
 
+    /// A Hue/Saturation effect draws with the master its channel range
+    /// data keeps, in degrees (whole turns kept) and percent; a master
+    /// number at 0 is the effect's rest and is not written. The master
+    /// sliders only show the panel's channel and are not read.
+    #[test]
+    fn hue_and_saturation_come_from_the_channel_range_data() {
+        let data = |master| crate::map::hue::tests::data(master, [[0; 3]; 6]);
+        let hue_saturation = |stream| {
+            imported(vec![group(
+                "ADBE HUE SATURATION",
+                vec![
+                    Child::Property(property("ADBE HUE SATURATION-0003", stream)),
+                    Child::Property(property(
+                        "ADBE HUE SATURATION-0004",
+                        Stream::Static(Value::Number(90.0)),
+                    )),
+                ],
+            )])
+            .expect("imports")
+        };
+        let import = hue_saturation(Stream::Static(Value::Data(data([739, 0, 0]))));
+        assert_eq!(
+            import.json["layers"][0]["fx"],
+            json!([{"hue-saturation": 739}])
+        );
+        assert!(
+            import.mapping.unsupported.is_empty(),
+            "{:?}",
+            import.mapping.unsupported
+        );
+        let import = hue_saturation(Stream::Static(Value::Data(data([-113, -58, 2]))));
+        assert_eq!(
+            import.json["layers"][0]["fx"],
+            json!([{"hue-saturation": -113, "saturation": -0.58, "lightness": 0.02}])
+        );
+        // Data laid out otherwise is reported, and the effect changes nothing.
+        let unread = hue_saturation(Stream::Static(Value::Data(vec![0; 20])));
+        assert_eq!(
+            unread.json["layers"][0]["fx"],
+            json!([{"hue-saturation": 0}])
+        );
+        let what: Vec<&str> = unread.mapping.by_what().into_keys().collect();
+        assert!(
+            what.contains(&"hue and saturation kept in a layout the import does not read"),
+            "{what:?}"
+        );
+    }
+
+    /// Keying `Master Hue` in After Effects keys the channel range data:
+    /// each key's master becomes a key of the scene's numbers, and a colour
+    /// range's own change is reported with the master kept.
+    #[test]
+    fn keyed_channel_range_data_keys_the_master() {
+        use crate::model::{Interpolation, Keyframe};
+        let key = |time: f64, master: [i32; 3], ranges: [[i32; 3]; 6]| Keyframe {
+            time,
+            value: Value::Data(crate::map::hue::tests::data(master, ranges)),
+            in_interpolation: Interpolation::Linear,
+            out_interpolation: Interpolation::Linear,
+            in_ease: Vec::new(),
+            out_ease: Vec::new(),
+            spatial: None,
+            continuous: false,
+            auto_bezier: false,
+            roving: false,
+        };
+        let import = imported(vec![group(
+            "ADBE HUE SATURATION",
+            vec![Child::Property(property(
+                "ADBE HUE SATURATION-0003",
+                Stream::Animated(vec![
+                    key(0.0, [0, 0, 0], [[0; 3]; 6]),
+                    key(1.0, [298, 0, 0], [[0; 3]; 6]),
+                ]),
+            ))],
+        )])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"][0];
+        let keys = &fx["anim"]["hue"];
+        assert_eq!(keys[0]["v"], json!(0), "{fx}");
+        assert_eq!(keys[1]["v"], json!(298), "{fx}");
+        assert!(fx["anim"].get("saturation").is_none(), "{fx}");
+        assert!(
+            import.mapping.unsupported.is_empty(),
+            "{:?}",
+            import.mapping.unsupported
+        );
+        let mut blues = [[0; 3]; 6];
+        blues[4] = [30, 0, 0];
+        let import = imported(vec![group(
+            "ADBE HUE SATURATION",
+            vec![Child::Property(property(
+                "ADBE HUE SATURATION-0003",
+                Stream::Static(key(0.0, [20, 0, 0], blues).value),
+            ))],
+        )])
+        .expect("imports");
+        assert_eq!(
+            import.json["layers"][0]["fx"],
+            json!([{"hue-saturation": 20}])
+        );
+        let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
+        assert!(
+            what.contains(
+                &"a hue, saturation or lightness change of one colour range (the master's is kept)"
+            ),
+            "{what:?}"
+        );
+    }
+
     #[test]
     fn levels_come_from_the_data_kept_for_them() {
         use crate::map::levels::IDENTITY;

@@ -37,6 +37,9 @@ pub(super) enum To {
     /// The five sets of levels of a levels effect, from the data the
     /// project keeps for them in its histogram parameter.
     Levels,
+    /// The master hue, saturation and lightness of a hue/saturation
+    /// effect, from the data the project keeps for its channel ranges.
+    HueSaturation,
     /// The stops of a gradient paint, from the colour and alpha stops the
     /// project keeps for its gradient: the paint's items.
     Stops,
@@ -51,6 +54,11 @@ pub(super) enum To {
     /// unsupported, for the reason given first.
     OnlyDefaultWith(&'static str, &'static str),
 }
+
+/// Why a hue/saturation effect's master sliders are not read: they show
+/// the channel the panel picks, and the effect draws with the data of its
+/// channel ranges ([`To::HueSaturation`]).
+const MASTER_SLIDER: &str = "a slider showing what the channel ranges data holds";
 
 /// One code of a [`To::Settings`] row and the choice it makes of each
 /// setting, by name.
@@ -131,7 +139,12 @@ pub(super) struct Row {
 }
 
 /// A shorthand for a row.
-const fn row(match_name: &'static str, to: To, convert: Convert, default: Missing) -> Row {
+pub(super) const fn row(
+    match_name: &'static str,
+    to: To,
+    convert: Convert,
+    default: Missing,
+) -> Row {
     Row {
         match_name,
         to,
@@ -2199,20 +2212,25 @@ pub(super) static KINDS: [Kind; 65] = [
             ),
             row(
                 "ADBE HUE SATURATION-0003",
-                To::Ignore("the colour ranges, which the master channel does not use"),
+                To::HueSaturation,
                 Number,
                 Absent,
             ),
-            row("ADBE HUE SATURATION-0004", To::Prop("hue"), Number, Absent),
+            row(
+                "ADBE HUE SATURATION-0004",
+                To::Ignore(MASTER_SLIDER),
+                Number,
+                Absent,
+            ),
             row(
                 "ADBE HUE SATURATION-0005",
-                To::Prop("saturation"),
+                To::Ignore(MASTER_SLIDER),
                 Percent,
                 Absent,
             ),
             row(
                 "ADBE HUE SATURATION-0006",
-                To::Prop("lightness"),
+                To::Ignore(MASTER_SLIDER),
                 Percent,
                 Absent,
             ),

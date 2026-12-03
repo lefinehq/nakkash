@@ -11,7 +11,7 @@ use super::report::{ControlReport, Fate};
 use super::rows::{self, Kind, Missing, Part, Policy, Row, To};
 use super::slots::{Held, address};
 use super::sources::{Marks, Writable};
-use super::{Walk, curves, cycle, levels};
+use super::{Walk, curves, cycle, hue, levels};
 use crate::bake::Bake;
 use crate::model::{
     Child, ComposedLine, Control, EffectDefinition, Group, Keyframe, Property, Stream, Value,
@@ -383,6 +383,7 @@ impl Walk<'_> {
                 out.keys.extend(set_keys(&rgb));
                 self.mapping.count(name, Fate::Mapped);
             }
+            To::HueSaturation => self.put_hue_saturation(name, property, sink, out, place),
             To::Stops => self.put_stops(name, property, sink, out, place),
             To::Setting(..) | To::Settings(..) => {
                 let first = match &property.value {
@@ -610,6 +611,67 @@ impl Walk<'_> {
             false => Fate::Unsupported,
         };
         self.mapping.count(name, fate);
+    }
+
+    /// Writes a hue/saturation effect's master hue, saturation and
+    /// lightness from the data its channel ranges parameter keeps (see
+    /// [`hue`]), keyed where the data is keyed. A colour range's own
+    /// change is reported: the scene's effect has only the master.
+    fn put_hue_saturation(
+        &mut self,
+        name: &str,
+        property: &Property,
+        sink: Sink,
+        out: &mut Out,
+        place: &Place<'_>,
+    ) {
+        let read: Option<Vec<hue::Channels>> = match &property.value {
+            Stream::Static(value) => hue::read_value(value).map(|read| vec![read]),
+            Stream::Animated(keys) => keys.iter().map(|key| hue::read_value(&key.value)).collect(),
+        };
+        let Some(read) = read.filter(|read| !read.is_empty()) else {
+            self.mapping.count(name, Fate::Unsupported);
+            return self.mapping.unsupported(
+                &place.at,
+                "hue and saturation kept in a layout the import does not read",
+            );
+        };
+        for (i, row) in hue::MASTER.iter().enumerate() {
+            // At 0 all the time the number changes nothing: the effect's rest.
+            if read.iter().all(|channels| channels.master[i] == 0.0) {
+                continue;
+            }
+            let value = match &property.value {
+                Stream::Static(_) => Stream::Static(Value::Number(read[0].master[i])),
+                Stream::Animated(keys) => Stream::Animated(
+                    keys.iter()
+                        .zip(&read)
+                        .map(|(key, channels)| Keyframe {
+                            value: Value::Number(channels.master[i]),
+                            ..key.clone()
+                        })
+                        .collect(),
+                ),
+            };
+            let master = Property {
+                match_name: row.match_name.to_owned(),
+                value,
+                ..property.clone()
+            };
+            if let To::Prop(target) = row.to {
+                self.put_value(row, (&master, None), (target, None), sink, out, place);
+            }
+        }
+        match read.iter().any(|channels| channels.ranges_change) {
+            false => self.mapping.count(name, Fate::Mapped),
+            true => {
+                self.mapping.count(name, Fate::Unsupported);
+                self.mapping.unsupported(
+                    &place.at,
+                    "a hue, saturation or lightness change of one colour range (the master's is kept)",
+                );
+            }
+        }
     }
 
     /// Reports curves data laid out in a way the import does not read; the

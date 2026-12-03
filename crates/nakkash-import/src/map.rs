@@ -23,6 +23,7 @@ mod expressions;
 mod fonts;
 mod footage;
 mod gradient;
+mod hue;
 mod ids;
 mod items;
 pub(crate) mod keys;
