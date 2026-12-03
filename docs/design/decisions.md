@@ -1664,7 +1664,7 @@ Status: Draft · 2026-11-17
 - **Rejected:**
   - Laying the result over what is below by its alpha in the normal mode too, so that what an effect makes transparent shows what was below (the reading that fits m614's faded Fill on an adjustment layer). Measured on the same base it fails: m635's Transform effect on an adjustment layer moves a lower third away and After Effects leaves nothing where it was (failing +20.6 points, error +0.52 with the original showing through); where what is below is partly transparent, as in m821's fade out, the result over it counts the alpha twice (+3.5 points). Replacing stays the normal mode's rule.
 
-### D116. After Effects' Fill fades its layer by its opacity
+### D117. After Effects' Fill fades its layer by its opacity
 
 - **Decision:** the import writes the Opacity of After Effects' Fill (`ADBE Fill-0005`) to a new `fill` property, `layer-opacity` (default 1): the colour replaces the layer's whole, and every channel of the result, alpha too, is multiplied by it. On an adjustment layer it stays the fill's `opacity`, the share of the colour mixed into what is below, keyed or not.
 - **Why:**
