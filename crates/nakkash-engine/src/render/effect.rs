@@ -7,6 +7,7 @@
 //! Adding an effect is a row in each table and nothing here.
 
 use nakkash_format::{Diagnostic, Kind, Result, Value};
+use nakkash_raster::kurbo::Affine;
 use nakkash_raster::{Curve, Effect, ParamValue, Total, TotalPiece};
 use nakkash_scene::pin::{CORNER_PIN, Corner, Pin};
 use nakkash_scene::{Integral, ItemState, NodeState};
@@ -14,12 +15,18 @@ use nakkash_scene::{Integral, ItemState, NodeState};
 use super::color;
 
 /// The rasteriser's effects for `node`'s `fx`, in order, each following
-/// the outline of the mask of `node`'s that `outlines` gives for it.
+/// the outline of the mask of `node`'s that `outlines` gives for it, moved
+/// by `to` from the layer's own coordinates into those its effects run in
+/// (the canvas it sits in for a collapsed shape or text layer, D120).
 ///
 /// # Errors
 /// A diagnostic at `fx[i]` for an effect or parameter the rasteriser has no
 /// row for, or a value it does not accept.
-pub(super) fn effects(node: &NodeState, outlines: &[Option<usize>]) -> Result<Vec<Effect>> {
+pub(super) fn effects(
+    node: &NodeState,
+    outlines: &[Option<usize>],
+    to: Affine,
+) -> Result<Vec<Effect>> {
     node.fx
         .iter()
         .enumerate()
@@ -27,7 +34,7 @@ pub(super) fn effects(node: &NodeState, outlines: &[Option<usize>]) -> Result<Ve
             let effect = effect(item).map_err(|e| e.under(format!("fx[{i}]")))?;
             let mask = outlines.get(i).copied().flatten();
             Ok(match mask.and_then(|m| node.mask.get(m)) {
-                Some(mask) => effect.with_outline(super::mask::outline(mask)),
+                Some(mask) => effect.with_outline(to * super::mask::outline(mask)),
                 None => effect,
             })
         })

@@ -470,11 +470,11 @@ fn matted(
             (true, Node::Layer(read)) => {
                 let around = canvas(at.graph(sources.graph));
                 let from = effect_box(sources, &state.nodes[source], around);
-                // A collapsed composition runs its effects in the
-                // coordinates of the canvas it draws into.
-                let onto = match list[i].collapse {
-                    true if matches!(state.nodes[i].content, ContentState::Comp(..)) => around,
-                    _ => effect_box(sources, &state.nodes[i], around),
+                // A collapsed layer runs its effects in the coordinates of
+                // the canvas it draws into.
+                let onto = match nakkash_scene::pin::collapses(&list[i], &state.nodes[i]) {
+                    true => around,
+                    false => effect_box(sources, &state.nodes[i], around),
                 };
                 Arc::new(Node::Layer(Layer {
                     transform: laid(item, from, onto),
@@ -819,11 +819,22 @@ fn layer(
     view: &View,
     node: &NodeState,
 ) -> Result<Option<Node>> {
-    drawing(sources, compiled, view, node, compiled.collapse)
+    drawing(
+        sources,
+        compiled,
+        view,
+        node,
+        nakkash_scene::pin::collapses(compiled, node),
+    )
 }
 
-/// The layer of one node as [`layer`] draws it, its composition collapsed
-/// into the canvas it sits in only when `collapse` says so.
+/// The layer of one node as [`layer`] draws it, collapsed into the canvas
+/// it sits in only when `collapse` says so: a composition's layers drawn
+/// straight into it ([D54]), or a shape or text layer's effects run over
+/// it after its transform ([D120]).
+///
+/// [D54]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d54-a-collapsed-composition-draws-into-the-canvas-it-sits-in
+/// [D120]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d120-a-collapsed-shape-or-text-layer-runs-its-effects-after-its-transform
 fn drawing(
     sources: Sources<'_>,
     compiled: &GraphNode,
@@ -872,7 +883,7 @@ fn drawing(
             if children.is_empty() {
                 return Ok(None);
             }
-            let Some(effects) = effect::pinned(effect::effects(node, &compiled.outlines), node)
+            let Some(effects) = effect::pinned(effect::effects(node, &compiled.outlines, Affine::IDENTITY), node)
                 .map_err(|e| e.under(Place::of_layer(&node.id)))?
             else {
                 return Ok(None);
@@ -917,7 +928,7 @@ fn drawing(
         | ContentState::Pivot
         | ContentState::Camera => Vec::new(),
         ContentState::Filter => {
-            let Some(effects) = effect::pinned(effect::effects(node, &compiled.outlines), node)
+            let Some(effects) = effect::pinned(effect::effects(node, &compiled.outlines, Affine::IDENTITY), node)
                 .map_err(|e| e.under(Place::of_layer(&node.id)))?
             else {
                 return Ok(None);
@@ -939,11 +950,32 @@ fn drawing(
         // nothing for them to change.
         return Ok(None);
     }
-    let Some(effects) = effect::pinned(effect::effects(node, &compiled.outlines), node)
+    let to = match collapse {
+        true => node.transform,
+        false => Affine::IDENTITY,
+    };
+    let Some(effects) = effect::pinned(effect::effects(node, &compiled.outlines, to), node)
         .map_err(|e| e.under(Place::of_layer(&node.id)))?
     else {
         return Ok(None);
     };
+    if collapse {
+        // A collapsed shape or text layer lands first, cut by its masks in
+        // its own coordinates, and its effects run over the canvas it sits
+        // in, so their points and lengths are that canvas's px (D120).
+        let landed = Layer {
+            transform: node.transform,
+            masks: mask::masks(&node.mask),
+            ..Layer::new(children)
+        };
+        return Ok(Some(Node::Layer(Layer {
+            opacity: opacity.min(1.0),
+            effects,
+            isolate,
+            time: node.seconds,
+            ..Layer::new(vec![Node::Layer(landed)])
+        })));
+    }
     Ok(Some(Node::Layer(Layer {
         transform: node.transform,
         projection: projection(node),
