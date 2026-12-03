@@ -959,6 +959,47 @@ fn drawing(
     else {
         return Ok(None);
     };
+    if collapse && !matches!(std::env::var("NK_FX_SPACE").as_deref(), Err(_) | Ok("canvas")) {
+        // EXPERIMENT: effects run in a space M whose px scale lengths by the
+        // layer's own (own), its parents' (parent) or both (layer); points
+        // stay the canvas's px.
+        let mode = std::env::var("NK_FX_SPACE").unwrap_or_default();
+        let local = nakkash_scene::local_transform(&node.values);
+        let parent = node.transform * local.inverse();
+        let lin = |a: Affine| {
+            let c = a.as_coeffs();
+            Affine::new([c[0], c[1], c[2], c[3], 0.0, 0.0])
+        };
+        let at = Affine::translate(node.transform.translation());
+        let m = match mode.as_str() {
+            "own" => at * lin(local),
+            "parent" => at * lin(parent),
+            _ => node.transform,
+        };
+        const POINTS: &[&str] = &[
+            "start", "end", "center", "point-1", "point-2", "point-3", "point-4", "to",
+            "top-left", "top-right", "bottom-left", "bottom-right", "corner", "start-x",
+            "start-y", "end-x", "end-y",
+        ];
+        let back = m.inverse();
+        let effects = effects
+            .into_iter()
+            .map(|e| e.with_points_moved(POINTS, back))
+            .collect();
+        let landed = Layer {
+            transform: back * node.transform,
+            masks: mask::masks(&node.mask),
+            ..Layer::new(children)
+        };
+        return Ok(Some(Node::Layer(Layer {
+            transform: m,
+            opacity: opacity.min(1.0),
+            effects,
+            isolate,
+            time: node.seconds,
+            ..Layer::new(vec![Node::Layer(landed)])
+        })));
+    }
     if collapse {
         // A collapsed shape or text layer lands first, cut by its masks in
         // its own coordinates, and its effects run over the canvas it sits

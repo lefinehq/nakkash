@@ -3575,6 +3575,19 @@ impl Effect {
         self
     }
 
+    /// EXPERIMENT: its point parameters named in `names` moved by `by`.
+    pub fn with_points_moved(mut self, names: &[&str], by: kurbo::Affine) -> Effect {
+        for (i, p) in self.spec.params.iter().enumerate() {
+            if names.contains(&p.name)
+                && let ParamValue::Point([x, y]) = self.values[i]
+            {
+                let q = by * kurbo::Point::new(f64::from(x), f64::from(y));
+                self.values[i] = ParamValue::Point([q.x as f32, q.y as f32]);
+            }
+        }
+        self
+    }
+
     /// The outline it follows, if any.
     pub fn outline(&self) -> Option<&std::sync::Arc<BezPath>> {
         self.outline.as_ref()
