@@ -4087,7 +4087,7 @@ fn lens_blur_reach(values: &[ParamValue]) -> Reach {
 /// `drop-shadow` falls `distance` away and spreads by its softness.
 fn shadow_reach(values: &[ParamValue]) -> Reach {
     Reach::Within(
-        number_at(values, 3) + gaussian_span(number_at(values, 4) * blur::SIGMA_PER_BLURRINESS),
+        number_at(values, 3) + gaussian_span(number_at(values, 4) * blur::SIGMA_PER_SOFTNESS),
     )
 }
 
