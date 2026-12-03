@@ -264,10 +264,14 @@ pub fn compile(args: &CompileArgs) -> Result<Compiled> {
         (temp.as_path(), "<temp>"),
     ];
     tree.unchanged()?;
-    if let Some(to) = &args.binary {
-        let from = binary_path(&target, &recipe, target_named.as_deref());
-        fs::copy(&from, to).map_err(|e| Diagnostic::io("copy", &from, &e))?;
-    }
+    let binary = match &args.binary {
+        Some(to) => {
+            let from = binary_path(&target, &recipe, target_named.as_deref());
+            fs::copy(&from, to).map_err(|e| Diagnostic::io("copy", &from, &e))?;
+            Some(super::binary_hash(to)?)
+        }
+        None => None,
+    };
     Ok(Compiled {
         schema: CompiledSchema::V1,
         source: Source {
@@ -279,6 +283,7 @@ pub fn compile(args: &CompileArgs) -> Result<Compiled> {
         link: link.flags(&folders),
         unreadable: objects.unreadable,
         atoms: digest::atoms(objects.atoms),
+        binary,
     })
 }
 

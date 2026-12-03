@@ -31,7 +31,13 @@
 //! With `--flags` (D109) `COV_BIN` is a flag build (`compile --flags
 //! --binary`): the table is its symbols that hold flags, read from the PC
 //! table a run of `COV_BIN --version` writes; each job's runtime writes its
-//! set flags in place of a profile, and no profile tools are read.
+//! set flags in place of a profile, and no profile tools are read. Such a
+//! binary names no commit of its own (the recipe's wrapper gives the
+//! variables naming the build one value), so `--compiled`, the compiled
+//! file of the same build, ties it to `T` ([`tied`]): a flag build of the
+//! record's commit with no changes, whose linked binary has `COV_BIN`'s
+//! content hash. Its frames then name that unidentified build, and are
+//! still checked against the record bit for bit.
 
 pub mod frame;
 pub mod store;
@@ -43,7 +49,7 @@ use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 
-use nakkash_engine::record::{Build, FidelityRun, SampleRecord, SampleRun, read_sample};
+use nakkash_engine::record::{Build, FidelityRun, Hex128, SampleRecord, SampleRun, read_sample};
 use nakkash_format::{Diagnostic, Kind, Place, Result};
 use nakkash_profile::export;
 use nakkash_profile::text::Counted;
@@ -52,6 +58,7 @@ use serde::{Deserialize, Serialize};
 use self::frame::{DRAW, DRAWS, Finisher, FrameJob, PHASES, check_frame};
 use self::store::{Coverage, CoverageSchema, CoverageSource, FrameCoverage, JobResult};
 use crate::compiled::flags::{self, FlagTable};
+use crate::compiled::{Compiled, binary_hash, recipe};
 use crate::history::{History, SampleHistory};
 use crate::jobs::{self, Finish, Job, Outcome, Policy};
 use crate::profile::table::{Function, FunctionTable, Roots, Unmapped};
@@ -107,6 +114,10 @@ pub struct CoverArgs {
     /// rather than a counter build: each frame's atoms are read from its
     /// set flags, and the profile tools are not used.
     pub flags: bool,
+    /// The flag build's compiled file (`compile --flags --binary --out`),
+    /// which ties `bin` to the base tree ([`tied`]); required with
+    /// `flags`.
+    pub compiled: Option<PathBuf>,
 }
 
 /// The settings a coverage record is taken with: a run that resumes, or
@@ -225,6 +236,10 @@ pub fn cover(args: &CoverArgs) -> Result<CoverReport> {
             unmapped: done.table.unmapped().clone(),
         });
     }
+    let drawn_by = match args.flags {
+        true => flag_build(args, &run.build)?,
+        false => run.build.clone(),
+    };
     let flags = match args.flags {
         true => Some(Arc::new(flag_table(args)?)),
         false => None,
@@ -233,6 +248,7 @@ pub fn cover(args: &CoverArgs) -> Result<CoverReport> {
     let functions = table.functions().len();
     let planned = plan(args, &samples, &rules.condition, production);
     let finisher = Arc::new(Finisher {
+        drawn_by,
         table: Arc::clone(&table),
         flags,
         tools: args.profile_tools.clone(),
@@ -528,6 +544,78 @@ fn source_of(args: &CoverArgs) -> CoverageSource {
         true => CoverageSource::Flags,
         false => CoverageSource::Counters,
     }
+}
+
+/// The build a flag build's frames name, once its compiled file
+/// (`args.compiled`) ties `args.bin` to the base record's tree
+/// ([`tied`]).
+///
+/// # Errors
+/// An invalid diagnostic when no compiled file is given; as
+/// [`Compiled::read`], [`binary_hash`] and [`tied`].
+fn flag_build(args: &CoverArgs, base: &Build) -> Result<Build> {
+    let Some(path) = &args.compiled else {
+        return Err(Diagnostic::new(
+            Kind::Invalid,
+            "a flag coverage needs the flag build's compiled file",
+        )
+        .expected("`--compiled`, the file `compile --flags --binary` wrote with the binary"));
+    };
+    let compiled = Compiled::read(path)?;
+    tied(&compiled, binary_hash(&args.bin)?, base)
+        .map_err(|e| e.at(Place::other(path.display().to_string())))
+}
+
+/// The build the frames of a flag build name, once `compiled` ties the
+/// binary whose content hash is `binary` to the tree of the base record
+/// made by `base` (D109).
+///
+/// A flag build is compiled through the recipe's wrapper, which gives
+/// every compilation one value for the variables naming the build (the
+/// recipe's `same_env`), so that two trees' compiled code differs only
+/// where their code does. That value names no commit, so the binary
+/// reports none of its own: its frames name an unidentified build of the
+/// release profile. What ties it to the base tree is its compiled file,
+/// written by the same build: a flag build (its recipe), of the base
+/// record's commit with no changes (its source), whose linked binary is
+/// this one (its content hash). Each frame is still checked against the
+/// record bit for bit.
+///
+/// # Errors
+/// An invalid diagnostic when the compiled file is not of a flag build,
+/// was compiled from another commit or a tree with changes, or linked
+/// another binary, or none.
+pub fn tied(compiled: &Compiled, binary: Hex128, base: &Build) -> Result<Build> {
+    let refuse = |message: &str, expected: &str| {
+        Err(Diagnostic::new(Kind::Invalid, message.to_owned()).expected(expected.to_owned()))
+    };
+    if compiled.recipe != recipe::recipe_hash(recipe::Build::Flags) {
+        return refuse(
+            "the compiled file is not of a flag build",
+            "the compiled file of `compile --flags`",
+        );
+    }
+    let source = &compiled.source;
+    if base.tree.is_some()
+        || source.changes.is_some()
+        || base.commit.as_ref() != Some(&source.commit)
+    {
+        return refuse(
+            "the flag build was compiled from another tree than the base record's",
+            "a flag build of the base record's commit, with no changes",
+        );
+    }
+    if compiled.binary != Some(binary) {
+        return refuse(
+            "the binary is not the one the flag build linked",
+            "the binary `compile --flags --binary` wrote beside this compiled file",
+        );
+    }
+    Ok(Build {
+        commit: None,
+        tree: None,
+        profile: base.profile.clone(),
+    })
 }
 
 /// The flag table of `args.bin`, a flag build (D109): its runtime writes

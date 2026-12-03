@@ -323,6 +323,7 @@ echo "$id $frame $threads $mem" >> "{at}/ran.log"
             phases,
             cargo_home: Some(self.stub.join("cargo")),
             flags: false,
+            compiled: None,
         }
     }
 
@@ -795,4 +796,141 @@ fn cover_error_messages() {
     };
     let lines = [differs.to_string(), other.to_string(), failed, tools];
     insta::assert_snapshot!(lines.join("\n"));
+}
+
+/// The base record's build of the flag tests: a clean tree at `c0ffee`.
+fn clean_base() -> Build {
+    Build {
+        commit: Some("c0ffee".to_owned()),
+        tree: None,
+        profile: "release".to_owned(),
+    }
+}
+
+/// The compiled file of a flag build of `clean_base`'s tree that linked
+/// the binary whose content hash is `Hex128(9)`.
+fn flag_compiled() -> Compiled {
+    Compiled {
+        schema: crate::compiled::CompiledSchema::V1,
+        source: crate::compiled::Source {
+            commit: "c0ffee".to_owned(),
+            changes: None,
+        },
+        toolchain: "rustc 1.92.0".to_owned(),
+        recipe: recipe::recipe_hash(recipe::Build::Flags),
+        link: Vec::new(),
+        unreadable: Vec::new(),
+        atoms: Vec::new(),
+        binary: Some(Hex128(9)),
+    }
+}
+
+/// The build a flag build's frames name: no commit, as the recipe's
+/// wrapper gives the variables naming the build a value that names none,
+/// and the base record's profile.
+fn unidentified() -> Build {
+    Build {
+        commit: None,
+        tree: None,
+        profile: "release".to_owned(),
+    }
+}
+
+/// A flag build whose compiled file is of the base record's clean commit,
+/// by the flag recipe, and linked this binary, names the unidentified
+/// build of the record's profile.
+#[test]
+fn a_flag_build_tied_to_the_base_tree_names_its_unidentified_build() {
+    assert_eq!(
+        tied(&flag_compiled(), Hex128(9), &clean_base()).unwrap(),
+        unidentified()
+    );
+}
+
+/// Anything that does not tie the binary to the base record's tree
+/// refuses the flag build before a frame is drawn.
+#[rstest]
+#[case::wrong_hash(|_: &mut Compiled, _: &mut Build| Hex128(8), "the binary is not the one the flag build linked")]
+#[case::no_binary(|c: &mut Compiled, _: &mut Build| { c.binary = None; Hex128(9) }, "the binary is not the one the flag build linked")]
+#[case::dirty_tree(|c: &mut Compiled, _: &mut Build| { c.source.changes = Some(Hex128(1)); Hex128(9) }, "the flag build was compiled from another tree than the base record's")]
+#[case::dirty_base(|_: &mut Compiled, b: &mut Build| { b.tree = Some(Hex128(1)); Hex128(9) }, "the flag build was compiled from another tree than the base record's")]
+#[case::other_commit(|c: &mut Compiled, _: &mut Build| { c.source.commit = "decade".to_owned(); Hex128(9) }, "the flag build was compiled from another tree than the base record's")]
+#[case::unidentified_base(|_: &mut Compiled, b: &mut Build| { b.commit = None; Hex128(9) }, "the flag build was compiled from another tree than the base record's")]
+#[case::other_recipe(|c: &mut Compiled, _: &mut Build| { c.recipe = recipe::recipe_hash(recipe::Build::Plain); Hex128(9) }, "the compiled file is not of a flag build")]
+fn a_flag_build_not_tied_to_the_base_tree_is_refused(
+    #[case] change: fn(&mut Compiled, &mut Build) -> Hex128,
+    #[case] message: &str,
+) {
+    let (mut compiled, mut base) = (flag_compiled(), clean_base());
+    let binary = change(&mut compiled, &mut base);
+    let error = tied(&compiled, binary, &base).unwrap_err();
+    assert_eq!(error.kind, Kind::Invalid, "{error}");
+    assert_eq!(error.message, message);
+}
+
+/// A flag coverage without the flag build's compiled file is refused
+/// before a frame is drawn.
+#[test]
+fn a_flag_coverage_without_its_compiled_file_is_refused() {
+    let fixture = Fixture::new("cover-flags-no-compiled");
+    let args = CoverArgs {
+        flags: true,
+        ..fixture.args(false)
+    };
+    let error = cover(&args).unwrap_err();
+    assert_eq!(error.kind, Kind::Invalid, "{error}");
+    assert_eq!(
+        error.message,
+        "a flag coverage needs the flag build's compiled file"
+    );
+    assert!(fixture.ran().is_empty());
+}
+
+/// A flag coverage whose binary is not the one its compiled file names is
+/// refused at the compiled file, before a frame is drawn.
+#[test]
+fn a_flag_coverage_of_another_binary_is_refused_at_its_compiled_file() {
+    let fixture = Fixture::new("cover-flags-other-binary");
+    let run = FidelityRun::read(&fixture.record.join(RUN)).unwrap();
+    let compiled = Compiled {
+        source: crate::compiled::Source {
+            commit: run.build.commit.clone().unwrap(),
+            changes: None,
+        },
+        ..flag_compiled()
+    };
+    let path = scratch("cover-flags-other-binary-compiled").join("flags.lz4");
+    compiled.write(&path).unwrap();
+    let args = CoverArgs {
+        flags: true,
+        compiled: Some(path.clone()),
+        ..fixture.args(false)
+    };
+    let error = cover(&args).unwrap_err();
+    assert_eq!(
+        error.message,
+        "the binary is not the one the flag build linked"
+    );
+    assert_eq!(error.path_text(), Some(path.display().to_string()));
+    assert!(fixture.ran().is_empty());
+}
+
+/// Draws are checked against the build `drawn_by` names: a flag build's
+/// unidentified build once tied, and the record's otherwise, never either
+/// for the other.
+#[test]
+fn draws_name_the_build_they_are_checked_against() {
+    let fixture = Fixture::new("cover-flags-drawn-by");
+    let record = read_sample(&fixture.record.join(FIDELITY).join("m001")).unwrap();
+    let read = || -> FrameDraws {
+        let path = fixture.stub.join("draws").join("m001-1.json");
+        serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+    };
+    let drawn = read();
+    assert!(frame::check_draws("m001", &record, &drawn, &record.build, 1).is_ok());
+    assert!(frame::check_draws("m001", &record, &drawn, &unidentified(), 1).is_err());
+    fixture.change_draws("m001", 1, |d| d.build = unidentified());
+    let flagged = read();
+    assert!(frame::check_draws("m001", &record, &flagged, &unidentified(), 1).is_ok());
+    assert!(frame::check_draws("m001", &record, &flagged, &record.build, 1).is_err());
 }

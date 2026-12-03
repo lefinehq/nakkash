@@ -38,6 +38,7 @@ fn build(measured: u128, error: u128) -> Compiled {
         recipe: Hex128(1),
         link: Vec::new(),
         unreadable: Vec::new(),
+        binary: None,
         atoms: vec![
             atom(MEASURED, measured, &[]),
             atom(ERROR, error, &[]),

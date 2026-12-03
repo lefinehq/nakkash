@@ -67,3 +67,7 @@ No changed frame is missed. Over the nine changes both judge, flags select 21,15
 Measured here: 70 min of wall on 5 threads, beside other jobs (load about 20). The normal record of the same base costs 2,885 core-s, so the flag coverage is 3.9× a record.
 
 **Inside the record run:** not taken. A record draws one condition, and frames drawn side by side in one process share the process's flags, so it gives no frame's own set; the three conditions still need their jobs.
+
+## End to end through the evaluator (base `f925c96f`)
+
+The measurements above ran the flag jobs with a throwaway driver. The first `nakkash-eval cover --flags` of a whole record (Mac, base `f925c96f`, development after the flag runtime merged, 198 samples) stopped at its first job (m561, frame 0): the frame matched the record's identities and hashes in all three conditions, but its draws named an unidentified build (`commit: null`) rather than the record's. A flag build is compiled through the recipe's wrapper, which gives every compilation one value for the variables that name the build, so the binary can never name its commit; the frame check compared the build names and refused. The coverage now ties the binary to the base tree through the build's compiled file (D109, "The flag build is tied to the base tree by its compiled file").

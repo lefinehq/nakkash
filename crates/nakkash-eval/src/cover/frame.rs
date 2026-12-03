@@ -20,7 +20,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use nakkash_engine::record::{DrawnFrame, FrameDraws, Platform, SampleRecord, read_sample};
+use nakkash_engine::record::{Build, DrawnFrame, FrameDraws, Platform, SampleRecord, read_sample};
 use nakkash_format::{Diagnostic, Kind, Place, Result};
 use nakkash_profile::merge::{Functions, merged};
 
@@ -67,6 +67,10 @@ pub struct FrameJob {
 /// What every frame job's finish step shares.
 #[derive(Debug)]
 pub struct Finisher {
+    /// The build each frame's draws must name: the base record's for a
+    /// counter build; for a flag build, the unidentified build its
+    /// compiled file tied to the base tree ([`super::tied`]).
+    pub drawn_by: Build,
     /// The instrumented binary's function table.
     pub table: std::sync::Arc<FunctionTable>,
     /// A flag build's flag table (D109): each job's set flags name its
@@ -144,12 +148,14 @@ pub fn check_frame(
 }
 
 /// Whether `draws`, frame `index` of the sample `id`, were drawn from the
-/// sample `record` names, by its build, on its platform but for the code
+/// sample `record` names, by the build `drawn_by` (the record's, or the
+/// flag build tied to its tree), on its platform but for the code
 /// generation.
-fn check_draws<'d>(
+pub(crate) fn check_draws<'d>(
     id: &str,
     record: &SampleRecord,
     draws: &'d FrameDraws,
+    drawn_by: &Build,
     index: usize,
 ) -> Result<&'d DrawnFrame> {
     let place = frame_place(id, index);
@@ -167,8 +173,9 @@ fn check_draws<'d>(
         )));
     }
     // The same code, built with the same profile: the counters' flags are
-    // the one difference a coverage build may have.
-    if draws.build != record.build {
+    // the one difference a coverage build may have. A flag build names no
+    // commit; its compiled file tied it to the record's tree.
+    if draws.build != *drawn_by {
         return Err(refuse(format!(
             "the instrumented binary was built from other code, or with another profile, than the base record of {id}"
         )));
@@ -245,7 +252,7 @@ fn flagged(finisher: &Finisher, flags: &FlagTable, path: &Path) -> Result<Execut
 pub fn finish(finisher: &Finisher, job: &FrameJob) -> Result<()> {
     let record = read_sample(&job.record)?;
     let draws = FrameDraws::read(&job.work.join(DRAWS))?;
-    let frame = check_draws(&job.sample, &record, &draws, job.index)?;
+    let frame = check_draws(&job.sample, &record, &draws, &finisher.drawn_by, job.index)?;
     check_frame(&job.sample, &record, frame, job.condition)?;
     if draws.cost.threads != job.threads || job.mem_mib.is_some_and(|mib| mib != draws.cost.mem_mib)
     {

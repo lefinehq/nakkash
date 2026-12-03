@@ -158,6 +158,7 @@ fn build(atoms: Vec<Atom>) -> Compiled {
         recipe: Hex128(7),
         link: vec!["-arch".to_owned(), "arm64".to_owned()],
         unreadable: Vec::new(),
+        binary: None,
         atoms,
     }
 }

@@ -115,6 +115,12 @@ enum Command {
         /// tools, and a selection compares flag builds.
         #[arg(long)]
         flags: bool,
+        /// The flag build's compiled file (`compile --flags --binary
+        /// --out`): it ties the binary, which names no commit of its own,
+        /// to the base tree by its commit, recipe and the binary's content
+        /// hash. Required with `--flags`.
+        #[arg(long, value_name = "FILE", required_if_eq("flags", "true"))]
+        compiled: Option<PathBuf>,
         /// The most frame processes at once.
         #[arg(long, value_name = "N")]
         slots: NonZero<usize>,
@@ -742,6 +748,7 @@ fn run(command: Command, json: bool) -> Result<ExitCode> {
             phases,
             cargo_home,
             flags,
+            compiled,
         } => {
             pin::judges(&pin::evaluator())?;
             let args = CoverArgs {
@@ -757,6 +764,7 @@ fn run(command: Command, json: bool) -> Result<ExitCode> {
                 phases,
                 cargo_home,
                 flags,
+                compiled,
             };
             let report = cover(&args)?;
             print_report(&report, json, cover_line(&report))?;

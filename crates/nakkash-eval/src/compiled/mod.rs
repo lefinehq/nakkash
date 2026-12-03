@@ -115,6 +115,41 @@ pub struct Compiled {
     pub unreadable: Vec<String>,
     /// Every atom of every input of the link.
     pub atoms: Vec<Atom>,
+    /// The content hash of the linked binary ([`binary_hash`]), when the
+    /// build copied it out (`compile --binary`). A flag build reports no
+    /// commit of its own (the wrapper gives every compilation one value
+    /// for the variables that name the build), so this is what ties a
+    /// flag build's binary to the tree it was compiled from (D109).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub binary: Option<Hex128>,
+}
+
+/// The tag a linked binary's content hash is taken under.
+const BINARY: &str = "nakkash.compiled.binary";
+
+/// The bytes a binary is read in at a time while it is hashed.
+const CHUNK: usize = 1 << 20;
+
+/// The content hash of the binary at `path`, read a chunk at a time: what
+/// a compiled file keeps of the binary its build linked
+/// ([`Compiled::binary`]).
+///
+/// # Errors
+/// An I/O diagnostic when the file cannot be read.
+pub fn binary_hash(path: &Path) -> Result<Hex128> {
+    use std::io::Read;
+    let mut file = fs::File::open(path).map_err(|e| Diagnostic::io("open", path, &e))?;
+    let mut hasher = nakkash_hash::ContentHasher::new(BINARY);
+    let mut chunk = vec![0u8; CHUNK];
+    loop {
+        let read = file
+            .read(&mut chunk)
+            .map_err(|e| Diagnostic::io("read", path, &e))?;
+        if read == 0 {
+            return Ok(Hex128(hasher.finish()));
+        }
+        hasher.bytes(&chunk[..read]);
+    }
 }
 
 /// The accepted form of a compiled file.
