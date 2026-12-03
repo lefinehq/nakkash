@@ -31,6 +31,21 @@ pub fn property(name: &str, layer: &Map<String, Value>, content: &str) -> bool {
     depth && aims && plays
 }
 
+/// Whether the item row `name` of `registry` may be set or animated on the
+/// layer written as `layer`: a text animator's `z` moves its parts in depth,
+/// which only a 3D layer has ([D114]), as a layer's own depth rows.
+///
+/// [D114]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d114-a-text-animator-moves-parts-in-depth-under-the-camera
+pub fn item_property(
+    registry: &'static nakkash_format::property::Registry,
+    name: &str,
+    layer: &Map<String, Value>,
+) -> bool {
+    let depth = std::ptr::eq(registry, &nakkash_format::item::ANIMATOR)
+        && name == nakkash_format::item::props::ANIMATOR_Z.name();
+    !depth || layer.get(key::THREE_D) == Some(&Value::Bool(true))
+}
+
 /// The layer property `name` is, or is a component of.
 pub fn prop_of(name: &str) -> Option<Prop> {
     Prop::named(name).or_else(|| component(name))

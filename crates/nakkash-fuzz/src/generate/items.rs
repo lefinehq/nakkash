@@ -14,7 +14,7 @@ use serde_json::{Map, Value, json};
 
 use super::draw::Place;
 use super::rng::Rng;
-use super::{tracks, values};
+use super::{fits, tracks, values};
 use crate::tree::ITEM_LISTS;
 
 /// The roles in the order a list holds them, with how many items of each
@@ -114,7 +114,13 @@ pub fn item(rng: &mut Rng, kind: &'static ItemKind, place: &Place) -> Value {
         Primary::Property(p) | Primary::Setting(p) => p == name,
         Primary::Items(_) => false,
     };
-    for spec in kind.registry.rows.iter().filter(|s| !is_primary(s.name)) {
+    let fits = |name: &str| fits::item_property(kind.registry, name, place.layer);
+    for spec in kind
+        .registry
+        .rows
+        .iter()
+        .filter(|s| !is_primary(s.name) && fits(s.name))
+    {
         if rng.chance(SET) {
             item.insert(spec.name.to_owned(), values::value(rng, spec, place.extent));
         }

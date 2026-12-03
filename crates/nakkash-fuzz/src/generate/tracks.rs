@@ -35,7 +35,13 @@ pub fn anim(
     let mut rows: Vec<&PropertySpec> = registry
         .rows
         .iter()
-        .filter(|spec| !layer || free(spec))
+        .filter(|spec| {
+            if layer {
+                free(spec)
+            } else {
+                fits::item_property(registry, spec.name, place.layer)
+            }
+        })
         .collect();
     let mut anim = Map::new();
     for _ in 0..rng.int(1, 3) {

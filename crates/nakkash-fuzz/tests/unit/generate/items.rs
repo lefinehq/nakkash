@@ -51,6 +51,37 @@ fn every_kind_of_every_list_draws_items_the_format_reads() {
 }
 
 #[test]
+fn an_animator_moves_parts_in_depth_only_on_a_3d_layer() {
+    use nakkash_format::item::ANIMATORS;
+    let animator = &ANIMATORS[0];
+    let depth = |drawn: &Value| {
+        drawn.get("z").is_some()
+            || drawn
+                .get(key::ANIM)
+                .is_some_and(|anim| anim.get("z").is_some())
+    };
+    let flat = Map::new();
+    let mut three_d = Map::new();
+    three_d.insert(key::THREE_D.to_owned(), json!(true));
+    let (mut on_flat, mut on_3d) = (0, 0);
+    for seed in 0..400 {
+        on_flat += usize::from(depth(&item(
+            &mut Rng::new(seed),
+            animator,
+            &place(&[], &flat),
+        )));
+        on_3d += usize::from(depth(&item(
+            &mut Rng::new(seed),
+            animator,
+            &place(&[], &three_d),
+        )));
+    }
+    // A flat layer has no depth to move them in (D114); a 3D layer does.
+    assert_eq!(on_flat, 0);
+    assert!(on_3d > 0);
+}
+
+#[test]
 fn a_kind_that_reads_another_layer_names_one_and_waits_for_one() {
     let blur = ITEM_LISTS[1]
         .1
