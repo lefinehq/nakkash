@@ -4,7 +4,7 @@
 //! supported property is adding a row; a test checks every row's target
 //! against the scene format's registries.
 
-use nakkash_format::item::{ANIMATORS, EFFECTS, ItemKind, MASKS, SELECTORS, SHAPES};
+use nakkash_format::item::{ANIMATORS, EFFECTS, FINISH, ItemKind, MASKS, SELECTORS, SHAPES};
 
 use super::keys::Convert;
 
@@ -1391,8 +1391,31 @@ const VECTOR_TRANSFORM: [Row; 7] = [
     ),
 ];
 
+/// The match name of a colour overlay layer style, which becomes a finish.
+pub(super) const OVERLAY_STYLE: &str = "solidFill/enabled";
+
+/// The match name of a colour overlay's blend mode, which the import writes
+/// only when the file leaves it out (normal).
+pub(super) const OVERLAY_STYLE_MODE: &str = "solidFill/mode2";
+
 /// The groups that become scene items, by match name.
-pub(super) static KINDS: [Kind; 65] = [
+pub(super) static KINDS: [Kind; 66] = [
+    // A colour overlay, the layer style, as a finish laid where the layer
+    // lands (D99). The file keeps its opacity in percent, unlike a layer's,
+    // and its colour as the style's swatch. Its blend mode, `solidFill/mode2`,
+    // is kept apart: the import writes an overlay only by normal, which the
+    // style takes when the file leaves the mode out.
+    Kind {
+        match_name: OVERLAY_STYLE,
+        item: "overlay",
+        table: &FINISH,
+        rows: &[
+            row("solidFill/color", To::Prop("color"), Color, Absent),
+            row("solidFill/opacity", To::Prop("opacity"), Percent, Absent),
+        ],
+        parts: &[],
+        switch: None,
+    },
     // A mask: its path in the mask space, which the import scales to the
     // layer's px; its mode and side come from its `mkif`. Its opacity is a
     // fraction in the file, as a layer's is (`0.8` for 80 %), not percent

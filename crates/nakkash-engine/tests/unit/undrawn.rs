@@ -22,15 +22,18 @@ fn a_scene_without_a_shown_finish_has_nothing_undrawn() {
     assert_eq!(Undrawn::of(hidden.scene()), None);
 }
 
+/// A colour overlay laid by normal is drawn ([`drawn`]), so a layer whose
+/// finish holds only such overlays is not named; one by another mode is.
 #[test]
 fn every_layer_with_a_shown_finish_is_named_where_it_lands() {
     let doc = scene(
         r##"{"nakkash":1,"dur":"1s",
           "comps":{"card":{"size":"100x100","dur":"1s","layers":[
-            {"id":"title","text":"Hi","finish":[{"overlay":"#FFFFFF"}]}]}},
+            {"id":"title","text":"Hi","finish":[{"overlay":"#FFFFFF","mode":"multiply"}]}]}},
           "layers":[
             {"id":"a","rect":"10x10","finish":[{"shadow":5}]},
             {"id":"b","rect":"10x10"},
+            {"id":"drawn","rect":"10x10","finish":[{"overlay":"#FFFFFF"}]},
             {"id":"one","comp":"card"},
             {"id":"two","comp":"card","hidden":true}]}"##,
     );

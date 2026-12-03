@@ -2911,3 +2911,92 @@ fn a_text_animators_depth_is_its_z_or_reported() {
     assert_eq!(keys, [json!(0), json!(-300)]);
     assert_eq!(imported(position, keyed([0.0, 0.0]), true), (0, None));
 }
+
+/// m622's title is a black text whose colour overlay style paints it white:
+/// a colour overlay switched on becomes a finish `overlay`, its opacity
+/// from percent. One switched off is ignored, one laid by a blend mode the
+/// file stores is unsupported, as every other style switched on is.
+#[test]
+fn a_colour_overlay_style_becomes_a_finish_overlay() {
+    use crate::model::{Child, Group, Stream, Value};
+    use crate::test_support::build::{group, property};
+    let style = |enabled: bool, mode: Option<f64>| {
+        let mut values = vec![
+            Child::Property(property(
+                "solidFill/color",
+                Stream::Static(Value::Color(crate::model::Color {
+                    r: 1.0,
+                    g: 1.0,
+                    b: 1.0,
+                    a: 1.0,
+                })),
+            )),
+            Child::Property(property(
+                "solidFill/opacity",
+                Stream::Static(Value::Number(50.0)),
+            )),
+        ];
+        if let Some(mode) = mode {
+            values.push(Child::Property(property(
+                "solidFill/mode2",
+                Stream::Static(Value::Number(mode)),
+            )));
+        }
+        Child::Group(Group {
+            enabled,
+            ..group("solidFill/enabled", values)
+        })
+    };
+    let shadow = Child::Group(group("dropShadow/enabled", vec![]));
+    let imported = |styles: Vec<Child>| {
+        let mut sample = sample_project();
+        for item in &mut sample.items {
+            if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+                for layer in &mut c.layers {
+                    layer
+                        .properties
+                        .children
+                        .push(Child::Group(group("ADBE Layer Styles", styles.clone())));
+                }
+            }
+        }
+        let import = import(&sample, &Options::default()).expect("the sample imports");
+        let finishes: Vec<serde_json::Value> = import.json["layers"]
+            .as_array()
+            .expect("layers")
+            .iter()
+            .filter_map(|layer| layer.get("finish").cloned())
+            .collect();
+        let unsupported: Vec<String> = import
+            .mapping
+            .unsupported
+            .iter()
+            .map(|f| f.what.clone())
+            .collect();
+        (finishes, unsupported)
+    };
+    let (finishes, unsupported) = imported(vec![style(true, None), style(false, None)]);
+    assert!(!finishes.is_empty());
+    for finish in &finishes {
+        let finish = finish.as_array().expect("a list");
+        assert_eq!(finish.len(), 1, "{finish:?}");
+        assert!(finish[0].get("overlay").is_some(), "{finish:?}");
+        assert_eq!(finish[0]["opacity"], serde_json::json!(0.5));
+    }
+    assert!(
+        unsupported.iter().all(|w| !w.contains("solidFill")),
+        "{unsupported:?}"
+    );
+    let (finishes, unsupported) = imported(vec![style(true, Some(5.0)), shadow]);
+    assert!(finishes.is_empty(), "{finishes:?}");
+    assert!(
+        unsupported
+            .iter()
+            .any(|w| w == "a colour overlay laid by another blend mode than normal")
+    );
+    assert!(
+        unsupported
+            .iter()
+            .any(|w| w == "the layer style `dropShadow`")
+    );
+}

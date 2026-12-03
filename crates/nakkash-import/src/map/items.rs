@@ -1089,23 +1089,7 @@ impl Walk<'_> {
                 }
             }
             Some(Policy::Styles) => {
-                self.mapping.ignore(name, "layer styles, all switched off");
-                group.children.iter().for_each(|child| match child {
-                    Child::Group(style)
-                        if style.enabled && !style.match_name.starts_with("ADBE") =>
-                    {
-                        self.mapping.count(&style.match_name, Fate::Unsupported);
-                        let what = style.match_name.split('/').next().unwrap_or_default();
-                        self.mapping.unsupported(
-                            &place.inside(&style.match_name).at,
-                            format!("the layer style `{what}`"),
-                        );
-                    }
-                    Child::Group(style) => self.mapping.count(&style.match_name, Fate::Ignored),
-                    Child::Property(property) => {
-                        self.mapping.count(&property.match_name, Fate::Ignored);
-                    }
-                });
+                self.styles(group, place);
             }
             // Its layer reports drawing nothing in its place.
             Some(Policy::Through | Policy::InPlace) | None => {
@@ -1117,6 +1101,51 @@ impl Walk<'_> {
 }
 
 impl Walk<'_> {
+    /// The finish items of a layer's styles group ([D99]): each colour
+    /// overlay switched on and laid by normal. Every other style switched on
+    /// is unsupported, and one switched off, or the group's own blending
+    /// options, is ignored.
+    ///
+    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+    pub(super) fn styles(&mut self, group: &Group, place: &Place<'_>) -> Vec<Json> {
+        self.mapping
+            .ignore(&group.match_name, "layer styles, all switched off");
+        let mut finish = Vec::new();
+        for child in &group.children {
+            match child {
+                Child::Group(style) if style.enabled && style.match_name == rows::OVERLAY_STYLE => {
+                    let here = place.inside(&style.match_name);
+                    match style
+                        .properties()
+                        .any(|p| p.match_name == rows::OVERLAY_STYLE_MODE)
+                    {
+                        true => {
+                            self.mapping.count(&style.match_name, Fate::Unsupported);
+                            self.mapping.unsupported(
+                                &here.at,
+                                "a colour overlay laid by another blend mode than normal",
+                            );
+                        }
+                        false => finish.extend(self.child_items(style, place)),
+                    }
+                }
+                Child::Group(style) if style.enabled && !style.match_name.starts_with("ADBE") => {
+                    self.mapping.count(&style.match_name, Fate::Unsupported);
+                    let what = style.match_name.split('/').next().unwrap_or_default();
+                    self.mapping.unsupported(
+                        &place.inside(&style.match_name).at,
+                        format!("the layer style `{what}`"),
+                    );
+                }
+                Child::Group(style) => self.mapping.count(&style.match_name, Fate::Ignored),
+                Child::Property(property) => {
+                    self.mapping.count(&property.match_name, Fate::Ignored);
+                }
+            }
+        }
+        finish
+    }
+
     /// Records an expression control with its values.
     fn control(&mut self, group: &Group, place: &Place<'_>) {
         let definition = self.project.effects.get(&group.match_name);

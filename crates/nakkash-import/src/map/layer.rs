@@ -77,6 +77,7 @@ const VECTORS: &str = "ADBE Root Vectors Group";
 const TEXT: &str = "ADBE Text Properties";
 pub(super) const EFFECTS: &str = "ADBE Effect Parade";
 pub(super) const MASKS: &str = "ADBE Mask Parade";
+const STYLES: &str = "ADBE Layer Styles";
 const AUDIO_GROUP: &str = "ADBE Audio Group";
 const AUDIO_LEVELS: &str = "ADBE Audio Levels";
 /// A layer's time remapping.
@@ -219,6 +220,13 @@ impl<'p> Walk<'p> {
                                 out.keys.insert("mask".into(), Json::Array(masks));
                             }
                         }
+                        // Hidden, it is a group the layer does not apply.
+                        STYLES if !group.hidden => {
+                            let finish = self.styles(group, &here);
+                            if !finish.is_empty() {
+                                out.keys.insert("finish".into(), Json::Array(finish));
+                            }
+                        }
                         EFFECTS if plays => {
                             if !group.children.is_empty() {
                                 self.mapping.count(EFFECTS, Fate::Unsupported);
@@ -279,6 +287,17 @@ impl<'p> Walk<'p> {
             if let Some(effects) = out.keys.get_mut("fx") {
                 fills_mix_where_they_adjust(effects);
             }
+        }
+        // A finish lands on what its layer draws: a null, a camera, a sound
+        // or an adjustment layer draws nothing of its own for it.
+        let draws_nothing = ["pivot", "camera", AUDIO, "adjust"]
+            .iter()
+            .any(|key| out.keys.contains_key(*key));
+        if draws_nothing && out.keys.remove("finish").is_some() {
+            self.mapping.ignore(
+                STYLES,
+                "a colour overlay on a layer that draws nothing of its own",
+            );
         }
         self.switches(layer, composition, ids, &mut out, &place);
         self.audio_switch(layer, source, plays, &mut out);
