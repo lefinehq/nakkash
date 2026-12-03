@@ -476,8 +476,15 @@ fn matted(
                     true => around,
                     false => effect_box(sources, &state.nodes[i], around),
                 };
+                let space = match nakkash_scene::pin::collapses(&list[i], &state.nodes[i])
+                    && !matches!(state.nodes[i].content, ContentState::Comp(..))
+                    && !matches!(std::env::var("NK_FX_SPACE").as_deref(), Err(_) | Ok("canvas"))
+                {
+                    true => fx_space(&state.nodes[i]).inverse(),
+                    false => Affine::IDENTITY,
+                };
                 Arc::new(Node::Layer(Layer {
-                    transform: laid(item, from, onto),
+                    transform: space * laid(item, from, onto),
                     bounds: None,
                     ..read.clone()
                 }))
@@ -828,6 +835,39 @@ fn layer(
     )
 }
 
+/// EXPERIMENT: the space a collapsed shape or text layer's effects run in.
+fn fx_space(node: &NodeState) -> Affine {
+        let mode = std::env::var("NK_FX_SPACE").unwrap_or_default();
+        let local = nakkash_scene::local_transform(&node.values);
+        let parent = node.transform * local.inverse();
+        let lin = |a: Affine| {
+            let c = a.as_coeffs();
+            Affine::new([c[0], c[1], c[2], c[3], 0.0, 0.0])
+        };
+        let at = Affine::translate(node.transform.translation());
+        match mode.as_str() {
+            "own" => at * lin(local),
+            "parent" => at * lin(parent),
+            "unturned" => {
+                let c = node.transform.as_coeffs();
+                at * Affine::scale_non_uniform(c[0].hypot(c[1]), c[2].hypot(c[3]))
+            }
+            "maxuni" => {
+                let [sx, sy] = node.values[nakkash_format::property::Prop::SCALE.index()]
+                    .as_point()
+                    .unwrap_or([1.0, 1.0]);
+                at * Affine::scale((sx * sy).abs().sqrt().max(1.0))
+            }
+            "maxown" => {
+                let [sx, sy] = node.values[nakkash_format::property::Prop::SCALE.index()]
+                    .as_point()
+                    .unwrap_or([1.0, 1.0]);
+                at * Affine::scale_non_uniform(sx.abs().max(1.0), sy.abs().max(1.0))
+            }
+            _ => node.transform,
+        }
+}
+
 /// The layer of one node as [`layer`] draws it, collapsed into the canvas
 /// it sits in only when `collapse` says so: a composition's layers drawn
 /// straight into it ([D54]), or a shape or text layer's effects run over
@@ -963,35 +1003,7 @@ fn drawing(
         // EXPERIMENT: effects run in a space M whose px scale lengths by the
         // layer's own (own), its parents' (parent) or both (layer); points
         // stay the canvas's px.
-        let mode = std::env::var("NK_FX_SPACE").unwrap_or_default();
-        let local = nakkash_scene::local_transform(&node.values);
-        let parent = node.transform * local.inverse();
-        let lin = |a: Affine| {
-            let c = a.as_coeffs();
-            Affine::new([c[0], c[1], c[2], c[3], 0.0, 0.0])
-        };
-        let at = Affine::translate(node.transform.translation());
-        let m = match mode.as_str() {
-            "own" => at * lin(local),
-            "parent" => at * lin(parent),
-            "unturned" => {
-                let c = node.transform.as_coeffs();
-                at * Affine::scale_non_uniform(c[0].hypot(c[1]), c[2].hypot(c[3]))
-            }
-            "maxuni" => {
-                let [sx, sy] = node.values[nakkash_format::property::Prop::SCALE.index()]
-                    .as_point()
-                    .unwrap_or([1.0, 1.0]);
-                at * Affine::scale((sx * sy).abs().sqrt().max(1.0))
-            }
-            "maxown" => {
-                let [sx, sy] = node.values[nakkash_format::property::Prop::SCALE.index()]
-                    .as_point()
-                    .unwrap_or([1.0, 1.0]);
-                at * Affine::scale_non_uniform(sx.abs().max(1.0), sy.abs().max(1.0))
-            }
-            _ => node.transform,
-        };
+        let m = fx_space(node);
         const POINTS: &[&str] = &[
             "start", "end", "center", "point-1", "point-2", "point-3", "point-4", "to",
             "top-left", "top-right", "bottom-left", "bottom-right", "corner", "start-x",
