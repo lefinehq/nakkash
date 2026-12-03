@@ -2515,3 +2515,75 @@ mod dashes {
         assert_eq!(track.last().map(|k| k["v"].clone()), Some(json!(95)));
     }
 }
+
+/// m570's titles bring each letter 2000 px towards the camera with an
+/// animator's `ADBE Text Position 3D` under per-character 3D; the scene
+/// moves parts in the plane, so the depth is reported, not dropped silently.
+/// A depth of 0, static or on every key, says nothing.
+#[test]
+fn a_text_animators_depth_is_reported_where_it_is_off_zero() {
+    use crate::model::{Child, Group, Interpolation, Keyframe, Stream, Value};
+    use crate::test_support::build::{group, property};
+    let key = |time: f64, z: f64| Keyframe {
+        time,
+        value: Value::Vector3([0.0, 10.0, z]),
+        in_interpolation: Interpolation::Linear,
+        out_interpolation: Interpolation::Linear,
+        in_ease: Vec::new(),
+        out_ease: Vec::new(),
+        spatial: None,
+        continuous: false,
+        auto_bezier: false,
+        roving: false,
+    };
+    let reported = |match_name: &str, value: Stream| {
+        let animator = group(
+            "ADBE Text Animator",
+            vec![
+                Child::Group(group(
+                    "ADBE Text Selectors",
+                    vec![Child::Group(group("ADBE Text Selector", vec![]))],
+                )),
+                Child::Group(group(
+                    "ADBE Text Animator Properties",
+                    vec![Child::Property(property(match_name, value))],
+                )),
+            ],
+        );
+        let animators = Child::Group(group("ADBE Text Animators", vec![Child::Group(animator)]));
+        let mut sample = sample_project();
+        for item in &mut sample.items {
+            if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+                for layer in &mut c.layers {
+                    for child in &mut layer.properties.children {
+                        if let Child::Group(Group {
+                            match_name,
+                            children,
+                            ..
+                        }) = child
+                            && match_name == "ADBE Text Properties"
+                        {
+                            children.push(animators.clone());
+                        }
+                    }
+                }
+            }
+        }
+        import(&sample, &Options::default())
+            .expect("the sample imports")
+            .mapping
+            .unsupported
+            .iter()
+            .filter(|f| f.what.starts_with("per-character 3D"))
+            .count()
+    };
+    let flat = Stream::Static(Value::Vector3([0.0, 10.0, 0.0]));
+    let deep = Stream::Static(Value::Vector3([0.0, 0.0, -2000.0]));
+    assert_eq!(reported("ADBE Text Position 3D", flat.clone()), 0);
+    assert_eq!(reported("ADBE Text Position 3D", deep.clone()), 1);
+    assert_eq!(reported("ADBE Text Anchor Point 3D", deep), 1);
+    assert_eq!(reported("ADBE Text Anchor Point 3D", flat), 0);
+    let keyed = |zs: [f64; 2]| Stream::Animated(vec![key(0.0, zs[0]), key(1.0, zs[1])]);
+    assert_eq!(reported("ADBE Text Position 3D", keyed([0.0, -300.0])), 1);
+    assert_eq!(reported("ADBE Text Position 3D", keyed([0.0, 0.0])), 0);
+}

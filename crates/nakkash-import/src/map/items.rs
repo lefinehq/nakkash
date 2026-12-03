@@ -21,6 +21,25 @@ use crate::model::{
 const NOT_APPLYING: &str =
     "it does not apply to the layer as it is (3D-only, or the unused half of a position)";
 
+/// The 3D properties of text animators whose depth the scene drops: an
+/// animator moves and anchors its parts in the plane. The project shows
+/// them (they are not hidden) only when the layer's per-character 3D is on,
+/// where a depth off 0 brings the parts towards the camera or away from it.
+const FLAT_DEPTH: [&str; 2] = ["ADBE Text Position 3D", "ADBE Text Anchor Point 3D"];
+
+/// What the report says of a [`FLAT_DEPTH`] property whose depth is off 0.
+const PER_CHARACTER_DEPTH: &str =
+    "per-character 3D: a text animator's depth, which the scene drops (drawn in the plane)";
+
+/// Whether a three-component value, or any key of one, has a depth off 0.
+fn has_depth(stream: &Stream) -> bool {
+    let deep = |value: &Value| matches!(value, Value::Vector3([_, _, z]) if *z != 0.0);
+    match stream {
+        Stream::Static(value) => deep(value),
+        Stream::Animated(keys) => keys.iter().any(|key| deep(&key.value)),
+    }
+}
+
 /// Where a group sits, for its defaults and its findings.
 #[derive(Debug, Clone)]
 pub(super) struct Place<'p> {
@@ -215,6 +234,9 @@ impl Walk<'_> {
                 }
             }
             To::Prop(target) => {
+                if FLAT_DEPTH.contains(&name) && has_depth(&property.value) {
+                    self.mapping.unsupported(&place.at, PER_CHARACTER_DEPTH);
+                }
                 self.put_value(row, (property, baked), (target, None), sink, out, place);
             }
             To::Split(point, depth) => {
