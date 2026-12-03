@@ -382,6 +382,7 @@ impl Stub {
             recipe: Hex128(1),
             link: Vec::new(),
             unreadable: Vec::new(),
+            binary: None,
             atoms,
         }
     }

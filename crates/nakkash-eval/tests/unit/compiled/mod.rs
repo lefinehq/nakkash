@@ -24,7 +24,42 @@ fn build() -> Compiled {
             digest: Hex128(3),
             refs: vec![0],
         }],
+        binary: Some(Hex128(5)),
     }
+}
+
+/// A compiled file written before it kept the binary's hash reads as one
+/// that names no binary.
+#[test]
+fn a_compiled_file_without_a_binary_reads_as_naming_none() {
+    let path = scratch("compiled-file-no-binary").join("base.compiled");
+    let without = Compiled {
+        binary: None,
+        ..build()
+    };
+    without.write(&path).unwrap();
+    let json = String::from_utf8(
+        lz4_flex::decompress_size_prepended(&std::fs::read(&path).unwrap()).unwrap(),
+    )
+    .unwrap();
+    assert!(!json.contains("binary"), "{json}");
+    assert_eq!(Compiled::read(&path).unwrap().binary, None);
+}
+
+/// A binary's hash is read a chunk at a time: the same bytes give the
+/// same hash, one changed byte past the first chunk another.
+#[test]
+fn a_binary_hash_reads_the_whole_file() {
+    let dir = scratch("compiled-binary-hash");
+    let bytes: Vec<u8> = (0..(3 << 20) + 17).map(|i: u32| (i % 251) as u8).collect();
+    let (one, two) = (dir.join("one"), dir.join("two"));
+    std::fs::write(&one, &bytes).unwrap();
+    std::fs::write(&two, &bytes).unwrap();
+    assert_eq!(binary_hash(&one).unwrap(), binary_hash(&two).unwrap());
+    let mut changed = bytes;
+    changed[(2 << 20) + 5] ^= 1;
+    std::fs::write(&two, changed).unwrap();
+    assert_ne!(binary_hash(&one).unwrap(), binary_hash(&two).unwrap());
 }
 
 #[test]
