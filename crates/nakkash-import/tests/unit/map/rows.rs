@@ -55,6 +55,17 @@ fn check(
                 registry.kind
             );
         }),
+        To::HueSaturation => super::super::hue::MASTER.iter().for_each(|master| {
+            let To::Prop(name) = master.to else {
+                panic!("{at}: a hue/saturation master row writes a prop");
+            };
+            assert!(
+                registry.target(name).is_some(),
+                "{at}: `{}` writes the master's `{name}`, which `{}` lacks",
+                row.match_name,
+                registry.kind
+            );
+        }),
         To::Levels => {
             super::super::levels::NAMES.iter().for_each(|name| {
                 assert!(
