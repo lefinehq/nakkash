@@ -974,6 +974,16 @@ fn drawing(
         let m = match mode.as_str() {
             "own" => at * lin(local),
             "parent" => at * lin(parent),
+            "unturned" => {
+                let c = node.transform.as_coeffs();
+                at * Affine::scale_non_uniform(c[0].hypot(c[1]), c[2].hypot(c[3]))
+            }
+            "maxown" => {
+                let [sx, sy] = node.values[nakkash_format::property::Prop::SCALE.index()]
+                    .as_point()
+                    .unwrap_or([1.0, 1.0]);
+                at * Affine::scale_non_uniform(sx.abs().max(1.0), sy.abs().max(1.0))
+            }
             _ => node.transform,
         };
         const POINTS: &[&str] = &[
