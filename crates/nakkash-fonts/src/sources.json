@@ -2,6 +2,13 @@
   "comment": "Where each family's releases live, newest source first. A family not listed is looked up in Google Fonts' ofl, apache and ufl folders. GitHub sources name their licence; a Google Fonts folder's licence is its first segment.",
   "families": [
     {
+      "prefix": "IBMPlexSans",
+      "sources": [
+        { "github": "IBM/plex", "licence": "OFL-1.1" },
+        { "google": "ofl/ibmplexsans" }
+      ]
+    },
+    {
       "prefix": "Lato",
       "sources": [{ "google": "ofl/lato" }]
     },
@@ -13,8 +20,26 @@
       ]
     },
     {
+      "prefix": "Muli",
+      "sources": [{ "google": "ofl/muli" }]
+    },
+    {
       "prefix": "OpenSans",
       "sources": [{ "google": "ofl/opensans" }, { "google": "apache/opensans" }]
+    },
+    {
+      "prefix": "PlayfairDisplay",
+      "sources": [
+        { "github": "clauseggers/Playfair-Display", "licence": "OFL-1.1" },
+        { "google": "ofl/playfairdisplay" }
+      ]
+    },
+    {
+      "prefix": "Poppins",
+      "sources": [
+        { "github": "itfoundry/Poppins", "licence": "OFL-1.1" },
+        { "google": "ofl/poppins" }
+      ]
     },
     {
       "prefix": "Roboto",
@@ -22,6 +47,20 @@
         { "github": "googlefonts/roboto", "licence": "Apache-2.0" },
         { "google": "ofl/roboto" },
         { "google": "apache/roboto" }
+      ]
+    },
+    {
+      "prefix": "SourceSansPro",
+      "sources": [
+        { "github": "adobe-fonts/source-sans-pro", "licence": "OFL-1.1" },
+        { "google": "ofl/sourcesanspro" }
+      ]
+    },
+    {
+      "prefix": "SourceSerifPro",
+      "sources": [
+        { "github": "adobe-fonts/source-serif-pro", "licence": "OFL-1.1" },
+        { "google": "ofl/sourceserifpro" }
       ]
     }
   ]
