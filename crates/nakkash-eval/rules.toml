@@ -342,6 +342,9 @@ under = "crates/nakkash-scene/tests/"
 under = "crates/nakkash-text/tests/"
 
 [[ignore]]
+under = "crates/nakkash-trace/tests/"
+
+[[ignore]]
 under = "crates/nakkash-vector/tests/"
 
 [[ignore]]
