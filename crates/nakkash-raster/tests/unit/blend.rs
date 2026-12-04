@@ -12,7 +12,14 @@ fn names_are_unique_and_round_trip() {
     for spec in BLEND_MODES {
         assert_eq!(BlendMode::named(spec.name).unwrap(), spec.mode);
         assert_eq!(spec.mode.name(), spec.name);
-        assert_eq!(spec.mode.spec(), spec);
+        // By what the row says, not by `==`: `BLEND_MODES` is a constant, so
+        // each use may hold its own copy of a row's laying function, and two
+        // copies' addresses differ in some builds (Linux CI on development).
+        let found = spec.mode.spec();
+        assert_eq!(
+            (found.name, found.mode, found.vello),
+            (spec.name, spec.mode, spec.vello)
+        );
     }
 }
 

@@ -915,6 +915,138 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "how far into the dashes the line starts, in px; growing, it moves them back along it"
+        },
+        {
+          "name": "taper-start-length",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            null
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far from the start of each line the width ramps up, in `taper-units`: a share of the line's length, 0 to 1, or px"
+        },
+        {
+          "name": "taper-end-length",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            null
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far from the end of each line the width ramps down, in `taper-units`: a share of the line's length, 0 to 1, or px"
+        },
+        {
+          "name": "taper-start-width",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the width at the start of each line, a share of `width`, 0 to 1"
+        },
+        {
+          "name": "taper-end-width",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the width at the end of each line, a share of `width`, 0 to 1"
+        },
+        {
+          "name": "taper-start-ease",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -1.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the shape of the start's ramp, -1 to 1: 0 straight, towards 1 rounder, towards -1 more pointed"
+        },
+        {
+          "name": "taper-end-ease",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -1.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the shape of the end's ramp, -1 to 1: 0 straight, towards 1 rounder, towards -1 more pointed"
+        },
+        {
+          "name": "wave-amount",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how deep the wave's troughs narrow the width, a share of it, 0 to 1"
+        },
+        {
+          "name": "wavelength",
+          "type": "number",
+          "rest": {
+            "value": "50"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            null
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the length of one wave, in `wave-units`: px, or waves to each line"
+        },
+        {
+          "name": "wave-phase",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far into the wave each line starts, in degrees; growing, it moves the crests back towards the start"
         }
       ],
       "settings": [
@@ -937,6 +1069,24 @@ expression: text
           ],
           "default": "miter",
           "doc": "how corners finish"
+        },
+        {
+          "name": "taper-units",
+          "choices": [
+            "share",
+            "px"
+          ],
+          "default": "share",
+          "doc": "what `taper-start-length` and `taper-end-length` count: `share` of each line's length, or `px`"
+        },
+        {
+          "name": "wave-units",
+          "choices": [
+            "px",
+            "cycles"
+          ],
+          "default": "px",
+          "doc": "what `wavelength` counts: `px` from crest to crest, or `cycles`, waves to each line"
         }
       ],
       "input": null,
@@ -1253,6 +1403,138 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "how far into the dashes the line starts, in px; growing, it moves them back along it"
+        },
+        {
+          "name": "taper-start-length",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            null
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far from the start of each line the width ramps up, in `taper-units`: a share of the line's length, 0 to 1, or px"
+        },
+        {
+          "name": "taper-end-length",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            null
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far from the end of each line the width ramps down, in `taper-units`: a share of the line's length, 0 to 1, or px"
+        },
+        {
+          "name": "taper-start-width",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the width at the start of each line, a share of `width`, 0 to 1"
+        },
+        {
+          "name": "taper-end-width",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the width at the end of each line, a share of `width`, 0 to 1"
+        },
+        {
+          "name": "taper-start-ease",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -1.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the shape of the start's ramp, -1 to 1: 0 straight, towards 1 rounder, towards -1 more pointed"
+        },
+        {
+          "name": "taper-end-ease",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -1.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the shape of the end's ramp, -1 to 1: 0 straight, towards 1 rounder, towards -1 more pointed"
+        },
+        {
+          "name": "wave-amount",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how deep the wave's troughs narrow the width, a share of it, 0 to 1"
+        },
+        {
+          "name": "wavelength",
+          "type": "number",
+          "rest": {
+            "value": "50"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            null
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the length of one wave, in `wave-units`: px, or waves to each line"
+        },
+        {
+          "name": "wave-phase",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far into the wave each line starts, in degrees; growing, it moves the crests back towards the start"
         }
       ],
       "settings": [
@@ -1284,6 +1566,24 @@ expression: text
           ],
           "default": "miter",
           "doc": "how corners finish"
+        },
+        {
+          "name": "taper-units",
+          "choices": [
+            "share",
+            "px"
+          ],
+          "default": "share",
+          "doc": "what `taper-start-length` and `taper-end-length` count: `share` of each line's length, or `px`"
+        },
+        {
+          "name": "wave-units",
+          "choices": [
+            "px",
+            "cycles"
+          ],
+          "default": "px",
+          "doc": "what `wavelength` counts: `px` from crest to crest, or `cycles`, waves to each line"
         }
       ],
       "input": null,

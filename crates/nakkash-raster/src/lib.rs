@@ -50,6 +50,7 @@ mod reads;
 mod render;
 mod sound;
 mod style;
+pub mod taper;
 mod total;
 mod vector;
 
@@ -101,6 +102,7 @@ pub use style::{
     CAPS, Cap, Color, Dashes, DrawStyle, FILL_RULES, FillRule, Gradient, GradientShape, JOINS,
     Join, Paint, Stop, StrokeStyle,
 };
+pub use taper::{TAPER_UNITS, Taper, TaperEnd, TaperUnits, WAVE_UNITS, Wave, WaveUnits};
 pub use total::{Total, TotalPiece};
 pub use vector::{Level as VectorLevel, Streak as VectorStreak, VectorBlur};
 /// The geometry and font types display lists are made of: vocabulary crates

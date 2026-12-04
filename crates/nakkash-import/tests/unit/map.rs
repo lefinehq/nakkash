@@ -2796,6 +2796,162 @@ mod dashes {
     }
 }
 
+/// A stroke's taper and wave ([D124]).
+///
+/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do
+mod tapers {
+    use pretty_assertions::assert_eq;
+    use serde_json::{Value as Json, json};
+
+    use super::*;
+    use crate::model::{Child, LayerKind, Property};
+    use crate::test_support::build::{comp, group, layer, number, project, property};
+
+    /// A shape layer whose root holds an ellipse and a stroke of `paint`
+    /// with `taper` in its taper group and `wave` in its wave group,
+    /// imported plain; the stroke's scene item and the unsupported findings.
+    fn stroke(paint: &str, taper: Vec<Property>, wave: Vec<Property>) -> (Json, Vec<String>) {
+        let mut shape = layer(1, "Shape", vec![]);
+        shape.kind = LayerKind::Shape;
+        let part = |name: &str, properties: Vec<Property>| {
+            Child::Group(group(
+                name,
+                properties.into_iter().map(Child::Property).collect(),
+            ))
+        };
+        let stroke = group(
+            paint,
+            vec![
+                Child::Property(property("ADBE Vector Stroke Width", number(8.0))),
+                part("ADBE Vector Stroke Taper", taper),
+                part("ADBE Vector Stroke Wave", wave),
+            ],
+        );
+        shape.properties.children = vec![Child::Group(group(
+            "ADBE Root Vectors Group",
+            vec![
+                Child::Group(group("ADBE Vector Shape - Ellipse", vec![])),
+                Child::Group(stroke),
+            ],
+        ))];
+        let options = Options {
+            plain: true,
+            ..Options::default()
+        };
+        let import = import(
+            &project(vec![(2, "Main", comp(vec![shape], 2.0))]),
+            &options,
+        )
+        .expect("it imports");
+        let unsupported = import
+            .mapping
+            .unsupported
+            .iter()
+            .map(|f| f.what.clone())
+            .collect();
+        (import.json["layers"][0]["shapes"][1].clone(), unsupported)
+    }
+
+    /// The taper and wave keys `item` writes, by scene name.
+    fn taper(item: &Json) -> Json {
+        let keys = [
+            "taper-units",
+            "taper-start-length",
+            "taper-end-length",
+            "taper-start-width",
+            "taper-end-width",
+            "taper-start-ease",
+            "taper-end-ease",
+            "wave-units",
+            "wave-amount",
+            "wavelength",
+            "wave-phase",
+        ];
+        Json::Object(
+            keys.iter()
+                .filter_map(|key| Some(((*key).to_owned(), item.get(*key)?.clone())))
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn a_taper_in_percent_becomes_shares() {
+        let (item, unsupported) = stroke(
+            "ADBE Vector Graphic - Stroke",
+            vec![
+                property("ADBE Vector Taper Start Length", number(25.0)),
+                property("ADBE Vector Taper End Length", number(50.0)),
+                property("ADBE Vector Taper Start Width", number(10.0)),
+                property("ADBE Vector Taper End Width", number(40.0)),
+                property("ADBE Vector Taper Start Ease", number(30.0)),
+                property("ADBE Vector Taper End Ease", number(-20.0)),
+            ],
+            vec![],
+        );
+        assert_eq!(unsupported, Vec::<String>::new());
+        assert_eq!(
+            taper(&item),
+            json!({
+                "taper-start-length": 0.25,
+                "taper-end-length": 0.5,
+                "taper-start-width": 0.1,
+                "taper-end-width": 0.4,
+                "taper-start-ease": 0.3,
+                "taper-end-ease": -0.2,
+            })
+        );
+    }
+
+    #[test]
+    fn a_taper_in_px_keeps_its_lengths() {
+        let (item, unsupported) = stroke(
+            "ADBE Vector Graphic - G-Stroke",
+            vec![
+                property("ADBE Vector Taper Length Units", number(2.0)),
+                property("ADBE Vector Taper Start Length", number(40.0)),
+                property("ADBE Vector Taper End Width", number(50.0)),
+            ],
+            vec![],
+        );
+        assert_eq!(unsupported, Vec::<String>::new());
+        assert_eq!(
+            taper(&item),
+            json!({"taper-units": "px", "taper-start-length": 40, "taper-end-width": 0.5})
+        );
+    }
+
+    #[test]
+    fn a_wave_keeps_its_length_and_phase_and_its_amount_becomes_a_share() {
+        let (item, unsupported) = stroke(
+            "ADBE Vector Graphic - Stroke",
+            vec![],
+            vec![
+                property("ADBE Vector Taper Wave Amount", number(60.0)),
+                property("ADBE Vector Taper Wave Units", number(2.0)),
+                property("ADBE Vector Taper Wavelength", number(5.0)),
+                property("ADBE Vector Taper Wave Phase", number(90.0)),
+            ],
+        );
+        assert_eq!(unsupported, Vec::<String>::new());
+        assert_eq!(
+            taper(&item),
+            json!({
+                "wave-units": "cycles",
+                "wave-amount": 0.6,
+                "wavelength": 5,
+                "wave-phase": 90,
+            })
+        );
+    }
+
+    #[test]
+    fn empty_groups_and_the_default_units_write_nothing() {
+        let (item, unsupported) = stroke("ADBE Vector Graphic - Stroke", vec![], vec![]);
+        assert_eq!(unsupported, Vec::<String>::new());
+        assert_eq!(taper(&item), json!({}));
+    }
+}
+
 /// m570's titles bring each letter 2000 px towards the camera with an
 /// animator's `ADBE Text Position 3D` under per-character 3D. On a 3D layer
 /// the depth becomes the animator's `z`, written only off 0, so animators
