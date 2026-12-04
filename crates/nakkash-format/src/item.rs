@@ -2129,7 +2129,7 @@ pub static SIMPLE_CHOKER: Registry = Registry {
         "choke",
         0.0,
         Some((-100.0, 100.0)),
-        "how far the alpha's edge moves in, in px; below 0 it moves out",
+        "how wide across the disc is, in px: the alpha's edge moves in by half of it; below 0 it moves out",
     )],
 };
 
@@ -4115,7 +4115,7 @@ pub static EFFECTS: [ItemKind; 47] = [
         outline: None,
         pivots: None,
         timed: false,
-        doc: "chokes the alpha's edge in by a disc of `choke` px, or spreads it out below 0, as After Effects' Simple Choker",
+        doc: "chokes the alpha's edge in by a disc `choke` px across, half of it each side, or spreads it out below 0, as After Effects' Simple Choker",
     },
     ItemKind {
         name: "find-edges",

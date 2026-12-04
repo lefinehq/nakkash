@@ -558,10 +558,11 @@ fn alphas(pixels: &Pixels, y: usize) -> Vec<f32> {
 }
 
 #[test]
-fn a_choke_moves_the_alpha_edge_in_and_keeps_the_colour() {
+fn a_thick_fill_loses_half_the_choke_on_each_side_and_keeps_its_colour() {
     let mut pixels = square(15, 3, 12, [0.2, 0.4, 0.6]);
-    simple_choker(&mut pixels, &[ParamValue::Number(2.0)], &ONE);
-    // The 9 px square loses 2 px on each side; its colour stays.
+    simple_choker(&mut pixels, &[ParamValue::Number(4.0)], &ONE);
+    // The choke is the disc's width across: the 9 px square loses 2 px on
+    // each side, not 4; its colour stays.
     assert_eq!(
         alphas(&pixels, 7),
         [vec![0.0; 5], vec![1.0; 5], vec![0.0; 5]].concat()
@@ -571,10 +572,40 @@ fn a_choke_moves_the_alpha_edge_in_and_keeps_the_colour() {
 }
 
 #[test]
+fn a_line_thinner_than_the_disc_fades_rather_than_vanishing() {
+    // A 1 px opaque line down the middle, and a choke of 1.75: the disc is
+    // wider than the line, but its radius, 0.875 px, is under a px, so the
+    // line keeps the eighth of it the radius falls short of a whole px by.
+    // A radius of the whole choke would have eroded it to nothing.
+    let mut pixels = Pixels::transparent(9, 9);
+    for y in 0..9 {
+        pixels.data_mut()[y * 9 + 4] = [1.0; 4];
+    }
+    simple_choker(&mut pixels, &[ParamValue::Number(1.75)], &ONE);
+    assert_eq!(
+        alphas(&pixels, 4),
+        [vec![0.0; 4], vec![0.125], vec![0.0; 4]].concat()
+    );
+    assert_eq!(pixels.get(4, 4), [0.125; 4]);
+    // A line 3 px wide keeps its middle whole and its sides an eighth.
+    let mut pixels = Pixels::transparent(9, 9);
+    for y in 0..9 {
+        for x in 3..6 {
+            pixels.data_mut()[y * 9 + x] = [1.0; 4];
+        }
+    }
+    simple_choker(&mut pixels, &[ParamValue::Number(1.75)], &ONE);
+    assert_eq!(
+        alphas(&pixels, 4),
+        [vec![0.0; 3], vec![0.125, 1.0, 0.125], vec![0.0; 3]].concat()
+    );
+}
+
+#[test]
 fn a_fractional_choke_mixes_the_whole_discs_either_side() {
     let mut pixels = square(15, 3, 12, [1.0; 3]);
-    simple_choker(&mut pixels, &[ParamValue::Number(0.25)], &ONE);
-    // A quarter of the way to a 1 px choke: the edge ring keeps 3/4.
+    simple_choker(&mut pixels, &[ParamValue::Number(0.5)], &ONE);
+    // A quarter of the way to a 1 px radius: the edge ring keeps 3/4.
     let row = alphas(&pixels, 7);
     assert_eq!(row[3], 0.75);
     assert_eq!(row[4], 1.0);
@@ -586,8 +617,9 @@ fn a_fractional_choke_mixes_the_whole_discs_either_side() {
 fn a_negative_choke_spreads_by_a_disc_with_its_colour() {
     let mut pixels = Pixels::transparent(9, 9);
     pixels.data_mut()[4 * 9 + 4] = [0.5, 0.0, 0.0, 0.5];
-    simple_choker(&mut pixels, &[ParamValue::Number(-1.0)], &ONE);
-    // A disc of radius 1 is a plus: the pixel and its four neighbours.
+    simple_choker(&mut pixels, &[ParamValue::Number(-2.0)], &ONE);
+    // A disc 2 px across has a radius of 1, a plus: the pixel and its four
+    // neighbours.
     for (x, y) in [(4, 4), (3, 4), (5, 4), (4, 3), (4, 5)] {
         assert_eq!(pixels.get(x, y), [0.5, 0.0, 0.0, 0.5], "{x} {y}");
     }
@@ -600,8 +632,9 @@ fn a_choke_is_measured_in_the_layer_px_its_scale_draws() {
         transform: Affine::scale(2.0),
         ..ONE
     };
+    // 3 layer px across, half of it each side, at twice the size.
     assert_eq!(
-        simple_choker_plan(&[ParamValue::Number(-1.5)], &doubled),
+        simple_choker_plan(&[ParamValue::Number(-3.0)], &doubled),
         SimpleChoker {
             radius: 3.0,
             spread: true

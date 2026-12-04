@@ -590,8 +590,11 @@ mod tests;
 /// grid, and whether it moves out instead.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SimpleChoker {
-    /// How far the edge moves, in grid px, 0 or more: the choke times the
-    /// mean of the layer's two scales.
+    /// How far the edge moves, in grid px, 0 or more: half the choke, times
+    /// the mean of the layer's two scales. The choke is the disc's width
+    /// across, not its radius: After Effects' Simple Choker moves a matte's
+    /// edge by half its choke, so a line narrower than the choke but under
+    /// a px of radius fades rather than vanishes.
     pub radius: f32,
     /// Whether the edge moves out (a negative choke), spreading the matte,
     /// rather than in.
@@ -603,13 +606,14 @@ pub(crate) fn simple_choker_plan(values: &[ParamValue], space: &Space) -> Simple
     let choke = number(values, 0);
     let [sx, sy] = scales(space);
     SimpleChoker {
-        radius: choke.abs() * (sx + sy) / 2.0,
+        radius: choke.abs() / 2.0 * (sx + sy) / 2.0,
         spread: choke < 0.0,
     }
 }
 
 /// `simple-choker`: After Effects' Simple Choker, the layer's alpha eroded
-/// (or, spreading, dilated) by a disc of `radius` grid px, a fractional
+/// (or, spreading, dilated) by a disc as wide across as the choke, of
+/// [`SimpleChoker::radius`] grid px, a fractional
 /// radius a mix of the two whole discs either side of it. The straight
 /// colours stay where the alpha only shrinks; where it spreads, each
 /// colour is dilated with it. Past the grid's edges a pixel stands for
