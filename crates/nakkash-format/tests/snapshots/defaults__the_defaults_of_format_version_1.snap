@@ -1,6 +1,5 @@
 ---
 source: crates/nakkash-format/tests/defaults.rs
-assertion_line: 54
 expression: table
 ---
 layer position = At
@@ -433,6 +432,7 @@ glow dimensions = "both"
 glow composite = "with-original"
 glow operation = "add"
 sharpen amount = Number(0.0)
+simple-choker choke = Number(0.0)
 find-edges blend = Number(0.0)
 find-edges lines = "dark-on-light"
 black-white reds = Number(0.4)
