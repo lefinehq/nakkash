@@ -316,6 +316,7 @@ An `expand` moves every side of an outline `amount` px to its left, which is out
 | `bevel` | `thickness` | `thickness`, `angle`, `color`, `intensity` | |
 | `glow` | `radius` | `threshold`, `radius`, `intensity` | `dimensions`: `both`, `horizontal`, `vertical`; `composite`: `with-original`, `glow-only`, `behind-original`; `operation`: `add`, `normal`, `multiply`, `dissolve`, `screen`, `overlay`, `soft-light`, `hard-light`, `darken`, `lighten`, `difference`, `hue`, `saturation`, `color`, `luminosity`, `color-dodge`, `color-burn`, `exclusion`, `stencil-alpha`, `stencil-luma`, `silhouette-alpha`, `silhouette-luma`, `premultiplied-over`, `alpha-add` |
 | `sharpen` | `amount` | `amount` | |
+| `simple-choker` | `choke` | `choke` | |
 | `find-edges` | `lines` | `blend` | |
 | `black-white` | `tint` | `reds`, `yellows`, `greens`, `cyans`, `blues`, `magentas`, `tint`, `tint-color` | |
 | `curves` | `rgb` | `rgb`, `red`, `green`, `blue`, `alpha` | |

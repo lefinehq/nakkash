@@ -585,3 +585,169 @@ pub(crate) fn find_edges(pixels: &mut Pixels, values: &[ParamValue], space: &Spa
 #[cfg(test)]
 #[path = "../tests/unit/blur.rs"]
 mod tests;
+
+/// `simple-choker`'s plan: how far the matte's edge moves in, in px of the
+/// grid, and whether it moves out instead.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SimpleChoker {
+    /// How far the edge moves, in grid px, 0 or more: half the choke, times
+    /// the mean of the layer's two scales. The choke is the disc's width
+    /// across, not its radius: After Effects' Simple Choker moves a matte's
+    /// edge by half its choke, so a line narrower than the choke but under
+    /// a px of radius fades rather than vanishes.
+    pub radius: f32,
+    /// Whether the edge moves out (a negative choke), spreading the matte,
+    /// rather than in.
+    pub spread: bool,
+}
+
+/// [`SimpleChoker`] from `simple-choker`'s values.
+pub(crate) fn simple_choker_plan(values: &[ParamValue], space: &Space) -> SimpleChoker {
+    let choke = number(values, 0);
+    let [sx, sy] = scales(space);
+    SimpleChoker {
+        radius: choke.abs() / 2.0 * (sx + sy) / 2.0,
+        spread: choke < 0.0,
+    }
+}
+
+/// `simple-choker`: After Effects' Simple Choker, the layer's alpha eroded
+/// (or, spreading, dilated) by a disc as wide across as the choke, of
+/// [`SimpleChoker::radius`] grid px, a fractional
+/// radius a mix of the two whole discs either side of it. The straight
+/// colours stay where the alpha only shrinks; where it spreads, each
+/// colour is dilated with it. Past the grid's edges a pixel stands for
+/// its missing neighbours, so the frame's edge chokes nothing.
+pub(crate) fn simple_choker(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let SimpleChoker { radius, spread } = simple_choker_plan(values, space);
+    if radius.is_nan() || radius <= 0.0 {
+        return;
+    }
+    let (width, height) = (usize::from(pixels.width()), usize::from(pixels.height()));
+    let whole = radius.floor();
+    let share = radius - whole;
+    let whole = whole as usize;
+    let channel = |c: usize| par::map(pixels.data(), |_, p: &[f32; 4]| p[c]);
+    // Each channel morphed by the discs either side of `radius`, mixed.
+    let morphed = |plane: &[f32]| -> Vec<f32> {
+        let lower = disc_morph(plane, width, height, whole, spread);
+        if share <= 0.0 {
+            return lower;
+        }
+        let upper = disc_morph(plane, width, height, whole + 1, spread);
+        par::map(&lower, |i, &l| l + (upper[i] - l) * share)
+    };
+    let alpha = morphed(&channel(3));
+    if !spread {
+        par::each_with(pixels.data_mut(), &alpha, |_, p, &a| {
+            let keep = if p[3] > 0.0 { (a / p[3]).min(1.0) } else { 0.0 };
+            *p = [p[0] * keep, p[1] * keep, p[2] * keep, a.min(p[3])];
+        });
+        return;
+    }
+    let colours: [Vec<f32>; 3] = std::array::from_fn(|c| morphed(&channel(c)));
+    par::each(pixels.data_mut(), |i, p| {
+        let a = alpha[i].clamp(0.0, 1.0);
+        *p = [
+            colours[0][i].min(a),
+            colours[1][i].min(a),
+            colours[2][i].min(a),
+            a,
+        ];
+    });
+}
+
+/// `plane`, `width` by `height`, eroded (each value the least within the
+/// disc of whole `radius` about it) or, with `dilate`, dilated (the
+/// largest). Rows past the edges repeat the edge row, columns the edge
+/// column. The disc is cut into rows, one window across for each, and
+/// each width of window is taken along every row at once (van Herk, Gil
+/// and Werman), so the cost grows with the radius, not its square.
+pub(crate) fn disc_morph(
+    plane: &[f32],
+    width: usize,
+    height: usize,
+    radius: usize,
+    dilate: bool,
+) -> Vec<f32> {
+    if radius == 0 || width == 0 || height == 0 {
+        return plane.to_vec();
+    }
+    let op = if dilate { f32::max } else { f32::min };
+    // The rows of the disc by their half widths.
+    let r = radius as i64;
+    let mut rows: Vec<(usize, Vec<i64>)> = Vec::new();
+    for dy in -r..=r {
+        let half = ((r * r - dy * dy) as f64).sqrt().floor() as usize;
+        match rows.iter_mut().find(|(h, _)| *h == half) {
+            Some((_, dys)) => dys.push(dy),
+            None => rows.push((half, vec![dy])),
+        }
+    }
+    let mut out = plane.to_vec();
+    for (half, dys) in rows {
+        let across = window_rows(plane, width, half, op);
+        par::rows(
+            &mut out,
+            width,
+            || (),
+            |y, row, ()| {
+                for &dy in &dys {
+                    let from = (y as i64 + dy).clamp(0, height as i64 - 1) as usize;
+                    let read = &across[from * width..(from + 1) * width];
+                    for (o, &v) in row.iter_mut().zip(read) {
+                        *o = op(*o, v);
+                    }
+                }
+            },
+        );
+    }
+    out
+}
+
+/// Each value of `plane`'s rows, `width` long, replaced by `op` over the
+/// window `half` either side of it along its row, the edge value standing
+/// for what lies past the edge.
+fn window_rows(plane: &[f32], width: usize, half: usize, op: fn(f32, f32) -> f32) -> Vec<f32> {
+    let mut out = plane.to_vec();
+    if half == 0 {
+        return out;
+    }
+    let span = 2 * half + 1;
+    par::rows(
+        &mut out,
+        width,
+        || (Vec::new(), Vec::new(), Vec::new()),
+        |y, row, (padded, ahead, behind): &mut (Vec<f32>, Vec<f32>, Vec<f32>)| {
+            let source = &plane[y * width..(y + 1) * width];
+            let n = width + 2 * half;
+            padded.clear();
+            padded.resize(half, source[0]);
+            padded.extend_from_slice(source);
+            padded.resize(n, source[width - 1]);
+            // Within blocks of `span`: `ahead` from each block's start up
+            // to the value, `behind` from the value to its block's end.
+            ahead.resize(n, 0.0);
+            behind.resize(n, 0.0);
+            for i in 0..n {
+                ahead[i] = match i % span {
+                    0 => padded[i],
+                    _ => op(ahead[i - 1], padded[i]),
+                };
+            }
+            for i in (0..n).rev() {
+                behind[i] = match i + 1 == n || (i + 1) % span == 0 {
+                    true => padded[i],
+                    false => op(behind[i + 1], padded[i]),
+                };
+            }
+            // The window from `x` to `x + span - 1` of `padded` spans at
+            // most two blocks: `behind` covers its part in the first,
+            // `ahead` its part in the second.
+            for (x, o) in row.iter_mut().enumerate() {
+                *o = op(behind[x], ahead[x + span - 1]);
+            }
+        },
+    );
+    out
+}

@@ -1,6 +1,5 @@
 ---
 source: crates/nakkash-format/tests/reference.rs
-assertion_line: 136
 expression: text
 ---
 {
@@ -6782,6 +6781,36 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "how far each pixel moves away from its neighbours' mean, in percent of the difference"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "simple-choker",
+      "role": "effect",
+      "doc": "chokes the alpha's edge in by a disc `choke` px across, half of it each side, or spreads it out below 0, as After Effects' Simple Choker",
+      "primary": {
+        "property": "choke"
+      },
+      "properties": [
+        {
+          "name": "choke",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -100.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how wide across the disc is, in px: the alpha's edge moves in by half of it; below 0 it moves out"
         }
       ],
       "settings": [],
