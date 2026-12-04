@@ -1589,7 +1589,7 @@ Status: Draft · 2026-11-17
   - **Flags mapped to source functions** (debug information, inline chains): 6,429 of 63,600 function entries missed, all inlined and folded away. Rejected.
   - **Instrumenting before inlining** (an LLVM pass plugin at the pipeline's start, or non-atomic counters): exact for source functions, but needs a nightly option or an upstream change, and stops vectorisation where it sits.
   - **The coverage inside the normal record:** one condition only, and frames drawn side by side in one process share their flags; kept separate.
-- **Measured** (Mac, P = `ed79f700`, 2,940 frames): see `docs/plans/2026-12-03-flag-coverage.md`.
+- **Measured** (Mac, P = `ed79f700`, 2,940 frames; then base `f925c96f`, 2,931 frames, 25 engine mutants and #398, #400, #401 against full ground-truth records: 0 of 2,142 changed frames missed): see `docs/plans/2026-12-03-flag-coverage.md`. A selection's plans are prepared by the candidate's plain build: a flag build names no commit, so `select` refuses its plans.
 
 ### D110. Line and star particles, and the particle speed read off m827
 
