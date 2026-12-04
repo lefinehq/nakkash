@@ -122,6 +122,15 @@ pub struct Layer {
     ///
     /// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
     pub shared: Option<Shared>,
+    /// Whether After Effects draws it as pixels: its children on a grid of
+    /// one px per unit of its own coordinates, which is then resampled to
+    /// where it lands, as an uncollapsed composition is (collapse
+    /// transformations off). Where it lands magnified, it is drawn so, and
+    /// shows the softness of the resampling ([D122]); elsewhere, or with
+    /// motion blur of a drawing made once, it is drawn where it lands.
+    ///
+    /// [D122]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d122-an-uncollapsed-composition-is-drawn-on-its-own-px-and-resampled
+    pub rasterized: bool,
 }
 
 /// A mark a producer gives layers whose children draw the same
@@ -270,6 +279,7 @@ impl Layer {
             shutter: false,
             projection: None,
             shared: None,
+            rasterized: false,
         }
     }
 

@@ -406,6 +406,28 @@ pub(crate) fn whole_scale(layer: &Layer, parent: Affine) -> Option<f64> {
     (shrink < 1.0 - 1e-9 && own > 0.0 && local && fine).then_some(own)
 }
 
+/// The density a layer After Effects draws as pixels ([`Layer::rasterized`])
+/// is drawn at: one px per unit of its own coordinates, where what holds it
+/// (`parent`, to the canvas) and its own transform magnify it along either
+/// axis, so the canvas samples its px up as After Effects does ([D122]).
+/// `None` where it lands at its size or smaller, which drawing where it
+/// lands gives within the tolerance ([D76]), for a layer drawn otherwise,
+/// and for motion blur of a drawing made once, which is laid as moves.
+///
+/// [D76]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d76-a-composition-is-drawn-at-the-size-it-lands-at
+/// [D122]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d122-an-uncollapsed-composition-is-drawn-on-its-own-px-and-resampled
+pub(crate) fn own_px(layer: &Layer, parent: Affine) -> Option<f64> {
+    if !layer.rasterized || !layer.motion.is_empty() || layer.projection.is_some() {
+        return None;
+    }
+    let [a, b, c, d, ..] = (parent * layer.transform).as_coeffs();
+    (a.hypot(b).max(c.hypot(d)) > 1.0 + MAGNIFIED).then_some(1.0)
+}
+
+/// How far past 1 a layer's landed scale must be for [`own_px`] to count
+/// it magnified: less is a rounding of the transforms, not a scale.
+const MAGNIFIED: f64 = 1e-6;
+
 /// How far `masks` read from each point they cut, in the layer's units:
 /// the most any feathers or moves its edge.
 pub(crate) fn mask_reach(masks: &[LayerMask]) -> f64 {
@@ -413,6 +435,21 @@ pub(crate) fn mask_reach(masks: &[LayerMask]) -> f64 {
         .iter()
         .map(|m| f64::from(m.feather[0].max(m.feather[1]) + m.expand.abs()))
         .fold(0.0, f64::max)
+}
+
+/// How many buffer px a plan gives each unit of a layer's own coordinates.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Density {
+    /// As many as its maps magnify it by at the most, so no px of the
+    /// canvas falls between two of the buffer's, and at least this many.
+    AtLeast(f64),
+    /// Exactly this many, however its maps magnify it: a layer After
+    /// Effects draws as pixels on its own grid and then resamples, such as
+    /// an uncollapsed composition ([D122]). The canvas then reads each
+    /// buffer px bilinearly where the maps magnify it.
+    ///
+    /// [D122]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d122-an-uncollapsed-composition-is-drawn-on-its-own-px-and-resampled
+    Exactly(f64),
 }
 
 /// Where and how big a projected layer's buffer is.
@@ -452,6 +489,26 @@ impl Plan {
         Plan::at_least(extent, reach, maps, width, height, 0.0)
     }
 
+    /// As [`Plan::new`], with the buffer as dense as `density` says, within
+    /// [`MAX_SCALE`] and [`MAX_SIDE`].
+    pub(crate) fn at(
+        extent: Extent,
+        reach: Option<f64>,
+        maps: &[Homography],
+        width: u16,
+        height: u16,
+        density: Density,
+    ) -> Option<Plan> {
+        Plan::made(
+            extent,
+            reach,
+            maps,
+            (width, height),
+            density,
+            Filter::Footprint,
+        )
+    }
+
     /// As [`Plan::new`], with the buffer at least `least` px per unit of
     /// the layer's own coordinates however small the maps make it, within
     /// [`MAX_SCALE`] and [`MAX_SIDE`].
@@ -463,14 +520,7 @@ impl Plan {
         height: u16,
         least: f64,
     ) -> Option<Plan> {
-        Plan::made(
-            extent,
-            reach,
-            maps,
-            (width, height),
-            least,
-            Filter::Footprint,
-        )
+        Plan::at(extent, reach, maps, width, height, Density::AtLeast(least))
     }
 
     /// The buffer of a corner pin's plane ([D89]), as [`Plan::new`] plans
@@ -485,7 +535,14 @@ impl Plan {
         width: u16,
         height: u16,
     ) -> Option<Plan> {
-        Plan::made(extent, reach, maps, (width, height), 0.0, Filter::Box)
+        Plan::made(
+            extent,
+            reach,
+            maps,
+            (width, height),
+            Density::AtLeast(0.0),
+            Filter::Box,
+        )
     }
 
     /// The plan for `filter`: [`Filter::Box`] draws the buffer
@@ -495,7 +552,7 @@ impl Plan {
         reach: Option<f64>,
         maps: &[Homography],
         (width, height): (u16, u16),
-        least: f64,
+        density: Density,
         filter: Filter,
     ) -> Option<Plan> {
         let over = match filter {
@@ -544,8 +601,11 @@ impl Plan {
             .flat_map(|(map, polygon)| probes(polygon).map(|p| map.magnification(p)))
             .fold(0.0, f64::max);
         let room = MAX_SIDE - 2.0 * BORDER - 1.0;
-        let scale = (most * over)
-            .max(least)
+        let (least, scale) = match density {
+            Density::AtLeast(least) => (least, (most * over).max(least)),
+            Density::Exactly(scale) => (scale, scale),
+        };
+        let scale = scale
             .min(MAX_SCALE)
             .min(room / region.width())
             .min(room / region.height());

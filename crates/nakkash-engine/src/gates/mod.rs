@@ -177,6 +177,7 @@ fn shrunk_list(list: Frame, scale: f64) -> Frame {
             shutter: false,
             projection: None,
             shared: None,
+            rasterized: false,
         })],
     }
 }

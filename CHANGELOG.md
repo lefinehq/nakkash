@@ -406,6 +406,7 @@ The project was named motion until 2026-11-17, when it became nakkash ([D73](doc
 - The import reads the adjustment switch on shape and text layers, not only on solids: the layer's content says where its effects apply to what is below it, and without an effect the scene draws it draws nothing. Seven corpus samples hold 400 such shape layers, which drew as plain shapes. Mean settled error over them 0.369 → 0.329; m771 0.466 → 0.196, where a white panel hid the title.
 - A null whose anchor the project leaves out rests it at its top-left corner, not its centre, so the layers it parents are no longer 50 px up and left of where the project draws them. On the local corpus, 10 samples draw closer to their reference and none passes or fails because of it; on two local `.mogrt` templates the layers now land on the preview's.
 - A template's point control that drives a position kept as separate dimensions no longer writes the composition's centre over the layer's own position: the position stays as it is, and the report names the control as left out.
+- An uncollapsed composition that lands magnified is drawn as After Effects draws it: on its own px, resampled bilinearly where it lands, so it shows the same softness, instead of sharp at the landed size ([D122](docs/design/decisions.md#d122-an-uncollapsed-composition-is-drawn-on-its-own-px-and-resampled)).
 
 ### Changed
 

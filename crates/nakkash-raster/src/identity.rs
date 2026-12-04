@@ -512,6 +512,7 @@ impl Identities {
             projection,
             // A mark of sharing, not of content.
             shared: _,
+            rasterized,
         } = layer;
         // The parts that are nodes first, each to its own identity.
         let children = self.list(children);
@@ -576,6 +577,7 @@ impl Identities {
         );
         h.all(motion, |h, m| h.affine(*m));
         h.bool(*shutter);
+        h.bool(*rasterized);
         h.option(projection.as_ref(), |h, projection| {
             let Projection { matrix, samples } = projection;
             h.homography(matrix);
