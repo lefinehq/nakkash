@@ -198,7 +198,10 @@ pub struct Layer {
     /// A `comp` layer whose composition's layers draw straight into the
     /// canvas it sits in, under its transform: not clipped to the
     /// composition's canvas, without its background, and with its effects
-    /// run over the canvas it sits in, in that canvas's coordinates.
+    /// run over the canvas it sits in, in that canvas's coordinates. On a
+    /// flat `shapes` or `text` layer, its effects run after its transform,
+    /// their points in px of the canvas it sits in and their lengths scaled
+    /// by its own magnification, never below 1 (D120).
     pub collapse: bool,
     /// Left out of the frame, yet kept in the scene; its children still move with it.
     pub hidden: bool,

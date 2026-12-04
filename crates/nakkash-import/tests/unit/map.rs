@@ -425,11 +425,12 @@ mod effects {
         property(match_name, Stream::Static(Value::Number(n)))
     }
 
-    /// A shape layer's effect space is a box the size of its composition
-    /// with the layer's origin in the middle, so the default anchor, the
-    /// middle of that box, is the origin, the scene's own rest.
+    /// A flat shape layer runs its effects after its transform (D120): it
+    /// is collapsed, and its effects' points are its composition's px from
+    /// its top left, so the default anchor, the middle of that box, is
+    /// written out.
     #[test]
-    fn the_transform_effect_takes_its_points_in_pixels_of_the_layer() {
+    fn the_transform_effect_takes_its_points_in_pixels_of_the_composition() {
         let import = imported(vec![transform(vec![
             property(
                 "ADBE Geometry2-0002",
@@ -444,12 +445,66 @@ mod effects {
         .expect("imports");
         assert_eq!(
             import.json["layers"][0]["fx"],
-            json!([{"transform":1.5,"position":[-50,0],"rotate":30,"opacity":0.5}])
+            json!([{"transform":1.5,"position":[50,50],"anchor":[100,50],"rotate":30,"opacity":0.5}])
         );
+        assert_eq!(import.json["layers"][0]["collapse"], true);
         assert!(
             import.mapping.unsupported.is_empty(),
             "{:?}",
             import.mapping.unsupported
+        );
+    }
+
+    /// A shape layer with `effects`, 3D when `three_d` says so, in a 200 by
+    /// 100 comp, imported as the project writes it.
+    fn shape_with(effects: Vec<Group>, three_d: bool) -> serde_json::Value {
+        let mut shape = layer(1, "Shape", vec![]);
+        shape.kind = LayerKind::Shape;
+        shape.switches.three_d = three_d;
+        shape.properties.children = vec![
+            Child::Group(group(
+                "ADBE Root Vectors Group",
+                vec![Child::Group(group("ADBE Vector Shape - Rect", vec![]))],
+            )),
+            Child::Group(group(
+                "ADBE Effect Parade",
+                effects.into_iter().map(Child::Group).collect(),
+            )),
+        ];
+        let mut project = project(vec![(2, "Main", comp(vec![shape], 2.0))]);
+        project.effects.insert("ADBE Geometry2".into(), geometry());
+        let options = Options {
+            plain: true,
+            ..Options::default()
+        };
+        let import = import(&project, &options).expect("imports");
+        import.json["layers"][0].clone()
+    }
+
+    /// A 3D shape layer runs its effects in its own coordinates, before its
+    /// plane: it is not collapsed, and its effects' points are measured from
+    /// the middle of its box. One without effects has nothing to collapse.
+    #[test]
+    fn a_3d_shape_layer_or_one_without_effects_is_not_collapsed() {
+        let point = || {
+            vec![transform(vec![property(
+                "ADBE Geometry2-0002",
+                Stream::Static(Value::Vector2([0.25, 0.5])),
+            )])]
+        };
+        let flat = shape_with(point(), false);
+        assert_eq!(flat["collapse"], true);
+        assert_eq!(
+            flat["fx"],
+            json!([{"transform":[1,1],"position":[50,50],"anchor":[100,50]}])
+        );
+        let deep = shape_with(point(), true);
+        assert!(deep.get("collapse").is_none(), "{deep}");
+        assert_eq!(deep["fx"], json!([{"transform":[1,1],"position":[-50,0]}]));
+        let bare = shape_with(Vec::new(), false);
+        assert!(
+            bare.get("collapse").is_none() && bare.get("fx").is_none(),
+            "{bare}"
         );
     }
 
@@ -1034,7 +1089,7 @@ mod effects {
         let fx = &import.json["layers"][0]["fx"];
         assert_eq!(
             fx[0],
-            json!({"radial-blur":50,"type":"zoom","stretch":"behind","fade":"linear","center":[-50,0]}),
+            json!({"radial-blur":50,"type":"zoom","stretch":"behind","fade":"linear","center":[50,50]}),
             "{fx}"
         );
         for (i, amount, kind) in [(1, 10, "spin"), (3, 4, "zoom")] {
@@ -1107,8 +1162,9 @@ mod effects {
         assert_eq!(what, ["highlights brightened before they spread"]);
     }
 
-    /// A mirror's centre is a point of the layer's effect space; one the
-    /// project leaves out is its definition's, the right edge's middle.
+    /// A mirror's centre is a point of the layer's effect space, a flat
+    /// shape layer's composition from its top left (D120); one the project
+    /// leaves out is its definition's, the right edge's middle.
     #[test]
     fn a_mirror_takes_its_centre_in_pixels_and_its_angle_in_degrees() {
         let definition = EffectDefinition {
@@ -1143,7 +1199,7 @@ mod effects {
         .expect("imports");
         assert_eq!(
             import.json["layers"][0]["fx"],
-            json!([{"mirror":[-50,0],"angle":90},{"mirror":[100,0]}])
+            json!([{"mirror":[50,50],"angle":90},{"mirror":[200,50]}])
         );
         assert!(
             import.mapping.unsupported.is_empty(),
@@ -1229,8 +1285,8 @@ mod effects {
         assert_eq!(
             import.json["layers"][0]["fx"],
             json!([
-                {"lens-distortion":52.5,"grow":"2x","distortion":"remove","field":"diagonal","center":[0,50]},
-                {"lens-distortion":50}
+                {"lens-distortion":52.5,"grow":"2x","distortion":"remove","field":"diagonal","center":[100,100]},
+                {"lens-distortion":50,"center":[100,50]}
             ])
         );
         let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
