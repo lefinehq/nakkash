@@ -14,6 +14,7 @@ fn on_lattice(points: &[[i32; 2]], closed: bool) -> Curve {
 const FIT: Fit = Fit {
     tolerance: 0.5,
     corner: 60.0,
+    corner_reach: CORNER_REACH,
 };
 
 /// The lattice boundary of a digital disc of radius `r`, as the planar

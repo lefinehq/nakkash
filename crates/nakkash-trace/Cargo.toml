@@ -1,6 +1,6 @@
 [package]
 name = "nakkash-trace"
-description = "Traces a flat-colour raster picture into a layered nakkash scene: colour regions as fills sharing their boundaries, and ink above them."
+description = "Traces a flat-colour raster picture into a layered nakkash scene: colour regions as fills sharing their boundaries, and ink above them as tapered strokes."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

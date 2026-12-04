@@ -32,8 +32,8 @@ const SIDE_POINTS: usize = 6;
 /// The least angle between a corner's sides for it to be moved to where
 /// they cross, in degrees.
 const LEAST_ANGLE: f64 = 20.0;
-/// The farthest a corner moves to where its sides cross, in px.
-const CORNER_REACH: f64 = 1.5;
+/// The farthest a boundary's corner moves to where its sides cross, in px.
+pub(crate) const CORNER_REACH: f64 = 1.5;
 /// The most Newton rounds per fit.
 const NEWTON_ROUNDS: usize = 4;
 
@@ -94,6 +94,8 @@ pub(crate) struct Fit {
     pub tolerance: f64,
     /// The least turn that is a corner, in degrees.
     pub corner: f64,
+    /// The farthest a corner moves to where its sides cross, in px.
+    pub corner_reach: f64,
 }
 
 fn sub(a: Point, b: Point) -> Point {
@@ -216,6 +218,15 @@ fn smooth(points: &mut [Point], held: &[bool], cyclic: bool) {
     }
 }
 
+/// The corners of a line through `points` (a ring's last point repeating
+/// its first when `closed`): where it turns by `corner` degrees or more.
+pub(crate) fn corners_of(points: &[[i32; 2]], closed: bool, corner: f64) -> Vec<usize> {
+    if points.len() <= 2 {
+        return Vec::new();
+    }
+    corners(&turns(points, closed), closed, corner)
+}
+
 /// The curve through an edge: its corners found on its lattice `points`,
 /// its line through `placed`, the same points moved between pixels
 /// ([`crate::subpixel`]), the ends not moved.
@@ -237,7 +248,7 @@ pub(crate) fn fit(points: &[[i32; 2]], placed: &[Point], closed: bool, fit: Fit)
             for &c in &corner_at {
                 held[c] = true;
             }
-            sharpen(&mut smoothed, &held, &corner_at, false);
+            sharpen(&mut smoothed, &held, &corner_at, false, fit.corner_reach);
             smooth(&mut smoothed, &held, false);
             fit_runs(&smoothed, &held, None, fit.tolerance, &mut out);
             Curve {
@@ -281,7 +292,7 @@ pub(crate) fn fit(points: &[[i32; 2]], placed: &[Point], closed: bool, fit: Fit)
                     let rotated: Vec<usize> =
                         corner_at.iter().map(|&c| (c + n - first) % n).collect();
                     let mut ring = smoothed[..n].to_vec();
-                    sharpen(&mut ring, &held[..n], &rotated, true);
+                    sharpen(&mut ring, &held[..n], &rotated, true, fit.corner_reach);
                     smoothed[..n].copy_from_slice(&ring);
                     smoothed[n] = smoothed[0];
                     smooth(&mut smoothed, &held, false);
@@ -366,8 +377,8 @@ fn line_through(points: &[Point]) -> (Point, Point) {
 /// corner, whose pixels the corner's antialiasing shares between its two
 /// sides. A corner stays where it is when a side is too short, the lines
 /// meet at under [`LEAST_ANGLE`] degrees, or they cross more than
-/// [`CORNER_REACH`] px away. `cyclic` reads the points as a ring.
-fn sharpen(points: &mut [Point], held: &[bool], corners: &[usize], cyclic: bool) {
+/// `reach` px away. `cyclic` reads the points as a ring.
+fn sharpen(points: &mut [Point], held: &[bool], corners: &[usize], cyclic: bool, reach: f64) {
     let n = points.len();
     let at = |i: isize| -> Option<usize> {
         match cyclic {
@@ -401,7 +412,7 @@ fn sharpen(points: &mut [Point], held: &[bool], corners: &[usize], cyclic: bool)
         let w = sub(pb, pa);
         let t = (w[0] * db[1] - w[1] * db[0]) / cross;
         let meet = add(pa, scale(da, t));
-        if length(sub(meet, before[c])) <= CORNER_REACH {
+        if length(sub(meet, before[c])) <= reach {
             points[c] = meet;
         }
     }

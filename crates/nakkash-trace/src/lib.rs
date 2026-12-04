@@ -24,6 +24,12 @@
 //!    other by a stroke along the shared boundary (a trap), so the upper
 //!    colour's antialiased edge lies over the lower colour and never over
 //!    the background: no hairline gaps.
+//! 6. **Strokes** ([D126]). By default the ink is drawn as strokes: its
+//!    skeleton (`skeleton`) is cut into lines that run on through
+//!    junctions by good continuation, each line's middle and width read
+//!    from the antialiasing across it and fitted, the width as a stroke's
+//!    taper (`profile`), and what no stroke draws left as filled outlines
+//!    (`strokes`).
 //!
 //! A trace is deterministic: the same picture and options give the same
 //! scene, byte for byte, on every platform. It holds to the memory budget
@@ -31,6 +37,7 @@
 //! would pass it.
 //!
 //! [D125]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d125-a-raster-picture-is-traced-into-shared-boundary-colour-regions-under-its-ink
+//! [D126]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d126-ink-is-traced-as-strokes-along-its-centrelines-their-width-a-taper
 
 mod colour;
 mod distance;
@@ -38,17 +45,21 @@ mod fit;
 mod grid;
 mod ink;
 mod planar;
+mod profile;
 mod quantize;
 mod regions;
 pub mod report;
+mod skeleton;
 mod smooth;
+mod strokes;
 mod subpixel;
 
 use std::collections::BTreeMap;
 
 use nakkash_format::{Diagnostic, Kind, Result, fmt_num};
 use nakkash_raster::Image;
-use serde_json::{Value, json};
+use nakkash_raster::taper::Taper;
+use serde_json::{Map as JsonMap, Value, json};
 
 pub use colour::{Lab, delta_e_2000, delta_e_2000_weighted, hex};
 pub use report::Report;
@@ -80,6 +91,17 @@ pub enum Ink {
 pub const INK_LIGHTNESS: f32 = 35.0;
 /// The most chroma an automatic ink may have.
 pub const INK_CHROMA: f32 = 20.0;
+
+/// How the ink is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum InkForm {
+    /// As strokes along its centrelines, each with its width along it as
+    /// a taper; what no line explains (a blob) as filled outlines.
+    #[default]
+    Strokes,
+    /// As filled outlines, each piece of ink a closed path with its holes.
+    Fills,
+}
 
 /// What becomes of the colour around the picture's edge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -113,6 +135,8 @@ pub struct Options {
     pub denoise: f32,
     /// Which colour is the ink.
     pub ink: Ink,
+    /// How the ink is drawn.
+    pub ink_form: InkForm,
     /// The widest dark band that is ink, in px; `None` takes three times
     /// the ink's typical line width.
     pub ink_width: Option<f64>,
@@ -153,6 +177,7 @@ impl Default for Options {
             merge: MERGE,
             denoise: DENOISE,
             ink: Ink::Auto,
+            ink_form: InkForm::Strokes,
             ink_width: None,
             tolerance: TOLERANCE,
             corner: CORNER,
@@ -187,6 +212,20 @@ pub struct Layer {
     pub outlines: Vec<String>,
     /// The boundaries it spreads under the colours above it, open paths.
     pub traps: Vec<String>,
+    /// Its strokes: the ink's lines, when it is drawn as strokes.
+    pub strokes: Vec<Stroke>,
+}
+
+/// A stroke of the ink: its centreline, its width and its taper, drawn
+/// with round caps and joins.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Stroke {
+    /// The centreline: an open path, or a closed one ending in ` Z`.
+    pub path: String,
+    /// The full width, in px.
+    pub width: f64,
+    /// How the width changes along it, its lengths in px.
+    pub taper: Taper,
 }
 
 /// Counts of a trace.
@@ -202,8 +241,12 @@ pub struct Stats {
     pub fill_paths: usize,
     /// Open paths of the traps.
     pub trap_paths: usize,
-    /// Closed paths of the ink.
+    /// Closed paths of the ink: its outlines, or with strokes, its blobs'.
     pub ink_paths: usize,
+    /// Strokes of the ink.
+    pub ink_strokes: usize,
+    /// Béziers and lines in the ink's outlines and strokes.
+    pub ink_segments: usize,
     /// Boundaries fitted (each shared by its two regions).
     pub edges: usize,
     /// Béziers and lines in all of them.
@@ -229,6 +272,8 @@ pub struct Trace {
     pub stats: Stats,
     /// The width of the trap strokes, in px.
     pub trap: f64,
+    /// How the ink is drawn.
+    pub ink_form: InkForm,
     /// Which pixels the trace took as ink, row by row.
     pub ink_mask: Vec<bool>,
 }
@@ -293,9 +338,18 @@ pub fn trace(image: &Image, options: &Options) -> Result<Trace> {
     // 3. Ink.
     let ink_class = ink::choose(&palette, options.ink);
     let split = ink_class.map(|c| ink::split(&class, c, options.ink_width));
-    let ink_mask = split
-        .as_ref()
-        .map_or_else(|| Grid::filled(width, height, false), |s| s.ink.clone());
+    let ink_mask = match (&split, ink_class) {
+        (Some(s), Some(c)) => {
+            // With the lines drawn too faintly to take the ink's colour.
+            let faint = ink::faint(&class, &rgb, &colours, c, &s.ink);
+            let mut mask = s.ink.clone();
+            for (m, f) in mask.cells.iter_mut().zip(&faint.cells) {
+                *m |= *f;
+            }
+            mask
+        }
+        _ => Grid::filled(width, height, false),
+    };
     let fills = ink::under(&class, &ink_mask);
 
     // 4 and 5. Outlines and layers.
@@ -321,6 +375,7 @@ pub fn trace(image: &Image, options: &Options) -> Result<Trace> {
     let fit = Fit {
         tolerance: options.tolerance,
         corner: options.corner,
+        corner_reach: fit::CORNER_REACH,
     };
     let map = planar::build(&regions.label, |l| drawn[l as usize]);
     // A pixel's region's colour: what its side of a boundary is drawn in.
@@ -354,43 +409,58 @@ pub fn trace(image: &Image, options: &Options) -> Result<Trace> {
         &mut stats,
     );
     if let Some(c) = ink_class {
-        let label = ink_mask.map(u32::from);
-        let ink_map = planar::build(&label, |l| l == 1);
-        // The ink against the fill under the pixel beside it.
         let ink_colour = colours[c as usize];
+        // What is drawn as outlines, and the strokes.
+        let (outlined, lines) = match options.ink_form {
+            InkForm::Fills => (ink_mask.clone(), Vec::new()),
+            InkForm::Strokes => {
+                let cover = strokes::coverage(&rgb, &class, &ink_mask, &colours, c);
+                let traced = strokes::trace(&ink_mask, &cover, fit);
+                (traced.blobs, traced.lines)
+            }
+        };
+        let label = outlined.map(u32::from);
+        let ink_map = planar::build(&label, |l| l == 1);
+        // The outlined ink against the fill under the pixel beside it; a
+        // stroke's ink beside it says nothing.
         let fill_at = |p: [i32; 2]| -> Option<[u8; 3]> {
             let f = fills.get(p[0] as isize, p[1] as isize)?;
             (f != TRANSPARENT).then(|| colours[f as usize])
         };
-        let mask = &ink_mask;
+        let (mask, all) = (&outlined, &ink_mask);
         let pair = move |a: [i32; 2], b: [i32; 2]| -> Option<([u8; 3], [u8; 3])> {
-            match (
-                mask.get(a[0] as isize, a[1] as isize)?,
-                mask.get(b[0] as isize, b[1] as isize)?,
-            ) {
-                (true, false) => Some((ink_colour, fill_at(b)?)),
-                (false, true) => Some((fill_at(a)?, ink_colour)),
+            let at = |g: &Grid<bool>, p: [i32; 2]| g.get(p[0] as isize, p[1] as isize);
+            match (at(mask, a)?, at(mask, b)?) {
+                (true, false) if !at(all, b)? => Some((ink_colour, fill_at(b)?)),
+                (false, true) if !at(all, a)? => Some((fill_at(a)?, ink_colour)),
                 _ => None,
             }
         };
         let mut ink_curves = Curves::new(&ink_map, fit, &rgb, Box::new(pair));
+        // A blob's loop a pixel thin can fit to no area at all.
         let outlines: Vec<String> = ink_map
             .faces
             .iter()
             .flat_map(|f| f.loops.iter())
+            .filter(|ring| options.ink_form == InkForm::Fills || ring_area(&ink_map, ring) > 2)
             .map(|ring| ink_curves.closed_path(ring))
             .collect();
+        let strokes: Vec<Stroke> = lines.iter().map(stroke_of).collect();
         stats.ink_regions = pieces(&ink_mask);
         stats.ink_paths = outlines.len();
-        stats.edges += ink_curves.fitted;
-        stats.segments += ink_curves.segments;
-        if !outlines.is_empty() {
+        stats.ink_strokes = strokes.len();
+        stats.edges += ink_curves.fitted + strokes.len();
+        stats.ink_segments =
+            ink_curves.segments + lines.iter().map(|l| l.curve.segments.len()).sum::<usize>();
+        stats.segments += stats.ink_segments;
+        if !outlines.is_empty() || !strokes.is_empty() {
             layers.push(Layer {
                 id: "ink".to_owned(),
                 role: Role::Ink,
-                colour: colours[c as usize],
+                colour: ink_colour,
                 outlines,
                 traps: Vec::new(),
+                strokes,
             });
         }
     }
@@ -403,6 +473,7 @@ pub fn trace(image: &Image, options: &Options) -> Result<Trace> {
             .filter(|c| *c != TRANSPARENT)
             .map(|c| colours[c as usize]),
         trap: options.trap,
+        ink_form: options.ink_form,
         layers,
         stats,
         ink_mask: ink_mask.cells,
@@ -713,6 +784,54 @@ impl<'a> Curves<'a> {
     }
 }
 
+/// A line of the ink as the scene's stroke.
+fn stroke_of(line: &strokes::Line) -> Stroke {
+    let mut path = String::from("M");
+    path.push_str(&point(line.curve.start));
+    write_segments(&mut path, &line.curve.segments);
+    if line.closed {
+        path.push_str(" Z");
+    }
+    Stroke {
+        path,
+        width: line.profile.width,
+        taper: line.profile.taper,
+    }
+}
+
+/// A number rounded to `places` decimals, as the scene writes it.
+fn rounded(v: f64, places: i32) -> f64 {
+    let k = libm::pow(10.0, f64::from(places));
+    libm::round(v * k) / k
+}
+
+/// A stroke's style item: its colour, width, round caps and joins, and
+/// the taper's rows where it narrows an end.
+fn stroke_style(colour: &str, stroke: &Stroke) -> Value {
+    let mut style = JsonMap::new();
+    style.insert("stroke".to_owned(), json!(colour));
+    style.insert("width".to_owned(), json!(rounded(stroke.width, 2)));
+    style.insert("cap".to_owned(), json!("round"));
+    style.insert("join".to_owned(), json!("round"));
+    let t = &stroke.taper;
+    if t.changes() {
+        style.insert("taper-units".to_owned(), json!("px"));
+        for (name, end) in [("start", &t.start), ("end", &t.end)] {
+            if end.length > 0.0 && end.width < 1.0 {
+                style.insert(
+                    format!("taper-{name}-length"),
+                    json!(rounded(end.length, 2)),
+                );
+                style.insert(format!("taper-{name}-width"), json!(rounded(end.width, 3)));
+                if end.ease != 0.0 {
+                    style.insert(format!("taper-{name}-ease"), json!(rounded(end.ease, 3)));
+                }
+            }
+        }
+    }
+    Value::Object(style)
+}
+
 /// `x,y` as the scene writes numbers.
 fn point(p: fit::Point) -> String {
     format!("{},{}", fmt_num(p[0]), fmt_num(p[1]))
@@ -774,6 +893,7 @@ fn fill_layers(
                 colour: colours[c as usize],
                 outlines: Vec::new(),
                 traps: Vec::new(),
+                strokes: Vec::new(),
             }
         })
         .collect();
@@ -899,7 +1019,13 @@ impl Trace {
                 let colour = hex(layer.colour);
                 let mut outlines: Vec<Value> = layer.outlines.iter().map(|p| json!({ "path": p })).collect();
                 outlines.push(json!({ "fill": colour }));
-                let mut shapes = vec![json!({ "group": outlines })];
+                let mut shapes = Vec::new();
+                if outlines.len() > 1 {
+                    shapes.push(json!({ "group": outlines }));
+                }
+                for stroke in &layer.strokes {
+                    shapes.push(json!({ "group": [{ "path": stroke.path }, stroke_style(&colour, stroke)] }));
+                }
                 if !layer.traps.is_empty() {
                     let mut traps: Vec<Value> = layer.traps.iter().map(|p| json!({ "path": p })).collect();
                     traps.push(json!({ "stroke": colour, "width": self.trap, "cap": "butt", "join": "round" }));

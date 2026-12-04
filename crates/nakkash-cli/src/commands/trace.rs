@@ -11,7 +11,7 @@ use std::str::FromStr;
 
 use nakkash_engine::{Diagnostic, Kind, Result, Session, decode_image};
 use nakkash_format::units::Color;
-use nakkash_trace::{Background, Ink, Options, Trace, report};
+use nakkash_trace::{Background, Ink, InkForm, Options, Trace, report};
 
 /// The options of `nakkash trace`.
 #[derive(Debug, Clone, clap::Args)]
@@ -42,10 +42,14 @@ pub struct Args {
     /// The colour range of the grain smoothing, in ΔE; 0 smooths nothing.
     #[arg(long, value_name = "ΔE", default_value_t = nakkash_trace::DENOISE)]
     pub denoise: f32,
+    /// How the ink is drawn: `strokes` along its centrelines, each with a
+    /// tapered width, or `fills`, filled outlines.
+    #[arg(long, value_name = "strokes|fills", default_value = "strokes")]
+    pub ink: String,
     /// Which colour is the ink: `auto` (the darkest near-neutral colour),
     /// `off`, or a `#RRGGBB` colour (the palette's nearest).
     #[arg(long, value_name = "auto|off|#RRGGBB", default_value = "auto")]
-    pub ink: String,
+    pub ink_color: String,
     /// The widest dark band that is ink, in px; wider is a dark fill. By
     /// default three times the ink's typical line width.
     #[arg(long, value_name = "PX")]
@@ -66,7 +70,8 @@ pub struct Args {
     #[arg(long)]
     pub keep_background: bool,
     /// Draw the traced scene at the picture's size and print how well it
-    /// matches: ink IoU, the fills' ΔE, regions and paths.
+    /// matches: ink IoU, the fills' ΔE, regions and paths, and the ink
+    /// traced and drawn the other way (strokes or fills) beside it.
     #[arg(long)]
     pub report: bool,
     /// Print the summary as JSON.
@@ -84,14 +89,27 @@ impl Args {
             let c = Color::from_str(text.trim()).map_err(|e| e.under(at))?;
             Ok([c.r, c.g, c.b])
         };
-        let ink = match self.ink.as_str() {
+        let ink = match self.ink_color.as_str() {
             "auto" => Ink::Auto,
             "off" => Ink::Off,
-            other if other.starts_with('#') => Ink::Colour(colour(other, "ink")?),
+            other if other.starts_with('#') => Ink::Colour(colour(other, "ink-color")?),
             other => {
-                return Err(Diagnostic::syntax(format!("`{other}` is not an ink"))
-                    .at("ink")
-                    .expected("`auto`, `off` or a colour, e.g. `#101010`"));
+                return Err(
+                    Diagnostic::syntax(format!("`{other}` is not an ink colour"))
+                        .at("ink-color")
+                        .expected("`auto`, `off` or a colour, e.g. `#101010`"),
+                );
+            }
+        };
+        let ink_form = match self.ink.as_str() {
+            "strokes" => InkForm::Strokes,
+            "fills" => InkForm::Fills,
+            other => {
+                return Err(
+                    Diagnostic::syntax(format!("`{other}` is not a way to draw ink"))
+                        .at("ink")
+                        .expected("`strokes` or `fills`"),
+                );
             }
         };
         let palette = match self.palette.is_empty() {
@@ -111,6 +129,7 @@ impl Args {
             merge: self.merge,
             denoise: self.denoise,
             ink,
+            ink_form,
             ink_width: self.ink_width,
             tolerance: self.tolerance,
             corner: self.corner,
@@ -139,7 +158,22 @@ pub fn run(args: &Args) -> Result<ExitCode> {
     // Read back as any command reads it: a scene that does not is a bug here.
     let session = Session::open(&args.out)?;
     let report = match args.report {
-        true => Some(measure(&image, &trace, &session, &args.out)?),
+        true => {
+            let mut report = measure(&image, &trace, &session, &args.out)?;
+            // The ink the other way, for the comparison.
+            let other = Options {
+                ink_form: match options.ink_form {
+                    InkForm::Strokes => InkForm::Fills,
+                    InkForm::Fills => InkForm::Strokes,
+                },
+                ..options.clone()
+            };
+            let other = nakkash_trace::trace(&image, &other)?;
+            if let Some(drawn) = ink_render(&other, &args.out)? {
+                report.compare(&other, &drawn)?;
+            }
+            Some(report)
+        }
         false => None,
     };
     print(args, &trace, report.as_ref());
@@ -166,16 +200,19 @@ fn measure(
     out: &Path,
 ) -> Result<report::Report> {
     let drawn = session.render(0.0)?;
-    let ink = match trace.ink_mask.contains(&true) {
-        true => {
-            let text = serde_json::to_string(&trace.ink_scene()).map_err(|e| {
-                Diagnostic::new(Kind::Invalid, format!("the ink scene does not write: {e}"))
-            })?;
-            Some(Session::open_text(out, text)?.render(0.0)?)
-        }
-        false => None,
-    };
+    let ink = ink_render(trace, out)?;
     report::measure(image, trace, &drawn, ink.as_ref())
+}
+
+/// The ink of a trace drawn alone, when it has ink.
+fn ink_render(trace: &Trace, out: &Path) -> Result<Option<nakkash_engine::Image>> {
+    if !trace.ink_mask.contains(&true) {
+        return Ok(None);
+    }
+    let text = serde_json::to_string(&trace.ink_scene()).map_err(|e| {
+        Diagnostic::new(Kind::Invalid, format!("the ink scene does not write: {e}"))
+    })?;
+    Ok(Some(Session::open_text(out, text)?.render(0.0)?))
 }
 
 /// Prints what was written, and the report when there is one.
@@ -193,13 +230,14 @@ fn print(args: &Args, trace: &Trace, report: Option<&report::Report>) {
             "ink_regions": s.ink_regions,
             "fill_paths": s.fill_paths,
             "ink_paths": s.ink_paths,
+            "ink_strokes": s.ink_strokes,
             "trap_paths": s.trap_paths,
         });
         println!("{value}");
         return;
     }
     println!(
-        "wrote {}: {} layers, {} fill and {} ink regions, {} paths ({} fill, {} ink, {} trap)",
+        "wrote {}: {} layers, {} fill and {} ink regions, {} paths ({} fill, {} ink, {} trap), {} ink strokes",
         args.out.display(),
         trace.layers.len(),
         s.fill_regions,
@@ -207,7 +245,8 @@ fn print(args: &Args, trace: &Trace, report: Option<&report::Report>) {
         s.fill_paths + s.ink_paths + s.trap_paths,
         s.fill_paths,
         s.ink_paths,
-        s.trap_paths
+        s.trap_paths,
+        s.ink_strokes
     );
     if let Some(report) = report {
         for line in report.lines() {

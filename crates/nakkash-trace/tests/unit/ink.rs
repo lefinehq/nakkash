@@ -56,3 +56,37 @@ fn the_darkest_neutral_is_the_ink() {
     // A saturated dark colour is never the ink by default.
     assert_eq!(choose(&palette[2..], Ink::Auto), None);
 }
+
+#[test]
+fn a_line_too_faint_for_the_ink_s_colour_is_ink() {
+    // White (0), ink (1) and a grey (2) the palette gave a 1 px line drawn
+    // at 70 % of the ink, and a wide patch of the same grey.
+    let colours = [[255, 255, 255], [16, 16, 16], [84, 84, 84]];
+    let class = Grid::from_fn(40, 30, |x, y| match (x, y) {
+        (5..35, 5) => 2,
+        (20..30, 15..25) => 2,
+        (5, 10..20) => 1,
+        _ => 0,
+    });
+    let rgb = class.map(|c| colours[c as usize]);
+    let ink = class.map(|c| c == 1);
+    let faint = faint(&class, &rgb, &colours, 1, &ink);
+    assert!(faint.at(10, 5), "the faint line is ink");
+    assert!(!faint.at(25, 20), "the wide grey is a fill");
+    assert!(!faint.at(0, 0), "the paper is not");
+}
+
+#[test]
+fn a_thick_line_s_corner_stays_ink() {
+    // An L of 6 px lines: its corner's disc is wider than the line, but the
+    // corner is no fill.
+    let class = Grid::from_fn(60, 60, |x, y| {
+        u16::from(
+            (10..16).contains(&x) && (10..50).contains(&y)
+                || (10..50).contains(&x) && (44..50).contains(&y),
+        )
+    });
+    let split = split(&class, 1, Some(6.0));
+    assert!(split.ink.at(12, 47), "the corner is ink");
+    assert!(split.ink.at(12, 20) && split.ink.at(30, 47));
+}

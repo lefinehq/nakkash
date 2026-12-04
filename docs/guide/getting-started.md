@@ -71,4 +71,4 @@ When `--out` is a video file (`.mp4` or `.mov`), the frames are encoded in order
 
 `import` turns an `.aep` project or a `.mogrt` template into a scene and prints what it mapped, defaulted, ignored or could not support yet; `export` writes an edited scene back into the project it came from.
 
-`trace picture.png -o scene.json` turns a flat-colour picture into shape layers, one a colour, their boundaries shared, with the ink on top; `--report` draws the result again and measures it against the picture ([Tracing a picture](trace.md)).
+`trace picture.png -o scene.json` turns a flat-colour picture into shape layers, one a colour, their boundaries shared, with the ink on top as tapered strokes; `--report` draws the result again and measures it against the picture ([Tracing a picture](trace.md)).

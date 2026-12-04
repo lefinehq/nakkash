@@ -2284,6 +2284,26 @@ expression: text
           "long": "ink",
           "short": null,
           "value_names": [
+            "strokes|fills"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "strokes"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "How the ink is drawn: `strokes` along its centrelines, each with a tapered width, or `fills`, filled outlines",
+          "long_help": null
+        },
+        {
+          "id": "ink_color",
+          "long": "ink-color",
+          "short": null,
+          "value_names": [
             "auto|off|#RRGGBB"
           ],
           "positional": false,
@@ -2414,7 +2434,7 @@ expression: text
           ],
           "possible_values": [],
           "conflicts_with": [],
-          "help": "Draw the traced scene at the picture's size and print how well it matches: ink IoU, the fills' ΔE, regions and paths",
+          "help": "Draw the traced scene at the picture's size and print how well it matches: ink IoU, the fills' ΔE, regions and paths, and the ink traced and drawn the other way (strokes or fills) beside it",
           "long_help": null
         },
         {

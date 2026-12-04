@@ -26,8 +26,14 @@ use crate::{INK_CHROMA, INK_LIGHTNESS, Ink};
 const WIDTH_FACTOR: f64 = 3.0;
 /// The least widest ink line, in px: nothing narrower is a fill.
 const LEAST_WIDTH: f64 = 6.0;
+/// A wide piece no wider than this many times the widest line is a
+/// line's bulge, and ink.
+const BULGE_FACTOR: f64 = 1.5;
 /// The widest ink line when the colour has no ridge to measure, in px.
 const FALLBACK_WIDTH: f64 = 8.0;
+/// The most squared distance from a faint line's pixels to its region's
+/// edge pixels: a band at most four pixels wide.
+const FAINT_DEPTH: f32 = 1.0;
 
 /// The class that is ink, if any.
 pub(crate) fn choose(palette: &[Lab], ink: Ink) -> Option<u16> {
@@ -66,7 +72,23 @@ pub(crate) fn split(class: &Grid<u16>, ink: u16, width: Option<f64>) -> Split {
         let d2 = depth.at(x, y);
         (mask.at(x, y) && f64::from(d2.sqrt()) > reach).then_some(d2)
     });
-    let wide = covered_by_discs(&discs);
+    let mut wide = covered_by_discs(&discs);
+    // A piece of the wide that is nowhere wider than twice a line is a
+    // line's own bulge (a corner, a blunt end, where a disc grows past
+    // the width), not a fill: it stays ink.
+    let pieces = crate::regions::label(&wide);
+    let mut deepest = vec![0.0f32; pieces.count];
+    for (i, l) in pieces.label.cells.iter().enumerate() {
+        if wide.cells[i] {
+            let d = &mut deepest[*l as usize];
+            *d = d.max(depth.cells[i]);
+        }
+    }
+    for (i, l) in pieces.label.cells.iter().enumerate() {
+        if wide.cells[i] && f64::from(band(deepest[*l as usize])) <= BULGE_FACTOR * width {
+            wide.cells[i] = false;
+        }
+    }
     let ink = Grid::from_fn(class.width, class.height, |x, y| {
         mask.at(x, y) && !wide.at(x, y)
     });
@@ -137,6 +159,67 @@ fn typical(mask: &Grid<bool>, depth: &Grid<f32>) -> f64 {
     widths.sort_by(f32::total_cmp);
     let median = f64::from(widths[widths.len() / 2]);
     (WIDTH_FACTOR * median).max(LEAST_WIDTH)
+}
+
+/// The ink a picture draws too faintly for the palette to call it ink: a
+/// line a pixel or two wide whose antialiasing left no pixel of the ink's
+/// colour, so its pixels took a grey of their own. A pixel is such ink
+/// when its region (of one class) is nowhere more than a pixel from its
+/// edge (a band at most four pixels wide) and its colour lies on the
+/// way from the colour beyond it (the nearest pixel two or more from any
+/// such band or the ink) to the ink's, at least halfway: the line covers
+/// at least half of it.
+pub(crate) fn faint(
+    class: &Grid<u16>,
+    rgb: &Grid<[u8; 3]>,
+    colours: &[[u8; 3]],
+    ink_class: u16,
+    ink: &Grid<bool>,
+) -> Grid<bool> {
+    let regions = crate::regions::label(class);
+    let label = &regions.label;
+    let edge = Grid::from_fn(class.width, class.height, |x, y| {
+        let own = label.at(x, y);
+        let (x, y) = (x as isize, y as isize);
+        [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]
+            .iter()
+            .any(|&(nx, ny)| label.get(nx, ny).is_some_and(|l| l != own))
+    });
+    let inward = nearest(&edge).distance_squared;
+    let mut deepest = vec![0.0f32; regions.count];
+    for (l, d) in label.cells.iter().zip(&inward.cells) {
+        let k = &mut deepest[*l as usize];
+        *k = k.max(*d);
+    }
+    let thin = Grid::from_fn(class.width, class.height, |x, y| {
+        let c = class.at(x, y);
+        c != TRANSPARENT && c != ink_class && deepest[label.at(x, y) as usize] <= FAINT_DEPTH
+    });
+    let near = |x: usize, y: usize| {
+        (-1..=1).any(|dy| {
+            (-1..=1).any(|dx| {
+                let (nx, ny) = (x as isize + dx, y as isize + dy);
+                ink.get(nx, ny) == Some(true) || thin.get(nx, ny) == Some(true)
+            })
+        })
+    };
+    let beyond = Grid::from_fn(class.width, class.height, |x, y| {
+        let c = class.at(x, y);
+        c != TRANSPARENT && c != ink_class && !near(x, y)
+    });
+    let from = nearest(&beyond).index;
+    let ink_colour = colours[ink_class as usize];
+    Grid::from_fn(class.width, class.height, |x, y| {
+        let i = class.index(x, y);
+        thin.cells[i]
+            && from.cells[i] != u32::MAX
+            && crate::subpixel::share(
+                rgb.cells[i],
+                colours[class.cells[from.cells[i] as usize] as usize],
+                ink_colour,
+            )
+            .is_some_and(|t| t >= 0.5)
+    })
 }
 
 /// The fill classes with the ink lifted out: each ink pixel takes the
