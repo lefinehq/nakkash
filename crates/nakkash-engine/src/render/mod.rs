@@ -471,13 +471,23 @@ fn matted(
                 let around = canvas(at.graph(sources.graph));
                 let from = effect_box(sources, &state.nodes[source], around);
                 // A collapsed composition runs its effects in the
-                // coordinates of the canvas it draws into.
-                let onto = match list[i].collapse {
-                    true if matches!(state.nodes[i].content, ContentState::Comp(..)) => around,
-                    _ => effect_box(sources, &state.nodes[i], around),
+                // coordinates of the canvas it draws into. A collapsed shape
+                // or text layer lays what it reads on its own box, as an
+                // uncollapsed one does, and moves it into the space its
+                // effects run in (D120).
+                let reader = &state.nodes[i];
+                let (space, onto) = match nakkash_scene::pin::collapses(&list[i], reader) {
+                    true if matches!(reader.content, ContentState::Comp(..)) => {
+                        (Affine::IDENTITY, around)
+                    }
+                    true => (
+                        effect_space(reader).inverse() * reader.transform,
+                        effect_box(sources, reader, around),
+                    ),
+                    false => (Affine::IDENTITY, effect_box(sources, reader, around)),
                 };
                 Arc::new(Node::Layer(Layer {
-                    transform: laid(item, from, onto),
+                    transform: space * laid(item, from, onto),
                     bounds: None,
                     ..read.clone()
                 }))
@@ -819,11 +829,37 @@ fn layer(
     view: &View,
     node: &NodeState,
 ) -> Result<Option<Node>> {
-    drawing(sources, compiled, view, node, compiled.collapse)
+    drawing(
+        sources,
+        compiled,
+        view,
+        node,
+        nakkash_scene::pin::collapses(compiled, node),
+    )
 }
 
-/// The layer of one node as [`layer`] draws it, its composition collapsed
-/// into the canvas it sits in only when `collapse` says so.
+/// The space a collapsed flat shape or text layer's effects run in (D120):
+/// the canvas it sits in, scaled about where the layer's anchor lands there
+/// by the geometric mean of the layer's own scale, never below 1, as
+/// `√|sx·sy|`. After Effects runs such a layer's effects after its
+/// transform, yet its lengths (a shadow's distance and softness, a glow's
+/// radius) grow with the layer's own magnification and do not shrink with
+/// it; neither its parents' scale nor its rotation moves them. Points stay
+/// where they are on the canvas.
+fn effect_space(node: &NodeState) -> Affine {
+    let [sx, sy] = node.values[nakkash_format::property::Prop::SCALE.index()]
+        .as_point()
+        .unwrap_or([1.0, 1.0]);
+    Affine::translate(node.transform.translation()) * Affine::scale((sx * sy).abs().sqrt().max(1.0))
+}
+
+/// The layer of one node as [`layer`] draws it, collapsed into the canvas
+/// it sits in only when `collapse` says so: a composition's layers drawn
+/// straight into it ([D54]), or a shape or text layer's effects run over
+/// it after its transform ([D120]).
+///
+/// [D54]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d54-a-collapsed-composition-draws-into-the-canvas-it-sits-in
+/// [D120]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d120-a-collapsed-shape-or-text-layer-runs-its-effects-after-its-transform
 fn drawing(
     sources: Sources<'_>,
     compiled: &GraphNode,
@@ -873,8 +909,11 @@ fn drawing(
             if children.is_empty() {
                 return Ok(None);
             }
-            let Some(effects) = effect::pinned(effect::effects(node, &compiled.outlines), node)
-                .map_err(|e| e.under(Place::of_layer(&node.id)))?
+            let Some(effects) = effect::pinned(
+                effect::effects(node, &compiled.outlines, Affine::IDENTITY),
+                node,
+            )
+            .map_err(|e| e.under(Place::of_layer(&node.id)))?
             else {
                 return Ok(None);
             };
@@ -921,8 +960,11 @@ fn drawing(
         | ContentState::Pivot
         | ContentState::Camera => Vec::new(),
         ContentState::Filter => {
-            let Some(effects) = effect::pinned(effect::effects(node, &compiled.outlines), node)
-                .map_err(|e| e.under(Place::of_layer(&node.id)))?
+            let Some(effects) = effect::pinned(
+                effect::effects(node, &compiled.outlines, Affine::IDENTITY),
+                node,
+            )
+            .map_err(|e| e.under(Place::of_layer(&node.id)))?
             else {
                 return Ok(None);
             };
@@ -943,11 +985,43 @@ fn drawing(
         // nothing for them to change.
         return Ok(None);
     }
-    let Some(effects) = effect::pinned(effect::effects(node, &compiled.outlines), node)
+    // A collapsed shape or text layer's effects run in its effect space,
+    // so their points, which the scene gives in px of the canvas it sits in,
+    // and the outlines of its masks are moved there (D120).
+    let space = match collapse {
+        true => effect_space(node),
+        false => Affine::IDENTITY,
+    };
+    let back = space.inverse();
+    let to = match collapse {
+        true => back * node.transform,
+        false => Affine::IDENTITY,
+    };
+    let Some(effects) = effect::pinned(effect::effects(node, &compiled.outlines, to), node)
         .map_err(|e| e.under(Place::of_layer(&node.id)))?
     else {
         return Ok(None);
     };
+    if collapse {
+        // It lands first, cut by its masks in its own coordinates, and its
+        // effects run over that landing in their space.
+        let landed = Layer {
+            transform: to,
+            masks: mask::masks(&node.mask),
+            ..Layer::new(children)
+        };
+        return Ok(Some(Node::Layer(Layer {
+            transform: space,
+            opacity: opacity.min(1.0),
+            effects: effects
+                .into_iter()
+                .map(|e| e.with_points_moved(back))
+                .collect(),
+            isolate,
+            time: node.seconds,
+            ..Layer::new(vec![Node::Layer(landed)])
+        })));
+    }
     Ok(Some(Node::Layer(Layer {
         transform: node.transform,
         projection: projection(node),

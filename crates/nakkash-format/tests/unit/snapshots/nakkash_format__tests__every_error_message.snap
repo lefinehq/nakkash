@@ -40,7 +40,7 @@ expression: "report.join(\"\\n\\n\")"
 `{"id":"a","fx":[{"fill":"#FFFFFF"}],"box":[1,1]}` → a.box: `box` only applies to `text` or `image` or `video` layers; expected `box` only next to `text` or `image` or `video`
 `{"id":"a","rect":"1x1","adjust":true}` → a.adjust: `adjust` applies the layer's `fx` to what is below it, and it has none; expected "fx":[{"fill":"#FFFFFF"}] next to "adjust":true
 `{"id":"a","rect":"1x1","adjust":1,"fx":[]}` → a.adjust: invalid type: integer `1`; expected a boolean
-`{"id":"a","rect":"1x1","collapse":true}` → a.collapse: `collapse` only applies to `comp` layers; expected `collapse` only next to `comp`
+`{"id":"a","rect":"1x1","collapse":true}` → a.collapse: `collapse` only applies to `comp` or `shapes` or `text` layers; expected `collapse` only next to `comp` or `shapes` or `text`
 `{"id":"a","audio":""}` → a.audio: an empty audio path; expected a WAV, MP3, FLAC or Ogg Vorbis file, relative to the scene file, e.g. `music/theme.mp3`
 `{"id":"a","audio":"x.mp3","box":[1,1]}` → a.box: `box` only applies to `text` or `image` or `video` layers; expected `box` only next to `text` or `image` or `video`
 `{"id":"a","audio":"x.mp3","fx":[{"fill":"#FFFFFF"}]}` → a.fx: an audio layer draws nothing, so it has nothing for effects to change; expected `fx` on a layer that draws
@@ -51,7 +51,7 @@ expression: "report.join(\"\\n\\n\")"
 `{"id":"a","audio":"x.mp3","volume":5}` → a.volume: value 5 is outside 0..=4; expected a number from 0 to 4
 `{"id":"a","rect":"1x1","remap":0.5}` → a.remap: `remap` only applies to `comp` and video layers, which play content in time; expected `remap` on a `comp` or video layer
 `{"id":"a","audio":"x.mp3","anim":{"remap":"0 -> 1 @0-5f"}}` → a.remap: `remap` only applies to `comp` and video layers, which play content in time; expected `remap` on a `comp` or video layer
-`{"id":"a","fx":[{"fill":"#FFFFFF"}],"collapse":true}` → a.collapse: `collapse` only applies to `comp` layers; expected `collapse` only next to `comp`
+`{"id":"a","fx":[{"fill":"#FFFFFF"}],"collapse":true}` → a.collapse: `collapse` only applies to `comp` or `shapes` or `text` layers; expected `collapse` only next to `comp` or `shapes` or `text`
 `{"id":"a","rect":"1x1","text":"x"}` → a.rect: needs exactly one of `text`, `rect`, `shapes`, `comp`, `image`, `video`, `audio`, `pivot` or `camera`, or only `fx` for a filter layer; expected e.g. "text":"Hello", "rect":"300x100", "shapes":[…], "comp":"card", "image":"photo.jpg", "video":"clip.mov", "audio":"music.mp3" or "pivot":true
 `{"id":"a","text":null}` → a.text: invalid type: null; expected a string
 `{"id":"a","text":3}` → a.text: invalid type: integer `3`; expected a string

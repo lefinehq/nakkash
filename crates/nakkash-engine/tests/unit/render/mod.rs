@@ -527,6 +527,170 @@ fn an_effect_reads_a_collapsed_comp_as_its_composition() {
     assert_eq!(read.bounds, Some(Rect::new(0.0, 0.0, 40.0, 20.0)));
 }
 
+/// An 80x80 scene with one shape layer: a black 80x80 square at the
+/// middle, scaled 2 wide and half as tall, with a blur and a mask, and
+/// `keys` added (`collapse`, `3d`).
+fn shape_layer(keys: &str) -> String {
+    format!(
+        r##"{{"nakkash":1,"size":"80x80","fps":10,"dur":"1s","layers":[{{"id":"s",
+        "shapes":[{{"rect":[80,80]}},{{"fill":"#000000"}}],"position":[40,40],"scale":[2,0.5],
+        "rotate":10,"mask":[{{"mask":"M-30,-30 L30,-30 L30,30 Z"}}],
+        "fx":[{{"gaussian-blur":4}}]{keys}}}]}}"##
+    )
+}
+
+#[test]
+fn a_collapsed_shape_layer_runs_its_effects_after_its_transform() {
+    let scene = shape_layer(r#","collapse":true"#);
+    let state = session(&scene).frame(0.0).unwrap();
+    let frame = list(&scene, 0.0);
+    let layer = only_layer(&frame);
+    // Its effects run over the scene's canvas, moved to where its anchor
+    // lands there, and at its scale of 2 by 0.5 their lengths are the
+    // canvas's px: the layer lands first, cut by its masks in its own
+    // coordinates.
+    assert_eq!(layer.transform, Affine::translate((40.0, 40.0)));
+    assert_eq!(layer.projection, None);
+    assert!(layer.masks.is_empty());
+    assert_eq!(layer.effects.len(), 1);
+    let [Node::Layer(landed)] = layer.children.as_slice() else {
+        panic!("one landing layer: {:?}", layer.children)
+    };
+    assert_eq!(layer.transform * landed.transform, state.nodes[0].transform);
+    assert_ne!(landed.transform, Affine::IDENTITY);
+    assert_eq!(landed.masks.len(), 1);
+    assert!(landed.effects.is_empty());
+}
+
+#[test]
+fn an_uncollapsed_or_3d_shape_layer_runs_its_effects_in_its_own_coordinates() {
+    for keys in ["", r#","collapse":true,"3d":true"#] {
+        let frame = list(&shape_layer(keys), 0.0);
+        let layer = only_layer(&frame);
+        assert_eq!(layer.effects.len(), 1, "{keys}");
+        assert_eq!(layer.masks.len(), 1, "{keys}");
+        assert!(
+            layer.transform != Affine::IDENTITY || layer.projection.is_some(),
+            "{keys}: {:?}",
+            layer.transform
+        );
+    }
+}
+
+#[test]
+fn a_collapsed_text_layer_runs_its_effects_after_its_transform() {
+    let scene = r##"{"nakkash":1,"size":"200x100","fps":10,"dur":"1s","layers":[{"id":"t",
+        "text":"Hi","font":"Inter Variable 20","position":[100,50],"scale":[3,1],"collapse":true,
+        "fx":[{"gaussian-blur":4}]}]}"##;
+    let state = session(scene).frame(0.0).unwrap();
+    let frame = list(scene, 0.0);
+    let layer = only_layer(&frame);
+    // Magnified √3 times on the whole, its effects run about where its
+    // anchor lands, their lengths as much longer than the canvas's px.
+    let space =
+        Affine::translate(state.nodes[0].transform.translation()) * Affine::scale(3f64.sqrt());
+    let near = |a: Affine, b: Affine| {
+        (a.as_coeffs().iter().zip(b.as_coeffs())).all(|(x, y)| (x - y).abs() < 1e-9)
+    };
+    assert!(near(layer.transform, space), "{:?}", layer.transform);
+    assert_eq!(layer.effects.len(), 1);
+    let [Node::Layer(landed)] = layer.children.as_slice() else {
+        panic!("one landing layer: {:?}", layer.children)
+    };
+    assert!(near(
+        layer.transform * landed.transform,
+        state.nodes[0].transform
+    ));
+}
+
+/// A collapsed 80x80 scene's black square, scaled `scale`, its drop shadow
+/// cast 10 px right with no softness.
+fn shadowed(scale: f64) -> String {
+    white(&format!(
+        r##"{{"id":"s","shapes":[{{"rect":[10,10]}},{{"fill":"#000000"}}],"position":[30,40],
+        "scale":[{scale},{scale}],"collapse":true,"fx":[{{"drop-shadow":10,"color":"#FF0000",
+        "opacity":1,"direction":90,"softness":0}}]}}"##
+    ))
+}
+
+#[test]
+fn a_collapsed_shape_layers_effect_lengths_grow_with_its_magnification_only() {
+    // At a scale of 2 the 20 px square casts its shadow 20 px right, so its
+    // right edge's shadow reaches past 50; at 0.5 the 5 px square's still
+    // falls 10 px right of it, not 5.
+    let [inside, past] = colours(&shadowed(2.0), &[(45, 40), (55, 40)])
+        .try_into()
+        .unwrap();
+    assert_eq!(inside, RED);
+    assert_eq!(past, RED);
+    let [beside, shadow] = colours(&shadowed(0.5), &[(34, 40), (40, 40)])
+        .try_into()
+        .unwrap();
+    assert_ne!(beside, RED);
+    assert_eq!(shadow, RED);
+}
+
+/// A radial ramp from red at `start` to blue 40 px away, on a black square
+/// layer that fills the 80x80 white scene only when scaled 2 by 0.5.
+fn ramped(collapse: bool) -> String {
+    white(&format!(
+        r##"{{"id":"s","shapes":[{{"rect":[80,160]}},{{"fill":"#000000"}}],"position":[40,40],
+        "scale":[2,0.5],"collapse":{collapse},"fx":[{{"ramp":0,"start":[20,40],"start-color":"#FF0000",
+        "end":[60,40],"end-color":"#0000FF","shape":"radial"}}]}}"##
+    ))
+}
+
+#[test]
+fn a_collapsed_shape_layers_ramp_is_a_circle_about_its_point_in_the_canvas() {
+    // Collapsed, the ramp's start is a point of the canvas, the corner the
+    // pixels (19, 39) to (20, 40) share, all as red as each other, and its
+    // colours are as far round as the canvas measures them, whatever the
+    // layer's uneven scale: 15 px across matches 15 px down.
+    let [at_start, before, across, down] =
+        colours(&ramped(true), &[(20, 40), (19, 39), (35, 40), (20, 55)])
+            .try_into()
+            .unwrap();
+    assert_eq!(at_start, before);
+    assert!(at_start[0] >= 250 && at_start[2] <= 10, "{at_start:?}");
+    assert_eq!(across, down);
+    assert_ne!(across, RED);
+    // In the layer's own coordinates the start lands at (80, 60), off the
+    // point, and the ramp is stretched 4 to 1.
+    let [at_start, across, down] = colours(&ramped(false), &[(20, 40), (35, 40), (20, 55)])
+        .try_into()
+        .unwrap();
+    assert_ne!(at_start, RED);
+    assert_ne!(across, down);
+}
+
+#[test]
+fn an_effect_reads_a_collapsed_shape_layer_as_its_own_drawing() {
+    // As a collapsed composition: read by an effect, the shape layer is
+    // its drawing in its own coordinates, with its effects run there.
+    let scene = |keys: &str| {
+        format!(
+            r##"{{"nakkash":1,"size":"200x100","fps":10,"dur":"1s","layers":[
+            {{"id":"map","shapes":[{{"rect":[20,20]}},{{"fill":"#FFFFFF"}}],"hidden":true,
+            "position":[150,70],"scale":[2,3],"fx":[{{"gaussian-blur":2}}]{keys}}},
+            {{"id":"grey","rect":"200x100","fill":"#808080","fx":[{{"displacement-map":10,"map":"map"}}]}}]}}"##
+        )
+    };
+    let read = |keys: &str| {
+        let frame = list(&scene(keys), 0.0);
+        (**only_layer(&frame).effects[0]
+            .input()
+            .expect("the map's drawing"))
+        .clone()
+    };
+    let collapsed = read(r#","collapse":true"#);
+    assert_eq!(collapsed, read(""));
+    let Node::Layer(read) = &collapsed else {
+        panic!("a layer: {collapsed:?}")
+    };
+    assert_eq!(read.transform, Affine::IDENTITY);
+    assert_eq!(read.effects.len(), 1);
+}
+
 /// What the matte of a 200x100 grey layer reads, with `fx` its effects
 /// and a 40x20 composition, a 100x50 rect and a shape layer to read.
 fn read_matte(fx: &str) -> Vec<Effect> {

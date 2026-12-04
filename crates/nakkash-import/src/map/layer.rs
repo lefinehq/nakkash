@@ -105,6 +105,14 @@ impl<'p> Walk<'p> {
         let half = |w: f64, h: f64| [w / 2.0, h / 2.0];
         let collapsed =
             layer.kind == LayerKind::Av && layer.switches.collapse && !layer.switches.adjustment;
+        // A shape layer is always continuously rasterised: a flat one runs
+        // its effects after its transform, with their points in the px of
+        // the composition it sits in (D120). Text layers are left out: the
+        // corpus measurement that chose the effect space was made on shape
+        // layers alone.
+        let continuous = matches!(layer.kind, LayerKind::Shape)
+            && !layer.switches.three_d
+            && !layer.switches.adjustment;
         let place = Place {
             at: format!("{comp_name}/{}", layer.name),
             clock: Clock {
@@ -137,6 +145,7 @@ impl<'p> Walk<'p> {
                 _ => [1.0, 1.0],
             },
             origin: match (source, layer.kind) {
+                _ if continuous => [0.0, 0.0],
                 (None, LayerKind::Shape | LayerKind::Text) => {
                     half(f64::from(composition.width), f64::from(composition.height))
                 }
@@ -298,6 +307,9 @@ impl<'p> Walk<'p> {
                 STYLES,
                 "a colour overlay on a layer that draws nothing of its own",
             );
+        }
+        if continuous && out.keys.contains_key("fx") && out.keys.contains_key("shapes") {
+            out.keys.insert("collapse".into(), json!(true));
         }
         self.switches(layer, composition, ids, &mut out, &place);
         self.audio_switch(layer, source, plays, &mut out);

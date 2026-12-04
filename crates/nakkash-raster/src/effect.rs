@@ -3591,6 +3591,29 @@ impl Effect {
         self
     }
 
+    /// Its point parameters moved by `by`, for effects run in other
+    /// coordinates than those their points are given in, as a collapsed
+    /// shape or text layer's are (D120). A point that places something is
+    /// moved by all of `by`; `bezier-warp`'s handles, which are how far each
+    /// moves from where it rests, only by its linear part; `transform`'s
+    /// `scale`, a pair of factors, not at all.
+    pub fn with_points_moved(mut self, by: kurbo::Affine) -> Effect {
+        let [a, b, c, d, _, _] = by.as_coeffs();
+        let linear = kurbo::Affine::new([a, b, c, d, 0.0, 0.0]);
+        for (i, p) in self.spec.params.iter().enumerate() {
+            let by = match p.name {
+                "scale" => continue,
+                name if name.contains("-handle-") => linear,
+                _ => by,
+            };
+            if let ParamValue::Point([x, y]) = self.values[i] {
+                let q = by * kurbo::Point::new(f64::from(x), f64::from(y));
+                self.values[i] = ParamValue::Point([q.x as f32, q.y as f32]);
+            }
+        }
+        self
+    }
+
     /// The outline it follows, if any.
     pub fn outline(&self) -> Option<&std::sync::Arc<BezPath>> {
         self.outline.as_ref()
@@ -3639,9 +3662,35 @@ impl Effect {
         (self.spec.reach)(&self.values)
     }
 
+    /// How far it draws past its layer's box, in px of the layer's own
+    /// coordinates, for an effect that spreads what the layer drew: `glow`,
+    /// `drop-shadow`, and `gaussian-blur` and `box-blur` with `transparent`
+    /// edges. After Effects grows such an effect's output beyond the layer's
+    /// bounds rather than cutting it there, so the glow of a nested
+    /// composition's text near its edge shows past the composition's box
+    /// (m786, D116). `None` for every other effect, whose drawing stays in
+    /// the box, and for a blur that repeats its edges, which spreads nothing
+    /// past them.
+    pub fn spills(&self) -> Option<f32> {
+        let Reach::Within(by) = self.reach() else {
+            return None;
+        };
+        let transparent = |i: usize| matches!(self.values[i], ParamValue::Choice(0));
+        let spills = match self.spec.name {
+            "glow" | "drop-shadow" => true,
+            "gaussian-blur" => transparent(2),
+            "box-blur" => transparent(3),
+            _ => false,
+        };
+        (spills && by > 0.0).then_some(by)
+    }
+
     /// The layer's box once it has run: `bounds` grown as far as it draws
-    /// beyond them ([`Reach::Grows`]).
+    /// beyond them ([`Reach::Grows`], [`Effect::spills`]).
     pub fn grown(&self, bounds: Rect) -> Rect {
+        if let Some(by) = self.spills() {
+            return bounds.inflate(f64::from(by), f64::from(by));
+        }
         match self.reach() {
             Reach::Grows(Growth::By([left, top, right, bottom])) => Rect::new(
                 bounds.x0 - f64::from(left),
@@ -4077,7 +4126,7 @@ fn lens_blur_reach(values: &[ParamValue]) -> Reach {
 /// `drop-shadow` falls `distance` away and spreads by its softness.
 fn shadow_reach(values: &[ParamValue]) -> Reach {
     Reach::Within(
-        number_at(values, 3) + gaussian_span(number_at(values, 4) * blur::SIGMA_PER_BLURRINESS),
+        number_at(values, 3) + gaussian_span(number_at(values, 4) * blur::SIGMA_PER_SOFTNESS),
     )
 }
 

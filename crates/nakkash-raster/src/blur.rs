@@ -24,6 +24,14 @@ use crate::plan::{Blur, Glow, GlowComposite, Passes, Shadow};
 /// Measured on the corpus against reference renders (see the effects plan).
 pub const SIGMA_PER_BLURRINESS: f32 = 0.3;
 
+/// A Gaussian's standard deviation per unit of `drop-shadow`'s softness:
+/// 0.21, about 0.3 / √2 of [`SIGMA_PER_BLURRINESS`]. Swept over the 27
+/// corpus samples whose drop shadows have a softness (0.15 to 0.30): with
+/// shape layers' effects run after their transform, 16 of the 17 that move
+/// are closest to the reference renders at 0.18 to 0.24, most at 0.21
+/// (draft; see D121's measurement).
+pub const SIGMA_PER_SOFTNESS: f32 = 0.21;
+
 /// What lies beyond the edges of the pixels while blurring.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Edges {
@@ -304,11 +312,12 @@ pub(crate) fn box_blur(pixels: &mut Pixels, values: &[ParamValue], space: &Space
 
 /// `drop-shadow`'s steps: the layer's alpha in `color` at `opacity`, moved
 /// `distance` px towards `direction` (degrees clockwise from up), blurred
-/// by `softness` as a blurriness, and drawn behind the layer, or alone.
+/// by `softness` ([`SIGMA_PER_SOFTNESS`]), and drawn behind the layer, or
+/// alone.
 pub(crate) fn drop_shadow_plan(values: &[ParamValue], space: &Space) -> Shadow {
     let (color, opacity) = (rgb(values, 0), number(values, 1));
     let (direction, distance) = (number(values, 2).to_radians(), number(values, 3));
-    let softness = number(values, 4) * SIGMA_PER_BLURRINESS;
+    let softness = number(values, 4) * SIGMA_PER_SOFTNESS;
     let alone = choice(values, 5) == 1;
     let towards = Vec2::new(
         f64::from(direction.sin() * distance),

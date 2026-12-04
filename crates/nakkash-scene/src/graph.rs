@@ -286,7 +286,9 @@ pub struct Node {
     /// Its effects apply to what is below it, where it draws.
     pub adjust: bool,
     /// A composition whose layers draw straight into this node's canvas,
-    /// with its effects over that canvas.
+    /// with its effects over that canvas; on a flat shape or text layer,
+    /// its effects run after its transform, their points in that canvas's px
+    /// ([`pin::collapses`](crate::pin::collapses)).
     pub collapse: bool,
     /// The node of its own list whose drawing decides where it shows, and how.
     pub matte: Option<(usize, MatteMode)>,
