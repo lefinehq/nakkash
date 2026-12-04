@@ -25,6 +25,7 @@ pub mod render;
 pub mod roles;
 pub mod skill;
 pub mod slots;
+pub mod trace;
 pub mod vary;
 
 use std::process::ExitCode;

@@ -551,6 +551,9 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Trace a flat-colour picture (PNG or JPEG) into a layered scene: one
+    /// shape layer a colour, their boundaries shared, the ink on top.
+    Trace(commands::trace::Args),
     /// Write an edited scene back into the `.aep` project it was imported
     /// from: each changed value the project stores is patched in, every
     /// other byte is kept, and what cannot go back is listed with why.
@@ -685,6 +688,7 @@ impl Command {
             Command::Frames { sample, .. } => sample,
             Command::Brief { scene, .. } => scene,
             Command::Import { project, .. } | Command::Inspect { project, .. } => project,
+            Command::Trace(args) => &args.input,
             Command::Fidelity { manifest, .. } | Command::Batch { manifest, .. } => manifest,
             Command::Bench { briefs, .. } => briefs,
             Command::Fonts {
@@ -977,6 +981,7 @@ fn main() -> ExitCode {
         ),
         Command::Probe => commands::probe::run(),
         Command::Skill { command } => command.run(),
+        Command::Trace(args) => commands::trace::run(&args),
         Command::Fuzz { command } => command.run(cli.stats),
         #[cfg(feature = "ml")]
         Command::Ml { command } => command.run(cli.threads),

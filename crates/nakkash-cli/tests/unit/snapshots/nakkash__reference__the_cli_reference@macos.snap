@@ -2130,6 +2130,329 @@ expression: text
       "commands": []
     },
     {
+      "name": "trace",
+      "path": "nakkash trace",
+      "usage": "Usage: nakkash trace [OPTIONS] --out <FILE> <INPUT>",
+      "about": "Trace a flat-colour picture (PNG or JPEG) into a layered scene: one shape layer a colour, their boundaries shared, the ink on top",
+      "long_about": null,
+      "args": [
+        {
+          "id": "input",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "INPUT"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The picture to trace: a PNG (its alpha kept) or a JPEG",
+          "long_help": null
+        },
+        {
+          "id": "out",
+          "long": "out",
+          "short": "o",
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The scene file to write",
+          "long_help": null
+        },
+        {
+          "id": "colors",
+          "long": "colors",
+          "short": null,
+          "value_names": [
+            "N"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The most colours, the ink included; by default every colour at least `--merge` apart is kept",
+          "long_help": null
+        },
+        {
+          "id": "palette",
+          "long": "palette",
+          "short": null,
+          "value_names": [
+            "COLOURS"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": true,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [
+            "colors",
+            "merge"
+          ],
+          "help": "A fixed palette, `#RRGGBB` colours separated by commas: each pixel takes the nearest, drawn as given",
+          "long_help": null
+        },
+        {
+          "id": "min_area",
+          "long": "min-area",
+          "short": null,
+          "value_names": [
+            "PX"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "16"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Regions under this many pixels join their closest neighbour",
+          "long_help": null
+        },
+        {
+          "id": "keep",
+          "long": "keep",
+          "short": null,
+          "value_names": [
+            "ΔE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "12"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "A smaller region is kept when its colour is at least this far from every neighbour's, by ΔE2000 with lightness weighed half",
+          "long_help": null
+        },
+        {
+          "id": "merge",
+          "long": "merge",
+          "short": null,
+          "value_names": [
+            "ΔE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "8"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Colours closer than this (ΔE2000) are one",
+          "long_help": null
+        },
+        {
+          "id": "denoise",
+          "long": "denoise",
+          "short": null,
+          "value_names": [
+            "ΔE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "6"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The colour range of the grain smoothing, in ΔE; 0 smooths nothing",
+          "long_help": null
+        },
+        {
+          "id": "ink",
+          "long": "ink",
+          "short": null,
+          "value_names": [
+            "auto|off|#RRGGBB"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "auto"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Which colour is the ink: `auto` (the darkest near-neutral colour), `off`, or a `#RRGGBB` colour (the palette's nearest)",
+          "long_help": null
+        },
+        {
+          "id": "ink_width",
+          "long": "ink-width",
+          "short": null,
+          "value_names": [
+            "PX"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The widest dark band that is ink, in px; wider is a dark fill. By default three times the ink's typical line width",
+          "long_help": null
+        },
+        {
+          "id": "tolerance",
+          "long": "tolerance",
+          "short": null,
+          "value_names": [
+            "PX"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "0.5"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The farthest an outline may stray from the pixels' edge, in px",
+          "long_help": null
+        },
+        {
+          "id": "corner",
+          "long": "corner",
+          "short": null,
+          "value_names": [
+            "DEG"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "60"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The least turn that is a corner, in degrees",
+          "long_help": null
+        },
+        {
+          "id": "trap",
+          "long": "trap",
+          "short": null,
+          "value_names": [
+            "PX"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "2"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The width of the strokes spreading each colour under the colours drawn above it, so no background shows between them, in px; 0 for none",
+          "long_help": null
+        },
+        {
+          "id": "keep_background",
+          "long": "keep-background",
+          "short": null,
+          "value_names": [
+            "KEEP_BACKGROUND"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Draw the background's regions too; by default the colour around the picture's edge becomes the scene's background and is not drawn",
+          "long_help": null
+        },
+        {
+          "id": "report",
+          "long": "report",
+          "short": null,
+          "value_names": [
+            "REPORT"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Draw the traced scene at the picture's size and print how well it matches: ink IoU, the fills' ΔE, regions and paths",
+          "long_help": null
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "short": null,
+          "value_names": [
+            "JSON"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Print the summary as JSON",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
       "name": "export",
       "path": "nakkash export",
       "usage": "Usage: nakkash export [OPTIONS] --project <FILE> --out <FILE> <SCENE>",

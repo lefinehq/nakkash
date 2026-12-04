@@ -63,6 +63,7 @@ export const sidebar: Group[] = [
       "docs/guide/for-agents.md",
       "docs/guide/from-scratch.md",
       "docs/guide/fill-a-template.md",
+      "docs/guide/trace.md",
       "docs/guide/gallery.md",
       // Its heading is "Examples", as the gallery's films are too.
       { path: "examples/README.md", title: "Basic examples" },
