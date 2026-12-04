@@ -1,0 +1,41 @@
+{
+  "nakkash": 1,
+  "size": "360x300",
+  "fps": 24,
+  "dur": "1f",
+  "bg": "#F4EFE4",
+  "layers": [
+    {"id": "leaf", "at": "0 0", "shapes": [
+      {"path": "M60,240 C70,120 190,40 300,60 C290,170 190,250 60,240 Z"},
+      {"fill": "#8DBF6A"},
+      {"stroke": "#1A1A1A", "width": 5, "join": "round",
+       "taper-start-length": 0.08, "taper-start-width": 0.4,
+       "taper-end-length": 0.08, "taper-end-width": 0.4}
+    ]},
+    {"id": "rib", "at": "0 0", "shapes": [
+      {"path": "M40,262 C120,190 200,120 286,72"},
+      {"stroke": "#1A1A1A", "width": 6, "cap": "round",
+       "taper-start-length": 0.15, "taper-start-width": 0.5,
+       "taper-end-length": 0.35, "taper-end-width": 0.1}
+    ]},
+    {"id": "veins", "at": "0 0", "shapes": [
+      {"path": "M118,201 C112,170 116,150 128,128"},
+      {"path": "M162,165 C160,138 168,116 182,98"},
+      {"path": "M206,131 C208,110 218,94 232,82"},
+      {"path": "M128,192 C156,196 182,194 212,184"},
+      {"path": "M176,155 C200,158 226,154 252,140"},
+      {"stroke": "#1A1A1A", "width": 3.5, "cap": "round",
+       "taper-end-length": 0.6, "taper-end-width": 0.15}
+    ]},
+    {"id": "bug", "at": "250 210", "shapes": [
+      {"ellipse": [26, 20]},
+      {"fill": "#D7263D"},
+      {"stroke": "#1A1A1A", "width": 3}
+    ]},
+    {"id": "spots", "at": "0 0", "shapes": [
+      {"path": "M244,204 C244,201 249,201 249,204 C249,207 244,207 244,204 Z"},
+      {"path": "M254,212 C254,209 259,209 259,212 C259,215 254,215 254,212 Z"},
+      {"fill": "#1A1A1A"}
+    ]}
+  ]
+}

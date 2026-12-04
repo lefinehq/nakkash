@@ -47,7 +47,7 @@ fn direction(a: [i32; 2], b: [i32; 2]) -> usize {
 
 /// The share of the way from `from` to `to` that `p` lies, or `None` when
 /// it lies more than [`MIX`] levels off that line.
-fn share(p: [u8; 3], from: [u8; 3], to: [u8; 3]) -> Option<f32> {
+pub(crate) fn share(p: [u8; 3], from: [u8; 3], to: [u8; 3]) -> Option<f32> {
     let (p, a, b) = (p.map(f32::from), from.map(f32::from), to.map(f32::from));
     let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     let v = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
