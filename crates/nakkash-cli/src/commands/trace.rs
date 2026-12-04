@@ -1,0 +1,217 @@
+//! `nakkash trace`: a flat-colour picture traced into a layered scene
+//! ([D125]), checked by reading it back as a scene, and with `--report`
+//! drawn again at the picture's size and measured against it.
+//!
+//! [D125]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d125-a-raster-picture-is-traced-into-shared-boundary-colour-regions-under-its-ink
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::str::FromStr;
+
+use nakkash_engine::{Diagnostic, Kind, Result, Session, decode_image};
+use nakkash_format::units::Color;
+use nakkash_trace::{Background, Ink, Options, Trace, report};
+
+/// The options of `nakkash trace`.
+#[derive(Debug, Clone, clap::Args)]
+pub struct Args {
+    /// The picture to trace: a PNG (its alpha kept) or a JPEG.
+    pub input: PathBuf,
+    /// The scene file to write.
+    #[arg(long, short, value_name = "FILE")]
+    pub out: PathBuf,
+    /// The most colours, the ink included; by default every colour at
+    /// least `--merge` apart is kept.
+    #[arg(long, value_name = "N")]
+    pub colors: Option<usize>,
+    /// A fixed palette, `#RRGGBB` colours separated by commas: each pixel
+    /// takes the nearest, drawn as given.
+    #[arg(long, value_name = "COLOURS", value_delimiter = ',', conflicts_with_all = ["colors", "merge"])]
+    pub palette: Vec<String>,
+    /// Regions under this many pixels join their closest neighbour.
+    #[arg(long, value_name = "PX", default_value_t = nakkash_trace::MIN_AREA)]
+    pub min_area: u32,
+    /// A smaller region is kept when its colour is at least this far from
+    /// every neighbour's, by ΔE2000 with lightness weighed half.
+    #[arg(long, value_name = "ΔE", default_value_t = nakkash_trace::KEEP)]
+    pub keep: f64,
+    /// Colours closer than this (ΔE2000) are one.
+    #[arg(long, value_name = "ΔE", default_value_t = nakkash_trace::MERGE)]
+    pub merge: f64,
+    /// The colour range of the grain smoothing, in ΔE; 0 smooths nothing.
+    #[arg(long, value_name = "ΔE", default_value_t = nakkash_trace::DENOISE)]
+    pub denoise: f32,
+    /// Which colour is the ink: `auto` (the darkest near-neutral colour),
+    /// `off`, or a `#RRGGBB` colour (the palette's nearest).
+    #[arg(long, value_name = "auto|off|#RRGGBB", default_value = "auto")]
+    pub ink: String,
+    /// The widest dark band that is ink, in px; wider is a dark fill. By
+    /// default three times the ink's typical line width.
+    #[arg(long, value_name = "PX")]
+    pub ink_width: Option<f64>,
+    /// The farthest an outline may stray from the pixels' edge, in px.
+    #[arg(long, value_name = "PX", default_value_t = nakkash_trace::TOLERANCE)]
+    pub tolerance: f64,
+    /// The least turn that is a corner, in degrees.
+    #[arg(long, value_name = "DEG", default_value_t = nakkash_trace::CORNER)]
+    pub corner: f64,
+    /// The width of the strokes spreading each colour under the colours
+    /// drawn above it, so no background shows between them, in px; 0 for
+    /// none.
+    #[arg(long, value_name = "PX", default_value_t = nakkash_trace::TRAP)]
+    pub trap: f64,
+    /// Draw the background's regions too; by default the colour around the
+    /// picture's edge becomes the scene's background and is not drawn.
+    #[arg(long)]
+    pub keep_background: bool,
+    /// Draw the traced scene at the picture's size and print how well it
+    /// matches: ink IoU, the fills' ΔE, regions and paths.
+    #[arg(long)]
+    pub report: bool,
+    /// Print the summary as JSON.
+    #[arg(long)]
+    pub json: bool,
+}
+
+impl Args {
+    /// The tracer's options these arguments ask for.
+    ///
+    /// # Errors
+    /// A syntax diagnostic for a colour that does not read.
+    pub fn options(&self) -> Result<Options> {
+        let colour = |text: &str, at: &str| -> Result<[u8; 3]> {
+            let c = Color::from_str(text.trim()).map_err(|e| e.under(at))?;
+            Ok([c.r, c.g, c.b])
+        };
+        let ink = match self.ink.as_str() {
+            "auto" => Ink::Auto,
+            "off" => Ink::Off,
+            other if other.starts_with('#') => Ink::Colour(colour(other, "ink")?),
+            other => {
+                return Err(Diagnostic::syntax(format!("`{other}` is not an ink"))
+                    .at("ink")
+                    .expected("`auto`, `off` or a colour, e.g. `#101010`"));
+            }
+        };
+        let palette = match self.palette.is_empty() {
+            true => None,
+            false => Some(
+                self.palette
+                    .iter()
+                    .map(|text| colour(text, "palette"))
+                    .collect::<Result<Vec<_>>>()?,
+            ),
+        };
+        Ok(Options {
+            colors: self.colors,
+            palette,
+            min_area: self.min_area,
+            keep: self.keep,
+            merge: self.merge,
+            denoise: self.denoise,
+            ink,
+            ink_width: self.ink_width,
+            tolerance: self.tolerance,
+            corner: self.corner,
+            trap: self.trap,
+            background: match self.keep_background {
+                true => Background::Keep,
+                false => Background::Auto,
+            },
+        })
+    }
+}
+
+/// Traces the picture, writes the scene, reads it back, and reports.
+///
+/// # Errors
+/// A diagnostic when the picture does not read or decode, the trace is
+/// refused, the scene cannot be written, or it does not read back.
+pub fn run(args: &Args) -> Result<ExitCode> {
+    let options = args.options()?;
+    let bytes = fs::read(&args.input).map_err(|e| Diagnostic::io("read", &args.input, &e))?;
+    let image = decode_image(&bytes).map_err(|e| e.under(args.input.display().to_string()))?;
+    drop(bytes);
+    let trace = nakkash_trace::trace(&image, &options)?;
+    let text = scene_text(&trace)?;
+    fs::write(&args.out, &text).map_err(|e| Diagnostic::io("write", &args.out, &e))?;
+    // Read back as any command reads it: a scene that does not is a bug here.
+    let session = Session::open(&args.out)?;
+    let report = match args.report {
+        true => Some(measure(&image, &trace, &session, &args.out)?),
+        false => None,
+    };
+    print(args, &trace, report.as_ref());
+    Ok(ExitCode::SUCCESS)
+}
+
+/// The scene as written: pretty JSON with a closing newline.
+fn scene_text(trace: &Trace) -> Result<String> {
+    let mut text = serde_json::to_string_pretty(&trace.scene()).map_err(|e| {
+        Diagnostic::new(
+            Kind::Invalid,
+            format!("the traced scene does not write: {e}"),
+        )
+    })?;
+    text.push('\n');
+    Ok(text)
+}
+
+/// The report: the scene drawn, and its ink drawn alone.
+fn measure(
+    image: &nakkash_engine::Image,
+    trace: &Trace,
+    session: &Session,
+    out: &Path,
+) -> Result<report::Report> {
+    let drawn = session.render(0.0)?;
+    let ink = match trace.ink_mask.contains(&true) {
+        true => {
+            let text = serde_json::to_string(&trace.ink_scene()).map_err(|e| {
+                Diagnostic::new(Kind::Invalid, format!("the ink scene does not write: {e}"))
+            })?;
+            Some(Session::open_text(out, text)?.render(0.0)?)
+        }
+        false => None,
+    };
+    report::measure(image, trace, &drawn, ink.as_ref())
+}
+
+/// Prints what was written, and the report when there is one.
+fn print(args: &Args, trace: &Trace, report: Option<&report::Report>) {
+    let s = &trace.stats;
+    if args.json {
+        let mut value = serde_json::json!({
+            "out": args.out.display().to_string(),
+            "layers": trace.layers.iter().map(|l| l.id.clone()).collect::<Vec<_>>(),
+        });
+        value["report"] = report.map_or(serde_json::Value::Null, report::Report::json);
+        value["counts"] = serde_json::json!({
+            "colours": s.colours,
+            "fill_regions": s.fill_regions,
+            "ink_regions": s.ink_regions,
+            "fill_paths": s.fill_paths,
+            "ink_paths": s.ink_paths,
+            "trap_paths": s.trap_paths,
+        });
+        println!("{value}");
+        return;
+    }
+    println!(
+        "wrote {}: {} layers, {} fill and {} ink regions, {} paths ({} fill, {} ink, {} trap)",
+        args.out.display(),
+        trace.layers.len(),
+        s.fill_regions,
+        s.ink_regions,
+        s.fill_paths + s.ink_paths + s.trap_paths,
+        s.fill_paths,
+        s.ink_paths,
+        s.trap_paths
+    );
+    if let Some(report) = report {
+        for line in report.lines() {
+            println!("  {line}");
+        }
+    }
+}

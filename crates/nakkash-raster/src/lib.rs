@@ -89,7 +89,7 @@ pub use list::{
     MatteMode, Node, PathDraw, Projection, Shared,
 };
 pub use mask::{MaskCoverage, MaskStep, SIGMA_PER_FEATHER, combine_on_cpu};
-pub use picture::Picture;
+pub use picture::{Picture, decode_image};
 pub use pixels::{Pixel, Pixels};
 pub use plan::{Blur, Glow, GlowComposite, PLANS, Passes, Plan, PlanSpec, Shadow};
 pub use projected::{Filter, Landing};

@@ -1,0 +1,26 @@
+[package]
+name = "nakkash-trace"
+description = "Traces a flat-colour raster picture into a layered nakkash scene: colour regions as fills sharing their boundaries, and ink above them."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+nakkash-format = { path = "../nakkash-format" }
+# The picture type traced, and the one memory budget a command holds to (D90).
+nakkash-raster = { path = "../nakkash-raster" }
+# The same bits on every platform: colour conversion and the fit (D125).
+libm.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+# Synthetic fixtures are drawn by nakkash, and traced scenes drawn again.
+nakkash-engine = { path = "../nakkash-engine" }
+proptest.workspace = true
+rstest.workspace = true
+
+[lints]
+workspace = true

@@ -52,6 +52,24 @@ const FORMATS: &[Format] = &[
     },
 ];
 
+/// Reads a PNG or JPEG file's bytes into straight-alpha pixels, recognised
+/// by how they start: what [`Picture::decode`] paints, for a caller that
+/// reads the pixels themselves (a tracer). PNG keeps its alpha; JPEG is
+/// opaque. Colours are taken as sRGB.
+///
+/// # Errors
+/// An invalid-value diagnostic for bytes of no format the table knows, or
+/// that its decoder rejects.
+pub fn decode_image(bytes: &[u8]) -> Result<Image> {
+    let format = FORMATS
+        .iter()
+        .find(|format| bytes.starts_with(format.signature))
+        .ok_or_else(|| {
+            Diagnostic::new(Kind::Invalid, "a file of no picture format").expected(expected())
+        })?;
+    (format.decode)(bytes)
+}
+
 /// A decoded picture, ready to paint: premultiplied pixels behind a shared
 /// handle, so cloning one, or putting it in many frames' display lists,
 /// copies no pixels.
@@ -82,13 +100,7 @@ impl Picture {
     /// or that its decoder rejects, and an out-of-range one for a picture
     /// above 65535 pixels a side.
     pub fn decode(bytes: &[u8]) -> Result<Picture> {
-        let format = FORMATS
-            .iter()
-            .find(|format| bytes.starts_with(format.signature))
-            .ok_or_else(|| {
-                Diagnostic::new(Kind::Invalid, "a file of no picture format").expected(expected())
-            })?;
-        Picture::from_image(&(format.decode)(bytes)?)
+        Picture::from_image(&decode_image(bytes)?)
     }
 
     /// A picture of `image`'s pixels.
