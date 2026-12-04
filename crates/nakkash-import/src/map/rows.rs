@@ -346,6 +346,263 @@ const DASH_ROWS: [Row; 7] = [
         Missing::Absent,
     ),
 ];
+/// The group of a stroke's taper, whose properties are the stroke's own
+/// ([D124]).
+///
+/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do
+pub(super) const TAPER: &str = "ADBE Vector Stroke Taper";
+
+/// The group of a stroke's wave, whose properties are the stroke's own.
+pub(super) const WAVE: &str = "ADBE Vector Stroke Wave";
+
+/// What a stroke's taper lengths count: 1, the default, is percent of each
+/// line's length, 2 is px, in the order of the original's menu.
+const TAPER_LENGTH_UNITS: &str = "ADBE Vector Taper Length Units";
+const LENGTH_UNITS: &[(i64, &str)] = &[(1, "share"), (2, "px")];
+/// What a stroke's wavelength counts: 1, the default, is px, 2 cycles.
+const WAVE_UNITS: &[(i64, &str)] = &[(1, "px"), (2, "cycles")];
+
+/// The rows of a stroke's taper and wave, its two lengths converted by
+/// `lengths`: from percent to shares, or as px.
+const fn taper_rows(lengths: Convert) -> [Row; 11] {
+    [
+        row(
+            TAPER_LENGTH_UNITS,
+            To::Setting("taper-units", LENGTH_UNITS),
+            Number,
+            Absent,
+        ),
+        row(
+            "ADBE Vector Taper Start Length",
+            To::Prop("taper-start-length"),
+            lengths,
+            Absent,
+        ),
+        row(
+            "ADBE Vector Taper End Length",
+            To::Prop("taper-end-length"),
+            lengths,
+            Absent,
+        ),
+        row(
+            "ADBE Vector Taper Start Width",
+            To::Prop("taper-start-width"),
+            Percent,
+            Absent,
+        ),
+        row(
+            "ADBE Vector Taper End Width",
+            To::Prop("taper-end-width"),
+            Percent,
+            Absent,
+        ),
+        row(
+            "ADBE Vector Taper Start Ease",
+            To::Prop("taper-start-ease"),
+            Percent,
+            Absent,
+        ),
+        row(
+            "ADBE Vector Taper End Ease",
+            To::Prop("taper-end-ease"),
+            Percent,
+            Absent,
+        ),
+        row(
+            "ADBE Vector Taper Wave Amount",
+            To::Prop("wave-amount"),
+            Percent,
+            Absent,
+        ),
+        row(
+            "ADBE Vector Taper Wave Units",
+            To::Setting("wave-units", WAVE_UNITS),
+            Number,
+            Absent,
+        ),
+        row(
+            "ADBE Vector Taper Wavelength",
+            To::Prop("wavelength"),
+            Number,
+            Absent,
+        ),
+        row(
+            "ADBE Vector Taper Wave Phase",
+            To::Prop("wave-phase"),
+            Number,
+            Absent,
+        ),
+    ]
+}
+
+/// `a`'s rows then `b`'s, as one table of `N`, their two counts together.
+const fn joined<const A: usize, const B: usize, const N: usize>(
+    a: [Row; A],
+    b: [Row; B],
+) -> [Row; N] {
+    assert!(A + B == N && A > 0, "a joined table holds both tables");
+    let mut out = [a[0]; N];
+    let mut i = 0;
+    while i < N {
+        out[i] = if i < A { a[i] } else { b[i - A] };
+        i += 1;
+    }
+    out
+}
+
+/// The rows of a stroke that are not its taper's.
+const STROKE_OWN: [Row; 15] = [
+    row(
+        "ADBE Vector Stroke Color",
+        To::Prop("color"),
+        Color,
+        Missing::Color([1.0, 1.0, 1.0, 1.0]),
+    ),
+    row(
+        "ADBE Vector Stroke Opacity",
+        To::Prop("opacity"),
+        Percent,
+        Missing::Number(100.0),
+    ),
+    row(
+        "ADBE Vector Stroke Width",
+        To::Prop("width"),
+        Number,
+        Missing::Number(2.0),
+    ),
+    row(
+        "ADBE Vector Stroke Line Cap",
+        To::Setting("cap", LINE_CAPS),
+        Number,
+        Absent,
+    ),
+    row(
+        "ADBE Vector Stroke Line Join",
+        To::Setting("join", LINE_JOINS),
+        Number,
+        Absent,
+    ),
+    row(
+        "ADBE Vector Stroke Miter Limit",
+        To::Prop("miter"),
+        Number,
+        Missing::Number(4.0),
+    ),
+    row(
+        "ADBE Vector Blend Mode",
+        To::OnlyDefault("blend mode"),
+        Number,
+        Missing::Number(1.0),
+    ),
+    row(
+        "ADBE Vector Composite Order",
+        To::OnlyDefault("drawing over earlier paints"),
+        Number,
+        Missing::Number(1.0),
+    ),
+    DASH_ROWS[0],
+    DASH_ROWS[1],
+    DASH_ROWS[2],
+    DASH_ROWS[3],
+    DASH_ROWS[4],
+    DASH_ROWS[5],
+    DASH_ROWS[6],
+];
+
+/// The rows of a stroke whose taper lengths are in percent, as the project
+/// keeps them by default.
+const STROKE_IN_SHARES: [Row; 26] = joined(STROKE_OWN, taper_rows(Convert::Percent));
+
+/// The rows of a stroke whose taper lengths are in px.
+const STROKE_IN_PX: [Row; 26] = joined(STROKE_OWN, taper_rows(Convert::Number));
+
+/// The rows of a gradient stroke that are not its taper's.
+const GRADIENT_STROKE_OWN: [Row; 20] = [
+    row(
+        "ADBE Vector Grad Type",
+        To::Setting("type", GRADIENT_TYPES),
+        Number,
+        Absent,
+    ),
+    row(
+        "ADBE Vector Grad Start Pt",
+        To::Prop("start"),
+        Point,
+        Absent,
+    ),
+    row("ADBE Vector Grad End Pt", To::Prop("end"), Point, Absent),
+    row(
+        "ADBE Vector Grad HiLite Length",
+        To::Prop("highlight"),
+        Percent,
+        Absent,
+    ),
+    row(
+        "ADBE Vector Grad HiLite Angle",
+        To::Prop("highlight-angle"),
+        Number,
+        Absent,
+    ),
+    row("ADBE Vector Grad Colors", To::Stops, Number, Absent),
+    row(
+        "ADBE Vector Stroke Opacity",
+        To::Prop("opacity"),
+        Percent,
+        Missing::Number(100.0),
+    ),
+    row(
+        "ADBE Vector Stroke Width",
+        To::Prop("width"),
+        Number,
+        Missing::Number(2.0),
+    ),
+    row(
+        "ADBE Vector Stroke Line Cap",
+        To::Setting("cap", LINE_CAPS),
+        Number,
+        Absent,
+    ),
+    row(
+        "ADBE Vector Stroke Line Join",
+        To::Setting("join", LINE_JOINS),
+        Number,
+        Absent,
+    ),
+    row(
+        "ADBE Vector Stroke Miter Limit",
+        To::Prop("miter"),
+        Number,
+        Missing::Number(4.0),
+    ),
+    row(
+        "ADBE Vector Blend Mode",
+        To::OnlyDefault("blend mode"),
+        Number,
+        Missing::Number(1.0),
+    ),
+    row(
+        "ADBE Vector Composite Order",
+        To::OnlyDefault("drawing over earlier paints"),
+        Number,
+        Missing::Number(1.0),
+    ),
+    DASH_ROWS[0],
+    DASH_ROWS[1],
+    DASH_ROWS[2],
+    DASH_ROWS[3],
+    DASH_ROWS[4],
+    DASH_ROWS[5],
+    DASH_ROWS[6],
+];
+
+/// The rows of a gradient stroke whose taper lengths are in percent, as the project
+/// keeps them by default.
+const GRADIENT_STROKE_IN_SHARES: [Row; 31] =
+    joined(GRADIENT_STROKE_OWN, taper_rows(Convert::Percent));
+
+/// The rows of a gradient stroke whose taper lengths are in px.
+const GRADIENT_STROKE_IN_PX: [Row; 31] = joined(GRADIENT_STROKE_OWN, taper_rows(Convert::Number));
+
 const STAR_TYPES: &[(i64, &str)] = &[(1, "star"), (2, "polygon")];
 /// A shape's direction: 1 is the default, clockwise, and 3 reverses it. The
 /// meaning of 2, which some paths, rectangles and ellipses store, is not
@@ -1642,65 +1899,18 @@ pub(super) static KINDS: [Kind; 66] = [
         match_name: "ADBE Vector Graphic - Stroke",
         item: "stroke",
         table: &SHAPES,
-        rows: &[
-            row(
-                "ADBE Vector Stroke Color",
-                To::Prop("color"),
-                Color,
-                Missing::Color([1.0, 1.0, 1.0, 1.0]),
-            ),
-            row(
-                "ADBE Vector Stroke Opacity",
-                To::Prop("opacity"),
-                Percent,
-                Missing::Number(100.0),
-            ),
-            row(
-                "ADBE Vector Stroke Width",
-                To::Prop("width"),
-                Number,
-                Missing::Number(2.0),
-            ),
-            row(
-                "ADBE Vector Stroke Line Cap",
-                To::Setting("cap", LINE_CAPS),
-                Number,
-                Absent,
-            ),
-            row(
-                "ADBE Vector Stroke Line Join",
-                To::Setting("join", LINE_JOINS),
-                Number,
-                Absent,
-            ),
-            row(
-                "ADBE Vector Stroke Miter Limit",
-                To::Prop("miter"),
-                Number,
-                Missing::Number(4.0),
-            ),
-            row(
-                "ADBE Vector Blend Mode",
-                To::OnlyDefault("blend mode"),
-                Number,
-                Missing::Number(1.0),
-            ),
-            row(
-                "ADBE Vector Composite Order",
-                To::OnlyDefault("drawing over earlier paints"),
-                Number,
-                Missing::Number(1.0),
-            ),
-            DASH_ROWS[0],
-            DASH_ROWS[1],
-            DASH_ROWS[2],
-            DASH_ROWS[3],
-            DASH_ROWS[4],
-            DASH_ROWS[5],
-            DASH_ROWS[6],
+        rows: &STROKE_IN_SHARES,
+        parts: &[
+            (DASHES, Part::Rows),
+            (TAPER, Part::Rows),
+            (WAVE, Part::Rows),
         ],
-        parts: &[(DASHES, Part::Rows)],
-        switch: None,
+        switch: Some(Switch {
+            match_name: TAPER_LENGTH_UNITS,
+            missing: 1.0,
+            on: in_percent,
+            off_rows: &STROKE_IN_PX,
+        }),
     },
     Kind {
         match_name: "ADBE Vector Graphic - G-Fill",
@@ -1765,85 +1975,18 @@ pub(super) static KINDS: [Kind; 66] = [
         match_name: "ADBE Vector Graphic - G-Stroke",
         item: "gradient-stroke",
         table: &SHAPES,
-        rows: &[
-            row(
-                "ADBE Vector Grad Type",
-                To::Setting("type", GRADIENT_TYPES),
-                Number,
-                Absent,
-            ),
-            row(
-                "ADBE Vector Grad Start Pt",
-                To::Prop("start"),
-                Point,
-                Absent,
-            ),
-            row("ADBE Vector Grad End Pt", To::Prop("end"), Point, Absent),
-            row(
-                "ADBE Vector Grad HiLite Length",
-                To::Prop("highlight"),
-                Percent,
-                Absent,
-            ),
-            row(
-                "ADBE Vector Grad HiLite Angle",
-                To::Prop("highlight-angle"),
-                Number,
-                Absent,
-            ),
-            row("ADBE Vector Grad Colors", To::Stops, Number, Absent),
-            row(
-                "ADBE Vector Stroke Opacity",
-                To::Prop("opacity"),
-                Percent,
-                Missing::Number(100.0),
-            ),
-            row(
-                "ADBE Vector Stroke Width",
-                To::Prop("width"),
-                Number,
-                Missing::Number(2.0),
-            ),
-            row(
-                "ADBE Vector Stroke Line Cap",
-                To::Setting("cap", LINE_CAPS),
-                Number,
-                Absent,
-            ),
-            row(
-                "ADBE Vector Stroke Line Join",
-                To::Setting("join", LINE_JOINS),
-                Number,
-                Absent,
-            ),
-            row(
-                "ADBE Vector Stroke Miter Limit",
-                To::Prop("miter"),
-                Number,
-                Missing::Number(4.0),
-            ),
-            row(
-                "ADBE Vector Blend Mode",
-                To::OnlyDefault("blend mode"),
-                Number,
-                Missing::Number(1.0),
-            ),
-            row(
-                "ADBE Vector Composite Order",
-                To::OnlyDefault("drawing over earlier paints"),
-                Number,
-                Missing::Number(1.0),
-            ),
-            DASH_ROWS[0],
-            DASH_ROWS[1],
-            DASH_ROWS[2],
-            DASH_ROWS[3],
-            DASH_ROWS[4],
-            DASH_ROWS[5],
-            DASH_ROWS[6],
+        rows: &GRADIENT_STROKE_IN_SHARES,
+        parts: &[
+            (DASHES, Part::Rows),
+            (TAPER, Part::Rows),
+            (WAVE, Part::Rows),
         ],
-        parts: &[(DASHES, Part::Rows)],
-        switch: None,
+        switch: Some(Switch {
+            match_name: TAPER_LENGTH_UNITS,
+            missing: 1.0,
+            on: in_percent,
+            off_rows: &GRADIENT_STROKE_IN_PX,
+        }),
     },
     Kind {
         match_name: "ADBE Vector Filter - Trim",
@@ -4902,7 +5045,7 @@ pub(super) static KINDS: [Kind; 66] = [
 ];
 
 /// The policy for groups that are not items, by match name.
-pub(super) static POLICIES: [(&str, Policy); 31] = [
+pub(super) static POLICIES: [(&str, Policy); 29] = [
     ("ADBE Root Vectors Group", Policy::Through),
     ("ADBE Effect Parade", Policy::Through),
     ("ADBE Text Animators", Policy::Through),
@@ -4938,11 +5081,6 @@ pub(super) static POLICIES: [(&str, Policy); 31] = [
         "ADBE Vector Materials Group",
         Policy::Ignore("materials of 3D shapes"),
     ),
-    (
-        "ADBE Vector Stroke Taper",
-        Policy::OnlyEmpty("tapered strokes"),
-    ),
-    ("ADBE Vector Stroke Wave", Policy::OnlyEmpty("wavy strokes")),
     (
         "ADBE Effect Built In Params",
         Policy::OnlyEmpty("an effect's compositing options"),

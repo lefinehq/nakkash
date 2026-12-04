@@ -520,8 +520,97 @@ pub static STROKE: Registry = Registry {
             None,
             "how far into the dashes the line starts, in px; growing, it moves them back along it",
         ),
+        taper_length("taper-start-length", "start"),
+        taper_length("taper-end-length", "end"),
+        taper_width("taper-start-width", "start"),
+        taper_width("taper-end-width", "end"),
+        taper_ease("taper-start-ease", "start"),
+        taper_ease("taper-end-ease", "end"),
+        WAVE_AMOUNT,
+        WAVELENGTH,
+        WAVE_PHASE,
     ],
 };
+
+/// How far from one end of each line a stroke draws its taper reaches
+/// ([D124]), 0 at rest: no taper.
+///
+/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do
+const fn taper_length(name: &'static str, end: &'static str) -> PropertySpec {
+    number(
+        name,
+        0.0,
+        Some((0.0, f64::INFINITY)),
+        match end.as_bytes() {
+            b"start" => {
+                "how far from the start of each line the width ramps up, in `taper-units`: a share \
+                 of the line's length, 0 to 1, or px"
+            }
+            _ => {
+                "how far from the end of each line the width ramps down, in `taper-units`: a share \
+                 of the line's length, 0 to 1, or px"
+            }
+        },
+    )
+}
+
+/// The width a stroke's taper narrows one end of each line to, a share of
+/// its width, 0 at rest: a point.
+const fn taper_width(name: &'static str, end: &'static str) -> PropertySpec {
+    number(
+        name,
+        0.0,
+        Some((0.0, 1.0)),
+        match end.as_bytes() {
+            b"start" => "the width at the start of each line, a share of `width`, 0 to 1",
+            _ => "the width at the end of each line, a share of `width`, 0 to 1",
+        },
+    )
+}
+
+/// The ease of a stroke's taper at one end, 0 at rest: a straight ramp.
+const fn taper_ease(name: &'static str, end: &'static str) -> PropertySpec {
+    number(
+        name,
+        0.0,
+        Some((-1.0, 1.0)),
+        match end.as_bytes() {
+            b"start" => {
+                "the shape of the start's ramp, -1 to 1: 0 straight, towards 1 rounder, towards -1 \
+                 more pointed"
+            }
+            _ => {
+                "the shape of the end's ramp, -1 to 1: 0 straight, towards 1 rounder, towards -1 \
+                 more pointed"
+            }
+        },
+    )
+}
+
+/// How deep a stroke's wave narrows its width, 0 at rest: no wave.
+const WAVE_AMOUNT: PropertySpec = number(
+    "wave-amount",
+    0.0,
+    Some((0.0, 1.0)),
+    "how deep the wave's troughs narrow the width, a share of it, 0 to 1",
+);
+
+/// How long one of a stroke's waves is.
+const WAVELENGTH: PropertySpec = number(
+    "wavelength",
+    50.0,
+    Some((0.0, f64::INFINITY)),
+    "the length of one wave, in `wave-units`: px, or waves to each line",
+);
+
+/// Where along its wave each line a stroke draws starts.
+const WAVE_PHASE: PropertySpec = number(
+    "wave-phase",
+    0.0,
+    None,
+    "how far into the wave each line starts, in degrees; growing, it moves the crests back \
+     towards the start",
+);
 
 /// One length of a stroke's dashes, in px, 0 at rest.
 const fn dash(name: &'static str, doc: &'static str) -> PropertySpec {
@@ -624,7 +713,35 @@ pub static GRADIENT_STROKE: Registry = Registry {
             None,
             "how far into the dashes the line starts, in px; growing, it moves them back along it",
         ),
+        taper_length("taper-start-length", "start"),
+        taper_length("taper-end-length", "end"),
+        taper_width("taper-start-width", "start"),
+        taper_width("taper-end-width", "end"),
+        taper_ease("taper-start-ease", "start"),
+        taper_ease("taper-end-ease", "end"),
+        WAVE_AMOUNT,
+        WAVELENGTH,
+        WAVE_PHASE,
     ],
+};
+
+/// What a stroke's taper lengths count ([D124]).
+///
+/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do
+const TAPER_UNITS: SettingSpec = SettingSpec {
+    name: "taper-units",
+    choices: &["share", "px"],
+    default: "share",
+    doc: "what `taper-start-length` and `taper-end-length` count: `share` of each line's length, \
+          or `px`",
+};
+
+/// What a stroke's wavelength counts.
+const WAVE_UNITS: SettingSpec = SettingSpec {
+    name: "wave-units",
+    choices: &["px", "cycles"],
+    default: "px",
+    doc: "what `wavelength` counts: `px` from crest to crest, or `cycles`, waves to each line",
 };
 
 /// The properties of a gradient's colour stop.
@@ -2600,6 +2717,8 @@ pub static SHAPES: [ItemKind; 14] = [
                 default: "miter",
                 doc: "how corners finish",
             },
+            TAPER_UNITS,
+            WAVE_UNITS,
         ],
         input: None,
         outline: None,
@@ -2658,6 +2777,8 @@ pub static SHAPES: [ItemKind; 14] = [
                 default: "miter",
                 doc: "how corners finish",
             },
+            TAPER_UNITS,
+            WAVE_UNITS,
         ],
         input: None,
         outline: None,
@@ -4633,6 +4754,23 @@ pub mod props {
     ];
     /// How far into its dashes a stroke starts.
     pub const STROKE_DASH_OFFSET: Prop = Prop::of(&STROKE, 10);
+    /// A stroke's taper and wave ([D124]): `taper-start-length`,
+    /// `taper-end-length`, `taper-start-width`, `taper-end-width`,
+    /// `taper-start-ease`, `taper-end-ease`, `wave-amount`, `wavelength` and
+    /// `wave-phase`, in that order.
+    ///
+    /// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do
+    pub const STROKE_TAPER: [Prop; 9] = [
+        Prop::of(&STROKE, 11),
+        Prop::of(&STROKE, 12),
+        Prop::of(&STROKE, 13),
+        Prop::of(&STROKE, 14),
+        Prop::of(&STROKE, 15),
+        Prop::of(&STROKE, 16),
+        Prop::of(&STROKE, 17),
+        Prop::of(&STROKE, 18),
+        Prop::of(&STROKE, 19),
+    ];
     /// A gradient fill's opacity.
     pub const GRADIENT_FILL_OPACITY: Prop = Prop::of(&GRADIENT_FILL, 0);
     /// Where a gradient fill's offset 0 lies.
@@ -4669,6 +4807,18 @@ pub mod props {
     ];
     /// How far into its dashes a gradient stroke starts.
     pub const GRADIENT_STROKE_DASH_OFFSET: Prop = Prop::of(&GRADIENT_STROKE, 13);
+    /// A gradient stroke's taper and wave, as [`STROKE_TAPER`] lists them.
+    pub const GRADIENT_STROKE_TAPER: [Prop; 9] = [
+        Prop::of(&GRADIENT_STROKE, 14),
+        Prop::of(&GRADIENT_STROKE, 15),
+        Prop::of(&GRADIENT_STROKE, 16),
+        Prop::of(&GRADIENT_STROKE, 17),
+        Prop::of(&GRADIENT_STROKE, 18),
+        Prop::of(&GRADIENT_STROKE, 19),
+        Prop::of(&GRADIENT_STROKE, 20),
+        Prop::of(&GRADIENT_STROKE, 21),
+        Prop::of(&GRADIENT_STROKE, 22),
+    ];
     /// A gradient stop's colour.
     pub const STOP_COLOR: Prop = Prop::of(&STOP, 0);
     /// Where a gradient stop lies.

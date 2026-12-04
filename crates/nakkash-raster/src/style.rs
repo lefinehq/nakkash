@@ -3,6 +3,8 @@
 //! by name in tables, so an importer maps names, never branches on them.
 
 use nakkash_format::{Diagnostic, Result};
+
+use crate::taper::Taper;
 use vello_cpu::kurbo;
 use vello_cpu::peniko;
 
@@ -197,7 +199,7 @@ pub const JOINS: &[(&str, Join, kurbo::Join)] = &[
 ];
 
 /// Finds the row of `value` in a table of `(name, value, vello value)`.
-fn row<'t, T: PartialEq, V>(
+pub(crate) fn row<'t, T: PartialEq, V>(
     table: &'t [(&'static str, T, V)],
     value: &T,
 ) -> &'t (&'static str, T, V) {
@@ -208,7 +210,11 @@ fn row<'t, T: PartialEq, V>(
 }
 
 /// Looks `name` up in a table, or reports it with the names the table holds.
-fn named<T: Copy, V>(table: &[(&'static str, T, V)], what: &str, name: &str) -> Result<T> {
+pub(crate) fn named<T: Copy, V>(
+    table: &[(&'static str, T, V)],
+    what: &str,
+    name: &str,
+) -> Result<T> {
     table
         .iter()
         .find(|(n, _, _)| *n == name)
@@ -286,6 +292,10 @@ pub struct StrokeStyle {
     pub miter_limit: f64,
     /// Dashes, if the stroke is dashed.
     pub dashes: Option<Dashes>,
+    /// How its width changes along each line it draws, if it does
+    /// ([`crate::taper`]): a tapered stroke is drawn as a fill of the
+    /// outline [`crate::taper::outline`] builds.
+    pub taper: Option<Taper>,
 }
 
 impl StrokeStyle {
@@ -297,6 +307,7 @@ impl StrokeStyle {
             join: Join::Miter,
             miter_limit: 4.0,
             dashes: None,
+            taper: None,
         }
     }
 

@@ -693,6 +693,7 @@ fn stroke_style(props: &StrokeProps, transform: Affine) -> StrokeStyle {
         join,
         miter_limit: f64::from(props.miter_limit),
         dashes,
+        taper: None,
     }
 }
 

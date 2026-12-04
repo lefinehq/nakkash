@@ -251,6 +251,7 @@ impl Hasher {
                     join,
                     miter_limit,
                     dashes,
+                    taper,
                 } = stroke;
                 self.f64(*width);
                 self.plain(cap);
@@ -260,6 +261,35 @@ impl Hasher {
                     let crate::style::Dashes { offset, pattern } = dashes;
                     h.f64(*offset);
                     h.all(pattern, |h, v| h.f64(*v));
+                });
+                self.option(taper.as_ref(), |h, taper| {
+                    let crate::taper::Taper {
+                        start,
+                        end,
+                        units,
+                        wave,
+                    } = taper;
+                    for crate::taper::TaperEnd {
+                        length,
+                        width,
+                        ease,
+                    } in [start, end]
+                    {
+                        h.f64(*length);
+                        h.f64(*width);
+                        h.f64(*ease);
+                    }
+                    h.plain(units);
+                    let crate::taper::Wave {
+                        amount,
+                        wavelength,
+                        units,
+                        phase,
+                    } = wave;
+                    h.f64(*amount);
+                    h.f64(*wavelength);
+                    h.plain(units);
+                    h.f64(*phase);
                 });
             }
         }

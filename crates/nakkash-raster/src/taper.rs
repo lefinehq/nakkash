@@ -1,0 +1,619 @@
+//! Strokes whose width changes along their length: After Effects' taper and
+//! wave ([D124]).
+//!
+//! A tapered stroke is drawn as a fill of its outline, which [`outline`]
+//! builds. Each line the stroke draws (an outline, or each dash of a dashed
+//! one) is flattened to the tolerance the rasteriser strokes to, sampled
+//! finely enough that its width between samples is straight to that
+//! tolerance, and drawn as the union of convex pieces: a trapezoid per
+//! stretch between samples, a wedge per corner on its outer side (the
+//! stroke's join), and a cap per open end. Every piece winds the same way, so
+//! filled by the `nonzero` rule they cover their union exactly, however
+//! tightly the line turns: the inner side of a tight curve, where the edges
+//! of a parallel outline would cross themselves and leave holes, is only
+//! covered twice.
+//!
+//! [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do
+
+use std::f64::consts::{PI, TAU};
+
+use vello_cpu::kurbo::{self, Affine, BezPath, PathEl, Point, Vec2};
+
+use nakkash_format::Result;
+
+use crate::style::{Cap, Join, StrokeStyle, named, row};
+
+/// How a taper's lengths count.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum TaperUnits {
+    /// Shares of the length of the line the stroke draws, 0 to 1.
+    #[default]
+    Share,
+    /// Pixels, in the units the outline is given in.
+    Px,
+}
+
+/// How a wave's length counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum WaveUnits {
+    /// Pixels from one crest to the next, in the units the outline is given in.
+    #[default]
+    Px,
+    /// Crests along the whole line: its length is that many wavelengths.
+    Cycles,
+}
+
+/// The taper units by the scene's names.
+pub const TAPER_UNITS: &[(&str, TaperUnits, ())] =
+    &[("share", TaperUnits::Share, ()), ("px", TaperUnits::Px, ())];
+
+/// The wave units by the scene's names.
+pub const WAVE_UNITS: &[(&str, WaveUnits, ())] =
+    &[("px", WaveUnits::Px, ()), ("cycles", WaveUnits::Cycles, ())];
+
+impl TaperUnits {
+    /// The units called `name` in [`TAPER_UNITS`].
+    ///
+    /// # Errors
+    /// An unknown-name diagnostic listing the units.
+    pub fn named(name: &str) -> Result<TaperUnits> {
+        named(TAPER_UNITS, "taper units", name)
+    }
+
+    /// The units' name.
+    pub fn name(self) -> &'static str {
+        row(TAPER_UNITS, &self).0
+    }
+}
+
+impl WaveUnits {
+    /// The units called `name` in [`WAVE_UNITS`].
+    ///
+    /// # Errors
+    /// An unknown-name diagnostic listing the units.
+    pub fn named(name: &str) -> Result<WaveUnits> {
+        named(WAVE_UNITS, "wave units", name)
+    }
+
+    /// The units' name.
+    pub fn name(self) -> &'static str {
+        row(WAVE_UNITS, &self).0
+    }
+}
+
+/// One end of a taper: how the width ramps from that end of a line to the
+/// stroke's full width.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct TaperEnd {
+    /// How far from the end the ramp reaches, in the taper's [`TaperUnits`];
+    /// 0 is no ramp.
+    pub length: f64,
+    /// The width at the very end, a share of the stroke's width, 0 to 1.
+    pub width: f64,
+    /// The ramp's ease, −1 to 1: 0 is straight, towards 1 rounder (the width
+    /// grows fast near the end and levels off), towards −1 more pointed.
+    pub ease: f64,
+}
+
+/// A wave along a line: its width swells and narrows by a cosine.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Wave {
+    /// How deep the troughs are, a share of the width, 0 to 1; 0 is no wave.
+    pub amount: f64,
+    /// The length of one wave, in its [`WaveUnits`].
+    pub wavelength: f64,
+    /// What the wavelength counts.
+    pub units: WaveUnits,
+    /// How far along the wave the line starts, in degrees: a growing phase
+    /// moves the crests back towards the line's start.
+    pub phase: f64,
+}
+
+/// How a stroke's width changes along each line it draws.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Taper {
+    /// The ramp at the line's start.
+    pub start: TaperEnd,
+    /// The ramp at the line's end.
+    pub end: TaperEnd,
+    /// What the two ramps' lengths count.
+    pub units: TaperUnits,
+    /// The wave over the whole line.
+    pub wave: Wave,
+}
+
+/// The tolerance, in device px, that the rasteriser flattens strokes to
+/// (`vello_common`'s `TOL`); a tapered outline is sampled to the same.
+pub const DEVICE_TOLERANCE: f64 = 0.25;
+
+/// The most samples one stretch between two flattened points is split into
+/// by halving, as a depth: 2^16 samples, far past any width a frame shows.
+const MOST_HALVINGS: u32 = 16;
+
+/// The most points a polygon of an arc or a circle is given.
+const MOST_ARC_POINTS: usize = 1024;
+
+/// The tolerance in an outline's own units that comes to
+/// [`DEVICE_TOLERANCE`] on the device under `transform`, as the rasteriser
+/// works its stroke tolerance out: never coarser than the device tolerance
+/// in the outline's units.
+pub fn tolerance(transform: Affine) -> f64 {
+    let [a, b, c, d, _, _] = transform.as_coeffs();
+    // The largest singular value: how far the transform stretches the most.
+    let sum = a * a + b * b + c * c + d * d;
+    let det = a * d - b * c;
+    let stretch = ((sum + (sum * sum - 4.0 * det * det).max(0.0).sqrt()) / 2.0).sqrt();
+    DEVICE_TOLERANCE / stretch.max(1.0)
+}
+
+/// The ramp from an end, `u` 0 at the end to 1 where the full width starts,
+/// shaped by `ease`, −1 to 1. It runs from 0 to 1 and never falls.
+///
+/// A straight ramp blends towards a quarter circle as `ease` grows to 1 (a
+/// rounded end, as wide as it can be early), and towards the quarter circle
+/// turned the other way as `ease` falls to −1 (a pointed end, staying narrow
+/// long).
+///
+/// ```
+/// use nakkash_raster::taper::ramp;
+/// assert_eq!(ramp(0.5, 0.0), 0.5);
+/// assert!(ramp(0.5, 1.0) > 0.85);
+/// assert!(ramp(0.5, -1.0) < 0.14);
+/// ```
+pub fn ramp(u: f64, ease: f64) -> f64 {
+    let u = u.clamp(0.0, 1.0);
+    let ease = ease.clamp(-1.0, 1.0);
+    if ease >= 0.0 {
+        let round = (1.0 - (1.0 - u) * (1.0 - u)).max(0.0).sqrt();
+        (1.0 - ease) * u + ease * round
+    } else {
+        let point = 1.0 - (1.0 - u * u).max(0.0).sqrt();
+        (1.0 + ease) * u - ease * point
+    }
+}
+
+impl TaperEnd {
+    /// How far from its end the ramp reaches on a line `length` long.
+    fn reach(&self, units: TaperUnits, length: f64) -> f64 {
+        match units {
+            TaperUnits::Share => self.length.clamp(0.0, 1.0) * length,
+            TaperUnits::Px => self.length.max(0.0),
+        }
+    }
+
+    /// The share of the full width `from_end` from this end, on a line
+    /// whose ramp from this end reaches `reach`.
+    fn share(&self, from_end: f64, reach: f64) -> f64 {
+        if reach > 0.0 && from_end < reach {
+            let width = self.width.clamp(0.0, 1.0);
+            width + (1.0 - width) * ramp(from_end / reach, self.ease)
+        } else {
+            1.0
+        }
+    }
+
+    /// Whether the ramp narrows a line at all.
+    fn narrows(&self) -> bool {
+        self.length > 0.0 && self.width < 1.0
+    }
+}
+
+impl Wave {
+    /// The length of one wave on a line `length` long, or `None` when the
+    /// wave leaves the width as it is.
+    fn wavelength(&self, length: f64) -> Option<f64> {
+        let wavelength = match self.units {
+            WaveUnits::Px => self.wavelength,
+            WaveUnits::Cycles => length / self.wavelength,
+        };
+        (self.amount > 0.0 && wavelength.is_finite() && wavelength > 0.0).then_some(wavelength)
+    }
+
+    /// The share of the width the wave leaves `along` a line `length` long:
+    /// 1 at a crest, `1 − amount` in a trough, a crest at the start with a
+    /// phase of 0.
+    ///
+    /// ```
+    /// use nakkash_raster::taper::{Wave, WaveUnits};
+    /// let wave = Wave { amount: 0.5, wavelength: 20.0, units: WaveUnits::Px, phase: 0.0 };
+    /// assert_eq!(wave.share(0.0, 100.0), 1.0);
+    /// assert_eq!(wave.share(10.0, 100.0), 0.5);
+    /// ```
+    pub fn share(&self, along: f64, length: f64) -> f64 {
+        match self.wavelength(length) {
+            Some(wavelength) => {
+                let angle = TAU * along / wavelength + self.phase.to_radians();
+                1.0 - self.amount.min(1.0) * (1.0 - angle.cos()) / 2.0
+            }
+            None => 1.0,
+        }
+    }
+}
+
+impl Taper {
+    /// Whether the taper changes a line at all: a ramp that narrows it, or
+    /// a wave. A stroke whose taper does not is drawn as an untapered one.
+    pub fn changes(&self) -> bool {
+        self.start.narrows() || self.end.narrows() || self.wave.wavelength(1.0).is_some()
+    }
+
+    /// The share of the stroke's width `along` a line `length` long, 0 to 1:
+    /// the narrower of the two ramps, where they overlap, times the wave.
+    ///
+    /// ```
+    /// use nakkash_raster::taper::{Taper, TaperEnd};
+    /// let taper = Taper {
+    ///     start: TaperEnd { length: 0.5, ..TaperEnd::default() },
+    ///     ..Taper::default()
+    /// };
+    /// assert_eq!(taper.share(0.0, 100.0), 0.0);
+    /// assert_eq!(taper.share(25.0, 100.0), 0.5);
+    /// assert_eq!(taper.share(75.0, 100.0), 1.0);
+    /// ```
+    pub fn share(&self, along: f64, length: f64) -> f64 {
+        let start = self
+            .start
+            .share(along, self.start.reach(self.units, length));
+        let end = self
+            .end
+            .share(length - along, self.end.reach(self.units, length));
+        start.min(end) * self.wave.share(along, length)
+    }
+
+    /// Where the width's slope may jump on a line `length` long, strictly
+    /// inside it: where each ramp meets the full width.
+    fn knots(&self, length: f64) -> [f64; 2] {
+        [
+            self.start.reach(self.units, length),
+            length - self.end.reach(self.units, length),
+        ]
+    }
+}
+
+/// The outline a stroke of `style` draws along `path` with `taper`, to be
+/// filled by the `nonzero` rule, in `path`'s units, sampled to `tolerance`
+/// in those units ([`tolerance`]).
+///
+/// The stroke's dashes cut `path` first, and each line that leaves (each
+/// outline, or each dash) tapers along its own length. A closed outline
+/// tapers from its first point around back to it, joined there by the
+/// narrower of its two ends, with no caps.
+pub fn outline(path: &BezPath, style: &StrokeStyle, taper: &Taper, tolerance: f64) -> BezPath {
+    let mut out = BezPath::new();
+    let half = style.width / 2.0;
+    if !(half > 0.0 && tolerance > 0.0) {
+        return out;
+    }
+    let dashed: BezPath;
+    let source = match &style.dashes {
+        Some(dashes) => {
+            dashed = kurbo::dash(path.iter(), dashes.offset, &dashes.pattern).collect();
+            &dashed
+        }
+        None => path,
+    };
+    let pen = Pen {
+        half,
+        style,
+        taper,
+        tolerance,
+    };
+    for line in lines(source, tolerance) {
+        pen.line(&line, &mut out);
+    }
+    out
+}
+
+/// One line a stroke draws, flattened: its points, without repeats, and
+/// whether it closes back to its first.
+#[derive(Debug, Clone, PartialEq)]
+struct Line {
+    points: Vec<Point>,
+    closed: bool,
+}
+
+/// The lines of `path`, flattened to `tolerance`.
+fn lines(path: &BezPath, tolerance: f64) -> Vec<Line> {
+    let mut lines = Vec::new();
+    let mut current: Option<Line> = None;
+    // Where a line drawn on after a close starts, as in SVG: the closed one's start.
+    let mut start = Point::ZERO;
+    kurbo::flatten(path.iter(), tolerance, |el| match el {
+        PathEl::MoveTo(p) => {
+            lines.extend(current.take());
+            start = p;
+            current = Some(Line {
+                points: vec![p],
+                closed: false,
+            });
+        }
+        PathEl::LineTo(p) => {
+            let line = current.get_or_insert_with(|| Line {
+                points: vec![start],
+                closed: false,
+            });
+            if line.points.last() != Some(&p) {
+                line.points.push(p);
+            }
+        }
+        PathEl::ClosePath => {
+            if let Some(mut line) = current.take() {
+                if line.points.len() > 1 && line.points.first() == line.points.last() {
+                    line.points.pop();
+                }
+                line.closed = line.points.len() > 1;
+                lines.push(line);
+            }
+        }
+        // Flattening leaves only moves, lines and closes.
+        PathEl::QuadTo(..) | PathEl::CurveTo(..) => {}
+    });
+    lines.extend(current);
+    lines
+}
+
+/// What draws one line's pieces.
+struct Pen<'a> {
+    half: f64,
+    style: &'a StrokeStyle,
+    taper: &'a Taper,
+    tolerance: f64,
+}
+
+impl Pen<'_> {
+    /// Adds the pieces of `line` to `out`.
+    fn line(&self, line: &Line, out: &mut BezPath) {
+        let mut points = line.points.clone();
+        if line.closed {
+            points.push(points[0]);
+        }
+        let mut along = Vec::with_capacity(points.len());
+        let mut length = 0.0;
+        along.push(0.0);
+        for pair in points.windows(2) {
+            length += (pair[1] - pair[0]).hypot();
+            along.push(length);
+        }
+        let radius = |s: f64| self.half * self.taper.share(s, length);
+        if points.len() < 2 || length <= 0.0 {
+            self.dot(points[0], radius(0.0), out);
+            return;
+        }
+        let knots = self.knots(length);
+        let mut knot = knots.iter().copied().peekable();
+        let directions: Vec<Vec2> = points
+            .windows(2)
+            .map(|pair| (pair[1] - pair[0]).normalize())
+            .collect();
+        for (k, pair) in points.windows(2).enumerate() {
+            let (from, to) = (along[k], along[k + 1]);
+            let mut stops = vec![(from, radius(from))];
+            while let Some(s) = knot.next_if(|&s| s < to) {
+                if s > from {
+                    self.refine(
+                        length,
+                        stops[stops.len() - 1],
+                        (s, radius(s)),
+                        0,
+                        &mut stops,
+                    );
+                    stops.push((s, radius(s)));
+                }
+            }
+            self.refine(
+                length,
+                stops[stops.len() - 1],
+                (to, radius(to)),
+                0,
+                &mut stops,
+            );
+            stops.push((to, radius(to)));
+            let normal = directions[k].turn_90();
+            let at = |s: f64| pair[0] + directions[k] * (s - from);
+            for step in stops.windows(2) {
+                let ((s0, r0), (s1, r1)) = (step[0], step[1]);
+                let (p0, p1) = (at(s0), at(s1));
+                polygon(
+                    out,
+                    &[
+                        p0 + normal * r0,
+                        p1 + normal * r1,
+                        p1 - normal * r1,
+                        p0 - normal * r0,
+                    ],
+                );
+            }
+        }
+        let last = directions.len() - 1;
+        for k in 1..=last {
+            self.join(
+                points[k],
+                directions[k - 1],
+                directions[k],
+                radius(along[k]),
+                out,
+            );
+        }
+        if line.closed {
+            let seam = radius(0.0).min(radius(length));
+            self.join(points[0], directions[last], directions[0], seam, out);
+        } else {
+            self.cap(points[0], -directions[0], radius(0.0), out);
+            self.cap(points[last + 1], directions[last], radius(length), out);
+        }
+    }
+
+    /// Where a line `length` long is sampled whatever its width does: the
+    /// ramps' knots, and eight points to each wave, strictly inside it and
+    /// in order.
+    fn knots(&self, length: f64) -> Vec<f64> {
+        let mut knots: Vec<f64> = self.taper.knots(length).to_vec();
+        if let Some(wavelength) = self.taper.wave.wavelength(length) {
+            let step = (wavelength / 8.0).max(self.tolerance);
+            let count = (length / step).ceil() as usize;
+            knots.extend((1..count).map(|i| i as f64 * step));
+        }
+        knots.retain(|&s| s > 0.0 && s < length);
+        knots.sort_by(f64::total_cmp);
+        knots.dedup();
+        knots
+    }
+
+    /// Adds the stops strictly between `a` and `b` on a line `length` long,
+    /// each an along and a radius, so the radius between neighbours is
+    /// straight to the tolerance: a stretch whose middle is off the straight
+    /// line between its ends is halved.
+    fn refine(
+        &self,
+        length: f64,
+        a: (f64, f64),
+        b: (f64, f64),
+        depth: u32,
+        stops: &mut Vec<(f64, f64)>,
+    ) {
+        if depth >= MOST_HALVINGS || b.0 - a.0 <= self.tolerance * 1e-3 {
+            return;
+        }
+        let s = (a.0 + b.0) / 2.0;
+        let r = self.half * self.taper.share(s, length);
+        if (r - (a.1 + b.1) / 2.0).abs() <= self.tolerance {
+            return;
+        }
+        self.refine(length, a, (s, r), depth + 1, stops);
+        stops.push((s, r));
+        self.refine(length, (s, r), b, depth + 1, stops);
+    }
+
+    /// Adds the stroke's join at `at`, where the line turns from `before`
+    /// to `after`, `radius` wide on each side: a wedge on the outer side of
+    /// the turn. A line that turns straight back is capped round there for
+    /// a round join, and left as it is otherwise.
+    fn join(&self, at: Point, before: Vec2, after: Vec2, radius: f64, out: &mut BezPath) {
+        let (cross, dot) = (before.cross(after), before.dot(after));
+        if radius <= 0.0 || (cross == 0.0 && dot >= 0.0) {
+            return;
+        }
+        if cross == 0.0 {
+            if self.style.join == Join::Round {
+                arc(
+                    out,
+                    at,
+                    radius,
+                    before.turn_90().atan2(),
+                    -PI,
+                    self.tolerance,
+                );
+            }
+            return;
+        }
+        // The outer side is the one the line turns away from.
+        let side = -cross.signum();
+        let (from, to) = (before.turn_90() * side, after.turn_90() * side);
+        match self.style.join {
+            Join::Round => {
+                let sweep = from.cross(to).atan2(from.dot(to));
+                arc(out, at, radius, from.atan2(), sweep, self.tolerance);
+            }
+            Join::Miter | Join::Bevel => {
+                // The miter reaches 1 / cos(half the turn) widths out.
+                let half_turn_cos = ((1.0 + dot) / 2.0).max(0.0).sqrt();
+                let mitered = self.style.join == Join::Miter
+                    && half_turn_cos > 0.0
+                    && 1.0 / half_turn_cos <= self.style.miter_limit;
+                let mut corner = vec![at, at + from * radius];
+                if mitered {
+                    corner.push(at + (from + to).normalize() * (radius / half_turn_cos));
+                }
+                corner.push(at + to * radius);
+                polygon(out, &corner);
+            }
+        }
+    }
+
+    /// Adds the stroke's cap at the open end `at`, facing `outward`,
+    /// `radius` wide on each side.
+    fn cap(&self, at: Point, outward: Vec2, radius: f64, out: &mut BezPath) {
+        if radius <= 0.0 {
+            return;
+        }
+        let across = outward.turn_90();
+        match self.style.cap {
+            Cap::Butt => {}
+            Cap::Round => arc(out, at, radius, across.atan2(), -PI, self.tolerance),
+            Cap::Square => polygon(
+                out,
+                &[
+                    at + across * radius,
+                    at + (across + outward) * radius,
+                    at + (outward - across) * radius,
+                    at - across * radius,
+                ],
+            ),
+        }
+    }
+
+    /// Adds what a line of no length draws at `at`, `radius` wide on each
+    /// side: a dot for a round cap, a square along the axes for a square
+    /// one, nothing for a butt cap.
+    fn dot(&self, at: Point, radius: f64, out: &mut BezPath) {
+        if radius > 0.0 {
+            match self.style.cap {
+                Cap::Butt => {}
+                Cap::Round => arc(out, at, radius, 0.0, TAU, self.tolerance),
+                Cap::Square => self.cap(at, Vec2::new(1.0, 0.0), radius, out),
+            }
+        }
+    }
+}
+
+/// Adds the pie slice about `centre` of `radius`, from the angle `start`
+/// through `sweep` radians, as a polygon within `tolerance` of the circle.
+fn arc(out: &mut BezPath, centre: Point, radius: f64, start: f64, sweep: f64, tolerance: f64) {
+    let step = if radius > tolerance {
+        2.0 * (1.0 - tolerance / radius).acos()
+    } else {
+        PI / 2.0
+    };
+    let count = ((sweep.abs() / step).ceil() as usize).clamp(1, MOST_ARC_POINTS);
+    let mut points = Vec::with_capacity(count + 2);
+    if sweep.abs() < TAU {
+        points.push(centre);
+    }
+    points.extend((0..=count).map(|i| {
+        let angle = start + sweep * i as f64 / count as f64;
+        centre + Vec2::from_angle(angle) * radius
+    }));
+    polygon(out, &points);
+}
+
+/// Adds `points` to `out` as one closed polygon wound positively, or nothing
+/// when they enclose no area.
+fn polygon(out: &mut BezPath, points: &[Point]) {
+    let area: f64 = points
+        .iter()
+        .zip(points.iter().cycle().skip(1))
+        .map(|(a, b)| a.to_vec2().cross(b.to_vec2()))
+        .sum();
+    if area.abs().partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
+        return;
+    }
+    let mut ordered = points.iter().copied();
+    let mut add = |points: &mut dyn Iterator<Item = Point>| {
+        if let Some(first) = points.next() {
+            out.move_to(first);
+            for p in points {
+                out.line_to(p);
+            }
+            out.close_path();
+        }
+    };
+    if area > 0.0 {
+        add(&mut ordered);
+    } else {
+        add(&mut ordered.rev());
+    }
+}
+
+#[cfg(test)]
+#[path = "../tests/unit/taper.rs"]
+mod tests;

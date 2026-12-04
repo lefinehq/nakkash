@@ -98,6 +98,7 @@ fn style(pen: &kurbo::Stroke, transform: Affine) -> StrokeStyle {
             offset: pen.dash_offset,
             pattern: pen.dash_pattern.to_vec(),
         }),
+        taper: None,
     }
 }
 

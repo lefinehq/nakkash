@@ -1640,10 +1640,21 @@ impl<'a> Painter<'a> {
                 self.ctx.set_fill_rule(rule.to_vello());
                 self.ctx.fill_path(&draw.path);
             }
-            DrawStyle::Stroke(stroke) => {
-                self.ctx.set_stroke(stroke.to_vello());
-                self.ctx.stroke_path(&draw.path);
-            }
+            DrawStyle::Stroke(stroke) => match &stroke.taper {
+                None => {
+                    self.ctx.set_stroke(stroke.to_vello());
+                    self.ctx.stroke_path(&draw.path);
+                }
+                // A tapered stroke is the fill of its outline (D124),
+                // sampled to the tolerance the rasteriser strokes to here.
+                Some(taper) => {
+                    let tolerance = crate::taper::tolerance(transform);
+                    let outline = crate::taper::outline(&draw.path, stroke, taper, tolerance);
+                    self.ctx
+                        .set_fill_rule(crate::style::FillRule::NonZero.to_vello());
+                    self.ctx.fill_path(&outline);
+                }
+            },
         }
         self.ctx.reset_paint_transform();
     }

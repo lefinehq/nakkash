@@ -15,7 +15,7 @@ use crate::render::tests::{list, only_layer, scene};
 type Reader = fn(&str) -> Result<()>;
 
 /// Every scene setting a paint has, and how the rasteriser reads its choices.
-const SETTINGS: [(&str, Reader); 4] = [
+const SETTINGS: [(&str, Reader); 6] = [
     ("type", |name| match GRADIENT_TYPES.contains(&name) {
         true => Ok(()),
         false => Err(nakkash_format::Diagnostic::unknown(
@@ -27,6 +27,8 @@ const SETTINGS: [(&str, Reader); 4] = [
     ("rule", |name| FillRule::named(name).map(drop)),
     ("cap", |name| Cap::named(name).map(drop)),
     ("join", |name| Join::named(name).map(drop)),
+    ("taper-units", |name| TaperUnits::named(name).map(drop)),
+    ("wave-units", |name| WaveUnits::named(name).map(drop)),
 ];
 
 #[test]
@@ -127,6 +129,77 @@ fn a_dashed_stroke_takes_its_lengths_and_offset() {
             pattern: vec![12.0, 6.0],
         })
     );
+}
+
+#[test]
+fn a_stroke_takes_its_taper_and_wave() {
+    let [(_, stroke)] = &leaves(
+        r##"{"path":"M0,0 L100,0"},{"stroke":"#000000","width":8,"taper-start-length":0.3,
+            "taper-end-length":12,"taper-units":"px","taper-start-width":0.1,"taper-end-width":0.4,
+            "taper-start-ease":0.5,"taper-end-ease":-0.25,"wave-amount":0.2,"wavelength":3,
+            "wave-units":"cycles","wave-phase":45}"##,
+    )[..] else {
+        panic!("one stroke")
+    };
+    let DrawStyle::Stroke(style) = &stroke.style else {
+        panic!("a stroke")
+    };
+    assert_eq!(
+        style.taper,
+        Some(Taper {
+            start: TaperEnd {
+                length: 0.3,
+                width: 0.1,
+                ease: 0.5,
+            },
+            end: TaperEnd {
+                length: 12.0,
+                width: 0.4,
+                ease: -0.25,
+            },
+            units: TaperUnits::Px,
+            wave: Wave {
+                amount: 0.2,
+                wavelength: 3.0,
+                units: WaveUnits::Cycles,
+                phase: 45.0,
+            },
+        })
+    );
+}
+
+#[rstest]
+#[case::at_rest(r##"{"stroke":"#000000"}"##)]
+#[case::a_ramp_to_full_width(
+    r##"{"stroke":"#000000","taper-start-length":0.5,"taper-start-width":1}"##
+)]
+#[case::a_width_with_no_ramp(r##"{"stroke":"#000000","taper-end-width":0.5}"##)]
+#[case::a_wave_of_no_amount(r##"{"stroke":"#000000","wavelength":10,"wave-phase":90}"##)]
+#[case::gradient_at_rest(r##"{"gradient-stroke":[{"stop":"#000000"}]}"##)]
+fn a_stroke_that_its_taper_leaves_as_it_is_strokes_as_before(#[case] paint: &str) {
+    let [(_, stroke)] = &leaves(&format!(r#"{{"path":"M0,0 L100,0"}},{paint}"#))[..] else {
+        panic!("one stroke")
+    };
+    let DrawStyle::Stroke(style) = &stroke.style else {
+        panic!("a stroke")
+    };
+    assert_eq!(style.taper, None);
+}
+
+#[test]
+fn a_gradient_stroke_tapers_as_a_stroke_does() {
+    let [(_, stroke)] = &leaves(
+        r##"{"path":"M0,0 L100,0"},{"gradient-stroke":[{"stop":"#000000"}],"taper-end-length":0.5}"##,
+    )[..] else {
+        panic!("one stroke")
+    };
+    let DrawStyle::Stroke(style) = &stroke.style else {
+        panic!("a stroke")
+    };
+    let taper = style.taper.expect("a taper");
+    assert_eq!(taper.end.length, 0.5);
+    assert_eq!(taper.units, TaperUnits::Share);
+    assert_eq!(taper.wave.wavelength, 50.0);
 }
 
 #[rstest]

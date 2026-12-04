@@ -1,0 +1,69 @@
+{
+  "nakkash": 1,
+  "size": "1920x1080",
+  "fps": 30,
+  "dur": "5s",
+  "bg": "#F4F1EA",
+  "layers": [
+    {
+      "id": "stem",
+      "at": "960 560",
+      "shapes": [
+        {"path": "M-420,220 C-260,120 -120,-60 40,-140 C180,-210 300,-200 420,-260"},
+        {"trim": 0, "start": 0, "anim": {"end": "0 -> 1 @0f-36f cubic(.65,0,.35,1)"}},
+        {"stroke": "#14161C", "width": 22, "cap": "round", "join": "round",
+         "taper-start-length": 0.2, "taper-start-width": 0.05, "taper-end-length": 0.55, "taper-end-ease": 0.35}
+      ]
+    },
+
+    {
+      "id": "leaves",
+      "at": "960 560",
+      "shapes": [
+        {"group": [
+          {"path": "M-200,60 C-220,-40 -170,-120 -90,-170"},
+          {"path": "M60,-150 C40,-250 110,-320 200,-330"},
+          {"path": "M250,-215 C300,-150 380,-120 460,-130"},
+          {"path": "M-60,-40 C0,40 90,60 170,40"},
+          {"trim": 0, "start": 0, "anim": {"end": "0 -> 1 @18f-46f cubic(.16,1,.3,1)"}},
+          {"stroke": "#14161C", "width": 16, "cap": "round",
+           "taper-start-length": 0.5, "taper-end-length": 0.5, "taper-start-ease": 0.5, "taper-end-ease": -0.3}
+        ]}
+      ]
+    },
+
+    {
+      "id": "ripple",
+      "at": "960 820",
+      "shapes": [
+        {"path": "M-520,0 C-260,-30 260,30 520,0"},
+        {"stroke": "#E4572E", "width": 12, "cap": "round",
+         "taper-start-length": 0.15, "taper-end-length": 0.15,
+         "wave-amount": 0.7, "wavelength": 9, "wave-units": "cycles",
+         "anim": {"wave-phase": "0 -> -720 @0-5s linear", "opacity": "0 -> 1 @30f-44f in-out-cubic"}}
+      ]
+    },
+
+    {
+      "id": "stitches",
+      "at": "960 920",
+      "shapes": [
+        {"path": "M-360,0 L360,0"},
+        {"stroke": "#14161C", "width": 10, "cap": "round", "dash": 36, "gap": 18,
+         "taper-start-length": 0.5, "taper-end-length": 0.5, "taper-start-width": 0.2, "taper-end-width": 0.2,
+         "anim": {"dash-offset": "0 -> -108 @0-5s linear", "opacity": "0 -> 1 @40f-54f in-out-cubic"}}
+      ]
+    },
+
+    {
+      "id": "ring",
+      "at": "1460 300",
+      "shapes": [
+        {"ellipse": [150, 150]},
+        {"stroke": "#14161C", "width": 18, "join": "round",
+         "taper-start-length": 0.45, "taper-end-length": 0.45, "taper-start-width": 0.1, "taper-end-width": 0.1},
+        {"trim": 0, "start": 0, "anim": {"end": "0 -> 1 @24f-60f cubic(.65,0,.35,1)", "offset": "-90 -> 0 @24f-60f cubic(.16,1,.3,1)"}}
+      ]
+    }
+  ]
+}

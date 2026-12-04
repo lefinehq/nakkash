@@ -9,7 +9,7 @@ use nakkash_format::property::Prop;
 use nakkash_raster::kurbo::{Point, Vec2};
 use nakkash_raster::{
     Cap, Color, Dashes, DrawStyle, FillRule, Gradient, GradientShape, Join, Node, Paint, PathDraw,
-    Stop, StrokeStyle,
+    Stop, StrokeStyle, Taper, TaperEnd, TaperUnits, Wave, WaveUnits,
 };
 use nakkash_scene::{ItemState, ShapeDraw};
 
@@ -76,6 +76,7 @@ fn stroke(draw: &ShapeDraw) -> Option<PathDraw> {
         miter: props::STROKE_MITER,
         dashes: props::STROKE_DASHES,
         dash_offset: props::STROKE_DASH_OFFSET,
+        taper: props::STROKE_TAPER,
     };
     let style = lines.style(paint)?;
     Some(PathDraw {
@@ -113,6 +114,7 @@ fn gradient_stroke(draw: &ShapeDraw) -> Option<PathDraw> {
         miter: props::GRADIENT_STROKE_MITER,
         dashes: props::GRADIENT_STROKE_DASHES,
         dash_offset: props::GRADIENT_STROKE_DASH_OFFSET,
+        taper: props::GRADIENT_STROKE_TAPER,
     };
     let run = Run {
         start: props::GRADIENT_STROKE_START,
@@ -134,6 +136,8 @@ struct Lines {
     miter: Prop,
     dashes: [Prop; 6],
     dash_offset: Prop,
+    /// Its taper and wave, as `props::STROKE_TAPER` lists them.
+    taper: [Prop; 9],
 }
 
 impl Lines {
@@ -152,8 +156,50 @@ impl Lines {
                 self.dashes.map(|prop| paint.number(prop)),
                 paint.number(self.dash_offset),
             ),
+            taper: self.taper(paint),
             ..StrokeStyle::new(width)
         }))
+    }
+
+    /// How `paint`'s width changes along each line it draws, or `None`
+    /// when it does not ([D124]): a stroke at its taper's and wave's rest
+    /// is drawn as it was before either existed, bit for bit.
+    ///
+    /// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do
+    fn taper(&self, paint: &ItemState) -> Option<Taper> {
+        let [
+            start_length,
+            end_length,
+            start_width,
+            end_width,
+            start_ease,
+            end_ease,
+            amount,
+            wavelength,
+            phase,
+        ] = self.taper.map(|prop| paint.number(prop));
+        let taper = Taper {
+            start: TaperEnd {
+                length: start_length,
+                width: start_width,
+                ease: start_ease,
+            },
+            end: TaperEnd {
+                length: end_length,
+                width: end_width,
+                ease: end_ease,
+            },
+            units: TaperUnits::named(paint.setting("taper-units"))
+                .expect("the scene's taper units are the rasteriser's"),
+            wave: Wave {
+                amount,
+                wavelength,
+                units: WaveUnits::named(paint.setting("wave-units"))
+                    .expect("the scene's wave units are the rasteriser's"),
+                phase,
+            },
+        };
+        taper.changes().then_some(taper)
     }
 }
 
