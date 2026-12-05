@@ -1,4 +1,4 @@
-//! The failure modes the tracer was built against (D125, D132), each on
+//! The failure modes the tracer was built against (D125, D136), each on
 //! a synthetic picture drawn by nakkash with a map of what each pixel
 //! truly is, traced and drawn again:
 //!

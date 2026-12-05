@@ -1,6 +1,6 @@
 # Tracing a picture
 
-`nakkash trace` turns a flat-colour picture into a scene you can animate: a drawing of flat fills and ink lines, in PNG (its alpha kept) or JPEG, becomes shape layers, one a colour, with the ink on top as strokes ([D125](../design/decisions.md#d125-a-raster-picture-is-traced-into-shared-boundary-colour-regions-under-its-ink), [D126](../design/decisions.md#d126-ink-is-traced-as-strokes-along-its-centrelines-their-width-a-taper)). With `--gate` it checks its own work and fails when the traced scene drifts from the picture ([D132](../design/decisions.md#d132-a-trace-is-gated-on-its-failure-modes-and-close-colours-are-kept-apart-by-their-edge)).
+`nakkash trace` turns a flat-colour picture into a scene you can animate: a drawing of flat fills and ink lines, in PNG (its alpha kept) or JPEG, becomes shape layers, one a colour, with the ink on top as strokes ([D125](../design/decisions.md#d125-a-raster-picture-is-traced-into-shared-boundary-colour-regions-under-its-ink), [D126](../design/decisions.md#d126-ink-is-traced-as-strokes-along-its-centrelines-their-width-a-taper)). With `--gate` it checks its own work and fails when the traced scene drifts from the picture ([D136](../design/decisions.md#d136-a-trace-is-gated-on-its-failure-modes-and-close-colours-are-kept-apart-by-their-edge)).
 
 ```
 nakkash trace examples/trace/mug.png -o mug.json --gate

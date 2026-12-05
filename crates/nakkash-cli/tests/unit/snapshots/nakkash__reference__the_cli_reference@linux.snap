@@ -2452,7 +2452,7 @@ expression: text
           "defaults": [],
           "possible_values": [],
           "conflicts_with": [],
-          "help": "Report, and fail (exit 1) when a measure is past its limit: the gate's defaults, or with a file, the limits it names (D132)",
+          "help": "Report, and fail (exit 1) when a measure is past its limit: the gate's defaults, or with a file, the limits it names (D136)",
           "long_help": null
         },
         {

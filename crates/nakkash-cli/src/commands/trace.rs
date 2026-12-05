@@ -75,7 +75,7 @@ pub struct Args {
     #[arg(long)]
     pub report: bool,
     /// Report, and fail (exit 1) when a measure is past its limit: the
-    /// gate's defaults, or with a file, the limits it names (D132).
+    /// gate's defaults, or with a file, the limits it names (D136).
     #[arg(long, value_name = "FILE", num_args = 0..=1)]
     pub gate: Option<Option<PathBuf>>,
     /// Print the summary as JSON.
