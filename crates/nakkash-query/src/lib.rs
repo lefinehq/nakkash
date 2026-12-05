@@ -4,9 +4,11 @@
 mod at;
 mod check;
 mod fix;
+mod intent;
 mod report;
 mod rules;
 
 pub use at::at;
 pub use check::{Checked, changed_layers, check, check_on};
+pub use intent::{intended, rule_of};
 pub use report::{Code, Known, Measure, Report, Severity, Unit, Violation};

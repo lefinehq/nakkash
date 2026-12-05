@@ -70,6 +70,7 @@ fn violation(
     fix: Option<&str>,
 ) -> Violation {
     Violation {
+        copies: Vec::new(),
         severity,
         code,
         address: id.parse().unwrap(),
@@ -1392,4 +1393,77 @@ fn a_camera_off_the_canvas_is_not_checked(#[case] layers: &str) {
         "{:?}",
         r.violations
     );
+}
+
+// A layer whose mask keeps only what is on the canvas does not run off it
+// ([D132]); without the mask it does.
+#[rstest]
+#[case::cropped(r#","mask":[{"mask":"M0,0 L200,0 L200,100 L0,100 Z"}]"#, false)]
+#[case::overflowing("", true)]
+fn masks_cut_what_runs_off(#[case] mask: &str, #[case] off: bool) {
+    let found = one(&format!(
+        r#"{{"id":"photo","rect":"400x100","at":"1820 540"{mask}}}"#
+    ));
+    let codes: Vec<Code> = found.violations.iter().map(|v| v.code).collect();
+    assert_eq!(codes.contains(&Code::Offscreen), off, "{found:?}");
+}
+
+/// Two layers of one size running off together, a card and its shadow
+/// 8 px to the side, and a narrower tag beside them.
+const TWINS: &str = r##"{"nakkash":1,"dur":"1s","layers":[
+    {"id":"shadow","rect":"300x100","at":"968 1050","fill":"#000"},
+    {"id":"card","rect":"300x100","at":"center 1050"},
+    {"id":"tag","rect":"200x100","at":"center 1050"}
+]}"##;
+
+#[test]
+fn copies_of_one_finding_are_told_once() {
+    let found = check_json(TWINS);
+    let offscreen: Vec<&Violation> = found
+        .violations
+        .iter()
+        .filter(|v| v.code == Code::Offscreen)
+        .collect();
+    let told: Vec<(String, Vec<String>)> = offscreen
+        .iter()
+        .map(|v| {
+            (
+                v.address.to_string(),
+                v.copies.iter().map(ToString::to_string).collect(),
+            )
+        })
+        .collect();
+    // `tag` is narrower, so it is its own finding, not a copy.
+    assert_eq!(
+        told,
+        [
+            ("shadow".to_string(), vec!["card".to_string()]),
+            ("tag".to_string(), vec![])
+        ],
+        "{found:?}"
+    );
+    assert!(offscreen[0].to_string().contains("(the same on card)"));
+}
+
+// A layer that says it leaves the title-safe area on purpose is not reported, nor
+// is a layer inside a composition layer that says so ([D132]); the rules
+// it does not name still are.
+#[rstest]
+#[case::named(r#""check":{"unsafe":"intended"},"#, "", &[])]
+#[case::other_rule(r#""check":{"easing":"intended"},"#, "", &[Code::Unsafe])]
+#[case::inherited("", r#""check":{"unsafe":"intended"},"#, &[])]
+#[case::none("", "", &[Code::Unsafe])]
+fn what_a_layer_intends_is_not_reported(
+    #[case] on_prop: &str,
+    #[case] on_holder: &str,
+    #[case] expected: &[Code],
+) {
+    let found = check_json(&format!(
+        r#"{{"nakkash":1,"dur":"1s",
+            "comps":{{"set":{{"size":"1920x1080","dur":"1s","layers":[
+                {{"id":"prop",{on_prop}"rect":"300x100","at":"center 1050"}}]}}}},
+            "layers":[{{"id":"stage",{on_holder}"comp":"set"}}]}}"#
+    ));
+    let codes: Vec<Code> = found.violations.iter().map(|v| v.code).collect();
+    assert_eq!(codes, expected, "{found:?}");
 }

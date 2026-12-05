@@ -260,14 +260,39 @@ pub(crate) fn draws(visit: &Visit<'_>) -> bool {
     )
 }
 
-/// How far the part of a node that draws leaves `area`. An axis on which
-/// that part is larger is deliberate bleed (a full-bleed background) when
-/// the node `bleeds`, so it is not measured; one that does not, such as
-/// words, is cut, by what it reaches past the area on its farther side.
+/// The part of a node's box that can show on the scene's canvas: cut to
+/// the canvases of the `comp` nodes around it, to its matte's box, and to
+/// what its masks and theirs let it draw in ([D132]). What this cuts away
+/// cannot show, so nothing there is past an edge to be seen.
+///
+/// [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d132-check-measures-what-can-show-tells-copies-once-and-skips-what-is-intended
+///
+/// Without masks this is [`Visit::drawn`], so a box with no area, as a
+/// straight line has, is still measured where it is.
+pub(crate) fn shows(visit: &Visit<'_>) -> Option<Rect> {
+    match visit.masked {
+        None => visit.drawn(),
+        Some(_) => visit.showing(visit.bounds()),
+    }
+}
+
+/// How far the part of a node that can show ([`shows`]) leaves `area`. An
+/// axis on which the part that draws ([`Visit::drawn`]) is larger is
+/// deliberate bleed (a full-bleed background) when the node `bleeds`, so
+/// it is not measured, whatever its masks leave of it, as a backdrop an
+/// iris closes on; one that does not, such as words, is cut, by what it
+/// reaches past the area on its farther side.
 pub(super) fn overshoot(visit: &Visit<'_>, area: Rect, bleeds: bool) -> Option<Overshoot> {
-    let b = visit.drawn()?;
-    let x = axis_amount((b.x0, b.x1), (area.x0, area.x1), bleeds);
-    let y = axis_amount((b.y0, b.y1), (area.y0, area.y1), bleeds);
+    let whole = visit.drawn()?;
+    let b = shows(visit)?;
+    let axis = |shown: (f64, f64), own: f64, area: (f64, f64)| match bleeds
+        && own > area.1 - area.0 + EPSILON
+    {
+        true => None,
+        false => axis_amount(shown, area, false),
+    };
+    let x = axis((b.x0, b.x1), whole.width(), (area.x0, area.x1));
+    let y = axis((b.y0, b.y1), whole.height(), (area.y0, area.y1));
     let amount = [x, y].into_iter().flatten().max_by(f64::total_cmp)?;
     Some(Overshoot { amount })
 }

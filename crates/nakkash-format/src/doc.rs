@@ -128,6 +128,7 @@ pub(crate) struct LayerDoc {
     pub(crate) three_d: Present<bool>,
     #[serde(rename = "auto-orient")]
     pub(crate) auto_orient: Present<String>,
+    pub(crate) check: Present<serde_json::Value>,
     /// Every other key, kept as JSON until its name is checked, so an unknown
     /// key is reported as unknown whatever its value.
     #[serde(flatten)]

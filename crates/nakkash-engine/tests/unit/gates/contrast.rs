@@ -525,3 +525,90 @@ fn moments_shared_by_a_frame_s_lists_are_the_ones_each_list_evaluates() {
         );
     }
 }
+
+/// A white title on white at 96 px, ringed by a black stroke `width` px
+/// wide, with the layer keys `more`.
+fn ringed(width: f64, more: &str) -> Session {
+    Session::from_str(&format!(
+        r##"{{"nakkash":1,"size":"1080p","dur":"1s","bg":"#FFFFFF","layers":[
+            {{"id":"title","text":"Launch Week","font":"Inter Variable 96 700","fill":"#FFFFFF",
+              "style":{{"stroke":"#000000","stroke-width":{width}}},"at":"center center"{more}}}]}}"##
+    ))
+    .expect("scene")
+}
+
+#[test]
+fn an_outline_thick_enough_frames_the_letters() {
+    // White on white reads 1:1 against the frame; against its black ring
+    // the fill reads as white on black does ([D132]).
+    let report = contrast(&ringed(8.0, ""));
+    assert_eq!(report.to_string(), "OK 1");
+    // A hairline under the least outline is not read as one.
+    let report = contrast(&ringed(1.0, ""));
+    assert!(
+        report.to_string().starts_with("E contrast title"),
+        "{report}"
+    );
+}
+
+#[test]
+fn an_outline_of_the_fills_own_colour_frames_nothing() {
+    // A white ring around white letters on white: the outline is read, and
+    // reads 1:1 against the fill, so the text still fails.
+    let report = contrast(
+        &Session::from_str(
+            r##"{"nakkash":1,"size":"1080p","dur":"1s","bg":"#FFFFFF","layers":[
+            {"id":"title","text":"Launch Week","font":"Inter Variable 96 700","fill":"#FFFFFF",
+             "style":{"stroke":"#FFFFFF","stroke-width":8},"at":"center center"}]}"##,
+        )
+        .expect("scene"),
+    );
+    assert!(
+        report.to_string().starts_with("E contrast title"),
+        "{report}"
+    );
+}
+
+#[test]
+fn framed_reads_the_fill_against_the_ring() {
+    // Two px of white fill, two of black ring, all over white.
+    let glyphs = row(&[
+        [255, 255, 255, 255],
+        [255, 255, 255, 255],
+        [0, 0, 0, 255],
+        [0, 0, 0, 255],
+    ]);
+    let fill = row(&[
+        [255, 255, 255, 255],
+        [255, 255, 255, 255],
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+    ]);
+    let behind = row(&[[255, 255, 255, 255]; 4]);
+    let whole = row(&[
+        [255, 255, 255, 255],
+        [255, 255, 255, 255],
+        [0, 0, 0, 255],
+        [0, 0, 0, 255],
+    ]);
+    let ratio = framed(&glyphs, &fill, &behind, &whole, &clear(&glyphs)).expect("read");
+    assert!((ratio - 21.0).abs() < 1e-9, "{ratio}");
+    // With no ring left that shows, there is nothing to read it against.
+    assert_eq!(framed(&fill, &fill, &behind, &whole, &clear(&glyphs)), None);
+}
+
+#[test]
+fn a_layer_that_says_its_contrast_is_intended_is_not_reported() {
+    let low = r##"{"nakkash":1,"size":"1080p","dur":"1s","bg":"#666666","layers":[
+        {"id":"title","text":"Launch Week","font":"Inter Variable 96 700","fill":"#777777",
+         "at":"center center"CHECK}]}"##;
+    let gates = |check: &str| {
+        Session::from_str(&low.replace("CHECK", check))
+            .expect("scene")
+            .gates()
+            .expect("gates")
+            .to_string()
+    };
+    assert!(gates("").starts_with("E contrast title"));
+    assert_eq!(gates(r#","check":{"contrast":"intended"}"#), "OK 1");
+}

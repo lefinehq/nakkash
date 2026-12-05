@@ -25,11 +25,11 @@ use crate::doc::{
 use crate::edit_word::NONE;
 use crate::item::{EFFECTS, FINISH, MASKS, Reads, SHAPES};
 use crate::parse::key::{
-    ADJUST, ANIM, ANIMATE, AT, AUDIO, AUTO_ORIENT, BG, BLEND, BOX, CAMERA, COLLAPSE, COMP, COMPS,
-    CONTINUOUS, CROP, CUTOUT, DUR, FILL, FINISH as FINISH_KEY, FIT, FONT, FPS, FX, ID, IMAGE, IN,
-    LABELS, LAYERS, MASK, MATTE, MOTION, NAKKASH, OFFSET, OUT, OVERRIDES, PARAGRAPHS, PARENT,
-    PIVOT, PRESETS, RECT, RUNS, SHAPES as SHAPES_KEY, SHUTTER, SIZE, SPAN, STRETCH, STYLE, TEXT,
-    THREE_D, TRACKS, VIDEO, comp_path, layer_path,
+    ADJUST, ANIM, ANIMATE, AT, AUDIO, AUTO_ORIENT, BG, BLEND, BOX, CAMERA, CHECK, COLLAPSE, COMP,
+    COMPS, CONTINUOUS, CROP, CUTOUT, DUR, FILL, FINISH as FINISH_KEY, FIT, FONT, FPS, FX, ID,
+    IMAGE, IN, LABELS, LAYERS, MASK, MATTE, MOTION, NAKKASH, OFFSET, OUT, OVERRIDES, PARAGRAPHS,
+    PARENT, PIVOT, PRESETS, RECT, RUNS, SHAPES as SHAPES_KEY, SHUTTER, SIZE, SPAN, STRETCH, STYLE,
+    TEXT, THREE_D, TRACKS, VIDEO, comp_path, layer_path,
 };
 use crate::parse::layer_keys;
 use crate::preset::{PresetSpec, Start, expand_as_anim, lookup, names};
@@ -42,8 +42,8 @@ use crate::when::{Base, Moment, Moments, add, label_name};
 use strum::VariantNames;
 
 use crate::{
-    Address, AudioContent, AutoOrient, BLEND_MODES, CameraContent, Comp, CompContent, Content,
-    Curve, ImageContent, Layer, MediaFit, Scene, Step, VideoContent, fmt_num,
+    Address, AudioContent, AutoOrient, BLEND_MODES, CameraContent, CheckRule, Comp, CompContent,
+    Content, Curve, INTENDED, ImageContent, Layer, MediaFit, Scene, Step, VideoContent, fmt_num,
 };
 
 use crate::Place;
@@ -658,6 +658,7 @@ fn layer(doc: &LayerDoc, context: &Context, before: Option<(Time, Time)>) -> Res
             })?,
             None => AutoOrient::Off,
         },
+        intended: intended(doc.check.as_ref()).map_err(|e| e.under(CHECK))?,
     };
     let layer = Layer {
         adjust: adjusts(doc, &layer)?,
@@ -755,6 +756,40 @@ fn depth(layer: &Layer, doc: &LayerDoc) -> Result<()> {
             .expected("`3d` left out on a camera"));
     }
     Ok(())
+}
+
+/// How a layer's `check` is written.
+const CHECK_FORM: &str =
+    r#"an object of check rules, each "intended", e.g. {"offscreen":"intended"}"#;
+
+/// Reads a layer's `check` ([D132]): the rules it breaks on purpose, in
+/// [`CheckRule`] order, each once.
+///
+/// [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d132-check-measures-what-can-show-tells-copies-once-and-skips-what-is-intended
+fn intended(check: Option<&serde_json::Value>) -> Result<Vec<CheckRule>> {
+    let Some(check) = check else {
+        return Ok(Vec::new());
+    };
+    let serde_json::Value::Object(rules) = check else {
+        return Err(
+            Diagnostic::new(Kind::WrongType, "`check` is not an object").expected(CHECK_FORM)
+        );
+    };
+    let mut intended = Vec::with_capacity(rules.len());
+    for (name, intent) in rules {
+        let rule: CheckRule = name.parse().map_err(|_| {
+            Diagnostic::unknown("check rule", name, CheckRule::VARIANTS).at(name.as_str())
+        })?;
+        if intent.as_str() != Some(INTENDED) {
+            let written = intent
+                .as_str()
+                .map_or_else(|| intent.to_string(), str::to_owned);
+            return Err(Diagnostic::unknown("intent", written, [INTENDED]).at(name.as_str()));
+        }
+        intended.push(rule);
+    }
+    intended.sort_unstable();
+    Ok(intended)
 }
 
 /// Whether `layer` can turn as its `auto-orient` says ([D129]): towards

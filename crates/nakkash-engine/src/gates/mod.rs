@@ -44,6 +44,13 @@ pub(crate) fn gates(session: &Session) -> Result<Report> {
         contrast,
     } = pass(session)?;
     flash.join(contrast);
+    // What the scene says a layer does on purpose is not reported ([D132]).
+    //
+    // [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d132-check-measures-what-can-show-tells-copies-once-and-skips-what-is-intended
+    let scene = session.scene();
+    flash
+        .violations
+        .retain(|v| !nakkash_query::intended(scene, v));
     Ok(flash)
 }
 

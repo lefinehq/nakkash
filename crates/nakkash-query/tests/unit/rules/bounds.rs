@@ -173,6 +173,46 @@ fn a_node_inside_a_comp_is_measured_by_what_its_clip_lets_draw() {
 }
 
 #[test]
+fn a_masked_node_is_measured_by_what_its_masks_let_show() {
+    // Its box runs 50 px past the right edge, but its masks keep only the
+    // part on the canvas, as a card whose mask crops its photo does.
+    let poking = node(1000.0, 250.0, 100.0, 100.0, 1.0);
+    let cropped = Visit {
+        masked: Some(Rect::new(900.0, 0.0, 1000.0, 500.0)),
+        ..root(&poking)
+    };
+    assert_eq!(offscreen(&cropped, &graph()), None);
+    // A mask that keeps some of the overflow leaves that much to measure.
+    let partly = Visit {
+        masked: Some(Rect::new(900.0, 0.0, 1020.0, 500.0)),
+        ..root(&poking)
+    };
+    let left = offscreen(&partly, &graph()).map(|o| o.amount);
+    let whole = offscreen(&root(&poking), &graph()).map(|o| o.amount);
+    assert!(left.is_some() && left < whole, "{left:?} {whole:?}");
+    // A mask that keeps nothing of it leaves nothing to show.
+    let gone = Visit {
+        masked: Some(Rect::new(0.0, 0.0, 10.0, 10.0)),
+        ..root(&poking)
+    };
+    assert_eq!(offscreen(&gone, &graph()), None);
+}
+
+#[test]
+fn a_backdrop_under_a_closing_mask_still_bleeds() {
+    // A shape wider than the canvas is a backdrop whatever its mask leaves
+    // of it: an iris closing on a full-bleed flood is not a prop that
+    // slipped off the edge.
+    let flood = node(500.0, 250.0, 1100.0, 500.0, 1.0);
+    let iris = Visit {
+        masked: Some(Rect::new(-40.0, 100.0, 600.0, 400.0)),
+        ..root(&flood)
+    };
+    assert_eq!(outside_safe_area(&iris, &graph()), None);
+    assert_eq!(offscreen(&iris, &graph()), None);
+}
+
+#[test]
 fn a_node_showing_a_comp_is_judged_by_what_the_comp_draws() {
     // A composition's box is its whole canvas, here the scene's size and
     // 300 px off its left edge; what it draws is checked at its own layers.
