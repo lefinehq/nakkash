@@ -6649,6 +6649,200 @@ expression: text
       "timed": false
     },
     {
+      "name": "blob",
+      "role": "effect",
+      "doc": "cuts the layer to a softened level of another layer, the blob, or of its own drawing when it names none, and lights the level as a raised surface",
+      "primary": {
+        "property": "softness"
+      },
+      "properties": [
+        {
+          "name": "softness",
+          "type": "number",
+          "rest": {
+            "value": "20"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            500.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the blob layer's level is softened, in px: a Gaussian of 0.21 px per unit, as a shadow's"
+        },
+        {
+          "name": "cut-away",
+          "type": "number",
+          "rest": {
+            "value": "25"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the softened level, in percent, below which the layer is cut away"
+        },
+        {
+          "name": "intensity",
+          "type": "number",
+          "rest": {
+            "value": "100"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how strong the light is, in percent"
+        },
+        {
+          "name": "color",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFFF"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the light's colour"
+        },
+        {
+          "name": "direction",
+          "type": "number",
+          "rest": {
+            "value": "-45"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "where the light comes from, in degrees clockwise from straight up"
+        },
+        {
+          "name": "height",
+          "type": "number",
+          "rest": {
+            "value": "65"
+          },
+          "components": [],
+          "range": [
+            -100.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how high the light stands, in degrees above the layer's plane: 90 is straight in front of it"
+        },
+        {
+          "name": "ambient",
+          "type": "number",
+          "rest": {
+            "value": "75"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            200.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much of the layer's colour shows unlit, out of 200"
+        },
+        {
+          "name": "diffuse",
+          "type": "number",
+          "rest": {
+            "value": "25"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much light the surface gives back as squarely as it faces the light, in percent"
+        },
+        {
+          "name": "specular",
+          "type": "number",
+          "rest": {
+            "value": "100"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how bright the highlight is, in percent"
+        },
+        {
+          "name": "roughness",
+          "type": "number",
+          "rest": {
+            "value": "0.03"
+          },
+          "components": [],
+          "range": [
+            0.001,
+            0.5
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how wide the highlight spreads: the slope spread of the surface's facets"
+        },
+        {
+          "name": "metal",
+          "type": "number",
+          "rest": {
+            "value": "100"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the highlight takes the layer's colour rather than the light's, in percent"
+        }
+      ],
+      "settings": [
+        {
+          "name": "level",
+          "choices": [
+            "alpha",
+            "red",
+            "green",
+            "blue",
+            "luminance",
+            "lightness"
+          ],
+          "default": "alpha",
+          "doc": "which level of the blob layer is softened into the blob, read over black"
+        }
+      ],
+      "input": {
+        "key": "layer",
+        "reads": "drawing"
+      },
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "bevel",
       "role": "effect",
       "doc": "lights the layer as if its alpha rose from its outline over `thickness` px, from `angle`",
