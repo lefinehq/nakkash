@@ -82,6 +82,8 @@ Every layer can also have:
 - **`3d`:** `true` makes the layer a plane in its composition's 3D space, seen through the composition's camera (see [Depth](#depth))
 - **`auto-orient`:** how the layer turns by itself, on top of its own rotation ([D129](decisions.md#d129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the-camera)): `off` (the default); `path`, along its motion path; or `camera`, on a 3D layer, to face the composition's camera (see [Depth](#depth))
 - **`check`:** the check rules the layer breaks on purpose ([D132](decisions.md#d132-check-measures-what-can-show-tells-copies-once-and-skips-what-is-intended)), each set to `"intended"`: `{"offscreen":"intended"}` on a prop meant to bleed past the frame. `nakkash check` reports none of their findings on the layer or on the layers inside it. The rules it may name are `offscreen`, `unsafe`, `judder`, `text_hold`, `easing`, `contrast` and `overlap`, as the report prints them.
+
+- **`seen-by` and `hidden-from`:** the cameras of the same list the layer is seen through ([D133](decisions.md#d133-a-layer-may-be-seen-through-some-cameras-only)): `"seen-by":["top"]` shows it through `top` alone, `"hidden-from":["top"]` through every camera but `top`, as a ceiling a top-down cutaway looks through. While the composition is seen through another camera, the layer is not shown, as outside its span; with no camera showing, `hidden-from` layers show and `seen-by` layers do not. One of the two at most, never on a camera or an audio layer (see [Depth](#depth))
 - in and out points, and a time offset
 
 ## Depth

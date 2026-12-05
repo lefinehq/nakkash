@@ -307,6 +307,10 @@ pub struct Node {
     pub three_d: bool,
     /// How it turns by itself, along its path or to face the camera.
     pub auto_orient: nakkash_format::AutoOrient,
+    /// The cameras of its own list it is seen through ([D133]).
+    ///
+    /// [D133]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d133-a-layer-may-be-seen-through-some-cameras-only
+    pub seen: Seen,
     /// For each of `fx`, the node of its own list whose drawing it reads,
     /// if it reads one.
     pub inputs: Vec<Option<usize>>,
@@ -323,3 +327,30 @@ pub struct Node {
 #[cfg(test)]
 #[path = "../tests/unit/graph.rs"]
 mod tests;
+
+/// The cameras of its own list a node is seen through ([D133]), by their
+/// index in the list.
+///
+/// [D133]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d133-a-layer-may-be-seen-through-some-cameras-only
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Seen {
+    /// Through every camera, and the default view.
+    #[default]
+    Always,
+    /// Through these alone.
+    Only(Vec<usize>),
+    /// Through every camera but these, and the default view.
+    Except(Vec<usize>),
+}
+
+impl Seen {
+    /// Whether the node is seen while its composition is seen through
+    /// `camera`, a node of its list, or through the default view (`None`).
+    pub fn through(&self, camera: Option<usize>) -> bool {
+        match self {
+            Seen::Always => true,
+            Seen::Only(cameras) => camera.is_some_and(|c| cameras.contains(&c)),
+            Seen::Except(cameras) => camera.is_none_or(|c| !cameras.contains(&c)),
+        }
+    }
+}

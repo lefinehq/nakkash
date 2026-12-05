@@ -114,6 +114,7 @@ fn evaluate_nodes(graph: &SceneGraph, comp: &CompGraph, moment: Moment) -> Frame
         graph,
         comp,
         view: &view,
+        camera,
         moment,
     };
     let mut nodes: Vec<NodeState> = values
@@ -231,6 +232,7 @@ pub fn evaluate_node_at(
         graph,
         comp: canvas,
         view: &view,
+        camera,
         moment,
     };
     let state = |k: usize, need: Need| {
@@ -266,6 +268,8 @@ struct At<'a> {
     graph: &'a SceneGraph,
     comp: &'a CompGraph,
     view: &'a View,
+    /// The camera node `view` is through, `None` for the default view.
+    camera: Option<usize>,
     moment: Moment,
 }
 
@@ -286,6 +290,7 @@ fn node_state(at: At<'_>, i: usize, values: Vec<Value>, world: Placed, need: Nee
         graph,
         comp,
         view,
+        camera,
         moment,
     } = at;
     let (node, fps, frame) = (&comp.nodes[i], comp.fps, moment.frame);
@@ -308,7 +313,11 @@ fn node_state(at: At<'_>, i: usize, values: Vec<Value>, world: Placed, need: Nee
             }
         },
     };
-    let mut shown = node.timing.shows_in(frame, comp.duration_frames);
+    // Outside its span, or while its composition is seen through a camera
+    // it is not seen through ([D133]), it is not shown.
+    //
+    // [D133]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d133-a-layer-may-be-seen-through-some-cameras-only
+    let mut shown = node.timing.shows_in(frame, comp.duration_frames) && node.seen.through(camera);
     let content = match &node.content {
         NodeContent::Text {
             text,

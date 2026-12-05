@@ -14,12 +14,14 @@ use nakkash_format::preset::{PresetSpec, Start, parts_animator};
 use nakkash_format::property::{Prop, Rest, Target};
 use nakkash_format::shorthand::{Axis, Behaviour, MatteMode};
 use nakkash_format::units::Color;
-use nakkash_format::{Comp, Content, Item, Layer, Result, Scene, Value, ValueType};
+use nakkash_format::{Cameras, Comp, Content, Item, Layer, Result, Scene, Value, ValueType};
 use nakkash_text::Typesetter;
 
 use tracing::{debug_span, field};
 
-use crate::graph::{CompGraph, ItemNode, Node, NodeContent, PropertyTrack, SceneGraph, Timing};
+use crate::graph::{
+    CompGraph, ItemNode, Node, NodeContent, PropertyTrack, SceneGraph, Seen, Timing,
+};
 use crate::level::{Ear, Levels};
 use crate::text;
 use crate::track::{KeySpec, Track};
@@ -171,6 +173,23 @@ impl Build<'_> {
                 Some((index, matte.mode))
             })
             .collect();
+        // Validation has checked that each camera a layer is seen through
+        // or hidden from is a camera of this list.
+        let seen: Vec<Seen> = layers
+            .iter()
+            .map(|layer| {
+                let index = |ids: &[String]| {
+                    ids.iter()
+                        .filter_map(|id| layers.iter().position(|l| &l.id == id))
+                        .collect()
+                };
+                match &layer.cameras {
+                    Cameras::All => Seen::Always,
+                    Cameras::Only(ids) => Seen::Only(index(ids)),
+                    Cameras::Except(ids) => Seen::Except(index(ids)),
+                }
+            })
+            .collect();
         // Validation has checked that each input names a layer of this list.
         let inputs: Vec<Vec<Option<usize>>> = layers
             .iter()
@@ -247,6 +266,7 @@ impl Build<'_> {
                 Node {
                     mblur: mblur[i],
                     matte: mattes[i],
+                    seen: seen[i].clone(),
                     inputs: inputs[i].clone(),
                     outlines: outlines[i].clone(),
                     pivots: pivots[i].clone(),
@@ -509,6 +529,7 @@ fn node(
         mblur: layer.mblur,
         three_d: layer.three_d,
         auto_orient: layer.auto_orient,
+        seen: Seen::Always,
         inputs: Vec::new(),
         outlines: Vec::new(),
         pivots: Vec::new(),

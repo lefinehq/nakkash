@@ -881,3 +881,49 @@ fn a_held_layer_steps_on_its_canvas_clock() {
     // its own 1, on the scene's frames 2 and 3.
     assert_eq!((at(2.0), at(3.0), at(4.0)), (10.0, 10.0, 30.0));
 }
+
+/// A room cut from a wide camera (frames 0 to 9) to a top one (10 to 19),
+/// with none showing from 20: a ceiling the top camera looks through and a
+/// label for the top view alone ([D133]).
+const SHOTS: &str = r#"{"nakkash":1,"fps":10,"dur":"3s","layers":[
+    {"id":"floor","rect":"400x400","3d":true},
+    {"id":"ceiling","rect":"400x400","3d":true,"z":-200,"hidden-from":["top"]},
+    {"id":"label","text":"Plan","seen-by":["top"]},
+    {"id":"wide","camera":true,"position":[960,540],"z":-900,"span":"0-10f"},
+    {"id":"top","camera":true,"position":[960,540],"z":-1400,"span":"10-20f"}]}"#;
+
+#[rstest]
+#[case::wide(5.0, (true, true, false))]
+#[case::top(15.0, (true, false, true))]
+#[case::the_default_view(25.0, (true, true, false))]
+fn a_layer_is_seen_through_the_cameras_it_names(
+    #[case] frame: f64,
+    #[case] floor_ceiling_label: (bool, bool, bool),
+) {
+    let g = graph(SHOTS);
+    let state = evaluate(&g, frame);
+    let shown = |i: usize| state.nodes[i].shown;
+    assert_eq!((shown(0), shown(1), shown(2)), floor_ceiling_label);
+}
+
+#[test]
+fn a_node_moment_sees_the_cameras_its_canvas_does() {
+    let g = graph(SHOTS);
+    for frame in [5.0, 15.0, 25.0] {
+        let whole = evaluate(&g, frame);
+        for i in 0..3 {
+            let alone = crate::evaluate_node_at(&g, None, Moment::at(frame), i, Need::Draw);
+            assert_eq!(alone.node.shown, whole.nodes[i].shown, "{frame} {i}");
+        }
+    }
+}
+
+#[test]
+fn seen_through_reads_the_camera_of_the_moment() {
+    use crate::Seen;
+    assert!(Seen::Always.through(None) && Seen::Always.through(Some(3)));
+    assert!(Seen::Only(vec![3]).through(Some(3)));
+    assert!(!Seen::Only(vec![3]).through(Some(4)) && !Seen::Only(vec![3]).through(None));
+    assert!(!Seen::Except(vec![3]).through(Some(3)));
+    assert!(Seen::Except(vec![3]).through(Some(4)) && Seen::Except(vec![3]).through(None));
+}

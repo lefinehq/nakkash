@@ -235,7 +235,7 @@ pub const COMP: [Row; 8] = [
 
 /// The layer keys, in `LAYER_KEYS` order. Its properties are drawn from
 /// the layer registry, not from here.
-pub const LAYER: [Row; 44] = [
+pub const LAYER: [Row; 46] = [
     draw(key::ID, Form::Id, 1.0),
     left(
         key::INHERITS,
@@ -292,6 +292,14 @@ pub const LAYER: [Row; 44] = [
     left(
         key::CHECK,
         "tells `check` what a layer breaks on purpose; it draws nothing",
+    ),
+    left(
+        key::SEEN_BY,
+        "names camera layers of the list; not drawn yet",
+    ),
+    left(
+        key::HIDDEN_FROM,
+        "names camera layers of the list; not drawn yet",
     ),
 ];
 

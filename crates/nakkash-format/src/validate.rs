@@ -26,10 +26,10 @@ use crate::edit_word::NONE;
 use crate::item::{EFFECTS, FINISH, MASKS, Reads, SHAPES};
 use crate::parse::key::{
     ADJUST, ANIM, ANIMATE, AT, AUDIO, AUTO_ORIENT, BG, BLEND, BOX, CAMERA, CHECK, COLLAPSE, COMP,
-    COMPS, CONTINUOUS, CROP, CUTOUT, DUR, FILL, FINISH as FINISH_KEY, FIT, FONT, FPS, FX, ID,
-    IMAGE, IN, LABELS, LAYERS, MASK, MATTE, MOTION, NAKKASH, OFFSET, OUT, OVERRIDES, PARAGRAPHS,
-    PARENT, PIVOT, PRESETS, RECT, RUNS, SHAPES as SHAPES_KEY, SHUTTER, SIZE, SPAN, STRETCH, STYLE,
-    TEXT, THREE_D, TRACKS, VIDEO, comp_path, layer_path,
+    COMPS, CONTINUOUS, CROP, CUTOUT, DUR, FILL, FINISH as FINISH_KEY, FIT, FONT, FPS, FX,
+    HIDDEN_FROM, ID, IMAGE, IN, LABELS, LAYERS, MASK, MATTE, MOTION, NAKKASH, OFFSET, OUT,
+    OVERRIDES, PARAGRAPHS, PARENT, PIVOT, PRESETS, RECT, RUNS, SEEN_BY, SHAPES as SHAPES_KEY,
+    SHUTTER, SIZE, SPAN, STRETCH, STYLE, TEXT, THREE_D, TRACKS, VIDEO, comp_path, layer_path,
 };
 use crate::parse::layer_keys;
 use crate::preset::{PresetSpec, Start, expand_as_anim, lookup, names};
@@ -42,8 +42,9 @@ use crate::when::{Base, Moment, Moments, add, label_name};
 use strum::VariantNames;
 
 use crate::{
-    Address, AudioContent, AutoOrient, BLEND_MODES, CameraContent, CheckRule, Comp, CompContent,
-    Content, Curve, INTENDED, ImageContent, Layer, MediaFit, Scene, Step, VideoContent, fmt_num,
+    Address, AudioContent, AutoOrient, BLEND_MODES, CameraContent, Cameras, CheckRule, Comp,
+    CompContent, Content, Curve, INTENDED, ImageContent, Layer, MediaFit, Scene, Step,
+    VideoContent, fmt_num,
 };
 
 use crate::Place;
@@ -222,6 +223,7 @@ fn layers(docs: &LayersDoc, context: &Context) -> Result<Vec<Layer>> {
     outlines(&layers)?;
     pivots(&layers)?;
     sounds(&layers)?;
+    seen(&layers)?;
     listens(&layers)?;
     for (layer, Object(doc)) in layers.iter().zip(docs) {
         let Object(written) = &doc.anim;
@@ -659,6 +661,7 @@ fn layer(doc: &LayerDoc, context: &Context, before: Option<(Time, Time)>) -> Res
             None => AutoOrient::Off,
         },
         intended: intended(doc.check.as_ref()).map_err(|e| e.under(CHECK))?,
+        cameras: cameras(doc)?,
     };
     let layer = Layer {
         adjust: adjusts(doc, &layer)?,
@@ -790,6 +793,111 @@ fn intended(check: Option<&serde_json::Value>) -> Result<Vec<CheckRule>> {
     }
     intended.sort_unstable();
     Ok(intended)
+}
+
+/// How `seen-by` and `hidden-from` are written.
+const CAMERAS_FORM: &str = r#"a list of camera layer ids of the same list, e.g. ["top"]"#;
+
+/// Reads a layer's `seen-by` or `hidden-from` ([D133]): one of them, a
+/// list of ids, each once. That they name cameras of the list is
+/// [`seen`]'s to check.
+///
+/// [D133]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d133-a-layer-may-be-seen-through-some-cameras-only
+fn cameras(doc: &LayerDoc) -> Result<Cameras> {
+    let ids = |key: &str, value: &serde_json::Value| -> Result<Vec<String>> {
+        let wrong = || {
+            Diagnostic::new(
+                Kind::WrongType,
+                format!("`{key}` is not a list of layer ids"),
+            )
+            .at(key)
+            .expected(CAMERAS_FORM)
+        };
+        let list = value
+            .as_array()
+            .filter(|l| !l.is_empty())
+            .ok_or_else(wrong)?;
+        let mut ids: Vec<String> = Vec::with_capacity(list.len());
+        for id in list {
+            let id = id.as_str().ok_or_else(wrong)?;
+            if ids.iter().any(|seen| seen == id) {
+                return Err(
+                    Diagnostic::new(Kind::Invalid, format!("`{key}` names `{id}` twice"))
+                        .at(key)
+                        .expected("each camera once"),
+                );
+            }
+            ids.push(id.to_owned());
+        }
+        Ok(ids)
+    };
+    match (doc.seen_by.as_ref(), doc.hidden_from.as_ref()) {
+        (Some(_), Some(_)) => Err(Diagnostic::new(
+            Kind::Conflict,
+            "`seen-by` and `hidden-from` both say which cameras see the layer",
+        )
+        .at(HIDDEN_FROM)
+        .expected(r#"one of them: "seen-by" for the cameras it shows in, "hidden-from" for those it does not"#)),
+        (Some(only), None) => ids(SEEN_BY, only).map(Cameras::Only),
+        (None, Some(except)) => ids(HIDDEN_FROM, except).map(Cameras::Except),
+        (None, None) => Ok(Cameras::All),
+    }
+}
+
+/// Every camera a layer of `layers` names in `seen-by` or `hidden-from`
+/// is a camera layer of the list ([D133]), and the layer is one that is
+/// seen: not a camera, whose view picks the camera, nor an audio layer,
+/// which draws nothing.
+///
+/// [D133]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d133-a-layer-may-be-seen-through-some-cameras-only
+fn seen(layers: &[Layer]) -> Result<()> {
+    let is_camera = |layer: &Layer| matches!(layer.content, Content::Camera(_));
+    for layer in layers {
+        let key = match &layer.cameras {
+            Cameras::All => continue,
+            Cameras::Only(_) => SEEN_BY,
+            Cameras::Except(_) => HIDDEN_FROM,
+        };
+        let place = |d: Diagnostic| d.at(key).under(Place::of_layer(&layer.id));
+        let unseen = match &layer.content {
+            Content::Camera(_) => Some("a camera picks the view, so it is not seen through one"),
+            Content::Audio(_) => Some("an audio layer draws nothing to be seen"),
+            _ => None,
+        };
+        if let Some(why) = unseen {
+            return Err(place(
+                Diagnostic::new(Kind::Conflict, format!("`{}`: {why}", layer.id))
+                    .expected(format!("`{key}` on a layer that draws")),
+            ));
+        }
+        for id in layer.cameras.named() {
+            match layers.iter().find(|l| &l.id == id) {
+                Some(camera) if is_camera(camera) => {}
+                Some(_) => {
+                    return Err(place(
+                        Diagnostic::new(Kind::Invalid, format!("`{id}` is not a camera"))
+                            .expected(CAMERAS_FORM),
+                    ));
+                }
+                None => {
+                    let cameras: Vec<&str> = layers
+                        .iter()
+                        .filter(|l| is_camera(l))
+                        .map(|l| l.id.as_str())
+                        .collect();
+                    let unknown = match cameras.is_empty() {
+                        true => {
+                            Diagnostic::new(Kind::UnknownName, format!("unknown camera `{id}`"))
+                                .expected("a camera layer of the same list, which has none")
+                        }
+                        false => Diagnostic::unknown("camera", id, cameras),
+                    };
+                    return Err(place(unknown));
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Whether `layer` can turn as its `auto-orient` says ([D129]): towards

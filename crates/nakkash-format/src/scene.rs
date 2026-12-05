@@ -228,6 +228,40 @@ pub struct Layer {
     ///
     /// [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d132-check-measures-what-can-show-tells-copies-once-and-skips-what-is-intended
     pub intended: Vec<CheckRule>,
+    /// The cameras of its list it is seen through ([D133]): all of them
+    /// unless it names some.
+    ///
+    /// [D133]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d133-a-layer-may-be-seen-through-some-cameras-only
+    pub cameras: Cameras,
+}
+
+/// The cameras a layer is seen through ([D133]), named by the ids of
+/// camera layers of its own list. While its composition is seen through
+/// a camera it is not seen through, the layer is not drawn, as outside
+/// its span; it still moves its children, and its sound plays on.
+///
+/// [D133]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d133-a-layer-may-be-seen-through-some-cameras-only
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Cameras {
+    /// Every camera, and the default view of a composition with none
+    /// showing.
+    #[default]
+    All,
+    /// These cameras alone (`seen-by`): a shot's own props.
+    Only(Vec<String>),
+    /// Every camera but these, and the default view (`hidden-from`): a
+    /// ceiling the top view looks through.
+    Except(Vec<String>),
+}
+
+impl Cameras {
+    /// The camera ids it names, none for [`Cameras::All`].
+    pub fn named(&self) -> &[String] {
+        match self {
+            Cameras::All => &[],
+            Cameras::Only(ids) | Cameras::Except(ids) => ids,
+        }
+    }
 }
 
 /// A check rule a layer may say it breaks on purpose ([D132]), named as

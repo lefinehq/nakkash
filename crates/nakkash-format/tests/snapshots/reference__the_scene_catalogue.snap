@@ -76,7 +76,9 @@ expression: text
     "mblur",
     "3d",
     "auto-orient",
-    "check"
+    "check",
+    "seen-by",
+    "hidden-from"
   ],
   "layer_properties": [
     {

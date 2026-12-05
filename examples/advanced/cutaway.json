@@ -1,0 +1,43 @@
+{
+  "nakkash": 1,
+  "size": "1280x720",
+  "fps": 30,
+  "dur": "6s",
+  "bg": "#F4EEE2",
+  "layers": [
+    {"id": "floor", "3d": true, "rect": "900x700", "fill": "#E9DCC6", "position": [640, 560], "z": 300, "rotate-x": 90},
+    {"id": "rug", "3d": true, "rect": "420x280 r24", "fill": "#E07A5F", "position": [640, 559], "z": 330, "rotate-x": 90},
+    {"id": "back-wall", "3d": true, "rect": "900x420", "fill": "#BFD7EA", "position": [640, 350], "z": 650, "hidden-from": ["top"]},
+    {"id": "left-wall", "3d": true, "rect": "700x420", "fill": "#A9C5DD", "position": [190, 350], "z": 300, "rotate-y": 90, "hidden-from": ["top"]},
+    {"id": "ceiling", "3d": true, "rect": "900x700", "fill": "#3A3352", "position": [640, 140], "z": 300, "rotate-x": 90, "hidden-from": ["top"]},
+    {"id": "table", "3d": true, "rect": "220x120 r12", "fill": "#2E86AB", "position": [640, 490], "z": 300, "rotate-x": 90},
+    {
+      "id": "plan",
+      "text": "Living room · 6.3 × 4.9 m",
+      "font": "Inter Variable 34 700",
+      "fill": "#1F1A2E",
+      "at": "center 640",
+      "seen-by": ["top"],
+      "in": "fade-up 24px 12f out-cubic @3.2s"
+    },
+    {
+      "id": "wide",
+      "camera": true,
+      "position": [640, 380],
+      "z": -1900,
+      "target": [640, 420],
+      "target-z": 300,
+      "span": "0s-3s",
+      "anim": {"x": "560 -> 720 @0-3s in-out-sine"}
+    },
+    {
+      "id": "top",
+      "camera": true,
+      "position": [640, -700],
+      "z": 300,
+      "target": [640, 560],
+      "target-z": 300.1,
+      "span": "3s-6s"
+    }
+  ]
+}
