@@ -3201,6 +3201,111 @@ expression: text
       "timed": true
     },
     {
+      "name": "starfield",
+      "role": "effect",
+      "doc": "draws stars on a grid over the layer flying towards the viewer, each the colour of the layer under it, in place of the layer",
+      "primary": {
+        "property": "speed"
+      },
+      "properties": [
+        {
+          "name": "scatter",
+          "type": "number",
+          "rest": {
+            "value": "100"
+          },
+          "components": [],
+          "range": [
+            -10000.0,
+            10000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far each star strays from its grid point, in % of a cell"
+        },
+        {
+          "name": "speed",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            -100.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many passes of the depths the field flies a second, from the layer's plane to a quarter of its depth; below 0 it flies away"
+        },
+        {
+          "name": "phase",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -1000000.0,
+            1000000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far through a pass the field is, in degrees: 360 is one pass"
+        },
+        {
+          "name": "spacing",
+          "type": "number",
+          "rest": {
+            "value": "4"
+          },
+          "components": [],
+          "range": [
+            0.01,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far apart the grid's stars are, in units of 3 px"
+        },
+        {
+          "name": "size",
+          "type": "number",
+          "rest": {
+            "value": "100"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how large the stars are, in % of 3 px across on the layer's plane"
+        },
+        {
+          "name": "blend",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much of the layer's own drawing is mixed back in, 0 to 1"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": true
+    },
+    {
       "name": "displacement-map",
       "role": "effect",
       "doc": "moves each pixel by the levels of another layer, the map",

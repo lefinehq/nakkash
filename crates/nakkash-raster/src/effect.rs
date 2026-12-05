@@ -29,7 +29,7 @@ use crate::style::Color;
 use crate::total::Total;
 use crate::{
     blur, channel, colour, composite, contour, cycle, distort, generate, lens, light, particles,
-    radial, vector,
+    radial, starfield, vector,
 };
 
 /// The type of one effect parameter.
@@ -1047,6 +1047,59 @@ pub const EFFECTS: &[EffectSpec] = &[
         apply: Apply::Pixels {
             over: None,
             pixels: particles::particles,
+        },
+    },
+    EffectSpec {
+        name: "starfield",
+        params: &[
+            ParamSpec {
+                name: "scatter",
+                default: ParamValue::Number(100.0),
+                range: Some((-10_000.0, 10_000.0)),
+                choices: &[],
+                doc: "how far each star strays from its grid point, in % of a cell",
+            },
+            ParamSpec {
+                name: "speed",
+                default: ParamValue::Number(1.0),
+                range: Some((-100.0, 100.0)),
+                choices: &[],
+                doc: "how many passes of the depths the field flies a second; below 0 it flies away",
+            },
+            ParamSpec {
+                name: "phase",
+                default: ParamValue::Number(0.0),
+                range: Some((-1_000_000.0, 1_000_000.0)),
+                choices: &[],
+                doc: "how far through a pass the field is, in degrees: 360 is one pass",
+            },
+            ParamSpec {
+                name: "spacing",
+                default: ParamValue::Number(4.0),
+                range: Some((0.01, 1_000.0)),
+                choices: &[],
+                doc: "how far apart the grid's stars are",
+            },
+            ParamSpec {
+                name: "size",
+                default: ParamValue::Number(100.0),
+                range: Some((0.0, 10_000.0)),
+                choices: &[],
+                doc: "how large the stars are, in %",
+            },
+            ParamSpec {
+                name: "blend",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how much of the layer's own drawing is mixed back in, 0 to 1",
+            },
+        ],
+        doc: "draws stars on a grid over the layer flying towards the viewer, each the colour of the layer under it, in place of the layer",
+        reach: anywhere,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: starfield::starfield,
         },
     },
     EffectSpec {
@@ -3345,7 +3398,7 @@ pub struct Effect {
 /// still draws the same at every time and its frames are known to repeat.
 /// A test runs every effect at two times and fails for one that changes
 /// without being here.
-pub(crate) const READS_TIME: &[&str] = &["particles"];
+pub(crate) const READS_TIME: &[&str] = &["particles", "starfield"];
 
 impl Effect {
     /// Writes what the effect is into `h`, for its layer's identity: its

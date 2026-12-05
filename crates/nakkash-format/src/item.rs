@@ -977,6 +977,52 @@ pub static PARTICLES: Registry = Registry {
     ],
 };
 
+/// The properties of a starfield ([D138]).
+///
+/// [D138]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d138-a-starfield-flies-its-layers-grid-towards-the-viewer
+pub static STARFIELD: Registry = Registry {
+    kind: "starfield",
+    rows: &[
+        number(
+            "scatter",
+            100.0,
+            Some((-10_000.0, 10_000.0)),
+            "how far each star strays from its grid point, in % of a cell",
+        ),
+        number(
+            "speed",
+            1.0,
+            Some((-100.0, 100.0)),
+            "how many passes of the depths the field flies a second, from the layer's \
+             plane to a quarter of its depth; below 0 it flies away",
+        ),
+        number(
+            "phase",
+            0.0,
+            Some((-1_000_000.0, 1_000_000.0)),
+            "how far through a pass the field is, in degrees: 360 is one pass",
+        ),
+        number(
+            "spacing",
+            4.0,
+            Some((0.01, 1_000.0)),
+            "how far apart the grid's stars are, in units of 3 px",
+        ),
+        number(
+            "size",
+            100.0,
+            Some((0.0, 10_000.0)),
+            "how large the stars are, in % of 3 px across on the layer's plane",
+        ),
+        number(
+            "blend",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much of the layer's own drawing is mixed back in, 0 to 1",
+        ),
+    ],
+};
+
 /// The properties of the displacement map.
 pub static DISPLACEMENT_MAP: Registry = Registry {
     kind: "displacement-map",
@@ -3019,7 +3065,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 47] = [
+pub static EFFECTS: [ItemKind; 48] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -3273,6 +3319,19 @@ pub static EFFECTS: [ItemKind; 47] = [
         pivots: None,
         timed: true,
         doc: "draws particles a producer sends out over time, in place of the layer",
+    },
+    ItemKind {
+        name: "starfield",
+        role: Role::Effect,
+        registry: &STARFIELD,
+        primary: Primary::Property("speed"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: true,
+        doc: "draws stars on a grid over the layer flying towards the viewer, each the colour of \
+              the layer under it, in place of the layer",
     },
     ItemKind {
         name: "displacement-map",
