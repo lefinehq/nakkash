@@ -200,3 +200,10 @@ error: `Georgia` is not one of the scene's typefaces, which are locked by `typef
 - **A stable elbow:** `cw` keeps the elbow above the line from the base to the point at every frame, and the limits (`-170 -10` and `10 170`) keep the arm off the floor and the joint from folding flat.
 - **Layers bound to bones:** the arm's bars, the hinges and the shade are ordinary `rect` and `shapes` layers whose `parent` is a bone.
 - **Motion blur on a rig:** `mblur` on the bones blurs what they carry, posed at each moment of the shutter as the frame poses it.
+
+## Glow by alpha
+
+[`alpha-glow.json`](alpha-glow.json), 4 s. A dark badge that glows past its edges in two colours.
+
+- **`"based-on":"alpha"`** ([D140](../../docs/design/decisions.md#d140-a-glow-may-be-based-on-alpha)) takes the glow's light from the badge's opacity, not its colours: the badge is near black, which a glow based on colour channels would leave dark.
+- **`"colors":"a-and-b"`** colours the light by a ramp read at its spread alpha: `sawtooth-b-a` runs from violet (`color-b`) where the light is faint, far out, to amber (`color-a`) where it is whole, at the badge's edge. With `behind-original` and `normal` the badge is laid over its light and covers it, so only the halo shows.

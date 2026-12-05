@@ -454,6 +454,7 @@ glow composite = "with-original"
 glow operation = "add"
 glow colors = "original"
 glow looping = "triangle-a-b-a"
+glow based-on = "color-channels"
 sharpen amount = Number(0.0)
 simple-choker choke = Number(0.0)
 find-edges blend = Number(0.0)

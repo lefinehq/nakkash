@@ -2188,7 +2188,8 @@ pub static GLOW: Registry = Registry {
             "threshold",
             0.6,
             Some((0.0, 1.0)),
-            "the level below which a colour channel gives no light, 0 to 1",
+            "the level below which a colour channel gives no light, or with `based-on` `alpha` \
+             a pixel's alpha, 0 to 1",
         ),
         number(
             "radius",
@@ -2216,7 +2217,8 @@ pub static GLOW: Registry = Registry {
             "loops",
             1.0,
             Some((0.0, 127.0)),
-            "how many loops of the ramp the light's levels from 0 to 1 run through",
+            "how many loops of the ramp, each one way between A and B, the light's levels from 0 \
+             to 1 run through",
         ),
         number(
             "phase",
@@ -4352,7 +4354,8 @@ pub static EFFECTS: [ItemKind; 49] = [
                 default: "original",
                 doc: "`original` lights each bright channel in its own colour; `a-and-b` lights \
                       in the colour a ramp between `color-a` and `color-b` gives at the light's \
-                      level, the luma of its spread colour",
+                      level: the luma of its spread colour, or its spread alpha with `based-on` \
+                      `alpha`",
             },
             SettingSpec {
                 name: "looping",
@@ -4363,8 +4366,17 @@ pub static EFFECTS: [ItemKind; 49] = [
                     "sawtooth-b-a",
                 ],
                 default: "triangle-a-b-a",
-                doc: "the shape of each of the ramp's loops: from A to B and back, from B to A \
-                      and back, from A to B, or from B to A",
+                doc: "how the ramp runs through its loops, each one way between A and B: from A \
+                      to B and back in the next loop, from B to A and back, from A to B in each, \
+                      or from B to A in each",
+            },
+            SettingSpec {
+                name: "based-on",
+                choices: &["color-channels", "alpha"],
+                default: "color-channels",
+                doc: "`color-channels` lights each colour channel at or past `threshold`; \
+                      `alpha` lights the whole of each pixel whose alpha is at or past it, so an \
+                      opaque layer glows past its edges",
             },
         ],
         input: None,

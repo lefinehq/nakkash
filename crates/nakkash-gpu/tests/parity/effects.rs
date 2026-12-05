@@ -69,15 +69,18 @@ fn box_blurs_match(
 }
 
 #[rstest]
-#[case::added(0.4, 25.0, 1.5, 0)]
-#[case::alone(0.2, 60.0, 3.0, 1)]
-#[case::dim(0.9, 8.0, 0.5, 0)]
-#[case::behind(0.4, 25.0, 1.5, 2)]
+#[case::added(0.4, 25.0, 1.5, 0, 0)]
+#[case::alone(0.2, 60.0, 3.0, 1, 0)]
+#[case::dim(0.9, 8.0, 0.5, 0, 0)]
+#[case::behind(0.4, 25.0, 1.5, 2, 0)]
+#[case::by_alpha(0.5, 25.0, 1.5, 0, 1)]
+#[case::by_alpha_alone(0.9, 8.0, 3.0, 1, 1)]
 fn glows_match(
     #[case] threshold: f32,
     #[case] radius: f32,
     #[case] intensity: f32,
     #[case] composite: u8,
+    #[case] based_on: u8,
 ) {
     let effect = Effect::new(
         "glow",
@@ -86,10 +89,11 @@ fn glows_match(
             ("radius", ParamValue::Number(radius)),
             ("intensity", ParamValue::Number(intensity)),
             ("composite", ParamValue::Choice(composite)),
+            ("based-on", ParamValue::Choice(based_on)),
         ],
     )
     .expect("an effect");
-    let case = format!("{threshold} {radius} {intensity} {composite}");
+    let case = format!("{threshold} {radius} {intensity} {composite} {based_on}");
     effect_matches(
         "glow",
         &case,

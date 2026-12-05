@@ -881,7 +881,7 @@ mod effects {
                     Child::Property(number("ADBE Glo2-0008", 1.0)),
                     Child::Property(number("ADBE Glo2-0009", 3.0)),
                     Child::Property(number("ADBE Glo2-0010", 90.0)),
-                    Child::Property(number("ADBE Glo2-0011", 25.0)),
+                    Child::Property(number("ADBE Glo2-0011", 0.25)),
                     Child::Property(property("ADBE Glo2-0013", Stream::Static(red))),
                 ],
             ),
@@ -901,6 +901,35 @@ mod effects {
         assert!(fx[1].get("colors").is_none(), "{fx}");
         let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
         assert_eq!(what, ["a `colors` the scene does not have"]);
+    }
+
+    /// A glow based on alpha (D140) says so, as one based on colour
+    /// channels does when the project stores it; neither is reported.
+    #[test]
+    fn a_glow_takes_what_it_is_based_on() {
+        let import = imported(vec![
+            group(
+                "ADBE Glo2",
+                vec![
+                    Child::Property(number("ADBE Glo2-0001", 1.0)),
+                    Child::Property(number("ADBE Glo2-0007", 2.0)),
+                ],
+            ),
+            group(
+                "ADBE Glo2",
+                vec![Child::Property(number("ADBE Glo2-0001", 2.0))],
+            ),
+        ])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["based-on"], "alpha", "{fx}");
+        assert_eq!(fx[0]["colors"], "a-and-b", "{fx}");
+        assert_eq!(fx[1]["based-on"], "color-channels", "{fx}");
+        assert!(
+            import.mapping.by_what().is_empty(),
+            "{:?}",
+            import.mapping.by_what()
+        );
     }
 
     /// After Effects' Fill replaces the layer's colour whatever its opacity,

@@ -18,7 +18,9 @@ use crate::effect::{ParamValue, Space};
 use crate::memory;
 use crate::par;
 use crate::pixels::{Pixel, Pixels};
-use crate::plan::{Blur, Glow, GlowColors, GlowComposite, GlowLooping, GlowRamp, Passes, Shadow};
+use crate::plan::{
+    Blur, Glow, GlowBase, GlowColors, GlowComposite, GlowLooping, GlowRamp, Passes, Shadow,
+};
 
 /// A Gaussian's standard deviation per unit of a project's blurriness.
 /// Measured on the corpus against reference renders (see the effects plan).
@@ -396,16 +398,18 @@ pub(crate) const GLOW_OPERATIONS: &[&str] = &[
 ];
 
 /// `glow`'s steps: the light of the layer's bright parts ([`glow_light`]),
+/// or of its opaque ones with `based-on` `alpha` ([`glow_alpha_light`]),
 /// blurred by `radius` as a blurriness, times `intensity`, held to 0 to 1.
 /// Each straight colour channel at or past `threshold` gives its own light
 /// and one below gives none ([D123]). With `composite` `with-original` the
 /// light is laid over the layer by `operation`; with `behind-original` the
 /// layer is laid over the light by it; with `glow-only` the light is drawn
 /// alone. With `colors` `a-and-b` the light takes the colour its ramp
-/// gives at its level ([`GlowRamp`], [D137]).
+/// gives at its level ([`GlowRamp`], [D137], [D140]).
 ///
 /// [D123]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d123-a-glow-holds-each-colour-channel-against-its-threshold
 /// [D137]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d137-a-glow-may-light-in-its-own-a-and-b-colours
+/// [D140]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d140-a-glow-may-be-based-on-alpha
 pub(crate) fn glow_plan(values: &[ParamValue], space: &Space) -> Glow {
     let (threshold, radius, intensity) = (number(values, 0), number(values, 1), number(values, 2));
     let [x, y] = ways(choice(values, 8));
@@ -418,7 +422,12 @@ pub(crate) fn glow_plan(values: &[ParamValue], space: &Space) -> Glow {
         .expect("every glow operation is a row of the operations");
     let sigma = radius * SIGMA_PER_BLURRINESS;
     let [sx, sy] = scales(space);
+    let based_on = match choice(values, 13) {
+        1 => GlowBase::Alpha,
+        _ => GlowBase::ColorChannels,
+    };
     Glow {
+        based_on,
         threshold,
         blur: Blur::gaussian(
             [
@@ -443,7 +452,7 @@ pub(crate) const GLOW_LOOPING: &[&str] = &[
 ];
 
 /// `glow`'s colours from its values: the ramp's after `intensity`, and
-/// `colors` and `looping` last.
+/// `colors` and `looping` after the other choices.
 fn glow_colors(values: &[ParamValue]) -> GlowColors {
     if choice(values, 11) == 0 {
         return GlowColors::Original;
@@ -466,6 +475,7 @@ fn glow_colors(values: &[ParamValue]) -> GlowColors {
 /// `glow`, see [`glow_plan`].
 pub(crate) fn glow(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let Glow {
+        based_on,
         threshold,
         blur: spread,
         intensity,
@@ -473,18 +483,21 @@ pub(crate) fn glow(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
         operation,
         colors,
     } = glow_plan(values, space);
-    // The bright parts, made from the layer as they are read: the layer is
-    // not copied first.
+    // The parts that light, made from the layer as they are read: the
+    // layer is not copied first.
     let source = pixels.data();
-    let mut light = Pixels::made(pixels.width(), pixels.height(), |i| {
-        glow_light(source[i], threshold)
+    let mut light = Pixels::made(pixels.width(), pixels.height(), |i| match based_on {
+        GlowBase::ColorChannels => glow_light(source[i], threshold),
+        GlowBase::Alpha => glow_alpha_light(source[i], threshold),
     });
     blur(&mut light, &spread);
     par::each(light.data_mut(), |_, p| {
         *p = p.map(|c| (c * intensity).min(1.0));
     });
     if let GlowColors::Ramp(ramp) = colors {
-        par::each(light.data_mut(), |_, p| *p = glow_ramp_light(*p, &ramp));
+        par::each(light.data_mut(), |_, p| {
+            *p = glow_ramp_light(*p, &ramp, based_on);
+        });
     }
     match composite {
         GlowComposite::GlowOnly => *pixels = light,
@@ -496,14 +509,20 @@ pub(crate) fn glow(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     }
 }
 
-/// The spread light `p` in the colour `ramp` gives at its level, the
-/// Rec. 709 luma of its premultiplied colour: that colour times the level,
-/// the light's alpha kept ([D137]). Equal A and B colours light every
-/// covered px in that colour, as bright as the light's own luma.
+/// The spread light `p` in the colour `ramp` gives at its level: the
+/// Rec. 709 luma of its premultiplied colour for a glow based on colour
+/// channels ([D137]), its alpha for one based on alpha ([D140]). The light
+/// is that colour times the level, its alpha kept. Equal A and B colours
+/// light every covered px in that colour, as bright as its level.
 ///
 /// [D137]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d137-a-glow-may-light-in-its-own-a-and-b-colours
-pub(crate) fn glow_ramp_light(p: Pixel, ramp: &GlowRamp) -> Pixel {
-    let level = (LUMA[0] * p[0] + LUMA[1] * p[1] + LUMA[2] * p[2]).clamp(0.0, 1.0);
+/// [D140]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d140-a-glow-may-be-based-on-alpha
+pub(crate) fn glow_ramp_light(p: Pixel, ramp: &GlowRamp, based_on: GlowBase) -> Pixel {
+    let level = match based_on {
+        GlowBase::ColorChannels => LUMA[0] * p[0] + LUMA[1] * p[1] + LUMA[2] * p[2],
+        GlowBase::Alpha => p[3],
+    }
+    .clamp(0.0, 1.0);
     if p[3] <= 0.0 || level <= 0.0 {
         return [0.0; 4];
     }
@@ -513,6 +532,20 @@ pub(crate) fn glow_ramp_light(p: Pixel, ramp: &GlowRamp) -> Pixel {
 
 /// The Rec. 709 luma weights of red, green and blue.
 const LUMA: [f32; 3] = [0.2126, 0.7152, 0.0722];
+
+/// The light premultiplied pixel `p` gives a glow based on alpha of
+/// `threshold`: the whole pixel where its alpha is at or past the
+/// threshold, and none where it is below or clear ([D140]). Its colours
+/// play no part in the test, so a dark opaque pixel lights as much as a
+/// bright one.
+///
+/// [D140]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d140-a-glow-may-be-based-on-alpha
+pub(crate) fn glow_alpha_light(p: Pixel, threshold: f32) -> Pixel {
+    match p[3] {
+        a if a > 0.0 && a >= threshold => p,
+        _ => [0.0; 4],
+    }
+}
 
 /// The light premultiplied pixel `p` gives a glow of `threshold`, After
 /// Effects' Glow Based On Color Channels: each channel whose straight value

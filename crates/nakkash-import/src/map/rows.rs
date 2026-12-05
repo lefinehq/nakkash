@@ -977,6 +977,9 @@ const GLOW_LOOPING: &[(i64, &str)] = &[
     (3, "triangle-a-b-a"),
     (4, "triangle-b-a-b"),
 ];
+/// What a glow's light comes from by the project's codes: the layer's
+/// alpha (1) or its colour channels (2).
+const GLOW_BASES: &[(i64, &str)] = &[(1, "alpha"), (2, "color-channels")];
 const GLOW_COMPOSITE: &[(i64, &str)] = &[
     (1, "behind-original"),
     (2, "with-original"),
@@ -4968,9 +4971,9 @@ pub(super) static KINDS: [Kind; 69] = [
             ),
             row(
                 "ADBE Glo2-0001",
-                To::OnlyDefault("a glow based on alpha"),
+                To::Setting("based-on", GLOW_BASES),
                 Number,
-                Parameter,
+                Absent,
             ),
             row("ADBE Glo2-0002", To::Prop("threshold"), Level, Parameter),
             row("ADBE Glo2-0003", To::Prop("radius"), Number, Parameter),
@@ -5001,7 +5004,7 @@ pub(super) static KINDS: [Kind; 69] = [
             ),
             row("ADBE Glo2-0009", To::Prop("loops"), Number, Parameter),
             row("ADBE Glo2-0010", To::Prop("phase"), Number, Parameter),
-            row("ADBE Glo2-0011", To::Prop("midpoint"), Percent, Parameter),
+            row("ADBE Glo2-0011", To::Prop("midpoint"), Number, Parameter),
             row("ADBE Glo2-0012", To::Prop("color-a"), Color, Parameter),
             row("ADBE Glo2-0013", To::Prop("color-b"), Color, Parameter),
             row(

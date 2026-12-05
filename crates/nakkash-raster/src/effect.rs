@@ -3204,7 +3204,8 @@ pub const EFFECTS: &[EffectSpec] = &[
                 default: ParamValue::Number(0.6),
                 range: Some((0.0, 1.0)),
                 choices: &[],
-                doc: "the level below which a colour channel gives no light",
+                doc: "the level below which a colour channel, or the alpha when based on alpha, \
+                      gives no light",
             },
             ParamSpec {
                 name: "radius",
@@ -3291,6 +3292,14 @@ pub const EFFECTS: &[EffectSpec] = &[
                 range: None,
                 choices: blur::GLOW_LOOPING,
                 doc: "the shape of each of the ramp's loops",
+            },
+            ParamSpec {
+                name: "based-on",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["color-channels", "alpha"],
+                doc: "whether the light comes from the colour channels past the threshold or \
+                      from the pixels whose alpha is past it",
             },
         ],
         doc: "adds the blurred light of the bright colours",

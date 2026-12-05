@@ -94,8 +94,8 @@ pub use mask::{MaskCoverage, MaskStep, SIGMA_PER_FEATHER, combine_on_cpu};
 pub use picture::{Picture, decode_image};
 pub use pixels::{Pixel, Pixels};
 pub use plan::{
-    Blur, Glow, GlowColors, GlowComposite, GlowLooping, GlowRamp, PLANS, Passes, Plan, PlanSpec,
-    Shadow,
+    Blur, Glow, GlowBase, GlowColors, GlowComposite, GlowLooping, GlowRamp, PLANS, Passes, Plan,
+    PlanSpec, Shadow,
 };
 pub use projected::{Filter, Landing};
 pub use radial::{
