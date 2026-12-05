@@ -6,8 +6,9 @@
 use std::sync::Arc;
 
 use kurbo::{Affine, Rect, Vec2};
-use nakkash_format::Value;
 use nakkash_format::property::{PROPERTIES, Prop, PropertySpec};
+use nakkash_format::value::ValueType;
+use nakkash_format::{AutoOrient, Value};
 use tracing::instrument;
 
 use crate::animate::{self, AnimatorState, COUNTS, Parts, Turns};
@@ -102,10 +103,12 @@ fn evaluate_nodes(graph: &SceneGraph, comp: &CompGraph, moment: Moment) -> Frame
     let frame = moment.frame;
     let values: Vec<Vec<Value>> = nodes.iter().map(|n| values(n, moment)).collect();
     let mut world: Vec<Option<Placed>> = vec![None; nodes.len()];
+    let camera = camera(comp, frame);
+    let turning = Turning::of(comp, camera, moment, &values, &mut world);
     for i in 0..nodes.len() {
-        place(nodes, &values, &mut world, i);
+        place(&turning, &values, &mut world, i);
     }
-    let view = view(comp, &values, &world, frame);
+    let view = view_of(comp, camera, &values, &world);
     let at = At {
         graph,
         comp,
@@ -218,8 +221,9 @@ pub fn evaluate_node_at(
         })
         .collect();
     let mut world: Vec<Option<Placed>> = vec![None; nodes.len()];
+    let turning = Turning::of(canvas, camera, moment, &values, &mut world);
     for (k, _) in read.iter().enumerate().filter(|(_, read)| **read) {
-        place(nodes, &values, &mut world, k);
+        place(&turning, &values, &mut world, k);
     }
     let view = view_of(canvas, camera, &values, &world);
     let at = At {
@@ -396,12 +400,6 @@ fn node_state(at: At<'_>, i: usize, values: Vec<Value>, world: Placed, need: Nee
     }
 }
 
-/// The camera `comp` is seen through at `frame`: its last camera node that
-/// shows, or the default camera.
-fn view(comp: &CompGraph, values: &[Vec<Value>], world: &[Option<Placed>], frame: f64) -> View {
-    view_of(comp, camera(comp, frame), values, world)
-}
-
 /// The camera node `comp` is seen through at `frame`: its last camera node
 /// that shows, if any.
 fn camera(comp: &CompGraph, frame: f64) -> Option<usize> {
@@ -512,27 +510,172 @@ struct Placed {
     space: Option<glam::DMat4>,
 }
 
+/// What the nodes of one canvas turn by themselves by ([D129]): their own
+/// motion, read from their tracks around the moment, and where the camera
+/// they may face is.
+///
+/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the-camera
+struct Turning<'a> {
+    nodes: &'a [Node],
+    moment: Moment,
+    /// Where the camera is in the composition's space; `None` while the
+    /// camera itself and the nodes it hangs from are placed, which do not
+    /// turn to face it.
+    eye: Option<glam::DVec3>,
+}
+
+impl<'a> Turning<'a> {
+    /// The turning of `comp`'s nodes at `moment`, seen through `camera`
+    /// (its node, or the default camera): the camera and its parents are
+    /// placed first, into `world`, to find where it is.
+    fn of(
+        comp: &'a CompGraph,
+        camera: Option<usize>,
+        moment: Moment,
+        values: &[Vec<Value>],
+        world: &mut [Option<Placed>],
+    ) -> Turning<'a> {
+        let mut turning = Turning {
+            nodes: &comp.nodes,
+            moment,
+            eye: None,
+        };
+        let eye = match camera {
+            Some(i) => place(&turning, values, world, i)
+                .space
+                .expect("a camera is placed in space")
+                .w_axis
+                .truncate(),
+            None => {
+                let default = View::default_for(comp.width, comp.height);
+                default.matrix.inverse().w_axis.truncate()
+            }
+        };
+        turning.eye = Some(eye);
+        turning
+    }
+
+    /// How node `i`, at `values` under `above`, turns by itself before its
+    /// orientation, if it does: a 3D node or a camera by a turn of space,
+    /// whose Z then points along its path or away from the camera.
+    fn turn(&self, i: usize, values: &[Value], above: glam::DMat4) -> Option<glam::DMat4> {
+        let node = &self.nodes[i];
+        let at = || {
+            let [x, y] = values[Prop::POSITION.index()]
+                .as_point()
+                .expect("a point property");
+            let z = values[Prop::Z.index()]
+                .as_number()
+                .expect("a number property");
+            glam::DVec3::new(x, y, z)
+        };
+        match node.auto_orient {
+            AutoOrient::Off => None,
+            AutoOrient::Path => {
+                let heading = heading(node, self.moment, true)?;
+                space::aim(glam::DVec3::ZERO, heading)
+            }
+            AutoOrient::Camera => {
+                // The camera seen from the node's parent, whose space its
+                // position is in.
+                let eye = above.inverse().transform_point3(self.eye?);
+                space::aim(eye, at())
+            }
+        }
+    }
+}
+
+/// The way `node` moves at `moment`, in its parent's space: the change of
+/// its position (and of its depth, with `depth`) a frame either side. Where
+/// it stands still, the way it last moved, else the way it next moves,
+/// which keeps it turned as its path ends or before it starts, as a path's
+/// tangent at its end does. `None` for a node that never moves.
+fn heading(node: &Node, moment: Moment, depth: bool) -> Option<glam::DVec3> {
+    let local = moment.local(&node.timing);
+    let track = |prop: Prop| &node.tracks[prop.index()];
+    let position = track(Prop::POSITION);
+    let z = track(Prop::Z);
+    let at = |frame: f64| {
+        let [x, y] = position
+            .sample_near(frame, local.anchor, ValueType::Point)
+            .as_point()
+            .expect("a point property");
+        let z = match depth {
+            true => z
+                .sample_near(frame, local.anchor, ValueType::Number)
+                .as_number()
+                .expect("a number property"),
+            false => 0.0,
+        };
+        glam::DVec3::new(x, y, z)
+    };
+    let way = |from: f64, to: f64| (at(to) - at(from)).try_normalize();
+    if let Some(now) = way(local.frame - HEADING_STEP, local.frame + HEADING_STEP) {
+        return Some(now);
+    }
+    // The frames its motion can change at: its keys.
+    let mut keys: Vec<f64> = [position, z].into_iter().flat_map(key_frames).collect();
+    keys.sort_by(f64::total_cmp);
+    keys.dedup();
+    let before = keys
+        .iter()
+        .rev()
+        .filter(|&&k| k <= local.frame)
+        .find_map(|&k| way(k - HEADING_STEP, k));
+    before.or_else(|| {
+        keys.iter()
+            .filter(|&&k| k >= local.frame)
+            .find_map(|&k| way(k, k + HEADING_STEP))
+    })
+}
+
+/// How far either side of a moment its heading is read, in frames: close
+/// enough to be the path's tangent, far enough to move every curve.
+const HEADING_STEP: f64 = 1.0 / 64.0;
+
+/// The frames of `track`'s keys.
+fn key_frames(track: &PropertyTrack) -> Vec<f64> {
+    match track {
+        PropertyTrack::Whole(track) => track.keys().iter().map(|key| key.frame).collect(),
+        PropertyTrack::Split(tracks) => tracks
+            .iter()
+            .flat_map(|track| track.keys().iter().map(|key| key.frame))
+            .collect(),
+    }
+}
+
 /// Node `i`'s place, its parents' first. Validation rules out parent
 /// cycles, so the recursion ends.
 ///
 /// A 3D node under a flat parent moves with the parent's transform lifted
 /// into space; a flat node under a 3D parent moves with the parent seen
-/// straight on, without its depth.
-fn place(nodes: &[Node], values: &[Vec<Value>], world: &mut [Option<Placed>], i: usize) -> Placed {
+/// straight on, without its depth. A node that turns by itself turns as
+/// `turning` says ([D129]).
+///
+/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the-camera
+fn place(
+    turning: &Turning<'_>,
+    values: &[Vec<Value>],
+    world: &mut [Option<Placed>],
+    i: usize,
+) -> Placed {
     if let Some(done) = world[i] {
         return done;
     }
-    let parent = nodes[i].parent.map(|p| place(nodes, values, world, p));
+    let nodes = turning.nodes;
+    let parent = nodes[i].parent.map(|p| place(turning, values, world, p));
     let node = &nodes[i];
     let placed = match (node.three_d, &node.content) {
         (true, content) => {
-            let own = match content {
-                NodeContent::Camera { aim } => space::camera_matrix(&values[i], *aim),
-                _ => space::local_matrix(&values[i]),
-            };
             let above = parent.map_or(glam::DMat4::IDENTITY, |p| {
                 p.space.unwrap_or_else(|| space::lift(p.flat))
             });
+            let turn = turning.turn(i, &values[i], above);
+            let own = match (content, turn) {
+                (NodeContent::Camera { .. }, Some(turn)) => space::camera_turned(&values[i], turn),
+                (NodeContent::Camera { aim }, None) => space::camera_matrix(&values[i], *aim),
+                (_, turn) => space::oriented_matrix(&values[i], turn),
+            };
             let matrix = above * own;
             Placed {
                 flat: space::flatten(matrix),
@@ -541,8 +684,15 @@ fn place(nodes: &[Node], values: &[Vec<Value>], world: &mut [Option<Placed>], i:
         }
         (false, _) => {
             let above = parent.map_or(Affine::IDENTITY, |p| p.space.map_or(p.flat, space::flatten));
+            // A flat node turns in its plane: its X axis along its path.
+            let turn = match node.auto_orient {
+                AutoOrient::Path => {
+                    heading(node, turning.moment, false).map(|way| way.y.atan2(way.x).to_degrees())
+                }
+                AutoOrient::Off | AutoOrient::Camera => None,
+            };
             Placed {
-                flat: above * local_transform(&values[i]),
+                flat: above * oriented_transform(&values[i], turn),
                 space: None,
             }
         }
@@ -558,6 +708,17 @@ fn place(nodes: &[Node], values: &[Vec<Value>], world: &mut [Option<Placed>], i:
 /// # Panics
 /// If `values` does not follow the registry's types.
 pub fn local_transform(values: &[Value]) -> Affine {
+    oriented_transform(values, None)
+}
+
+/// A node's own transform from its values, as [`local_transform`], its
+/// rotation grown by `turn` degrees when it turns along its path ([D129]).
+///
+/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the-camera
+///
+/// # Panics
+/// If `values` does not follow the registry's types.
+pub fn oriented_transform(values: &[Value], turn: Option<f64>) -> Affine {
     let point = |prop: Prop| {
         let [x, y] = values[prop.index()].as_point().expect("a point property");
         Vec2::new(x, y)
@@ -565,6 +726,10 @@ pub fn local_transform(values: &[Value]) -> Affine {
     let rotate = values[Prop::ROTATE.index()]
         .as_number()
         .expect("a number property");
+    let rotate = match turn {
+        Some(turn) => rotate + turn,
+        None => rotate,
+    };
     let scale = point(Prop::SCALE);
     Affine::translate(point(Prop::POSITION))
         * Affine::rotate(rotate.to_radians())

@@ -25,11 +25,11 @@ use crate::doc::{
 use crate::edit_word::NONE;
 use crate::item::{EFFECTS, FINISH, MASKS, Reads, SHAPES};
 use crate::parse::key::{
-    ADJUST, ANIM, ANIMATE, AT, AUDIO, BG, BLEND, BOX, CAMERA, COLLAPSE, COMP, COMPS, CONTINUOUS,
-    CROP, CUTOUT, DUR, FILL, FINISH as FINISH_KEY, FIT, FONT, FPS, FX, ID, IMAGE, IN, LABELS,
-    LAYERS, MASK, MATTE, MOTION, NAKKASH, OFFSET, OUT, OVERRIDES, PARAGRAPHS, PARENT, PIVOT,
-    PRESETS, RECT, RUNS, SHAPES as SHAPES_KEY, SHUTTER, SIZE, SPAN, STRETCH, STYLE, TEXT, THREE_D,
-    TRACKS, VIDEO, comp_path, layer_path,
+    ADJUST, ANIM, ANIMATE, AT, AUDIO, AUTO_ORIENT, BG, BLEND, BOX, CAMERA, COLLAPSE, COMP, COMPS,
+    CONTINUOUS, CROP, CUTOUT, DUR, FILL, FINISH as FINISH_KEY, FIT, FONT, FPS, FX, ID, IMAGE, IN,
+    LABELS, LAYERS, MASK, MATTE, MOTION, NAKKASH, OFFSET, OUT, OVERRIDES, PARAGRAPHS, PARENT,
+    PIVOT, PRESETS, RECT, RUNS, SHAPES as SHAPES_KEY, SHUTTER, SIZE, SPAN, STRETCH, STYLE, TEXT,
+    THREE_D, TRACKS, VIDEO, comp_path, layer_path,
 };
 use crate::parse::layer_keys;
 use crate::preset::{PresetSpec, Start, expand_as_anim, lookup, names};
@@ -39,9 +39,11 @@ use crate::slots::{Declared, Slot};
 use crate::units::{Color, SPAN_EXPECTED, Size, Time, TimeSpan};
 use crate::value::{Value, ValueType};
 use crate::when::{Base, Moment, Moments, add, label_name};
+use strum::VariantNames;
+
 use crate::{
-    Address, AudioContent, BLEND_MODES, CameraContent, Comp, CompContent, Content, Curve,
-    ImageContent, Layer, MediaFit, Scene, Step, VideoContent, fmt_num,
+    Address, AudioContent, AutoOrient, BLEND_MODES, CameraContent, Comp, CompContent, Content,
+    Curve, ImageContent, Layer, MediaFit, Scene, Step, VideoContent, fmt_num,
 };
 
 use crate::Place;
@@ -650,6 +652,12 @@ fn layer(doc: &LayerDoc, context: &Context, before: Option<(Time, Time)>) -> Res
         },
         mblur: doc.mblur.unwrap_or(false),
         three_d: doc.three_d.unwrap_or(false),
+        auto_orient: match doc.auto_orient.as_deref() {
+            Some(name) => name.parse().map_err(|_| {
+                Diagnostic::unknown("auto-orient", name, AutoOrient::VARIANTS).at(AUTO_ORIENT)
+            })?,
+            None => AutoOrient::Off,
+        },
     };
     let layer = Layer {
         adjust: adjusts(doc, &layer)?,
@@ -657,6 +665,7 @@ fn layer(doc: &LayerDoc, context: &Context, before: Option<(Time, Time)>) -> Res
         ..layer
     };
     depth(&layer, doc)?;
+    orients(&layer)?;
     finish::lands(&layer)?;
     if let Some(span) = layer.span {
         span_runs_forward(span, context.fps).map_err(|e| e.under(SPAN))?;
@@ -746,6 +755,43 @@ fn depth(layer: &Layer, doc: &LayerDoc) -> Result<()> {
             .expected("`3d` left out on a camera"));
     }
     Ok(())
+}
+
+/// Whether `layer` can turn as its `auto-orient` says ([D129]): towards
+/// the camera only as a plane in 3D space other than a camera, and along
+/// its path only as a camera that does not look at a `target`.
+///
+/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the-camera
+fn orients(layer: &Layer) -> Result<()> {
+    let conflict = |message: String, expected: &'static str| {
+        Err(Diagnostic::new(Kind::Conflict, message)
+            .at(AUTO_ORIENT)
+            .expected(expected))
+    };
+    match (layer.auto_orient, &layer.content) {
+        (AutoOrient::Camera, Content::Camera(_)) => conflict(
+            format!(
+                "`{}` is a camera, which cannot turn to face itself",
+                layer.id
+            ),
+            r#""auto-orient":"path" or "off" on a camera"#,
+        ),
+        (AutoOrient::Camera, _) if !layer.three_d => conflict(
+            format!(
+                "`auto-orient` `camera` turns a plane in 3D space, and `{}` is flat",
+                layer.id
+            ),
+            r#""3d":true on the layer"#,
+        ),
+        (AutoOrient::Path, Content::Camera(camera)) if camera.aim => conflict(
+            format!(
+                "`{}` looks at its `target`, so it cannot also turn along its path",
+                layer.id
+            ),
+            "either `target` or `\"auto-orient\":\"path\"` on a camera",
+        ),
+        _ => Ok(()),
+    }
 }
 
 /// Whether `layer` applies its effects to what is below it: a filter layer

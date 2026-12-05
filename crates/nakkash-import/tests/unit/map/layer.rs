@@ -267,7 +267,7 @@ fn depth_of_field_is_reported_where_it_is_on() {
 }
 
 #[test]
-fn a_light_stays_reported_and_turning_by_itself_is_reported() {
+fn a_light_stays_reported_and_turning_by_itself_is_carried() {
     let mut light = layer(1, "Light", vec![]);
     light.kind = LayerKind::Light;
     light.switches.three_d = true;
@@ -277,17 +277,21 @@ fn a_light_stays_reported_and_turning_by_itself_is_reported() {
     let mut facing = spatial_layer(true, vec![]);
     facing.id = 3;
     facing.switches.orient = AutoOrient::TowardsCamera;
-    let import = imported(vec![light, along, facing]);
-    let mut found = reported(&import);
-    found.sort_unstable();
-    assert_eq!(
-        found,
-        [
-            "lights (drawn as nothing)",
-            "turning along the motion path (drawn as it is turned)",
-            "turning to face the camera (drawn as it is turned)",
-        ]
-    );
+    let mut flat = spatial_layer(false, vec![]);
+    flat.id = 4;
+    flat.switches.orient = AutoOrient::TowardsCamera;
+    let import = imported(vec![light, along, facing, flat]);
+    assert_eq!(reported(&import), ["lights (drawn as nothing)"]);
+    // The flat layer facing the camera takes nothing: the original ignores
+    // the setting there.
+    let mut orients: Vec<&Json> = import.json["layers"]
+        .as_array()
+        .expect("layers")
+        .iter()
+        .filter_map(|layer| layer.get("auto-orient"))
+        .collect();
+    orients.sort_by_key(|v| v.to_string());
+    assert_eq!(orients, [&json!("camera"), &json!("path")]);
 }
 
 #[test]

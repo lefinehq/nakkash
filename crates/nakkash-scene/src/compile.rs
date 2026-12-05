@@ -488,6 +488,7 @@ fn node(
         blend: layer.blend,
         mblur: layer.mblur,
         three_d: layer.three_d,
+        auto_orient: layer.auto_orient,
         inputs: Vec::new(),
         outlines: Vec::new(),
         pivots: Vec::new(),

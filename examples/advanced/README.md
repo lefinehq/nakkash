@@ -58,6 +58,13 @@ nakkash render examples/advanced/<scene>.json --out <scene>.mp4
 - **Holds at both ends:** a bar that has not had its turn holds its first key, and one that is done holds its last.
 - Written by hand, with a group per bar and an ellipse per dot, the same scene is 18 times the size: 13,973 bytes against 752, both minified.
 
+## Cut-outs
+
+[`cut-outs.json`](cut-outs.json), 4 s. Flat props in a 3D set, a cushion, a can and a pile, while the camera swings across; a paper plane flies over them.
+
+- **`"auto-orient":"camera"`** ([D129](../../docs/design/decisions.md#d129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the-camera)) turns each prop to face the camera from wherever it stands, with no keys, so none shows edge-on.
+- **`"auto-orient":"path"`** points the plane's nose the way it flies along its curved path, with `mblur`.
+
 ## Camera and depth
 
 ![Camera and depth](../../docs/media/examples/camera-depth.gif)

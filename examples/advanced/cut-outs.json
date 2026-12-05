@@ -1,0 +1,79 @@
+{
+  "nakkash": 1,
+  "size": "1280x720",
+  "fps": 30,
+  "dur": "4s",
+  "bg": "#F4EEE2",
+  "shutter": "180 -90 16",
+  "layers": [
+    {
+      "id": "floor",
+      "3d": true,
+      "rect": "1600x900",
+      "fill": "#E9DCC6",
+      "at": "640 560",
+      "z": 300,
+      "rotate-x": 90
+    },
+    {
+      "id": "cushion",
+      "3d": true,
+      "auto-orient": "camera",
+      "at": "420 470",
+      "z": 120,
+      "shapes": [
+        {"path": "M-110,-30 C-70,-70 70,-70 110,-30 C130,0 120,40 100,55 C40,75 -40,75 -100,55 C-120,40 -130,0 -110,-30 Z"},
+        {"fill": "#E07A5F"},
+        {"stroke": "#1F1A2E", "width": 4, "join": "round"}
+      ]
+    },
+    {
+      "id": "can",
+      "3d": true,
+      "auto-orient": "camera",
+      "at": "760 450",
+      "z": 380,
+      "shapes": [
+        {"rect": [70, 120], "round": 10},
+        {"fill": "#2E86AB"},
+        {"stroke": "#1F1A2E", "width": 4}
+      ]
+    },
+    {
+      "id": "pile",
+      "3d": true,
+      "auto-orient": "camera",
+      "at": "960 480",
+      "z": 200,
+      "shapes": [
+        {"rect": [160, 40], "round": 6, "position": [0, 30]},
+        {"rect": [130, 40], "round": 6, "position": [0, -10]},
+        {"rect": [100, 40], "round": 6, "position": [0, -50]},
+        {"fill": "#F2CC8F"},
+        {"stroke": "#1F1A2E", "width": 4}
+      ]
+    },
+    {
+      "id": "plane",
+      "auto-orient": "path",
+      "mblur": true,
+      "shapes": [
+        {"path": "M-28,-12 L30,0 L-28,12 L-16,0 Z"},
+        {"fill": "#FFFFFF"},
+        {"stroke": "#1F1A2E", "width": 3, "join": "round"}
+      ],
+      "anim": {"position": "140,220 -> 520,110 -> 900,230 -> 1140,140 @0-4s in-out-sine"}
+    },
+    {
+      "id": "camera",
+      "camera": true,
+      "position": [640, 360],
+      "z": -1600,
+      "target": [640, 440],
+      "anim": {
+        "x": "440 -> 840 @0-4s in-out-sine",
+        "z": "-1500 -> -1300 @0-4s in-out-sine"
+      }
+    }
+  ]
+}

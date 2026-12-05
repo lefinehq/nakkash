@@ -38,6 +38,18 @@ pub fn angles(turn: DQuat) -> [f64; 3] {
 /// # Panics
 /// If `values` does not follow the registry's types.
 pub fn local_matrix(values: &[Value]) -> DMat4 {
+    oriented_matrix(values, None)
+}
+
+/// A 3D node's own matrix from its values, as [`local_matrix`], turned by
+/// `turn` before its orientation and rotations when it turns by itself
+/// ([D129]): towards the camera, or along its path.
+///
+/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the-camera
+///
+/// # Panics
+/// If `values` does not follow the registry's types.
+pub fn oriented_matrix(values: &[Value], turn: Option<DMat4>) -> DMat4 {
     let number = |prop: Prop| values[prop.index()].as_number().expect("a number property");
     let point = |prop: Prop| values[prop.index()].as_point().expect("a point property");
     let [x, y] = point(Prop::POSITION);
@@ -46,7 +58,14 @@ pub fn local_matrix(values: &[Value]) -> DMat4 {
     let orient = values[Prop::ORIENT.index()]
         .as_orientation()
         .expect("an orientation property");
-    DMat4::from_translation(DVec3::new(x, y, number(Prop::Z)))
+    let moved = DMat4::from_translation(DVec3::new(x, y, number(Prop::Z)));
+    // Only a turning node multiplies by its turn, so every other matrix
+    // keeps its bits.
+    let moved = match turn {
+        Some(turn) => moved * turn,
+        None => moved,
+    };
+    moved
         * DMat4::from_quat(orientation(orient))
         * DMat4::from_rotation_x(number(Prop::ROTATE_X).to_radians())
         * DMat4::from_rotation_y(number(Prop::ROTATE_Y).to_radians())
@@ -291,6 +310,23 @@ pub fn camera_matrix(values: &[Value], aims: bool) -> DMat4 {
         true => aim(at, DVec3::new(tx, ty, number(Prop::TARGET_Z))).unwrap_or(DMat4::IDENTITY),
         false => DMat4::IDENTITY,
     };
+    camera_turned(values, turn)
+}
+
+/// A camera's own matrix from its values, turned by `turn` before its
+/// orientation and rotations: towards its target ([`camera_matrix`]), or
+/// along its path ([D129]).
+///
+/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the-camera
+///
+/// # Panics
+/// If `values` does not follow the registry's types.
+pub fn camera_turned(values: &[Value], turn: DMat4) -> DMat4 {
+    let number = |prop: Prop| values[prop.index()].as_number().expect("a number property");
+    let [x, y] = values[Prop::POSITION.index()]
+        .as_point()
+        .expect("a point property");
+    let at = DVec3::new(x, y, number(Prop::Z));
     let orient = values[Prop::ORIENT.index()]
         .as_orientation()
         .expect("an orientation property");

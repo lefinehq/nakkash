@@ -1070,3 +1070,50 @@ fn collapse_applies_to_comp_shapes_and_text_layers_alone() {
         }
     }
 }
+
+/// A layer's `auto-orient` ([D129]): `off` when left out, `path` on any
+/// layer, `camera` on a plane in 3D space.
+#[rstest::rstest]
+#[case::left_out("", crate::AutoOrient::Off)]
+#[case::path_on_a_flat_layer(r#","auto-orient":"path""#, crate::AutoOrient::Path)]
+#[case::camera_on_a_3d_layer(r#","3d":true,"auto-orient":"camera""#, crate::AutoOrient::Camera)]
+fn a_layer_reads_how_it_turns_by_itself(#[case] keys: &str, #[case] want: crate::AutoOrient) {
+    let scene = crate::parse_document(&format!(
+        r#"{{"nakkash":1,"dur":"1s","layers":[{{"id":"a","rect":"1x1"{keys}}}]}}"#
+    ))
+    .unwrap();
+    assert_eq!(scene.scene().root.layers[0].auto_orient, want);
+}
+
+#[rstest::rstest]
+#[case::unknown(r#""rect":"1x1","auto-orient":"spin""#, Kind::UnknownName)]
+#[case::camera_on_a_flat_layer(r#""rect":"1x1","auto-orient":"camera""#, Kind::Conflict)]
+#[case::camera_on_a_camera(r#""camera":true,"auto-orient":"camera""#, Kind::Conflict)]
+#[case::path_on_an_aimed_camera(
+    r#""camera":true,"target":[0,0],"auto-orient":"path""#,
+    Kind::Conflict
+)]
+fn a_turn_the_layer_cannot_take_is_refused(#[case] keys: &str, #[case] kind: Kind) {
+    let error = crate::parse_document(&format!(
+        r#"{{"nakkash":1,"dur":"1s","layers":[{{"id":"a",{keys}}}]}}"#
+    ))
+    .unwrap_err();
+    assert_eq!(error.kind, kind);
+    assert_eq!(
+        error.path.as_ref().map(ToString::to_string).as_deref(),
+        Some("a.auto-orient")
+    );
+    assert!(error.expected.is_some());
+}
+
+#[test]
+fn a_camera_may_turn_along_its_path() {
+    let scene = crate::parse_document(
+        r#"{"nakkash":1,"dur":"1s","layers":[{"id":"cam","camera":true,"auto-orient":"path"}]}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        scene.scene().root.layers[0].auto_orient,
+        crate::AutoOrient::Path
+    );
+}
