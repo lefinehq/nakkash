@@ -49,6 +49,12 @@ fn a_run_prints_its_cases_and_stats_and_writes_its_report() {
             "rest-explicit",
             "--frames",
             "3",
+            // The machine's swap is the host's, not the run's: a shared CI
+            // runner grows it by hundreds of MiB while one generated case
+            // is stopped by its own memory limit, which ends the run there
+            // instead of after its three cases.
+            "--swap-mib",
+            "1000000",
             "--stats",
         ],
     );

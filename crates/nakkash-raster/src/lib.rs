@@ -24,6 +24,7 @@ mod channel;
 mod colour;
 mod composite;
 mod contour;
+mod crossing;
 mod cycle;
 mod distort;
 mod effect;

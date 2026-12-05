@@ -1520,3 +1520,53 @@ fn a_screen_width_holds_as_a_camera_dollies_in(#[case] space: &str) {
         _ => assert!(widths[2] > 2.0 * widths[0], "{widths:?}"),
     }
 }
+
+/// Two squares in 3D space, red flat at depth 0 and blue turned about Y
+/// by `turn` degrees through its middle, both centred on the canvas.
+fn crossed(turn: f64, blue_z: f64) -> String {
+    format!(
+        r##"{{"nakkash":1,"size":"400x300","fps":10,"dur":"1s","bg":"#000000","layers":[
+        {{"id":"red","rect":"200x200","fill":"#FF0000","3d":true,"at":"200 150"}},
+        {{"id":"blue","rect":"200x200","fill":"#0000FF","3d":true,"at":"200 150","z":{blue_z},"rotate-y":{turn}}}]}}"##
+    )
+}
+
+/// The red and blue levels of px `(x, y)` of `image`.
+fn red_blue(image: &nakkash_raster::Image, x: u32, y: u32) -> (u8, u8) {
+    let i = ((y * image.width() + x) * 4) as usize;
+    (image.pixels()[i], image.pixels()[i + 2])
+}
+
+/// Issue 418: planes that cross each hide the other on their own side of
+/// the line where they meet, as one group drawn px by px.
+#[test]
+fn crossing_planes_hide_each_other_on_either_side_of_where_they_meet() {
+    let scene = crossed(50.0, 0.0);
+    let state = session(&scene).frame(0.0).expect("a frame");
+    assert_eq!(paint_groups(&state), [vec![0, 1]]);
+    let image = drawn_at(&scene, 0.0, nakkash_raster::Quality::Precise);
+    let (left, right) = (red_blue(&image, 150, 150), red_blue(&image, 250, 150));
+    // One side shows red, the other blue, both opaque.
+    assert!(
+        (left.0 == 255 && right.1 == 255) || (left.1 == 255 && right.0 == 255),
+        "{left:?} {right:?}"
+    );
+}
+
+/// Issue 418: where no planes cross, every node is a group of its own and
+/// the display list holds no crossing group, so it draws as before.
+#[rstest]
+#[case::apart(0.0, -50.0)]
+#[case::turned_but_in_front(30.0, -300.0)]
+fn planes_that_do_not_cross_draw_whole(#[case] turn: f64, #[case] z: f64) {
+    let scene = crossed(turn, z);
+    let state = session(&scene).frame(0.0).expect("a frame");
+    assert!(paint_groups(&state).iter().all(|group| group.len() == 1));
+    let frame = list(&scene, 0.0);
+    assert!(
+        frame
+            .nodes
+            .iter()
+            .all(|node| !matches!(node, Node::Layer(layer) if layer.crossing))
+    );
+}
