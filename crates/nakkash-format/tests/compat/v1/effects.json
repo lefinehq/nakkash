@@ -31,6 +31,7 @@
 {"id":"sharp","rect":"60x60","fill":"#40A060","at":"380 260","fx":[{"sharpen":50}]},
 {"id":"held","rect":"60x60","fill":"#40A060","at":"300 160","fx":[{"posterize-time":12,"anim":{"frame-rate":"12 -> 8 @0-1s"}},{"fill":"#E4572E","anim":{"opacity":"0 -> 1 @0-1s"}}],"anim":{"x":"260 -> 340 @0-1s"}},
 {"id":"choked","rect":"60x60","fill":"#40A060","at":"220 160","fx":[{"simple-choker":6,"anim":{"choke":"6 -> -4 @0-1s"}}]},
+{"id":"glowing-colours","rect":"40x40","fill":"#FFE000","at":"140 420","fx":[{"glow":6,"colors":"a-and-b","color-a":"#FFFFFF","color-b":"#FF2060","looping":"triangle-a-b-a","loops":2,"phase":45,"midpoint":0.3},{"glow":4,"colors":"a-and-b","looping":"triangle-b-a-b"},{"glow":4,"colors":"a-and-b","looping":"sawtooth-a-b"},{"glow":4,"colors":"a-and-b","looping":"sawtooth-b-a"},{"glow":2,"colors":"original"}]},
 {"id":"edged","rect":"60x60","fill":"#40A060","at":"300 260","fx":[{"find-edges":"light-on-dark","blend":0.2,"anim":{"blend":"0 -> 1 @0-1s"}},{"find-edges":"dark-on-light"}]},
 {"id":"ramped","rect":"80x80","at":"60 160","fx":[{"ramp":0,"start":[0,0],"start-color":"#3B82F6","end":[80,80],"end-color":"#E4572E","shape":"linear"},{"ramp":0.5,"shape":"radial","start":[40,40],"end":[80,40]}]},
 {"id":"quad","rect":"80x80","at":"160 160","fx":[{"four-color":1,"point-1":[0,0],"color-1":"#FF0000","point-2":[80,0],"color-2":"#00FF00","point-3":[0,80],"color-3":"#0000FF","point-4":[80,80],"color-4":"#FFFFFF","blend":150,"mode":"replace"},{"four-color":0.3,"mode":"over"}]},

@@ -18,7 +18,7 @@ mod vector;
 pub(crate) use composite::operation_row;
 
 use nakkash_format::{Diagnostic, Kind, Result};
-use nakkash_raster::{Drawing, Plan, Space};
+use nakkash_raster::{Drawing, GlowColors, Plan, Space};
 
 use crate::Gpu;
 use crate::grid::{Grid, grid};
@@ -33,10 +33,12 @@ pub(crate) fn runs(plan: &Plan) -> bool {
     if let Plan::Distort(distortion) = plan {
         return distort::runs(distortion);
     }
+    // A glow in its own colours runs on the CPU (D137).
     matches!(
         plan,
-        Plan::Blur(_) | Plan::Shadow(_) | Plan::Glow(_) | Plan::SolidComposite(_)
-    ) || colour::runs(plan)
+        Plan::Blur(_) | Plan::Shadow(_) | Plan::SolidComposite(_)
+    ) || matches!(plan, Plan::Glow(g) if g.colors == GlowColors::Original)
+        || colour::runs(plan)
         || matches!(plan, Plan::Radial(r) if radial::runs(r))
         || matches!(plan, Plan::Vector(_) | Plan::Lens(_) | Plan::Bevel(_))
 }

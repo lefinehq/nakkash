@@ -862,6 +862,47 @@ mod effects {
         assert_eq!(what, ["a `operation` the scene does not have"]);
     }
 
+    /// A glow in its own A and B colours (D137) carries its colours and
+    /// its ramp; an arbitrary map, which the scene has no choice for, is
+    /// reported.
+    #[test]
+    fn a_glow_takes_its_own_a_and_b_colours_and_its_ramp() {
+        let red = Value::Color(crate::model::Color {
+            r: 1.0,
+            g: 0.0,
+            b: 0.0,
+            a: 1.0,
+        });
+        let import = imported(vec![
+            group(
+                "ADBE Glo2",
+                vec![
+                    Child::Property(number("ADBE Glo2-0007", 2.0)),
+                    Child::Property(number("ADBE Glo2-0008", 1.0)),
+                    Child::Property(number("ADBE Glo2-0009", 3.0)),
+                    Child::Property(number("ADBE Glo2-0010", 90.0)),
+                    Child::Property(number("ADBE Glo2-0011", 25.0)),
+                    Child::Property(property("ADBE Glo2-0013", Stream::Static(red))),
+                ],
+            ),
+            group(
+                "ADBE Glo2",
+                vec![Child::Property(number("ADBE Glo2-0007", 3.0))],
+            ),
+        ])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["colors"], "a-and-b", "{fx}");
+        assert_eq!(fx[0]["looping"], "sawtooth-a-b", "{fx}");
+        assert_eq!(fx[0]["loops"], 3.0, "{fx}");
+        assert_eq!(fx[0]["phase"], 90.0, "{fx}");
+        assert_eq!(fx[0]["midpoint"], 0.25, "{fx}");
+        assert_eq!(fx[0]["color-b"], json!([1, 0, 0, 1]), "{fx}");
+        assert!(fx[1].get("colors").is_none(), "{fx}");
+        let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
+        assert_eq!(what, ["a `colors` the scene does not have"]);
+    }
+
     /// After Effects' Fill replaces the layer's colour whatever its opacity,
     /// and fades the filled layer by it: the opacity is the scene fill's
     /// `layer-opacity`, and its own `opacity`, the mix with the layer's

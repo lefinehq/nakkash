@@ -2133,6 +2133,35 @@ pub static GLOW: Registry = Registry {
             Some((0.0, 255.0)),
             "what the glow's light is multiplied by",
         ),
+        color(
+            "color-a",
+            [1.0, 1.0, 1.0, 1.0],
+            "the ramp's colour A, with `colors` `a-and-b`",
+        ),
+        color(
+            "color-b",
+            [0.0, 0.0, 0.0, 1.0],
+            "the ramp's colour B, with `colors` `a-and-b`",
+        ),
+        number(
+            "loops",
+            1.0,
+            Some((0.0, 127.0)),
+            "how many loops of the ramp the light's levels from 0 to 1 run through",
+        ),
+        number(
+            "phase",
+            0.0,
+            None,
+            "where the ramp begins, in degrees of a loop",
+        ),
+        number(
+            "midpoint",
+            0.5,
+            Some((0.0, 1.0)),
+            "where in a loop from A to B the two colours mix half and half, 0 to 1; lower \
+             uses less of A",
+        ),
     ],
 };
 
@@ -4226,6 +4255,26 @@ pub static EFFECTS: [ItemKind; 48] = [
                       `silhouette-alpha` and `silhouette-luma` cut it out there; \
                       `premultiplied-over` lays the glow over without holding its colours to its \
                       alpha; `alpha-add` adds their alphas",
+            },
+            SettingSpec {
+                name: "colors",
+                choices: &["original", "a-and-b"],
+                default: "original",
+                doc: "`original` lights each bright channel in its own colour; `a-and-b` lights \
+                      in the colour a ramp between `color-a` and `color-b` gives at the light's \
+                      level, the luma of its spread colour",
+            },
+            SettingSpec {
+                name: "looping",
+                choices: &[
+                    "triangle-a-b-a",
+                    "triangle-b-a-b",
+                    "sawtooth-a-b",
+                    "sawtooth-b-a",
+                ],
+                default: "triangle-a-b-a",
+                doc: "the shape of each of the ramp's loops: from A to B and back, from B to A \
+                      and back, from A to B, or from B to A",
             },
         ],
         input: None,
