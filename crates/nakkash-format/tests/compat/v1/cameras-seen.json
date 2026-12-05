@@ -1,0 +1,8 @@
+{"nakkash":1,"size":"480x270","fps":24,"dur":"2s","bg":"#F4EEE2",
+"layers":[
+{"id":"floor","rect":"300x300","fill":"#E9DCC6","3d":true,"position":[240,195],"rotate-x":90},
+{"id":"ceiling","rect":"300x300","fill":"#3A3352","3d":true,"position":[240,75],"rotate-x":90,"hidden-from":["top"]},
+{"id":"plan","text":"Plan","font":"Inter Variable 24 700","fill":"#E4572E","at":"40 40","seen-by":["top"]},
+{"id":"wide","camera":true,"position":[240,135],"z":-500,"span":"0-1s"},
+{"id":"top","camera":true,"position":[240,135],"z":-500,"rotate-x":-90,"span":"1s-2s"}
+]}

@@ -1157,3 +1157,56 @@ fn a_check_the_layer_cannot_hold_is_refused(
     );
     assert!(error.expected.is_some());
 }
+
+/// Cameras for the tests of `seen-by` and `hidden-from` ([D133]), then
+/// the layer under test.
+fn shot(keys: &str) -> String {
+    format!(
+        r#"{{"nakkash":1,"dur":"1s","layers":[
+            {{"id":"top","camera":true}},{{"id":"side","camera":true}},{{"id":"box","rect":"1x1"}},
+            {{"id":"a",{keys}}}]}}"#
+    )
+}
+
+#[rstest::rstest]
+#[case::left_out(r#""rect":"1x1""#, crate::Cameras::All)]
+#[case::seen_by(r#""rect":"1x1","seen-by":["side","top"]"#, crate::Cameras::Only(vec!["side".into(), "top".into()]))]
+#[case::hidden_from(r#""text":"a","hidden-from":["top"]"#, crate::Cameras::Except(vec!["top".into()]))]
+fn a_layer_reads_the_cameras_it_is_seen_through(#[case] keys: &str, #[case] want: crate::Cameras) {
+    let scene = crate::parse_document(&shot(keys)).unwrap();
+    assert_eq!(scene.scene().root.layers[3].cameras, want);
+}
+
+#[rstest::rstest]
+#[case::not_a_list(r#""rect":"1x1","seen-by":"top""#, Kind::WrongType, "a.seen-by")]
+#[case::empty(r#""rect":"1x1","seen-by":[]"#, Kind::WrongType, "a.seen-by")]
+#[case::twice(
+    r#""rect":"1x1","hidden-from":["top","top"]"#,
+    Kind::Invalid,
+    "a.hidden-from"
+)]
+#[case::both(
+    r#""rect":"1x1","seen-by":["top"],"hidden-from":["side"]"#,
+    Kind::Conflict,
+    "a.hidden-from"
+)]
+#[case::unknown(r#""rect":"1x1","seen-by":["front"]"#, Kind::UnknownName, "a.seen-by")]
+#[case::not_a_camera(r#""rect":"1x1","seen-by":["box"]"#, Kind::Invalid, "a.seen-by")]
+#[case::on_a_camera(
+    r#""camera":true,"hidden-from":["top"]"#,
+    Kind::Conflict,
+    "a.hidden-from"
+)]
+fn cameras_the_layer_cannot_be_seen_through_are_refused(
+    #[case] keys: &str,
+    #[case] kind: Kind,
+    #[case] path: &str,
+) {
+    let error = crate::parse_document(&shot(keys)).unwrap_err();
+    assert_eq!(error.kind, kind, "{error:?}");
+    assert_eq!(
+        error.path.as_ref().map(ToString::to_string).as_deref(),
+        Some(path)
+    );
+    assert!(error.expected.is_some());
+}

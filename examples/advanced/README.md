@@ -183,3 +183,11 @@ error: `Georgia` is not one of the scene's typefaces, which are locked by `typef
 - **A bleeding orb** in the top corner says so: `"check":{"offscreen":"intended","unsafe":"intended"}`.
 - **A ticker** runs a strip and its shadow across the bottom; the `comp` layer that draws them says the strip's bleed is intended, and the rule holds for the layers inside it. Without it the strip's finding is printed once, naming its shadow as a copy.
 - **A white caption ringed in a dark outline** on the white ground reads against its outline, so `contrast` passes it.
+
+## Cutaway
+
+[`cutaway.json`](cutaway.json), 6 s. A room seen through a wide camera, then cut to a camera straight above it, which looks through its ceiling and walls ([D133](../../docs/design/decisions.md#d133-a-layer-may-be-seen-through-some-cameras-only)).
+
+- **The cut** is written once, on the cameras' spans: `wide` for the first 3 s, `top` for the rest.
+- **`hidden-from`:** the ceiling and the two walls name `top`, so the top view shows the floor, the rug and the table, with no opacity keys at the cut.
+- **`seen-by`:** the plan's caption names `top` alone, so it shows only in the top view, and its entrance plays as the shot opens.
