@@ -14,6 +14,7 @@ use vello_cpu::{
 
 use crate::accel::{Accelerator, Amount, Share, Surface, Texels, held_by};
 use crate::blend::BlendMode;
+use crate::crossing;
 use crate::effect::{Drawing, Effect, EffectContext, Input, Move, Reach, Space};
 use crate::homography::Homography;
 use crate::image::Image;
@@ -993,6 +994,9 @@ impl<'a> Painter<'a> {
         if opacity <= 0.0 {
             return self.nothing_laid(layer.blend);
         }
+        if layer.crossing {
+            return self.crossing(layer, parent);
+        }
         if let Some(projection) = &layer.projection {
             let density = Density::AtLeast(0.0);
             return self.projected(layer, projection, &steps, opacity, parent, density);
@@ -1288,6 +1292,61 @@ impl<'a> Painter<'a> {
             sub.on_plane(layer, steps, clip.as_ref(), plan.local)
         })?;
         self.lay_drawn(layer, laid, opacity, parent)
+    }
+
+    /// Draws a group of planes that cross ([D131]): each of its children,
+    /// a projected layer, laid alone onto the canvas's grid as a projected
+    /// layer is, then all composited px by px, the farthest first
+    /// ([`crossing::composite`]), and laid on what is below.
+    ///
+    /// [D131]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d131-planes-that-cross-are-resolved-px-by-px
+    fn crossing(&mut self, group: &Layer, parent: Affine) -> Result<()> {
+        let to_canvas = Homography::from(parent);
+        let mut planes = Vec::with_capacity(group.children.len());
+        for child in &group.children {
+            let Node::Layer(layer) = child else {
+                continue;
+            };
+            let Some(projection) = &layer.projection else {
+                continue;
+            };
+            let steps = Steps::of(layer, children_floated(layer, self.floats()));
+            let opacity = layer.opacity * steps.moved.opacity;
+            if opacity <= 0.0 {
+                continue;
+            }
+            let matrix = to_canvas * projection.matrix;
+            // A plane seen edge-on covers no px to resolve.
+            let Some(back) = matrix.inverse() else {
+                continue;
+            };
+            let maps: Vec<Homography> = match projection.samples.is_empty() {
+                true => vec![matrix],
+                false => projection.samples.iter().map(|s| to_canvas * *s).collect(),
+            };
+            let extent = projected::extent(layer);
+            let reach = projected::read_reach(layer);
+            let density = Density::AtLeast(0.0);
+            let Some(plan) = Plan::at(extent, reach, &maps, self.width, self.height, density)
+            else {
+                continue;
+            };
+            let clip = layer.shown_clip();
+            let laid = self.laid(&plan, &maps, |sub| {
+                sub.on_plane(layer, &steps, clip.as_ref(), plan.local)
+            })?;
+            planes.push(crossing::Plane {
+                pixels: laid.into_pixels(self.accel)?,
+                opacity,
+                nearness: back.rows()[2],
+            });
+        }
+        if planes.is_empty() {
+            return Ok(());
+        }
+        let resolved = crossing::composite(&planes, self.width, self.height);
+        drop(planes);
+        self.draw_pixels(Surface::Cpu(resolved))
     }
 
     /// Lays `laid`, a layer's pixels on the canvas's grid, with `opacity`,

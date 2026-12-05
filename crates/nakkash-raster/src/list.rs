@@ -131,6 +131,14 @@ pub struct Layer {
     ///
     /// [D122]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d122-an-uncollapsed-composition-is-drawn-on-its-own-px-and-resampled
     pub rasterized: bool,
+    /// Planes that cross ([D131]): its children, each a projected layer
+    /// laid plainly, are drawn each alone onto the canvas's grid and
+    /// composited px by px, the farthest at each px first, rather than one
+    /// whole layer over another. Only the layer itself, plain otherwise,
+    /// holds them.
+    ///
+    /// [D131]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d131-planes-that-cross-are-resolved-px-by-px
+    pub crossing: bool,
 }
 
 /// A mark a producer gives layers whose children draw the same
@@ -280,6 +288,7 @@ impl Layer {
             projection: None,
             shared: None,
             rasterized: false,
+            crossing: false,
         }
     }
 
@@ -294,6 +303,7 @@ impl Layer {
             || !self.motion.is_empty()
             || self.shutter
             || self.projection.is_some()
+            || self.crossing
             || self.matte.is_some()
             || self
                 .children

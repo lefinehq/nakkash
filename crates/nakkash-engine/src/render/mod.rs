@@ -237,10 +237,51 @@ pub(crate) fn display_list(sources: Sources<'_>, state: &FrameState) -> Result<F
 /// `state` its nodes' state at this frame.
 fn nodes(sources: Sources<'_>, at: Canvas, state: &FrameState) -> Result<Vec<Node>> {
     let read = ReadLayers::default();
-    paint_order(state)
-        .into_iter()
-        .filter_map(|i| matted(sources, at, state, i, &read).transpose())
-        .collect()
+    let mut nodes = Vec::new();
+    for group in paint_groups(state) {
+        let drawn: Vec<Node> = group
+            .iter()
+            .filter_map(|&i| matted(sources, at, state, i, &read).transpose())
+            .collect::<Result<_>>()?;
+        match group.len() {
+            1 => nodes.extend(drawn),
+            _ => {
+                let ids: Vec<&str> = group.iter().map(|&i| state.nodes[i].id.as_str()).collect();
+                tracing::debug!(frame = state.frame, ids = ?ids, "planes cross");
+                nodes.extend(crossing(drawn));
+            }
+        }
+    }
+    Ok(nodes)
+}
+
+/// The drawn layers of planes that cross ([D131]), back to front: one
+/// group the rasteriser resolves px by px, holding those it can (a
+/// projected layer laid plainly: normal blend mode, no matte, not
+/// adjusting), after the others, which draw whole in turn.
+///
+/// [D131]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d131-planes-that-cross-are-resolved-px-by-px
+fn crossing(drawn: Vec<Node>) -> Vec<Node> {
+    let resolvable = |node: &Node| match node {
+        Node::Layer(layer) => {
+            layer.projection.is_some()
+                && layer.blend == BlendMode::Normal
+                && layer.matte.is_none()
+                && !layer.adjust
+        }
+        _ => false,
+    };
+    let (planes, whole): (Vec<Node>, Vec<Node>) = drawn.into_iter().partition(resolvable);
+    let mut nodes = whole;
+    match planes.len() {
+        0 => {}
+        1 => nodes.extend(planes),
+        _ => nodes.push(Node::Layer(Layer {
+            crossing: true,
+            ..Layer::new(planes)
+        })),
+    }
+    nodes
 }
 
 /// The layers of one canvas that its effects read, each drawn once and
@@ -266,7 +307,18 @@ impl ReadLayers {
 /// ([`back_to_front`]); a flat node between two runs keeps them apart.
 ///
 /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d58-25d-layers-are-planes-projected-through-a-camera
+#[cfg(test)]
 pub(crate) fn paint_order(state: &FrameState) -> Vec<usize> {
+    paint_groups(state).into_iter().flatten().collect()
+}
+
+/// The visible nodes of `state` that draw, in groups in the order they
+/// draw ([`paint_order`]): one node to a group, but for 3D nodes whose
+/// planes cross where both show, which are one group, back to front, so
+/// the rasteriser resolves them px by px ([D131]).
+///
+/// [D131]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d131-planes-that-cross-are-resolved-px-by-px
+pub(crate) fn paint_groups(state: &FrameState) -> Vec<Vec<usize>> {
     // A node that draws nothing, such as a pivot, splits no run.
     let visible: Vec<usize> = (0..state.nodes.len())
         .filter(|&i| state.nodes[i].visible())
@@ -285,7 +337,7 @@ pub(crate) fn paint_order(state: &FrameState) -> Vec<usize> {
     for run in visible.chunk_by(|&a, &b| deep(a) == deep(b)) {
         match deep(run[0]) {
             true => order.extend(back_to_front(state, run)),
-            false => order.extend_from_slice(run),
+            false => order.extend(run.iter().map(|&i| vec![i])),
         }
     }
     order
@@ -305,8 +357,16 @@ struct Seen {
 /// plane the first in the list; this holds a layer laid just in front of a
 /// larger one in front, however far apart their centres are. Otherwise, and
 /// to break a cycle, the node whose centre is deepest draws first, then the
-/// first in the list. Planes that cross are drawn whole, not cut.
-fn back_to_front(state: &FrameState, run: &[usize]) -> Vec<usize> {
+/// first in the list.
+///
+/// Two whose boxes show over each other and whose planes say nothing that
+/// holds, each crossing the other's plane, are one group with every node
+/// they so meet ([D131]): the group takes the place of its members, its
+/// orders theirs, its depth its deepest centre's and its place in the list
+/// its first member's. A run with no such pair draws as it always did.
+///
+/// [D131]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d131-planes-that-cross-are-resolved-px-by-px
+fn back_to_front(state: &FrameState, run: &[usize]) -> Vec<Vec<usize>> {
     let seen: Vec<Seen> = run
         .iter()
         .map(|&i| {
@@ -320,10 +380,9 @@ fn back_to_front(state: &FrameState, run: &[usize]) -> Vec<usize> {
             }
         })
         .collect();
-    // `after[a]` holds the nodes that draw after `a`; `waiting[b]` counts
-    // the nodes `b` draws after that have not drawn yet.
-    let mut after = vec![Vec::new(); run.len()];
-    let mut waiting = vec![0_usize; run.len()];
+    // Each node's group: the smallest index it is joined to by crossing.
+    let mut group: Vec<usize> = (0..run.len()).collect();
+    let mut orders = Vec::new();
     for a in 0..run.len() {
         for b in a + 1..run.len() {
             let overlap = match (seen[a].footprint, seen[b].footprint) {
@@ -333,37 +392,74 @@ fn back_to_front(state: &FrameState, run: &[usize]) -> Vec<usize> {
             if !overlap {
                 continue;
             }
-            let (first, then) = match space::depth_order(&seen[a].corners, &seen[b].corners) {
-                Some(std::cmp::Ordering::Less | std::cmp::Ordering::Equal) => (a, b),
-                Some(std::cmp::Ordering::Greater) => (b, a),
-                None => continue,
-            };
+            match space::depth_order(&seen[a].corners, &seen[b].corners) {
+                Some(std::cmp::Ordering::Less | std::cmp::Ordering::Equal) => orders.push((a, b)),
+                Some(std::cmp::Ordering::Greater) => orders.push((b, a)),
+                None => {
+                    let (ga, gb) = (root(&mut group, a), root(&mut group, b));
+                    group[ga.max(gb)] = ga.min(gb);
+                }
+            }
+        }
+    }
+    let group: Vec<usize> = (0..run.len()).map(|n| root(&mut group, n)).collect();
+    // `after[g]` holds the groups that draw after `g`; `waiting[g]` counts
+    // the groups `g` draws after that have not drawn yet.
+    let mut after = vec![Vec::new(); run.len()];
+    let mut waiting = vec![0_usize; run.len()];
+    for (a, b) in orders {
+        let (first, then) = (group[a], group[b]);
+        if first != then {
             after[first].push(then);
             waiting[then] += 1;
         }
     }
+    // A group's depth is its deepest member's centre.
+    let mut depth = vec![f64::NEG_INFINITY; run.len()];
+    for n in 0..run.len() {
+        depth[group[n]] = depth[group[n]].max(seen[n].depth);
+    }
     // The deepest first, then the first in the list.
-    let deeper = |a: usize, b: usize| {
-        seen[a]
-            .depth
-            .total_cmp(&seen[b].depth)
-            .then_with(|| b.cmp(&a))
-    };
-    let mut left: Vec<usize> = (0..run.len()).collect();
-    let mut order = Vec::with_capacity(run.len());
+    let deeper = |a: usize, b: usize| depth[a].total_cmp(&depth[b]).then_with(|| b.cmp(&a));
+    let mut left: Vec<usize> = (0..run.len()).filter(|&n| group[n] == n).collect();
+    let mut order = Vec::with_capacity(left.len());
     while !left.is_empty() {
         let free = left.iter().copied().filter(|&n| waiting[n] == 0);
         let next = free
             .max_by(|&a, &b| deeper(a, b))
             .or_else(|| left.iter().copied().max_by(|&a, &b| deeper(a, b)))
-            .expect("a node left");
+            .expect("a group left");
         left.retain(|&n| n != next);
         for &then in &after[next] {
             waiting[then] = waiting[then].saturating_sub(1);
         }
-        order.push(run[next]);
+        // A group's members, the deepest centre first, then list order.
+        let mut members: Vec<usize> = (0..run.len()).filter(|&n| group[n] == next).collect();
+        members.sort_by(|&a, &b| {
+            seen[b]
+                .depth
+                .total_cmp(&seen[a].depth)
+                .then_with(|| a.cmp(&b))
+        });
+        order.push(members.into_iter().map(|n| run[n]).collect());
     }
     order
+}
+
+/// The group `n` is in: the root of its chain in `group`, each link on
+/// the way pointed straight at it.
+fn root(group: &mut [usize], n: usize) -> usize {
+    let mut top = n;
+    while group[top] != top {
+        top = group[top];
+    }
+    let mut at = n;
+    while group[at] != top {
+        let next = group[at];
+        group[at] = top;
+        at = next;
+    }
+    top
 }
 
 /// The canvas of `comp`, from its top left.

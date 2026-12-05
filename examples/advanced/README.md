@@ -64,6 +64,11 @@ nakkash render examples/advanced/<scene>.json --out <scene>.mp4
 
 - **`"auto-orient":"camera"`** ([D129](../../docs/design/decisions.md#d129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the-camera)) turns each prop to face the camera from wherever it stands, with no keys, so none shows edge-on.
 - **`"auto-orient":"path"`** points the plane's nose the way it flies along its curved path, with `mblur`.
+## Crossing planes
+
+[`crossing-planes.json`](crossing-planes.json), 4 s. Two signs turn about one post, crossing each other and the post.
+
+- **Planes that cross** ([D131](../../docs/design/decisions.md#d131-planes-that-cross-are-resolved-px-by-px)) are resolved px by px: each sign hides the other on its own side of the line where they meet, at every angle.
 
 ## Camera and depth
 
