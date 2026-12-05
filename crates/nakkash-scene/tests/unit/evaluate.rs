@@ -698,3 +698,113 @@ fn a_pin_alone_rests_on_its_moving_pivots() {
     assert_eq!((at_start.len(), later.len()), (1, 1));
     assert_ne!(at_start[0].to, later[0].to, "the rig moves the pivots");
 }
+
+/// The angle in degrees a flat node's X axis points at on the canvas.
+fn heading_of(n: &NodeState) -> f64 {
+    let [a, b, ..] = n.transform.as_coeffs();
+    (b.atan2(a).to_degrees() * 1e6).round() / 1e6
+}
+
+/// A flat layer moving from `100,100` to `300,300` over frames 10 to 20,
+/// turning along its path, with its own `rotate`.
+fn along(rotate: f64) -> SceneGraph {
+    graph(&format!(
+        r#"{{"nakkash":1,"dur":"2s","layers":[{{"id":"a","rect":"40x10","auto-orient":"path","rotate":{rotate},
+        "anim":{{"position":"100,100 -> 300,300 @10-20f linear"}}}}]}}"#
+    ))
+}
+
+/// Issue 421: a flat layer turns its X axis along its path, its own
+/// rotation on top; before the path starts and after it ends it keeps the
+/// way the path leaves and arrives.
+#[rstest]
+#[case::moving(15.0, 0.0, 45.0)]
+#[case::with_its_rotation(15.0, 30.0, 75.0)]
+#[case::before_it_moves(2.0, 0.0, 45.0)]
+#[case::after_it_stops(40.0, 0.0, 45.0)]
+fn a_flat_layer_turns_along_its_path(#[case] frame: f64, #[case] rotate: f64, #[case] want: f64) {
+    assert_eq!(heading_of(&evaluate(&along(rotate), frame).nodes[0]), want);
+}
+
+#[test]
+fn a_layer_that_never_moves_does_not_turn_along_its_path() {
+    let g = graph(
+        r#"{"nakkash":1,"dur":"1s","layers":[{"id":"a","rect":"40x10","at":"100 100","auto-orient":"path","rotate":10}]}"#,
+    );
+    assert_eq!(heading_of(&evaluate(&g, 5.0).nodes[0]), 10.0);
+}
+
+/// The unit Z axis of a 3D node in the composition's space.
+fn z_axis(n: &NodeState) -> glam::DVec3 {
+    let z = n.space.expect("a 3D node").z_axis.truncate().normalize();
+    (z * 1e6).round() / 1e6
+}
+
+/// Issue 421: a 3D layer facing the camera turns its Z axis away from the
+/// camera, whichever way the camera stands, with no keys; one in front of
+/// the camera's middle stays as it is.
+#[rstest]
+#[case::straight_ahead(400.0, -1000.0, [0.0, 0.0, 1.0])]
+#[case::to_the_left(-600.0, 0.0, [1.0, 0.0, 1.0])]
+#[case::to_the_right(1400.0, 0.0, [-1.0, 0.0, 1.0])]
+fn a_3d_layer_faces_the_camera(#[case] cx: f64, #[case] cz: f64, #[case] want: [f64; 3]) {
+    let g = graph(&format!(
+        r#"{{"nakkash":1,"size":"800x600","dur":"1s","layers":[
+        {{"id":"card","rect":"100x100","3d":true,"at":"400 300","z":1000,"auto-orient":"camera"}},
+        {{"id":"cam","camera":true,"position":[{cx},300],"z":{cz}}}]}}"#
+    ));
+    let state = evaluate(&g, 0.0);
+    let want = (glam::DVec3::from(want).normalize() * 1e6).round() / 1e6;
+    assert_eq!(z_axis(&state.nodes[0]), want);
+}
+
+#[test]
+fn a_3d_layer_faces_the_default_camera_and_follows_it_through_a_parent() {
+    // No camera: the default one, straight in front of the canvas's
+    // middle. The card sits right of the middle, under a parent turned
+    // about Y, and still faces the camera in the composition's space.
+    let g = graph(
+        r#"{"nakkash":1,"size":"800x600","dur":"1s","layers":[
+        {"id":"rig","pivot":true,"3d":true,"at":"400 300","rotate-y":30},
+        {"id":"card","rect":"100x100","3d":true,"parent":"rig","at":"200 0","z":0,"auto-orient":"camera"}]}"#,
+    );
+    let state = evaluate(&g, 0.0);
+    let card = &state.nodes[1];
+    let world = card.space.expect("a 3D node");
+    // Its position: where its anchor, the rect's middle, lands.
+    let at = world.transform_point3(glam::DVec3::new(50.0, 50.0, 0.0));
+    let eye = glam::DVec3::new(400.0, 300.0, -nakkash_format::property::default_zoom(800.0));
+    let want = ((at - eye).normalize() * 1e6).round() / 1e6;
+    assert_eq!(z_axis(card), want);
+}
+
+/// Issue 421: a 3D layer and a camera turning along their path point
+/// their Z axis the way they move, in depth too.
+#[rstest]
+#[case::layer(r#""rect":"100x100","3d":true"#)]
+#[case::camera(r#""camera":true"#)]
+fn a_3d_node_turns_its_depth_axis_along_its_path(#[case] kind: &str) {
+    let g = graph(&format!(
+        r#"{{"nakkash":1,"size":"800x600","dur":"1s","layers":[
+        {{"id":"n",{kind},"auto-orient":"path","anim":{{"x":"0 -> 100 @0-10f linear","z":"0 -> 100 @0-10f linear"}}}}]}}"#
+    ));
+    let state = evaluate(&g, 5.0);
+    let want = (glam::DVec3::new(1.0, 0.0, 1.0).normalize() * 1e6).round() / 1e6;
+    assert_eq!(z_axis(&state.nodes[0]), want);
+}
+
+#[test]
+fn a_layer_that_does_not_turn_keeps_its_matrix_bit_for_bit() {
+    let json = |orient: &str| {
+        format!(
+            r#"{{"nakkash":1,"size":"800x600","dur":"1s","layers":[
+            {{"id":"card","rect":"100x100","3d":true,"at":"300 200","z":50,"rotate-y":20{orient},
+              "anim":{{"x":"300 -> 500 @0-10f"}}}},
+            {{"id":"flat","rect":"10x10","at":"100 100","rotate":12}}]}}"#
+        )
+    };
+    let off = evaluate(&graph(&json(r#","auto-orient":"off""#)), 4.0);
+    let left_out = evaluate(&graph(&json("")), 4.0);
+    assert_eq!(off.nodes[0].space, left_out.nodes[0].space);
+    assert_eq!(off.nodes[1].transform, left_out.nodes[1].transform);
+}

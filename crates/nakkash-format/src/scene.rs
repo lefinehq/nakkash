@@ -217,6 +217,39 @@ pub struct Layer {
     ///
     /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d58-25d-layers-are-planes-projected-through-a-camera
     pub three_d: bool,
+    /// How it turns by itself ([D129]): along its motion, or to face the
+    /// camera.
+    ///
+    /// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the-camera
+    pub auto_orient: AutoOrient,
+}
+
+/// How a layer turns by itself ([D129]), on top of its own rotation and
+/// orientation.
+///
+/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the-camera
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    Default,
+    strum::EnumString,
+    strum::Display,
+    strum::VariantNames,
+)]
+#[strum(serialize_all = "lowercase")]
+pub enum AutoOrient {
+    /// It does not.
+    #[default]
+    Off,
+    /// It turns along its motion path: a flat layer's X axis, and a 3D
+    /// layer's or a camera's Z axis, point the way it moves.
+    Path,
+    /// A 3D layer turns to face the composition's camera.
+    Camera,
 }
 
 /// The blend modes a layer takes, `normal` first, which is the default.

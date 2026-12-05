@@ -299,6 +299,8 @@ pub struct Node {
     pub mblur: bool,
     /// It is a plane in its composition's 3D space; a camera always is.
     pub three_d: bool,
+    /// How it turns by itself, along its path or to face the camera.
+    pub auto_orient: nakkash_format::AutoOrient,
     /// For each of `fx`, the node of its own list whose drawing it reads,
     /// if it reads one.
     pub inputs: Vec<Option<usize>>,

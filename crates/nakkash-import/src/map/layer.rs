@@ -726,14 +726,18 @@ impl<'p> Walk<'p> {
             }
             _ => {}
         }
+        // How it turns by itself ([D129]); a camera's turn towards its
+        // point of interest is its `target`, among its transform's rows.
+        //
+        // [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the-camera
         match (switches.orient, layer.kind) {
             (AutoOrient::Off, _)
             | (AutoOrient::TowardsPoint, LayerKind::Camera | LayerKind::Light) => {}
             (AutoOrient::AlongPath, _) => {
-                unsupported("turning along the motion path (drawn as it is turned)".into());
+                out.keys.insert("auto-orient".into(), json!("path"));
             }
-            (AutoOrient::TowardsCamera, _) if switches.three_d => {
-                unsupported("turning to face the camera (drawn as it is turned)".into());
+            (AutoOrient::TowardsCamera, kind) if switches.three_d && kind != LayerKind::Camera => {
+                out.keys.insert("auto-orient".into(), json!("camera"));
             }
             (AutoOrient::CharactersTowardCamera, _) if switches.three_d => {
                 unsupported(
