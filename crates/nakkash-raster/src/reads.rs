@@ -31,10 +31,13 @@ use crate::accel::{Accelerator, Surface};
 use crate::identity::{Id, Identities};
 use crate::list::Node;
 use crate::memory;
+use crate::screen::Screen;
 
 /// A drawing's key: the identity of what is drawn, the size of the canvas
-/// it is drawn on, and the bits of the transform it is drawn at.
-type Key = (Id, (u16, u16), [u64; 6]);
+/// it is drawn on, the bits of the transform it is drawn at, and the bits
+/// of where the canvas lies on the frame, which strokes measured on the
+/// screen are drawn by.
+type Key = (Id, (u16, u16), [u64; 6], [u64; 9]);
 
 /// The drawings of one frame's nodes drawn alone, kept by identity. It is
 /// shared by the painters of the frame and safe to use from several
@@ -69,7 +72,7 @@ impl Reads {
     }
 
     /// The drawing of `nodes`, drawn alone at `transform` on a canvas of
-    /// `size`: the one kept for their identity, or `draw`'s, kept while
+    /// `size` that lies on the frame as `screen` says: the one kept for their identity, or `draw`'s, kept while
     /// more uses of it are to come. A drawing `draw` leaves in `accel` is
     /// kept there and copied there.
     ///
@@ -80,6 +83,7 @@ impl Reads {
         nodes: &[Node],
         transform: Affine,
         size: (u16, u16),
+        screen: &Screen,
         accel: Option<&dyn Accelerator>,
         draw: impl FnOnce() -> Result<Surface>,
     ) -> Result<Surface> {
@@ -102,7 +106,12 @@ impl Reads {
         let Some(more) = more else {
             return draw();
         };
-        let key = (id, size, transform.as_coeffs().map(f64::to_bits));
+        let key = (
+            id,
+            size,
+            transform.as_coeffs().map(f64::to_bits),
+            screen.bits(),
+        );
         let kept = locked(&self.drawn).get(&key).map(Arc::clone);
         let pixels = match kept {
             // Verify mode: a kept drawing used is drawn again and compared.
@@ -143,7 +152,7 @@ impl Reads {
                 }
             }
         } else {
-            drawn.retain(|&(at, _, _), kept| {
+            drawn.retain(|&(at, _, _, _), kept| {
                 let stays = at != id;
                 if !stays {
                     memory::keep(kept.bytes(), kept.at(), false);
@@ -167,7 +176,7 @@ impl Reads {
                 let left = locked(&self.left);
                 drawn
                     .keys()
-                    .min_by_key(|(id, _, _)| left.get(id).copied().unwrap_or(0))
+                    .min_by_key(|(id, _, _, _)| left.get(id).copied().unwrap_or(0))
                     .copied()
             };
             let Some(key) = victim else {

@@ -15,7 +15,7 @@ use crate::render::tests::{list, only_layer, scene};
 type Reader = fn(&str) -> Result<()>;
 
 /// Every scene setting a paint has, and how the rasteriser reads its choices.
-const SETTINGS: [(&str, Reader); 6] = [
+const SETTINGS: [(&str, Reader); 7] = [
     ("type", |name| match GRADIENT_TYPES.contains(&name) {
         true => Ok(()),
         false => Err(nakkash_format::Diagnostic::unknown(
@@ -29,6 +29,7 @@ const SETTINGS: [(&str, Reader); 6] = [
     ("join", |name| Join::named(name).map(drop)),
     ("taper-units", |name| TaperUnits::named(name).map(drop)),
     ("wave-units", |name| WaveUnits::named(name).map(drop)),
+    ("width-space", |name| WidthSpace::named(name).map(drop)),
 ];
 
 #[test]
@@ -110,6 +111,28 @@ fn a_stroke_takes_its_width_cap_join_and_miter() {
             ..StrokeStyle::new(3.0)
         })
     );
+}
+
+#[rstest]
+#[case("stroke", r##""#000000""##)]
+#[case("gradient-stroke", r##"[{"stop":"#000000"}]"##)]
+fn a_stroke_measures_its_width_in_its_layer_unless_told_the_screen(
+    #[case] kind: &str,
+    #[case] paint: &str,
+) {
+    let space = |extra: &str| {
+        let [(_, stroke)] = &leaves(&format!(
+            r##"{{"path":"M0,0 L10,0"}},{{"{kind}":{paint},"width":3{extra}}}"##
+        ))[..] else {
+            panic!("one stroke")
+        };
+        let DrawStyle::Stroke(style) = &stroke.style else {
+            panic!("a stroke")
+        };
+        style.space
+    };
+    assert_eq!(space(""), WidthSpace::Layer);
+    assert_eq!(space(r#","width-space":"screen""#), WidthSpace::Screen);
 }
 
 #[test]

@@ -132,6 +132,12 @@ $ nakkash edit master.json '@headline font="Georgia 150 700"'
 error: `Georgia` is not one of the scene's typefaces, which are locked by `typefaces`; expected an edit of what the scene does not lock; the designer changes `locks`
 ```
 
+## Ink set
+
+[`ink-set.json`](ink-set.json), 4 s. A cushion in front of a window, a shelf and a line of hills, each a flat plane at its own depth, while the camera dollies in and across.
+
+- **Strokes measured on the screen** ([D128](../../docs/design/decisions.md#d128-a-strokes-width-may-be-measured-on-the-screen)): every line has `"width-space":"screen"`, so the set's lines stay 2.75 px and the cushion's 5 px (the set at 55 % of the prop's weight) at every distance, though the planes grow as the camera nears.
+
 ## Ink lines
 
 [`ink-lines.json`](ink-lines.json), 5 s. A stem, four leaves, a ring and two underlines drawn as if by a brush.

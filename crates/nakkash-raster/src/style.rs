@@ -198,6 +198,42 @@ pub const JOINS: &[(&str, Join, kurbo::Join)] = &[
     ("bevel", Join::Bevel, kurbo::Join::Bevel),
 ];
 
+/// The space a stroke's lengths are measured in ([D128]).
+///
+/// [D128]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d128-a-strokes-width-may-be-measured-on-the-screen
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum WidthSpace {
+    /// The leaf's own units: the line scales with every transform above
+    /// it, a camera's included.
+    #[default]
+    Layer,
+    /// Px of the frame, after every transform and projection: the line is
+    /// as wide on the screen at any scale or distance, and its dashes and
+    /// taper lengths are measured along it there.
+    Screen,
+}
+
+/// The width spaces by the scene's names.
+pub const WIDTH_SPACES: &[(&str, WidthSpace, ())] = &[
+    ("layer", WidthSpace::Layer, ()),
+    ("screen", WidthSpace::Screen, ()),
+];
+
+impl WidthSpace {
+    /// The space called `name` in [`WIDTH_SPACES`].
+    ///
+    /// # Errors
+    /// An unknown-name diagnostic listing the spaces.
+    pub fn named(name: &str) -> Result<WidthSpace> {
+        named(WIDTH_SPACES, "width space", name)
+    }
+
+    /// The space's name.
+    pub fn name(self) -> &'static str {
+        row(WIDTH_SPACES, &self).0
+    }
+}
+
 /// Finds the row of `value` in a table of `(name, value, vello value)`.
 pub(crate) fn row<'t, T: PartialEq, V>(
     table: &'t [(&'static str, T, V)],
@@ -282,7 +318,8 @@ impl Join {
 /// How an outline is stroked.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StrokeStyle {
-    /// The stroke's width in the leaf's units.
+    /// The stroke's width, in the leaf's units or px of the frame, as
+    /// `space` says.
     pub width: f64,
     /// The shape of open ends.
     pub cap: Cap,
@@ -296,6 +333,9 @@ pub struct StrokeStyle {
     /// ([`crate::taper`]): a tapered stroke is drawn as a fill of the
     /// outline [`crate::taper::outline`] builds.
     pub taper: Option<Taper>,
+    /// What its width, dash lengths, taper lengths in px and wavelength in
+    /// px are measured in.
+    pub space: WidthSpace,
 }
 
 impl StrokeStyle {
@@ -308,6 +348,7 @@ impl StrokeStyle {
             miter_limit: 4.0,
             dashes: None,
             taper: None,
+            space: WidthSpace::Layer,
         }
     }
 

@@ -1086,6 +1086,15 @@ expression: text
           ],
           "default": "px",
           "doc": "what `wavelength` counts: `px` from crest to crest, or `cycles`, waves to each line"
+        },
+        {
+          "name": "width-space",
+          "choices": [
+            "layer",
+            "screen"
+          ],
+          "default": "layer",
+          "doc": "what the width, dash lengths and px taper and wave lengths are measured in: `layer`, the layer's own units, scaled with it and by a camera's distance, or `screen`, px of the frame at any scale or distance"
         }
       ],
       "input": null,
@@ -1583,6 +1592,15 @@ expression: text
           ],
           "default": "px",
           "doc": "what `wavelength` counts: `px` from crest to crest, or `cycles`, waves to each line"
+        },
+        {
+          "name": "width-space",
+          "choices": [
+            "layer",
+            "screen"
+          ],
+          "default": "layer",
+          "doc": "what the width, dash lengths and px taper and wave lengths are measured in: `layer`, the layer's own units, scaled with it and by a camera's distance, or `screen`, px of the frame at any scale or distance"
         }
       ],
       "input": null,

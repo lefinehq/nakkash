@@ -33,10 +33,17 @@ fn reading(read: &Arc<Node>, effects: usize) -> Node {
 /// drawings in `drawn`.
 fn read(reads: &Reads, node: &Node, transform: Affine, drawn: &Cell<usize>) -> Pixels {
     reads
-        .drawn(std::slice::from_ref(node), transform, (2, 2), None, || {
-            drawn.set(drawn.get() + 1);
-            Ok(Surface::Cpu(Pixels::transparent(2, 2)))
-        })
+        .drawn(
+            std::slice::from_ref(node),
+            transform,
+            (2, 2),
+            &crate::screen::Screen::frame(2, 2),
+            None,
+            || {
+                drawn.set(drawn.get() + 1);
+                Ok(Surface::Cpu(Pixels::transparent(2, 2)))
+            },
+        )
         .and_then(|surface| surface.into_pixels(None))
         .expect("drawn")
 }

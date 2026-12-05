@@ -1484,3 +1484,39 @@ fn a_frame_s_lists_share_its_moments() {
         .expect("list");
     assert_eq!(first, afresh);
 }
+
+/// How many px of white ink on black the column `x` of `image` holds.
+fn ink_down(image: &nakkash_raster::Image, x: u32) -> f64 {
+    (0..image.height())
+        .map(|y| f64::from(image.pixels()[((y * image.width() + x) * 4) as usize]) / 255.0)
+        .sum()
+}
+
+/// Issue 417: a plane in the scene's 3D space, its line measured on the
+/// screen, is drawn as wide at every distance from a camera that dollies
+/// in on it; measured in the layer's units it widens as the camera nears.
+#[rstest]
+#[case("layer")]
+#[case("screen")]
+fn a_screen_width_holds_as_a_camera_dollies_in(#[case] space: &str) {
+    let scene = format!(
+        r##"{{"nakkash":1,"size":"200x200","fps":10,"dur":"1s","bg":"#000000","layers":[
+        {{"id":"plane","3d":true,"z":0,"at":"100 100","shapes":[
+            {{"path":"M-60,0 L60,0"}},
+            {{"stroke":"#FFFFFF","width":3,"width-space":"{space}"}}]}},
+        {{"id":"cam","camera":true,"position":[100,100],"target":[100,100],
+          "anim":{{"z":"-600 -> -150 @0-9f linear"}}}}]}}"##
+    );
+    let widths: Vec<f64> = [0.0, 4.0, 9.0]
+        .iter()
+        .map(|&f| ink_down(&drawn_at(&scene, f, nakkash_raster::Quality::Precise), 100))
+        .collect();
+    match space {
+        "screen" => {
+            for width in &widths {
+                assert!((width - 3.0).abs() < 0.05, "{widths:?}");
+            }
+        }
+        _ => assert!(widths[2] > 2.0 * widths[0], "{widths:?}"),
+    }
+}
