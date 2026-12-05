@@ -41,6 +41,10 @@ pub enum Role {
     Mask,
     /// One colour of the gradient a paint draws with.
     Stop,
+    /// A point a puppet holds or stiffens its mesh at ([D130]).
+    ///
+    /// [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are-drawn
+    Pin,
     /// Drawn under its layer where the layer lands, from the layer's alpha
     /// after effects and transform, and laid on what is below by its own
     /// mode: a shadow ([D99]).
@@ -2514,6 +2518,93 @@ pub static ROUND_CORNERS: Registry = Registry {
     )],
 };
 
+/// The properties of a puppet ([D130]): the mesh it lays over the outlines
+/// above it, whose pins then bend them.
+///
+/// [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are-drawn
+pub static PUPPET: Registry = Registry {
+    kind: "puppet",
+    rows: &[
+        number(
+            "spacing",
+            10.0,
+            Some((1.0, f64::INFINITY)),
+            "the side of the mesh's triangles, in px of its group: smaller follows the outlines \
+             more closely and costs more",
+        ),
+        number(
+            "expansion",
+            3.0,
+            Some((0.0, f64::INFINITY)),
+            "how far past the outlines the mesh reaches, in px, so a stroke drawn along an \
+             outline is inside it; at least half the widest stroke",
+        ),
+    ],
+};
+
+/// The properties of a puppet's pin ([D130]).
+///
+/// [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are-drawn
+pub static PIN: Registry = Registry {
+    kind: "pin",
+    rows: &[
+        point(
+            "at",
+            [0.0, 0.0],
+            &[],
+            false,
+            "where the pin holds the mesh at rest, in px of the puppet's group",
+        ),
+        point(
+            "move",
+            [0.0, 0.0],
+            &["move-x", "move-y"],
+            false,
+            "how far the pin has moved its point from `at`, in px",
+        ),
+        number(
+            "turn",
+            0.0,
+            None,
+            "how far the pin turns the mesh around it, in degrees, clockwise",
+        ),
+        number(
+            "scale",
+            1.0,
+            Some((0.0, f64::INFINITY)),
+            "how much the pin grows the mesh around it",
+        ),
+    ],
+};
+
+/// The properties of a puppet's starch ([D130]).
+///
+/// [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are-drawn
+pub static STARCH: Registry = Registry {
+    kind: "starch",
+    rows: &[
+        point(
+            "at",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the middle of the stiffened area, in px of the puppet's group",
+        ),
+        number(
+            "amount",
+            0.5,
+            Some((0.0, 1.0)),
+            "how stiff the area is: 0 bends as the rest of the mesh, 1 hardly bends",
+        ),
+        number(
+            "extent",
+            20.0,
+            Some((0.0, f64::INFINITY)),
+            "how far from `at` the stiffening reaches, in px, fading to nothing at its edge",
+        ),
+    ],
+};
+
 /// The properties of a repeater. Copy `k` of `n` takes the transform
 /// `k + offset` times over: moved by that many `position`s, turned by that
 /// many `rotate`s and scaled by `scale` to that power, both about `anchor`.
@@ -2629,7 +2720,7 @@ pub static EXPAND: Registry = Registry {
 };
 
 /// Every kind of shape item.
-pub static SHAPES: [ItemKind; 14] = [
+pub static SHAPES: [ItemKind; 15] = [
     ItemKind {
         name: "group",
         role: Role::Group,
@@ -2863,6 +2954,20 @@ pub static SHAPES: [ItemKind; 14] = [
         timed: false,
         doc: "rounds the sharp corners of the outlines above it, and of those in the groups \
               above it, for every paint that draws them",
+    },
+    ItemKind {
+        name: "puppet",
+        role: Role::Modifier,
+        registry: &PUPPET,
+        primary: Primary::Items(&PINS),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "lays a mesh over the outlines above it, and those in the groups above it, and \
+              bends them as its pins move, turn and grow it, as rigid as it can, for every \
+              paint that draws them",
     },
     ItemKind {
         name: "repeater",
@@ -4437,6 +4542,42 @@ pub static PART_KINDS: [ItemKind; 1] = [ItemKind {
     doc: "how strongly one part is chosen, in the order the selector counts them",
 }];
 
+/// Every kind of a puppet's pins ([D130]).
+///
+/// [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are-drawn
+pub static PINS: [ItemKind; 2] = [
+    ItemKind {
+        name: "pin",
+        role: Role::Pin,
+        registry: &PIN,
+        primary: Primary::Property("at"),
+        settings: &[SettingSpec {
+            name: "holds",
+            choices: &["position", "turn", "all"],
+            default: "position",
+            doc: "what the pin holds: its point where `move` puts it, the turn and scale of \
+                  the mesh around it with its point free, or both",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "holds the mesh at a point: moves it, turns it or grows it there",
+    },
+    ItemKind {
+        name: "starch",
+        role: Role::Pin,
+        registry: &STARCH,
+        primary: Primary::Property("at"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "stiffens the mesh around a point, so it bends less there",
+    },
+];
+
 /// Every kind of text selector.
 pub static SELECTORS: [ItemKind; 2] = [
     ItemKind {
@@ -4729,9 +4870,28 @@ pub fn finish_kind(name: &str) -> Option<&'static ItemKind> {
 pub mod props {
     use super::{
         ANIMATOR, ELLIPSE, EXPAND, FILL, FILL_EFFECT, GRADIENT_FILL, GRADIENT_STROKE, GROUP, MASK,
-        OVERLAY, PART, PATH, Prop, RANGE, RECT, REPEATER, ROUND_CORNERS, SHADOW, STAR, STOP,
-        STROKE, TRANSFORM_EFFECT, TRIM,
+        OVERLAY, PART, PATH, PIN, PUPPET, Prop, RANGE, RECT, REPEATER, ROUND_CORNERS, SHADOW, STAR,
+        STARCH, STOP, STROKE, TRANSFORM_EFFECT, TRIM,
     };
+
+    /// The side of a puppet mesh's triangles.
+    pub const PUPPET_SPACING: Prop = Prop::of(&PUPPET, 0);
+    /// How far a puppet's mesh reaches past its outlines.
+    pub const PUPPET_EXPANSION: Prop = Prop::of(&PUPPET, 1);
+    /// Where a pin holds the mesh at rest.
+    pub const PIN_AT: Prop = Prop::of(&PIN, 0);
+    /// How far a pin has moved its point.
+    pub const PIN_MOVE: Prop = Prop::of(&PIN, 1);
+    /// How far a pin turns the mesh around it.
+    pub const PIN_TURN: Prop = Prop::of(&PIN, 2);
+    /// How much a pin grows the mesh around it.
+    pub const PIN_SCALE: Prop = Prop::of(&PIN, 3);
+    /// The middle of a starched area.
+    pub const STARCH_AT: Prop = Prop::of(&STARCH, 0);
+    /// How stiff a starched area is.
+    pub const STARCH_AMOUNT: Prop = Prop::of(&STARCH, 1);
+    /// How far a starched area reaches.
+    pub const STARCH_EXTENT: Prop = Prop::of(&STARCH, 2);
 
     /// How far a shape group slants, in degrees.
     pub const GROUP_SKEW: Prop = Prop::of(&GROUP, 5);

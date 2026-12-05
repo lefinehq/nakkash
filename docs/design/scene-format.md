@@ -207,6 +207,7 @@ Each kind lists its properties in `crates/nakkash-format/src/item.rs`; this tabl
 | `trim` | `end` | `end`, `start`, `offset` | `mode`: `each`, `joined` |
 | `merge` | `mode` | | |
 | `round-corners` | `radius` | `radius` | |
+| `puppet` | its items | `spacing`, `expansion` | |
 | `repeater` | `copies` | `copies`, `offset`, `position`, `anchor`, `scale`, `rotate`, `start-opacity`, `end-opacity`, `stagger`, `seed` | `composite`: `below`, `above`; `order`: `first`, `last`, `center`, `edges`, `random` |
 | `expand` | `amount` | `amount`, `miter`, `copies`, `copy-offset` | `join`: `miter`, `round`, `bevel` |
 
@@ -243,6 +244,21 @@ A `trim` keeps the stretch from `start` to `end`, shares of the length from 0 to
 A `merge` combines the outlines it takes in list order. `{"merge":"merge"}` lays them one after another as they are, so the fill rule of a paint after it counts across them as before. The other modes combine the areas they cover, each outline read by the `nonzero` rule: the first outline's area with the second's, that with the third's, and so on. `add` keeps what either covers, `subtract` what the first covers and the next does not, `intersect` what both cover and `exclude` what one covers and the other does not, so `subtract` cuts every later outline out of the first. Their result is made of closed outlines that do not cross, outer ones clockwise and holes the other way, so it covers the same area under either `rule`; an open outline is closed by a straight line first, as a fill closes it. `merge` is the default. A trim before a merge cuts the outlines it takes; a trim after it cuts the outline it leaves, along its length from wherever its contours start.
 
 `round-corners` rounds the sharp corners of every outline listed before it in its group, the outlines inside earlier groups included, each in its own space, as a trim cuts them: every paint that draws an outline draws it rounded ([D66](decisions.md#d66-round-corners-cut-sharp-corners-back-along-their-sides)). A sharp corner is a vertex with no handle on either side; it is cut back along each of its sides by `radius` px, or by half the way to the vertex at the other end of that side when that is shorter, and the two cut points are joined by a cubic whose handles reach 0.5519 of the way back towards the corner, a quarter circle where the sides meet square. Vertices with a handle, and the two ends of an open outline, stay as they are. `radius` defaults to 10.
+
+A `puppet` bends the outlines listed before it in its group, those inside earlier groups included, as pins move, turn and grow them ([D130](decisions.md#d130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are-drawn)). It lays a mesh of triangles `spacing` px wide over them, reaching `expansion` px past them, so a stroke along an outline is inside it (make it at least half the widest stroke). The mesh bends as rigidly as it can so each pin lands where it is moved, and every point of the outlines, handles too, moves with the triangle it lies in. It bends the outlines, not the pixels, so every paint after it strokes and fills the bent outline at its own width, sharp at any bend:
+
+```json
+{"puppet":[{"pin":[10,0]},{"pin":[150,0],"holds":"all","anim":{"turn":"0 -> -30 @0-1s"}},{"pin":[290,0],"anim":{"move":"0,0 -> -60,-140 @0-1s in-out-cubic"}},{"starch":[80,0],"amount":0.8}],"spacing":8,"expansion":6}
+```
+
+- **`pin`** holds the mesh at its point `at`, in px of the puppet's group. `move` is how far it has moved that point. `holds` says what it holds: `position` (the default) its point; `turn` the turn and growth of the mesh around it (`turn` in degrees, clockwise, and `scale`), its point left free; `all` both.
+- **`starch`** stiffens the mesh around its point, out to `extent` px, so it bends less there: `amount` 0 bends as the rest of the mesh, 1 hardly bends.
+- **At rest,** with every pin at its point and no turn, a puppet leaves the outlines exactly as they are. Parts of the mesh no pin reaches stay where they are.
+
+| Pin | Key holds | Properties | Settings |
+|---|---|---|---|
+| `pin` | `at` | `at`, `move`, `turn`, `scale` | `holds`: `position`, `turn`, `all` |
+| `starch` | `at` | `at`, `amount`, `extent` | |
 
 A `repeater` draws `copies` copies, the first in place, and steps `[100, 0]` unless its `position` says otherwise. Copy `k` stands `t = k + offset` steps along: moved by `t` times `position`, turned clockwise by `t` times `rotate` degrees and scaled by `scale` to the power `t`, the turn and scale about `anchor`, in px of the group. The steps add up but do not compound: copy 2 stands two `position`s from the first however the copies turn, so a turn with no move fans copies about the anchor and a move with no turn lines them up. A negative scale mirrors every other copy. Copy `k` of `n` takes the opacity `start-opacity + (end-opacity − start-opacity) · k / n`, so the last stops a step short of `end-opacity`; the offset moves the copies but not their fade. A fractional count draws one copy more, its opacity times the fraction, so an animated count fades each copy in. With `composite` `below` each copy draws under the one before and the first is on top; `above` puts each over the one before. `{"repeater":12,"position":[0,0],"anchor":[0,80],"rotate":30}` rings what is above it twelve times around a point 80 px below it.
 

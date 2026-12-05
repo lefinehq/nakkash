@@ -27,7 +27,7 @@ use nakkash_format::property::{GROUP, Prop, slant};
 use crate::evaluate::{Moment, items_at, local_transform};
 use crate::graph::ItemNode;
 use crate::state::ItemState;
-use crate::{expand, merge, repeater, round, trim};
+use crate::{expand, merge, puppet, repeater, round, trim};
 
 /// The share of a quarter circle's radius at which a cubic's handles sit so
 /// that it follows the arc: `4/3 (√2 − 1)`.
@@ -87,11 +87,12 @@ pub(crate) struct Reach<'a> {
 type Modify = fn(&ItemState, Reach<'_>);
 
 /// What each modifier kind does, by name; every modifier kind has a row.
-const MODIFIERS: [(&str, Modify); 4] = [
+const MODIFIERS: [(&str, Modify); 5] = [
     ("trim", trim_outlines),
     ("merge", merge::apply),
     ("round-corners", round_outlines),
     ("expand", expand_outlines),
+    ("puppet", puppet_outlines),
 ];
 
 /// Cuts the outlines a trim reaches, each in its own space.
@@ -111,6 +112,14 @@ fn round_outlines(item: &ItemState, reach: Reach<'_>) {
 fn expand_outlines(item: &ItemState, reach: Reach<'_>) {
     let at: Vec<usize> = reach.above.iter().map(|&(at, _)| at).collect();
     expand::apply(item, &at, reach.outlines);
+}
+
+/// Bends the outlines a puppet reaches over one mesh in its group's space
+/// ([D130]).
+///
+/// [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are-drawn
+fn puppet_outlines(item: &ItemState, reach: Reach<'_>) {
+    puppet::apply(item, reach.above, reach.outlines);
 }
 
 /// The outline a geometry item draws, in its group's space; `None` for
@@ -266,6 +275,7 @@ impl Walk {
                 | Role::Selector
                 | Role::Mask
                 | Role::Stop
+                | Role::Pin
                 | Role::Under
                 | Role::Over => {}
             }

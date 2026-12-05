@@ -315,6 +315,7 @@ expression: text
           "trim",
           "merge",
           "round-corners",
+          "puppet",
           "repeater",
           "expand"
         ]
@@ -1725,6 +1726,54 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "how far back along each side a corner is cut, in px, at most half the side"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "puppet",
+      "role": "modifier",
+      "doc": "lays a mesh over the outlines above it, and those in the groups above it, and bends them as its pins move, turn and grow it, as rigid as it can, for every paint that draws them",
+      "primary": {
+        "items": [
+          "pin",
+          "starch"
+        ]
+      },
+      "properties": [
+        {
+          "name": "spacing",
+          "type": "number",
+          "rest": {
+            "value": "10"
+          },
+          "components": [],
+          "range": [
+            1.0,
+            null
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the side of the mesh's triangles, in px of its group: smaller follows the outlines more closely and costs more"
+        },
+        {
+          "name": "expansion",
+          "type": "number",
+          "rest": {
+            "value": "3"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            null
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far past the outlines the mesh reaches, in px, so a stroke drawn along an outline is inside it; at least half the widest stroke"
         }
       ],
       "settings": [],
