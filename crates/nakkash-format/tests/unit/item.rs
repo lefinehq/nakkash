@@ -35,16 +35,16 @@ fn all_kinds() -> impl Iterator<Item = &'static ItemKind> {
         .chain(&FINISH)
 }
 
-/// Particles are the one kind whose drawing runs on with time by itself,
-/// so motion blur draws their layer at each moment.
+/// Particles and the starfield are the kinds whose drawing runs on with
+/// time by itself, so motion blur draws their layer at each moment.
 #[test]
-fn particles_are_the_effect_that_runs_on_with_time() {
+fn particles_and_the_starfield_are_the_effects_that_run_on_with_time() {
     let timed: Vec<&str> = all_kinds()
         .chain(&MASKS)
         .filter(|kind| kind.timed)
         .map(|kind| kind.name)
         .collect();
-    assert_eq!(timed, ["particles"]);
+    assert_eq!(timed, ["particles", "starfield"]);
 }
 
 #[test]

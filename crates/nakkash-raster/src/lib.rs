@@ -51,6 +51,7 @@ mod reads;
 mod render;
 mod screen;
 mod sound;
+mod starfield;
 mod style;
 pub mod taper;
 mod total;

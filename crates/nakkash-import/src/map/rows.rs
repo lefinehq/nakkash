@@ -1656,7 +1656,7 @@ pub(super) const OVERLAY_STYLE: &str = "solidFill/enabled";
 pub(super) const OVERLAY_STYLE_MODE: &str = "solidFill/mode2";
 
 /// The groups that become scene items, by match name.
-pub(super) static KINDS: [Kind; 67] = [
+pub(super) static KINDS: [Kind; 68] = [
     // A colour overlay, the layer style, as a finish laid where the layer
     // lands (D99). The file keeps its opacity in percent, unlike a layer's,
     // and its colour as the style's swatch. Its blend mode, `solidFill/mode2`,
@@ -2869,6 +2869,27 @@ pub(super) static KINDS: [Kind; 67] = [
                 Number,
                 Absent,
             ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "CC Star Burst",
+        item: "starfield",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Star Burst-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("CC Star Burst-0001", To::Prop("scatter"), Number, Parameter),
+            row("CC Star Burst-0002", To::Prop("speed"), Number, Parameter),
+            row("CC Star Burst-0003", To::Prop("phase"), Number, Parameter),
+            row("CC Star Burst-0004", To::Prop("spacing"), Number, Parameter),
+            row("CC Star Burst-0005", To::Prop("size"), Number, Parameter),
+            row("CC Star Burst-0006", To::Prop("blend"), Number, Parameter),
         ],
         parts: &[],
         switch: None,
@@ -5078,7 +5099,7 @@ pub(super) static KINDS: [Kind; 67] = [
 ];
 
 /// The policy for groups that are not items, by match name.
-pub(super) static POLICIES: [(&str, Policy); 29] = [
+pub(super) static POLICIES: [(&str, Policy); 28] = [
     ("ADBE Root Vectors Group", Policy::Through),
     ("ADBE Effect Parade", Policy::Through),
     ("ADBE Text Animators", Policy::Through),
@@ -5129,11 +5150,10 @@ pub(super) static POLICIES: [(&str, Policy); 29] = [
     ("ADBE Point Control", Policy::Control),
     ("ADBE Point3D Control", Policy::Control),
     ("ADBE Layer Control", Policy::Control),
-    // A waveform, particles and stars, each mapped once a project shows its
+    // A waveform and particles, each mapped once a project shows its
     // parameters.
     ("ADBE AudWave", Policy::InPlace),
     ("CC Particle World", Policy::InPlace),
-    ("CC Star Burst", Policy::InPlace),
     ("tc Particular", Policy::InPlace),
     ("tc Form", Policy::InPlace),
     (
