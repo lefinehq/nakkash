@@ -102,10 +102,11 @@ pub fn evaluate_comp_at(graph: &SceneGraph, index: usize, moment: Moment) -> Fra
 fn evaluate_nodes(graph: &SceneGraph, comp: &CompGraph, moment: Moment) -> FrameState {
     let (nodes, fps) = (comp.nodes.as_slice(), comp.fps);
     let frame = moment.frame;
-    let values: Vec<Vec<Value>> = nodes.iter().map(|n| values(n, moment, fps)).collect();
+    let mut values: Vec<Vec<Value>> = nodes.iter().map(|n| values(n, moment, fps)).collect();
     let mut world: Vec<Option<Placed>> = vec![None; nodes.len()];
     let camera = camera(comp, frame);
     let turning = Turning::of(comp, camera, moment, &values, &mut world);
+    pose(comp, &turning, &mut values, &mut world, None);
     for i in 0..nodes.len() {
         place(&turning, &values, &mut world, i);
     }
@@ -204,17 +205,37 @@ pub fn evaluate_node_at(
     // The nodes whose values are read: each of those placed, and their
     // parents, which place them.
     let mut read = vec![false; nodes.len()];
+    let mark = |read: &mut [bool], start: usize| {
+        let mut at = Some(start);
+        let mut marked = false;
+        while let Some(k) = at.filter(|&k| !read[k]) {
+            read[k] = true;
+            marked = true;
+            at = nodes[k].parent;
+        }
+        marked
+    };
     for start in std::iter::once(i)
         .chain(camera)
         .chain(pivots.iter().copied())
     {
-        let mut at = Some(start);
-        while let Some(k) = at.filter(|&k| !read[k]) {
-            read[k] = true;
-            at = nodes[k].parent;
+        mark(&mut read, start);
+    }
+    // A bone a chain turns is posed from the chain's target and pole and
+    // both its bones, which may hang from other chains: read those too,
+    // until nothing more is read.
+    let mut more = true;
+    while more {
+        more = false;
+        for chain in &canvas.chains {
+            if read[chain.upper] || read[chain.lower] {
+                for start in [chain.lower, chain.target].into_iter().chain(chain.pole) {
+                    more |= mark(&mut read, start);
+                }
+            }
         }
     }
-    let values: Vec<Vec<Value>> = nodes
+    let mut values: Vec<Vec<Value>> = nodes
         .iter()
         .zip(&read)
         .map(|(node, &read)| match read {
@@ -224,6 +245,7 @@ pub fn evaluate_node_at(
         .collect();
     let mut world: Vec<Option<Placed>> = vec![None; nodes.len()];
     let turning = Turning::of(canvas, camera, moment, &values, &mut world);
+    pose(canvas, &turning, &mut values, &mut world, Some(&read));
     for (k, _) in read.iter().enumerate().filter(|(_, read)| **read) {
         place(&turning, &values, &mut world, k);
     }
@@ -372,6 +394,7 @@ fn node_state(at: At<'_>, i: usize, values: Vec<Value>, world: Placed, need: Nee
         },
         NodeContent::Audio(_) => ContentState::Audio,
         NodeContent::Pivot => ContentState::Pivot,
+        NodeContent::Bone(_) => ContentState::Bone,
         NodeContent::Camera { .. } => ContentState::Camera,
         NodeContent::Filter => ContentState::Filter,
     };
@@ -482,6 +505,93 @@ fn turns(node: &ItemNode, item: &ItemState, parts: &Parts, local: Moment) -> Opt
         })
         .collect();
     Some(Turns { by, parts })
+}
+
+/// The values of every node of `comp` at `moment` of its clock, its
+/// chains posed: what [`evaluate_comp_at`] reads them from, without the
+/// rest of each node's state.
+pub(crate) fn posed_values(comp: &CompGraph, moment: Moment) -> Vec<Vec<Value>> {
+    let mut values: Vec<Vec<Value>> = comp
+        .nodes
+        .iter()
+        .map(|n| values(n, moment, comp.fps))
+        .collect();
+    let mut world: Vec<Option<Placed>> = vec![None; comp.nodes.len()];
+    let camera = camera(comp, moment.frame);
+    let turning = Turning::of(comp, camera, moment, &values, &mut world);
+    pose(comp, &turning, &mut values, &mut world, None);
+    values
+}
+
+/// Poses each chain of `comp` in turn, those whose lower bone is `read`
+/// when only some nodes are: writes the bones' `rotate`, and the upper
+/// bone's `scale`, from what the solver gives ([D127]), placing in `world`
+/// what each chain reads.
+///
+/// The chains come in solve order, so whatever a chain reads is placed
+/// from values no later chain changes, and placing it now caches the place
+/// the whole frame uses. The camera and what it hangs from are placed
+/// before, by `turning`, and validation keeps them off every chain's bones.
+/// A chain under a parent that flattens it to a line or a point has no
+/// space to solve in, and keeps its keyed turns.
+///
+/// [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d127-bones-and-two-bone-ik-are-solved-before-layers-are-placed
+fn pose(
+    comp: &CompGraph,
+    turning: &Turning<'_>,
+    values: &mut [Vec<Value>],
+    world: &mut [Option<Placed>],
+    read: Option<&[bool]>,
+) {
+    let nodes = comp.nodes.as_slice();
+    let bone = |k: usize| match nodes[k].content {
+        NodeContent::Bone(bone) => bone,
+        _ => unreachable!("validation keeps chains to bones"),
+    };
+    let point = |values: &[Vec<Value>], k: usize, prop: Prop| {
+        let [x, y] = values[k][prop.index()]
+            .as_point()
+            .expect("a point property");
+        kurbo::Point::new(x, y)
+    };
+    for chain in &comp.chains {
+        if read.is_some_and(|read| !read[chain.lower]) {
+            continue;
+        }
+        let above = nodes[chain.upper].parent.map_or(Affine::IDENTITY, |p| {
+            let parent = place(turning, values, world, p);
+            parent.space.map_or(parent.flat, space::flatten)
+        });
+        let det = above.determinant();
+        if det == 0.0 || !det.is_finite() {
+            continue;
+        }
+        let into = above.inverse();
+        // Where a node's anchor lands, in the upper bone's parent's space.
+        let mut landed = |k: usize| {
+            let placed = place(turning, values, world, k);
+            let flat = placed.space.map_or(placed.flat, space::flatten);
+            into * (flat * point(values, k, Prop::ANCHOR))
+        };
+        let target = landed(chain.target);
+        let pole = chain.pole.map(&mut landed);
+        let (upper, lower) = (bone(chain.upper), bone(chain.lower));
+        let solved = crate::rig::solve(&crate::rig::Reach {
+            root: point(values, chain.upper, Prop::POSITION),
+            joint: point(values, chain.lower, Prop::POSITION)
+                - point(values, chain.upper, Prop::ANCHOR),
+            length: lower.length,
+            target,
+            pole,
+            bend: chain.bend,
+            stretch: chain.stretch,
+            upper_limit: upper.limit,
+            lower_limit: lower.limit,
+        });
+        values[chain.upper][Prop::ROTATE.index()] = Value::Number(solved.upper);
+        values[chain.upper][Prop::SCALE.index()] = Value::Point([solved.stretch, 1.0]);
+        values[chain.lower][Prop::ROTATE.index()] = Value::Number(solved.lower);
+    }
 }
 
 /// One node's values at the parent's `moment`, sampled at its own time.

@@ -10,7 +10,7 @@ use crate::item::Item;
 use crate::parse::scene_from_value;
 use crate::preset::{PresetSpec, lookup, names};
 use crate::property::Prop;
-use crate::shorthand::{Behaviour, Matte, Position, RectShape, Shutter};
+use crate::shorthand::{Behaviour, Bone, Ik, Matte, Position, RectShape, Shutter};
 use crate::slots::Slot;
 use crate::text::TextContent;
 use crate::units::{Color, Size, Time, TimeSpan};
@@ -172,6 +172,12 @@ pub struct Layer {
     /// The layer it moves with: its position, rotation and scale apply on top
     /// of the parent's.
     pub parent: Option<String>,
+    /// On a bone whose parent is a bone, the target the two reach for: it
+    /// sets both bones' `rotate`, and their `scale-x` when it stretches
+    /// ([D127]).
+    ///
+    /// [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d127-bones-and-two-bone-ik-are-solved-before-layers-are-placed
+    pub ik: Option<Ik>,
     /// When it shows, on its composition's timeline; always when `None`.
     pub span: Option<TimeSpan>,
     /// Where its own time 0 falls on its composition's timeline. Its keys and
@@ -411,6 +417,11 @@ pub enum Content {
     Audio(AudioContent),
     /// Nothing: a point that other layers move with.
     Pivot,
+    /// Nothing: a pivot that runs for a length along its own X axis, which
+    /// an `ik` turns ([D127]).
+    ///
+    /// [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d127-bones-and-two-bone-ik-are-solved-before-layers-are-placed
+    Bone(Bone),
     /// Nothing: the viewpoint of its composition's 3D layers.
     Camera(CameraContent),
     /// Nothing of its own: its effects apply to what is below it in its

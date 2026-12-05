@@ -256,7 +256,7 @@ pub(crate) fn visible(visit: &Visit<'_>) -> bool {
 pub(crate) fn draws(visit: &Visit<'_>) -> bool {
     !matches!(
         visit.node.content,
-        ContentState::Pivot | ContentState::Camera | ContentState::Audio
+        ContentState::Pivot | ContentState::Bone | ContentState::Camera | ContentState::Audio
     )
 }
 

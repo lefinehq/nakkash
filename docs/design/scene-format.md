@@ -60,6 +60,7 @@ Every layer has an `id`: lowercase letters, digits, `-` and `_`, starting with a
 | `solid` | A flat colour |
 | `comp` | A composition from `comps`, drawn in the layer's box at the layer's own time; `overrides` changes its layers and its slot values for this layer alone, and `collapse` draws them straight into the canvas the layer sits in |
 | `pivot` | An invisible layer (`"pivot":true`) that only carries a position, rotation and scale. Other layers can use it as a parent. |
+| `bone` | A pivot with a length (`"bone":"180"`), which two-bone IK can turn (see [Bones and IK](#bones-and-ik)) |
 | filter layer | A layer with only an `fx` list. It applies the effects to everything below it in its composition (see `adjust`). |
 | `camera` | The viewpoint for 2.5D layers |
 | `audio` | A sound file played in the layer's own time; it draws nothing (see [Audio](#audio)) |
@@ -110,6 +111,27 @@ A layer with `"3d":true` is a flat plane that moves and turns in its composition
 - **Order.** Layers draw in list order, except that each run of adjacent 3D layers draws back to front. Planes that cross, where both show, are drawn px by px instead, each hiding the other on its own side of the line where they meet ([D131](decisions.md#d131-planes-that-cross-are-resolved-px-by-px)). Where the boxes of two show over each other, one wholly behind the other's plane draws first, so a label laid 1 px in front of a card stays in front however the card turns; two in one plane keep list order. Otherwise, and to break a cycle, the one whose box's centre is deeper in front of the camera draws first, then the first in the list. A flat layer that draws ends a run; one that draws nothing, such as a pivot, a camera or an audio layer, does not. Planes that cross each other are drawn whole, in that order, not cut where they meet.
 - **Compositions.** A `comp` layer draws its composition through that composition's own camera. A collapsed one's 3D layers join the outer composition's space under the layer's transform, and are seen through the outer camera, sorted among themselves.
 - **The default camera.** A composition without a camera that shows is seen through one centred on its canvas, at `z` minus its zoom, with a zoom of `width · 50/36`: a 50 mm lens on 36 mm film, a 39.6° horizontal view.
+
+## Bones and IK
+
+A rig is a tree of bones, and two-bone IK turns a pair of them to reach for a layer ([D127](decisions.md#d127-bones-and-two-bone-ik-are-solved-before-layers-are-placed)):
+
+```json
+{"id":"upper","bone":"300 limit -170 -10","at":"620 846"},
+{"id":"lower","bone":"280 limit 10 170","parent":"upper","at":"300 0","ik":"aim cw"},
+{"id":"forearm","rect":"280x22 r11","parent":"lower","at":"140 0"},
+{"id":"aim","pivot":true,"anim":{"position":"1180,470 -> 1040,760 @0-2s in-out-cubic"}}
+```
+
+- **A bone** is a pivot with a length: `"bone":"<length> [limit <min> <max>]"`, in px and degrees. It draws nothing and runs from its anchor along its own X axis. Its box is empty at the origin, as a pivot's is, so its anchor is its joint and `"at":"300 0"` puts a child on the tip of a 300 px bone. A bone is never 3D.
+- **Layers follow bones** through `parent`, as they follow any layer: a forearm drawing is a `rect`, `shapes` or `image` layer whose parent is the lower bone.
+- **`ik`**, on a bone whose parent is a bone, makes the two a chain: `"ik":"<target> [cw|ccw] [pole <layer>] [stretch]"`. Both bones turn so that the lower bone's tip lands on the target's anchor, at every frame, so animating the target is all a reach takes.
+  - **Bend.** The joint bends towards the `pole` layer's anchor, or else the way `cw` (the default) or `ccw` says: the way the lower bone turns from the upper. With a pole, the joint flips side only when the pole crosses the line from the root to the target; with a bend, it never flips.
+  - **Out of reach,** the chain points straight at the target. With `stretch`, the upper bone's `scale-x` lengthens the chain until it lands, so the drawings on it stretch along it. A stretching chain keeps the lower bone on the upper bone's axis and a lower limit that allows a straight chain.
+  - **Limits** bound the turn IK gives a bone, as its `rotate` in degrees; they do not bound keys.
+  - **One writer.** IK writes the two bones' `rotate` and `scale`, so a scene may not set or animate them; turn or scale the bone's parent instead. A bone is in one chain at most.
+- **Targets and poles** are layers of the same list that do not move with the chain. A chain may reach for what another chain carries; chains that reach for each other in a circle are refused.
+- **Export.** The `.aep` format has no IK, so a rig leaves as one key a frame on each bone, unwound so keys never spin the long way round ([D127](decisions.md#d127-bones-and-two-bone-ik-are-solved-before-layers-are-placed)).
 
 ## Properties
 

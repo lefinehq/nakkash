@@ -1,6 +1,6 @@
 # Advanced examples
 
-Scenes written from scratch that use what nakkash can do: text animators, shape operations, staggered repeaters, a 2.5D camera, nested compositions with effects, an app pinned onto a moving phone, and one master that `nakkash batch` turns into several formats. Each scene uses the built-in `Inter Variable` and needs no media files.
+Scenes written from scratch that use what nakkash can do: text animators, shape operations, staggered repeaters, a 2.5D camera, nested compositions with effects, an app pinned onto a moving phone, a rig of bones turned by IK, and one master that `nakkash batch` turns into several formats. Each scene uses the built-in `Inter Variable` and needs no media files.
 
 Each scene has one small motion system, and every move in it uses the same few curves and durations:
 
@@ -191,3 +191,12 @@ error: `Georgia` is not one of the scene's typefaces, which are locked by `typef
 - **The cut** is written once, on the cameras' spans: `wide` for the first 3 s, `top` for the rest.
 - **`hidden-from`:** the ceiling and the two walls name `top`, so the top view shows the floor, the rug and the table, with no opacity keys at the cut.
 - **`seen-by`:** the plan's caption names `top` alone, so it shows only in the top view, and its entrance plays as the shot opens.
+
+## A reaching lamp
+
+[`reaching-lamp.json`](reaching-lamp.json), 6 s. A desk lamp whose arm follows a point around the room, its shade always on it, a ball beside it.
+
+- **Bones and two-bone IK** ([D127](../../docs/design/decisions.md#d127-bones-and-two-bone-ik-are-solved-before-layers-are-placed)): the arm is two bones, `upper` on the base and `lower` on its tip (`"at":"380 0"`), and `"ik":"aim cw"` on the lower bone turns both so its tip lands on the `aim` pivot. Only `aim` is animated; the arm's turns are solved at every frame.
+- **A stable elbow:** `cw` keeps the elbow above the line from the base to the point at every frame, and the limits (`-170 -10` and `10 170`) keep the arm off the floor and the joint from folding flat.
+- **Layers bound to bones:** the arm's bars, the hinges and the shade are ordinary `rect` and `shapes` layers whose `parent` is a bone.
+- **Motion blur on a rig:** `mblur` on the bones blurs what they carry, posed at each moment of the shutter as the frame poses it.

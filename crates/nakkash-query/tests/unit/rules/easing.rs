@@ -15,6 +15,7 @@ fn graph() -> SceneGraph {
             background: [0.0, 0.0, 0.0, 1.0],
             shutter: nakkash_format::shorthand::Shutter::DEFAULT,
             nodes: vec![],
+            chains: vec![],
         },
         comps: vec![],
     }
