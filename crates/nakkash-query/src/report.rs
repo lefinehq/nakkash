@@ -128,6 +128,13 @@ pub struct Violation {
     /// The other layer, for a rule that measures two: the one `address` is
     /// drawn over.
     pub with: Option<Address>,
+    /// Other layers that found the same: the same rule over the same
+    /// frames, measured the same and drawn in the same box, such as the
+    /// shading and shadow copies of a layer ([D132]). Their one finding is
+    /// told once, on the first in scene order.
+    ///
+    /// [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d132-check-measures-what-can-show-tells-copies-once-and-skips-what-is-intended
+    pub copies: Vec<Address>,
 }
 
 impl fmt::Display for Violation {
@@ -139,6 +146,10 @@ impl fmt::Display for Violation {
         )?;
         if let Some(with) = &self.with {
             write!(f, " over {with}")?;
+        }
+        if !self.copies.is_empty() {
+            let copies: Vec<String> = self.copies.iter().map(ToString::to_string).collect();
+            write!(f, " (the same on {})", copies.join(", "))?;
         }
         if let Some(fix) = &self.fix {
             write!(f, "; fix: {fix}")?;

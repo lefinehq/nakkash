@@ -75,7 +75,8 @@ expression: text
     "blend",
     "mblur",
     "3d",
-    "auto-orient"
+    "auto-orient",
+    "check"
   ],
   "layer_properties": [
     {

@@ -1117,3 +1117,43 @@ fn a_camera_may_turn_along_its_path() {
         crate::AutoOrient::Path
     );
 }
+
+/// A layer's `check` ([D132]): none when left out, else the rules it
+/// names, in rule order, each once.
+#[rstest::rstest]
+#[case::left_out("", &[])]
+#[case::empty(r#","check":{}"#, &[])]
+#[case::two(
+    r#","check":{"contrast":"intended","offscreen":"intended"}"#,
+    &[crate::CheckRule::Offscreen, crate::CheckRule::Contrast]
+)]
+#[case::text_hold(r#","check":{"text_hold":"intended"}"#, &[crate::CheckRule::TextHold])]
+fn a_layer_reads_what_it_breaks_on_purpose(#[case] keys: &str, #[case] want: &[crate::CheckRule]) {
+    let scene = crate::parse_document(&format!(
+        r#"{{"nakkash":1,"dur":"1s","layers":[{{"id":"a","rect":"1x1"{keys}}}]}}"#
+    ))
+    .unwrap();
+    assert_eq!(scene.scene().root.layers[0].intended, want);
+}
+
+#[rstest::rstest]
+#[case::not_an_object(r#"["offscreen"]"#, Kind::WrongType, "a.check")]
+#[case::unknown_rule(r#"{"offscren":"intended"}"#, Kind::UnknownName, "a.check.offscren")]
+#[case::a_scene_rule(r#"{"crowd":"intended"}"#, Kind::UnknownName, "a.check.crowd")]
+#[case::not_intended(r#"{"offscreen":true}"#, Kind::UnknownName, "a.check.offscreen")]
+fn a_check_the_layer_cannot_hold_is_refused(
+    #[case] check: &str,
+    #[case] kind: Kind,
+    #[case] path: &str,
+) {
+    let error = crate::parse_document(&format!(
+        r#"{{"nakkash":1,"dur":"1s","layers":[{{"id":"a","rect":"1x1","check":{check}}}]}}"#
+    ))
+    .unwrap_err();
+    assert_eq!(error.kind, kind);
+    assert_eq!(
+        error.path.as_ref().map(ToString::to_string).as_deref(),
+        Some(path)
+    );
+    assert!(error.expected.is_some());
+}

@@ -174,3 +174,12 @@ error: `Georgia` is not one of the scene's typefaces, which are locked by `typef
 - **`posterize-time`** at 12 steps a second on the figure's layer holds it on twos ([D134](../../docs/design/decisions.md#d134-a-layer-may-hold-its-time-on-steps)): its legs swing and it walks only on even frames, its composition's time and its own position held together.
 - **The camera is not held.** It is another layer, so the hills and the ground slide past on every frame, and the stepped figure reads as hand-drawn animation laid over a smooth camera move.
 - The figure is a nested composition, `collapse`d so it stays sharp as the camera pushes in.
+
+## What shows
+
+[`what-shows.json`](what-shows.json), 5 s. A frame built to cross its edges on purpose, which `nakkash check` passes as it is ([D132](../../docs/design/decisions.md#d132-check-measures-what-can-show-tells-copies-once-and-skips-what-is-intended)).
+
+- **A cropped photo:** its box runs 150 px past the right edge, and its mask keeps only what lies inside the title-safe area, so nothing that shows is past the edge.
+- **A bleeding orb** in the top corner says so: `"check":{"offscreen":"intended","unsafe":"intended"}`.
+- **A ticker** runs a strip and its shadow across the bottom; the `comp` layer that draws them says the strip's bleed is intended, and the rule holds for the layers inside it. Without it the strip's finding is printed once, naming its shadow as a copy.
+- **A white caption ringed in a dark outline** on the white ground reads against its outline, so `contrast` passes it.

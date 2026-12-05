@@ -30,6 +30,8 @@ These are the limits the check holds every scene to. They are measured, and an a
 | `flash` (error) | a quarter of the frame flashing at most 3 times a second | No strobing cuts or flicker. |
 | `pin` (error) | a `corner-pin`'s corners make a quad: not crossed, bent in, flat, or out of the layer's sight | Name corner pivots in order, top left then clockwise; `"pivots":"screen"` reads `screen-tl`, `-tr`, `-br`, `-bl`. |
 
+A layer that breaks a rule on purpose, such as a prop meant to bleed past the frame, says so: `"check":{"offscreen":"intended"}`. The check then leaves that rule's findings on it, and on the layers inside it, out ([D132](../design/decisions.md#d132-check-measures-what-can-show-tells-copies-once-and-skips-what-is-intended)).
+
 ## Moves
 
 A move is one key on the layer. Presets are in [Scene format](../design/scene-format.md#presets); `in` enters, and `out` leaves the same way, reaching its pose on the last frame the layer shows.

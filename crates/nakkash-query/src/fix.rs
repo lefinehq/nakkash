@@ -26,7 +26,8 @@ pub(crate) struct Sweep {
     pub bounds: Rect,
     /// The box its anchor covers over the frames: what it scales about.
     pub anchors: Rect,
-    /// Its widest and its tallest box at any one of the frames.
+    /// Its widest and its tallest box at any one of the frames, before its
+    /// masks cut it: what tells a backdrop from a prop ([`Sweep::bleeds`]).
     pub largest: Vec2,
     /// Whether a box of it larger than an area is bleed on purpose, as a
     /// backdrop's is, rather than cut, as words are.
@@ -34,13 +35,13 @@ pub(crate) struct Sweep {
 }
 
 impl Sweep {
-    /// The sweep of one frame: the box `bounds`, with its anchor at
-    /// `anchor`.
-    pub fn of(bounds: Rect, anchor: Point, bleeds: bool) -> Sweep {
+    /// The sweep of one frame: the box `bounds` that can show, of the box
+    /// `whole` that draws before masks cut it, with its anchor at `anchor`.
+    pub fn of(bounds: Rect, whole: Rect, anchor: Point, bleeds: bool) -> Sweep {
         Sweep {
             bounds,
             anchors: Rect::from_points(anchor, anchor),
-            largest: Vec2::new(bounds.width(), bounds.height()),
+            largest: Vec2::new(whole.width(), whole.height()),
             bleeds,
         }
     }
@@ -80,19 +81,12 @@ impl Sweep {
     /// each axis inside it, or bleeding past it on both sides.
     fn lands(&self, by: Vec2, area: Rect) -> bool {
         let moved = self.bounds + by;
-        let bleeds = |largest: f64, extent: f64| self.bleeds && largest > extent + EPSILON;
-        axis_amount(
-            (moved.x0, moved.x1),
-            (area.x0, area.x1),
-            bleeds(self.largest.x, area.width()),
-        )
-        .is_none()
-            && axis_amount(
-                (moved.y0, moved.y1),
-                (area.y0, area.y1),
-                bleeds(self.largest.y, area.height()),
-            )
-            .is_none()
+        let lies = |moved: (f64, f64), largest: f64, area: (f64, f64)| {
+            (self.bleeds && largest > area.1 - area.0 + EPSILON)
+                || axis_amount(moved, area, false).is_none()
+        };
+        lies((moved.x0, moved.x1), self.largest.x, (area.x0, area.x1))
+            && lies((moved.y0, moved.y1), self.largest.y, (area.y0, area.y1))
     }
 }
 

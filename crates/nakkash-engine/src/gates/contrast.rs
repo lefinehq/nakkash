@@ -23,8 +23,16 @@
 //! evaluated once, its motion blur's moments too, and the frame whole is
 //! the one `flash` drew.
 //!
+//! A text drawn with an outline thick enough to frame its letters
+//! ([`OUTLINE_PX`], [`OUTLINE_SHARE`]) reads against its outline as well
+//! as against what is behind it ([D132]): white captions ringed in black
+//! read over a white sky. Its ratio is the better of the two: the frame
+//! behind, read as above, and its fill against its outline, each read in
+//! the frame as drawn.
+//!
 //! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
 //! [D104]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d104-the-checks-measure-text-where-it-can-show
+//! [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d132-check-measures-what-can-show-tells-copies-once-and-skips-what-is-intended
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -35,7 +43,8 @@ use nakkash_query::{Code, Measure, Report, Severity, Unit, Violation};
 use nakkash_raster::kurbo::Rect;
 use nakkash_raster::{BlendMode, Frame, Image};
 use nakkash_scene::{
-    ContentState, FrameState, Node, NodeState, SceneGraph, Visit, address_of, walk,
+    ContentState, FrameState, GlyphState, Node, NodeState, SceneGraph, TextNode, Visit, address_of,
+    walk,
 };
 
 use super::{luminance, over_black, shrunk};
@@ -56,6 +65,13 @@ const MOST_OF: f64 = 0.9;
 const READABLE: f64 = 0.9;
 /// Samples a second.
 const SAMPLES_A_SECOND: f64 = 2.0;
+/// The least stroke an outline frames letters with, in px of a canvas
+/// whose short side is 1080 px: half of it rings each letter outside its
+/// edge, and a ring under a px and a half is lost to the eye at a glance.
+const OUTLINE_PX: f64 = 3.0;
+/// The least stroke an outline frames letters with, as a share of the
+/// size the text is set in: a hairline around a headline does not.
+const OUTLINE_SHARE: f64 = 0.02;
 
 /// One text layer measured at one frame.
 pub(super) struct Seen {
@@ -197,6 +213,7 @@ impl<'a> Contrast<'a> {
                 let worst = run.iter().min_by(|a, b| a.ratio.total_cmp(&b.ratio));
                 let worst = worst.expect("a run has a sample");
                 report.violations.push(Violation {
+                    copies: Vec::new(),
                     severity: Severity::Error,
                     code: Code::Contrast,
                     address: address_of(&paths[worst.index]),
@@ -224,7 +241,7 @@ fn texts(graph: &SceneGraph, frame: u32, state: &FrameState) -> Vec<Text> {
     walk(graph, state)
         .filter_map(|visit| {
             let size = readable(&visit)?;
-            let ContentState::Text { text, .. } = &visit.node.content else {
+            let ContentState::Text { text, glyphs } = &visit.node.content else {
                 return None;
             };
             Some(Text {
@@ -236,6 +253,7 @@ fn texts(graph: &SceneGraph, frame: u32, state: &FrameState) -> Vec<Text> {
                 scale: visit.transform.determinant().abs().sqrt(),
                 words: text.content.text.clone(),
                 area: visit.transform.transform_rect_bbox(text.layout.bounds()),
+                outline: outline(text, glyphs),
             })
         })
         .collect()
@@ -260,6 +278,9 @@ struct Text {
     words: String,
     /// Its layout's box on the canvas.
     area: Rect,
+    /// The thinnest stroke any of its glyphs is drawn with, in its own px:
+    /// zero when one has no opaque stroke.
+    outline: f64,
 }
 
 /// The share of the smaller of two boxes the two must share for two texts
@@ -414,10 +435,17 @@ fn measure(
     let Some(ratio) = ratio(&glyphs, &behind, &whole, &over) else {
         return Ok(Vec::new());
     };
+    let short = graphs.graph.root.width.min(graphs.graph.root.height);
+    let ratio = match members.iter().all(|text| outlined(text, short)) {
+        true => {
+            let fill = draw(graphs.bare, &unstroked(&shape(&only), &all))?;
+            framed(&glyphs, &fill, &behind, &whole, &over).map_or(ratio, |r| r.max(ratio))
+        }
+        false => ratio,
+    };
     Ok(members
         .iter()
         .map(|text| {
-            let short = graphs.graph.root.width.min(graphs.graph.root.height);
             let large = text.size * text.scale * 1080.0 / short;
             Seen {
                 index: text.index,
@@ -473,24 +501,12 @@ fn ratio(glyphs: &Image, behind: &Image, whole: &Image, over: &Image) -> Option<
         .zip(whole.pixels().chunks_exact(4))
         .zip(over.pixels().chunks_exact(4));
     for (((glyph, behind), whole), over) in all {
-        let a = f64::from(glyph[3]) / 255.0;
         let shows = shown(glyph, over);
         if shows <= 0.0 {
             continue;
         }
-        let back = over_black(behind);
-        let drawn = over_black(whole);
-        let unmixed: [f64; 3] =
-            std::array::from_fn(|c| (f64::from(drawn[c]) - (1.0 - a) * f64::from(back[c])) / a);
-        // Within the frame's rounding of the glyph's own colour, the text
-        // is drawn as set: read that colour, exactly.
-        let slack = 0.5 / a + 1.0;
-        let as_set = (0..3).all(|c| (unmixed[c] - f64::from(glyph[c])).abs() <= slack);
-        let text: [u8; 3] = match as_set {
-            true => [glyph[0], glyph[1], glyph[2]],
-            false => unmixed.map(|v| v.round().clamp(0.0, 255.0) as u8),
-        };
-        let ratio = contrast(text, back);
+        let text = colour(glyph, behind, whole);
+        let ratio = contrast(text, over_black(behind));
         seen.push((ratio, shows));
         total += shows;
     }
@@ -505,10 +521,148 @@ fn ratio(glyphs: &Image, behind: &Image, whole: &Image, over: &Image) -> Option<
     })
 }
 
+/// The colour a glyph px `glyph` shows in the frame `whole`, over
+/// `behind`, the frame without it ([`ratio`]): at its edge the glyph's
+/// cover is taken off again, and within the frame's rounding of the
+/// glyph's own colour that colour is read exactly.
+fn colour(glyph: &[u8], behind: &[u8], whole: &[u8]) -> [u8; 3] {
+    let a = f64::from(glyph[3]) / 255.0;
+    let back = over_black(behind);
+    let drawn = over_black(whole);
+    let unmixed: [f64; 3] =
+        std::array::from_fn(|c| (f64::from(drawn[c]) - (1.0 - a) * f64::from(back[c])) / a);
+    // Within the frame's rounding of the glyph's own colour, the text
+    // is drawn as set: read that colour, exactly.
+    let slack = 0.5 / a + 1.0;
+    let as_set = (0..3).all(|c| (unmixed[c] - f64::from(glyph[c])).abs() <= slack);
+    match as_set {
+        true => [glyph[0], glyph[1], glyph[2]],
+        false => unmixed.map(|v| v.round().clamp(0.0, 255.0) as u8),
+    }
+}
+
 /// The WCAG contrast of two colours.
 fn contrast(a: [u8; 3], b: [u8; 3]) -> f64 {
     let (a, b) = (luminance(a), luminance(b));
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+/// The thinnest stroke the glyphs of `text` are drawn with, in its own
+/// px, as `glyphs` (their states under the animators, or none) leave
+/// them: zero when one glyph has no stroke opaque enough to read.
+fn outline(text: &TextNode, glyphs: &[GlyphState]) -> f64 {
+    let width = |stroke: [f64; 4], width: f64| match stroke[3] >= READABLE {
+        true => width,
+        false => 0.0,
+    };
+    let widths: Vec<f64> = match glyphs.is_empty() {
+        true => (0..text.layout.runs.len())
+            .filter(|&r| !text.layout.runs[r].glyphs.is_empty())
+            .map(|r| {
+                let style = text.style_of(r);
+                width(style.stroke, style.stroke_width)
+            })
+            .collect(),
+        false => glyphs
+            .iter()
+            .filter(|glyph| glyph.opacity > 0.0)
+            .map(|glyph| width(glyph.stroke, glyph.stroke_width))
+            .collect(),
+    };
+    match widths.is_empty() {
+        true => 0.0,
+        false => widths.into_iter().fold(f64::INFINITY, f64::min),
+    }
+}
+
+/// Whether `text`'s outline is thick enough to frame its letters on a
+/// canvas whose short side is `short` px ([`OUTLINE_PX`],
+/// [`OUTLINE_SHARE`]).
+fn outlined(text: &Text, short: f64) -> bool {
+    let on_canvas = |px: f64| px * text.scale * 1080.0 / short;
+    let width = on_canvas(text.outline);
+    width >= OUTLINE_PX && width >= OUTLINE_SHARE * on_canvas(text.size)
+}
+
+/// The contrast of an outlined text's fill with its outline, each read in
+/// the frame as drawn: `glyphs` and `behind`, `whole` and `over` as
+/// [`ratio`] reads them, and `fill` the glyphs' shape without their
+/// strokes. A px the fill covers is the fill's, one only the stroke
+/// covers the outline's; each is the luminance half the coverage that
+/// shows of its kind reaches, so the outline's edges that fall on the
+/// fill and the fill's that the outline covers do not move it. `None`
+/// when either covers less than a px that shows.
+fn framed(
+    glyphs: &Image,
+    fill: &Image,
+    behind: &Image,
+    whole: &Image,
+    over: &Image,
+) -> Option<f64> {
+    let mut fills: Vec<(f64, f64)> = Vec::new();
+    let mut rings: Vec<(f64, f64)> = Vec::new();
+    let all = glyphs
+        .pixels()
+        .chunks_exact(4)
+        .zip(fill.pixels().chunks_exact(4))
+        .zip(behind.pixels().chunks_exact(4))
+        .zip(whole.pixels().chunks_exact(4))
+        .zip(over.pixels().chunks_exact(4));
+    for ((((glyph, fill), behind), whole), over) in all {
+        let shows = shown(glyph, over);
+        if shows <= 0.0 {
+            continue;
+        }
+        let lum = luminance(colour(glyph, behind, whole));
+        match fill[3] > 0 {
+            true => fills.push((
+                lum,
+                shows * f64::from(fill[3]) / f64::from(glyph[3]).max(1.0),
+            )),
+            false => rings.push((lum, shows)),
+        }
+    }
+    let (a, b) = (half(fills)?, half(rings)?);
+    Some((a.max(b) + 0.05) / (a.min(b) + 0.05))
+}
+
+/// The value half the weight of `seen`, value and weight pairs, reaches;
+/// `None` under a px of weight.
+fn half(mut seen: Vec<(f64, f64)>) -> Option<f64> {
+    let total: f64 = seen.iter().map(|(_, w)| w).sum();
+    if total < 1.0 {
+        return None;
+    }
+    seen.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut under = 0.0;
+    seen.into_iter().find_map(|(value, weight)| {
+        under += weight;
+        (under >= total / 2.0).then_some(value)
+    })
+}
+
+/// `state` with the strokes of the texts the paths in `all` lead to
+/// taken off, glyph by glyph: their fill alone.
+fn unstroked(state: &FrameState, all: &[Vec<&str>]) -> FrameState {
+    let mut state = state.clone();
+    for ids in all {
+        let Some(node) = node_mut(&mut state, ids) else {
+            continue;
+        };
+        let ContentState::Text { text, glyphs } = &mut node.content else {
+            continue;
+        };
+        let mut bare = TextNode::clone(text);
+        for run in &mut bare.content.runs {
+            run.style.stroke[3] = 0.0;
+        }
+        bare.content.base.stroke[3] = 0.0;
+        *text = Arc::new(bare);
+        for glyph in glyphs {
+            glyph.stroke[3] = 0.0;
+        }
+    }
+    state
 }
 
 /// How much of a px the glyph px `glyph` covers shows through `over`, the

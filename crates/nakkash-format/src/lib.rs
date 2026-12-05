@@ -57,8 +57,8 @@ pub use parse::{
 pub use path::{Path, Vertex};
 pub use roles::RoleTarget;
 pub use scene::{
-    AudioContent, AutoOrient, BLEND_MODES, CameraContent, Comp, CompContent, Content, Document,
-    Fitted, ImageContent, Layer, MediaFit, Scene, VideoContent,
+    AudioContent, AutoOrient, BLEND_MODES, CameraContent, CheckRule, Comp, CompContent, Content,
+    Document, Fitted, INTENDED, ImageContent, Layer, MediaFit, Scene, VideoContent,
 };
 pub use sha256::{Sha256, Sha256Hasher};
 pub use slots::{Contract, Listed, MediaKind, Overflow, Slot, SlotType, aspect_ratio};

@@ -222,7 +222,57 @@ pub struct Layer {
     ///
     /// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the-camera
     pub auto_orient: AutoOrient,
+    /// The check rules it breaks on purpose ([D132]), in [`CheckRule`]
+    /// order, each once: `check` reports none of their findings on it or
+    /// on the layers inside it.
+    ///
+    /// [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d132-check-measures-what-can-show-tells-copies-once-and-skips-what-is-intended
+    pub intended: Vec<CheckRule>,
 }
+
+/// A check rule a layer may say it breaks on purpose ([D132]), named as
+/// the check report prints the rule: a prop meant to bleed past the frame
+/// is `offscreen` on purpose. The rules of the whole scene (`crowd`,
+/// `flash`) and a corner pin that makes no quad (`pin`), which draws
+/// nothing whatever was meant, cannot be.
+///
+/// [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d132-check-measures-what-can-show-tells-copies-once-and-skips-what-is-intended
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    PartialOrd,
+    Ord,
+    strum::EnumString,
+    strum::Display,
+    strum::VariantNames,
+    strum::VariantArray,
+)]
+#[strum(serialize_all = "snake_case")]
+pub enum CheckRule {
+    /// The layer leaves the canvas.
+    Offscreen,
+    /// The layer leaves the title-safe area.
+    Unsafe,
+    /// The layer moves farther in one frame than the eye follows smoothly.
+    Judder,
+    /// The text is read for less time than it takes to read.
+    TextHold,
+    /// A move runs at one speed from start to end.
+    Easing,
+    /// The text stands out too little from what is behind it.
+    Contrast,
+    /// The text's glyphs run into another text's.
+    Overlap,
+}
+
+/// The one word a rule in a layer's `check` is set to ([D132]).
+///
+/// [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d132-check-measures-what-can-show-tells-copies-once-and-skips-what-is-intended
+pub const INTENDED: &str = "intended";
 
 /// How a layer turns by itself ([D129]), on top of its own rotation and
 /// orientation.
