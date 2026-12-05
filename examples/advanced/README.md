@@ -153,3 +153,11 @@ error: `Georgia` is not one of the scene's typefaces, which are locked by `typef
 - **A wave** of nine `cycles` swells the orange underline; its `wave-phase` runs the swells along it.
 - **Tapered dashes:** each dash of the stitched line tapers along its own length, and the dash offset moves them.
 - **A closed ring** tapers from its first point around back to it, so it opens and closes on a hairline.
+
+## Puppet bends
+
+[`puppet.json`](puppet.json), 6 s. A torso that breathes and an arm that bends at its elbow and straightens, twice.
+
+- **A `puppet`** after each part's outline and before its paints bends the outline over a mesh ([D130](../../docs/design/decisions.md#d130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are-drawn)). The stroke is drawn over the bent outline, so it keeps its 6 px and stays sharp.
+- **The torso:** a pin holds its waist, the shoulder pins rise and part a little, and a pin that `holds` only its `turn` swells the chest by `scale`; `starch` keeps the belly from bending.
+- **The arm:** pins at the shoulder and the elbow hold still and the hand's pin swings 70 degrees about the elbow, so the arm bends there and its forearm follows; starch on the upper arm and forearm keeps them straighter than the elbow.

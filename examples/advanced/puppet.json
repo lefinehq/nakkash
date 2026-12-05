@@ -1,0 +1,40 @@
+{
+  "nakkash": 1,
+  "size": "1920x1080",
+  "fps": 30,
+  "dur": "6s",
+  "bg": "#16181F",
+
+  "layers": [
+    {"id": "floor", "rect": "1920x6", "fill": "#262A35", "at": "center 930"},
+
+    {"id": "torso", "at": "640 600",
+     "shapes": [
+       {"path": "M-150,260 C-170,120 -190,-60 -130,-200 C-90,-260 90,-260 130,-200 C190,-60 170,120 150,260 Z"},
+       {"puppet": [
+         {"pin": [0, 250]},
+         {"pin": [-120, -190], "anim": {"move": [[0, [0, 0]], ["1.5s", [-10, -18], "in-out-sine"], ["3s", [0, 0], "in-out-sine"], ["4.5s", [-10, -18], "in-out-sine"], ["6s", [0, 0], "in-out-sine"]]}},
+         {"pin": [120, -190], "anim": {"move": [[0, [0, 0]], ["1.5s", [10, -18], "in-out-sine"], ["3s", [0, 0], "in-out-sine"], ["4.5s", [10, -18], "in-out-sine"], ["6s", [0, 0], "in-out-sine"]]}},
+         {"pin": [0, -20], "holds": "turn", "anim": {"scale": [[0, 1], ["1.5s", 1.06, "in-out-sine"], ["3s", 1, "in-out-sine"], ["4.5s", 1.06, "in-out-sine"], ["6s", 1, "in-out-sine"]]}},
+         {"starch": [0, 180], "amount": 0.8, "extent": 90}
+       ], "spacing": 12, "expansion": 6},
+       {"stroke": "#E8ECF4", "width": 6, "join": "round"},
+       {"fill": "#5B6B8C"}
+     ]},
+
+    {"id": "arm", "at": "1060 380",
+     "shapes": [
+       {"rect": [440, 64], "position": [220, 0], "round": 32},
+       {"puppet": [
+         {"pin": [20, 0]},
+         {"pin": [220, 0]},
+         {"pin": [420, 0],
+          "anim": {"move": [[0, [0, 0]], ["1.5s", [-132, 188], "in-out-cubic"], ["3s", [0, 0], "in-out-cubic"], ["4.5s", [-132, 188], "in-out-cubic"], ["6s", [0, 0], "in-out-cubic"]]}},
+         {"starch": [110, 0], "amount": 0.6, "extent": 70},
+         {"starch": [340, 0], "amount": 0.6, "extent": 70}
+       ], "spacing": 10, "expansion": 6},
+       {"stroke": "#E8ECF4", "width": 6, "join": "round"},
+       {"fill": "#F5B841"}
+     ]}
+  ]
+}

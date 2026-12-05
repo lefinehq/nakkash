@@ -311,10 +311,14 @@ expression: "report.join(\"\\n\\n\")"
 
 ## shapes
 `1` → a.shapes[0]: invalid type: integer `1`; expected an item object keyed by its kind, e.g. {"rect":[300,100],"round":12} or {"fill":"#FFE000"}
-`{}` → a.shapes[0]: needs the key of its kind; expected one kind key: `group`, `rect`, `ellipse`, `star`, `path`, `fill`, `stroke`, `gradient-fill`, `gradient-stroke`, `trim`, `merge`, `round-corners`, `repeater`, `expand`
-`{"round":3}` → a.shapes[0]: needs the key of its kind; expected one kind key: `group`, `rect`, `ellipse`, `star`, `path`, `fill`, `stroke`, `gradient-fill`, `gradient-stroke`, `trim`, `merge`, `round-corners`, `repeater`, `expand`
-`{"rect":[1,1],"fill":"#fff"}` → a.shapes[0].fill: `rect` and `fill` are both kinds; an item has one; expected one kind key: `group`, `rect`, `ellipse`, `star`, `path`, `fill`, `stroke`, `gradient-fill`, `gradient-stroke`, `trim`, `merge`, `round-corners`, `repeater`, `expand`
+`{}` → a.shapes[0]: needs the key of its kind; expected one kind key: `group`, `rect`, `ellipse`, `star`, `path`, `fill`, `stroke`, `gradient-fill`, `gradient-stroke`, `trim`, `merge`, `round-corners`, `puppet`, `repeater`, `expand`
+`{"round":3}` → a.shapes[0]: needs the key of its kind; expected one kind key: `group`, `rect`, `ellipse`, `star`, `path`, `fill`, `stroke`, `gradient-fill`, `gradient-stroke`, `trim`, `merge`, `round-corners`, `puppet`, `repeater`, `expand`
+`{"rect":[1,1],"fill":"#fff"}` → a.shapes[0].fill: `rect` and `fill` are both kinds; an item has one; expected one kind key: `group`, `rect`, `ellipse`, `star`, `path`, `fill`, `stroke`, `gradient-fill`, `gradient-stroke`, `trim`, `merge`, `round-corners`, `puppet`, `repeater`, `expand`
 `{"rect":[1,1],"size":[2,2]}` → a.shapes[0].size: `size` is the value `rect` holds; expected `size` written as the value of `rect`
+`{"puppet":[{"pin":[1,2],"holds":"sideways"}]}` → a.shapes[0].puppet[0].holds: unknown pin holds `sideways`; expected one of position, turn, all
+`{"puppet":[{"stop":"#fff"}]}` → a.shapes[0].puppet[0]: needs the key of its kind; expected one kind key: `pin`, `starch`
+`{"puppet":[{"starch":[0,0],"amount":2}]}` → a.shapes[0].puppet[0].amount: value 2 is outside 0..=1; expected a number from 0 to 1
+`{"puppet":[],"spacing":0}` → a.shapes[0].spacing: value 0 is outside 1..; expected a number of at least 1
 `{"rect":[1,1],"colour":1}` → a.shapes[0].colour: unknown rect key `colour`; expected one of rect, id, hidden, anim, position, round
 `{"rect":[-1,1]}` → a.shapes[0].rect: value -1 is outside 0..; expected a number of at least 0
 `{"rect":"wide"}` → a.shapes[0].rect: `wide` is not a point; expected a point, `[x, y]` in JSON or `x,y` in a string, e.g. `[540, 960]`

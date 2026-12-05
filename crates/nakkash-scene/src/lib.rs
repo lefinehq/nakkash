@@ -15,6 +15,7 @@ mod level;
 mod mask;
 mod merge;
 pub mod pin;
+mod puppet;
 mod rect;
 mod repeater;
 mod round;

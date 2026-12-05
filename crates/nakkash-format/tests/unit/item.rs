@@ -31,6 +31,7 @@ fn all_kinds() -> impl Iterator<Item = &'static ItemKind> {
         .chain(&SELECTORS)
         .chain(&PART_KINDS)
         .chain(&STOPS)
+        .chain(&PINS)
         .chain(&FINISH)
 }
 
@@ -53,8 +54,9 @@ fn every_kind_has_its_primary_settings_and_docs() {
         assert_eq!(
             kind.items().is_some(),
             matches!(kind.role, Role::Group | Role::Animator)
-                || ["parts", "gradient-fill", "gradient-stroke"].contains(&kind.name),
-            "only groups, animators, the `parts` selector and gradient paints hold items: {}",
+                || ["parts", "gradient-fill", "gradient-stroke", "puppet"].contains(&kind.name),
+            "only groups, animators, the `parts` selector, gradient paints and puppets hold \
+             items: {}",
             kind.name
         );
         if let Some(prop) = kind.primary_prop() {
@@ -230,6 +232,7 @@ fn scene_format_doc_lists_every_kind_with_its_properties_and_settings() {
         ("| Selector |", &SELECTORS[..]),
         ("| Part |", &PART_KINDS[..]),
         ("| Stop |", &STOPS[..]),
+        ("| Pin |", &PINS[..]),
         ("| Finish |", &FINISH[..]),
     ] {
         let rows = documented(header);

@@ -26,6 +26,7 @@ Words in *italics* are defined in the [glossary](../glossary.md).
   - inset and outset
   - corner rounding
   - boolean combine
+  - *puppet* bends: pins over a mesh, with starch
 
 **Compositing**
 - Masks with feather, expansion and modes

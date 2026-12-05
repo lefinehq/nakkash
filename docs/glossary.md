@@ -62,6 +62,8 @@ The words we use in nakkash, and what they mean.
 
 **Property.** One animatable value of a layer, such as `opacity` or `rotate`. Every property is listed once in a registry, with a default and a range.
 
+**Puppet.** A shape modifier that lays a mesh over outlines and bends them as its pins move, turn and grow it, as rigidly as it can. The points of the outlines move, so strokes stay sharp. See [D130](design/decisions.md#d130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are-drawn).
+
 **Rasterise.** Turn shapes and text into pixels.
 
 **Reference clip.** A clip made by the lead motion designer in a professional tool, rebuilt in nakkash to measure how close we get.
