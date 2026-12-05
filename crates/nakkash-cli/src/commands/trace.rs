@@ -74,6 +74,10 @@ pub struct Args {
     /// traced and drawn the other way (strokes or fills) beside it.
     #[arg(long)]
     pub report: bool,
+    /// Report, and fail (exit 1) when a measure is past its limit: the
+    /// gate's defaults, or with a file, the limits it names (D132).
+    #[arg(long, value_name = "FILE", num_args = 0..=1)]
+    pub gate: Option<Option<PathBuf>>,
     /// Print the summary as JSON.
     #[arg(long)]
     pub json: bool,
@@ -157,7 +161,15 @@ pub fn run(args: &Args) -> Result<ExitCode> {
     fs::write(&args.out, &text).map_err(|e| Diagnostic::io("write", &args.out, &e))?;
     // Read back as any command reads it: a scene that does not is a bug here.
     let session = Session::open(&args.out)?;
-    let report = match args.report {
+    let gate = match &args.gate {
+        None => None,
+        Some(None) => Some(report::Gate::default()),
+        Some(Some(path)) => {
+            let text = fs::read_to_string(path).map_err(|e| Diagnostic::io("read", path, &e))?;
+            Some(report::Gate::from_text(&text).map_err(|e| e.under(path.display().to_string()))?)
+        }
+    };
+    let report = match args.report || gate.is_some() {
         true => {
             let mut report = measure(&image, &trace, &session, &args.out)?;
             // The ink the other way, for the comparison.
@@ -176,8 +188,12 @@ pub fn run(args: &Args) -> Result<ExitCode> {
         }
         false => None,
     };
-    print(args, &trace, report.as_ref());
-    Ok(ExitCode::SUCCESS)
+    let breaches = gate.zip(report.as_ref()).map(|(g, r)| g.check(r));
+    print(args, &trace, report.as_ref(), breaches.as_deref());
+    Ok(match breaches.is_some_and(|b| !b.is_empty()) {
+        true => ExitCode::from(1),
+        false => ExitCode::SUCCESS,
+    })
 }
 
 /// The scene as written: pretty JSON with a closing newline.
@@ -216,7 +232,12 @@ fn ink_render(trace: &Trace, out: &Path) -> Result<Option<nakkash_engine::Image>
 }
 
 /// Prints what was written, and the report when there is one.
-fn print(args: &Args, trace: &Trace, report: Option<&report::Report>) {
+fn print(
+    args: &Args,
+    trace: &Trace,
+    report: Option<&report::Report>,
+    breaches: Option<&[report::Breach]>,
+) {
     let s = &trace.stats;
     if args.json {
         let mut value = serde_json::json!({
@@ -224,6 +245,12 @@ fn print(args: &Args, trace: &Trace, report: Option<&report::Report>) {
             "layers": trace.layers.iter().map(|l| l.id.clone()).collect::<Vec<_>>(),
         });
         value["report"] = report.map_or(serde_json::Value::Null, report::Report::json);
+        value["gate"] = breaches.map_or(serde_json::Value::Null, |b| {
+            serde_json::json!({
+                "passed": b.is_empty(),
+                "breaches": b.iter().map(report::Breach::json).collect::<Vec<_>>(),
+            })
+        });
         value["counts"] = serde_json::json!({
             "colours": s.colours,
             "fill_regions": s.fill_regions,
@@ -251,6 +278,16 @@ fn print(args: &Args, trace: &Trace, report: Option<&report::Report>) {
     if let Some(report) = report {
         for line in report.lines() {
             println!("  {line}");
+        }
+    }
+    if let Some(breaches) = breaches {
+        match breaches.is_empty() {
+            true => println!("  gate           passed"),
+            false => {
+                for breach in breaches {
+                    println!("  gate           {}", breach.line());
+                }
+            }
         }
     }
 }

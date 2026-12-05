@@ -2268,6 +2268,7 @@ dependencies = [
  "nakkash-raster",
  "proptest",
  "rstest",
+ "serde",
  "serde_json",
 ]
 

@@ -165,16 +165,22 @@ fn along(p: [f32; 3], a: [f32; 3], b: [f32; 3]) -> (f32, f32) {
     )
 }
 
-/// Whether `own` is a mix of two of the `sides`' colours: within
-/// [`FRINGE_MIX`] levels of the line between them, and not at either end.
-fn is_mix(own: [f32; 3], sides: &[u16], colours: &[[u8; 3]]) -> bool {
+/// The two of the `sides`' colours `own` is a mix of: within
+/// [`FRINGE_MIX`] levels of the line between them and not at either end,
+/// the pair it lies nearest the line of, the first such pair on a tie.
+fn mix_of(own: [f32; 3], sides: &[u16], colours: &[[u8; 3]]) -> Option<[u16; 2]> {
     let level = |c: u16| colours[c as usize].map(f32::from);
-    sides.iter().enumerate().any(|(i, &a)| {
-        sides[i + 1..].iter().any(|&b| {
+    let mut best: Option<(f32, [u16; 2])> = None;
+    for (i, &a) in sides.iter().enumerate() {
+        for &b in &sides[i + 1..] {
             let (t, off) = along(own, level(a), level(b));
-            off <= FRINGE_MIX && t > FRINGE_ENDS && t < 1.0 - FRINGE_ENDS
-        })
-    })
+            let inside = off <= FRINGE_MIX && t > FRINGE_ENDS && t < 1.0 - FRINGE_ENDS;
+            if inside && best.is_none_or(|(o, _)| off < o) {
+                best = Some((off, [a, b]));
+            }
+        }
+    }
+    best.map(|(_, pair)| pair)
 }
 
 /// Dissolves fringes, as the module says. `rgb` is the picture's colour
@@ -207,25 +213,48 @@ pub(crate) fn dissolve_fringes(class: &mut Grid<u16>, rgb: &Grid<[u8; 3]>, colou
         .collect();
     let pairs = adjacency(&regions);
     let around = neighbours(&regions, &pairs);
-    // The classes each fringe dissolves into, or none.
-    let into: Vec<Option<Vec<u16>>> = (0..regions.count)
+    let mean = |r: usize| {
+        let n = f64::from(area[r].max(1));
+        sum[r].map(|s| (s / n) as f32)
+    };
+    // The classes of a region's neighbours that pass `side`.
+    let sides_of = |r: usize, side: &dyn Fn(usize) -> bool| {
+        let mut sides: Vec<u16> = around[r]
+            .iter()
+            .filter(|(n, _)| side(*n as usize))
+            .map(|(n, _)| region_class[*n as usize])
+            .filter(|c| *c != TRANSPARENT)
+            .collect();
+        sides.sort_unstable();
+        sides.dedup();
+        sides
+    };
+    // First the fringes between regions that are not thin. Then, as a
+    // line two pixels wide is thin too, the thin regions left are tried
+    // against every neighbour that is not a fringe: the rim of a thin
+    // line is a fringe of the line and what it lies on. A fringe's pixels
+    // go to the two colours it is a mix of.
+    let mut into: Vec<Option<Vec<u16>>> = (0..regions.count)
         .map(|r| {
-            if !thin[r] {
-                return None;
-            }
-            let mut sides: Vec<u16> = around[r]
-                .iter()
-                .filter(|(n, _)| !thin[*n as usize])
-                .map(|(n, _)| region_class[*n as usize])
-                .filter(|c| *c != TRANSPARENT)
-                .collect();
-            sides.sort_unstable();
-            sides.dedup();
-            let n = f64::from(area[r].max(1));
-            let own = sum[r].map(|s| (s / n) as f32);
-            is_mix(own, &sides, colours).then_some(sides)
+            let pair = mix_of(mean(r), &sides_of(r, &|n| !thin[n]), colours);
+            pair.filter(|_| thin[r]).map(Vec::from)
         })
         .collect();
+    let first: Vec<bool> = into.iter().map(Option::is_some).collect();
+    // Mixes left among the thin regions: never what another mix is of.
+    let mixed: Vec<bool> = (0..regions.count)
+        .map(|r| {
+            thin[r]
+                && !first[r]
+                && mix_of(mean(r), &sides_of(r, &|n| !first[n] && n != r), colours).is_some()
+        })
+        .collect();
+    for r in 0..regions.count {
+        if mixed[r] {
+            let sides = sides_of(r, &|n| !first[n] && !mixed[n]);
+            into[r] = mix_of(mean(r), &sides, colours).map(Vec::from);
+        }
+    }
     for (i, l) in regions.label.cells.iter().enumerate() {
         let Some(sides) = &into[*l as usize] else {
             continue;
@@ -330,11 +359,12 @@ pub(crate) fn despeckle(
             around_classes.sort_unstable();
             around_classes.dedup();
             if own == TRANSPARENT
-                || !is_mix(
+                || mix_of(
                     colours[own as usize].map(f32::from),
                     &around_classes,
                     colours,
                 )
+                .is_none()
             {
                 continue;
             }

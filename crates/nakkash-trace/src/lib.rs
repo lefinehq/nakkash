@@ -51,6 +51,7 @@ mod regions;
 pub mod report;
 mod skeleton;
 mod smooth;
+mod split;
 mod strokes;
 mod subpixel;
 
@@ -309,6 +310,16 @@ pub fn trace(image: &Image, options: &Options) -> Result<Trace> {
         }
     };
     let mut class = quantize::assign(&smoothed, &opaque, &palette);
+    let held = match fixed {
+        Some(_) => Vec::new(),
+        None => split::split(
+            &mut class,
+            &smoothed,
+            &mut palette,
+            options.min_area,
+            options.colors,
+        ),
+    };
     drop(smoothed);
 
     // 2. Regions.
@@ -321,7 +332,7 @@ pub fn trace(image: &Image, options: &Options) -> Result<Trace> {
     regions::despeckle(&mut class, &palette, &srgb, rule);
     if fixed.is_none() {
         palette = recolour(&class, &lab, palette.len());
-        palette = join_close(&mut class, &lab, palette, options.merge);
+        palette = join_close(&mut class, &lab, palette, options.merge, &held);
     }
     let (class, palette) = compact(class, palette);
     let colours: Vec<[u8; 3]> = match &options.palette {
@@ -610,6 +621,7 @@ fn join_close(
     lab: &Grid<Lab>,
     mut palette: Vec<Lab>,
     merge: f64,
+    held: &[[u16; 2]],
 ) -> Vec<Lab> {
     loop {
         let mut count = vec![0u64; palette.len()];
@@ -623,7 +635,9 @@ fn join_close(
         for (k, &i) in used.iter().enumerate() {
             for &j in &used[k + 1..] {
                 let d = delta_e_2000(palette[i], palette[j]);
-                if d < merge && closest.is_none_or(|(_, _, best)| d < best) {
+                let apart =
+                    held.contains(&[i as u16, j as u16]) || held.contains(&[j as u16, i as u16]);
+                if d < merge && !apart && closest.is_none_or(|(_, _, best)| d < best) {
                     closest = Some((i, j, d));
                 }
             }
