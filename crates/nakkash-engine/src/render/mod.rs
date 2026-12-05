@@ -1013,10 +1013,24 @@ fn drawing(
             else {
                 return Ok(None);
             };
+            // Its masks cut its layers in the composition's own
+            // coordinates, where they land, before its effects run; with
+            // none, nothing cuts them, the composition's canvas neither
+            // (D54, D135).
+            let masks = mask::masks(&node.mask);
             // Its own blend modes reach what is below unless its effects
-            // need its drawing on its own, or an adjusting layer inside
-            // needs only its composition below it.
-            let isolate = !effects.is_empty() || comp.nodes.iter().any(|n| n.adjust);
+            // or masks need its drawing on its own, or an adjusting layer
+            // inside needs only its composition below it.
+            let isolate =
+                !effects.is_empty() || !masks.is_empty() || comp.nodes.iter().any(|n| n.adjust);
+            let content = match masks.is_empty() {
+                true => moved(node.transform, children),
+                false => vec![Node::Layer(Layer {
+                    transform: node.transform,
+                    masks,
+                    ..Layer::new(children)
+                })],
+            };
             return Ok(Some(Node::Layer(Layer {
                 opacity: opacity.min(1.0),
                 effects,
@@ -1025,7 +1039,7 @@ fn drawing(
                 // box effects tile and wrap, as an uncollapsed one's.
                 bounds: Some(node.transform.transform_rect_bbox(canvas(comp))),
                 time: node.seconds,
-                ..Layer::new(moved(node.transform, children))
+                ..Layer::new(content)
             })));
         }
         ContentState::Comp(index, Some(inner)) => {
