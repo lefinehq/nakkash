@@ -1656,7 +1656,7 @@ pub(super) const OVERLAY_STYLE: &str = "solidFill/enabled";
 pub(super) const OVERLAY_STYLE_MODE: &str = "solidFill/mode2";
 
 /// The groups that become scene items, by match name.
-pub(super) static KINDS: [Kind; 67] = [
+pub(super) static KINDS: [Kind; 68] = [
     // A colour overlay, the layer style, as a finish laid where the layer
     // lands (D99). The file keeps its opacity in percent, unlike a layer's,
     // and its colour as the style's swatch. Its blend mode, `solidFill/mode2`,
@@ -4960,6 +4960,33 @@ pub(super) static KINDS: [Kind; 67] = [
             row(
                 "ADBE Simple Choker-0002",
                 To::Prop("choke"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Posterize Time",
+        item: "posterize-time",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Posterize Time-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Posterize Time-0001",
+                To::Prop("frame-rate"),
                 Number,
                 Parameter,
             ),

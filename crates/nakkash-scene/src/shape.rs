@@ -277,7 +277,8 @@ impl Walk {
                 | Role::Stop
                 | Role::Pin
                 | Role::Under
-                | Role::Over => {}
+                | Role::Over
+                | Role::Clock => {}
             }
         }
         above

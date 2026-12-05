@@ -274,8 +274,14 @@ pub struct Node {
     pub follows_at: (bool, bool),
     /// Masks that cut what it draws, in order; hidden ones are left out.
     pub mask: Vec<ItemNode>,
-    /// Effects on what it draws, in order; hidden ones are left out.
+    /// Effects on what it draws, in order; hidden ones and those that
+    /// hold its time ([`clock`](Node::clock)) are left out.
     pub fx: Vec<ItemNode>,
+    /// The items of its `fx` that hold its time on steps, in order
+    /// (`Role::Clock`, [D134]); hidden ones are left out.
+    ///
+    /// [D134]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d134-a-layer-may-hold-its-time-on-steps
+    pub clock: Vec<ItemNode>,
     /// What is laid where it lands, in order; hidden ones are left out
     /// ([D99]).
     ///

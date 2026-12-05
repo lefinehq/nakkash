@@ -454,6 +454,7 @@ curves blue = Path(Path { closed: false, numbers: [] })
 curves alpha = Path(Path { closed: false, numbers: [] })
 invert blend = Number(0.0)
 invert channel = "rgb"
+posterize-time frame-rate = Number(24.0)
 animator position = Point([0.0, 0.0])
 animator anchor = Point([0.0, 0.0])
 animator scale = Point([1.0, 1.0])
