@@ -172,6 +172,82 @@ pub struct Glow {
     pub composite: GlowComposite,
     /// How the light and the layer combine, when both are drawn.
     pub operation: Operation,
+    /// The colours the light takes.
+    pub colors: GlowColors,
+}
+
+/// The colours a [`Glow`]'s light takes ([D137]).
+///
+/// [D137]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d137-a-glow-may-light-in-its-own-a-and-b-colours
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum GlowColors {
+    /// Each lit channel its own colour, as the layer has it.
+    Original,
+    /// The colour a ramp between two colours gives at the light's level.
+    Ramp(GlowRamp),
+}
+
+/// A ramp between colours `a` and `b` that a glow's light takes, read at
+/// the light's level, the luma of its spread colour: the level times
+/// `loops`, plus `phase`,
+/// runs through the ramp's loops, each shaped by `looping`, and
+/// `midpoint` is where in a loop the two colours mix half and half.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GlowRamp {
+    /// Colour A, unpremultiplied red, green and blue.
+    pub a: [f32; 3],
+    /// Colour B, unpremultiplied red, green and blue.
+    pub b: [f32; 3],
+    /// The shape of each loop.
+    pub looping: GlowLooping,
+    /// How many loops the levels from 0 to 1 run through.
+    pub loops: f32,
+    /// Where the ramp begins, in loops.
+    pub phase: f32,
+    /// The point of a loop's way from A to B, 0 to 1, at which the two
+    /// colours mix half and half; lower uses less of A.
+    pub midpoint: f32,
+}
+
+/// The shape of one loop of a [`GlowRamp`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GlowLooping {
+    /// From A to B and back to A.
+    TriangleFromA,
+    /// From B to A and back to B.
+    TriangleFromB,
+    /// From A to B, then A again at once.
+    SawtoothAToB,
+    /// From B to A, then B again at once.
+    SawtoothBToA,
+}
+
+impl GlowRamp {
+    /// The colour the ramp gives at `level`, 0 to 1. A level that ends a
+    /// loop exactly ends it: the last loop's end is not the next one's
+    /// start.
+    #[must_use]
+    pub fn at(&self, level: f32) -> [f32; 3] {
+        let along = level * self.loops + self.phase;
+        let mut f = along - along.floor();
+        if f == 0.0 && along > 0.0 {
+            f = 1.0;
+        }
+        // How far towards B, 0 to 1.
+        let t = match self.looping {
+            GlowLooping::SawtoothAToB => f,
+            GlowLooping::SawtoothBToA => 1.0 - f,
+            GlowLooping::TriangleFromA => 1.0 - (2.0 * f - 1.0).abs(),
+            GlowLooping::TriangleFromB => (2.0 * f - 1.0).abs(),
+        };
+        let w = match self.midpoint {
+            m if m <= 0.0 => f32::from(u8::from(t > 0.0)),
+            m if m >= 1.0 => f32::from(u8::from(t >= 1.0)),
+            // A power curve through (midpoint, 1/2).
+            m => t.powf(0.5_f32.ln() / m.ln()),
+        };
+        [0, 1, 2].map(|c| self.a[c] + (self.b[c] - self.a[c]) * w)
+    }
 }
 
 /// Where a [`Glow`] puts its layer against its light.

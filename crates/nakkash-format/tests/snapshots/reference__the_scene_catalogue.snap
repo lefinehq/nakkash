@@ -6770,6 +6770,78 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "what the glow's light is multiplied by"
+        },
+        {
+          "name": "color-a",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFFF"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the ramp's colour A, with `colors` `a-and-b`"
+        },
+        {
+          "name": "color-b",
+          "type": "color",
+          "rest": {
+            "value": "#000000"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the ramp's colour B, with `colors` `a-and-b`"
+        },
+        {
+          "name": "loops",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            127.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many loops of the ramp the light's levels from 0 to 1 run through"
+        },
+        {
+          "name": "phase",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "where the ramp begins, in degrees of a loop"
+        },
+        {
+          "name": "midpoint",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "where in a loop from A to B the two colours mix half and half, 0 to 1; lower uses less of A"
         }
       ],
       "settings": [
@@ -6823,6 +6895,26 @@ expression: text
           ],
           "default": "add",
           "doc": "how the glow and the layer combine: `add` sums them; `normal` and the blend modes of the same names blend them; `dissolve` shows the glow at a scattered share of the pixels as large as its alpha; `stencil-alpha` and `stencil-luma` keep the layer where the glow has alpha or brightness, `silhouette-alpha` and `silhouette-luma` cut it out there; `premultiplied-over` lays the glow over without holding its colours to its alpha; `alpha-add` adds their alphas"
+        },
+        {
+          "name": "colors",
+          "choices": [
+            "original",
+            "a-and-b"
+          ],
+          "default": "original",
+          "doc": "`original` lights each bright channel in its own colour; `a-and-b` lights in the colour a ramp between `color-a` and `color-b` gives at the light's level, the luma of its spread colour"
+        },
+        {
+          "name": "looping",
+          "choices": [
+            "triangle-a-b-a",
+            "triangle-b-a-b",
+            "sawtooth-a-b",
+            "sawtooth-b-a"
+          ],
+          "default": "triangle-a-b-a",
+          "doc": "the shape of each of the ramp's loops: from A to B and back, from B to A and back, from A to B, or from B to A"
         }
       ],
       "input": null,

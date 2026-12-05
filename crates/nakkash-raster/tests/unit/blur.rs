@@ -170,15 +170,7 @@ fn only_colours_past_the_threshold_glow() {
     let glow_of = |level: f32| {
         let mut pixels = Pixels::transparent(21, 1);
         pixels.data_mut()[10] = [level, level, level, 1.0];
-        let values = [
-            ParamValue::Number(0.6),
-            ParamValue::Number(10.0),
-            ParamValue::Number(1.0),
-            ParamValue::Choice(0),
-            ParamValue::Choice(0),
-            ParamValue::Choice(0),
-        ];
-        glow(&mut pixels, &values, &ONE);
+        glow(&mut pixels, &glow_values(0.6), &ONE);
         pixels
     };
     assert_eq!(glow_of(0.5).get(12, 0), [0.0; 4]);
@@ -189,16 +181,148 @@ fn only_colours_past_the_threshold_glow() {
 }
 
 /// `glow`'s values: `threshold`, radius 10, intensity 1, both ways, laid
-/// over by add.
-fn glow_values(threshold: f32) -> [ParamValue; 6] {
-    [
-        ParamValue::Number(threshold),
+/// over by add, in the original's colours.
+fn glow_values(threshold: f32) -> Vec<ParamValue> {
+    with_colours(
+        &[
+            ParamValue::Number(threshold),
+            ParamValue::Number(10.0),
+            ParamValue::Number(1.0),
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
+        ],
+        0,
+        [1.0; 3],
+        [0.0; 3],
+    )
+}
+
+/// `glow`'s first six values followed by `colors` `colors`, colours `a`
+/// and `b`, and the ramp's defaults: one triangle loop from A, phase 0,
+/// midpoint a half.
+fn with_colours(first: &[ParamValue], colors: u8, a: [f32; 3], b: [f32; 3]) -> Vec<ParamValue> {
+    let colour = |[r, g, b]: [f32; 3]| ParamValue::Color(Color::rgba(r, g, b, 1.0));
+    // In the effect's order: the numbers, the ramp's, then the choices.
+    let mut values = first[..3].to_vec();
+    values.extend([
+        colour(a),
+        colour(b),
+        ParamValue::Number(1.0),
+        ParamValue::Number(0.0),
+        ParamValue::Number(0.5),
+    ]);
+    values.extend_from_slice(&first[3..]);
+    values.extend([ParamValue::Choice(colors), ParamValue::Choice(0)]);
+    values
+}
+
+/// A ramp from `a` to `b` shaped by `looping`, one loop from phase 0 with
+/// its midpoint a half.
+fn ramp(looping: GlowLooping, a: [f32; 3], b: [f32; 3]) -> GlowRamp {
+    GlowRamp {
+        a,
+        b,
+        looping,
+        loops: 1.0,
+        phase: 0.0,
+        midpoint: 0.5,
+    }
+}
+
+fn near(x: [f32; 3], y: [f32; 3]) -> bool {
+    x.iter().zip(y).all(|(p, q)| (p - q).abs() < 1e-5)
+}
+
+#[test]
+fn a_ramp_runs_from_a_to_b_by_its_looping() {
+    let (w, k) = ([1.0; 3], [0.0; 3]);
+    // A triangle from A reaches B halfway and is A again at both ends.
+    let from_a = ramp(GlowLooping::TriangleFromA, w, k);
+    assert!(near(from_a.at(0.0), w) && near(from_a.at(1.0), w));
+    assert!(near(from_a.at(0.5), k));
+    assert!(near(from_a.at(0.25), [0.5; 3]));
+    // From B it is the other way round.
+    let from_b = ramp(GlowLooping::TriangleFromB, w, k);
+    assert!(near(from_b.at(0.0), k) && near(from_b.at(0.5), w) && near(from_b.at(1.0), k));
+    // A sawtooth runs once from one to the other: the end of the loop is
+    // its end, not the next loop's start.
+    let a_to_b = ramp(GlowLooping::SawtoothAToB, w, k);
+    assert!(near(a_to_b.at(0.0), w) && near(a_to_b.at(1.0), k) && near(a_to_b.at(0.5), [0.5; 3]));
+    let b_to_a = ramp(GlowLooping::SawtoothBToA, w, k);
+    assert!(near(b_to_a.at(0.0), k) && near(b_to_a.at(1.0), w));
+}
+
+#[test]
+fn loops_phase_and_midpoint_move_the_ramp() {
+    let (w, k) = ([1.0; 3], [0.0; 3]);
+    // Two loops reach B at a quarter and three quarters.
+    let two = GlowRamp {
+        loops: 2.0,
+        ..ramp(GlowLooping::TriangleFromA, w, k)
+    };
+    assert!(near(two.at(0.25), k) && near(two.at(0.75), k) && near(two.at(0.5), w));
+    // A phase of half a loop starts at B.
+    let half = GlowRamp {
+        phase: 0.5,
+        ..ramp(GlowLooping::SawtoothAToB, w, k)
+    };
+    assert!(near(half.at(0.0), [0.5; 3]) && near(half.at(0.5), k));
+    // The midpoint is where the two mix half and half; lower uses less A.
+    let low = GlowRamp {
+        midpoint: 0.25,
+        ..ramp(GlowLooping::SawtoothAToB, w, k)
+    };
+    assert!(near(low.at(0.25), [0.5; 3]));
+    assert!(low.at(0.5)[0] < 0.5);
+}
+
+#[test]
+fn a_ramp_light_takes_the_ramps_colour_at_its_luma() {
+    // Equal A and B: the light is that colour as bright as the light's
+    // luma, its alpha kept, whatever its own colours (m613's 28 white
+    // glows).
+    let white = ramp(GlowLooping::TriangleFromA, [1.0; 3], [1.0; 3]);
+    let [r, g, b, a] = glow_ramp_light([0.4, 0.4, 0.4, 0.5], &white);
+    assert!(near([r, g, b], [0.4; 3]) && a == 0.5);
+    let red = ramp(GlowLooping::TriangleFromA, [1.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+    let [r, g, b, _] = glow_ramp_light([0.0, 0.5, 0.0, 0.5], &red);
+    assert!(near([r, g, b], [0.7152 * 0.5, 0.0, 0.0]));
+    // The ramp is read at the luma: white A, black B, a triangle from A
+    // is black at a level of a half.
+    let from_a = ramp(GlowLooping::TriangleFromA, [1.0; 3], [0.0; 3]);
+    let [r, _, _, a] = glow_ramp_light([0.5, 0.5, 0.5, 1.0], &from_a);
+    assert!(r.abs() < 1e-6 && a == 1.0);
+    // No light, no colour.
+    assert_eq!(glow_ramp_light([0.0; 4], &white), [0.0; 4]);
+}
+
+#[test]
+fn a_glow_in_a_and_b_lights_in_the_ramps_colour() {
+    let first = [
+        ParamValue::Number(0.6),
         ParamValue::Number(10.0),
         ParamValue::Number(1.0),
         ParamValue::Choice(0),
         ParamValue::Choice(0),
         ParamValue::Choice(0),
-    ]
+    ];
+    // A yellow-green pixel with white A and B glows white, not its own
+    // colour; in the original's colours it glows without blue.
+    let lit = |colors: u8| {
+        let mut pixels = Pixels::transparent(21, 1);
+        pixels.data_mut()[10] = [0.7, 1.0, 0.05, 1.0];
+        glow(
+            &mut pixels,
+            &with_colours(&first, colors, [1.0; 3], [1.0; 3]),
+            &ONE,
+        );
+        pixels.get(13, 0)
+    };
+    let [r, g, b, a] = lit(1);
+    assert!(a > 0.0 && r > 0.0 && r == g && g == b, "{:?}", lit(1));
+    let [_, _, b, _] = lit(0);
+    assert_eq!(b, 0.0);
 }
 
 #[test]
@@ -249,14 +373,19 @@ fn glow_by(composite: u8, operation: &str) -> Pixels {
         .iter()
         .position(|o| *o == operation)
         .unwrap();
-    let values = [
-        ParamValue::Number(0.6),
-        ParamValue::Number(10.0),
-        ParamValue::Number(1.0),
-        ParamValue::Choice(0),
-        ParamValue::Choice(composite),
-        ParamValue::Choice(u8::try_from(at).unwrap()),
-    ];
+    let values = with_colours(
+        &[
+            ParamValue::Number(0.6),
+            ParamValue::Number(10.0),
+            ParamValue::Number(1.0),
+            ParamValue::Choice(0),
+            ParamValue::Choice(composite),
+            ParamValue::Choice(u8::try_from(at).unwrap()),
+        ],
+        0,
+        [1.0; 3],
+        [0.0; 3],
+    );
     glow(&mut pixels, &values, &ONE);
     pixels
 }

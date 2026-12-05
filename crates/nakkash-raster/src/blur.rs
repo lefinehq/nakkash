@@ -18,7 +18,7 @@ use crate::effect::{ParamValue, Space};
 use crate::memory;
 use crate::par;
 use crate::pixels::{Pixel, Pixels};
-use crate::plan::{Blur, Glow, GlowComposite, Passes, Shadow};
+use crate::plan::{Blur, Glow, GlowColors, GlowComposite, GlowLooping, GlowRamp, Passes, Shadow};
 
 /// A Gaussian's standard deviation per unit of a project's blurriness.
 /// Measured on the corpus against reference renders (see the effects plan).
@@ -401,18 +401,20 @@ pub(crate) const GLOW_OPERATIONS: &[&str] = &[
 /// and one below gives none ([D123]). With `composite` `with-original` the
 /// light is laid over the layer by `operation`; with `behind-original` the
 /// layer is laid over the light by it; with `glow-only` the light is drawn
-/// alone.
+/// alone. With `colors` `a-and-b` the light takes the colour its ramp
+/// gives at its level ([`GlowRamp`], [D137]).
 ///
 /// [D123]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d123-a-glow-holds-each-colour-channel-against-its-threshold
+/// [D137]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d137-a-glow-may-light-in-its-own-a-and-b-colours
 pub(crate) fn glow_plan(values: &[ParamValue], space: &Space) -> Glow {
     let (threshold, radius, intensity) = (number(values, 0), number(values, 1), number(values, 2));
-    let [x, y] = ways(choice(values, 3));
-    let composite = match choice(values, 4) {
+    let [x, y] = ways(choice(values, 8));
+    let composite = match choice(values, 9) {
         1 => GlowComposite::GlowOnly,
         2 => GlowComposite::BehindOriginal,
         _ => GlowComposite::WithOriginal,
     };
-    let operation = Operation::named(GLOW_OPERATIONS[choice(values, 5)])
+    let operation = Operation::named(GLOW_OPERATIONS[choice(values, 10)])
         .expect("every glow operation is a row of the operations");
     let sigma = radius * SIGMA_PER_BLURRINESS;
     let [sx, sy] = scales(space);
@@ -428,7 +430,37 @@ pub(crate) fn glow_plan(values: &[ParamValue], space: &Space) -> Glow {
         intensity,
         composite,
         operation,
+        colors: glow_colors(values),
     }
+}
+
+/// The ways a glow's ramp loops, by name as `looping` lists them.
+pub(crate) const GLOW_LOOPING: &[&str] = &[
+    "triangle-a-b-a",
+    "triangle-b-a-b",
+    "sawtooth-a-b",
+    "sawtooth-b-a",
+];
+
+/// `glow`'s colours from its values: the ramp's after `intensity`, and
+/// `colors` and `looping` last.
+fn glow_colors(values: &[ParamValue]) -> GlowColors {
+    if choice(values, 11) == 0 {
+        return GlowColors::Original;
+    }
+    GlowColors::Ramp(GlowRamp {
+        a: rgb(values, 3),
+        b: rgb(values, 4),
+        looping: match choice(values, 12) {
+            1 => GlowLooping::TriangleFromB,
+            2 => GlowLooping::SawtoothAToB,
+            3 => GlowLooping::SawtoothBToA,
+            _ => GlowLooping::TriangleFromA,
+        },
+        loops: number(values, 5),
+        phase: number(values, 6) / 360.0,
+        midpoint: number(values, 7),
+    })
 }
 
 /// `glow`, see [`glow_plan`].
@@ -439,6 +471,7 @@ pub(crate) fn glow(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
         intensity,
         composite,
         operation,
+        colors,
     } = glow_plan(values, space);
     // The bright parts, made from the layer as they are read: the layer is
     // not copied first.
@@ -450,6 +483,9 @@ pub(crate) fn glow(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     par::each(light.data_mut(), |_, p| {
         *p = p.map(|c| (c * intensity).min(1.0));
     });
+    if let GlowColors::Ramp(ramp) = colors {
+        par::each(light.data_mut(), |_, p| *p = glow_ramp_light(*p, &ramp));
+    }
     match composite {
         GlowComposite::GlowOnly => *pixels = light,
         GlowComposite::BehindOriginal => {
@@ -459,6 +495,24 @@ pub(crate) fn glow(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
         GlowComposite::WithOriginal => operation.pixels(pixels, &light),
     }
 }
+
+/// The spread light `p` in the colour `ramp` gives at its level, the
+/// Rec. 709 luma of its premultiplied colour: that colour times the level,
+/// the light's alpha kept ([D137]). Equal A and B colours light every
+/// covered px in that colour, as bright as the light's own luma.
+///
+/// [D137]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d137-a-glow-may-light-in-its-own-a-and-b-colours
+pub(crate) fn glow_ramp_light(p: Pixel, ramp: &GlowRamp) -> Pixel {
+    let level = (LUMA[0] * p[0] + LUMA[1] * p[1] + LUMA[2] * p[2]).clamp(0.0, 1.0);
+    if p[3] <= 0.0 || level <= 0.0 {
+        return [0.0; 4];
+    }
+    let [r, g, b] = ramp.at(level);
+    [r * level, g * level, b * level, p[3]]
+}
+
+/// The Rec. 709 luma weights of red, green and blue.
+const LUMA: [f32; 3] = [0.2126, 0.7152, 0.0722];
 
 /// The light premultiplied pixel `p` gives a glow of `threshold`, After
 /// Effects' Glow Based On Color Channels: each channel whose straight value

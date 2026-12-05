@@ -955,6 +955,17 @@ const SHADOW_ONLY: &[(i64, &str)] = &[(0, "shown"), (1, "hidden")];
 const EDGE_LINES: &[(i64, &str)] = &[(0, "dark-on-light"), (1, "light-on-dark")];
 // The project's choices say where the original goes: on top of the glow
 // (1), behind it (2), or not at all (3).
+/// The colours a glow's light takes by the project's codes: its own A
+/// and B colours, or the original's. An arbitrary map (3) has no choice
+/// and is reported.
+const GLOW_COLORS: &[(i64, &str)] = &[(1, "original"), (2, "a-and-b")];
+/// The shapes of a glow's colour loops by the project's codes.
+const GLOW_LOOPING: &[(i64, &str)] = &[
+    (1, "sawtooth-a-b"),
+    (2, "sawtooth-b-a"),
+    (3, "triangle-a-b-a"),
+    (4, "triangle-b-a-b"),
+];
 const GLOW_COMPOSITE: &[(i64, &str)] = &[
     (1, "behind-original"),
     (2, "with-original"),
@@ -4844,58 +4855,21 @@ pub(super) static KINDS: [Kind; 68] = [
             ),
             row(
                 "ADBE Glo2-0007",
-                To::OnlyDefault("glow colours other than the original's"),
+                To::Setting("colors", GLOW_COLORS),
                 Number,
-                Parameter,
+                Absent,
             ),
             row(
                 "ADBE Glo2-0008",
-                To::Ignore(
-                    "the A and B colours, which only glow colours other than the original's use",
-                ),
+                To::Setting("looping", GLOW_LOOPING),
                 Number,
                 Absent,
             ),
-            row(
-                "ADBE Glo2-0009",
-                To::Ignore(
-                    "the A and B colours, which only glow colours other than the original's use",
-                ),
-                Number,
-                Absent,
-            ),
-            row(
-                "ADBE Glo2-0010",
-                To::Ignore(
-                    "the A and B colours, which only glow colours other than the original's use",
-                ),
-                Number,
-                Absent,
-            ),
-            row(
-                "ADBE Glo2-0011",
-                To::Ignore(
-                    "the A and B colours, which only glow colours other than the original's use",
-                ),
-                Number,
-                Absent,
-            ),
-            row(
-                "ADBE Glo2-0012",
-                To::Ignore(
-                    "the A and B colours, which only glow colours other than the original's use",
-                ),
-                Number,
-                Absent,
-            ),
-            row(
-                "ADBE Glo2-0013",
-                To::Ignore(
-                    "the A and B colours, which only glow colours other than the original's use",
-                ),
-                Number,
-                Absent,
-            ),
+            row("ADBE Glo2-0009", To::Prop("loops"), Number, Parameter),
+            row("ADBE Glo2-0010", To::Prop("phase"), Number, Parameter),
+            row("ADBE Glo2-0011", To::Prop("midpoint"), Percent, Parameter),
+            row("ADBE Glo2-0012", To::Prop("color-a"), Color, Parameter),
+            row("ADBE Glo2-0013", To::Prop("color-b"), Color, Parameter),
             row(
                 "ADBE Glo2-0014",
                 To::Setting("dimensions", DIMENSIONS),
