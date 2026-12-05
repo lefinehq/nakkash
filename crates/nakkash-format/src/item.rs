@@ -56,6 +56,15 @@ pub enum Role {
     ///
     /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
     Over,
+    /// Holds its layer's time on steps: the layer, its content, masks,
+    /// effects and own transform are evaluated at the last step at or
+    /// before each moment, counted on its canvas's clock, while whether it
+    /// shows and where its parents and camera are follow the moment itself
+    /// ([D134]). It draws
+    /// nothing, so it is not among the effects the layer is drawn with.
+    ///
+    /// [D134]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d134-a-layer-may-hold-its-time-on-steps
+    Clock,
 }
 
 /// What an item's kind key holds.
@@ -2138,6 +2147,19 @@ pub static SHARPEN: Registry = Registry {
     )],
 };
 
+/// The properties of `posterize-time` ([D134]).
+///
+/// [D134]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d134-a-layer-may-hold-its-time-on-steps
+pub static POSTERIZE_TIME: Registry = Registry {
+    kind: "posterize-time",
+    rows: &[number(
+        "frame-rate",
+        24.0,
+        Some((0.1, 999.0)),
+        "how many steps a second the layer's time is held on",
+    )],
+};
+
 /// The properties of `simple-choker`.
 pub static SIMPLE_CHOKER: Registry = Registry {
     kind: "simple-choker",
@@ -3019,7 +3041,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 47] = [
+pub static EFFECTS: [ItemKind; 48] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4295,6 +4317,20 @@ pub static EFFECTS: [ItemKind; 47] = [
         timed: false,
         doc: "turns each level of a channel into its opposite",
     },
+    ItemKind {
+        name: "posterize-time",
+        role: Role::Clock,
+        registry: &POSTERIZE_TIME,
+        primary: Primary::Property("frame-rate"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "holds the layer on steps of its own time, `frame-rate` steps a second: its content, \
+              masks, effects and own transform change only on a step, as drawn on twos or threes, \
+              while its parents and the camera move on",
+    },
 ];
 
 const fn point(
@@ -4870,10 +4906,12 @@ pub fn finish_kind(name: &str) -> Option<&'static ItemKind> {
 pub mod props {
     use super::{
         ANIMATOR, ELLIPSE, EXPAND, FILL, FILL_EFFECT, GRADIENT_FILL, GRADIENT_STROKE, GROUP, MASK,
-        OVERLAY, PART, PATH, PIN, PUPPET, Prop, RANGE, RECT, REPEATER, ROUND_CORNERS, SHADOW, STAR,
-        STARCH, STOP, STROKE, TRANSFORM_EFFECT, TRIM,
+        OVERLAY, PART, PATH, PIN, POSTERIZE_TIME, PUPPET, Prop, RANGE, RECT, REPEATER,
+        ROUND_CORNERS, SHADOW, STAR, STARCH, STOP, STROKE, TRANSFORM_EFFECT, TRIM,
     };
 
+    /// How many steps a second `posterize-time` holds its layer's time on.
+    pub const POSTERIZE_FRAME_RATE: Prop = Prop::of(&POSTERIZE_TIME, 0);
     /// The side of a puppet mesh's triangles.
     pub const PUPPET_SPACING: Prop = Prop::of(&PUPPET, 0);
     /// How far a puppet's mesh reaches past its outlines.

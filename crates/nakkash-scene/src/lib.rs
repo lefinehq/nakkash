@@ -6,6 +6,7 @@ mod animate;
 mod audio;
 mod boolean;
 mod changes;
+mod clock;
 mod compile;
 mod curve;
 mod evaluate;

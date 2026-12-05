@@ -12,6 +12,7 @@ use nakkash_format::{AutoOrient, Value};
 use tracing::instrument;
 
 use crate::animate::{self, AnimatorState, COUNTS, Parts, Turns};
+use crate::clock;
 use crate::shape::{self, ShapeDraw};
 use crate::space::{self, View};
 use crate::{
@@ -101,7 +102,7 @@ pub fn evaluate_comp_at(graph: &SceneGraph, index: usize, moment: Moment) -> Fra
 fn evaluate_nodes(graph: &SceneGraph, comp: &CompGraph, moment: Moment) -> FrameState {
     let (nodes, fps) = (comp.nodes.as_slice(), comp.fps);
     let frame = moment.frame;
-    let values: Vec<Vec<Value>> = nodes.iter().map(|n| values(n, moment)).collect();
+    let values: Vec<Vec<Value>> = nodes.iter().map(|n| values(n, moment, fps)).collect();
     let mut world: Vec<Option<Placed>> = vec![None; nodes.len()];
     let camera = camera(comp, frame);
     let turning = Turning::of(comp, camera, moment, &values, &mut world);
@@ -216,7 +217,7 @@ pub fn evaluate_node_at(
         .iter()
         .zip(&read)
         .map(|(node, &read)| match read {
-            true => values(node, moment),
+            true => values(node, moment, canvas.fps),
             false => Vec::new(),
         })
         .collect();
@@ -289,7 +290,7 @@ fn node_state(at: At<'_>, i: usize, values: Vec<Value>, world: Placed, need: Nee
     } = at;
     let (node, fps, frame) = (&comp.nodes[i], comp.fps, moment.frame);
     let matte = read_by_another(&comp.nodes, i);
-    let local = moment.local(&node.timing);
+    let local = clock::held(node, moment.local(&node.timing), fps);
     let remap = |values: &[Value]| {
         values[Prop::REMAP.index()]
             .as_number()
@@ -475,8 +476,9 @@ fn turns(node: &ItemNode, item: &ItemState, parts: &Parts, local: Moment) -> Opt
 }
 
 /// One node's values at the parent's `moment`, sampled at its own time.
-fn values(node: &Node, moment: Moment) -> Vec<Value> {
-    sample(PROPERTIES, &node.tracks, moment.local(&node.timing))
+fn values(node: &Node, moment: Moment, fps: f64) -> Vec<Value> {
+    let local = clock::held(node, moment.local(&node.timing), fps);
+    sample(PROPERTIES, &node.tracks, local)
 }
 
 /// The value of each of `rows` from its track at `local`, each component
@@ -518,6 +520,8 @@ struct Placed {
 struct Turning<'a> {
     nodes: &'a [Node],
     moment: Moment,
+    /// Its canvas's frames a second, which a node's held time steps on.
+    fps: f64,
     /// Where the camera is in the composition's space; `None` while the
     /// camera itself and the nodes it hangs from are placed, which do not
     /// turn to face it.
@@ -538,6 +542,7 @@ impl<'a> Turning<'a> {
         let mut turning = Turning {
             nodes: &comp.nodes,
             moment,
+            fps: comp.fps,
             eye: None,
         };
         let eye = match camera {
@@ -572,7 +577,7 @@ impl<'a> Turning<'a> {
         match node.auto_orient {
             AutoOrient::Off => None,
             AutoOrient::Path => {
-                let heading = heading(node, self.moment, true)?;
+                let heading = heading(node, self.moment, self.fps, true)?;
                 space::aim(glam::DVec3::ZERO, heading)
             }
             AutoOrient::Camera => {
@@ -590,8 +595,8 @@ impl<'a> Turning<'a> {
 /// it stands still, the way it last moved, else the way it next moves,
 /// which keeps it turned as its path ends or before it starts, as a path's
 /// tangent at its end does. `None` for a node that never moves.
-fn heading(node: &Node, moment: Moment, depth: bool) -> Option<glam::DVec3> {
-    let local = moment.local(&node.timing);
+fn heading(node: &Node, moment: Moment, fps: f64, depth: bool) -> Option<glam::DVec3> {
+    let local = clock::held(node, moment.local(&node.timing), fps);
     let track = |prop: Prop| &node.tracks[prop.index()];
     let position = track(Prop::POSITION);
     let z = track(Prop::Z);
@@ -686,9 +691,8 @@ fn place(
             let above = parent.map_or(Affine::IDENTITY, |p| p.space.map_or(p.flat, space::flatten));
             // A flat node turns in its plane: its X axis along its path.
             let turn = match node.auto_orient {
-                AutoOrient::Path => {
-                    heading(node, turning.moment, false).map(|way| way.y.atan2(way.x).to_degrees())
-                }
+                AutoOrient::Path => heading(node, turning.moment, turning.fps, false)
+                    .map(|way| way.y.atan2(way.x).to_degrees()),
                 AutoOrient::Off | AutoOrient::Camera => None,
             };
             Placed {

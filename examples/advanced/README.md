@@ -1,6 +1,6 @@
 # Advanced examples
 
-Eight scenes written from scratch that use what nakkash can do: text animators, shape operations, staggered repeaters, a 2.5D camera, nested compositions with effects, an app pinned onto a moving phone, and one master that `nakkash batch` turns into several formats. Each scene uses the built-in `Inter Variable` and needs no media files.
+Scenes written from scratch that use what nakkash can do: text animators, shape operations, staggered repeaters, a 2.5D camera, nested compositions with effects, an app pinned onto a moving phone, and one master that `nakkash batch` turns into several formats. Each scene uses the built-in `Inter Variable` and needs no media files.
 
 Each scene has one small motion system, and every move in it uses the same few curves and durations:
 
@@ -166,3 +166,11 @@ error: `Georgia` is not one of the scene's typefaces, which are locked by `typef
 - **A `puppet`** after each part's outline and before its paints bends the outline over a mesh ([D130](../../docs/design/decisions.md#d130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are-drawn)). The stroke is drawn over the bent outline, so it keeps its 6 px and stays sharp.
 - **The torso:** a pin holds its waist, the shoulder pins rise and part a little, and a pin that `holds` only its `turn` swells the chest by `scale`; `starch` keeps the belly from bending.
 - **The arm:** pins at the shoulder and the elbow hold still and the hand's pin swings 70 degrees about the elbow, so the arm bends there and its forearm follows; starch on the upper arm and forearm keeps them straighter than the elbow.
+
+## On twos
+
+[`on-twos.json`](on-twos.json), 6 s at 24 fps. A figure walks across a dusk landscape, drawn on twos, while the camera drifts and pushes in on every frame.
+
+- **`posterize-time`** at 12 steps a second on the figure's layer holds it on twos ([D134](../../docs/design/decisions.md#d134-a-layer-may-hold-its-time-on-steps)): its legs swing and it walks only on even frames, its composition's time and its own position held together.
+- **The camera is not held.** It is another layer, so the hills and the ground slide past on every frame, and the stepped figure reads as hand-drawn animation laid over a smooth camera move.
+- The figure is a nested composition, `collapse`d so it stays sharp as the camera pushes in.

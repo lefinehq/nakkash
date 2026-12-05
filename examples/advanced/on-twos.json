@@ -1,0 +1,348 @@
+{
+ "nakkash": 1,
+ "size": "1920x1080",
+ "fps": 24,
+ "dur": "6s",
+ "bg": "#1B2140",
+ "comps": {
+  "walker": {
+   "size": "400x600",
+   "fps": 24,
+   "dur": "6s",
+   "layers": [
+    {
+     "id": "leg-back",
+     "at": "200 380",
+     "anchor": [
+      22.0,
+      0
+     ],
+     "shapes": [
+      {
+       "rect": [
+        44,
+        190
+       ],
+       "position": [
+        22.0,
+        95.0
+       ],
+       "round": 22.0
+      },
+      {
+       "fill": "#3B4A7A"
+      }
+     ],
+     "anim": {
+      "rotate": [
+       [
+        0,
+        -24
+       ],
+       [
+        "0.5s",
+        24,
+        "in-out-sine"
+       ],
+       [
+        "1s",
+        -24,
+        "in-out-sine"
+       ],
+       [
+        "1.5s",
+        24,
+        "in-out-sine"
+       ],
+       [
+        "2s",
+        -24,
+        "in-out-sine"
+       ],
+       [
+        "2.5s",
+        24,
+        "in-out-sine"
+       ],
+       [
+        "3s",
+        -24,
+        "in-out-sine"
+       ],
+       [
+        "3.5s",
+        24,
+        "in-out-sine"
+       ],
+       [
+        "4s",
+        -24,
+        "in-out-sine"
+       ],
+       [
+        "4.5s",
+        24,
+        "in-out-sine"
+       ],
+       [
+        "5s",
+        -24,
+        "in-out-sine"
+       ],
+       [
+        "5.5s",
+        24,
+        "in-out-sine"
+       ],
+       [
+        "6s",
+        -24,
+        "in-out-sine"
+       ]
+      ]
+     }
+    },
+    {
+     "id": "torso",
+     "at": "200 330",
+     "shapes": [
+      {
+       "group": [
+        {
+         "rect": [
+          120,
+          220
+         ],
+         "round": 56
+        },
+        {
+         "fill": "#F2A65A"
+        }
+       ]
+      },
+      {
+       "group": [
+        {
+         "ellipse": [
+          118,
+          118
+         ]
+        },
+        {
+         "fill": "#FBE3C4"
+        },
+        {
+         "ellipse": [
+          14,
+          14
+         ],
+         "position": [
+          30,
+          -6
+         ]
+        },
+        {
+         "fill": "#1D1F2B"
+        }
+       ],
+       "position": [
+        0,
+        -180
+       ]
+      }
+     ]
+    },
+    {
+     "id": "leg-front",
+     "at": "200 380",
+     "anchor": [
+      22.0,
+      0
+     ],
+     "shapes": [
+      {
+       "rect": [
+        44,
+        190
+       ],
+       "position": [
+        22.0,
+        95.0
+       ],
+       "round": 22.0
+      },
+      {
+       "fill": "#5468A8"
+      }
+     ],
+     "anim": {
+      "rotate": [
+       [
+        0,
+        24
+       ],
+       [
+        "0.5s",
+        -24,
+        "in-out-sine"
+       ],
+       [
+        "1s",
+        24,
+        "in-out-sine"
+       ],
+       [
+        "1.5s",
+        -24,
+        "in-out-sine"
+       ],
+       [
+        "2s",
+        24,
+        "in-out-sine"
+       ],
+       [
+        "2.5s",
+        -24,
+        "in-out-sine"
+       ],
+       [
+        "3s",
+        24,
+        "in-out-sine"
+       ],
+       [
+        "3.5s",
+        -24,
+        "in-out-sine"
+       ],
+       [
+        "4s",
+        24,
+        "in-out-sine"
+       ],
+       [
+        "4.5s",
+        -24,
+        "in-out-sine"
+       ],
+       [
+        "5s",
+        24,
+        "in-out-sine"
+       ],
+       [
+        "5.5s",
+        -24,
+        "in-out-sine"
+       ],
+       [
+        "6s",
+        24,
+        "in-out-sine"
+       ]
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "layers": [
+  {
+   "id": "sky",
+   "rect": "1920x1080",
+   "fill": "#1B2140",
+   "at": "center center",
+   "fx": [
+    {
+     "ramp": 0,
+     "start": [
+      960,
+      0
+     ],
+     "start-color": "#1B2140",
+     "end": [
+      960,
+      1080
+     ],
+     "end-color": "#6C5B9E"
+    }
+   ]
+  },
+  {
+   "id": "hills-far",
+   "3d": true,
+   "z": 1800,
+   "at": "0 0",
+   "shapes": [
+    {
+     "path": "M-1600,2400 L-1600,620 C-1000,520 -400,600 200,560 C800,520 1400,610 2000,560 C2600,520 3200,600 3600,580 L3600,2400 Z"
+    },
+    {
+     "fill": "#3E3A72"
+    }
+   ]
+  },
+  {
+   "id": "hills-near",
+   "3d": true,
+   "z": 800,
+   "at": "0 0",
+   "shapes": [
+    {
+     "path": "M-1200,2200 L-1200,760 C-700,690 -200,770 300,730 C800,690 1300,780 1800,740 C2300,700 2800,770 3200,750 L3200,2200 Z"
+    },
+    {
+     "fill": "#55508F"
+    }
+   ]
+  },
+  {
+   "id": "ground",
+   "3d": true,
+   "z": 0,
+   "at": "0 0",
+   "shapes": [
+    {
+     "path": "M-1600,860 L3600,860 L3600,2400 L-1600,2400 Z"
+    },
+    {
+     "fill": "#2A2550"
+    }
+   ]
+  },
+  {
+   "id": "walker",
+   "3d": true,
+   "z": 0,
+   "comp": "walker",
+   "collapse": true,
+   "at": "300 680",
+   "fx": [
+    {
+     "posterize-time": 12
+    }
+   ],
+   "anim": {
+    "x": "300 -> 1620 @0-6s linear"
+   }
+  },
+  {
+   "id": "cam",
+   "camera": true,
+   "position": [
+    760,
+    540
+   ],
+   "z": -2667,
+   "target": [
+    760,
+    540
+   ],
+   "anim": {
+    "x": "760 -> 1160 @0-6s in-out-sine",
+    "z": "-2667 -> -2200 @0-6s in-out-sine"
+   }
+  }
+ ]
+}

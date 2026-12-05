@@ -1,6 +1,6 @@
 //! Unit tests for `src/render/effect.rs`.
 
-use nakkash_format::item::EFFECTS as SCENE_EFFECTS;
+use nakkash_format::item::{EFFECTS as SCENE_EFFECTS, Role};
 use nakkash_format::{Path, ValueType};
 use nakkash_raster::{EFFECTS as RASTER_EFFECTS, ParamType};
 use pretty_assertions::assert_eq;
@@ -21,7 +21,9 @@ fn raster_type(ty: ValueType) -> Option<ParamType> {
 
 #[test]
 fn every_scene_effect_has_a_raster_row_with_the_same_parameters() {
-    for kind in &SCENE_EFFECTS {
+    // A kind that holds its layer's time draws nothing: the scene's
+    // evaluation reads it, and the rasteriser never sees it (D134).
+    for kind in SCENE_EFFECTS.iter().filter(|k| k.role != Role::Clock) {
         let spec = RASTER_EFFECTS
             .iter()
             .find(|spec| spec.name == kind.name)

@@ -7179,6 +7179,36 @@ expression: text
       "outline": null,
       "pivots": null,
       "timed": false
+    },
+    {
+      "name": "posterize-time",
+      "role": "clock",
+      "doc": "holds the layer on steps of its own time, `frame-rate` steps a second: its content, masks, effects and own transform change only on a step, as drawn on twos or threes, while its parents and the camera move on",
+      "primary": {
+        "property": "frame-rate"
+      },
+      "properties": [
+        {
+          "name": "frame-rate",
+          "type": "number",
+          "rest": {
+            "value": "24"
+          },
+          "components": [],
+          "range": [
+            0.1,
+            999.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many steps a second the layer's time is held on"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
     }
   ],
   "masks": [

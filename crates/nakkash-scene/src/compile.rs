@@ -9,6 +9,7 @@ use std::sync::Arc;
 use kurbo::Rect;
 use nakkash_format::Place;
 use nakkash_format::anim::{AnimTrack, Easing};
+use nakkash_format::item::Role;
 use nakkash_format::preset::{PresetSpec, Start, parts_animator};
 use nakkash_format::property::{Prop, Rest, Target};
 use nakkash_format::shorthand::{Axis, Behaviour, MatteMode};
@@ -177,7 +178,7 @@ impl Build<'_> {
                 layer
                     .fx
                     .iter()
-                    .filter(|item| !item.hidden)
+                    .filter(|item| drawn(item))
                     .map(|item| {
                         let id = item.input.as_deref()?;
                         layers.iter().position(|l| l.id == id)
@@ -194,7 +195,7 @@ impl Build<'_> {
                 layer
                     .fx
                     .iter()
-                    .filter(|item| !item.hidden)
+                    .filter(|item| drawn(item))
                     .map(|item| {
                         let id = item.outline.as_deref()?;
                         shown.iter().position(|m| m.id.as_deref() == Some(id))
@@ -210,7 +211,7 @@ impl Build<'_> {
                 layer
                     .fx
                     .iter()
-                    .filter(|item| !item.hidden)
+                    .filter(|item| drawn(item))
                     .map(|item| {
                         let ids = item.pivots.as_ref()?.ids();
                         let index = |id: &String| layers.iter().position(|l| &l.id == id);
@@ -313,7 +314,7 @@ impl Build<'_> {
                 }
             }
             Content::Rect(r) => NodeContent::Rect(*r),
-            Content::Shapes(items) => NodeContent::Shapes(item_nodes(items, fps, ear)),
+            Content::Shapes(items) => NodeContent::Shapes(item_nodes(items, fps, ear, shown)),
             Content::Comp(comp) => {
                 let shared = self
                     .scene
@@ -341,12 +342,28 @@ impl Build<'_> {
 }
 
 /// The items that are not hidden, compiled.
-fn item_nodes(items: &[Item], fps: f64, ear: Ear<'_>) -> Vec<ItemNode> {
+fn item_nodes(
+    items: &[Item],
+    fps: f64,
+    ear: Ear<'_>,
+    keep: impl Fn(&Item) -> bool,
+) -> Vec<ItemNode> {
     items
         .iter()
-        .filter(|item| !item.hidden)
+        .filter(|item| keep(item))
         .map(|item| item_node(item, fps, ear))
         .collect()
+}
+
+/// Whether an item is shown.
+fn shown(item: &Item) -> bool {
+    !item.hidden
+}
+
+/// Whether an effect is drawn: shown, and not one that holds its layer's
+/// time ([`Role::Clock`]), which the layer's evaluation reads instead.
+fn drawn(item: &Item) -> bool {
+    !item.hidden && item.kind.role != Role::Clock
 }
 
 /// One item: a track per row of its kind's registry, from its rest and `anim`.
@@ -385,7 +402,7 @@ fn item_node(item: &Item, fps: f64, ear: Ear<'_>) -> ItemNode {
         tracks,
         integrals,
         settings: item.settings.clone(),
-        items: item_nodes(&item.items, fps, ear),
+        items: item_nodes(&item.items, fps, ear, shown),
         written: item
             .kind
             .registry
@@ -478,9 +495,12 @@ fn node(
             follows_at(layer, &moves, Axis::X),
             follows_at(layer, &moves, Axis::Y),
         ),
-        mask: item_nodes(&layer.mask, fps, ear),
-        fx: item_nodes(&layer.fx, fps, ear),
-        finish: item_nodes(&layer.finish, fps, ear),
+        mask: item_nodes(&layer.mask, fps, ear, shown),
+        fx: item_nodes(&layer.fx, fps, ear, drawn),
+        clock: item_nodes(&layer.fx, fps, ear, |item| {
+            !item.hidden && item.kind.role == Role::Clock
+        }),
+        finish: item_nodes(&layer.finish, fps, ear, shown),
         hidden: layer.hidden,
         adjust: layer.adjust,
         collapse: layer.collapse,
