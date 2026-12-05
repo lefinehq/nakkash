@@ -25,7 +25,8 @@ use crate::par;
 use crate::pixels::Pixels;
 use crate::projected::{self, Buffer, Density, Extent, Filter, Landing, Plan};
 use crate::reads::Reads;
-use crate::style::{Color, DrawStyle};
+use crate::screen::{self, Laid, Screen};
+use crate::style::{Color, DrawStyle, StrokeStyle, WidthSpace};
 
 /// How the rasteriser computes colours.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -431,6 +432,11 @@ struct Painter<'a> {
     open: usize,
     /// The drawings of read layers, shared by the frame's painters.
     reads: Arc<Reads>,
+    /// Where its px lie on the frame, which strokes measured on the screen
+    /// are drawn by ([D128]).
+    ///
+    /// [D128]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d128-a-strokes-width-may-be-measured-on-the-screen
+    screen: Screen,
 }
 
 impl<'a> Painter<'a> {
@@ -463,19 +469,23 @@ impl<'a> Painter<'a> {
             pending: false,
             open: 0,
             reads,
+            screen: Screen::frame(width, height),
         }
     }
 
     /// A painter of this one's size and options, to draw something alone.
     fn alone(&self) -> Painter<'a> {
-        Painter::new(
-            self.width,
-            self.height,
-            self.options,
-            self.level,
-            Arc::clone(&self.reads),
-            self.accel,
-        )
+        Painter {
+            screen: self.screen,
+            ..Painter::new(
+                self.width,
+                self.height,
+                self.options,
+                self.level,
+                Arc::clone(&self.reads),
+                self.accel,
+            )
+        }
     }
 
     /// A painter of this one's size, drawing with float colours whatever
@@ -486,19 +496,23 @@ impl<'a> Painter<'a> {
     }
 
     /// A painter of a `width` by `height` grid, drawing with float colours
-    /// whatever this one's quality, sharing the frame's reads.
+    /// whatever this one's quality, sharing the frame's reads; its px lie
+    /// where this one's do, top left at top left.
     fn in_floats(&self, width: u16, height: u16) -> Painter<'a> {
-        Painter::new(
-            width,
-            height,
-            RenderOptions {
-                quality: Quality::Precise,
-                ..self.options
-            },
-            self.level,
-            Arc::clone(&self.reads),
-            self.accel,
-        )
+        Painter {
+            screen: self.screen,
+            ..Painter::new(
+                width,
+                height,
+                RenderOptions {
+                    quality: Quality::Precise,
+                    ..self.options
+                },
+                self.level,
+                Arc::clone(&self.reads),
+                self.accel,
+            )
+        }
     }
 
     /// Whether pixels are laid on a float canvas.
@@ -610,9 +624,10 @@ impl<'a> Painter<'a> {
     fn matte_drawn(&self, matte: &Matte, parent: Affine) -> Result<Surface> {
         let source = std::slice::from_ref(&*matte.source);
         let size = (self.width, self.height);
-        self.reads.drawn(source, parent, size, self.accel, || {
-            self.drawn_alone_surface(source, parent)
-        })
+        self.reads
+            .drawn(source, parent, size, &self.screen, self.accel, || {
+                self.drawn_alone_surface(source, parent)
+            })
     }
 
     /// How much of a layer `matte` lets show at each pixel, 0 to 1.
@@ -767,16 +782,21 @@ impl<'a> Painter<'a> {
                 let size = (self.width, self.height);
                 let drawn = match self.accel.filter(|accel| accel.runs(effect)) {
                     Some(accel) => {
-                        match self.reads.drawn(nodes, transform, size, Some(accel), || {
-                            self.drawn_alone_surface(nodes, transform)
-                        })? {
+                        match self.reads.drawn(
+                            nodes,
+                            transform,
+                            size,
+                            &self.screen,
+                            Some(accel),
+                            || self.drawn_alone_surface(nodes, transform),
+                        )? {
                             Surface::Held(held) => Drawing::Held(Arc::new(held)),
                             Surface::Cpu(pixels) => Drawing::Cpu(pixels),
                         }
                     }
                     None => Drawing::Cpu(
                         self.reads
-                            .drawn(nodes, transform, size, self.accel, || {
+                            .drawn(nodes, transform, size, &self.screen, self.accel, || {
                                 self.drawn_alone(nodes, transform).map(Surface::Cpu)
                             })?
                             .into_pixels(self.accel)?,
@@ -1483,6 +1503,14 @@ impl<'a> Painter<'a> {
             Arc::clone(&self.reads),
             self.accel,
         );
+        // The buffer lies on the frame where the middle of the shutter
+        // lays it: what it draws is drawn once for every landing.
+        if let Some(to_here) = landings
+            .get(landings.len() / 2)
+            .and_then(|landing| landing.to_buffer.inverse())
+        {
+            sub.screen = self.screen.under(to_here);
+        }
         draw(&mut sub)?;
         let (width, height) = (self.width, self.height);
         let landings = landings.to_vec();
@@ -1564,19 +1592,19 @@ impl<'a> Painter<'a> {
             None => steps.motion.is_empty(),
         });
         let size = (self.width, self.height);
-        let mut pixels = self
-            .reads
-            .drawn(&layer.children, at, size, self.accel, || {
-                let mut painter = match summed {
-                    true => self.alone_in_floats(),
-                    false => self.alone(),
-                };
-                painter.nodes(&layer.children, at)?;
-                match held {
-                    Some(accel) => painter.finish()?.into_held(accel),
-                    None => Ok(painter.finish()?.into_surface()),
-                }
-            })?;
+        let mut pixels =
+            self.reads
+                .drawn(&layer.children, at, size, &self.screen, self.accel, || {
+                    let mut painter = match summed {
+                        true => self.alone_in_floats(),
+                        false => self.alone(),
+                    };
+                    painter.nodes(&layer.children, at)?;
+                    match held {
+                        Some(accel) => painter.finish()?.into_held(accel),
+                        None => Ok(painter.finish()?.into_surface()),
+                    }
+                })?;
         // An effect that draws beyond the box grows the clip the layer
         // shows within, so the content is cut to its own clip first.
         let clipped = match (&layer.clip, steps.grows) {
@@ -1627,6 +1655,7 @@ impl<'a> Painter<'a> {
         let (wide, high) = (cut.width() as u16, cut.height() as u16);
         let corner = Affine::translate((cut.x0, cut.y0));
         let mut sum = self.in_floats(wide, high);
+        sum.screen = self.screen.under(Homography::from(corner));
         sum.nodes(moments, corner.inverse() * transform)?;
         let pixmap = match sum.finish()? {
             Drawn::Bytes(pixmap) => pixmap,
@@ -1645,6 +1674,11 @@ impl<'a> Painter<'a> {
     }
 
     fn path(&mut self, draw: &PathDraw, transform: Affine) {
+        if let DrawStyle::Stroke(stroke) = &draw.style
+            && stroke.space == WidthSpace::Screen
+        {
+            return self.screen_stroke(draw, stroke, transform);
+        }
         self.ctx.set_transform(transform);
         self.set_paint(&draw.paint);
         match &draw.style {
@@ -1671,11 +1705,53 @@ impl<'a> Painter<'a> {
         self.ctx.reset_paint_transform();
     }
 
+    /// Draws a stroke measured on the screen ([D128]): built in px of the
+    /// frame and laid back onto this painter's grid ([`screen::lay`]).
+    ///
+    /// [D128]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d128-a-strokes-width-may-be-measured-on-the-screen
+    fn screen_stroke(&mut self, draw: &PathDraw, stroke: &StrokeStyle, transform: Affine) {
+        let Some(laid) = screen::lay(&draw.path, stroke, transform, &self.screen) else {
+            return;
+        };
+        match laid {
+            Laid::Stroke {
+                path,
+                transform,
+                leaf,
+            } => {
+                self.ctx.set_transform(transform);
+                self.set_paint_at(&draw.paint, leaf);
+                self.ctx.set_stroke(stroke.to_vello());
+                self.ctx.stroke_path(&path);
+            }
+            Laid::Fill {
+                outline,
+                transform,
+                leaf,
+            } => {
+                self.ctx.set_transform(transform);
+                self.set_paint_at(&draw.paint, leaf);
+                self.ctx
+                    .set_fill_rule(crate::style::FillRule::NonZero.to_vello());
+                self.ctx.fill_path(&outline);
+            }
+        }
+        self.ctx.reset_paint_transform();
+    }
+
     /// Paints what is drawn next with `paint`, placed in the coordinates
     /// of the leaf drawn; the caller resets the paint transform after.
     fn set_paint(&mut self, paint: &crate::style::Paint) {
         let (paint, placed) = paint.to_vello();
         self.ctx.set_paint_transform(placed);
+        self.ctx.set_paint(paint);
+    }
+
+    /// Paints what is drawn next with `paint`, placed in the coordinates
+    /// of the leaf, which `leaf` maps to those drawn in.
+    fn set_paint_at(&mut self, paint: &crate::style::Paint, leaf: Affine) {
+        let (paint, placed) = paint.to_vello();
+        self.ctx.set_paint_transform(leaf * placed);
         self.ctx.set_paint(paint);
     }
 

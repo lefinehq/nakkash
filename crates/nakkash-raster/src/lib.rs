@@ -48,6 +48,7 @@ mod projected;
 mod radial;
 mod reads;
 mod render;
+mod screen;
 mod sound;
 mod style;
 pub mod taper;
@@ -100,7 +101,7 @@ pub use render::{Quality, RenderOptions, Simd, render, render_on, render_with, s
 pub use sound::{Heard, level};
 pub use style::{
     CAPS, Cap, Color, Dashes, DrawStyle, FILL_RULES, FillRule, Gradient, GradientShape, JOINS,
-    Join, Paint, Stop, StrokeStyle,
+    Join, Paint, Stop, StrokeStyle, WIDTH_SPACES, WidthSpace,
 };
 pub use taper::{TAPER_UNITS, Taper, TaperEnd, TaperUnits, WAVE_UNITS, Wave, WaveUnits};
 pub use total::{Total, TotalPiece};

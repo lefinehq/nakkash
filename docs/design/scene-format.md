@@ -196,9 +196,9 @@ Each kind lists its properties in `crates/nakkash-format/src/item.rs`; this tabl
 | `star` | `points` | `points`, `position`, `rotate`, `outer-radius`, `inner-radius`, `outer-roundness`, `inner-roundness` | `type`: `star`, `polygon`; `direction`: `clockwise`, `counterclockwise` |
 | `path` | `path` | `path` | |
 | `fill` | `color` | `color`, `opacity` | `rule`: `nonzero`, `evenodd` |
-| `stroke` | `color` | `color`, `opacity`, `width`, `miter`, `dash`, `gap`, `dash-2`, `gap-2`, `dash-3`, `gap-3`, `dash-offset`, `taper-start-length`, `taper-end-length`, `taper-start-width`, `taper-end-width`, `taper-start-ease`, `taper-end-ease`, `wave-amount`, `wavelength`, `wave-phase` | `cap`: `butt`, `round`, `square`; `join`: `miter`, `round`, `bevel`; `taper-units`: `share`, `px`; `wave-units`: `px`, `cycles` |
+| `stroke` | `color` | `color`, `opacity`, `width`, `miter`, `dash`, `gap`, `dash-2`, `gap-2`, `dash-3`, `gap-3`, `dash-offset`, `taper-start-length`, `taper-end-length`, `taper-start-width`, `taper-end-width`, `taper-start-ease`, `taper-end-ease`, `wave-amount`, `wavelength`, `wave-phase` | `cap`: `butt`, `round`, `square`; `join`: `miter`, `round`, `bevel`; `taper-units`: `share`, `px`; `wave-units`: `px`, `cycles`; `width-space`: `layer`, `screen` |
 | `gradient-fill` | its items | `opacity`, `start`, `end`, `highlight`, `highlight-angle` | `type`: `linear`, `radial`; `rule`: `nonzero`, `evenodd` |
-| `gradient-stroke` | its items | `opacity`, `start`, `end`, `highlight`, `highlight-angle`, `width`, `miter`, `dash`, `gap`, `dash-2`, `gap-2`, `dash-3`, `gap-3`, `dash-offset`, `taper-start-length`, `taper-end-length`, `taper-start-width`, `taper-end-width`, `taper-start-ease`, `taper-end-ease`, `wave-amount`, `wavelength`, `wave-phase` | `type`: `linear`, `radial`; `cap`: `butt`, `round`, `square`; `join`: `miter`, `round`, `bevel`; `taper-units`: `share`, `px`; `wave-units`: `px`, `cycles` |
+| `gradient-stroke` | its items | `opacity`, `start`, `end`, `highlight`, `highlight-angle`, `width`, `miter`, `dash`, `gap`, `dash-2`, `gap-2`, `dash-3`, `gap-3`, `dash-offset`, `taper-start-length`, `taper-end-length`, `taper-start-width`, `taper-end-width`, `taper-start-ease`, `taper-end-ease`, `wave-amount`, `wavelength`, `wave-phase` | `type`: `linear`, `radial`; `cap`: `butt`, `round`, `square`; `join`: `miter`, `round`, `bevel`; `taper-units`: `share`, `px`; `wave-units`: `px`, `cycles`; `width-space`: `layer`, `screen` |
 | `trim` | `end` | `end`, `start`, `offset` | `mode`: `each`, `joined` |
 | `merge` | `mode` | | |
 | `round-corners` | `radius` | `radius` | |
@@ -215,6 +215,12 @@ A stroke may taper and wave, as After Effects' strokes do ([D124](decisions.md#d
 
 ```json
 {"stroke":"#1A1A1A","width":14,"cap":"round","join":"round","taper-start-length":0.35,"taper-end-length":0.5,"taper-end-ease":0.4}
+```
+
+A stroke's `width-space` says what its lengths are measured in ([D128](decisions.md#d128-a-strokes-width-may-be-measured-on-the-screen)). `layer`, the default, is its group's units: the line scales with the layer, and on a `3d` layer with its distance from the camera. `screen` is px of the frame, after every transform and the camera: the line is as wide at any scale or distance, and as wide at the near and far edges of a slanted plane. Its dash and gap lengths, `dash-offset`, and its taper and wave lengths in `px` are then measured along the line on the frame too, and a `share` or `cycles` counts the line's length there. Desktop projects have no such option, so imported strokes are `layer`.
+
+```json
+{"stroke":"#1F1A2E","width":5,"join":"round","width-space":"screen"}
 ```
 
 A `gradient-fill` or `gradient-stroke` paints as a fill or stroke does, with a gradient of the `stop` items its key holds in place of one colour ([D96](decisions.md#d96-gradient-paints-hold-their-stops-as-items-and-dashes-are-three-pairs)). Each stop lies at its `offset`, 0 to 1, with its colour and `opacity`; between stops the colours mix straight, in gamma-encoded sRGB, and before the first and after the last the end colours carry on. `linear` lays offset 0 at `start` and 1 at `end`, the same across that line; `radial` lays 1 on the circle about `start` through `end`, and 0 at its focus, `highlight` of the radius out from `start` (within ±0.99) at `highlight-angle` degrees clockwise from the line to `end`. A gradient whose `end` is its `start` draws its last colour. Its own and its groups' opacities fade every stop. `start` and `end` are in px of the paint's group, `[0, 0]` and `[100, 0]` at rest.

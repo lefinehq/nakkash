@@ -252,6 +252,7 @@ impl Hasher {
                     miter_limit,
                     dashes,
                     taper,
+                    space,
                 } = stroke;
                 self.f64(*width);
                 self.plain(cap);
@@ -291,6 +292,7 @@ impl Hasher {
                     h.plain(units);
                     h.f64(*phase);
                 });
+                self.plain(space);
             }
         }
     }

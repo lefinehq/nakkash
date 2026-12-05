@@ -22,7 +22,9 @@
 use nakkash_format::{Diagnostic, Kind, Result};
 use nakkash_postscript::{Item, NoteKind, Page};
 use nakkash_raster::kurbo::{self, Affine};
-use nakkash_raster::{Cap, Color, Dashes, FillRule, Image, Join, Paint, Picture, StrokeStyle};
+use nakkash_raster::{
+    Cap, Color, Dashes, FillRule, Image, Join, Paint, Picture, StrokeStyle, WidthSpace,
+};
 
 use crate::{Canvas, Drawing};
 
@@ -99,6 +101,7 @@ fn style(pen: &kurbo::Stroke, transform: Affine) -> StrokeStyle {
             pattern: pen.dash_pattern.to_vec(),
         }),
         taper: None,
+        space: WidthSpace::Layer,
     }
 }
 

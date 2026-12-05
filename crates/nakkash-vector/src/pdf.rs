@@ -46,7 +46,7 @@ use nakkash_format::{Diagnostic, Kind, Result};
 use nakkash_raster::kurbo::{self, Affine, BezPath, Rect, Shape, Size};
 use nakkash_raster::{
     BlendMode, Cap, Color, Dashes, FillRule, Gradient, GradientShape, Image, Join, Layer, Matte,
-    MatteMode, Node, Paint, Picture, Stop, StrokeStyle,
+    MatteMode, Node, Paint, Picture, Stop, StrokeStyle, WidthSpace,
 };
 
 use crate::canvas::{Canvas, Group};
@@ -694,6 +694,7 @@ fn stroke_style(props: &StrokeProps, transform: Affine) -> StrokeStyle {
         miter_limit: f64::from(props.miter_limit),
         dashes,
         taper: None,
+        space: WidthSpace::Layer,
     }
 }
 

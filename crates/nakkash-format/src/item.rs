@@ -736,6 +736,18 @@ const TAPER_UNITS: SettingSpec = SettingSpec {
           or `px`",
 };
 
+/// What a stroke's lengths are measured in ([D128]).
+///
+/// [D128]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d128-a-strokes-width-may-be-measured-on-the-screen
+const WIDTH_SPACE: SettingSpec = SettingSpec {
+    name: "width-space",
+    choices: &["layer", "screen"],
+    default: "layer",
+    doc: "what the width, dash lengths and px taper and wave lengths are measured in: `layer`, \
+          the layer's own units, scaled with it and by a camera's distance, or `screen`, px of \
+          the frame at any scale or distance",
+};
+
 /// What a stroke's wavelength counts.
 const WAVE_UNITS: SettingSpec = SettingSpec {
     name: "wave-units",
@@ -2730,6 +2742,7 @@ pub static SHAPES: [ItemKind; 14] = [
             },
             TAPER_UNITS,
             WAVE_UNITS,
+            WIDTH_SPACE,
         ],
         input: None,
         outline: None,
@@ -2790,6 +2803,7 @@ pub static SHAPES: [ItemKind; 14] = [
             },
             TAPER_UNITS,
             WAVE_UNITS,
+            WIDTH_SPACE,
         ],
         input: None,
         outline: None,

@@ -9,7 +9,7 @@ use nakkash_format::property::Prop;
 use nakkash_raster::kurbo::{Point, Vec2};
 use nakkash_raster::{
     Cap, Color, Dashes, DrawStyle, FillRule, Gradient, GradientShape, Join, Node, Paint, PathDraw,
-    Stop, StrokeStyle, Taper, TaperEnd, TaperUnits, Wave, WaveUnits,
+    Stop, StrokeStyle, Taper, TaperEnd, TaperUnits, Wave, WaveUnits, WidthSpace,
 };
 use nakkash_scene::{ItemState, ShapeDraw};
 
@@ -157,6 +157,8 @@ impl Lines {
                 paint.number(self.dash_offset),
             ),
             taper: self.taper(paint),
+            space: WidthSpace::named(paint.setting("width-space"))
+                .expect("the scene's width spaces are the rasteriser's"),
             ..StrokeStyle::new(width)
         }))
     }
