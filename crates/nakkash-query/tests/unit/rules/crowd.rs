@@ -46,6 +46,7 @@ fn only_layers_that_move_on_their_own_and_noticeably_catch_the_eye() {
             background: [0.0, 0.0, 0.0, 1.0],
             shutter: nakkash_format::shorthand::Shutter::DEFAULT,
             nodes: vec![],
+            chains: vec![],
         },
         comps: vec![],
     };

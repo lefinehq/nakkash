@@ -5,7 +5,7 @@ use nakkash_format::property::Prop;
 use std::sync::Arc;
 
 use kurbo::Rect;
-use nakkash_format::shorthand::{MatteMode, RectShape};
+use nakkash_format::shorthand::{Bend, Bone, MatteMode, RectShape};
 use nakkash_format::{AudioContent, ImageContent, VideoContent};
 
 use crate::text::{TextKeyNode, TextNode};
@@ -43,6 +43,33 @@ pub struct CompGraph {
     pub shutter: nakkash_format::shorthand::Shutter,
     /// Nodes in paint order: the first is at the back.
     pub nodes: Vec<Node>,
+    /// Its two-bone chains, in the order they are solved: each after every
+    /// chain whose bones place its target, its pole or its upper bone
+    /// ([D127]).
+    ///
+    /// [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d127-bones-and-two-bone-ik-are-solved-before-layers-are-placed
+    pub chains: Vec<Chain>,
+}
+
+/// A two-bone chain of a composition, by the indices of its nodes: the
+/// solver turns `upper` and `lower` so that the tip of `lower` lands on
+/// `target`'s anchor ([D127]).
+///
+/// [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d127-bones-and-two-bone-ik-are-solved-before-layers-are-placed
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Chain {
+    /// The upper bone, the parent of `lower`.
+    pub upper: usize,
+    /// The lower bone, which wrote the `ik`.
+    pub lower: usize,
+    /// The node whose anchor the tip reaches for.
+    pub target: usize,
+    /// The node whose anchor the joint bends towards, if any.
+    pub pole: Option<usize>,
+    /// Which way the joint bends when no pole decides it.
+    pub bend: Bend,
+    /// Past its reach, the chain stretches to the target.
+    pub stretch: bool,
 }
 
 impl CompGraph {
@@ -80,6 +107,9 @@ pub enum NodeContent {
     Audio(Arc<AudioContent>),
     /// Nothing; other nodes move with it.
     Pivot,
+    /// Nothing; a pivot that runs for a length along its own X axis, which
+    /// a [`Chain`] may turn.
+    Bone(Bone),
     /// Nothing; the viewpoint of its composition's 3D nodes.
     Camera {
         /// It turns to look at its `target`.
@@ -261,7 +291,7 @@ pub struct Node {
     pub fill: [f64; 4],
     /// Its box in its own coordinates: a rect's or a composition's from the
     /// origin, a text layout's bounds, an image's `box`, or empty at the
-    /// origin for shapes and pivots.
+    /// origin for shapes, pivots and bones.
     pub bounds: Rect,
     /// The index of the node it moves with, if any.
     pub parent: Option<usize>,

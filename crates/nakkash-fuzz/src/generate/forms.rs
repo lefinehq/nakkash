@@ -45,6 +45,8 @@ pub enum Form {
     CompRef,
     /// `true`: a content that is only a flag (`pivot`, `camera`).
     True,
+    /// A bone, `<length> [limit <min> <max>]`.
+    Bone,
     /// `true` or `false`.
     Flag,
     /// A font, `<family> <size> [<weight>]`.
@@ -166,7 +168,7 @@ const fn left(key: &'static str, why: &'static str) -> Row {
 }
 
 /// The contents that draw nothing of their own.
-const DRAWS_NOTHING: &[&str] = &[key::PIVOT, key::CAMERA, key::AUDIO];
+const DRAWS_NOTHING: &[&str] = &[key::PIVOT, key::CAMERA, key::BONE, key::AUDIO];
 
 /// Names out of a table of named values.
 fn names<T>(table: &[(&'static str, T)]) -> Vec<&'static str> {
@@ -235,7 +237,7 @@ pub const COMP: [Row; 8] = [
 
 /// The layer keys, in `LAYER_KEYS` order. Its properties are drawn from
 /// the layer registry, not from here.
-pub const LAYER: [Row; 46] = [
+pub const LAYER: [Row; 48] = [
     draw(key::ID, Form::Id, 1.0),
     left(
         key::INHERITS,
@@ -254,6 +256,7 @@ pub const LAYER: [Row; 46] = [
     left(key::AUDIO, MEDIA),
     content(key::PIVOT, Form::True),
     content(key::CAMERA, Form::True),
+    content(key::BONE, Form::Bone),
     draw(key::FONT, Form::Font, 0.5),
     draw(key::FILL, Form::Colour, 0.7),
     draw(key::STYLE, Form::Style, 0.3),
@@ -271,6 +274,10 @@ pub const LAYER: [Row; 46] = [
     draw(key::OUT, Form::Exit, 0.2),
     draw(key::ANIM, Form::Anim, 0.6),
     draw(key::PARENT, Form::Parent, 0.25),
+    left(
+        key::IK,
+        "a chain needs a bone whose parent is a bone and a target outside it; not drawn yet",
+    ),
     draw(key::SPAN, Form::Span, 0.25),
     draw(key::OFFSET, Form::Offset, 0.1),
     draw(key::STRETCH, Form::Stretch, 0.1),
@@ -285,7 +292,7 @@ pub const LAYER: [Row; 46] = [
     draw(key::MATTE, Form::Matte, 0.15),
     draw(key::BLEND, Form::Choice(|| BLEND_MODES.to_vec()), 0.2),
     draw(key::MBLUR, Form::Flag, 0.2),
-    draw(key::THREE_D, Form::Flag, 0.15).not_on(&[key::CAMERA]),
+    draw(key::THREE_D, Form::Flag, 0.15).not_on(&[key::CAMERA, key::BONE]),
     // `camera` needs a 3D layer and `path` no camera `target` (D129); a
     // flat layer turning along its path is valid on every other layer.
     draw(key::AUTO_ORIENT, Form::Choice(|| vec!["off", "path"]), 0.1).not_on(&[key::CAMERA]),

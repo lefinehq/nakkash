@@ -38,6 +38,7 @@ fn nothing_drawn(layer: &Layer) -> Option<&'static str> {
     }
     match layer.content {
         Content::Pivot => Some("a pivot draws nothing"),
+        Content::Bone(_) => Some("a bone draws nothing"),
         Content::Camera(_) => Some("a camera draws nothing"),
         Content::Audio(_) => Some("an audio layer draws nothing"),
         // A filter layer always adjusts, so it was answered above.

@@ -126,6 +126,16 @@ fn changed_nodes(before: &CompGraph, after: &CompGraph) -> Vec<bool> {
             }
         }
     }
+    // A chain that changes turns its bones differently.
+    if before.chains != after.chains {
+        for chain in before.chains.iter().chain(&after.chains) {
+            for bone in [chain.upper, chain.lower] {
+                if let Some(flag) = changed.get_mut(bone) {
+                    *flag = true;
+                }
+            }
+        }
+    }
     // A node moves with its parents and is clipped by its matte, and so by
     // what those move with and are clipped by: spread until nothing more
     // changes. Each round marks a node or ends, so it ends.
@@ -151,13 +161,15 @@ fn changed_nodes(before: &CompGraph, after: &CompGraph) -> Vec<bool> {
                 .parent
                 .into_iter()
                 .chain(node.matte.map(|(m, _)| m))
-                .chain(pinned(node));
+                .chain(pinned(node))
+                .chain(posed_from(after, i));
             let old = &before.nodes[i];
             let old_sources = old
                 .parent
                 .into_iter()
                 .chain(old.matte.map(|(m, _)| m))
-                .chain(pinned(old));
+                .chain(pinned(old))
+                .chain(posed_from(before, i));
             if sources
                 .chain(old_sources)
                 .any(|s| changed.get(s).copied().unwrap_or(true))
@@ -202,6 +214,21 @@ fn same_node(before: &Node, after: &Node) -> bool {
         }
         _ => before == after,
     }
+}
+
+/// The nodes a bone of `comp` at `i` is posed from, when a chain turns it:
+/// the chain's bones, target and pole ([D127]).
+///
+/// [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d127-bones-and-two-bone-ik-are-solved-before-layers-are-placed
+fn posed_from(comp: &CompGraph, i: usize) -> impl Iterator<Item = usize> + '_ {
+    comp.chains
+        .iter()
+        .filter(move |chain| chain.upper == i || chain.lower == i)
+        .flat_map(|chain| {
+            [chain.upper, chain.lower, chain.target]
+                .into_iter()
+                .chain(chain.pole)
+        })
 }
 
 /// The nodes `node` reads: its matte and its effects' inputs.

@@ -99,6 +99,8 @@ pub enum ContentState {
     Audio,
     /// Nothing.
     Pivot,
+    /// Nothing; a bone, which carries other nodes as a pivot does.
+    Bone,
     /// Nothing; a viewpoint, which [`FrameState::view`] is made from when
     /// it is the composition's camera.
     Camera,

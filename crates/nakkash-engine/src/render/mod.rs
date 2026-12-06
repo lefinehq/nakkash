@@ -326,6 +326,7 @@ pub(crate) fn paint_groups(state: &FrameState) -> Vec<Vec<usize>> {
             !matches!(
                 state.nodes[i].content,
                 ContentState::Pivot
+                    | ContentState::Bone
                     | ContentState::Audio
                     | ContentState::Camera
                     | ContentState::Comp(_, None)
@@ -1068,6 +1069,7 @@ fn drawing(
         ContentState::Comp(_, None)
         | ContentState::Audio
         | ContentState::Pivot
+        | ContentState::Bone
         | ContentState::Camera => Vec::new(),
         ContentState::Filter => {
             let Some(effects) = effect::pinned(

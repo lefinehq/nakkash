@@ -4,6 +4,7 @@
 
 mod finish;
 mod item;
+mod rig;
 mod text;
 
 use std::collections::HashSet;
@@ -25,9 +26,9 @@ use crate::doc::{
 use crate::edit_word::NONE;
 use crate::item::{EFFECTS, FINISH, MASKS, Reads, SHAPES};
 use crate::parse::key::{
-    ADJUST, ANIM, ANIMATE, AT, AUDIO, AUTO_ORIENT, BG, BLEND, BOX, CAMERA, CHECK, COLLAPSE, COMP,
-    COMPS, CONTINUOUS, CROP, CUTOUT, DUR, FILL, FINISH as FINISH_KEY, FIT, FONT, FPS, FX,
-    HIDDEN_FROM, ID, IMAGE, IN, LABELS, LAYERS, MASK, MATTE, MOTION, NAKKASH, OFFSET, OUT,
+    ADJUST, ANIM, ANIMATE, AT, AUDIO, AUTO_ORIENT, BG, BLEND, BONE, BOX, CAMERA, CHECK, COLLAPSE,
+    COMP, COMPS, CONTINUOUS, CROP, CUTOUT, DUR, FILL, FINISH as FINISH_KEY, FIT, FONT, FPS, FX,
+    HIDDEN_FROM, ID, IK, IMAGE, IN, LABELS, LAYERS, MASK, MATTE, MOTION, NAKKASH, OFFSET, OUT,
     OVERRIDES, PARAGRAPHS, PARENT, PIVOT, PRESETS, RECT, RUNS, SEEN_BY, SHAPES as SHAPES_KEY,
     SHUTTER, SIZE, SPAN, STRETCH, STYLE, TEXT, THREE_D, TRACKS, VIDEO, comp_path, layer_path,
 };
@@ -222,6 +223,7 @@ fn layers(docs: &LayersDoc, context: &Context) -> Result<Vec<Layer>> {
     inputs(&layers)?;
     outlines(&layers)?;
     pivots(&layers)?;
+    rig::chains(&layers, context)?;
     sounds(&layers)?;
     seen(&layers)?;
     listens(&layers)?;
@@ -609,6 +611,7 @@ fn layer(doc: &LayerDoc, context: &Context, before: Option<(Time, Time)>) -> Res
             .transpose()?,
         anim: anim(&tracks, &LAYER, context.fps).map_err(|e| e.under(ANIM))?,
         parent: doc.parent.clone(),
+        ik: optional(doc.ik.as_ref(), IK)?,
         span: optional(doc.span.as_ref(), SPAN)?
             .map(|Moments { start, end }| {
                 Ok::<_, Diagnostic>(TimeSpan {
@@ -1381,8 +1384,8 @@ fn layer_id(id: &str) -> Result<()> {
 }
 
 /// The keys that say what a layer draws, of which it has exactly one.
-pub const CONTENT_KEYS: [&str; 9] = [
-    TEXT, RECT, SHAPES_KEY, COMP, IMAGE, VIDEO, AUDIO, PIVOT, CAMERA,
+pub const CONTENT_KEYS: [&str; 10] = [
+    TEXT, RECT, SHAPES_KEY, COMP, IMAGE, VIDEO, AUDIO, PIVOT, CAMERA, BONE,
 ];
 
 /// A layer draws exactly one of [`CONTENT_KEYS`]. None is `Missing` and two
@@ -1398,6 +1401,7 @@ fn content(doc: &LayerDoc, context: &Context) -> Result<Content> {
         doc.audio.is_some(),
         doc.pivot.is_some(),
         doc.camera.is_some(),
+        doc.bone.is_some(),
     ];
     let mut keys = CONTENT_KEYS
         .iter()
@@ -1412,7 +1416,7 @@ fn content(doc: &LayerDoc, context: &Context) -> Result<Content> {
             rest.join(", ")
         )
     };
-    const EXAMPLE: &str = r#"e.g. "text":"Hello", "rect":"300x100", "shapes":[…], "comp":"card", "image":"photo.jpg", "video":"clip.mov", "audio":"music.mp3" or "pivot":true"#;
+    const EXAMPLE: &str = r#"e.g. "text":"Hello", "rect":"300x100", "shapes":[…], "comp":"card", "image":"photo.jpg", "video":"clip.mov", "audio":"music.mp3", "pivot":true or "bone":"180""#;
     let key = match (keys.next(), keys.next()) {
         (Some(key), None) => key,
         // Only effects: a filter layer.
@@ -1492,6 +1496,9 @@ fn content(doc: &LayerDoc, context: &Context) -> Result<Content> {
                     .expected(r#""camera":true"#),
             ),
         },
+        BONE => Ok(Content::Bone(
+            doc.bone.as_ref().expect("written").parse_at(BONE)?,
+        )),
         _ => match *doc.pivot {
             Some(true) => Ok(Content::Pivot),
             _ => Err(
@@ -1735,7 +1742,7 @@ pub struct OnlyOn {
 
 /// The layer keys only some contents take, in the order validation checks
 /// them: a key not listed applies to every layer.
-pub const ONLY_ON: [OnlyOn; 14] = {
+pub const ONLY_ON: [OnlyOn; 15] = {
     const fn row(
         key: &'static str,
         contents: &'static [&'static str],
@@ -1766,6 +1773,7 @@ pub const ONLY_ON: [OnlyOn; 14] = {
         row(RUNS, &[TEXT], false, |d| d.runs.is_some()),
         row(PARAGRAPHS, &[TEXT], false, |d| d.paragraphs.is_some()),
         row(ANIMATE, &[TEXT], false, |d| d.animate.is_some()),
+        row(IK, &[BONE], false, |d| d.ik.is_some()),
     ]
 };
 
@@ -2421,6 +2429,7 @@ fn known_box(layer: &Layer, context: &Context) -> Option<Rect> {
         Content::Shapes(_)
         | Content::Audio(_)
         | Content::Pivot
+        | Content::Bone(_)
         | Content::Camera(_)
         | Content::Filter => Some(Rect::ZERO),
         Content::Text { .. } => None,

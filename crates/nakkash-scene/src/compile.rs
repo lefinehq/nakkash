@@ -127,6 +127,7 @@ impl Build<'_> {
                 comp.fps,
                 &comp.id,
             )?,
+            chains: crate::rig::chains(&comp.layers),
         })
     }
 
@@ -244,12 +245,13 @@ impl Build<'_> {
                     .collect()
             })
             .collect();
-        // A pivot draws nothing, so its motion blur blurs every layer it
-        // carries, at any depth ([D57]).
+        // A pivot or a bone draws nothing, so its motion blur blurs every
+        // layer it carries, at any depth ([D57]).
         //
         // [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d57-motion-blur-samples-a-layers-motion-over-the-shutter
-        let blurs_what_it_carries =
-            |p: usize| layers[p].mblur && matches!(contents[p], NodeContent::Pivot);
+        let blurs_what_it_carries = |p: usize| {
+            layers[p].mblur && matches!(contents[p], NodeContent::Pivot | NodeContent::Bone(_))
+        };
         let mblur: Vec<bool> = (0..layers.len())
             .map(|i| {
                 layers[i].mblur
@@ -306,6 +308,7 @@ impl Build<'_> {
             NodeContent::Shapes(_)
             | NodeContent::Audio(_)
             | NodeContent::Pivot
+            | NodeContent::Bone(_)
             | NodeContent::Camera { .. }
             | NodeContent::Filter => Rect::ZERO,
         }
@@ -355,6 +358,7 @@ impl Build<'_> {
             Content::Video(video) => NodeContent::Video(Arc::new(video.clone())),
             Content::Audio(audio) => NodeContent::Audio(Arc::new(audio.clone())),
             Content::Pivot => NodeContent::Pivot,
+            Content::Bone(bone) => NodeContent::Bone(*bone),
             Content::Camera(camera) => NodeContent::Camera { aim: camera.aim },
             Content::Filter => NodeContent::Filter,
         })

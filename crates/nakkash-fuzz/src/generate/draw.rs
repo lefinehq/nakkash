@@ -91,6 +91,7 @@ pub fn form(rng: &mut Rng, form: Form, key: &str, place: &Place) -> Option<Value
         Form::Items => Value::from(items::list(rng, key, place)?),
         Form::CompRef => json!(rng.pick(place.comps)?),
         Form::True => json!(true),
+        Form::Bone => bone(rng),
         Form::Flag => json!(rng.chance(0.8)),
         Form::Font => font(rng),
         Form::Style => Value::Object(style(rng, place, |key| !key.on_layer)),
@@ -141,6 +142,18 @@ fn rect(rng: &mut Rng, (w, h): (f64, f64)) -> Value {
     match rng.chance(0.3) {
         true => json!(format!("{rw}x{rh} r{}", rng.int(0, rw.min(rh) / 2 + 2))),
         false => json!(format!("{rw}x{rh}")),
+    }
+}
+
+/// A bone of 1 to 400 px, now and then with a limit up to a turn wide.
+fn bone(rng: &mut Rng) -> Value {
+    let length = rng.int(1, 400);
+    match rng.chance(0.3) {
+        true => {
+            let min = rng.int(-180, 180);
+            json!(format!("{length} limit {min} {}", min + rng.int(0, 359)))
+        }
+        false => json!(format!("{length}")),
     }
 }
 

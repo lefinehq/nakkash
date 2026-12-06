@@ -14,6 +14,8 @@ The words we use in nakkash, and what they mean.
 
 **Behaviour.** A short description of a whole animation, such as `fade-up 12f stagger 6f`. It is the simplest way to animate.
 
+**Bone.** A *pivot* with a length, which runs from its joint along its own X axis. Layers follow it as their parent, and *IK* turns two of them to reach for a target. See [D127](design/decisions.md#d127-bones-and-two-bone-ik-are-solved-before-layers-are-placed).
+
 **Check.** A question nakkash answers about a scene with numbers, without rendering the video. See [Edits and checks](design/edits-and-checks.md).
 
 **Compositing.** Combining layers into one frame, with their effects, masks, mattes and blend modes.
@@ -35,6 +37,8 @@ The words we use in nakkash, and what they mean.
 **Gate.** A pass/fail check a clip must clear before anyone judges its quality, such as safe areas, flashing or loudness.
 
 **Golden image.** A stored, approved frame. Tests compare new renders against it to catch changes.
+
+**IK.** Inverse kinematics: turning a chain of *bones* so its end lands on a target, instead of keying each turn. nakkash solves two-bone chains. See [D127](design/decisions.md#d127-bones-and-two-bone-ik-are-solved-before-layers-are-placed).
 
 **Jitter.** A modifier that adds a repeatable random shake.
 

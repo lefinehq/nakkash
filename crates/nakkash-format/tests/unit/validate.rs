@@ -964,6 +964,7 @@ fn only_on_value(key: &str) -> &'static str {
         "font" => r#""Inter 20""#,
         "style" => r#"{"tracking":20}"#,
         "runs" | "paragraphs" | "animate" => "[]",
+        "ik" => r#""goal""#,
         _ => "true",
     }
 }
