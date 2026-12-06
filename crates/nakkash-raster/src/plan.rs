@@ -156,13 +156,17 @@ impl Blur {
     }
 }
 
-/// The colours brighter than a threshold, blurred and combined with the
-/// layer by an operation.
+/// The colours brighter than a threshold, or the parts more opaque than
+/// it, blurred and combined with the layer by an operation.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Glow {
-    /// The level, 0 to 1, below which a straight colour channel gives no
-    /// light: each channel at or past it gives its own, and a pixel with
-    /// any such channel keeps its alpha in the light.
+    /// What the light is taken from and the threshold tested against.
+    pub based_on: GlowBase,
+    /// The level, 0 to 1, below which a pixel gives no light: by
+    /// [`GlowBase::ColorChannels`] each straight colour channel at or past
+    /// it gives its own, and a pixel with any such channel keeps its alpha
+    /// in the light; by [`GlowBase::Alpha`] a pixel whose alpha is at or
+    /// past it gives the whole of itself.
     pub threshold: f32,
     /// How the light spreads, beyond the edges transparent.
     pub blur: Blur,
@@ -174,6 +178,22 @@ pub struct Glow {
     pub operation: Operation,
     /// The colours the light takes.
     pub colors: GlowColors,
+}
+
+/// What a [`Glow`]'s light is taken from ([D140]).
+///
+/// [D140]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d140-a-glow-may-be-based-on-alpha
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GlowBase {
+    /// The bright colour channels, each against the threshold ([D123]);
+    /// a ramp is read at the light's luma.
+    ///
+    /// [D123]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d123-a-glow-holds-each-colour-channel-against-its-threshold
+    ColorChannels,
+    /// The pixels whose alpha is at or past the threshold, in their own
+    /// colours; a ramp is read at the light's alpha, so an opaque layer
+    /// lights by how far its spread alpha falls short of whole.
+    Alpha,
 }
 
 /// The colours a [`Glow`]'s light takes ([D137]).
@@ -188,10 +208,12 @@ pub enum GlowColors {
 }
 
 /// A ramp between colours `a` and `b` that a glow's light takes, read at
-/// the light's level, the luma of its spread colour: the level times
-/// `loops`, plus `phase`,
-/// runs through the ramp's loops, each shaped by `looping`, and
-/// `midpoint` is where in a loop the two colours mix half and half.
+/// the light's level ([`GlowBase`]): the level times `loops`, plus
+/// `phase`, runs through the ramp's loops, each one way from one colour
+/// to the other and shaped by `looping`, and `midpoint` is where in a
+/// loop the two colours mix half and half ([D140]).
+///
+/// [D140]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d140-a-glow-may-be-based-on-alpha
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GlowRamp {
     /// Colour A, unpremultiplied red, green and blue.
@@ -200,7 +222,8 @@ pub struct GlowRamp {
     pub b: [f32; 3],
     /// The shape of each loop.
     pub looping: GlowLooping,
-    /// How many loops the levels from 0 to 1 run through.
+    /// How many loops the levels from 0 to 1 run through, each one way
+    /// between A and B.
     pub loops: f32,
     /// Where the ramp begins, in loops.
     pub phase: f32,
@@ -209,12 +232,14 @@ pub struct GlowRamp {
     pub midpoint: f32,
 }
 
-/// The shape of one loop of a [`GlowRamp`].
+/// How a [`GlowRamp`] runs through its loops ([D140]).
+///
+/// [D140]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d140-a-glow-may-be-based-on-alpha
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GlowLooping {
-    /// From A to B and back to A.
+    /// From A to B in the first loop, back to A in the second, and so on.
     TriangleFromA,
-    /// From B to A and back to B.
+    /// From B to A in the first loop, back to B in the second, and so on.
     TriangleFromB,
     /// From A to B, then A again at once.
     SawtoothAToB,
@@ -224,8 +249,9 @@ pub enum GlowLooping {
 
 impl GlowRamp {
     /// The colour the ramp gives at `level`, 0 to 1. A level that ends a
-    /// loop exactly ends it: the last loop's end is not the next one's
-    /// start.
+    /// sawtooth's loop exactly ends it: the last loop's end is not the next
+    /// one's start. A triangle turns at the end of each loop, so it has
+    /// no such jump.
     #[must_use]
     pub fn at(&self, level: f32) -> [f32; 3] {
         let along = level * self.loops + self.phase;
@@ -233,12 +259,17 @@ impl GlowRamp {
         if f == 0.0 && along > 0.0 {
             f = 1.0;
         }
+        // Where a triangle is, 0 to 1: up in even loops, down in odd ones.
+        let bounce = {
+            let two = along.rem_euclid(2.0);
+            if two > 1.0 { 2.0 - two } else { two }
+        };
         // How far towards B, 0 to 1.
         let t = match self.looping {
             GlowLooping::SawtoothAToB => f,
             GlowLooping::SawtoothBToA => 1.0 - f,
-            GlowLooping::TriangleFromA => 1.0 - (2.0 * f - 1.0).abs(),
-            GlowLooping::TriangleFromB => (2.0 * f - 1.0).abs(),
+            GlowLooping::TriangleFromA => bounce,
+            GlowLooping::TriangleFromB => 1.0 - bounce,
         };
         let w = match self.midpoint {
             m if m <= 0.0 => f32::from(u8::from(t > 0.0)),

@@ -2,7 +2,7 @@
 //! steps around them.
 
 use nakkash_raster::kurbo::Affine;
-use nakkash_raster::{Blur, Edges, Glow, GlowComposite, Shadow};
+use nakkash_raster::{Blur, Edges, Glow, GlowBase, GlowComposite, Shadow};
 
 use crate::grid::Grid;
 use crate::kernels::{LINE_GROUP, Params};
@@ -69,7 +69,8 @@ impl Gpu {
             "glow_threshold",
             count,
             |p| {
-                p.u32(0)
+                // `mode` says what the light comes from: 1 the alpha.
+                p.u32(u32::from(glow.based_on == GlowBase::Alpha))
                     .u32(0)
                     .f32(0.0)
                     .f32(glow.threshold)

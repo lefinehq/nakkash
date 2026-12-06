@@ -200,7 +200,7 @@ fn glow_values(threshold: f32) -> Vec<ParamValue> {
 
 /// `glow`'s first six values followed by `colors` `colors`, colours `a`
 /// and `b`, and the ramp's defaults: one triangle loop from A, phase 0,
-/// midpoint a half.
+/// midpoint a half; based on colour channels.
 fn with_colours(first: &[ParamValue], colors: u8, a: [f32; 3], b: [f32; 3]) -> Vec<ParamValue> {
     let colour = |[r, g, b]: [f32; 3]| ParamValue::Color(Color::rgba(r, g, b, 1.0));
     // In the effect's order: the numbers, the ramp's, then the choices.
@@ -213,7 +213,17 @@ fn with_colours(first: &[ParamValue], colors: u8, a: [f32; 3], b: [f32; 3]) -> V
         ParamValue::Number(0.5),
     ]);
     values.extend_from_slice(&first[3..]);
-    values.extend([ParamValue::Choice(colors), ParamValue::Choice(0)]);
+    values.extend([
+        ParamValue::Choice(colors),
+        ParamValue::Choice(0),
+        ParamValue::Choice(0),
+    ]);
+    values
+}
+
+/// `values` with `based-on`, their last, set to `alpha`.
+fn on_alpha(mut values: Vec<ParamValue>) -> Vec<ParamValue> {
+    *values.last_mut().expect("glow values") = ParamValue::Choice(1);
     values
 }
 
@@ -237,14 +247,14 @@ fn near(x: [f32; 3], y: [f32; 3]) -> bool {
 #[test]
 fn a_ramp_runs_from_a_to_b_by_its_looping() {
     let (w, k) = ([1.0; 3], [0.0; 3]);
-    // A triangle from A reaches B halfway and is A again at both ends.
+    // A triangle from A runs one way in a loop: from A to B (D140).
     let from_a = ramp(GlowLooping::TriangleFromA, w, k);
-    assert!(near(from_a.at(0.0), w) && near(from_a.at(1.0), w));
-    assert!(near(from_a.at(0.5), k));
-    assert!(near(from_a.at(0.25), [0.5; 3]));
+    assert!(near(from_a.at(0.0), w) && near(from_a.at(1.0), k));
+    assert!(near(from_a.at(0.5), [0.5; 3]));
+    assert!(near(from_a.at(0.25), [0.75; 3]));
     // From B it is the other way round.
     let from_b = ramp(GlowLooping::TriangleFromB, w, k);
-    assert!(near(from_b.at(0.0), k) && near(from_b.at(0.5), w) && near(from_b.at(1.0), k));
+    assert!(near(from_b.at(0.0), k) && near(from_b.at(0.5), [0.5; 3]) && near(from_b.at(1.0), w));
     // A sawtooth runs once from one to the other: the end of the loop is
     // its end, not the next loop's start.
     let a_to_b = ramp(GlowLooping::SawtoothAToB, w, k);
@@ -256,12 +266,26 @@ fn a_ramp_runs_from_a_to_b_by_its_looping() {
 #[test]
 fn loops_phase_and_midpoint_move_the_ramp() {
     let (w, k) = ([1.0; 3], [0.0; 3]);
-    // Two loops reach B at a quarter and three quarters.
+    // Two loops of a triangle reach B halfway and turn back to A, with no
+    // jump where they turn.
     let two = GlowRamp {
         loops: 2.0,
         ..ramp(GlowLooping::TriangleFromA, w, k)
     };
-    assert!(near(two.at(0.25), k) && near(two.at(0.75), k) && near(two.at(0.5), w));
+    assert!(near(two.at(0.5), k) && near(two.at(1.0), w) && near(two.at(0.25), [0.5; 3]));
+    assert!(near(two.at(0.499), two.at(0.501)));
+    // Four loops are A, B, A, B, A at each quarter.
+    let four = GlowRamp {
+        loops: 4.0,
+        ..ramp(GlowLooping::TriangleFromA, w, k)
+    };
+    for (level, colour) in [(0.25, k), (0.5, w), (0.75, k), (1.0, w)] {
+        assert!(
+            near(four.at(level), colour),
+            "{level}: {:?}",
+            four.at(level)
+        );
+    }
     // A phase of half a loop starts at B.
     let half = GlowRamp {
         phase: 0.5,
@@ -282,19 +306,87 @@ fn a_ramp_light_takes_the_ramps_colour_at_its_luma() {
     // Equal A and B: the light is that colour as bright as the light's
     // luma, its alpha kept, whatever its own colours (m613's 28 white
     // glows).
+    let channels = GlowBase::ColorChannels;
     let white = ramp(GlowLooping::TriangleFromA, [1.0; 3], [1.0; 3]);
-    let [r, g, b, a] = glow_ramp_light([0.4, 0.4, 0.4, 0.5], &white);
+    let [r, g, b, a] = glow_ramp_light([0.4, 0.4, 0.4, 0.5], &white, channels);
     assert!(near([r, g, b], [0.4; 3]) && a == 0.5);
     let red = ramp(GlowLooping::TriangleFromA, [1.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
-    let [r, g, b, _] = glow_ramp_light([0.0, 0.5, 0.0, 0.5], &red);
+    let [r, g, b, _] = glow_ramp_light([0.0, 0.5, 0.0, 0.5], &red, channels);
     assert!(near([r, g, b], [0.7152 * 0.5, 0.0, 0.0]));
     // The ramp is read at the luma: white A, black B, a triangle from A
-    // is black at a level of a half.
+    // is a mid grey at a level of a half, times that level.
     let from_a = ramp(GlowLooping::TriangleFromA, [1.0; 3], [0.0; 3]);
-    let [r, _, _, a] = glow_ramp_light([0.5, 0.5, 0.5, 1.0], &from_a);
-    assert!(r.abs() < 1e-6 && a == 1.0);
+    let [r, _, _, a] = glow_ramp_light([0.5, 0.5, 0.5, 1.0], &from_a, channels);
+    assert!((r - 0.25).abs() < 1e-6 && a == 1.0);
     // No light, no colour.
-    assert_eq!(glow_ramp_light([0.0; 4], &white), [0.0; 4]);
+    assert_eq!(glow_ramp_light([0.0; 4], &white, channels), [0.0; 4]);
+}
+
+#[test]
+fn a_ramp_light_based_on_alpha_takes_the_ramps_colour_at_its_alpha() {
+    let from_a = ramp(GlowLooping::TriangleFromA, [1.0; 3], [0.0; 3]);
+    // Whole alpha reads B, black, whatever the light's colours.
+    let [r, g, b, a] = glow_ramp_light([0.9, 0.2, 0.1, 1.0], &from_a, GlowBase::Alpha);
+    assert!(near([r, g, b], [0.0; 3]) && a == 1.0);
+    // Where the spread alpha falls short, the light turns towards A,
+    // times its alpha.
+    let [r, g, b, a] = glow_ramp_light([0.0, 0.0, 0.0, 0.5], &from_a, GlowBase::Alpha);
+    assert!(near([r, g, b], [0.25; 3]) && a == 0.5);
+}
+
+#[test]
+fn a_glow_based_on_alpha_lights_the_opaque_pixels_whatever_their_colour() {
+    // Dark but opaque: lit whole. Bright but too clear: no light.
+    assert_eq!(
+        glow_alpha_light([0.1, 0.0, 0.05, 1.0], 0.6),
+        [0.1, 0.0, 0.05, 1.0]
+    );
+    assert_eq!(glow_alpha_light([0.5, 0.5, 0.5, 0.5], 0.6), [0.0; 4]);
+    assert_eq!(
+        glow_alpha_light([0.3, 0.3, 0.3, 0.6], 0.6),
+        [0.3, 0.3, 0.3, 0.6]
+    );
+    assert_eq!(glow_alpha_light([0.0; 4], 0.0), [0.0; 4]);
+    // A dark grey dot glows by its alpha, and not by its channels.
+    let glow_of = |values: &[ParamValue]| {
+        let mut pixels = Pixels::transparent(21, 1);
+        pixels.data_mut()[10] = [0.2, 0.2, 0.2, 1.0];
+        glow(&mut pixels, values, &ONE);
+        pixels.get(13, 0)
+    };
+    assert_eq!(glow_of(&glow_values(0.6)), [0.0; 4]);
+    let [r, _, _, a] = glow_of(&on_alpha(glow_values(0.6)));
+    assert!(r > 0.0 && a > 0.0);
+}
+
+#[test]
+fn an_opaque_layer_glowing_by_alpha_in_white_and_black_lights_its_edges_only() {
+    // m826's glow: based on alpha, white A, black B, one triangle loop,
+    // over an opaque layer. Inside, the spread alpha is whole, which reads
+    // B and adds nothing; towards the edges it falls, and they light. One
+    // row, spread along it.
+    let mut pixels = Pixels::made(61, 1, |_| [0.3, 0.3, 0.3, 1.0]);
+    let values = on_alpha(with_colours(
+        &[
+            ParamValue::Number(0.6),
+            ParamValue::Number(10.0),
+            ParamValue::Number(1.0),
+            ParamValue::Choice(1),
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
+        ],
+        1,
+        [1.0; 3],
+        [0.0; 3],
+    ));
+    glow(&mut pixels, &values, &ONE);
+    assert!(
+        (pixels.get(30, 0)[0] - 0.3).abs() < 1e-4,
+        "{:?}",
+        pixels.get(30, 0)
+    );
+    assert!(pixels.get(0, 0)[0] > 0.4, "{:?}", pixels.get(0, 0));
+    assert!(pixels.get(0, 0)[0] > pixels.get(3, 0)[0]);
 }
 
 #[test]
