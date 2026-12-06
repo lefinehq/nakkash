@@ -49,6 +49,7 @@ mod profile;
 mod quantize;
 mod regions;
 pub mod report;
+pub mod rig;
 mod skeleton;
 mod smooth;
 mod split;
@@ -286,8 +287,38 @@ pub struct Trace {
 /// memory budget, or for options out of their ranges.
 pub fn trace(image: &Image, options: &Options) -> Result<Trace> {
     check(options)?;
+    let classified = classify(image, options)?;
+    Ok(outline(&classified, options))
+}
+
+/// A picture's pixels as the trace classed them (steps 1 to 3): what the
+/// outlines of a whole picture, or of a part of it ([`rig`]), are drawn
+/// from.
+#[derive(Debug, Clone)]
+pub(crate) struct Classified {
+    /// The pixels' colours.
+    pub rgb: Grid<[u8; 3]>,
+    /// Each pixel's colour of the palette, the ink's included, or
+    /// [`TRANSPARENT`].
+    pub class: Grid<u16>,
+    /// Each pixel's fill: the ink's pixels take the fill under them.
+    pub fills: Grid<u16>,
+    /// Which pixels are ink.
+    pub ink_mask: Grid<bool>,
+    /// The palette's colours as drawn.
+    pub colours: Vec<[u8; 3]>,
+    /// The ink's colour of the palette.
+    pub ink_class: Option<u16>,
+    /// The widest dark band taken as ink, in px.
+    pub ink_width: f64,
+    /// The bytes the work was allowed.
+    pub bytes: u64,
+}
+
+/// Steps 1 to 3 of a trace: colour, regions and ink.
+pub(crate) fn classify(image: &Image, options: &Options) -> Result<Classified> {
     let (width, height) = (image.width() as usize, image.height() as usize);
-    let bytes = within_budget(width, height, nakkash_raster::memory::budget())?;
+    let bytes = within_budget(width, height, BYTES_PER_PIXEL, nakkash_raster::memory::budget())?;
     let pixels = image.pixels();
     let rgb = Grid::from_fn(width, height, |x, y| {
         let at = (y * width + x) * 4;
@@ -362,6 +393,31 @@ pub fn trace(image: &Image, options: &Options) -> Result<Trace> {
         _ => Grid::filled(width, height, false),
     };
     let fills = ink::under(&class, &ink_mask);
+    Ok(Classified {
+        rgb,
+        class,
+        fills,
+        ink_mask,
+        colours,
+        ink_class,
+        ink_width: split.as_ref().map_or(0.0, |s| s.width),
+        bytes,
+    })
+}
+
+/// Steps 4 to 6 of a trace: the outlines, the layers and the strokes.
+pub(crate) fn outline(classified: &Classified, options: &Options) -> Trace {
+    let Classified {
+        rgb,
+        class,
+        fills,
+        ink_mask,
+        colours,
+        ink_class,
+        ink_width,
+        bytes,
+    } = classified;
+    let (ink_class, bytes) = (*ink_class, *bytes);
 
     // 4 and 5. Outlines and layers.
     let regions = regions::label(&fills);
@@ -398,9 +454,9 @@ pub fn trace(image: &Image, options: &Options) -> Result<Trace> {
     let pair = move |a: [i32; 2], b: [i32; 2]| Some((colour_at(a)?, colour_at(b)?));
     let mut curves = Curves::new(&map, fit, &rgb, Box::new(pair));
     let mut stats = Stats {
-        colours: palette.len(),
+        colours: colours.len(),
         bytes,
-        ink_width: split.as_ref().map_or(0.0, |s| s.width),
+        ink_width: *ink_width,
         ..Stats::default()
     };
     let covered: Vec<bool> = map
@@ -477,9 +533,9 @@ pub fn trace(image: &Image, options: &Options) -> Result<Trace> {
     }
     stats.edges += curves.fitted;
     stats.segments += curves.segments;
-    Ok(Trace {
-        width: image.width(),
-        height: image.height(),
+    Trace {
+        width: class.width as u32,
+        height: class.height as u32,
         background: background
             .filter(|c| *c != TRANSPARENT)
             .map(|c| colours[c as usize]),
@@ -487,14 +543,14 @@ pub fn trace(image: &Image, options: &Options) -> Result<Trace> {
         ink_form: options.ink_form,
         layers,
         stats,
-        ink_mask: ink_mask.cells,
-    })
+        ink_mask: ink_mask.cells.clone(),
+    }
 }
 
 /// The bytes tracing a picture this size holds, or an out-of-range
 /// diagnostic when that passes `budget`.
-fn within_budget(width: usize, height: usize, budget: u64) -> Result<u64> {
-    let bytes = (width as u64) * (height as u64) * BYTES_PER_PIXEL;
+fn within_budget(width: usize, height: usize, per_pixel: u64, budget: u64) -> Result<u64> {
+    let bytes = (width as u64) * (height as u64) * per_pixel;
     match bytes <= budget {
         true => Ok(bytes),
         false => Err(Diagnostic::new(
@@ -1024,28 +1080,34 @@ impl Trace {
         scene
     }
 
+    /// A layer's shape items: its outlines as one filled group, a group
+    /// for each stroke, and its traps.
+    pub(crate) fn shapes_of(&self, layer: &Layer) -> Vec<Value> {
+        let colour = hex(layer.colour);
+        let mut outlines: Vec<Value> = layer.outlines.iter().map(|p| json!({ "path": p })).collect();
+        outlines.push(json!({ "fill": colour }));
+        let mut shapes = Vec::new();
+        if outlines.len() > 1 {
+            shapes.push(json!({ "group": outlines }));
+        }
+        for stroke in &layer.strokes {
+            shapes.push(json!({ "group": [{ "path": stroke.path }, stroke_style(&colour, stroke)] }));
+        }
+        if !layer.traps.is_empty() {
+            let mut traps: Vec<Value> = layer.traps.iter().map(|p| json!({ "path": p })).collect();
+            traps.push(json!({ "stroke": colour, "width": self.trap, "cap": "butt", "join": "round" }));
+            shapes.push(json!({ "group": traps }));
+        }
+        shapes
+    }
+
     fn scene_of(&self, keep: impl Fn(&Layer) -> bool) -> Value {
         let layers: Vec<Value> = self
             .layers
             .iter()
             .filter(|l| keep(l))
             .map(|layer| {
-                let colour = hex(layer.colour);
-                let mut outlines: Vec<Value> = layer.outlines.iter().map(|p| json!({ "path": p })).collect();
-                outlines.push(json!({ "fill": colour }));
-                let mut shapes = Vec::new();
-                if outlines.len() > 1 {
-                    shapes.push(json!({ "group": outlines }));
-                }
-                for stroke in &layer.strokes {
-                    shapes.push(json!({ "group": [{ "path": stroke.path }, stroke_style(&colour, stroke)] }));
-                }
-                if !layer.traps.is_empty() {
-                    let mut traps: Vec<Value> = layer.traps.iter().map(|p| json!({ "path": p })).collect();
-                    traps.push(json!({ "stroke": colour, "width": self.trap, "cap": "butt", "join": "round" }));
-                    shapes.push(json!({ "group": traps }));
-                }
-                json!({ "id": layer.id, "at": "0 0", "shapes": shapes })
+                json!({ "id": layer.id, "at": "0 0", "shapes": self.shapes_of(layer) })
             })
             .collect();
         json!({
