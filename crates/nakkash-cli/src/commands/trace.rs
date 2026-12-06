@@ -219,7 +219,10 @@ fn rig(args: &Args, image: &nakkash_engine::Image, options: Options) -> Result<E
         },
     )?;
     let mut text = serde_json::to_string_pretty(&rig.scene()).map_err(|e| {
-        Diagnostic::new(Kind::Invalid, format!("the rigged scene does not write: {e}"))
+        Diagnostic::new(
+            Kind::Invalid,
+            format!("the rigged scene does not write: {e}"),
+        )
     })?;
     text.push('\n');
     fs::write(&args.out, &text).map_err(|e| Diagnostic::io("write", &args.out, &e))?;

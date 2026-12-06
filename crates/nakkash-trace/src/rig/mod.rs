@@ -153,17 +153,27 @@ pub struct Rig {
 pub fn rig(image: &Image, options: &RigOptions) -> Result<Rig> {
     crate::check(&options.trace)?;
     let (width, height) = (image.width() as usize, image.height() as usize);
-    within_budget(width, height, BYTES_PER_PIXEL + RIG_BYTES_PER_PIXEL, nakkash_raster::memory::budget())?;
+    within_budget(
+        width,
+        height,
+        BYTES_PER_PIXEL + RIG_BYTES_PER_PIXEL,
+        nakkash_raster::memory::budget(),
+    )?;
     let whole = classify(image, &options.trace)?;
     let figure = figure_of(&whole);
     if !figure.cells.contains(&true) {
-        return Err(Diagnostic::new(Kind::Invalid, "the picture has no figure on its background")
-            .expected("a figure drawn on a plain background"));
+        return Err(
+            Diagnostic::new(Kind::Invalid, "the picture has no figure on its background")
+                .expected("a figure drawn on a plain background"),
+        );
     }
     let depth = nearest(&figure.map(|f| !f)).distance_squared;
     let tree = find::tree_of(&figure, &depth);
     if tree.pixels.is_empty() {
-        return Err(Diagnostic::new(Kind::Invalid, "the figure is too small to split"));
+        return Err(Diagnostic::new(
+            Kind::Invalid,
+            "the figure is too small to split",
+        ));
     }
     let found = find::find(&tree, &whole.fills);
     let plan = plan(&tree, &found);
@@ -234,7 +244,13 @@ pub fn rig(image: &Image, options: &RigOptions) -> Result<Rig> {
         owner: owner
             .cells
             .iter()
-            .map(|&o| if o == NO_PART { NO_PART } else { position[o as usize] as u8 })
+            .map(|&o| {
+                if o == NO_PART {
+                    NO_PART
+                } else {
+                    position[o as usize] as u8
+                }
+            })
             .collect(),
     })
 }
@@ -315,7 +331,11 @@ fn plan(tree: &find::Tree, found: &find::Figure) -> Plan {
     // A limb's place across: halfway along it past its root.
     let across = |l: &find::Found| -> i32 {
         let s = (l.along[l.joints[0]] + l.along[l.along.len() - 1]) / 2.0;
-        let i = l.along.iter().position(|&a| a >= s).unwrap_or(l.along.len() - 1);
+        let i = l
+            .along
+            .iter()
+            .position(|&a| a >= s)
+            .unwrap_or(l.along.len() - 1);
         tree.pixels[l.path[i] as usize][0]
     };
     let side_of = |limb: &find::Found, kind: Limb| -> &'static str {
@@ -412,8 +432,14 @@ fn plan(tree: &find::Tree, found: &find::Figure) -> Plan {
 
     // Every axis pixel, in order from the centre, takes its path's part or
     // the part before it.
-    let mut ids: Vec<u32> = (0..n as u32).filter(|&i| found.distance[i as usize].is_finite()).collect();
-    ids.sort_by(|&a, &b| found.distance[a as usize].total_cmp(&found.distance[b as usize]).then(a.cmp(&b)));
+    let mut ids: Vec<u32> = (0..n as u32)
+        .filter(|&i| found.distance[i as usize].is_finite())
+        .collect();
+    ids.sort_by(|&a, &b| {
+        found.distance[a as usize]
+            .total_cmp(&found.distance[b as usize])
+            .then(a.cmp(&b))
+    });
     let mut label = vec![NO_PART; n];
     for i in ids {
         let prev = found.previous[i as usize];
@@ -432,7 +458,11 @@ fn plan(tree: &find::Tree, found: &find::Figure) -> Plan {
             let root = l.path[l.joints[0]] as usize;
             let index = label[root] as usize;
             let before = found.previous[root];
-            let parent = if before == NONE { 0 } else { label[before as usize] as usize };
+            let parent = if before == NONE {
+                0
+            } else {
+                label[before as usize] as usize
+            };
             (index != parent).then_some((index, parent))
         })
         .collect();
@@ -514,8 +544,10 @@ impl Rig {
         let mut layers: Vec<Value> = Vec::new();
         // Bones, parents before children: in the parts' order.
         for (i, part) in self.parts.iter().enumerate() {
-            let length = libm::hypot(part.tip[0] - part.pivot[0], part.tip[1] - part.pivot[1]).max(1.0);
-            let mut bone = json!({ "id": format!("bone-{}", part.name), "bone": format!("{}", num(length)) });
+            let length =
+                libm::hypot(part.tip[0] - part.pivot[0], part.tip[1] - part.pivot[1]).max(1.0);
+            let mut bone =
+                json!({ "id": format!("bone-{}", part.name), "bone": format!("{}", num(length)) });
             let theta = self.rest_angle(i);
             match part.parent {
                 None => {
@@ -525,11 +557,21 @@ impl Rig {
                 Some(q) => {
                     let parent = &self.parts[q];
                     let pt = self.rest_angle(q);
-                    let (dx, dy) = (part.pivot[0] - parent.pivot[0], part.pivot[1] - parent.pivot[1]);
+                    let (dx, dy) = (
+                        part.pivot[0] - parent.pivot[0],
+                        part.pivot[1] - parent.pivot[1],
+                    );
                     let (c, s) = (libm::cos(pt.to_radians()), libm::sin(pt.to_radians()));
                     let local = match self.chain_lower(i) {
                         // A chain's lower bone sits on its upper bone's tip.
-                        Some(_) => [libm::hypot(parent.tip[0] - parent.pivot[0], parent.tip[1] - parent.pivot[1]).max(1.0), 0.0],
+                        Some(_) => [
+                            libm::hypot(
+                                parent.tip[0] - parent.pivot[0],
+                                parent.tip[1] - parent.pivot[1],
+                            )
+                            .max(1.0),
+                            0.0,
+                        ],
                         None => [dx * c + dy * s, -dx * s + dy * c],
                     };
                     bone["parent"] = json!(format!("bone-{}", parent.name));
@@ -605,19 +647,20 @@ impl Rig {
     /// A summary: each part's name, parent, pivot, tip, radius, area and
     /// completed pixels.
     pub fn summary(&self) -> Value {
-        json!(self
-            .parts
-            .iter()
-            .map(|p| json!({
-                "name": p.name,
-                "parent": p.parent.map(|q| self.parts[q].name.clone()),
-                "pivot": [num(p.pivot[0]), num(p.pivot[1])],
-                "tip": [num(p.tip[0]), num(p.tip[1])],
-                "radius": num(p.radius),
-                "area": p.area,
-                "completed": p.completed,
-            }))
-            .collect::<Vec<_>>())
+        json!(
+            self.parts
+                .iter()
+                .map(|p| json!({
+                    "name": p.name,
+                    "parent": p.parent.map(|q| self.parts[q].name.clone()),
+                    "pivot": [num(p.pivot[0]), num(p.pivot[1])],
+                    "tip": [num(p.tip[0]), num(p.tip[1])],
+                    "radius": num(p.radius),
+                    "area": p.area,
+                    "completed": p.completed,
+                }))
+                .collect::<Vec<_>>()
+        )
     }
 }
 

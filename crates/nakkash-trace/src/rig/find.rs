@@ -87,7 +87,10 @@ pub(crate) fn tree_of(figure: &Grid<bool>, depth: &Grid<f32>) -> Tree {
             before = Some(i);
         }
         // An edge's ends meet at their node's pixel.
-        for (node, end) in [(edge.from, edge.pixels[0]), (edge.to, *edge.pixels.last().expect("an edge has pixels"))] {
+        for (node, end) in [
+            (edge.from, edge.pixels[0]),
+            (edge.to, *edge.pixels.last().expect("an edge has pixels")),
+        ] {
             let at = add(&mut tree, graph.nodes[node as usize].at);
             let e = add(&mut tree, end);
             link(&mut tree, at, e);
@@ -120,7 +123,8 @@ fn prune(graph: &mut Graph) {
         if cut.is_empty() {
             break;
         }
-        // One branch a junction a round, the shortest reach first by order.
+        // One branch a junction a round, the first in edge order: two short
+        // branches of one junction may be the two halves of one end.
         let mut taken = vec![false; graph.nodes.len()];
         for e in cut {
             let edge = &graph.edges[e];
@@ -136,10 +140,7 @@ fn prune(graph: &mut Graph) {
 
 /// The length of a run of 8-connected pixels.
 fn arc(pixels: &[[i32; 2]]) -> f64 {
-    pixels
-        .windows(2)
-        .map(|w| step(w[0], w[1]))
-        .sum()
+    pixels.windows(2).map(|w| step(w[0], w[1])).sum()
 }
 
 /// The length of one step between neighbouring pixels.
@@ -162,11 +163,11 @@ pub(crate) fn walk(tree: &Tree, from: u32) -> (Vec<f64>, Vec<u32>) {
             continue;
         }
         for &j in &tree.neighbours[i as usize] {
-            let nd = d + step(tree.pixels[i as usize], tree.pixels[j as usize]);
-            if nd < distance[j as usize] {
-                distance[j as usize] = nd;
+            let next = d + step(tree.pixels[i as usize], tree.pixels[j as usize]);
+            if next < distance[j as usize] {
+                distance[j as usize] = next;
                 previous[j as usize] = i;
-                heap.push(Reverse((nd.to_bits(), j)));
+                heap.push(Reverse((next.to_bits(), j)));
             }
         }
     }
@@ -260,7 +261,11 @@ pub(crate) fn find(tree: &Tree, fills: &Grid<u16>) -> Figure {
     let mut leaves: Vec<u32> = (0..tree.pixels.len() as u32)
         .filter(|&i| tree.neighbours[i as usize].len() == 1 && distance[i as usize].is_finite())
         .collect();
-    leaves.sort_by(|&x, &y| distance[y as usize].total_cmp(&distance[x as usize]).then(x.cmp(&y)));
+    leaves.sort_by(|&x, &y| {
+        distance[y as usize]
+            .total_cmp(&distance[x as usize])
+            .then(x.cmp(&y))
+    });
     let mut paths: Vec<Vec<u32>> = Vec::new();
     for leaf in leaves {
         let path = path_to(&previous, leaf);
@@ -332,7 +337,11 @@ fn classify(tree: &Tree, found: &mut [Found]) {
     let up_cos = libm::cos(HEAD_CONE.to_radians());
     let head = (0..found.len())
         .filter(|&k| -direction(&found[k])[1] >= up_cos)
-        .min_by(|&x, &y| direction(&found[x])[1].total_cmp(&direction(&found[y])[1]).then(x.cmp(&y)));
+        .min_by(|&x, &y| {
+            direction(&found[x])[1]
+                .total_cmp(&direction(&found[y])[1])
+                .then(x.cmp(&y))
+        });
     if let Some(h) = head {
         found[h].limb = Limb::Head;
     }
@@ -340,13 +349,23 @@ fn classify(tree: &Tree, found: &mut [Found]) {
         .filter(|&k| found[k].limb == Limb::Other && direction(&found[k])[1] >= LEG_DOWN)
         .collect();
     let length = |f: &Found| f.along.last().copied().unwrap_or(0.0) - f.along[f.joints[0]];
-    legs.sort_by(|&x, &y| length(&found[y]).total_cmp(&length(&found[x])).then(x.cmp(&y)));
+    legs.sort_by(|&x, &y| {
+        length(&found[y])
+            .total_cmp(&length(&found[x]))
+            .then(x.cmp(&y))
+    });
     for &k in legs.iter().take(2) {
         found[k].limb = Limb::Leg;
     }
     let leaves_y = |f: &Found| tree.pixels[f.path[f.joints[0]] as usize][1];
-    let mut arms: Vec<usize> = (0..found.len()).filter(|&k| found[k].limb == Limb::Other).collect();
-    arms.sort_by(|&x, &y| leaves_y(&found[x]).cmp(&leaves_y(&found[y])).then(x.cmp(&y)));
+    let mut arms: Vec<usize> = (0..found.len())
+        .filter(|&k| found[k].limb == Limb::Other)
+        .collect();
+    arms.sort_by(|&x, &y| {
+        leaves_y(&found[x])
+            .cmp(&leaves_y(&found[y]))
+            .then(x.cmp(&y))
+    });
     for &k in arms.iter().take(2) {
         found[k].limb = Limb::Arm;
     }
@@ -360,7 +379,9 @@ fn root(tree: &Tree, limb: &Found, split: usize) -> usize {
     let n = limb.path.len();
     let (s0, s1) = (limb.along[split], limb.along[n - 1]);
     let middle_s = s0 + ROOT_REACH * (s1 - s0);
-    let middle = (split..n).find(|&i| limb.along[i] >= middle_s).unwrap_or(n - 1);
+    let middle = (split..n)
+        .find(|&i| limb.along[i] >= middle_s)
+        .unwrap_or(n - 1);
     if middle <= split {
         return split;
     }
@@ -442,23 +463,27 @@ fn three(tree: &Tree, limb: &Found, split: usize, fills: &Grid<u16>) -> Vec<usiz
         }
         let after = (i..n)
             .take_while(|&j| limb.along[j] - limb.along[i] <= hold)
-            .find(|&j| colour(j) != before && colour(j) != TRANSPARENT && steady(j, true, colour(j)))?;
+            .find(|&j| {
+                colour(j) != before && colour(j) != TRANSPARENT && steady(j, true, colour(j))
+            })?;
         let s = (limb.along[i] + limb.along[after]) / 2.0;
         (i..=after).find(|&k| limb.along[k] >= s)
     });
-    let end = change.or_else(|| turn(tree, limb, first, own)).unwrap_or_else(|| {
-        (first..n)
-            .filter(|&i| {
-                let t = (limb.along[i] - s0) / length;
-                (NARROW_RANGE.0..=NARROW_RANGE.1).contains(&t)
-            })
-            .min_by(|&x, &y| {
-                tree.radius[limb.path[x] as usize]
-                    .total_cmp(&tree.radius[limb.path[y] as usize])
-                    .then(x.cmp(&y))
-            })
-            .unwrap_or(n - 1)
-    });
+    let end = change
+        .or_else(|| turn(tree, limb, first, own))
+        .unwrap_or_else(|| {
+            (first..n)
+                .filter(|&i| {
+                    let t = (limb.along[i] - s0) / length;
+                    (NARROW_RANGE.0..=NARROW_RANGE.1).contains(&t)
+                })
+                .min_by(|&x, &y| {
+                    tree.radius[limb.path[x] as usize]
+                        .total_cmp(&tree.radius[limb.path[y] as usize])
+                        .then(x.cmp(&y))
+                })
+                .unwrap_or(n - 1)
+        });
     let middle_s = (limb.along[first] + limb.along[end]) / 2.0;
     let middle = (first..=end)
         .find(|&i| limb.along[i] >= middle_s)
@@ -484,9 +509,13 @@ fn turn(tree: &Tree, limb: &Found, first: usize, reach: f64) -> Option<usize> {
         if !(NARROW_RANGE.0..=NARROW_RANGE.1).contains(&t) {
             continue;
         }
-        let back = (first..i).rev().find(|&k| limb.along[i] - limb.along[k] >= reach);
+        let back = (first..i)
+            .rev()
+            .find(|&k| limb.along[i] - limb.along[k] >= reach);
         let ahead = (i + 1..n).find(|&k| limb.along[k] - limb.along[i] >= reach);
-        let (Some(b), Some(a)) = (back, ahead) else { continue };
+        let (Some(b), Some(a)) = (back, ahead) else {
+            continue;
+        };
         let mut d = (way(i, a) - way(b, i)).abs();
         if d > std::f64::consts::PI {
             d = 2.0 * std::f64::consts::PI - d;

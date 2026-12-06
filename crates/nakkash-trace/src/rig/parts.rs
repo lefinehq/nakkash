@@ -18,7 +18,12 @@ pub(crate) const NO_PART: u8 = u8::MAX;
 /// it lies deepest in (the power diagram of the axis's discs); then each
 /// part keeps its largest piece, and its other pieces go to the part
 /// they share most boundary with.
-pub(crate) fn owners(figure: &Grid<bool>, depth: &Grid<f32>, tree: &Tree, label: &[u8]) -> Grid<u8> {
+pub(crate) fn owners(
+    figure: &Grid<bool>,
+    depth: &Grid<f32>,
+    tree: &Tree,
+    label: &[u8],
+) -> Grid<u8> {
     let mut discs: Grid<Option<f32>> = Grid::filled(figure.width, figure.height, None);
     let mut part_at: Grid<u8> = Grid::filled(figure.width, figure.height, NO_PART);
     for (i, p) in tree.pixels.iter().enumerate() {
@@ -149,7 +154,8 @@ pub(crate) fn crop(
     // Which pixels the caps add: inside a disc, inside the figure, not own.
     let in_cap = |x: usize, y: usize| -> Option<&Cap> {
         let (px, py) = (x as f64 + 0.5, y as f64 + 0.5);
-        caps.iter().find(|c| libm::hypot(px - c.centre[0], py - c.centre[1]) <= c.radius)
+        caps.iter()
+            .find(|c| libm::hypot(px - c.centre[0], py - c.centre[1]) <= c.radius)
     };
     let mut bounds: Option<[usize; 4]> = None;
     let mut grow = |x: usize, y: usize| {
@@ -167,8 +173,14 @@ pub(crate) fn crop(
         }
     }
     for c in caps {
-        let (x0, y0) = ((c.centre[0] - c.radius).floor().max(0.0) as usize, (c.centre[1] - c.radius).floor().max(0.0) as usize);
-        let (x1, y1) = (((c.centre[0] + c.radius).ceil() as usize).min(w - 1), ((c.centre[1] + c.radius).ceil() as usize).min(h - 1));
+        let (x0, y0) = (
+            (c.centre[0] - c.radius).floor().max(0.0) as usize,
+            (c.centre[1] - c.radius).floor().max(0.0) as usize,
+        );
+        let (x1, y1) = (
+            ((c.centre[0] + c.radius).ceil() as usize).min(w - 1),
+            ((c.centre[1] + c.radius).ceil() as usize).min(h - 1),
+        );
         for y in y0..=y1 {
             for x in x0..=x1 {
                 if figure.at(x, y) && in_cap(x, y).is_some() {
@@ -184,7 +196,9 @@ pub(crate) fn crop(
     let (cw, ch) = (x1 - x0 + 1, y1 - y0 + 1);
     let own = Grid::from_fn(cw, ch, |x, y| owner.at(x0 + x, y0 + y) == part);
     // The nearest own pixel that is not ink, for the colour a cap extends.
-    let source = Grid::from_fn(cw, ch, |x, y| own.at(x, y) && !whole.ink_mask.at(x0 + x, y0 + y));
+    let source = Grid::from_fn(cw, ch, |x, y| {
+        own.at(x, y) && !whole.ink_mask.at(x0 + x, y0 + y)
+    });
     let from = nearest(&source).index;
     // Whether the part's outline is inked: most of its pixels beside the
     // outside are ink.
@@ -233,7 +247,10 @@ pub(crate) fn crop(
             if fill == TRANSPARENT {
                 continue;
             }
-            let d = libm::hypot(gx as f64 + 0.5 - cap.centre[0], gy as f64 + 0.5 - cap.centre[1]);
+            let d = libm::hypot(
+                gx as f64 + 0.5 - cap.centre[0],
+                gy as f64 + 0.5 - cap.centre[1],
+            );
             let on_rim = rimmed && d >= cap.radius - rim;
             class.cells[at] = if on_rim { ink } else { fill };
             fills.cells[at] = fill;

@@ -85,8 +85,22 @@ A gate file sets the limits it names and keeps the rest, for a small picture wit
 nakkash trace small.png -o small.json --gate small-gate.json
 ```
 
+## Parts for a rig
+
+```sh
+nakkash trace examples/trace/figure.png --rig -o figure.json
+```
+
+`--rig` splits a figure drawn in a rest pose (arms and legs apart from the body) on a plain background into parts, each a layer bound to a bone ([D141](../design/decisions.md#d141-a-traced-figure-is-split-into-rig-parts-along-its-medial-axis)):
+
+- `torso`, `head`, and `upper-arm-`, `forearm-`, `hand-`, `thigh-`, `shin-` and `foot-` each `left` and `right` as the picture shows them; `accessory-1` upwards for anything else reaching out on its own.
+- Each part's bone (`bone-forearm-left`) turns about its joint. The arms and legs are IK chains ([D127](../design/decisions.md#d127-bones-and-two-bone-ik-are-solved-before-layers-are-placed)): move `target-hand-left` or `target-foot-right` and the limb follows; turn `bone-head` or `bone-hand-left` directly.
+- Each part is filled in under its children's joints, in its own colour with its ink rim, so a bent elbow or knee leaves no hole. `--no-caps` leaves the parts as cut.
+
+The joints are found from the figure's shape and colours: a wrist or ankle where a sleeve or trouser ends, else where the limb turns or narrows; an elbow or knee halfway. An arm drawn over the body is not found and stays in the torso. The command prints each part with its parent, pivot and size; `--json` prints them as JSON.
+
 ## Planned
 
-Splitting a traced figure into parts for a rig (phase 3) is tracked in [issue 426](https://github.com/lefinehq/nakkash/issues/426). Ink as strokes was phase 2, the gate phase 4.
+Parts for figures drawn posed, with a limb over the body, are next for `--rig` ([issue 426](https://github.com/lefinehq/nakkash/issues/426)).
 
 A line tapering to a point thinner than a pixel ends a little short of its drawn tip, and two lines closer than their antialiasing read as one. Try `--ink fills` when a drawing is more shapes than lines.
