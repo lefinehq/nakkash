@@ -3102,6 +3102,101 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "blob",
+        params: &[
+            ParamSpec {
+                name: "softness",
+                default: ParamValue::Number(20.0),
+                range: Some((0.0, 500.0)),
+                choices: &[],
+                doc: "how far the blob layer's level is softened: a Gaussian of 0.21 px per unit, as a shadow's",
+            },
+            ParamSpec {
+                name: "cut-away",
+                default: ParamValue::Number(25.0),
+                range: Some((0.0, 100.0)),
+                choices: &[],
+                doc: "the softened level, in percent, below which the layer is cut away",
+            },
+            ParamSpec {
+                name: "intensity",
+                default: ParamValue::Number(100.0),
+                range: Some((0.0, 1000.0)),
+                choices: &[],
+                doc: "how strong the light is, in percent",
+            },
+            ParamSpec {
+                name: "color",
+                default: ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the light's colour",
+            },
+            ParamSpec {
+                name: "direction",
+                default: ParamValue::Number(-45.0),
+                range: None,
+                choices: &[],
+                doc: "where the light comes from, in degrees clockwise from straight up",
+            },
+            ParamSpec {
+                name: "height",
+                default: ParamValue::Number(65.0),
+                range: Some((-100.0, 100.0)),
+                choices: &[],
+                doc: "how high the light stands, in degrees above the layer's plane: 90 is straight in front of it",
+            },
+            ParamSpec {
+                name: "ambient",
+                default: ParamValue::Number(75.0),
+                range: Some((0.0, 200.0)),
+                choices: &[],
+                doc: "how much of the layer's colour shows unlit, out of 200",
+            },
+            ParamSpec {
+                name: "diffuse",
+                default: ParamValue::Number(25.0),
+                range: Some((0.0, 100.0)),
+                choices: &[],
+                doc: "how much light the surface gives back as squarely as it faces the light, in percent",
+            },
+            ParamSpec {
+                name: "specular",
+                default: ParamValue::Number(100.0),
+                range: Some((0.0, 100.0)),
+                choices: &[],
+                doc: "how bright the highlight is, in percent",
+            },
+            ParamSpec {
+                name: "roughness",
+                default: ParamValue::Number(0.025),
+                range: Some((0.001, 0.5)),
+                choices: &[],
+                doc: "how wide the highlight spreads: the slope spread of the surface's facets",
+            },
+            ParamSpec {
+                name: "metal",
+                default: ParamValue::Number(100.0),
+                range: Some((0.0, 100.0)),
+                choices: &[],
+                doc: "how far the highlight takes the layer's colour rather than the light's, in percent",
+            },
+            ParamSpec {
+                name: "level",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["alpha", "red", "green", "blue", "luminance", "lightness"],
+                doc: "which level of the blob layer is softened into the blob",
+            },
+        ],
+        doc: "cuts the layer to a softened level of another layer and lights it as a raised surface",
+        reach: blob_reach,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: light::blob,
+        },
+    },
+    EffectSpec {
         name: "glow",
         params: &[
             ParamSpec {
@@ -4184,6 +4279,12 @@ fn shadow_reach(values: &[ParamValue]) -> Reach {
 /// thickness of each.
 fn bevel_reach(values: &[ParamValue]) -> Reach {
     Reach::Within(number_at(values, 0))
+}
+
+/// `blob` only keeps or cuts and shades pixels where they are; with no
+/// blob layer it reads its own pixels as far as its softening reaches.
+fn blob_reach(values: &[ParamValue]) -> Reach {
+    Reach::Within((number_at(values, 0) * blur::SIGMA_PER_SOFTNESS * 3.0).ceil() + 1.0)
 }
 
 /// A choke reads, and a spread reaches, as far as the disc's radius: half

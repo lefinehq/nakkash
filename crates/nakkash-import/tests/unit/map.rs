@@ -1664,6 +1664,62 @@ mod effects {
         );
     }
 
+    /// A blob names its blob layer, takes its level by the project's code
+    /// and its softness, cut and light as they are; a light at a point,
+    /// which it does not draw, is reported.
+    #[test]
+    fn a_blob_names_its_blob_layer_and_reports_a_light_at_a_point() {
+        let blob = |codes: &[(&str, f64)]| {
+            let mut children = vec![Child::Property(property(
+                "CC Blobbylize-0002",
+                Stream::Static(Value::Layer(7)),
+            ))];
+            children.extend(
+                codes
+                    .iter()
+                    .map(|(name, code)| Child::Property(number(name, *code))),
+            );
+            group("CC Blobbylize", children)
+        };
+        let mut shape = layer(1, "Shape", vec![]);
+        shape.kind = LayerKind::Shape;
+        shape.properties.children = vec![Child::Group(group(
+            "ADBE Effect Parade",
+            vec![
+                Child::Group(blob(&[
+                    ("CC Blobbylize-0003", 4.0),
+                    ("CC Blobbylize-0004", 16.5),
+                    ("CC Blobbylize-0005", 13.0),
+                    ("CC Blobbylize-0008", 50.0),
+                    ("CC Blobbylize-0011", 95.0),
+                ])),
+                Child::Group(blob(&[
+                    ("CC Blobbylize-0003", 6.0),
+                    ("CC Blobbylize-0010", 2.0),
+                ])),
+            ],
+        ))];
+        let mut logo = layer(7, "Logo", vec![]);
+        logo.kind = LayerKind::Shape;
+        let project = project(vec![(2, "Main", comp(vec![shape, logo], 2.0))]);
+        let import = import(&project, &Options::default()).expect("imports");
+        let shape = import.json["layers"]
+            .as_array()
+            .and_then(|layers| layers.iter().find(|l| l["id"] == "shape"))
+            .expect("the shape layer");
+        let fx = &shape["fx"];
+        assert_eq!(fx[0]["blob"], 16.5, "{fx}");
+        assert_eq!(fx[0]["layer"], "logo", "{fx}");
+        assert_eq!(fx[0]["level"], "alpha", "{fx}");
+        assert_eq!(fx[0]["cut-away"], 13, "{fx}");
+        assert_eq!(fx[0]["intensity"], 50, "{fx}");
+        assert_eq!(fx[0]["height"], 95, "{fx}");
+        assert_eq!(fx[1]["level"], "lightness", "{fx}");
+        let reported = format!("{:?}", import.mapping.unsupported);
+        assert!(reported.contains("CC Blobbylize-0010"), "{reported}");
+        assert!(!reported.contains("CC Blobbylize-0003"), "{reported}");
+    }
+
     /// Shifted channels keep the project's choice for each channel, by its
     /// code.
     #[test]

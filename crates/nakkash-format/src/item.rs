@@ -2007,6 +2007,75 @@ pub static BEVEL: Registry = Registry {
     ],
 };
 
+/// The properties of `blob`.
+pub static BLOB: Registry = Registry {
+    kind: "blob",
+    rows: &[
+        number(
+            "softness",
+            20.0,
+            Some((0.0, 500.0)),
+            "how far the blob layer's level is softened, in px: a Gaussian of 0.21 px per unit, as a shadow's",
+        ),
+        number(
+            "cut-away",
+            25.0,
+            Some((0.0, 100.0)),
+            "the softened level, in percent, below which the layer is cut away",
+        ),
+        number(
+            "intensity",
+            100.0,
+            Some((0.0, 1_000.0)),
+            "how strong the light is, in percent",
+        ),
+        color("color", WHITE, "the light's colour"),
+        number(
+            "direction",
+            -45.0,
+            None,
+            "where the light comes from, in degrees clockwise from straight up",
+        ),
+        number(
+            "height",
+            65.0,
+            Some((-100.0, 100.0)),
+            "how high the light stands, in degrees above the layer's plane: 90 is straight in \
+             front of it",
+        ),
+        number(
+            "ambient",
+            75.0,
+            Some((0.0, 200.0)),
+            "how much of the layer's colour shows unlit, out of 200",
+        ),
+        number(
+            "diffuse",
+            25.0,
+            Some((0.0, 100.0)),
+            "how much light the surface gives back as squarely as it faces the light, in percent",
+        ),
+        number(
+            "specular",
+            100.0,
+            Some((0.0, 100.0)),
+            "how bright the highlight is, in percent",
+        ),
+        number(
+            "roughness",
+            0.025,
+            Some((0.001, 0.5)),
+            "how wide the highlight spreads: the slope spread of the surface's facets",
+        ),
+        number(
+            "metal",
+            100.0,
+            Some((0.0, 100.0)),
+            "how far the highlight takes the layer's colour rather than the light's, in percent",
+        ),
+    ],
+};
+
 /// The properties of the drop shadow.
 pub static DROP_SHADOW: Registry = Registry {
     kind: "drop-shadow",
@@ -3070,7 +3139,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 48] = [
+pub static EFFECTS: [ItemKind; 49] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4210,6 +4279,27 @@ pub static EFFECTS: [ItemKind; 48] = [
         pivots: None,
         timed: false,
         doc: "draws the layer's shape as a soft shadow behind it",
+    },
+    ItemKind {
+        name: "blob",
+        role: Role::Effect,
+        registry: &BLOB,
+        primary: Primary::Property("softness"),
+        settings: &[SettingSpec {
+            name: "level",
+            choices: &["alpha", "red", "green", "blue", "luminance", "lightness"],
+            default: "alpha",
+            doc: "which level of the blob layer is softened into the blob, read over black",
+        }],
+        input: Some(Input {
+            key: "layer",
+            reads: Reads::Drawing,
+        }),
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "cuts the layer to a softened level of another layer, the blob, or of its own \
+              drawing when it names none, and lights the level as a raised surface",
     },
     ItemKind {
         name: "bevel",

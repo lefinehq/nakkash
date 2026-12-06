@@ -675,6 +675,17 @@ const MAP_LEVELS: &[(i64, &str)] = &[
     (10, "half"),
     (11, "off"),
 ];
+/// The levels a blob is softened from, by the project's codes (its
+/// control lists them in this order), each mapped by name: the order of
+/// the scene setting's choices does not matter here.
+const BLOB_LEVELS: &[(i64, &str)] = &[
+    (1, "red"),
+    (2, "green"),
+    (3, "blue"),
+    (4, "alpha"),
+    (5, "luminance"),
+    (6, "lightness"),
+];
 /// The levels a matte is taken from, by the project's codes.
 const MATTE_LEVELS: &[(i64, &str)] = &[
     (1, "red"),
@@ -1667,7 +1678,7 @@ pub(super) const OVERLAY_STYLE: &str = "solidFill/enabled";
 pub(super) const OVERLAY_STYLE_MODE: &str = "solidFill/mode2";
 
 /// The groups that become scene items, by match name.
-pub(super) static KINDS: [Kind; 68] = [
+pub(super) static KINDS: [Kind; 69] = [
     // A colour overlay, the layer style, as a finish laid where the layer
     // lands (D99). The file keeps its opacity in percent, unlike a layer's,
     // and its colour as the style's swatch. Its blend mode, `solidFill/mode2`,
@@ -3133,6 +3144,129 @@ pub(super) static KINDS: [Kind; 68] = [
                 To::Ignore(
                     "whether the layer grows to hold what moves past it; the frame holds it",
                 ),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "CC Blobbylize",
+        item: "blob",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Blobbylize-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Blobbylize-0001",
+                To::Ignore("a heading of its controls"),
+                Number,
+                Absent,
+            ),
+            row("CC Blobbylize-0002", To::Input, Number, Absent),
+            row(
+                "CC Blobbylize-0003",
+                To::Setting("level", BLOB_LEVELS),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Blobbylize-0004",
+                To::Prop("softness"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Blobbylize-0005",
+                To::Prop("cut-away"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Blobbylize-0006",
+                To::Ignore("a heading of its controls"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Blobbylize-0007",
+                To::Ignore("a heading of its controls"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Blobbylize-0022",
+                To::OnlyDefault("the composition's lights instead of the effect's own"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Blobbylize-0008",
+                To::Prop("intensity"),
+                Number,
+                Parameter,
+            ),
+            row("CC Blobbylize-0009", To::Prop("color"), Color, Parameter),
+            row(
+                "CC Blobbylize-0010",
+                To::OnlyDefault("a light at a point rather than a distant one"),
+                Number,
+                Parameter,
+            ),
+            row("CC Blobbylize-0011", To::Prop("height"), Number, Parameter),
+            row(
+                "CC Blobbylize-0012",
+                To::Ignore("where a light at a point stands; the light is distant"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Blobbylize-0013",
+                To::Prop("direction"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Blobbylize-0014",
+                To::Ignore("a heading of its controls"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Blobbylize-0015",
+                To::Ignore("a heading of its controls"),
+                Number,
+                Absent,
+            ),
+            row("CC Blobbylize-0016", To::Prop("ambient"), Number, Parameter),
+            row("CC Blobbylize-0017", To::Prop("diffuse"), Number, Parameter),
+            row(
+                "CC Blobbylize-0018",
+                To::Prop("specular"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Blobbylize-0019",
+                To::Prop("roughness"),
+                Number,
+                Parameter,
+            ),
+            row("CC Blobbylize-0020", To::Prop("metal"), Number, Parameter),
+            row(
+                "CC Blobbylize-0021",
+                To::Ignore("a heading of its controls"),
                 Number,
                 Absent,
             ),
