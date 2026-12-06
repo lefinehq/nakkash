@@ -3,7 +3,7 @@
 //! turned inside out when it keeps the outside, scaled by its opacity, and
 //! combined with the masks before it by its mode ([D55]).
 //!
-//! [D55]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d55-masks-are-items-that-cut-a-layers-content-before-its-effects
+//! [D55]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D055-masks-are-items-that-cut-a-layer-content-before-its-effects.md
 
 use std::collections::VecDeque;
 

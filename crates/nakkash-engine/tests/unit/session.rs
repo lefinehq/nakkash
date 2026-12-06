@@ -628,7 +628,7 @@ fn a_panic_in_order_reaches_the_caller_promptly() {
 /// A diff's frames, and a fidelity run's, are drawn on the drawing pool,
 /// as a render's are, so frames and their rows share its threads ([D75]).
 ///
-/// [D75]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d75-a-frame-is-drawn-on-every-thread-of-its-render
+/// [D75]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D075-a-frame-is-drawn-on-every-thread-of-its-render.md
 #[test]
 fn each_frame_draws_on_the_pool() {
     let _turn = machine_turn();

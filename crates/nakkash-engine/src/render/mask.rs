@@ -1,7 +1,7 @@
 //! A layer's `mask` as the rasteriser's masks ([D55]): each mask's outline,
 //! mode, side and values at this frame.
 //!
-//! [D55]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d55-masks-are-items-that-cut-a-layers-content-before-its-effects
+//! [D55]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D055-masks-are-items-that-cut-a-layer-content-before-its-effects.md
 
 use nakkash_format::item::props::{MASK_EXPAND, MASK_FEATHER, MASK_OPACITY, MASK_PATH};
 use nakkash_raster::kurbo::BezPath;

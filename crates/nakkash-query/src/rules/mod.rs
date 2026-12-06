@@ -13,7 +13,7 @@
 //! one frame to the next, or a stretch of frames. They are listed in
 //! [`CRAFT`], after the layout rules, and add a [`Code`] the same way.
 //!
-//! [D59]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d59-craft-lint-measures-motion-from-the-scene-and-reports-numbers
+//! [D59]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D059-craft-lint-measures-motion-from-the-scene-and-reports.md
 
 pub(crate) mod bounds;
 pub(crate) mod crowd;
@@ -201,7 +201,7 @@ impl Move {
 /// A craft rule ([D59]): it measures a layer's motion over its frames and
 /// says how far past a limit it goes.
 ///
-/// [D59]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d59-craft-lint-measures-motion-from-the-scene-and-reports-numbers
+/// [D59]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D059-craft-lint-measures-motion-from-the-scene-and-reports.md
 pub(crate) struct Craft {
     /// The rule's identity.
     pub code: Code,
@@ -265,7 +265,7 @@ pub(crate) fn draws(visit: &Visit<'_>) -> bool {
 /// what its masks and theirs let it draw in ([D132]). What this cuts away
 /// cannot show, so nothing there is past an edge to be seen.
 ///
-/// [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d132-check-measures-what-can-show-tells-copies-once-and-skips-what-is-intended
+/// [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D132-check-measures-what-can-show-tells-copies-once-and-skips.md
 ///
 /// Without masks this is [`Visit::drawn`], so a box with no area, as a
 /// straight line has, is still measured where it is.

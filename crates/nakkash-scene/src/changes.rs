@@ -9,7 +9,7 @@
 //! effect input, which keeps a hidden composition evaluated. A node none of
 //! whose sources changed visits the same at every frame.
 //!
-//! [D79]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d79-an-edit-checks-only-what-it-can-change
+//! [D79]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D079-an-edit-checks-only-what-it-can-change.md
 
 use std::collections::HashMap;
 
@@ -148,7 +148,7 @@ fn changed_nodes(before: &CompGraph, after: &CompGraph) -> Vec<bool> {
             // A corner pin rests on where its pivots land, so it moves
             // with them too ([D89]).
             //
-            // [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+            // [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
             let pinned = |n: &'_ Node| {
                 n.pivots
                     .iter()
@@ -219,7 +219,7 @@ fn same_node(before: &Node, after: &Node) -> bool {
 /// The nodes a bone of `comp` at `i` is posed from, when a chain turns it:
 /// the chain's bones, target and pole ([D127]).
 ///
-/// [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d127-bones-and-two-bone-ik-are-solved-before-layers-are-placed
+/// [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D127-bones-and-two-bone-ik-are-solved-before-layers-are-placed.md
 fn posed_from(comp: &CompGraph, i: usize) -> impl Iterator<Item = usize> + '_ {
     comp.chains
         .iter()

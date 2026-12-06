@@ -10,7 +10,7 @@
 //! other byte as it was, and the sizes of the lists around a changed body
 //! made right ([D45]).
 //!
-//! [D45]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d45-export-patches-the-project-it-came-from
+//! [D45]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D045-export-patches-the-project-it-came-from.md
 
 use std::fmt;
 use std::ops::Range;

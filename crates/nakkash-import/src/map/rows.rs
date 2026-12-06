@@ -349,7 +349,7 @@ const DASH_ROWS: [Row; 7] = [
 /// The group of a stroke's taper, whose properties are the stroke's own
 /// ([D124]).
 ///
-/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do
+/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do.md
 pub(super) const TAPER: &str = "ADBE Vector Stroke Taper";
 
 /// The group of a stroke's wave, whose properties are the stroke's own.
@@ -1469,7 +1469,7 @@ pub(super) static TRANSFORM: [Row; 12] = layer_transform!(
 /// A 3D layer's transform ([D58]): its anchor point, position and scale
 /// keep their depth, and it turns about X and Y and by its orientation.
 ///
-/// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d58-25d-layers-are-planes-projected-through-a-camera
+/// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
 pub(super) static TRANSFORM_3D: [Row; 12] = layer_transform!(
     row(
         "ADBE Anchor Point",
@@ -3865,7 +3865,7 @@ pub(super) static KINDS: [Kind; 69] = [
     // taken as the px it moves from where it rests; the project lists the
     // lower left before the lower right.
     //
-    // [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+    // [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
     Kind {
         match_name: "ADBE Corner Pin",
         item: "corner-pin",

@@ -34,8 +34,8 @@ use nakkash_format::item::props;
 /// - a text's keyed words ([D92]) are the frame's;
 /// - a video shows the frame's frame of its clip.
 ///
-/// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d57-motion-blur-samples-a-layers-motion-over-the-shutter
-/// [D92]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d92-a-text-layers-words-may-be-keyed
+/// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D057-motion-blur-samples-a-layer-motion-over-the-shutter.md
+/// [D92]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D092-a-text-layer-words-may-be-keyed.md
 /// [`Track::sample_near`]: crate::Track::sample_near
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Moment {
@@ -180,7 +180,7 @@ pub struct NodeMoment {
 /// whole canvas would evaluate every other node's shapes, words and
 /// compositions too ([D90]).
 ///
-/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
 ///
 /// # Panics
 /// If `comp` is not a composition of `graph`, or `i` not a node of the
@@ -338,7 +338,7 @@ fn node_state(at: At<'_>, i: usize, values: Vec<Value>, world: Placed, need: Nee
     // Outside its span, or while its composition is seen through a camera
     // it is not seen through ([D133]), it is not shown.
     //
-    // [D133]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d133-a-layer-may-be-seen-through-some-cameras-only
+    // [D133]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D133-a-layer-may-be-seen-through-some-cameras-only.md
     let mut shown = node.timing.shows_in(frame, comp.duration_frames) && node.seen.through(camera);
     let content = match &node.content {
         NodeContent::Text {
@@ -535,7 +535,7 @@ pub(crate) fn posed_values(comp: &CompGraph, moment: Moment) -> Vec<Vec<Value>> 
 /// A chain under a parent that flattens it to a line or a point has no
 /// space to solve in, and keeps its keyed turns.
 ///
-/// [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d127-bones-and-two-bone-ik-are-solved-before-layers-are-placed
+/// [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D127-bones-and-two-bone-ik-are-solved-before-layers-are-placed.md
 fn pose(
     comp: &CompGraph,
     turning: &Turning<'_>,
@@ -635,7 +635,7 @@ struct Placed {
 /// motion, read from their tracks around the moment, and where the camera
 /// they may face is.
 ///
-/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the-camera
+/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the.md
 struct Turning<'a> {
     nodes: &'a [Node],
     moment: Moment,
@@ -776,7 +776,7 @@ fn key_frames(track: &PropertyTrack) -> Vec<f64> {
 /// straight on, without its depth. A node that turns by itself turns as
 /// `turning` says ([D129]).
 ///
-/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the-camera
+/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the.md
 fn place(
     turning: &Turning<'_>,
     values: &[Vec<Value>],
@@ -837,7 +837,7 @@ pub fn local_transform(values: &[Value]) -> Affine {
 /// A node's own transform from its values, as [`local_transform`], its
 /// rotation grown by `turn` degrees when it turns along its path ([D129]).
 ///
-/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the-camera
+/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the.md
 ///
 /// # Panics
 /// If `values` does not follow the registry's types.

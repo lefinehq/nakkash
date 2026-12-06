@@ -11,7 +11,7 @@
 //! films are slow to check unoptimised), and
 //! `NAKKASH_CHECK_EDITS` sets how many edits each scene gets.
 //!
-//! [D79]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d79-an-edit-checks-only-what-it-can-change
+//! [D79]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D079-an-edit-checks-only-what-it-can-change.md
 
 mod scratch;
 

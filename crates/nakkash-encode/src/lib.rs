@@ -12,8 +12,8 @@
 //! Every codec follows the licence policy of [D13]: nothing GPL and no
 //! patent-encumbered software encoder is compiled in.
 //!
-//! [D13]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d13-codec-licence-policy
-//! [D46]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d46-video-is-encoded-in-a-crate-of-its-own-behind-one-codec-trait
+//! [D13]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D013-codec-licence-policy.md
+//! [D46]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D046-video-is-encoded-in-a-crate-of-its-own-behind-one-codec.md
 
 mod av1;
 pub mod colour;

@@ -160,7 +160,7 @@ fn smear(
     let (sin, cos) = turn.sin_cos();
     // Each pixel is its own, worked out on every thread ([D93]).
     //
-    // [D93]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d93-glow-and-blurs-do-less-of-the-same-work
+    // [D93]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D093-glow-and-blurs-do-less-of-the-same-work.md
     par::each(pixels.data_mut(), |i, out| {
         let [gx, gy] = field[i];
         let slope = gx.hypot(gy);

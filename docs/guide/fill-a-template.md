@@ -1,6 +1,6 @@
 # Filling a template
 
-How an agent makes a variant of a template without reading it: read the brief, write an instance, check it, render it ([D91](../design/decisions.md#d91-an-agent-fills-a-template-through-a-pinned-instance-a-brief-and-one-merge-point)). The template stays locked; the instance holds only what differs, a few hundred tokens where the scene is tens of thousands. [`examples/instance/`](../../examples/instance/) has a template and a German instance of it.
+How an agent makes a variant of a template without reading it: read the brief, write an instance, check it, render it ([D91](../design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md)). The template stays locked; the instance holds only what differs, a few hundred tokens where the scene is tens of thousands. [`examples/instance/`](../../examples/instance/) has a template and a German instance of it.
 
 ## The loop
 

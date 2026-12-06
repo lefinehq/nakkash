@@ -5,8 +5,8 @@
 //! it bumps the format's version and comes with a migration that writes the
 //! old value back ([D36]). This snapshot makes the move visible in review.
 //!
-//! [D36]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d36-the-format-only-changes-in-the-open
-//! [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d91-an-agent-fills-a-template-through-a-pinned-instance-a-brief-and-one-merge-point
+//! [D36]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D036-the-format-only-changes-in-the-open.md
+//! [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md
 
 use std::fmt::Write;
 

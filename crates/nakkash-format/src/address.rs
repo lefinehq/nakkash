@@ -9,7 +9,7 @@
 //!   `card/title.fx[glow].radius`. The scene itself is `scene`, which no
 //!   layer may take as its id.
 //!
-//! [D43]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d43-one-layer-address-and-edits-per-instance
+//! [D43]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D043-one-layer-address-and-edits-per-instance.md
 
 use std::fmt;
 use std::str::FromStr;

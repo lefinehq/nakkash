@@ -8,7 +8,7 @@
 //! isolated layer, and a matte draws inside the layer it masks), where a
 //! walk hands out one node at a time.
 //!
-//! [D43]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d43-one-layer-address-and-edits-per-instance
+//! [D43]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D043-one-layer-address-and-edits-per-instance.md
 
 use kurbo::{Affine, Rect};
 use nakkash_format::Address;

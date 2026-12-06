@@ -2,7 +2,7 @@ Status: Draft · 2026-11-14
 
 # Expressions: what the corpus needs, and how to bake it
 
-Background for [D38](../design/decisions.md#d38-expressions-are-baked-at-import): an expression is evaluated at import, at every frame, and written into the scene as keys. This note asks four questions:
+Background for [D38](../design/decisions/D038-expressions-are-baked-at-import.md): an expression is evaluated at import, at every frame, and written into the scene as keys. This note asks four questions:
 - What do the expressions in our local corpus actually do?
 - Which embedded engine should evaluate them?
 - Which parts of the expression language can be reproduced exactly?
@@ -119,7 +119,7 @@ Speeds are from the [js-engine-benchmark](https://github.com/ahaoboy/js-engine-b
 
 ## Recommendation
 
-1. **Engine: Boa, behind our own trait** ([D37](../design/decisions.md#d37-engines-stay-behind-our-own-types)). It is pure Rust, matches our toolchain, has a sandboxing API, and conforms well enough.
+1. **Engine: Boa, behind our own trait** ([D37](../design/decisions/D037-engines-stay-behind-our-own-types.md)). It is pure Rust, matches our toolchain, has a sandboxing API, and conforms well enough.
    - It depends only from the import, and a boundary test fails if anything that renders links it, as for the network in D39.
    - The first spike measures evaluations per second on a bounce script whose `valueAtTime` calls back into Rust. If Boa misses the budget (the busiest project's million evaluations within seconds), rquickjs replaces it behind the same trait.
 2. **Determinism layer:** no `Date`, our own `random`, `libm` maths, and a cap on instructions and recursion per evaluation.

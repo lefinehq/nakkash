@@ -2,7 +2,7 @@
 //! layer ([D99]): read through the item registry as `fx` and `mask` are,
 //! and refused on a layer that draws nothing of its own.
 //!
-//! [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+//! [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
 
 use crate::item::{Role, props};
 use crate::{Diagnostic, Item, Kind, Value, parse_document};

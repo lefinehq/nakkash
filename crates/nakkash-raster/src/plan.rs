@@ -9,7 +9,7 @@
 //! beside the registry rather than in it: an effect gains a plan by a row
 //! here, and a row in the registry never has to change for it.
 //!
-//! [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d74-an-opt-in-gpu-path-approximates-the-cpu-reference
+//! [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
 
 use vello_cpu::kurbo::Vec2;
 
@@ -182,13 +182,13 @@ pub struct Glow {
 
 /// What a [`Glow`]'s light is taken from ([D140]).
 ///
-/// [D140]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d140-a-glow-may-be-based-on-alpha
+/// [D140]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D140-a-glow-may-be-based-on-alpha.md
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GlowBase {
     /// The bright colour channels, each against the threshold ([D123]);
     /// a ramp is read at the light's luma.
     ///
-    /// [D123]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d123-a-glow-holds-each-colour-channel-against-its-threshold
+    /// [D123]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D123-a-glow-holds-each-colour-channel-against-its-threshold.md
     ColorChannels,
     /// The pixels whose alpha is at or past the threshold, in their own
     /// colours; a ramp is read at the light's alpha, so an opaque layer
@@ -198,7 +198,7 @@ pub enum GlowBase {
 
 /// The colours a [`Glow`]'s light takes ([D137]).
 ///
-/// [D137]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d137-a-glow-may-light-in-its-own-a-and-b-colours
+/// [D137]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D137-a-glow-may-light-in-its-own-a-and-b-colours.md
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum GlowColors {
     /// Each lit channel its own colour, as the layer has it.
@@ -213,7 +213,7 @@ pub enum GlowColors {
 /// to the other and shaped by `looping`, and `midpoint` is where in a
 /// loop the two colours mix half and half ([D140]).
 ///
-/// [D140]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d140-a-glow-may-be-based-on-alpha
+/// [D140]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D140-a-glow-may-be-based-on-alpha.md
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GlowRamp {
     /// Colour A, unpremultiplied red, green and blue.
@@ -234,7 +234,7 @@ pub struct GlowRamp {
 
 /// How a [`GlowRamp`] runs through its loops ([D140]).
 ///
-/// [D140]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d140-a-glow-may-be-based-on-alpha
+/// [D140]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D140-a-glow-may-be-based-on-alpha.md
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GlowLooping {
     /// From A to B in the first loop, back to A in the second, and so on.

@@ -1,7 +1,7 @@
 //! Finding a GPU: a hardware adapter of a backend we draw on, never a
 //! software one, with the limits a frame needs ([D74]).
 //!
-//! [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d74-an-opt-in-gpu-path-approximates-the-cpu-reference
+//! [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
 
 use std::fmt;
 

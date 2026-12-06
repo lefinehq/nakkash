@@ -9,7 +9,7 @@
 //! turn, whatever its translation does. Text larger than the aim is scaled
 //! to fit as well, in the same line, since moving cannot bring it in.
 //!
-//! [D102]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d102-a-fix-line-applies-as-printed-and-clears-its-finding
+//! [D102]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D102-a-fix-line-applies-as-printed-and-clears-its-finding.md
 
 use crate::rules::{EPSILON, Rule, axis_amount, shift};
 use kurbo::{Affine, Point, Rect, Vec2};

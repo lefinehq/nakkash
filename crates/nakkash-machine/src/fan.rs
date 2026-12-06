@@ -12,7 +12,7 @@
 //! - called from any other thread, one run a scoped thread of its own, the
 //!   first on the caller's, so the cap holds counting the caller.
 //!
-//! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+//! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
 
 use rayon::prelude::*;
 

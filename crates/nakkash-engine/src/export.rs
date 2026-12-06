@@ -1,7 +1,7 @@
 //! Writing an edited scene back into the `.aep` project it was imported
 //! from (steps `plan`, `patch` and `verify`, [D45]).
 //!
-//! [D45]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d45-export-patches-the-project-it-came-from
+//! [D45]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D045-export-patches-the-project-it-came-from.md
 
 use std::fs;
 use std::path::{Path, PathBuf};

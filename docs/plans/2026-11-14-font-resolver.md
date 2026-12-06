@@ -1,6 +1,6 @@
 # Font resolver
 
-**Goal:** a scene, or a project being imported, gets its fonts with one command. The command resolves each font to an exact file from an open-licensed source, picks the version by evidence where a project gives some, and pins it in a lock file. Renders stay offline and repeatable ([D12](../design/decisions.md#d12-what-repeatable-means), [D33](../design/decisions.md#d33-text-is-shaped-from-font-assets)): they read only the lock file and a local cache, and never reach the network.
+**Goal:** a scene, or a project being imported, gets its fonts with one command. The command resolves each font to an exact file from an open-licensed source, picks the version by evidence where a project gives some, and pins it in a lock file. Renders stay offline and repeatable ([D12](../design/decisions/D012-what-repeatable-means.md), [D33](../design/decisions/D033-text-is-shaped-from-font-assets.md)): they read only the lock file and a local cache, and never reach the network.
 
 **Done means:**
 - `motion fonts fetch scene.json` writes `scene.fonts.lock` next to the scene and puts the files in the cache. The scene lists the lock in `fonts`.

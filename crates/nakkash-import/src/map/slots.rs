@@ -13,7 +13,7 @@
 //! - A control's slot holds the value most of its reads gave. A read that
 //!   gives another value, as a property in other units does, stays baked.
 //!
-//! [D44]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d44-slots-are-named-values-that-layers-follow
+//! [D44]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D044-slots-are-named-values-that-layers-follow.md
 
 use std::collections::BTreeMap;
 
@@ -164,7 +164,7 @@ struct Control {
     /// Whether a template's panel offers it ([D53]), so its slot is the
     /// scene's and the report counts it.
     ///
-    /// [D53]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d53-a-mogrt-imports-as-its-project-with-its-controls-as-slots
+    /// [D53]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D053-a-mogrt-imports-as-its-project-with-its-controls-as-slots.md
     panel: bool,
 }
 
@@ -206,7 +206,7 @@ impl Slots {
     /// stores, as the reads it holds give it, is marked to go back into it
     /// ([D45]) through their conversion, added to `sources`.
     ///
-    /// [D45]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d45-export-patches-the-project-it-came-from
+    /// [D45]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D045-export-patches-the-project-it-came-from.md
     pub(super) fn decide(
         self,
         mapping: &mut super::report::Mapping,

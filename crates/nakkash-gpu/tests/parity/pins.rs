@@ -3,7 +3,7 @@
 //! layer that lays what is below on the grid, and a pin blurred over its
 //! moments. Each frame is held to one 8-bit level, as an example's is.
 //!
-//! [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+//! [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
 
 use nakkash_raster::kurbo::{Affine, Circle, Rect, Shape};
 use nakkash_raster::{

@@ -9,7 +9,7 @@
 //! transforms, checks and motion blur, reads a posed rig as if it were
 //! keyed.
 //!
-//! [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d127-bones-and-two-bone-ik-are-solved-before-layers-are-placed
+//! [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D127-bones-and-two-bone-ik-are-solved-before-layers-are-placed.md
 
 use kurbo::{Point, Vec2};
 use nakkash_format::Layer;
@@ -194,7 +194,7 @@ pub(crate) fn chains(layers: &[Layer]) -> Vec<Chain> {
 /// A bone's turn and stretch at every frame of a composition, as an
 /// exporter writes them as keys ([D127]).
 ///
-/// [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d127-bones-and-two-bone-ik-are-solved-before-layers-are-placed
+/// [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D127-bones-and-two-bone-ik-are-solved-before-layers-are-placed.md
 #[derive(Debug, Clone, PartialEq)]
 pub struct BakedBone {
     /// The bone's node in its composition.

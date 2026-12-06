@@ -3,7 +3,7 @@
 //! locked files into the cache ([D39]). The only commands that reach the
 //! network.
 //!
-//! [D39]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d39-fonts-are-resolved-before-a-render
+//! [D39]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D039-fonts-are-resolved-before-a-render.md
 
 use std::fs;
 use std::path::Path;

@@ -114,6 +114,11 @@ file = "Cargo.lock"
 [[global]]
 file = "rust-toolchain.toml"
 
+# Cargo's own configuration, read by every build: today only the `xtask`
+# alias, but a flag set there would change every frame.
+[[global]]
+file = ".cargo/config.toml"
+
 # Which untracked files git shows, and so which new files the change model
 # sees beside the ones cargo builds.
 [[global]]
@@ -378,6 +383,15 @@ file = "crates/nakkash-eval/compiled.toml"
 # read by no build of the binary (a test checks no Rust source names it).
 [[ignore]]
 under = "site/"
+
+# The repository's chores (`cargo xtask`): a binary of their own that no
+# build of nakkash depends on. Its manifest is a manifest of the workspace,
+# like the evaluator's.
+[[ignore]]
+under = "crates/xtask/src/"
+
+[[ignore]]
+under = "crates/xtask/tests/"
 
 # The keys of a manifest's [package] or [workspace.package] that only
 # describe the package: a change to these alone redraws nothing. A change

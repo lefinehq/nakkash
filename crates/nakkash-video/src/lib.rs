@@ -14,7 +14,7 @@
 //! Frames come out as straight-alpha RGBA, which the caller turns into
 //! whatever it draws with; this crate draws nothing.
 //!
-//! [D60]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d60-h264-footage-decodes-through-the-systems-decoder
+//! [D60]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D060-h-264-footage-decodes-through-the-system-decoder.md
 
 mod avc;
 mod colour;
@@ -280,7 +280,7 @@ impl Clip {
     /// into the clip, or `None` before it starts and from its end on. A
     /// baked matte's frames go by this index ([D85]).
     ///
-    /// [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d85-baked-results-enter-the-scene-as-requests-on-video-layers
+    /// [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D085-baked-results-enter-the-scene-as-requests-on-video-layers.md
     pub fn shown_at(&self, seconds: f64) -> Option<usize> {
         let ticks = seconds * f64::from(self.track.timescale) - self.track.shift as f64;
         let ticks = match (ticks - ticks.round()).abs() < SNAP {

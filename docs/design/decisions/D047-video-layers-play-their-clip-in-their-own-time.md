@@ -1,0 +1,10 @@
+### D47. Video layers play their clip in their own time
+
+- **Decision:** a layer draws a video clip with `"video":"<file>"`, an `.mov` or `.mp4` file relative to the scene file, stretched over the layer's required `box`, as an image is ([D41](D041-image-layers-name-their-file-and-carry-their-box.md)). At its own time `t` the layer draws the frame showing `t` seconds into the clip, and nothing before the clip starts or from its end on. Clips are read by `motion-video`, with our own reader of the MP4 and QuickTime containers and one `Decoder` trait a codec implements; QuickTime Animation and Photo JPEG are the first. The engine opens each clip once per session and keeps its decoder and last frames, so a render going forward decodes each frame once. H.264 comes later under [D13](D013-codec-licence-policy.md): from the operating system, or a decoder loaded at run time, never compiled in; it now decodes through the system's decoder on macOS ([D60](D060-h-264-footage-decodes-through-the-system-decoder.md)). See the [plan](../../plans/2026-11-16-video.md).
+- **Why:**
+  - The layer's own time is the time every other layer already has, so `offset`, `stretch` and the span place and retime a clip with no new keys, and an import's start time and stretch carry over unchanged.
+  - A required `box` keeps the scene checkable without its files, for the reason D41 gives.
+  - The crates that read MP4 and QuickTime together are copyleft or pull in system libraries; the sample table is a few hundred lines of our own.
+  - QuickTime Animation and Photo JPEG are the corpus's overlays and mattes, with alpha, and decode in pure Rust under our licences; they draw in 10 of the local samples today (72 layers).
+  - Decoding behind one trait, as encoding is ([D46](D046-video-is-encoded-in-a-crate-of-its-own-behind-one-codec.md)), lets H.264 land as a module without touching the layer or the engine.
+- **Not now:** H.264 and other codecs, image sequences, footage loops and frame-rate overrides from a project's interpretation, fit modes other than stretch, and sound.

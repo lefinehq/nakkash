@@ -3,7 +3,7 @@
 //! selector gave that part. With an expression, the amount is the bake's
 //! for each part; without one, every part takes the amount's own value.
 //!
-//! [D64]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d64-a-selector-may-choose-each-part-by-its-own-amount
+//! [D64]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D064-a-selector-may-choose-each-part-by-its-own-amount.md
 
 use nakkash_expr::fit::{fit, fit_together};
 use nakkash_format::item::PART;

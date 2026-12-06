@@ -1,7 +1,7 @@
 //! The `ik` shorthand, `"hand-goal ccw pole elbow-goal stretch"`: a
 //! two-bone chain that reaches for a layer ([D127]).
 //!
-//! [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d127-bones-and-two-bone-ik-are-solved-before-layers-are-placed
+//! [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D127-bones-and-two-bone-ik-are-solved-before-layers-are-placed.md
 
 use std::str::FromStr;
 

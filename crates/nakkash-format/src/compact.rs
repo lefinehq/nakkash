@@ -16,7 +16,7 @@
 //! Names are long and readable (`fx-glow-levels`, `finish-overlay-shadow`,
 //! `anim-position-opacity`, `still-to-stop-95-97`): an agent reads them.
 //!
-//! [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d91-an-agent-fills-a-template-through-a-pinned-instance-a-brief-and-one-merge-point
+//! [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md
 
 use std::collections::{BTreeMap, HashSet};
 

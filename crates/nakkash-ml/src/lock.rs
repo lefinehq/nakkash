@@ -1,8 +1,8 @@
 //! [`ModelLock`]: every model nakkash may run, and every file it needs,
 //! pinned by hash ([D82]), with its licence ([D83]).
 //!
-//! [D82]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d82-a-model-lock-and-a-content-addressed-model-store
-//! [D83]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d83-only-models-licensed-for-commercial-use
+//! [D82]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D082-a-model-lock-and-a-content-addressed-model-store.md
+//! [D83]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D083-only-models-licensed-for-commercial-use.md
 
 use std::collections::BTreeMap;
 
@@ -27,7 +27,7 @@ pub struct ModelLock {
     pub lock: u32,
     /// The inference runtime ([D81]).
     ///
-    /// [D81]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d81-one-inference-runtime-loaded-at-run-time-from-a-locked-file
+    /// [D81]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D081-one-inference-runtime-loaded-at-run-time-from-a-locked-file.md
     pub runtime: LockedRuntime,
     /// The models, by key, such as `segment.video`.
     pub models: BTreeMap<String, LockedModel>,
@@ -134,7 +134,7 @@ pub enum Obtain {
     /// Exported by us from the upstream's weights, outside nakkash, offline
     /// ([D84]), and taken in by `nakkash ml models import`.
     ///
-    /// [D84]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d84-models-are-untrusted-input
+    /// [D84]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D084-models-are-untrusted-input.md
     Export(Export),
 }
 
@@ -174,7 +174,7 @@ pub struct Licence {
 
 /// What a licence allows ([D83]).
 ///
-/// [D83]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d83-only-models-licensed-for-commercial-use
+/// [D83]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D083-only-models-licensed-for-commercial-use.md
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display)]
 #[serde(rename_all = "kebab-case")]
 #[strum(serialize_all = "kebab-case")]

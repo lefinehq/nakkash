@@ -51,7 +51,7 @@ nakkash render examples/advanced/<scene>.json --out <scene>.mp4
 
 ## Staggered repeaters
 
-[`stagger-wave.json`](stagger-wave.json), 4 s. A row of 24 bars rises from its middle outward and settles, turning from ink to orange as it goes; then a grid of 64 dots pops in as a diagonal wave. One bar and one dot are keyed; repeaters do the rest ([D108](../../docs/design/decisions.md#d108-a-repeaters-copies-may-take-turns-in-time)).
+[`stagger-wave.json`](stagger-wave.json), 4 s. A row of 24 bars rises from its middle outward and settles, turning from ink to orange as it goes; then a grid of 64 dots pops in as a diagonal wave. One bar and one dot are keyed; repeaters do the rest ([D108](../../docs/design/decisions/D108-a-repeater-copies-may-take-turns-in-time.md)).
 
 - **`stagger` with `order` `center`:** each bar plays the one keyed group, its scale and its fill's colour, 2 frames after its inner neighbour, so the wave leaves from the middle. The repeater's own step stays where it is; only what it copies waits.
 - **Two staggered repeaters in a row:** the second copies the first with its copies, so their waits add up, 2 frames a column and 2 a row: a diagonal wave.
@@ -62,13 +62,13 @@ nakkash render examples/advanced/<scene>.json --out <scene>.mp4
 
 [`cut-outs.json`](cut-outs.json), 4 s. Flat props in a 3D set, a cushion, a can and a pile, while the camera swings across; a paper plane flies over them.
 
-- **`"auto-orient":"camera"`** ([D129](../../docs/design/decisions.md#d129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the-camera)) turns each prop to face the camera from wherever it stands, with no keys, so none shows edge-on.
+- **`"auto-orient":"camera"`** ([D129](../../docs/design/decisions/D129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the.md)) turns each prop to face the camera from wherever it stands, with no keys, so none shows edge-on.
 - **`"auto-orient":"path"`** points the plane's nose the way it flies along its curved path, with `mblur`.
 ## Crossing planes
 
 [`crossing-planes.json`](crossing-planes.json), 4 s. Two signs turn about one post, crossing each other and the post.
 
-- **Planes that cross** ([D131](../../docs/design/decisions.md#d131-planes-that-cross-are-resolved-px-by-px)) are resolved px by px: each sign hides the other on its own side of the line where they meet, at every angle.
+- **Planes that cross** ([D131](../../docs/design/decisions/D131-planes-that-cross-are-resolved-px-by-px.md)) are resolved px by px: each sign hides the other on its own side of the line where they meet, at every angle.
 
 ## Camera and depth
 
@@ -148,13 +148,13 @@ error: `Georgia` is not one of the scene's typefaces, which are locked by `typef
 
 [`ink-set.json`](ink-set.json), 4 s. A cushion in front of a window, a shelf and a line of hills, each a flat plane at its own depth, while the camera dollies in and across.
 
-- **Strokes measured on the screen** ([D128](../../docs/design/decisions.md#d128-a-strokes-width-may-be-measured-on-the-screen)): every line has `"width-space":"screen"`, so the set's lines stay 2.75 px and the cushion's 5 px (the set at 55 % of the prop's weight) at every distance, though the planes grow as the camera nears.
+- **Strokes measured on the screen** ([D128](../../docs/design/decisions/D128-a-stroke-width-may-be-measured-on-the-screen.md)): every line has `"width-space":"screen"`, so the set's lines stay 2.75 px and the cushion's 5 px (the set at 55 % of the prop's weight) at every distance, though the planes grow as the camera nears.
 
 ## Ink lines
 
 [`ink-lines.json`](ink-lines.json), 5 s. A stem, four leaves, a ring and two underlines drawn as if by a brush.
 
-- **Tapered strokes** ([D124](../../docs/design/decisions.md#d124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do)): each line narrows to a point or a nib at its ends, with a rounded or pointed ramp, and a growing `trim` draws the line as it tapers.
+- **Tapered strokes** ([D124](../../docs/design/decisions/D124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do.md)): each line narrows to a point or a nib at its ends, with a rounded or pointed ramp, and a growing `trim` draws the line as it tapers.
 - **A wave** of nine `cycles` swells the orange underline; its `wave-phase` runs the swells along it.
 - **Tapered dashes:** each dash of the stitched line tapers along its own length, and the dash offset moves them.
 - **A closed ring** tapers from its first point around back to it, so it opens and closes on a hairline.
@@ -163,7 +163,7 @@ error: `Georgia` is not one of the scene's typefaces, which are locked by `typef
 
 [`puppet.json`](puppet.json), 6 s. A torso that breathes and an arm that bends at its elbow and straightens, twice.
 
-- **A `puppet`** after each part's outline and before its paints bends the outline over a mesh ([D130](../../docs/design/decisions.md#d130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are-drawn)). The stroke is drawn over the bent outline, so it keeps its 6 px and stays sharp.
+- **A `puppet`** after each part's outline and before its paints bends the outline over a mesh ([D130](../../docs/design/decisions/D130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are.md)). The stroke is drawn over the bent outline, so it keeps its 6 px and stays sharp.
 - **The torso:** a pin holds its waist, the shoulder pins rise and part a little, and a pin that `holds` only its `turn` swells the chest by `scale`; `starch` keeps the belly from bending.
 - **The arm:** pins at the shoulder and the elbow hold still and the hand's pin swings 70 degrees about the elbow, so the arm bends there and its forearm follows; starch on the upper arm and forearm keeps them straighter than the elbow.
 
@@ -171,13 +171,13 @@ error: `Georgia` is not one of the scene's typefaces, which are locked by `typef
 
 [`on-twos.json`](on-twos.json), 6 s at 24 fps. A figure walks across a dusk landscape, drawn on twos, while the camera drifts and pushes in on every frame.
 
-- **`posterize-time`** at 12 steps a second on the figure's layer holds it on twos ([D134](../../docs/design/decisions.md#d134-a-layer-may-hold-its-time-on-steps)): its legs swing and it walks only on even frames, its composition's time and its own position held together.
+- **`posterize-time`** at 12 steps a second on the figure's layer holds it on twos ([D134](../../docs/design/decisions/D134-a-layer-may-hold-its-time-on-steps.md)): its legs swing and it walks only on even frames, its composition's time and its own position held together.
 - **The camera is not held.** It is another layer, so the hills and the ground slide past on every frame, and the stepped figure reads as hand-drawn animation laid over a smooth camera move.
 - The figure is a nested composition, `collapse`d so it stays sharp as the camera pushes in.
 
 ## What shows
 
-[`what-shows.json`](what-shows.json), 5 s. A frame built to cross its edges on purpose, which `nakkash check` passes as it is ([D132](../../docs/design/decisions.md#d132-check-measures-what-can-show-tells-copies-once-and-skips-what-is-intended)).
+[`what-shows.json`](what-shows.json), 5 s. A frame built to cross its edges on purpose, which `nakkash check` passes as it is ([D132](../../docs/design/decisions/D132-check-measures-what-can-show-tells-copies-once-and-skips.md)).
 
 - **A cropped photo:** its box runs 150 px past the right edge, and its mask keeps only what lies inside the title-safe area, so nothing that shows is past the edge.
 - **A bleeding orb** in the top corner says so: `"check":{"offscreen":"intended","unsafe":"intended"}`.
@@ -186,7 +186,7 @@ error: `Georgia` is not one of the scene's typefaces, which are locked by `typef
 
 ## Cutaway
 
-[`cutaway.json`](cutaway.json), 6 s. A room seen through a wide camera, then cut to a camera straight above it, which looks through its ceiling and walls ([D133](../../docs/design/decisions.md#d133-a-layer-may-be-seen-through-some-cameras-only)).
+[`cutaway.json`](cutaway.json), 6 s. A room seen through a wide camera, then cut to a camera straight above it, which looks through its ceiling and walls ([D133](../../docs/design/decisions/D133-a-layer-may-be-seen-through-some-cameras-only.md)).
 
 - **The cut** is written once, on the cameras' spans: `wide` for the first 3 s, `top` for the rest.
 - **`hidden-from`:** the ceiling and the two walls name `top`, so the top view shows the floor, the rug and the table, with no opacity keys at the cut.
@@ -196,7 +196,7 @@ error: `Georgia` is not one of the scene's typefaces, which are locked by `typef
 
 [`reaching-lamp.json`](reaching-lamp.json), 6 s. A desk lamp whose arm follows a point around the room, its shade always on it, a ball beside it.
 
-- **Bones and two-bone IK** ([D127](../../docs/design/decisions.md#d127-bones-and-two-bone-ik-are-solved-before-layers-are-placed)): the arm is two bones, `upper` on the base and `lower` on its tip (`"at":"380 0"`), and `"ik":"aim cw"` on the lower bone turns both so its tip lands on the `aim` pivot. Only `aim` is animated; the arm's turns are solved at every frame.
+- **Bones and two-bone IK** ([D127](../../docs/design/decisions/D127-bones-and-two-bone-ik-are-solved-before-layers-are-placed.md)): the arm is two bones, `upper` on the base and `lower` on its tip (`"at":"380 0"`), and `"ik":"aim cw"` on the lower bone turns both so its tip lands on the `aim` pivot. Only `aim` is animated; the arm's turns are solved at every frame.
 - **A stable elbow:** `cw` keeps the elbow above the line from the base to the point at every frame, and the limits (`-170 -10` and `10 170`) keep the arm off the floor and the joint from folding flat.
 - **Layers bound to bones:** the arm's bars, the hinges and the shade are ordinary `rect` and `shapes` layers whose `parent` is a bone.
 - **Motion blur on a rig:** `mblur` on the bones blurs what they carry, posed at each moment of the shutter as the frame poses it.
@@ -205,5 +205,5 @@ error: `Georgia` is not one of the scene's typefaces, which are locked by `typef
 
 [`alpha-glow.json`](alpha-glow.json), 4 s. A dark badge that glows past its edges in two colours.
 
-- **`"based-on":"alpha"`** ([D140](../../docs/design/decisions.md#d140-a-glow-may-be-based-on-alpha)) takes the glow's light from the badge's opacity, not its colours: the badge is near black, which a glow based on colour channels would leave dark.
+- **`"based-on":"alpha"`** ([D140](../../docs/design/decisions/D140-a-glow-may-be-based-on-alpha.md)) takes the glow's light from the badge's opacity, not its colours: the badge is near black, which a glow based on colour channels would leave dark.
 - **`"colors":"a-and-b"`** colours the light by a ramp read at its spread alpha: `sawtooth-b-a` runs from violet (`color-b`) where the light is faint, far out, to amber (`color-a`) where it is whole, at the badge's edge. With `behind-original` and `normal` the badge is laid over its light and covers it, so only the halo shows.

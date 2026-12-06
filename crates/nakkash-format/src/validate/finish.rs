@@ -3,7 +3,7 @@
 //! that draws nothing of its own takes none. Its items are read through the
 //! kinds' registries, as `fx` and `mask` are, by `super::item`.
 //!
-//! [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+//! [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
 
 use crate::parse::key::FINISH;
 use crate::{Content, Diagnostic, Kind, Layer, Result};

@@ -16,7 +16,7 @@ pub mod key {
     /// The format version under the project's old name: still read, as
     /// [`NAKKASH`], with a deprecation note; never written ([D73]).
     ///
-    /// [D73]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d73-the-project-is-named-nakkash
+    /// [D73]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D073-the-project-is-named-nakkash.md
     pub const MOTION: &str = "motion";
     /// The canvas size.
     pub const SIZE: &str = "size";

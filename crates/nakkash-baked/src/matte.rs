@@ -13,7 +13,7 @@ use crate::{Asset, Made, Manifest, Store};
 /// hash of its alpha, a 16-bit greyscale PNG at the clip's size ([D85]).
 /// Frames with the same alpha share one file.
 ///
-/// [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d85-baked-results-enter-the-scene-as-requests-on-video-layers
+/// [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D085-baked-results-enter-the-scene-as-requests-on-video-layers.md
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Matte {

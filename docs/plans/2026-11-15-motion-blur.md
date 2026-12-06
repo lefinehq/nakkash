@@ -2,7 +2,7 @@ Status: Done · 2026-11-15
 
 # Motion blur
 
-**Goal:** layers that move are blurred along their motion, as [D57](../design/decisions.md#d57-motion-blur-samples-a-layers-motion-over-the-shutter) says, so the import can carry a project's motion blur instead of reporting it:
+**Goal:** layers that move are blurred along their motion, as [D57](../design/decisions/D057-motion-blur-samples-a-layer-motion-over-the-shutter.md) says, so the import can carry a project's motion blur instead of reporting it:
 
 ```json
 {"motion":1, "size":"1080p", "shutter":"180 -90 16",

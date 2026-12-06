@@ -1,6 +1,6 @@
 # Reading `.aep` projects: the foundation
 
-**Goal:** motion reads any `.aep` project into a typed, lossless model, and tells exactly what it could not decode yet ([D30](../design/decisions.md#d30-read-aep-projects-directly)). Mapping the model into a motion scene, and rendering it, come in the next plans.
+**Goal:** motion reads any `.aep` project into a typed, lossless model, and tells exactly what it could not decode yet ([D30](../design/decisions/D030-read-aep-projects-directly.md)). Mapping the model into a motion scene, and rendering it, come in the next plans.
 
 **Done means:**
 - `motion inspect <file.aep>` prints the project: items, compositions, layers, and the property tree with static values, keyframes and expressions. `--json` prints the model itself.
@@ -26,7 +26,7 @@ One new crate, `motion-import`, with one module per layer of the format. It read
 
 ### The model
 
-The property tree is generic, as in [D27](../design/decisions.md#d27-one-generic-property-model). A match name is data, and there is no type per property and no branch per match name. The shape, roughly:
+The property tree is generic, as in [D27](../design/decisions/D027-one-generic-property-model.md). A match name is data, and there is no type per property and no branch per match name. The shape, roughly:
 
 - `Project`: bits per channel, file version, and a flat list of `Item`s with folder parents.
 - `Item`: id, name, parent folder, and a kind:
@@ -59,7 +59,7 @@ Times are seconds (`f64`), converted once from the rational pairs and the layer'
 
 ### Errors
 
-Every failure is a `motion_format::Diagnostic` ([D28](../design/decisions.md#d28-standard-parsing-tools-and-one-diagnostic-type)). Its path is the chunk path, such as `LIST:Fold/LIST:Item[3]/LIST:Layr[0]/ldta`. Map `binrw` errors to a diagnostic in one place. A chunk the reader does not know is not an error: it is skipped, and the report counts it. The reader refuses a file only when it cannot follow the structure: no `RIFX`/`Egg!`, a size past the end of the file, or a required record too short to read.
+Every failure is a `motion_format::Diagnostic` ([D28](../design/decisions/D028-standard-parsing-tools-and-one-diagnostic-type.md)). Its path is the chunk path, such as `LIST:Fold/LIST:Item[3]/LIST:Layr[0]/ldta`. Map `binrw` errors to a diagnostic in one place. A chunk the reader does not know is not an error: it is skipped, and the report counts it. The reader refuses a file only when it cannot follow the structure: no `RIFX`/`Egg!`, a size past the end of the file, or a required record too short to read.
 
 ### Entry point and CLI
 

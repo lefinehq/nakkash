@@ -501,7 +501,7 @@ impl<'p> Walk<'p> {
     /// until a variant gives its slot a file ([D77]); reported as drawn as
     /// nothing.
     ///
-    /// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary
+    /// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
     fn no_file(
         &mut self,
         (item, footage): (&Item, &Footage),
@@ -549,7 +549,7 @@ impl<'p> Walk<'p> {
     /// output's resolution, and a report of what it holds that cannot be
     /// drawn.
     ///
-    /// [D70]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d70-vector-footage-is-drawn-from-its-outlines
+    /// [D70]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D070-vector-footage-is-drawn-from-its-outlines.md
     fn vector(
         &mut self,
         footage: &Footage,
@@ -729,7 +729,7 @@ impl<'p> Walk<'p> {
         // How it turns by itself ([D129]); a camera's turn towards its
         // point of interest is its `target`, among its transform's rows.
         //
-        // [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the-camera
+        // [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the.md
         match (switches.orient, layer.kind) {
             (AutoOrient::Off, _)
             | (AutoOrient::TowardsPoint, LayerKind::Camera | LayerKind::Light) => {}

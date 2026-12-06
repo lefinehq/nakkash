@@ -3,7 +3,7 @@
 //! the parameters itself ([D74]); a family adds its variants to [`runs`]
 //! and [`run`].
 //!
-//! [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d74-an-opt-in-gpu-path-approximates-the-cpu-reference
+//! [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
 
 mod bevel;
 mod blur;

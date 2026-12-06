@@ -28,7 +28,7 @@
 //! digested in the probe, and each worker's raw profile, written by the
 //! coverage build at its exit, is read and removed before the next.
 //!
-//! [D103]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d103-bugs-are-shrunk-to-minimal-scenes-by-delta-debugging-and-found-by-scenes-generated-from-the-formats-tables-and-judged-by-metamorphic-relations
+//! [D103]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D103-bugs-are-shrunk-to-minimal-scenes-by-delta-debugging-and.md
 
 pub mod condition;
 pub mod corpus;

@@ -1,7 +1,7 @@
 //! The seeded generator every axis draws from ([D78]): SplitMix64, whose
 //! output depends only on its seed, on every platform.
 //!
-//! [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d78-generated-variants-move-along-measured-axes-and-pass-when-they-add-no-error
+//! [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D078-generated-variants-move-along-measured-axes-and-pass-when.md
 
 /// A stream of numbers drawn from one seed.
 #[derive(Debug, Clone)]

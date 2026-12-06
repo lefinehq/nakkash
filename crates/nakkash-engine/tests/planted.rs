@@ -1,7 +1,7 @@
 //! Planted defects ([D59] calibration): one scene per check rule, each with
 //! one defect a motion designer would fix, trips its rule and no other.
 //!
-//! [D59]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d59-craft-lint-measures-motion-from-the-scene-and-reports-numbers
+//! [D59]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D059-craft-lint-measures-motion-from-the-scene-and-reports.md
 
 use std::collections::BTreeSet;
 use std::str::FromStr;

@@ -259,7 +259,7 @@ fn scene_format_doc_lists_every_kind_with_its_properties_and_settings() {
 /// under it, each with the defaults the original's styles rest at, so an
 /// import writes only what a project stores.
 ///
-/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
 #[test]
 fn the_finish_kinds_lie_over_and_under_their_layer_at_the_originals_defaults() {
     let overlay = finish_kind("overlay").expect("an overlay");

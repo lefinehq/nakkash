@@ -129,6 +129,23 @@ export const indexed: Record<
 };
 
 /**
+ * Folders of numbered records, one file per record, that a listed page
+ * owns: the decisions are `docs/design/decisions/D073-….md`, owned by
+ * `docs/design/decisions.md`. Each record is a page of its own under the
+ * owner's route, titled by its first heading (a record keeps the heading
+ * it has among the others, `### D73. …`). The owner's page lists the
+ * records, numbered, in a table where its `marker` line is; each row
+ * carries the anchor the record had when the records were one page
+ * (`#d73-the-project-is-named-nakkash`), so old links still land.
+ */
+export const records: Record<string, { owner: string; marker: string }> = {
+  "docs/design/decisions": {
+    owner: "docs/design/decisions.md",
+    marker: "<!-- decision records -->",
+  },
+};
+
+/**
  * Repository Markdown that is published as a page besides `docs/`: the
  * example READMEs, which hold the examples' descriptions.
  */

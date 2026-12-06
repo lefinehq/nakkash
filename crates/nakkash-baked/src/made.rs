@@ -7,7 +7,7 @@ use nakkash_format::Sha256;
 /// What made a baked asset ([D80]): enough to tell two bakes of one request
 /// apart, and to make it again on the same machine to the bit.
 ///
-/// [D80]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d80-learned-models-run-in-a-bake-never-in-a-render
+/// [D80]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D080-learned-models-run-in-a-bake-never-in-a-render.md
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Made {

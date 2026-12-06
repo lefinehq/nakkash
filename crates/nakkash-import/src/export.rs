@@ -11,7 +11,7 @@
 //! 4. [`verify`] compares the scene imported from the patched file with
 //!    the edited scene, at every value written.
 //!
-//! [D45]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d45-export-patches-the-project-it-came-from
+//! [D45]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D045-export-patches-the-project-it-came-from.md
 
 use std::fmt;
 
@@ -75,7 +75,7 @@ pub fn plan(original: &Json, sources: &Sources, edited: &Json) -> Plan {
     // where the project stores it ([D77]): the scenes are compared with
     // their references resolved.
     //
-    // [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary
+    // [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
     let resolve =
         |json: &Json| nakkash_format::slots::resolved(json).unwrap_or_else(|_| json.clone());
     let (original, edited) = (&resolve(original), &resolve(edited));

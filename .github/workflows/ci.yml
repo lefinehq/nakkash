@@ -113,6 +113,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The changelog check reads a pull request's commits and where it
+          # left its base: the whole history, without old commits' files.
+          fetch-depth: 0
+          filter: blob:none
       - uses: crate-ci/typos@v1
       - uses: taiki-e/install-action@v2
         with:
@@ -120,13 +125,27 @@ jobs:
       - run: taplo fmt --check
       # Our crates only: the owned rasteriser crate in vendor/ keeps its own manifest.
       - run: cargo machete crates
-      # Decision records are numbered once: two changes written side by side
-      # can claim the same number, and the merge queue runs this on them
-      # combined, so the second one is sent back to take the next free number.
-      - name: Decision numbers are unique
+      - name: Install toolchain
+        run: rustup toolchain install
+      # One file per decision record, so two changes that add one touch no
+      # common line. Two written side by side can claim the same number; the
+      # merge queue runs this on them combined, so the second one is sent
+      # back to take the next free number. Every link to a decision must
+      # point at its file.
+      - name: Decision records
+        run: cargo xtask decisions check
+      # A pull request that touches crates/ adds a changelog fragment, unless
+      # a commit says `Changelog: none` or it has the `no-changelog` label.
+      # In the merge queue and on push only the fragments' form is checked.
+      - name: Changelog fragments
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          WAIVED: ${{ contains(github.event.pull_request.labels.*.name, 'no-changelog') && '--waived' || '' }}
         run: |
-          dup=$(grep -oE '^### D[0-9]+\.' docs/design/decisions.md | sort | uniq -d)
-          if [ -n "$dup" ]; then
-            echo "::error file=docs/design/decisions.md::decision numbers used twice: $dup; renumber yours to the next free one"
-            exit 1
+          if [ "$EVENT" = pull_request ]; then
+            cargo xtask changelog check --base "$BASE" --head "$HEAD" $WAIVED
+          else
+            cargo xtask changelog check
           fi

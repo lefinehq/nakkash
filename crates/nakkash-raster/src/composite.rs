@@ -17,7 +17,7 @@
 //! Effects run on pixels they already hold, on a canvas of their own
 //! ([D49]); this is how what they make meets those pixels.
 //!
-//! [D49]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d49-effects-that-read-pixels-run-on-a-canvas-of-their-own
+//! [D49]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D049-effects-that-read-pixels-run-on-a-canvas-of-their-own.md
 
 use nakkash_format::{Diagnostic, Result};
 
@@ -172,7 +172,7 @@ impl Operation {
     /// every channel the pixel is left as it is, since every operation
     /// gives `+0.0` there ([D93]).
     ///
-    /// [D93]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d93-glow-and-blurs-do-less-of-the-same-work
+    /// [D93]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D093-glow-and-blurs-do-less-of-the-same-work.md
     pub fn pixels(self, under: &mut Pixels, over: &Pixels) {
         let width = u32::from(under.width()).max(1);
         let nothing = |p: &Pixel| p.iter().all(|c| c.to_bits() == 0);
@@ -190,7 +190,7 @@ impl Operation {
     /// [`Operation::pixels`] as it was before it ran on every thread and
     /// left pixels of nothing alone: its reference ([D90], rule 7).
     ///
-    /// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+    /// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
     #[cfg(test)]
     pub(crate) fn pixels_reference(self, under: &mut Pixels, over: &Pixels) {
         let width = u32::from(under.width()).max(1);

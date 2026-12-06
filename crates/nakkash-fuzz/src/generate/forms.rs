@@ -8,7 +8,7 @@
 //! written, or why the key is left out. A test holds each table to the
 //! format's list of keys, so a new key fails it until it has a row.
 //!
-//! [D103]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d103-bugs-are-shrunk-to-minimal-scenes-by-delta-debugging-and-found-by-scenes-generated-from-the-formats-tables-and-judged-by-metamorphic-relations
+//! [D103]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D103-bugs-are-shrunk-to-minimal-scenes-by-delta-debugging-and.md
 
 use nakkash_format::shorthand::MATTE_MODES;
 use nakkash_format::text::{ALIGNS, ANCHORS_BY, CAPS, KERNINGS, PAINT_ORDERS, PAINTS_ACROSS};

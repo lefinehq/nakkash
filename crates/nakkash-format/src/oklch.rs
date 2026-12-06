@@ -9,7 +9,7 @@
 //! designer uses (lighter, more saturated, warmer), so the difference still
 //! reads when the entry changes.
 //!
-//! [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary
+//! [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
 
 use std::fmt;
 

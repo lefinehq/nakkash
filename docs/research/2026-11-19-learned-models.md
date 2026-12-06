@@ -2,9 +2,9 @@ Status: Accepted · 2026-11-19
 
 # Learned models for object mattes and tracks: what was measured
 
-Four commercially licensed, full-size models were run through ONNX Runtime 1.31 on the M4 Max Mac and the 16-core EPYC Linux box, before any of [D80 to D88](../design/decisions.md#d80-learned-models-run-in-a-bake-never-in-a-render) was written. The one thing to remember: **a segmenter decides what the object is, and a matting model only refines its edge**; on its own, the matting model cuts out whatever stands out. Every number here is *measured*, on 48-frame 1080p shots, unless it says otherwise.
+Four commercially licensed, full-size models were run through ONNX Runtime 1.31 on the M4 Max Mac and the 16-core EPYC Linux box, before any of [D80 to D88](../design/decisions/D080-learned-models-run-in-a-bake-never-in-a-render.md) was written. The one thing to remember: **a segmenter decides what the object is, and a matting model only refines its edge**; on its own, the matting model cuts out whatever stands out. Every number here is *measured*, on 48-frame 1080p shots, unless it says otherwise.
 
-The models are named by the role they play and their lock key ([D82](../design/decisions.md#d82-a-model-lock-and-a-content-addressed-model-store)); the lock names their upstream sources.
+The models are named by the role they play and their lock key ([D82](../design/decisions/D082-a-model-lock-and-a-content-addressed-model-store.md)); the lock names their upstream sources.
 
 | Role | Lock key | Licence | Size |
 |---|---|---|---|

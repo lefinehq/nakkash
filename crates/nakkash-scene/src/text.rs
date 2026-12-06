@@ -55,7 +55,7 @@ pub fn set(content: &TextContent, typesetter: &mut Typesetter) -> Result<Arc<Tex
 /// # Errors
 /// As [`set`], at the key whose words break a rule.
 ///
-/// [D92]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d92-a-text-layers-words-may-be-keyed
+/// [D92]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D092-a-text-layer-words-may-be-keyed.md
 pub fn set_keyed(
     content: &TextContent,
     typesetter: &mut Typesetter,
@@ -269,7 +269,7 @@ fn character(style: &CharacterStyle, fonts: &FontSet) -> nakkash_text::Character
 /// or a family, its weight, and its slant. What a fetch finds for a scene
 /// is what this asks for ([D61]).
 ///
-/// [D61]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d61-a-font-is-found-by-the-names-its-face-gives-itself
+/// [D61]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D061-a-font-is-found-by-the-names-its-face-gives-itself.md
 pub fn font_ask(style: &CharacterStyle) -> FontAsk {
     FontAsk {
         name: style.font.family.clone(),

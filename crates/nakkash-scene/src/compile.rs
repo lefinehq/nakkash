@@ -248,7 +248,7 @@ impl Build<'_> {
         // A pivot or a bone draws nothing, so its motion blur blurs every
         // layer it carries, at any depth ([D57]).
         //
-        // [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d57-motion-blur-samples-a-layers-motion-over-the-shutter
+        // [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D057-motion-blur-samples-a-layer-motion-over-the-shutter.md
         let blurs_what_it_carries = |p: usize| {
             layers[p].mblur && matches!(contents[p], NodeContent::Pivot | NodeContent::Bone(_))
         };

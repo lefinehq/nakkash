@@ -220,7 +220,7 @@ Other things we take without evidence:
 
 ## Expression selectors
 
-An expression selector (`ADBE Text Expressible Selector`) becomes a `parts` selector ([D64](decisions.md#d64-a-selector-may-choose-each-part-by-its-own-amount)): its amount's expression is evaluated once per part. These beliefs were measured once, by hand: two scenes are drawn at the reference's own times and compared with the reference only at the pixels where they differ. The sweep does not check them yet.
+An expression selector (`ADBE Text Expressible Selector`) becomes a `parts` selector ([D64](decisions/D064-a-selector-may-choose-each-part-by-its-own-amount.md)): its amount's expression is evaluated once per part. These beliefs were measured once, by hand: two scenes are drawn at the reference's own times and compared with the reference only at the pixels where they differ. The sweep does not check them yet.
 
 | Belief | Evidence | Held, 2026-11-16 |
 |---|---|---|
@@ -232,7 +232,7 @@ What is left open:
 - **After other selectors.** In m619 and m809 the expression selector follows a range selector, whose choice it replaces and reads as `selectorValue`. These stay reported.
 ## Merging outlines
 
-A merge paths group (`ADBE Vector Filter - Merge`) becomes a `merge` item ([D65](decisions.md#d65-a-merge-replaces-the-outlines-above-it-by-one)). The 14 corpus samples that use one hold 132 such groups. These beliefs were measured once, by hand: each variant is drawn from the same imported scene and compared with the reference frame only at the pixels where the variants differ (the mean of the largest channel difference, 0 to 255). The sweep does not check them yet.
+A merge paths group (`ADBE Vector Filter - Merge`) becomes a `merge` item ([D65](decisions/D065-a-merge-replaces-the-outlines-above-it-by-one.md)). The 14 corpus samples that use one hold 132 such groups. These beliefs were measured once, by hand: each variant is drawn from the same imported scene and compared with the reference frame only at the pixels where the variants differ (the mean of the largest channel difference, 0 to 255). The sweep does not check them yet.
 
 | Belief | Evidence | Held, 2026-11-16 |
 |---|---|---|
@@ -248,7 +248,7 @@ Other things we take without evidence:
 
 ## Round corners
 
-A round corners group (`ADBE Vector Filter - RC`) becomes a `round-corners` item ([D66](decisions.md#d66-round-corners-cut-sharp-corners-back-along-their-sides)). The 3 corpus samples that use one, m548, m550 and m594, hold 17 such groups; the corners the measurements below cover all meet square. The beliefs were measured as those on merging outlines were: variants of one imported scene, compared with the reference at the pixels where they differ.
+A round corners group (`ADBE Vector Filter - RC`) becomes a `round-corners` item ([D66](decisions/D066-round-corners-cut-sharp-corners-back-along-their-sides.md)). The 3 corpus samples that use one, m548, m550 and m594, hold 17 such groups; the corners the measurements below cover all meet square. The beliefs were measured as those on merging outlines were: variants of one imported scene, compared with the reference at the pixels where they differ.
 
 | Belief | Evidence | Held, 2026-11-16 |
 |---|---|---|
@@ -379,7 +379,7 @@ What is left open:
 
 ## Expanded outlines
 
-Offset Paths (`ADBE Vector Filter - Offset`) becomes an `expand` item ([D68](decisions.md#d68-an-expansion-moves-outlines-out-by-an-amount)). Every one in the corpus grows a rectangle: 44 items in 10 samples, 40 of them storing an amount (23, 28, 45, 72 or 0) and nothing else, and 5 in m566 storing nothing. No local project of the 206 stores a line join, a miter limit, copies or a copy offset. These beliefs were measured once, by hand, on the reference frames; the sweep does not check them yet.
+Offset Paths (`ADBE Vector Filter - Offset`) becomes an `expand` item ([D68](decisions/D068-an-expansion-moves-outlines-out-by-an-amount.md)). Every one in the corpus grows a rectangle: 44 items in 10 samples, 40 of them storing an amount (23, 28, 45, 72 or 0) and nothing else, and 5 in m566 storing nothing. No local project of the 206 stores a line join, a miter limit, copies or a copy offset. These beliefs were measured once, by hand, on the reference frames; the sweep does not check them yet.
 
 | Belief | Evidence | Held, 2026-11-16 |
 |---|---|---|
@@ -750,7 +750,7 @@ Other things we take without evidence:
 
 ## Vector footage
 
-Footage in a PDF file, which every `.ai` file of the corpus is inside, becomes an image layer drawn from its outlines ([D70](decisions.md#d70-vector-footage-is-drawn-from-its-outlines)). 11 files in 10 local samples: one logo in m562, m593 and m595, another in m563 and m564, and m712, m716 (two), m794, m803 and m830 one each. All have one page, paths, fills and strokes, clips, ICC-based or device colour and normal-blend graphics states; none has text, images, shadings, patterns or soft masks, so the tests of those families are hand-written PDFs. Measured once, 2026-11-17, against a build of `main` (90def20), each sample's 20 frames or fewer under the floor rule ([D69](decisions.md#d69-a-reference-frame-passes-over-its-codec-floor)).
+Footage in a PDF file, which every `.ai` file of the corpus is inside, becomes an image layer drawn from its outlines ([D70](decisions/D070-vector-footage-is-drawn-from-its-outlines.md)). 11 files in 10 local samples: one logo in m562, m593 and m595, another in m563 and m564, and m712, m716 (two), m794, m803 and m830 one each. All have one page, paths, fills and strokes, clips, ICC-based or device colour and normal-blend graphics states; none has text, images, shadings, patterns or soft masks, so the tests of those families are hand-written PDFs. Measured once, 2026-11-17, against a build of `main` (90def20), each sample's 20 frames or fewer under the floor rule ([D69](decisions/D069-a-reference-frame-passes-over-its-codec-floor.md)).
 
 | Sample | Failing, before → after | Mean error, before → after | Frames passing over the floor, before → after |
 |---|---|---|---|
@@ -765,7 +765,7 @@ Footage in a PDF file, which every `.ai` file of the corpus is inside, becomes a
 | m803 | 77.49 % → 77.48 % | 0.0947 → 0.0923 | 0 → 0 of 20 |
 | m830 | 36.22 % → 33.02 % | 0.0460 → 0.0307 | 0 → 0 of 20 |
 
-m712's and m716's vector layers are hidden (guides), so they cannot change; m595's numbers do not change either, which is not yet explained. m794 also holds an `.eps` file, drawn since [D71](decisions.md#d71-eps-footage-is-drawn-by-our-own-postscript-interpreter) ([EPS footage](#eps-footage)).
+m712's and m716's vector layers are hidden (guides), so they cannot change; m595's numbers do not change either, which is not yet explained. m794 also holds an `.eps` file, drawn since [D71](decisions/D071-eps-footage-is-drawn-by-our-own-postscript-interpreter.md) ([EPS footage](#eps-footage)).
 
 | Belief | Evidence | Held, 2026-11-17 |
 |---|---|---|
@@ -794,7 +794,7 @@ Other things we take without evidence:
 
 ## EPS footage
 
-EPS footage is drawn by our own PostScript interpreter ([D71](decisions.md#d71-eps-footage-is-drawn-by-our-own-postscript-interpreter)). Five local samples hold EPS footage, five files in all: three plain programs (m788, m837, m838) and two binary EPS files whose programs carry half a megabyte of procedure sets (m772, m794). The beliefs were measured once, against the samples' reference renders, with the files drawn through a measuring build.
+EPS footage is drawn by our own PostScript interpreter ([D71](decisions/D071-eps-footage-is-drawn-by-our-own-postscript-interpreter.md)). Five local samples hold EPS footage, five files in all: three plain programs (m788, m837, m838) and two binary EPS files whose programs carry half a megabyte of procedure sets (m772, m794). The beliefs were measured once, against the samples' reference renders, with the files drawn through a measuring build.
 
 Drawn through the vector footage path, measured against a build of main with D70 (content failing share, content error, frames passing over the floor, over all frames):
 
@@ -830,7 +830,7 @@ Other things we take without evidence:
 
 ## Words that change over time
 
-A text layer's Source Text may change from frame to frame, by an expression or by keys; the scene keys the words ([D92](decisions.md#d92-a-text-layers-words-may-be-keyed)). These beliefs say what the original draws. They were checked by hand on the local samples that change their words; the sweep does not check them.
+A text layer's Source Text may change from frame to frame, by an expression or by keys; the scene keys the words ([D92](decisions/D092-a-text-layer-words-may-be-keyed.md)). These beliefs say what the original draws. They were checked by hand on the local samples that change their words; the sweep does not check them.
 
 | Belief | Evidence | Held, 2026-11-20 |
 |---|---|---|

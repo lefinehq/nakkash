@@ -18,8 +18,8 @@
 //!   draw it names on the canvas; [`Drawing::unsupported`] lists it, and
 //!   the import reports it on each layer that shows the file.
 //!
-//! [D70]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d70-vector-footage-is-drawn-from-its-outlines
-//! [D71]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d71-eps-footage-is-drawn-by-our-own-postscript-interpreter
+//! [D70]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D070-vector-footage-is-drawn-from-its-outlines.md
+//! [D71]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D071-eps-footage-is-drawn-by-our-own-postscript-interpreter.md
 
 mod canvas;
 mod drawing;

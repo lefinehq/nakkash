@@ -771,7 +771,7 @@ const CHECK_FORM: &str =
 /// Reads a layer's `check` ([D132]): the rules it breaks on purpose, in
 /// [`CheckRule`] order, each once.
 ///
-/// [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d132-check-measures-what-can-show-tells-copies-once-and-skips-what-is-intended
+/// [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D132-check-measures-what-can-show-tells-copies-once-and-skips.md
 fn intended(check: Option<&serde_json::Value>) -> Result<Vec<CheckRule>> {
     let Some(check) = check else {
         return Ok(Vec::new());
@@ -805,7 +805,7 @@ const CAMERAS_FORM: &str = r#"a list of camera layer ids of the same list, e.g. 
 /// list of ids, each once. That they name cameras of the list is
 /// [`seen`]'s to check.
 ///
-/// [D133]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d133-a-layer-may-be-seen-through-some-cameras-only
+/// [D133]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D133-a-layer-may-be-seen-through-some-cameras-only.md
 fn cameras(doc: &LayerDoc) -> Result<Cameras> {
     let ids = |key: &str, value: &serde_json::Value| -> Result<Vec<String>> {
         let wrong = || {
@@ -852,7 +852,7 @@ fn cameras(doc: &LayerDoc) -> Result<Cameras> {
 /// seen: not a camera, whose view picks the camera, nor an audio layer,
 /// which draws nothing.
 ///
-/// [D133]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d133-a-layer-may-be-seen-through-some-cameras-only
+/// [D133]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D133-a-layer-may-be-seen-through-some-cameras-only.md
 fn seen(layers: &[Layer]) -> Result<()> {
     let is_camera = |layer: &Layer| matches!(layer.content, Content::Camera(_));
     for layer in layers {
@@ -907,7 +907,7 @@ fn seen(layers: &[Layer]) -> Result<()> {
 /// the camera only as a plane in 3D space other than a camera, and along
 /// its path only as a camera that does not look at a `target`.
 ///
-/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the-camera
+/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the.md
 fn orients(layer: &Layer) -> Result<()> {
     let conflict = |message: String, expected: &'static str| {
         Err(Diagnostic::new(Kind::Conflict, message)
@@ -1221,7 +1221,7 @@ fn listens(layers: &[Layer]) -> Result<()> {
 /// Every layer a corner pin's corners rest on ([D89]) is another layer of
 /// the same list.
 ///
-/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
 fn pivots(layers: &[Layer]) -> Result<()> {
     for layer in layers {
         for (i, item) in layer.fx.iter().enumerate() {
@@ -1518,8 +1518,8 @@ fn content(doc: &LayerDoc, context: &Context) -> Result<Content> {
 /// Paths are relative to the `comp` layer, and the result is validated as
 /// any composition is, so an error points at the inner layer, `title.text`.
 ///
-/// [D43]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d43-one-layer-address-and-edits-per-instance
-/// [D44]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d44-slots-are-named-values-that-layers-follow
+/// [D43]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D043-one-layer-address-and-edits-per-instance.md
+/// [D44]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D044-slots-are-named-values-that-layers-follow.md
 fn instance(canvas: &Canvas, overrides: &OverridesDoc, shared: &Shared) -> Result<Comp> {
     let at_overrides = |d: Diagnostic| d.under(OVERRIDES);
     // The slot values this instance gives, then the layer keys it sets.

@@ -11,7 +11,7 @@
 //! a tolerance is set from. A violating scene is written beside the run,
 //! named by its relation and seed, with its frames, for `nakkash reduce`.
 //!
-//! [D103]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d103-bugs-are-shrunk-to-minimal-scenes-by-delta-debugging-and-found-by-scenes-generated-from-the-formats-tables-and-judged-by-metamorphic-relations
+//! [D103]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D103-bugs-are-shrunk-to-minimal-scenes-by-delta-debugging-and.md
 
 use std::ops::Range;
 use std::path::Path;

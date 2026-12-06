@@ -1,0 +1,5 @@
+### D83. Only models licensed for commercial use
+
+- **Decision:** every lock entry carries its licence as an SPDX id, the upstream page it was read from (never a mirror), and a class: `ok` (commercial use and changes allowed), `conditions` (allowed with attribution or use terms), `non-commercial` or `copyleft`. The lock is refused when an entry is `non-commercial` or `copyleft`; a `conditions` entry needs its notice in the lock, which `nakkash ml models list` prints. The lock lists the refused models with their reasons, so a later edit does not take one in by mistake.
+- **Why:** many of the strongest models are non-commercial or copyleft, and mirrors carry wrong licence tags. Checked upstream on 2026-11-18: the four models in the lock are Apache-2.0, MIT and BSD-3-Clause, weights included; the best video matting and inpainting models and the leading point tracker are non-commercial or GPL ([evidence](../../research/2026-11-19-learned-models.md#licences)).
+- **Not now:** clearing the terms of the datasets the permissive weights were trained on; tracked, not blocking.

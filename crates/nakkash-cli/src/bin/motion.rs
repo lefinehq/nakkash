@@ -2,7 +2,7 @@
 //! runs the `nakkash` beside it with the same arguments, and `nakkash` then
 //! prints a deprecation note. It goes away at 1.0.
 //!
-//! [D73]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d73-the-project-is-named-nakkash
+//! [D73]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D073-the-project-is-named-nakkash.md
 
 use std::env;
 use std::path::Path;

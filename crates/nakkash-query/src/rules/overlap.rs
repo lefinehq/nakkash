@@ -8,7 +8,7 @@
 //! masks and those of the compositions around it keep. Two texts a wipe's
 //! mattes never let draw over each other do not overlap.
 //!
-//! [D104]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d104-the-checks-measure-text-where-it-can-show
+//! [D104]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D104-the-checks-measure-text-where-it-can-show.md
 
 use super::{Finding, px};
 use kurbo::{Affine, Rect};

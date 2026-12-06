@@ -117,7 +117,7 @@ fn expand_outlines(item: &ItemState, reach: Reach<'_>) {
 /// Bends the outlines a puppet reaches over one mesh in its group's space
 /// ([D130]).
 ///
-/// [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are-drawn
+/// [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are.md
 fn puppet_outlines(item: &ItemState, reach: Reach<'_>) {
     puppet::apply(item, reach.above, reach.outlines);
 }

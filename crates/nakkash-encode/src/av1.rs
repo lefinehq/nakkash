@@ -1,7 +1,7 @@
 //! AV1 through `rav1e`: pure Rust under BSD-2-Clause, built without its
 //! assembly, so it runs on every platform with nothing installed ([D46]).
 //!
-//! [D46]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d46-video-is-encoded-in-a-crate-of-its-own-behind-one-codec-trait
+//! [D46]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D046-video-is-encoded-in-a-crate-of-its-own-behind-one-codec.md
 
 use nakkash_format::{Diagnostic, Kind, Result};
 use rav1e::color::{

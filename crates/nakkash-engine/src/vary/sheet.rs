@@ -2,7 +2,7 @@
 //! over its length, each drawn small at one height whatever its aspect, on
 //! a dark ground.
 //!
-//! [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d78-generated-variants-move-along-measured-axes-and-pass-when-they-add-no-error
+//! [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D078-generated-variants-move-along-measured-axes-and-pass-when.md
 
 use nakkash_format::Result;
 use nakkash_raster::Image;

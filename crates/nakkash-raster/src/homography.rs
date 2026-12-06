@@ -7,7 +7,7 @@
 //! in front and negative where it is behind. An affine map has `w = 1`
 //! everywhere.
 //!
-//! [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d58-25d-layers-are-planes-projected-through-a-camera
+//! [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
 
 use std::ops::Mul;
 
@@ -46,7 +46,7 @@ impl Homography {
     /// Every point of `from` maps in front (`w > 0`), so its inside lands
     /// inside the quad, whichever way the quad turns.
     ///
-    /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+    /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
     pub fn from_quad(from: Rect, to: [Point; 4]) -> Option<Homography> {
         // Written so a NaN side has no area.
         let area = from.width().abs() > 0.0 && from.height().abs() > 0.0;

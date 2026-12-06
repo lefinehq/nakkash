@@ -14,8 +14,8 @@
 //! the same name is a candidate, and the one whose path ends with the most
 //! of the stored path's folders wins.
 //!
-//! [D41]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d41-image-layers-name-their-file-and-carry-their-box
-//! [D70]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d70-vector-footage-is-drawn-from-its-outlines
+//! [D41]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D041-image-layers-name-their-file-and-carry-their-box.md
+//! [D70]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D070-vector-footage-is-drawn-from-its-outlines.md
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap};

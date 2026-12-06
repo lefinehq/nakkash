@@ -11,7 +11,7 @@
 //!   [`Judge`] scores best against what a project stored. Only open
 //!   licences are fetched.
 //!
-//! [D39]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d39-fonts-are-resolved-before-a-render
+//! [D39]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D039-fonts-are-resolved-before-a-render.md
 
 mod cache;
 mod judge;

@@ -2,7 +2,7 @@
 //! pixels, the same pixels moved, or a frame twice the size averaged over
 //! 2 × 2 blocks ([D103]). A relation's rule reads the [`Distance`].
 //!
-//! [D103]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d103-bugs-are-shrunk-to-minimal-scenes-by-delta-debugging-and-found-by-scenes-generated-from-the-formats-tables-and-judged-by-metamorphic-relations
+//! [D103]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D103-bugs-are-shrunk-to-minimal-scenes-by-delta-debugging-and.md
 
 use nakkash_engine::Image;
 use serde::{Deserialize, Serialize};

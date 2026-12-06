@@ -19,7 +19,7 @@
 //!   point mapped back onto the painter's grid, where it is filled by the
 //!   `nonzero` rule.
 //!
-//! [D128]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d128-a-strokes-width-may-be-measured-on-the-screen
+//! [D128]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D128-a-stroke-width-may-be-measured-on-the-screen.md
 
 use vello_cpu::kurbo::{self, Affine, BezPath, PathEl, Point};
 

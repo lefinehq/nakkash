@@ -94,7 +94,7 @@ pub enum Backend {
     /// The GPU where it has kernels, the CPU elsewhere: frames that
     /// approximate the reference ([D74]).
     ///
-    /// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d74-an-opt-in-gpu-path-approximates-the-cpu-reference
+    /// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
     Gpu,
 }
 

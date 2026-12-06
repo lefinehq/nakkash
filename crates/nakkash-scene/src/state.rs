@@ -28,7 +28,7 @@ pub struct NodeState {
     /// For a 3D node or camera, from its own coordinates to its
     /// composition's 3D space; `None` for a flat node ([D58]).
     ///
-    /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d58-25d-layers-are-planes-projected-through-a-camera
+    /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
     pub space: Option<glam::DMat4>,
     /// For a 3D node that draws, the projective matrix from its own
     /// coordinates to its composition's canvas through the frame's
@@ -54,7 +54,7 @@ pub struct NodeState {
     pub fx: Vec<ItemState>,
     /// What is laid where it lands at this frame, in order ([D99]).
     ///
-    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
     pub finish: Vec<ItemState>,
     /// Its own time at this frame, in seconds, which effects that run
     /// over time, such as particles, read.
@@ -62,7 +62,7 @@ pub struct NodeState {
     /// Its corner pins at this frame, one for each `corner-pin` among its
     /// `fx`, in order ([D89]).
     ///
-    /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+    /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
     pub pins: Vec<crate::pin::Pin>,
 }
 

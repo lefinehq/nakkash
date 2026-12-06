@@ -1,7 +1,7 @@
 //! H.264, HEVC and ProRes 4444 from the system's VideoToolbox on macOS ([D48]), behind
 //! [`VideoEncoder`].
 //!
-//! [D48]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d48-unsafe-code-lives-only-in-platform-bindings
+//! [D48]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D048-unsafe-code-lives-only-in-platform-bindings.md
 
 use nakkash_format::{Diagnostic, Kind, Result};
 use nakkash_videotoolbox::{

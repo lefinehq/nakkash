@@ -21,9 +21,9 @@
 //! C library that have no safe form, each in a block that says why it is
 //! sound. Its API is safe.
 //!
-//! [D48]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d48-unsafe-code-lives-only-in-platform-bindings
-//! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
-//! [D97]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d97-big-blocks-are-kept-in-one-store-inside-the-budget-and-the-budget-grows-with-the-frames-drawn-at-once
+//! [D48]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D048-unsafe-code-lives-only-in-platform-bindings.md
+//! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
+//! [D97]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D097-big-blocks-are-kept-in-one-store-inside-the-budget-and-the.md
 
 use std::num::NonZero;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -63,14 +63,14 @@ pub const MIB: u64 = 1 << 20;
 /// The least the default budget grows to below a quarter of memory: 4 GiB,
 /// the budget of a render of one or two threads ([D90]).
 ///
-/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
 pub const DEFAULT_BUDGET_LEAST: u64 = 4 << 30;
 
 /// What the default budget grows by for each thread a render draws on, as
 /// each may draw a frame: 2 GiB, as [`DEFAULT_BUDGET_LEAST`] is for a
 /// 2-core job ([D97]).
 ///
-/// [D97]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d97-big-blocks-are-kept-in-one-store-inside-the-budget-and-the-budget-grows-with-the-frames-drawn-at-once
+/// [D97]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D097-big-blocks-are-kept-in-one-store-inside-the-budget-and-the.md
 pub const DEFAULT_BUDGET_PER_THREAD: u64 = 2 << 30;
 
 /// The budget when the machine's memory is not known: 1 GiB.
@@ -139,7 +139,7 @@ pub fn available() -> Option<u64> {
 /// assert_eq!(budget_for(None, 14), GIB);
 /// ```
 ///
-/// [D97]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d97-big-blocks-are-kept-in-one-store-inside-the-budget-and-the-budget-grows-with-the-frames-drawn-at-once
+/// [D97]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D097-big-blocks-are-kept-in-one-store-inside-the-budget-and-the.md
 pub fn budget_for(memory: Option<u64>, threads: usize) -> u64 {
     let threads = u64::try_from(threads).unwrap_or(u64::MAX);
     let grown = DEFAULT_BUDGET_PER_THREAD

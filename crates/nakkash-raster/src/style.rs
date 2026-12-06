@@ -200,7 +200,7 @@ pub const JOINS: &[(&str, Join, kurbo::Join)] = &[
 
 /// The space a stroke's lengths are measured in ([D128]).
 ///
-/// [D128]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d128-a-strokes-width-may-be-measured-on-the-screen
+/// [D128]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D128-a-stroke-width-may-be-measured-on-the-screen.md
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum WidthSpace {
     /// The leaf's own units: the line scales with every transform above

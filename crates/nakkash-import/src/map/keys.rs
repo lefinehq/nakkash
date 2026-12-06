@@ -775,7 +775,7 @@ pub(super) fn every_frame(
 /// next. A paragraph ends at `\n`, as the scene writes it, where the
 /// project writes `\r`.
 ///
-/// [D92]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d92-a-text-layers-words-may-be-keyed
+/// [D92]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D092-a-text-layer-words-may-be-keyed.md
 pub(super) fn held_words(times: &[f64], words: &[String], clock: Clock) -> Json {
     let (times, words) = on_layer_clock(times, std::slice::from_ref(&words.to_vec()), clock);
     let mut keys = Vec::new();

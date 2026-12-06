@@ -25,13 +25,13 @@ Read these in order. Each one takes about five minutes.
 7. [Variants](design/variants.md): how a designed project becomes many professional variants (the v1 focus).
 8. [Quality](design/quality.md): how we judge clips and run a fair public scoreboard.
 9. [Roadmap](design/roadmap.md): milestones, releases and risks.
-10. [Decisions](design/decisions.md): every design decision, with its reason.
+10. [Decisions](design/decisions.md): every design decision, with its reason, one file each.
 
 Reference:
 
 - [Getting started](guide/getting-started.md): why nakkash, use cases, and every command with an example.
 - [Compatibility](compatibility.md): which project and footage formats nakkash reads today, and what is planned.
-- [The name](design/decisions.md#d73-the-project-is-named-nakkash): the project was named motion until 2026-11-17. Plans, research notes, decisions D1 to D72 and the changelog's earlier entries keep the old name as written.
+- [The name](design/decisions/D073-the-project-is-named-nakkash.md): the project was named motion until 2026-11-17. Plans, research notes, decisions D1 to D72 and the changelog's earlier entries keep the old name as written.
 - [Writing a video from scratch](guide/from-scratch.md): the guide for agents, also shipped as the agent skill in `skills/nakkash/SKILL.md`.
 - [Tracing a picture](guide/trace.md): `nakkash trace`, a flat-colour picture into layered shapes, and how to read its report.
 - [Glossary](glossary.md): the words we use and what they mean.
@@ -51,6 +51,6 @@ Every document in this folder follows these rules.
 - **Example first, rules second.** Show a scene, a command or an output before explaining it.
 - **Plain words.** Define a term the first time it appears, or link to the [glossary](glossary.md).
 - **Every number has a source.** Mark it as *measured*, *target* or *estimate*. Measured numbers link to the research note that produced them.
-- **Decisions live in one place.** [decisions.md](design/decisions.md) holds each decision with a number, a date and a reason. Other documents link to it (for example "see D5") instead of repeating the argument.
+- **Decisions live in one place.** [decisions/](design/decisions/) holds each decision in a file of its own, with a number, a date and a reason, and [decisions.md](design/decisions.md) lists them. Other documents link to it (for example "see D5") instead of repeating the argument.
 - **A status line on top.** Each document starts with `Status: Draft`, `Accepted` or `Superseded`, and a date.
-- **Our own vocabulary.** We do not use other products' names or trademarks for features. Other tools are named only in factual, reproducible benchmark comparisons (see [D18](design/decisions.md#d18-naming-rule)).
+- **Our own vocabulary.** We do not use other products' names or trademarks for features. Other tools are named only in factual, reproducible benchmark comparisons (see [D18](design/decisions/D018-naming-rule.md)).

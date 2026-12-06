@@ -5,7 +5,7 @@
 //! into it as early as the painter lets them, and it counts what it was
 //! handed, so a frame that never reached it fails too.
 //!
-//! [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d74-an-opt-in-gpu-path-approximates-the-cpu-reference
+//! [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
 
 use std::sync::Mutex;
 
