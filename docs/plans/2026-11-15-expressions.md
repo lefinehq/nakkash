@@ -1,6 +1,6 @@
 # Expressions baked at import
 
-**Goal:** an imported project's expressions become ordinary keys in the scene ([D38](../design/decisions.md#d38-expressions-are-baked-at-import)). Each one is evaluated at import, at every frame of its layer, by an embedded JavaScript engine, and the samples are fitted back to a few editable keys. A render never runs JavaScript. The [research](../research/2026-11-14-expressions.md) says 85% of the projects with expressions can be baked exactly from data we already decode.
+**Goal:** an imported project's expressions become ordinary keys in the scene ([D38](../design/decisions/D038-expressions-are-baked-at-import.md)). Each one is evaluated at import, at every frame of its layer, by an embedded JavaScript engine, and the samples are fitted back to a few editable keys. A render never runs JavaScript. The [research](../research/2026-11-14-expressions.md) says 85% of the projects with expressions can be baked exactly from data we already decode.
 
 **Done means:**
 - `motion import` bakes every expression it can evaluate.

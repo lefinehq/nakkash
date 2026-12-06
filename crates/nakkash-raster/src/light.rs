@@ -8,7 +8,7 @@
 //! distance transform (Felzenszwalb and Huttenlocher, "Distance transforms
 //! of sampled functions", 2012), rising over the bevel's thickness.
 //!
-//! [D139]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d139-a-blob-is-a-softened-level-lit-as-a-surface
+//! [D139]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D139-a-blob-is-a-softened-level-lit-as-a-surface.md
 
 use crate::blur::{self, Edges, SIGMA_PER_SOFTNESS};
 use crate::channel::{Level, Reading};
@@ -184,7 +184,7 @@ const BLOB_LEVELS: [Level; 6] = [
 /// unlit: its scale runs to 200, the colour as it is. Fitted on m819
 /// against a percent of the colour, a third of it and half of it ([D139]).
 ///
-/// [D139]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d139-a-blob-is-a-softened-level-lit-as-a-surface
+/// [D139]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D139-a-blob-is-a-softened-level-lit-as-a-surface.md
 pub const BLOB_AMBIENT_PER_PERCENT: f32 = 1.0 / 200.0;
 
 /// How high `blob`'s surface stands where its level is 1, in standard

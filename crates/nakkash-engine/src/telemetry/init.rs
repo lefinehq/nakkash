@@ -24,7 +24,7 @@ pub const ENV_VAR: &str = "NAKKASH_LOG";
 /// [`ENV_VAR`] under the project's old name: read when [`ENV_VAR`] is not
 /// set, with a deprecation note ([D73]).
 ///
-/// [D73]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d73-the-project-is-named-nakkash
+/// [D73]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D073-the-project-is-named-nakkash.md
 pub const OLD_ENV_VAR: &str = "MOTION_LOG";
 
 /// How log lines are written.

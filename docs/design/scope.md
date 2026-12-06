@@ -55,7 +55,7 @@ Everything in the [core tier](features.md#core-tier-v1):
 - motion blur
 - 2.5D depth with a camera
 - the core effects
-- basic audio, and effects and animation that read it ([D56](decisions.md#d56-audio-layers-mixed-at-48-khz-and-read-by-effects))
+- basic audio, and effects and animation that read it ([D56](decisions/D056-audio-layers-mixed-at-48-khz-and-read-by-effects.md))
 - checks
 
 ### Ways to drive nakkash
@@ -85,7 +85,7 @@ Everything in the [core tier](features.md#core-tier-v1):
 | Caption import (SRT, VTT) | Captions can already be built from text layers |
 | GIF output | Low priority, and a separate encoder |
 | Live preview (a player that reloads as the scene changes) | Agents don't need it, but people will |
-| Browser preview or player (WebAssembly) | The core is kept ready for it (see [D15](decisions.md#d15-webassembly-ready-core)) |
+| Browser preview or player (WebAssembly) | The core is kept ready for it (see [D15](decisions/D015-webassembly-ready-core.md)) |
 | A timeline editor | Will sit on top of the edit language |
 | Publishing Rust crates | Only if people ask to embed nakkash in Rust |
 
@@ -96,11 +96,11 @@ These are deliberate choices, not gaps.
 | nakkash will not… | Because |
 |---|---|
 | **Generate media with AI**: video from text, images, voices, music | nakkash arranges and animates assets. Agents bring the assets from other tools. |
-| **Call AI models** or run an agent itself | nakkash is the engine an agent drives. It stays neutral and has no API costs (see [D7](decisions.md#d7-motion-does-not-call-models)). |
+| **Call AI models** or run an agent itself | nakkash is the engine an agent drives. It stays neutral and has no API costs (see [D7](decisions/D007-motion-does-not-call-models.md)). |
 | **Be interactive**: UI animation in apps, state machines, input handling | nakkash makes video files |
 | **Edit footage**: long-form cutting, rotoscoping, tracking, keying, stabilisation | That is a video editor's job, not a motion-design engine's |
 | **Run web content**: HTML, web pages, JavaScript libraries inside scenes | It would need a browser and would break the checks |
-| **Run arbitrary scripts** inside scenes | Modifiers cover the need, and stay checkable (see [D10](decisions.md#d10-modifiers-instead-of-scripts)) |
+| **Run arbitrary scripts** inside scenes | Modifiers cover the need, and stay checkable (see [D10](decisions/D010-modifiers-instead-of-scripts.md)) |
 | **Support third-party effect plugins** | Effects are written for nakkash and checked by nakkash |
 | **Stream live** or render in real time for broadcast | nakkash renders files offline |
 | **Do advanced audio production**: effects, EQ, mastering | v1 places, trims, fades and mixes. That is enough for video. |

@@ -2,7 +2,7 @@
 //! its slot declares, and `card-2 $title=Sale` on a `comp` layer gives the
 //! composition's slot a value for that instance alone, under `overrides`.
 //!
-//! [D44]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d44-slots-are-named-values-that-layers-follow
+//! [D44]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D044-slots-are-named-values-that-layers-follow.md
 
 use nakkash_format::key::{OVERRIDES, SLOTS};
 use nakkash_format::{Content, Diagnostic, Document, Kind, Result, SlotType, Step};

@@ -10,8 +10,8 @@
 //! `contrast`'s samples the texts read are drawn alone, over and without,
 //! against that same drawing of the frame.
 //!
-//! [D59]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d59-craft-lint-measures-motion-from-the-scene-and-reports-numbers
-//! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+//! [D59]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D059-craft-lint-measures-motion-from-the-scene-and-reports.md
+//! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
 
 mod contrast;
 mod flash;
@@ -46,7 +46,7 @@ pub(crate) fn gates(session: &Session) -> Result<Report> {
     flash.join(contrast);
     // What the scene says a layer does on purpose is not reported ([D132]).
     //
-    // [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d132-check-measures-what-can-show-tells-copies-once-and-skips-what-is-intended
+    // [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D132-check-measures-what-can-show-tells-copies-once-and-skips.md
     let scene = session.scene();
     flash
         .violations
@@ -207,7 +207,7 @@ fn draw_small(
 /// Frame `frame` of `session`'s scene drawn at `shrink` of its size: what
 /// the sheets of `vary` show and its reframing reads ([D78]).
 ///
-/// [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d78-generated-variants-move-along-measured-axes-and-pass-when-they-add-no-error
+/// [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D078-generated-variants-move-along-measured-axes-and-pass-when.md
 pub(crate) fn small(session: &Session, frame: f64, shrink: f64) -> Result<Image> {
     shrunk_by(
         session,

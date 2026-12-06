@@ -8,7 +8,7 @@
 //! a stage with an error stops the stages after it; the engine adds the
 //! fourth, *measure*.
 //!
-//! [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d91-an-agent-fills-a-template-through-a-pinned-instance-a-brief-and-one-merge-point
+//! [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md
 
 use std::collections::BTreeMap;
 use std::fmt;

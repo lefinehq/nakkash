@@ -2,7 +2,7 @@
 //! ([D125]), checked by reading it back as a scene, and with `--report`
 //! drawn again at the picture's size and measured against it.
 //!
-//! [D125]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d125-a-raster-picture-is-traced-into-shared-boundary-colour-regions-under-its-ink
+//! [D125]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D125-a-raster-picture-is-traced-into-shared-boundary-colour.md
 
 use std::fs;
 use std::path::{Path, PathBuf};

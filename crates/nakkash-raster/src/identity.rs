@@ -24,7 +24,7 @@
 //! Each type is hashed by destructuring it whole, so a field added to the
 //! display list does not compile until its identity covers it.
 //!
-//! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+//! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
 
 use std::collections::HashMap;
 use std::hash::Hash;
@@ -304,7 +304,7 @@ impl Hasher {
 /// It covers the background, the blending, every node, the size and the
 /// options.
 ///
-/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
 pub fn frame_identity(
     frame: &crate::list::Frame,
     width: u32,
@@ -356,7 +356,7 @@ pub fn frame_identity(
 /// a shared lock; a new font takes the write lock and drops the entries
 /// whose fonts are gone, so the memo holds only live fonts.
 ///
-/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
 fn font_id(font: &vello_cpu::peniko::FontData) -> Id {
     use std::sync::{Arc, LazyLock, PoisonError, RwLock, Weak};
     /// What owns the bytes an identity was made from.
@@ -403,7 +403,7 @@ pub fn reused() -> u64 {
 /// bit, and a difference is an error naming the identity, since it means
 /// an identity left out something that is drawn. Off by default.
 ///
-/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
 pub fn verify_hit() -> bool {
     use std::sync::OnceLock;
     use std::sync::atomic::{AtomicU64, Ordering};

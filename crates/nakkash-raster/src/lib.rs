@@ -11,8 +11,8 @@
 //! The crate knows nothing about scenes or time: evaluating a scene at a
 //! frame and writing its display list happens before it.
 //!
-//! [D2]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d2-vello-as-the-rasteriser
-//! [D34]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d34-a-layer-tree-renderer-on-vello_cpu
+//! [D2]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D002-vello-as-the-rasteriser.md
+//! [D34]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D034-a-layer-tree-renderer-on-vello-cpu.md
 
 mod accel;
 #[cfg(test)]
@@ -113,5 +113,5 @@ pub use vector::{Level as VectorLevel, Streak as VectorStreak, VectorBlur};
 /// The geometry and font types display lists are made of: vocabulary crates
 /// the rasteriser shares, named from themselves so it stays private ([D37]).
 ///
-/// [D37]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d37-engines-stay-behind-our-own-types
+/// [D37]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D037-engines-stay-behind-our-own-types.md
 pub use {kurbo, peniko};

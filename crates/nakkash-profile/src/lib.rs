@@ -14,8 +14,8 @@
 //! the fuzzer never links the evaluator, which must never be linked by what
 //! it judges ([D103], [D98]).
 //!
-//! [D103]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d103-bugs-are-shrunk-to-minimal-scenes-by-delta-debugging-and-found-by-scenes-generated-from-the-formats-tables-and-judged-by-metamorphic-relations
-//! [D98]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d98-the-evaluator-decides-which-frames-a-change-can-affect-from-the-code-each-frame-ran
+//! [D103]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D103-bugs-are-shrunk-to-minimal-scenes-by-delta-debugging-and.md
+//! [D98]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D098-the-evaluator-decides-which-frames-a-change-can-affect-from.md
 
 pub mod export;
 pub mod merge;

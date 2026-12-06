@@ -107,7 +107,7 @@ fn a_layers_effects_keep_their_order_and_values() {
 /// effects, with its colour and opacity ([D112]); a shadow and an overlay by
 /// another mode add nothing, and a hidden overlay is not drawn.
 ///
-/// [D112]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d112-a-colour-overlay-laid-by-normal-is-drawn-as-its-layers-last-effect
+/// [D112]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D112-a-colour-overlay-laid-by-normal-is-drawn-as-its-layer-last.md
 #[test]
 fn a_normal_overlay_is_the_layers_last_effect_a_fill() {
     let frame = list(

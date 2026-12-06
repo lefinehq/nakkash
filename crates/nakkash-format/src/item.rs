@@ -43,18 +43,18 @@ pub enum Role {
     Stop,
     /// A point a puppet holds or stiffens its mesh at ([D130]).
     ///
-    /// [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are-drawn
+    /// [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are.md
     Pin,
     /// Drawn under its layer where the layer lands, from the layer's alpha
     /// after effects and transform, and laid on what is below by its own
     /// mode: a shadow ([D99]).
     ///
-    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
     Under,
     /// Changes its layer's colours where it lands, keeping its alpha: a
     /// colour overlay ([D99]).
     ///
-    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
     Over,
     /// Holds its layer's time on steps: the layer, its content, masks,
     /// effects and own transform are evaluated at the last step at or
@@ -63,7 +63,7 @@ pub enum Role {
     /// ([D134]). It draws
     /// nothing, so it is not among the effects the layer is drawn with.
     ///
-    /// [D134]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d134-a-layer-may-hold-its-time-on-steps
+    /// [D134]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D134-a-layer-may-hold-its-time-on-steps.md
     Clock,
 }
 
@@ -135,7 +135,7 @@ pub struct ItemKind {
     /// with such an effect is drawn afresh at each moment of its motion
     /// blur, rather than drawn once and moved ([D57]).
     ///
-    /// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d57-motion-blur-samples-a-layers-motion-over-the-shutter
+    /// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D057-motion-blur-samples-a-layer-motion-over-the-shutter.md
     pub timed: bool,
     /// What it draws or does, for people and agents.
     pub doc: &'static str,
@@ -275,13 +275,13 @@ pub const ORDERS: [&str; 5] = ["first", "last", "center", "edges", "random"];
 /// writes after a pivot's id, in corner order: top left, then clockwise
 /// ([D88]).
 ///
-/// [D88]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d88-a-track-is-baked-once-and-applied-as-keys-on-pivots
+/// [D88]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D088-a-track-is-baked-once-and-applied-as-keys-on-pivots.md
 pub const CORNER_SUFFIXES: [&str; 4] = ["tl", "tr", "br", "bl"];
 
 /// The four layers a corner pin's corners rest on, as a scene names them
 /// ([D89]): each corner rests where its layer's anchor lands.
 ///
-/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Pivots {
     /// The corner pivots of the pivot with this id: `<id>-tl`, `<id>-tr`,
@@ -548,7 +548,7 @@ pub static STROKE: Registry = Registry {
 /// How far from one end of each line a stroke draws its taper reaches
 /// ([D124]), 0 at rest: no taper.
 ///
-/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do
+/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do.md
 const fn taper_length(name: &'static str, end: &'static str) -> PropertySpec {
     number(
         name,
@@ -740,7 +740,7 @@ pub static GRADIENT_STROKE: Registry = Registry {
 
 /// What a stroke's taper lengths count ([D124]).
 ///
-/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do
+/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do.md
 const TAPER_UNITS: SettingSpec = SettingSpec {
     name: "taper-units",
     choices: &["share", "px"],
@@ -751,7 +751,7 @@ const TAPER_UNITS: SettingSpec = SettingSpec {
 
 /// What a stroke's lengths are measured in ([D128]).
 ///
-/// [D128]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d128-a-strokes-width-may-be-measured-on-the-screen
+/// [D128]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D128-a-stroke-width-may-be-measured-on-the-screen.md
 const WIDTH_SPACE: SettingSpec = SettingSpec {
     name: "width-space",
     choices: &["layer", "screen"],
@@ -1361,7 +1361,7 @@ pub static BEZIER_WARP: Registry = Registry {
 /// The properties of `corner-pin` ([D89]): its four corners, each in px
 /// it moves from where it rests, on the layer's box or on its pivot.
 ///
-/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
 pub static CORNER_PIN: Registry = Registry {
     kind: "corner-pin",
     rows: &[
@@ -2249,7 +2249,7 @@ pub static SHARPEN: Registry = Registry {
 
 /// The properties of `posterize-time` ([D134]).
 ///
-/// [D134]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d134-a-layer-may-hold-its-time-on-steps
+/// [D134]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D134-a-layer-may-hold-its-time-on-steps.md
 pub static POSTERIZE_TIME: Registry = Registry {
     kind: "posterize-time",
     rows: &[number(
@@ -2643,7 +2643,7 @@ pub static ROUND_CORNERS: Registry = Registry {
 /// The properties of a puppet ([D130]): the mesh it lays over the outlines
 /// above it, whose pins then bend them.
 ///
-/// [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are-drawn
+/// [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are.md
 pub static PUPPET: Registry = Registry {
     kind: "puppet",
     rows: &[
@@ -2666,7 +2666,7 @@ pub static PUPPET: Registry = Registry {
 
 /// The properties of a puppet's pin ([D130]).
 ///
-/// [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are-drawn
+/// [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are.md
 pub static PIN: Registry = Registry {
     kind: "pin",
     rows: &[
@@ -2701,7 +2701,7 @@ pub static PIN: Registry = Registry {
 
 /// The properties of a puppet's starch ([D130]).
 ///
-/// [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are-drawn
+/// [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are.md
 pub static STARCH: Registry = Registry {
     kind: "starch",
     rows: &[
@@ -4731,7 +4731,7 @@ pub static PART_KINDS: [ItemKind; 1] = [ItemKind {
 
 /// Every kind of a puppet's pins ([D130]).
 ///
-/// [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are-drawn
+/// [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are.md
 pub static PINS: [ItemKind; 2] = [
     ItemKind {
         name: "pin",
@@ -4930,7 +4930,7 @@ pub static OVERLAY: Registry = Registry {
 /// layer sits in, measured where the layer lands, never scaled by the
 /// layer's own transform ([D99]).
 ///
-/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
 pub static SHADOW: Registry = Registry {
     kind: "shadow",
     rows: &[
@@ -4989,7 +4989,7 @@ const fn finish_mode(default: &'static str, doc: &'static str) -> SettingSpec {
 /// lands, after its masks, effects and transform. Each kind's role says
 /// whether it lies under its layer or over it.
 ///
-/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
 pub static FINISH: [ItemKind; 2] = [
     ItemKind {
         name: "overlay",
@@ -5145,7 +5145,7 @@ pub mod props {
     /// `taper-start-ease`, `taper-end-ease`, `wave-amount`, `wavelength` and
     /// `wave-phase`, in that order.
     ///
-    /// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do
+    /// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do.md
     pub const STROKE_TAPER: [Prop; 9] = [
         Prop::of(&STROKE, 11),
         Prop::of(&STROKE, 12),

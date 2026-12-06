@@ -9,9 +9,9 @@
 //! | `easing` | the layer's constant-speed keys get `in-out-cubic` |
 //! | `contrast` | the text's fill moves in lightness, hue kept |
 //!
-//! [D20]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d20-quality-is-measured-in-five-layers
-//! [D22]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d22-no-ai-judge
-//! [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d78-generated-variants-move-along-measured-axes-and-pass-when-they-add-no-error
+//! [D20]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D020-quality-is-measured-in-five-layers.md
+//! [D22]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D022-no-ai-judge.md
+//! [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D078-generated-variants-move-along-measured-axes-and-pass-when.md
 
 use std::collections::BTreeSet;
 
@@ -141,7 +141,7 @@ pub(crate) fn improve(made: &mut Made, master: &Session) -> Result<String> {
 /// Says what it did, or `None` when there was nothing to repair, with the
 /// report the variant has now.
 ///
-/// [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d78-generated-variants-move-along-measured-axes-and-pass-when-they-add-no-error
+/// [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D078-generated-variants-move-along-measured-axes-and-pass-when.md
 pub(crate) fn repair_contrast(
     made: &mut Made,
     master: &Session,

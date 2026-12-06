@@ -2,7 +2,7 @@
 //! and locks first, then a row per slot, in a fraction of the scene's size;
 //! and a fill through it, compared with writing the scene's JSON.
 //!
-//! [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d91-an-agent-fills-a-template-through-a-pinned-instance-a-brief-and-one-merge-point
+//! [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md
 
 use std::fs;
 use std::path::{Path, PathBuf};

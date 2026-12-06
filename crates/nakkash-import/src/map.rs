@@ -5,7 +5,7 @@
 //! [`parse_document`], so an import never yields a scene the format rejects;
 //! the [`Mapping`] says what was mapped, defaulted, ignored or not supported.
 //!
-//! [D32]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d32-one-format-for-authored-and-imported-scenes
+//! [D32]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D032-one-format-for-authored-and-imported-scenes.md
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -80,13 +80,13 @@ pub struct Options {
     /// drawn from its outlines, with what it holds that cannot be drawn
     /// reported, and one it could not is reported by its format.
     ///
-    /// [D70]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d70-vector-footage-is-drawn-from-its-outlines
+    /// [D70]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D070-vector-footage-is-drawn-from-its-outlines.md
     pub vectors: BTreeMap<String, Vector>,
     /// Leave the scene's values as the project gives them: no slots for
     /// its words, palette, media and length ([D77]), only those its
     /// controls make. Off by default.
     ///
-    /// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary
+    /// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
     pub plain: bool,
     /// The panel of the template the project came from, for a `.mogrt`
     /// ([`crate::template`]): its controls become slots, and the
@@ -110,7 +110,7 @@ pub struct Video {
 
 /// What a found vector footage file is, as the caller read it ([D70]).
 ///
-/// [D70]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d70-vector-footage-is-drawn-from-its-outlines
+/// [D70]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D070-vector-footage-is-drawn-from-its-outlines.md
 #[derive(Debug, Clone, PartialEq)]
 pub struct Vector {
     /// The name of its format, as reports say it (`PDF`).
@@ -153,7 +153,7 @@ pub struct Import {
     /// Where the scene holds values the project stores, and how each goes
     /// back: what an export writes ([D45]).
     ///
-    /// [D45]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d45-export-patches-the-project-it-came-from
+    /// [D45]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D045-export-patches-the-project-it-came-from.md
     pub sources: Sources,
     /// The rectangles of layers' content its expressions read that
     /// [`Options::layouts`] lacks: measured in this scene and given to the
@@ -260,7 +260,7 @@ pub fn import(project: &Project, options: &Options) -> Result<Import> {
     // A template's logo, palette and type are what its user replaces, so
     // the import locks nothing; a designer locks a master ([D77]).
     //
-    // [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary
+    // [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
     if !walk.mapping.roles.is_empty() {
         json["roles"] = roles::written(&walk.mapping.roles);
         document = read_back(&json)?;
@@ -462,7 +462,7 @@ struct Walk<'p> {
     /// The project's id of each layer written, by the scene composition it
     /// is in and its id: what slot uids are made of ([D91]).
     ///
-    /// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d91-an-agent-fills-a-template-through-a-pinned-instance-a-brief-and-one-merge-point
+    /// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md
     layer_items: HashMap<(Option<String>, String), u32>,
     /// The footage each media layer draws, or would draw, by the number its
     /// mark holds ([`variable::MEDIA`]).
@@ -722,7 +722,7 @@ fn seconds(value: f64) -> String {
 /// by order, and a marker that lasts gives its end too, as `<name>_end`
 /// after it. `None` when it has no marker.
 ///
-/// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary
+/// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
 fn labels(composition: &Composition) -> Option<Json> {
     let mut labels = Map::new();
     let markers = composition
@@ -777,7 +777,7 @@ fn label_name(text: &str) -> String {
 /// is not the scene's default ([D57]); the samples are clamped into the
 /// scene's range.
 ///
-/// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d57-motion-blur-samples-a-layers-motion-over-the-shutter
+/// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D057-motion-blur-samples-a-layer-motion-over-the-shutter.md
 fn shutter(composition: &Composition) -> Option<Json> {
     let blur = composition.motion_blur;
     let default = nakkash_format::shorthand::Shutter::DEFAULT;

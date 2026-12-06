@@ -18,8 +18,8 @@
 //! these calls; the body stays as it was, and must only write the item it
 //! is given.
 //!
-//! [D12]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d12-what-repeatable-means
-//! [D75]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d75-a-frame-is-drawn-on-every-thread-of-its-render
+//! [D12]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D012-what-repeatable-means.md
+//! [D75]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D075-a-frame-is-drawn-on-every-thread-of-its-render.md
 
 use rayon::prelude::*;
 
@@ -193,7 +193,7 @@ pub(crate) fn columns<T: Copy + Default + Send + Sync, S>(
 /// `works` says yes to worked: a band of columns it says no to all of is
 /// neither copied out nor back, and stays as it is in `data` ([D93]).
 ///
-/// [D93]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d93-glow-and-blurs-do-less-of-the-same-work
+/// [D93]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D093-glow-and-blurs-do-less-of-the-same-work.md
 pub(crate) fn columns_in<T: Copy + Send + Sync, S>(
     data: &mut [T],
     width: usize,

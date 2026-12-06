@@ -87,7 +87,7 @@ A separate desk review compared nine renderers:
 - **Rive's renderer:** no general blur.
 - **Blend2D and tiny-skia:** no effects.
 
-We chose Vello for v1 (see [D2](../design/decisions.md#d2-vello-as-the-rasteriser)). The review also found that once drawing is on native code, **encoding becomes the slowest step**, which shaped [D13](../design/decisions.md#d13-codec-licence-policy).
+We chose Vello for v1 (see [D2](../design/decisions/D002-vello-as-the-rasteriser.md)). The review also found that once drawing is on native code, **encoding becomes the slowest step**, which shaped [D13](../design/decisions/D013-codec-licence-policy.md).
 
 ## Prior art
 

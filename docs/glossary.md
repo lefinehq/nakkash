@@ -4,7 +4,7 @@ Status: Draft · 2026-11-15
 
 The words we use in nakkash, and what they mean.
 
-**Address.** The one way to name a layer anywhere in a scene: the ids down to it joined by `/`, then any keys inside it, such as `card/title.fill`. `scene` names the scene itself. See [D43](design/decisions.md#d43-one-layer-address-and-edits-per-instance).
+**Address.** The one way to name a layer anywhere in a scene: the ids down to it joined by `/`, then any keys inside it, such as `card/title.fill`. `scene` names the scene itself. See [D43](design/decisions/D043-one-layer-address-and-edits-per-instance.md).
 
 **Agent.** An AI system that writes and edits scenes, for example a coding assistant or a content pipeline.
 
@@ -14,7 +14,7 @@ The words we use in nakkash, and what they mean.
 
 **Behaviour.** A short description of a whole animation, such as `fade-up 12f stagger 6f`. It is the simplest way to animate.
 
-**Bone.** A *pivot* with a length, which runs from its joint along its own X axis. Layers follow it as their parent, and *IK* turns two of them to reach for a target. See [D127](design/decisions.md#d127-bones-and-two-bone-ik-are-solved-before-layers-are-placed).
+**Bone.** A *pivot* with a length, which runs from its joint along its own X axis. Layers follow it as their parent, and *IK* turns two of them to reach for a target. See [D127](design/decisions/D127-bones-and-two-bone-ik-are-solved-before-layers-are-placed.md).
 
 **Check.** A question nakkash answers about a scene with numbers, without rendering the video. See [Edits and checks](design/edits-and-checks.md).
 
@@ -38,7 +38,7 @@ The words we use in nakkash, and what they mean.
 
 **Golden image.** A stored, approved frame. Tests compare new renders against it to catch changes.
 
-**IK.** Inverse kinematics: turning a chain of *bones* so its end lands on a target, instead of keying each turn. nakkash solves two-bone chains. See [D127](design/decisions.md#d127-bones-and-two-bone-ik-are-solved-before-layers-are-placed).
+**IK.** Inverse kinematics: turning a chain of *bones* so its end lands on a target, instead of keying each turn. nakkash solves two-bone chains. See [D127](design/decisions/D127-bones-and-two-bone-ik-are-solved-before-layers-are-placed.md).
 
 **Jitter.** A modifier that adds a repeatable random shake.
 
@@ -66,7 +66,7 @@ The words we use in nakkash, and what they mean.
 
 **Property.** One animatable value of a layer, such as `opacity` or `rotate`. Every property is listed once in a registry, with a default and a range.
 
-**Puppet.** A shape modifier that lays a mesh over outlines and bends them as its pins move, turn and grow it, as rigidly as it can. The points of the outlines move, so strokes stay sharp. See [D130](design/decisions.md#d130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are-drawn).
+**Puppet.** A shape modifier that lays a mesh over outlines and bends them as its pins move, turn and grow it, as rigidly as it can. The points of the outlines move, so strokes stay sharp. See [D130](design/decisions/D130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are.md).
 
 **Rasterise.** Turn shapes and text into pixels.
 
@@ -82,7 +82,7 @@ The words we use in nakkash, and what they mean.
 
 **Shutter angle.** How much motion blur a frame gets, named after the film-camera setting.
 
-**Slot.** A named, typed value a scene or a composition declares for change, such as `accent` or `title`. Values that follow it are written `"$id"`; an instance can give it its own value in `overrides`. See [D44](design/decisions.md#d44-slots-are-named-values-that-layers-follow).
+**Slot.** A named, typed value a scene or a composition declares for change, such as `accent` or `title`. Values that follow it are written `"$id"`; an instance can give it its own value in `overrides`. See [D44](design/decisions/D044-slots-are-named-values-that-layers-follow.md).
 
 **Track.** The keys of one property over time. Presets, `anim` strings and keyframe lists all become tracks.
 

@@ -9,7 +9,7 @@ use super::*;
 /// overlay's slot paints `overlay`, a shadow's `shadow`, the same word a
 /// drop shadow effect's gets.
 ///
-/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
 #[test]
 fn a_finish_colour_paints_its_kind() {
     let raw = json!({"nakkash":1,"dur":"1s",

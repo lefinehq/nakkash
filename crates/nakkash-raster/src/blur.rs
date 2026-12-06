@@ -81,7 +81,7 @@ fn scales(space: &Space) -> [f32; 2] {
 /// the bits of the first. Runs of a value that is not finite, and windows
 /// whose sum is not, are worked out pixel by pixel as before.
 ///
-/// [D93]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d93-glow-and-blurs-do-less-of-the-same-work
+/// [D93]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D093-glow-and-blurs-do-less-of-the-same-work.md
 fn box_pass(line: &mut [Pixel], whole: usize, part: f32, edges: Edges, padded: &mut Vec<Pixel>) {
     let n = line.len();
     if n == 0 || (whole == 0 && part <= 0.0) {
@@ -152,7 +152,7 @@ fn box_pass(line: &mut [Pixel], whole: usize, part: f32, edges: Edges, padded: &
 /// [`box_pass`] as it was before it stepped over runs: its reference
 /// ([D90], rule 7), which tests hold it to bit for bit.
 ///
-/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
 #[cfg(test)]
 fn box_pass_reference(
     line: &mut [Pixel],
@@ -213,7 +213,7 @@ fn along(pixels: &mut Pixels, way: usize, radius: f32, passes: usize, edges: Edg
         // radius and with either edges. (A `-0.0` comes out `+0.0`, so a
         // line holding one is passed as any other.)
         //
-        // [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+        // [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
         if line.iter().all(|p| p.iter().all(|c| c.to_bits() == 0)) {
             return;
         }
@@ -231,7 +231,7 @@ fn along(pixels: &mut Pixels, way: usize, radius: f32, passes: usize, edges: Edg
             // written before it is a grid, so it is asked for zeroed: a
             // fresh mapping is never written, a kept block is set to zero.
             //
-            // [D93]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d93-glow-and-blurs-do-less-of-the-same-work
+            // [D93]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D093-glow-and-blurs-do-less-of-the-same-work.md
             let held = par::columns_holding(data, width, |p| p.iter().any(|c| c.to_bits() != 0));
             let mut bands = memory::cleared(width * height);
             par::columns_in(data, width, height, &mut bands, |x| held[x], Vec::new, line);
@@ -407,9 +407,9 @@ pub(crate) const GLOW_OPERATIONS: &[&str] = &[
 /// alone. With `colors` `a-and-b` the light takes the colour its ramp
 /// gives at its level ([`GlowRamp`], [D137], [D140]).
 ///
-/// [D123]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d123-a-glow-holds-each-colour-channel-against-its-threshold
-/// [D137]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d137-a-glow-may-light-in-its-own-a-and-b-colours
-/// [D140]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d140-a-glow-may-be-based-on-alpha
+/// [D123]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D123-a-glow-holds-each-colour-channel-against-its-threshold.md
+/// [D137]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D137-a-glow-may-light-in-its-own-a-and-b-colours.md
+/// [D140]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D140-a-glow-may-be-based-on-alpha.md
 pub(crate) fn glow_plan(values: &[ParamValue], space: &Space) -> Glow {
     let (threshold, radius, intensity) = (number(values, 0), number(values, 1), number(values, 2));
     let [x, y] = ways(choice(values, 8));
@@ -515,8 +515,8 @@ pub(crate) fn glow(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
 /// is that colour times the level, its alpha kept. Equal A and B colours
 /// light every covered px in that colour, as bright as its level.
 ///
-/// [D137]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d137-a-glow-may-light-in-its-own-a-and-b-colours
-/// [D140]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d140-a-glow-may-be-based-on-alpha
+/// [D137]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D137-a-glow-may-light-in-its-own-a-and-b-colours.md
+/// [D140]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D140-a-glow-may-be-based-on-alpha.md
 pub(crate) fn glow_ramp_light(p: Pixel, ramp: &GlowRamp, based_on: GlowBase) -> Pixel {
     let level = match based_on {
         GlowBase::ColorChannels => LUMA[0] * p[0] + LUMA[1] * p[1] + LUMA[2] * p[2],
@@ -539,7 +539,7 @@ const LUMA: [f32; 3] = [0.2126, 0.7152, 0.0722];
 /// play no part in the test, so a dark opaque pixel lights as much as a
 /// bright one.
 ///
-/// [D140]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d140-a-glow-may-be-based-on-alpha
+/// [D140]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D140-a-glow-may-be-based-on-alpha.md
 pub(crate) fn glow_alpha_light(p: Pixel, threshold: f32) -> Pixel {
     match p[3] {
         a if a > 0.0 && a >= threshold => p,

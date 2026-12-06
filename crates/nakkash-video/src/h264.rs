@@ -4,7 +4,7 @@
 //! a backend only hands back planes; one loaded at run time for the other
 //! platforms slots in beside the system's in `backend`.
 //!
-//! [D60]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d60-h264-footage-decodes-through-the-systems-decoder
+//! [D60]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D060-h-264-footage-decodes-through-the-system-decoder.md
 
 use nakkash_format::{Diagnostic, Kind, Result};
 

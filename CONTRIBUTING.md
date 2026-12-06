@@ -7,7 +7,7 @@ Thank you for helping. This project aims to be a codebase people enjoy reading, 
 nakkash needs more than Rust code, and you are welcome whichever of these you are:
 
 - **Rust developers:** the renderer, the import, the encoders and the checks. Start with [Architecture](ARCHITECTURE.md) and the rules below.
-- **Motion designers:** tell us where a render looks wrong, which presets and easings you reach for, and what a professional result needs. Taste is judged by people, never by a model ([D20](docs/design/decisions.md#d20-quality-is-measured-in-five-layers), [D22](docs/design/decisions.md#d22-no-ai-judge)).
+- **Motion designers:** tell us where a render looks wrong, which presets and easings you reach for, and what a professional result needs. Taste is judged by people, never by a model ([D20](docs/design/decisions/D020-quality-is-measured-in-five-layers.md), [D22](docs/design/decisions/D022-no-ai-judge.md)).
 - **People who work in desktop compositing and editing tools:** import your own `.aep` projects and `.mogrt` templates, and open an issue when a frame does not match. A project that renders wrong is the most useful bug report we can get.
 
 ## Before you commit
@@ -20,7 +20,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-CI runs these commands on Linux on every pull request and again in the merge queue, and on Linux and macOS on each push to `development` and `main`. Pull requests also run the quick jobs (formatting, cargo-deny and the hygiene checks) and the examples' check: `cargo nextest run -p nakkash-cli --test examples`, which runs `nakkash check`, pixel gates included, on every scene in `examples/` and fails on anything it finds ([D107](docs/design/decisions.md#d107-every-shipped-example-passes-the-whole-check-on-every-pull-request)). Run it before you open a pull request that changes what a scene draws or what the check reports, or that edits an example: it takes about 4 minutes on four threads.
+CI runs these commands on Linux on every pull request and again in the merge queue, and on Linux and macOS on each push to `development` and `main`. Pull requests also run the quick jobs (formatting, cargo-deny and the hygiene checks) and the examples' check: `cargo nextest run -p nakkash-cli --test examples`, which runs `nakkash check`, pixel gates included, on every scene in `examples/` and fails on anything it finds ([D107](docs/design/decisions/D107-every-shipped-example-passes-the-whole-check-on-every-pull.md)). Run it before you open a pull request that changes what a scene draws or what the check reports, or that edits an example: it takes about 4 minutes on four threads.
 
 ## Branches
 
@@ -79,7 +79,7 @@ Diagnostic::unknown("curve", "fast", ["linear", "ease-out"]); // lists the allow
 Diagnostic::new(Kind::Conflict, "`font` only applies to text layers").at("font");
 ```
 
-- **`syntax`, `unknown`, `new(kind, …)`, `io`** start a diagnostic. `unknown` writes the list of allowed names itself, so pass the names from their table (names are data, [D27](docs/design/decisions.md#d27-one-generic-property-model)).
+- **`syntax`, `unknown`, `new(kind, …)`, `io`** start a diagnostic. `unknown` writes the list of allowed names itself, so pass the names from their table (names are data, [D27](docs/design/decisions/D027-one-generic-property-model.md)).
 - **`expected`** sets the accepted form, with an example. `or_expected` adds another form to it.
 - **`at`** sets the place where the error happened: an `Address` for anything inside the scene (`Place::of_layer(id)` for a layer), or text for a place outside it, such as a key in an imported file. **`under`** puts an outer path in front of it, so a nested parser reports its own place and the caller adds the key: `parse().map_err(|e| e.under("rect"))`.
 - **Every `Syntax` and `UnknownName` error has an expected form.** A test for a new error should check it.
@@ -146,7 +146,7 @@ Logs go to stderr, never stdout, so command output stays clean for agents. They 
 
 - **Every change comes with tests.** New behaviour gets a test that fails without it; a bug fix gets a test that reproduces the bug. Tests ship in the same commit as the code.
 - **Document the code.** Every crate and module starts with a `//!` doc saying what it is for and where it sits in the pipeline. Every public item has a `///` doc. Non-obvious logic gets a short comment saying why.
-- **Use our own vocabulary.** We do not use other products' names or trademarks in code, identifiers, docs or examples. Other tools may be named only in factual, reproducible benchmark comparisons. See [D18](docs/design/decisions.md#d18-naming-rule).
+- **Use our own vocabulary.** We do not use other products' names or trademarks in code, identifiers, docs or examples. Other tools may be named only in factual, reproducible benchmark comparisons. See [D18](docs/design/decisions/D018-naming-rule.md).
 - **Write docs the way we write docs.** See [How we write docs](docs/README.md#how-we-write-docs).
 - **Print numbers with `nakkash_format::fmt_num`** so output is stable.
 

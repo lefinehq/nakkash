@@ -1,7 +1,7 @@
 //! Unit tests for `src/puppet.rs` ([D130]): the mesh, the solver, how the
 //! outlines are carried, and a puppet in a scene.
 //!
-//! [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are-drawn
+//! [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are.md
 
 use super::*;
 use crate::{ContentState, SceneGraph, ShapeDraw, evaluate};

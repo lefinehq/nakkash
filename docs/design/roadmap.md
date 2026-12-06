@@ -55,7 +55,7 @@ These are throwaway tests on 3–5 of the lead designer's real projects. Each te
 - swap, reframe, cut down, localise and reinterpret
 - batch rendering
 
-See [Variants](variants.md). Roles, locks and batches are done ([plan](../plans/2026-11-18-variant-surface.md)). Every imported template names its words, palette, media and timing as slots next ([plan](../plans/2026-11-24-template-slots.md), [D77](decisions.md#d77-every-imported-template-names-what-a-designer-would-vary)); beats and the style profile come after.
+See [Variants](variants.md). Roles, locks and batches are done ([plan](../plans/2026-11-18-variant-surface.md)). Every imported template names its words, palette, media and timing as slots next ([plan](../plans/2026-11-24-template-slots.md), [D77](decisions/D077-every-imported-template-names-what-a-designer-would-vary.md)); beats and the style profile come after.
 
 **Release:** 0.3.
 
@@ -70,7 +70,7 @@ Several masters, each turned into a full set of variants. We measure:
 
 ## Next
 
-- A roadmap for creating videos from scratch. Its first plan gives agents choreography as data, examples and a guide ([plan](../plans/2026-11-23-choreography.md), [D72](decisions.md#d72-scenes-written-from-scratch-get-choreography-as-data-and-a-guide)).
+- A roadmap for creating videos from scratch. Its first plan gives agents choreography as data, examples and a guide ([plan](../plans/2026-11-23-choreography.md), [D72](decisions/D072-scenes-written-from-scratch-get-choreography-as-data-and-a.md)).
 - The extended tier (see [Features](features.md#extended-tier-phase-2)).
 - A direct `.aep` reader.
 - `.mogrt` templates, read as the project inside them ([plan](../plans/2026-11-19-mogrt.md)).

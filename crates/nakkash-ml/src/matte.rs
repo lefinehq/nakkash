@@ -20,7 +20,7 @@
 //! Growing, shrinking and feathering run at a quarter of the frame's size,
 //! as they were measured.
 //!
-//! [D87]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d87-an-objects-matte-is-its-segmentation-refined-at-its-edge
+//! [D87]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D087-an-object-matte-is-its-segmentation-refined-at-its-edge.md
 
 use nakkash_baked::GraphRun;
 use nakkash_format::Result;

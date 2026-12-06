@@ -60,7 +60,7 @@ pub(super) fn effects(
 /// for a shadow, and for an overlay by any other mode, which the renderer
 /// leaves out ([`crate::undrawn`]).
 ///
-/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
 fn overlay(item: &ItemState) -> Result<Option<Effect>> {
     use nakkash_format::item::props::{OVERLAY_COLOR, OVERLAY_OPACITY};
     if !drawn(item) {
@@ -93,7 +93,7 @@ pub(crate) fn drawn(item: &ItemState) -> bool {
 /// # Errors
 /// The error `effects` holds.
 ///
-/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
 pub(super) fn pinned(
     effects: Result<Vec<Effect>>,
     node: &NodeState,

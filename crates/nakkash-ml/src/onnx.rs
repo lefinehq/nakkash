@@ -16,7 +16,7 @@
 //! Subgraphs (the branches of `If`, the bodies of `Loop` and `Scan`) are
 //! read like the main graph.
 //!
-//! [D84]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d84-models-are-untrusted-input
+//! [D84]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D084-models-are-untrusted-input.md
 
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom};

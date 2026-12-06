@@ -30,9 +30,9 @@
 //! behind, read as above, and its fill against its outline, each read in
 //! the frame as drawn.
 //!
-//! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
-//! [D104]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d104-the-checks-measure-text-where-it-can-show
-//! [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d132-check-measures-what-can-show-tells-copies-once-and-skips-what-is-intended
+//! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
+//! [D104]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D104-the-checks-measure-text-where-it-can-show.md
+//! [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D132-check-measures-what-can-show-tells-copies-once-and-skips.md
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;

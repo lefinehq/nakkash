@@ -13,7 +13,7 @@ pub const ASSET_VERSION: u32 = 1;
 /// What every baked asset says about itself, whatever it holds: the request
 /// it answers, the clip it was made from and what made it ([D85]).
 ///
-/// [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d85-baked-results-enter-the-scene-as-requests-on-video-layers
+/// [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D085-baked-results-enter-the-scene-as-requests-on-video-layers.md
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest<T> {

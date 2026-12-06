@@ -129,7 +129,7 @@ const KEYS_FORM: &str = r#"a list of keys, each [time, words] or {"t":time,"v":w
 /// The keys of a text layer's words, `anim.text` ([D92]): a key list in
 /// time order, each value a string, held to the next key.
 ///
-/// [D92]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d92-a-text-layers-words-may-be-keyed
+/// [D92]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D092-a-text-layer-words-may-be-keyed.md
 fn keys(track: &TrackDoc, fps: f64) -> Result<Vec<TextKey>> {
     let TrackDoc::Keys(docs) = track else {
         return Err(Diagnostic::new(

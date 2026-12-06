@@ -2,8 +2,8 @@
 //! file takes AAC-LC from the system's encoder, where it has one ([D13]); a
 //! QuickTime file takes 16-bit PCM, dithered down from the mix's floats.
 //!
-//! [D13]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d13-codec-licence-policy
-//! [D56]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d56-audio-layers-mixed-at-48-khz-and-read-by-effects
+//! [D13]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D013-codec-licence-policy.md
+//! [D56]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D056-audio-layers-mixed-at-48-khz-and-read-by-effects.md
 
 use nakkash_format::{Diagnostic, Kind, Result};
 

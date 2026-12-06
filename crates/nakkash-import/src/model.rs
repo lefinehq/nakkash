@@ -126,7 +126,7 @@ pub struct Composition {
     /// The controls of the template panel made from it, in a `.mogrt`'s
     /// project ([D53]); empty otherwise.
     ///
-    /// [D53]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d53-a-mogrt-imports-as-its-project-with-its-controls-as-slots
+    /// [D53]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D053-a-mogrt-imports-as-its-project-with-its-controls-as-slots.md
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub panel: Vec<PanelControl>,
 }
@@ -398,7 +398,7 @@ pub struct Property {
     /// Where its value is in the file it was decoded from, when it is a
     /// static value the export can write back ([D45]).
     ///
-    /// [D45]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d45-export-patches-the-project-it-came-from
+    /// [D45]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D045-export-patches-the-project-it-came-from.md
     #[serde(skip)]
     pub origin: Option<Origin>,
 }

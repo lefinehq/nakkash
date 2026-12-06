@@ -12,7 +12,7 @@
 //! a failing comparison writes what it drew next to the target directory as
 //! `<scene>-<frame>.actual.png`.
 //!
-//! [D12]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d12-what-repeatable-means
+//! [D12]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D012-what-repeatable-means.md
 
 use std::path::PathBuf;
 

@@ -6,7 +6,7 @@
 //! it opens, through the [`TARGET`] log target, which the CLI shows whatever
 //! its log level, as it shows deprecations.
 //!
-//! [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+//! [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
 
 use std::fmt;
 

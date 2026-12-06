@@ -7,7 +7,7 @@
 //! written is a given JSON value, the entries of a container, and the
 //! whitespace that starts a line.
 //!
-//! [D105]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d105-an-edit-writes-over-the-text-it-read
+//! [D105]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D105-an-edit-writes-over-the-text-it-read.md
 
 use std::ops::Range;
 

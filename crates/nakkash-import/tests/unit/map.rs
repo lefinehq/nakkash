@@ -2980,7 +2980,7 @@ mod dashes {
 
 /// A stroke's taper and wave ([D124]).
 ///
-/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do
+/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do.md
 mod tapers {
     use pretty_assertions::assert_eq;
     use serde_json::{Value as Json, json};

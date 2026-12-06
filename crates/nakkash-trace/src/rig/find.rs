@@ -1,7 +1,7 @@
 //! The figure's medial axis as a tree, its limbs, and the joints along
 //! them ([D141]).
 //!
-//! [D141]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d141-a-traced-figure-is-split-into-rig-parts-along-its-medial-axis
+//! [D141]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D141-a-traced-figure-is-split-into-rig-parts-along-its-medial.md
 
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;

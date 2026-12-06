@@ -17,8 +17,8 @@
 //! format has no colour-space key yet, and linear-light blending ([D21]) is
 //! refused by the rasteriser until it can draw it.
 //!
-//! [D21]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d21-linear-light-float-compositing
-//! [D34]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d34-a-layer-tree-renderer-on-vello_cpu
+//! [D21]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D021-linear-light-float-compositing.md
+//! [D34]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D034-a-layer-tree-renderer-on-vello-cpu.md
 
 mod effect;
 mod mask;
@@ -154,7 +154,7 @@ impl Canvas {
 /// evaluated from the graph, never from the frame's state, so the layers a
 /// list hides do not reach it either.
 ///
-/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
 pub(crate) struct Moments<'a> {
     /// The graph the moments are evaluated in.
     graph: &'a SceneGraph,
@@ -260,7 +260,7 @@ fn nodes(sources: Sources<'_>, at: Canvas, state: &FrameState) -> Result<Vec<Nod
 /// projected layer laid plainly: normal blend mode, no matte, not
 /// adjusting), after the others, which draw whole in turn.
 ///
-/// [D131]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d131-planes-that-cross-are-resolved-px-by-px
+/// [D131]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D131-planes-that-cross-are-resolved-px-by-px.md
 fn crossing(drawn: Vec<Node>) -> Vec<Node> {
     let resolvable = |node: &Node| match node {
         Node::Layer(layer) => {
@@ -306,7 +306,7 @@ impl ReadLayers {
 /// order, except that each run of adjacent 3D nodes draws back to front
 /// ([`back_to_front`]); a flat node between two runs keeps them apart.
 ///
-/// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d58-25d-layers-are-planes-projected-through-a-camera
+/// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
 #[cfg(test)]
 pub(crate) fn paint_order(state: &FrameState) -> Vec<usize> {
     paint_groups(state).into_iter().flatten().collect()
@@ -317,7 +317,7 @@ pub(crate) fn paint_order(state: &FrameState) -> Vec<usize> {
 /// planes cross where both show, which are one group, back to front, so
 /// the rasteriser resolves them px by px ([D131]).
 ///
-/// [D131]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d131-planes-that-cross-are-resolved-px-by-px
+/// [D131]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D131-planes-that-cross-are-resolved-px-by-px.md
 pub(crate) fn paint_groups(state: &FrameState) -> Vec<Vec<usize>> {
     // A node that draws nothing, such as a pivot, splits no run.
     let visible: Vec<usize> = (0..state.nodes.len())
@@ -366,7 +366,7 @@ struct Seen {
 /// orders theirs, its depth its deepest centre's and its place in the list
 /// its first member's. A run with no such pair draws as it always did.
 ///
-/// [D131]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d131-planes-that-cross-are-resolved-px-by-px
+/// [D131]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D131-planes-that-cross-are-resolved-px-by-px.md
 fn back_to_front(state: &FrameState, run: &[usize]) -> Vec<Vec<usize>> {
     let seen: Vec<Seen> = run
         .iter()
@@ -747,7 +747,7 @@ const MOVED_GROWTH: u32 = 2;
 ///   shape is, effects and all, up to [`MOVED_GROWTH`] times its samples:
 ///   moved once, its particles would stand still over the shutter.
 ///
-/// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d57-motion-blur-samples-a-layers-motion-over-the-shutter
+/// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D057-motion-blur-samples-a-layer-motion-over-the-shutter.md
 fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Result<Option<Node>> {
     let graph = sources.graph;
     let comp = at.graph(graph);
@@ -823,7 +823,7 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
         // A corner pin is laid through its corners at each moment too,
         // paired with the layer's move then ([D89]).
         //
-        // [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+        // [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
         let moments: Vec<Rc<NodeMoment>> = match frame_node.pins.is_empty() {
             true => Vec::new(),
             false => frames.iter().map(|&frame| moment(frame)).collect(),
@@ -955,8 +955,8 @@ fn effect_space(node: &NodeState) -> Affine {
 /// straight into it ([D54]), or a shape or text layer's effects run over
 /// it after its transform ([D120]).
 ///
-/// [D54]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d54-a-collapsed-composition-draws-into-the-canvas-it-sits-in
-/// [D120]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d120-a-collapsed-shape-or-text-layer-runs-its-effects-after-its-transform
+/// [D54]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D054-a-collapsed-composition-draws-into-the-canvas-it-sits-in.md
+/// [D120]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D120-a-collapsed-shape-or-text-layer-runs-its-effects-after-its.md
 fn drawing(
     sources: Sources<'_>,
     compiled: &GraphNode,
@@ -1157,7 +1157,7 @@ fn drawing(
 /// the outer camera's, in the coordinates of the group `node`'s transform
 /// moves.
 ///
-/// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d58-25d-layers-are-planes-projected-through-a-camera
+/// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
 fn joined(inner: &FrameState, view: &View, node: &NodeState) -> FrameState {
     let outer = node.space.unwrap_or_else(|| space::lift(node.transform));
     let back = space::projective(node.transform).inverse();
@@ -1177,7 +1177,7 @@ fn joined(inner: &FrameState, view: &View, node: &NodeState) -> FrameState {
 /// How a 3D node's drawing is laid onto its canvas: its plane through the
 /// camera ([D58]); `None` for a flat node, which its transform places.
 ///
-/// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d58-25d-layers-are-planes-projected-through-a-camera
+/// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
 fn projection(node: &NodeState) -> Option<Projection> {
     node.plane.map(|plane| Projection::new(homography(plane)))
 }
@@ -1204,7 +1204,7 @@ fn rect(shape: &RectShape, rgba: [f64; 4]) -> Node {
 /// every frame. The picture's errors are placed at `image`, and name the
 /// file.
 ///
-/// [D70]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d70-vector-footage-is-drawn-from-its-outlines
+/// [D70]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D070-vector-footage-is-drawn-from-its-outlines.md
 fn image(content: &ImageContent, pictures: &Pictures<'_>) -> Result<Option<Node>> {
     let Some(path) = &content.path else {
         return Ok(None);

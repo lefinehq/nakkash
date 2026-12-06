@@ -7,7 +7,7 @@
 //! in, so layers held at one rate step together wherever each starts.
 //! Whether it shows, its parents and the camera follow the moment itself.
 //!
-//! [D134]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d134-a-layer-may-hold-its-time-on-steps
+//! [D134]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D134-a-layer-may-hold-its-time-on-steps.md
 
 use nakkash_format::item::props;
 

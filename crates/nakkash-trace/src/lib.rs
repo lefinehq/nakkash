@@ -40,9 +40,9 @@
 //! ([`nakkash_raster::memory::budget`]), refusing a picture whose work
 //! would pass it.
 //!
-//! [D125]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d125-a-raster-picture-is-traced-into-shared-boundary-colour-regions-under-its-ink
-//! [D141]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d141-a-traced-figure-is-split-into-rig-parts-along-its-medial-axis
-//! [D126]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d126-ink-is-traced-as-strokes-along-its-centrelines-their-width-a-taper
+//! [D125]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D125-a-raster-picture-is-traced-into-shared-boundary-colour.md
+//! [D141]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D141-a-traced-figure-is-split-into-rig-parts-along-its-medial.md
+//! [D126]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D126-ink-is-traced-as-strokes-along-its-centrelines-their-width-a.md
 
 mod colour;
 mod distance;

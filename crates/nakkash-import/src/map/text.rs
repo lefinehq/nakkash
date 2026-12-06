@@ -184,7 +184,7 @@ impl Walk<'_> {
     /// time, keyed or from an expression, become held keys of the layer's
     /// words over the document they start from ([D92]).
     ///
-    /// [D92]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d92-a-text-layers-words-may-be-keyed
+    /// [D92]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D092-a-text-layer-words-may-be-keyed.md
     fn document(&mut self, property: &Property, out: &mut Out, place: &Place<'_>) {
         let baked = self.evaluated(property, place);
         let document = match &property.value {
@@ -231,7 +231,7 @@ impl Walk<'_> {
     /// in the style of the first key's first characters and paragraph; a
     /// key whose own style differs is reported, its words kept.
     ///
-    /// [D92]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d92-a-text-layers-words-may-be-keyed
+    /// [D92]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D092-a-text-layer-words-may-be-keyed.md
     fn keyed_words(
         &mut self,
         keys: &[Keyframe],

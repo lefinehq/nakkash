@@ -2,7 +2,7 @@ Status: Accepted · 2026-11-30
 
 # A minimal-repro factory and a scene fuzzer
 
-**Goal:** nakkash finds and shrinks its own bugs ([D103](../design/decisions.md#d103-bugs-are-shrunk-to-minimal-scenes-by-delta-debugging-and-found-by-scenes-generated-from-the-formats-tables-and-judged-by-metamorphic-relations)). `nakkash reduce` turns a scene and a predicate into the smallest scene that keeps it, written as a case a test replays; `nakkash fuzz` generates and mutates scenes from the format's tables, judges them by metamorphic relations, keeps the ones that reach new code and hands every violation to `reduce`.
+**Goal:** nakkash finds and shrinks its own bugs ([D103](../design/decisions/D103-bugs-are-shrunk-to-minimal-scenes-by-delta-debugging-and.md)). `nakkash reduce` turns a scene and a predicate into the smallest scene that keeps it, written as a case a test replays; `nakkash fuzz` generates and mutates scenes from the format's tables, judges them by metamorphic relations, keeps the ones that reach new code and hands every violation to `reduce`.
 
 ```text
 $ nakkash reduce film.json --predicate 'relation still-blur' --out cases/keyed-text-blur
@@ -12,7 +12,7 @@ $ nakkash fuzz run --out runs/r1 --jobs 2 --production-threads 2 --minutes 60 --
 
 ## Where we start
 
-The triage of the showcase films (2026-11-30) found 19 engine findings by watching frames, and cut each to a repro by hand: 20 scenes of 212 to 757 bytes. Nothing in the repository makes a repro, generates a scene, or checks a relation between two renders; the only frame-level oracles are the golden images, the thread-count test of [D75](../design/decisions.md#d75-a-frame-is-drawn-on-every-thread-of-its-render) on a fixed set, and the fidelity corpus against references. The evaluator ([D98](../design/decisions.md#d98-the-evaluator-decides-which-frames-a-change-can-affect-from-the-code-each-frame-ran)) counts the functions a frame runs, with a build made with coverage counters.
+The triage of the showcase films (2026-11-30) found 19 engine findings by watching frames, and cut each to a repro by hand: 20 scenes of 212 to 757 bytes. Nothing in the repository makes a repro, generates a scene, or checks a relation between two renders; the only frame-level oracles are the golden images, the thread-count test of [D75](../design/decisions/D075-a-frame-is-drawn-on-every-thread-of-its-render.md) on a fixed set, and the fidelity corpus against references. The evaluator ([D98](../design/decisions/D098-the-evaluator-decides-which-frames-a-change-can-affect-from.md)) counts the functions a frame runs, with a build made with coverage counters.
 
 A child `nakkash render --digest` of a small scene takes 10 to 20 ms on the Mac (release, one thread), so a probe per test is affordable.
 

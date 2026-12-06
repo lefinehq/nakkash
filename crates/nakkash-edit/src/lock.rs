@@ -1,7 +1,7 @@
 //! Locks on edits ([D51]): an edit that touches what the scene locks is
 //! refused, naming the lock, before it is made.
 //!
-//! [D51]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d51-locks-are-refused-in-the-edit
+//! [D51]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D051-locks-are-refused-in-the-edit.md
 
 use std::collections::BTreeSet;
 

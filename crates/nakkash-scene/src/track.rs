@@ -270,7 +270,7 @@ impl Track {
     /// anchor. So a discrete change shows at the frame it is keyed at,
     /// whole, and what moves without jumps still moves over the shutter.
     ///
-    /// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d57-motion-blur-samples-a-layers-motion-over-the-shutter
+    /// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D057-motion-blur-samples-a-layer-motion-over-the-shutter.md
     pub fn sample_near(&self, frame: f64, anchor: f64) -> Value {
         let value = self.sample(frame);
         let jumps = |s: &Segment| s.eases().any(|ease| ease.stretch(0.0).is_some());

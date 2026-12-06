@@ -21,7 +21,7 @@
 //! An import that was not given a font asks [`FontSet::fallback`] for the
 //! face to write in its place, and reports it.
 //!
-//! [D33]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d33-text-is-shaped-from-font-assets
+//! [D33]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D033-text-is-shaped-from-font-assets.md
 
 mod ask;
 mod caps;
@@ -54,5 +54,5 @@ pub use typeset::Typesetter;
 /// rasteriser share, from its own vocabulary crate, so the shaper stays
 /// private ([D37]).
 ///
-/// [D37]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d37-engines-stay-behind-our-own-types
+/// [D37]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D037-engines-stay-behind-our-own-types.md
 pub use linebender_resource_handle::FontData;

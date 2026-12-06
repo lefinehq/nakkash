@@ -7,7 +7,7 @@
 //! other than spaces, words between spaces and line breaks, and lines as the
 //! project last laid the text out (its paragraphs when it stores no layout).
 //!
-//! [D64]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d64-a-selector-may-choose-each-part-by-its-own-amount
+//! [D64]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D064-a-selector-may-choose-each-part-by-its-own-amount.md
 
 use crate::model::{Child, Group, Property, Stream, TextDocument, Value};
 

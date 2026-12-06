@@ -2,7 +2,7 @@
 //! from ([D53]): each `CCtl` list of its `CIF3`, with the id, the kind and
 //! the `CPrp` targets of the control.
 //!
-//! [D53]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d53-a-mogrt-imports-as-its-project-with-its-controls-as-slots
+//! [D53]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D053-a-mogrt-imports-as-its-project-with-its-controls-as-slots.md
 
 use std::collections::BTreeMap;
 

@@ -36,7 +36,7 @@
 //! from inside it (a keep function that allocates) stops the process with
 //! a message, since a panic may not unwind out of an allocator.
 //!
-//! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+//! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
 
 mod chain;
 mod class;
@@ -60,7 +60,7 @@ pub const BIG: usize = 1 << 20;
 /// uses; smaller blocks go to the system allocator ([D90]). Installed with
 /// `#[global_allocator] static ALLOCATOR: GivesBack = GivesBack;`.
 ///
-/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
 #[derive(Debug, Clone, Copy, Default)]
 pub struct GivesBack;
 

@@ -30,7 +30,7 @@ use crate::stage::{stage, stage_ok};
 
 /// The folder of the cache that keeps baked assets ([D85]).
 ///
-/// [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d85-baked-results-enter-the-scene-as-requests-on-video-layers
+/// [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D085-baked-results-enter-the-scene-as-requests-on-video-layers.md
 pub const BAKED_FOLDER: &str = "baked";
 
 /// One scene and the results of the steps run on it. Methods run their steps
@@ -42,7 +42,7 @@ pub struct Session {
     /// The instance the scene was merged from, if it was ([D91]): then
     /// `path` is the template's, which the session never writes.
     ///
-    /// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d91-an-agent-fills-a-template-through-a-pinned-instance-a-brief-and-one-merge-point
+    /// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md
     instance: Option<PathBuf>,
     /// The scene as read or last edited.
     doc: Document,
@@ -58,7 +58,7 @@ pub struct Session {
     /// The last version of the scene that was checked before an edit, which
     /// the check after the edit starts from ([D79]).
     ///
-    /// [D79]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d79-an-edit-checks-only-what-it-can-change
+    /// [D79]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D079-an-edit-checks-only-what-it-can-change.md
     before: Option<Arc<Before>>,
     /// Where locked fonts are loaded from; this user's cache when unset.
     font_cache: Option<Cache>,
@@ -74,7 +74,7 @@ pub struct Session {
     /// What renders hand the float canvas's work to, if anything ([D74]):
     /// approximate frames, never the reference.
     ///
-    /// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d74-an-opt-in-gpu-path-approximates-the-cpu-reference
+    /// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
     accelerator: Option<Arc<dyn Accelerator>>,
 }
 
@@ -90,7 +90,7 @@ impl Session {
     /// listing every error of the first stage that has any
     /// ([`crate::instance::open`] gives them as problems).
     ///
-    /// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d91-an-agent-fills-a-template-through-a-pinned-instance-a-brief-and-one-merge-point
+    /// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md
     pub fn open(path: impl Into<PathBuf>) -> Result<Self> {
         let path = path.into();
         let text = stage("read", || {
@@ -133,7 +133,7 @@ impl Session {
     /// A session on `raw`, the scene an instance at `instance` makes of the
     /// template at `template` ([D91]).
     ///
-    /// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d91-an-agent-fills-a-template-through-a-pinned-instance-a-brief-and-one-merge-point
+    /// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md
     ///
     /// # Errors
     /// The first problem in `raw` as a scene.
@@ -194,7 +194,7 @@ impl Session {
     /// in `fonts`, or one for a file that is not a font; for a lock, one for
     /// a face the cache lacks, naming the command that fetches it.
     ///
-    /// [D39]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d39-fonts-are-resolved-before-a-render
+    /// [D39]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D039-fonts-are-resolved-before-a-render.md
     pub fn fonts(&self) -> Result<&FontSet> {
         self.fonts
             .get_or_init(|| stage("fonts", || self.read_fonts()))
@@ -281,7 +281,7 @@ impl Session {
     /// A [`Kind::Missing`](nakkash_format::Kind::Missing) diagnostic when no
     /// cache was given and the environment names no home.
     ///
-    /// [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d85-baked-results-enter-the-scene-as-requests-on-video-layers
+    /// [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D085-baked-results-enter-the-scene-as-requests-on-video-layers.md
     pub fn baked_store(&self) -> Result<Store> {
         let cache = match &self.font_cache {
             Some(cache) => cache.clone(),
@@ -459,7 +459,7 @@ impl Session {
     /// # Errors
     /// As [`Session::render_with`].
     ///
-    /// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d74-an-opt-in-gpu-path-approximates-the-cpu-reference
+    /// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
     pub(crate) fn draw_reference(&self, list: &Frame, options: RenderOptions) -> Result<Image> {
         let (width, height) = self.canvas()?;
         stage("render", || {
@@ -473,7 +473,7 @@ impl Session {
     /// within the tolerances D74 sets; `diff` and every check still draw on
     /// the CPU.
     ///
-    /// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d74-an-opt-in-gpu-path-approximates-the-cpu-reference
+    /// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
     pub fn set_accelerator(&mut self, accelerator: Option<Arc<dyn Accelerator>>) {
         self.accelerator = accelerator;
     }
@@ -676,7 +676,7 @@ impl Session {
     /// It is made once per edit; after an edit, from the check before it,
     /// reading again only what the edit can change ([D79]).
     ///
-    /// [D79]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d79-an-edit-checks-only-what-it-can-change
+    /// [D79]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D079-an-edit-checks-only-what-it-can-change.md
     ///
     /// # Errors
     /// As [`Session::graph`].
@@ -712,7 +712,7 @@ impl Session {
     /// every frame, so they take a render's time where [`Session::check`]
     /// takes milliseconds.
     ///
-    /// [D59]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d59-craft-lint-measures-motion-from-the-scene-and-reports-numbers
+    /// [D59]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D059-craft-lint-measures-motion-from-the-scene-and-reports.md
     ///
     /// # Errors
     /// As [`Session::render_frames`].
@@ -724,7 +724,7 @@ impl Session {
     /// pixel gates ([`Session::check`], [`Session::gates`]). What a variant
     /// is measured by against its master ([D78]).
     ///
-    /// [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d78-generated-variants-move-along-measured-axes-and-pass-when-they-add-no-error
+    /// [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D078-generated-variants-move-along-measured-axes-and-pass-when.md
     ///
     /// # Errors
     /// As [`Session::check`] and [`Session::gates`].
@@ -810,7 +810,7 @@ impl Session {
     /// As [`Session::edit`], or a conflict diagnostic for an edit of
     /// `roles` or `locks`.
     ///
-    /// [D52]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d52-a-batch-makes-every-variant-from-one-master
+    /// [D52]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D052-a-batch-makes-every-variant-from-one-master.md
     pub fn edit_variant(&mut self, line: &str) -> Result<Report> {
         let parsed = nakkash_edit::parse_edit(&nakkash_edit::resolve_role(&self.doc, line)?)?;
         let designers = [nakkash_format::key::ROLES, nakkash_format::key::LOCKS];
@@ -850,9 +850,9 @@ impl Session {
     /// drawn yet. Edits of the copy leave this one as it is, and the copy's
     /// checks start from this one's ([D79]).
     ///
-    /// [D79]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d79-an-edit-checks-only-what-it-can-change
+    /// [D79]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D079-an-edit-checks-only-what-it-can-change.md
     ///
-    /// [D52]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d52-a-batch-makes-every-variant-from-one-master
+    /// [D52]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D052-a-batch-makes-every-variant-from-one-master.md
     pub fn variant(&self) -> Session {
         Session {
             path: self.path.clone(),
@@ -875,7 +875,7 @@ impl Session {
     /// it loads fonts from the same cache. What a generated variant is made
     /// in ([D78]).
     ///
-    /// [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d78-generated-variants-move-along-measured-axes-and-pass-when-they-add-no-error
+    /// [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D078-generated-variants-move-along-measured-axes-and-pass-when.md
     ///
     /// # Errors
     /// The first problem in `raw` as a scene.
@@ -926,7 +926,7 @@ impl Session {
     /// composition to that file beside it, every file it names written
     /// relative to `path`'s folder. Opened again, it reads as this scene.
     ///
-    /// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d91-an-agent-fills-a-template-through-a-pinned-instance-a-brief-and-one-merge-point
+    /// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md
     ///
     /// # Errors
     /// A [`Kind::Io`] diagnostic when a file or the folder cannot be written.
@@ -957,7 +957,7 @@ impl Session {
     /// files it was read from. Each file is written through a renamed temp
     /// file, so a failed write never leaves half a scene.
     ///
-    /// [D105]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d105-an-edit-writes-over-the-text-it-read
+    /// [D105]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D105-an-edit-writes-over-the-text-it-read.md
     ///
     /// # Errors
     /// A [`Kind::Io`] diagnostic when a file cannot be read or written, a
@@ -1078,7 +1078,7 @@ fn temp_path(path: &Path) -> PathBuf {
 /// a machine shared with other work, or for scenes whose frames are large
 /// (3D planes seen up close).
 ///
-/// [D75]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d75-a-frame-is-drawn-on-every-thread-of-its-render
+/// [D75]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D075-a-frame-is-drawn-on-every-thread-of-its-render.md
 pub fn limit_threads(threads: NonZero<usize>) {
     nakkash_machine::set_thread_limit(Some(threads));
     crate::blocks::threads_set(threads.get());
@@ -1103,8 +1103,8 @@ static MEMORY_SET: AtomicBool = AtomicBool::new(false);
 /// its memory at most, and below that 4 GiB or 2 GiB a thread, whichever
 /// is more.
 ///
-/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
-/// [D97]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d97-big-blocks-are-kept-in-one-store-inside-the-budget-and-the-budget-grows-with-the-frames-drawn-at-once
+/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
+/// [D97]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D097-big-blocks-are-kept-in-one-store-inside-the-budget-and-the.md
 pub fn limit_memory(bytes: u64) {
     MEMORY_SET.store(true, Ordering::Relaxed);
     nakkash_raster::memory::set_budget(bytes);

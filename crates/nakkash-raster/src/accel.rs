@@ -21,7 +21,7 @@
 //! frame whose pixels never come back before its end is one hand-over:
 //! nothing but reading pixels back waits for it.
 //!
-//! [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d74-an-opt-in-gpu-path-approximates-the-cpu-reference
+//! [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
 
 use std::any::Any;
 use std::fmt;
@@ -198,7 +198,7 @@ pub struct Tally {
 /// a GPU ([D74]). Every method may fail, for example when the device is
 /// lost; the render then fails with that diagnostic.
 ///
-/// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d74-an-opt-in-gpu-path-approximates-the-cpu-reference
+/// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
 pub trait Accelerator: Send + Sync {
     /// Whether it can hold a `width` by `height` grid. A painter of a grid
     /// it cannot hold draws on the CPU.
@@ -327,7 +327,7 @@ pub trait Accelerator: Send + Sync {
     /// # Errors
     /// When the work fails.
     ///
-    /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d58-25d-layers-are-planes-projected-through-a-camera
+    /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
     fn project(
         &self,
         buffer: Texels<'_>,

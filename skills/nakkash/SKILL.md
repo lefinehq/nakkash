@@ -5,7 +5,7 @@ description: Write a video from a brief as a nakkash scene (JSON), check it with
 
 # Writing a video from scratch
 
-How an agent turns a brief into a nakkash scene: the loop, the numbers `check` holds a scene to, the moves the format has, and practice that is still provisional. The examples in [`examples/`](https://github.com/lefinehq/nakkash/blob/main/examples/README.md) follow it; read one before writing ([D72](https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d72-scenes-written-from-scratch-get-choreography-as-data-and-a-guide)). The format itself is in [Scene format](https://github.com/lefinehq/nakkash/blob/main/docs/design/scene-format.md).
+How an agent turns a brief into a nakkash scene: the loop, the numbers `check` holds a scene to, the moves the format has, and practice that is still provisional. The examples in [`examples/`](https://github.com/lefinehq/nakkash/blob/main/examples/README.md) follow it; read one before writing ([D72](https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D072-scenes-written-from-scratch-get-choreography-as-data-and-a.md)). The format itself is in [Scene format](https://github.com/lefinehq/nakkash/blob/main/docs/design/scene-format.md).
 
 ## The loop
 
@@ -35,7 +35,7 @@ These are the limits the check holds every scene to. They are measured, and an a
 | `flash` (error) | a quarter of the frame flashing at most 3 times a second | No strobing cuts or flicker. |
 | `pin` (error) | a `corner-pin`'s corners make a quad: not crossed, bent in, flat, or out of the layer's sight | Name corner pivots in order, top left then clockwise; `"pivots":"screen"` reads `screen-tl`, `-tr`, `-br`, `-bl`. |
 
-A layer that breaks a rule on purpose, such as a prop meant to bleed past the frame, says so: `"check":{"offscreen":"intended"}`. The check then leaves that rule's findings on it, and on the layers inside it, out ([D132](https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d132-check-measures-what-can-show-tells-copies-once-and-skips-what-is-intended)).
+A layer that breaks a rule on purpose, such as a prop meant to bleed past the frame, says so: `"check":{"offscreen":"intended"}`. The check then leaves that rule's findings on it, and on the layers inside it, out ([D132](https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D132-check-measures-what-can-show-tells-copies-once-and-skips.md)).
 
 ## Moves
 
@@ -69,7 +69,7 @@ A move is one key on the layer. Presets are in [Scene format](https://github.com
 
 ## Practice that is provisional
 
-A studio wrote about forty 9:16 films with the CLI and scored their frame sheets with an AI critic. The critic is not a judge this project uses ([D22](https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d22-no-ai-judge)), and its scores moved more between batches than most of the effects it measured. What it suggested is worth trying, not relying on; no rule checks it.
+A studio wrote about forty 9:16 films with the CLI and scored their frame sheets with an AI critic. The critic is not a judge this project uses ([D22](https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D022-no-ai-judge.md)), and its scores moved more between batches than most of the effects it measured. What it suggested is worth trying, not relying on; no rule checks it.
 
 - **Frame 0:** words readable and fully opaque by 0.3 s, a subject on screen, and something moving. Half-faded words at frame 0 scored worse than opaque ones.
 - **Motion through the opening:** motion that lasts the whole opening beat scored better than a move that settles in half a second.

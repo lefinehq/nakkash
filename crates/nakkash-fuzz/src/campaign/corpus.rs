@@ -11,7 +11,7 @@
 //! probe answered is offered to a reservoir of fixed size and drawn
 //! uniformly: the same generation and mutation, with no feedback.
 //!
-//! [D103]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d103-bugs-are-shrunk-to-minimal-scenes-by-delta-debugging-and-found-by-scenes-generated-from-the-formats-tables-and-judged-by-metamorphic-relations
+//! [D103]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D103-bugs-are-shrunk-to-minimal-scenes-by-delta-debugging-and.md
 
 use std::fs;
 use std::path::PathBuf;

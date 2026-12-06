@@ -41,7 +41,7 @@ pub enum Code {
     /// A corner pin's corners make no quad its layer's box can be laid
     /// onto, so the layer draws nothing ([D89]).
     ///
-    /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+    /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
     Pin,
 }
 
@@ -133,7 +133,7 @@ pub struct Violation {
     /// shading and shadow copies of a layer ([D132]). Their one finding is
     /// told once, on the first in scene order.
     ///
-    /// [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d132-check-measures-what-can-show-tells-copies-once-and-skips-what-is-intended
+    /// [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D132-check-measures-what-can-show-tells-copies-once-and-skips.md
     pub copies: Vec<Address>,
 }
 

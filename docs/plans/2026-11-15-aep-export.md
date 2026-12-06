@@ -1,6 +1,6 @@
 # Export by patching the project
 
-**Goal:** a scene imported from an `.aep`, then edited, goes back into that project ([D45](../design/decisions.md#d45-export-patches-the-project-it-came-from)). The original tool opens the result with the edits in place and everything else as it was.
+**Goal:** a scene imported from an `.aep`, then edited, goes back into that project ([D45](../design/decisions/D045-export-patches-the-project-it-came-from.md)). The original tool opens the result with the edits in place and everything else as it was.
 
 **Done means:**
 - `motion export <scene> --project <file.aep> --out <file.aep>` writes the project with every edit it can write back, and reports, with the reason, every edit it cannot.

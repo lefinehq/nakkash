@@ -48,7 +48,7 @@ const ANIMATOR: &str = "ADBE Text Animator";
 /// those parts towards the camera, larger and on top of the rest, so it is
 /// dropped and reported there ([D114]).
 ///
-/// [D114]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d114-a-text-animator-moves-parts-in-depth-under-the-camera
+/// [D114]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D114-a-text-animator-moves-parts-in-depth-under-the-camera.md
 fn shuffles(group: &Group) -> bool {
     let on = |value: &Value| matches!(value, Value::Number(n) if *n != 0.0);
     group.children.iter().any(|child| match child {
@@ -67,7 +67,7 @@ fn shuffles(group: &Group) -> bool {
 /// default, "Before & After") tracks each part half before and half after
 /// it ([D119]).
 ///
-/// [D119]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d119-a-text-animators-tracking-counts-as-after-effects-counts-it
+/// [D119]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D119-a-text-animator-tracking-counts-as-after-effects-counts-it.md
 const TRACK_TYPE: &str = "ADBE Text Track Type";
 
 /// Whether the text animator written into `out` tracks: its `tracking`
@@ -1108,7 +1108,7 @@ impl Walk<'_> {
     /// is unsupported, and one switched off, or the group's own blending
     /// options, is ignored.
     ///
-    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
     pub(super) fn styles(&mut self, group: &Group, place: &Place<'_>) -> Vec<Json> {
         self.mapping
             .ignore(&group.match_name, "layer styles, all switched off");

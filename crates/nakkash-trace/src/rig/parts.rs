@@ -1,7 +1,7 @@
 //! Which part each pixel of the figure is, and the hidden overlap each
 //! part is given at its children's joints ([D141]).
 //!
-//! [D141]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d141-a-traced-figure-is-split-into-rig-parts-along-its-medial-axis
+//! [D141]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D141-a-traced-figure-is-split-into-rig-parts-along-its-medial.md
 
 use crate::Classified;
 use crate::distance::{deepest_disc, nearest};

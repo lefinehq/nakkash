@@ -6,7 +6,7 @@
 //! of an edited scene reads again only the layers the edit can change and
 //! keeps the rest ([D79]); a test holds it to the check from scratch.
 //!
-//! [D79]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d79-an-edit-checks-only-what-it-can-change
+//! [D79]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D079-an-edit-checks-only-what-it-can-change.md
 
 use crate::fix::{self, Frame, Sweep};
 use crate::intent::intended;
@@ -56,7 +56,7 @@ pub fn check_on(scene: &Scene, graph: &SceneGraph, threads: NonZero<usize>) -> R
 /// version, after an edit, reads again only what the edit can change
 /// ([D79]).
 ///
-/// [D79]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d79-an-edit-checks-only-what-it-can-change
+/// [D79]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D079-an-edit-checks-only-what-it-can-change.md
 #[derive(Debug, Clone)]
 pub struct Checked {
     /// What each node's rules found, parallel to [`SceneGraph::paths`].
@@ -337,7 +337,7 @@ fn assemble(
 /// shadow layer repeating its source a few px off. It is named on the
 /// first ([`Violation::copies`]) and not told again.
 ///
-/// [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d132-check-measures-what-can-show-tells-copies-once-and-skips-what-is-intended
+/// [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D132-check-measures-what-can-show-tells-copies-once-and-skips.md
 fn collapse_copies(scene: &Scene, layers: &[LayerFound]) -> Vec<Violation> {
     let layout = |code: Code| RULES.iter().any(|rule| rule.code == code);
     let mut told: Vec<(Violation, Option<Rect>)> = Vec::new();
@@ -429,7 +429,7 @@ fn look(
     let drawn = visit.drawn().filter(|_| visible(visit) && draws(visit));
     // Under a pivot that pushes in, the bounds rules measure the layout ([D95]).
     //
-    // [D95]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d95-a-push-in-and-a-matched-push-are-checked-as-the-layout-and-the-beats-not-as-their-crossing
+    // [D95]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D095-a-push-in-and-a-matched-push-are-checked-as-the-layout-and.md
     let laid_out = before_push_in(visit, graph, state, canvases);
     let measured = laid_out.as_ref().unwrap_or(visit);
     let found = RULES
@@ -1017,7 +1017,7 @@ impl LayerScan {
         }
         // A corner pin that makes no quad leaves its layer undrawn ([D89]).
         //
-        // [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+        // [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
         if self.pin.ran {
             rules_run += 1;
             match self.pin.runs.is_empty() {

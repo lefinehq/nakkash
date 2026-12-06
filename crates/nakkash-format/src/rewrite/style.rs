@@ -4,7 +4,7 @@
 //! line. A value is written either on one line or, in an indented text,
 //! with each entry on a line of its own, as the text's own values are.
 //!
-//! [D105]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d105-an-edit-writes-over-the-text-it-read
+//! [D105]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D105-an-edit-writes-over-the-text-it-read.md
 
 use std::io;
 

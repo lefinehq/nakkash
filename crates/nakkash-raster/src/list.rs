@@ -25,8 +25,8 @@ pub struct Frame {
 
 /// The colour space in which layers blend and colours mix ([D21], [D34]).
 ///
-/// [D21]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d21-linear-light-float-compositing
-/// [D34]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d34-a-layer-tree-renderer-on-vello_cpu
+/// [D21]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D021-linear-light-float-compositing.md
+/// [D34]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D034-a-layer-tree-renderer-on-vello-cpu.md
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub enum Blending {
     /// On gamma-encoded sRGB values, as projects that do not linearise blend.
@@ -106,13 +106,13 @@ pub struct Layer {
     /// shutter of 16 came out with each channel rounded up to a multiple of
     /// 16.
     ///
-    /// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d57-motion-blur-samples-a-layers-motion-over-the-shutter
+    /// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D057-motion-blur-samples-a-layer-motion-over-the-shutter.md
     pub shutter: bool,
     /// A plane seen through a camera ([D58]): when set, the layer is drawn
     /// in its own coordinates and laid onto its parent's through this map,
     /// and `transform` is not used.
     ///
-    /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d58-25d-layers-are-planes-projected-through-a-camera
+    /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
     pub projection: Option<Projection>,
     /// The mark of children other layers of the frame share, such as one
     /// composition at one time shown by several layers. The rasteriser no
@@ -120,7 +120,7 @@ pub struct Layer {
     /// identity, marked or not, and draws them once at each transform
     /// ([D90]). `None` for children of its own.
     ///
-    /// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+    /// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
     pub shared: Option<Shared>,
     /// Whether After Effects draws it as pixels: its children on a grid of
     /// one px per unit of its own coordinates, which is then resampled to
@@ -129,7 +129,7 @@ pub struct Layer {
     /// shows the softness of the resampling ([D122]); elsewhere, or with
     /// motion blur of a drawing made once, it is drawn where it lands.
     ///
-    /// [D122]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d122-an-uncollapsed-composition-is-drawn-on-its-own-px-and-resampled
+    /// [D122]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D122-an-uncollapsed-composition-is-drawn-on-its-own-px-and.md
     pub rasterized: bool,
     /// Planes that cross ([D131]): its children, each a projected layer
     /// laid plainly, are drawn each alone onto the canvas's grid and
@@ -137,7 +137,7 @@ pub struct Layer {
     /// whole layer over another. Only the layer itself, plain otherwise,
     /// holds them.
     ///
-    /// [D131]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d131-planes-that-cross-are-resolved-px-by-px
+    /// [D131]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D131-planes-that-cross-are-resolved-px-by-px.md
     pub crossing: bool,
 }
 
@@ -175,7 +175,7 @@ impl PartialEq for Shared {
 /// pixel. Pixels whose ray meets the plane behind the camera stay clear.
 /// Its opacity, blend mode and matte then apply as for a flat layer.
 ///
-/// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d58-25d-layers-are-planes-projected-through-a-camera
+/// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
 #[derive(Debug, Clone, PartialEq)]
 pub struct Projection {
     /// From the layer's own coordinates to its parent's, with `w`, the
@@ -190,7 +190,7 @@ pub struct Projection {
     /// flat layer, as whole maps rather than moves, since the map at the
     /// frame may be singular (a plane seen edge-on) and have no inverse.
     ///
-    /// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d57-motion-blur-samples-a-layers-motion-over-the-shutter
+    /// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D057-motion-blur-samples-a-layer-motion-over-the-shutter.md
     pub samples: Vec<Homography>,
 }
 
@@ -365,7 +365,7 @@ pub(crate) fn grow(effects: &[Effect]) -> bool {
 impl Layer {
     /// Whether one of its effects pins it onto four corners ([D89]).
     ///
-    /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+    /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
     pub(crate) fn pinned(&self) -> bool {
         self.effects.iter().any(Effect::pins)
     }

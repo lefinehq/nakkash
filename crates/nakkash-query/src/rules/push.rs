@@ -7,7 +7,7 @@
 //! and what each carries crosses the other only past the frames they hold,
 //! so text of one is not compared with text of the other while they move.
 //!
-//! [D95]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d95-a-push-in-and-a-matched-push-are-checked-as-the-layout-and-the-beats-not-as-their-crossing
+//! [D95]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D095-a-push-in-and-a-matched-push-are-checked-as-the-layout-and.md
 
 use super::list_at;
 use nakkash_format::preset::{PresetSpec, Start};

@@ -35,7 +35,7 @@ pub(crate) trait Form {
 pub(crate) struct SceneDoc {
     /// Also read under its old name, `motion` ([D73]).
     ///
-    /// [D73]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d73-the-project-is-named-nakkash
+    /// [D73]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D073-the-project-is-named-nakkash.md
     #[serde(alias = "motion")]
     pub(crate) nakkash: Present<Number>,
     pub(crate) size: Present<Shorthand<Size>>,

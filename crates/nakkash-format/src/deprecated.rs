@@ -3,7 +3,7 @@
 //! name is read as its new one, never written, and reported as a
 //! [`Deprecation`] for the caller to show.
 //!
-//! [D73]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d73-the-project-is-named-nakkash
+//! [D73]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D073-the-project-is-named-nakkash.md
 
 use std::fmt;
 

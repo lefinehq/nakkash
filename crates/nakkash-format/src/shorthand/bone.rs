@@ -1,7 +1,7 @@
 //! The `bone` shorthand, `"180 limit -10 150"`: a bone's length, and the
 //! turns an `ik` may give it ([D127]).
 //!
-//! [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d127-bones-and-two-bone-ik-are-solved-before-layers-are-placed
+//! [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D127-bones-and-two-bone-ik-are-solved-before-layers-are-placed.md
 
 use std::str::FromStr;
 

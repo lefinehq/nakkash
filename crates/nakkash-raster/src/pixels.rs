@@ -284,7 +284,7 @@ impl Pixels {
         // worked out ([D93]): a sample of four pixels of `+0.0` mixes to
         // `+0.0` at any finite share, which is what the others already hold.
         //
-        // [D93]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d93-glow-and-blurs-do-less-of-the-same-work
+        // [D93]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D093-glow-and-blurs-do-less-of-the-same-work.md
         let Some([x0, y0, x1, y1]) = self.reached(transform) else {
             return out;
         };
@@ -308,7 +308,7 @@ impl Pixels {
     /// [`Pixels::transformed`] as it was before it worked out only the
     /// pixels that can reach what is drawn: its reference ([D90], rule 7).
     ///
-    /// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+    /// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
     #[cfg(test)]
     pub(crate) fn transformed_reference(&self, transform: Affine) -> Pixels {
         let back = transform.inverse();

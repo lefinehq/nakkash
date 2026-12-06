@@ -47,7 +47,7 @@ pub struct CompGraph {
     /// chain whose bones place its target, its pole or its upper bone
     /// ([D127]).
     ///
-    /// [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d127-bones-and-two-bone-ik-are-solved-before-layers-are-placed
+    /// [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D127-bones-and-two-bone-ik-are-solved-before-layers-are-placed.md
     pub chains: Vec<Chain>,
 }
 
@@ -55,7 +55,7 @@ pub struct CompGraph {
 /// solver turns `upper` and `lower` so that the tip of `lower` lands on
 /// `target`'s anchor ([D127]).
 ///
-/// [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d127-bones-and-two-bone-ik-are-solved-before-layers-are-placed
+/// [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D127-bones-and-two-bone-ik-are-solved-before-layers-are-placed.md
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Chain {
     /// The upper bone, the parent of `lower`.
@@ -154,7 +154,7 @@ pub struct Timing {
     /// How slowly its own time runs; negative runs backwards from `offset`.
     pub stretch: f64,
     /// Its content plays the time its `remap` gives, not its own time
-    /// ([D62](https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d62-a-layer-may-remap-the-time-of-its-content)).
+    /// ([D62](https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D062-a-layer-may-remap-the-time-of-its-content.md)).
     pub remaps: bool,
 }
 
@@ -310,12 +310,12 @@ pub struct Node {
     /// The items of its `fx` that hold its time on steps, in order
     /// (`Role::Clock`, [D134]); hidden ones are left out.
     ///
-    /// [D134]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d134-a-layer-may-hold-its-time-on-steps
+    /// [D134]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D134-a-layer-may-hold-its-time-on-steps.md
     pub clock: Vec<ItemNode>,
     /// What is laid where it lands, in order; hidden ones are left out
     /// ([D99]).
     ///
-    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
     pub finish: Vec<ItemNode>,
     /// Left out of the frame; its children still move with it.
     pub hidden: bool,
@@ -339,7 +339,7 @@ pub struct Node {
     pub auto_orient: nakkash_format::AutoOrient,
     /// The cameras of its own list it is seen through ([D133]).
     ///
-    /// [D133]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d133-a-layer-may-be-seen-through-some-cameras-only
+    /// [D133]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D133-a-layer-may-be-seen-through-some-cameras-only.md
     pub seen: Seen,
     /// For each of `fx`, the node of its own list whose drawing it reads,
     /// if it reads one.
@@ -350,7 +350,7 @@ pub struct Node {
     /// For each of `fx`, the nodes of its own list a corner pin's corners
     /// rest on, top left first and clockwise, if it names them ([D89]).
     ///
-    /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+    /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
     pub pivots: Vec<Option<[usize; 4]>>,
 }
 
@@ -361,7 +361,7 @@ mod tests;
 /// The cameras of its own list a node is seen through ([D133]), by their
 /// index in the list.
 ///
-/// [D133]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d133-a-layer-may-be-seen-through-some-cameras-only
+/// [D133]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D133-a-layer-may-be-seen-through-some-cameras-only.md
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum Seen {
     /// Through every camera, and the default view.

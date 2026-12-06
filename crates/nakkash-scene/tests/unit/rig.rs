@@ -1,7 +1,7 @@
 //! Unit tests for `src/rig.rs`: the two-bone solver, the order chains are
 //! solved in, posing in step 3 and the bake ([D127]).
 //!
-//! [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d127-bones-and-two-bone-ik-are-solved-before-layers-are-placed
+//! [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D127-bones-and-two-bone-ik-are-solved-before-layers-are-placed.md
 
 use super::*;
 use crate::{FrameState, Need, evaluate, evaluate_node_at};

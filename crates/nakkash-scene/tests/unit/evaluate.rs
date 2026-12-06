@@ -284,7 +284,7 @@ fn effects_are_evaluated_on_the_layer_clock() {
 /// A layer's finish ([D99]) is evaluated as its effects are, on its own
 /// clock, with its hidden items left out; the renderer reads it there.
 ///
-/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
 #[test]
 fn finishes_are_evaluated_on_the_layer_clock() {
     use nakkash_format::item::props::{

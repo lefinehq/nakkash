@@ -11,7 +11,7 @@
 //! API. Its code runs only with a runtime library present, so the coverage
 //! gate leaves it out, as it leaves out the GPU crate.
 //!
-//! [D81]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d81-one-inference-runtime-loaded-at-run-time-from-a-locked-file
+//! [D81]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D081-one-inference-runtime-loaded-at-run-time-from-a-locked-file.md
 
 use std::sync::{Arc, Mutex};
 

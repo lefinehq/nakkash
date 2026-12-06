@@ -6,7 +6,7 @@
 //! `name` table, and the face a fetch keeps is the one the render's own
 //! lookup ([`FontSet::lookup`]) finds among the files it locks ([D61]).
 //!
-//! [D61]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d61-a-font-is-found-by-the-names-its-face-gives-itself
+//! [D61]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D061-a-font-is-found-by-the-names-its-face-gives-itself.md
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;

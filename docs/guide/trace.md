@@ -1,6 +1,6 @@
 # Tracing a picture
 
-`nakkash trace` turns a flat-colour picture into a scene you can animate: a drawing of flat fills and ink lines, in PNG (its alpha kept) or JPEG, becomes shape layers, one a colour, with the ink on top as strokes ([D125](../design/decisions.md#d125-a-raster-picture-is-traced-into-shared-boundary-colour-regions-under-its-ink), [D126](../design/decisions.md#d126-ink-is-traced-as-strokes-along-its-centrelines-their-width-a-taper)). With `--gate` it checks its own work and fails when the traced scene drifts from the picture ([D136](../design/decisions.md#d136-a-trace-is-gated-on-its-failure-modes-and-close-colours-are-kept-apart-by-their-edge)).
+`nakkash trace` turns a flat-colour picture into a scene you can animate: a drawing of flat fills and ink lines, in PNG (its alpha kept) or JPEG, becomes shape layers, one a colour, with the ink on top as strokes ([D125](../design/decisions/D125-a-raster-picture-is-traced-into-shared-boundary-colour.md), [D126](../design/decisions/D126-ink-is-traced-as-strokes-along-its-centrelines-their-width-a.md)). With `--gate` it checks its own work and fails when the traced scene drifts from the picture ([D136](../design/decisions/D136-a-trace-is-gated-on-its-failure-modes-and-close-colours-are.md)).
 
 ```
 nakkash trace examples/trace/mug.png -o mug.json --gate
@@ -91,10 +91,10 @@ nakkash trace small.png -o small.json --gate small-gate.json
 nakkash trace examples/trace/figure.png --rig -o figure.json
 ```
 
-`--rig` splits a figure drawn in a rest pose (arms and legs apart from the body) on a plain background into parts, each a layer bound to a bone ([D141](../design/decisions.md#d141-a-traced-figure-is-split-into-rig-parts-along-its-medial-axis)):
+`--rig` splits a figure drawn in a rest pose (arms and legs apart from the body) on a plain background into parts, each a layer bound to a bone ([D141](../design/decisions/D141-a-traced-figure-is-split-into-rig-parts-along-its-medial.md)):
 
 - `torso`, `head`, and `upper-arm-`, `forearm-`, `hand-`, `thigh-`, `shin-` and `foot-` each `left` and `right` as the picture shows them; `accessory-1` upwards for anything else reaching out on its own.
-- Each part's bone (`bone-forearm-left`) turns about its joint. The arms and legs are IK chains ([D127](../design/decisions.md#d127-bones-and-two-bone-ik-are-solved-before-layers-are-placed)): move `target-hand-left` or `target-foot-right` and the limb follows; turn `bone-head` or `bone-hand-left` directly.
+- Each part's bone (`bone-forearm-left`) turns about its joint. The arms and legs are IK chains ([D127](../design/decisions/D127-bones-and-two-bone-ik-are-solved-before-layers-are-placed.md)): move `target-hand-left` or `target-foot-right` and the limb follows; turn `bone-head` or `bone-hand-left` directly.
 - Each part is filled in under its children's joints, in its own colour with its ink rim, so a bent elbow or knee leaves no hole. `--no-caps` leaves the parts as cut.
 
 The joints are found from the figure's shape and colours: a wrist or ankle where a sleeve or trouser ends, else where the limb turns or narrows; an elbow or knee halfway. An arm drawn over the body is not found and stays in the torso. The command prints each part with its parent, pivot and size; `--json` prints them as JSON.

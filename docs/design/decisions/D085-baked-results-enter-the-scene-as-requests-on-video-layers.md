@@ -1,0 +1,12 @@
+### D85. Baked results enter the scene as requests on video layers
+
+- **Decision:** a video layer asks for what a bake makes, and keeps the digest of what it made.
+  - **`cutout`** asks for the layer's own object, cut out of its clip ([D87](D087-an-object-matte-is-its-segmentation-refined-at-its-edge.md)). It holds prompts on frames of the clip (a box, points to include, points to exclude), its settings, and, once baked, `baked`: the digest of the matte. The render multiplies each frame's alpha by the baked alpha of the same clip frame, so the matte follows the clip through `offset`, `stretch` and `remap`.
+  - **`tracks`** asks for motion tracks of objects in the clip ([D88](D088-a-track-is-baked-once-and-applied-as-keys-on-pivots.md)), each with an `id`, prompts, optional corners, correction anchors and, once baked, `baked`. `nakkash ml track` writes a baked track as keys on pivots; nothing reads tracks at render time.
+  - **Assets.** A matte is one 16-bit greyscale PNG per clip frame at the clip's size plus a manifest; a track is a manifest of per-frame values. A manifest names its request, each file's hash and the record of D80. An asset lives in `baked/<digest>/` in the cache, its digest the SHA-256 of its manifest. A render checks the manifest's hash and each frame file's, and that the manifest's request is the layer's request and its clip's hash; anything else is the error of D80.
+  - **Work cache.** Each stage of a bake (the segmentation, the edge refinement, the point tracks, the flow) keeps its result under a key over its model files, runtime, placement, threads, canonical settings, prompts and the clip's hash. A preview's segmentation is reused by the bake after it, and a track and a cutout with the same prompt share one segmentation.
+- **Why:**
+  - The request lives on the layer that plays the clip, so the matte's frames and the clip's frames are the same frames by index, whatever the layer's time does.
+  - A digest in the scene freezes the result: a later model, a new nakkash or another machine never changes a matte that was approved, and a changed prompt or clip is caught, not drawn with an old matte.
+  - Keeping requests and digests in the scene makes bakes scriptable by agents with the edit commands they already use.
+- **Not now:** mattes and tracks of layers other than video layers; matte assets as editable outlines; partial re-bakes from a changed prompt onwards, which need checkpoints of the segmenter's memory.

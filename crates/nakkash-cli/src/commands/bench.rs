@@ -2,7 +2,7 @@
 //! cost and what `nakkash check` finds in the scene it wrote. It scores
 //! nothing: taste is judged by people ([D22]).
 //!
-//! [D22]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d22-no-ai-judge
+//! [D22]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D022-no-ai-judge.md
 
 use std::collections::BTreeMap;
 use std::fs::{self, File};

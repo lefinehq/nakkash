@@ -1,7 +1,7 @@
 //! `nakkash brief <scene|instance> [--json]`: everything an agent may set in
 //! a template, on one page ([D91]).
 //!
-//! [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d91-an-agent-fills-a-template-through-a-pinned-instance-a-brief-and-one-merge-point
+//! [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md
 
 use std::path::Path;
 use std::process::ExitCode;

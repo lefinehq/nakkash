@@ -17,7 +17,7 @@
 //! A composition whose name says it is for editing is the strongest
 //! evidence of a placeholder.
 //!
-//! [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary
+//! [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
 
 use std::collections::HashMap;
 
@@ -98,7 +98,7 @@ pub(super) struct Known<'a> {
 
 /// What the import made a designer can vary ([D77]).
 ///
-/// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary
+/// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Variables {
     /// The text slots.
@@ -112,7 +112,7 @@ pub struct Variables {
     /// The slots of placeholder compositions: compositions a designer left
     /// empty for a product screen or a logo ([D91]).
     ///
-    /// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d91-an-agent-fills-a-template-through-a-pinned-instance-a-brief-and-one-merge-point
+    /// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md
     pub screens: usize,
     /// The compositions whose names say they are for editing.
     pub edit_comps: Vec<String>,
@@ -190,7 +190,7 @@ fn words(name: &str) -> impl Iterator<Item = String> + '_ {
 
 /// Makes the slots of `scene` ([D77]) and says what it made.
 ///
-/// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary
+/// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
 pub(super) fn make(scene: &mut Json, known: &Known<'_>) -> Variables {
     let mut ids = Ids::default();
     for taken in declared_ids(scene) {
@@ -414,7 +414,7 @@ fn texts(
 /// floor the import writes as a text slot's `min-size` ([D91]). Our choice,
 /// about a step down a type scale; the designer moves it.
 ///
-/// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d91-an-agent-fills-a-template-through-a-pinned-instance-a-brief-and-one-merge-point
+/// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md
 const MIN_SHARE: f64 = 0.75;
 
 /// The uid of a text's slot: its layer in the project, by the

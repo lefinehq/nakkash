@@ -11,7 +11,7 @@
 //! An [`Effect`] in a display list is built with [`Effect::new`], which checks
 //! its parameters against the row, so drawing it cannot fail.
 //!
-//! [D34]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d34-a-layer-tree-renderer-on-vello_cpu
+//! [D34]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D034-a-layer-tree-renderer-on-vello-cpu.md
 
 use std::fmt;
 use std::sync::Arc;
@@ -174,7 +174,7 @@ pub struct EffectSpec {
 /// around its content ([D58]). Each row errs on the large side, since too
 /// little room cuts what the effect draws and too much only costs pixels.
 ///
-/// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d58-25d-layers-are-planes-projected-through-a-camera
+/// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Reach {
     /// No farther than this from what the layer drew, and reading no
@@ -229,8 +229,8 @@ pub enum Apply {
     /// ([D58]); on pixels already drawn, as on an adjusting layer, it lays
     /// them through the map on their grid.
     ///
-    /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d58-25d-layers-are-planes-projected-through-a-camera
-    /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+    /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
+    /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
     Pin(fn(&[ParamValue], Rect) -> Option<Homography>),
     /// Changes the pixels the layer drew.
     Pixels {
@@ -3631,7 +3631,7 @@ impl Effect {
     /// # Errors
     /// A [`Kind::Conflict`] diagnostic when a moment is another effect.
     ///
-    /// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d57-motion-blur-samples-a-layers-motion-over-the-shutter
+    /// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D057-motion-blur-samples-a-layer-motion-over-the-shutter.md
     pub fn with_moments(mut self, moments: impl IntoIterator<Item = Effect>) -> Result<Effect> {
         let mut values = Vec::new();
         for moment in moments {

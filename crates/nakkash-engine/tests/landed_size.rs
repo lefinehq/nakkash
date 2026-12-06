@@ -5,7 +5,7 @@
 //! measure `nakkash diff` uses ([`DiffOptions::TOLERANCE`],
 //! [`DiffOptions::PASSING`]).
 //!
-//! [D76]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d76-a-composition-is-drawn-at-the-size-it-lands-at
+//! [D76]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D076-a-composition-is-drawn-at-the-size-it-lands-at.md
 
 use nakkash_engine::{DiffOptions, Image, RenderOptions, Session};
 use rstest::rstest;

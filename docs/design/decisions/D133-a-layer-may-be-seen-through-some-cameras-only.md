@@ -1,0 +1,18 @@
+### D133. A layer may be seen through some cameras only
+
+- **Problem:** showing or hiding layers per camera, such as a ceiling the top-down cutaway looks through, took opacity keys at every cut of every camera, which drift when a cut moves and multiply with each shot.
+- **Options:**
+  1. **Opacity or span keys by hand** (the state before): no format change, but every cut is written once on the camera and again on each layer it affects.
+  2. **A template convenience compiled to in and out points:** a layer names its shots and a template step writes its `span`. A layer has one span, so a layer seen in the first and third shots becomes copies with new ids, which breaks addresses, edits and checks aimed at it; the binding is gone after compiling, so retiming a camera means compiling again. The original has no such binding either (its cuts are layer in and out points), so the import gains nothing from this route.
+  3. **Named shots,** time ranges in the scene's `labels` that layers name: cuts become a second list beside the cameras' spans, and the two can disagree.
+  4. **Bound to the active camera in the engine** (chosen): a layer names the cameras it is seen through; the cut is written once, on the cameras, and every bound layer follows it.
+- **Decision:** two layer keys, one at most per layer: `seen-by`, a list of camera layer ids of the same list that the layer shows through alone, and `hidden-from`, a list of those it does not show through. A composition's camera at a frame is the one it already had, the last camera layer of its list that shows and is not hidden ([D58](D058-2-5d-layers-are-planes-projected-through-a-camera.md)). While that is a camera the layer is not seen through, the layer is not shown, exactly as outside its span (`NodeState::shown`): it is not drawn and the check does not measure it there; it still moves its children, as a hidden layer does, and its sound, if a `comp` layer carries one, plays on. With no camera showing, the default view is a camera no layer names: `hidden-from` layers show and `seen-by` layers do not. Each moment of motion blur reads the camera of that moment, so a cut inside a shutter cuts the layer there too.
+- **Rules:** each id names a camera layer of the layer's own list, once; a camera, whose view picks the camera, and an audio layer, which draws nothing, cannot name any; both keys on one layer conflict. A layer inside a `comp` layer names the cameras of its own composition, whose camera places it.
+- **Bits:** a layer with neither key has `Seen::Always`, whose test is `true`, so every scene without the keys evaluates to the same bits.
+- **Why:**
+  - **The engine, not a template step:** a camera's span is the one place a cut is written, and a binding read at each frame follows the cut wherever it moves, with no copies and no compile step to rerun.
+  - **Cameras, not named shots:** in a scene with cameras, the camera is the shot, so naming it cannot drift from the cut. A layer that changes with time rather than with the camera already has `span`.
+  - **Two keys, not a list with negation:** each reads as the sentence it means (`"hidden-from":["top"]`), and the two cases of the issue, a cutaway and a shot's own props, are each one short list.
+  - **As outside the span:** one meaning of "not shown" for drawing, checks, edits and the D79 incremental check, which already re-reads every layer when a camera changes.
+- **Rejected:** options 1 to 3 above; `hidden-from` taking the default view as `"default"` (a scene that wants a layer hidden without cameras has `hidden`).
+- **Not yet:** binding to the camera of an enclosing composition, for a collapsed composition seen through its outer camera.

@@ -472,7 +472,7 @@ fn the_length_and_background_may_follow_slots() {
 
 /// A finish's values follow slots as any item's do ([D99]).
 ///
-/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
 #[test]
 fn a_finish_follows_the_scenes_slots() {
     let doc = parse_document(

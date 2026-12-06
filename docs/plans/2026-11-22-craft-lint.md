@@ -2,7 +2,7 @@ Status: Draft · 2026-11-15
 
 # Craft lint
 
-**Goal:** `motion check` tells an agent, in numbers, where a scene's motion falls short of the craft a motion designer applies, as [D59](../design/decisions.md#d59-craft-lint-measures-motion-from-the-scene-and-reports-numbers) says:
+**Goal:** `motion check` tells an agent, in numbers, where a scene's motion falls short of the craft a motion designer applies, as [D59](../design/decisions/D059-craft-lint-measures-motion-from-the-scene-and-reports.md) says:
 
 ```
 W judder card 12-18f 23px/f >11; fix: card mblur=true
@@ -53,7 +53,7 @@ Each step is one pull request, with its tests and docs.
    - Done 2026-11-15: the results and the two limits that moved are in [Quality](../design/quality.md#calibration).
 6. **The brief set.**
    - 30 briefs in `bench/briefs/`, grouped by use case: ads, launch and feature videos, explainers, social.
-   - A runner records each brief's tokens, agent steps, wall-clock time, render time and `check` findings. It scores nothing: taste is judged by people ([D22](../design/decisions.md#d22-no-ai-judge)).
+   - A runner records each brief's tokens, agent steps, wall-clock time, render time and `check` findings. It scores nothing: taste is judged by people ([D22](../design/decisions/D022-no-ai-judge.md)).
    - These are the briefs the [public scoreboard](../design/quality.md#the-public-scoreboard) will use.
    - Done 2026-11-15: [`bench/`](../../bench/README.md) holds the briefs, and `motion bench` runs an agent on them.
 

@@ -132,7 +132,7 @@ fn rgba([r, g, b]: [f32; 3], a: f32) -> [f32; 4] {
 /// instead of starting its own. Each value is `f` at its own pixel, so the
 /// values are the same however the rows are cut.
 ///
-/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
 fn per_pixel<const N: usize>(
     width: u16,
     height: u16,
