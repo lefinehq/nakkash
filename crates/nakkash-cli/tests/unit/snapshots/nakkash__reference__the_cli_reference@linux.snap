@@ -2456,6 +2456,49 @@ expression: text
           "long_help": null
         },
         {
+          "id": "rig",
+          "long": "rig",
+          "short": null,
+          "value_names": [
+            "RIG"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [
+            "report",
+            "gate"
+          ],
+          "help": "Split the figure into rig parts (head, torso, arms, hands, legs, feet, accessories), each a layer bound to a bone, arms and legs IK chains (D141)",
+          "long_help": null
+        },
+        {
+          "id": "no_caps",
+          "long": "no-caps",
+          "short": null,
+          "value_names": [
+            "NO_CAPS"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "With `--rig`: leave the parts as cut, not filled in under their children's joints",
+          "long_help": null
+        },
+        {
           "id": "json",
           "long": "json",
           "short": null,

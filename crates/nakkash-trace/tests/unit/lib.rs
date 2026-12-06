@@ -61,9 +61,9 @@ fn options_out_of_range_are_refused() {
 #[test]
 fn a_picture_over_the_budget_is_refused() {
     assert_eq!(
-        within_budget(100, 100, 1 << 30).unwrap(),
+        within_budget(100, 100, BYTES_PER_PIXEL, 1 << 30).unwrap(),
         100 * 100 * BYTES_PER_PIXEL
     );
-    let e = within_budget(4000, 4000, 1 << 30).unwrap_err();
+    let e = within_budget(4000, 4000, BYTES_PER_PIXEL, 1 << 30).unwrap_err();
     assert_eq!(e.kind, Kind::OutOfRange, "{e}");
 }

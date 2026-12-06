@@ -78,6 +78,15 @@ pub struct Args {
     /// gate's defaults, or with a file, the limits it names (D136).
     #[arg(long, value_name = "FILE", num_args = 0..=1)]
     pub gate: Option<Option<PathBuf>>,
+    /// Split the figure into rig parts (head, torso, arms, hands, legs,
+    /// feet, accessories), each a layer bound to a bone, arms and legs IK
+    /// chains (D141).
+    #[arg(long, conflicts_with_all = ["report", "gate"])]
+    pub rig: bool,
+    /// With `--rig`: leave the parts as cut, not filled in under their
+    /// children's joints.
+    #[arg(long, requires = "rig")]
+    pub no_caps: bool,
     /// Print the summary as JSON.
     #[arg(long)]
     pub json: bool,
@@ -156,6 +165,9 @@ pub fn run(args: &Args) -> Result<ExitCode> {
     let bytes = fs::read(&args.input).map_err(|e| Diagnostic::io("read", &args.input, &e))?;
     let image = decode_image(&bytes).map_err(|e| e.under(args.input.display().to_string()))?;
     drop(bytes);
+    if args.rig {
+        return rig(args, &image, options);
+    }
     let trace = nakkash_trace::trace(&image, &options)?;
     let text = scene_text(&trace)?;
     fs::write(&args.out, &text).map_err(|e| Diagnostic::io("write", &args.out, &e))?;
@@ -194,6 +206,43 @@ pub fn run(args: &Args) -> Result<ExitCode> {
         true => ExitCode::from(1),
         false => ExitCode::SUCCESS,
     })
+}
+
+/// Splits the figure into rig parts, writes the scene, reads it back, and
+/// prints the parts.
+fn rig(args: &Args, image: &nakkash_engine::Image, options: Options) -> Result<ExitCode> {
+    let rig = nakkash_trace::rig::rig(
+        image,
+        &nakkash_trace::rig::RigOptions {
+            trace: options,
+            caps: !args.no_caps,
+        },
+    )?;
+    let mut text = serde_json::to_string_pretty(&rig.scene()).map_err(|e| {
+        Diagnostic::new(
+            Kind::Invalid,
+            format!("the rigged scene does not write: {e}"),
+        )
+    })?;
+    text.push('\n');
+    fs::write(&args.out, &text).map_err(|e| Diagnostic::io("write", &args.out, &e))?;
+    Session::open(&args.out)?;
+    if args.json {
+        println!(
+            "{}",
+            serde_json::json!({ "out": args.out.display().to_string(), "parts": rig.summary() })
+        );
+        return Ok(ExitCode::SUCCESS);
+    }
+    println!("wrote {}: {} parts", args.out.display(), rig.parts.len());
+    for p in &rig.parts {
+        let parent = p.parent.map_or("-", |q| rig.parts[q].name.as_str());
+        println!(
+            "  {:<16} on {:<16} pivot {:>7.1} {:>7.1}  radius {:>5.1}  {} px, {} filled in",
+            p.name, parent, p.pivot[0], p.pivot[1], p.radius, p.area, p.completed
+        );
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 /// The scene as written: pretty JSON with a closing newline.
