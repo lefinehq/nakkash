@@ -2450,6 +2450,24 @@ expression: text
           "long_help": null
         },
         {
+          "id": "gate",
+          "long": "gate",
+          "short": null,
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Report, and fail (exit 1) when a measure is past its limit: the gate's defaults, or with a file, the limits it names (D136)",
+          "long_help": null
+        },
+        {
           "id": "json",
           "long": "json",
           "short": null,
