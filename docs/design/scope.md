@@ -112,7 +112,7 @@ These are deliberate choices, not gaps.
 
 To move an item between these lists:
 
-1. Add a decision to [decisions.md](decisions.md) with the reason.
+1. Add a decision record to [decisions/](decisions/) with the reason.
 2. Update this document.
 
 Requests that fail the scope test above are closed with a link to this page.

@@ -34,6 +34,10 @@ motion's value lies in the parts the agent touches: the format, the edits and th
 
 ## Design decisions
 
+Each decision is a file of its own in [decisions/](decisions/), named by its number and title, such as `D073-the-project-is-named-nakkash.md`, and links point at that file. The folder lists the records in order; the site lists them here. A new decision takes the next free number, which `cargo xtask decisions next` prints (see [Contributing](../../CONTRIBUTING.md#decisions-and-the-changelog)).
+
+<!-- decision records -->
+
 ## Open questions
 
 ### Q1. Name and packages (deferred)
