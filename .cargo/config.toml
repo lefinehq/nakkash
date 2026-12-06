@@ -1,0 +1,3 @@
+# `cargo xtask …` runs the repository's chores (crates/xtask).
+[alias]
+xtask = "run --quiet --locked --package xtask --"
