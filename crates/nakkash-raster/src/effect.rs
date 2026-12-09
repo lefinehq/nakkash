@@ -28,7 +28,7 @@ use crate::pixels::Pixels;
 use crate::style::Color;
 use crate::total::Total;
 use crate::{
-    blur, channel, colour, composite, contour, cycle, distort, extract, generate, lens, light,
+    blur, channel, colour, composite, contour, cycle, distort, extract, generate, key, lens, light,
     mosaic, particles, radial, vector,
 };
 
@@ -3449,6 +3449,52 @@ pub const EFFECTS: &[EffectSpec] = &[
         apply: Apply::Pixels {
             over: None,
             pixels: extract::extract,
+        },
+    },
+    EffectSpec {
+        name: "color-key",
+        params: &[
+            ParamSpec {
+                name: "color",
+                default: ParamValue::Color(Color::rgba(0.0, 0.0, 1.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the key colour",
+            },
+            ParamSpec {
+                name: "tolerance",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "the distance from the key colour, 0 to 1, within which a colour is keyed entirely",
+            },
+            ParamSpec {
+                name: "softness",
+                default: ParamValue::Number(0.1),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how far past `tolerance`, 0 to 1, a colour fades back in",
+            },
+            ParamSpec {
+                name: "match",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["rgb", "hue", "chroma"],
+                doc: "how a colour's distance from the key colour is measured",
+            },
+            ParamSpec {
+                name: "operation",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["key-out", "keep"],
+                doc: "whether the colours near the key colour go, or are all that stays",
+            },
+        ],
+        doc: "makes the colours near a key colour transparent, or all others",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: key::color_key,
         },
     },
     EffectSpec {

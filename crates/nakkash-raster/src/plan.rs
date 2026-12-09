@@ -27,6 +27,7 @@ use crate::extract::{self, Extract};
 use crate::generate::{
     self, Beam, FourColor, FractalNoise, GridLines, IrisWipe, LinearWipe, Ramp, VenetianBlinds,
 };
+use crate::key::{self, ColorKey};
 use crate::lens::{self, LensBlur};
 use crate::light::{self, Bevel};
 use crate::mosaic::{self, Mosaic};
@@ -105,6 +106,8 @@ pub enum Plan {
     Mosaic(Mosaic),
     /// The layer kept where a level lies in a range.
     Extract(Extract),
+    /// Colours near a key colour made transparent, or all else.
+    ColorKey(ColorKey),
 }
 
 /// Passes of one extended box along one way of the grid: each averages
@@ -403,6 +406,10 @@ pub const PLANS: &[PlanSpec] = &[
     PlanSpec {
         name: "mosaic",
         plan: |values, space| Plan::Mosaic(mosaic::mosaic_plan(values, space)),
+    },
+    PlanSpec {
+        name: "color-key",
+        plan: |values, space| Plan::ColorKey(key::color_key_plan(values, space)),
     },
     PlanSpec {
         name: "black-white",

@@ -974,6 +974,53 @@ mod effects {
         );
     }
 
+    /// A linear colour key takes its colour, its tolerance and softness as
+    /// shares, and its matching and operation by the project's codes; a
+    /// view other than the final output is reported.
+    #[test]
+    fn a_linear_colour_key_takes_its_colour_shares_and_codes() {
+        let black = Value::Color(crate::model::Color {
+            r: 0.0,
+            g: 0.0,
+            b: 0.0,
+            a: 1.0,
+        });
+        let import = imported(vec![
+            group(
+                "ADBE Linear Color Key2",
+                vec![
+                    Child::Property(property(
+                        "ADBE Linear Color Key2-0003",
+                        Stream::Static(black),
+                    )),
+                    Child::Property(number("ADBE Linear Color Key2-0005", 4.0)),
+                    Child::Property(number("ADBE Linear Color Key2-0006", 10.0)),
+                ],
+            ),
+            group(
+                "ADBE Linear Color Key2",
+                vec![
+                    Child::Property(number("ADBE Linear Color Key2-0002", 3.0)),
+                    Child::Property(number("ADBE Linear Color Key2-0004", 2.0)),
+                    Child::Property(number("ADBE Linear Color Key2-0007", 2.0)),
+                ],
+            ),
+        ])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["color-key"], json!([0, 0, 0, 1]), "{fx}");
+        assert_eq!(fx[0]["tolerance"], 0.04, "{fx}");
+        assert_eq!(fx[0]["softness"], 0.1, "{fx}");
+        assert!(fx[0].get("match").is_none(), "{fx}");
+        assert_eq!(fx[1]["match"], "hue", "{fx}");
+        assert_eq!(fx[1]["operation"], "keep", "{fx}");
+        let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
+        assert_eq!(
+            what,
+            ["a view of the source or the matte alone, for setting the key up"]
+        );
+    }
+
     /// A glow based on alpha (D140) says so, as one based on colour
     /// channels does when the project stores it; neither is reported.
     #[test]

@@ -5,9 +5,9 @@
 
 use nakkash_raster::kurbo::Affine;
 use nakkash_raster::{
-    BlackWhite, BoxTest, BrightnessContrast, ColorCycle, Curve, Curves, Exposure, Extract, Fill,
-    FindEdges, HueSaturation, Invert, Level, Levels, Plan, Reading, SetMatte, Sharpen,
-    ShiftChannels, Space, Tint,
+    BlackWhite, BoxTest, BrightnessContrast, ColorCycle, ColorKey, Curve, Curves, Exposure,
+    Extract, Fill, FindEdges, HueSaturation, Invert, Level, Levels, Match, Plan, Reading,
+    SOFTNESS_REACH, SetMatte, Sharpen, ShiftChannels, Space, Tint,
 };
 
 use crate::Gpu;
@@ -44,6 +44,7 @@ fn family(plan: &Plan) -> bool {
             | Plan::BlackWhite(_)
             | Plan::ColorCycle(_)
             | Plan::Extract(_)
+            | Plan::ColorKey(_)
     )
 }
 
@@ -83,6 +84,7 @@ pub(super) fn run(gpu: &Gpu, batch: &mut Batch<'_>, grid: &mut Grid, plan: &Plan
         Plan::Invert(invert) => gpu.invert(batch, grid, invert),
         Plan::BlackWhite(black_white) => gpu.black_white(batch, grid, black_white),
         Plan::Fill(fill) => gpu.fill(batch, grid, fill),
+        Plan::ColorKey(key) => gpu.color_key(batch, grid, key),
         Plan::SetMatte(matte) => gpu.set_matte(batch, grid, matte, space),
         Plan::ShiftChannels(shift) => gpu.shift_channels(batch, grid, shift),
         Plan::ColorCycle(cycle) => gpu.color_cycle(batch, grid, cycle, space),
@@ -319,6 +321,34 @@ impl Gpu {
                 [0.0; 4],
                 [br, bg, bb, 0.0],
                 [wr, wg, wb, 0.0],
+            ],
+        );
+    }
+
+    /// Records `key` on `grid`.
+    pub(crate) fn color_key(&self, batch: &mut Batch<'_>, grid: &Grid, key: &ColorKey) {
+        let [r, g, b] = key.color;
+        let matching = match key.matching {
+            Match::Rgb => 0,
+            Match::Hue => 1,
+            Match::Chroma => 2,
+        };
+        self.colour_pass(
+            batch,
+            "color_key",
+            grid,
+            None,
+            [0, matching, 0],
+            [
+                [
+                    key.tolerance,
+                    SOFTNESS_REACH * key.softness,
+                    f32::from(u8::from(key.keep)),
+                    0.0,
+                ],
+                [0.0; 4],
+                [r, g, b, 0.0],
+                [0.0; 4],
             ],
         );
     }

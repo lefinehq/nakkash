@@ -7590,6 +7590,86 @@ expression: text
       "timed": false
     },
     {
+      "name": "color-key",
+      "role": "effect",
+      "doc": "makes the colours near a key colour transparent, fading back in over a softness, or keeps only them",
+      "primary": {
+        "property": "color"
+      },
+      "properties": [
+        {
+          "name": "color",
+          "type": "color",
+          "rest": {
+            "value": "#0000FF"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the key colour"
+        },
+        {
+          "name": "tolerance",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the distance from the key colour, 0 to 1, within which a colour is keyed entirely"
+        },
+        {
+          "name": "softness",
+          "type": "number",
+          "rest": {
+            "value": "0.1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far past `tolerance`, 0 to 1, a colour fades back in"
+        }
+      ],
+      "settings": [
+        {
+          "name": "match",
+          "choices": [
+            "rgb",
+            "hue",
+            "chroma"
+          ],
+          "default": "rgb",
+          "doc": "how a colour's distance from the key colour is measured: in RGB, by the turn between hues, or by chroma, lightness left out"
+        },
+        {
+          "name": "operation",
+          "choices": [
+            "key-out",
+            "keep"
+          ],
+          "default": "key-out",
+          "doc": "whether the colours near the key colour go, or are all that stays"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "invert",
       "role": "effect",
       "doc": "turns each level of a channel into its opposite",
