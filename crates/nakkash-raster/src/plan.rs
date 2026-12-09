@@ -23,6 +23,7 @@ use crate::composite::{self, Operation, SolidComposite};
 use crate::cycle::{self, ColorCycle};
 use crate::distort::{self, Distortion};
 use crate::effect::{Effect, ParamValue, Space};
+use crate::extract::{self, Extract};
 use crate::generate::{
     self, Beam, FourColor, FractalNoise, GridLines, IrisWipe, LinearWipe, Ramp, VenetianBlinds,
 };
@@ -102,6 +103,8 @@ pub enum Plan {
     Bevel(Bevel),
     /// The layer's box cut into blocks, each one colour.
     Mosaic(Mosaic),
+    /// The layer kept where a level lies in a range.
+    Extract(Extract),
 }
 
 /// Passes of one extended box along one way of the grid: each averages
@@ -392,6 +395,10 @@ pub const PLANS: &[PlanSpec] = &[
         plan: |values, space| {
             Plan::BrightnessContrast(colour::brightness_contrast_plan(values, space))
         },
+    },
+    PlanSpec {
+        name: "extract",
+        plan: |values, space| Plan::Extract(extract::extract_plan(values, space)),
     },
     PlanSpec {
         name: "mosaic",

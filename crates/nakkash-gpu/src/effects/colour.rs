@@ -5,9 +5,9 @@
 
 use nakkash_raster::kurbo::Affine;
 use nakkash_raster::{
-    BlackWhite, BoxTest, BrightnessContrast, ColorCycle, Curve, Curves, Exposure, Fill, FindEdges,
-    HueSaturation, Invert, Level, Levels, Plan, Reading, SetMatte, Sharpen, ShiftChannels, Space,
-    Tint,
+    BlackWhite, BoxTest, BrightnessContrast, ColorCycle, Curve, Curves, Exposure, Extract, Fill,
+    FindEdges, HueSaturation, Invert, Level, Levels, Plan, Reading, SetMatte, Sharpen,
+    ShiftChannels, Space, Tint,
 };
 
 use crate::Gpu;
@@ -43,6 +43,7 @@ fn family(plan: &Plan) -> bool {
             | Plan::BrightnessContrast(_)
             | Plan::BlackWhite(_)
             | Plan::ColorCycle(_)
+            | Plan::Extract(_)
     )
 }
 
@@ -87,6 +88,7 @@ pub(super) fn run(gpu: &Gpu, batch: &mut Batch<'_>, grid: &mut Grid, plan: &Plan
         Plan::ColorCycle(cycle) => gpu.color_cycle(batch, grid, cycle, space),
         Plan::Sharpen(sharpen) => gpu.sharpen(batch, grid, sharpen),
         Plan::FindEdges(edges) => gpu.find_edges(batch, grid, edges),
+        Plan::Extract(extract) => gpu.extract(batch, grid, extract),
         _ => unreachable!("`family` names every plan of the family"),
     }
 }
@@ -186,6 +188,7 @@ struct ChannelParams {
     place: [f32; 4],
     shift: [f32; 4],
     cycle: [f32; 4],
+    range: [f32; 4],
 }
 
 impl ChannelParams {
@@ -202,7 +205,11 @@ impl ChannelParams {
         {
             params = params.u32(*value);
         }
-        params.vec4(self.place).vec4(self.shift).vec4(self.cycle)
+        params
+            .vec4(self.place)
+            .vec4(self.shift)
+            .vec4(self.cycle)
+            .vec4(self.range)
     }
 }
 
@@ -570,6 +577,29 @@ impl Gpu {
                 ChannelParams {
                     levels: [alpha, red, green, blue],
                     flags: u32::from(fills) << 2,
+                    ..ChannelParams::default()
+                }
+                .after(p)
+            },
+        );
+    }
+
+    /// Records `extract` on `grid`.
+    pub(crate) fn extract(&self, batch: &mut Batch<'_>, grid: &Grid, extract: &Extract) {
+        let [low, high] = extract.range;
+        let [below, above] = extract.softness;
+        self.colour_kernel(
+            batch,
+            &self.kernels.channel,
+            "extract",
+            grid,
+            grid.buffer(),
+            &[None, None],
+            |p| {
+                ChannelParams {
+                    levels: [level_number(extract.level), 0, 0, 0],
+                    flags: u32::from(extract.inverted),
+                    range: [low, high, below, above],
                     ..ChannelParams::default()
                 }
                 .after(p)

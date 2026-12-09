@@ -2468,13 +2468,44 @@ pub static MOSAIC: Registry = Registry {
     ],
 };
 
+/// The properties of `extract`.
+pub static EXTRACT: Registry = Registry {
+    kind: "extract",
+    rows: &[
+        number(
+            "black",
+            0.0,
+            Some((0.0, 255.0)),
+            "the lowest 8-bit level kept, 0 to 255: a level rounding to it is kept",
+        ),
+        number(
+            "white",
+            255.0,
+            Some((0.0, 255.0)),
+            "the highest 8-bit level kept, 0 to 255: a level rounding to it is kept",
+        ),
+        number(
+            "black-softness",
+            0.0,
+            Some((0.0, 255.0)),
+            "how many 8-bit levels below the range the alpha takes to fall to nothing",
+        ),
+        number(
+            "white-softness",
+            0.0,
+            Some((0.0, 255.0)),
+            "how many 8-bit levels above the range the alpha takes to fall to nothing",
+        ),
+    ],
+};
+
 /// The properties of the invert effect.
 pub static INVERT: Registry = Registry {
     kind: "invert",
     rows: &[number(
         "blend",
         0.0,
-        Some((0.0, 1.0)),
+        Some((0.0, 255.0)),
         "how much of the original stays, 0 to 1",
     )],
 };
@@ -3160,7 +3191,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 50] = [
+pub static EFFECTS: [ItemKind; 51] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4469,6 +4500,32 @@ pub static EFFECTS: [ItemKind; 50] = [
         pivots: None,
         timed: false,
         doc: "maps each channel's levels through a curve: first the channel's own, then `rgb`",
+    },
+    ItemKind {
+        name: "extract",
+        role: Role::Effect,
+        registry: &EXTRACT,
+        primary: Primary::Setting("channel"),
+        settings: &[
+            SettingSpec {
+                name: "channel",
+                choices: &["luminance", "red", "green", "blue", "alpha"],
+                default: "luminance",
+                doc: "the level read off each pixel's straight colour; luminance by Rec. 601",
+            },
+            SettingSpec {
+                name: "keep",
+                choices: &["inside", "outside"],
+                default: "inside",
+                doc: "which levels stay: those inside the range, or, inverted, those outside it",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "keeps the layer where a level of its colour lies from `black` to `white`, and \
+              makes it transparent elsewhere, with soft ramps beyond either end",
     },
     ItemKind {
         name: "mosaic",

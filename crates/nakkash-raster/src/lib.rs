@@ -28,6 +28,7 @@ mod crossing;
 mod cycle;
 mod distort;
 mod effect;
+mod extract;
 mod generate;
 mod homography;
 mod identity;
@@ -78,6 +79,7 @@ pub use effect::{
     Apply, Curve, Drawing, EFFECTS, Effect, EffectContext, EffectSpec, Growth, Input, Move,
     ParamSpec, ParamType, ParamValue, Reach, Space,
 };
+pub use extract::{EXTRACT_LEVELS, Extract};
 pub use generate::{
     Beam, BeamStroke, FourColor, Fractal, FractalNoise, GridLines, IrisWipe, LinearWipe,
     NOISE_CELL, NoiseKind, Overflow, Ramp, VenetianBlinds,
