@@ -775,6 +775,8 @@ const PINNINGS: &[(i64, &str)] = &[
 ];
 const RAMP_SHAPES: &[(i64, &str)] = &[(1, "linear"), (2, "radial")];
 const OFF_ON: &[(i64, &str)] = &[(0, "off"), (1, "on")];
+// A mosaic's sharp colours take the pixel under each block's middle.
+const BLOCK_COLORS: &[(i64, &str)] = &[(0, "mean"), (1, "center")];
 const STROKE_SOURCES: &[(i64, &str)] = &[(1, "contours"), (2, "outline")];
 const STROKE_CHANNELS: &[(i64, &str)] = &[
     (1, "intensity"),
@@ -1681,7 +1683,7 @@ pub(super) const OVERLAY_STYLE: &str = "solidFill/enabled";
 pub(super) const OVERLAY_STYLE_MODE: &str = "solidFill/mode2";
 
 /// The groups that become scene items, by match name.
-pub(super) static KINDS: [Kind; 69] = [
+pub(super) static KINDS: [Kind; 70] = [
     // A colour overlay, the layer style, as a finish laid where the layer
     // lands (D99). The file keeps its opacity in percent, unlike a layer's,
     // and its colour as the style's swatch. Its blend mode, `solidFill/mode2`,
@@ -2863,6 +2865,29 @@ pub(super) static KINDS: [Kind; 69] = [
             row(
                 "ADBE Easy Levels2-0009",
                 To::Ignore("clipping, which an 8-bit project does and the scene always does"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Mosaic",
+        item: "mosaic",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Mosaic-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Mosaic-0001", To::Prop("columns"), Number, Parameter),
+            row("ADBE Mosaic-0002", To::Prop("rows"), Number, Parameter),
+            row(
+                "ADBE Mosaic-0003",
+                To::Setting("color", BLOCK_COLORS),
                 Number,
                 Absent,
             ),

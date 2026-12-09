@@ -24,6 +24,7 @@ mod effects;
 mod frames;
 mod generate;
 mod masks;
+mod mosaic;
 mod pins;
 mod planes;
 
@@ -150,6 +151,11 @@ const TOLERANCES: &[(&str, f32)] = &[
     // The bevel's distances are whole numbers, found exactly; its slopes
     // and light differ by a float's rounding.
     ("bevel", 5e-6),
+    // The host finds each pixel's block as the CPU does, so the blocks'
+    // edges are the CPU's; a block's middle is the CPU's own pixel, and a
+    // mean differs by the rounding of a sum in 32 bits, not 64.
+    ("mosaic", 0.0),
+    ("mosaic-mean", 2e-6),
 ];
 
 pub(crate) fn tolerance(name: &str) -> f32 {

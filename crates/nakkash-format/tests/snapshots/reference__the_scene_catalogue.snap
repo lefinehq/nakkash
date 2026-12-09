@@ -7438,6 +7438,61 @@ expression: text
       "timed": false
     },
     {
+      "name": "mosaic",
+      "role": "effect",
+      "doc": "cuts the layer's box into a grid of equal blocks, each filled with one colour",
+      "primary": {
+        "property": "columns"
+      },
+      "properties": [
+        {
+          "name": "columns",
+          "type": "number",
+          "rest": {
+            "value": "10"
+          },
+          "components": [],
+          "range": [
+            1.0,
+            4000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many blocks across the layer's box, rounded to a whole number"
+        },
+        {
+          "name": "rows",
+          "type": "number",
+          "rest": {
+            "value": "10"
+          },
+          "components": [],
+          "range": [
+            1.0,
+            4000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many blocks down the layer's box, rounded to a whole number"
+        }
+      ],
+      "settings": [
+        {
+          "name": "color",
+          "choices": [
+            "mean",
+            "center"
+          ],
+          "default": "mean",
+          "doc": "each block's colour: the mean of its pixels, or the pixel under its centre, which keeps the image's own hard colours"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "invert",
       "role": "effect",
       "doc": "turns each level of a channel into its opposite",
