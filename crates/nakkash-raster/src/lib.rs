@@ -32,6 +32,7 @@ mod generate;
 mod homography;
 mod identity;
 mod image;
+mod key;
 mod lens;
 mod light;
 mod list;
@@ -84,6 +85,7 @@ pub use generate::{
 pub use homography::Homography;
 pub use identity::{frame_identity, reused as drawings_reused, verify_hit};
 pub use image::Image;
+pub use key::{ColorKey, Match, SOFTNESS_REACH};
 pub use lens::{IRIS_ROWS, Iris, LensBlur, LensMap, Level as LensLevel, Row as IrisRow};
 pub use light::Bevel;
 pub use list::{

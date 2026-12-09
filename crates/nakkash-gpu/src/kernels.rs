@@ -138,6 +138,7 @@ pub(crate) const COLOUR: FamilySpec = FamilySpec {
         "invert",
         "black_white",
         "fill",
+        "color_key",
     ],
 };
 pub(crate) const CHANNEL: FamilySpec = FamilySpec {

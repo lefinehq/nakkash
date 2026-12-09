@@ -1,0 +1,1 @@
+- `color-key` makes the colours near a key colour transparent, measured in RGB, by hue or by chroma, fading back in over `softness` as the original does, or with `operation` `keep` keeps only them; the import maps a project's linear colour key to it ([D142](docs/design/decisions/D142-a-colour-key-fades-back-in-as-a-square.md)).

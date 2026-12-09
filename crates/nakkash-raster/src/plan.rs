@@ -26,6 +26,7 @@ use crate::effect::{Effect, ParamValue, Space};
 use crate::generate::{
     self, Beam, FourColor, FractalNoise, GridLines, IrisWipe, LinearWipe, Ramp, VenetianBlinds,
 };
+use crate::key::{self, ColorKey};
 use crate::lens::{self, LensBlur};
 use crate::light::{self, Bevel};
 use crate::radial::{self, RadialBlur};
@@ -99,6 +100,8 @@ pub enum Plan {
     Lens(LensBlur),
     /// The layer's alpha raised into a surface and lit from one side.
     Bevel(Bevel),
+    /// Colours near a key colour made transparent, or all else.
+    ColorKey(ColorKey),
 }
 
 /// Passes of one extended box along one way of the grid: each averages
@@ -389,6 +392,10 @@ pub const PLANS: &[PlanSpec] = &[
         plan: |values, space| {
             Plan::BrightnessContrast(colour::brightness_contrast_plan(values, space))
         },
+    },
+    PlanSpec {
+        name: "color-key",
+        plan: |values, space| Plan::ColorKey(key::color_key_plan(values, space)),
     },
     PlanSpec {
         name: "black-white",

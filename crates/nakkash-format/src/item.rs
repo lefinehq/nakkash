@@ -2449,6 +2449,26 @@ pub static LEVELS: Registry = Registry {
     ],
 };
 
+/// The properties of `color-key`.
+pub static COLOR_KEY: Registry = Registry {
+    kind: "color-key",
+    rows: &[
+        color("color", [0.0, 0.0, 1.0, 1.0], "the key colour"),
+        number(
+            "tolerance",
+            0.0,
+            Some((0.0, 1.0)),
+            "the distance from the key colour, 0 to 1, within which a colour is keyed entirely",
+        ),
+        number(
+            "softness",
+            0.1,
+            Some((0.0, 1.0)),
+            "how far past `tolerance`, 0 to 1, a colour fades back in",
+        ),
+    ],
+};
+
 /// The properties of the invert effect.
 pub static INVERT: Registry = Registry {
     kind: "invert",
@@ -3141,7 +3161,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 49] = [
+pub static EFFECTS: [ItemKind; 50] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4450,6 +4470,33 @@ pub static EFFECTS: [ItemKind; 49] = [
         pivots: None,
         timed: false,
         doc: "maps each channel's levels through a curve: first the channel's own, then `rgb`",
+    },
+    ItemKind {
+        name: "color-key",
+        role: Role::Effect,
+        registry: &COLOR_KEY,
+        primary: Primary::Property("color"),
+        settings: &[
+            SettingSpec {
+                name: "match",
+                choices: &["rgb", "hue", "chroma"],
+                default: "rgb",
+                doc: "how a colour's distance from the key colour is measured: in RGB, by the turn \
+                      between hues, or by chroma, lightness left out",
+            },
+            SettingSpec {
+                name: "operation",
+                choices: &["key-out", "keep"],
+                default: "key-out",
+                doc: "whether the colours near the key colour go, or are all that stays",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "makes the colours near a key colour transparent, fading back in over a softness, \
+              or keeps only them",
     },
     ItemKind {
         name: "invert",

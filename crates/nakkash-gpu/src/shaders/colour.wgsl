@@ -16,7 +16,8 @@ struct Params {
     // curves, the tables there are, `rgb` 1, red 2, green 4, blue 8 and
     // alpha 16.
     channels: u32,
-    // A choice: colorize for the hue and saturation, linear for the
+    // A choice: how the colour key measures, rgb 0, hue 1 and chroma 2;
+    // colorize for the hue and saturation, linear for the
     // exposure, inverted for the fill; for the brightness and contrast,
     // curves with no brightness 0, brightening 1, darkening 2, a legacy
     // line 3 and a legacy threshold 4.
@@ -32,11 +33,13 @@ struct Params {
     // - levels: input black, input white, output black, output white;
     // - invert: blend;
     // - black_white: the tint colour's hue and saturation, then tint;
-    // - fill: share.
+    // - fill: share;
+    // - color_key: tolerance, reach, then 1 to keep the keyed colours.
     numbers: vec4<f32>,
     // levels: gamma and 1/gamma; brightness_contrast: 1/power, 1/shape.
     more: vec4<f32>,
-    // tint: black; black_white: the first four shares; fill: the colour.
+    // tint: black; black_white: the first four shares; fill: the colour;
+    // color_key: the key colour.
     first: vec4<f32>,
     // tint: white; black_white: the last two shares.
     second: vec4<f32>,
@@ -455,4 +458,70 @@ fn fill(@builtin(global_invocation_id) gid: vec3<u32>) {
         p = vec4(colour * share * clear + p.rgb * (1.0 - share), share * clear + p.a * (1.0 - share));
     }
     dst[i] = p * fade;
+}
+
+// `key::hue`: the hue of `c` in turns from red, 0 for a grey.
+fn key_hue(c: vec3<f32>) -> f32 {
+    let mx = max(max(c.r, c.g), c.b);
+    let d = mx - min(min(c.r, c.g), c.b);
+    if d <= 0.0 {
+        return 0.0;
+    }
+    var sixths: f32;
+    if mx == c.r {
+        sixths = (c.g - c.b) / d;
+    } else if mx == c.g {
+        sixths = (c.b - c.r) / d + 2.0;
+    } else {
+        sixths = (c.r - c.g) / d + 4.0;
+    }
+    return rem_euclid(sixths / 6.0, 1.0);
+}
+
+// `key::chroma`: the Rec. 601 chroma of `c`, (B - Y, R - Y).
+fn key_chroma(c: vec3<f32>) -> vec2<f32> {
+    let y = c.r * 0.299 + c.g * 0.587 + c.b * 0.114;
+    return vec2(c.b - y, c.r - y);
+}
+
+// `ColorKey::distance`: how far `c` is from the key colour, 0 to 1.
+fn key_distance(c: vec3<f32>, key: vec3<f32>) -> f32 {
+    switch params.choice {
+        case 0u: {
+            let d = c - key;
+            return sqrt(d.r * d.r + d.g * d.g + d.b * d.b) / sqrt(3.0);
+        }
+        case 1u: {
+            let turn = abs(key_hue(c) - key_hue(key));
+            return min(turn, 1.0 - turn) * 2.0;
+        }
+        default: {
+            let d = key_chroma(c) - key_chroma(key);
+            return sqrt(d.x * d.x + d.y * d.y) / (2.0 * 0.893304);
+        }
+    }
+}
+
+// `color-key`: each pixel scaled by the share of it that stays, by its
+// straight colour's distance from the key colour; `numbers.y` is the
+// reach, `SOFTNESS_REACH` times the softness.
+@compute @workgroup_size(256)
+fn color_key(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = index(gid);
+    if i >= params.count || dst[i].a <= 0.0 {
+        return;
+    }
+    let s = straight_of(dst[i]);
+    let past = key_distance(s.rgb, params.first.rgb) - params.numbers.x;
+    var out: f32;
+    if params.numbers.y > 0.0 {
+        let share = clamp(past / params.numbers.y, 0.0, 1.0);
+        out = share * share;
+    } else {
+        out = select(0.0, 1.0, past > 0.0);
+    }
+    if params.numbers.z > 0.0 {
+        out = 1.0 - out;
+    }
+    dst[i] = dst[i] * out;
 }

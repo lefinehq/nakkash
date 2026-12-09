@@ -65,6 +65,9 @@ const TOLERANCES: &[(&str, f32)] = &[
     // send the other way.
     ("levels-threshold", 1e-6),
     ("black-white", 1e-6),
+    // The distance's square root and the square of its share round in
+    // their last bits: measured 9.5e-7.
+    ("color-key", 2e-6),
     ("fill", 1e-6),
     ("sharpen", 1e-6),
     ("find-edges", 1e-6),

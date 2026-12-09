@@ -101,6 +101,7 @@ fn every_effect_of_the_family_runs_on_the_gpu() {
         "exposure",
         "brightness-contrast",
         "black-white",
+        "color-key",
     ] {
         let effect = Effect::new(name, &[]).expect("an effect");
         assert!(gpu.runs(&effect), "{name}");
@@ -288,6 +289,26 @@ fn inverts_match_on_every_channel() {
                 &[
                     ("blend", ParamValue::Number(blend)),
                     ("channel", ParamValue::Choice(channel)),
+                ],
+            );
+        }
+    }
+}
+
+#[test]
+fn colour_keys_match_by_every_measure_and_operation() {
+    matches("color-key", "color-key", &[]);
+    for matching in 0..3 {
+        for (keep, tolerance, softness) in [(0, 0.0, 0.1), (1, 0.2, 0.3), (0, 0.15, 0.0)] {
+            matches(
+                "color-key",
+                "color-key",
+                &[
+                    ("color", colour(0.1, 0.7, 0.3, 1.0)),
+                    ("tolerance", ParamValue::Number(tolerance)),
+                    ("softness", ParamValue::Number(softness)),
+                    ("match", ParamValue::Choice(matching)),
+                    ("operation", ParamValue::Choice(keep)),
                 ],
             );
         }

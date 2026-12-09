@@ -775,6 +775,8 @@ const PINNINGS: &[(i64, &str)] = &[
 ];
 const RAMP_SHAPES: &[(i64, &str)] = &[(1, "linear"), (2, "radial")];
 const OFF_ON: &[(i64, &str)] = &[(0, "off"), (1, "on")];
+const KEY_MATCHES: &[(i64, &str)] = &[(1, "rgb"), (2, "hue"), (3, "chroma")];
+const KEY_OPERATIONS: &[(i64, &str)] = &[(1, "key-out"), (2, "keep")];
 const STROKE_SOURCES: &[(i64, &str)] = &[(1, "contours"), (2, "outline")];
 const STROKE_CHANNELS: &[(i64, &str)] = &[
     (1, "intensity"),
@@ -1681,7 +1683,7 @@ pub(super) const OVERLAY_STYLE: &str = "solidFill/enabled";
 pub(super) const OVERLAY_STYLE_MODE: &str = "solidFill/mode2";
 
 /// The groups that become scene items, by match name.
-pub(super) static KINDS: [Kind; 69] = [
+pub(super) static KINDS: [Kind; 70] = [
     // A colour overlay, the layer style, as a finish laid where the layer
     // lands (D99). The file keeps its opacity in percent, unlike a layer's,
     // and its colour as the style's swatch. Its blend mode, `solidFill/mode2`,
@@ -2863,6 +2865,63 @@ pub(super) static KINDS: [Kind; 69] = [
             row(
                 "ADBE Easy Levels2-0009",
                 To::Ignore("clipping, which an 8-bit project does and the scene always does"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Linear Color Key2",
+        item: "color-key",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Linear Color Key2-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Linear Color Key2-0001",
+                To::Ignore("a thumbnail of the key in the effect's panel"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Linear Color Key2-0002",
+                To::OnlyDefault("a view of the source or the matte alone, for setting the key up"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Linear Color Key2-0003",
+                To::Prop("color"),
+                Color,
+                Parameter,
+            ),
+            row(
+                "ADBE Linear Color Key2-0004",
+                To::Setting("match", KEY_MATCHES),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Linear Color Key2-0005",
+                To::Prop("tolerance"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Linear Color Key2-0006",
+                To::Prop("softness"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Linear Color Key2-0007",
+                To::Setting("operation", KEY_OPERATIONS),
                 Number,
                 Absent,
             ),
