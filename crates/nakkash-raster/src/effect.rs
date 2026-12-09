@@ -530,6 +530,45 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "tritone",
+        params: &[
+            ParamSpec {
+                name: "shadows",
+                default: ParamValue::Color(Color::rgba(0.0, 0.0, 0.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the colour black maps to",
+            },
+            ParamSpec {
+                name: "midtones",
+                default: ParamValue::Color(Color::rgba(0.498_039, 0.392_157, 0.274_51, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the colour mid grey maps to",
+            },
+            ParamSpec {
+                name: "highlights",
+                default: ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the colour white maps to",
+            },
+            ParamSpec {
+                name: "blend",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how much of the original colour stays",
+            },
+        ],
+        doc: "maps each colour's luma from shadows through midtones to highlights",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: colour::tritone,
+        },
+    },
+    EffectSpec {
         name: "hue-saturation",
         params: &[
             ParamSpec {

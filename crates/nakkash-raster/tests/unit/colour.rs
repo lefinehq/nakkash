@@ -68,6 +68,112 @@ fn tint_maps_luma_between_black_and_white() {
     );
 }
 
+/// Shadows red, midtones green, highlights blue, nothing of the original.
+fn red_green_blue(blend: f32) -> [ParamValue; 4] {
+    [
+        color(1.0, 0.0, 0.0),
+        color(0.0, 1.0, 0.0),
+        color(0.0, 0.0, 1.0),
+        Number(blend),
+    ]
+}
+
+#[test]
+fn tritone_picks_shadows_midtones_and_highlights_at_their_lumas() {
+    let values = red_green_blue(0.0);
+    close(
+        after(tritone, &values, [0.0, 0.0, 0.0, 1.0]),
+        [1.0, 0.0, 0.0, 1.0],
+    );
+    close(
+        after(tritone, &values, [0.5, 0.5, 0.5, 0.25]),
+        [0.0, 1.0, 0.0, 0.25],
+    );
+    close(
+        after(tritone, &values, [1.0, 1.0, 1.0, 1.0]),
+        [0.0, 0.0, 1.0, 1.0],
+    );
+}
+
+#[test]
+fn tritone_mixes_the_two_stops_either_side_of_a_luma() {
+    let values = red_green_blue(0.0);
+    // A quarter grey lies halfway from shadows to midtones.
+    close(
+        after(tritone, &values, [0.25, 0.25, 0.25, 1.0]),
+        [0.5, 0.5, 0.0, 1.0],
+    );
+    // Three-quarter grey lies halfway from midtones to highlights.
+    close(
+        after(tritone, &values, [0.75, 0.75, 0.75, 1.0]),
+        [0.0, 0.5, 0.5, 1.0],
+    );
+    // Pure green reads by its luma, 0.587: 0.174 of the way past midtones.
+    close(
+        after(tritone, &values, [0.0, 1.0, 0.0, 1.0]),
+        [0.0, 0.826, 0.174, 1.0],
+    );
+}
+
+#[test]
+fn tritone_keeps_its_blend_of_the_original() {
+    // Black toned red, with three quarters of black kept.
+    close(
+        after(tritone, &red_green_blue(0.75), [0.0, 0.0, 0.0, 1.0]),
+        [0.25, 0.0, 0.0, 1.0],
+    );
+    // All of the original kept changes nothing.
+    close(
+        after(tritone, &red_green_blue(1.0), [0.2, 0.6, 0.9, 0.5]),
+        [0.2, 0.6, 0.9, 0.5],
+    );
+}
+
+#[test]
+fn tritone_at_one_colour_floods_the_layer_and_keeps_its_alpha() {
+    // The template's use: every stop white turns the layer to a white matte.
+    let white = [
+        color(1.0, 1.0, 1.0),
+        color(1.0, 1.0, 1.0),
+        color(1.0, 1.0, 1.0),
+        Number(0.0),
+    ];
+    close(
+        after(tritone, &white, [0.1, 0.3, 0.7, 0.4]),
+        [1.0, 1.0, 1.0, 0.4],
+    );
+    assert_eq!(after(tritone, &white, [0.0; 4]), [0.0; 4]);
+}
+
+#[test]
+fn tritone_plan_reads_its_values_in_order() {
+    let values = red_green_blue(0.3);
+    let plan = tritone_plan(
+        &values,
+        &Space {
+            transform: Affine::IDENTITY,
+            bounds: None,
+            input: None,
+            time: 0.0,
+            sound: None,
+            outline: None,
+            totals: Vec::new(),
+        },
+    );
+    assert_eq!(
+        plan,
+        Tritone {
+            shadows: [1.0, 0.0, 0.0],
+            midtones: [0.0, 1.0, 0.0],
+            highlights: [0.0, 0.0, 1.0],
+            blend: 0.3,
+        }
+    );
+    // Lumas beyond the ends pick the ends.
+    assert_eq!(plan.pick(-0.5), [1.0, 0.0, 0.0]);
+    assert_eq!(plan.pick(1.5), [0.0, 0.0, 1.0]);
+}
+
 #[test]
 fn transparent_pixels_stay_transparent() {
     let values = [color(1.0, 0.0, 0.0), color(1.0, 1.0, 1.0), Number(1.0)];

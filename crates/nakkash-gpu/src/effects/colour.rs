@@ -7,7 +7,7 @@ use nakkash_raster::kurbo::Affine;
 use nakkash_raster::{
     BlackWhite, BoxTest, BrightnessContrast, ColorCycle, ColorKey, Curve, Curves, Exposure,
     Extract, Fill, FindEdges, HueSaturation, Invert, Level, Levels, Match, Plan, Reading,
-    SOFTNESS_REACH, SetMatte, Sharpen, ShiftChannels, Space, Tint,
+    SOFTNESS_REACH, SetMatte, Sharpen, ShiftChannels, Space, Tint, Tritone,
 };
 
 use crate::Gpu;
@@ -33,6 +33,7 @@ fn family(plan: &Plan) -> bool {
             | Plan::SetMatte(_)
             | Plan::FindEdges(_)
             | Plan::Tint(_)
+            | Plan::Tritone(_)
             | Plan::Fill(_)
             | Plan::ShiftChannels(_)
             | Plan::Sharpen(_)
@@ -77,6 +78,7 @@ pub(super) fn run(gpu: &Gpu, batch: &mut Batch<'_>, grid: &mut Grid, plan: &Plan
     match plan {
         Plan::Curves(curves) => gpu.curves(batch, grid, curves),
         Plan::Tint(tint) => gpu.tint(batch, grid, tint),
+        Plan::Tritone(tritone) => gpu.tritone(batch, grid, tritone),
         Plan::HueSaturation(hue) => gpu.hue_saturation(batch, grid, hue),
         Plan::Exposure(exposure) => gpu.exposure(batch, grid, exposure),
         Plan::BrightnessContrast(bc) => gpu.brightness_contrast(batch, grid, bc),
@@ -349,6 +351,26 @@ impl Gpu {
                 [0.0; 4],
                 [r, g, b, 0.0],
                 [0.0; 4],
+            ],
+        );
+    }
+
+    /// Records `tritone` on `grid`.
+    pub(crate) fn tritone(&self, batch: &mut Batch<'_>, grid: &Grid, tritone: &Tritone) {
+        let [sr, sg, sb] = tritone.shadows;
+        let [mr, mg, mb] = tritone.midtones;
+        let [hr, hg, hb] = tritone.highlights;
+        self.colour_pass(
+            batch,
+            "tritone",
+            grid,
+            None,
+            [0; 3],
+            [
+                [tritone.blend, 0.0, 0.0, 0.0],
+                [mr, mg, mb, 0.0],
+                [sr, sg, sb, 0.0],
+                [hr, hg, hb, 0.0],
             ],
         );
     }

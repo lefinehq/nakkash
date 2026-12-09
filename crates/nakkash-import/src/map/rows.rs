@@ -1695,7 +1695,7 @@ pub(super) const OVERLAY_STYLE: &str = "solidFill/enabled";
 pub(super) const OVERLAY_STYLE_MODE: &str = "solidFill/mode2";
 
 /// The groups that become scene items, by match name.
-pub(super) static KINDS: [Kind; 72] = [
+pub(super) static KINDS: [Kind; 73] = [
     // A colour overlay, the layer style, as a finish laid where the layer
     // lands (D99). The file keeps its opacity in percent, unlike a layer's,
     // and its colour as the style's swatch. Its blend mode, `solidFill/mode2`,
@@ -2399,6 +2399,32 @@ pub(super) static KINDS: [Kind; 72] = [
                 Number,
                 Absent,
             ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    // Tritone: the three colours luminance runs through, and how much of
+    // the original stays.
+    Kind {
+        match_name: "ADBE Tritone",
+        item: "tritone",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Tritone-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Tritone-0001",
+                To::Prop("highlights"),
+                Color,
+                Parameter,
+            ),
+            row("ADBE Tritone-0002", To::Prop("midtones"), Color, Parameter),
+            row("ADBE Tritone-0003", To::Prop("shadows"), Color, Parameter),
+            row("ADBE Tritone-0004", To::Prop("blend"), Percent, Parameter),
         ],
         parts: &[],
         switch: None,

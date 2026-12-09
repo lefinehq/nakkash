@@ -59,6 +59,7 @@ const TOLERANCES: &[(&str, f32)] = &[
     // differ by a last bit or two of their result.
     ("curves", 1e-6),
     ("tint", 1e-6),
+    ("tritone", 1e-6),
     ("hue-saturation", 1e-6),
     ("invert", 1e-6),
     ("levels", 1e-6),

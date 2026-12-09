@@ -870,6 +870,30 @@ pub static TINT: Registry = Registry {
     ],
 };
 
+/// The properties of `tritone`.
+pub static TRITONE: Registry = Registry {
+    kind: "tritone",
+    rows: &[
+        color("shadows", [0.0, 0.0, 0.0, 1.0], "the colour black maps to"),
+        color(
+            "midtones",
+            [0.498_039, 0.392_157, 0.274_51, 1.0],
+            "the colour mid grey maps to",
+        ),
+        color(
+            "highlights",
+            [1.0, 1.0, 1.0, 1.0],
+            "the colour white maps to",
+        ),
+        number(
+            "blend",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much of the original colour stays, 0 to 1",
+        ),
+    ],
+};
+
 /// The properties of particles.
 pub static PARTICLES: Registry = Registry {
     kind: "particles",
@@ -3211,7 +3235,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 52] = [
+pub static EFFECTS: [ItemKind; 53] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -3276,6 +3300,18 @@ pub static EFFECTS: [ItemKind; 52] = [
         pivots: None,
         timed: false,
         doc: "maps each colour's luminance from `black` to `white`",
+    },
+    ItemKind {
+        name: "tritone",
+        role: Role::Effect,
+        registry: &TRITONE,
+        primary: Primary::Property("midtones"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "maps each colour's luminance from `shadows` through `midtones` to `highlights`",
     },
     ItemKind {
         name: "hue-saturation",

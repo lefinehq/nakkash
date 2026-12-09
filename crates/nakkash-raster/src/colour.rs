@@ -175,6 +175,58 @@ pub(crate) fn tint(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     });
 }
 
+/// `tritone`'s plan: each colour's luma picks a colour on the line from
+/// `shadows` (luma 0) through `midtones` (luma ½) to `highlights` (luma 1),
+/// and keeps `blend` of its own colour.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Tritone {
+    /// The colour luma 0 picks, straight RGB.
+    pub shadows: [f32; 3],
+    /// The colour luma ½ picks, straight RGB.
+    pub midtones: [f32; 3],
+    /// The colour luma 1 picks, straight RGB.
+    pub highlights: [f32; 3],
+    /// How much of the pixel's own colour stays, 0 to 1.
+    pub blend: f32,
+}
+
+impl Tritone {
+    /// The colour `luma` picks: the two stops either side of it, mixed by
+    /// where it lies between them. Luma outside 0 to 1 picks an end.
+    pub fn pick(&self, luma: f32) -> [f32; 3] {
+        let luma = luma.clamp(0.0, 1.0);
+        let (from, to, share) = match luma < 0.5 {
+            true => (self.shadows, self.midtones, luma * 2.0),
+            false => (self.midtones, self.highlights, luma * 2.0 - 1.0),
+        };
+        std::array::from_fn(|c| from[c] + (to[c] - from[c]) * share)
+    }
+}
+
+/// [`Tritone`] from `tritone`'s values.
+pub(crate) fn tritone_plan(values: &[ParamValue], _: &Space) -> Tritone {
+    Tritone {
+        shadows: rgb(values, 0),
+        midtones: rgb(values, 1),
+        highlights: rgb(values, 2),
+        blend: number(values, 3),
+    }
+}
+
+/// `tritone`, see [`Tritone`].
+pub(crate) fn tritone(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let plan = tritone_plan(values, space);
+    each(pixels, |[r, g, b, a]| {
+        let toned = plan.pick(r * LUMA[0] + g * LUMA[1] + b * LUMA[2]);
+        [
+            toned[0] + (r - toned[0]) * plan.blend,
+            toned[1] + (g - toned[1]) * plan.blend,
+            toned[2] + (b - toned[2]) * plan.blend,
+            a,
+        ]
+    });
+}
+
 /// `hue-saturation`'s plan: in `adjust`, hues turn by `hue` degrees,
 /// saturation and lightness move towards their ends by their shares; in
 /// `colorize`, every colour takes the `colorize-` hue and saturation and

@@ -17,7 +17,7 @@ use crate::blur::{self, Edges, FindEdges, Sharpen, gaussian_radius};
 use crate::channel::{self, SetMatte, ShiftChannels};
 use crate::colour::{
     self, BlackWhite, BrightnessContrast, Curves, Exposure, Fill, HueSaturation, Invert, Levels,
-    Tint,
+    Tint, Tritone,
 };
 use crate::composite::{self, Operation, SolidComposite};
 use crate::cycle::{self, ColorCycle};
@@ -55,6 +55,9 @@ pub enum Plan {
     FindEdges(FindEdges),
     /// Each colour's luma mapped between two colours.
     Tint(Tint),
+    /// Each colour's luma picks a colour from shadows through midtones to
+    /// highlights.
+    Tritone(Tritone),
     /// The content recoloured with one colour, or the rest of its box.
     Fill(Fill),
     /// Each channel a level of the colour as it was.
@@ -364,6 +367,10 @@ pub const PLANS: &[PlanSpec] = &[
     PlanSpec {
         name: "tint",
         plan: |values, space| Plan::Tint(colour::tint_plan(values, space)),
+    },
+    PlanSpec {
+        name: "tritone",
+        plan: |values, space| Plan::Tritone(colour::tritone_plan(values, space)),
     },
     PlanSpec {
         name: "fill",

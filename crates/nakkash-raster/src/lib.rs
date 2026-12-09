@@ -67,7 +67,7 @@ pub use channel::{LayerBox, Level, Reading, SetMatte, ShiftChannels};
 pub use colour::{BRIGHTNESS_SHAPE, BRIGHTNESS_STEEPNESS, LEAST_CONTRAST, LUMA};
 pub use colour::{
     BlackWhite, BoxTest, BrightnessContrast, CurveTable, Curves, Exposure, Fill, HueSaturation,
-    Invert, Levels, Tint,
+    Invert, Levels, Tint, Tritone,
 };
 pub use composite::{BoxCover, OPERATIONS, Operation, OperationSpec, SolidComposite};
 pub use cycle::ColorCycle;

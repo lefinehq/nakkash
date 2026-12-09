@@ -1021,6 +1021,67 @@ mod effects {
         );
     }
 
+    /// A tritone takes its three colours and its blend as a share; a colour
+    /// the project leaves out takes its definition's default, as the
+    /// template's tritones that set only midtones and shadows do.
+    #[test]
+    fn a_tritone_takes_its_colours_and_its_blend() {
+        let colour = |r, g, b, a| Value::Color(crate::model::Color { r, g, b, a });
+        let default = |r, g, b| Control::Color {
+            default: crate::model::Color { r, g, b, a: 0.0 },
+        };
+        let definition = EffectDefinition {
+            name: "Tritone".into(),
+            parameters: vec![
+                parameter("ADBE Tritone-0000", Control::Layer),
+                parameter("ADBE Tritone-0001", default(1.0, 1.0, 1.0)),
+                parameter("ADBE Tritone-0002", default(0.5, 0.4, 0.25)),
+                parameter("ADBE Tritone-0003", default(0.0, 0.0, 0.0)),
+                parameter(
+                    "ADBE Tritone-0004",
+                    Control::Slider {
+                        default: 0.0,
+                        min: Some(0.0),
+                        max: Some(100.0),
+                        percent: true,
+                    },
+                ),
+            ],
+        };
+        let white = || colour(1.0, 1.0, 1.0, 1.0);
+        let import = defined(
+            vec![
+                group(
+                    "ADBE Tritone",
+                    vec![
+                        Child::Property(property("ADBE Tritone-0002", Stream::Static(white()))),
+                        Child::Property(property("ADBE Tritone-0003", Stream::Static(white()))),
+                    ],
+                ),
+                group(
+                    "ADBE Tritone",
+                    vec![
+                        Child::Property(property(
+                            "ADBE Tritone-0001",
+                            Stream::Static(colour(0.0, 0.0, 1.0, 1.0)),
+                        )),
+                        Child::Property(number("ADBE Tritone-0004", 25.0)),
+                    ],
+                ),
+            ],
+            vec![("ADBE Tritone", definition)],
+        )
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["tritone"], json!([1, 1, 1, 1]), "{fx}");
+        assert_eq!(fx[0]["shadows"], json!([1, 1, 1, 1]), "{fx}");
+        assert!(fx[0].get("blend").is_none(), "{fx}");
+        assert_eq!(fx[1]["highlights"], json!([0, 0, 1, 1]), "{fx}");
+        assert_eq!(fx[1]["tritone"], json!([0.5, 0.4, 0.25, 1]), "{fx}");
+        assert_eq!(fx[1]["blend"], 0.25, "{fx}");
+        assert!(import.mapping.by_what().is_empty());
+    }
+
     /// A glow based on alpha (D140) says so, as one based on colour
     /// channels does when the project stores it; neither is reported.
     #[test]

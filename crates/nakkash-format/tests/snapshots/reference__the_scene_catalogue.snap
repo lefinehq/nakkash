@@ -2371,6 +2371,81 @@ expression: text
       "timed": false
     },
     {
+      "name": "tritone",
+      "role": "effect",
+      "doc": "maps each colour's luminance from `shadows` through `midtones` to `highlights`",
+      "primary": {
+        "property": "midtones"
+      },
+      "properties": [
+        {
+          "name": "shadows",
+          "type": "color",
+          "rest": {
+            "value": "#000000"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the colour black maps to"
+        },
+        {
+          "name": "midtones",
+          "type": "color",
+          "rest": {
+            "value": "0.5,0.39,0.27,1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the colour mid grey maps to"
+        },
+        {
+          "name": "highlights",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFFF"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the colour white maps to"
+        },
+        {
+          "name": "blend",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much of the original colour stays, 0 to 1"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "hue-saturation",
       "role": "effect",
       "doc": "turns hues and changes saturation and lightness",

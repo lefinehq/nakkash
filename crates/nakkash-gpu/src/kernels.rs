@@ -131,6 +131,7 @@ pub(crate) const COLOUR: FamilySpec = FamilySpec {
     entries: &[
         "curves",
         "tint",
+        "tritone",
         "hue_saturation",
         "exposure",
         "brightness_contrast",

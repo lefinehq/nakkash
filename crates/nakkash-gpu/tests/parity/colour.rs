@@ -93,6 +93,7 @@ fn every_effect_of_the_family_runs_on_the_gpu() {
         "curves",
         "find-edges",
         "tint",
+        "tritone",
         "fill",
         "sharpen",
         "invert",
@@ -136,6 +137,23 @@ fn curves_match_on_every_channel() {
     );
     // Straight lines change nothing, on both.
     matches("curves", "curves", &[]);
+}
+
+#[test]
+fn tritones_match() {
+    matches("tritone", "tritone", &[]);
+    for blend in [0.0, 0.35, 1.0] {
+        matches(
+            "tritone",
+            "tritone",
+            &[
+                ("shadows", colour(0.2, 0.1, 0.5, 1.0)),
+                ("midtones", colour(0.9, 0.4, 0.1, 1.0)),
+                ("highlights", colour(1.0, 0.8, 0.3, 0.4)),
+                ("blend", ParamValue::Number(blend)),
+            ],
+        );
+    }
 }
 
 #[test]

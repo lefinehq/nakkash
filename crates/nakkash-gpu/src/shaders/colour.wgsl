@@ -27,6 +27,7 @@ struct Params {
     boxed: u32,
     // Numbers, by kernel:
     // - tint: amount;
+    // - tritone: blend;
     // - hue_saturation: the turn or hue, saturation, lightness;
     // - exposure: scale, offset, 1/gamma, 1/2.4;
     // - brightness_contrast: contrast, power, shape; legacy: offset, slope;
@@ -36,12 +37,13 @@ struct Params {
     // - fill: share;
     // - color_key: tolerance, reach, then 1 to keep the keyed colours.
     numbers: vec4<f32>,
-    // levels: gamma and 1/gamma; brightness_contrast: 1/power, 1/shape.
+    // levels: gamma and 1/gamma; brightness_contrast: 1/power, 1/shape;
+    // tritone: midtones.
     more: vec4<f32>,
-    // tint: black; black_white: the first four shares; fill: the colour;
-    // color_key: the key colour.
+    // tint: black; tritone: shadows; black_white: the first four shares;
+    // fill: the colour; color_key: the key colour.
     first: vec4<f32>,
-    // tint: white; black_white: the last two shares.
+    // tint: white; tritone: highlights; black_white: the last two shares.
     second: vec4<f32>,
 }
 
@@ -147,6 +149,26 @@ fn tint(@builtin(global_invocation_id) gid: vec3<u32>) {
     let tinted = black + (white - black) * luma;
     let amount = params.numbers.x;
     dst[i] = premultiplied(vec4(s.rgb + (tinted - s.rgb) * amount, s.a));
+}
+
+// `tritone`: each colour's luma picks a colour from shadows (0) through
+// midtones (1/2) to highlights (1), which keeps the blend of the colour.
+@compute @workgroup_size(256)
+fn tritone(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = index(gid);
+    if i >= params.count || dst[i].a <= 0.0 {
+        return;
+    }
+    let s = straight_of(dst[i]);
+    let luma = clamp(s.r * 0.299 + s.g * 0.587 + s.b * 0.114, 0.0, 1.0);
+    var toned: vec3<f32>;
+    if luma < 0.5 {
+        toned = params.first.rgb + (params.more.rgb - params.first.rgb) * (luma * 2.0);
+    } else {
+        toned = params.more.rgb + (params.second.rgb - params.more.rgb) * (luma * 2.0 - 1.0);
+    }
+    let blend = params.numbers.x;
+    dst[i] = premultiplied(vec4(toned + (s.rgb - toned) * blend, s.a));
 }
 
 // `to_hsl`: hue, saturation and lightness of `c`, each 0 to 1.
