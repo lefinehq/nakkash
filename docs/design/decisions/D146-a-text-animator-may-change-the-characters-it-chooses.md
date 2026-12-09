@@ -14,7 +14,7 @@
 **What is verified and what is derived.** Measured against the original's rendered frames only as whole frames (`nakkash diff`): no glyph-for-glyph reference exists. Derived, and open to a measurement that shows otherwise:
 
 - the codes of the import's `char-align` (1 left, 2 center, 3 right, 4 kerning, the menu's order; the default is left) and `char-range` (1 preserve case and digits, 2 full Unicode);
-- that a part-chosen value interpolates code points and a part-chosen offset is rounded half away from zero; that `case-and-digits` wraps offsets only, not values; and the symbol groups;
+- that a part-chosen value interpolates code points, clamping the choice to 0 to 1 as a colour does (a wiggly selector's negative choices leave characters alone: the original's decode frames show few changed characters at a time, and a signed value scrambled far more of them), and that a part-chosen offset is signed and rounded half away from zero; that `case-and-digits` wraps offsets only, not values; and the symbol groups;
 - the wiggly selector's noise and how correlation and the phases act on it, and the shuffle of a random order: the original's generators are not published, so the scene's scramble has the original's look and timing, not its exact characters;
 - the match names of a wiggly selector's rows the two projects at hand leave out (`ADBE Text Wiggly Max Amount`, `… Temporal Phase`, `… Spatial Phase`, `… Wiggly Lock Dim`, `… Wiggly Random Seed`).
 

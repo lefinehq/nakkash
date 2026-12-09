@@ -700,6 +700,17 @@ fn a_value_replaces_chosen_characters_and_part_chosen_ones_go_part_way() {
 }
 
 #[test]
+fn a_negative_choice_leaves_a_value_alone_and_reverses_an_offset() {
+    let (node, glyphs) = changed(
+        "cc",
+        "",
+        r#"{"animator":[{"range":"char","end":0.5,"amount":-1}],"char-value":88},{"animator":[{"range":"char","start":0.5,"amount":-1}],"char-offset":2}"#,
+    );
+    assert_eq!(glyphs[0].glyph, None);
+    assert_eq!(shown_ids(&node, &glyphs)[1], glyph_of(&node, 'a'));
+}
+
+#[test]
 fn a_value_then_an_offset_of_later_animators_build_on_each_other() {
     let (node, glyphs) = changed(
         "a",

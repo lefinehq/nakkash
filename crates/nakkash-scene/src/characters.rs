@@ -4,7 +4,8 @@
 //!
 //! A part's characters keep their places in the layout. Each animator that
 //! changes them, in order, takes the character so far: `char-value` moves
-//! it towards a code point by how much the part is chosen, and
+//! it towards a code point by how much the part is chosen, as a colour
+//! blends, so a negative choice leaves it as it is, and
 //! `char-offset` moves it along by a number of code points, scaled by the
 //! choice and rounded, wrapping within its group under `case-and-digits`
 //! ([`GROUPS`]). The glyph the run's font draws for the result then sits
@@ -82,7 +83,7 @@ pub(crate) fn change(
     if value {
         code = code.and_then(|from| {
             let to = item.number(props::ANIMATOR_CHAR_VALUE);
-            towards(from, to, amount)
+            towards(from, to, amount.clamp(0.0, 1.0))
         });
     }
     if offset {
