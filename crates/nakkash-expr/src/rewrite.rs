@@ -4,6 +4,7 @@
 
 use std::ops::ControlFlow;
 
+use boa_ast::expression::literal::{Literal, LiteralKind, TemplateElement};
 use boa_ast::expression::operator::Assign;
 use boa_ast::expression::operator::assign::{AssignOp, AssignTarget};
 use boa_ast::expression::operator::binary::{ArithmeticOp, BinaryOp};
@@ -156,6 +157,12 @@ struct Rewrite<'i> {
 }
 
 impl Rewrite<'_> {
+    /// The interned text of `sym` escaped to stand between `quote`s.
+    fn escaped(&mut self, sym: boa_interner::Sym, quote: Quote) -> boa_interner::Sym {
+        let text = self.interner.resolve_expect(sym).to_string();
+        self.interner.get_or_intern(quote.escaped(&text).as_str())
+    }
+
     fn call(&mut self, name: &str, args: Vec<Expression>) -> Expression {
         let span = span();
         let callee: Expression = Identifier::new(self.interner.get_or_intern(name), span).into();
@@ -164,6 +171,45 @@ impl Rewrite<'_> {
 }
 
 /// Where rewritten nodes claim to be: they have no place in the source.
+/// The quotes a printed string stands between.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Quote {
+    /// `"…"`, a string literal.
+    Double,
+    /// `` `…` ``, the text of a template.
+    Back,
+}
+
+impl Quote {
+    /// The escape that writes `c` between these quotes, for the characters
+    /// that cannot stand there as themselves.
+    fn escape(self, c: char) -> Option<&'static str> {
+        match (self, c) {
+            (_, '\\') => Some("\\\\"),
+            (Quote::Double, '"') => Some("\\\""),
+            (Quote::Double, '\n') => Some("\\n"),
+            (Quote::Double, '\r') => Some("\\r"),
+            (Quote::Double, '\u{2028}') => Some("\\u2028"),
+            (Quote::Double, '\u{2029}') => Some("\\u2029"),
+            (Quote::Back, '`') => Some("\\`"),
+            (Quote::Back, '$') => Some("\\$"),
+            _ => None,
+        }
+    }
+
+    /// `text` written to stand between these quotes.
+    fn escaped(self, text: &str) -> String {
+        text.chars()
+            .fold(String::with_capacity(text.len()), |mut out, c| {
+                match self.escape(c) {
+                    Some(escape) => out.push_str(escape),
+                    None => out.push(c),
+                }
+                out
+            })
+    }
+}
+
 fn span() -> Span {
     let start = Position::new(1, 1);
     Span::new(start, start)
@@ -195,6 +241,28 @@ fn assign_helper(op: AssignOp) -> Option<&'static str> {
 
 impl<'ast> VisitorMut<'ast> for Rewrite<'_> {
     type BreakTy = ();
+
+    /// A string is printed between double quotes as it is held, so its
+    /// value is held escaped for that form: read back, the source gives the
+    /// value it was written with.
+    fn visit_literal_mut(&mut self, node: &'ast mut Literal) -> ControlFlow<()> {
+        if let LiteralKind::String(sym) = node.kind_mut() {
+            *sym = self.escaped(*sym, Quote::Double);
+        }
+        ControlFlow::Continue(())
+    }
+
+    /// A template's text is printed between backquotes as it is held, so it
+    /// is held escaped for that form.
+    fn visit_template_element_mut(&mut self, node: &'ast mut TemplateElement) -> ControlFlow<()> {
+        match node {
+            TemplateElement::String(sym) => {
+                *sym = self.escaped(*sym, Quote::Back);
+                ControlFlow::Continue(())
+            }
+            TemplateElement::Expr(expression) => self.visit_expression_mut(expression),
+        }
+    }
 
     fn visit_expression_mut(&mut self, node: &'ast mut Expression) -> ControlFlow<()> {
         node.visit_with_mut(self)?;

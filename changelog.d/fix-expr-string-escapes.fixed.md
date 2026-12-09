@@ -1,0 +1,1 @@
+- Expressions whose strings hold a line break, a double quote or a backslash, or whose templates hold a backquote or `${`, run again: the rewrite before an expression runs printed such strings unescaped, so the rewritten source no longer parsed (`unterminated string literal`) and the import kept the keys under it instead of its values.
