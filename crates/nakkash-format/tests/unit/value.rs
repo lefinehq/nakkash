@@ -175,20 +175,12 @@ fn a_path_reads_and_writes_as_path_data() {
 fn with_components_keeps_the_shape() {
     let value = square();
     let moved = value.with_components(&[1.0; 18]);
-    assert!(moved.same_shape(&value));
+    assert_eq!(moved.as_path().unwrap().len(), 3);
     assert!(moved.as_path().unwrap().closed());
     assert_eq!(
         Value::Point([1.0, 2.0]).with_components(&[3.0, 4.0]),
         Value::Point([3.0, 4.0])
     );
-}
-
-#[test]
-fn same_shape_compares_type_and_path_shape() {
-    let open = Value::parse("M0,0 L10,0 L10,10", ValueType::Path, false).unwrap();
-    assert!(!square().same_shape(&open));
-    assert!(Value::Number(1.0).same_shape(&Value::Number(2.0)));
-    assert!(!Value::Number(1.0).same_shape(&Value::Point([1.0, 1.0])));
 }
 
 #[test]

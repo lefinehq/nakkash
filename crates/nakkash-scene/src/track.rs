@@ -1,11 +1,13 @@
 //! Keyframe tracks: one property's typed value over a layer's own time, in
 //! frames. Each span between two keys eases each component in value space
-//! ([`Ease`]), the numbers of a path's vertices too; a spatial span instead moves along a bézier path at a speed its
-//! one ease gives along the path's length.
+//! ([`Ease`]), the numbers of a path's vertices too, paired by index once
+//! every key has as many as the one with the most ([`Path::with_vertices`]);
+//! a spatial span instead moves along a bézier path at a speed its one ease
+//! gives along the path's length.
 
 use kurbo::{CubicBez, ParamCurve, ParamCurveArclen, Point, Vec2};
 use nakkash_format::anim::Easing;
-use nakkash_format::{Curve, Value, ValueType};
+use nakkash_format::{Curve, Path, Value, ValueType};
 
 use crate::curve::Ease;
 
@@ -133,19 +135,21 @@ impl Track {
     /// `fps` frames per second (speeds are per second). With `spatial`, every
     /// span of a point moves along a path: straight, or bent by the key's `path`.
     ///
+    /// Keys of a path may differ in vertex count and closure: each gains
+    /// vertices that leave its outline as it is until it has as many as the
+    /// key with the most ([`Path::with_vertices`]), and a span draws with
+    /// its first key's closure.
+    ///
     /// # Panics
-    /// If `keys` is empty, a key's value is not of type `ty`, or two keys of a
-    /// path differ in shape (validation rules both out).
+    /// If `keys` is empty, a key's value is not of type `ty`, or a path key
+    /// has no vertex where another has some (validation rules all three out).
     pub fn new(ty: ValueType, mut keys: Vec<KeySpec>, fps: f64, spatial: bool) -> Track {
         assert!(!keys.is_empty(), "a track needs at least one key");
         assert!(
             keys.iter().all(|k| k.value.value_type() == ty),
             "keys of one type"
         );
-        assert!(
-            keys.iter().all(|k| k.value.same_shape(&keys[0].value)),
-            "keys of one shape"
-        );
+        line_up(&mut keys);
         keys.sort_by(|a, b| a.frame.total_cmp(&b.frame));
         let spatial = spatial && ty == ValueType::Point;
         let segments = keys
@@ -435,6 +439,23 @@ impl Integral {
             rate,
             slope,
         });
+    }
+}
+
+/// Gives every path key of `keys` as many vertices as the one with the
+/// most, so a track moves between them vertex by vertex.
+///
+/// # Panics
+/// If one has no vertex and another has some: it has no outline to add
+/// vertices to.
+fn line_up(keys: &mut [KeySpec]) {
+    let count = |k: &KeySpec| k.value.as_path().map_or(0, Path::len);
+    let most = keys.iter().map(count).max().unwrap_or(0);
+    for key in keys.iter_mut() {
+        if let Value::Path(path) = &mut key.value {
+            *path = path.with_vertices(most);
+            assert_eq!(path.len(), most, "path keys all with vertices or none");
+        }
     }
 }
 
