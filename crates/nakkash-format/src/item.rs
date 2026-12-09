@@ -2449,6 +2449,25 @@ pub static LEVELS: Registry = Registry {
     ],
 };
 
+/// The properties of `mosaic`.
+pub static MOSAIC: Registry = Registry {
+    kind: "mosaic",
+    rows: &[
+        number(
+            "columns",
+            10.0,
+            Some((1.0, 4000.0)),
+            "how many blocks across the layer's box, rounded to a whole number",
+        ),
+        number(
+            "rows",
+            10.0,
+            Some((1.0, 4000.0)),
+            "how many blocks down the layer's box, rounded to a whole number",
+        ),
+    ],
+};
+
 /// The properties of the invert effect.
 pub static INVERT: Registry = Registry {
     kind: "invert",
@@ -3141,7 +3160,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 49] = [
+pub static EFFECTS: [ItemKind; 50] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4450,6 +4469,24 @@ pub static EFFECTS: [ItemKind; 49] = [
         pivots: None,
         timed: false,
         doc: "maps each channel's levels through a curve: first the channel's own, then `rgb`",
+    },
+    ItemKind {
+        name: "mosaic",
+        role: Role::Effect,
+        registry: &MOSAIC,
+        primary: Primary::Property("columns"),
+        settings: &[SettingSpec {
+            name: "color",
+            choices: &["mean", "center"],
+            default: "mean",
+            doc: "each block's colour: the mean of its pixels, or the pixel under its centre, \
+                  which keeps the image's own hard colours",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "cuts the layer's box into a grid of equal blocks, each filled with one colour",
     },
     ItemKind {
         name: "invert",

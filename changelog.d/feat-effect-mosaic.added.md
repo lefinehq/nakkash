@@ -1,0 +1,1 @@
+- `mosaic` cuts a layer's box into `columns` by `rows` blocks, each filled with the mean of its pixels or, with `color` `center`, the pixel under its middle; the import maps a project's mosaic effect to it.

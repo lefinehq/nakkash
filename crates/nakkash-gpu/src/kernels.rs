@@ -183,6 +183,12 @@ pub(crate) const BEVEL: FamilySpec = FamilySpec {
     entries: &["columns", "rows", "light"],
 };
 
+pub(crate) const MOSAIC: FamilySpec = FamilySpec {
+    source: include_str!("shaders/mosaic.wgsl"),
+    reads: 3,
+    entries: &["means", "centers", "paint"],
+};
+
 /// A WGSL source, how many buffers its kernels read, and its entry points.
 pub(crate) struct FamilySpec {
     pub(crate) source: &'static str,
@@ -220,6 +226,7 @@ pub(crate) struct Kernels {
     pub(crate) vector: Family,
     pub(crate) lens: Family,
     pub(crate) bevel: Family,
+    pub(crate) mosaic: Family,
 }
 
 /// The constants the per-pixel kernels name blend modes by, one per row of
@@ -285,6 +292,7 @@ impl Kernels {
             vector: Family::new(device, VECTOR.source, &VECTOR),
             lens: Family::new(device, LENS.source, &LENS),
             bevel: Family::new(device, BEVEL.source, &BEVEL),
+            mosaic: Family::new(device, MOSAIC.source, &MOSAIC),
         }
     }
 }

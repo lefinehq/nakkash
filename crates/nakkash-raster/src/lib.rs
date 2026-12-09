@@ -37,6 +37,7 @@ mod light;
 mod list;
 mod mask;
 pub mod memory;
+mod mosaic;
 #[cfg(test)]
 mod oracle;
 mod par;
@@ -91,6 +92,7 @@ pub use list::{
     MatteMode, Node, PathDraw, Projection, Shared,
 };
 pub use mask::{MaskCoverage, MaskStep, SIGMA_PER_FEATHER, combine_on_cpu};
+pub use mosaic::{BlockColor, Cells, MOST_BLOCKS, Mosaic, OUTSIDE};
 pub use picture::{Picture, decode_image};
 pub use pixels::{Pixel, Pixels};
 pub use plan::{

@@ -903,6 +903,38 @@ mod effects {
         assert_eq!(what, ["a `colors` the scene does not have"]);
     }
 
+    /// A mosaic takes its blocks across and down and, from its sharp
+    /// colours checkbox, which colour fills each block; nothing is
+    /// reported.
+    #[test]
+    fn a_mosaic_takes_its_blocks_and_its_sharp_colours() {
+        let import = imported(vec![
+            group(
+                "ADBE Mosaic",
+                vec![
+                    Child::Property(number("ADBE Mosaic-0001", 120.0)),
+                    Child::Property(number("ADBE Mosaic-0002", 64.0)),
+                    Child::Property(number("ADBE Mosaic-0003", 1.0)),
+                ],
+            ),
+            group(
+                "ADBE Mosaic",
+                vec![Child::Property(number("ADBE Mosaic-0003", 0.0))],
+            ),
+        ])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["mosaic"], 120.0, "{fx}");
+        assert_eq!(fx[0]["rows"], 64.0, "{fx}");
+        assert_eq!(fx[0]["color"], "center", "{fx}");
+        assert_eq!(fx[1]["color"], "mean", "{fx}");
+        assert!(
+            import.mapping.unsupported.is_empty(),
+            "{:?}",
+            import.mapping.unsupported
+        );
+    }
+
     /// A glow based on alpha (D140) says so, as one based on colour
     /// channels does when the project stores it; neither is reported.
     #[test]

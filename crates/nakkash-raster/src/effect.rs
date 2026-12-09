@@ -28,8 +28,8 @@ use crate::pixels::Pixels;
 use crate::style::Color;
 use crate::total::Total;
 use crate::{
-    blur, channel, colour, composite, contour, cycle, distort, generate, lens, light, particles,
-    radial, vector,
+    blur, channel, colour, composite, contour, cycle, distort, generate, lens, light, mosaic,
+    particles, radial, vector,
 };
 
 /// The type of one effect parameter.
@@ -3364,6 +3364,38 @@ pub const EFFECTS: &[EffectSpec] = &[
         apply: Apply::Pixels {
             over: None,
             pixels: blur::find_edges,
+        },
+    },
+    EffectSpec {
+        name: "mosaic",
+        params: &[
+            ParamSpec {
+                name: "columns",
+                default: ParamValue::Number(10.0),
+                range: Some((1.0, 4000.0)),
+                choices: &[],
+                doc: "how many blocks across the layer's box, a whole number",
+            },
+            ParamSpec {
+                name: "rows",
+                default: ParamValue::Number(10.0),
+                range: Some((1.0, 4000.0)),
+                choices: &[],
+                doc: "how many blocks down the layer's box, a whole number",
+            },
+            ParamSpec {
+                name: "color",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["mean", "center"],
+                doc: "each block's colour: the mean of its pixels, or the pixel under its centre",
+            },
+        ],
+        doc: "cuts the layer's box into blocks, each filled with one colour",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: mosaic::mosaic,
         },
     },
     EffectSpec {

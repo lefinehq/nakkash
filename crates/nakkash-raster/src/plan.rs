@@ -28,6 +28,7 @@ use crate::generate::{
 };
 use crate::lens::{self, LensBlur};
 use crate::light::{self, Bevel};
+use crate::mosaic::{self, Mosaic};
 use crate::radial::{self, RadialBlur};
 use crate::vector::{self, VectorBlur};
 
@@ -99,6 +100,8 @@ pub enum Plan {
     Lens(LensBlur),
     /// The layer's alpha raised into a surface and lit from one side.
     Bevel(Bevel),
+    /// The layer's box cut into blocks, each one colour.
+    Mosaic(Mosaic),
 }
 
 /// Passes of one extended box along one way of the grid: each averages
@@ -389,6 +392,10 @@ pub const PLANS: &[PlanSpec] = &[
         plan: |values, space| {
             Plan::BrightnessContrast(colour::brightness_contrast_plan(values, space))
         },
+    },
+    PlanSpec {
+        name: "mosaic",
+        plan: |values, space| Plan::Mosaic(mosaic::mosaic_plan(values, space)),
     },
     PlanSpec {
         name: "black-white",
