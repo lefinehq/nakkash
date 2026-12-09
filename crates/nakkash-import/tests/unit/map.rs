@@ -2782,6 +2782,172 @@ fn a_star_maps_its_rows_settings_and_defaults_and_reports_an_unknown_direction()
     );
 }
 
+/// The sample project with `animators` in its title's text, imported: the
+/// title's animators as the scene writes them, and what was reported
+/// unsupported under them.
+fn with_animators(animators: Vec<crate::model::Group>) -> (serde_json::Value, Vec<String>) {
+    use crate::model::{Child, Group};
+    use crate::test_support::build::group;
+    let animators = Child::Group(group(
+        "ADBE Text Animators",
+        animators.into_iter().map(Child::Group).collect(),
+    ));
+    let mut sample = sample_project();
+    for item in &mut sample.items {
+        if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+            for layer in &mut c.layers {
+                for child in &mut layer.properties.children {
+                    if let Child::Group(Group {
+                        match_name,
+                        children,
+                        ..
+                    }) = child
+                        && match_name == "ADBE Text Properties"
+                    {
+                        children.push(animators.clone());
+                    }
+                }
+            }
+        }
+    }
+    let import = import(&sample, &Options::default()).expect("the sample imports");
+    let unsupported = import
+        .mapping
+        .unsupported
+        .iter()
+        .filter(|f| f.at.contains("ADBE Text Animators"))
+        .map(|f| format!("{}: {}", f.at, f.what))
+        .collect();
+    (
+        scene_layer(&import, "title")["animate"].clone(),
+        unsupported,
+    )
+}
+
+/// A text animator of `selectors` and `properties`, each a match name and
+/// a number.
+fn animator_of(
+    selectors: Vec<crate::model::Group>,
+    properties: &[(&str, f64)],
+) -> crate::model::Group {
+    use crate::model::Child;
+    use crate::test_support::build::{group, number, property};
+    group(
+        "ADBE Text Animator",
+        vec![
+            Child::Group(group(
+                "ADBE Text Selectors",
+                selectors.into_iter().map(Child::Group).collect(),
+            )),
+            Child::Group(group(
+                "ADBE Text Animator Properties",
+                properties
+                    .iter()
+                    .map(|(name, n)| Child::Property(property(name, number(*n))))
+                    .collect(),
+            )),
+        ],
+    )
+}
+
+/// A selector of `match_name` with `rows`, each a match name and a number,
+/// and `advanced` rows in its advanced group when there are any.
+fn selector_of(
+    match_name: &str,
+    rows: &[(&str, f64)],
+    advanced: &[(&str, f64)],
+) -> crate::model::Group {
+    use crate::model::Child;
+    use crate::test_support::build::{group, number, property};
+    let mut children: Vec<Child> = rows
+        .iter()
+        .map(|(name, n)| Child::Property(property(name, number(*n))))
+        .collect();
+    if !advanced.is_empty() {
+        children.push(Child::Group(group(
+            "ADBE Text Range Advanced",
+            advanced
+                .iter()
+                .map(|(name, n)| Child::Property(property(name, number(*n))))
+                .collect(),
+        )));
+    }
+    group(match_name, children)
+}
+
+/// The template decode animator: a range in a random order of seed 2,
+/// intersected by a wiggly selector, fades the characters it chooses and
+/// turns them towards code point 155 anywhere in Unicode, right aligned.
+/// A second animator offsets its characters by 19 within their groups.
+/// Every row maps; nothing is unsupported.
+#[test]
+fn character_animators_wiggly_selectors_and_random_order_map() {
+    let decode = animator_of(
+        vec![
+            selector_of(
+                "ADBE Text Selector",
+                &[("ADBE Text Percent Start", 40.0)],
+                &[
+                    ("ADBE Text Levels Min Ease", 100.0),
+                    ("ADBE Text Randomize Order", 1.0),
+                    ("ADBE Text Random Seed", 2.0),
+                ],
+            ),
+            selector_of(
+                "ADBE Text Wiggly Selector",
+                &[
+                    ("ADBE Text Selector Mode", 3.0),
+                    ("ADBE Text Wiggly Max Amount", 80.0),
+                    ("ADBE Text Wiggly Min Amount", 0.0),
+                    ("ADBE Text Range Type2", 3.0),
+                    ("ADBE Text Temporal Freq", 0.0),
+                    ("ADBE Text Character Correlation", 0.0),
+                    ("ADBE Text Temporal Phase", 90.0),
+                    ("ADBE Text Spatial Phase", 45.0),
+                    ("ADBE Text Wiggly Lock Dim", 1.0),
+                    ("ADBE Text Wiggly Random Seed", 7.0),
+                ],
+                &[],
+            ),
+        ],
+        &[
+            ("ADBE Text Opacity", 0.0),
+            ("ADBE Text Character Change Type", 3.0),
+            ("ADBE Text Character Range", 2.0),
+            ("ADBE Text Character Replace", 155.0),
+        ],
+    );
+    let offset = animator_of(
+        vec![selector_of("ADBE Text Selector", &[], &[])],
+        &[
+            ("ADBE Text Character Change Type", 1.0),
+            ("ADBE Text Character Range", 1.0),
+            ("ADBE Text Character Offset", 19.0),
+        ],
+    );
+    let (animate, unsupported) = with_animators(vec![decode, offset]);
+    assert_eq!(unsupported, Vec::<String>::new());
+    assert_eq!(
+        animate[0],
+        serde_json::json!({
+            "animator": [
+                {"range": "char", "start": 0.4, "ease-low": 1, "order": "random", "seed": 2},
+                {"wiggly": "word", "mode": "intersect", "max": 0.8, "min": 0, "wiggles": 0,
+                 "correlation": 0, "time-phase": 90, "space-phase": 45, "lock": "together",
+                 "seed": 7}
+            ],
+            "opacity": 0, "char-align": "right", "char-range": "unicode", "char-value": 155
+        })
+    );
+    assert_eq!(
+        animate[1],
+        serde_json::json!({
+            "animator": [{"range": "char"}],
+            "char-align": "left", "char-range": "case-and-digits", "char-offset": 19
+        })
+    );
+}
+
 #[test]
 fn a_range_in_index_units_takes_its_index_rows() {
     use crate::model::{Child, Group};
@@ -3407,9 +3573,9 @@ mod tapers {
 /// m570's titles bring each letter 2000 px towards the camera with an
 /// animator's `ADBE Text Position 3D` under per-character 3D. On a 3D layer
 /// the depth becomes the animator's `z`, written only off 0, so animators
-/// that stay in the plane keep their scene. Where the scene cannot keep it,
-/// an anchor's depth, a flat layer or an animator whose parts take a random
-/// order, it is reported, not dropped silently.
+/// that stay in the plane keep their scene, under a random order too.
+/// Where the scene cannot keep it, an anchor's depth or a flat layer, it is
+/// reported, not dropped silently.
 #[test]
 fn a_text_animators_depth_is_its_z_or_reported() {
     use crate::model::{Child, Group, Interpolation, Keyframe, Stream, Value};
@@ -3501,10 +3667,12 @@ fn a_text_animators_depth_is_its_z_or_reported() {
         (0, Some(json!(-2000)))
     );
     assert_eq!(imported(position, deep.clone(), false), (1, None));
-    // Under a random order the scene's range moves other letters than the
-    // project's, so their depth is dropped and reported.
-    assert_eq!(imported_as(position, deep.clone(), true, true).0, 1);
-    assert_eq!(imported_as(position, deep.clone(), true, true).1, None);
+    // Under a random order the scene's range shuffles its parts too, so
+    // their depth is kept.
+    assert_eq!(
+        imported_as(position, deep.clone(), true, true),
+        (0, Some(json!(-2000)))
+    );
     assert_eq!(imported(anchor, deep.clone(), true), (1, None));
     assert_eq!(imported(anchor, flat, true), (0, None));
     let keyed = |zs: [f64; 2]| Stream::Animated(vec![key(0.0, zs[0]), key(1.0, zs[1])]);

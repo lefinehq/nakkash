@@ -922,6 +922,14 @@ Above, every line starts 75 px low and invisible. As `offset` moves the range of
   {"id":"stomp","3d":true,"at":"960 540","text":"STOMP","font":"Inter Variable 100 800","animate":[{"animator":[{"range":"char","anim":{"amount":"1 -> -1 @0-10f"}}],"z":-400}]}
   ```
 
+- **Changed characters.** `char-value` and `char-offset` change which character each chosen part shows ([D146](decisions/D146-a-text-animator-may-change-the-characters-it-chooses.md)). `char-value` turns a character into that code point, a part-chosen one that far of the way from its own code point towards it, rounded; `char-offset` moves it along by that many code points, scaled by the choice and rounded. With `char-range: case-and-digits` (the default) an offset comes round within the character's group (capitals, small letters, digits, each run of ASCII symbols, Hebrew letters, hiragana, katakana, Hangul syllables) and leaves a character of no group, such as a space, as it is; with `unicode` it runs anywhere. Animators change the character in their order, each from what the ones before left. The layout stays: the new glyph sits at the start, the middle or the end of the room the old one took (`char-align` `left`, `center`, `right`), or takes its own advance and moves the rest of its line along (`kerning`). A character the font has no glyph for, or a code point that is no character, is not drawn. Below, each letter of a word scrambles through 19 letters of its case as the range sweeps:
+
+  ```json
+  "animate":[{"animator":[{"range":"char","anim":{"start":"0 -> 1 @0-20f"}}],"char-offset":19}]
+  ```
+
+- **Wiggly selector.** A `wiggly` selector chooses each part by a smooth noise between `min` and `max` that wanders `wiggles` times a second; `correlation` 1 moves every part together, 0 each on its own. `time-phase` and `space-phase` move the wandering along time and across the parts, 360 degrees to one wiggle or, at a correlation of 0, one part; `seed` picks another wandering, and `lock: together` chooses a part across and down alike. Its `mode` is `intersect` unless set, so it varies what the selectors before it chose. The same frame always chooses the same.
+- **Random order.** A `range` with `order: random` runs over the parts in the shuffle `seed` picks, the same shuffle an animator's `random` order of that seed takes: a range over its first three parts chooses the three that animator sends first.
 - **Stagger.** With `stagger` above 0, the parts counted by `by` take turns: each part sees the animator, its selectors included, as it was its wait earlier, so every part makes the whole motion with its own curve. A part waits `stagger` frames per turn. `order` sets the turns: `first` in reading order, `last` the reverse, `center` outward from the middle (the two middle parts of an even count go together, half a turn in), `edges` inward from both ends, and `random` a shuffle picked by `seed`. A glyph in no part, such as a space under `word`, sees the animator as it is.
 
   Turns count from the text's first part, not from the first part a selector chooses: a range over the 11th to the 20th characters with `stagger` 1 starts its 11th character 10 frames late, as if the first ten took their turns too. To start a range's turns on time, key the animator that many turns earlier; keys may lie before frame 0. Below, the range's `amount` keyed at `0f` and `5f` would leave the range hidden until frame 10; keyed at `-10f` and `-5f`, the 11th character starts at frame 0 and each after it a frame later.
@@ -932,11 +940,12 @@ Above, every line starts 75 px low and invisible. As `offset` moves the range of
 
 | Animator | Key holds | Properties | Settings |
 |---|---|---|---|
-| `animator` | its items | `position`, `anchor`, `scale`, `rotate`, `skew`, `skew-axis`, `opacity`, `fill`, `stroke`, `stroke-width`, `tracking`, `blur`, `stagger`, `seed`, `z` | `by`: `char`, `char-no-space`, `word`, `line`; `order`: `first`, `last`, `center`, `edges`, `random`; `track`: `after`, `around`, `before`; `tracking-units`: `em`, `px` |
+| `animator` | its items | `position`, `anchor`, `scale`, `rotate`, `skew`, `skew-axis`, `opacity`, `fill`, `stroke`, `stroke-width`, `tracking`, `blur`, `stagger`, `seed`, `z`, `char-offset`, `char-value` | `by`: `char`, `char-no-space`, `word`, `line`; `order`: `first`, `last`, `center`, `edges`, `random`; `track`: `after`, `around`, `before`; `tracking-units`: `em`, `px`; `char-range`: `case-and-digits`, `unicode`; `char-align`: `left`, `center`, `right`, `kerning` |
 
 | Selector | Key holds | Properties | Settings |
 |---|---|---|---|
-| `range` | `by` | `start`, `end`, `offset`, `amount`, `smooth`, `ease-high`, `ease-low` | `shape`: `square`, `ramp-up`, `ramp-down`, `triangle`, `round`, `smooth`; `mode`: `add`, `subtract`, `intersect`, `min`, `max`, `difference`; `units`: `fraction`, `index` |
+| `range` | `by` | `start`, `end`, `offset`, `amount`, `smooth`, `ease-high`, `ease-low`, `seed` | `shape`: `square`, `ramp-up`, `ramp-down`, `triangle`, `round`, `smooth`; `mode`: `add`, `subtract`, `intersect`, `min`, `max`, `difference`; `units`: `fraction`, `index`; `order`: `first`, `random` |
+| `wiggly` | `by` | `max`, `min`, `wiggles`, `correlation`, `time-phase`, `space-phase`, `seed` | `mode`: `add`, `subtract`, `intersect`, `min`, `max`, `difference`; `lock`: `apart`, `together` |
 | `parts` | its items | | `by`: `char`, `char-no-space`, `word`, `line`; `mode`: `add`, `subtract`, `intersect`, `min`, `max`, `difference` |
 
 | Part | Key holds | Properties | Settings |

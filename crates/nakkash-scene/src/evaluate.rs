@@ -359,9 +359,10 @@ fn node_state(at: At<'_>, i: usize, values: Vec<Value>, world: Placed, need: Nee
                             .iter()
                             .zip(items_at(animators, local))
                             .map(|(node, item)| AnimatorState {
-                                turns: turns(node, &item, &text.parts, local),
+                                turns: turns(node, &item, &text.parts, local, fps),
                                 item,
                                 applies: node.written.clone(),
+                                time: local.frame / fps,
                             })
                             .collect();
                         animate::glyph_states(text, &text.parts, &animators)
@@ -481,8 +482,15 @@ pub(crate) fn items_at(items: &[ItemNode], local: Moment) -> Vec<ItemState> {
 }
 
 /// A staggered animator as each part sees it at `local`: as it was each
-/// part's wait earlier. The stagger, order and seed are read at `local`.
-fn turns(node: &ItemNode, item: &ItemState, parts: &Parts, local: Moment) -> Option<Turns> {
+/// part's wait earlier, and at what time of the layer's own, in seconds of
+/// `fps` frames. The stagger, order and seed are read at `local`.
+fn turns(
+    node: &ItemNode,
+    item: &ItemState,
+    parts: &Parts,
+    local: Moment,
+    fps: f64,
+) -> Option<Turns> {
     let stagger = item.number(props::ANIMATOR_STAGGER);
     if stagger <= 0.0 {
         return None;
@@ -496,15 +504,16 @@ fn turns(node: &ItemNode, item: &ItemState, parts: &Parts, local: Moment) -> Opt
         item.number(props::ANIMATOR_SEED),
         parts.counts[by],
     );
-    let parts = waits
+    let (parts, times) = waits
         .into_iter()
         .map(|wait| {
             let earlier = local.map(|frame| frame - wait * stagger);
             let mut seen = items_at(std::slice::from_ref(node), earlier);
-            seen.pop().expect("one item in, one out")
+            let seen = seen.pop().expect("one item in, one out");
+            (seen, earlier.frame / fps)
         })
-        .collect();
-    Some(Turns { by, parts })
+        .unzip();
+    Some(Turns { by, parts, times })
 }
 
 /// The values of every node of `comp` at `moment` of its clock, its

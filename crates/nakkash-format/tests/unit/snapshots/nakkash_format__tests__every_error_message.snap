@@ -406,14 +406,14 @@ expression: "report.join(\"\\n\\n\")"
 `{"id":"a","rect":"1x1","animate":[]}` → a.animate: `animate` only applies to `text` layers; expected `animate` only next to `text`
 `{"id":"a","text":"x","animate":[{"range":"char"}]}` → a.animate[0]: needs the key of its kind; expected one kind key: `animator`
 `{"id":"a","text":"x","animate":[{"animator":{}}]}` → a.animate[0].animator: invalid type: map; expected a list of item objects, e.g. [{"rect":[300,100]},{"fill":"#FFE000"}]
-`{"id":"a","text":"x","animate":[{"animator":[{"rect":[1,1]}]}]}` → a.animate[0].animator[0]: needs the key of its kind; expected one kind key: `range`, `parts`
+`{"id":"a","text":"x","animate":[{"animator":[{"rect":[1,1]}]}]}` → a.animate[0].animator[0]: needs the key of its kind; expected one kind key: `range`, `wiggly`, `parts`
 `{"id":"a","text":"x","animate":[{"animator":[{"range":"sentence"}]}]}` → a.animate[0].animator[0].range: unknown range by `sentence`; expected one of char, char-no-space, word, line
 `{"id":"a","text":"x","animate":[{"animator":[{"range":"char","by":"word"}]}]}` → a.animate[0].animator[0].by: `by` is the value `range` holds; expected `by` written as the value of `range`
 `{"id":"a","text":"x","animate":[{"animator":[{"range":"char","amount":2}]}]}` → a.animate[0].animator[0].amount: value 2 is outside -1..=1; expected a number from -1 to 1
 `{"id":"a","text":"x","animate":[{"animator":[{"range":"char","shape":"wave"}]}]}` → a.animate[0].animator[0].shape: unknown range shape `wave`; expected one of square, ramp-up, ramp-down, triangle, round, smooth
-`{"id":"a","text":"x","animate":[{"animator":[],"y":3}]}` → a.animate[0].y: unknown animator key `y`; expected one of animator, id, hidden, anim, by, order, track, tracking-units, position, anchor, scale, rotate, skew, skew-axis, opacity, fill, stroke, stroke-width, tracking, blur, stagger, seed, z
+`{"id":"a","text":"x","animate":[{"animator":[],"y":3}]}` → a.animate[0].y: unknown animator key `y`; expected one of animator, id, hidden, anim, by, order, track, tracking-units, char-range, char-align, position, anchor, scale, rotate, skew, skew-axis, opacity, fill, stroke, stroke-width, tracking, blur, stagger, seed, z, char-offset, char-value
 `{"id":"a","text":"x","animate":[{"animator":[],"opacity":2}]}` → a.animate[0].opacity: value 2 is outside 0..=1; expected a number from 0 to 1
-`{"id":"a","text":"x","animate":[{"animator":[],"anim":{"glow":"0 -> 1 @0-5f"}}]}` → a.animate[0].anim.glow: unknown animator property `glow`; expected one of position, anchor, scale, rotate, skew, skew-axis, opacity, fill, stroke, stroke-width, tracking, blur, stagger, seed, z, x, y, anchor-x, anchor-y, scale-x, scale-y, blur-x, blur-y
+`{"id":"a","text":"x","animate":[{"animator":[],"anim":{"glow":"0 -> 1 @0-5f"}}]}` → a.animate[0].anim.glow: unknown animator property `glow`; expected one of position, anchor, scale, rotate, skew, skew-axis, opacity, fill, stroke, stroke-width, tracking, blur, stagger, seed, z, char-offset, char-value, x, y, anchor-x, anchor-y, scale-x, scale-y, blur-x, blur-y
 
 ## fonts
 `{"nakkash":1,"dur":"1s","fonts":"fonts","layers":[]}` → fonts: invalid type: string "fonts"; expected a list of font files and folders, e.g. ["fonts/lato"]

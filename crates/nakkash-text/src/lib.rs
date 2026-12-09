@@ -42,7 +42,7 @@ mod test_support;
 pub use ask::FontAsk;
 pub use class::{Class, Metrics};
 pub use font::{Face, Slant, name_key};
-pub use layout::{Glyph, GlyphRun, Line, TextLayout};
+pub use layout::{Glyph, GlyphRun, Glyphs, Line, TextLayout};
 pub use set::{FontQuery, FontSet};
 pub use style::{
     AUTO_LEADING, Caps, CharacterStyle, FAUX_BOLD_TRACKING, Fit, Justification, Leading,

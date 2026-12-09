@@ -271,6 +271,11 @@ pub struct Item {
 /// by a seed.
 pub const ORDERS: [&str; 5] = ["first", "last", "center", "edges", "random"];
 
+/// Where a character a text animator changes sits in the room its own
+/// character took (the animator's `char-align`): at its start, its middle,
+/// its end, or in a room of its own advance (`kerning`).
+pub const CHAR_ALIGNS: [&str; 4] = ["left", "center", "right", "kerning"];
+
 /// The suffixes of the four corner pivots `nakkash ml track … --corners`
 /// writes after a pivot's id, in corner order: top left, then clockwise
 /// ([D88]).
@@ -4847,6 +4852,20 @@ pub static ANIMATOR: Registry = Registry {
              layer, each part is a plane of its own, parallel to the layer's and seen through \
              the camera (per-character 3D)",
         ),
+        number(
+            "char-offset",
+            0.0,
+            None,
+            "how many code points each part's characters move along, rounded once scaled by the \
+             choice; `char-range` says whether they wrap within their group",
+        ),
+        number(
+            "char-value",
+            0.0,
+            Some((0.0, 1_114_111.0)),
+            "the code point each part's characters turn into: fully chosen they show it, part \
+             chosen they show the code point that far from their own towards it, rounded",
+        ),
     ],
 };
 
@@ -4902,6 +4921,53 @@ pub static RANGE: Registry = Registry {
             "how the choice eases as it leaves not chosen: above 0 it starts slower, below 0 \
              faster",
         ),
+        number("seed", 0.0, None, "which shuffle the `random` order takes"),
+    ],
+};
+
+/// The properties of a wiggly selector: each part's choice wanders between
+/// `min` and `max` over time, on a smooth noise of its own seeded by `seed`.
+pub static WIGGLY: Registry = Registry {
+    kind: "wiggly",
+    rows: &[
+        number(
+            "max",
+            1.0,
+            Some((-1.0, 1.0)),
+            "the most a part is chosen; negative reverses the animator",
+        ),
+        number(
+            "min",
+            -1.0,
+            Some((-1.0, 1.0)),
+            "the least a part is chosen; negative reverses the animator",
+        ),
+        number(
+            "wiggles",
+            2.0,
+            Some((0.0, f64::INFINITY)),
+            "how many times a second the choice wanders; 0 holds each part's choice",
+        ),
+        number(
+            "correlation",
+            0.5,
+            Some((0.0, 1.0)),
+            "how alike neighbouring parts wander: 1 all together, 0 each on its own",
+        ),
+        number(
+            "time-phase",
+            0.0,
+            None,
+            "how far along its wandering every part starts, in degrees: 360 is one wiggle",
+        ),
+        number(
+            "space-phase",
+            0.0,
+            None,
+            "how far the wandering moves across the parts, in degrees: 360 is one part apart \
+             at a correlation of 0",
+        ),
+        number("seed", 0.0, None, "which wandering it takes"),
     ],
 };
 
@@ -4937,6 +5003,22 @@ pub static ANIMATORS: [ItemKind; 1] = [ItemKind {
             choices: &["em", "px"],
             default: "em",
             doc: "what `tracking` counts: thousandths of an em of each part's size, or px",
+        },
+        SettingSpec {
+            name: "char-range",
+            choices: &["case-and-digits", "unicode"],
+            default: "case-and-digits",
+            doc: "where `char-offset` may take a character: round within its group (capitals, \
+                  small letters, digits, each run of symbols, kana, Hangul, Hebrew), leaving \
+                  characters of no group as they are, or anywhere in Unicode",
+        },
+        SettingSpec {
+            name: "char-align",
+            choices: &CHAR_ALIGNS,
+            default: "left",
+            doc: "where a changed character sits in the room its own took: at its start, its \
+                  middle or its end, or with the room changed to its own advance so the \
+                  characters after it on its line move along",
         },
     ],
     input: None,
@@ -5019,7 +5101,7 @@ pub static PINS: [ItemKind; 2] = [
 ];
 
 /// Every kind of text selector.
-pub static SELECTORS: [ItemKind; 2] = [
+pub static SELECTORS: [ItemKind; 3] = [
     ItemKind {
         name: "range",
         role: Role::Selector,
@@ -5057,12 +5139,51 @@ pub static SELECTORS: [ItemKind; 2] = [
                 default: "fraction",
                 doc: "what `start`, `end` and `offset` count: fractions of the parts, or parts",
             },
+            SettingSpec {
+                name: "order",
+                choices: &["first", "random"],
+                default: "first",
+                doc: "the order its range runs over the parts: reading order, or shuffled by \
+                      `seed` as an animator's `random` order shuffles them",
+            },
         ],
         input: None,
         outline: None,
         pivots: None,
         timed: false,
         doc: "chooses the parts between `start` and `end`, moved by `offset`",
+    },
+    ItemKind {
+        name: "wiggly",
+        role: Role::Selector,
+        registry: &WIGGLY,
+        primary: Primary::Setting("by"),
+        settings: &[
+            SettingSpec {
+                name: "by",
+                choices: &["char", "char-no-space", "word", "line"],
+                default: "char",
+                doc: "what it counts: characters, characters other than spaces, words or lines",
+            },
+            SettingSpec {
+                name: "mode",
+                choices: &["add", "subtract", "intersect", "min", "max", "difference"],
+                default: "intersect",
+                doc: "how it combines with the selectors before it",
+            },
+            SettingSpec {
+                name: "lock",
+                choices: &["apart", "together"],
+                default: "apart",
+                doc: "whether a part's choices across and down wander apart or together",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "chooses each part by a smooth noise between `min` and `max` that wanders \
+              `wiggles` times a second, neighbours alike by `correlation`",
     },
     ItemKind {
         name: "parts",
@@ -5311,7 +5432,7 @@ pub mod props {
     use super::{
         ANIMATOR, ELLIPSE, EXPAND, FILL, FILL_EFFECT, GRADIENT_FILL, GRADIENT_STROKE, GROUP, MASK,
         OVERLAY, PART, PATH, PIN, POSTERIZE_TIME, PUPPET, Prop, RANGE, RECT, REPEATER,
-        ROUND_CORNERS, SHADOW, STAR, STARCH, STOP, STROKE, TRANSFORM_EFFECT, TRIM,
+        ROUND_CORNERS, SHADOW, STAR, STARCH, STOP, STROKE, TRANSFORM_EFFECT, TRIM, WIGGLY,
     };
 
     /// How many steps a second `posterize-time` holds its layer's time on.
@@ -5535,6 +5656,10 @@ pub mod props {
     pub const ANIMATOR_SEED: Prop = Prop::of(&ANIMATOR, 13);
     /// How far an animator moves each part in depth, on a 3D layer.
     pub const ANIMATOR_Z: Prop = Prop::of(&ANIMATOR, 14);
+    /// How many code points an animator moves each part's characters.
+    pub const ANIMATOR_CHAR_OFFSET: Prop = Prop::of(&ANIMATOR, 15);
+    /// The code point an animator turns each part's characters into.
+    pub const ANIMATOR_CHAR_VALUE: Prop = Prop::of(&ANIMATOR, 16);
     /// Where a range selector starts.
     pub const RANGE_START: Prop = Prop::of(&RANGE, 0);
     /// Where a range selector ends.
@@ -5549,6 +5674,22 @@ pub mod props {
     pub const RANGE_EASE_HIGH: Prop = Prop::of(&RANGE, 5);
     /// How a range selector's choice eases near not chosen.
     pub const RANGE_EASE_LOW: Prop = Prop::of(&RANGE, 6);
+    /// Which shuffle a range selector's `random` order takes.
+    pub const RANGE_SEED: Prop = Prop::of(&RANGE, 7);
+    /// The most a wiggly selector chooses a part.
+    pub const WIGGLY_MAX: Prop = Prop::of(&WIGGLY, 0);
+    /// The least a wiggly selector chooses a part.
+    pub const WIGGLY_MIN: Prop = Prop::of(&WIGGLY, 1);
+    /// How many times a second a wiggly selector's choice wanders.
+    pub const WIGGLY_WIGGLES: Prop = Prop::of(&WIGGLY, 2);
+    /// How alike neighbouring parts of a wiggly selector wander.
+    pub const WIGGLY_CORRELATION: Prop = Prop::of(&WIGGLY, 3);
+    /// How far along its wandering a wiggly selector starts, in degrees.
+    pub const WIGGLY_TIME_PHASE: Prop = Prop::of(&WIGGLY, 4);
+    /// How far a wiggly selector's wandering moves across its parts.
+    pub const WIGGLY_SPACE_PHASE: Prop = Prop::of(&WIGGLY, 5);
+    /// Which wandering a wiggly selector takes.
+    pub const WIGGLY_SEED: Prop = Prop::of(&WIGGLY, 6);
     /// How strongly one part of a `parts` selector is chosen.
     pub const PART_AMOUNT: Prop = Prop::of(&PART, 0);
     /// A mask's outline.

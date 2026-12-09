@@ -8270,6 +8270,7 @@ expression: text
       "primary": {
         "items": [
           "range",
+          "wiggly",
           "parts"
         ]
       },
@@ -8483,6 +8484,33 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "how far each part moves in depth, in px, away from the viewer as it grows: on a 3D layer, each part is a plane of its own, parallel to the layer's and seen through the camera (per-character 3D)"
+        },
+        {
+          "name": "char-offset",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many code points each part's characters move along, rounded once scaled by the choice; `char-range` says whether they wrap within their group"
+        },
+        {
+          "name": "char-value",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1114111.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the code point each part's characters turn into: fully chosen they show it, part chosen they show the code point that far from their own towards it, rounded"
         }
       ],
       "settings": [
@@ -8527,6 +8555,26 @@ expression: text
           ],
           "default": "em",
           "doc": "what `tracking` counts: thousandths of an em of each part's size, or px"
+        },
+        {
+          "name": "char-range",
+          "choices": [
+            "case-and-digits",
+            "unicode"
+          ],
+          "default": "case-and-digits",
+          "doc": "where `char-offset` may take a character: round within its group (capitals, small letters, digits, each run of symbols, kana, Hangul, Hebrew), leaving characters of no group as they are, or anywhere in Unicode"
+        },
+        {
+          "name": "char-align",
+          "choices": [
+            "left",
+            "center",
+            "right",
+            "kerning"
+          ],
+          "default": "left",
+          "doc": "where a changed character sits in the room its own took: at its start, its middle or its end, or with the room changed to its own advance so the characters after it on its line move along"
         }
       ],
       "input": null,
@@ -8639,6 +8687,18 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "how the choice eases as it leaves not chosen: above 0 it starts slower, below 0 faster"
+        },
+        {
+          "name": "seed",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "which shuffle the `random` order takes"
         }
       ],
       "settings": [
@@ -8687,6 +8747,160 @@ expression: text
           ],
           "default": "fraction",
           "doc": "what `start`, `end` and `offset` count: fractions of the parts, or parts"
+        },
+        {
+          "name": "order",
+          "choices": [
+            "first",
+            "random"
+          ],
+          "default": "first",
+          "doc": "the order its range runs over the parts: reading order, or shuffled by `seed` as an animator's `random` order shuffles them"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "wiggly",
+      "role": "selector",
+      "doc": "chooses each part by a smooth noise between `min` and `max` that wanders `wiggles` times a second, neighbours alike by `correlation`",
+      "primary": {
+        "setting": "by"
+      },
+      "properties": [
+        {
+          "name": "max",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            -1.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the most a part is chosen; negative reverses the animator"
+        },
+        {
+          "name": "min",
+          "type": "number",
+          "rest": {
+            "value": "-1"
+          },
+          "components": [],
+          "range": [
+            -1.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the least a part is chosen; negative reverses the animator"
+        },
+        {
+          "name": "wiggles",
+          "type": "number",
+          "rest": {
+            "value": "2"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            null
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many times a second the choice wanders; 0 holds each part's choice"
+        },
+        {
+          "name": "correlation",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how alike neighbouring parts wander: 1 all together, 0 each on its own"
+        },
+        {
+          "name": "time-phase",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far along its wandering every part starts, in degrees: 360 is one wiggle"
+        },
+        {
+          "name": "space-phase",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the wandering moves across the parts, in degrees: 360 is one part apart at a correlation of 0"
+        },
+        {
+          "name": "seed",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "which wandering it takes"
+        }
+      ],
+      "settings": [
+        {
+          "name": "by",
+          "choices": [
+            "char",
+            "char-no-space",
+            "word",
+            "line"
+          ],
+          "default": "char",
+          "doc": "what it counts: characters, characters other than spaces, words or lines"
+        },
+        {
+          "name": "mode",
+          "choices": [
+            "add",
+            "subtract",
+            "intersect",
+            "min",
+            "max",
+            "difference"
+          ],
+          "default": "intersect",
+          "doc": "how it combines with the selectors before it"
+        },
+        {
+          "name": "lock",
+          "choices": [
+            "apart",
+            "together"
+          ],
+          "default": "apart",
+          "doc": "whether a part's choices across and down wander apart or together"
         }
       ],
       "input": null,

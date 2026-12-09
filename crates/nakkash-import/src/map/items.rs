@@ -33,35 +33,12 @@ const PART_DEPTH: (&str, &str) = ("ADBE Text Position 3D", "z");
 const FLAT_DEPTH: [&str; 1] = ["ADBE Text Anchor Point 3D"];
 
 /// What the report says of a [`FLAT_DEPTH`] property whose depth is off 0,
-/// and of a [`PART_DEPTH`] off 0 on a layer that is not 3D or under a
-/// random order.
+/// and of a [`PART_DEPTH`] off 0 on a layer that is not 3D.
 const PER_CHARACTER_DEPTH: &str =
     "per-character 3D: a text animator's depth, which the scene drops (drawn in the plane)";
 
 /// A text animator's match name.
 const ANIMATOR: &str = "ADBE Text Animator";
-
-/// Whether a selector of the text animator `group` chooses its parts in a
-/// random order (`ADBE Text Randomize Order` on, at rest or on a key),
-/// which the scene does not have: its range runs in reading order, so the
-/// animator moves other parts than the project's. A depth would carry
-/// those parts towards the camera, larger and on top of the rest, so it is
-/// dropped and reported there ([D114]).
-///
-/// [D114]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D114-a-text-animator-moves-parts-in-depth-under-the-camera.md
-fn shuffles(group: &Group) -> bool {
-    let on = |value: &Value| matches!(value, Value::Number(n) if *n != 0.0);
-    group.children.iter().any(|child| match child {
-        Child::Group(inner) => shuffles(inner),
-        Child::Property(p) => {
-            p.match_name == "ADBE Text Randomize Order"
-                && match &p.value {
-                    Stream::Static(value) => on(value),
-                    Stream::Animated(keys) => keys.iter().any(|key| on(&key.value)),
-                }
-        }
-    })
-}
 
 /// The match name of a text animator's track type, whose value 1 (its
 /// default, "Before & After") tracks each part half before and half after
@@ -305,8 +282,7 @@ impl Walk<'_> {
                 let three_d = self
                     .writing
                     .is_some_and(|(_, layer)| layer.switches.three_d);
-                let depth = (name == PART_DEPTH.0 && deep && three_d && !self.shuffled)
-                    .then_some(PART_DEPTH.1);
+                let depth = (name == PART_DEPTH.0 && deep && three_d).then_some(PART_DEPTH.1);
                 let flat = (FLAT_DEPTH.contains(&name) || name == PART_DEPTH.0) && depth.is_none();
                 if flat && deep {
                     self.mapping.unsupported(&place.at, PER_CHARACTER_DEPTH);
@@ -951,7 +927,6 @@ impl Walk<'_> {
                 sub_items = parts;
             }
         }
-        self.shuffled = kind.match_name == ANIMATOR && shuffles(group);
         self.rows(
             &properties,
             kind.rows_for(&properties),
@@ -959,7 +934,6 @@ impl Walk<'_> {
             &mut out,
             &place,
         );
-        self.shuffled = false;
         if kind.match_name == ANIMATOR && tracks(&out) {
             // After Effects tracks in px of the layer, whatever the size.
             out.keys.insert("tracking-units".into(), json!("px"));

@@ -1697,7 +1697,7 @@ pub(super) const OVERLAY_STYLE: &str = "solidFill/enabled";
 pub(super) const OVERLAY_STYLE_MODE: &str = "solidFill/mode2";
 
 /// The groups that become scene items, by match name.
-pub(super) static KINDS: [Kind; 75] = [
+pub(super) static KINDS: &[Kind] = &[
     // A colour overlay, the layer style, as a finish laid where the layer
     // lands (D99). The file keeps its opacity in percent, unlike a layer's,
     // and its colour as the style's swatch. Its blend mode, `solidFill/mode2`,
@@ -2327,6 +2327,30 @@ pub(super) static KINDS: [Kind; 75] = [
                 Number,
                 Missing::Number(1.0),
             ),
+            row(
+                "ADBE Text Character Change Type",
+                To::Setting("char-align", CHARACTER_ALIGNMENTS),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Text Character Range",
+                To::Setting("char-range", CHARACTER_RANGES),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Text Character Replace",
+                To::Prop("char-value"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Text Character Offset",
+                To::Prop("char-offset"),
+                Number,
+                Absent,
+            ),
         ],
         parts: &[
             ("ADBE Text Selectors", Part::Items),
@@ -2346,6 +2370,75 @@ pub(super) static KINDS: [Kind; 75] = [
             on: in_percent,
             off_rows: &RANGE_IN_INDEX,
         }),
+    },
+    Kind {
+        match_name: "ADBE Text Wiggly Selector",
+        item: "wiggly",
+        table: &SELECTORS,
+        rows: &[
+            row(
+                "ADBE Text Selector Mode",
+                To::Setting("mode", MODES),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Text Wiggly Max Amount",
+                To::Prop("max"),
+                Percent,
+                Absent,
+            ),
+            row(
+                "ADBE Text Wiggly Min Amount",
+                To::Prop("min"),
+                Percent,
+                Absent,
+            ),
+            row(
+                "ADBE Text Range Type2",
+                To::Setting("by", BASED_ON),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Text Temporal Freq",
+                To::Prop("wiggles"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Text Character Correlation",
+                To::Prop("correlation"),
+                Percent,
+                Absent,
+            ),
+            row(
+                "ADBE Text Temporal Phase",
+                To::Prop("time-phase"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Text Spatial Phase",
+                To::Prop("space-phase"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Text Wiggly Lock Dim",
+                To::Setting("lock", WIGGLY_LOCKS),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Text Wiggly Random Seed",
+                To::Prop("seed"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
     },
     Kind {
         match_name: "ADBE Text Expressible Selector",
@@ -5609,16 +5702,11 @@ static RANGE_IN_PERCENT: [Row; 16] = [
     ),
     row(
         "ADBE Text Randomize Order",
-        To::OnlyDefault("random order"),
-        Number,
-        Missing::Number(0.0),
-    ),
-    row(
-        "ADBE Text Random Seed",
-        To::Ignore("the seed of an order that is not random"),
+        To::Setting("order", RANGE_ORDERS),
         Number,
         Absent,
     ),
+    row("ADBE Text Random Seed", To::Prop("seed"), Number, Absent),
 ];
 
 /// A range selector's rows when it counts in parts (`ADBE Text Range Units`
@@ -5695,20 +5783,31 @@ static RANGE_IN_INDEX: [Row; 16] = [
     ),
     row(
         "ADBE Text Randomize Order",
-        To::OnlyDefault("random order"),
-        Number,
-        Missing::Number(0.0),
-    ),
-    row(
-        "ADBE Text Random Seed",
-        To::Ignore("the seed of an order that is not random"),
+        To::Setting("order", RANGE_ORDERS),
         Number,
         Absent,
     ),
+    row("ADBE Text Random Seed", To::Prop("seed"), Number, Absent),
 ];
 
 /// The scene's range units by the project's code.
 const RANGE_UNITS: &[(i64, &str)] = &[(1, "fraction"), (2, "index")];
+
+/// A range selector's order by the project's "Randomize Order" switch.
+const RANGE_ORDERS: &[(i64, &str)] = &[(0, "first"), (1, "random")];
+
+/// A text animator's `char-align` by the project's code, in the order its
+/// menu lists them: left (or top), center, right (or bottom), and adjust
+/// kerning.
+const CHARACTER_ALIGNMENTS: &[(i64, &str)] =
+    &[(1, "left"), (2, "center"), (3, "right"), (4, "kerning")];
+
+/// A text animator's `char-range` by the project's code: preserve case and
+/// digits, or full Unicode.
+const CHARACTER_RANGES: &[(i64, &str)] = &[(1, "case-and-digits"), (2, "unicode")];
+
+/// A wiggly selector's `lock` by the project's "Lock Dimensions" switch.
+const WIGGLY_LOCKS: &[(i64, &str)] = &[(0, "apart"), (1, "together")];
 
 /// Whether range units of `code` count in percent: anything but index units.
 fn in_percent(code: f64) -> bool {
