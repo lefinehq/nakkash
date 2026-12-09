@@ -17,17 +17,21 @@ use crate::blur::{self, Edges, FindEdges, Sharpen, gaussian_radius};
 use crate::channel::{self, SetMatte, ShiftChannels};
 use crate::colour::{
     self, BlackWhite, BrightnessContrast, Curves, Exposure, Fill, HueSaturation, Invert, Levels,
-    Tint,
+    Tint, Tritone,
 };
 use crate::composite::{self, Operation, SolidComposite};
 use crate::cycle::{self, ColorCycle};
 use crate::distort::{self, Distortion};
 use crate::effect::{Effect, ParamValue, Space};
+use crate::extract::{self, Extract};
 use crate::generate::{
-    self, Beam, FourColor, FractalNoise, GridLines, IrisWipe, LinearWipe, Ramp, VenetianBlinds,
+    self, Beam, BlockDissolve, FourColor, FractalNoise, GridLines, IrisWipe, LinearWipe, Ramp,
+    VenetianBlinds,
 };
+use crate::key::{self, ColorKey};
 use crate::lens::{self, LensBlur};
 use crate::light::{self, Bevel};
+use crate::mosaic::{self, Mosaic};
 use crate::radial::{self, RadialBlur};
 use crate::vector::{self, VectorBlur};
 
@@ -52,6 +56,9 @@ pub enum Plan {
     FindEdges(FindEdges),
     /// Each colour's luma mapped between two colours.
     Tint(Tint),
+    /// Each colour's luma picks a colour from shadows through midtones to
+    /// highlights.
+    Tritone(Tritone),
     /// The content recoloured with one colour, or the rest of its box.
     Fill(Fill),
     /// Each channel a level of the colour as it was.
@@ -83,6 +90,8 @@ pub enum Plan {
     Grid(GridLines),
     /// The layer hidden in stripes.
     VenetianBlinds(VenetianBlinds),
+    /// The layer hidden block by block.
+    BlockDissolve(BlockDissolve),
     /// The layer hidden behind a straight edge.
     LinearWipe(LinearWipe),
     /// A polygon hole in the layer.
@@ -99,6 +108,12 @@ pub enum Plan {
     Lens(LensBlur),
     /// The layer's alpha raised into a surface and lit from one side.
     Bevel(Bevel),
+    /// The layer's box cut into blocks, each one colour.
+    Mosaic(Mosaic),
+    /// The layer kept where a level lies in a range.
+    Extract(Extract),
+    /// Colours near a key colour made transparent, or all else.
+    ColorKey(ColorKey),
 }
 
 /// Passes of one extended box along one way of the grid: each averages
@@ -357,6 +372,10 @@ pub const PLANS: &[PlanSpec] = &[
         plan: |values, space| Plan::Tint(colour::tint_plan(values, space)),
     },
     PlanSpec {
+        name: "tritone",
+        plan: |values, space| Plan::Tritone(colour::tritone_plan(values, space)),
+    },
+    PlanSpec {
         name: "fill",
         plan: |values, space| Plan::Fill(colour::fill_plan(values, space)),
     },
@@ -389,6 +408,18 @@ pub const PLANS: &[PlanSpec] = &[
         plan: |values, space| {
             Plan::BrightnessContrast(colour::brightness_contrast_plan(values, space))
         },
+    },
+    PlanSpec {
+        name: "extract",
+        plan: |values, space| Plan::Extract(extract::extract_plan(values, space)),
+    },
+    PlanSpec {
+        name: "mosaic",
+        plan: |values, space| Plan::Mosaic(mosaic::mosaic_plan(values, space)),
+    },
+    PlanSpec {
+        name: "color-key",
+        plan: |values, space| Plan::ColorKey(key::color_key_plan(values, space)),
     },
     PlanSpec {
         name: "black-white",
@@ -443,6 +474,10 @@ pub const PLANS: &[PlanSpec] = &[
         plan: |values, _| Plan::Distort(Distortion::Wrap(distort::wrap_plan(values))),
     },
     PlanSpec {
+        name: "spherize",
+        plan: |values, _| Plan::Distort(Distortion::Spherize(distort::spherize_plan(values))),
+    },
+    PlanSpec {
         name: "mirror",
         plan: |values, _| Plan::Distort(Distortion::Mirror(distort::mirror_plan(values))),
     },
@@ -461,6 +496,10 @@ pub const PLANS: &[PlanSpec] = &[
     PlanSpec {
         name: "grid",
         plan: |values, space| Plan::Grid(generate::grid_plan(values, space)),
+    },
+    PlanSpec {
+        name: "block-dissolve",
+        plan: |values, space| Plan::BlockDissolve(generate::block_dissolve_plan(values, space)),
     },
     PlanSpec {
         name: "venetian-blinds",

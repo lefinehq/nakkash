@@ -93,6 +93,7 @@ fn every_effect_of_the_family_runs_on_the_gpu() {
         "curves",
         "find-edges",
         "tint",
+        "tritone",
         "fill",
         "sharpen",
         "invert",
@@ -101,6 +102,8 @@ fn every_effect_of_the_family_runs_on_the_gpu() {
         "exposure",
         "brightness-contrast",
         "black-white",
+        "extract",
+        "color-key",
     ] {
         let effect = Effect::new(name, &[]).expect("an effect");
         assert!(gpu.runs(&effect), "{name}");
@@ -134,6 +137,23 @@ fn curves_match_on_every_channel() {
     );
     // Straight lines change nothing, on both.
     matches("curves", "curves", &[]);
+}
+
+#[test]
+fn tritones_match() {
+    matches("tritone", "tritone", &[]);
+    for blend in [0.0, 0.35, 1.0] {
+        matches(
+            "tritone",
+            "tritone",
+            &[
+                ("shadows", colour(0.2, 0.1, 0.5, 1.0)),
+                ("midtones", colour(0.9, 0.4, 0.1, 1.0)),
+                ("highlights", colour(1.0, 0.8, 0.3, 0.4)),
+                ("blend", ParamValue::Number(blend)),
+            ],
+        );
+    }
 }
 
 #[test]
@@ -288,6 +308,58 @@ fn inverts_match_on_every_channel() {
                 &[
                     ("blend", ParamValue::Number(blend)),
                     ("channel", ParamValue::Choice(channel)),
+                ],
+            );
+        }
+    }
+}
+
+#[test]
+fn extracts_match() {
+    // The template's six bands of luma, then soft ends on each channel,
+    // inverted too.
+    for (black, white) in [(1.0, 38.0), (39.0, 119.0), (120.0, 179.0), (235.0, 255.0)] {
+        matches(
+            "extract",
+            "extract",
+            &[
+                ("black", ParamValue::Number(black)),
+                ("white", ParamValue::Number(white)),
+            ],
+        );
+    }
+    for channel in 0..5 {
+        for keep in 0..2 {
+            matches(
+                "extract",
+                "extract",
+                &[
+                    ("black", ParamValue::Number(60.0)),
+                    ("white", ParamValue::Number(180.0)),
+                    ("black-softness", ParamValue::Number(40.0)),
+                    ("white-softness", ParamValue::Number(25.5)),
+                    ("channel", ParamValue::Choice(channel)),
+                    ("keep", ParamValue::Choice(keep)),
+                ],
+            );
+        }
+    }
+}
+
+#[test]
+fn colour_keys_match_by_every_measure_and_operation() {
+    matches("color-key", "color-key", &[]);
+    for matching in 0..3 {
+        for (keep, tolerance, softness) in [(0, 0.0, 0.1), (1, 0.2, 0.3), (0, 0.15, 0.0)] {
+            matches(
+                "color-key",
+                "color-key",
+                &[
+                    ("color", colour(0.1, 0.7, 0.3, 1.0)),
+                    ("tolerance", ParamValue::Number(tolerance)),
+                    ("softness", ParamValue::Number(softness)),
+                    ("match", ParamValue::Choice(matching)),
+                    ("operation", ParamValue::Choice(keep)),
                 ],
             );
         }

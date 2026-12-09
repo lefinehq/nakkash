@@ -24,6 +24,7 @@ mod effects;
 mod frames;
 mod generate;
 mod masks;
+mod mosaic;
 mod pins;
 mod planes;
 
@@ -58,6 +59,7 @@ const TOLERANCES: &[(&str, f32)] = &[
     // differ by a last bit or two of their result.
     ("curves", 1e-6),
     ("tint", 1e-6),
+    ("tritone", 1e-6),
     ("hue-saturation", 1e-6),
     ("invert", 1e-6),
     ("levels", 1e-6),
@@ -65,6 +67,12 @@ const TOLERANCES: &[(&str, f32)] = &[
     // send the other way.
     ("levels-threshold", 1e-6),
     ("black-white", 1e-6),
+    // A hard end is a threshold at a half step, which a level a last bit
+    // off sends the other way; the random levels stay off it.
+    ("extract", 1e-6),
+    // The distance's square root and the square of its share round in
+    // their last bits: measured 9.5e-7.
+    ("color-key", 2e-6),
     ("fill", 1e-6),
     ("sharpen", 1e-6),
     ("find-edges", 1e-6),
@@ -88,6 +96,9 @@ const TOLERANCES: &[(&str, f32)] = &[
     ("motion-tile", 2e-4),
     ("wrap", 5e-5),
     ("mirror", 1e-4),
+    // asin rises ever more steeply towards the rim, where the last bits
+    // of the share it reads move the point most: measured 2.4e-4.
+    ("spherize", 5e-4),
     ("polar-coordinates", 1e-4),
     ("lens-distortion", 3e-4),
     ("repeat-tile", 5e-5),
@@ -120,6 +131,7 @@ const TOLERANCES: &[(&str, f32)] = &[
     // The edges, hard ones too, fall where the CPU's do: measured 1.2e-7,
     // the wipes and the iris alike.
     ("venetian-blinds", 1e-6),
+    ("block-dissolve", 1e-6),
     ("linear-wipe", 1e-6),
     ("iris-wipe", 1e-6),
     // The pen works in 64 bits, the kernel in 32 from a pixel near the
@@ -150,6 +162,11 @@ const TOLERANCES: &[(&str, f32)] = &[
     // The bevel's distances are whole numbers, found exactly; its slopes
     // and light differ by a float's rounding.
     ("bevel", 5e-6),
+    // The host finds each pixel's block as the CPU does, so the blocks'
+    // edges are the CPU's; a block's middle is the CPU's own pixel, and a
+    // mean differs by the rounding of a sum in 32 bits, not 64.
+    ("mosaic", 0.0),
+    ("mosaic-mean", 2e-6),
 ];
 
 pub(crate) fn tolerance(name: &str) -> f32 {

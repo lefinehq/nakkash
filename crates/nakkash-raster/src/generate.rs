@@ -410,6 +410,67 @@ pub(crate) fn venetian_blinds(pixels: &mut Pixels, values: &[ParamValue], space:
     });
 }
 
+/// The seed of the order `block-dissolve` hides its blocks in.
+pub const BLOCK_SEED: u32 = 0xB10C_D155;
+
+/// `block-dissolve`'s plan: the layer cut into blocks from its origin,
+/// each hidden once `completion` passes its own share.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BlockDissolve {
+    /// From pixels of the grid to the layer's own coordinates.
+    pub back: Affine,
+    /// The share of the blocks hidden, 0 to 1.
+    pub completion: f32,
+    /// A block's width and height, at least 1 px.
+    pub block: [f32; 2],
+}
+
+impl BlockDissolve {
+    /// The block a point of the layer lies in: its column and row.
+    pub fn block_of(&self, [x, y]: [f32; 2]) -> [i32; 2] {
+        [
+            (x / self.block[0]).floor() as i32,
+            (y / self.block[1]).floor() as i32,
+        ]
+    }
+
+    /// The share of the way through the dissolve at which `block` is
+    /// hidden, 0 to 1, hashed from its place: as evenly spread as chance
+    /// spreads them, and the same on every frame.
+    pub fn hidden_at([column, row]: [i32; 2]) -> f32 {
+        lattice([column, row, 0], BLOCK_SEED)
+    }
+
+    /// Whether a point of the layer still shows.
+    pub fn shows(&self, at: [f32; 2]) -> bool {
+        Self::hidden_at(self.block_of(at)) >= self.completion
+    }
+}
+
+/// [`BlockDissolve`] from `block-dissolve`'s values in `space`.
+pub(crate) fn block_dissolve_plan(values: &[ParamValue], space: &Space) -> BlockDissolve {
+    BlockDissolve {
+        back: space.transform.inverse(),
+        completion: number(values, 0),
+        block: [number(values, 1).max(1.0), number(values, 2).max(1.0)],
+    }
+}
+
+/// `block-dissolve`: the layer cut into blocks `block-width` by
+/// `block-height` px from its origin, each hidden once `completion`
+/// passes the share hashed from its place. See [`BlockDissolve`].
+pub(crate) fn block_dissolve(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let plan = block_dissolve_plan(values, space);
+    each_in_layer(pixels, plan.back, |at, under, _| {
+        [
+            under[0],
+            under[1],
+            under[2],
+            f32::from(u8::from(plan.shows(at))),
+        ]
+    });
+}
+
 /// `linear-wipe`'s plan: the layer hidden behind an edge that crosses its
 /// box.
 #[derive(Debug, Clone, Copy, PartialEq)]

@@ -25,6 +25,7 @@ fn sources() -> Vec<(&'static str, String, &'static FamilySpec)> {
         ("vector", VECTOR.source.to_owned(), &VECTOR),
         ("lens", LENS.source.to_owned(), &LENS),
         ("bevel", BEVEL.source.to_owned(), &BEVEL),
+        ("mosaic", MOSAIC.source.to_owned(), &MOSAIC),
     ]
 }
 

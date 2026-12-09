@@ -28,8 +28,8 @@ use crate::pixels::Pixels;
 use crate::style::Color;
 use crate::total::Total;
 use crate::{
-    blur, channel, colour, composite, contour, cycle, distort, generate, lens, light, particles,
-    radial, vector,
+    blur, channel, colour, composite, contour, cycle, distort, extract, generate, key, lens, light,
+    mosaic, particles, radial, vector,
 };
 
 /// The type of one effect parameter.
@@ -527,6 +527,45 @@ pub const EFFECTS: &[EffectSpec] = &[
         apply: Apply::Pixels {
             over: None,
             pixels: colour::tint,
+        },
+    },
+    EffectSpec {
+        name: "tritone",
+        params: &[
+            ParamSpec {
+                name: "shadows",
+                default: ParamValue::Color(Color::rgba(0.0, 0.0, 0.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the colour black maps to",
+            },
+            ParamSpec {
+                name: "midtones",
+                default: ParamValue::Color(Color::rgba(0.498_039, 0.392_157, 0.274_51, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the colour mid grey maps to",
+            },
+            ParamSpec {
+                name: "highlights",
+                default: ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the colour white maps to",
+            },
+            ParamSpec {
+                name: "blend",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how much of the original colour stays",
+            },
+        ],
+        doc: "maps each colour's luma from shadows through midtones to highlights",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: colour::tritone,
         },
     },
     EffectSpec {
@@ -1714,6 +1753,31 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "spherize",
+        params: &[
+            ParamSpec {
+                name: "radius",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 32_000.0)),
+                choices: &[],
+                doc: "the sphere's radius, in px of the layer",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "the sphere's centre, in px of the layer",
+            },
+        ],
+        doc: "wraps a disc of the layer onto a sphere seen from the front",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::spherize,
+        },
+    },
+    EffectSpec {
         name: "polar-coordinates",
         params: &[
             ParamSpec {
@@ -2437,6 +2501,45 @@ pub const EFFECTS: &[EffectSpec] = &[
         apply: Apply::Pixels {
             over: None,
             pixels: generate::grid,
+        },
+    },
+    EffectSpec {
+        name: "block-dissolve",
+        params: &[
+            ParamSpec {
+                name: "completion",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "the share of the blocks hidden",
+            },
+            ParamSpec {
+                name: "block-width",
+                default: ParamValue::Number(1.0),
+                range: Some((1.0, 32_000.0)),
+                choices: &[],
+                doc: "how wide each block is, in px",
+            },
+            ParamSpec {
+                name: "block-height",
+                default: ParamValue::Number(1.0),
+                range: Some((1.0, 32_000.0)),
+                choices: &[],
+                doc: "how tall each block is, in px",
+            },
+            ParamSpec {
+                name: "edges",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["hard"],
+                doc: "how a block's edges are drawn",
+            },
+        ],
+        doc: "hides the layer block by block",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: generate::block_dissolve,
         },
     },
     EffectSpec {
@@ -3364,6 +3467,137 @@ pub const EFFECTS: &[EffectSpec] = &[
         apply: Apply::Pixels {
             over: None,
             pixels: blur::find_edges,
+        },
+    },
+    EffectSpec {
+        name: "mosaic",
+        params: &[
+            ParamSpec {
+                name: "columns",
+                default: ParamValue::Number(10.0),
+                range: Some((1.0, 4000.0)),
+                choices: &[],
+                doc: "how many blocks across the layer's box, a whole number",
+            },
+            ParamSpec {
+                name: "rows",
+                default: ParamValue::Number(10.0),
+                range: Some((1.0, 4000.0)),
+                choices: &[],
+                doc: "how many blocks down the layer's box, a whole number",
+            },
+            ParamSpec {
+                name: "color",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["mean", "center"],
+                doc: "each block's colour: the mean of its pixels, or the pixel under its centre",
+            },
+        ],
+        doc: "cuts the layer's box into blocks, each filled with one colour",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: mosaic::mosaic,
+        },
+    },
+    EffectSpec {
+        name: "extract",
+        params: &[
+            ParamSpec {
+                name: "black",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 255.0)),
+                choices: &[],
+                doc: "the lowest 8-bit level kept, 0 to 255: a level rounding to it is kept",
+            },
+            ParamSpec {
+                name: "white",
+                default: ParamValue::Number(255.0),
+                range: Some((0.0, 255.0)),
+                choices: &[],
+                doc: "the highest 8-bit level kept, 0 to 255: a level rounding to it is kept",
+            },
+            ParamSpec {
+                name: "black-softness",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 255.0)),
+                choices: &[],
+                doc: "how many 8-bit levels below the range the alpha takes to fall to nothing",
+            },
+            ParamSpec {
+                name: "white-softness",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 255.0)),
+                choices: &[],
+                doc: "how many 8-bit levels above the range the alpha takes to fall to nothing",
+            },
+            ParamSpec {
+                name: "channel",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["luminance", "red", "green", "blue", "alpha"],
+                doc: "the level read off each pixel's straight colour",
+            },
+            ParamSpec {
+                name: "keep",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["inside", "outside"],
+                doc: "which levels stay: those inside the range, or, inverted, those outside it",
+            },
+        ],
+        doc: "keeps the layer where a level of its colour lies in a range",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: extract::extract,
+        },
+    },
+    EffectSpec {
+        name: "color-key",
+        params: &[
+            ParamSpec {
+                name: "color",
+                default: ParamValue::Color(Color::rgba(0.0, 0.0, 1.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the key colour",
+            },
+            ParamSpec {
+                name: "tolerance",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "the distance from the key colour, 0 to 1, within which a colour is keyed entirely",
+            },
+            ParamSpec {
+                name: "softness",
+                default: ParamValue::Number(0.1),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how far past `tolerance`, 0 to 1, a colour fades back in",
+            },
+            ParamSpec {
+                name: "match",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["rgb", "hue", "chroma"],
+                doc: "how a colour's distance from the key colour is measured",
+            },
+            ParamSpec {
+                name: "operation",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["key-out", "keep"],
+                doc: "whether the colours near the key colour go, or are all that stays",
+            },
+        ],
+        doc: "makes the colours near a key colour transparent, or all others",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: key::color_key,
         },
     },
     EffectSpec {

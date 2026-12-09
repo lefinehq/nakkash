@@ -1,0 +1,1 @@
+- Source text read as a property (`thisComp.layer("Title").text.sourceText`) is a string object, as in the source tool: it has a `length`, characters by index and every string method (`slice`, `substr`, `split`, …) beside the property's own, so expressions that type text out with `t.slice(0, n)` bake instead of failing.

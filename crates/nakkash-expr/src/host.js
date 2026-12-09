@@ -217,15 +217,16 @@ var $NumberProp = $decorate({
   toString: function () { return String(this.$value); },
   toFixed: function (d) { return this.$value.toFixed(d); }
 });
-var $TextProp = $decorate({
-  valueOf: function () { return this.$value; },
-  toString: function () { return this.$value; }
-});
+// Text reads as a string object, as source text does in the original: its
+// length, its characters by index and every string method, with the
+// property's own methods beside them.
+var $TextProp = $decorate(Object.create(String.prototype));
 function $prop(id) {
   var own = id === __this();
   var v = __valueAt(id, $now(id, own), own), o;
   if ($isArr(v)) { o = v.slice(); Object.setPrototypeOf(o, $ArrayProp); }
-  else { o = Object.create(typeof v === "string" ? $TextProp : $NumberProp); o.$value = v; }
+  else if (typeof v === "string") { o = new String(v); Object.setPrototypeOf(o, $TextProp); o.$value = v; }
+  else { o = Object.create($NumberProp); o.$value = v; }
   Object.defineProperty(o, "$id", { value: id });
   Object.defineProperty(o, "$own", { value: own });
   return o;

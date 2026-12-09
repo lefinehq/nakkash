@@ -302,41 +302,12 @@ impl Walk<'_> {
         self.uses_font(&base.font, &place.at);
         out.keys.insert("fill".into(), fill(base));
         let base_keys = character(base);
-        let mut uses = Vec::new();
         let mut style: Map<String, Json> = base_keys
             .iter()
             .filter(|(name, value)| !is_default(name, value))
             .map(|(name, value)| ((*name).to_owned(), value.clone()))
             .collect();
-        let runs: Vec<Json> = document
-            .characters
-            .iter()
-            .skip(1)
-            .filter_map(|run| {
-                let mut differs: Map<String, Json> = character(&run.style)
-                    .into_iter()
-                    .filter(|(name, value)| base_keys.iter().all(|(n, v)| n != name || v != value))
-                    .map(|(name, value)| (name.to_owned(), value))
-                    .collect();
-                if run.style.font != base.font || run.style.size != base.size {
-                    differs.insert("font".into(), json!(font(&run.style)));
-                    uses.push(&run.style.font);
-                }
-                if fill(&run.style) != fill(base) {
-                    differs.insert("fill".into(), fill(&run.style));
-                }
-                if differs.is_empty() {
-                    return None;
-                }
-                let chars =
-                    |byte: usize| document.text.get(..byte).map_or(0, |s| s.chars().count());
-                differs.insert(
-                    "range".into(),
-                    json!([chars(run.range.start), chars(run.range.end)]),
-                );
-                Some(Json::Object(differs))
-            })
-            .collect();
+        let (runs, uses) = runs(document, base, &base_keys);
         uses.into_iter()
             .for_each(|font| self.uses_font(font, &place.at));
         if !runs.is_empty() {
@@ -419,6 +390,50 @@ impl Walk<'_> {
             places.push(at.to_owned());
         }
     }
+}
+
+/// The `runs` a document writes after its first, which sets the base
+/// style: each later run that covers at least one character and differs
+/// from the base, with only what differs and its character range. A run
+/// covering no character, such as the one a project keeps for the closing
+/// paragraph break the text drops, styles nothing and is left out. Also
+/// the fonts those runs use.
+fn runs<'d>(
+    document: &'d TextDocument,
+    base: &CharacterStyle,
+    base_keys: &[(&'static str, Json)],
+) -> (Vec<Json>, Vec<&'d String>) {
+    let mut uses = Vec::new();
+    let chars = |byte: usize| document.text.get(..byte).map_or(0, |s| s.chars().count());
+    let runs = document
+        .characters
+        .iter()
+        .skip(1)
+        .filter(|run| !run.range.is_empty())
+        .filter_map(|run| {
+            let mut differs: Map<String, Json> = character(&run.style)
+                .into_iter()
+                .filter(|(name, value)| base_keys.iter().all(|(n, v)| n != name || v != value))
+                .map(|(name, value)| (name.to_owned(), value))
+                .collect();
+            if run.style.font != base.font || run.style.size != base.size {
+                differs.insert("font".into(), json!(font(&run.style)));
+                uses.push(&run.style.font);
+            }
+            if fill(&run.style) != fill(base) {
+                differs.insert("fill".into(), fill(&run.style));
+            }
+            if differs.is_empty() {
+                return None;
+            }
+            differs.insert(
+                "range".into(),
+                json!([chars(run.range.start), chars(run.range.end)]),
+            );
+            Some(Json::Object(differs))
+        })
+        .collect();
+    (runs, uses)
 }
 
 /// Adds `keys` to the layer's `style`, which is written only when it holds a key.

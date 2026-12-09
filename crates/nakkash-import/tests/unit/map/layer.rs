@@ -361,3 +361,70 @@ fn time_remapping_becomes_remap_on_a_composition_layer_alone() {
             .any(|what| what.contains("time remapping"))
     );
 }
+
+/// Whether each layer of `import`'s scene is hidden, by its id, in id
+/// order.
+fn hidden(import: &Import) -> Vec<(String, bool)> {
+    let mut layers: Vec<(String, bool)> = import.json["layers"]
+        .as_array()
+        .expect("layers")
+        .iter()
+        .map(|layer| {
+            let id = layer["id"].as_str().expect("an id").to_owned();
+            (id, layer.get("hidden") == Some(&json!(true)))
+        })
+        .collect();
+    layers.sort();
+    layers
+}
+
+/// Layers named `names`, numbered from 1, soloed where `solo` says.
+fn layers_soloed(names: &[(&str, bool)]) -> Vec<Layer> {
+    names
+        .iter()
+        .zip(1..)
+        .map(|(&(name, solo), id)| {
+            let mut l = layer(id, name, vec![]);
+            l.switches.solo = solo;
+            l
+        })
+        .collect()
+}
+
+#[test]
+fn a_solo_leaves_the_other_layers_out() {
+    let import = imported(layers_soloed(&[("A", true), ("B", false), ("C", true)]));
+    assert_eq!(
+        hidden(&import),
+        [("a".into(), false), ("b".into(), true), ("c".into(), false)]
+    );
+    assert!(!reported(&import).iter().any(|what| what.contains("solo")));
+}
+
+#[test]
+fn without_a_solo_every_layer_draws() {
+    let import = imported(layers_soloed(&[("A", false), ("B", false)]));
+    assert_eq!(hidden(&import), [("a".into(), false), ("b".into(), false)]);
+}
+
+#[test]
+fn a_soloed_light_leaves_the_layers_that_draw_as_they_are() {
+    let mut layers = layers_soloed(&[("Light", true), ("Card", false)]);
+    layers[0].kind = LayerKind::Light;
+    layers[0].switches.three_d = true;
+    let card = &layers[1];
+    let composition = comp(layers.clone(), 2.0);
+    assert!(!crate::map::layer::soloed_out(card, &composition));
+    assert!(crate::map::layer::soloed_out(
+        card,
+        &comp(layers_soloed(&[("A", true), ("Card", false)]), 2.0)
+    ));
+}
+
+#[test]
+fn a_soloed_layer_with_its_video_off_stays_hidden() {
+    let mut layers = layers_soloed(&[("A", true), ("B", false)]);
+    layers[0].switches.enabled = false;
+    let import = imported(layers);
+    assert_eq!(hidden(&import), [("a".into(), true), ("b".into(), true)]);
+}

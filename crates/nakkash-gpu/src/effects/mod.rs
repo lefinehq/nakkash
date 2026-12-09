@@ -12,6 +12,7 @@ mod composite;
 mod distort;
 mod generate;
 mod lens;
+mod mosaic;
 mod radial;
 mod vector;
 
@@ -40,7 +41,10 @@ pub(crate) fn runs(plan: &Plan) -> bool {
     ) || matches!(plan, Plan::Glow(g) if g.colors == GlowColors::Original)
         || colour::runs(plan)
         || matches!(plan, Plan::Radial(r) if radial::runs(r))
-        || matches!(plan, Plan::Vector(_) | Plan::Lens(_) | Plan::Bevel(_))
+        || matches!(
+            plan,
+            Plan::Vector(_) | Plan::Lens(_) | Plan::Bevel(_) | Plan::Mosaic(_)
+        )
 }
 
 /// Whether `plan` reads the drawing of another layer, which the kernels
@@ -101,6 +105,7 @@ pub(crate) fn run(
         Plan::Vector(vector) => gpu.vector(batch, grid, vector, space),
         Plan::Lens(lens) => gpu.lens(batch, grid, lens, space),
         Plan::Bevel(bevel) => gpu.bevel(batch, grid, bevel),
+        Plan::Mosaic(mosaic) => gpu.mosaic(batch, grid, mosaic),
         _ => {
             return Err(
                 Diagnostic::new(Kind::Invalid, "the GPU has no kernel for this plan")

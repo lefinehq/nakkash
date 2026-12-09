@@ -439,9 +439,6 @@ struct Walk<'p> {
     root: Option<u32>,
     /// The composition and layer being written.
     writing: Option<(&'p Composition, &'p Layer)>,
-    /// Whether the text animator being written chooses its parts in a
-    /// random order, which the scene does not have.
-    shuffled: bool,
     /// The slots the controls read so far became, by scope.
     slots: slots::Slots,
     /// The layers named for a role so far.
@@ -495,7 +492,6 @@ impl<'p> Walk<'p> {
             sources: Vec::new(),
             root: None,
             writing: None,
-            shuffled: false,
             slots: slots::Slots::default(),
             named_roles: Vec::new(),
             offered: HashMap::new(),

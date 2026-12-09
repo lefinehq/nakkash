@@ -775,6 +775,22 @@ const PINNINGS: &[(i64, &str)] = &[
 ];
 const RAMP_SHAPES: &[(i64, &str)] = &[(1, "linear"), (2, "radial")];
 const OFF_ON: &[(i64, &str)] = &[(0, "off"), (1, "on")];
+// Soft edges off; on is reported until soft edges are drawn.
+const BLOCK_EDGES: &[(i64, &str)] = &[(0, "hard")];
+// An extract's invert keeps the levels outside its range.
+const EXTRACT_KEEPS: &[(i64, &str)] = &[(0, "inside"), (1, "outside")];
+// The levels an extract reads, its channel popup's codes.
+const EXTRACT_CHANNELS: &[(i64, &str)] = &[
+    (1, "luminance"),
+    (2, "red"),
+    (3, "green"),
+    (4, "blue"),
+    (5, "alpha"),
+];
+// A mosaic's sharp colours take the pixel under each block's middle.
+const BLOCK_COLORS: &[(i64, &str)] = &[(0, "mean"), (1, "center")];
+const KEY_MATCHES: &[(i64, &str)] = &[(1, "rgb"), (2, "hue"), (3, "chroma")];
+const KEY_OPERATIONS: &[(i64, &str)] = &[(1, "key-out"), (2, "keep")];
 const STROKE_SOURCES: &[(i64, &str)] = &[(1, "contours"), (2, "outline")];
 const STROKE_CHANNELS: &[(i64, &str)] = &[
     (1, "intensity"),
@@ -1681,7 +1697,7 @@ pub(super) const OVERLAY_STYLE: &str = "solidFill/enabled";
 pub(super) const OVERLAY_STYLE_MODE: &str = "solidFill/mode2";
 
 /// The groups that become scene items, by match name.
-pub(super) static KINDS: [Kind; 69] = [
+pub(super) static KINDS: &[Kind] = &[
     // A colour overlay, the layer style, as a finish laid where the layer
     // lands (D99). The file keeps its opacity in percent, unlike a layer's,
     // and its colour as the style's swatch. Its blend mode, `solidFill/mode2`,
@@ -2311,6 +2327,30 @@ pub(super) static KINDS: [Kind; 69] = [
                 Number,
                 Missing::Number(1.0),
             ),
+            row(
+                "ADBE Text Character Change Type",
+                To::Setting("char-align", CHARACTER_ALIGNMENTS),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Text Character Range",
+                To::Setting("char-range", CHARACTER_RANGES),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Text Character Replace",
+                To::Prop("char-value"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Text Character Offset",
+                To::Prop("char-offset"),
+                Number,
+                Absent,
+            ),
         ],
         parts: &[
             ("ADBE Text Selectors", Part::Items),
@@ -2330,6 +2370,75 @@ pub(super) static KINDS: [Kind; 69] = [
             on: in_percent,
             off_rows: &RANGE_IN_INDEX,
         }),
+    },
+    Kind {
+        match_name: "ADBE Text Wiggly Selector",
+        item: "wiggly",
+        table: &SELECTORS,
+        rows: &[
+            row(
+                "ADBE Text Selector Mode",
+                To::Setting("mode", MODES),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Text Wiggly Max Amount",
+                To::Prop("max"),
+                Percent,
+                Absent,
+            ),
+            row(
+                "ADBE Text Wiggly Min Amount",
+                To::Prop("min"),
+                Percent,
+                Absent,
+            ),
+            row(
+                "ADBE Text Range Type2",
+                To::Setting("by", BASED_ON),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Text Temporal Freq",
+                To::Prop("wiggles"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Text Character Correlation",
+                To::Prop("correlation"),
+                Percent,
+                Absent,
+            ),
+            row(
+                "ADBE Text Temporal Phase",
+                To::Prop("time-phase"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Text Spatial Phase",
+                To::Prop("space-phase"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Text Wiggly Lock Dim",
+                To::Setting("lock", WIGGLY_LOCKS),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Text Wiggly Random Seed",
+                To::Prop("seed"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
     },
     Kind {
         match_name: "ADBE Text Expressible Selector",
@@ -2385,6 +2494,32 @@ pub(super) static KINDS: [Kind; 69] = [
                 Number,
                 Absent,
             ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    // Tritone: the three colours luminance runs through, and how much of
+    // the original stays.
+    Kind {
+        match_name: "ADBE Tritone",
+        item: "tritone",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Tritone-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Tritone-0001",
+                To::Prop("highlights"),
+                Color,
+                Parameter,
+            ),
+            row("ADBE Tritone-0002", To::Prop("midtones"), Color, Parameter),
+            row("ADBE Tritone-0003", To::Prop("shadows"), Color, Parameter),
+            row("ADBE Tritone-0004", To::Prop("blend"), Percent, Parameter),
         ],
         parts: &[],
         switch: None,
@@ -2863,6 +2998,133 @@ pub(super) static KINDS: [Kind; 69] = [
             row(
                 "ADBE Easy Levels2-0009",
                 To::Ignore("clipping, which an 8-bit project does and the scene always does"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Mosaic",
+        item: "mosaic",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Mosaic-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Mosaic-0001", To::Prop("columns"), Number, Parameter),
+            row("ADBE Mosaic-0002", To::Prop("rows"), Number, Parameter),
+            row(
+                "ADBE Mosaic-0003",
+                To::Setting("color", BLOCK_COLORS),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Extract",
+        item: "extract",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Extract-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Extract-0001",
+                To::Ignore("the histogram the panel shows"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Extract-0002",
+                To::Setting("channel", EXTRACT_CHANNELS),
+                Number,
+                Absent,
+            ),
+            row("ADBE Extract-0003", To::Prop("black"), Number, Parameter),
+            row("ADBE Extract-0004", To::Prop("white"), Number, Parameter),
+            row(
+                "ADBE Extract-0005",
+                To::Prop("black-softness"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Extract-0006",
+                To::Prop("white-softness"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Extract-0007",
+                To::Setting("keep", EXTRACT_KEEPS),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Linear Color Key2",
+        item: "color-key",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Linear Color Key2-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Linear Color Key2-0001",
+                To::Ignore("a thumbnail of the key in the effect's panel"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Linear Color Key2-0002",
+                To::OnlyDefault("a view of the source or the matte alone, for setting the key up"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Linear Color Key2-0003",
+                To::Prop("color"),
+                Color,
+                Parameter,
+            ),
+            row(
+                "ADBE Linear Color Key2-0004",
+                To::Setting("match", KEY_MATCHES),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Linear Color Key2-0005",
+                To::Prop("tolerance"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Linear Color Key2-0006",
+                To::Prop("softness"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Linear Color Key2-0007",
+                To::Setting("operation", KEY_OPERATIONS),
                 Number,
                 Absent,
             ),
@@ -3682,6 +3944,30 @@ pub(super) static KINDS: [Kind; 69] = [
         parts: &[],
         switch: None,
     },
+    // Spherize: a radius in px and the sphere's centre, a point of the layer.
+    Kind {
+        match_name: "ADBE Spherize",
+        item: "spherize",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Spherize-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Spherize-0001", To::Prop("radius"), Number, Parameter),
+            row("ADBE Spherize-0002", To::Prop("center"), Point, Parameter),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
     Kind {
         match_name: "ADBE Polar Coordinates",
         item: "polar-coordinates",
@@ -4356,6 +4642,54 @@ pub(super) static KINDS: [Kind; 69] = [
                 To::Ignore("where the original renders it"),
                 Number,
                 Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    // Block Dissolve: its completion a share and its blocks in px, soft
+    // edges off as `edges` `hard`. A feather or soft edges are reported:
+    // blocks here have hard edges.
+    Kind {
+        match_name: "ADBE Block Dissolve",
+        item: "block-dissolve",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Block Dissolve-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Block Dissolve-0001",
+                To::Prop("completion"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Block Dissolve-0002",
+                To::Prop("block-width"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Block Dissolve-0003",
+                To::Prop("block-height"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Block Dissolve-0004",
+                To::OnlyDefault("a feather softening the blocks' edges"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Block Dissolve-0005",
+                To::Setting("edges", BLOCK_EDGES),
+                Number,
+                Parameter,
             ),
         ],
         parts: &[],
@@ -5368,16 +5702,11 @@ static RANGE_IN_PERCENT: [Row; 16] = [
     ),
     row(
         "ADBE Text Randomize Order",
-        To::OnlyDefault("random order"),
-        Number,
-        Missing::Number(0.0),
-    ),
-    row(
-        "ADBE Text Random Seed",
-        To::Ignore("the seed of an order that is not random"),
+        To::Setting("order", RANGE_ORDERS),
         Number,
         Absent,
     ),
+    row("ADBE Text Random Seed", To::Prop("seed"), Number, Absent),
 ];
 
 /// A range selector's rows when it counts in parts (`ADBE Text Range Units`
@@ -5454,20 +5783,31 @@ static RANGE_IN_INDEX: [Row; 16] = [
     ),
     row(
         "ADBE Text Randomize Order",
-        To::OnlyDefault("random order"),
-        Number,
-        Missing::Number(0.0),
-    ),
-    row(
-        "ADBE Text Random Seed",
-        To::Ignore("the seed of an order that is not random"),
+        To::Setting("order", RANGE_ORDERS),
         Number,
         Absent,
     ),
+    row("ADBE Text Random Seed", To::Prop("seed"), Number, Absent),
 ];
 
 /// The scene's range units by the project's code.
 const RANGE_UNITS: &[(i64, &str)] = &[(1, "fraction"), (2, "index")];
+
+/// A range selector's order by the project's "Randomize Order" switch.
+const RANGE_ORDERS: &[(i64, &str)] = &[(0, "first"), (1, "random")];
+
+/// A text animator's `char-align` by the project's code, in the order its
+/// menu lists them: left (or top), center, right (or bottom), and adjust
+/// kerning.
+const CHARACTER_ALIGNMENTS: &[(i64, &str)] =
+    &[(1, "left"), (2, "center"), (3, "right"), (4, "kerning")];
+
+/// A text animator's `char-range` by the project's code: preserve case and
+/// digits, or full Unicode.
+const CHARACTER_RANGES: &[(i64, &str)] = &[(1, "case-and-digits"), (2, "unicode")];
+
+/// A wiggly selector's `lock` by the project's "Lock Dimensions" switch.
+const WIGGLY_LOCKS: &[(i64, &str)] = &[(0, "apart"), (1, "together")];
 
 /// Whether range units of `code` count in percent: anything but index units.
 fn in_percent(code: f64) -> bool {

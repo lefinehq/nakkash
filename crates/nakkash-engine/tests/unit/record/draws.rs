@@ -404,7 +404,19 @@ fn missing_drawn_frames_are_an_io_error() {
 /// The process's cost names its threads and budget, and some memory.
 #[test]
 fn the_cost_is_this_process() {
-    let cost = Cost::now();
+    // CPU time is counted in clock ticks, so a test that runs before the
+    // process has used a whole tick reads 0 s; spend CPU until one is counted.
+    let started = std::time::Instant::now();
+    let mut spin = 0_u64;
+    let cost = loop {
+        let cost = Cost::now();
+        if cost.user_s > 0.0 || started.elapsed() > std::time::Duration::from_secs(5) {
+            break cost;
+        }
+        for i in 0..100_000_u64 {
+            spin = std::hint::black_box(spin.wrapping_mul(31).wrapping_add(i));
+        }
+    };
     assert_eq!(cost.threads, crate::threads());
     assert_eq!(
         cost.mem_mib,

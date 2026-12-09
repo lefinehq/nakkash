@@ -271,6 +271,11 @@ pub struct Item {
 /// by a seed.
 pub const ORDERS: [&str; 5] = ["first", "last", "center", "edges", "random"];
 
+/// Where a character a text animator changes sits in the room its own
+/// character took (the animator's `char-align`): at its start, its middle,
+/// its end, or in a room of its own advance (`kerning`).
+pub const CHAR_ALIGNS: [&str; 4] = ["left", "center", "right", "kerning"];
+
 /// The suffixes of the four corner pivots `nakkash ml track … --corners`
 /// writes after a pivot's id, in corner order: top left, then clockwise
 /// ([D88]).
@@ -487,7 +492,7 @@ pub static PATH: Registry = Registry {
         spatial: false,
         integral: false,
         doc: "the outline, as SVG path data in px of its group; keys of one track \
-              share their vertex count and closure",
+              may differ in vertex count and closure",
     }],
 };
 
@@ -870,6 +875,30 @@ pub static TINT: Registry = Registry {
     ],
 };
 
+/// The properties of `tritone`.
+pub static TRITONE: Registry = Registry {
+    kind: "tritone",
+    rows: &[
+        color("shadows", [0.0, 0.0, 0.0, 1.0], "the colour black maps to"),
+        color(
+            "midtones",
+            [0.498_039, 0.392_157, 0.274_51, 1.0],
+            "the colour mid grey maps to",
+        ),
+        color(
+            "highlights",
+            [1.0, 1.0, 1.0, 1.0],
+            "the colour white maps to",
+        ),
+        number(
+            "blend",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much of the original colour stays, 0 to 1",
+        ),
+    ],
+};
+
 /// The properties of particles.
 pub static PARTICLES: Registry = Registry {
     kind: "particles",
@@ -1209,6 +1238,26 @@ pub static TURBULENT_DISPLACE: Registry = Registry {
             "how far the noise has evolved, in degrees; a turn is a cell",
         ),
         number("seed", 0.0, Some((0.0, 100_000.0)), "which noise it is"),
+    ],
+};
+
+/// The properties of `spherize`.
+pub static SPHERIZE: Registry = Registry {
+    kind: "spherize",
+    rows: &[
+        number(
+            "radius",
+            0.0,
+            Some((0.0, 32_000.0)),
+            "the sphere's radius, in px of the layer; at 0 nothing changes",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the sphere's centre, in px of the layer",
+        ),
     ],
 };
 
@@ -1701,6 +1750,31 @@ pub static VENETIAN_BLINDS: Registry = Registry {
             0.0,
             Some((0.0, 32_000.0)),
             "how soft a stripe's edge is, in px",
+        ),
+    ],
+};
+
+/// The properties of `block-dissolve`.
+pub static BLOCK_DISSOLVE: Registry = Registry {
+    kind: "block-dissolve",
+    rows: &[
+        number(
+            "completion",
+            0.0,
+            Some((0.0, 1.0)),
+            "the share of the blocks hidden, 0 to 1",
+        ),
+        number(
+            "block-width",
+            1.0,
+            Some((1.0, 32_000.0)),
+            "how wide each block is, in px of the layer",
+        ),
+        number(
+            "block-height",
+            1.0,
+            Some((1.0, 32_000.0)),
+            "how tall each block is, in px of the layer",
         ),
     ],
 };
@@ -2449,6 +2523,76 @@ pub static LEVELS: Registry = Registry {
     ],
 };
 
+/// The properties of `mosaic`.
+pub static MOSAIC: Registry = Registry {
+    kind: "mosaic",
+    rows: &[
+        number(
+            "columns",
+            10.0,
+            Some((1.0, 4000.0)),
+            "how many blocks across the layer's box, rounded to a whole number",
+        ),
+        number(
+            "rows",
+            10.0,
+            Some((1.0, 4000.0)),
+            "how many blocks down the layer's box, rounded to a whole number",
+        ),
+    ],
+};
+
+/// The properties of `extract`.
+pub static EXTRACT: Registry = Registry {
+    kind: "extract",
+    rows: &[
+        number(
+            "black",
+            0.0,
+            Some((0.0, 255.0)),
+            "the lowest 8-bit level kept, 0 to 255: a level rounding to it is kept",
+        ),
+        number(
+            "white",
+            255.0,
+            Some((0.0, 255.0)),
+            "the highest 8-bit level kept, 0 to 255: a level rounding to it is kept",
+        ),
+        number(
+            "black-softness",
+            0.0,
+            Some((0.0, 255.0)),
+            "how many 8-bit levels below the range the alpha takes to fall to nothing",
+        ),
+        number(
+            "white-softness",
+            0.0,
+            Some((0.0, 255.0)),
+            "how many 8-bit levels above the range the alpha takes to fall to nothing",
+        ),
+    ],
+};
+
+/// The properties of `color-key`.
+pub static COLOR_KEY: Registry = Registry {
+    kind: "color-key",
+    rows: &[
+        color("color", [0.0, 0.0, 1.0, 1.0], "the key colour"),
+        number(
+            "tolerance",
+            0.0,
+            Some((0.0, 1.0)),
+            "the distance from the key colour, 0 to 1, within which a colour is keyed entirely",
+        ),
+        number(
+            "softness",
+            0.1,
+            Some((0.0, 1.0)),
+            "how far past `tolerance`, 0 to 1, a colour fades back in",
+        ),
+    ],
+};
+
 /// The properties of the invert effect.
 pub static INVERT: Registry = Registry {
     kind: "invert",
@@ -3141,7 +3285,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 49] = [
+pub static EFFECTS: [ItemKind; 55] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -3206,6 +3350,18 @@ pub static EFFECTS: [ItemKind; 49] = [
         pivots: None,
         timed: false,
         doc: "maps each colour's luminance from `black` to `white`",
+    },
+    ItemKind {
+        name: "tritone",
+        role: Role::Effect,
+        registry: &TRITONE,
+        primary: Primary::Property("midtones"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "maps each colour's luminance from `shadows` through `midtones` to `highlights`",
     },
     ItemKind {
         name: "hue-saturation",
@@ -3736,6 +3892,19 @@ pub static EFFECTS: [ItemKind; 49] = [
         doc: "reflects one side of a line through the layer onto the other",
     },
     ItemKind {
+        name: "spherize",
+        role: Role::Effect,
+        registry: &SPHERIZE,
+        primary: Primary::Property("radius"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "wraps a disc of the layer onto a sphere seen from the front: its middle swells, \
+              its rim is squeezed",
+    },
+    ItemKind {
         name: "polar-coordinates",
         role: Role::Effect,
         registry: &POLAR_COORDINATES,
@@ -3997,6 +4166,24 @@ pub static EFFECTS: [ItemKind; 49] = [
         pivots: None,
         timed: false,
         doc: "hides the layer in stripes, from one side of each",
+    },
+    ItemKind {
+        name: "block-dissolve",
+        role: Role::Effect,
+        registry: &BLOCK_DISSOLVE,
+        primary: Primary::Property("completion"),
+        settings: &[SettingSpec {
+            name: "edges",
+            choices: &["hard"],
+            default: "hard",
+            doc: "how a block's edges are drawn: hard, each pixel shown or hidden whole; the \
+                  original's soft edges are not drawn yet",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "hides the layer block by block, in an order fixed by each block's place",
     },
     ItemKind {
         name: "linear-wipe",
@@ -4452,6 +4639,77 @@ pub static EFFECTS: [ItemKind; 49] = [
         doc: "maps each channel's levels through a curve: first the channel's own, then `rgb`",
     },
     ItemKind {
+        name: "extract",
+        role: Role::Effect,
+        registry: &EXTRACT,
+        primary: Primary::Setting("channel"),
+        settings: &[
+            SettingSpec {
+                name: "channel",
+                choices: &["luminance", "red", "green", "blue", "alpha"],
+                default: "luminance",
+                doc: "the level read off each pixel's straight colour; luminance by Rec. 601",
+            },
+            SettingSpec {
+                name: "keep",
+                choices: &["inside", "outside"],
+                default: "inside",
+                doc: "which levels stay: those inside the range, or, inverted, those outside it",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "keeps the layer where a level of its colour lies from `black` to `white`, and \
+              makes it transparent elsewhere, with soft ramps beyond either end",
+    },
+    ItemKind {
+        name: "mosaic",
+        role: Role::Effect,
+        registry: &MOSAIC,
+        primary: Primary::Property("columns"),
+        settings: &[SettingSpec {
+            name: "color",
+            choices: &["mean", "center"],
+            default: "mean",
+            doc: "each block's colour: the mean of its pixels, or the pixel under its centre, \
+                  which keeps the image's own hard colours",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "cuts the layer's box into a grid of equal blocks, each filled with one colour",
+    },
+    ItemKind {
+        name: "color-key",
+        role: Role::Effect,
+        registry: &COLOR_KEY,
+        primary: Primary::Property("color"),
+        settings: &[
+            SettingSpec {
+                name: "match",
+                choices: &["rgb", "hue", "chroma"],
+                default: "rgb",
+                doc: "how a colour's distance from the key colour is measured: in RGB, by the turn \
+                      between hues, or by chroma, lightness left out",
+            },
+            SettingSpec {
+                name: "operation",
+                choices: &["key-out", "keep"],
+                default: "key-out",
+                doc: "whether the colours near the key colour go, or are all that stays",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "makes the colours near a key colour transparent, fading back in over a softness, \
+              or keeps only them",
+    },
+    ItemKind {
         name: "invert",
         role: Role::Effect,
         registry: &INVERT,
@@ -4594,6 +4852,20 @@ pub static ANIMATOR: Registry = Registry {
              layer, each part is a plane of its own, parallel to the layer's and seen through \
              the camera (per-character 3D)",
         ),
+        number(
+            "char-offset",
+            0.0,
+            None,
+            "how many code points each part's characters move along, rounded once scaled by the \
+             choice; `char-range` says whether they wrap within their group",
+        ),
+        number(
+            "char-value",
+            0.0,
+            Some((0.0, 1_114_111.0)),
+            "the code point each part's characters turn into: fully chosen they show it, part \
+             chosen they show the code point that far from their own towards it, rounded",
+        ),
     ],
 };
 
@@ -4649,6 +4921,53 @@ pub static RANGE: Registry = Registry {
             "how the choice eases as it leaves not chosen: above 0 it starts slower, below 0 \
              faster",
         ),
+        number("seed", 0.0, None, "which shuffle the `random` order takes"),
+    ],
+};
+
+/// The properties of a wiggly selector: each part's choice wanders between
+/// `min` and `max` over time, on a smooth noise of its own seeded by `seed`.
+pub static WIGGLY: Registry = Registry {
+    kind: "wiggly",
+    rows: &[
+        number(
+            "max",
+            1.0,
+            Some((-1.0, 1.0)),
+            "the most a part is chosen; negative reverses the animator",
+        ),
+        number(
+            "min",
+            -1.0,
+            Some((-1.0, 1.0)),
+            "the least a part is chosen; negative reverses the animator",
+        ),
+        number(
+            "wiggles",
+            2.0,
+            Some((0.0, f64::INFINITY)),
+            "how many times a second the choice wanders; 0 holds each part's choice",
+        ),
+        number(
+            "correlation",
+            0.5,
+            Some((0.0, 1.0)),
+            "how alike neighbouring parts wander: 1 all together, 0 each on its own",
+        ),
+        number(
+            "time-phase",
+            0.0,
+            None,
+            "how far along its wandering every part starts, in degrees: 360 is one wiggle",
+        ),
+        number(
+            "space-phase",
+            0.0,
+            None,
+            "how far the wandering moves across the parts, in degrees: 360 is one part apart \
+             at a correlation of 0",
+        ),
+        number("seed", 0.0, None, "which wandering it takes"),
     ],
 };
 
@@ -4684,6 +5003,22 @@ pub static ANIMATORS: [ItemKind; 1] = [ItemKind {
             choices: &["em", "px"],
             default: "em",
             doc: "what `tracking` counts: thousandths of an em of each part's size, or px",
+        },
+        SettingSpec {
+            name: "char-range",
+            choices: &["case-and-digits", "unicode"],
+            default: "case-and-digits",
+            doc: "where `char-offset` may take a character: round within its group (capitals, \
+                  small letters, digits, each run of symbols, kana, Hangul, Hebrew), leaving \
+                  characters of no group as they are, or anywhere in Unicode",
+        },
+        SettingSpec {
+            name: "char-align",
+            choices: &CHAR_ALIGNS,
+            default: "left",
+            doc: "where a changed character sits in the room its own took: at its start, its \
+                  middle or its end, or with the room changed to its own advance so the \
+                  characters after it on its line move along",
         },
     ],
     input: None,
@@ -4766,7 +5101,7 @@ pub static PINS: [ItemKind; 2] = [
 ];
 
 /// Every kind of text selector.
-pub static SELECTORS: [ItemKind; 2] = [
+pub static SELECTORS: [ItemKind; 3] = [
     ItemKind {
         name: "range",
         role: Role::Selector,
@@ -4804,12 +5139,51 @@ pub static SELECTORS: [ItemKind; 2] = [
                 default: "fraction",
                 doc: "what `start`, `end` and `offset` count: fractions of the parts, or parts",
             },
+            SettingSpec {
+                name: "order",
+                choices: &["first", "random"],
+                default: "first",
+                doc: "the order its range runs over the parts: reading order, or shuffled by \
+                      `seed` as an animator's `random` order shuffles them",
+            },
         ],
         input: None,
         outline: None,
         pivots: None,
         timed: false,
         doc: "chooses the parts between `start` and `end`, moved by `offset`",
+    },
+    ItemKind {
+        name: "wiggly",
+        role: Role::Selector,
+        registry: &WIGGLY,
+        primary: Primary::Setting("by"),
+        settings: &[
+            SettingSpec {
+                name: "by",
+                choices: &["char", "char-no-space", "word", "line"],
+                default: "char",
+                doc: "what it counts: characters, characters other than spaces, words or lines",
+            },
+            SettingSpec {
+                name: "mode",
+                choices: &["add", "subtract", "intersect", "min", "max", "difference"],
+                default: "intersect",
+                doc: "how it combines with the selectors before it",
+            },
+            SettingSpec {
+                name: "lock",
+                choices: &["apart", "together"],
+                default: "apart",
+                doc: "whether a part's choices across and down wander apart or together",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "chooses each part by a smooth noise between `min` and `max` that wanders \
+              `wiggles` times a second, neighbours alike by `correlation`",
     },
     ItemKind {
         name: "parts",
@@ -4853,7 +5227,7 @@ pub static MASK: Registry = Registry {
             spatial: false,
             integral: false,
             doc: "the outline it cuts along, as SVG path data in px of the layer; \
-                  an open outline closes; keys of one track share their vertex count",
+                  an open outline closes; keys of one track may differ in vertex count",
         },
         PropertySpec {
             name: "feather",
@@ -5058,7 +5432,7 @@ pub mod props {
     use super::{
         ANIMATOR, ELLIPSE, EXPAND, FILL, FILL_EFFECT, GRADIENT_FILL, GRADIENT_STROKE, GROUP, MASK,
         OVERLAY, PART, PATH, PIN, POSTERIZE_TIME, PUPPET, Prop, RANGE, RECT, REPEATER,
-        ROUND_CORNERS, SHADOW, STAR, STARCH, STOP, STROKE, TRANSFORM_EFFECT, TRIM,
+        ROUND_CORNERS, SHADOW, STAR, STARCH, STOP, STROKE, TRANSFORM_EFFECT, TRIM, WIGGLY,
     };
 
     /// How many steps a second `posterize-time` holds its layer's time on.
@@ -5282,6 +5656,10 @@ pub mod props {
     pub const ANIMATOR_SEED: Prop = Prop::of(&ANIMATOR, 13);
     /// How far an animator moves each part in depth, on a 3D layer.
     pub const ANIMATOR_Z: Prop = Prop::of(&ANIMATOR, 14);
+    /// How many code points an animator moves each part's characters.
+    pub const ANIMATOR_CHAR_OFFSET: Prop = Prop::of(&ANIMATOR, 15);
+    /// The code point an animator turns each part's characters into.
+    pub const ANIMATOR_CHAR_VALUE: Prop = Prop::of(&ANIMATOR, 16);
     /// Where a range selector starts.
     pub const RANGE_START: Prop = Prop::of(&RANGE, 0);
     /// Where a range selector ends.
@@ -5296,6 +5674,22 @@ pub mod props {
     pub const RANGE_EASE_HIGH: Prop = Prop::of(&RANGE, 5);
     /// How a range selector's choice eases near not chosen.
     pub const RANGE_EASE_LOW: Prop = Prop::of(&RANGE, 6);
+    /// Which shuffle a range selector's `random` order takes.
+    pub const RANGE_SEED: Prop = Prop::of(&RANGE, 7);
+    /// The most a wiggly selector chooses a part.
+    pub const WIGGLY_MAX: Prop = Prop::of(&WIGGLY, 0);
+    /// The least a wiggly selector chooses a part.
+    pub const WIGGLY_MIN: Prop = Prop::of(&WIGGLY, 1);
+    /// How many times a second a wiggly selector's choice wanders.
+    pub const WIGGLY_WIGGLES: Prop = Prop::of(&WIGGLY, 2);
+    /// How alike neighbouring parts of a wiggly selector wander.
+    pub const WIGGLY_CORRELATION: Prop = Prop::of(&WIGGLY, 3);
+    /// How far along its wandering a wiggly selector starts, in degrees.
+    pub const WIGGLY_TIME_PHASE: Prop = Prop::of(&WIGGLY, 4);
+    /// How far a wiggly selector's wandering moves across its parts.
+    pub const WIGGLY_SPACE_PHASE: Prop = Prop::of(&WIGGLY, 5);
+    /// Which wandering a wiggly selector takes.
+    pub const WIGGLY_SEED: Prop = Prop::of(&WIGGLY, 6);
     /// How strongly one part of a `parts` selector is chosen.
     pub const PART_AMOUNT: Prop = Prop::of(&PART, 0);
     /// A mask's outline.

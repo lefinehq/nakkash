@@ -11,8 +11,8 @@
 
 use nakkash_raster::kurbo::{Affine, Point};
 use nakkash_raster::{
-    Beam, FourColor, Fractal, FractalNoise, GridLines, IrisWipe, LinearWipe, NOISE_CELL, NoiseKind,
-    Operation, Plan, Ramp, VenetianBlinds,
+    BLOCK_SEED, Beam, BlockDissolve, FourColor, Fractal, FractalNoise, GridLines, IrisWipe,
+    LinearWipe, NOISE_CELL, NoiseKind, Operation, Plan, Ramp, VenetianBlinds,
 };
 use rayon::prelude::*;
 
@@ -55,6 +55,7 @@ pub(crate) fn runs(plan: &Plan) -> Option<bool> {
         | Plan::FourColor(_)
         | Plan::Grid(_)
         | Plan::VenetianBlinds(_)
+        | Plan::BlockDissolve(_)
         | Plan::LinearWipe(_)
         | Plan::IrisWipe(_)
         | Plan::Beam(_) => Some(true),
@@ -71,6 +72,7 @@ pub(crate) fn run(gpu: &Gpu, batch: &mut Batch<'_>, grid: &Grid, plan: &Plan) ->
         Plan::FourColor(four) => gpu.four_color(batch, grid, four),
         Plan::Grid(lines) => gpu.grid_lines(batch, grid, lines),
         Plan::VenetianBlinds(blinds) => gpu.venetian_blinds(batch, grid, blinds),
+        Plan::BlockDissolve(dissolve) => gpu.block_dissolve(batch, grid, dissolve),
         Plan::LinearWipe(wipe) => gpu.linear_wipe(batch, grid, wipe),
         Plan::IrisWipe(iris) => gpu.iris_wipe(batch, grid, iris),
         Plan::Beam(beam) => gpu.beam(batch, grid, beam),
@@ -360,6 +362,33 @@ impl Gpu {
                 points,
                 k: [blinds.completion, sin, cos, blinds.width],
                 k2: [blinds.feather, 0.0, 0.0, 0.0],
+                ..Generator::default()
+            },
+        );
+    }
+
+    /// Records `dissolve` on `grid`.
+    pub(crate) fn block_dissolve(
+        &self,
+        batch: &mut Batch<'_>,
+        grid: &Grid,
+        dissolve: &BlockDissolve,
+    ) {
+        let (lines, points) = layer(dissolve.back, grid.width, grid.height, true);
+        self.generator(
+            batch,
+            grid,
+            "block_dissolve",
+            &lines,
+            Generator {
+                points,
+                k: [
+                    dissolve.completion,
+                    dissolve.block[0],
+                    dissolve.block[1],
+                    0.0,
+                ],
+                k2: [f32::from_bits(BLOCK_SEED), 0.0, 0.0, 0.0],
                 ..Generator::default()
             },
         );
