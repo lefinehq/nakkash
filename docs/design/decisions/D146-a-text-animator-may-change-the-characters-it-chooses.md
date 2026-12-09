@@ -1,4 +1,4 @@
-# D146. A text animator may change the characters it chooses
+### D146. A text animator may change the characters it chooses
 
 **Status:** accepted, 2026-12-09.
 
