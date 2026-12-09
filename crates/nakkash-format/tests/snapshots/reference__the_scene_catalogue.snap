@@ -688,7 +688,7 @@ expression: text
           "range": null,
           "broadcast": false,
           "spatial": false,
-          "doc": "the outline, as SVG path data in px of its group; keys of one track share their vertex count and closure"
+          "doc": "the outline, as SVG path data in px of its group; keys of one track may differ in vertex count and closure"
         }
       ],
       "settings": [],
@@ -7530,7 +7530,7 @@ expression: text
           "range": null,
           "broadcast": false,
           "spatial": false,
-          "doc": "the outline it cuts along, as SVG path data in px of the layer; an open outline closes; keys of one track share their vertex count"
+          "doc": "the outline it cuts along, as SVG path data in px of the layer; an open outline closes; keys of one track may differ in vertex count"
         },
         {
           "name": "feather",
