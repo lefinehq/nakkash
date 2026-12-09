@@ -775,6 +775,8 @@ const PINNINGS: &[(i64, &str)] = &[
 ];
 const RAMP_SHAPES: &[(i64, &str)] = &[(1, "linear"), (2, "radial")];
 const OFF_ON: &[(i64, &str)] = &[(0, "off"), (1, "on")];
+// Soft edges off; on is reported until soft edges are drawn.
+const BLOCK_EDGES: &[(i64, &str)] = &[(0, "hard")];
 // An extract's invert keeps the levels outside its range.
 const EXTRACT_KEEPS: &[(i64, &str)] = &[(0, "inside"), (1, "outside")];
 // The levels an extract reads, its channel popup's codes.
@@ -1695,7 +1697,7 @@ pub(super) const OVERLAY_STYLE: &str = "solidFill/enabled";
 pub(super) const OVERLAY_STYLE_MODE: &str = "solidFill/mode2";
 
 /// The groups that become scene items, by match name.
-pub(super) static KINDS: [Kind; 74] = [
+pub(super) static KINDS: [Kind; 75] = [
     // A colour overlay, the layer style, as a finish laid where the layer
     // lands (D99). The file keeps its opacity in percent, unlike a layer's,
     // and its colour as the style's swatch. Its blend mode, `solidFill/mode2`,
@@ -4547,6 +4549,54 @@ pub(super) static KINDS: [Kind; 74] = [
                 To::Ignore("where the original renders it"),
                 Number,
                 Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    // Block Dissolve: its completion a share and its blocks in px, soft
+    // edges off as `edges` `hard`. A feather or soft edges are reported:
+    // blocks here have hard edges.
+    Kind {
+        match_name: "ADBE Block Dissolve",
+        item: "block-dissolve",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Block Dissolve-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Block Dissolve-0001",
+                To::Prop("completion"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Block Dissolve-0002",
+                To::Prop("block-width"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Block Dissolve-0003",
+                To::Prop("block-height"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Block Dissolve-0004",
+                To::OnlyDefault("a feather softening the blocks' edges"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Block Dissolve-0005",
+                To::Setting("edges", BLOCK_EDGES),
+                Number,
+                Parameter,
             ),
         ],
         parts: &[],

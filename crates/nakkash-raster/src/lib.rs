@@ -82,8 +82,8 @@ pub use effect::{
 };
 pub use extract::{EXTRACT_LEVELS, Extract};
 pub use generate::{
-    Beam, BeamStroke, FourColor, Fractal, FractalNoise, GridLines, IrisWipe, LinearWipe,
-    NOISE_CELL, NoiseKind, Overflow, Ramp, VenetianBlinds,
+    BLOCK_SEED, Beam, BeamStroke, BlockDissolve, FourColor, Fractal, FractalNoise, GridLines,
+    IrisWipe, LinearWipe, NOISE_CELL, NoiseKind, Overflow, Ramp, VenetianBlinds,
 };
 pub use homography::Homography;
 pub use identity::{frame_identity, reused as drawings_reused, verify_hit};

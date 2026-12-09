@@ -75,5 +75,6 @@
 {"id":"banded","rect":"80x80","fill":"#E4572E","at":"360 60","fx":[{"extract":"luminance","black":39,"white":119,"anim":{"white":"119 -> 200 @0-1s"}},{"extract":"red","black":10,"black-softness":20,"keep":"outside"},{"extract":"green","white":240,"white-softness":12,"keep":"inside"},{"extract":"blue"},{"extract":"alpha","black":128}]},
 {"id":"keyed","rect":"80x80","fill":"#E4572E","at":"360 60","fx":[{"color-key":"#E4572E","match":"rgb","tolerance":0.05,"softness":0.2,"anim":{"tolerance":"0.05 -> 0.3 @0-1s"}},{"color-key":"#000000","match":"hue","operation":"keep"},{"color-key":"#3B82F6","match":"chroma","operation":"key-out","softness":0}]},
 {"id":"toned","rect":"80x80","fill":"#3B82F6","at":"440 160","fx":[{"tritone":"#7F6446","shadows":"#101820","highlights":"#FFF4E0","blend":0.2,"anim":{"blend":"0.2 -> 0.8 @0-1s"}}]},
-{"id":"bulged","rect":"80x80","fill":"#3B82F6","at":"440 260","fx":[{"spherize":30,"center":[40,40],"anim":{"radius":"30 -> 45 @0-1s"}}]}
+{"id":"bulged","rect":"80x80","fill":"#3B82F6","at":"440 260","fx":[{"spherize":30,"center":[40,40],"anim":{"radius":"30 -> 45 @0-1s"}}]},
+{"id":"dissolved","rect":"80x80","fill":"#3B82F6","at":"440 360","fx":[{"block-dissolve":0.3,"edges":"hard","block-width":10,"block-height":8,"anim":{"completion":"0 -> 1 @0-1s"}}]}
 ]}

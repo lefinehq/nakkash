@@ -5766,6 +5766,75 @@ expression: text
       "timed": false
     },
     {
+      "name": "block-dissolve",
+      "role": "effect",
+      "doc": "hides the layer block by block, in an order fixed by each block's place",
+      "primary": {
+        "property": "completion"
+      },
+      "properties": [
+        {
+          "name": "completion",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the share of the blocks hidden, 0 to 1"
+        },
+        {
+          "name": "block-width",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            1.0,
+            32000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how wide each block is, in px of the layer"
+        },
+        {
+          "name": "block-height",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            1.0,
+            32000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how tall each block is, in px of the layer"
+        }
+      ],
+      "settings": [
+        {
+          "name": "edges",
+          "choices": [
+            "hard"
+          ],
+          "default": "hard",
+          "doc": "how a block's edges are drawn: hard, each pixel shown or hidden whole; the original's soft edges are not drawn yet"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "linear-wipe",
       "role": "effect",
       "doc": "hides the layer behind a straight edge that crosses its box, from 0 (all shown) to 1 (all hidden)",

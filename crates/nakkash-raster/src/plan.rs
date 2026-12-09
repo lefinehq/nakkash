@@ -25,7 +25,8 @@ use crate::distort::{self, Distortion};
 use crate::effect::{Effect, ParamValue, Space};
 use crate::extract::{self, Extract};
 use crate::generate::{
-    self, Beam, FourColor, FractalNoise, GridLines, IrisWipe, LinearWipe, Ramp, VenetianBlinds,
+    self, Beam, BlockDissolve, FourColor, FractalNoise, GridLines, IrisWipe, LinearWipe, Ramp,
+    VenetianBlinds,
 };
 use crate::key::{self, ColorKey};
 use crate::lens::{self, LensBlur};
@@ -89,6 +90,8 @@ pub enum Plan {
     Grid(GridLines),
     /// The layer hidden in stripes.
     VenetianBlinds(VenetianBlinds),
+    /// The layer hidden block by block.
+    BlockDissolve(BlockDissolve),
     /// The layer hidden behind a straight edge.
     LinearWipe(LinearWipe),
     /// A polygon hole in the layer.
@@ -493,6 +496,10 @@ pub const PLANS: &[PlanSpec] = &[
     PlanSpec {
         name: "grid",
         plan: |values, space| Plan::Grid(generate::grid_plan(values, space)),
+    },
+    PlanSpec {
+        name: "block-dissolve",
+        plan: |values, space| Plan::BlockDissolve(generate::block_dissolve_plan(values, space)),
     },
     PlanSpec {
         name: "venetian-blinds",

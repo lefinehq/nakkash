@@ -2504,6 +2504,45 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "block-dissolve",
+        params: &[
+            ParamSpec {
+                name: "completion",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "the share of the blocks hidden",
+            },
+            ParamSpec {
+                name: "block-width",
+                default: ParamValue::Number(1.0),
+                range: Some((1.0, 32_000.0)),
+                choices: &[],
+                doc: "how wide each block is, in px",
+            },
+            ParamSpec {
+                name: "block-height",
+                default: ParamValue::Number(1.0),
+                range: Some((1.0, 32_000.0)),
+                choices: &[],
+                doc: "how tall each block is, in px",
+            },
+            ParamSpec {
+                name: "edges",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["hard"],
+                doc: "how a block's edges are drawn",
+            },
+        ],
+        doc: "hides the layer block by block",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: generate::block_dissolve,
+        },
+    },
+    EffectSpec {
         name: "venetian-blinds",
         params: &[
             ParamSpec {

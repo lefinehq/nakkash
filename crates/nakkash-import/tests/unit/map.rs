@@ -1135,6 +1135,44 @@ mod effects {
         assert!(import.mapping.by_what().is_empty());
     }
 
+    /// A block dissolve takes its completion as a share and its blocks in
+    /// px; a feather, which it does not draw, is reported.
+    #[test]
+    fn a_block_dissolve_takes_its_completion_and_blocks() {
+        let import = imported(vec![
+            group(
+                "ADBE Block Dissolve",
+                vec![
+                    Child::Property(number("ADBE Block Dissolve-0001", 25.0)),
+                    Child::Property(number("ADBE Block Dissolve-0002", 40.0)),
+                    Child::Property(number("ADBE Block Dissolve-0003", 30.0)),
+                    Child::Property(number("ADBE Block Dissolve-0005", 0.0)),
+                ],
+            ),
+            group(
+                "ADBE Block Dissolve",
+                vec![
+                    Child::Property(number("ADBE Block Dissolve-0004", 6.0)),
+                    Child::Property(number("ADBE Block Dissolve-0005", 1.0)),
+                ],
+            ),
+        ])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["block-dissolve"], 0.25, "{fx}");
+        assert_eq!(fx[0]["block-width"], 40.0, "{fx}");
+        assert_eq!(fx[0]["block-height"], 30.0, "{fx}");
+        assert_eq!(fx[0]["edges"], "hard", "{fx}");
+        let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
+        assert_eq!(
+            what,
+            [
+                "a `edges` the scene does not have",
+                "a feather softening the blocks' edges"
+            ]
+        );
+    }
+
     /// A glow based on alpha (D140) says so, as one based on colour
     /// channels does when the project stores it; neither is reported.
     #[test]

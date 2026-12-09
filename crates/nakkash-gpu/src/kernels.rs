@@ -116,6 +116,7 @@ pub(crate) const GENERATE: FamilySpec = FamilySpec {
         "four_color",
         "grid",
         "venetian_blinds",
+        "block_dissolve",
         "linear_wipe",
         "iris_wipe",
         "beam",

@@ -1749,6 +1749,31 @@ pub static VENETIAN_BLINDS: Registry = Registry {
     ],
 };
 
+/// The properties of `block-dissolve`.
+pub static BLOCK_DISSOLVE: Registry = Registry {
+    kind: "block-dissolve",
+    rows: &[
+        number(
+            "completion",
+            0.0,
+            Some((0.0, 1.0)),
+            "the share of the blocks hidden, 0 to 1",
+        ),
+        number(
+            "block-width",
+            1.0,
+            Some((1.0, 32_000.0)),
+            "how wide each block is, in px of the layer",
+        ),
+        number(
+            "block-height",
+            1.0,
+            Some((1.0, 32_000.0)),
+            "how tall each block is, in px of the layer",
+        ),
+    ],
+};
+
 /// The properties of `linear-wipe`.
 pub static LINEAR_WIPE: Registry = Registry {
     kind: "linear-wipe",
@@ -3255,7 +3280,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 54] = [
+pub static EFFECTS: [ItemKind; 55] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4136,6 +4161,24 @@ pub static EFFECTS: [ItemKind; 54] = [
         pivots: None,
         timed: false,
         doc: "hides the layer in stripes, from one side of each",
+    },
+    ItemKind {
+        name: "block-dissolve",
+        role: Role::Effect,
+        registry: &BLOCK_DISSOLVE,
+        primary: Primary::Property("completion"),
+        settings: &[SettingSpec {
+            name: "edges",
+            choices: &["hard"],
+            default: "hard",
+            doc: "how a block's edges are drawn: hard, each pixel shown or hidden whole; the \
+                  original's soft edges are not drawn yet",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "hides the layer block by block, in an order fixed by each block's place",
     },
     ItemKind {
         name: "linear-wipe",

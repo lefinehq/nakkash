@@ -492,6 +492,29 @@ fn venetian_blinds_match_with_hard_and_soft_edges() {
 }
 
 #[test]
+fn block_dissolves_match_at_every_completion() {
+    let pixels = holed(pattern(163, 109, 63));
+    for completion in [0.0f32, 0.13, 0.5, 0.87, 1.0] {
+        for (width, height) in [(1.0f32, 1.0f32), (7.0, 3.0), (40.0, 40.0), (2.5, 333.0)] {
+            let effect = generator(
+                "block-dissolve",
+                &[
+                    ("completion", ParamValue::Number(completion)),
+                    ("block-width", ParamValue::Number(width)),
+                    ("block-height", ParamValue::Number(height)),
+                ],
+            );
+            matches_everywhere(
+                "block-dissolve",
+                &format!("{completion} {width}x{height}"),
+                &effect,
+                &pixels,
+            );
+        }
+    }
+}
+
+#[test]
 fn linear_wipes_match_at_every_angle_and_feather() {
     let pixels = holed(pattern(157, 103, 64));
     for completion in [0.0f32, 0.3, 0.77, 1.0] {

@@ -131,6 +131,7 @@ const TOLERANCES: &[(&str, f32)] = &[
     // The edges, hard ones too, fall where the CPU's do: measured 1.2e-7,
     // the wipes and the iris alike.
     ("venetian-blinds", 1e-6),
+    ("block-dissolve", 1e-6),
     ("linear-wipe", 1e-6),
     ("iris-wipe", 1e-6),
     // The pen works in 64 bits, the kernel in 32 from a pixel near the
