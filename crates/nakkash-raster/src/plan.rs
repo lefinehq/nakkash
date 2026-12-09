@@ -471,6 +471,10 @@ pub const PLANS: &[PlanSpec] = &[
         plan: |values, _| Plan::Distort(Distortion::Wrap(distort::wrap_plan(values))),
     },
     PlanSpec {
+        name: "spherize",
+        plan: |values, _| Plan::Distort(Distortion::Spherize(distort::spherize_plan(values))),
+    },
+    PlanSpec {
         name: "mirror",
         plan: |values, _| Plan::Distort(Distortion::Mirror(distort::mirror_plan(values))),
     },

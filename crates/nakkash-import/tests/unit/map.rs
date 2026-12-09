@@ -1082,6 +1082,59 @@ mod effects {
         assert!(import.mapping.by_what().is_empty());
     }
 
+    /// A spherize takes its radius in px and its centre as a point of the
+    /// layer; a centre the project leaves out rests at its definition's
+    /// default, the middle of the layer.
+    #[test]
+    fn a_spherize_takes_its_radius_and_its_centre() {
+        let definition = EffectDefinition {
+            name: "Spherize".into(),
+            parameters: vec![
+                parameter("ADBE Spherize-0000", Control::Layer),
+                parameter(
+                    "ADBE Spherize-0001",
+                    Control::Slider {
+                        default: 0.0,
+                        min: Some(0.0),
+                        max: Some(2500.0),
+                        percent: false,
+                    },
+                ),
+                parameter(
+                    "ADBE Spherize-0002",
+                    Control::Point {
+                        default: vec![0.5, 0.5],
+                    },
+                ),
+            ],
+        };
+        let import = defined(
+            vec![
+                group(
+                    "ADBE Spherize",
+                    vec![
+                        Child::Property(number("ADBE Spherize-0001", 270.0)),
+                        Child::Property(property(
+                            "ADBE Spherize-0002",
+                            Stream::Static(Value::Vector2([0.25, 0.75])),
+                        )),
+                    ],
+                ),
+                group(
+                    "ADBE Spherize",
+                    vec![Child::Property(number("ADBE Spherize-0001", 40.0))],
+                ),
+            ],
+            vec![("ADBE Spherize", definition)],
+        )
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["spherize"], 270.0, "{fx}");
+        assert_eq!(fx[1]["spherize"], 40.0, "{fx}");
+        assert_ne!(fx[0]["center"], fx[1]["center"], "{fx}");
+        assert!(import.mapping.by_what().is_empty());
+    }
+
     /// A glow based on alpha (D140) says so, as one based on colour
     /// channels does when the project stores it; neither is reported.
     #[test]

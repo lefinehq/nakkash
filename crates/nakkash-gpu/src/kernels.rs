@@ -89,6 +89,7 @@ pub(crate) const DISTORT: FamilySpec = FamilySpec {
         "motion_tile",
         "wrap",
         "mirror",
+        "spherize",
         "polar_coordinates",
         "lens_distortion",
         "repeat_tile",

@@ -1753,6 +1753,31 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "spherize",
+        params: &[
+            ParamSpec {
+                name: "radius",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 32_000.0)),
+                choices: &[],
+                doc: "the sphere's radius, in px of the layer",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "the sphere's centre, in px of the layer",
+            },
+        ],
+        doc: "wraps a disc of the layer onto a sphere seen from the front",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::spherize,
+        },
+    },
+    EffectSpec {
         name: "polar-coordinates",
         params: &[
             ParamSpec {

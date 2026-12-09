@@ -61,6 +61,8 @@ pub enum Distortion {
     Mirror(Mirror),
     /// `bezier-warp`.
     BezierWarp(BezierWarp),
+    /// `spherize`.
+    Spherize(Spherize),
 }
 
 /// `motion-tile`'s plan: the box shrunk to `tile` of itself and repeated
@@ -461,6 +463,59 @@ pub(crate) fn mirror(pixels: &mut Pixels, values: &[ParamValue], space: &Space) 
             false => [x, y],
         })
     });
+}
+
+/// `spherize`'s plan: the disc of `radius` about `center` wrapped onto a
+/// sphere seen from the front.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Spherize {
+    /// The sphere's centre, in px of the layer.
+    pub center: [f32; 2],
+    /// The sphere's radius, in px of the layer.
+    pub radius: f32,
+}
+
+impl Spherize {
+    /// The share of the radius from the centre at which the layer shows,
+    /// for a point `share` of the radius out (0 to 1): the arc from the
+    /// sphere's front to the point under it, as a share of the quarter
+    /// turn to its rim, `asin(share) / (π/2)`. The disc keeps its rim, its
+    /// middle swells by π/2 and the layer is squeezed towards the rim.
+    pub fn source_share(share: f32) -> f32 {
+        share.clamp(0.0, 1.0).asin() / std::f32::consts::FRAC_PI_2
+    }
+
+    /// The point of the layer that shows at `at`: inside the disc, the
+    /// point along the same ray at [`Spherize::source_share`] of the
+    /// radius; outside it, `at` itself.
+    pub fn source(&self, at: [f32; 2]) -> [f32; 2] {
+        let [dx, dy] = [at[0] - self.center[0], at[1] - self.center[1]];
+        let distance = dx.hypot(dy);
+        if self.radius <= 0.0 || distance >= self.radius || distance <= 0.0 {
+            return at;
+        }
+        let scale = Self::source_share(distance / self.radius) * self.radius / distance;
+        [self.center[0] + dx * scale, self.center[1] + dy * scale]
+    }
+}
+
+/// [`Spherize`] from `spherize`'s values.
+pub(crate) fn spherize_plan(values: &[ParamValue]) -> Spherize {
+    Spherize {
+        radius: number(values, 0),
+        center: point(values, 1),
+    }
+}
+
+/// `spherize`: the disc of `radius` about `center` drawn as the layer
+/// wrapped onto a sphere seen from the front, see [`Spherize::source`];
+/// the layer outside the disc stays as it is.
+pub(crate) fn spherize(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let plan = spherize_plan(values);
+    if plan.radius <= 0.0 {
+        return;
+    }
+    remap(pixels, space, |at| Some(plan.source(at)));
 }
 
 /// [`PolarCoordinates`] from `polar-coordinates`' values.

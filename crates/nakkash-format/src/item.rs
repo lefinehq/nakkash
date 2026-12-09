@@ -1236,6 +1236,26 @@ pub static TURBULENT_DISPLACE: Registry = Registry {
     ],
 };
 
+/// The properties of `spherize`.
+pub static SPHERIZE: Registry = Registry {
+    kind: "spherize",
+    rows: &[
+        number(
+            "radius",
+            0.0,
+            Some((0.0, 32_000.0)),
+            "the sphere's radius, in px of the layer; at 0 nothing changes",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the sphere's centre, in px of the layer",
+        ),
+    ],
+};
+
 /// The properties of `mirror`.
 pub static MIRROR: Registry = Registry {
     kind: "mirror",
@@ -3235,7 +3255,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 53] = [
+pub static EFFECTS: [ItemKind; 54] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -3840,6 +3860,19 @@ pub static EFFECTS: [ItemKind; 53] = [
         pivots: None,
         timed: false,
         doc: "reflects one side of a line through the layer onto the other",
+    },
+    ItemKind {
+        name: "spherize",
+        role: Role::Effect,
+        registry: &SPHERIZE,
+        primary: Primary::Property("radius"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "wraps a disc of the layer onto a sphere seen from the front: its middle swells, \
+              its rim is squeezed",
     },
     ItemKind {
         name: "polar-coordinates",

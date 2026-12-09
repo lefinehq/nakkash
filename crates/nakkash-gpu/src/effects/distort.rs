@@ -4,8 +4,8 @@
 use nakkash_raster::kurbo::{Point, Rect, Vec2};
 use nakkash_raster::{
     DisplacementMap, Distortion, LUMA, Lay, LensDistortion, MapLevel, Mirror, MotionTile,
-    PolarCoordinates, RepeatTile, Space, TURBULENCE_Y_SEED, Tiling, Turbulence, TurbulentDisplace,
-    WARP_PIECES, WarpMesh, Wrap, distortion_box,
+    PolarCoordinates, RepeatTile, Space, Spherize, TURBULENCE_Y_SEED, Tiling, Turbulence,
+    TurbulentDisplace, WARP_PIECES, WarpMesh, Wrap, distortion_box,
 };
 
 use crate::Gpu;
@@ -214,6 +214,13 @@ impl Gpu {
                 mirror(&mut p, plan);
                 "mirror"
             }
+            Distortion::Spherize(plan) => {
+                if plan.radius <= 0.0 {
+                    return;
+                }
+                spherize(&mut p, plan);
+                "spherize"
+            }
             Distortion::PolarCoordinates(plan) => {
                 polar_coordinates(&mut p, plan);
                 "polar_coordinates"
@@ -361,6 +368,11 @@ fn wrap(p: &mut DistortParams, plan: &Wrap) {
 /// `distort::mirror`'s values.
 fn mirror(p: &mut DistortParams, plan: &Mirror) {
     p.v[0] = [plan.center[0], plan.center[1], plan.sin, plan.cos];
+}
+
+/// `distort::spherize`'s values.
+fn spherize(p: &mut DistortParams, plan: &Spherize) {
+    p.v[0] = [plan.center[0], plan.center[1], plan.radius, 0.0];
 }
 
 /// `distort::polar_coordinates`' values on the box.

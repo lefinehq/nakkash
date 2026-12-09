@@ -1695,7 +1695,7 @@ pub(super) const OVERLAY_STYLE: &str = "solidFill/enabled";
 pub(super) const OVERLAY_STYLE_MODE: &str = "solidFill/mode2";
 
 /// The groups that become scene items, by match name.
-pub(super) static KINDS: [Kind; 73] = [
+pub(super) static KINDS: [Kind; 74] = [
     // A colour overlay, the layer style, as a finish laid where the layer
     // lands (D99). The file keeps its opacity in percent, unlike a layer's,
     // and its colour as the style's swatch. Its blend mode, `solidFill/mode2`,
@@ -3839,6 +3839,30 @@ pub(super) static KINDS: [Kind; 73] = [
             ),
             row("ADBE Mirror-0001", To::Prop("center"), Point, Parameter),
             row("ADBE Mirror-0002", To::Prop("angle"), Number, Parameter),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    // Spherize: a radius in px and the sphere's centre, a point of the layer.
+    Kind {
+        match_name: "ADBE Spherize",
+        item: "spherize",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Spherize-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Spherize-0001", To::Prop("radius"), Number, Parameter),
+            row("ADBE Spherize-0002", To::Prop("center"), Point, Parameter),
             row(
                 "ADBE Force CPU GPU",
                 To::Ignore("where the original renders it"),

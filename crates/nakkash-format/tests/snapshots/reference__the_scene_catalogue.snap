@@ -4339,6 +4339,48 @@ expression: text
       "timed": false
     },
     {
+      "name": "spherize",
+      "role": "effect",
+      "doc": "wraps a disc of the layer onto a sphere seen from the front: its middle swells, its rim is squeezed",
+      "primary": {
+        "property": "radius"
+      },
+      "properties": [
+        {
+          "name": "radius",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            32000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the sphere's radius, in px of the layer; at 0 nothing changes"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the sphere's centre, in px of the layer"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "polar-coordinates",
       "role": "effect",
       "doc": "turns the layer between rows and columns and rings about its middle",

@@ -96,6 +96,9 @@ const TOLERANCES: &[(&str, f32)] = &[
     ("motion-tile", 2e-4),
     ("wrap", 5e-5),
     ("mirror", 1e-4),
+    // asin rises ever more steeply towards the rim, where the last bits
+    // of the share it reads move the point most: measured 2.4e-4.
+    ("spherize", 5e-4),
     ("polar-coordinates", 1e-4),
     ("lens-distortion", 3e-4),
     ("repeat-tile", 5e-5),
