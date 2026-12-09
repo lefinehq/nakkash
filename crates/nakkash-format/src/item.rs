@@ -2594,7 +2594,7 @@ pub static INVERT: Registry = Registry {
     rows: &[number(
         "blend",
         0.0,
-        Some((0.0, 255.0)),
+        Some((0.0, 1.0)),
         "how much of the original stays, 0 to 1",
     )],
 };
