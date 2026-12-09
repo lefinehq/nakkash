@@ -66,6 +66,9 @@ const TOLERANCES: &[(&str, f32)] = &[
     // send the other way.
     ("levels-threshold", 1e-6),
     ("black-white", 1e-6),
+    // A hard end is a threshold at a half step, which a level a last bit
+    // off sends the other way; the random levels stay off it.
+    ("extract", 1e-6),
     ("fill", 1e-6),
     ("sharpen", 1e-6),
     ("find-edges", 1e-6),

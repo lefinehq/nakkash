@@ -28,8 +28,8 @@ use crate::pixels::Pixels;
 use crate::style::Color;
 use crate::total::Total;
 use crate::{
-    blur, channel, colour, composite, contour, cycle, distort, generate, lens, light, mosaic,
-    particles, radial, vector,
+    blur, channel, colour, composite, contour, cycle, distort, extract, generate, lens, light,
+    mosaic, particles, radial, vector,
 };
 
 /// The type of one effect parameter.
@@ -3396,6 +3396,59 @@ pub const EFFECTS: &[EffectSpec] = &[
         apply: Apply::Pixels {
             over: None,
             pixels: mosaic::mosaic,
+        },
+    },
+    EffectSpec {
+        name: "extract",
+        params: &[
+            ParamSpec {
+                name: "black",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 255.0)),
+                choices: &[],
+                doc: "the lowest 8-bit level kept, 0 to 255: a level rounding to it is kept",
+            },
+            ParamSpec {
+                name: "white",
+                default: ParamValue::Number(255.0),
+                range: Some((0.0, 255.0)),
+                choices: &[],
+                doc: "the highest 8-bit level kept, 0 to 255: a level rounding to it is kept",
+            },
+            ParamSpec {
+                name: "black-softness",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 255.0)),
+                choices: &[],
+                doc: "how many 8-bit levels below the range the alpha takes to fall to nothing",
+            },
+            ParamSpec {
+                name: "white-softness",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 255.0)),
+                choices: &[],
+                doc: "how many 8-bit levels above the range the alpha takes to fall to nothing",
+            },
+            ParamSpec {
+                name: "channel",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["luminance", "red", "green", "blue", "alpha"],
+                doc: "the level read off each pixel's straight colour",
+            },
+            ParamSpec {
+                name: "keep",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["inside", "outside"],
+                doc: "which levels stay: those inside the range, or, inverted, those outside it",
+            },
+        ],
+        doc: "keeps the layer where a level of its colour lies in a range",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: extract::extract,
         },
     },
     EffectSpec {

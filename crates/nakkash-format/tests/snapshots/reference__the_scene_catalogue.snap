@@ -7438,6 +7438,103 @@ expression: text
       "timed": false
     },
     {
+      "name": "extract",
+      "role": "effect",
+      "doc": "keeps the layer where a level of its colour lies from `black` to `white`, and makes it transparent elsewhere, with soft ramps beyond either end",
+      "primary": {
+        "setting": "channel"
+      },
+      "properties": [
+        {
+          "name": "black",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            255.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the lowest 8-bit level kept, 0 to 255: a level rounding to it is kept"
+        },
+        {
+          "name": "white",
+          "type": "number",
+          "rest": {
+            "value": "255"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            255.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the highest 8-bit level kept, 0 to 255: a level rounding to it is kept"
+        },
+        {
+          "name": "black-softness",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            255.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many 8-bit levels below the range the alpha takes to fall to nothing"
+        },
+        {
+          "name": "white-softness",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            255.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many 8-bit levels above the range the alpha takes to fall to nothing"
+        }
+      ],
+      "settings": [
+        {
+          "name": "channel",
+          "choices": [
+            "luminance",
+            "red",
+            "green",
+            "blue",
+            "alpha"
+          ],
+          "default": "luminance",
+          "doc": "the level read off each pixel's straight colour; luminance by Rec. 601"
+        },
+        {
+          "name": "keep",
+          "choices": [
+            "inside",
+            "outside"
+          ],
+          "default": "inside",
+          "doc": "which levels stay: those inside the range, or, inverted, those outside it"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "mosaic",
       "role": "effect",
       "doc": "cuts the layer's box into a grid of equal blocks, each filled with one colour",
@@ -7509,7 +7606,7 @@ expression: text
           "components": [],
           "range": [
             0.0,
-            1.0
+            255.0
           ],
           "broadcast": false,
           "spatial": false,

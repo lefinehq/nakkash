@@ -935,6 +935,45 @@ mod effects {
         );
     }
 
+    /// An extract takes its range and softness in 8-bit levels as they
+    /// are, its channel and invert by the project's codes, and leaves its
+    /// histogram out; nothing is reported.
+    #[test]
+    fn an_extract_takes_its_range_channel_and_invert() {
+        let import = imported(vec![
+            group(
+                "ADBE Extract",
+                vec![
+                    Child::Property(number("ADBE Extract-0002", 3.0)),
+                    Child::Property(number("ADBE Extract-0003", 39.0)),
+                    Child::Property(number("ADBE Extract-0004", 119.0)),
+                    Child::Property(number("ADBE Extract-0005", 12.0)),
+                    Child::Property(number("ADBE Extract-0006", 30.0)),
+                    Child::Property(number("ADBE Extract-0007", 1.0)),
+                ],
+            ),
+            group(
+                "ADBE Extract",
+                vec![Child::Property(number("ADBE Extract-0002", 5.0))],
+            ),
+        ])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["extract"], "green", "{fx}");
+        assert_eq!(fx[0]["black"], 39.0, "{fx}");
+        assert_eq!(fx[0]["white"], 119.0, "{fx}");
+        assert_eq!(fx[0]["black-softness"], 12.0, "{fx}");
+        assert_eq!(fx[0]["white-softness"], 30.0, "{fx}");
+        assert_eq!(fx[0]["keep"], "outside", "{fx}");
+        assert_eq!(fx[1]["extract"], "alpha", "{fx}");
+        assert!(fx[1].get("keep").is_none(), "{fx}");
+        assert!(
+            import.mapping.unsupported.is_empty(),
+            "{:?}",
+            import.mapping.unsupported
+        );
+    }
+
     /// A glow based on alpha (D140) says so, as one based on colour
     /// channels does when the project stores it; neither is reported.
     #[test]

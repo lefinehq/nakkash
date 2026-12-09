@@ -775,6 +775,16 @@ const PINNINGS: &[(i64, &str)] = &[
 ];
 const RAMP_SHAPES: &[(i64, &str)] = &[(1, "linear"), (2, "radial")];
 const OFF_ON: &[(i64, &str)] = &[(0, "off"), (1, "on")];
+// An extract's invert keeps the levels outside its range.
+const EXTRACT_KEEPS: &[(i64, &str)] = &[(0, "inside"), (1, "outside")];
+// The levels an extract reads, its channel popup's codes.
+const EXTRACT_CHANNELS: &[(i64, &str)] = &[
+    (1, "luminance"),
+    (2, "red"),
+    (3, "green"),
+    (4, "blue"),
+    (5, "alpha"),
+];
 // A mosaic's sharp colours take the pixel under each block's middle.
 const BLOCK_COLORS: &[(i64, &str)] = &[(0, "mean"), (1, "center")];
 const STROKE_SOURCES: &[(i64, &str)] = &[(1, "contours"), (2, "outline")];
@@ -1683,7 +1693,7 @@ pub(super) const OVERLAY_STYLE: &str = "solidFill/enabled";
 pub(super) const OVERLAY_STYLE_MODE: &str = "solidFill/mode2";
 
 /// The groups that become scene items, by match name.
-pub(super) static KINDS: [Kind; 70] = [
+pub(super) static KINDS: [Kind; 71] = [
     // A colour overlay, the layer style, as a finish laid where the layer
     // lands (D99). The file keeps its opacity in percent, unlike a layer's,
     // and its colour as the style's swatch. Its blend mode, `solidFill/mode2`,
@@ -2888,6 +2898,53 @@ pub(super) static KINDS: [Kind; 70] = [
             row(
                 "ADBE Mosaic-0003",
                 To::Setting("color", BLOCK_COLORS),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Extract",
+        item: "extract",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Extract-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Extract-0001",
+                To::Ignore("the histogram the panel shows"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Extract-0002",
+                To::Setting("channel", EXTRACT_CHANNELS),
+                Number,
+                Absent,
+            ),
+            row("ADBE Extract-0003", To::Prop("black"), Number, Parameter),
+            row("ADBE Extract-0004", To::Prop("white"), Number, Parameter),
+            row(
+                "ADBE Extract-0005",
+                To::Prop("black-softness"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Extract-0006",
+                To::Prop("white-softness"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Extract-0007",
+                To::Setting("keep", EXTRACT_KEEPS),
                 Number,
                 Absent,
             ),

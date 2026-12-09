@@ -143,7 +143,7 @@ pub(crate) const COLOUR: FamilySpec = FamilySpec {
 pub(crate) const CHANNEL: FamilySpec = FamilySpec {
     source: include_str!("shaders/channel.wgsl"),
     reads: 2,
-    entries: &["set_matte", "shift_channels", "color_cycle"],
+    entries: &["set_matte", "shift_channels", "color_cycle", "extract"],
 };
 pub(crate) const NEIGHBOURS: FamilySpec = FamilySpec {
     source: include_str!("shaders/neighbours.wgsl"),
