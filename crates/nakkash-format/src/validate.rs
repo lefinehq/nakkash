@@ -1969,7 +1969,7 @@ fn one_writer(targets: &[Target]) -> Result<()> {
 }
 
 /// One track: a known target, and keys of its type, in range, in time order
-/// and, for a path, of one shape.
+/// and, for a path, all with vertices or all without.
 fn track(name: &str, doc: &TrackDoc, registry: &'static Registry, fps: f64) -> Result<AnimTrack> {
     let target = known_target(name, registry)?;
     if let TrackDoc::Line(text) = doc
@@ -1977,7 +1977,7 @@ fn track(name: &str, doc: &TrackDoc, registry: &'static Registry, fps: f64) -> R
     {
         return listening(&level?, target);
     }
-    let mut keys = match doc {
+    let keys = match doc {
         TrackDoc::Line(_) if target.value_type() == ValueType::Path => {
             return Err(Diagnostic::new(
                 Kind::Invalid,
@@ -1988,7 +1988,7 @@ fn track(name: &str, doc: &TrackDoc, registry: &'static Registry, fps: f64) -> R
         TrackDoc::Line(text) => line(text, target, fps)?,
         TrackDoc::Keys(keys) => key_list(keys, target, fps)?,
     };
-    one_shape(&mut keys)?;
+    something_to_move(&keys)?;
     Ok(AnimTrack {
         target,
         keys,
@@ -2047,30 +2047,30 @@ fn known_target(name: &str, registry: &'static Registry) -> Result<Target> {
     })
 }
 
-/// Every key of a track has the first key's shape, so a path can move
-/// between them vertex by vertex, once keys that differ only by a closing
-/// vertex are brought to one structure ([`crate::path::line_up`]).
-fn one_shape(keys: &mut [AnimKey]) -> Result<()> {
-    crate::path::line_up(keys.iter_mut().filter_map(|key| match &mut key.value {
-        KeyValue::Set(Value::Path(path)) => Some(path),
+/// Keys of a path either all have vertices or all have none. A track moves
+/// between keys of different vertex counts once the ones with fewer gain
+/// vertices on their outline ([`crate::Path::with_vertices`]), but a path
+/// with no vertex has no outline to gain them on, nor anything to move.
+fn something_to_move(keys: &[AnimKey]) -> Result<()> {
+    // Paths have no relative form, so their keys are all set.
+    let empty = |k: &AnimKey| match k.value.set() {
+        Some(Value::Path(path)) => Some(path.is_empty()),
         _ => None,
-    }));
-    let Some(first) = keys.first() else {
+    };
+    let Some(first) = keys.first().and_then(empty) else {
         return Ok(());
     };
-    // Paths have no relative form, so their keys are all set.
-    let shape = |k: &AnimKey| k.value.set().cloned();
-    match keys.iter().position(|k| match (shape(k), shape(first)) {
-        (Some(a), Some(b)) => !a.same_shape(&b),
-        _ => false,
-    }) {
+    match keys
+        .iter()
+        .position(|k| empty(k).is_some_and(|e| e != first))
+    {
         None => Ok(()),
         Some(i) => Err(Diagnostic::new(
             Kind::Invalid,
-            "a path key differs in vertex count or closure from the first key",
+            "a path key has no vertex where another has some",
         )
         .under(format!("[{i}]"))
-        .expected("keys whose paths have the same vertices, all open or all closed")),
+        .expected("keys of a path that all have vertices, or none of them")),
     }
 }
 

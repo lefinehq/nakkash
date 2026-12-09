@@ -927,24 +927,29 @@ fn key_counts(json: &str) -> Vec<usize> {
 // The finding's repro, `path-rounding.json`.
 #[case::mask(format!(
     r##"{{"nakkash":1,"size":"400x400","fps":30,"dur":"10f","bg":"#FFFFFF","layers":[{{"id":"r","rect":"400x400","fill":"#000000","anchor":[0,0],"position":[0,0],"mask":[{{"mask":"M10,0 C20,0 20,10 10,10 C0,10 0,0.1 10,0.1 Z","anim":{{"path":{ROUNDED}}}}}]}}]}}"##
-))]
+), [3, 2])]
 #[case::shape(scene(&format!(
     r#"{{"id":"s","shapes":[{{"path":"M10,0 L20,0 Z","anim":{{"path":{ROUNDED}}}}}]}}"#
-)))]
-fn path_keys_apart_only_by_a_rounded_closing_point_move_vertex_by_vertex(#[case] json: String) {
-    assert_eq!(key_counts(&json), [3, 3]);
+)), [3, 2])]
+#[case::two_vertices_apart(
+    scene(r#"{"id":"s","shapes":[{"path":"M0,0 L10,0 Z","anim":{"path":[[0,"M0,0 L10,0 Z"],[9,"M0,0 L10,0 L10,10 L0,10 Z"]]}}]}"#),
+    [2, 4]
+)]
+#[case::open_and_closed(
+    scene(r#"{"id":"s","shapes":[{"path":"M0,0 L10,0 Z","anim":{"path":[[0,"M0,0 L10,0"],[9,"M0,0 L10,0 L10,10 Z"]]}}]}"#),
+    [2, 3]
+)]
+fn path_keys_of_different_vertex_counts_and_closures_are_kept_as_written(
+    #[case] json: String,
+    #[case] counts: [usize; 2],
+) {
+    assert_eq!(key_counts(&json), counts);
 }
 
 #[rstest::rstest]
-#[case::two_vertices_apart(
-    r#"[[0,"M0,0 L10,0 Z"],[9,"M0,0 L10,0 L10,10 L0,10 Z"]]"#,
-    "s.shapes[0].anim.path[1]"
-)]
-#[case::open_and_closed(
-    r#"[[0,"M0,0 L10,0"],[9,"M0,0 L10,0 L10,10 Z"]]"#,
-    "s.shapes[0].anim.path[1]"
-)]
-fn path_keys_of_another_structure_are_still_refused(#[case] keys: &str, #[case] place: &str) {
+#[case::to_none(r#"[[0,"M0,0 L10,0 Z"],[9,""]]"#, "s.shapes[0].anim.path[1]")]
+#[case::from_none(r#"[[0,""],[5,""],[9,"M0,0 L10,0"]]"#, "s.shapes[0].anim.path[2]")]
+fn path_keys_with_and_without_vertices_are_refused(#[case] keys: &str, #[case] place: &str) {
     let json = scene(&format!(
         r#"{{"id":"s","shapes":[{{"path":"M0,0 L10,0 Z","anim":{{"path":{keys}}}}}]}}"#
     ));

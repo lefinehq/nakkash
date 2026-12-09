@@ -519,7 +519,7 @@ fn every_error_message() {
                 r#"{"path":[1,2]}"#,
                 r#"{"path":"M0,0 Q1,1 2,2"}"#,
                 r#"{"path":"M0,0 L1,1","anim":{"path":"M0,0 L1,1 -> M0,0 L2,2 @0-5f"}}"#,
-                r#"{"path":"M0,0 L1,1","anim":{"path":[{"t":0,"v":"M0,0 L1,1"},{"t":5,"v":"M0,0 L1,1 Z"}]}}"#,
+                r#"{"path":"M0,0 L1,1","anim":{"path":[{"t":0,"v":"M0,0 L1,1"},{"t":5,"v":""}]}}"#,
                 r#"{"path":"M0,0 L1,1","anim":{"path":[{"t":0,"v":"M0,0 L1,1","curve":["ease","ease"]}]}}"#,
                 r#"{"rect":[1,1],"anim":{"opacity":"0 -> 1 @0-5f"}}"#,
                 r#"{"rect":[1,1],"anim":{"width":"0 -> 1 @0-5f","size":"0,0 -> 1,1 @0-5f"}}"#,

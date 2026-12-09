@@ -487,7 +487,7 @@ pub static PATH: Registry = Registry {
         spatial: false,
         integral: false,
         doc: "the outline, as SVG path data in px of its group; keys of one track \
-              share their vertex count and closure",
+              may differ in vertex count and closure",
     }],
 };
 
@@ -4853,7 +4853,7 @@ pub static MASK: Registry = Registry {
             spatial: false,
             integral: false,
             doc: "the outline it cuts along, as SVG path data in px of the layer; \
-                  an open outline closes; keys of one track share their vertex count",
+                  an open outline closes; keys of one track may differ in vertex count",
         },
         PropertySpec {
             name: "feather",
