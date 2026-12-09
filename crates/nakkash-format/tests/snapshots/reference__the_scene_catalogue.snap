@@ -7872,7 +7872,7 @@ expression: text
           "components": [],
           "range": [
             0.0,
-            255.0
+            1.0
           ],
           "broadcast": false,
           "spatial": false,
