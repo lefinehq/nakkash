@@ -65,8 +65,8 @@ pub(crate) fn noise(seed: u64, lane: u64, x: f64, y: f64) -> f64 {
         clippy::cast_possible_truncation,
         reason = "noise coordinates stay far inside i64"
     )]
-    let (ix, iy) = (x0 as i64, y0 as i64);
-    let at = |dx: i64, dy: i64| lattice(seed, lane, ix + dx, iy + dy);
+    let (cell_x, cell_y) = (x0 as i64, y0 as i64);
+    let at = |dx: i64, dy: i64| lattice(seed, lane, cell_x + dx, cell_y + dy);
     let bottom = at(0, 0) + (at(1, 0) - at(0, 0)) * u;
     let top = at(0, 1) + (at(1, 1) - at(0, 1)) * u;
     bottom + (top - bottom) * v
