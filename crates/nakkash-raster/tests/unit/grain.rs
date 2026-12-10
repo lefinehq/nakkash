@@ -227,6 +227,13 @@ fn a_changing_grain_changes_on_whole_steps_of_its_rate() {
 }
 
 #[test]
+fn grain_says_it_reads_its_layers_time() {
+    // A layer's frames are known to repeat only when no effect on it reads
+    // its time; a grain that changes must not be taken for a still one.
+    assert!(crate::effect::READS_TIME.contains(&"grain"));
+}
+
+#[test]
 fn a_cell_of_size_four_covers_four_by_four_pixels() {
     let values = Values {
         size: 4.0,

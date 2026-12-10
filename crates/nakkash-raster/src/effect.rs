@@ -3853,7 +3853,7 @@ pub struct Effect {
 /// still draws the same at every time and its frames are known to repeat.
 /// A test runs every effect at two times and fails for one that changes
 /// without being here.
-pub(crate) const READS_TIME: &[&str] = &["particles"];
+pub(crate) const READS_TIME: &[&str] = &["particles", "grain"];
 
 impl Effect {
     /// Writes what the effect is into `h`, for its layer's identity: its

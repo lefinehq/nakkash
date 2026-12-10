@@ -177,10 +177,7 @@ fn field(plan: &Grain, width: usize, height: usize) -> (Pixels, [usize; 2]) {
         u16::try_from(size[1]).expect("padded to fit"),
     );
     par::each(field.data_mut(), |i, value| {
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "grid places are small numbers"
-        )]
+        #[expect(clippy::cast_precision_loss, reason = "grid places are small numbers")]
         let at = Point::new(
             (i % size[0]) as f64 - pad[0] as f64 + 0.5,
             (i / size[0]) as f64 - pad[1] as f64 + 0.5,
