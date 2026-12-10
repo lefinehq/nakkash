@@ -78,22 +78,22 @@ Cast shadows (a solid darkening what lies behind it from a light) are not in thi
 {"id":"grain","fx":[{"grain":0.06,"size":1.2,"softness":0.6,"shadows":0.6,"highlights":0.3,"seed":3}]}
 ```
 
-**Where.** Format registry `GRAIN` and an `EFFECTS` row; the drawing in `nakkash-raster/src/generate.rs`, which owns the lattice hash `lattice([x, y, z], seed)` that `block-dissolve` and `fractal-noise` use. Grain reuses it rather than adding a hash of its own.
+**Where.** Format registry `GRAIN` and an `EFFECTS` row; the drawing in a module of its own, `nakkash-raster/src/grain.rs`, which reuses the lattice hash `generate::lattice([x, y, z], seed)` that `block-dissolve` and `fractal-noise` use rather than adding a hash of its own.
 
-**Data.** Properties: `amount` (the key, 0 to 1, the standard deviation of the grain in levels from 0 to 1, default 0.08), `size` (px of the layer per grain cell, default 1), `softness` (how far the grain is blurred, in cells, default 0), `color` (0 to 1: 0 is the same grain in every channel, 1 an independent grain per channel, default 0), `shadows` and `highlights` (how much grain shows at luma 0 and 1, a share of the full amount at mid grey, defaults 0.5 and 0.5), `rate` (how many times a second the grain changes, default 0: still), `seed`.
+**Data.** Properties: `amount` (the key, 0 to 1, the standard deviation of the grain in levels from 0 to 1, default 0.08), `size` (px of the layer per grain cell, default 1), `softness` (how far the grain is blurred, in cells, default 0), `chroma` (0 to 1: 0 is the same grain in every channel, 1 an independent grain per channel, default 0), `shadows` and `highlights` (how much grain shows at luma 0 and 1, a share of the full amount at mid grey, defaults 0.5 and 0.5), `rate` (how many times a second the grain changes, default 0: still), `seed`.
 
 **Drawing.** For each px of the grid:
 
 1. Its centre taken back into the layer's own coordinates; its cell `floor(p / size)`; its time step `n = floor(time · rate + 1e-6)` of the layer's own time, so `rate` 0 gives one grain for the whole film and `rate` at the frame rate a new one each frame, with no switch between the two.
-2. A standard normal sample from two uniform draws of `lattice([cx, cy, n], seed + channel)` by the Box–Muller transform: channel 0 for the shared grain, 1 to 3 for each colour's own, mixed by `color`.
-3. With `softness`, the grain field is blurred by a Gaussian of `softness · size` layer px (the blur module, edges repeated). `amount` is the deviation before softening, as written.
+2. A standard normal sample from two uniform draws of `lattice([cx, cy, n], seed + channel)` by the Box–Muller transform: the shared grain and one for each colour, mixed by `chroma` and scaled back to one standard deviation.
+3. With `softness`, the grain field is blurred by a Gaussian of `softness · size` layer px. The field is worked out on a grid padded by the blur's reach, so a px's grain never depends on the grid it is drawn on. `amount` is the deviation before softening, as written.
 4. The pixel's straight colour moves by `amount · response(luma) · grain`, held to 0 to 1; alpha is kept. `response` runs straight from `shadows` at luma 0 to 1 at ½ to `highlights` at 1 (Rec. 601 luma, as `tint`).
 
 Cells are in layer px, so the grain keeps its size on a canvas drawn larger than the composition and moves with a layer that moves.
 
 **Determinism.** A pure function of integers (cell, step, seed): the same frame gives the same grain in every render, in any order, on any thread. Motion-blur moments read their own time, so grain that changes inside a shutter averages as film does.
 
-**Tests** (`crates/nakkash-raster/tests/unit/generate.rs`): amount 0 changes nothing; alpha kept; the same seed and time give the same bytes, another seed or step other bytes; `rate` 0 gives one grain at every time; the measured standard deviation of a mid-grey field within 3 % of `amount`; `color` 0 moves the three channels together; `shadows`/`highlights` scale the deviation at black and white; `size` 4 gives 4 × 4 px blocks at scale 1.
+**Tests** (`crates/nakkash-raster/tests/unit/grain.rs`): amount 0 changes nothing; alpha kept; the same seed and time give the same bytes, another seed or step other bytes; `rate` 0 gives one grain at every time; the measured standard deviation of a mid-grey field within 3 % of `amount`; `chroma` 0 moves the three channels together and 1 or ½ keeps the deviation; `shadows`/`highlights` scale the deviation at black and white; `size` 4 gives 4 × 4 px blocks at scale 1.
 
 **Lottie.** No player draws noise. A still grain exports as a tiled PNG image layer laid by `overlay` (exact for `rate` 0); a changing grain as a few such tiles in turn on held frames (an approximation of the changing pattern; the statistics are the same).
 
