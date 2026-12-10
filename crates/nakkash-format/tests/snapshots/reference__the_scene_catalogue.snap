@@ -6835,6 +6835,255 @@ expression: text
       "timed": false
     },
     {
+      "name": "grain",
+      "role": "effect",
+      "doc": "moves each pixel's colour by a seeded film grain on cells of the layer, still or changing `rate` times a second",
+      "primary": {
+        "property": "amount"
+      },
+      "properties": [
+        {
+          "name": "amount",
+          "type": "number",
+          "rest": {
+            "value": "0.08"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the grain's standard deviation, in levels from 0 to 1, before it softens"
+        },
+        {
+          "name": "size",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.1,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the side of a grain cell, in px of the layer"
+        },
+        {
+          "name": "softness",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the grain blurs, in cells: the standard deviation of a Gaussian"
+        },
+        {
+          "name": "chroma",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much each colour channel has a grain of its own: 0 moves all three together"
+        },
+        {
+          "name": "shadows",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            2.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the share of the grain that shows at black; mid grey shows all of it"
+        },
+        {
+          "name": "highlights",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            2.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the share of the grain that shows at white; mid grey shows all of it"
+        },
+        {
+          "name": "rate",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many times a second of the layer's time the grain changes; 0 holds it still"
+        },
+        {
+          "name": "seed",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "which grain it is"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "inner-shadow",
+      "role": "effect",
+      "doc": "shades the layer inside its outline, along the edges its moved outline uncovers, as if it were cut into the surface",
+      "primary": {
+        "property": "distance"
+      },
+      "properties": [
+        {
+          "name": "color",
+          "type": "color",
+          "rest": {
+            "value": "#000000"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the shadow's colour"
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "rest": {
+            "value": "0.75"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the shadow's opacity, 0 to 1"
+        },
+        {
+          "name": "direction",
+          "type": "number",
+          "rest": {
+            "value": "135"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "where the light comes from the other side of, in degrees clockwise from up: the shadow lies along the edges facing away from it"
+        },
+        {
+          "name": "distance",
+          "type": "number",
+          "rest": {
+            "value": "5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            4000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the outline that casts the shadow is moved, in px"
+        },
+        {
+          "name": "softness",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            30000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the shadow blurs, in px, as `drop-shadow`'s softness does"
+        }
+      ],
+      "settings": [
+        {
+          "name": "mode",
+          "choices": [
+            "multiply",
+            "normal",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten",
+            "color-dodge",
+            "color-burn",
+            "hard-light",
+            "soft-light",
+            "difference",
+            "exclusion",
+            "hue",
+            "saturation",
+            "color",
+            "luminosity",
+            "add",
+            "linear-light",
+            "subtract"
+          ],
+          "default": "multiply",
+          "doc": "how the shadow's colour lays on the layer's, one of the blend modes that mix two colours"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "blob",
       "role": "effect",
       "doc": "cuts the layer to a softened level of another layer, the blob, or of its own drawing when it names none, and lights the level as a raised surface",

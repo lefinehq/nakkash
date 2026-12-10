@@ -17,9 +17,9 @@ use crate::value::{Value, ValueType};
 use crate::{Curve, fmt_num};
 
 /// The accepted forms of a track.
-pub(crate) const TRACK_EXPECTED: &str = r#""<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>]", e.g. "0 -> 1 @0-12f ease-out" or "rest+40 -> rest @0-12f", or a list of keys, each [time, value, curve] or {"t":time,"v":value,"curve":curve,"path":[[out-x,out-y],[in-x,in-y]]}"#;
+pub(crate) const TRACK_EXPECTED: &str = r#""<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>] [repeat <how>]", e.g. "0 -> 1 @0-12f ease-out" or "rest+40 -> rest @0-12f", or a list of keys, each [time, value, curve] or {"t":time,"v":value,"curve":curve,"path":[[out-x,out-y],[in-x,in-y]]}, or {"keys":[...],"repeat":"cycle"}"#;
 /// The string form only, for errors about its pieces.
-const STRING_EXPECTED: &str = r#""<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>]", e.g. "0 -> 1 @0-12f ease-out", "0 -> 200@40% -> 150 @0-30f" or "rest+40 -> rest @0-12f""#;
+const STRING_EXPECTED: &str = r#""<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>] [repeat <how>]", e.g. "0 -> 1 @0-12f ease-out", "0 -> 200@40% -> 150 @0-30f", "rest+40 -> rest @0-12f" or "0 -> 360 @0-4s linear repeat continue""#;
 /// The accepted forms of a value written against the rest.
 pub(crate) const REST_EXPECTED: &str = "`rest`, `rest+<value>`, `rest-<value>` or `rest*<factor>`, e.g. `rest+40`, `rest+0,-40` or `rest*1.2`, on a number or a point";
 /// The word a value written against the rest starts with.
@@ -34,6 +34,8 @@ pub(crate) const EASING_EXPECTED: &str = r#"a curve such as "ease-out", or a lis
 pub(crate) const PATH_EXPECTED: &str = "[[out-x, out-y], [in-x, in-y]]: the bend leaving this key, as an offset from its value, and the bend arriving at the next key, as an offset from that key's value";
 pub(crate) use crate::units::RANGE_EXPECTED;
 const ARROW: &str = "->";
+/// The word before how a line's track goes on past its keys.
+pub(crate) const REPEAT: &str = "repeat";
 const RANGE_MARK: char = '@';
 
 /// How a span between two keys eases.
@@ -143,6 +145,9 @@ pub struct AnimTrack {
     pub keys: Vec<AnimKey>,
     /// The sound whose level the track follows instead of time, if any.
     pub listen: Option<Listen>,
+    /// How the track goes on past its keys, when it does not hold
+    /// ([`crate::repeat`]).
+    pub repeat: Option<crate::repeat::Repeat>,
 }
 
 /// What a track follows instead of time: the level of a sound, written
@@ -264,6 +269,9 @@ pub(crate) struct TrackLine {
     pub(crate) values: Vec<(String, Option<f64>)>,
     pub(crate) span: Span,
     pub(crate) curve: Curve,
+    /// The name after `repeat`, if the line ends in one: how the track goes
+    /// on past its keys.
+    pub(crate) repeat: Option<String>,
 }
 
 impl TrackLine {
@@ -404,6 +412,8 @@ enum Problem {
     Positions(String),
     /// A word after the curve.
     Trailing(String),
+    /// `repeat` with no name after it.
+    NoRepeat,
     /// The range or the curve failed, with its own diagnostic.
     Part(Diagnostic),
     NotATrack,
@@ -427,6 +437,9 @@ impl Problem {
                 "`{word}`: positions run forward, strictly between 0% and 100%, each after the one before it"
             ),
             Problem::Trailing(word) => format!("unexpected `{word}` after the curve"),
+            Problem::NoRepeat => {
+                format!("missing how the track repeats after `{REPEAT}` in `{text}`")
+            }
             Problem::NotATrack => format!("`{text}` is not a valid track"),
         };
         Diagnostic::syntax(message).expected(STRING_EXPECTED)
@@ -448,14 +461,16 @@ fn line(input: &mut &str) -> Parsed<TrackLine, Problem> {
         ),
         range,
         curve,
+        repeats,
         nothing_after,
     )
-        .try_map(|(first, (), second, more, span, curve, ())| {
+        .try_map(|(first, (), second, more, span, curve, repeat, ())| {
             let values: Vec<_> = [first, second].into_iter().chain(more).collect();
             positions_run_forward(&values).map(|()| TrackLine {
                 values,
                 span,
                 curve,
+                repeat,
             })
         })
         .parse_next(input)
@@ -518,14 +533,26 @@ fn range(input: &mut &str) -> Parsed<Span, Problem> {
 }
 
 /// The optional curve word, read whole before it is parsed so that a bad
-/// curve reports the curve's error rather than "unexpected word".
+/// curve reports the curve's error rather than "unexpected word". `repeat`
+/// is never a curve: it starts how the track goes on.
 fn curve(input: &mut &str) -> Parsed<Curve, Problem> {
-    opt(preceded(blank1, word))
+    opt(preceded(blank1, word.verify(|w: &str| w != REPEAT)))
         .try_map(|word: Option<&str>| {
             word.map_or(Ok(Curve::Linear), |w| w.parse::<Curve>())
                 .map_err(Problem::Part)
         })
         .parse_next(input)
+}
+
+/// The optional `repeat <name>` that ends a line: the name as written,
+/// which `crate::validate` looks up.
+fn repeats(input: &mut &str) -> Parsed<Option<String>, Problem> {
+    opt(preceded(
+        (blank1, REPEAT),
+        cut_err(preceded(blank1, word)).context(Problem::NoRepeat),
+    ))
+    .map(|name: Option<&str>| name.map(str::to_owned))
+    .parse_next(input)
 }
 
 /// The end of the line, after optional whitespace; a further word is named.

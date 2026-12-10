@@ -28,8 +28,8 @@ use crate::pixels::Pixels;
 use crate::style::Color;
 use crate::total::Total;
 use crate::{
-    blur, channel, colour, composite, contour, cycle, distort, extract, generate, key, lens, light,
-    mosaic, particles, radial, vector,
+    blur, channel, colour, composite, contour, cycle, distort, extract, generate, grain, key, lens,
+    light, mosaic, particles, radial, vector,
 };
 
 /// The type of one effect parameter.
@@ -3165,6 +3165,126 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "grain",
+        params: &[
+            ParamSpec {
+                name: "amount",
+                default: ParamValue::Number(0.08),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "the grain's standard deviation, in levels from 0 to 1, before it softens",
+            },
+            ParamSpec {
+                name: "size",
+                default: ParamValue::Number(1.0),
+                range: Some((0.1, 100.0)),
+                choices: &[],
+                doc: "the side of a grain cell, in px",
+            },
+            ParamSpec {
+                name: "softness",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 10.0)),
+                choices: &[],
+                doc: "how far the grain blurs, in cells",
+            },
+            ParamSpec {
+                name: "chroma",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how much each colour channel has a grain of its own, 0 to 1",
+            },
+            ParamSpec {
+                name: "shadows",
+                default: ParamValue::Number(0.5),
+                range: Some((0.0, 2.0)),
+                choices: &[],
+                doc: "the share of the grain that shows at black",
+            },
+            ParamSpec {
+                name: "highlights",
+                default: ParamValue::Number(0.5),
+                range: Some((0.0, 2.0)),
+                choices: &[],
+                doc: "the share of the grain that shows at white",
+            },
+            ParamSpec {
+                name: "rate",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1_000.0)),
+                choices: &[],
+                doc: "how many times a second the grain changes; 0 holds it still",
+            },
+            ParamSpec {
+                name: "seed",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 100_000.0)),
+                choices: &[],
+                doc: "which grain it is",
+            },
+        ],
+        doc: "moves each pixel's colour by a seeded film grain on cells of the layer",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: grain::grain,
+        },
+    },
+    EffectSpec {
+        name: "inner-shadow",
+        params: &[
+            ParamSpec {
+                name: "color",
+                default: ParamValue::Color(Color::rgba(0.0, 0.0, 0.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the shadow's colour",
+            },
+            ParamSpec {
+                name: "opacity",
+                default: ParamValue::Number(0.75),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "the shadow's opacity",
+            },
+            ParamSpec {
+                name: "direction",
+                default: ParamValue::Number(135.0),
+                range: None,
+                choices: &[],
+                doc: "where the outline that casts the shadow moves, in degrees clockwise from up",
+            },
+            ParamSpec {
+                name: "distance",
+                default: ParamValue::Number(5.0),
+                range: Some((0.0, 4_000.0)),
+                choices: &[],
+                doc: "how far the outline that casts the shadow moves, in px",
+            },
+            ParamSpec {
+                name: "softness",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 30_000.0)),
+                choices: &[],
+                doc: "how far the shadow blurs, in px",
+            },
+            ParamSpec {
+                name: "mode",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: blur::INNER_SHADOW_MODES,
+                doc: "how the shadow's colour lays on the layer's",
+            },
+        ],
+        doc: "shades the layer inside its outline where its moved outline uncovers it",
+        reach: shadow_reach,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: blur::inner_shadow,
+        },
+    },
+    EffectSpec {
         name: "bevel",
         params: &[
             ParamSpec {
@@ -3733,7 +3853,7 @@ pub struct Effect {
 /// still draws the same at every time and its frames are known to repeat.
 /// A test runs every effect at two times and fails for one that changes
 /// without being here.
-pub(crate) const READS_TIME: &[&str] = &["particles"];
+pub(crate) const READS_TIME: &[&str] = &["particles", "grain"];
 
 impl Effect {
     /// Writes what the effect is into `h`, for its layer's identity: its

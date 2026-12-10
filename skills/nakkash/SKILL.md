@@ -56,6 +56,9 @@ A move is one key on the layer. Presets are in [Scene format](https://github.com
 | A slow drift that keeps the frame alive | `"anim":{"scale":"1 -> 1.15 @0-9s in-out-sine"}` |
 | A layer that enters before the film starts | a negative `offset`, `"offset":"-6f"`, so frame 0 shows it landed |
 | A screen or label pinned onto tracked footage | `nakkash ml track scene.json phone.tracks[screen] --to screen --corners`, then on the layer to pin `"fx":[{"corner-pin":[0,0],"pivots":"screen"}]`; nudge a corner in px of the layer with `"top-left":[4,4]` |
+| A shape painted with a gradient of three or more colours | a `gradient-fill` paint after its outline, its colours `stop` items: `{"ellipse":[600,600]},{"gradient-fill":[{"stop":"#05071A"},{"stop":"#33298A","offset":0.6},{"stop":"#0E5260","offset":1}],"type":"radial","start":[0,0],"end":[300,0]}`. `ramp` is the two-colour effect over a layer's whole box; a shape's own gradient is the paint |
+| Glow as light added to what is below | `"blend":"add"` on the glow's layer: its colours add, never darken, and saturate towards white where they stack |
+| A flat sprite in a 3D scene that always faces the camera: a glow, a disc, a label | `"3d":true,"auto-orient":"camera"` on the layer; it turns towards the camera from any camera setup, on top of its own rotation |
 | The same effect stack or entrance on several layers | write it once in `styles` and give each layer `"inherits":"<name>"`; a key the layer writes itself wins ([Scene format](https://github.com/lefinehq/nakkash/blob/main/docs/design/scene-format.md#styles-eases-and-defaults)). `nakkash compact` does it for a finished scene and proves it draws the same |
 
 ## Pitfalls

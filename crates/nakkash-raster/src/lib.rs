@@ -30,6 +30,7 @@ mod distort;
 mod effect;
 mod extract;
 mod generate;
+mod grain;
 mod homography;
 mod identity;
 mod image;

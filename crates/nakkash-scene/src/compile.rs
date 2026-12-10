@@ -12,6 +12,7 @@ use nakkash_format::anim::{AnimTrack, Easing};
 use nakkash_format::item::Role;
 use nakkash_format::preset::{PresetSpec, Start, parts_animator};
 use nakkash_format::property::{Prop, Rest, Target};
+use nakkash_format::repeat::Repeat;
 use nakkash_format::shorthand::{Axis, Behaviour, MatteMode};
 use nakkash_format::units::Color;
 use nakkash_format::{Cameras, Comp, Content, Item, Layer, Result, Scene, Value, ValueType};
@@ -403,6 +404,7 @@ fn item_node(item: &Item, fps: f64, ear: Ear<'_>) -> ItemNode {
                 fps,
                 ear,
             ),
+            repeat: track.repeat,
         })
         .collect();
     let tracks: Vec<PropertyTrack> = item
@@ -583,6 +585,8 @@ impl Moves<'_> {
 struct Written {
     target: Target,
     keys: Vec<KeySpec>,
+    /// How the keys go on past their ends, when they do not hold.
+    repeat: Option<Repeat>,
 }
 
 /// The tracks of `layer`, one per property in registry order: rest, then
@@ -602,6 +606,7 @@ fn tracks(
             written.push(Written {
                 target,
                 keys: entrance_keys(behaviour, from, rest, (fps, moves.canvas)),
+                repeat: None,
             });
         }
     }
@@ -613,7 +618,11 @@ fn tracks(
             let keys = exit_keys(exit, to, rest, (fps, moves.canvas));
             match written.iter_mut().find(|w| w.target == target) {
                 Some(w) => w.keys.extend(keys),
-                None => written.push(Written { target, keys }),
+                None => written.push(Written {
+                    target,
+                    keys,
+                    repeat: None,
+                }),
             }
         }
     }
@@ -626,6 +635,7 @@ fn tracks(
         written.push(Written {
             target: track.target,
             keys: anim_keys(track, &rest, fps, ear),
+            repeat: track.repeat,
         });
     }
     Prop::all()
@@ -644,19 +654,25 @@ fn property_track(prop: Prop, rest: Value, written: &[Written], fps: f64) -> Pro
     let whole = mine.iter().find(|w| w.target.component.is_none());
     if mine.iter().all(|w| w.target.component.is_none()) {
         return PropertyTrack::Whole(match whole {
-            Some(w) => Track::new(spec.ty, w.keys.clone(), fps, spec.spatial),
+            Some(w) => Track::new(spec.ty, w.keys.clone(), fps, spec.spatial).repeating(w.repeat),
             None => Track::constant(rest),
         });
     }
     let components = (0..spec.components.len()).map(|i| {
-        let keys = match mine.iter().find(|w| w.target.component == Some(i)) {
-            Some(w) => w.keys.clone(),
+        let (keys, repeat) = match mine.iter().find(|w| w.target.component == Some(i)) {
+            Some(w) => (w.keys.clone(), w.repeat),
             None => match whole {
-                Some(w) => w.keys.iter().map(|k| component_key(k, i)).collect(),
-                None => vec![KeySpec::linear(0.0, Value::Number(rest.components()[i]))],
+                Some(w) => (
+                    w.keys.iter().map(|k| component_key(k, i)).collect(),
+                    w.repeat,
+                ),
+                None => (
+                    vec![KeySpec::linear(0.0, Value::Number(rest.components()[i]))],
+                    None,
+                ),
             },
         };
-        Track::new(ValueType::Number, keys, fps, false)
+        Track::new(ValueType::Number, keys, fps, false).repeating(repeat)
     });
     PropertyTrack::Split(components.collect())
 }
