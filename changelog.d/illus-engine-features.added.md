@@ -1,0 +1,1 @@
+- `inner-shadow` shades a layer inside its outline where its outline, moved `distance` px towards `direction` and blurred by `softness`, leaves it uncovered, in `color` at `opacity` laid by `mode` (`multiply` by default), keeping the layer's alpha ([D147](docs/design/decisions/D147-an-inner-shadow-is-the-drop-shadow-turned-inside-out.md)).

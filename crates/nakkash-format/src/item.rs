@@ -2177,6 +2177,65 @@ pub static DROP_SHADOW: Registry = Registry {
     ],
 };
 
+/// The properties of the inner shadow: the drop shadow's, cast inside the
+/// layer's outline from the edge moved towards `direction`.
+pub static INNER_SHADOW: Registry = Registry {
+    kind: "inner-shadow",
+    rows: &[
+        color("color", [0.0, 0.0, 0.0, 1.0], "the shadow's colour"),
+        number(
+            "opacity",
+            0.75,
+            Some((0.0, 1.0)),
+            "the shadow's opacity, 0 to 1",
+        ),
+        number(
+            "direction",
+            135.0,
+            None,
+            "where the light comes from the other side of, in degrees clockwise from up: \
+             the shadow lies along the edges facing away from it",
+        ),
+        number(
+            "distance",
+            5.0,
+            Some((0.0, 4_000.0)),
+            "how far the outline that casts the shadow is moved, in px",
+        ),
+        number(
+            "softness",
+            0.0,
+            Some((0.0, 30_000.0)),
+            "how far the shadow blurs, in px, as `drop-shadow`'s softness does",
+        ),
+    ],
+};
+
+/// How the inner shadow lays on its layer, by the names of the
+/// rasteriser's operations: the layer blend modes that mix two colours,
+/// `multiply` first, the default.
+const INNER_SHADOW_MODES: &[&str] = &[
+    "multiply",
+    "normal",
+    "screen",
+    "overlay",
+    "darken",
+    "lighten",
+    "color-dodge",
+    "color-burn",
+    "hard-light",
+    "soft-light",
+    "difference",
+    "exclusion",
+    "hue",
+    "saturation",
+    "color",
+    "luminosity",
+    "add",
+    "linear-light",
+    "subtract",
+];
+
 /// How the glow combines with its layer, by the names of the rasteriser's
 /// operations; the first is the default.
 const GLOW_OPERATIONS: &[&str] = &[
@@ -3285,7 +3344,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 55] = [
+pub static EFFECTS: [ItemKind; 56] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4468,6 +4527,25 @@ pub static EFFECTS: [ItemKind; 55] = [
         pivots: None,
         timed: false,
         doc: "draws the layer's shape as a soft shadow behind it",
+    },
+    ItemKind {
+        name: "inner-shadow",
+        role: Role::Effect,
+        registry: &INNER_SHADOW,
+        primary: Primary::Property("distance"),
+        settings: &[SettingSpec {
+            name: "mode",
+            choices: INNER_SHADOW_MODES,
+            default: "multiply",
+            doc: "how the shadow's colour lays on the layer's, one of the blend modes that mix \
+                  two colours",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "shades the layer inside its outline, along the edges its moved outline uncovers, \
+              as if it were cut into the surface",
     },
     ItemKind {
         name: "blob",

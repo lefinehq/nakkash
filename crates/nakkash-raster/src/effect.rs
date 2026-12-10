@@ -3165,6 +3165,59 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "inner-shadow",
+        params: &[
+            ParamSpec {
+                name: "color",
+                default: ParamValue::Color(Color::rgba(0.0, 0.0, 0.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the shadow's colour",
+            },
+            ParamSpec {
+                name: "opacity",
+                default: ParamValue::Number(0.75),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "the shadow's opacity",
+            },
+            ParamSpec {
+                name: "direction",
+                default: ParamValue::Number(135.0),
+                range: None,
+                choices: &[],
+                doc: "where the outline that casts the shadow moves, in degrees clockwise from up",
+            },
+            ParamSpec {
+                name: "distance",
+                default: ParamValue::Number(5.0),
+                range: Some((0.0, 4_000.0)),
+                choices: &[],
+                doc: "how far the outline that casts the shadow moves, in px",
+            },
+            ParamSpec {
+                name: "softness",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 30_000.0)),
+                choices: &[],
+                doc: "how far the shadow blurs, in px",
+            },
+            ParamSpec {
+                name: "mode",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: blur::INNER_SHADOW_MODES,
+                doc: "how the shadow's colour lays on the layer's",
+            },
+        ],
+        doc: "shades the layer inside its outline where its moved outline uncovers it",
+        reach: shadow_reach,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: blur::inner_shadow,
+        },
+    },
+    EffectSpec {
         name: "bevel",
         params: &[
             ParamSpec {

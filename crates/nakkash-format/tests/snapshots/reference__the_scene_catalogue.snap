@@ -6835,6 +6835,120 @@ expression: text
       "timed": false
     },
     {
+      "name": "inner-shadow",
+      "role": "effect",
+      "doc": "shades the layer inside its outline, along the edges its moved outline uncovers, as if it were cut into the surface",
+      "primary": {
+        "property": "distance"
+      },
+      "properties": [
+        {
+          "name": "color",
+          "type": "color",
+          "rest": {
+            "value": "#000000"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the shadow's colour"
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "rest": {
+            "value": "0.75"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the shadow's opacity, 0 to 1"
+        },
+        {
+          "name": "direction",
+          "type": "number",
+          "rest": {
+            "value": "135"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "where the light comes from the other side of, in degrees clockwise from up: the shadow lies along the edges facing away from it"
+        },
+        {
+          "name": "distance",
+          "type": "number",
+          "rest": {
+            "value": "5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            4000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the outline that casts the shadow is moved, in px"
+        },
+        {
+          "name": "softness",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            30000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the shadow blurs, in px, as `drop-shadow`'s softness does"
+        }
+      ],
+      "settings": [
+        {
+          "name": "mode",
+          "choices": [
+            "multiply",
+            "normal",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten",
+            "color-dodge",
+            "color-burn",
+            "hard-light",
+            "soft-light",
+            "difference",
+            "exclusion",
+            "hue",
+            "saturation",
+            "color",
+            "luminosity",
+            "add",
+            "linear-light",
+            "subtract"
+          ],
+          "default": "multiply",
+          "doc": "how the shadow's colour lays on the layer's, one of the blend modes that mix two colours"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "blob",
       "role": "effect",
       "doc": "cuts the layer to a softened level of another layer, the blob, or of its own drawing when it names none, and lights the level as a raised surface",
