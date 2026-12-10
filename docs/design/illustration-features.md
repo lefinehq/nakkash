@@ -1,0 +1,283 @@
+Status: Draft · 2026-12-10
+
+# Illustration features
+
+What the engine needs so an agent can make editorial vector illustrations with real perspective and solid, lit objects, and loop them, without shading or placing anything by hand outside the scene. The one thing to remember: **every feature below is one more row in a table the engine already has, or one more kind of leaf in the display list, never a special case**: lights are layers and their kinds a registry, a lit surface is one shading function every solid shares, and grain and inner shadow are effects.
+
+## Where this comes from
+
+An illustration agent built two editorial frames (an orbiting planet with website satellites, a lighthouse on a stepped base) with nakkash's 2.5D layers and a camera. Six things it could not say in a scene, so it worked them out in Python next to the scene and wrote the results in as constants:
+
+| Gap | What the agent did instead | Cost |
+|---|---|---|
+| Lights | Shaded every face from its world normal against a key light in Python, and wrote each face's colour | A moved light or camera means a rebuild; faces never change shade as they turn |
+| Spheres | Drew flat discs at the screen place a copy of the camera in Python gave their 3D centre; lit them with hand-placed crescents and gradients | A moving camera breaks them; silhouettes are circles where perspective makes ellipses |
+| Extruded solids | Built slabs and stepped tiers from boxes of separate planes | Seams, no bevels, and each face shaded by hand |
+| Grain | A full-frame `fractal-noise` at a tiny scale, laid by `overlay` | Lattice-smoothed noise, not grain; the same on every frame; a whole extra layer |
+| Inner shadow | Not available; faked with offset shapes | Shapes that do not follow the artwork |
+| Loops | Every repeating track written out as keys for the whole film | Long scenes, and a loop that drifts when one key is edited |
+| Motion along a path | Position keys copied from the orbit's points | Copies that do not follow when the orbit changes |
+
+Two items from the original list are already in the engine, and only needed to be found:
+
+- **Gradient fills with any number of stops**: the `gradient-fill` and `gradient-stroke` paints hold `stop` items, each a `color`, `offset` and `opacity` that key on their own, linear or radial with a focus ([D96](decisions/D096-gradient-paints-hold-their-stops-as-items-and-dashes-are.md)). `ramp` is the two-colour *effect* for a layer's whole box; a shape's own paint is the gradient fill. The agent skill should say so; no engine work.
+- **Add (linear dodge)**: `"blend":"add"` is a layer blend mode, and `add` an operation of every effect that composites (`glow`'s default). No engine work.
+- **Billboards** for flat things (glow sprites, discs, labels): `"auto-orient":"camera"` on a 3D layer turns it to face the camera from any camera setup ([D129](decisions/D129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the.md)). What it cannot give is a body that looks round from every side: that is the sphere below.
+
+## Implementation order
+
+Each step ships working, with its tests, decision record and changelog fragment, and changes no bit of a scene that does not use it.
+
+| Step | Feature | Crates | Why here |
+|---|---|---|---|
+| 1 | `inner-shadow` effect | format, raster | Self-contained; the drop shadow's sibling |
+| 2 | `grain` effect | format, raster | Self-contained; replaces the fractal-noise misuse in every frame |
+| 3 | Repeating tracks (`repeat`) | format, scene | Small, and every loop needs it |
+| 4 | Motion along a path (`along`) | format, scene | Builds on spatial tracks; orbits need it with step 3 |
+| 5 | Lights and materials on 3D planes | format, scene, engine, raster | The shading model steps 6 and 7 reuse |
+| 6 | Spheres | format, scene, engine, raster | Needs step 5's shading |
+| 7 | Extruded solids, then bevels | format, scene, engine, raster | Needs step 5's shading and D131's per-px order |
+| 8 | Lights on the GPU path | gpu | A plan row for the shading pass, D74 tolerances |
+
+Cast shadows (a solid darkening what lies behind it from a light) are not in this plan: they need a shadow map per light, which is its own design once steps 5 to 7 are in.
+
+---
+
+## 1. Inner shadow
+
+**What it is.** A shadow cast *inside* the layer's outline from an edge offset towards a direction, as if the artwork were cut into the surface: the shading that makes a screen sit inside its frame, or a crater sink into the ground.
+
+```json
+{"id":"screen","rect":"420x260 r18","fill":"#141943",
+ "fx":[{"inner-shadow":8,"direction":160,"softness":14,"color":"#06081C","opacity":0.7}]}
+```
+
+**Where.** A row in the format's effect registry (`nakkash_format::item::EFFECTS`, registry `INNER_SHADOW`) and one in the rasteriser's (`nakkash_raster::EFFECTS`), joined by name as every effect is; the drawing in `nakkash-raster/src/blur.rs` beside `drop-shadow`, which it mirrors.
+
+**Data.** Properties, each an animatable track: `color` (black), `opacity` (0.75), `direction` (degrees clockwise from up, 135), `distance` (px, 5, the key), `softness` (px, 0, the drop shadow's unit: a Gaussian of 0.21 px of standard deviation per unit, [D121](decisions/D121-a-drop-shadow-softness-is-a-gaussian-of-0-21-px-per-unit.md)). One setting, `mode`: how the shadow lays on the layer, a name of the compositing table `nakkash_raster::composite::OPERATIONS` that `glow` already picks from, default `multiply`.
+
+**Drawing.** In the layer's own space, after the effects before it, on premultiplied floats:
+
+1. Take the layer's alpha `a`, moved `distance` px towards `direction` (lengths through the layer's transform, as the drop shadow moves its own), and blur it by `softness`: `m = blur(shift(a))`.
+2. The shadow's coverage is what lies *outside* the moved outline: `s = opacity · (1 − m)`. Blurring is linear and its kernel sums to 1, so `blur(1 − shift(a)) = 1 − blur(shift(a))` with the clear beyond the grid read as `a = 0`; no second buffer of the inverse is needed, and the outside of the grid counts as outside the outline, which is what it is.
+3. Lay `color` at coverage `s` on the layer's straight colour by `mode`, *atop*: the result keeps the layer's alpha. With the backdrop opaque, the operation's mix is `(1 − s)·c + s·B(c, color)`, then multiplied by `a` again.
+
+**Reach.** `distance` plus three standard deviations of the softness, so a layer whose edge lies off the canvas is drawn on a widened grid and the off-canvas edge casts no false shadow (the grid widening that `Reach::Within` already drives).
+
+**Determinism.** Pure arithmetic on the layer's own pixels.
+
+**Tests** (`crates/nakkash-raster/tests/unit/blur.rs`): no shadow at distance 0 and softness 0; a hard square shadowed 4 px to the right has exactly the 4 px band on its left edge at `opacity`, none elsewhere; alpha and pixels outside the layer unchanged; `normal` and `multiply` against hand-computed values; softness matches the drop shadow's Gaussian; the reach covers the band. The format's catalogue and defaults snapshots gain the row.
+
+**Lottie.** lottie-web's SVG renderer draws no layer styles. Export as shapes: the layer's outline minus its moved outline (a merge `subtract`, computed), filled with `color` at `opacity`, blurred by lottie-web's Gaussian blur effect (`ty 29`, which it draws), matted by the layer's own alpha. Exact up to lottie-web's blur kernel; `multiply` maps to blend mode 1.
+
+## 2. Grain
+
+**What it is.** Per-pixel film grain, changed in place on the layer's pixels: as an effect on a layer, or on a filter layer over the whole frame. Not a lattice noise: every grain cell is independent.
+
+```json
+{"id":"grain","fx":[{"grain":0.06,"size":1.2,"softness":0.6,"shadows":0.6,"highlights":0.3,"seed":3}]}
+```
+
+**Where.** Format registry `GRAIN` and an `EFFECTS` row; the drawing in `nakkash-raster/src/generate.rs`, which owns the lattice hash `lattice([x, y, z], seed)` that `block-dissolve` and `fractal-noise` use. Grain reuses it rather than adding a hash of its own.
+
+**Data.** Properties: `amount` (the key, 0 to 1, the standard deviation of the grain in levels from 0 to 1, default 0.08), `size` (px of the layer per grain cell, default 1), `softness` (how far the grain is blurred, in cells, default 0), `color` (0 to 1: 0 is the same grain in every channel, 1 an independent grain per channel, default 0), `shadows` and `highlights` (how much grain shows at luma 0 and 1, a share of the full amount at mid grey, defaults 0.5 and 0.5), `rate` (how many times a second the grain changes, default 0: still), `seed`.
+
+**Drawing.** For each px of the grid:
+
+1. Its centre taken back into the layer's own coordinates; its cell `floor(p / size)`; its time step `n = floor(time · rate + 1e-6)` of the layer's own time, so `rate` 0 gives one grain for the whole film and `rate` at the frame rate a new one each frame, with no switch between the two.
+2. A standard normal sample from two uniform draws of `lattice([cx, cy, n], seed + channel)` by the Box–Muller transform: channel 0 for the shared grain, 1 to 3 for each colour's own, mixed by `color`.
+3. With `softness`, the grain field is blurred by a Gaussian of `softness · size` layer px (the blur module, edges repeated). `amount` is the deviation before softening, as written.
+4. The pixel's straight colour moves by `amount · response(luma) · grain`, held to 0 to 1; alpha is kept. `response` runs straight from `shadows` at luma 0 to 1 at ½ to `highlights` at 1 (Rec. 601 luma, as `tint`).
+
+Cells are in layer px, so the grain keeps its size on a canvas drawn larger than the composition and moves with a layer that moves.
+
+**Determinism.** A pure function of integers (cell, step, seed): the same frame gives the same grain in every render, in any order, on any thread. Motion-blur moments read their own time, so grain that changes inside a shutter averages as film does.
+
+**Tests** (`crates/nakkash-raster/tests/unit/generate.rs`): amount 0 changes nothing; alpha kept; the same seed and time give the same bytes, another seed or step other bytes; `rate` 0 gives one grain at every time; the measured standard deviation of a mid-grey field within 3 % of `amount`; `color` 0 moves the three channels together; `shadows`/`highlights` scale the deviation at black and white; `size` 4 gives 4 × 4 px blocks at scale 1.
+
+**Lottie.** No player draws noise. A still grain exports as a tiled PNG image layer laid by `overlay` (exact for `rate` 0); a changing grain as a few such tiles in turn on held frames (an approximation of the changing pattern; the statistics are the same).
+
+## 3. Repeating tracks
+
+**What it is.** A track that repeats its keys after its last key (and, optionally, before its first), instead of holding: every orbit, spin, bob and blink of a loop written once.
+
+```json
+"anim":{
+  "rotate":{"keys":[[0,0],["4s",360]],"repeat":"cycle"},
+  "y":"rest -> rest-12 -> rest @0-2s ease-in-out repeat ping-pong",
+  "x":{"keys":[[0,0],["1s",40]],"repeat":"continue"}
+}
+```
+
+**Where.** The written form in `nakkash-format/src/anim.rs` (`AnimTrack::repeat`, the serde object's field and one more word in the winnow grammar of the string form); the time map in `nakkash-scene/src/track.rs`, where every sample of a track passes, so presets, `at`, checks, motion blur and edits all see it.
+
+**Data.** `repeat` is one word, or an object `{"after":"cycle","before":"hold","count":3}`. The kinds are a table, `REPEATS`, each row a name and its map from a time past the keys to a time inside them and a number of whole periods:
+
+| Kind | Inside the keys at | Value |
+|---|---|---|
+| `hold` (the rest) | the end key | as today |
+| `cycle` | `t mod period` | the keys again |
+| `ping-pong` | forwards, then backwards, alternating | the keys again |
+| `continue` | `t mod period` | plus whole periods times (last − first), as values add (numbers, points, colours) |
+
+`count` stops repeating after that many periods and holds.
+
+**Sampling.** A track's sample at time `t` maps `t` by the row's function, samples the keys there, and adds the row's offset. A track's running total (`Integral`, which particles read) adds whole periods' totals times their count, then the part, so a cycled `rate` integrates exactly and the same at every frame.
+
+**Rules.** `repeat` on a track of fewer than two keys, or of a property type that does not add (a path, a choice) with `continue`, is a validation error. `ping-pong` and `cycle` on a spatial track repeat the path, and `auto-orient: path` reads the turn back on the way back.
+
+**Determinism.** Exact modular arithmetic on frames as `f64` with the period an exact difference of key frames; tests pin the frame boundaries.
+
+**Tests:** grammar round-trips and errors (kind, path, expected) in `crates/nakkash-format/tests/unit/anim.rs` and the error snapshot; each row's time map at, before and after period boundaries; `continue` on numbers, points and colours; `count`; integrals across periods equal the sum of the periods; a never-panic proptest.
+
+**Lottie.** Bake the repeated keys over the composition's length: exact. (lottie-web also runs `loopOut()` expressions, but other players do not, so baking is the portable choice.)
+
+## 4. Motion along a path
+
+**What it is.** A layer placed at a share of the way along an outline that another layer draws, by arc length: a satellite on its orbit, a car on its road, an arrow along its line.
+
+```json
+{"id":"sat-1","shapes":[...],"3d":true,"along":"orbit/ring","anim":{"along-progress":{"keys":[[0,0],["12s",1]],"repeat":"cycle"}},"auto-orient":"path"}
+```
+
+**Where.** A layer key `along` (the address of a path item, `layer/item`, or of a mask) in `nakkash-format/src/doc.rs`, validated like `parent`; a property row `along-progress` (0 to 1, animatable, its components none) in the property registry; the placing in `nakkash-scene/src/evaluate.rs`, after the path's layer is placed (the same dependency order parents use, with the same cycle check).
+
+**Placing.** The path's outline at the frame, in its layer's coordinates, taken through that layer's transform (and its 3D space) into the following layer's parent's space; the point at `along-progress · length` by arc length (kurbo's arc length to `ARC_ACCURACY`, as spatial spans already measure), closed outlines wrapping so 1.0 meets 0.0. The point replaces the layer's position; `x`/`y` keys add to it as offsets, so a satellite can bob off its orbit. `auto-orient: path` turns it along the way it moves, as it does today, from the change of position (D129), so no second tangent rule is needed.
+
+**Tests:** a point at 0, ½ and 1 of a circle and of an open polyline; a moving path; a 3D path layer; the cycle and missing-path errors.
+
+**Lottie.** With a linear `along-progress`, position keys at each vertex of the path, timed by arc length, with the path's tangents as spatial handles: exact. Otherwise baked per frame.
+
+## 5. Lights and materials
+
+**What it is.** Light layers that shade every 3D layer of their composition from its normal: a key, an ambient fill, a rim, and story lights that pool warm light where they shine.
+
+```json
+{"id":"key","light":"directional","color":"#FFF0D8","intensity":1.0,"at":[400,-600],"z":-900,"target":[800,500]},
+{"id":"fill","light":"ambient","color":"#4250C8","intensity":0.35},
+{"id":"rim","light":"directional","color":"#9FF0FF","intensity":0.8,"at":[1800,300],"z":1200,"target":[800,500]},
+{"id":"site","light":"point","color":"#FFB547","intensity":1.2,"falloff":"inverse-square","radius":600,"at":[820,460],"z":80},
+{"id":"slab","rect":"300x200","3d":true,"fill":"#5D63E0","diffuse":1,"rim":0.6,"bands":3}
+```
+
+**Where.**
+
+| Piece | Crate and module |
+|---|---|
+| The `light` layer key and the light kinds' table, `LIGHT_KINDS` (name, which rows apply, doc) | `nakkash-format`: `doc.rs`, a new `light.rs` |
+| Light rows (`intensity`, `radius`, `cone`, `cone-feather`) and material rows (`ambient`, `diffuse`, `specular`, `shininess`, `metal`, `rim`, `rim-power`, `bands`, `band-softness`) | `nakkash-format/src/property.rs`, one row each; material rows on 3D layers only, light rows on lights only, as `zoom` is on cameras only |
+| Placing lights: each light layer's matrix into its composition's 3D space, aimed at `target` as a camera is (`space::aim`) | `nakkash-scene/src/space.rs`, `evaluate.rs`; `FrameState` gains the composition's lights at the frame |
+| Handing them to the rasteriser: a lit 3D layer's `Layer::lighting` | `nakkash-engine/src/render/` |
+| The shading pass and the light kinds' table on the drawing side, `LIGHTS` | `nakkash-raster`: a new `shade.rs` beside `light.rs` (bevel, blob) |
+
+**Data model.** A light is a layer, so its colour, intensity, position, aim and cone are ordinary tracks, it can be parented to a pivot, hidden, and given a span, and `seen-by` cameras ([D133](decisions/D133-a-layer-may-be-seen-through-some-cameras-only.md)) work for it unchanged. It draws nothing and is always 3D. The kinds are rows:
+
+| Kind | Placed by | Incident light at a point |
+|---|---|---|
+| `ambient` | nothing | from no direction: adds to every point's ambient term |
+| `directional` | its aim (its Z axis) | parallel, from behind its aim, no falloff |
+| `point` | its position | from its position, falloff by `falloff` (`none`, `smooth`, `inverse-square`) over `radius` |
+| `spot` | position and aim | a point light inside a cone of `cone` degrees, softened over `cone-feather` |
+
+A row is a name and a function `fn(&Light, point, normal) -> Incident { direction, amount }`: adding a kind is a row, and the shading never matches on kinds. Falloff curves are a table of their own.
+
+**The shading function.** One function, `shade(material, lights, point, normal, eye, colour)`, shared by planes (step 5), spheres (step 6) and solids (step 7), on straight colour in the working space:
+
+```
+v   = unit(eye − point);  n faces v (a plane seen from behind is lit as its back)
+A   = Σ ambient lights  intensity · colour
+D_i = max(0, n·l_i)                               (banded, below)
+S_i = max(0, n·h_i)^shininess,  h_i = unit(l_i + v)
+R_i = (1 − max(0, n·v))^rim-power · max(0, −l_i·v)
+out = c · (ambient·A + diffuse·Σ k_i L_i D_i)
+    + specular · Σ k_i mix(L_i, c·L_i, metal) S_i
+    + rim · Σ k_i L_i R_i
+```
+
+with `k_i` each light's intensity times its kind's amount at the point. `bands` > 0 quantises each `D_i` to that many even steps, edges softened over `band-softness` (a smoothstep): the terminator bands of the editorial style (lit, terminator, core shadow) come from the light, not from drawn crescents. A composition with no light shows its 3D layers unlit, exactly as today: lighting adds no work and changes no bit until a scene has a light.
+
+**Drawing.** For a lit 3D layer, after its content, masks and effects are drawn flat on its plane's buffer ([D58](decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md)), and before the buffer is laid through the projection, the shading pass runs on that buffer: each px's centre taken back to the layer's own coordinates, through the layer's 4 × 4 matrix to a world point, the plane's normal from the matrix's inverse transpose, and `shade` applied to its straight colour (alpha kept). Point and spot lights vary across the plane, so this is per px, not per layer, and there is one code path for every kind. Finishes, opacity, blend mode and matte apply after, unchanged.
+
+**Colour space.** Shading runs on the working space's values: gamma-encoded sRGB today, as blending does; under linear-light compositing ([D21](decisions/D021-linear-light-float-compositing.md)) the same function runs on linear values. Nothing in it assumes either.
+
+**Determinism.** `f64` arithmetic per px with fixed iteration order; no randomness.
+
+**Tests** (`crates/nakkash-raster/tests/unit/shade.rs`, `crates/nakkash-scene/tests/unit/space.rs`, `crates/nakkash-format/tests/unit/light.rs`): a plane facing a directional light at 0°, 60° and 90° gets `cos θ` of its colour; ambient alone multiplies; a back-facing plane is lit as its back; a point light's falloff at 0, ½ and 1 of its radius for each falloff row; a spot's cone and feather; Blinn–Phong highlight at the mirror direction; rim zero facing the camera and full at grazing from behind; `bands` 3 gives exactly three levels; a scene with no light renders the same bytes as before (golden). Format: light rows on a plain layer and material rows on a flat layer are errors (kind, path, expected), and the catalogue snapshot.
+
+**Lottie.** Lottie has no lights. Under ambient and directional lights a plane's shade is one colour per frame: export the face's fill with that colour keyed per frame (exact; hold keys when nothing moves). Point, spot, specular and rim vary across a face: export a gradient fill whose stops are the shade sampled along the face's steepest change (an approximation), or a baked raster for that face.
+
+## 6. Spheres
+
+**What it is.** A true sphere: an exact silhouette under perspective (an ellipse off the axis, not a disc), an exact normal at every px, lit by step 5's lights, and optionally wrapped with artwork (continents, clouds, city lights) from a composition, so a planet can turn and the camera can fly round it.
+
+```json
+{"id":"planet","sphere":300,"at":[800,560],"z":700,"rotate-y":-20,
+ "map":"earth","map-projection":"equirect","fill":"#3A3EA6","rim":0.7,"bands":3}
+```
+
+**Where.** The `sphere` layer key (radius, a property row `radius` so it animates) and `map`/`map-projection` in `nakkash-format`; a sphere is always 3D. The map projections are a table, `MAP_PROJECTIONS` (`equirect`: longitude and latitude over a 2:1 composition; `orthographic`: the front hemisphere drawn as seen straight on, as the agent draws globes today), each a row of `fn(local direction) -> map point`. On the drawing side a new display-list leaf, `Layer::sphere: Option<Sphere>` (centre, radius, its turn, the view, the map's pixels, the lighting), drawn by `nakkash-raster/src/sphere.rs`.
+
+**Drawing.** Per canvas px in the sphere's projected box (the exact box of the conic where the tangent cone meets the canvas):
+
+1. The ray from the camera through the px centre; its nearest approach to the centre `d`. If `d ≤ r`, the near hit `p`, the normal `n = (p − centre)/r`.
+2. Coverage: the signed distance from the px centre to the silhouette, in px (from `d − r` and the px's footprint at that depth): `clamp(0.5 − dist, 0, 1)`, an analytic edge as exact as a filled path's. At an edge px with no hit, the nearest point of the limb gives the colour.
+3. Colour: the map's pixel at `projection(turn⁻¹ · n)`, sampled from a mip chain by the px's footprint on the map (as planes are sampled, D58), or `fill` without a map; then `shade` with the sphere's material.
+
+**Order.** A sphere is one item of its composition's back-to-front run, ordered by its centre's depth. Step 6b makes it a member of crossing groups ([D131](decisions/D131-planes-that-cross-are-resolved-px-by-px.md)): its depth at a px is exact from the hit, so a ring passing through a planet is resolved px by px with the same rule planes use.
+
+**Tests** (`crates/nakkash-raster/tests/unit/sphere.rs`): on the axis, the silhouette is a circle of the projected radius `r·f/√(z² − r²)`; off the axis an ellipse whose axes match the conic's; area coverage within 0.5 % of 16 × 16 supersampling; normal-lit shading equal to step 5's `shade` on the same normal; an equirect map's meridian 0 faces the camera at turn 0 and turns with `rotate-y`; a camera moving round keeps the silhouette exact (the failure the agent hit).
+
+**Lottie.** The silhouette exports exactly as an ellipse path keyed per frame. Shading becomes radial gradients (lit side, terminator band, core shadow) placed from the light's direction: an approximation the agent already accepts. A wrapped map exports as a baked image sequence for a turning planet, or as the front hemisphere's artwork matted by the silhouette for a still one.
+
+## 7. Extruded solids
+
+**What it is.** A 3D layer's outline extruded into a slab of `extrude` px with lit walls and an optional bevel: website slabs, stepped tiers, frames with depth, extruded type.
+
+```json
+{"id":"tier-1","rect":"900x120 r24","3d":true,"rotate-x":-90,"extrude":60,"bevel":6,"bevel-shape":"round",
+ "fill":"#2B2F7A","side":"#1A1D58"}
+```
+
+**Where.** Property rows `extrude` (px, rest 0) and `bevel` (px, rest 0) and the colour row `side` (rest: the layer's `fill`), the setting `bevel-shape` (`flat`, `round`) in `nakkash-format`; the solid's geometry in a new `nakkash-scene/src/solid.rs`; a display-list leaf `Layer::solid: Option<Solid>` drawn by `nakkash-raster/src/solid.rs`. `extrude` 0 is a plane, so a layer with no extrusion is drawn exactly as today: the property's rest *is* the current behaviour, not a branch.
+
+**Geometry.** The outline is the union of what the layer fills, in its own coordinates (a `rect`'s or `shapes` layer's filled outlines, a text layer's glyphs), through the boolean operations the `merge` modifier uses. The solid's faces:
+
+- the **front cap** at depth 0: the layer's own drawing, on its plane as today;
+- the **back cap** at depth `extrude`, mirrored, painted `side`;
+- the **walls**: each outline segment swept along the layer's Z. Curves are cut into straight pieces whose chord error is below 1/8 px where they land (from the projection's scale), and each wall px takes the *curve's* normal at its place along the piece, so a round outline gives a smooth wall, not facets;
+- the **bevel** with `bevel` > 0: the cap inset by `bevel` (the offset of the `expand` modifier) joined to the outline at depth `bevel` by one band (`flat`) or by bands following a quarter circle (`round`), their count from the projected size, normals from the profile.
+
+**Drawing.** Every face is planar, so each has a projective map to the canvas and an exact depth (`1/w`) at any canvas point. The faces of one solid never cross, so the visible face at a point is the nearest. The rasteriser uses the per-px rule of [D131](decisions/D131-planes-that-cross-are-resolved-px-by-px.md): the nearest face at a px's centre and corners; where they agree, that face's colour at the centre (the cap's drawing sampled from its plane buffer; a wall's `side` at its normal), shaded by step 5; where they differ, the mean of 4 × 4 points, each its own nearest face. Faces are binned to tiles by their boxes so each px tests only the faces over it. The solid's silhouette takes its alpha from the analytic coverage of the union of its projected faces drawn as one path, so its outer edge is as smooth as a flat shape's. The solid then lays as one layer: opacity, blend mode, matte, finishes.
+
+**Order.** A solid is one item of its 3D run, by its box's centre depth, like a plane; step 7b joins solids to crossing groups by the same per-px depth.
+
+**Tests** (`crates/nakkash-scene/tests/unit/solid.rs`, `crates/nakkash-raster/tests/unit/solid.rs`): a unit cube seen from a known camera has the projected corners worked out by hand; walls of a circle extruded shade as `cos` of the angle to a directional light (no facets, within 1 level); a concave L-shape seen at 45° hides its inner wall correctly against a 16 × 16 supersampled reference; `extrude` 0 gives the bytes of the flat plane; bevel insets by `bevel` exactly; seams between walls show no background (max alpha deficit 0 inside the silhouette).
+
+**Lottie.** Each visible face projects to a 2D polygon per frame: export as path keys per frame (hold keys where nothing moves) with a fill per face, ordered back to front for that frame. Exact for flat-shaded faces under ambient and directional light; curved walls become a gradient per face.
+
+---
+
+## What carries to Lottie (lottie-web, SVG renderer)
+
+*Measured* by converting three illustration scenes to Lottie and comparing lottie-web's frames with nakkash's (2026-12-10): shapes, gradient fills, blend modes 0 to 15, track mattes and Gaussian blur map with a mean error under 1 level; canvas rendering is far worse (6 to 9 levels) and is not a target.
+
+| Feature | Carries | How |
+|---|---|---|
+| Gradient fills (any stops) | Exactly | Lottie gradient fills hold any count of colour and opacity stops, linear or radial with highlight |
+| `add` blend | No | lottie-web knows modes 0 to 15 only and draws 16 (`add`) as normal; export as `screen` (close for dim light on dark) or bake |
+| Inner shadow | Nearly | Outline minus moved outline, blurred (ty 29), matted by the layer |
+| Grain | Still: exactly; changing: approximately | Tiled PNG laid by `overlay`; a few tiles in turn |
+| Repeating tracks | Exactly | Baked keys over the composition's length |
+| Motion along a path | Exactly for linear progress | Position keys at vertices with spatial handles; else per-frame keys |
+| Lights on planes | Ambient and directional: exactly; others: approximately | Fill colour per frame; gradients for point, spot, specular, rim |
+| Spheres | Silhouette exactly; shading approximately | Ellipse keyed per frame; radial gradient bands |
+| Extruded solids | Flat faces exactly | Projected polygons per frame, ordered per frame |
+
+The rule for the exporter: whatever lottie-web draws exactly is exported as vector; whatever it cannot is either the nearest vector form, reported in the export's coverage list, or a baked raster, chosen per layer by a flag, never silently.
+
+## Rules this design keeps
+
+- **One property model.** Every new number and colour is a row in the property registry, so it animates, takes slots and edits, and shows in `at`. Light kinds, falloffs, repeat kinds and map projections are tables of rows with functions; no `match` on a kind's name.
+- **Nothing changes until used.** A scene with no light, no sphere, no extrusion, no `repeat` and no `along` draws the same bytes; each step's tests include that golden.
+- **Determinism.** No randomness but the seeded lattice hash; no time but the layer's own.
+- **The GPU path** keeps D74: CPU first; each pass gains a plan row when its kernel exists.
