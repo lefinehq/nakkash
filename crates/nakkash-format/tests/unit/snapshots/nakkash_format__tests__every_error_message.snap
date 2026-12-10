@@ -142,6 +142,7 @@ expression: "report.join(\"\\n\\n\")"
 `{"id":"a","rect":"1x1","anim":{"scale":"1 -> 2 @level zz"}}` → a.anim.scale: unknown layer id `zz`; expected one of a
 `{"id":"m","audio":"m.wav","anim":{"volume":"0 -> 1 @level m"}}` → m.anim.volume: `volume` cannot follow a sound's level, which it would change; expected a property other than `volume`
 `{"id":"a","rect":"1x1","fx":[{"fill":"#FF0000","anim":{"opacity":"0 -> 1 @level q"}}]}` → a.fx[0].anim.opacity: unknown layer id `q`; expected one of a
+`{"id":"a","rect":"1x1","fx":[{"fill":"#FF0000","anim":{"color":{"keys":[[0,"#000000"],[5,"#FFFFFF"]],"repeat":"continue"}}}]}` → a.fx[0].anim.color.repeat: `continue` adds the keys' change lap after lap, and `color` does not add; expected a number or a point, or a repeat that does not add: cycle or ping-pong
 `{"id":"a","rect":"1x1","fx":[{"fill":"#FF0000","map":"a"}]}` → a.fx[0].map: unknown fill key `map`; expected one of fill, id, hidden, anim, inverted, opacity, layer-opacity
 `{"id":"m","audio":"m.wav"},{"id":"a","rect":"1x1","fx":[{"audio-spectrum":5,"audio":"m","along":"ring"}]}` → a.fx[0].along: unknown mask id `ring`; expected the id of one of the layer's own masks
 `{"id":"m","audio":"m.wav"},{"id":"a","rect":"1x1","mask":[{"mask":"M0,0 L1,0 Z","id":"arc"}],"fx":[{"audio-waveform":5,"audio":"m","along":"ring"}]}` → a.fx[0].along: unknown mask id `ring`; expected one of arc
@@ -199,9 +200,9 @@ expression: "report.join(\"\\n\\n\")"
 `"overrides":{"x":{}}` → a.overrides: `overrides` only applies to `comp` layers; expected `overrides` only next to `comp`
 
 ## anim
-`"x":3` → a.anim.x: invalid type: integer `3`; expected "<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>]", e.g. "0 -> 1 @0-12f ease-out" or "rest+40 -> rest @0-12f", or a list of keys, each [time, value, curve] or {"t":time,"v":value,"curve":curve,"path":[[out-x,out-y],[in-x,in-y]]}
+`"x":3` → a.anim.x: invalid type: integer `3`; expected "<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>] [repeat <how>]", e.g. "0 -> 1 @0-12f ease-out" or "rest+40 -> rest @0-12f", or a list of keys, each [time, value, curve] or {"t":time,"v":value,"curve":curve,"path":[[out-x,out-y],[in-x,in-y]]}, or {"keys":[...],"repeat":"cycle"}
 `"glow":"0 -> 1 @0-5f"` → a.anim.glow: unknown layer property `glow`; expected one of position, anchor, scale, rotate, opacity, volume, z, anchor-z, scale-z, rotate-x, rotate-y, orient, zoom, target, target-z, remap, x, y, anchor-x, anchor-y, scale-x, scale-y, orient-x, orient-y, orient-z, target-x, target-y
-`"x":"0 1 @0-5f"` → a.anim.x: missing `->` after the start value in `0 1 @0-5f`; expected "<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>]", e.g. "0 -> 1 @0-12f ease-out", "0 -> 200@40% -> 150 @0-30f" or "rest+40 -> rest @0-12f"
+`"x":"0 1 @0-5f"` → a.anim.x: missing `->` after the start value in `0 1 @0-5f`; expected "<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>] [repeat <how>]", e.g. "0 -> 1 @0-12f ease-out", "0 -> 200@40% -> 150 @0-30f", "rest+40 -> rest @0-12f" or "0 -> 360 @0-4s linear repeat continue"
 `"x":"0 -> 1 @5-0f"` → a.anim.x: `@5f-0f` starts after it ends; expected `@<start>-<end>` with a unit, e.g. `@0-30f`, `@0.5s-1s`
 `"x":"inf -> 1 @0-5f"` → a.anim.x: `inf` is not a number; expected a number, e.g. `0.5`
 `"x":"a -> 1 @0-5f"` → a.anim.x: `a` is not a number; expected a number, e.g. `0.5`
@@ -211,6 +212,14 @@ expression: "report.join(\"\\n\\n\")"
 `"position":"1 -> 2 @0-5f"` → a.anim.position: `1` is not a point; expected a point, `[x, y]` in JSON or `x,y` in a string, e.g. `[540, 960]`
 `"fill":"0 -> 1 @0-5f"` → a.anim.fill: unknown layer property `fill`; expected one of position, anchor, scale, rotate, opacity, volume, z, anchor-z, scale-z, rotate-x, rotate-y, orient, zoom, target, target-z, remap, x, y, anchor-x, anchor-y, scale-x, scale-y, orient-x, orient-y, orient-z, target-x, target-y
 `"x":"0 -> 1 @0-5f","position":"0,0 -> 1,1 @0-5f"` → a.anim.position: `x` and `position` both animate `position`; expected `position` animated whole, or its components `x`, `y` one at a time
+`"x":"0 -> 1 @0-5f linear repeat"` → a.anim.x: missing how the track repeats after `repeat` in `0 -> 1 @0-5f linear repeat`; expected "<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>] [repeat <how>]", e.g. "0 -> 1 @0-12f ease-out", "0 -> 200@40% -> 150 @0-30f", "rest+40 -> rest @0-12f" or "0 -> 360 @0-4s linear repeat continue"
+`"x":"0 -> 1 @0-5f repeat spin"` → a.anim.x: unknown repeat `spin`; expected one of hold, cycle, ping-pong, continue
+`"x":{"keys":[[0,0],[5,1]],"repeat":"spin"}` → a.anim.x.repeat: unknown repeat `spin`; expected one of hold, cycle, ping-pong, continue
+`"x":{"keys":[[0,0],[5,1]],"repeat":{"after":"cycle","loops":2}}` → a.anim.x.repeat.loops: unknown field `loops`; expected one of after, before, count
+`"x":{"keys":[[0,0],[5,1]],"repeat":{"before":"bounce"}}` → a.anim.x.repeat.before: unknown repeat `bounce`; expected one of hold, cycle, ping-pong, continue
+`"x":{"keys":[[0,0],[5,1]],"repeat":3}` → a.anim.x.repeat: invalid type: integer `3`; expected how the track goes on past its keys: "hold", "cycle", "ping-pong" or "continue", or {"after":"cycle","before":"hold","count":3}
+`"x":{"keys":[[0,0],[5,1]]}` → a.anim.x: missing field `repeat`
+`"x":{"keys":[[0,0],[0,1]],"repeat":"cycle"}` → a.anim.x.repeat: a track repeats its keys lap after lap, so they must span some time; expected at least two keys at different times
 `"position":[[0,[1,2],["linear","linear"]]]` → a.anim.position[0][2]: `position` moves along a path, so one curve times the whole move; expected one curve, or animate x and y one at a time
 `"scale":[[0,[1,2],["linear"]]]` → a.anim.scale[0][2]: 1 curves for 2 components; expected a curve such as "ease-out", or a list of curves, one per component, e.g. ["ease-out","linear"]
 `"scale":[[0,[1,2],["linear","bouncy"]]]` → a.anim.scale[0][2][1]: unknown curve `bouncy`; expected one of linear, hold, ease, ease-in, ease-out, ease-in-out, or <shape>-<family> (e.g. out-expo) or cubic(x1,y1,x2,y2) or speed(out,out-reach,in,in-reach) or steps(n) or spring(bounce)
@@ -301,16 +310,16 @@ expression: "report.join(\"\\n\\n\")"
 `fade ease-in cubic(.2,0,0,1)` → curve given twice: `ease-in` and `cubic(.2,0,0,1)`; expected `<preset> [<n>px] [<n>f|<n>s] [<curve>] [@<time>] [char|char-no-space|word|line] [stagger <time>] [first|last|center|edges|random]`, e.g. `fade-up 40px 12f ease-out @0f` or `fade-up word stagger 3f`; a curve is a name such as `ease-out`, `out-expo` or `hold`, `out-back(2)`, `steps(4)`, `spring(.3)`, or `cubic(x1,y1,x2,y2)`
 
 ## track
-`` → missing the start value in ``; expected "<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>]", e.g. "0 -> 1 @0-12f ease-out", "0 -> 200@40% -> 150 @0-30f" or "rest+40 -> rest @0-12f"
-`0 1 @0-5f` → missing `->` after the start value in `0 1 @0-5f`; expected "<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>]", e.g. "0 -> 1 @0-12f ease-out", "0 -> 200@40% -> 150 @0-30f" or "rest+40 -> rest @0-12f"
-`0 -> 1` → missing `@<start>-<end>` after the end value in `0 -> 1`; expected "<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>]", e.g. "0 -> 1 @0-12f ease-out", "0 -> 200@40% -> 150 @0-30f" or "rest+40 -> rest @0-12f"
-`0 -> 1 2 @0-5f` → missing `@<start>-<end>` after the end value in `0 -> 1 2 @0-5f`; expected "<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>]", e.g. "0 -> 1 @0-12f ease-out", "0 -> 200@40% -> 150 @0-30f" or "rest+40 -> rest @0-12f"
+`` → missing the start value in ``; expected "<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>] [repeat <how>]", e.g. "0 -> 1 @0-12f ease-out", "0 -> 200@40% -> 150 @0-30f", "rest+40 -> rest @0-12f" or "0 -> 360 @0-4s linear repeat continue"
+`0 1 @0-5f` → missing `->` after the start value in `0 1 @0-5f`; expected "<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>] [repeat <how>]", e.g. "0 -> 1 @0-12f ease-out", "0 -> 200@40% -> 150 @0-30f", "rest+40 -> rest @0-12f" or "0 -> 360 @0-4s linear repeat continue"
+`0 -> 1` → missing `@<start>-<end>` after the end value in `0 -> 1`; expected "<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>] [repeat <how>]", e.g. "0 -> 1 @0-12f ease-out", "0 -> 200@40% -> 150 @0-30f", "rest+40 -> rest @0-12f" or "0 -> 360 @0-4s linear repeat continue"
+`0 -> 1 2 @0-5f` → missing `@<start>-<end>` after the end value in `0 -> 1 2 @0-5f`; expected "<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>] [repeat <how>]", e.g. "0 -> 1 @0-12f ease-out", "0 -> 200@40% -> 150 @0-30f", "rest+40 -> rest @0-12f" or "0 -> 360 @0-4s linear repeat continue"
 `0 -> 1 @0-5f bouncy` → unknown curve `bouncy`; expected one of linear, hold, ease, ease-in, ease-out, ease-in-out, or <shape>-<family> (e.g. out-expo) or cubic(x1,y1,x2,y2) or speed(out,out-reach,in,in-reach) or steps(n) or spring(bounce)
-`0 -> 1 @0-5f ease ease` → unexpected `ease` after the curve; expected "<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>]", e.g. "0 -> 1 @0-12f ease-out", "0 -> 200@40% -> 150 @0-30f" or "rest+40 -> rest @0-12f"
-`0 -> 1@50% -> 2@40% -> 3 @0-10f` → `2@40%`: positions run forward, strictly between 0% and 100%, each after the one before it; expected "<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>]", e.g. "0 -> 1 @0-12f ease-out", "0 -> 200@40% -> 150 @0-30f" or "rest+40 -> rest @0-12f"
-`0@10% -> 1 @0-10f` → `0@10%`: the first value falls at the start and the last at the end, so only a value between them takes a position; expected "<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>]", e.g. "0 -> 1 @0-12f ease-out", "0 -> 200@40% -> 150 @0-30f" or "rest+40 -> rest @0-12f"
-`0 -> 1@half -> 2 @0-10f` → `1@half` is not a position; a value says where it falls as `@<n>%`; expected "<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>]", e.g. "0 -> 1 @0-12f ease-out", "0 -> 200@40% -> 150 @0-30f" or "rest+40 -> rest @0-12f"
-`0 -> 1 -> @0-10f` → missing a value after the last `->` in `0 -> 1 -> @0-10f`; expected "<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>]", e.g. "0 -> 1 @0-12f ease-out", "0 -> 200@40% -> 150 @0-30f" or "rest+40 -> rest @0-12f"
+`0 -> 1 @0-5f ease ease` → unexpected `ease` after the curve; expected "<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>] [repeat <how>]", e.g. "0 -> 1 @0-12f ease-out", "0 -> 200@40% -> 150 @0-30f", "rest+40 -> rest @0-12f" or "0 -> 360 @0-4s linear repeat continue"
+`0 -> 1@50% -> 2@40% -> 3 @0-10f` → `2@40%`: positions run forward, strictly between 0% and 100%, each after the one before it; expected "<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>] [repeat <how>]", e.g. "0 -> 1 @0-12f ease-out", "0 -> 200@40% -> 150 @0-30f", "rest+40 -> rest @0-12f" or "0 -> 360 @0-4s linear repeat continue"
+`0@10% -> 1 @0-10f` → `0@10%`: the first value falls at the start and the last at the end, so only a value between them takes a position; expected "<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>] [repeat <how>]", e.g. "0 -> 1 @0-12f ease-out", "0 -> 200@40% -> 150 @0-30f", "rest+40 -> rest @0-12f" or "0 -> 360 @0-4s linear repeat continue"
+`0 -> 1@half -> 2 @0-10f` → `1@half` is not a position; a value says where it falls as `@<n>%`; expected "<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>] [repeat <how>]", e.g. "0 -> 1 @0-12f ease-out", "0 -> 200@40% -> 150 @0-30f", "rest+40 -> rest @0-12f" or "0 -> 360 @0-4s linear repeat continue"
+`0 -> 1 -> @0-10f` → missing a value after the last `->` in `0 -> 1 -> @0-10f`; expected "<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>] [repeat <how>]", e.g. "0 -> 1 @0-12f ease-out", "0 -> 200@40% -> 150 @0-30f", "rest+40 -> rest @0-12f" or "0 -> 360 @0-4s linear repeat continue"
 
 ## labels
 `[]` → labels: invalid type: sequence; expected an object of named moments, e.g. {"intro":"0.5s","cta":"6s","outro":"cta+2s"}

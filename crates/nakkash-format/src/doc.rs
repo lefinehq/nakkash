@@ -438,6 +438,76 @@ pub(crate) enum TrackDoc {
     Line(String),
     /// The key-list form.
     Keys(Vec<KeyDoc>),
+    /// The object form: a key list and how it goes on past its keys.
+    Repeating(RepeatingDoc),
+}
+
+/// A key list that goes on past its keys, `{"keys":[...],"repeat":"cycle"}`.
+#[derive(Debug, Clone, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RepeatingDoc {
+    /// The keys.
+    pub(crate) keys: Vec<KeyForm>,
+    /// How the track goes on past them.
+    pub(crate) repeat: RepeatDoc,
+}
+
+/// How a track goes on past its keys: a name for after its last key, or
+/// `{"after":"cycle","before":"cycle","count":3}`.
+#[derive(Debug, Clone, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RepeatObjectDoc {
+    /// After the last key; `hold` when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) after: Option<String>,
+    /// Before the first key; `hold` when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) before: Option<String>,
+    /// How many laps each way; every lap when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) count: Option<u32>,
+}
+
+/// A track's `repeat` as written.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum RepeatDoc {
+    /// A name: how it goes on after its last key.
+    Name(String),
+    /// Each side, and how many laps.
+    Object(RepeatObjectDoc),
+}
+
+/// The forms of a track's `repeat`.
+pub(crate) const REPEAT_EXPECTED: &str = r#"how the track goes on past its keys: "hold", "cycle", "ping-pong" or "continue", or {"after":"cycle","before":"hold","count":3}"#;
+
+impl<'de> Deserialize<'de> for RepeatDoc {
+    // A visitor rather than `#[serde(untagged)]`, so a wrong value is told
+    // both forms.
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct RepeatVisitor;
+        impl<'de> Visitor<'de> for RepeatVisitor {
+            type Value = RepeatDoc;
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str(REPEAT_EXPECTED)
+            }
+            fn visit_str<E: de::Error>(self, v: &str) -> Result<RepeatDoc, E> {
+                Ok(RepeatDoc::Name(v.to_owned()))
+            }
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<RepeatDoc, A::Error> {
+                RepeatObjectDoc::deserialize(MapAccessDeserializer::new(map)).map(RepeatDoc::Object)
+            }
+        }
+        deserializer.deserialize_any(RepeatVisitor)
+    }
+}
+
+impl Serialize for RepeatDoc {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            RepeatDoc::Name(name) => serializer.serialize_str(name),
+            RepeatDoc::Object(object) => object.serialize(serializer),
+        }
+    }
 }
 
 /// One key of the key-list form: `[time, value]`, `[time, value, curve]`,
@@ -599,6 +669,7 @@ impl Serialize for TrackDoc {
         match self {
             TrackDoc::Line(line) => serializer.serialize_str(line),
             TrackDoc::Keys(keys) => keys.serialize(serializer),
+            TrackDoc::Repeating(repeating) => repeating.serialize(serializer),
         }
     }
 }
@@ -622,10 +693,21 @@ impl<'de> Visitor<'de> for TrackVisitor {
             keys.into_iter().map(|KeyForm(k)| k).collect(),
         ))
     }
+
+    fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<TrackDoc, A::Error> {
+        RepeatingDoc::deserialize(MapAccessDeserializer::new(map)).map(TrackDoc::Repeating)
+    }
 }
 
 /// The array or object form of a key.
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct KeyForm(pub(crate) KeyDoc);
+
+impl Serialize for KeyForm {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.0.serialize(serializer)
+    }
+}
 
 impl<'de> Deserialize<'de> for KeyForm {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {

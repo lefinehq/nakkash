@@ -717,6 +717,20 @@ A value is written in its property's type: `0.5`, `[540, 960]` or `"#FFE000"`. A
 
 A text layer's words take a key list too, of held words (see **Keyed words** under Text). A bare time is frames; a string such as `"1s"` carries its unit. A key may fall before the layer's own zero (`-6` or `"-0.2s"`). Keys go in time order. The curve on a key leads to the next key. The last key's curve is unused. Before its first key a property holds the first value, and after its last key the last value.
 
+**Repeating.** A track holds its end values past its keys, unless it repeats ([D149](decisions/D149-a-track-may-repeat-its-keys-lap-after-lap.md)). The string form ends in `repeat <how>`; a key list becomes `{"keys":[...],"repeat":...}`:
+
+```json
+"anim":{"rotate":"0 -> 360 @0-4s linear repeat cycle",
+        "y":"rest -> rest-12 @0-1s in-out-sine repeat ping-pong",
+        "x":{"keys":[[0,0],["1s",40]],"repeat":"continue"},
+        "opacity":{"keys":[["1s",1,"hold"],["1.2s",0.2,"hold"],["1.4s",1]],"repeat":{"after":"cycle","before":"cycle","count":3}}}
+```
+
+- A lap is as long as the keys span, from the first key to the last. `cycle` plays the keys again from the first, `ping-pong` backwards and then forwards again, `continue` again from where the last lap ended, adding the keys' change (last value less first) each lap, so a turn or a drift goes on; `hold` is what a track does without `repeat`.
+- A name repeats after the last key. The object form says each side, `after` and `before` (both `hold` when left out), and `count`, how many laps each way, past which the track holds where the last lap ends.
+- The keys must span some time. `continue` adds values, so it takes a number or a point.
+- A moment of motion blur does not cross a `cycle`'s jump back to its first key; it crosses into a lap that runs on without a jump, as `ping-pong` and `continue` do. A running total (a particle `rate`) goes on lap after lap too.
+
 We store the highest level that fits. A delay or a stagger therefore stays a single value, and changing it is a single edit.
 
 ### Curves

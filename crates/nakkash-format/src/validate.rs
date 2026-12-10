@@ -23,6 +23,7 @@ use crate::doc::{
     List, Number, Object, OverrideDoc, OverrideEntry, OverridesDoc, PathDoc, Present, PresetDoc,
     PresetsDoc, SceneDoc, Shorthand, StartDoc, TrackDoc, ValueDoc,
 };
+use crate::doc::{KeyForm, RepeatDoc, RepeatObjectDoc, RepeatingDoc};
 use crate::edit_word::NONE;
 use crate::item::{EFFECTS, FINISH, MASKS, Reads, SHAPES};
 use crate::parse::key::{
@@ -35,6 +36,7 @@ use crate::parse::key::{
 use crate::parse::layer_keys;
 use crate::preset::{PresetSpec, Start, expand_as_anim, lookup, names};
 use crate::property::{LAYER, Prop, PropertySpec, Registry, Rest, Target};
+use crate::repeat::{Repeat, RepeatSpec};
 use crate::shorthand::{Behaviour, Coord, Font, Position, Shutter};
 use crate::slots::{Declared, Slot};
 use crate::units::{Color, SPAN_EXPECTED, Size, Time, TimeSpan};
@@ -1977,7 +1979,7 @@ fn track(name: &str, doc: &TrackDoc, registry: &'static Registry, fps: f64) -> R
     {
         return listening(&level?, target);
     }
-    let keys = match doc {
+    let (keys, repeat) = match doc {
         TrackDoc::Line(_) if target.value_type() == ValueType::Path => {
             return Err(Diagnostic::new(
                 Kind::Invalid,
@@ -1986,14 +1988,81 @@ fn track(name: &str, doc: &TrackDoc, registry: &'static Registry, fps: f64) -> R
             .expected(KEYS_EXPECTED));
         }
         TrackDoc::Line(text) => line(text, target, fps)?,
-        TrackDoc::Keys(keys) => key_list(keys, target, fps)?,
+        TrackDoc::Keys(keys) => (key_list(keys, target, fps)?, None),
+        TrackDoc::Repeating(RepeatingDoc { keys, repeat }) => {
+            let keys: Vec<KeyDoc> = keys.iter().map(|KeyForm(k)| k.clone()).collect();
+            let keys = key_list(&keys, target, fps).map_err(|e| e.under("keys"))?;
+            let repeat = repeat_of(repeat).map_err(|e| e.under("repeat"))?;
+            (keys, Some(repeat))
+        }
     };
     something_to_move(&keys)?;
+    if let Some(repeat) = &repeat {
+        repeats(repeat, &keys, target, fps).map_err(|e| e.under("repeat"))?;
+    }
     Ok(AnimTrack {
         target,
         keys,
         listen: None,
+        repeat,
     })
+}
+
+/// A `repeat` as written, its names looked up in [`REPEATS`].
+fn repeat_of(doc: &RepeatDoc) -> Result<Repeat> {
+    match doc {
+        RepeatDoc::Name(name) => Ok(Repeat::after(RepeatSpec::named(name)?)),
+        RepeatDoc::Object(RepeatObjectDoc {
+            after,
+            before,
+            count,
+        }) => {
+            let side = |name: &Option<String>, at: &str| {
+                name.as_deref()
+                    .map_or(Ok(RepeatSpec::hold()), RepeatSpec::named)
+                    .map_err(|e| e.under(at))
+            };
+            Ok(Repeat {
+                after: side(after, "after")?,
+                before: side(before, "before")?,
+                count: *count,
+            })
+        }
+    }
+}
+
+/// A track that repeats has keys that span some time, so a lap has a
+/// length, and one that adds its change lap after lap has values that add.
+fn repeats(repeat: &Repeat, keys: &[AnimKey], target: Target, fps: f64) -> Result<()> {
+    let frames = |k: &AnimKey| k.time.to_frames(fps);
+    let span = match (keys.first(), keys.last()) {
+        (Some(first), Some(last)) => frames(last) - frames(first),
+        _ => 0.0,
+    };
+    if span <= 0.0 {
+        return Err(Diagnostic::new(
+            Kind::Invalid,
+            "a track repeats its keys lap after lap, so they must span some time",
+        )
+        .expected("at least two keys at different times"));
+    }
+    let adds = [repeat.after, repeat.before]
+        .into_iter()
+        .find(|spec| spec.adds);
+    if let Some(spec) = adds
+        && !matches!(target.value_type(), ValueType::Number | ValueType::Point)
+    {
+        return Err(Diagnostic::new(
+            Kind::Invalid,
+            format!(
+                "`{}` adds the keys' change lap after lap, and `{}` does not add",
+                spec.name,
+                target.name()
+            ),
+        )
+        .expected("a number or a point, or a repeat that does not add: cycle or ping-pong"));
+    }
+    Ok(())
 }
 
 /// A track that follows a sound's level: one key, its value at silence,
@@ -2026,6 +2095,7 @@ fn listening(level: &LevelLine, target: Target) -> Result<AnimTrack> {
             easing: Easing::All(Curve::Linear),
             path: None,
         }],
+        repeat: None,
         listen: Some(Listen {
             layer: level.layer.clone(),
             band: level.band,
@@ -2076,7 +2146,7 @@ fn something_to_move(keys: &[AnimKey]) -> Result<()> {
 
 /// The string form: both values of the target's type and in range, and a
 /// range that runs forward.
-fn line(text: &str, target: Target, fps: f64) -> Result<Vec<AnimKey>> {
+fn line(text: &str, target: Target, fps: f64) -> Result<(Vec<AnimKey>, Option<Repeat>)> {
     let line: TrackLine = text.parse()?;
     let values = line
         .values
@@ -2084,7 +2154,13 @@ fn line(text: &str, target: Target, fps: f64) -> Result<Vec<AnimKey>> {
         .map(|(word, _)| word_value(word, target))
         .collect::<Result<Vec<_>>>()?;
     runs_forward(line.span, fps)?;
-    Ok(line.keys(values, fps))
+    let repeat = line
+        .repeat
+        .as_deref()
+        .map(RepeatSpec::named)
+        .transpose()?
+        .map(Repeat::after);
+    Ok((line.keys(values, fps), repeat))
 }
 
 /// A value word of a string form, read as the target's type and

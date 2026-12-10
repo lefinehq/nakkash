@@ -109,22 +109,22 @@ Cells are in layer px, so the grain keeps its size on a canvas drawn larger than
 }
 ```
 
-**Where.** The written form in `nakkash-format/src/anim.rs` (`AnimTrack::repeat`, the serde object's field and one more word in the winnow grammar of the string form); the time map in `nakkash-scene/src/track.rs`, where every sample of a track passes, so presets, `at`, checks, motion blur and edits all see it.
+**Where.** The table of kinds and the time map in `nakkash-format/src/repeat.rs` (`REPEATS`, `Repeat::lap`); the written form in `nakkash-format/src/anim.rs` and `doc.rs` (`AnimTrack::repeat`, the object form `{"keys":[...],"repeat":...}` and one more word, `repeat <how>`, in the winnow grammar of the string form); the sampling in `nakkash-scene/src/track.rs`, where every sample of a track passes, so presets, `at`, checks, motion blur and edits all see it. Shipped as D149.
 
-**Data.** `repeat` is one word, or an object `{"after":"cycle","before":"hold","count":3}`. The kinds are a table, `REPEATS`, each row a name and its map from a time past the keys to a time inside them and a number of whole periods:
+**Data.** `repeat` is one word, or an object `{"after":"cycle","before":"hold","count":3}`. The kinds are a table, `REPEATS`, each row a name and its map from a share of a lap and the lap's number to a share of the keys and how many times their change is added, whether laps join without a jump, and whether it adds:
 
 | Kind | Inside the keys at | Value |
 |---|---|---|
 | `hold` (the rest) | the end key | as today |
 | `cycle` | `t mod period` | the keys again |
 | `ping-pong` | forwards, then backwards, alternating | the keys again |
-| `continue` | `t mod period` | plus whole periods times (last − first), as values add (numbers, points, colours) |
+| `continue` | `t mod period` | plus whole periods times (last − first), as values add (numbers and points) |
 
 `count` stops repeating after that many periods and holds.
 
-**Sampling.** A track's sample at time `t` maps `t` by the row's function, samples the keys there, and adds the row's offset. A track's running total (`Integral`, which particles read) adds whole periods' totals times their count, then the part, so a cycled `rate` integrates exactly and the same at every frame.
+**Sampling.** A track's sample at time `t` maps `t` by the row's function, samples the keys there, and adds the row's offset. A track's running total (`Integral`, which particles read) is worked out lap by lap as far as it is read (`Integral::until`, the layer's time at the frame), each lap cut where it meets a key read either way, so held and straight spans stay exact and a `continue`d rate, clamped to its range, is read lap by lap.
 
-**Rules.** `repeat` on a track of fewer than two keys, or of a property type that does not add (a path, a choice) with `continue`, is a validation error. `ping-pong` and `cycle` on a spatial track repeat the path, and `auto-orient: path` reads the turn back on the way back.
+**Rules.** `repeat` on keys that span no time, or `continue` on a property that does not add (anything but a number or a point), is a validation error. `ping-pong` and `cycle` on a spatial track repeat the path, and `auto-orient: path` reads the turn back on the way back.
 
 **Determinism.** Exact modular arithmetic on frames as `f64` with the period an exact difference of key frames; tests pin the frame boundaries.
 

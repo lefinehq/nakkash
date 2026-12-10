@@ -25,6 +25,7 @@ mod parse;
 pub mod path;
 pub mod preset;
 pub mod property;
+pub mod repeat;
 mod rewrite;
 pub mod roles;
 mod scene;

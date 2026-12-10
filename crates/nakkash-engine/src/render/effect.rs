@@ -32,7 +32,7 @@ pub(super) fn effects(
         .iter()
         .enumerate()
         .map(|(i, item)| {
-            let effect = effect(item).map_err(|e| e.under(format!("fx[{i}]")))?;
+            let effect = effect(item, node.seconds).map_err(|e| e.under(format!("fx[{i}]")))?;
             let mask = outlines.get(i).copied().flatten();
             Ok(match mask.and_then(|m| node.mask.get(m)) {
                 Some(mask) => effect.with_outline(to * super::mask::outline(mask)),
@@ -155,8 +155,9 @@ pub(super) fn with_moments<'a>(
 
 /// One effect, every parameter set from the row of the same name, then
 /// each setting as the choice parameter of the same name, and the running
-/// total of each row that has one.
-fn effect(item: &ItemState) -> Result<Effect> {
+/// total of each row that has one, worked out up to `seconds` of its
+/// layer's own time, the frame's: what the effect reads then.
+fn effect(item: &ItemState, seconds: f64) -> Result<Effect> {
     let mut params = item
         .kind
         .registry
@@ -176,7 +177,7 @@ fn effect(item: &ItemState) -> Result<Effect> {
     let integral_rows = item.kind.registry.rows.iter().filter(|row| row.integral);
     integral_rows.zip(&item.integrals).try_fold(
         Effect::new(item.kind.name, &params)?,
-        |effect, (row, integral)| effect.with_total(row.name, total(integral)),
+        |effect, (row, integral)| effect.with_total(row.name, total(&integral.until(seconds))),
     )
 }
 
