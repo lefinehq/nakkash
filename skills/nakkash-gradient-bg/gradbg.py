@@ -2,7 +2,7 @@
 """Grainy gradient backgrounds with nakkash: original designs, edited end to end into seamless loops.
 
 A design is drawn from a seed by design.py (a dark bowl ringed by spun luminous bands, broad sweeping arcs, or a
-folded two-lobed bowl, over a ramp background and a lens-warped light, with glow, posterize and grain). Ten picked
+folded two-lobed bowl, over a ramp background and a lens-warped light, with glow, drifting clouds and fine grain). Ten picked
 seeds are the named looks "01".."10"; "d<seed>" draws any other. This tool turns a look into an ordinary nakkash
 scene, which can be edited further by hand or by an agent:
 
@@ -19,8 +19,9 @@ Recipe keys (all optional):
            {"hues": [dark_hue, bright_hue], "chroma": 1.0} in OKLCH degrees, or {"<slot>": "#hex"} for exact slots
   motion   how far things travel (0 still, 1, 2 lively); flow: how much shapes bend (0-2, default 0.6);
            shimmer: a fast wiggle of the spin centres (0-1, default 0)
+  spread   how open the middle is, for text (0-1, default 0.6); cloud: soft drifting cloud light (0-1, default 0.7)
   turn, focus, zoom, flip   framing: portrait sizes turn the design 90 deg by default
-  grain    noise in % (default 6)
+  grain    noise in % (default 2)
   borrow   ["05", ...]: add other looks' form layers on top (their slots come along, suffixed)
   forms    {"<layer id or form comp id>": {"rotate": d, "scale": s, "offset": [x, y], "opacity": o}}
 Every movement is periodic in `dur`, so outputs loop seamlessly.
@@ -52,7 +53,7 @@ CURATED = {"01": (2, "violet"), "02": (3, "ocean"), "03": (5, "teal"), "04": (7,
 
 
 # --- looks ----------------------------------------------------------------------------------------------------
-def load(look, family=None, key=None, spread=0.6):
+def load(look, family=None, key=None, spread=0.6, cloud=0.7):
     """A look as a scene: "01".."10" are the picked designs, "d<seed>" any design."""
     import design
     look = str(look)
@@ -61,7 +62,7 @@ def load(look, family=None, key=None, spread=0.6):
     if look not in CURATED and not (look.startswith("d") and look[1:].isdigit()):
         raise SystemExit(f"unknown look {look!r}: use 01..10 or d<seed>")
     seed = CURATED[look][0] if look in CURATED else int(look[1:])
-    s = design.design(seed, family=family, key=key, spread=spread)
+    s = design.design(seed, family=family, key=key, spread=spread, cloud=cloud)
     pad_forms(s)
     return s
 
@@ -241,14 +242,14 @@ def orbit(frames, n, rx, ry, ph, sign, step=2, tempo=0.0, tempo_ph=0.0):
     return out
 
 
-def warp(layer, frames, dur, motion, rng, size, amount, sign, at=0):
+def warp(layer, frames, dur, motion, rng, size, amount, sign, at=0, complexity=1.0):
     """Turbulent Displace on the layer, its noise field carried round a circle once per loop: the shape bends
     and undulates like liquid and comes back exactly. Size and amount are px at 4K."""
     if amount <= 0 or not motion:
         return
     r = size * 0.9
     path = orbit(frames, cycles(dur, 14), r, r, rng.uniform(0, math.tau), sign, step=2)
-    fx = {"turbulent-displace": round(amount * motion, 1), "size": size, "complexity": 1.0,
+    fx = {"turbulent-displace": round(amount * motion, 1), "size": size, "complexity": complexity,
           "displacement": "turbulent-smoother", "pinning": "none", "seed": rng.randint(1, 999),
           "anim": {"offset": [[t, [round(SRC_W / 2 + x, 2), round(SRC_H / 2 + y, 2)], "linear"] for t, x, y in path]}}
     layer.setdefault("fx", []).insert(at, fx)
@@ -310,7 +311,7 @@ def liquid(scene, layer, frames, dur, motion, rng, sign):
                            for t, x, y in orbit(frames, n, r, r * 0.6, ph + d, sign)]
 
 
-def drift(scene, frames, motion, rng, flow=1.0):
+def drift(scene, frames, motion, rng, flow=1.0, cloud=0.0):
     """Slow, continuous flow, read as one current: every form comp orbits its place in the same direction at its
     own speed and size (depth), turns a little and breathes; all speeds ebb and surge together once per loop
     (tempo); the bowl drifts against the current, slower. On top, `flow` bends the shapes themselves: Turbulent
@@ -336,12 +337,21 @@ def drift(scene, frames, motion, rng, flow=1.0):
                             for t in range(0, frames + 1, 2)]
             an["scale"] = [[t, [round(s0[0] * q, 5), round(s0[1] * q, 5)], "linear"] for t in range(0, frames + 1, 2)
                            for q in [1 + breath * math.sin(math.tau * t / frames + tph)]]
-            warp(l, frames, dur, motion, rng, size=1000, amount=35 * flow, sign=sign)
+            # with cloud, finer octaves make the bands' edges billow instead of bending as one smooth curve
+            warp(l, frames, dur, motion, rng, size=1000 - 300 * cloud, amount=35 * flow + 25 * cloud, sign=sign,
+                 complexity=round(1 + 2.5 * cloud, 2))
         elif l["id"] == "element":
             path = orbit(frames, cycles(dur, 20), 110 * motion, 55 * motion, ph, -sign, tempo=0.45, tempo_ph=tph)
             an["position"] = [[t, [round(p0[0] + x, 2), round(p0[1] + y, 2)], "linear"] for t, x, y in path]
             liquid(scene, l, frames, dur, motion, rng, sign)
             warp(l, frames, dur, motion, rng, size=1000, amount=45 * flow, sign=-sign)
+        if l["id"] in ("clouds", "cloud-light"):
+            # the cloud field drifts on a circle, a whole turn per loop: clouds pass and come back exactly
+            f = l["fx"][0]
+            r = 520 * motion
+            f.setdefault("anim", {})["offset"] = [
+                [t, [round(f["offset"][0] + x, 2), round(f["offset"][1] + y, 2)], "linear"]
+                for t, x, y in orbit(frames, cycles(dur, 24), r, r * 0.6, rng.uniform(0, math.tau), -sign)]
         if l["id"] == "background":
             liquid(scene, l, frames, dur, motion, rng, -sign)
         if not an:
@@ -415,7 +425,7 @@ def make(recipe):
     r = {"look": "01", "size": "1920x1080", "fps": 30, "dur": 12, "seed": 1, "motion": 1.0, "focus": [0.5, 0.5],
          "zoom": 1.0, "flip": False, **recipe}
     rng = random.Random(r["seed"])
-    scene = load(r["look"], r.get("family"), r.get("key"), r.get("spread", 0.6))
+    scene = load(r["look"], r.get("family"), r.get("key"), r.get("spread", 0.6), r.get("cloud", 0.7))
     if not r.get("palette") and str(r["look"]) in CURATED:
         r["palette"] = CURATED[str(r["look"])][1]
     for i, other in enumerate(r.get("borrow") or []):
@@ -427,7 +437,7 @@ def make(recipe):
     if r.get("grain") is not None:
         set_slot(scene, "noise", {"number": r["grain"] / 100})
     frames = retime(scene, r["dur"], r["fps"], r["motion"], rng, r.get("shimmer", 0.0))
-    drift(scene, frames, r["motion"], rng, r.get("flow", 0.6))
+    drift(scene, frames, r["motion"], rng, r.get("flow", 0.6), r.get("cloud", 0.7))
     W, H = map(int, r["size"].split("x"))
     turn = r.get("turn", 90 if H > W * 1.2 else 0)  # portrait frames get the design turned, not a narrow crop
     reframe(scene, W, H, r["focus"], r["zoom"], r["flip"], turn)
@@ -443,7 +453,7 @@ def random_recipe(seed, size):
     look = rng.choice([*CURATED, f"d{rng.randint(100, 9999)}", f"d{rng.randint(100, 9999)}"])
     rec = {"name": f"look{look}-{seed}", "look": look, "seed": seed, "size": size,
            "palette": rng.choice([None, "violet", "aurora", "rose", "ocean", "teal", "dusk", "ember", "glacier", "solar"]),
-           "motion": rng.choice([0.8, 1.0, 1.3]), "flip": rng.random() < 0.4, "grain": rng.choice([5, 6, 8])}
+           "motion": rng.choice([0.8, 1.0, 1.3]), "flip": rng.random() < 0.4, "grain": rng.choice([1.5, 2, 3])}
     if rng.random() < 0.25:
         rec["borrow"] = [rng.choice(list(CURATED))]
     return {k: v for k, v in rec.items() if v is not None}
@@ -458,7 +468,7 @@ def main():
     m.add_argument("-o", "--out", required=True)
     for k in ("look", "palette", "size", "family", "key"):
         m.add_argument(f"--{k}")
-    for k in ("dur", "motion", "flow", "spread", "shimmer", "zoom", "grain"):
+    for k in ("dur", "motion", "flow", "spread", "cloud", "shimmer", "zoom", "grain"):
         m.add_argument(f"--{k}", type=float)
     m.add_argument("--seed", type=int)
     rd = sub.add_parser("random")
@@ -471,7 +481,7 @@ def main():
         describe(a.look)
     elif a.cmd == "make":
         rec = json.loads(Path(a.recipe).read_text()) if a.recipe else {}
-        keys = ("look", "palette", "size", "family", "key", "dur", "motion", "flow", "spread", "shimmer", "zoom",
+        keys = ("look", "palette", "size", "family", "key", "dur", "motion", "flow", "spread", "cloud", "shimmer", "zoom",
                 "grain", "seed")
         rec.update({k: getattr(a, k) for k in keys if getattr(a, k) is not None})
         Path(a.out).parent.mkdir(parents=True, exist_ok=True)

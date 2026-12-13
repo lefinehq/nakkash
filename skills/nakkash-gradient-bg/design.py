@@ -170,7 +170,7 @@ def plan_forms(rng, n, family, spread=0.0):
     return out
 
 
-def design(seed, hues=(250, 200), key=None, forms=None, family=None, spread=0.6):
+def design(seed, hues=(250, 200), key=None, forms=None, family=None, spread=0.6, cloud=0.7):
     rng = random.Random(seed)
     family = family or rng.choice(["bowl", "bowl", "sweep", "fold"])
     key = key or rng.choice(["bright", "moody", "moody", "moody", "moody"])
@@ -186,10 +186,14 @@ def design(seed, hues=(250, 200), key=None, forms=None, family=None, spread=0.6)
         "blur-radius": {"number": 45, "label": "Light blur radius"},
         "blur-length": {"number": blur_len, "label": "Light blur length"},
         "amount": {"number": round(42 * (1 + 0.6 * spread), 1), "label": "Band spin (deg)"},
-        "noise": {"number": 0.05, "label": "Grain"},
+        "noise": {"number": 0.02, "label": "Grain"},
         "glow-threshold": {"number": glow_threshold, "label": "Form glow threshold"},
     }
     layers = [
+        # an opaque floor in the page colour: the blurred background fades out at the frame edge, and the
+        # cloud layers blend with what is under them, so a transparent corner would take their grey
+        {"id": "floor", "rect": f"{W}x{H}", "fill": [0.055, 0.055, 0.055, 1], "anchor": [W / 2, H / 2],
+         "position": [W / 2, H / 2]},
         {"id": "background", "rect": f"{W + 40}x{H + 40}", "fill": [1, 1, 1, 1],
          "anchor": [(W + 40) / 2, (H + 40) / 2], "position": [W / 2, H / 2],
          "fx": [{"ramp": 0, "start-color": "$color-04", "end-color": "$color-05", "start": [W / 2 + 20, 20],
@@ -214,17 +218,37 @@ def design(seed, hues=(250, 200), key=None, forms=None, family=None, spread=0.6)
         glow = {"glow": 140, "threshold": "$glow-threshold", "anim": {"radius": [{"t": "0s", "v": 140}]}}
         if f["kind"] == "ring":
             inner = [{"id": "shape-1", "shapes": [{"group": [{"path": f["path"]}, {"fill": f"${slot}"}]}],
-                      "anchor": [0, 0], "position": [0, 0], "fx": [glow, {"posterize": 14}, {"box-blur": round(25 + 90 * spread)}]}]
+                      "anchor": [0, 0], "position": [0, 0], "fx": [glow, {"box-blur": round(25 + 90 * spread)}]}]
         else:
             step = [rng.uniform(300, 520) * rng.choice([-1, 1]), rng.uniform(280, 520)]
             inner = [{"id": f"shape-{e + 1}", "shapes": [{"group": [{"path": f["path"]}, {"fill": f"${slot}"}]}],
                       "anchor": [0, 0], "position": [round(f["pos"][0] + step[0] * e, 1), round(f["pos"][1] + step[1] * e, 1)],
-                      "scale": [f["scale"], f["scale"]], "rotate": f["rotate"], "fx": [dict(glow), {"posterize": 14}]}
+                      "scale": [f["scale"], f["scale"]], "rotate": f["rotate"], "fx": [dict(glow)]}
                      for e in range(f["echoes"])]
         comps[fid] = {"size": f"{W}x{H}", "dur": "10s", "layers": inner}
         layers.append({"id": fid, "comp": fid, "anchor": [W / 2, H / 2], "position": [W / 2, H / 2],
                        "fx": [{"radial-blur": "$amount", "type": "spin", "stretch": "across",
                                "anim": {"center": [{"t": "0s", "v": f["centre"]}]}}]})
+    if cloud:
+        # clouds: large, soft fractal noise laid over everything by overlay, so the light billows like cloud
+        # instead of reading as flat bands. Overlay keeps dark areas dark (soft light lifts black towards grey:
+        # a black corner went from 17 to 73). Its field drifts in gradbg's motion.
+        # Both cloud layers reach 400 px past the frame, so their blur never darkens its edge.
+        big = f"{W + 800}x{H + 800}"
+        layers.append({"id": "clouds", "rect": big, "fill": [0.5, 0.5, 0.5, 1], "anchor": [W / 2 + 400, H / 2 + 400],
+                       "position": [W / 2, H / 2], "blend": "overlay", "opacity": round(0.75 * cloud, 3),
+                       "fx": [{"fractal-noise": 0, "fractal": "basic", "complexity": 3, "scale": 14,
+                               "contrast": 1.8, "sub-influence": 0.5, "sub-scaling": 0.5,
+                               "offset": [W / 2 + 400, H / 2 + 400], "mode": "replace"},
+                              {"box-blur": 44}]})
+        # cloud light: the same kind of field, darker so only its peaks show, coloured by the first form and
+        # screened in, so soft cloud light drifts through the dark bowl too
+        layers.append({"id": "cloud-light", "rect": big, "fill": "$form-1", "anchor": [W / 2 + 400, H / 2 + 400],
+                       "position": [W / 2, H / 2], "blend": "screen", "opacity": round(0.6 * cloud, 3),
+                       "fx": [{"fractal-noise": 0, "fractal": "basic", "complexity": 3, "scale": 18,
+                               "contrast": 2.0, "brightness": -0.35, "sub-influence": 0.55, "sub-scaling": 0.55,
+                               "seed": 7, "offset": [W / 2 + 900, H / 2 + 300], "mode": "multiply"},
+                              {"box-blur": 60}]})
     layers.append({"id": "noise", "rect": f"{W}x{H}", "fill": [1, 1, 1, 1], "anchor": [W / 2, H / 2],
                    "position": [W / 2, H / 2], "fx": [{"add-noise": "$noise", "color": "off"}],
                    "adjust": True})
