@@ -35,14 +35,16 @@ fn nakkash_in(dir: &Path, home: &Path, args: &[&str]) -> Output {
 
 /// The file `skill`'s `SKILL.md` is installed as under `folder`.
 /// The files of the gradient-backgrounds skill, in the order they install.
-const GRADIENT_BG_FILES: [&str; 9] = [
+const GRADIENT_BG_FILES: [&str; 11] = [
     "SKILL.md",
     "design.py",
     "diffstats.py",
     "gradbg.py",
     "motion_stats.py",
+    "rays.py",
     "recipes/brand-exact.json",
     "recipes/ember-story.json",
+    "recipes/rays-dawn.json",
     "recipes/teal-mix.json",
     "recipes/violet-wide.json",
 ];
