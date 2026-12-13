@@ -611,52 +611,62 @@ fn a_warp_bends_a_side_through_its_handles() {
 }
 
 #[test]
-fn round_lens_share_at_full_convergence_is_the_sphere() {
+fn round_lens_share_at_full_convergence_wraps_a_ball_by_arc_length() {
     for i in 0..=20 {
         let s = i as f32 / 20.0;
-        assert_eq!(RoundLens::source_share(s, 1.0), Spherize::source_share(s));
+        assert!((RoundLens::source_share(s, 1.0) - s.asin()).abs() < 1e-6);
         // None bends nothing.
         assert_eq!(RoundLens::source_share(s, 0.0), s);
     }
+    // The rim shows the layer a quarter turn of the ball out.
+    let rim = RoundLens::source_share(1.0, 1.0);
+    assert!((rim - std::f32::consts::FRAC_PI_2).abs() < 1e-6);
 }
 
 #[test]
-fn round_lens_share_keeps_the_centre_and_the_rim_and_never_folds() {
-    for convergence in [-2.0, -1.7, -1.0, -0.4, 0.0, 0.3, 0.5, 1.0] {
+fn round_lens_keeps_the_middle_at_the_layers_size_whatever_its_convergence() {
+    // After Effects' lens at Size 500 over the Gradient Backgrounds
+    // element leaves the frame as it was (D156): near its centre a lens
+    // draws the layer at its own size, so a large lens barely moves it.
+    let small = 1e-3;
+    for convergence in [-2.0, -1.5, -1.0, -0.3, 0.0, 0.4, 1.0] {
         assert_eq!(RoundLens::source_share(0.0, convergence), 0.0);
-        assert!((RoundLens::source_share(1.0, convergence) - 1.0).abs() < 1e-6);
-        let shares: Vec<f32> = (0..=200)
-            .map(|i| RoundLens::source_share(i as f32 / 200.0, convergence))
-            .collect();
-        // It never falls; it rises strictly but where a squeeze flattens
-        // it at the rim to within a float.
-        assert!(
-            shares.windows(2).all(|w| w[1] >= w[0]),
-            "{convergence} folds"
-        );
-        assert!(
-            shares[..180].windows(2).all(|w| w[1] > w[0]),
-            "{convergence} stalls"
-        );
-        // Out of range shares hold at the ends.
-        assert_eq!(RoundLens::source_share(-1.0, convergence), 0.0);
+        let slope = RoundLens::source_share(small, convergence) / small;
+        assert!((slope - 1.0).abs() < 1e-3, "{convergence}: {slope}");
     }
 }
 
 #[test]
-fn round_lens_swells_above_zero_and_squeezes_below_by_its_strength() {
+fn round_lens_share_never_folds() {
+    for convergence in [-2.0, -1.7, -1.0, -0.4, 0.0, 0.3, 0.5, 1.0] {
+        let shares: Vec<f32> = (0..=200)
+            .map(|i| RoundLens::source_share(i as f32 / 200.0, convergence))
+            .collect();
+        assert!(
+            shares.windows(2).all(|w| w[1] > w[0]),
+            "{convergence} folds"
+        );
+        // Out of range shares hold at the ends.
+        assert_eq!(RoundLens::source_share(-1.0, convergence), 0.0);
+        assert_eq!(
+            RoundLens::source_share(2.0, convergence),
+            RoundLens::source_share(1.0, convergence)
+        );
+    }
+}
+
+#[test]
+fn round_lens_gathers_above_zero_and_spreads_below_by_its_strength() {
     let half = |c: f32| RoundLens::source_share(0.5, c);
-    // Above 0 the middle reads nearer the centre: it swells; below, farther.
-    assert!(half(1.0) < half(0.5) && half(0.5) < half(0.0));
-    assert!(half(-2.0) > half(-1.0) && half(-1.0) > half(-0.5) && half(-0.5) > half(0.0));
-    // -1 is the sphere's inverse: sin(½·π/2) of the radius.
-    assert!((half(-1.0) - std::f32::consts::FRAC_PI_4.sin()).abs() < 1e-6);
-    // -2 is that twice over.
-    let once = std::f32::consts::FRAC_PI_4.sin();
-    assert!((half(-2.0) - (once * std::f32::consts::FRAC_PI_2).sin()).abs() < 1e-6);
-    // Half way to 1 is half way between none and the sphere.
-    let sphere = Spherize::source_share(0.5);
-    assert!((half(0.5) - (0.5 + sphere) / 2.0).abs() < 1e-6);
+    // Above 0 a point reads the layer farther out: more of it is gathered
+    // into the disc; below, nearer.
+    assert!(half(1.0) > half(0.5) && half(0.5) > half(0.0));
+    assert!(half(-2.0) < half(-1.0) && half(-1.0) < half(-0.5) && half(-0.5) < half(0.0));
+    assert!((half(1.0) - 0.5f32.asin()).abs() < 1e-6);
+    assert!((half(-1.0) - 0.5f32.sin()).abs() < 1e-6);
+    assert!((half(-2.0) - 0.5f32.sin().sin()).abs() < 1e-6);
+    // Half way to 1 is half way between none and the ball.
+    assert!((half(0.5) - (0.5 + 0.5f32.asin()) / 2.0).abs() < 1e-6);
 }
 
 #[test]
@@ -666,14 +676,16 @@ fn round_lens_reads_along_each_ray_and_nothing_outside_its_disc() {
         radius: 20.0,
         convergence: 1.0,
     };
-    let sphere = Spherize {
-        center: [32.0, 32.0],
-        radius: 20.0,
-    };
-    // Inside, at full convergence, it reads as the sphere does.
-    for at in [[42.0, 32.0], [26.0, 24.0], [32.0, 32.0], [45.0, 45.0]] {
-        assert_eq!(plan.source(at), Some(sphere.source(at)), "{at:?}");
-    }
+    // 10 px right, half the radius: asin(½) = π/6 radii right.
+    let [x, y] = plan.source([42.0, 32.0]).unwrap();
+    let want = 32.0 + 20.0 * std::f32::consts::FRAC_PI_6;
+    assert!((x - want).abs() < 1e-4 && (y - 32.0).abs() < 1e-6, "{x} {y}");
+    // Up and left by 6 and 8, along the same ray.
+    let [x, y] = plan.source([26.0, 24.0]).unwrap();
+    let scale = 0.5f32.asin() / 0.5;
+    assert!((x - (32.0 - 6.0 * scale)).abs() < 1e-4, "{x}");
+    assert!((y - (32.0 - 8.0 * scale)).abs() < 1e-4, "{y}");
+    assert_eq!(plan.source([32.0, 32.0]), Some([32.0, 32.0]));
     // On and beyond the rim, nothing.
     assert_eq!(plan.source([52.0, 32.0]), None);
     assert_eq!(plan.source([60.0, 60.0]), None);

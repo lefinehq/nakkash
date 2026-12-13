@@ -518,9 +518,10 @@ pub(crate) fn spherize(pixels: &mut Pixels, values: &[ParamValue], space: &Space
     remap(pixels, space, |at| Some(plan.source(at)));
 }
 
-/// `lens`' plan: the disc of `radius` about `center` seen through a
-/// round lens that swells its middle (`convergence` above 0) or squeezes
-/// it (below 0); nothing shows outside the disc ([D156]).
+/// `lens`' plan: the disc of `radius` about `center` seen as a ball the
+/// layer is wrapped round: its middle drawn at the layer's own size, more
+/// and more of the layer gathered towards its rim (`convergence` above 0),
+/// or the other way (below 0); nothing shows outside the disc ([D156]).
 ///
 /// [D156]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D156-a-lens-bends-a-disc-by-a-share-of-the-sphere-and-cuts-the-rest.md
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -529,24 +530,26 @@ pub struct RoundLens {
     pub center: [f32; 2],
     /// The lens' radius, in px of the layer.
     pub radius: f32,
-    /// How strongly it bends, -2 to 1: 1 the sphere of [`Spherize`], 0
-    /// none, -1 the sphere turned the other way, -2 that twice over.
+    /// How strongly it bends, -2 to 1: 1 the ball, 0 none, -1 the ball
+    /// turned the other way, -2 that twice over.
     pub convergence: f32,
 }
 
 impl RoundLens {
-    /// The share of the radius from the centre at which the layer shows,
-    /// for a point `share` of the radius out (0 to 1), bent by
-    /// `convergence`. Above 0 it is that share of the way from `share` to
-    /// [`Spherize::source_share`]; below 0 the same towards its inverse,
-    /// `sin(share · π/2)`, taken once for every whole unit and a share of
-    /// once more for the rest. Every step keeps the centre and the rim and
-    /// rises all the way, so no ring of the layer shows twice.
+    /// How far from the centre the layer shows, in radii, for a point
+    /// `share` of the radius out (0 to 1), bent by `convergence`. At 1 it
+    /// is `asin(share)`: the layer laid round a ball of the lens' radius
+    /// by arc length from its front, so the middle keeps the layer's size
+    /// and the rim shows the layer π/2 radii out. Below 0 it bends towards
+    /// the inverse, `sin(share)`, taken once for every whole unit; between
+    /// whole values it is that share of the way to the next bend. Every
+    /// bend keeps the centre, its size there and its order, so no ring of
+    /// the layer shows twice.
     pub fn source_share(share: f32, convergence: f32) -> f32 {
         let share = share.clamp(0.0, 1.0);
         let bend: fn(f32) -> f32 = match convergence >= 0.0 {
-            true => Spherize::source_share,
-            false => |s| (s * std::f32::consts::FRAC_PI_2).sin(),
+            true => |s| s.min(1.0).asin(),
+            false => f32::sin,
         };
         let strength = convergence.abs();
         let whole = strength.floor();
