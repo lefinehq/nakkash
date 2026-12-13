@@ -444,6 +444,11 @@ pub enum Content {
     ///
     /// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
     Light(LightContent),
+    /// A sphere round the layer's origin, of the radius its `radius` row
+    /// gives, seen through the camera and lit by the lights ([D160]).
+    ///
+    /// [D160]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D160-a-sphere-is-a-3d-layer-drawn-exactly-per-px.md
+    Sphere,
     /// Nothing of its own: its effects apply to what is below it in its
     /// composition, mixed in by its opacity and matte.
     Filter,

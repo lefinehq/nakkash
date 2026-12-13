@@ -265,6 +265,11 @@ pub(crate) fn nodes_extent(nodes: &[Node]) -> Extent {
             }
             Node::Glyphs(draw) => drawn.union(glyphs_extent(draw)),
             Node::Image(draw) => drawn.union(Extent::Box(draw.rect)),
+            // A sphere is drawn on the canvas, never on a plane's buffer
+            // but as a composition's content, which reaches its canvas.
+            Node::Sphere(sphere) => {
+                drawn.union(sphere.bounds().map_or(Extent::Everywhere, Extent::Box))
+            }
         })
 }
 

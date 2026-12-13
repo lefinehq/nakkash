@@ -338,12 +338,25 @@ fn makes_pixels(layer: &Layer) -> bool {
         || children_make_pixels(layer)
 }
 
+/// The sphere `layer` draws, when it draws one alone ([D160]): what a
+/// crossing group resolves px by px by its surface's depth.
+///
+/// [D160]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D160-a-sphere-is-a-3d-layer-drawn-exactly-per-px.md
+pub(crate) fn sphere_of(layer: &Layer) -> Option<&crate::SphereDraw> {
+    match (layer.projection.is_none(), layer.children.as_slice()) {
+        (true, [Node::Sphere(sphere)]) => Some(sphere),
+        _ => None,
+    }
+}
+
 /// Whether a layer among `layer`'s children makes pixels ([`makes_pixels`]).
 fn children_make_pixels(layer: &Layer) -> bool {
-    layer
-        .children
-        .iter()
-        .any(|child| matches!(child, Node::Layer(layer) if makes_pixels(layer)))
+    layer.children.iter().any(|child| match child {
+        Node::Layer(layer) => makes_pixels(layer),
+        // A sphere is drawn per px by the rasteriser's own code.
+        Node::Sphere(_) => true,
+        Node::Path(_) | Node::Glyphs(_) | Node::Image(_) => false,
+    })
 }
 
 /// Whether `layer`, or a layer under it, blends by a mode only the float
@@ -873,6 +886,10 @@ impl<'a> Painter<'a> {
                 self.image(image, transform);
                 Ok(())
             }
+            Node::Sphere(sphere) => {
+                let drawn = sphere.draw(transform, self.width, self.height);
+                self.draw_pixels(Surface::Cpu(drawn))
+            }
         })
     }
 
@@ -1309,6 +1326,22 @@ impl<'a> Painter<'a> {
             let Node::Layer(layer) = child else {
                 continue;
             };
+            if let Some(sphere) = sphere_of(layer) {
+                // A sphere is drawn alone onto the canvas's grid, effects
+                // and opacity included, and is as near as its surface.
+                let Some(back) =
+                    Some((parent * layer.transform).inverse()).filter(|back| back.is_finite())
+                else {
+                    continue;
+                };
+                let drawn = self.drawn_alone_surface(std::slice::from_ref(child), parent)?;
+                planes.push(crossing::Plane {
+                    pixels: drawn.into_pixels(self.accel)?,
+                    opacity: 1.0,
+                    nearness: crossing::Nearness::Sphere(Box::new(sphere.clone()), back),
+                });
+                continue;
+            }
             let Some(projection) = &layer.projection else {
                 continue;
             };
@@ -1341,7 +1374,7 @@ impl<'a> Painter<'a> {
             planes.push(crossing::Plane {
                 pixels: laid.into_pixels(self.accel)?,
                 opacity,
-                nearness: back.rows()[2],
+                nearness: crossing::Nearness::Flat(back.rows()[2]),
             });
         }
         if planes.is_empty() {

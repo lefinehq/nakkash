@@ -64,6 +64,7 @@ Every layer has an `id`: lowercase letters, digits, `-` and `_`, starting with a
 | filter layer | A layer with only an `fx` list. It applies the effects to everything below it in its composition (see `adjust`). |
 | `camera` | The viewpoint for 2.5D layers |
 | `light` | A light that shades its composition's 3D layers: `"light":"ambient"`, `"directional"`, `"point"` or `"spot"`; it draws nothing (see [Lights](#lights)) |
+| `sphere` | A sphere round the layer's origin, of this radius in px: `"sphere":120`; always 3D, seen exactly through the camera and lit by the lights (see [Spheres](#spheres)) |
 | `audio` | A sound file played in the layer's own time; it draws nothing (see [Audio](#audio)) |
 
 3D models come in phase 2. See [Features](features.md).
@@ -81,7 +82,7 @@ Every layer can also have:
 - **`collapse`:** on a `comp` layer, `true` draws the composition's layers straight into the canvas the layer sits in, under the layer's transform and opacity: they are not clipped to the composition's canvas, its background is not drawn, and their blend modes reach what is below unless the layer has effects or masks ([D54](decisions/D054-a-collapsed-composition-draws-into-the-canvas-it-sits-in.md)). Its `mask` items cut them in the composition's own coordinates, where they land, before its effects; a mask that reaches past the canvas lets them draw there ([D135](decisions/D135-a-collapsed-composition-masks-cut-its-layers-where-they-land.md)). The layer's effects then run over that canvas, so their points and lengths are in its coordinates, not the layer's. On a flat `shapes` or `text` layer, `true` runs its effects after its transform, as After Effects runs them on a continuously rasterised layer: their points are px of the canvas it sits in, and their lengths those px times the layer's own magnification, `√|sx·sy|` of its `scale`, never less than 1 (its parents' scale and its rotation do not change them). Its masks still cut it in its own coordinates first, and a 3D one keeps its effects in its own ([D120](decisions/D120-a-collapsed-shape-or-text-layer-runs-its-effects-after-its.md))
 - **`hidden`:** `true` leaves it out of the frame but keeps it in the scene; its children still move with it
 - **`mblur`:** `true` blurs the layer along its motion. It is drawn at moments evenly spread over its composition's open shutter, each moment its whole drawing with content, effects and parents. Those drawings are averaged and then blend, fade and matte as one. Whether it draws is decided at the frame, so it doesn't fade at the ends of its span. A layer whose corners move more px over the shutter than it has samples takes one sample per px, up to 8 times as many. A `comp` layer, or one with effects, is drawn once at the frame and moved to each moment, up to 2 times as many; its composition's layers blur by that composition's own `shutter`. A layer with `particles`, which fly on with time inside the effect, is drawn at each moment, effects and all, up to 2 times as many. Adjusting layers, and layers whose effects read another layer, are drawn unblurred On a `pivot`, which draws nothing, it blurs every layer the pivot carries, at any depth.
-- **`3d`:** `true` makes the layer a plane in its composition's 3D space, seen through the composition's camera (see [Depth](#depth)). A camera and a light always are
+- **`3d`:** `true` makes the layer a plane in its composition's 3D space, seen through the composition's camera (see [Depth](#depth)). A camera, a light and a sphere always are
 - **`falloff`:** how a `point` or `spot` light fades with distance from it, against its `radius` ([D159](decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md)): `none` (the default), `smooth` or `inverse-square` (see [Lights](#lights))
 - **`auto-orient`:** how the layer turns by itself, on top of its own rotation ([D129](decisions/D129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the.md)): `off` (the default); `path`, along its motion path; or `camera`, on a 3D layer, to face the composition's camera (see [Depth](#depth))
 - **`along`:** the outline the layer rides, `"<layer id>/<item id>"`: a shape item that draws an outline, or a mask, of another layer of the same list ([D158](decisions/D158-a-layer-may-ride-an-outline-by-arc-length.md)). See [Riding an outline](#riding-an-outline)
@@ -136,6 +137,23 @@ Light layers shade every 3D layer of their composition from where it faces ([D15
 - **Without a light** a composition's 3D layers are drawn unlit, exactly as before: lighting adds no work and changes no px until a scene has a light. Flat layers are never lit.
 - **Compositions.** A `comp` layer's composition is lit by its own lights. A collapsed one's 3D layers join the outer composition and are lit by the outer lights, as they are seen through the outer camera; its own lights, as its own camera, are left out.
 - **Colour.** Shading works on the working space's values, gamma-encoded sRGB today, as blending does.
+
+## Spheres
+
+A `sphere` layer is a true sphere in its composition's 3D space ([D160](decisions/D160-a-sphere-is-a-3d-layer-drawn-exactly-per-px.md)): its outline is exact under perspective, an ellipse where the camera sees it off its axis, and every px is shaded at its own point of the surface by the composition's lights, so a planet, a pearl or a ball turns and the camera flies round it with no drawn crescents.
+
+```json
+{"id":"planet","sphere":120,"color":"#3A3EA6","at":"960 560","z":300,"rim":0.7,"bands":3},
+{"id":"ring","shapes":[{"ellipse":[380,380]},{"stroke":"#E8C67A","width":46}],"3d":true,"at":"960 560","z":300,"rotate-x":72},
+{"id":"moon","sphere":34,"color":"#D8D4CC","at":"700 400","z":160,"anim":{"radius":"34 -> 40 @0-3s"}}
+```
+
+- **Radius and colour.** `sphere` is its radius in px, the resting value of its `radius` row, which animates it (`"anim":{"radius":...}`); `radius` may not also rest at another value. `color` (white by default) is its surface's colour and animates as a light's does. It sits round the layer's origin, so `at`, `z`, parents, `rotate-*`, `orient` and `scale` place, turn and stretch it as any 3D layer: an uneven `scale` (with `scale-z`) makes it an ellipsoid, drawn as exactly.
+- **Material.** It takes the material rows of [Lights](#lights) (`ambient`, `diffuse`, `specular`, `shininess`, `metal`, `rim`, `rim-power`, `bands`, `band-softness`), shaded per px by the same function as planes on the surface's own normal. Without a light it is drawn unlit, a flat disc of its colour.
+- **Drawing.** Each px of the canvas casts the camera's ray: where it meets the sphere, the nearer hit is its point; the outline's edge is smoothed analytically, as a filled outline's is. A camera inside the sphere sees none of it, and none shows behind the camera.
+- **Order.** A sphere takes its place among the 3D layers by its centre's depth. One wholly on one side of a plane is behind or in front of it wherever both show; two spheres apart, by their power from the camera (the square of the distance to the centre less the square of the radius). A sphere a plane cuts, or two spheres that meet, are resolved px by px by the depth of the surface each shows there, as planes that cross are: a ring through a planet passes in front of it on one side and behind it on the other.
+- **Effects.** `fx` run on what the sphere draws, in px of the canvas it is seen on; `opacity`, `blend` and `matte` apply as on any layer. It has no outline in a plane, so `mask` and `finish` are errors on it, as are `3d` false and the light rows but `color` and `radius`.
+- **Motion blur.** A sphere with `mblur` is drawn afresh at each moment of the shutter.
 
 ## Bones and IK
 

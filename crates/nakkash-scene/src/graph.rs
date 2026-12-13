@@ -119,6 +119,14 @@ pub enum NodeContent {
     ///
     /// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
     Light(nakkash_format::LightContent),
+    /// A sphere round the node's origin ([D160]), its radius at rest: the
+    /// box it sits in before its `radius` row moves.
+    ///
+    /// [D160]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D160-a-sphere-is-a-3d-layer-drawn-exactly-per-px.md
+    Sphere {
+        /// Its radius at rest, in px.
+        radius: f64,
+    },
     /// Nothing of its own; its effects apply to what is below it.
     Filter,
 }

@@ -90,7 +90,14 @@ pub(super) fn lit(layer: &Layer, doc: &LayerDoc) -> Result<()> {
             Ok(())
         }
         _ => {
-            if let Some(prop) = Prop::LIGHT.into_iter().find(|&p| used(p)) {
+            // A sphere's surface has a colour and a radius (D160).
+            let sphere = matches!(layer.content, Content::Sphere);
+            let not_sphere = |p: &Prop| !(sphere && Prop::SPHERE.contains(p));
+            if let Some(prop) = Prop::LIGHT
+                .into_iter()
+                .filter(not_sphere)
+                .find(|&p| used(p))
+            {
                 let e = Diagnostic::new(
                     Kind::Invalid,
                     format!(

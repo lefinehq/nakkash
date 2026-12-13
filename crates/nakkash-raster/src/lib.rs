@@ -59,6 +59,7 @@ mod render;
 mod screen;
 pub mod shade;
 mod sound;
+mod sphere;
 mod style;
 pub mod taper;
 mod total;
@@ -116,6 +117,7 @@ pub use radial::{
 };
 pub use render::{Quality, RenderOptions, Simd, render, render_on, render_with, simd_level};
 pub use sound::{Heard, level};
+pub use sphere::SphereDraw;
 pub use style::{
     CAPS, Cap, Color, Dashes, DrawStyle, FILL_RULES, FillRule, Gradient, GradientShape, JOINS,
     Join, Paint, Stop, StrokeStyle, WIDTH_SPACES, WidthSpace,

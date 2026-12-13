@@ -399,7 +399,7 @@ const LAYER_ROWS: [PropertySpec; 31] = transform!(
         broadcast: false,
         spatial: false,
         integral: false,
-        doc: "the colour of a light's light; its alpha is not read",
+        doc: "the colour of a light's light, whose alpha is not read, or of a sphere's surface",
     },
     number_row(
         "intensity",
@@ -411,7 +411,8 @@ const LAYER_ROWS: [PropertySpec; 31] = transform!(
         "radius",
         500.0,
         Some((1.0, f64::INFINITY)),
-        "the distance in px a point or spot light's `falloff` is measured against",
+        "the distance in px a point or spot light's `falloff` is measured against, or a \
+         sphere's radius (its `sphere` key gives it at rest)",
     ),
     number_row(
         "cone",
@@ -613,13 +614,15 @@ impl Prop {
     ///
     /// [D158]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D158-a-layer-may-ride-an-outline-by-arc-length.md
     pub const ALONG_PROGRESS: Prop = Prop::layer(16);
-    /// The colour of a light ([D159]).
+    /// The colour of a light ([D159]), or of a sphere's surface ([D160]).
     ///
     /// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
+    /// [D160]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D160-a-sphere-is-a-3d-layer-drawn-exactly-per-px.md
     pub const COLOR: Prop = Prop::layer(17);
     /// How strong a light is.
     pub const INTENSITY: Prop = Prop::layer(18);
-    /// The distance a point or spot light's falloff is measured against.
+    /// The distance a point or spot light's falloff is measured against, or
+    /// a sphere's radius.
     pub const RADIUS: Prop = Prop::layer(19);
     /// The whole angle of a spot light's cone, in degrees.
     pub const CONE: Prop = Prop::layer(20);
@@ -670,6 +673,12 @@ impl Prop {
         Prop::CONE,
         Prop::CONE_FEATHER,
     ];
+
+    /// The light rows a sphere takes too: its surface's colour and its
+    /// radius ([D160]).
+    ///
+    /// [D160]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D160-a-sphere-is-a-3d-layer-drawn-exactly-per-px.md
+    pub const SPHERE: [Prop; 2] = [Prop::COLOR, Prop::RADIUS];
 
     /// The material of a 3D layer, how lights shade it: rows only a 3D
     /// layer that draws (not a camera or a light) may set or animate.

@@ -7,6 +7,7 @@ mod item;
 mod light;
 mod ride;
 mod rig;
+mod sphere;
 mod text;
 
 use std::collections::HashSet;
@@ -33,8 +34,8 @@ use crate::parse::key::{
     COLLAPSE, COMP, COMPS, CONTINUOUS, CROP, CUTOUT, DUR, FALLOFF, FILL, FINISH as FINISH_KEY, FIT,
     FONT, FPS, FX, HIDDEN_FROM, ID, IK, IMAGE, IN, LABELS, LAYERS, LIGHT, MASK, MATTE, MOTION,
     NAKKASH, OFFSET, OUT, OVERRIDES, PARAGRAPHS, PARENT, PIVOT, PRESETS, RECT, RUNS, SEEN_BY,
-    SHAPES as SHAPES_KEY, SHUTTER, SIZE, SPAN, STRETCH, STYLE, TEXT, THREE_D, TRACKS, VIDEO,
-    comp_path, layer_path,
+    SHAPES as SHAPES_KEY, SHUTTER, SIZE, SPAN, SPHERE, STRETCH, STYLE, TEXT, THREE_D, TRACKS,
+    VIDEO, comp_path, layer_path,
 };
 use crate::parse::layer_keys;
 use crate::preset::{PresetSpec, Start, expand_as_anim, lookup, names};
@@ -675,9 +676,14 @@ fn layer(doc: &LayerDoc, context: &Context, before: Option<(Time, Time)>) -> Res
     };
     let layer = Layer {
         adjust: adjusts(doc, &layer)?,
-        three_d: layer.three_d || matches!(layer.content, Content::Camera(_) | Content::Light(_)),
+        three_d: layer.three_d
+            || matches!(
+                layer.content,
+                Content::Camera(_) | Content::Light(_) | Content::Sphere
+            ),
         ..layer
     };
+    let layer = sphere::rounded(layer, doc)?;
     depth(&layer, doc)?;
     light::lit(&layer, doc)?;
     ride::ride_alone(&layer, doc)?;
@@ -1414,8 +1420,8 @@ fn layer_id(id: &str) -> Result<()> {
 }
 
 /// The keys that say what a layer draws, of which it has exactly one.
-pub const CONTENT_KEYS: [&str; 11] = [
-    TEXT, RECT, SHAPES_KEY, COMP, IMAGE, VIDEO, AUDIO, PIVOT, CAMERA, LIGHT, BONE,
+pub const CONTENT_KEYS: [&str; 12] = [
+    TEXT, RECT, SHAPES_KEY, COMP, IMAGE, VIDEO, AUDIO, PIVOT, CAMERA, LIGHT, SPHERE, BONE,
 ];
 
 /// A layer draws exactly one of [`CONTENT_KEYS`]. None is `Missing` and two
@@ -1432,6 +1438,7 @@ fn content(doc: &LayerDoc, context: &Context) -> Result<Content> {
         doc.pivot.is_some(),
         doc.camera.is_some(),
         doc.light.is_some(),
+        doc.sphere.is_some(),
         doc.bone.is_some(),
     ];
     let mut keys = CONTENT_KEYS
@@ -1528,6 +1535,7 @@ fn content(doc: &LayerDoc, context: &Context) -> Result<Content> {
             ),
         },
         LIGHT => light::content(doc).map(Content::Light),
+        SPHERE => sphere::radius(doc).map(|_| Content::Sphere),
         BONE => Ok(Content::Bone(
             doc.bone.as_ref().expect("written").parse_at(BONE)?,
         )),
@@ -2533,6 +2541,10 @@ fn known_box(layer: &Layer, context: &Context) -> Option<Rect> {
             .map(|c| Rect::new(0.0, 0.0, f64::from(c.size.width), f64::from(c.size.height))),
         Content::Image(image) => Some(image.frame),
         Content::Video(video) => Some(video.frame),
+        Content::Sphere => layer
+            .value(Prop::RADIUS)
+            .and_then(|r| r.as_number())
+            .map(|r| Rect::new(-r, -r, r, r)),
         Content::Shapes(_)
         | Content::Audio(_)
         | Content::Pivot

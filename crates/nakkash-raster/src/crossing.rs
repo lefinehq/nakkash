@@ -17,7 +17,14 @@
 //!   [`SUBSAMPLES`] × [`SUBSAMPLES`] points across it, each laid in its own
 //!   order, so the meeting line is smoothed as an outline's edge is.
 //!
+//! - **Spheres.** A sphere's nearness is `1 / depth` of where the ray
+//!   through the point meets it, or meets its limb nearest, exact at any
+//!   point ([D160]); it takes part as a plane does.
+//!
 //! [D131]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D131-planes-that-cross-are-resolved-px-by-px.md
+//! [D160]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D160-a-sphere-is-a-3d-layer-drawn-exactly-per-px.md
+
+use kurbo::{Affine, Point};
 
 use crate::blend::BlendMode;
 use crate::pixels::{Pixel, Pixels};
@@ -38,16 +45,29 @@ pub(crate) struct Plane {
     pub(crate) pixels: Pixels,
     /// Its opacity, 0 to 1.
     pub(crate) opacity: f32,
-    /// Its nearness, `1 / w`, at a point `(x, y)` of the canvas:
-    /// `n[0]·x + n[1]·y + n[2]`, the last row of the inverse of its map
-    /// to the canvas.
-    pub(crate) nearness: [f64; 3],
+    /// Its nearness at each point of the canvas.
+    pub(crate) nearness: Nearness,
+}
+
+/// How near a member of a crossing group is at a point of the canvas: `1 /
+/// w`, with `w` its depth in front of the camera.
+pub(crate) enum Nearness {
+    /// A plane's, `n[0]·x + n[1]·y + n[2]` at `(x, y)`: the last row of
+    /// the inverse of its map to the canvas.
+    Flat([f64; 3]),
+    /// A sphere's, cast at the point its second maps the canvas's px to.
+    Sphere(Box<crate::SphereDraw>, Affine),
 }
 
 impl Plane {
     fn nearness_at(&self, x: f64, y: f64) -> f64 {
-        let [a, b, c] = self.nearness;
-        a * x + b * y + c
+        match &self.nearness {
+            Nearness::Flat([a, b, c]) => a * x + b * y + c,
+            Nearness::Sphere(sphere, back) => {
+                let at = *back * Point::new(x, y);
+                sphere.nearness(at.x, at.y)
+            }
+        }
     }
 }
 

@@ -27,6 +27,7 @@ pub mod rig;
 mod round;
 mod shape;
 pub mod space;
+pub mod sphere;
 mod state;
 mod text;
 mod track;

@@ -1704,3 +1704,94 @@ fn a_collapsed_comps_3d_layers_take_the_lights_of_the_canvas_they_join() {
     let own = scene(sun, "").replace(r#","collapse":true"#, "");
     assert_eq!(colours(&own, &points), [[60, 60, 60]]);
 }
+
+/// An 80x80 black scene with a red sphere of radius 20 in the middle at
+/// depth 0, and `others` after it.
+fn ball(others: &str) -> String {
+    format!(
+        r##"{{"nakkash":1,"size":"80x80","fps":10,"dur":"1s","bg":"#000000","layers":[
+            {{"id":"ball","sphere":20,"color":"#FF0000","at":"40 40"}}{others}]}}"##
+    )
+}
+
+#[test]
+fn an_unlit_sphere_is_a_disc_of_its_colour_with_a_smooth_edge() {
+    let scene = ball("");
+    assert_eq!(
+        colours(&scene, &[(40, 40), (2, 2)]),
+        [[255, 0, 0], [0, 0, 0]]
+    );
+    let drawn = session(&scene)
+        .render_with(0.0, nakkash_raster::RenderOptions::GOLDEN)
+        .unwrap();
+    // Some px of its edge are covered in part.
+    let partly = drawn
+        .pixels()
+        .chunks(4)
+        .filter(|p| p[0] > 0 && p[0] < 250)
+        .count();
+    assert!(partly > 20, "{partly}");
+}
+
+#[test]
+fn a_lit_sphere_is_shaded_across_its_face() {
+    // A sun from the camera's left: the left of the ball lit, the right dark.
+    let sun = r#",{"id":"sun","light":"directional","rotate-y":60}"#;
+    let [left, middle, right] = colours(&ball(sun), &[(28, 40), (40, 40), (52, 40)])[..] else {
+        panic!("three points");
+    };
+    assert!(
+        left[0] != right[0] && middle[0] > 0,
+        "{left:?} {middle:?} {right:?}"
+    );
+}
+
+#[test]
+fn a_sphere_wholly_on_one_side_of_a_plane_is_ordered_against_it() {
+    let plane = |z: i32| {
+        format!(
+            r##",{{"id":"wall","rect":"80x80","fill":"#00FF00","3d":true,"at":"40 40","z":{z}}}"##
+        )
+    };
+    assert_eq!(painted(&ball(&plane(60))), ["wall", "ball"]);
+    assert_eq!(painted(&ball(&plane(-60))), ["ball", "wall"]);
+    assert_eq!(colours(&ball(&plane(60)), &[(40, 40)]), [[255, 0, 0]]);
+    assert_eq!(colours(&ball(&plane(-60)), &[(40, 40)]), [[0, 255, 0]]);
+}
+
+#[test]
+fn a_plane_through_a_sphere_is_resolved_px_by_px() {
+    // A plane tilted through the ball's centre: nearer than its surface on
+    // one side of the middle, farther on the other.
+    let wall = r##",{"id":"wall","rect":"120x120","fill":"#00FF00","3d":true,"at":"40 40","rotate-x":60}"##;
+    let session = session(&ball(wall));
+    let state = session.frame(0.0).expect("a frame");
+    assert_eq!(paint_groups(&state), [vec![0, 1]]);
+    let [above, middle, below] = colours(&ball(wall), &[(40, 27), (40, 40), (40, 53)])[..] else {
+        panic!("three points");
+    };
+    assert_eq!(
+        middle,
+        [255, 0, 0],
+        "the ball's front is nearer at its centre"
+    );
+    let green = [0, 255, 0];
+    let red = [255, 0, 0];
+    assert!(
+        (above == green && below == red) || (above == red && below == green),
+        "{above:?} {below:?}"
+    );
+}
+
+#[test]
+fn two_spheres_apart_are_ordered_and_two_that_meet_are_one_group() {
+    let small =
+        |z: i32| format!(r##",{{"id":"pea","sphere":8,"color":"#0000FF","at":"40 40","z":{z}}}"##);
+    assert_eq!(painted(&ball(&small(-60))), ["ball", "pea"]);
+    assert_eq!(painted(&ball(&small(60))), ["pea", "ball"]);
+    let session = session(&ball(&small(-20)));
+    let state = session.frame(0.0).expect("a frame");
+    assert_eq!(paint_groups(&state), [vec![0, 1]]);
+    // The pea sticks out of the ball's front.
+    assert_eq!(colours(&ball(&small(-20)), &[(40, 40)]), [[0, 0, 255]]);
+}

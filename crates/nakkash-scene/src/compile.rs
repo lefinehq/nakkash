@@ -315,6 +315,7 @@ impl Build<'_> {
             }
             NodeContent::Image(image) => image.frame,
             NodeContent::Video(video) => video.frame,
+            NodeContent::Sphere { radius } => Rect::new(-radius, -radius, *radius, *radius),
             NodeContent::Shapes(_)
             | NodeContent::Audio(_)
             | NodeContent::Pivot
@@ -372,6 +373,12 @@ impl Build<'_> {
             Content::Bone(bone) => NodeContent::Bone(*bone),
             Content::Camera(camera) => NodeContent::Camera { aim: camera.aim },
             Content::Light(light) => NodeContent::Light(*light),
+            Content::Sphere => NodeContent::Sphere {
+                radius: layer
+                    .value(Prop::RADIUS)
+                    .and_then(|r| r.as_number())
+                    .expect("validation gives a sphere its radius"),
+            },
             Content::Filter => NodeContent::Filter,
         })
     }

@@ -49,7 +49,8 @@ fn nothing_drawn(layer: &Layer) -> Option<&'static str> {
         | Content::Shapes(_)
         | Content::Comp(_)
         | Content::Image(_)
-        | Content::Video(_) => None,
+        | Content::Video(_)
+        | Content::Sphere => None,
     }
 }
 

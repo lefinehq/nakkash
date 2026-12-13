@@ -48,6 +48,7 @@ impl NodeState {
             | ContentState::Comp(..)
             | ContentState::Image(_)
             | ContentState::Video { .. } => Some(self.own_box),
+            ContentState::Sphere => Some(self.local_bounds),
             ContentState::Audio
             | ContentState::Pivot
             | ContentState::Bone

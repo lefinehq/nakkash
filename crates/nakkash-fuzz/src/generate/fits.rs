@@ -4,7 +4,7 @@
 //! outline may set (`Prop::DEPTH`, `Prop::CAMERA`, `Prop::PLAYED`,
 //! `Prop::ALONG_PROGRESS`), the rows of lights by their kind and the
 //! material of the 3D layers they shade (`Prop::LIGHT`, `Prop::MATERIAL`,
-//! D159), the keys only some
+//! D159), a sphere's colour and radius (`Prop::SPHERE`, D160), the keys only some
 //! contents take (`ONLY_ON`), and a row's own needs, keys apart and
 //! contents it is not drawn on.
 
@@ -26,14 +26,18 @@ pub fn property(name: &str, layer: &Map<String, Value>, content: &str) -> bool {
     };
     let camera = content == key::CAMERA;
     let light = light_kind(layer, content);
-    let deep = camera || light.is_some() || layer.get(key::THREE_D) == Some(&Value::Bool(true));
+    // A sphere is always 3D, and its surface has a colour and a radius
+    // (D160).
+    let sphere = content == key::SPHERE;
+    let deep =
+        camera || sphere || light.is_some() || layer.get(key::THREE_D) == Some(&Value::Bool(true));
     let depth = deep || !Prop::DEPTH.contains(&prop);
     let takes = |kind: &LightKind| kind.takes(prop.name());
     let aims = camera || light.is_some_and(takes) || !Prop::CAMERA.contains(&prop);
     // A light takes the light rows of its kind, and no other layer any.
     let lights = match light {
         Some(kind) => !(Prop::LIGHT.contains(&prop) || Prop::AIM.contains(&prop)) || takes(kind),
-        None => !Prop::LIGHT.contains(&prop),
+        None => !Prop::LIGHT.contains(&prop) || (sphere && Prop::SPHERE.contains(&prop)),
     };
     // Lights shade the 3D layers that draw.
     let shaded = !Prop::MATERIAL.contains(&prop) || (deep && !camera && light.is_none());

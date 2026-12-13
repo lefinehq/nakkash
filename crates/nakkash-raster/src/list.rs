@@ -48,6 +48,11 @@ pub enum Node {
     Glyphs(GlyphDraw),
     /// A picture stretched over a rectangle.
     Image(ImageDraw),
+    /// A sphere seen through a camera ([D160]), drawn per px of the canvas;
+    /// its coordinates are the canvas's its camera sees.
+    ///
+    /// [D160]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D160-a-sphere-is-a-3d-layer-drawn-exactly-per-px.md
+    Sphere(crate::SphereDraw),
 }
 
 /// A group of nodes drawn together.

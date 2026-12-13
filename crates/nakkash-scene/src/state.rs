@@ -106,6 +106,11 @@ pub enum ContentState {
     Camera,
     /// Nothing; a light, which [`FrameState::lights`] holds while it shows.
     Light,
+    /// A sphere round the node's origin, of the radius its `radius` row
+    /// gives at this frame ([D160]).
+    ///
+    /// [D160]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D160-a-sphere-is-a-3d-layer-drawn-exactly-per-px.md
+    Sphere,
     /// Nothing of its own; its effects apply to what is below it.
     Filter,
 }

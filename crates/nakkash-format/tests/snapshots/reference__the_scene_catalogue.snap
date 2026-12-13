@@ -47,6 +47,7 @@ expression: text
     "camera",
     "light",
     "falloff",
+    "sphere",
     "bone",
     "font",
     "fill",
@@ -325,7 +326,7 @@ expression: text
       "range": null,
       "broadcast": false,
       "spatial": false,
-      "doc": "the colour of a light's light; its alpha is not read"
+      "doc": "the colour of a light's light, whose alpha is not read, or of a sphere's surface"
     },
     {
       "name": "intensity",
@@ -355,7 +356,7 @@ expression: text
       ],
       "broadcast": false,
       "spatial": false,
-      "doc": "the distance in px a point or spot light's `falloff` is measured against"
+      "doc": "the distance in px a point or spot light's `falloff` is measured against, or a sphere's radius (its `sphere` key gives it at rest)"
     },
     {
       "name": "cone",

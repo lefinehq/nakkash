@@ -405,11 +405,11 @@ fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
 
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
+pub(crate) fn sub(a: Vec3, b: Vec3) -> Vec3 {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
-fn scale(a: Vec3, k: f64) -> Vec3 {
+pub(crate) fn scale(a: Vec3, k: f64) -> Vec3 {
     [a[0] * k, a[1] * k, a[2] * k]
 }
 
@@ -419,11 +419,11 @@ fn add(to: &mut Vec3, a: Vec3) {
     }
 }
 
-fn dot(a: Vec3, b: Vec3) -> f64 {
+pub(crate) fn dot(a: Vec3, b: Vec3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
+pub(crate) fn cross(a: Vec3, b: Vec3) -> Vec3 {
     [
         a[1] * b[2] - a[2] * b[1],
         a[2] * b[0] - a[0] * b[2],
@@ -431,12 +431,12 @@ fn cross(a: Vec3, b: Vec3) -> Vec3 {
     ]
 }
 
-fn length(a: Vec3) -> f64 {
+pub(crate) fn length(a: Vec3) -> f64 {
     dot(a, a).sqrt()
 }
 
 /// `a` scaled to length 1; `None` for a vector of no length.
-fn unit(a: Vec3) -> Option<Vec3> {
+pub(crate) fn unit(a: Vec3) -> Option<Vec3> {
     let l = length(a);
     (l > 0.0 && l.is_finite()).then(|| scale(a, 1.0 / l))
 }

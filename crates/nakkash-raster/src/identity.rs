@@ -492,6 +492,11 @@ impl Identities {
                 h.rect(*rect);
                 h.id()
             }
+            Node::Sphere(sphere) => {
+                let mut h = Hasher::new("sphere");
+                crate::sphere::ident(&mut h, sphere);
+                h.id()
+            }
         }
     }
 
