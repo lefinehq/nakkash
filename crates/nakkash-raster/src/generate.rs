@@ -929,7 +929,7 @@ pub(crate) fn value_noise(p: [f32; 3], seed: u32, kind: usize) -> f32 {
 }
 
 /// A lattice point's value, 0 to 1, hashed from its coordinates and seed.
-fn lattice([x, y, z]: [i32; 3], seed: u32) -> f32 {
+pub(crate) fn lattice([x, y, z]: [i32; 3], seed: u32) -> f32 {
     let mut h = seed.wrapping_mul(0x9E37_79B9)
         ^ (x as u32).wrapping_mul(0x85EB_CA6B)
         ^ (y as u32).wrapping_mul(0xC2B2_AE35)
