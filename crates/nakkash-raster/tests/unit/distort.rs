@@ -679,7 +679,10 @@ fn round_lens_reads_along_each_ray_and_nothing_outside_its_disc() {
     // 10 px right, half the radius: asin(½) = π/6 radii right.
     let [x, y] = plan.source([42.0, 32.0]).unwrap();
     let want = 32.0 + 20.0 * std::f32::consts::FRAC_PI_6;
-    assert!((x - want).abs() < 1e-4 && (y - 32.0).abs() < 1e-6, "{x} {y}");
+    assert!(
+        (x - want).abs() < 1e-4 && (y - 32.0).abs() < 1e-6,
+        "{x} {y}"
+    );
     // Up and left by 6 and 8, along the same ray.
     let [x, y] = plan.source([26.0, 24.0]).unwrap();
     let scale = 0.5f32.asin() / 0.5;
