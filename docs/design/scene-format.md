@@ -332,7 +332,7 @@ An `expand` moves every side of an outline `amount` px to its left, which is out
 | `tint` | `amount` | `black`, `white`, `amount` | |
 | `tritone` | `midtones` | `shadows`, `midtones`, `highlights`, `blend` | |
 | `posterize` | `level` | `level` | |
-| `add-noise` | `amount` | `amount`, `seed` | `color`: `off`, `on`; `clipping`: `off`, `on` |
+| `add-noise` | `amount` | `amount`, `seed` | `color`: `on`, `off`; `clipping`: `on`, `off` |
 | `hue-saturation` | `hue` | `hue`, `saturation`, `lightness`, `colorize-hue`, `colorize-saturation`, `colorize-lightness` | `mode`: `adjust`, `colorize` |
 | `color-cycle` | `phase-from` | `red`, `green`, `blue`, `alpha`, `shift`, `repetitions`, `blend` | `add-from`: `intensity`, `red`, `green`, `blue`, `hue`, `lightness`, `saturation`, `value`, `alpha`, `zero`; `add-mode`: `wrap`, `clamp`, `average`, `screen`; `modify`: `all`, `red`, `green`, `blue`, `red-green`, `green-blue`, `red-blue`, `hue`, `lightness`, `saturation`, `hue-lightness`, `lightness-saturation`, `hue-saturation`, `none`; `interpolate`: `on`, `off`; `modify-alpha`: `on`, `off` |
 | `exposure` | `exposure` | `exposure`, `offset`, `gamma` | `space`: `linear`, `gamma` |

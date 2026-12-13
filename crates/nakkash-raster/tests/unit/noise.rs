@@ -34,8 +34,9 @@ fn noised(mut pixels: Pixels, values: [f32; 4], space: &Space) -> Pixels {
         &[
             Number(amount),
             Number(seed),
-            Choice(color as u8),
-            Choice(clipping as u8),
+            // `on` is each setting's first choice.
+            Choice(1 - color as u8),
+            Choice(1 - clipping as u8),
         ],
         space,
     );
@@ -237,7 +238,7 @@ fn the_pattern_sticks_to_the_layer_px_as_it_moves() {
 #[test]
 fn the_plan_reads_its_values_in_order() {
     let plan = noise_plan(
-        &[Number(0.25), Number(7.0), Choice(0), Choice(0)],
+        &[Number(0.25), Number(7.0), Choice(1), Choice(1)],
         &space(Affine::IDENTITY, 4.0),
     );
     assert_eq!(

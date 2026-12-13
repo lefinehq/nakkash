@@ -3461,14 +3461,14 @@ pub static EFFECTS: [ItemKind; 59] = [
         settings: &[
             SettingSpec {
                 name: "color",
-                choices: &["off", "on"],
+                choices: &["on", "off"],
                 default: "on",
                 doc: "`on` moves each colour channel by a draw of its own; `off` moves all three \
                       by one, so the noise is grey",
             },
             SettingSpec {
                 name: "clipping",
-                choices: &["off", "on"],
+                choices: &["on", "off"],
                 default: "on",
                 doc: "`on` holds levels moved past black or white there; `off` brings them round \
                       from the other end",

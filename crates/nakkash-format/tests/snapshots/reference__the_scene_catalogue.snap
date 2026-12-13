@@ -2518,8 +2518,8 @@ expression: text
         {
           "name": "color",
           "choices": [
-            "off",
-            "on"
+            "on",
+            "off"
           ],
           "default": "on",
           "doc": "`on` moves each colour channel by a draw of its own; `off` moves all three by one, so the noise is grey"
@@ -2527,8 +2527,8 @@ expression: text
         {
           "name": "clipping",
           "choices": [
-            "off",
-            "on"
+            "on",
+            "off"
           ],
           "default": "on",
           "doc": "`on` holds levels moved past black or white there; `off` brings them round from the other end"

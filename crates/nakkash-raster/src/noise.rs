@@ -94,10 +94,10 @@ pub(crate) fn noise_plan(values: &[ParamValue], space: &Space) -> Noise {
     Noise {
         amount: number(values, 0),
         seed: Noise::moment_seed(space.time, seed),
-        color: choice(values, 2) == 1,
+        color: choice(values, 2) == 0,
         clipping: match choice(values, 3) {
-            0 => Clipping::Wrap,
-            _ => Clipping::Clip,
+            0 => Clipping::Clip,
+            _ => Clipping::Wrap,
         },
     }
 }
