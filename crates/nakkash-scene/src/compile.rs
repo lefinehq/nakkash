@@ -320,6 +320,7 @@ impl Build<'_> {
             | NodeContent::Pivot
             | NodeContent::Bone(_)
             | NodeContent::Camera { .. }
+            | NodeContent::Light(_)
             | NodeContent::Filter => Rect::ZERO,
         }
     }
@@ -370,6 +371,7 @@ impl Build<'_> {
             Content::Pivot => NodeContent::Pivot,
             Content::Bone(bone) => NodeContent::Bone(*bone),
             Content::Camera(camera) => NodeContent::Camera { aim: camera.aim },
+            Content::Light(light) => NodeContent::Light(*light),
             Content::Filter => NodeContent::Filter,
         })
     }

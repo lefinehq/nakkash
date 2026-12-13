@@ -440,6 +440,10 @@ pub enum Content {
     Bone(Bone),
     /// Nothing: the viewpoint of its composition's 3D layers.
     Camera(CameraContent),
+    /// Nothing: a light that shades its composition's 3D layers ([D159]).
+    ///
+    /// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
+    Light(LightContent),
     /// Nothing of its own: its effects apply to what is below it in its
     /// composition, mixed in by its opacity and matte.
     Filter,
@@ -450,6 +454,23 @@ pub enum Content {
 pub struct CameraContent {
     /// It turns to look at its `target`, which the layer sets or animates:
     /// a two-node camera. Otherwise it looks along its own depth axis.
+    pub aim: bool,
+}
+
+/// A light ([D159]): its kind, how it fades, and where it shines.
+///
+/// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LightContent {
+    /// The kind of light, a row of [`LIGHT_KINDS`](crate::light::LIGHT_KINDS).
+    pub kind: &'static crate::light::LightKind,
+    /// How it fades with distance, a row of
+    /// [`FALLOFFS`](crate::light::FALLOFFS); `none` for a kind that does
+    /// not fade.
+    pub falloff: &'static crate::light::Falloff,
+    /// It turns to shine towards its `target`, which the layer sets or
+    /// animates, as a two-node camera looks. Otherwise it shines along its
+    /// own depth axis.
     pub aim: bool,
 }
 

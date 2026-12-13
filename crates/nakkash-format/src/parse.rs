@@ -74,6 +74,10 @@ pub mod key {
     pub const PIVOT: &str = "pivot";
     /// A layer that draws nothing and is the viewpoint of its composition's 3D layers.
     pub const CAMERA: &str = "camera";
+    /// A light (D159): the kind of light the layer is, which draws nothing.
+    pub const LIGHT: &str = "light";
+    /// Layer key: how a point or spot light fades with distance (D159).
+    pub const FALLOFF: &str = "falloff";
     /// A layer that draws nothing, for others to move with, and that runs
     /// for a length from its anchor (D127).
     pub const BONE: &str = "bone";
@@ -222,7 +226,7 @@ pub const COMP_REQUIRED: [&str; 3] = [key::SIZE, key::DUR, key::LAYERS];
 /// The keys allowed on a layer besides property names, in the order of
 /// `LayerDoc`'s fields. A property in the registry is also a layer key,
 /// holding its resting value; [`layer_keys`] lists both.
-pub const LAYER_KEYS: [&str; 49] = [
+pub const LAYER_KEYS: [&str; 51] = [
     key::ID,
     key::INHERITS,
     key::TEXT,
@@ -235,6 +239,8 @@ pub const LAYER_KEYS: [&str; 49] = [
     key::AUDIO,
     key::PIVOT,
     key::CAMERA,
+    key::LIGHT,
+    key::FALLOFF,
     key::BONE,
     key::FONT,
     key::FILL,

@@ -188,12 +188,18 @@ fn changed_nodes(before: &CompGraph, after: &CompGraph) -> Vec<bool> {
         }
     }
     // The camera a composition is seen through places every node in space,
-    // and a camera changes with what it moves with, so this comes last.
+    // its lights shade every 3D node, and a camera or a light changes with
+    // what it moves with, so this comes last.
     let cameras = |c: &CompGraph| {
         c.nodes
             .iter()
             .enumerate()
-            .filter(|(_, n)| matches!(n.content, NodeContent::Camera { .. }))
+            .filter(|(_, n)| {
+                matches!(
+                    n.content,
+                    NodeContent::Camera { .. } | NodeContent::Light(_)
+                )
+            })
             .map(|(i, _)| i)
             .collect::<Vec<_>>()
     };

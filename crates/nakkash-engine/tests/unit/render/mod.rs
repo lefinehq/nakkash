@@ -1135,7 +1135,7 @@ fn a_collapsed_composition_joins_the_outer_camera() {
     let ContentState::Comp(_, Some(inner)) = &held.content else {
         panic!("a shown composition");
     };
-    let inner = joined(inner, &state.view, held);
+    let inner = joined(inner, Sight::of(&state), held);
     assert_eq!(inner.view, state.view);
     let plane = inner.nodes[0].plane.unwrap();
     // Corner (0, 0) of the card: 10 px left and 5 px up of the
@@ -1637,4 +1637,70 @@ fn planes_that_do_not_cross_draw_whole(#[case] turn: f64, #[case] z: f64) {
             .iter()
             .all(|node| !matches!(node, Node::Layer(layer) if layer.crossing))
     );
+}
+
+/// A 3D grey (#808080) plane facing the camera, lit by `lights`, in an
+/// 80x80 black scene, with `keys` added to the plane.
+fn shaded(lights: &str, keys: &str) -> String {
+    format!(
+        r##"{{"nakkash":1,"size":"80x80","fps":10,"dur":"1s","bg":"#000000","layers":[
+            {{"id":"plane","rect":"60x60","fill":"#808080","3d":true{keys}}},
+            {{"id":"flat","rect":"10x10","fill":"#808080","at":"5 5"}}{lights}]}}"##
+    )
+}
+
+#[test]
+fn lights_shade_3d_layers_and_leave_flat_ones_and_unlit_scenes_alone() {
+    let points = [(40, 40), (5, 5)];
+    let unlit = colours(&shaded("", ""), &points);
+    assert_eq!(unlit, [[130, 130, 130], [130, 130, 130]]);
+    // A white ambient light the plane takes whole changes nothing.
+    let ambient = r#",{"id":"fill","light":"ambient"}"#;
+    assert_eq!(colours(&shaded(ambient, ""), &points), unlit);
+    // Half of it, or a coloured one, multiplies the plane, not the flat layer.
+    let half = r##",{"id":"fill","light":"ambient","color":"#FF0000","intensity":0.5}"##;
+    assert_eq!(
+        colours(&shaded(half, ""), &points),
+        [[60, 0, 0], [130, 130, 130]]
+    );
+    // A sun turned 60° from the plane's normal gives it half its colour.
+    let sun = r#",{"id":"sun","light":"directional","rotate-y":60}"#;
+    assert_eq!(colours(&shaded(sun, ""), &points)[0], [60, 60, 60]);
+    // Its material: no diffuse, and the sun leaves it black.
+    assert_eq!(
+        colours(&shaded(sun, r#","diffuse":0"#), &points)[0],
+        [0, 0, 0]
+    );
+}
+
+#[test]
+fn a_hidden_light_or_one_outside_its_span_shades_nothing() {
+    let points = [(40, 40)];
+    let unlit = colours(&shaded("", ""), &points);
+    for light in [
+        r#",{"id":"sun","light":"directional","rotate-y":60,"hidden":true}"#,
+        r#",{"id":"sun","light":"directional","rotate-y":60,"span":"0.5s-1s"}"#,
+    ] {
+        assert_eq!(colours(&shaded(light, ""), &points), unlit, "{light}");
+    }
+}
+
+#[test]
+fn a_collapsed_comps_3d_layers_take_the_lights_of_the_canvas_they_join() {
+    let scene = |inner_light: &str, outer_light: &str| {
+        format!(
+            r##"{{"nakkash":1,"size":"80x80","fps":10,"dur":"1s","bg":"#000000",
+              "comps":{{"card":{{"size":"80x80","dur":"1s","layers":[
+                {{"id":"plane","rect":"60x60","fill":"#808080","3d":true}}{inner_light}]}}}},
+              "layers":[{{"id":"c","comp":"card","collapse":true}}{outer_light}]}}"##
+        )
+    };
+    let sun = r#",{"id":"sun","light":"directional","rotate-y":60}"#;
+    let points = [(40, 40)];
+    // Its own light is left out, as its own camera is; the outer one shades it.
+    assert_eq!(colours(&scene(sun, ""), &points), [[130, 130, 130]]);
+    assert_eq!(colours(&scene("", sun), &points), [[60, 60, 60]]);
+    // Uncollapsed, the composition is drawn under its own lights.
+    let own = scene(sun, "").replace(r#","collapse":true"#, "");
+    assert_eq!(colours(&own, &points), [[60, 60, 60]]);
 }

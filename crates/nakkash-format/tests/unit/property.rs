@@ -88,6 +88,23 @@ fn rest_comes_from_at_the_box_or_the_row() {
             Value::Number(0.0),
             // The start of the outline it rides.
             Value::Number(0.0),
+            // A light: white, at full strength, its reach and its cone.
+            Value::Color([1.0; 4]),
+            Value::Number(1.0),
+            Value::Number(500.0),
+            Value::Number(90.0),
+            Value::Number(0.0),
+            // A material that takes its light whole, with no highlight,
+            // rim or bands.
+            Value::Number(1.0),
+            Value::Number(1.0),
+            Value::Number(0.0),
+            Value::Number(32.0),
+            Value::Number(0.0),
+            Value::Number(0.0),
+            Value::Number(2.0),
+            Value::Number(0.0),
+            Value::Number(0.0),
         ]
     );
 }
@@ -113,11 +130,25 @@ fn names_list_follows_registry_order() {
             "target",
             "target-z",
             "remap",
-            "along-progress"
+            "along-progress",
+            "color",
+            "intensity",
+            "radius",
+            "cone",
+            "cone-feather",
+            "ambient",
+            "diffuse",
+            "specular",
+            "shininess",
+            "metal",
+            "rim",
+            "rim-power",
+            "bands",
+            "band-softness"
         ]
     );
     assert_eq!(
-        target_names().skip(17).take(6).collect::<Vec<_>>(),
+        target_names().skip(31).take(6).collect::<Vec<_>>(),
         ["x", "y", "anchor-x", "anchor-y", "scale-x", "scale-y"]
     );
 }

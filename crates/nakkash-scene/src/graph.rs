@@ -115,6 +115,10 @@ pub enum NodeContent {
         /// It turns to look at its `target`.
         aim: bool,
     },
+    /// Nothing; a light that shades its composition's 3D nodes ([D159]).
+    ///
+    /// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
+    Light(nakkash_format::LightContent),
     /// Nothing of its own; its effects apply to what is below it.
     Filter,
 }

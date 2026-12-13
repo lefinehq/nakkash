@@ -583,9 +583,14 @@ impl Identities {
         h.bool(*rasterized);
         h.bool(*crossing);
         h.option(projection.as_ref(), |h, projection| {
-            let Projection { matrix, samples } = projection;
+            let Projection {
+                matrix,
+                samples,
+                lighting,
+            } = projection;
             h.homography(matrix);
             h.all(samples, |h, s| h.homography(s));
+            h.option(lighting.as_deref(), crate::shade::ident);
         });
         h.id()
     }

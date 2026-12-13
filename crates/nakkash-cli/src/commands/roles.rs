@@ -66,6 +66,7 @@ fn holds(scene: &Scene, role: &Role) -> (String, Json) {
             Some(Content::Pivot) => ("pivot".into(), Json::Null),
             Some(Content::Bone(bone)) => ("bone".into(), json!(bone.length)),
             Some(Content::Camera(_)) => ("camera".into(), Json::Null),
+            Some(Content::Light(light)) => ("light".into(), json!(light.kind.name)),
             Some(Content::Filter) => ("filter".into(), Json::Null),
             None => ("layer".into(), Json::Null),
         },

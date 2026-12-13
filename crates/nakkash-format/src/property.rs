@@ -268,11 +268,14 @@ pub fn shear(skew: f64, axis: f64) -> kurbo::Affine {
 
 /// A layer's rows: its transform, the gain of the sound it plays, then the
 /// depth of a 3D layer and what a camera sees ([D58]), then the time of its
-/// content ([D62]).
+/// content ([D62]), how far it rides an outline ([D158]), then a light's
+/// rows and a lit 3D layer's material ([D159]).
 ///
 /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
 /// [D62]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D062-a-layer-may-remap-the-time-of-its-content.md
-const LAYER_ROWS: [PropertySpec; 17] = transform!(
+/// [D158]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D158-a-layer-may-ride-an-outline-by-arc-length.md
+/// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
+const LAYER_ROWS: [PropertySpec; 31] = transform!(
     Rest::At,
     Rest::BoxCentre,
     "the point of the layer that sits at `position` and that it scales and turns about, \
@@ -386,6 +389,99 @@ const LAYER_ROWS: [PropertySpec; 17] = transform!(
         "how far along the outline it rides (`along`) a layer sits, by arc length: 0 at the \
          outline's start, 1 at its end; a closed outline wraps, so 1.25 is a quarter past its \
          start, and an open one holds its ends",
+    ),
+    PropertySpec {
+        name: "color",
+        ty: ValueType::Color,
+        rest: Rest::Value(Value::Color([1.0, 1.0, 1.0, 1.0])),
+        components: &[],
+        range: None,
+        broadcast: false,
+        spatial: false,
+        integral: false,
+        doc: "the colour of a light's light; its alpha is not read",
+    },
+    number_row(
+        "intensity",
+        1.0,
+        Some((0.0, f64::INFINITY)),
+        "how strong a light is: 1 lights a surface facing it with its whole colour",
+    ),
+    number_row(
+        "radius",
+        500.0,
+        Some((1.0, f64::INFINITY)),
+        "the distance in px a point or spot light's `falloff` is measured against",
+    ),
+    number_row(
+        "cone",
+        90.0,
+        Some((0.0, 180.0)),
+        "the whole angle of a spot light's cone, in degrees",
+    ),
+    number_row(
+        "cone-feather",
+        0.0,
+        Some((0.0, 180.0)),
+        "how many degrees inside its edge a spot light's cone fades in over; 0 cuts it sharp",
+    ),
+    number_row(
+        "ambient",
+        1.0,
+        Some((0.0, f64::INFINITY)),
+        "how much of the ambient lights a lit 3D layer takes",
+    ),
+    number_row(
+        "diffuse",
+        1.0,
+        Some((0.0, f64::INFINITY)),
+        "how much of the light falling on it a lit 3D layer gives back, by the angle it \
+         falls at",
+    ),
+    number_row(
+        "specular",
+        0.0,
+        Some((0.0, f64::INFINITY)),
+        "how bright a lit 3D layer's highlights are",
+    ),
+    number_row(
+        "shininess",
+        32.0,
+        Some((1.0, f64::INFINITY)),
+        "how tight a lit 3D layer's highlights are: the higher, the smaller",
+    ),
+    number_row(
+        "metal",
+        0.0,
+        Some((0.0, 1.0)),
+        "how much a lit 3D layer's highlights take its own colour rather than the light's, \
+         0 to 1",
+    ),
+    number_row(
+        "rim",
+        0.0,
+        Some((0.0, f64::INFINITY)),
+        "how bright the light from behind a lit 3D layer shows where it is seen at a grazing \
+         angle",
+    ),
+    number_row(
+        "rim-power",
+        2.0,
+        Some((0.1, f64::INFINITY)),
+        "how tight a lit 3D layer's rim is to its grazing edge: the higher, the narrower",
+    ),
+    number_row(
+        "bands",
+        0.0,
+        Some((0.0, 64.0)),
+        "how many even steps of light a lit 3D layer's diffuse shading is cut into, rounded \
+         to a whole number; 0 leaves it smooth",
+    ),
+    number_row(
+        "band-softness",
+        0.0,
+        Some((0.0, 1.0)),
+        "how much of a step a lit 3D layer's band edges soften over, 0 (sharp) to 1",
     ),
 );
 
@@ -517,6 +613,36 @@ impl Prop {
     ///
     /// [D158]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D158-a-layer-may-ride-an-outline-by-arc-length.md
     pub const ALONG_PROGRESS: Prop = Prop::layer(16);
+    /// The colour of a light ([D159]).
+    ///
+    /// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
+    pub const COLOR: Prop = Prop::layer(17);
+    /// How strong a light is.
+    pub const INTENSITY: Prop = Prop::layer(18);
+    /// The distance a point or spot light's falloff is measured against.
+    pub const RADIUS: Prop = Prop::layer(19);
+    /// The whole angle of a spot light's cone, in degrees.
+    pub const CONE: Prop = Prop::layer(20);
+    /// How far inside its edge a spot light's cone fades in, in degrees.
+    pub const CONE_FEATHER: Prop = Prop::layer(21);
+    /// How much of the ambient lights a lit 3D layer takes.
+    pub const AMBIENT: Prop = Prop::layer(22);
+    /// How much light a lit 3D layer gives back by its angle.
+    pub const DIFFUSE: Prop = Prop::layer(23);
+    /// How bright a lit 3D layer's highlights are.
+    pub const SPECULAR: Prop = Prop::layer(24);
+    /// How tight its highlights are.
+    pub const SHININESS: Prop = Prop::layer(25);
+    /// How much its highlights take its own colour.
+    pub const METAL: Prop = Prop::layer(26);
+    /// How bright its rim light is.
+    pub const RIM: Prop = Prop::layer(27);
+    /// How tight its rim is to its grazing edge.
+    pub const RIM_POWER: Prop = Prop::layer(28);
+    /// How many steps its diffuse shading is cut into.
+    pub const BANDS: Prop = Prop::layer(29);
+    /// How far its band edges soften, as a share of a step.
+    pub const BAND_SOFTNESS: Prop = Prop::layer(30);
 
     /// The rows only a 3D layer or a camera may set or animate.
     pub const DEPTH: [Prop; 6] = [
@@ -528,8 +654,36 @@ impl Prop {
         Prop::ORIENT,
     ];
 
-    /// The rows only a camera may set or animate.
+    /// The rows only a camera may set or animate, but for its aim
+    /// ([`Prop::AIM`]), which a light that aims takes too.
     pub const CAMERA: [Prop; 3] = [Prop::ZOOM, Prop::TARGET, Prop::TARGET_Z];
+
+    /// The rows of the point a camera or a light looks at.
+    pub const AIM: [Prop; 2] = [Prop::TARGET, Prop::TARGET_Z];
+
+    /// The rows only a light may set or animate; which of them apply to
+    /// which kind of light, [`LIGHT_KINDS`](crate::light::LIGHT_KINDS) says.
+    pub const LIGHT: [Prop; 5] = [
+        Prop::COLOR,
+        Prop::INTENSITY,
+        Prop::RADIUS,
+        Prop::CONE,
+        Prop::CONE_FEATHER,
+    ];
+
+    /// The material of a 3D layer, how lights shade it: rows only a 3D
+    /// layer that draws (not a camera or a light) may set or animate.
+    pub const MATERIAL: [Prop; 9] = [
+        Prop::AMBIENT,
+        Prop::DIFFUSE,
+        Prop::SPECULAR,
+        Prop::SHININESS,
+        Prop::METAL,
+        Prop::RIM,
+        Prop::RIM_POWER,
+        Prop::BANDS,
+        Prop::BAND_SOFTNESS,
+    ];
 
     /// The rows only layers that play content may set or animate, each with
     /// the content keys of those layers: the time a composition or a video

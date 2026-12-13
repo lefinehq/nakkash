@@ -27,6 +27,7 @@ use crate::pixels::Pixels;
 use crate::projected::{self, Buffer, Density, Extent, Filter, Landing, Plan};
 use crate::reads::Reads;
 use crate::screen::{self, Laid, Screen};
+use crate::shade::{self, Lighting};
 use crate::style::{Color, DrawStyle, StrokeStyle, WidthSpace};
 
 /// How the rasteriser computes colours.
@@ -1217,7 +1218,7 @@ impl<'a> Painter<'a> {
             filter: Filter::Footprint,
         };
         let clip = layer.shown_clip();
-        let laid = self.laid_by(wide, high, &[landing], 1.0, |sub| {
+        let laid = self.laid_by(wide, high, &[landing], 1.0, None, |sub| {
             sub.on_plane(layer, steps, clip.as_ref(), local)
         })?;
         self.lay_drawn(layer, laid, opacity, parent)
@@ -1288,7 +1289,8 @@ impl<'a> Painter<'a> {
             return self.nothing_laid(layer.blend);
         };
         let clip = layer.shown_clip();
-        let laid = self.laid(&plan, &maps, |sub| {
+        let lighting = projection.lighting.as_deref();
+        let laid = self.laid_lit(&plan, &maps, lighting, |sub| {
             sub.on_plane(layer, steps, clip.as_ref(), plan.local)
         })?;
         self.lay_drawn(layer, laid, opacity, parent)
@@ -1332,7 +1334,8 @@ impl<'a> Painter<'a> {
                 continue;
             };
             let clip = layer.shown_clip();
-            let laid = self.laid(&plan, &maps, |sub| {
+            let lighting = projection.lighting.as_deref();
+            let laid = self.laid_lit(&plan, &maps, lighting, |sub| {
                 sub.on_plane(layer, &steps, clip.as_ref(), plan.local)
             })?;
             planes.push(crossing::Plane {
@@ -1539,19 +1542,38 @@ impl<'a> Painter<'a> {
         maps: &[Homography],
         draw: impl FnOnce(&mut Painter<'a>) -> Result<()>,
     ) -> Result<Surface> {
+        self.laid_lit(plan, maps, None, draw)
+    }
+
+    /// As [`Painter::laid`], with the buffer shaded by `lighting` once
+    /// `draw` has painted it ([D159]): the plane's px lit where they lie in
+    /// space, before they are laid.
+    ///
+    /// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
+    fn laid_lit(
+        &self,
+        plan: &Plan,
+        maps: &[Homography],
+        lighting: Option<&Lighting>,
+        draw: impl FnOnce(&mut Painter<'a>) -> Result<()>,
+    ) -> Result<Surface> {
         let landings = plan.landings(maps);
         let share = 1.0 / maps.len() as f32;
-        self.laid_by(plan.width, plan.height, &landings, share, draw)
+        let lit = lighting.map(|lighting| (lighting, plan.local));
+        self.laid_by(plan.width, plan.height, &landings, share, lit, draw)
     }
 
     /// What `draw` paints on a painter of a `bw` by `bh` buffer, laid onto
-    /// this painter's grid through each of `landings`, each adding `share`.
+    /// this painter's grid through each of `landings`, each adding `share`;
+    /// shaded first by the lighting `lit` holds, whose second is the map
+    /// from the layer's own coordinates to the buffer's px.
     fn laid_by(
         &self,
         bw: u16,
         bh: u16,
         landings: &[Landing],
         share: f32,
+        lit: Option<(&Lighting, Affine)>,
         draw: impl FnOnce(&mut Painter<'a>) -> Result<()>,
     ) -> Result<Surface> {
         let mut sub = Painter::new(
@@ -1574,6 +1596,10 @@ impl<'a> Painter<'a> {
         let (width, height) = (self.width, self.height);
         let landings = landings.to_vec();
         let drawn = sub.finish()?;
+        let drawn = match lit {
+            Some((lighting, local)) => self.lit(drawn, lighting, local)?,
+            None => drawn,
+        };
         if let (Some(accel), true) = (self.accel, self.floats()) {
             let texels = match &drawn {
                 Drawn::Bytes(pixmap) => Texels::Bytes {
@@ -1601,6 +1627,27 @@ impl<'a> Painter<'a> {
                 projected::lay(Buffer::Floats(&pixels), &landings, share, width, height)
             }
         }))
+    }
+
+    /// `drawn`, a plane's buffer, shaded by `lighting` ([D159]): on the
+    /// CPU, as floats; what the rasteriser drew in 8 bits goes back to 8
+    /// bits, rounded as its effects' pixels are, so the buffer is laid as
+    /// it would have been.
+    ///
+    /// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
+    fn lit(&self, drawn: Drawn, lighting: &Lighting, local: Affine) -> Result<Drawn> {
+        Ok(match drawn {
+            Drawn::Bytes(pixmap) => {
+                let mut pixels = Pixels::from_pixmap(&pixmap);
+                shade::shade_pixels(&mut pixels, lighting, local);
+                Drawn::Bytes(pixels.to_pixmap())
+            }
+            Drawn::Floats(surface) => {
+                let mut pixels = surface.into_pixels(self.accel)?;
+                shade::shade_pixels(&mut pixels, lighting, local);
+                Drawn::Floats(Surface::Cpu(pixels))
+            }
+        })
     }
 
     /// Draws a layer's content inside the buffer it was given, in

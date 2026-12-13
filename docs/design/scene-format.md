@@ -63,9 +63,10 @@ Every layer has an `id`: lowercase letters, digits, `-` and `_`, starting with a
 | `bone` | A pivot with a length (`"bone":"180"`), which two-bone IK can turn (see [Bones and IK](#bones-and-ik)) |
 | filter layer | A layer with only an `fx` list. It applies the effects to everything below it in its composition (see `adjust`). |
 | `camera` | The viewpoint for 2.5D layers |
+| `light` | A light that shades its composition's 3D layers: `"light":"ambient"`, `"directional"`, `"point"` or `"spot"`; it draws nothing (see [Lights](#lights)) |
 | `audio` | A sound file played in the layer's own time; it draws nothing (see [Audio](#audio)) |
 
-Lights and 3D models come in phase 2. See [Features](features.md).
+3D models come in phase 2. See [Features](features.md).
 
 Every layer can also have:
 
@@ -80,7 +81,8 @@ Every layer can also have:
 - **`collapse`:** on a `comp` layer, `true` draws the composition's layers straight into the canvas the layer sits in, under the layer's transform and opacity: they are not clipped to the composition's canvas, its background is not drawn, and their blend modes reach what is below unless the layer has effects or masks ([D54](decisions/D054-a-collapsed-composition-draws-into-the-canvas-it-sits-in.md)). Its `mask` items cut them in the composition's own coordinates, where they land, before its effects; a mask that reaches past the canvas lets them draw there ([D135](decisions/D135-a-collapsed-composition-masks-cut-its-layers-where-they-land.md)). The layer's effects then run over that canvas, so their points and lengths are in its coordinates, not the layer's. On a flat `shapes` or `text` layer, `true` runs its effects after its transform, as After Effects runs them on a continuously rasterised layer: their points are px of the canvas it sits in, and their lengths those px times the layer's own magnification, `√|sx·sy|` of its `scale`, never less than 1 (its parents' scale and its rotation do not change them). Its masks still cut it in its own coordinates first, and a 3D one keeps its effects in its own ([D120](decisions/D120-a-collapsed-shape-or-text-layer-runs-its-effects-after-its.md))
 - **`hidden`:** `true` leaves it out of the frame but keeps it in the scene; its children still move with it
 - **`mblur`:** `true` blurs the layer along its motion. It is drawn at moments evenly spread over its composition's open shutter, each moment its whole drawing with content, effects and parents. Those drawings are averaged and then blend, fade and matte as one. Whether it draws is decided at the frame, so it doesn't fade at the ends of its span. A layer whose corners move more px over the shutter than it has samples takes one sample per px, up to 8 times as many. A `comp` layer, or one with effects, is drawn once at the frame and moved to each moment, up to 2 times as many; its composition's layers blur by that composition's own `shutter`. A layer with `particles`, which fly on with time inside the effect, is drawn at each moment, effects and all, up to 2 times as many. Adjusting layers, and layers whose effects read another layer, are drawn unblurred On a `pivot`, which draws nothing, it blurs every layer the pivot carries, at any depth.
-- **`3d`:** `true` makes the layer a plane in its composition's 3D space, seen through the composition's camera (see [Depth](#depth))
+- **`3d`:** `true` makes the layer a plane in its composition's 3D space, seen through the composition's camera (see [Depth](#depth)). A camera and a light always are
+- **`falloff`:** how a `point` or `spot` light fades with distance from it, against its `radius` ([D159](decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md)): `none` (the default), `smooth` or `inverse-square` (see [Lights](#lights))
 - **`auto-orient`:** how the layer turns by itself, on top of its own rotation ([D129](decisions/D129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the.md)): `off` (the default); `path`, along its motion path; or `camera`, on a 3D layer, to face the composition's camera (see [Depth](#depth))
 - **`along`:** the outline the layer rides, `"<layer id>/<item id>"`: a shape item that draws an outline, or a mask, of another layer of the same list ([D158](decisions/D158-a-layer-may-ride-an-outline-by-arc-length.md)). See [Riding an outline](#riding-an-outline)
 - **`check`:** the check rules the layer breaks on purpose ([D132](decisions/D132-check-measures-what-can-show-tells-copies-once-and-skips.md)), each set to `"intended"`: `{"offscreen":"intended"}` on a prop meant to bleed past the frame. `nakkash check` reports none of their findings on the layer or on the layers inside it. The rules it may name are `offscreen`, `unsafe`, `judder`, `text_hold`, `easing`, `contrast` and `overlap`, as the report prints them.
@@ -99,7 +101,7 @@ A layer with `"3d":true` is a flat plane that moves and turns in its composition
 
 - **Space.** X runs right, Y down and Z away from the viewer, in px. A turn about Z is clockwise on screen, as `rotate` is; turns about X and Y follow the same right-hand rule, so a positive `rotate-y` brings the right edge closer.
 - **The transform.** The anchor moves to the origin; then the layer scales, turns about Z (`rotate`), Y and X, takes its `orient`, and moves to its position. As a product: `T(position, z) · O · Rx · Ry · Rz · S · T(−anchor)`, after its parent's.
-- **Depth rows.** `z`, `anchor-z`, `scale-z`, `rotate-x`, `rotate-y` and `orient` are for 3D layers and cameras only, and `zoom`, `target` and `target-z` for cameras only: on another layer they are an error.
+- **Depth rows.** `z`, `anchor-z`, `scale-z`, `rotate-x`, `rotate-y` and `orient` are for 3D layers, cameras and lights only, `zoom` for cameras only, and `target` and `target-z` for cameras and the lights that aim (see [Lights](#lights)): on another layer they are an error.
 - **Turning by itself** (`auto-orient`, [D129](decisions/D129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the.md)). The turn comes before the layer's own `orient`, `rotate-x`, `rotate-y` and `rotate`, which add to it, and needs no keys.
   - `camera`, on a 3D layer: its Z axis points from the camera to its position, its Y as close to down as it can be, so a flat cut-out faces the camera from any camera setup. A layer straight in front of the camera's position is not turned. The camera and the layers it hangs from do not turn to face it.
   - `path`: a flat layer's X axis points the way it moves, and a 3D layer's or a camera's Z axis, in depth too. The way is the change of its position a 1/64 frame either side; where it stands still it keeps the way it last moved, or, before it first moves, the way it will. A layer that never moves does not turn.
@@ -112,6 +114,28 @@ A layer with `"3d":true` is a flat plane that moves and turns in its composition
 - **Order.** Layers draw in list order, except that each run of adjacent 3D layers draws back to front. Planes that cross, where both show, are drawn px by px instead, each hiding the other on its own side of the line where they meet ([D131](decisions/D131-planes-that-cross-are-resolved-px-by-px.md)). Where the boxes of two show over each other, one wholly behind the other's plane draws first, so a label laid 1 px in front of a card stays in front however the card turns; two in one plane keep list order. Otherwise, and to break a cycle, the one whose box's centre is deeper in front of the camera draws first, then the first in the list. A flat layer that draws ends a run; one that draws nothing, such as a pivot, a camera or an audio layer, does not. Planes that cross each other are drawn whole, in that order, not cut where they meet.
 - **Compositions.** A `comp` layer draws its composition through that composition's own camera. A collapsed one's 3D layers join the outer composition's space under the layer's transform, and are seen through the outer camera, sorted among themselves.
 - **The default camera.** A composition without a camera that shows is seen through one centred on its canvas, at `z` minus its zoom, with a zoom of `width · 50/36`: a 50 mm lens on 36 mm film, a 39.6° horizontal view.
+
+## Lights
+
+Light layers shade every 3D layer of their composition from where it faces ([D159](decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md)): a key, an ambient fill, a rim, and lights that pool where they shine.
+
+```json
+{"id":"key","light":"directional","color":"#FFF0D8","position":[400,-600],"z":-900,"target":[800,500]},
+{"id":"fill","light":"ambient","color":"#4250C8","intensity":0.35},
+{"id":"rim","light":"directional","color":"#9FF0FF","intensity":0.8,"position":[1800,300],"z":1200,"target":[800,500]},
+{"id":"site","light":"point","color":"#FFB547","intensity":1.2,"falloff":"inverse-square","radius":600,"at":"820 460","z":80},
+{"id":"slab","rect":"300x200","3d":true,"fill":"#5D63E0","rim":0.6,"bands":3}
+```
+
+- **A light is a layer.** Its colour (`color`, white by default), `intensity` (1), position, aim and cone are ordinary properties that animate; it can be parented, hidden, given a span and seen through some cameras only (`seen-by`, `hidden-from`), and it shines only while it shows. It draws nothing and is always 3D.
+- **Kinds.** `ambient` lights every point alike, from no direction. `directional` shines along its own Z axis with no falloff, as the sun. `point` shines every way from its position. `spot` is a point light within a cone of `cone` degrees (90 by default) about its Z axis, its edge fading in over `cone-feather` degrees inside it (0, a hard edge). A `directional` or `spot` light that sets or animates `target` (and `target-z`) turns to shine at that point, as a camera looks, and may not then also turn along its path.
+- **Falloff.** A `point` or `spot` light fades with the distance `d` from it, against its `radius` `r` (500 by default), as its `falloff` says: `none`; `smooth`, `(1 − (d/r)²)²` to nothing at the radius; `inverse-square`, `r² / (r² + d²)`, half at the radius.
+- **What a kind takes.** Every light takes `color` and `intensity`; `radius` and `falloff` a point or spot light; `cone` and `cone-feather` a spot; `target` and `target-z` a directional or spot light. Any other light row on a light, any light row on another layer, `zoom` on a light and `3d` false on one are errors.
+- **Shading.** In a composition with at least one light that shows, every 3D layer that draws is shaded px by px, after its content, masks and effects and before it is laid through the camera: each px's straight colour `c`, at its point of space and its plane's normal turned to face the camera, becomes `c · (ambient · A + diffuse · Σ L·D) + specular · Σ L·S + rim · Σ L·R`, its alpha kept. `A` is the sum of the ambient lights, and for each other light `L` is its colour times its intensity and falloff, `D` how squarely it falls (the cosine of its angle to the normal), `S` its Blinn–Phong highlight and `R` how much of it shows round the edge seen at a grazing angle from behind. A plane seen from behind is lit as its back. Each colour channel is kept within 0 and 1.
+- **Material.** A 3D layer's rows say how lights shade it: `ambient` (1) and `diffuse` (1) scale those terms; `specular` (0) is how bright its highlights are, `shininess` (32) how tight, `metal` (0 to 1, 0) how much they take its own colour rather than the light's; `rim` (0) how bright its rim is and `rim-power` (2) how tight to its grazing edge; `bands` (0) cuts its diffuse shading into that many even steps, `ceil(D · bands) / bands`, the lit, terminator and core-shadow bands of an editorial style, each edge softened over `band-softness` (0 to 1, 0) of a step. They are errors on a flat layer, a camera or a light.
+- **Without a light** a composition's 3D layers are drawn unlit, exactly as before: lighting adds no work and changes no px until a scene has a light. Flat layers are never lit.
+- **Compositions.** A `comp` layer's composition is lit by its own lights. A collapsed one's 3D layers join the outer composition and are lit by the outer lights, as they are seen through the outer camera; its own lights, as its own camera, are left out.
+- **Colour.** Shading works on the working space's values, gamma-encoded sRGB today, as blending does.
 
 ## Bones and IK
 
@@ -174,6 +198,20 @@ Every animatable value of a layer is a **property**. They are listed once, in `c
 | `target-z` | number | 0 | | The depth of a camera's `target`. |
 | `remap` | number | its own time | | The time a `comp` or video layer shows of its content, in seconds, at each moment of its own time (see **Time remapping** below). |
 | `along-progress` | number | 0 | | How far along the outline it rides (`along`) a layer sits, by arc length: 0 at the outline's start, 1 at its end (see **Riding an outline** below). |
+| `color` | colour | white | | The colour of a light's light; its alpha is not read (see [Lights](#lights)). |
+| `intensity` | number | 1 | | How strong a light is: 1 lights a surface facing it with its whole colour. |
+| `radius` | number | 500 | | The distance in px a point or spot light's `falloff` is measured against. |
+| `cone` | number | 90 | | The whole angle of a spot light's cone, in degrees. |
+| `cone-feather` | number | 0 | | How many degrees inside its edge a spot light's cone fades in over; 0 cuts it sharp. |
+| `ambient` | number | 1 | | How much of the ambient lights a lit 3D layer takes. |
+| `diffuse` | number | 1 | | How much of the light falling on it a lit 3D layer gives back, by the angle it falls at. |
+| `specular` | number | 0 | | How bright a lit 3D layer's highlights are. |
+| `shininess` | number | 32 | | How tight a lit 3D layer's highlights are: the higher, the smaller. |
+| `metal` | number | 0 | | How much a lit 3D layer's highlights take its own colour rather than the light's, 0 to 1. |
+| `rim` | number | 0 | | How bright the light from behind a lit 3D layer shows where it is seen at a grazing angle. |
+| `rim-power` | number | 2 | | How tight a lit 3D layer's rim is to its grazing edge: the higher, the narrower. |
+| `bands` | number | 0 | | How many even steps of light a lit 3D layer's diffuse shading is cut into, rounded to a whole number; 0 leaves it smooth. |
+| `band-softness` | number | 0 | | How much of a step a lit 3D layer's band edges soften over, 0 (sharp) to 1. |
 
 **Resting values.** `at` sets where `position` rests, read in the parent's box. A layer may instead write `position` itself, an exact point in the parent's own coordinates, as imported scenes do; it cannot have both. Any other property rests where the layer sets it, by its name as a layer key, or at the value above:
 

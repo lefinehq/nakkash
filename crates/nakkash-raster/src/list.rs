@@ -192,6 +192,14 @@ pub struct Projection {
     ///
     /// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D057-motion-blur-samples-a-layer-motion-over-the-shutter.md
     pub samples: Vec<Homography>,
+    /// The lights that shade the plane ([D159]): once its content, masks
+    /// and effects are drawn on its buffer, each px is shaded where it lies
+    /// in space ([`shade`](crate::shade::shade)), before the buffer is laid.
+    /// `None` for a plane drawn unlit, as one is in a composition without
+    /// lights.
+    ///
+    /// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
+    pub lighting: Option<std::sync::Arc<crate::shade::Lighting>>,
 }
 
 impl Projection {
@@ -200,6 +208,7 @@ impl Projection {
         Projection {
             matrix,
             samples: Vec::new(),
+            lighting: None,
         }
     }
 }

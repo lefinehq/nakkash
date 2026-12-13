@@ -168,7 +168,7 @@ const fn left(key: &'static str, why: &'static str) -> Row {
 }
 
 /// The contents that draw nothing of their own.
-const DRAWS_NOTHING: &[&str] = &[key::PIVOT, key::CAMERA, key::BONE, key::AUDIO];
+const DRAWS_NOTHING: &[&str] = &[key::PIVOT, key::CAMERA, key::LIGHT, key::BONE, key::AUDIO];
 
 /// Names out of a table of named values.
 fn names<T>(table: &[(&'static str, T)]) -> Vec<&'static str> {
@@ -237,7 +237,7 @@ pub const COMP: [Row; 8] = [
 
 /// The layer keys, in `LAYER_KEYS` order. Its properties are drawn from
 /// the layer registry, not from here.
-pub const LAYER: [Row; 49] = [
+pub const LAYER: [Row; 51] = [
     draw(key::ID, Form::Id, 1.0),
     left(
         key::INHERITS,
@@ -256,6 +256,16 @@ pub const LAYER: [Row; 49] = [
     left(key::AUDIO, MEDIA),
     content(key::PIVOT, Form::True),
     content(key::CAMERA, Form::True),
+    content(
+        key::LIGHT,
+        Form::Choice(|| nakkash_format::light::light_kind_names().collect()),
+    ),
+    // Only on a light whose kind fades, which `fits::key` asks.
+    draw(
+        key::FALLOFF,
+        Form::Choice(|| nakkash_format::light::falloff_names().collect()),
+        0.5,
+    ),
     content(key::BONE, Form::Bone),
     draw(key::FONT, Form::Font, 0.5),
     draw(key::FILL, Form::Colour, 0.7),
@@ -292,10 +302,11 @@ pub const LAYER: [Row; 49] = [
     draw(key::MATTE, Form::Matte, 0.15),
     draw(key::BLEND, Form::Choice(|| BLEND_MODES.to_vec()), 0.2),
     draw(key::MBLUR, Form::Flag, 0.2),
-    draw(key::THREE_D, Form::Flag, 0.15).not_on(&[key::CAMERA, key::BONE]),
+    draw(key::THREE_D, Form::Flag, 0.15).not_on(&[key::CAMERA, key::LIGHT, key::BONE]),
     // `camera` needs a 3D layer and `path` no camera `target` (D129); a
     // flat layer turning along its path is valid on every other layer.
-    draw(key::AUTO_ORIENT, Form::Choice(|| vec!["off", "path"]), 0.1).not_on(&[key::CAMERA]),
+    draw(key::AUTO_ORIENT, Form::Choice(|| vec!["off", "path"]), 0.1)
+        .not_on(&[key::CAMERA, key::LIGHT]),
     left(
         key::ALONG,
         "names a shape item or mask of another layer of the list; not drawn yet",

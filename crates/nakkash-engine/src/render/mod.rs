@@ -34,7 +34,7 @@ use nakkash_raster::kurbo::{Affine, Rect, RoundedRect, Shape};
 use nakkash_raster::{
     BlendMode, Blending, Clip, Color, DrawStyle, Effect, FillRule, Frame, Heard, Homography,
     ImageDraw, Layer, Matte, MatteMode as RasterMatte, Node, Paint, PathDraw, Picture, Projection,
-    Shared,
+    Shared, shade,
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -480,7 +480,7 @@ fn matted(
     let list = &at.graph(sources.graph).nodes;
     let drawn = match blurs(&list[i]) {
         true => blurred(sources, at, state, i)?,
-        false => layer(sources, &list[i], &state.view, &state.nodes[i])?,
+        false => layer(sources, &list[i], Sight::of(state), &state.nodes[i])?,
     };
     let Some(Node::Layer(mut drawn)) = drawn else {
         return Ok(None);
@@ -537,7 +537,7 @@ fn matted(
                 true => drawing(
                     sources,
                     &list[source],
-                    &state.view,
+                    Sight::of(state),
                     &state.nodes[source],
                     false,
                 )?,
@@ -754,7 +754,7 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
     let node = &comp.nodes[i];
     let shutter = comp.shutter;
     if !shutter.open() {
-        return layer(sources, node, &state.view, &state.nodes[i]);
+        return layer(sources, node, Sight::of(state), &state.nodes[i]);
     }
     let frame_node = &state.nodes[i];
     // A picture without masks draws the same at every moment, so drawing it
@@ -796,7 +796,7 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
         false => most,
     };
     if moved {
-        let Some(Node::Layer(drawn)) = layer(sources, node, &state.view, frame_node)? else {
+        let Some(Node::Layer(drawn)) = layer(sources, node, Sight::of(state), frame_node)? else {
             return Ok(None);
         };
         // A 3D node is laid through its plane at each moment, as a whole
@@ -856,7 +856,11 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
                 &outside
             }
         };
-        if let Some(Node::Layer(drawn)) = layer(sources, node, &at_moment.view, sampled)? {
+        let seen = Sight {
+            view: &at_moment.view,
+            lights: &at_moment.lights,
+        };
+        if let Some(Node::Layer(drawn)) = layer(sources, node, seen, sampled)? {
             samples.push(Node::Layer(Layer {
                 opacity: drawn.opacity / n as f32,
                 blend: BlendMode::Add,
@@ -923,13 +927,13 @@ fn travel(from: &NodeState, to: &NodeState) -> f64 {
 fn layer(
     sources: Sources<'_>,
     compiled: &GraphNode,
-    view: &View,
+    seen: Sight<'_>,
     node: &NodeState,
 ) -> Result<Option<Node>> {
     drawing(
         sources,
         compiled,
-        view,
+        seen,
         node,
         nakkash_scene::pin::collapses(compiled, node),
     )
@@ -960,10 +964,11 @@ fn effect_space(node: &NodeState) -> Affine {
 fn drawing(
     sources: Sources<'_>,
     compiled: &GraphNode,
-    view: &View,
+    seen: Sight<'_>,
     node: &NodeState,
     collapse: bool,
 ) -> Result<Option<Node>> {
+    let view = seen.view;
     let opacity = node.number(Prop::OPACITY) as f32;
     if opacity <= 0.0 {
         return Ok(None);
@@ -1001,7 +1006,7 @@ fn drawing(
         }
         ContentState::Comp(index, Some(inner)) if collapse => {
             let comp = &sources.graph.comps[*index];
-            let inner = joined(inner, view, node);
+            let inner = joined(inner, seen, node);
             let children = nodes(sources, Canvas::Comp(*index), &inner)?;
             if children.is_empty() {
                 return Ok(None);
@@ -1070,7 +1075,8 @@ fn drawing(
         | ContentState::Audio
         | ContentState::Pivot
         | ContentState::Bone
-        | ContentState::Camera => Vec::new(),
+        | ContentState::Camera
+        | ContentState::Light => Vec::new(),
         ContentState::Filter => {
             let Some(effects) = effect::pinned(
                 effect::effects(node, &compiled.outlines, Affine::IDENTITY),
@@ -1136,7 +1142,7 @@ fn drawing(
     }
     Ok(Some(Node::Layer(Layer {
         transform: node.transform,
-        projection: projection(node),
+        projection: lit_projection(node, seen),
         opacity: opacity.min(1.0),
         clip,
         masks: mask::masks(&node.mask),
@@ -1151,18 +1157,22 @@ fn drawing(
 }
 
 /// The state of a collapsed composition's nodes as they join the canvas
-/// the `comp` node `node` sits in, seen through that canvas's `view`
-/// ([D58]): each 3D node's matrix of space continues the node's own (its
-/// matrix when it is 3D, else its transform at depth 0), and its plane is
-/// the outer camera's, in the coordinates of the group `node`'s transform
-/// moves.
+/// the `comp` node `node` sits in, seen through that canvas's camera and
+/// lit by its lights, `seen` ([D58], [D159]): each 3D node's matrix of
+/// space continues the node's own (its matrix when it is 3D, else its
+/// transform at depth 0), and its plane is the outer camera's, in the
+/// coordinates of the group `node`'s transform moves. The composition's
+/// own lights, as its own camera, are left out.
 ///
 /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
-fn joined(inner: &FrameState, view: &View, node: &NodeState) -> FrameState {
+/// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
+fn joined(inner: &FrameState, seen: Sight<'_>, node: &NodeState) -> FrameState {
+    let view = seen.view;
     let outer = node.space.unwrap_or_else(|| space::lift(node.transform));
     let back = space::projective(node.transform).inverse();
     let mut joined = inner.clone();
     joined.view = *view;
+    joined.lights = seen.lights.to_vec();
     for inside in &mut joined.nodes {
         let Some(own) = inside.space else {
             continue;
@@ -1180,6 +1190,85 @@ fn joined(inner: &FrameState, view: &View, node: &NodeState) -> FrameState {
 /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
 fn projection(node: &NodeState) -> Option<Projection> {
     node.plane.map(|plane| Projection::new(homography(plane)))
+}
+
+/// What a canvas's 3D nodes are seen through and lit by at one moment.
+#[derive(Clone, Copy)]
+struct Sight<'a> {
+    /// The camera.
+    view: &'a View,
+    /// The lights; none draws them unlit.
+    lights: &'a [nakkash_scene::Light],
+}
+
+impl<'a> Sight<'a> {
+    /// The camera and lights of a canvas's evaluation.
+    fn of(state: &'a FrameState) -> Sight<'a> {
+        Sight {
+            view: &state.view,
+            lights: &state.lights,
+        }
+    }
+}
+
+/// How a 3D node that draws is laid onto its canvas, as [`projection`],
+/// and shaded by the lights of `seen` ([D159]) when there are any.
+///
+/// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
+fn lit_projection(node: &NodeState, seen: Sight<'_>) -> Option<Projection> {
+    let projection = projection(node)?;
+    let (Some(world), false) = (node.space, seen.lights.is_empty()) else {
+        return Some(projection);
+    };
+    Some(Projection {
+        lighting: Some(Arc::new(lighting(node, world, seen))),
+        ..projection
+    })
+}
+
+/// The rasteriser's lighting of a 3D node whose matrix to its
+/// composition's space is `world`: the lights of `seen`, the camera's
+/// place, and the node's material at this moment.
+fn lighting(node: &NodeState, world: glam::DMat4, seen: Sight<'_>) -> shade::Lighting {
+    const IN_STEP: &str = "the scene's and the rasteriser's tables are in step";
+    let v3 = |v: glam::DVec3| v.to_array();
+    let lights: Arc<[shade::Light]> = seen
+        .lights
+        .iter()
+        .map(|light| shade::Light {
+            kind: shade::light_index(light.kind.name).expect(IN_STEP),
+            falloff: shade::falloff_index(light.falloff.name).expect(IN_STEP),
+            color: light.color,
+            intensity: light.intensity,
+            position: v3(light.position),
+            direction: v3(light.direction),
+            radius: light.radius,
+            cone: light.cone,
+            cone_feather: light.cone_feather,
+        })
+        .collect();
+    let eye = seen
+        .view
+        .matrix
+        .inverse()
+        .transform_point3(glam::DVec3::ZERO);
+    let number = |prop: Prop| node.number(prop);
+    shade::Lighting {
+        world: world.to_cols_array_2d(),
+        eye: v3(eye),
+        lights,
+        material: shade::Material {
+            ambient: number(Prop::AMBIENT),
+            diffuse: number(Prop::DIFFUSE),
+            specular: number(Prop::SPECULAR),
+            shininess: number(Prop::SHININESS),
+            metal: number(Prop::METAL),
+            rim: number(Prop::RIM),
+            rim_power: number(Prop::RIM_POWER),
+            bands: number(Prop::BANDS).round().max(0.0) as u32,
+            band_softness: number(Prop::BAND_SOFTNESS),
+        },
+    }
 }
 
 /// A scene's projective matrix as the rasteriser's.

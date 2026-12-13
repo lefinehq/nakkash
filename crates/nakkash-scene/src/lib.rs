@@ -14,6 +14,7 @@ mod evaluate;
 mod expand;
 mod graph;
 mod level;
+mod light;
 mod mask;
 mod merge;
 pub mod pin;
@@ -46,6 +47,7 @@ pub use graph::{
     Chain, CompGraph, ItemNode, Node, NodeContent, PropertyTrack, SceneGraph, Seen, Timing,
 };
 pub use level::{Hearing, Levels, hearings};
+pub use light::Light;
 pub use mask::mask_box;
 pub use rect::content_rects;
 pub use ride::{Ride, point_along};

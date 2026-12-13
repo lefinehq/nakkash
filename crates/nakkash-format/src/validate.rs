@@ -4,6 +4,7 @@
 
 mod finish;
 mod item;
+mod light;
 mod ride;
 mod rig;
 mod text;
@@ -29,10 +30,11 @@ use crate::edit_word::NONE;
 use crate::item::{EFFECTS, FINISH, MASKS, Reads, SHAPES};
 use crate::parse::key::{
     ADJUST, ALONG, ANIM, ANIMATE, AT, AUDIO, AUTO_ORIENT, BG, BLEND, BONE, BOX, CAMERA, CHECK,
-    COLLAPSE, COMP, COMPS, CONTINUOUS, CROP, CUTOUT, DUR, FILL, FINISH as FINISH_KEY, FIT, FONT,
-    FPS, FX, HIDDEN_FROM, ID, IK, IMAGE, IN, LABELS, LAYERS, MASK, MATTE, MOTION, NAKKASH, OFFSET,
-    OUT, OVERRIDES, PARAGRAPHS, PARENT, PIVOT, PRESETS, RECT, RUNS, SEEN_BY, SHAPES as SHAPES_KEY,
-    SHUTTER, SIZE, SPAN, STRETCH, STYLE, TEXT, THREE_D, TRACKS, VIDEO, comp_path, layer_path,
+    COLLAPSE, COMP, COMPS, CONTINUOUS, CROP, CUTOUT, DUR, FALLOFF, FILL, FINISH as FINISH_KEY, FIT,
+    FONT, FPS, FX, HIDDEN_FROM, ID, IK, IMAGE, IN, LABELS, LAYERS, LIGHT, MASK, MATTE, MOTION,
+    NAKKASH, OFFSET, OUT, OVERRIDES, PARAGRAPHS, PARENT, PIVOT, PRESETS, RECT, RUNS, SEEN_BY,
+    SHAPES as SHAPES_KEY, SHUTTER, SIZE, SPAN, STRETCH, STYLE, TEXT, THREE_D, TRACKS, VIDEO,
+    comp_path, layer_path,
 };
 use crate::parse::layer_keys;
 use crate::preset::{PresetSpec, Start, expand_as_anim, lookup, names};
@@ -673,10 +675,11 @@ fn layer(doc: &LayerDoc, context: &Context, before: Option<(Time, Time)>) -> Res
     };
     let layer = Layer {
         adjust: adjusts(doc, &layer)?,
-        three_d: layer.three_d || matches!(layer.content, Content::Camera(_)),
+        three_d: layer.three_d || matches!(layer.content, Content::Camera(_) | Content::Light(_)),
         ..layer
     };
     depth(&layer, doc)?;
+    light::lit(&layer, doc)?;
     ride::ride_alone(&layer, doc)?;
     orients(&layer)?;
     finish::lands(&layer)?;
@@ -751,7 +754,16 @@ fn depth(layer: &Layer, doc: &LayerDoc) -> Result<()> {
             return Err(e.expected(r#""3d":true on the layer"#));
         }
     }
-    if !camera && let Some(prop) = Prop::CAMERA.into_iter().find(|&p| used(p)) {
+    // A light that aims takes a camera's aim; which lights do,
+    // `light::lit` says.
+    let light = matches!(layer.content, Content::Light(_));
+    let camera_only = |p: &Prop| !(light && Prop::AIM.contains(p));
+    if !camera
+        && let Some(prop) = Prop::CAMERA
+            .into_iter()
+            .filter(camera_only)
+            .find(|&p| used(p))
+    {
         let e = Diagnostic::new(
             Kind::Invalid,
             format!(
@@ -766,6 +778,11 @@ fn depth(layer: &Layer, doc: &LayerDoc) -> Result<()> {
         return Err(Diagnostic::new(Kind::Conflict, "a camera is always 3D")
             .at(THREE_D)
             .expected("`3d` left out on a camera"));
+    }
+    if light && *doc.three_d == Some(false) {
+        return Err(Diagnostic::new(Kind::Conflict, "a light is always 3D")
+            .at(THREE_D)
+            .expected("`3d` left out on a light"));
     }
     Ok(())
 }
@@ -941,6 +958,13 @@ fn orients(layer: &Layer) -> Result<()> {
                 layer.id
             ),
             "either `target` or `\"auto-orient\":\"path\"` on a camera",
+        ),
+        (AutoOrient::Path, Content::Light(light)) if light.aim => conflict(
+            format!(
+                "`{}` shines towards its `target`, so it cannot also turn along its path",
+                layer.id
+            ),
+            "either `target` or `\"auto-orient\":\"path\"` on a light",
         ),
         _ => Ok(()),
     }
@@ -1390,8 +1414,8 @@ fn layer_id(id: &str) -> Result<()> {
 }
 
 /// The keys that say what a layer draws, of which it has exactly one.
-pub const CONTENT_KEYS: [&str; 10] = [
-    TEXT, RECT, SHAPES_KEY, COMP, IMAGE, VIDEO, AUDIO, PIVOT, CAMERA, BONE,
+pub const CONTENT_KEYS: [&str; 11] = [
+    TEXT, RECT, SHAPES_KEY, COMP, IMAGE, VIDEO, AUDIO, PIVOT, CAMERA, LIGHT, BONE,
 ];
 
 /// A layer draws exactly one of [`CONTENT_KEYS`]. None is `Missing` and two
@@ -1407,6 +1431,7 @@ fn content(doc: &LayerDoc, context: &Context) -> Result<Content> {
         doc.audio.is_some(),
         doc.pivot.is_some(),
         doc.camera.is_some(),
+        doc.light.is_some(),
         doc.bone.is_some(),
     ];
     let mut keys = CONTENT_KEYS
@@ -1502,6 +1527,7 @@ fn content(doc: &LayerDoc, context: &Context) -> Result<Content> {
                     .expected(r#""camera":true"#),
             ),
         },
+        LIGHT => light::content(doc).map(Content::Light),
         BONE => Ok(Content::Bone(
             doc.bone.as_ref().expect("written").parse_at(BONE)?,
         )),
@@ -1748,7 +1774,7 @@ pub struct OnlyOn {
 
 /// The layer keys only some contents take, in the order validation checks
 /// them: a key not listed applies to every layer.
-pub const ONLY_ON: [OnlyOn; 15] = {
+pub const ONLY_ON: [OnlyOn; 16] = {
     const fn row(
         key: &'static str,
         contents: &'static [&'static str],
@@ -1780,6 +1806,7 @@ pub const ONLY_ON: [OnlyOn; 15] = {
         row(PARAGRAPHS, &[TEXT], false, |d| d.paragraphs.is_some()),
         row(ANIMATE, &[TEXT], false, |d| d.animate.is_some()),
         row(IK, &[BONE], false, |d| d.ik.is_some()),
+        row(FALLOFF, &[LIGHT], false, |d| d.falloff.is_some()),
     ]
 };
 
@@ -2511,6 +2538,7 @@ fn known_box(layer: &Layer, context: &Context) -> Option<Rect> {
         | Content::Pivot
         | Content::Bone(_)
         | Content::Camera(_)
+        | Content::Light(_)
         | Content::Filter => Some(Rect::ZERO),
         Content::Text { .. } => None,
     }

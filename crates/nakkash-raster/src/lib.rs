@@ -57,6 +57,7 @@ mod radial;
 mod reads;
 mod render;
 mod screen;
+pub mod shade;
 mod sound;
 mod style;
 pub mod taper;

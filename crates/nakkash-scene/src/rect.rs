@@ -52,6 +52,7 @@ impl NodeState {
             | ContentState::Pivot
             | ContentState::Bone
             | ContentState::Camera
+            | ContentState::Light
             | ContentState::Filter => None,
         };
         covered.unwrap_or(Rect::ZERO)

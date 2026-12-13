@@ -153,10 +153,10 @@ Cells are in layer px, so the grain keeps its size on a canvas drawn larger than
 **What it is.** Light layers that shade every 3D layer of their composition from its normal: a key, an ambient fill, a rim, and story lights that pool warm light where they shine.
 
 ```json
-{"id":"key","light":"directional","color":"#FFF0D8","intensity":1.0,"at":[400,-600],"z":-900,"target":[800,500]},
+{"id":"key","light":"directional","color":"#FFF0D8","intensity":1.0,"position":[400,-600],"z":-900,"target":[800,500]},
 {"id":"fill","light":"ambient","color":"#4250C8","intensity":0.35},
-{"id":"rim","light":"directional","color":"#9FF0FF","intensity":0.8,"at":[1800,300],"z":1200,"target":[800,500]},
-{"id":"site","light":"point","color":"#FFB547","intensity":1.2,"falloff":"inverse-square","radius":600,"at":[820,460],"z":80},
+{"id":"rim","light":"directional","color":"#9FF0FF","intensity":0.8,"position":[1800,300],"z":1200,"target":[800,500]},
+{"id":"site","light":"point","color":"#FFB547","intensity":1.2,"falloff":"inverse-square","radius":600,"at":"820 460","z":80},
 {"id":"slab","rect":"300x200","3d":true,"fill":"#5D63E0","diffuse":1,"rim":0.6,"bands":3}
 ```
 
@@ -202,7 +202,9 @@ with `k_i` each light's intensity times its kind's amount at the point. `bands` 
 
 **Determinism.** `f64` arithmetic per px with fixed iteration order; no randomness.
 
-**Tests** (`crates/nakkash-raster/tests/unit/shade.rs`, `crates/nakkash-scene/tests/unit/space.rs`, `crates/nakkash-format/tests/unit/light.rs`): a plane facing a directional light at 0°, 60° and 90° gets `cos θ` of its colour; ambient alone multiplies; a back-facing plane is lit as its back; a point light's falloff at 0, ½ and 1 of its radius for each falloff row; a spot's cone and feather; Blinn–Phong highlight at the mirror direction; rim zero facing the camera and full at grazing from behind; `bands` 3 gives exactly three levels; a scene with no light renders the same bytes as before (golden). Format: light rows on a plain layer and material rows on a flat layer are errors (kind, path, expected), and the catalogue snapshot.
+**Tests** (`crates/nakkash-raster/tests/unit/shade.rs`, `crates/nakkash-scene/tests/unit/light.rs`, `crates/nakkash-format/tests/unit/light.rs`, `crates/nakkash-engine/tests/unit/render/mod.rs`): a plane facing a directional light at 0°, 60° and 90° gets `cos θ` of its colour; ambient alone multiplies; a back-facing plane is lit as its back; a point light's falloff at 0, ½ and 1 of its radius for each falloff row; a spot's cone and feather; the Blinn–Phong highlight at the mirror direction and metal's tint; rim zero facing the camera and full at grazing from behind; `bands` 3 gives exactly three levels; a plane shaded before it is laid at either quality, a white ambient light changing no byte; lights placed and aimed as cameras, through parents, hidden, spanned and seen-by, the same at a motion-blur moment; flat layers and unlit scenes untouched, a collapsed composition lit by the outer lights; the format's errors (kind, path, expected) and the tables in step with the rasteriser's. Every compat scene keeps its frame hashes; `lights.json` uses every new row, at rest and animated.
+
+**Shipped as D159.** Where it differs from the plan above: the light rows are `color`, `intensity`, `radius`, `cone` and `cone-feather`, and `falloff` is a layer key; `target` and `target-z` are shared with cameras, taken by the lights that aim. The lighting rides on the rasteriser's `Projection::lighting` rather than on `Layer`, since only a projected layer is lit; the pass is `Painter::laid_lit`, the same for a plane laid alone and one among crossing planes. Specular is gated by `n·l > 0`; `bands` N is `ceil(D·N)/N` with each edge softened over `band-softness / N`; `inverse-square` is `r²/(r²+d²)`; channels clamp to 0..1. A collapsed composition's 3D layers take the outer lights. An 8-bit buffer is shaded in floats and rounded back; an accelerator's buffer is brought to the CPU until step 8.
 
 **Lottie.** Lottie has no lights. Under ambient and directional lights a plane's shade is one colour per frame: export the face's fill with that colour keyed per frame (exact; hold keys when nothing moves). Point, spot, specular and rim vary across a face: export a gradient fill whose stops are the shade sampled along the face's steepest change (an approximation), or a baked raster for that face.
 

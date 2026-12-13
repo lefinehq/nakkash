@@ -87,6 +87,8 @@ pub(crate) struct LayerDoc {
     pub(crate) audio: Present<String>,
     pub(crate) pivot: Present<bool>,
     pub(crate) camera: Present<bool>,
+    pub(crate) light: Present<String>,
+    pub(crate) falloff: Present<String>,
     pub(crate) bone: Present<Shorthand<Bone>>,
     pub(crate) font: Present<Shorthand<Font>>,
     pub(crate) fill: Present<serde_json::Value>,

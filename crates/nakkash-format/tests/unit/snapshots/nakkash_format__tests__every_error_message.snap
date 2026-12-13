@@ -34,8 +34,8 @@ expression: "report.join(\"\\n\\n\")"
 `{"id":"Bad Id","rect":"1x1"}` → layers[0].id: invalid id `Bad Id`; expected ids use lowercase letters, digits, `-` and `_`, starting with a letter
 `{"id":"scene","rect":"1x1"}` → layers[0].id: `scene` names the scene itself, so no layer may take it; expected another id, such as `scene-2`
 `{"id":"a","rect":"1x1"},{"id":"a","rect":"1x1"}` → layers[1].id: duplicate id `a`; expected every layer to have its own id
-`{"id":"a"}` → a: needs exactly one of `text`, `rect`, `shapes`, `comp`, `image`, `video`, `audio`, `pivot`, `camera` or `bone`, or only `fx` for a filter layer; expected e.g. "text":"Hello", "rect":"300x100", "shapes":[…], "comp":"card", "image":"photo.jpg", "video":"clip.mov", "audio":"music.mp3", "pivot":true or "bone":"180"
-`{"id":"a","fx":[]}` → a: needs exactly one of `text`, `rect`, `shapes`, `comp`, `image`, `video`, `audio`, `pivot`, `camera` or `bone`, or only `fx` for a filter layer; expected e.g. "text":"Hello", "rect":"300x100", "shapes":[…], "comp":"card", "image":"photo.jpg", "video":"clip.mov", "audio":"music.mp3", "pivot":true or "bone":"180"
+`{"id":"a"}` → a: needs exactly one of `text`, `rect`, `shapes`, `comp`, `image`, `video`, `audio`, `pivot`, `camera`, `light` or `bone`, or only `fx` for a filter layer; expected e.g. "text":"Hello", "rect":"300x100", "shapes":[…], "comp":"card", "image":"photo.jpg", "video":"clip.mov", "audio":"music.mp3", "pivot":true or "bone":"180"
+`{"id":"a","fx":[]}` → a: needs exactly one of `text`, `rect`, `shapes`, `comp`, `image`, `video`, `audio`, `pivot`, `camera`, `light` or `bone`, or only `fx` for a filter layer; expected e.g. "text":"Hello", "rect":"300x100", "shapes":[…], "comp":"card", "image":"photo.jpg", "video":"clip.mov", "audio":"music.mp3", "pivot":true or "bone":"180"
 `{"id":"a","fx":[{"fill":"#FFFFFF"}],"fill":"#000000"}` → a.fill: `fill` only applies to `text` or `rect` layers; expected `fill` only next to `text` or `rect`
 `{"id":"a","fx":[{"fill":"#FFFFFF"}],"box":[1,1]}` → a.box: `box` only applies to `text` or `image` or `video` layers; expected `box` only next to `text` or `image` or `video`
 `{"id":"a","rect":"1x1","adjust":true}` → a.adjust: `adjust` applies the layer's `fx` to what is below it, and it has none; expected "fx":[{"fill":"#FFFFFF"}] next to "adjust":true
@@ -52,7 +52,7 @@ expression: "report.join(\"\\n\\n\")"
 `{"id":"a","rect":"1x1","remap":0.5}` → a.remap: `remap` only applies to `comp` and video layers, which play content in time; expected `remap` on a `comp` or video layer
 `{"id":"a","audio":"x.mp3","anim":{"remap":"0 -> 1 @0-5f"}}` → a.remap: `remap` only applies to `comp` and video layers, which play content in time; expected `remap` on a `comp` or video layer
 `{"id":"a","fx":[{"fill":"#FFFFFF"}],"collapse":true}` → a.collapse: `collapse` only applies to `comp` or `shapes` or `text` layers; expected `collapse` only next to `comp` or `shapes` or `text`
-`{"id":"a","rect":"1x1","text":"x"}` → a.rect: needs exactly one of `text`, `rect`, `shapes`, `comp`, `image`, `video`, `audio`, `pivot`, `camera` or `bone`, or only `fx` for a filter layer; expected e.g. "text":"Hello", "rect":"300x100", "shapes":[…], "comp":"card", "image":"photo.jpg", "video":"clip.mov", "audio":"music.mp3", "pivot":true or "bone":"180"
+`{"id":"a","rect":"1x1","text":"x"}` → a.rect: needs exactly one of `text`, `rect`, `shapes`, `comp`, `image`, `video`, `audio`, `pivot`, `camera`, `light` or `bone`, or only `fx` for a filter layer; expected e.g. "text":"Hello", "rect":"300x100", "shapes":[…], "comp":"card", "image":"photo.jpg", "video":"clip.mov", "audio":"music.mp3", "pivot":true or "bone":"180"
 `{"id":"a","text":null}` → a.text: invalid type: null; expected a string
 `{"id":"a","text":3}` → a.text: invalid type: integer `3`; expected a string
 `{"id":"a","rect":1}` → a.rect: invalid type: integer `1`; expected `<width>x<height> [r<radius>]`, e.g. `300x400 r24`
@@ -75,7 +75,7 @@ expression: "report.join(\"\\n\\n\")"
 `{"id":"a","rect":"1x1","in":"zoom"}` → a.in: unknown preset `zoom`; expected one of fade, fade-up, fade-down, fade-left, fade-right, pop, spin-in, rise, slam, push-up, push-down, push-left, push-right, swing-in
 `{"id":"a","rect":"1x1","anim":null}` → a.anim: invalid type: null; expected an object of property tracks, e.g. {"opacity":"0 -> 1 @0-12f"}
 `{"id":"a","rect":"1x1","anim":[]}` → a.anim: invalid type: sequence; expected an object of property tracks, e.g. {"opacity":"0 -> 1 @0-12f"}
-`{"id":"a","rect":"1x1","x":1}` → a.x: unknown layer key `x`; expected one of id, inherits, text, rect, shapes, comp, overrides, image, video, audio, pivot, camera, bone, font, fill, style, runs, paragraphs, box, crop, continuous, fit, cutout, tracks, animate, at, in, out, anim, parent, ik, span, offset, stretch, mask, fx, finish, adjust, collapse, hidden, matte, blend, mblur, 3d, auto-orient, along, check, seen-by, hidden-from, position, anchor, scale, rotate, opacity, volume, z, anchor-z, scale-z, rotate-x, rotate-y, orient, zoom, target, target-z, remap, along-progress
+`{"id":"a","rect":"1x1","x":1}` → a.x: unknown layer key `x`; expected one of id, inherits, text, rect, shapes, comp, overrides, image, video, audio, pivot, camera, light, falloff, bone, font, fill, style, runs, paragraphs, box, crop, continuous, fit, cutout, tracks, animate, at, in, out, anim, parent, ik, span, offset, stretch, mask, fx, finish, adjust, collapse, hidden, matte, blend, mblur, 3d, auto-orient, along, check, seen-by, hidden-from, position, anchor, scale, rotate, opacity, volume, z, anchor-z, scale-z, rotate-x, rotate-y, orient, zoom, target, target-z, remap, along-progress, color, intensity, radius, cone, cone-feather, ambient, diffuse, specular, shininess, metal, rim, rim-power, bands, band-softness
 `{"id":"a","rect":"1x1","z":10}` → a.z: `z` places a layer in depth, and `a` is flat; expected "3d":true on the layer
 `{"id":"a","rect":"1x1","anim":{"rotate-y":"0 -> 90 @0-5f"}}` → a.anim.rotate-y: `rotate-y` places a layer in depth, and `a` is flat; expected "3d":true on the layer
 `{"id":"a","text":"a","animate":[{"animator":[{"range":"char"}],"z":-200}]}` → a.animate[0].z: `z` moves a text animator's parts in depth, and `a` is flat; expected "3d":true on the layer
@@ -95,6 +95,16 @@ expression: "report.join(\"\\n\\n\")"
 `{"id":"a","rect":"1x1","along-progress":0.5}` → a.along-progress: `along-progress` places a layer on the outline it rides, and `a` rides none; expected "along":"<layer id>/<item id>" on the layer
 `{"id":"a","rect":"1x1","mask":[{"mask":"M0,0 L9,0","id":"m"}],"along":"a/m"}` → a.along: `a` would move with itself through what it rides and its parents; expected an outline whose layer and parents never lead back to the layer
 `{"id":"upper","bone":"100"},{"id":"lower","bone":"80","parent":"upper","ik":"goal"},{"id":"goal","pivot":true},{"id":"o","parent":"lower","shapes":[{"ellipse":[9,9],"id":"ring"}]},{"id":"a","rect":"1x1","along":"o/ring"}` → a.along: `a` rides `o/ring`, whose place depends on `lower`, which `ik` turns, and a ride is placed before any chain is solved; expected an outline whose layer, and a rider whose parents, no chain turns
+`{"id":"a","light":"sun"}` → a.light: unknown kind of light `sun`; expected one of ambient, directional, point, spot
+`{"id":"a","light":"point","falloff":"linear"}` → a.falloff: unknown falloff `linear`; expected one of none, smooth, inverse-square
+`{"id":"a","light":"directional","falloff":"smooth"}` → a.falloff: `falloff` does not apply to `a`, a `directional` light; expected `falloff` on a `point` or `spot` light
+`{"id":"a","light":"point","cone":30}` → a.cone: `cone` does not apply to `a`, a `point` light; expected `cone` on a `spot` light
+`{"id":"a","light":"ambient","3d":false}` → a.3d: a light is always 3D; expected `3d` left out on a light
+`{"id":"a","light":"point","diffuse":0.5}` → a.diffuse: `diffuse` is how lights shade a layer, and `a` is a light; expected material rows on the 3D layers the light shades
+`{"id":"a","light":"spot","target":[0,0],"auto-orient":"path"}` → a.auto-orient: `a` shines towards its `target`, so it cannot also turn along its path; expected either `target` or `"auto-orient":"path"` on a light
+`{"id":"a","rect":"1x1","3d":true,"intensity":2}` → a.intensity: `intensity` is a light's, and `a` is not a light; expected "light":"point" (or another kind of light) on the layer
+`{"id":"a","rect":"1x1","specular":1}` → a.specular: `specular` is how lights shade a 3D layer, and `a` is flat; expected "3d":true on the layer
+`{"id":"a","camera":true,"rim":1}` → a.rim: `rim` is how lights shade a 3D layer, and `a` is a camera, which draws nothing; expected material rows on the 3D layers lights shade
 `{"id":"a","rect":"1x1","check":["offscreen"]}` → a.check: `check` is not an object; expected an object of check rules, each "intended", e.g. {"offscreen":"intended"}
 `{"id":"a","rect":"1x1","check":{"offscren":"intended"}}` → a.check.offscren: unknown check rule `offscren`; expected one of offscreen, unsafe, judder, text_hold, easing, contrast, overlap
 `{"id":"a","rect":"1x1","check":{"offscreen":true}}` → a.check.offscreen: unknown intent `true`; expected one of intended
@@ -170,10 +180,10 @@ expression: "report.join(\"\\n\\n\")"
 `"overrides":{"title.text":{}}` → card.overrides: `title.text` is not the address of a layer; expected a layer of the composition, e.g. `title` or `badge/icon`, or a slot, `$accent`
 `"overrides":{"title":{"id":"other"}}` → card.overrides: an override of `title` sets its `id`; expected the keys to change; the id stays the layer's own
 `"overrides":{"title":{"text":5}}` → card/title.text: invalid type: integer `5`; expected a string
-`"overrides":{"title":{"rect":"1x1"}}` → card/title.rect: needs exactly one of `text`, `rect`, `shapes`, `comp`, `image`, `video`, `audio`, `pivot`, `camera` or `bone`, or only `fx` for a filter layer; expected e.g. "text":"Hello", "rect":"300x100", "shapes":[…], "comp":"card", "image":"photo.jpg", "video":"clip.mov", "audio":"music.mp3", "pivot":true or "bone":"180"
+`"overrides":{"title":{"rect":"1x1"}}` → card/title.rect: needs exactly one of `text`, `rect`, `shapes`, `comp`, `image`, `video`, `audio`, `pivot`, `camera`, `light` or `bone`, or only `fx` for a filter layer; expected e.g. "text":"Hello", "rect":"300x100", "shapes":[…], "comp":"card", "image":"photo.jpg", "video":"clip.mov", "audio":"music.mp3", "pivot":true or "bone":"180"
 `"overrides":{"title":{"fill":"red"}}` → card/title.fill: `red` is not a colour; expected a colour: `#RGB`, `#RRGGBB`, `#RRGGBBAA`, or `[r, g, b, a]` with each channel 0 to 1
 `"overrides":{"title/x":{"text":"x"}}` → card/title.overrides: `overrides` only applies to `comp` layers; expected `overrides` only next to `comp`
-`"overrides":{"title":{"skew":1}}` → card/title.skew: unknown layer key `skew`; expected one of id, inherits, text, rect, shapes, comp, overrides, image, video, audio, pivot, camera, bone, font, fill, style, runs, paragraphs, box, crop, continuous, fit, cutout, tracks, animate, at, in, out, anim, parent, ik, span, offset, stretch, mask, fx, finish, adjust, collapse, hidden, matte, blend, mblur, 3d, auto-orient, along, check, seen-by, hidden-from, position, anchor, scale, rotate, opacity, volume, z, anchor-z, scale-z, rotate-x, rotate-y, orient, zoom, target, target-z, remap, along-progress
+`"overrides":{"title":{"skew":1}}` → card/title.skew: unknown layer key `skew`; expected one of id, inherits, text, rect, shapes, comp, overrides, image, video, audio, pivot, camera, light, falloff, bone, font, fill, style, runs, paragraphs, box, crop, continuous, fit, cutout, tracks, animate, at, in, out, anim, parent, ik, span, offset, stretch, mask, fx, finish, adjust, collapse, hidden, matte, blend, mblur, 3d, auto-orient, along, check, seen-by, hidden-from, position, anchor, scale, rotate, opacity, volume, z, anchor-z, scale-z, rotate-x, rotate-y, orient, zoom, target, target-z, remap, along-progress, color, intensity, radius, cone, cone-feather, ambient, diffuse, specular, shininess, metal, rim, rim-power, bands, band-softness
 `"overrides":{"$ghost":"x"}` → card.overrides.$ghost: unknown slot `$ghost`; expected a slot of the composition, which declares none
 
 ## collapse
@@ -209,7 +219,7 @@ expression: "report.join(\"\\n\\n\")"
 
 ## anim
 `"x":3` → a.anim.x: invalid type: integer `3`; expected "<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>] [repeat <how>]", e.g. "0 -> 1 @0-12f ease-out" or "rest+40 -> rest @0-12f", or a list of keys, each [time, value, curve] or {"t":time,"v":value,"curve":curve,"path":[[out-x,out-y],[in-x,in-y]]}, or {"keys":[...],"repeat":"cycle"}
-`"glow":"0 -> 1 @0-5f"` → a.anim.glow: unknown layer property `glow`; expected one of position, anchor, scale, rotate, opacity, volume, z, anchor-z, scale-z, rotate-x, rotate-y, orient, zoom, target, target-z, remap, along-progress, x, y, anchor-x, anchor-y, scale-x, scale-y, orient-x, orient-y, orient-z, target-x, target-y
+`"glow":"0 -> 1 @0-5f"` → a.anim.glow: unknown layer property `glow`; expected one of position, anchor, scale, rotate, opacity, volume, z, anchor-z, scale-z, rotate-x, rotate-y, orient, zoom, target, target-z, remap, along-progress, color, intensity, radius, cone, cone-feather, ambient, diffuse, specular, shininess, metal, rim, rim-power, bands, band-softness, x, y, anchor-x, anchor-y, scale-x, scale-y, orient-x, orient-y, orient-z, target-x, target-y
 `"x":"0 1 @0-5f"` → a.anim.x: missing `->` after the start value in `0 1 @0-5f`; expected "<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>] [repeat <how>]", e.g. "0 -> 1 @0-12f ease-out", "0 -> 200@40% -> 150 @0-30f", "rest+40 -> rest @0-12f" or "0 -> 360 @0-4s linear repeat continue"
 `"x":"0 -> 1 @5-0f"` → a.anim.x: `@5f-0f` starts after it ends; expected `@<start>-<end>` with a unit, e.g. `@0-30f`, `@0.5s-1s`
 `"x":"inf -> 1 @0-5f"` → a.anim.x: `inf` is not a number; expected a number, e.g. `0.5`
@@ -218,7 +228,7 @@ expression: "report.join(\"\\n\\n\")"
 `"x":[[0,"rest/2"],[5,"rest"]]` → a.anim.x[0][1]: `rest/2` is not a value against the rest; expected `rest`, `rest+<value>`, `rest-<value>` or `rest*<factor>`, e.g. `rest+40`, `rest+0,-40` or `rest*1.2`, on a number or a point
 `"scale":"1,2,3 -> 1 @0-5f"` → a.anim.scale: `1,2,3` is not a point; expected a point, `[x, y]` in JSON or `x,y` in a string, e.g. `[540, 960]`
 `"position":"1 -> 2 @0-5f"` → a.anim.position: `1` is not a point; expected a point, `[x, y]` in JSON or `x,y` in a string, e.g. `[540, 960]`
-`"fill":"0 -> 1 @0-5f"` → a.anim.fill: unknown layer property `fill`; expected one of position, anchor, scale, rotate, opacity, volume, z, anchor-z, scale-z, rotate-x, rotate-y, orient, zoom, target, target-z, remap, along-progress, x, y, anchor-x, anchor-y, scale-x, scale-y, orient-x, orient-y, orient-z, target-x, target-y
+`"fill":"0 -> 1 @0-5f"` → a.anim.fill: unknown layer property `fill`; expected one of position, anchor, scale, rotate, opacity, volume, z, anchor-z, scale-z, rotate-x, rotate-y, orient, zoom, target, target-z, remap, along-progress, color, intensity, radius, cone, cone-feather, ambient, diffuse, specular, shininess, metal, rim, rim-power, bands, band-softness, x, y, anchor-x, anchor-y, scale-x, scale-y, orient-x, orient-y, orient-z, target-x, target-y
 `"x":"0 -> 1 @0-5f","position":"0,0 -> 1,1 @0-5f"` → a.anim.position: `x` and `position` both animate `position`; expected `position` animated whole, or its components `x`, `y` one at a time
 `"x":"0 -> 1 @0-5f linear repeat"` → a.anim.x: missing how the track repeats after `repeat` in `0 -> 1 @0-5f linear repeat`; expected "<value> -> <value>[@<n>%] ... -> <value> @<start>-<end> [<curve>] [repeat <how>]", e.g. "0 -> 1 @0-12f ease-out", "0 -> 200@40% -> 150 @0-30f", "rest+40 -> rest @0-12f" or "0 -> 360 @0-4s linear repeat continue"
 `"x":"0 -> 1 @0-5f repeat spin"` → a.anim.x: unknown repeat `spin`; expected one of hold, cycle, ping-pong, continue
@@ -258,7 +268,7 @@ expression: "report.join(\"\\n\\n\")"
 `{"a":3}` → presets.a: invalid type: integer `3`; expected an object of property starts, e.g. {"opacity":0,"y":"+d"}
 `{"Bad":{"x":1}}` → presets.Bad: invalid preset name `Bad`; expected ids use lowercase letters, digits, `-` and `_`, starting with a letter
 `{"x":{}}` → presets.x: preset `x` sets no properties; expected e.g. {"opacity":0}
-`{"a":{"skew":1}}` → presets.a.skew: unknown layer property `skew`; expected one of position, anchor, scale, rotate, opacity, volume, z, anchor-z, scale-z, rotate-x, rotate-y, orient, zoom, target, target-z, remap, along-progress, x, y, anchor-x, anchor-y, scale-x, scale-y, orient-x, orient-y, orient-z, target-x, target-y
+`{"a":{"skew":1}}` → presets.a.skew: unknown layer property `skew`; expected one of position, anchor, scale, rotate, opacity, volume, z, anchor-z, scale-z, rotate-x, rotate-y, orient, zoom, target, target-z, remap, along-progress, color, intensity, radius, cone, cone-feather, ambient, diffuse, specular, shininess, metal, rim, rim-power, bands, band-softness, x, y, anchor-x, anchor-y, scale-x, scale-y, orient-x, orient-y, orient-z, target-x, target-y
 `{"a":{"x":true}}` → presets.a.x: invalid type: boolean `true`; expected a number, "+d", "-d", "+h", "-h", "+w" or "-w"
 `{"a":{"x":"left"}}` → presets.a.x: invalid value: string "left"; expected a number, "+d", "-d", "+h", "-h", "+w" or "-w"
 `{"a":{"x":"l, expected q"}}` → presets.a.x: invalid value: string "l, expected q"; expected a number, "+d", "-d", "+h", "-h", "+w" or "-w"
@@ -343,7 +353,7 @@ expression: "report.join(\"\\n\\n\")"
 `{"id":"a","rect":"1x1","span":"intro"}` → a.span: `intro` is not a span; expected `<start>-<end>`, each a time or a base moved by a time, e.g. `0-30f`, `intro-cta`, `<-<+2s` or `cta-6f-outro`; a bare start takes the end's unit
 
 ## contents
-`{"id":"a","shapes":[],"comp":"x"}` → a.comp: needs exactly one of `text`, `rect`, `shapes`, `comp`, `image`, `video`, `audio`, `pivot`, `camera` or `bone`, or only `fx` for a filter layer; expected e.g. "text":"Hello", "rect":"300x100", "shapes":[…], "comp":"card", "image":"photo.jpg", "video":"clip.mov", "audio":"music.mp3", "pivot":true or "bone":"180"
+`{"id":"a","shapes":[],"comp":"x"}` → a.comp: needs exactly one of `text`, `rect`, `shapes`, `comp`, `image`, `video`, `audio`, `pivot`, `camera`, `light` or `bone`, or only `fx` for a filter layer; expected e.g. "text":"Hello", "rect":"300x100", "shapes":[…], "comp":"card", "image":"photo.jpg", "video":"clip.mov", "audio":"music.mp3", "pivot":true or "bone":"180"
 `{"id":"a","pivot":false}` → a.pivot: `pivot` is `true` or left out; expected "pivot":true
 `{"id":"a","pivot":true,"fill":"#fff"}` → a.fill: `fill` only applies to `text` or `rect` layers; expected `fill` only next to `text` or `rect`
 `{"id":"a","shapes":{}}` → a.shapes: invalid type: map; expected a list of item objects, e.g. [{"rect":[300,100]},{"fill":"#FFE000"}]
@@ -449,7 +459,7 @@ expression: "report.join(\"\\n\\n\")"
 `"card":{"size":"1x1","dur":"1s"}` → comps.card: missing `layers`; expected e.g. "layers":[]
 `"card":{"size":"1x1","dur":"1s","fps":0,"layers":[]}` → comps.card.fps: must be a number above zero; expected e.g. `30`
 `"card":{"size":"1x1","dur":"1s","layers":[],"tint":1}` → comps.card.tint: unknown field `tint`; expected one of size, fps, dur, bg, shutter, labels, slots, layers
-`"card":{"size":"1x1","dur":"1s","layers":[{"id":"x"}]}` → comps.card.layers[x]: needs exactly one of `text`, `rect`, `shapes`, `comp`, `image`, `video`, `audio`, `pivot`, `camera` or `bone`, or only `fx` for a filter layer; expected e.g. "text":"Hello", "rect":"300x100", "shapes":[…], "comp":"card", "image":"photo.jpg", "video":"clip.mov", "audio":"music.mp3", "pivot":true or "bone":"180"
+`"card":{"size":"1x1","dur":"1s","layers":[{"id":"x"}]}` → comps.card.layers[x]: needs exactly one of `text`, `rect`, `shapes`, `comp`, `image`, `video`, `audio`, `pivot`, `camera`, `light` or `bone`, or only `fx` for a filter layer; expected e.g. "text":"Hello", "rect":"300x100", "shapes":[…], "comp":"card", "image":"photo.jpg", "video":"clip.mov", "audio":"music.mp3", "pivot":true or "bone":"180"
 `"card":{"size":"1x1","dur":"1s","layers":[{"id":"x","comp":"card"}]}` → comps.card.layers[x].comp: composition `card` would draw itself through its layers; expected compositions that never lead back to themselves
 `"card":{"size":"1x1","dur":"1s","layers":[{"id":"x","comp":"b"}]},"b":{"size":"1x1","dur":"1s","layers":[{"id":"y","comp":"card"}]}` → comps.card.layers[x].comp: composition `card` would draw itself through its layers; expected compositions that never lead back to themselves
 

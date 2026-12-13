@@ -16,7 +16,7 @@ use crate::clock;
 use crate::shape::{self, ShapeDraw};
 use crate::space::{self, View};
 use crate::{
-    CompGraph, ContentState, FrameState, ItemNode, ItemState, Node, NodeContent, NodeState,
+    CompGraph, ContentState, FrameState, ItemNode, ItemState, Light, Node, NodeContent, NodeState,
     PropertyTrack, SceneGraph, Timing,
 };
 use nakkash_format::item::props;
@@ -115,6 +115,7 @@ fn evaluate_nodes(graph: &SceneGraph, comp: &CompGraph, moment: Moment) -> Frame
         place(&turning, &values, &mut world, i);
     }
     let view = view_of(comp, camera, &values, &world);
+    let lights = lights_of(comp, camera, frame, &values, &world);
     let at = At {
         graph,
         comp,
@@ -142,6 +143,7 @@ fn evaluate_nodes(graph: &SceneGraph, comp: &CompGraph, moment: Moment) -> Frame
         fps,
         nodes,
         view,
+        lights,
     }
 }
 
@@ -168,6 +170,9 @@ pub struct NodeMoment {
     pub node: NodeState,
     /// The camera its canvas is seen through then.
     pub view: View,
+    /// The lights that shade its canvas's 3D nodes then, as
+    /// [`FrameState::lights`] holds them.
+    pub lights: Vec<Light>,
 }
 
 /// Node `i` of a canvas evaluated at `moment` of the canvas's clock, and
@@ -175,7 +180,8 @@ pub struct NodeMoment {
 /// else the composition at that index of `graph.comps`.
 ///
 /// It evaluates only what the node depends on: the values and places of
-/// the node, its parents, the camera and its parents, and the nodes its
+/// the node, its parents, the camera and its lights and their parents,
+/// and the nodes its
 /// corner pins rest on and their parents, each with the nodes whose
 /// outlines it rides and theirs in turn ([D158]), and the node's own
 /// content. Each
@@ -213,8 +219,15 @@ pub fn evaluate_node_at(
     // parents, which place them, and the nodes whose outlines they ride.
     let mut read = vec![false; nodes.len()];
     let mark = |read: &mut [bool], start: usize| reads(nodes, read, start);
+    // A canvas with no light reads none, so a node is read as before.
+    let lit = nodes
+        .iter()
+        .enumerate()
+        .filter(|(_, node)| matches!(node.content, NodeContent::Light(_)))
+        .map(|(k, _)| k);
     for start in std::iter::once(i)
         .chain(camera)
+        .chain(lit)
         .chain(pivots.iter().copied())
     {
         mark(&mut read, start);
@@ -252,6 +265,7 @@ pub fn evaluate_node_at(
         place(&turning, &values, &mut world, k);
     }
     let view = view_of(canvas, camera, &values, &world);
+    let lights = lights_of(canvas, camera, frame, &values, &world);
     let at = At {
         graph,
         comp: canvas,
@@ -282,7 +296,7 @@ pub fn evaluate_node_at(
         let pins = crate::pin::pins(graph, canvas, &nodes[i], &of, i);
         node.pins = pins;
     }
-    NodeMoment { node, view }
+    NodeMoment { node, view, lights }
 }
 
 /// Where and when nodes are evaluated: the canvas `comp` of `graph`, seen
@@ -399,6 +413,7 @@ fn node_state(at: At<'_>, i: usize, values: Vec<Value>, world: Placed, need: Nee
         NodeContent::Pivot => ContentState::Pivot,
         NodeContent::Bone(_) => ContentState::Bone,
         NodeContent::Camera { .. } => ContentState::Camera,
+        NodeContent::Light(_) => ContentState::Light,
         NodeContent::Filter => ContentState::Filter,
     };
     let local_bounds = match &content {
@@ -419,7 +434,7 @@ fn node_state(at: At<'_>, i: usize, values: Vec<Value>, world: Placed, need: Nee
         transform: world.flat,
         space: world.space,
         plane: match &node.content {
-            NodeContent::Camera { .. } => None,
+            NodeContent::Camera { .. } | NodeContent::Light(_) => None,
             _ => world.space.map(|space| view.plane(space)),
         },
         shown,
@@ -466,6 +481,36 @@ fn view_of(
             View::camera(space, zoom, comp.width, comp.height)
         },
     )
+}
+
+/// The lights of `comp` at `frame` ([D159]): each light node that is not
+/// hidden, shows in its span and is seen through `camera`, placed by its
+/// computed `values` and `world`, in paint order.
+///
+/// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
+fn lights_of(
+    comp: &CompGraph,
+    camera: Option<usize>,
+    frame: f64,
+    values: &[Vec<Value>],
+    world: &[Option<Placed>],
+) -> Vec<Light> {
+    comp.nodes
+        .iter()
+        .enumerate()
+        .filter_map(|(i, node)| {
+            let NodeContent::Light(light) = &node.content else {
+                return None;
+            };
+            let shows = !node.hidden
+                && node.timing.shows_in(frame, comp.duration_frames)
+                && node.seen.through(camera);
+            let space = world[i]
+                .and_then(|placed| placed.space)
+                .expect("a light is placed in space");
+            shows.then(|| Light::placed(light.kind, light.falloff, &values[i], space))
+        })
+        .collect()
 }
 
 /// Items at a moment `local` of a node's own clock.
@@ -1062,8 +1107,13 @@ fn place(
             });
             let turn = turning.turn(i, &values[i], above);
             let own = match (content, turn) {
-                (NodeContent::Camera { .. }, Some(turn)) => space::camera_turned(&values[i], turn),
+                (NodeContent::Camera { .. } | NodeContent::Light(_), Some(turn)) => {
+                    space::camera_turned(&values[i], turn)
+                }
                 (NodeContent::Camera { aim }, None) => space::camera_matrix(&values[i], *aim),
+                // A light is placed as a camera is: its position, its turn
+                // towards its target, then its own turns.
+                (NodeContent::Light(light), None) => space::camera_matrix(&values[i], light.aim),
                 (_, turn) => space::oriented_matrix(&values[i], turn),
             };
             let matrix = above * own;
