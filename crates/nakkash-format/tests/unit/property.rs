@@ -86,6 +86,8 @@ fn rest_comes_from_at_the_box_or_the_row() {
             Value::Number(0.0),
             // Its own time, which a layer that remaps nothing never reads.
             Value::Number(0.0),
+            // The start of the outline it rides.
+            Value::Number(0.0),
         ]
     );
 }
@@ -95,12 +97,27 @@ fn names_list_follows_registry_order() {
     assert_eq!(
         property_names().collect::<Vec<_>>(),
         [
-            "position", "anchor", "scale", "rotate", "opacity", "volume", "z", "anchor-z",
-            "scale-z", "rotate-x", "rotate-y", "orient", "zoom", "target", "target-z", "remap"
+            "position",
+            "anchor",
+            "scale",
+            "rotate",
+            "opacity",
+            "volume",
+            "z",
+            "anchor-z",
+            "scale-z",
+            "rotate-x",
+            "rotate-y",
+            "orient",
+            "zoom",
+            "target",
+            "target-z",
+            "remap",
+            "along-progress"
         ]
     );
     assert_eq!(
-        target_names().skip(16).take(6).collect::<Vec<_>>(),
+        target_names().skip(17).take(6).collect::<Vec<_>>(),
         ["x", "y", "anchor-x", "anchor-y", "scale-x", "scale-y"]
     );
 }

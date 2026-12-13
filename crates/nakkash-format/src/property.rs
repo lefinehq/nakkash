@@ -272,7 +272,7 @@ pub fn shear(skew: f64, axis: f64) -> kurbo::Affine {
 ///
 /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
 /// [D62]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D062-a-layer-may-remap-the-time-of-its-content.md
-const LAYER_ROWS: [PropertySpec; 16] = transform!(
+const LAYER_ROWS: [PropertySpec; 17] = transform!(
     Rest::At,
     Rest::BoxCentre,
     "the point of the layer that sits at `position` and that it scales and turns about, \
@@ -379,6 +379,14 @@ const LAYER_ROWS: [PropertySpec; 16] = transform!(
         doc: "the time a `comp` or video layer shows of its content, in seconds, at each moment \
               of its own time; without it, the layer shows its content at its own time",
     },
+    number_row(
+        "along-progress",
+        0.0,
+        None,
+        "how far along the outline it rides (`along`) a layer sits, by arc length: 0 at the \
+         outline's start, 1 at its end; a closed outline wraps, so 1.25 is a quarter past its \
+         start, and an open one holds its ends",
+    ),
 );
 
 const GROUP_ROWS: [PropertySpec; 7] = transform!(
@@ -504,6 +512,11 @@ impl Prop {
     pub const TARGET_Z: Prop = Prop::layer(14);
     /// The time a layer shows of its content, in seconds.
     pub const REMAP: Prop = Prop::layer(15);
+    /// How far along the outline it rides a layer sits, by arc length
+    /// ([D158]).
+    ///
+    /// [D158]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D158-a-layer-may-ride-an-outline-by-arc-length.md
+    pub const ALONG_PROGRESS: Prop = Prop::layer(16);
 
     /// The rows only a 3D layer or a camera may set or animate.
     pub const DEPTH: [Prop; 6] = [

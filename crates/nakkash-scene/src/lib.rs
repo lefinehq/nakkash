@@ -21,6 +21,7 @@ mod puppet;
 mod random;
 mod rect;
 mod repeater;
+mod ride;
 pub mod rig;
 mod round;
 mod shape;
@@ -47,6 +48,7 @@ pub use graph::{
 pub use level::{Hearing, Levels, hearings};
 pub use mask::mask_box;
 pub use rect::content_rects;
+pub use ride::{Ride, point_along};
 pub use shape::{ShapeDraw, bezier, outline};
 pub use state::{ContentState, FrameState, ItemState, NodeState};
 pub use text::{TextNode, font_ask, set as set_text, set_as_written as set_text_as_written};

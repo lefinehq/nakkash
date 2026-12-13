@@ -145,6 +145,8 @@ pub mod key {
     pub const THREE_D: &str = "3d";
     /// Layer key: how the layer turns by itself.
     pub const AUTO_ORIENT: &str = "auto-orient";
+    /// Layer key: the outline the layer rides (D158).
+    pub const ALONG: &str = "along";
     /// Layer key: the check rules the layer breaks on purpose.
     pub const CHECK: &str = "check";
     /// Layer key: the only cameras the layer is seen through.
@@ -220,7 +222,7 @@ pub const COMP_REQUIRED: [&str; 3] = [key::SIZE, key::DUR, key::LAYERS];
 /// The keys allowed on a layer besides property names, in the order of
 /// `LayerDoc`'s fields. A property in the registry is also a layer key,
 /// holding its resting value; [`layer_keys`] lists both.
-pub const LAYER_KEYS: [&str; 48] = [
+pub const LAYER_KEYS: [&str; 49] = [
     key::ID,
     key::INHERITS,
     key::TEXT,
@@ -266,6 +268,7 @@ pub const LAYER_KEYS: [&str; 48] = [
     key::MBLUR,
     key::THREE_D,
     key::AUTO_ORIENT,
+    key::ALONG,
     key::CHECK,
     key::SEEN_BY,
     key::HIDDEN_FROM,

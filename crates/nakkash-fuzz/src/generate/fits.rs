@@ -1,7 +1,8 @@
 //! Whether a key fits the layer drawn so far, by the format's tables and
 //! the rows of [`forms`](super::forms): the layer property rows only a 3D
-//! layer, a camera or a layer that plays content may set
-//! (`Prop::DEPTH`, `Prop::CAMERA`, `Prop::PLAYED`), the keys only some
+//! layer, a camera, a layer that plays content or one that rides an
+//! outline may set (`Prop::DEPTH`, `Prop::CAMERA`, `Prop::PLAYED`,
+//! `Prop::ALONG_PROGRESS`), the keys only some
 //! contents take (`ONLY_ON`), and a row's own needs, keys apart and
 //! contents it is not drawn on.
 
@@ -28,7 +29,9 @@ pub fn property(name: &str, layer: &Map<String, Value>, content: &str) -> bool {
         .iter()
         .find(|(played, _)| *played == prop)
         .is_none_or(|(_, contents)| contents.contains(&content));
-    depth && aims && plays
+    // `along-progress` places a layer on the outline it rides (D158).
+    let rides = prop != Prop::ALONG_PROGRESS || layer.contains_key(key::ALONG);
+    depth && aims && plays && rides
 }
 
 /// Whether the item row `name` of `registry` may be set or animated on the

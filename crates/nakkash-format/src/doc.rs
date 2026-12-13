@@ -18,7 +18,7 @@ use serde::ser::{Serialize, SerializeMap, SerializeSeq, Serializer};
 use crate::Curve;
 use crate::anim::{EASING_EXPECTED, KEY_EXPECTED, PATH_EXPECTED, TRACK_EXPECTED};
 use crate::preset::Start;
-use crate::shorthand::{Behaviour, Bone, Font, Ik, Matte, Position, RectShape, Shutter};
+use crate::shorthand::{Along, Behaviour, Bone, Font, Ik, Matte, Position, RectShape, Shutter};
 use crate::units::{Color, SignedTime, Size, Time};
 use crate::when::{Moment, Moments};
 
@@ -130,6 +130,7 @@ pub(crate) struct LayerDoc {
     pub(crate) three_d: Present<bool>,
     #[serde(rename = "auto-orient")]
     pub(crate) auto_orient: Present<String>,
+    pub(crate) along: Present<Shorthand<Along>>,
     pub(crate) check: Present<serde_json::Value>,
     #[serde(rename = "seen-by")]
     pub(crate) seen_by: Present<serde_json::Value>,

@@ -82,6 +82,7 @@ Every layer can also have:
 - **`mblur`:** `true` blurs the layer along its motion. It is drawn at moments evenly spread over its composition's open shutter, each moment its whole drawing with content, effects and parents. Those drawings are averaged and then blend, fade and matte as one. Whether it draws is decided at the frame, so it doesn't fade at the ends of its span. A layer whose corners move more px over the shutter than it has samples takes one sample per px, up to 8 times as many. A `comp` layer, or one with effects, is drawn once at the frame and moved to each moment, up to 2 times as many; its composition's layers blur by that composition's own `shutter`. A layer with `particles`, which fly on with time inside the effect, is drawn at each moment, effects and all, up to 2 times as many. Adjusting layers, and layers whose effects read another layer, are drawn unblurred On a `pivot`, which draws nothing, it blurs every layer the pivot carries, at any depth.
 - **`3d`:** `true` makes the layer a plane in its composition's 3D space, seen through the composition's camera (see [Depth](#depth))
 - **`auto-orient`:** how the layer turns by itself, on top of its own rotation ([D129](decisions/D129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the.md)): `off` (the default); `path`, along its motion path; or `camera`, on a 3D layer, to face the composition's camera (see [Depth](#depth))
+- **`along`:** the outline the layer rides, `"<layer id>/<item id>"`: a shape item that draws an outline, or a mask, of another layer of the same list ([D158](decisions/D158-a-layer-may-ride-an-outline-by-arc-length.md)). See [Riding an outline](#riding-an-outline)
 - **`check`:** the check rules the layer breaks on purpose ([D132](decisions/D132-check-measures-what-can-show-tells-copies-once-and-skips.md)), each set to `"intended"`: `{"offscreen":"intended"}` on a prop meant to bleed past the frame. `nakkash check` reports none of their findings on the layer or on the layers inside it. The rules it may name are `offscreen`, `unsafe`, `judder`, `text_hold`, `easing`, `contrast` and `overlap`, as the report prints them.
 
 - **`seen-by` and `hidden-from`:** the cameras of the same list the layer is seen through ([D133](decisions/D133-a-layer-may-be-seen-through-some-cameras-only.md)): `"seen-by":["top"]` shows it through `top` alone, `"hidden-from":["top"]` through every camera but `top`, as a ceiling a top-down cutaway looks through. While the composition is seen through another camera, the layer is not shown, as outside its span; with no camera showing, `hidden-from` layers show and `seen-by` layers do not. One of the two at most, never on a camera or an audio layer (see [Depth](#depth))
@@ -133,19 +134,36 @@ A rig is a tree of bones, and two-bone IK turns a pair of them to reach for a la
 - **Targets and poles** are layers of the same list that do not move with the chain. A chain may reach for what another chain carries; chains that reach for each other in a circle are refused.
 - **Export.** The `.aep` format has no IK, so a rig leaves as one key a frame on each bone, unwound so keys never spin the long way round ([D127](decisions/D127-bones-and-two-bone-ik-are-solved-before-layers-are-placed.md)).
 
+## Riding an outline
+
+A layer may sit a share of the way along an outline another layer draws, by arc length ([D158](decisions/D158-a-layer-may-ride-an-outline-by-arc-length.md)): a satellite on its orbit, a car on its road, an arrow along its line.
+
+```json
+{"id":"orbit","at":"960 540","shapes":[{"ellipse":[600,600],"id":"ring"}]},
+{"id":"sat","rect":"40x20","along":"orbit/ring","auto-orient":"path",
+ "anim":{"along-progress":{"keys":[[0,0],["12s",1]],"repeat":"cycle"},"y":"0 -> -12 @0-1s in-out-sine repeat ping-pong"}}
+```
+
+- **The outline.** `along` names a layer of the same list and one of its items: a `rect`, `ellipse`, `star` or `path` item of its shapes, at any depth, or else one of its masks. The item's own outline is ridden, through the groups around it, at the ridden layer's own time; modifiers, repeaters and paints do not change it, and a hidden item or layer is ridden all the same, so a guide need not draw.
+- **The point.** `along-progress` (0 at rest) is the share of the outline's length: 0 its start, 1 its end. A closed outline wraps, so a `cycle` of 0 to 1 laps it and 1.25 is a quarter round again, a whole lap stopping at the end with the way it arrived; an open one holds its ends. Subpaths follow one another, the jump between them taking no length.
+- **Placing.** The point is taken through the ridden layer's place, in space for a 3D layer, into the rider's parent's space; a flat rider sees a 3D outline straight on. The rider's position (and its depth, on a 3D rider) is then that point plus its own: they rest at 0 and are offsets from the ride, so `x`, `y` and `z` keys move it off the outline. `at` would place it twice, so it is an error with `along`.
+- **Turning.** `auto-orient: path` turns a rider the way it moves, the outline's own motion included: an outline that turns turns its rider. Where it does not move, it faces along the outline the way its `along-progress` last went, so a parked rider sits along its road.
+- **Order.** Rides are worked out before chains are solved and before anything is placed: a chain may reach for a rider, and a camera may ride a dolly path. The outline's layer and its parents, and the rider's parents, may not be bones a chain turns. Riding never leads back to the rider: through rides and parents, no layer may reach itself.
+- **Errors.** An unknown layer or item, an item that draws no outline (a paint, a modifier), `at` with `along`, `along-progress` on a layer that rides nothing, a ride that leads back to its rider, and a ride placed by a bone a chain turns.
+
 ## Properties
 
 Every animatable value of a layer is a **property**. They are listed once, in `crates/nakkash-format/src/property.rs`; this table mirrors that list, and a test checks that the names match. Each property holds a typed value: a number, a point (`[x, y]`) or a colour ([D31](decisions/D031-typed-values-and-value-space-keys.md)).
 
 | Property | Type | Rests at | Components | Meaning |
 |---|---|---|---|---|
-| `position` | point | where `at` puts it | `x`, `y` | Where the anchor sits in the parent, in px. |
+| `position` | point | where `at` puts it; `[0, 0]` on a layer that rides an outline | `x`, `y` | Where the anchor sits in the parent, in px. |
 | `anchor` | point | the centre of the layer's box | `anchor-x`, `anchor-y` | The point of the layer that sits at `position`, and that it scales and turns about, in px of its own box. |
 | `scale` | point | `[1, 1]` | `scale-x`, `scale-y` | Size factor on each axis. One number scales both; negative values mirror. |
 | `rotate` | number | 0 | | Rotation in degrees, clockwise. |
 | `opacity` | number | 1 | | How opaque the layer is, 0 (invisible) to 1 (solid). |
 | `volume` | number | 1 | | The gain of the sound an `audio` or `comp` layer plays: 1 as recorded, 0 silent, up to 4 (+12 dB). |
-| `z` | number | 0; a camera's minus its zoom | | The depth of `position` on a 3D layer or camera, in px, away from the viewer as it grows. |
+| `z` | number | 0; a camera's minus its zoom, but 0 on a camera that rides an outline | | The depth of `position` on a 3D layer or camera, in px, away from the viewer as it grows. |
 | `anchor-z` | number | 0 | | The depth of `anchor` on a 3D layer. |
 | `scale-z` | number | 1 | | The size factor along depth of a 3D layer, which its children's depths feel. |
 | `rotate-x` | number | 0 | | The turn of a 3D layer about its X axis, in degrees. |
@@ -155,6 +173,7 @@ Every animatable value of a layer is a **property**. They are listed once, in `c
 | `target` | point | where `at` puts it | `target-x`, `target-y` | The point a camera turns to look at, in its parent's px, when the camera sets or animates it. |
 | `target-z` | number | 0 | | The depth of a camera's `target`. |
 | `remap` | number | its own time | | The time a `comp` or video layer shows of its content, in seconds, at each moment of its own time (see **Time remapping** below). |
+| `along-progress` | number | 0 | | How far along the outline it rides (`along`) a layer sits, by arc length: 0 at the outline's start, 1 at its end (see **Riding an outline** below). |
 
 **Resting values.** `at` sets where `position` rests, read in the parent's box. A layer may instead write `position` itself, an exact point in the parent's own coordinates, as imported scenes do; it cannot have both. Any other property rests where the layer sets it, by its name as a layer key, or at the value above:
 

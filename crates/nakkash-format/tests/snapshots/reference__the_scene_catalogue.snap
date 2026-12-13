@@ -78,6 +78,7 @@ expression: text
     "mblur",
     "3d",
     "auto-orient",
+    "along",
     "check",
     "seen-by",
     "hidden-from"
@@ -299,6 +300,18 @@ expression: text
       "broadcast": false,
       "spatial": false,
       "doc": "the time a `comp` or video layer shows of its content, in seconds, at each moment of its own time; without it, the layer shows its content at its own time"
+    },
+    {
+      "name": "along-progress",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": null,
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how far along the outline it rides (`along`) a layer sits, by arc length: 0 at the outline's start, 1 at its end; a closed outline wraps, so 1.25 is a quarter past its start, and an open one holds its ends"
     }
   ],
   "shapes": [

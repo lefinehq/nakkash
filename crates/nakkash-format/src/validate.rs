@@ -4,6 +4,7 @@
 
 mod finish;
 mod item;
+mod ride;
 mod rig;
 mod text;
 
@@ -27,10 +28,10 @@ use crate::doc::{KeyForm, RepeatDoc, RepeatObjectDoc, RepeatingDoc};
 use crate::edit_word::NONE;
 use crate::item::{EFFECTS, FINISH, MASKS, Reads, SHAPES};
 use crate::parse::key::{
-    ADJUST, ANIM, ANIMATE, AT, AUDIO, AUTO_ORIENT, BG, BLEND, BONE, BOX, CAMERA, CHECK, COLLAPSE,
-    COMP, COMPS, CONTINUOUS, CROP, CUTOUT, DUR, FILL, FINISH as FINISH_KEY, FIT, FONT, FPS, FX,
-    HIDDEN_FROM, ID, IK, IMAGE, IN, LABELS, LAYERS, MASK, MATTE, MOTION, NAKKASH, OFFSET, OUT,
-    OVERRIDES, PARAGRAPHS, PARENT, PIVOT, PRESETS, RECT, RUNS, SEEN_BY, SHAPES as SHAPES_KEY,
+    ADJUST, ALONG, ANIM, ANIMATE, AT, AUDIO, AUTO_ORIENT, BG, BLEND, BONE, BOX, CAMERA, CHECK,
+    COLLAPSE, COMP, COMPS, CONTINUOUS, CROP, CUTOUT, DUR, FILL, FINISH as FINISH_KEY, FIT, FONT,
+    FPS, FX, HIDDEN_FROM, ID, IK, IMAGE, IN, LABELS, LAYERS, MASK, MATTE, MOTION, NAKKASH, OFFSET,
+    OUT, OVERRIDES, PARAGRAPHS, PARENT, PIVOT, PRESETS, RECT, RUNS, SEEN_BY, SHAPES as SHAPES_KEY,
     SHUTTER, SIZE, SPAN, STRETCH, STYLE, TEXT, THREE_D, TRACKS, VIDEO, comp_path, layer_path,
 };
 use crate::parse::layer_keys;
@@ -222,6 +223,7 @@ fn layers(docs: &LayersDoc, context: &Context) -> Result<Vec<Layer>> {
         "would be its own matte through its mattes",
         "mattes that never lead back to the layer",
     )?;
+    ride::rides(&layers)?;
     inputs(&layers)?;
     outlines(&layers)?;
     pivots(&layers)?;
@@ -665,6 +667,7 @@ fn layer(doc: &LayerDoc, context: &Context, before: Option<(Time, Time)>) -> Res
             })?,
             None => AutoOrient::Off,
         },
+        along: optional(doc.along.as_ref(), ALONG)?,
         intended: intended(doc.check.as_ref()).map_err(|e| e.under(CHECK))?,
         cameras: cameras(doc)?,
     };
@@ -674,6 +677,7 @@ fn layer(doc: &LayerDoc, context: &Context, before: Option<(Time, Time)>) -> Res
         ..layer
     };
     depth(&layer, doc)?;
+    ride::ride_alone(&layer, doc)?;
     orients(&layer)?;
     finish::lands(&layer)?;
     if let Some(span) = layer.span {

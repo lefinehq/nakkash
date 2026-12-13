@@ -337,6 +337,11 @@ pub struct Node {
     pub three_d: bool,
     /// How it turns by itself, along its path or to face the camera.
     pub auto_orient: nakkash_format::AutoOrient,
+    /// The outline it rides, if it rides one ([D158]): its position and
+    /// depth add to the point `along-progress` of the way along it.
+    ///
+    /// [D158]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D158-a-layer-may-ride-an-outline-by-arc-length.md
+    pub along: Option<crate::Ride>,
     /// The cameras of its own list it is seen through ([D133]).
     ///
     /// [D133]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D133-a-layer-may-be-seen-through-some-cameras-only.md

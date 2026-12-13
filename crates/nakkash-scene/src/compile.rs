@@ -24,6 +24,7 @@ use crate::graph::{
     CompGraph, ItemNode, Node, NodeContent, PropertyTrack, SceneGraph, Seen, Timing,
 };
 use crate::level::{Ear, Levels};
+use crate::ride::Ride;
 use crate::text;
 use crate::track::{KeySpec, Track};
 
@@ -166,6 +167,13 @@ impl Build<'_> {
             })
             .collect();
         assert_no_cycle(&parents);
+        // Validation has checked that each ride names an outline of this
+        // list and never leads back to its rider.
+        let rides: Vec<Option<Ride>> = layers
+            .iter()
+            .map(|layer| ride(layer, layers, fps, ear))
+            .collect();
+        assert_rides_end(&parents, &rides);
         // Validation has checked that each matte names a layer of this list.
         let mattes: Vec<Option<(usize, MatteMode)>> = layers
             .iter()
@@ -267,6 +275,7 @@ impl Build<'_> {
                 // `at` resolves in the parent's box, or on the canvas without a parent.
                 let extent = parents[i].map_or(canvas, |p| boxes[p]);
                 Node {
+                    along: rides[i].clone(),
                     mblur: mblur[i],
                     matte: mattes[i],
                     seen: seen[i].clone(),
@@ -389,6 +398,87 @@ fn shown(item: &Item) -> bool {
 /// time ([`Role::Clock`]), which the layer's evaluation reads instead.
 fn drawn(item: &Item) -> bool {
     !item.hidden && item.kind.role != Role::Clock
+}
+
+/// The outline `layer` rides, compiled, if it rides one ([D158]): a shape
+/// item of the ridden layer that draws an outline, at any depth, with the
+/// groups around it, or else one of its masks; hidden ones too, since a
+/// guide need not draw.
+///
+/// [D158]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D158-a-layer-may-ride-an-outline-by-arc-length.md
+fn ride<'e>(
+    layer: &Layer,
+    layers: &[Layer],
+    fps: f64,
+    ear: impl Fn(&Layer) -> Ear<'e>,
+) -> Option<Ride> {
+    /// The item called `id` that draws an outline, and the groups around it.
+    fn find<'a>(items: &'a [Item], id: &str, groups: &mut Vec<&'a Item>) -> Option<&'a Item> {
+        for item in items {
+            if item.id.as_deref() == Some(id) && item.kind.role == Role::Geometry {
+                return Some(item);
+            }
+            if item.kind.items().is_some() {
+                groups.push(item);
+                if let Some(found) = find(&item.items, id, groups) {
+                    return Some(found);
+                }
+                groups.pop();
+            }
+        }
+        None
+    }
+    let along = layer.along.as_ref()?;
+    let node = layers.iter().position(|l| l.id == along.layer)?;
+    let ridden = &layers[node];
+    let ear = ear(ridden);
+    let shapes: &[Item] = match &ridden.content {
+        Content::Shapes(items) => items,
+        _ => &[],
+    };
+    let mut groups = Vec::new();
+    let (item, mask) = match find(shapes, &along.item, &mut groups) {
+        Some(item) => (item, false),
+        None => (
+            ridden
+                .mask
+                .iter()
+                .find(|m| m.id.as_deref() == Some(along.item.as_str()))?,
+            true,
+        ),
+    };
+    Some(Ride {
+        node,
+        groups: groups
+            .into_iter()
+            .map(|group| ItemNode {
+                items: Vec::new(),
+                ..item_node(group, fps, ear)
+            })
+            .collect(),
+        item: item_node(item, fps, ear),
+        mask,
+    })
+}
+
+/// Panics when following parents and rides leads back to a node, which
+/// validation rules out; a scene built in code might not.
+fn assert_rides_end(parents: &[Option<usize>], rides: &[Option<Ride>]) {
+    let next = |k: usize| {
+        parents[k]
+            .into_iter()
+            .chain(rides[k].as_ref().map(|r| r.node))
+    };
+    for start in 0..parents.len() {
+        let mut seen = vec![false; parents.len()];
+        let mut stack: Vec<usize> = next(start).collect();
+        while let Some(k) = stack.pop() {
+            assert!(k != start, "a ride leads back to its rider");
+            if !std::mem::replace(&mut seen[k], true) {
+                stack.extend(next(k));
+            }
+        }
+    }
 }
 
 /// One item: a track per row of its kind's registry, from its rest and `anim`.
@@ -535,6 +625,7 @@ fn node(
         mblur: layer.mblur,
         three_d: layer.three_d,
         auto_orient: layer.auto_orient,
+        along: None,
         seen: Seen::Always,
         inputs: Vec::new(),
         outlines: Vec::new(),

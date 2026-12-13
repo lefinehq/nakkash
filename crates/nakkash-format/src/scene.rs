@@ -10,7 +10,7 @@ use crate::item::Item;
 use crate::parse::scene_from_value;
 use crate::preset::{PresetSpec, lookup, names};
 use crate::property::Prop;
-use crate::shorthand::{Behaviour, Bone, Ik, Matte, Position, RectShape, Shutter};
+use crate::shorthand::{Along, Behaviour, Bone, Ik, Matte, Position, RectShape, Shutter};
 use crate::slots::Slot;
 use crate::text::TextContent;
 use crate::units::{Color, Size, Time, TimeSpan};
@@ -228,6 +228,12 @@ pub struct Layer {
     ///
     /// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the.md
     pub auto_orient: AutoOrient,
+    /// The outline it rides ([D158]): an item of another layer of its list,
+    /// which places its anchor by arc length at `along-progress`, its own
+    /// position and depth then adding to that point.
+    ///
+    /// [D158]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D158-a-layer-may-ride-an-outline-by-arc-length.md
+    pub along: Option<Along>,
     /// The check rules it breaks on purpose ([D132]), in [`CheckRule`]
     /// order, each once: `check` reports none of their findings on it or
     /// on the layers inside it.
@@ -382,10 +388,20 @@ impl Layer {
     /// registry's rest, with `at` resolved in `extent` for a box of `own`.
     ///
     /// A camera that sets no depth rests at minus its zoom, so it sees a
-    /// plane at depth 0 at 100 %.
+    /// plane at depth 0 at 100 %. A layer that rides an outline (`along`)
+    /// rests on it: its position and depth add to the outline's point, so
+    /// they rest at 0.
     pub fn rest(&self, prop: Prop, extent: kurbo::Rect, own: kurbo::Rect) -> Value {
         if let Some(value) = self.value(prop) {
             return value;
+        }
+        if self.along.is_some() {
+            if prop == Prop::POSITION {
+                return Value::Point([0.0, 0.0]);
+            }
+            if prop == Prop::Z {
+                return Value::Number(0.0);
+            }
         }
         match (&prop.spec().rest, &self.content) {
             (crate::property::Rest::Depth, Content::Camera(_)) => {
