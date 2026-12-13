@@ -1340,6 +1340,87 @@ mod effects {
         assert!(import.mapping.by_what().is_empty());
     }
 
+    fn cc_radial_blur() -> EffectDefinition {
+        EffectDefinition {
+            name: "CC Radial Blur".into(),
+            parameters: vec![
+                parameter("CC Radial Blur-0000", Control::Layer),
+                parameter(
+                    "CC Radial Blur-0001",
+                    Control::Popup {
+                        default: 6,
+                        choices: vec![],
+                    },
+                ),
+                parameter("CC Radial Blur-0002", slider(0.0, -250.0, 250.0)),
+                parameter("CC Radial Blur-0003", slider(50.0, 10.0, 100.0)),
+                parameter(
+                    "CC Radial Blur-0004",
+                    Control::Point {
+                        default: vec![0.5, 0.5],
+                    },
+                ),
+            ],
+        }
+    }
+
+    /// CC Radial Blur's Scratch is a spin taken evenly both ways, Amount
+    /// × 1.5 degrees (D157); the other types keep Amount / 2. A type the
+    /// project leaves out is the definition's default, Scratch.
+    #[test]
+    fn cc_radial_blur_scratch_is_a_spin_of_its_own_scale() {
+        let blur = |kind: Option<f64>| {
+            let mut children = vec![Child::Property(number("CC Radial Blur-0002", 33.0))];
+            if let Some(kind) = kind {
+                children.push(Child::Property(number("CC Radial Blur-0001", kind)));
+            }
+            group("CC Radial Blur", children)
+        };
+        let import = defined(
+            vec![blur(Some(6.0)), blur(Some(1.0)), blur(None)],
+            vec![("CC Radial Blur", cc_radial_blur())],
+        )
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        for scratch in [&fx[0], &fx[2]] {
+            assert_eq!(scratch["radial-blur"], 49.5, "{fx}");
+            assert_eq!(scratch["type"], "spin", "{fx}");
+            assert_eq!(scratch["stretch"], "across", "{fx}");
+        }
+        assert_eq!(fx[1]["radial-blur"], 16.5, "{fx}");
+        assert!(fx[1]["type"].is_null() || fx[1]["type"] == "zoom", "{fx}");
+        assert!(import.mapping.by_what().is_empty());
+    }
+
+    /// A setting whose expression holds one value takes that value, and
+    /// picks the rows it switches to; nothing is reported.
+    #[test]
+    fn a_setting_held_by_its_expression_takes_the_held_value() {
+        let import = defined(
+            vec![group(
+                "CC Radial Blur",
+                vec![
+                    Child::Property(crate::test_support::build::expressed(
+                        "CC Radial Blur-0001",
+                        Stream::Static(Value::Number(1.0)),
+                        "6",
+                    )),
+                    Child::Property(number("CC Radial Blur-0002", 33.0)),
+                ],
+            )],
+            vec![("CC Radial Blur", cc_radial_blur())],
+        )
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["type"], "spin", "{fx}");
+        assert_eq!(fx[0]["radial-blur"], 49.5, "{fx}");
+        assert!(
+            import.mapping.by_what().is_empty(),
+            "{:?}",
+            import.mapping.by_what()
+        );
+    }
+
     /// A glow based on alpha (D140) says so, as one based on colour
     /// channels does when the project stores it; neither is reported.
     #[test]
@@ -1537,7 +1618,7 @@ mod effects {
 
     /// A radial blur's type is several settings at once: which lines, which
     /// stretch of them, whether it fades and, for the spin/zoom blur, that
-    /// its edges repeat. A type the scene does not draw is reported; the
+    /// its edges repeat. Scratch is a spin (D157); the
     /// spin/zoom blur's zoom takes Amount as a percentage of the distance,
     /// half either side of each pixel.
     #[test]
@@ -1608,8 +1689,10 @@ mod effects {
         }
         // `CC Radial Blur` keeps the default edges.
         assert_eq!(fx[0].get("edges"), None, "{fx}");
-        let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
-        assert_eq!(what, ["a `type` the scene does not have"]);
+        // Scratch spins both ways about the pixel (D157).
+        assert_eq!(fx[2]["type"], "spin", "{fx}");
+        assert_eq!(fx[2]["stretch"], "across", "{fx}");
+        assert!(import.mapping.by_what().is_empty(), "{fx}");
     }
 
     /// A vector blur keeps its amount, angle and softness as they are and
