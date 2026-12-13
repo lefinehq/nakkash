@@ -1,0 +1,1 @@
+- The `nakkash-gradient-bg` skill draws softer, cloudier gradients: a `cloud` key (0–1, default 0.7) adds two large blurred fractal-noise layers that drift through the design in a loop and lets the band edges billow, grain drops from 5 % to 2 %, posterize is gone, and an opaque floor keeps blended layers from lifting the frame's corners.
