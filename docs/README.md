@@ -33,7 +33,7 @@ Reference:
 - [Compatibility](compatibility.md): which project and footage formats nakkash reads today, and what is planned.
 - [The name](design/decisions/D073-the-project-is-named-nakkash.md): the project was named motion until 2026-11-17. Plans, research notes, decisions D1 to D72 and the changelog's earlier entries keep the old name as written.
 - [Writing a video from scratch](guide/from-scratch.md): the guide for agents, also shipped as the agent skill in `skills/nakkash/SKILL.md`.
-- [Gradient backgrounds](../skills/nakkash-gradient-bg/SKILL.md): an agent skill for gradient loops behind titles or UI, soft glowing bands or light rays from a vanishing point, drawn from a seed and edited end to end.
+- [Gradient backgrounds](../skills/nakkash-gradient-bg/SKILL.md): an agent skill for gradient loops behind titles or UI, soft glowing bands, light rays from a vanishing point, or light seeping in from the edges, drawn from a seed and edited end to end.
 - [Tracing a picture](guide/trace.md): `nakkash trace`, a flat-colour picture into layered shapes, and how to read its report.
 - [Glossary](glossary.md): the words we use and what they mean.
 - [`.aep` import](design/aep-import.md): what the project reader decodes, what it keeps opaque, and how to add a decoder.

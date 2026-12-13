@@ -4,7 +4,8 @@
 A design is drawn from a seed by design.py (a dark bowl ringed by spun luminous bands, broad sweeping arcs, or a
 folded two-lobed bowl, over a ramp background and a lens-warped light, with glow, drifting clouds and fine grain). Ten picked
 seeds are the named looks "01".."10"; "d<seed>" draws any other. rays.py draws a second style, light rays bursting
-from a vanishing point: "r01".."r10" are picked, "rd<seed>" draws any other. This tool turns a look into an ordinary nakkash
+from a vanishing point: "r01".."r10" are picked, "rd<seed>" draws any other. edge.py draws a third, light seeping
+in from the frame's edges over near-black: "e01".."e10", or "ed<seed>". This tool turns a look into an ordinary nakkash
 scene, which can be edited further by hand or by an agent:
 
     python3 gradbg.py describe 03                        # what a look is made of: comps, layers, colour slots
@@ -15,7 +16,8 @@ scene, which can be edited further by hand or by an agent:
 Recipe keys (all optional):
   look     "01".."10" (picked designs), "d<seed>" (any design); `family` (bowl, sweep, fold) and `key` (bright,
            moody) steer a "d" design; "r01".."r10" / "rd<seed>" light rays, with `family` (burst, fan, dawn)
-           and `key` (dark, light)
+           and `key` (dark, light); "e01".."e10" / "ed<seed>" edge glows, with `family` (horizon,
+           eclipse, corner, side) and `key` (night, dusk)
   size, fps, dur, seed
   palette  a name from PALETTES (moves each colour slot's hue, keeps the design's lightness and chroma),
            {"hues": [dark_hue, bright_hue], "chroma": 1.0} in OKLCH degrees, or {"<slot>": "#hex"} for exact slots
@@ -53,31 +55,44 @@ PALETTES = {
 # the picked designs: seed and the palette they were picked in ("r" looks keep their own colours)
 CURATED = {"01": (2, "violet"), "02": (3, "ocean"), "03": (5, "teal"), "04": (7, "dusk"), "05": (10, "violet"),
            "06": (12, "glacier"), "07": (15, "ocean"), "08": (16, "dusk"), "09": (18, "rose"), "10": (19, "violet")}
-# light-ray designs (rays.py): look -> seed
+# the other styles' picked designs: look -> seed. Light rays (rays.py) and edge glows (edge.py).
 RAYS = {f"r{i + 1:02d}": s for i, s in enumerate([22, 8, 3, 25, 13, 10, 41, 38, 15, 43])}
+EDGES = {f"e{i + 1:02d}": s for i, s in enumerate([18, 4, 14, 10, 22, 40, 7, 50, 11, 5])}
+# style module -> (picked looks, prefix of any seed)
+STYLES = {"rays": (RAYS, "rd"), "edge": (EDGES, "ed")}
 
 
 # --- looks ----------------------------------------------------------------------------------------------------
-def is_rays(look):
+def style_of(look):
+    """(style module name, seed) for a light-ray or edge-glow look, else None (a glow look)."""
     look = str(look)
-    return look in RAYS or (look.startswith("rd") and look[2:].isdigit())
+    for name, (picked, prefix) in STYLES.items():
+        if look in picked:
+            return name, picked[look]
+        if look.startswith(prefix) and look[len(prefix):].isdigit():
+            return name, int(look[len(prefix):])
+    return None
+
+
+def style_module(look):
+    st = style_of(look)
+    return __import__(st[0]) if st else None
 
 
 def load(look, family=None, key=None, spread=0.6, cloud=0.7, portrait=False):
-    """A look as a scene: "01".."10" and "r01".."r10" are the picked designs, "d<seed>" any glow design and
-    "rd<seed>" any light-ray design."""
+    """A look as a scene: "01".."10", "r01".."r10" and "e01".."e10" are the picked designs; "d<seed>", "rd<seed>"
+    and "ed<seed>" draw any glow, light-ray or edge-glow design."""
     look = str(look)
     if look.isdigit():
         look = f"{int(look):02d}"
-    if is_rays(look):
-        import rays
-        seed = RAYS[look] if look in RAYS else int(look[2:])
-        s = rays.design(seed, family=family, key=key, spread=spread, portrait=portrait)
-        s["_meta"] = s.pop("meta")  # family, key, vanishing point: read by make, dropped before the scene is written
+    if style_of(look):
+        name, seed = style_of(look)
+        s = __import__(name).design(seed, family=family, key=key, spread=spread, portrait=portrait)
+        s["_meta"] = s.pop("meta")  # family and key: marks a style drawn per orientation, dropped before writing
         return s
     import design
     if look not in CURATED and not (look.startswith("d") and look[1:].isdigit()):
-        raise SystemExit(f"unknown look {look!r}: use 01..10, d<seed>, r01..r10 or rd<seed>")
+        raise SystemExit(f"unknown look {look!r}: use 01..10, d<seed>, r01..r10, rd<seed>, e01..e10 or ed<seed>")
     seed = CURATED[look][0] if look in CURATED else int(look[1:])
     s = design.design(seed, family=family, key=key, spread=spread, cloud=cloud)
     pad_forms(s)
@@ -484,14 +499,13 @@ def make(recipe):
     if r.get("grain") is not None:
         set_slot(scene, "noise", {"number": r["grain"] / 100})
     frames = retime(scene, r["dur"], r["fps"], r["motion"], rng, r.get("shimmer", 0.0))
-    if is_rays(r["look"]):
-        import rays
-        rays.animate(scene, frames, r["motion"], rng, r.get("flow", 0.6), orbit, cycles)
+    if style_module(r["look"]):
+        style_module(r["look"]).animate(scene, frames, r["motion"], rng, r.get("flow", 0.6), orbit, cycles)
     else:
         drift(scene, frames, r["motion"], rng, r.get("flow", 0.6), r.get("cloud", 0.7))
     W, H = map(int, r["size"].split("x"))
     if scene.pop("_meta", None):
-        turn = r.get("turn", 0)  # a ray design is drawn on a portrait canvas for portrait frames: never turned
+        turn = r.get("turn", 0)  # ray and edge designs are drawn on a portrait canvas for portrait frames: never turned
     else:
         turn = r.get("turn", 90 if H > W * 1.2 else 0)  # portrait frames get the design turned, not a narrow crop
     reframe(scene, W, H, r["focus"], r["zoom"], r["flip"], turn)
@@ -508,11 +522,12 @@ def make(recipe):
 def random_recipe(seed, size):
     rng = random.Random(seed)
     look = rng.choice([*CURATED, f"d{rng.randint(100, 9999)}", f"d{rng.randint(100, 9999)}",
-                       *RAYS, f"rd{rng.randint(100, 9999)}", f"rd{rng.randint(100, 9999)}"])
+                       *RAYS, f"rd{rng.randint(100, 9999)}", f"rd{rng.randint(100, 9999)}",
+                       *EDGES, f"ed{rng.randint(100, 9999)}", f"ed{rng.randint(100, 9999)}"])
     rec = {"name": f"look{look}-{seed}", "look": look, "seed": seed, "size": size,
            "palette": rng.choice([None, "violet", "aurora", "rose", "ocean", "teal", "dusk", "ember", "glacier", "solar"]),
            "motion": rng.choice([0.8, 1.0, 1.3]), "flip": rng.random() < 0.4, "grain": rng.choice([1.5, 2, 3])}
-    if is_rays(look):
+    if style_of(look):
         rec["palette"] = rng.choice([None, None, rec.get("palette")])
     elif rng.random() < 0.25:
         rec["borrow"] = [rng.choice(list(CURATED))]
@@ -598,7 +613,7 @@ def main():
     elif a.cmd == "sheet":
         looks = []
         for x in a.looks:
-            m = re.fullmatch(r"(r?d)(\d+)-(\d+)", x)
+            m = re.fullmatch(r"(r?d|ed)(\d+)-(\d+)", x)
             looks += [f"{m.group(1)}{n}" for n in range(int(m.group(2)), int(m.group(3)) + 1)] if m else [x]
         extra = {k: getattr(a, k) for k in ("palette", "family", "key") if getattr(a, k)}
         if "palette" in extra:
