@@ -79,5 +79,5 @@
 {"id":"dissolved","rect":"80x80","fill":"#3B82F6","at":"440 360","fx":[{"block-dissolve":0.3,"edges":"hard","block-width":10,"block-height":8,"anim":{"completion":"0 -> 1 @0-1s"}}]},
 {"id":"grainy","rect":"80x80","fill":"#3B82F6","at":"540 60","fx":[{"add-noise":0.06,"color":"off","clipping":"off","seed":3,"anim":{"amount":"0.06 -> 0.3 @0-1s"}},{"add-noise":0.1,"color":"on","clipping":"on"},{"posterize":5,"anim":{"level":"5 -> 255 @0-1s"}}]},
 {"id":"slanted","rect":"80x80","fill":"#3B82F6","at":"540 160","fx":[{"directional-blur":12,"direction":-316,"anim":{"length":"12 -> 40 @0-1s"}}]},
-{"id":"looked-through","rect":"80x80","fill":"#3B82F6","at":"540 260","fx":[{"lens":0.8,"center":[40,40],"convergence":-1.5,"anim":{"size":"0.8 -> 1.2 @0-1s"}}]}
+{"id":"looked-through","rect":"80x80","fill":"#3B82F6","at":"540 260","fx":[{"lens":32,"center":[40,40],"convergence":-1.5,"anim":{"radius":"32 -> 48 @0-1s"}}]}
 ]}

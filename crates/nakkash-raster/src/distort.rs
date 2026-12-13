@@ -8,6 +8,7 @@
 
 use vello_cpu::kurbo::{Affine, Point, Rect, Shape, Vec2};
 
+use crate::blur::Edges;
 use crate::channel::{Level, Reading};
 use crate::colour::{choice, number};
 use crate::effect::{ParamValue, Space};
@@ -321,6 +322,17 @@ fn remap_reading(
     space: &Space,
     from: impl Fn([f32; 2], &Pixels) -> Option<[f32; 2]> + Sync,
 ) -> Pixels {
+    remap_with(pixels, space, Edges::Transparent, from)
+}
+
+/// [`remap_reading`], reading nothing or the edge px repeated (`edges`)
+/// where a source falls past the grid.
+fn remap_with(
+    pixels: &mut Pixels,
+    space: &Space,
+    edges: Edges,
+    from: impl Fn([f32; 2], &Pixels) -> Option<[f32; 2]> + Sync,
+) -> Pixels {
     let source = &*pixels;
     let to: Affine = space.transform;
     let back = to.inverse();
@@ -336,7 +348,10 @@ fn remap_reading(
         match from([at.x as f32, at.y as f32], source) {
             Some([x, y]) => {
                 let there = to * Point::new(f64::from(x), f64::from(y));
-                source.sample(there.x, there.y)
+                match edges {
+                    Edges::Transparent => source.sample(there.x, there.y),
+                    Edges::Repeat => source.sample_repeating(there.x, there.y),
+                }
             }
             None => [0.0; 4],
         }
@@ -578,27 +593,26 @@ impl RoundLens {
     }
 }
 
-/// [`RoundLens`] from `lens`' values on a `width` by `height` grid: `size` the
-/// lens' width as a share of the width of [`distortion_box`].
-pub(crate) fn round_lens_plan(
-    values: &[ParamValue],
-    space: &Space,
-    width: u16,
-    height: u16,
-) -> RoundLens {
-    let box_width = distortion_box(space, width, height).width() as f32;
+/// [`RoundLens`] from `lens`' values: its radius and centre in px of the
+/// layer, as the import works them out from the original's Size and the
+/// layer's effect space, so the lens is the same however much of the
+/// layer a grid holds.
+pub(crate) fn round_lens_plan(values: &[ParamValue]) -> RoundLens {
     RoundLens {
-        radius: number(values, 0) * box_width / 2.0,
+        radius: number(values, 0),
         center: point(values, 1),
         convergence: number(values, 2),
     }
 }
 
 /// `lens`: the disc of [`RoundLens`] drawn from its sources, the rest of the
-/// layer cleared.
+/// layer cleared. A source past the grid reads the grid's edge px: the
+/// lens gathers the layer from beyond the px it was given, and a layer
+/// that fills the frame goes on past it, where a layer that ends inside
+/// the grid is clear at its edges anyway.
 pub(crate) fn round_lens(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
-    let plan = round_lens_plan(values, space, pixels.width(), pixels.height());
-    remap(pixels, space, |at| plan.source(at));
+    let plan = round_lens_plan(values);
+    remap_with(pixels, space, Edges::Repeat, |at, _| plan.source(at));
 }
 
 /// [`PolarCoordinates`] from `polar-coordinates`' values.

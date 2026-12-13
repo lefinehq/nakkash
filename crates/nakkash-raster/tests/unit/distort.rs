@@ -703,10 +703,9 @@ fn round_lens_reads_along_each_ray_and_nothing_outside_its_disc() {
 #[test]
 fn round_lens_draws_its_disc_and_clears_the_rest() {
     let (mut pixels, space) = ramps();
-    // A size of 0.5 is a lens half the box wide: a radius of 16 px.
     round_lens(
         &mut pixels,
-        &[Number(0.5), At([32.0, 32.0]), Number(1.0)],
+        &[Number(16.0), At([32.0, 32.0]), Number(1.0)],
         &space,
     );
     let plan = RoundLens {
@@ -730,30 +729,65 @@ fn round_lens_draws_its_disc_and_clears_the_rest() {
     let before = flat.clone();
     round_lens(
         &mut flat,
-        &[Number(0.5), At([32.0, 32.0]), Number(0.0)],
+        &[Number(16.0), At([32.0, 32.0]), Number(0.0)],
         &space,
     );
     assert_eq!(flat.get(36, 30), before.get(36, 30));
 }
 
 #[test]
-fn round_lens_plan_sizes_the_lens_by_the_width_of_the_box() {
-    let (pixels, space) = ramps();
+fn round_lens_plan_reads_its_radius_in_px_whatever_the_grid() {
+    // The radius is the layer's px the import worked out, not a share of
+    // the grid it runs on: the same on a grid of any size.
     assert_eq!(
-        round_lens_plan(
-            &[Number(5.0), At([12.0, -4.0]), Number(-1.5)],
-            &space,
-            pixels.width(),
-            pixels.height()
-        ),
+        round_lens_plan(&[Number(7680.0), At([12.0, -4.0]), Number(-1.5)]),
         RoundLens {
             center: [12.0, -4.0],
-            radius: 160.0,
+            radius: 7680.0,
             convergence: -1.5,
         }
     );
-    // The defaults: half the box wide, bending as the sphere does.
+    // The defaults: no radius, so nothing shows, bending as a ball.
     let effect = Effect::new("lens", &[]).unwrap();
-    assert_eq!(effect.values()[0], Number(0.5));
+    assert_eq!(effect.values()[0], Number(0.0));
     assert_eq!(effect.values()[2], Number(1.0));
+}
+
+#[test]
+fn a_size_500_lens_leaves_no_clear_px_in_a_layer_that_fills_the_frame() {
+    // After Effects' Size 500 on a 3,840 px wide layer: a radius of 9,600
+    // px, its centre low and off to the side, over an opaque layer that
+    // fills the 96 by 54 grid seen at a fortieth of its size. The lens
+    // gathers the layer from up to some px past the grid; it reads the
+    // grid's edge there, so every px stays opaque (D156).
+    let mut pixels = Pixels::made(96, 54, |i| {
+        let x = (i % 96) as f32 / 96.0;
+        [x, 0.5, 1.0 - x, 1.0]
+    });
+    let space = Space {
+        transform: Affine::scale(1.0 / 40.0),
+        bounds: None,
+        input: None,
+        time: 0.0,
+        sound: None,
+        outline: None,
+        totals: Vec::new(),
+    };
+    round_lens(
+        &mut pixels,
+        &[Number(9600.0), At([3034.0, 1833.0]), Number(1.0)],
+        &space,
+    );
+    let clear = pixels.data().iter().filter(|p| p[3] < 1.0 - 1e-6).count();
+    assert_eq!(clear, 0, "{clear} px are not opaque");
+    // Linear in the radius: at a fifth of it, Size 100, the disc no
+    // longer covers the far corner, and that corner is cleared.
+    let mut small = Pixels::made(96, 54, |_| [0.5, 0.5, 0.5, 1.0]);
+    round_lens(
+        &mut small,
+        &[Number(1920.0), At([3034.0, 1833.0]), Number(1.0)],
+        &space,
+    );
+    assert_eq!(small.get(0, 0), [0.0; 4]);
+    assert_eq!(small.get(95, 53)[3], 1.0);
 }

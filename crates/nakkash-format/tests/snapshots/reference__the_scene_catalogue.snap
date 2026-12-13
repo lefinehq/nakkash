@@ -4479,23 +4479,23 @@ expression: text
       "role": "effect",
       "doc": "draws a disc of the layer as seen through a round lens that swells or squeezes its middle, and nothing around it",
       "primary": {
-        "property": "size"
+        "property": "radius"
       },
       "properties": [
         {
-          "name": "size",
+          "name": "radius",
           "type": "number",
           "rest": {
-            "value": "0.5"
+            "value": "0"
           },
           "components": [],
           "range": [
             0.0,
-            5.0
+            100000.0
           ],
           "broadcast": false,
           "spatial": false,
-          "doc": "the lens' width as a share of the width of the layer's box; at 0 nothing shows"
+          "doc": "the lens' radius, in px of the layer; at 0 nothing shows"
         },
         {
           "name": "center",

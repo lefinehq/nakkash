@@ -1276,10 +1276,10 @@ pub static LENS: Registry = Registry {
     kind: "lens",
     rows: &[
         number(
-            "size",
-            0.5,
-            Some((0.0, 5.0)),
-            "the lens' width as a share of the width of the layer's box; at 0 nothing shows",
+            "radius",
+            0.0,
+            Some((0.0, 100_000.0)),
+            "the lens' radius, in px of the layer; at 0 nothing shows",
         ),
         point(
             "center",
@@ -4026,7 +4026,7 @@ pub static EFFECTS: [ItemKind; 59] = [
         name: "lens",
         role: Role::Effect,
         registry: &LENS,
-        primary: Primary::Property("size"),
+        primary: Primary::Property("radius"),
         settings: &[],
         input: None,
         outline: None,

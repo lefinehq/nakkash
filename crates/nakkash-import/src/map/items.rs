@@ -1270,6 +1270,7 @@ fn convert(row: &Row, place: &Place<'_>) -> Convert {
             size: place.size,
             origin: place.origin,
         },
+        (None, Convert::OfWidth(share)) => Convert::Times(share * place.size[0]),
         (None, Convert::PathIn(_)) => Convert::PathIn(place.source_unit),
         (None, Convert::Sized { origin, .. }) => Convert::Sized {
             size: place.source_unit,

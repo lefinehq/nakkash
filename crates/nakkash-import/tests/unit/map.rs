@@ -1290,9 +1290,10 @@ mod effects {
         assert!(import.mapping.by_what().is_empty());
     }
 
-    /// CC Lens takes its centre as a point of the layer, and its size and
-    /// convergence in percent as shares; a convergence the project leaves
-    /// out takes its definition's 100, a share of 1.
+    /// CC Lens takes its centre as a point of the layer, its Size as a
+    /// radius in px (Size 100 spans the width of the layer's effect space)
+    /// and its convergence in percent as a share; a convergence the
+    /// project leaves out takes its definition's 100, a share of 1.
     #[test]
     fn a_lens_takes_its_centre_size_and_convergence() {
         let definition = EffectDefinition {
@@ -1330,7 +1331,9 @@ mod effects {
         )
         .expect("imports");
         let fx = &import.json["layers"][0]["fx"];
-        assert_eq!(fx[0]["lens"], 5.0, "{fx}");
+        // Size 500 spans five widths of the layer's effect space, here its
+        // 200 px wide composition: a radius of 500 px.
+        assert_eq!(fx[0]["lens"], 500.0, "{fx}");
         assert!(
             fx[0]["convergence"].is_null() || fx[0]["convergence"] == 1.0,
             "{fx}"

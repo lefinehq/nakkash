@@ -956,6 +956,13 @@ const STREAK_TYPES: &[Choices] = &[
         &[("type", "spin"), ("stretch", "behind"), ("fade", "linear")],
     ),
 ];
+/// CC Lens' radius per unit of its Size, as a share of the width of the
+/// layer's effect space: Size 100 spans that width, so its radius is half
+/// of it (D156). The effect space is the layer's source, else its
+/// composition, so a shape layer's lens is sized by its composition
+/// whatever the shape's own extent.
+const LENS_RADIUS_PER_SIZE: f64 = 0.01 / 2.0;
+
 /// CC Radial Blur's Scratch type, a code of its Type menu.
 const SCRATCH: f64 = 6.0;
 
@@ -1138,7 +1145,9 @@ const SHAPES_OF_RANGE: &[(i64, &str)] = &[
     (6, "smooth"),
 ];
 
-use Convert::{Angles, Color, FromRest, Level, Number, Path, Percent, Point, PointPercent, Times};
+use Convert::{
+    Angles, Color, FromRest, Level, Number, OfWidth, Path, Percent, Point, PointPercent, Times,
+};
 use Missing::{Absent, CameraPosition, CameraZoom, CompCentre, Parameter, SourceCentre};
 
 /// A point the project keeps in fractions of the layer's source, as it
@@ -4081,8 +4090,9 @@ pub(super) static KINDS: &[Kind] = &[
         parts: &[],
         switch: None,
     },
-    // CC Lens: its centre a point of the layer, its size and convergence
-    // in percent as shares (D156).
+    // CC Lens: its centre a point of the layer, its Size a radius in px of
+    // the layer's effect space, its convergence in percent as a share
+    // (D156).
     Kind {
         match_name: "CC Lens",
         item: "lens",
@@ -4095,7 +4105,12 @@ pub(super) static KINDS: &[Kind] = &[
                 Absent,
             ),
             row("CC Lens-0001", To::Prop("center"), Point, Parameter),
-            row("CC Lens-0002", To::Prop("size"), Percent, Parameter),
+            row(
+                "CC Lens-0002",
+                To::Prop("radius"),
+                OfWidth(LENS_RADIUS_PER_SIZE),
+                Parameter,
+            ),
             row("CC Lens-0003", To::Prop("convergence"), Percent, Parameter),
         ],
         parts: &[],

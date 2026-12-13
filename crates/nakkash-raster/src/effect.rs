@@ -1836,11 +1836,11 @@ pub const EFFECTS: &[EffectSpec] = &[
         name: "lens",
         params: &[
             ParamSpec {
-                name: "size",
-                default: ParamValue::Number(0.5),
-                range: Some((0.0, 5.0)),
+                name: "radius",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 100_000.0)),
                 choices: &[],
-                doc: "the lens' width, a share of the width of the layer's box",
+                doc: "the lens' radius, in px of the layer",
             },
             ParamSpec {
                 name: "center",
