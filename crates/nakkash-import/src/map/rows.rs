@@ -2524,6 +2524,53 @@ pub(super) static KINDS: &[Kind] = &[
         parts: &[],
         switch: None,
     },
+    // Posterize: its levels as they are (D154).
+    Kind {
+        match_name: "ADBE Posterize",
+        item: "posterize",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Posterize-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Posterize-0001", To::Prop("level"), Number, Parameter),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    // Noise: its amount in percent as a share; Use Color Noise and Clip
+    // Result Values as settings, both on unless the project says (D153).
+    Kind {
+        match_name: "ADBE Noise2",
+        item: "add-noise",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Noise2-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Noise2-0001", To::Prop("amount"), Percent, Parameter),
+            row(
+                "ADBE Noise2-0002",
+                To::Setting("color", OFF_ON),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Noise2-0003",
+                To::Setting("clipping", OFF_ON),
+                Number,
+                Parameter,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
     Kind {
         match_name: "ADBE HUE SATURATION",
         item: "hue-saturation",
@@ -3968,6 +4015,26 @@ pub(super) static KINDS: &[Kind] = &[
         parts: &[],
         switch: None,
     },
+    // CC Lens: its centre a point of the layer, its size and convergence
+    // in percent as shares (D156).
+    Kind {
+        match_name: "CC Lens",
+        item: "lens",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Lens-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("CC Lens-0001", To::Prop("center"), Point, Parameter),
+            row("CC Lens-0002", To::Prop("size"), Percent, Parameter),
+            row("CC Lens-0003", To::Prop("convergence"), Percent, Parameter),
+        ],
+        parts: &[],
+        switch: None,
+    },
     Kind {
         match_name: "ADBE Polar Coordinates",
         item: "polar-coordinates",
@@ -4959,6 +5026,36 @@ pub(super) static KINDS: &[Kind] = &[
                 To::Ignore("where the original renders it"),
                 Number,
                 Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    // Directional Blur, whose match name is that of the effect it once
+    // was: its direction in degrees and its length in px, as they are
+    // (D155).
+    Kind {
+        match_name: "ADBE Motion Blur",
+        item: "directional-blur",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Motion Blur-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Motion Blur-0001",
+                To::Prop("direction"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Motion Blur-0002",
+                To::Prop("length"),
+                Number,
+                Parameter,
             ),
         ],
         parts: &[],

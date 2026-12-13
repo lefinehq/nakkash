@@ -518,6 +518,86 @@ pub(crate) fn spherize(pixels: &mut Pixels, values: &[ParamValue], space: &Space
     remap(pixels, space, |at| Some(plan.source(at)));
 }
 
+/// `lens`' plan: the disc of `radius` about `center` seen through a
+/// round lens that swells its middle (`convergence` above 0) or squeezes
+/// it (below 0); nothing shows outside the disc ([D156]).
+///
+/// [D156]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D156-a-lens-bends-a-disc-by-a-share-of-the-sphere-and-cuts-the-rest.md
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RoundLens {
+    /// The lens' centre, in px of the layer.
+    pub center: [f32; 2],
+    /// The lens' radius, in px of the layer.
+    pub radius: f32,
+    /// How strongly it bends, -2 to 1: 1 the sphere of [`Spherize`], 0
+    /// none, -1 the sphere turned the other way, -2 that twice over.
+    pub convergence: f32,
+}
+
+impl RoundLens {
+    /// The share of the radius from the centre at which the layer shows,
+    /// for a point `share` of the radius out (0 to 1), bent by
+    /// `convergence`. Above 0 it is that share of the way from `share` to
+    /// [`Spherize::source_share`]; below 0 the same towards its inverse,
+    /// `sin(share · π/2)`, taken once for every whole unit and a share of
+    /// once more for the rest. Every step keeps the centre and the rim and
+    /// rises all the way, so no ring of the layer shows twice.
+    pub fn source_share(share: f32, convergence: f32) -> f32 {
+        let share = share.clamp(0.0, 1.0);
+        let bend: fn(f32) -> f32 = match convergence >= 0.0 {
+            true => Spherize::source_share,
+            false => |s| (s * std::f32::consts::FRAC_PI_2).sin(),
+        };
+        let strength = convergence.abs();
+        let whole = strength.floor();
+        let mut from = share;
+        for _ in 0..whole as usize {
+            from = bend(from);
+        }
+        from + (bend(from) - from) * (strength - whole)
+    }
+
+    /// The point of the layer that shows at `at`: inside the disc, the
+    /// point along the same ray at [`RoundLens::source_share`] of the radius;
+    /// outside it, none.
+    pub fn source(&self, at: [f32; 2]) -> Option<[f32; 2]> {
+        let [dx, dy] = [at[0] - self.center[0], at[1] - self.center[1]];
+        let distance = dx.hypot(dy);
+        if self.radius <= 0.0 || distance >= self.radius {
+            return None;
+        }
+        if distance <= 0.0 {
+            return Some(at);
+        }
+        let share = Self::source_share(distance / self.radius, self.convergence);
+        let scale = share * self.radius / distance;
+        Some([self.center[0] + dx * scale, self.center[1] + dy * scale])
+    }
+}
+
+/// [`RoundLens`] from `lens`' values on a `width` by `height` grid: `size` the
+/// lens' width as a share of the width of [`distortion_box`].
+pub(crate) fn round_lens_plan(
+    values: &[ParamValue],
+    space: &Space,
+    width: u16,
+    height: u16,
+) -> RoundLens {
+    let box_width = distortion_box(space, width, height).width() as f32;
+    RoundLens {
+        radius: number(values, 0) * box_width / 2.0,
+        center: point(values, 1),
+        convergence: number(values, 2),
+    }
+}
+
+/// `lens`: the disc of [`RoundLens`] drawn from its sources, the rest of the
+/// layer cleared.
+pub(crate) fn round_lens(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let plan = round_lens_plan(values, space, pixels.width(), pixels.height());
+    remap(pixels, space, |at| plan.source(at));
+}
+
 /// [`PolarCoordinates`] from `polar-coordinates`' values.
 pub(crate) fn polar_coordinates_plan(values: &[ParamValue]) -> PolarCoordinates {
     PolarCoordinates {

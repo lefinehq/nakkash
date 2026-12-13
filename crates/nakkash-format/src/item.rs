@@ -899,6 +899,36 @@ pub static TRITONE: Registry = Registry {
     ],
 };
 
+/// The properties of `posterize`.
+pub static POSTERIZE: Registry = Registry {
+    kind: "posterize",
+    rows: &[number(
+        "level",
+        7.0,
+        Some((2.0, 255.0)),
+        "how many levels each colour channel keeps, a whole number",
+    )],
+};
+
+/// The properties of `add-noise`.
+pub static ADD_NOISE: Registry = Registry {
+    kind: "add-noise",
+    rows: &[
+        number(
+            "amount",
+            0.0,
+            Some((0.0, 1.0)),
+            "how far noise moves a colour level at most, 0 to 1",
+        ),
+        number(
+            "seed",
+            0.0,
+            Some((0.0, 100_000.0)),
+            "which pattern of draws it takes at each moment; layers with the same seed draw alike",
+        ),
+    ],
+};
+
 /// The properties of particles.
 pub static PARTICLES: Registry = Registry {
     kind: "particles",
@@ -1238,6 +1268,33 @@ pub static TURBULENT_DISPLACE: Registry = Registry {
             "how far the noise has evolved, in degrees; a turn is a cell",
         ),
         number("seed", 0.0, Some((0.0, 100_000.0)), "which noise it is"),
+    ],
+};
+
+/// The properties of `lens`.
+pub static LENS: Registry = Registry {
+    kind: "lens",
+    rows: &[
+        number(
+            "size",
+            0.5,
+            Some((0.0, 5.0)),
+            "the lens' width as a share of the width of the layer's box; at 0 nothing shows",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the lens' centre, in px of the layer",
+        ),
+        number(
+            "convergence",
+            1.0,
+            Some((-2.0, 1.0)),
+            "how strongly it bends: 1 swells the middle as a sphere does, 0 not at all, \
+             below 0 squeezes it, -2 the most",
+        ),
     ],
 };
 
@@ -1958,6 +2015,26 @@ pub static BOX_BLUR: Registry = Registry {
             3.0,
             Some((1.0, 50.0)),
             "how many boxes it runs, one after another; three come close to a Gaussian",
+        ),
+    ],
+};
+
+/// The properties of `directional-blur`.
+pub static DIRECTIONAL_BLUR: Registry = Registry {
+    kind: "directional-blur",
+    rows: &[
+        number(
+            "length",
+            0.0,
+            Some((0.0, 1_000.0)),
+            "how long the stretch each pixel takes its mean over is in all, half each way, in px \
+             of the layer",
+        ),
+        number(
+            "direction",
+            0.0,
+            None,
+            "which way it streaks, in degrees clockwise from up: 0 up and down",
         ),
     ],
 };
@@ -3285,7 +3362,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 55] = [
+pub static EFFECTS: [ItemKind; 59] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -3362,6 +3439,47 @@ pub static EFFECTS: [ItemKind; 55] = [
         pivots: None,
         timed: false,
         doc: "maps each colour's luminance from `shadows` through `midtones` to `highlights`",
+    },
+    ItemKind {
+        name: "posterize",
+        role: Role::Effect,
+        registry: &POSTERIZE,
+        primary: Primary::Property("level"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "cuts each colour channel into `level` bands of equal width, each drawn as one \
+              level from black to white",
+    },
+    ItemKind {
+        name: "add-noise",
+        role: Role::Effect,
+        registry: &ADD_NOISE,
+        primary: Primary::Property("amount"),
+        settings: &[
+            SettingSpec {
+                name: "color",
+                choices: &["off", "on"],
+                default: "on",
+                doc: "`on` moves each colour channel by a draw of its own; `off` moves all three \
+                      by one, so the noise is grey",
+            },
+            SettingSpec {
+                name: "clipping",
+                choices: &["off", "on"],
+                default: "on",
+                doc: "`on` holds levels moved past black or white there; `off` brings them round \
+                      from the other end",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "moves each pixel's colour by a random amount up to `amount`, drawn afresh at every \
+              moment of the layer's time and for every px of the layer",
     },
     ItemKind {
         name: "hue-saturation",
@@ -3905,6 +4023,19 @@ pub static EFFECTS: [ItemKind; 55] = [
               its rim is squeezed",
     },
     ItemKind {
+        name: "lens",
+        role: Role::Effect,
+        registry: &LENS,
+        primary: Primary::Property("size"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "draws a disc of the layer as seen through a round lens that swells or squeezes \
+              its middle, and nothing around it",
+    },
+    ItemKind {
         name: "polar-coordinates",
         role: Role::Effect,
         registry: &POLAR_COORDINATES,
@@ -4316,6 +4447,19 @@ pub static EFFECTS: [ItemKind; 55] = [
         pivots: None,
         timed: false,
         doc: "blurs the layer with boxes run one after another",
+    },
+    ItemKind {
+        name: "directional-blur",
+        role: Role::Effect,
+        registry: &DIRECTIONAL_BLUR,
+        primary: Primary::Property("length"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "streaks the layer both ways along `direction`: each pixel the mean of the layer \
+              over `length` px of the line through it",
     },
     ItemKind {
         name: "radial-blur",

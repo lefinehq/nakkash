@@ -1173,6 +1173,173 @@ mod effects {
         );
     }
 
+    fn slider(default: f64, min: f64, max: f64) -> Control {
+        Control::Slider {
+            default,
+            min: Some(min),
+            max: Some(max),
+            percent: false,
+        }
+    }
+
+    /// Noise takes its amount in percent as a share, and Use Color Noise
+    /// and Clip Result Values as settings; a checkbox the project leaves
+    /// out takes its definition's default, on.
+    #[test]
+    fn noise_takes_its_amount_and_its_two_checkboxes() {
+        let definition = EffectDefinition {
+            name: "Noise".into(),
+            parameters: vec![
+                parameter("ADBE Noise2-0000", Control::Layer),
+                parameter("ADBE Noise2-0001", slider(0.0, 0.0, 100.0)),
+                parameter("ADBE Noise2-0002", Control::Checkbox { default: true }),
+                parameter("ADBE Noise2-0003", Control::Checkbox { default: true }),
+            ],
+        };
+        let import = defined(
+            vec![
+                group(
+                    "ADBE Noise2",
+                    vec![
+                        Child::Property(number("ADBE Noise2-0001", 6.0)),
+                        Child::Property(number("ADBE Noise2-0002", 0.0)),
+                    ],
+                ),
+                group(
+                    "ADBE Noise2",
+                    vec![
+                        Child::Property(number("ADBE Noise2-0001", 40.0)),
+                        Child::Property(number("ADBE Noise2-0003", 0.0)),
+                    ],
+                ),
+            ],
+            vec![("ADBE Noise2", definition)],
+        )
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["add-noise"], 0.06, "{fx}");
+        assert_eq!(fx[0]["color"], "off", "{fx}");
+        assert!(
+            fx[0]["clipping"].is_null() || fx[0]["clipping"] == "on",
+            "{fx}"
+        );
+        assert_eq!(fx[1]["add-noise"], 0.4, "{fx}");
+        assert!(fx[1]["color"].is_null() || fx[1]["color"] == "on", "{fx}");
+        assert_eq!(fx[1]["clipping"], "off", "{fx}");
+        assert!(import.mapping.by_what().is_empty());
+    }
+
+    /// Posterize takes its level as it is, and its definition's 7 when
+    /// the project leaves it out.
+    #[test]
+    fn a_posterize_takes_its_levels() {
+        let definition = EffectDefinition {
+            name: "Posterize".into(),
+            parameters: vec![
+                parameter("ADBE Posterize-0000", Control::Layer),
+                parameter("ADBE Posterize-0001", slider(7.0, 2.0, 255.0)),
+            ],
+        };
+        let import = defined(
+            vec![
+                group(
+                    "ADBE Posterize",
+                    vec![Child::Property(number("ADBE Posterize-0001", 255.0))],
+                ),
+                group("ADBE Posterize", vec![]),
+            ],
+            vec![("ADBE Posterize", definition)],
+        )
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["posterize"], 255.0, "{fx}");
+        assert!(
+            fx[1]["posterize"].is_null() || fx[1]["posterize"] == 7.0,
+            "{fx}"
+        );
+        assert!(fx[1].get("posterize").is_some(), "{fx}");
+        assert!(import.mapping.by_what().is_empty());
+    }
+
+    /// Directional Blur, kept under the match name `ADBE Motion Blur`,
+    /// takes its direction in degrees and its length in px as they are.
+    #[test]
+    fn a_directional_blur_takes_its_direction_and_length() {
+        let definition = EffectDefinition {
+            name: "Directional Blur".into(),
+            parameters: vec![
+                parameter("ADBE Motion Blur-0000", Control::Layer),
+                parameter("ADBE Motion Blur-0001", Control::Angle { default: 0.0 }),
+                parameter("ADBE Motion Blur-0002", slider(0.0, 0.0, 1000.0)),
+            ],
+        };
+        let import = defined(
+            vec![group(
+                "ADBE Motion Blur",
+                vec![
+                    Child::Property(number("ADBE Motion Blur-0001", -316.0)),
+                    Child::Property(number("ADBE Motion Blur-0002", 500.0)),
+                ],
+            )],
+            vec![("ADBE Motion Blur", definition)],
+        )
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["directional-blur"], 500.0, "{fx}");
+        assert_eq!(fx[0]["direction"], -316.0, "{fx}");
+        assert!(import.mapping.by_what().is_empty());
+    }
+
+    /// CC Lens takes its centre as a point of the layer, and its size and
+    /// convergence in percent as shares; a convergence the project leaves
+    /// out takes its definition's 100, a share of 1.
+    #[test]
+    fn a_lens_takes_its_centre_size_and_convergence() {
+        let definition = EffectDefinition {
+            name: "CC Lens".into(),
+            parameters: vec![
+                parameter("CC Lens-0000", Control::Layer),
+                parameter(
+                    "CC Lens-0001",
+                    Control::Point {
+                        default: vec![0.5, 0.5],
+                    },
+                ),
+                parameter("CC Lens-0002", slider(50.0, 0.0, 500.0)),
+                parameter("CC Lens-0003", slider(100.0, -200.0, 100.0)),
+            ],
+        };
+        let import = defined(
+            vec![
+                group(
+                    "CC Lens",
+                    vec![
+                        Child::Property(property(
+                            "CC Lens-0001",
+                            Stream::Static(Value::Vector2([0.5, 0.85])),
+                        )),
+                        Child::Property(number("CC Lens-0002", 500.0)),
+                    ],
+                ),
+                group(
+                    "CC Lens",
+                    vec![Child::Property(number("CC Lens-0003", -150.0))],
+                ),
+            ],
+            vec![("CC Lens", definition)],
+        )
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["lens"], 5.0, "{fx}");
+        assert!(
+            fx[0]["convergence"].is_null() || fx[0]["convergence"] == 1.0,
+            "{fx}"
+        );
+        assert_eq!(fx[1]["convergence"], -1.5, "{fx}");
+        assert_ne!(fx[0]["center"], fx[1]["center"], "{fx}");
+        assert!(import.mapping.by_what().is_empty());
+    }
+
     /// A glow based on alpha (D140) says so, as one based on colour
     /// channels does when the project stores it; neither is reported.
     #[test]

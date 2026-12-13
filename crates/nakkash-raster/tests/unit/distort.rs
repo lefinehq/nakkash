@@ -2,7 +2,7 @@
 
 use vello_cpu::kurbo::{Affine, Rect};
 
-use crate::effect::Input;
+use crate::effect::{Effect, Input};
 
 use super::*;
 
@@ -608,4 +608,137 @@ fn a_warp_bends_a_side_through_its_handles() {
     // Handles moved up and down move no point across.
     let [r, _, _, a] = pixels.get(16, 50);
     assert!((r / a * 96.0 - 16.5).abs() < 1e-3, "{}", r / a * 96.0);
+}
+
+#[test]
+fn round_lens_share_at_full_convergence_is_the_sphere() {
+    for i in 0..=20 {
+        let s = i as f32 / 20.0;
+        assert_eq!(RoundLens::source_share(s, 1.0), Spherize::source_share(s));
+        // None bends nothing.
+        assert_eq!(RoundLens::source_share(s, 0.0), s);
+    }
+}
+
+#[test]
+fn round_lens_share_keeps_the_centre_and_the_rim_and_never_folds() {
+    for convergence in [-2.0, -1.7, -1.0, -0.4, 0.0, 0.3, 0.5, 1.0] {
+        assert_eq!(RoundLens::source_share(0.0, convergence), 0.0);
+        assert!((RoundLens::source_share(1.0, convergence) - 1.0).abs() < 1e-6);
+        let shares: Vec<f32> = (0..=200)
+            .map(|i| RoundLens::source_share(i as f32 / 200.0, convergence))
+            .collect();
+        // It never falls; it rises strictly but where a squeeze flattens
+        // it at the rim to within a float.
+        assert!(
+            shares.windows(2).all(|w| w[1] >= w[0]),
+            "{convergence} folds"
+        );
+        assert!(
+            shares[..180].windows(2).all(|w| w[1] > w[0]),
+            "{convergence} stalls"
+        );
+        // Out of range shares hold at the ends.
+        assert_eq!(RoundLens::source_share(-1.0, convergence), 0.0);
+    }
+}
+
+#[test]
+fn round_lens_swells_above_zero_and_squeezes_below_by_its_strength() {
+    let half = |c: f32| RoundLens::source_share(0.5, c);
+    // Above 0 the middle reads nearer the centre: it swells; below, farther.
+    assert!(half(1.0) < half(0.5) && half(0.5) < half(0.0));
+    assert!(half(-2.0) > half(-1.0) && half(-1.0) > half(-0.5) && half(-0.5) > half(0.0));
+    // -1 is the sphere's inverse: sin(½·π/2) of the radius.
+    assert!((half(-1.0) - std::f32::consts::FRAC_PI_4.sin()).abs() < 1e-6);
+    // -2 is that twice over.
+    let once = std::f32::consts::FRAC_PI_4.sin();
+    assert!((half(-2.0) - (once * std::f32::consts::FRAC_PI_2).sin()).abs() < 1e-6);
+    // Half way to 1 is half way between none and the sphere.
+    let sphere = Spherize::source_share(0.5);
+    assert!((half(0.5) - (0.5 + sphere) / 2.0).abs() < 1e-6);
+}
+
+#[test]
+fn round_lens_reads_along_each_ray_and_nothing_outside_its_disc() {
+    let plan = RoundLens {
+        center: [32.0, 32.0],
+        radius: 20.0,
+        convergence: 1.0,
+    };
+    let sphere = Spherize {
+        center: [32.0, 32.0],
+        radius: 20.0,
+    };
+    // Inside, at full convergence, it reads as the sphere does.
+    for at in [[42.0, 32.0], [26.0, 24.0], [32.0, 32.0], [45.0, 45.0]] {
+        assert_eq!(plan.source(at), Some(sphere.source(at)), "{at:?}");
+    }
+    // On and beyond the rim, nothing.
+    assert_eq!(plan.source([52.0, 32.0]), None);
+    assert_eq!(plan.source([60.0, 60.0]), None);
+    // No radius, no lens and nothing at all.
+    let gone = RoundLens {
+        radius: 0.0,
+        ..plan
+    };
+    assert_eq!(gone.source([32.0, 32.0]), None);
+}
+
+#[test]
+fn round_lens_draws_its_disc_and_clears_the_rest() {
+    let (mut pixels, space) = ramps();
+    // A size of 0.5 is a lens half the box wide: a radius of 16 px.
+    round_lens(
+        &mut pixels,
+        &[Number(0.5), At([32.0, 32.0]), Number(1.0)],
+        &space,
+    );
+    let plan = RoundLens {
+        center: [32.0, 32.0],
+        radius: 16.0,
+        convergence: 1.0,
+    };
+    assert!(near(
+        read_at(&pixels, 40, 30),
+        plan.source([40.5, 30.5]).unwrap()
+    ));
+    assert!(near(
+        read_at(&pixels, 25, 36),
+        plan.source([25.5, 36.5]).unwrap()
+    ));
+    for (x, y) in [(0, 0), (50, 32), (32, 50), (63, 63)] {
+        assert_eq!(pixels.get(x, y), [0.0; 4], "{x} {y}");
+    }
+    // At no convergence the disc is the layer as it was.
+    let (mut flat, space) = ramps();
+    let before = flat.clone();
+    round_lens(
+        &mut flat,
+        &[Number(0.5), At([32.0, 32.0]), Number(0.0)],
+        &space,
+    );
+    assert_eq!(flat.get(36, 30), before.get(36, 30));
+}
+
+#[test]
+fn round_lens_plan_sizes_the_lens_by_the_width_of_the_box() {
+    let (pixels, space) = ramps();
+    assert_eq!(
+        round_lens_plan(
+            &[Number(5.0), At([12.0, -4.0]), Number(-1.5)],
+            &space,
+            pixels.width(),
+            pixels.height()
+        ),
+        RoundLens {
+            center: [12.0, -4.0],
+            radius: 160.0,
+            convergence: -1.5,
+        }
+    );
+    // The defaults: half the box wide, bending as the sphere does.
+    let effect = Effect::new("lens", &[]).unwrap();
+    assert_eq!(effect.values()[0], Number(0.5));
+    assert_eq!(effect.values()[2], Number(1.0));
 }

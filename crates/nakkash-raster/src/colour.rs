@@ -227,6 +227,50 @@ pub(crate) fn tritone(pixels: &mut Pixels, values: &[ParamValue], space: &Space)
     });
 }
 
+/// Added to a level times the bands before it is cut to its band, so a
+/// level on a band's lower edge that rounding left a hair short of it,
+/// such as 8-bit 102 at 255 levels, still falls in it.
+const POSTERIZE_SLACK: f32 = 1e-4;
+
+/// `posterize`'s plan: each colour channel cut into `levels` bands of
+/// equal width, every level in a band drawn as one of `levels` levels
+/// spread evenly from black to white ([D154]).
+///
+/// [D154]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D154-a-posterize-cuts-each-channel-into-bands-of-equal-width.md
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Posterize {
+    /// How many levels each channel keeps: a whole number, 2 to 255.
+    pub levels: f32,
+}
+
+impl Posterize {
+    /// The level `level` is drawn as: the band it falls in, of `levels`
+    /// bands from 0 to 1 with white in the top one, as a share of the
+    /// highest band. Black and white stay; at 255 levels no level moves
+    /// by more than one step of 8 bits.
+    pub fn level(&self, level: f32) -> f32 {
+        let top = self.levels - 1.0;
+        ((level.clamp(0.0, 1.0) * self.levels + POSTERIZE_SLACK).floor()).min(top) / top
+    }
+}
+
+/// [`Posterize`] from `posterize`'s values: `level` to the nearest whole
+/// number, held to 2 to 255.
+pub(crate) fn posterize_plan(values: &[ParamValue], _: &Space) -> Posterize {
+    Posterize {
+        levels: number(values, 0).round().clamp(2.0, 255.0),
+    }
+}
+
+/// `posterize`: each straight colour channel through [`Posterize::level`];
+/// alpha is kept.
+pub(crate) fn posterize(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let plan = posterize_plan(values, space);
+    each(pixels, |[r, g, b, a]| {
+        [plan.level(r), plan.level(g), plan.level(b), a]
+    });
+}
+
 /// `hue-saturation`'s plan: in `adjust`, hues turn by `hue` degrees,
 /// saturation and lightness move towards their ends by their shares; in
 /// `colorize`, every colour takes the `colorize-` hue and saturation and
