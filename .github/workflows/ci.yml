@@ -45,7 +45,12 @@ jobs:
       # which the workspace build leaves off.
       - run: cargo clippy --locked -p nakkash-cli --features ml --all-targets -- -D warnings
       - uses: taiki-e/install-action@cargo-nextest
-      - run: cargo nextest run --locked --workspace
+      # On Linux the shipped examples run in the `examples` job, beside this
+      # one: run here too, they took a third of this job's test time. macOS,
+      # which that job does not cover, still runs them here.
+      - run: cargo nextest run --locked --workspace -E "$FILTER"
+        env:
+          FILTER: ${{ matrix.os == 'ubuntu-latest' && 'not (package(nakkash-cli) & binary(examples))' || 'all()' }}
       # nextest does not run doctests.
       - run: cargo test --locked --workspace --doc
       - name: Docs build without warnings
@@ -85,10 +90,10 @@ jobs:
 
   # Every shipped example passes `nakkash check`, its pixel gates included
   # (D107), on pull requests too, so no change breaks an example unseen. The
-  # crates that draw a frame are optimised in debug builds (Cargo.toml),
-  # so this is the test `check` runs too, in the same build. The cache is
-  # shared by every run of this job, so a pull request starts from the build
-  # of the last push.
+  # crates that draw a frame are optimised in debug builds (Cargo.toml).
+  # On Linux only this job runs them; `check` leaves them out there. The
+  # cache is shared by every run of this job, so a pull request starts from
+  # the build of the last push.
   examples:
     runs-on: ubuntu-latest
     steps:
