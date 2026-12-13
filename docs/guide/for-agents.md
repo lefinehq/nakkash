@@ -17,6 +17,9 @@ nakkash skill install --to project
 ```text
 created .agents/skills/nakkash/SKILL.md
 created .agents/skills/nakkash-template/SKILL.md
+created .agents/skills/nakkash-gradient-bg/SKILL.md
+created .agents/skills/nakkash-gradient-bg/design.py
+…
 ```
 
 | Where | Command |
@@ -25,7 +28,7 @@ created .agents/skills/nakkash-template/SKILL.md
 | `.agents/skills` in your home folder, for every project | `--to home` |
 | Any other folder an agent reads skills from | `--dir <folder>` |
 
-`nakkash` writes a scene from a brief ([Writing a video from scratch](from-scratch.md)); `nakkash-template` fills a template without reading it ([Filling a template](fill-a-template.md)). Name one to install only it: `nakkash skill install nakkash --to project`. `--dry-run` prints what would be written and writes nothing. A file that is already there and differs, such as a skill you edited, is never written over: the install stops before writing anything, exits 2 and names the file, and `--force` replaces it. Run the command again after updating nakkash, so the skill matches the binary.
+`nakkash` writes a scene from a brief ([Writing a video from scratch](from-scratch.md)); `nakkash-template` fills a template without reading it ([Filling a template](fill-a-template.md)); `nakkash-gradient-bg` makes grainy gradient-background loops from a seed, with the Python scripts that draw and edit them. Name one to install only it: `nakkash skill install nakkash --to project`. `--dry-run` prints what would be written and writes nothing. A file that is already there and differs, such as a skill you edited, is never written over: the install stops before writing anything, exits 2 and names the file, and `--force` replaces it. Run the command again after updating nakkash, so the skill matches the binary.
 
 ## The loop
 

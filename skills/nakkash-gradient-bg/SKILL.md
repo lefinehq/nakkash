@@ -27,7 +27,7 @@ The output is an ordinary nakkash scene with readable ids and slots, so anything
 ## Use
 
 ```sh
-G=~/.claude/skills/nakkash-gradient-bg/gradbg.py
+G=.agents/skills/nakkash-gradient-bg/gradbg.py   # wherever `nakkash skill install` put the skill
 python3 $G describe 03                         # layers, form comps, colour slots of a look
 python3 $G make recipes/ember-story.json -o out/bg.json
 python3 $G make --look 05 --palette ember --size 1080x1920 --dur 10 -o out/bg.json
