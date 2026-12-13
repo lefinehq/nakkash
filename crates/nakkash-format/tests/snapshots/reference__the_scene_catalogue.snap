@@ -2446,6 +2446,100 @@ expression: text
       "timed": false
     },
     {
+      "name": "posterize",
+      "role": "effect",
+      "doc": "cuts each colour channel into `level` bands of equal width, each drawn as one level from black to white",
+      "primary": {
+        "property": "level"
+      },
+      "properties": [
+        {
+          "name": "level",
+          "type": "number",
+          "rest": {
+            "value": "7"
+          },
+          "components": [],
+          "range": [
+            2.0,
+            255.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many levels each colour channel keeps, a whole number"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "add-noise",
+      "role": "effect",
+      "doc": "moves each pixel's colour by a random amount up to `amount`, drawn afresh at every moment of the layer's time and for every px of the layer",
+      "primary": {
+        "property": "amount"
+      },
+      "properties": [
+        {
+          "name": "amount",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far noise moves a colour level at most, 0 to 1"
+        },
+        {
+          "name": "seed",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "which pattern of draws it takes at each moment; layers with the same seed draw alike"
+        }
+      ],
+      "settings": [
+        {
+          "name": "color",
+          "choices": [
+            "on",
+            "off"
+          ],
+          "default": "on",
+          "doc": "`on` moves each colour channel by a draw of its own; `off` moves all three by one, so the noise is grey"
+        },
+        {
+          "name": "clipping",
+          "choices": [
+            "on",
+            "off"
+          ],
+          "default": "on",
+          "doc": "`on` holds levels moved past black or white there; `off` brings them round from the other end"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "hue-saturation",
       "role": "effect",
       "doc": "turns hues and changes saturation and lightness",
@@ -4372,6 +4466,63 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "the sphere's centre, in px of the layer"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "lens",
+      "role": "effect",
+      "doc": "draws a disc of the layer as seen through a round lens that swells or squeezes its middle, and nothing around it",
+      "primary": {
+        "property": "radius"
+      },
+      "properties": [
+        {
+          "name": "radius",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the lens' radius, in px of the layer; at 0 nothing shows"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the lens' centre, in px of the layer"
+        },
+        {
+          "name": "convergence",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            -2.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how strongly it bends: 1 swells the middle as a sphere does, 0 not at all, below 0 squeezes it, -2 the most"
         }
       ],
       "settings": [],
@@ -6405,6 +6556,48 @@ expression: text
           "doc": "what lies beyond the frame's edges while blurring: nothing, or the edge pixels repeated"
         }
       ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "directional-blur",
+      "role": "effect",
+      "doc": "streaks the layer both ways along `direction`: each pixel the mean of the layer over `length` px of the line through it",
+      "primary": {
+        "property": "length"
+      },
+      "properties": [
+        {
+          "name": "length",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how long the stretch each pixel takes its mean over is in all, half each way, in px of the layer"
+        },
+        {
+          "name": "direction",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "which way it streaks, in degrees clockwise from up: 0 up and down"
+        }
+      ],
+      "settings": [],
       "input": null,
       "outline": null,
       "pivots": null,

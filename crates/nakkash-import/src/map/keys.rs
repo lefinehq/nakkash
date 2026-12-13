@@ -20,6 +20,11 @@ pub(crate) enum Convert {
     Level,
     /// A number in an effect's own units, times the scene's units per one.
     Times(f64),
+    /// A number in an effect's own units, times this share of the width of
+    /// the layer's effect space, in px: a size the original measures
+    /// against the layer's width. The walk makes it [`Convert::Times`]
+    /// with the width; until then it converts as a number.
+    OfWidth(f64),
     /// A 2D or 3D vector, to a point; a 3D vector's depth is dropped.
     Point,
     /// The third number of a 3D vector, as it is: the depth of a point that

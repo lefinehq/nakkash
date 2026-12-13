@@ -8,6 +8,7 @@
 
 use vello_cpu::kurbo::{Affine, Point, Rect, Shape, Vec2};
 
+use crate::blur::Edges;
 use crate::channel::{Level, Reading};
 use crate::colour::{choice, number};
 use crate::effect::{ParamValue, Space};
@@ -321,6 +322,17 @@ fn remap_reading(
     space: &Space,
     from: impl Fn([f32; 2], &Pixels) -> Option<[f32; 2]> + Sync,
 ) -> Pixels {
+    remap_with(pixels, space, Edges::Transparent, from)
+}
+
+/// [`remap_reading`], reading nothing or the edge px repeated (`edges`)
+/// where a source falls past the grid.
+fn remap_with(
+    pixels: &mut Pixels,
+    space: &Space,
+    edges: Edges,
+    from: impl Fn([f32; 2], &Pixels) -> Option<[f32; 2]> + Sync,
+) -> Pixels {
     let source = &*pixels;
     let to: Affine = space.transform;
     let back = to.inverse();
@@ -336,7 +348,10 @@ fn remap_reading(
         match from([at.x as f32, at.y as f32], source) {
             Some([x, y]) => {
                 let there = to * Point::new(f64::from(x), f64::from(y));
-                source.sample(there.x, there.y)
+                match edges {
+                    Edges::Transparent => source.sample(there.x, there.y),
+                    Edges::Repeat => source.sample_repeating(there.x, there.y),
+                }
             }
             None => [0.0; 4],
         }
@@ -516,6 +531,88 @@ pub(crate) fn spherize(pixels: &mut Pixels, values: &[ParamValue], space: &Space
         return;
     }
     remap(pixels, space, |at| Some(plan.source(at)));
+}
+
+/// `lens`' plan: the disc of `radius` about `center` seen as a ball the
+/// layer is wrapped round: its middle drawn at the layer's own size, more
+/// and more of the layer gathered towards its rim (`convergence` above 0),
+/// or the other way (below 0); nothing shows outside the disc ([D156]).
+///
+/// [D156]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D156-a-lens-bends-a-disc-by-a-share-of-the-sphere-and-cuts-the-rest.md
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RoundLens {
+    /// The lens' centre, in px of the layer.
+    pub center: [f32; 2],
+    /// The lens' radius, in px of the layer.
+    pub radius: f32,
+    /// How strongly it bends, -2 to 1: 1 the ball, 0 none, -1 the ball
+    /// turned the other way, -2 that twice over.
+    pub convergence: f32,
+}
+
+impl RoundLens {
+    /// How far from the centre the layer shows, in radii, for a point
+    /// `share` of the radius out (0 to 1), bent by `convergence`. At 1 it
+    /// is `asin(share)`: the layer laid round a ball of the lens' radius
+    /// by arc length from its front, so the middle keeps the layer's size
+    /// and the rim shows the layer π/2 radii out. Below 0 it bends towards
+    /// the inverse, `sin(share)`, taken once for every whole unit; between
+    /// whole values it is that share of the way to the next bend. Every
+    /// bend keeps the centre, its size there and its order, so no ring of
+    /// the layer shows twice.
+    pub fn source_share(share: f32, convergence: f32) -> f32 {
+        let share = share.clamp(0.0, 1.0);
+        let bend: fn(f32) -> f32 = match convergence >= 0.0 {
+            true => |s| s.min(1.0).asin(),
+            false => f32::sin,
+        };
+        let strength = convergence.abs();
+        let whole = strength.floor();
+        let mut from = share;
+        for _ in 0..whole as usize {
+            from = bend(from);
+        }
+        from + (bend(from) - from) * (strength - whole)
+    }
+
+    /// The point of the layer that shows at `at`: inside the disc, the
+    /// point along the same ray at [`RoundLens::source_share`] of the radius;
+    /// outside it, none.
+    pub fn source(&self, at: [f32; 2]) -> Option<[f32; 2]> {
+        let [dx, dy] = [at[0] - self.center[0], at[1] - self.center[1]];
+        let distance = dx.hypot(dy);
+        if self.radius <= 0.0 || distance >= self.radius {
+            return None;
+        }
+        if distance <= 0.0 {
+            return Some(at);
+        }
+        let share = Self::source_share(distance / self.radius, self.convergence);
+        let scale = share * self.radius / distance;
+        Some([self.center[0] + dx * scale, self.center[1] + dy * scale])
+    }
+}
+
+/// [`RoundLens`] from `lens`' values: its radius and centre in px of the
+/// layer, as the import works them out from the original's Size and the
+/// layer's effect space, so the lens is the same however much of the
+/// layer a grid holds.
+pub(crate) fn round_lens_plan(values: &[ParamValue]) -> RoundLens {
+    RoundLens {
+        radius: number(values, 0),
+        center: point(values, 1),
+        convergence: number(values, 2),
+    }
+}
+
+/// `lens`: the disc of [`RoundLens`] drawn from its sources, the rest of the
+/// layer cleared. A source past the grid reads the grid's edge px: the
+/// lens gathers the layer from beyond the px it was given, and a layer
+/// that fills the frame goes on past it, where a layer that ends inside
+/// the grid is clear at its edges anyway.
+pub(crate) fn round_lens(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let plan = round_lens_plan(values);
+    remap_with(pixels, space, Edges::Repeat, |at, _| plan.source(at));
 }
 
 /// [`PolarCoordinates`] from `polar-coordinates`' values.
