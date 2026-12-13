@@ -598,14 +598,25 @@ impl ProjectHost {
     }
 }
 
-/// How many of an expression's units make one of the project's: a layer's
+/// The properties whose units differ between an expression and the file:
+/// how many of an expression's units make one of the project's. A layer's
 /// scale and opacity and a mask's opacity are percent to an expression and
-/// fractions in the file.
+/// fractions in the file; Glow Threshold is percent to an expression, as
+/// the original shows it, and 0 to 255 in the file (D157).
+const EXPRESSION_UNITS: &[(&str, f64)] = &[
+    ("ADBE Scale", 100.0),
+    ("ADBE Opacity", 100.0),
+    ("ADBE Mask Opacity", 100.0),
+    ("ADBE Glo2-0002", 100.0 / 255.0),
+];
+
+/// How many of an expression's units make one of the project's
+/// ([`EXPRESSION_UNITS`]); 1 for every other property.
 fn unit(match_name: &str) -> f64 {
-    match match_name {
-        "ADBE Scale" | "ADBE Opacity" | "ADBE Mask Opacity" => 100.0,
-        _ => 1.0,
-    }
+    EXPRESSION_UNITS
+        .iter()
+        .find(|(name, _)| *name == match_name)
+        .map_or(1.0, |(_, unit)| *unit)
 }
 
 /// A project value as an expression reads it, each component scaled by

@@ -12,7 +12,7 @@ use super::rows::{self, Kind, Missing, Part, Policy, Row, To};
 use super::slots::{Held, address};
 use super::sources::{Marks, Writable};
 use super::{Walk, curves, cycle, hue, levels};
-use crate::bake::Bake;
+use crate::bake::{Bake, Sampled};
 use crate::model::{
     Child, ComposedLine, Control, EffectDefinition, Group, Keyframe, Property, Stream, Value,
 };
@@ -258,7 +258,12 @@ impl Walk<'_> {
             return self.mapping.ignore(name, NOT_APPLYING);
         }
         let baked = self.evaluated(property, place);
-        if baked.is_some() && !matches!(row.to, To::Prop(_) | To::Split(..)) {
+        // A setting its expression holds at one value takes that value.
+        let held = match row.to {
+            To::Setting(..) | To::Settings(..) => baked.and_then(held_number),
+            _ => None,
+        };
+        if baked.is_some() && held.is_none() && !matches!(row.to, To::Prop(_) | To::Split(..)) {
             self.mapping.unsupported(
                 &place.at,
                 "an expression on a property the scene does not animate (its value is kept)",
@@ -436,7 +441,9 @@ impl Walk<'_> {
             To::HueSaturation => self.put_hue_saturation(name, property, sink, out, place),
             To::Stops => self.put_stops(name, property, sink, out, place),
             To::Setting(..) | To::Settings(..) => {
+                let held = held.map(Value::Number);
                 let first = match &property.value {
+                    _ if held.is_some() => held.as_ref(),
                     Stream::Static(value) => Some(value),
                     // Keys that all hold one value hold it all the time.
                     Stream::Animated(keys) if one_value(keys).is_some() => one_value(keys),
@@ -929,7 +936,7 @@ impl Walk<'_> {
         }
         self.rows(
             &properties,
-            kind.rows_for(&properties),
+            kind.rows_for(&properties, |p| self.held(p)),
             sink,
             &mut out,
             &place,
@@ -1263,6 +1270,7 @@ fn convert(row: &Row, place: &Place<'_>) -> Convert {
             size: place.size,
             origin: place.origin,
         },
+        (None, Convert::OfWidth(share)) => Convert::Times(share * place.size[0]),
         (None, Convert::PathIn(_)) => Convert::PathIn(place.source_unit),
         (None, Convert::Sized { origin, .. }) => Convert::Sized {
             size: place.source_unit,
@@ -1323,6 +1331,35 @@ pub(super) fn range_text((lo, hi): (f64, f64)) -> String {
             nakkash_format::fmt_num(hi)
         ),
     }
+}
+
+impl Walk<'_> {
+    /// The number `property`'s expression holds it at all the time, if it
+    /// has one that does ([`held_number`]).
+    pub(super) fn held(&self, property: &Property) -> Option<f64> {
+        let enabled = property.expression.as_ref().is_some_and(|e| e.enabled);
+        enabled
+            .then(|| self.bakes.get(property))
+            .flatten()
+            .and_then(held_number)
+    }
+}
+
+/// The number an expression gave at every frame it was evaluated, if it
+/// gave one number all the time: a menu or checkbox an expression reads
+/// off a control, such as a template's style picker.
+fn held_number(bake: &Bake) -> Option<f64> {
+    let Ok(samples) = &bake.outcome else {
+        return None;
+    };
+    let Sampled::Numbers { channels, .. } = &samples.values else {
+        return None;
+    };
+    let [channel] = channels.as_slice() else {
+        return None;
+    };
+    let first = *channel.first()?;
+    channel.iter().all(|v| *v == first).then_some(first)
 }
 
 /// The one value every key of `keys` holds, if they all hold the same.

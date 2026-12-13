@@ -28,8 +28,8 @@ use crate::pixels::Pixels;
 use crate::style::Color;
 use crate::total::Total;
 use crate::{
-    blur, channel, colour, composite, contour, cycle, distort, extract, generate, grain, key, lens,
-    light, mosaic, particles, radial, vector,
+    blur, channel, colour, composite, contour, cycle, directional, distort, extract, generate,
+    grain, key, lens, light, mosaic, noise, particles, radial, vector,
 };
 
 /// The type of one effect parameter.
@@ -566,6 +566,61 @@ pub const EFFECTS: &[EffectSpec] = &[
         apply: Apply::Pixels {
             over: None,
             pixels: colour::tritone,
+        },
+    },
+    EffectSpec {
+        name: "posterize",
+        params: &[ParamSpec {
+            name: "level",
+            default: ParamValue::Number(7.0),
+            range: Some((2.0, 255.0)),
+            choices: &[],
+            doc: "how many levels each colour channel keeps",
+        }],
+        doc: "cuts each colour channel into bands of equal width, each one level",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: colour::posterize,
+        },
+    },
+    EffectSpec {
+        name: "add-noise",
+        params: &[
+            ParamSpec {
+                name: "amount",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how far noise moves a level at most, 0 to 1",
+            },
+            ParamSpec {
+                name: "seed",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 100_000.0)),
+                choices: &[],
+                doc: "which pattern of draws the noise takes at each moment",
+            },
+            ParamSpec {
+                name: "color",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["on", "off"],
+                doc: "whether each channel draws its own noise or all share one",
+            },
+            ParamSpec {
+                name: "clipping",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["on", "off"],
+                doc: "whether levels moved past black or white are held there or wrap",
+            },
+        ],
+        doc: "moves each pixel's colour by a random amount, drawn afresh at every moment",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: noise::noise,
         },
     },
     EffectSpec {
@@ -1778,6 +1833,38 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "lens",
+        params: &[
+            ParamSpec {
+                name: "radius",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 100_000.0)),
+                choices: &[],
+                doc: "the lens' radius, in px of the layer",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "the lens' centre, in px of the layer",
+            },
+            ParamSpec {
+                name: "convergence",
+                default: ParamValue::Number(1.0),
+                range: Some((-2.0, 1.0)),
+                choices: &[],
+                doc: "how strongly it swells the middle (above 0) or squeezes it (below)",
+            },
+        ],
+        doc: "draws a disc of the layer as seen through a round lens, and nothing around it",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::round_lens,
+        },
+    },
+    EffectSpec {
         name: "polar-coordinates",
         params: &[
             ParamSpec {
@@ -2903,6 +2990,31 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "directional-blur",
+        params: &[
+            ParamSpec {
+                name: "length",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1_000.0)),
+                choices: &[],
+                doc: "how long each pixel's stretch is in all, half each way, in px",
+            },
+            ParamSpec {
+                name: "direction",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "which way it streaks, in degrees clockwise from up",
+            },
+        ],
+        doc: "streaks the layer both ways along one direction",
+        reach: directional_reach,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: directional::directional_blur,
+        },
+    },
+    EffectSpec {
         name: "radial-blur",
         params: &[
             ParamSpec {
@@ -3853,7 +3965,7 @@ pub struct Effect {
 /// still draws the same at every time and its frames are known to repeat.
 /// A test runs every effect at two times and fails for one that changes
 /// without being here.
-pub(crate) const READS_TIME: &[&str] = &["particles", "grain"];
+pub(crate) const READS_TIME: &[&str] = &["particles", "grain", "add-noise"];
 
 impl Effect {
     /// Writes what the effect is into `h`, for its layer's identity: its
@@ -4185,7 +4297,7 @@ impl Effect {
         };
         let transparent = |i: usize| matches!(self.values[i], ParamValue::Choice(0));
         let spills = match self.spec.name {
-            "glow" | "drop-shadow" => true,
+            "glow" | "drop-shadow" | "directional-blur" => true,
             "gaussian-blur" => transparent(2),
             "box-blur" => transparent(3),
             _ => false,
@@ -4618,6 +4730,12 @@ fn gaussian_reach(values: &[ParamValue]) -> Reach {
 /// pass.
 fn box_reach(values: &[ParamValue]) -> Reach {
     Reach::Within((number_at(values, 0) + 1.0) * number_at(values, 1).round().max(1.0))
+}
+
+/// `directional-blur` reads half its length either way along its
+/// direction, and the px beyond that a bilinear sample reaches.
+fn directional_reach(values: &[ParamValue]) -> Reach {
+    Reach::Within(number_at(values, 0).abs() / 2.0 + 1.0)
 }
 
 /// `vector-blur` reads up to its amount from each pixel.

@@ -3896,6 +3896,10 @@ expression: text
                 {
                   "name": "nakkash-template",
                   "help": null
+                },
+                {
+                  "name": "nakkash-gradient-bg",
+                  "help": null
                 }
               ],
               "conflicts_with": [],

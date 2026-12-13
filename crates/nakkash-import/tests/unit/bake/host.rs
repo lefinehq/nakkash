@@ -273,3 +273,35 @@ fn a_2d_layers_transform_reads_in_two_components_a_3d_layers_in_three() {
         );
     }
 }
+
+#[test]
+fn a_glow_threshold_reads_in_percent() {
+    // The file keeps Glow Threshold from 0 to 255, its default 153; an
+    // expression sees it as the original shows it, 60 %, and a value an
+    // expression gives in percent goes back as 0 to 255 (D157).
+    let glow = group(
+        "ADBE Glo2",
+        vec![Child::Property(property("ADBE Glo2-0002", number(153.0)))],
+    );
+    let glowing = layer(
+        1,
+        "Glowing",
+        vec![Child::Group(group(
+            "ADBE Effect Parade",
+            vec![Child::Group(glow)],
+        ))],
+    );
+    let project = project(vec![(5, "Main", comp(vec![glowing], 2.0))]);
+    let (host, _) = ProjectHost::new(&project, &super::super::Layouts::default());
+    let main = child(&host, PROJECT, Select::Name("Main"));
+    let glowing = child(&host, main, Select::Name("Glowing"));
+    let parade = child(&host, glowing, Select::Name("ADBE Effect Parade"));
+    let effect = child(&host, parade, Select::Index(1));
+    let threshold = child(&host, effect, Select::Name("ADBE Glo2-0002"));
+    match host.value_at(threshold, 0.0, false) {
+        Ok(Val::Number(n)) => assert!((n - 60.0).abs() < 1e-9, "{n}"),
+        other => panic!("{other:?}"),
+    }
+    assert!((unit("ADBE Glo2-0002") - 100.0 / 255.0).abs() < 1e-12);
+    assert_eq!(unit("ADBE Glo2-0003"), 1.0);
+}

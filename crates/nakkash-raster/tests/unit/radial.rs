@@ -6,6 +6,7 @@ use rstest::rstest;
 use vello_cpu::kurbo::{Affine, Point};
 
 use super::*;
+use crate::pixels::Pixel;
 
 const ONE: Space = Space {
     transform: Affine::IDENTITY,

@@ -209,16 +209,25 @@ impl Kind {
 
     /// Its rows for a group whose properties are `properties`: the ones its
     /// switch picks, if it has one.
-    pub(super) fn rows_for(&self, properties: &[&crate::model::Property]) -> &'static [Row] {
+    ///
+    /// `held` gives the number an expression holds a property at, which
+    /// takes the place of its own value.
+    pub(super) fn rows_for(
+        &self,
+        properties: &[&crate::model::Property],
+        held: impl Fn(&crate::model::Property) -> Option<f64>,
+    ) -> &'static [Row] {
         let Some(switch) = &self.switch else {
             return self.rows;
         };
         let on = properties
             .iter()
             .find(|p| p.match_name == switch.match_name)
-            .and_then(|p| match &p.value {
-                crate::model::Stream::Static(crate::model::Value::Number(n)) => Some(*n),
-                _ => None,
+            .and_then(|p| {
+                held(p).or(match &p.value {
+                    crate::model::Stream::Static(crate::model::Value::Number(n)) => Some(*n),
+                    _ => None,
+                })
             })
             .map_or((switch.on)(switch.missing), switch.on);
         if on { self.rows } else { switch.off_rows }
@@ -936,11 +945,75 @@ const STREAK_TYPES: &[Choices] = &[
         5,
         &[("type", "spin"), ("stretch", "across"), ("fade", "none")],
     ),
+    // Scratch: rings round the centre, the mean taken evenly both ways
+    // about the pixel, measured on the Gradient Backgrounds template (D157).
+    (
+        6,
+        &[("type", "spin"), ("stretch", "across"), ("fade", "none")],
+    ),
     (
         7,
         &[("type", "spin"), ("stretch", "behind"), ("fade", "linear")],
     ),
 ];
+/// CC Lens' radius per unit of its Size, as a share of the width of the
+/// layer's effect space: Size 100 spans that width, so its radius is half
+/// of it (D156). The effect space is the layer's source, else its
+/// composition, so a shape layer's lens is sized by its composition
+/// whatever the shape's own extent.
+const LENS_RADIUS_PER_SIZE: f64 = 0.01 / 2.0;
+
+/// CC Radial Blur's Scratch type, a code of its Type menu.
+const SCRATCH: f64 = 6.0;
+
+/// Degrees of a Scratch spin per unit of CC Radial Blur's Amount: fitted
+/// to the Gradient Backgrounds help video's frames (D157), where Amount
+/// 33 spins 49.5°, both ways about the pixel.
+const SCRATCH_DEGREES_PER_AMOUNT: f64 = 1.5;
+
+/// Whether a CC Radial Blur type is any but Scratch.
+fn not_scratch(code: f64) -> bool {
+    code != SCRATCH
+}
+
+/// CC Radial Blur's rows, its Amount in the scene's units as `amount`.
+const fn cc_radial_blur(amount: f64) -> [Row; 5] {
+    [
+        row(
+            "CC Radial Blur-0000",
+            To::Ignore("the layer the effect reads, its own"),
+            Number,
+            Absent,
+        ),
+        row(
+            "CC Radial Blur-0001",
+            To::Settings(STREAK_TYPES),
+            Number,
+            Parameter,
+        ),
+        row(
+            "CC Radial Blur-0002",
+            To::Prop("amount"),
+            Times(amount),
+            Parameter,
+        ),
+        row(
+            "CC Radial Blur-0003",
+            To::Ignore(SAMPLED_STREAK),
+            Number,
+            Absent,
+        ),
+        row("CC Radial Blur-0004", To::Prop("center"), Point, Parameter),
+    ]
+}
+
+/// CC Radial Blur but Scratch: zooms whose stretch is Amount / 2 of the
+/// distance, spins of Amount / 2 degrees (aep-evidence R1).
+static CC_RADIAL_BLUR: [Row; 5] = cc_radial_blur(0.5);
+
+/// CC Radial Blur's Scratch: a spin of Amount × 1.5 degrees.
+static CC_RADIAL_SCRATCH: [Row; 5] = cc_radial_blur(SCRATCH_DEGREES_PER_AMOUNT);
+
 const VECTOR_BLURS: &[(i64, &str)] = &[
     (1, "natural"),
     (2, "constant-length"),
@@ -1072,7 +1145,9 @@ const SHAPES_OF_RANGE: &[(i64, &str)] = &[
     (6, "smooth"),
 ];
 
-use Convert::{Angles, Color, FromRest, Level, Number, Path, Percent, Point, PointPercent, Times};
+use Convert::{
+    Angles, Color, FromRest, Level, Number, OfWidth, Path, Percent, Point, PointPercent, Times,
+};
 use Missing::{Absent, CameraPosition, CameraZoom, CompCentre, Parameter, SourceCentre};
 
 /// A point the project keeps in fractions of the layer's source, as it
@@ -2524,6 +2599,53 @@ pub(super) static KINDS: &[Kind] = &[
         parts: &[],
         switch: None,
     },
+    // Posterize: its levels as they are (D154).
+    Kind {
+        match_name: "ADBE Posterize",
+        item: "posterize",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Posterize-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Posterize-0001", To::Prop("level"), Number, Parameter),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    // Noise: its amount in percent as a share; Use Color Noise and Clip
+    // Result Values as settings, both on unless the project says (D153).
+    Kind {
+        match_name: "ADBE Noise2",
+        item: "add-noise",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Noise2-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Noise2-0001", To::Prop("amount"), Percent, Parameter),
+            row(
+                "ADBE Noise2-0002",
+                To::Setting("color", OFF_ON),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Noise2-0003",
+                To::Setting("clipping", OFF_ON),
+                Number,
+                Parameter,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
     Kind {
         match_name: "ADBE HUE SATURATION",
         item: "hue-saturation",
@@ -3968,6 +4090,32 @@ pub(super) static KINDS: &[Kind] = &[
         parts: &[],
         switch: None,
     },
+    // CC Lens: its centre a point of the layer, its Size a radius in px of
+    // the layer's effect space, its convergence in percent as a share
+    // (D156).
+    Kind {
+        match_name: "CC Lens",
+        item: "lens",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Lens-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("CC Lens-0001", To::Prop("center"), Point, Parameter),
+            row(
+                "CC Lens-0002",
+                To::Prop("radius"),
+                OfWidth(LENS_RADIUS_PER_SIZE),
+                Parameter,
+            ),
+            row("CC Lens-0003", To::Prop("convergence"), Percent, Parameter),
+        ],
+        parts: &[],
+        switch: None,
+    },
     Kind {
         match_name: "ADBE Polar Coordinates",
         item: "polar-coordinates",
@@ -4964,6 +5112,36 @@ pub(super) static KINDS: &[Kind] = &[
         parts: &[],
         switch: None,
     },
+    // Directional Blur, whose match name is that of the effect it once
+    // was: its direction in degrees and its length in px, as they are
+    // (D155).
+    Kind {
+        match_name: "ADBE Motion Blur",
+        item: "directional-blur",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Motion Blur-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Motion Blur-0001",
+                To::Prop("direction"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Motion Blur-0002",
+                To::Prop("length"),
+                Number,
+                Parameter,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
     Kind {
         match_name: "ADBE Radial Blur",
         item: "radial-blur",
@@ -4972,39 +5150,21 @@ pub(super) static KINDS: &[Kind] = &[
         parts: &[],
         switch: None,
     },
+    // CC Radial Blur: its type as settings; Scratch, a spin of its own
+    // scale, by rows of its own (D157).
     Kind {
         match_name: "CC Radial Blur",
         item: "radial-blur",
         table: &EFFECTS,
-        rows: &[
-            row(
-                "CC Radial Blur-0000",
-                To::Ignore("the layer the effect reads, its own"),
-                Number,
-                Absent,
-            ),
-            row(
-                "CC Radial Blur-0001",
-                To::Settings(STREAK_TYPES),
-                Number,
-                Parameter,
-            ),
-            row(
-                "CC Radial Blur-0002",
-                To::Prop("amount"),
-                Times(0.5),
-                Parameter,
-            ),
-            row(
-                "CC Radial Blur-0003",
-                To::Ignore(SAMPLED_STREAK),
-                Number,
-                Absent,
-            ),
-            row("CC Radial Blur-0004", To::Prop("center"), Point, Parameter),
-        ],
+        rows: &CC_RADIAL_BLUR,
         parts: &[],
-        switch: None,
+        switch: Some(Switch {
+            match_name: "CC Radial Blur-0001",
+            // The effect definition's default type is Scratch.
+            missing: SCRATCH,
+            on: not_scratch,
+            off_rows: &CC_RADIAL_SCRATCH,
+        }),
     },
     Kind {
         match_name: "CC Vector Blur",

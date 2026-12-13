@@ -1,0 +1,1 @@
+- The import maps CC Radial Blur's Scratch type to a spin, takes a setting an expression holds at one value from that expression, and reads Glow Threshold from an expression in percent; the Gradient Backgrounds template now imports with nothing unsupported ([D157](docs/design/decisions/D157-cc-radial-blur-scratch-is-a-spin-and-settings-follow-their-expressions.md)).

@@ -26,6 +26,7 @@ mod composite;
 mod contour;
 mod crossing;
 mod cycle;
+mod directional;
 mod distort;
 mod effect;
 mod extract;
@@ -37,10 +38,12 @@ mod image;
 mod key;
 mod lens;
 mod light;
+mod line;
 mod list;
 mod mask;
 pub mod memory;
 mod mosaic;
+mod noise;
 #[cfg(test)]
 mod oracle;
 mod par;
@@ -68,14 +71,15 @@ pub use channel::{LayerBox, Level, Reading, SetMatte, ShiftChannels};
 pub use colour::{BRIGHTNESS_SHAPE, BRIGHTNESS_STEEPNESS, LEAST_CONTRAST, LUMA};
 pub use colour::{
     BlackWhite, BoxTest, BrightnessContrast, CurveTable, Curves, Exposure, Fill, HueSaturation,
-    Invert, Levels, Tint, Tritone,
+    Invert, Levels, Posterize, Tint, Tritone,
 };
 pub use composite::{BoxCover, OPERATIONS, Operation, OperationSpec, SolidComposite};
 pub use cycle::ColorCycle;
+pub use directional::{DirectionalBlur, Parallels};
 pub use distort::{
     BezierWarp, DisplacementMap, Distortion, Lay, LensDistortion, LensField, MapLevel, Mirror,
-    MotionTile, Pinning, PolarCoordinates, RepeatTile, Spherize, TURBULENCE_Y_SEED, Tiling,
-    Turbulence, TurbulentDisplace, WARP_PIECES, WarpMesh, Wrap, distortion_box,
+    MotionTile, Pinning, PolarCoordinates, RepeatTile, RoundLens, Spherize, TURBULENCE_Y_SEED,
+    Tiling, Turbulence, TurbulentDisplace, WARP_PIECES, WarpMesh, Wrap, distortion_box,
 };
 pub use effect::{
     Apply, Curve, Drawing, EFFECTS, Effect, EffectContext, EffectSpec, Growth, Input, Move,
@@ -98,6 +102,7 @@ pub use list::{
 };
 pub use mask::{MaskCoverage, MaskStep, SIGMA_PER_FEATHER, combine_on_cpu};
 pub use mosaic::{BlockColor, Cells, MOST_BLOCKS, Mosaic, OUTSIDE};
+pub use noise::{Clipping as NoiseClipping, Noise};
 pub use picture::{Picture, decode_image};
 pub use pixels::{Pixel, Pixels};
 pub use plan::{
