@@ -3,7 +3,8 @@
 
 A design is drawn from a seed by design.py (a dark bowl ringed by spun luminous bands, broad sweeping arcs, or a
 folded two-lobed bowl, over a ramp background and a lens-warped light, with glow, drifting clouds and fine grain). Ten picked
-seeds are the named looks "01".."10"; "d<seed>" draws any other. This tool turns a look into an ordinary nakkash
+seeds are the named looks "01".."10"; "d<seed>" draws any other. rays.py draws a second style, light rays bursting
+from a vanishing point: "r01".."r10" are picked, "rd<seed>" draws any other. This tool turns a look into an ordinary nakkash
 scene, which can be edited further by hand or by an agent:
 
     python3 gradbg.py describe 03                        # what a look is made of: comps, layers, colour slots
@@ -13,7 +14,8 @@ scene, which can be edited further by hand or by an agent:
 
 Recipe keys (all optional):
   look     "01".."10" (picked designs), "d<seed>" (any design); `family` (bowl, sweep, fold) and `key` (bright,
-           moody) steer a "d" design
+           moody) steer a "d" design; "r01".."r10" / "rd<seed>" light rays, with `family` (burst, fan, dawn)
+           and `key` (dark, light)
   size, fps, dur, seed
   palette  a name from PALETTES (moves each colour slot's hue, keeps the design's lightness and chroma),
            {"hues": [dark_hue, bright_hue], "chroma": 1.0} in OKLCH degrees, or {"<slot>": "#hex"} for exact slots
@@ -30,6 +32,7 @@ import argparse
 import copy
 import json
 import math
+import os
 import random
 import re
 import sys
@@ -47,20 +50,34 @@ PALETTES = {
     "dusk": {"hues": [285, 25]},
 }
 
-# the picked designs: seed and the palette they were picked in
+# the picked designs: seed and the palette they were picked in ("r" looks keep their own colours)
 CURATED = {"01": (2, "violet"), "02": (3, "ocean"), "03": (5, "teal"), "04": (7, "dusk"), "05": (10, "violet"),
            "06": (12, "glacier"), "07": (15, "ocean"), "08": (16, "dusk"), "09": (18, "rose"), "10": (19, "violet")}
+# light-ray designs (rays.py): look -> seed
+RAYS = {f"r{i + 1:02d}": s for i, s in enumerate([22, 8, 3, 25, 13, 10, 41, 38, 15, 43])}
 
 
 # --- looks ----------------------------------------------------------------------------------------------------
-def load(look, family=None, key=None, spread=0.6, cloud=0.7):
-    """A look as a scene: "01".."10" are the picked designs, "d<seed>" any design."""
-    import design
+def is_rays(look):
+    look = str(look)
+    return look in RAYS or (look.startswith("rd") and look[2:].isdigit())
+
+
+def load(look, family=None, key=None, spread=0.6, cloud=0.7, portrait=False):
+    """A look as a scene: "01".."10" and "r01".."r10" are the picked designs, "d<seed>" any glow design and
+    "rd<seed>" any light-ray design."""
     look = str(look)
     if look.isdigit():
         look = f"{int(look):02d}"
+    if is_rays(look):
+        import rays
+        seed = RAYS[look] if look in RAYS else int(look[2:])
+        s = rays.design(seed, family=family, key=key, spread=spread, portrait=portrait)
+        s["_meta"] = s.pop("meta")  # family, key, vanishing point: read by make, dropped before the scene is written
+        return s
+    import design
     if look not in CURATED and not (look.startswith("d") and look[1:].isdigit()):
-        raise SystemExit(f"unknown look {look!r}: use 01..10 or d<seed>")
+        raise SystemExit(f"unknown look {look!r}: use 01..10, d<seed>, r01..r10 or rd<seed>")
     seed = CURATED[look][0] if look in CURATED else int(look[1:])
     s = design.design(seed, family=family, key=key, spread=spread, cloud=cloud)
     pad_forms(s)
@@ -129,8 +146,15 @@ def describe(look):
         fx = [next(iter(f)) for f in l.get("fx", [])]
         kind = "comp " + l["comp"] if l.get("comp") else "adjust" if l.get("adjust") else "shapes/rect"
         print(f"  {l['id']:<14} {kind:<22} fx={fx}")
+    cols = {k: v for k, v in all_slots(s).items() if "color" in v and k != "background"}
+    Ls = sorted(to_oklch(v["color"])[0] for v in cols.values())
+    mid = Ls[len(Ls) // 2] if Ls else 0
     for k, v in all_slots(s).items():
-        print(f"  slot {k:<16}", hexc(v["color"]) if "color" in v else v.get("number"))
+        if "color" in v:
+            role = "ground" if k == "background" else "bright" if to_oklch(v["color"])[0] >= mid else "dark"
+            print(f"  slot {k:<16} {hexc(v['color'])}  {role:<6}  {v.get('label', '')}")
+        else:
+            print(f"  slot {k:<16} {v.get('number')}  {v.get('label', '')}")
 
 
 # --- colour (OKLCH) ---------------------------------------------------------------------------------------------
@@ -190,7 +214,12 @@ def rgba(hx):
 
 
 def apply_palette(scene, palette):
+    if isinstance(palette, str) and palette.startswith("#"):
+        return apply_brand(scene, palette)
     if isinstance(palette, str):
+        if palette not in PALETTES:
+            raise SystemExit(f"unknown palette {palette!r}: use one of {' '.join(PALETTES)}, a #hex brand colour, "
+                             "or a JSON object")
         palette = PALETTES[palette]
     if "hues" not in palette:  # exact slots
         for k, v in palette.items():
@@ -208,6 +237,21 @@ def apply_palette(scene, palette):
         # near-black and grey slots stay neutral; coloured slots keep their chroma (a grey design gets a tint)
         C2 = (C if C > 0.03 else 0.10 * min(1, L / 0.3)) * cs
         set_slot(scene, k, {"color": fit(L, C2, H)})
+
+
+def apply_brand(scene, hx):
+    """One brand colour: the brightest colour slots (the top third) take it exactly; every other colour slot takes
+    the brand's hue at its own lightness, with the brand's chroma scaled by how colourful the slot was."""
+    bL, bC, bH = to_oklch(rgba(hx))
+    slots = {k: v for k, v in all_slots(scene).items() if "color" in v and k != "background"}
+    order = sorted(slots, key=lambda k: to_oklch(slots[k]["color"])[0], reverse=True)
+    top = set(order[:max(1, len(order) // 3)])
+    for k, v in slots.items():
+        if k in top:
+            set_slot(scene, k, {"color": rgba(hx)})
+            continue
+        L, C, _ = to_oklch(v["color"])
+        set_slot(scene, k, {"color": fit(L, max(C, 0.04) / 0.2 * bC if C > 0.03 else 0.25 * bC, bH)})
 
 
 # --- time and motion --------------------------------------------------------------------------------------------
@@ -407,13 +451,14 @@ def reframe(scene, W, H, focus, zoom, flip, turn):
     """Fit the 16:9 design to W x H: turned by `turn` degrees (90 makes it a 9:16 design), cover-scaled times
     zoom, the focus point (design fractions) in the middle, clamped so the design always covers the frame."""
     root = scene["layers"][0]
-    dw, dh = (SRC_H, SRC_W) if turn % 180 else (SRC_W, SRC_H)
+    sw, sh = map(int, scene["size"].split("x"))  # the design's own canvas: 3840x2160, or 2160x3840 for portrait rays
+    dw, dh = (sh, sw) if turn % 180 else (sw, sh)
     s = max(W / dw, H / dh) * zoom
-    ox, oy = (focus[0] - 0.5) * SRC_W * (-1 if flip else 1), (focus[1] - 0.5) * SRC_H
+    ox, oy = (focus[0] - 0.5) * sw * (-1 if flip else 1), (focus[1] - 0.5) * sh
     a = math.radians(turn)
     rx, ry = ox * math.cos(a) - oy * math.sin(a), ox * math.sin(a) + oy * math.cos(a)
     hw, hh = dw * s / 2, dh * s / 2
-    root["anchor"] = [SRC_W / 2, SRC_H / 2]
+    root["anchor"] = [sw / 2, sh / 2]
     root["position"] = [round(min(max(W / 2 - rx * s, W - hw), hw), 2), round(min(max(H / 2 - ry * s, H - hh), hh), 2)]
     root["scale"] = [round(-s if flip else s, 6), round(s, 6)]
     if turn:
@@ -425,7 +470,9 @@ def make(recipe):
     r = {"look": "01", "size": "1920x1080", "fps": 30, "dur": 12, "seed": 1, "motion": 1.0, "focus": [0.5, 0.5],
          "zoom": 1.0, "flip": False, **recipe}
     rng = random.Random(r["seed"])
-    scene = load(r["look"], r.get("family"), r.get("key"), r.get("spread", 0.6), r.get("cloud", 0.7))
+    W, H = map(int, r["size"].split("x"))
+    scene = load(r["look"], r.get("family"), r.get("key"), r.get("spread", 0.6), r.get("cloud", 0.7),
+                 portrait=H > W * 1.2)
     if not r.get("palette") and str(r["look"]) in CURATED:
         r["palette"] = CURATED[str(r["look"])][1]
     for i, other in enumerate(r.get("borrow") or []):
@@ -437,26 +484,87 @@ def make(recipe):
     if r.get("grain") is not None:
         set_slot(scene, "noise", {"number": r["grain"] / 100})
     frames = retime(scene, r["dur"], r["fps"], r["motion"], rng, r.get("shimmer", 0.0))
-    drift(scene, frames, r["motion"], rng, r.get("flow", 0.6), r.get("cloud", 0.7))
+    if is_rays(r["look"]):
+        import rays
+        rays.animate(scene, frames, r["motion"], rng, r.get("flow", 0.6), orbit, cycles)
+    else:
+        drift(scene, frames, r["motion"], rng, r.get("flow", 0.6), r.get("cloud", 0.7))
     W, H = map(int, r["size"].split("x"))
-    turn = r.get("turn", 90 if H > W * 1.2 else 0)  # portrait frames get the design turned, not a narrow crop
+    if scene.pop("_meta", None):
+        turn = r.get("turn", 0)  # a ray design is drawn on a portrait canvas for portrait frames: never turned
+    else:
+        turn = r.get("turn", 90 if H > W * 1.2 else 0)  # portrait frames get the design turned, not a narrow crop
     reframe(scene, W, H, r["focus"], r["zoom"], r["flip"], turn)
     set_slot(scene, "duration", {"number": r["dur"]})
     scene["dur"] = f"{r['dur']}s"
     for c in scene["comps"].values():
         c.pop("padded", None)
+    scene.pop("_meta", None)
+    # a background bleeds past the frame on purpose: the check's offscreen and unsafe-area rules don't apply to it
+    scene["layers"][0]["check"] = {"offscreen": "intended", "unsafe": "intended"}
     return scene
 
 
 def random_recipe(seed, size):
     rng = random.Random(seed)
-    look = rng.choice([*CURATED, f"d{rng.randint(100, 9999)}", f"d{rng.randint(100, 9999)}"])
+    look = rng.choice([*CURATED, f"d{rng.randint(100, 9999)}", f"d{rng.randint(100, 9999)}",
+                       *RAYS, f"rd{rng.randint(100, 9999)}", f"rd{rng.randint(100, 9999)}"])
     rec = {"name": f"look{look}-{seed}", "look": look, "seed": seed, "size": size,
            "palette": rng.choice([None, "violet", "aurora", "rose", "ocean", "teal", "dusk", "ember", "glacier", "solar"]),
            "motion": rng.choice([0.8, 1.0, 1.3]), "flip": rng.random() < 0.4, "grain": rng.choice([1.5, 2, 3])}
-    if rng.random() < 0.25:
+    if is_rays(look):
+        rec["palette"] = rng.choice([None, None, rec.get("palette")])
+    elif rng.random() < 0.25:
         rec["borrow"] = [rng.choice(list(CURATED))]
     return {k: v for k, v in rec.items() if v is not None}
+
+
+def parse_palette(p):
+    """A palette as given on the command line: a name, a #hex brand colour, or a JSON object."""
+    p = p.strip()
+    return json.loads(p) if p.startswith("{") else p
+
+
+def sheet(looks, cell, cols, out, extra):
+    """Many looks in one scene, a grid of cells, each look still at frame 0; rendered with nakkash to one PNG."""
+    import shutil
+    import subprocess
+    import tempfile
+    cw, ch = map(int, cell.split("x"))
+    rows = math.ceil(len(looks) / cols)
+    sc = {"nakkash": 1, "size": f"{cw * cols}x{ch * rows}", "fps": 30, "dur": "1s", "bg": "#000000", "slots": {},
+          "comps": {}, "layers": []}
+    for i, look in enumerate(looks):
+        one = make({**extra, "look": look, "size": cell, "motion": 0, "dur": 1})
+        tag = f"c{i}"
+        names = set(one.get("slots", {}))
+        for c in one["comps"].values():
+            names |= set(c.get("slots", {}))
+        one = _rename_slots(one, names, tag)
+        for k in names:
+            v = one.get("slots", {}).get(k) or next(c["slots"][k] for c in one["comps"].values() if k in c.get("slots", {}))
+            sc["slots"][f"{k}-{tag}"] = v
+        ren = {n: f"{n}-{tag}" for n in one["comps"]}
+        for c in one["comps"].values():
+            c.pop("slots", None)
+            for l in c["layers"]:
+                if l.get("comp") in ren:
+                    l["comp"] = ren[l["comp"]]
+        for l in one["layers"]:
+            l["comp"] = ren[l["comp"]]
+        sc["comps"].update({ren[n]: c for n, c in one["comps"].items()})
+        sc["comps"][f"cell-{tag}"] = {"size": cell, "dur": "1s", "layers": one["layers"]}
+        sc["layers"].append({"id": f"cell-{tag}", "comp": f"cell-{tag}", "anchor": [0, 0],
+                             "position": [(i % cols) * cw, (i // cols) * ch]})
+        print(f"cell {i + 1}: row {i // cols + 1}, column {i % cols + 1}: {look}")
+    nk = os.environ.get("NAKKASH", "nakkash")
+    with tempfile.TemporaryDirectory() as tmp:
+        scene = Path(tmp) / "sheet.json"
+        scene.write_text(json.dumps(sc))
+        subprocess.run([nk, "render", str(scene), "--frame", "0", "--out", tmp], check=True, stdout=subprocess.DEVNULL)
+        Path(out).parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(Path(tmp) / "frame-00000.png"), out)
+    print(out)
 
 
 def main():
@@ -471,6 +579,14 @@ def main():
     for k in ("dur", "motion", "flow", "spread", "cloud", "shimmer", "zoom", "grain"):
         m.add_argument(f"--{k}", type=float)
     m.add_argument("--seed", type=int)
+    sh = sub.add_parser("sheet", help="render many looks, still, into one PNG grid")
+    sh.add_argument("looks", nargs="+", help='looks, or a seed range like "d1-24" / "rd1-24"')
+    sh.add_argument("--cell", default="480x270")
+    sh.add_argument("--cols", type=int, default=6)
+    sh.add_argument("--palette")
+    sh.add_argument("--family")
+    sh.add_argument("--key")
+    sh.add_argument("-o", "--out", required=True)
     rd = sub.add_parser("random")
     rd.add_argument("n", type=int)
     rd.add_argument("--seed", type=int, default=0)
@@ -479,11 +595,25 @@ def main():
     a = ap.parse_args()
     if a.cmd == "describe":
         describe(a.look)
+    elif a.cmd == "sheet":
+        looks = []
+        for x in a.looks:
+            m = re.fullmatch(r"(r?d)(\d+)-(\d+)", x)
+            looks += [f"{m.group(1)}{n}" for n in range(int(m.group(2)), int(m.group(3)) + 1)] if m else [x]
+        extra = {k: getattr(a, k) for k in ("palette", "family", "key") if getattr(a, k)}
+        if "palette" in extra:
+            extra["palette"] = parse_palette(extra["palette"])
+        sheet(looks, a.cell, a.cols, a.out, extra)
     elif a.cmd == "make":
-        rec = json.loads(Path(a.recipe).read_text()) if a.recipe else {}
+        path = Path(a.recipe) if a.recipe else None
+        if path and not path.exists() and (Path(__file__).resolve().parent / a.recipe).exists():
+            path = Path(__file__).resolve().parent / a.recipe  # recipes/... resolves against the skill folder too
+        rec = json.loads(path.read_text()) if path else {}
         keys = ("look", "palette", "size", "family", "key", "dur", "motion", "flow", "spread", "cloud", "shimmer", "zoom",
                 "grain", "seed")
         rec.update({k: getattr(a, k) for k in keys if getattr(a, k) is not None})
+        if isinstance(rec.get("palette"), str):
+            rec["palette"] = parse_palette(rec["palette"])
         Path(a.out).parent.mkdir(parents=True, exist_ok=True)
         Path(a.out).write_text(json.dumps(make(rec)))
         print(a.out)
