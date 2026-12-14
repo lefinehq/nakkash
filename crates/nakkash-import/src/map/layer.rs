@@ -143,6 +143,7 @@ impl<'p> Walk<'p> {
             },
             comp_size: [f64::from(composition.width), f64::from(composition.height)],
             frame_rate: composition.frame_rate,
+            collapsed,
             // A null's anchor rests at its top-left corner, not its centre,
             // so the children it moves keep their place; the anchor of a
             // layer with a source is kept in fractions of it.

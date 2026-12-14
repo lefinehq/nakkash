@@ -200,8 +200,13 @@ impl<'p> Walk<'p> {
             );
         }
         let template = property.value.value_at(samples.times[0]);
+        let (times, channels) = delayed(
+            &samples.times,
+            &channels,
+            remap_lag(property, samples, place),
+        );
         // Keys are fitted in the layer's own time, which they are written in.
-        let (times, channels) = on_layer_clock(&samples.times, &channels, place.clock);
+        let (times, channels) = on_layer_clock(&times, &channels, place.clock);
         let spatial = found.is_some_and(Target::moves_in_space);
         let mut tracks = Vec::new();
         let mut errors = Vec::new();
@@ -494,6 +499,38 @@ fn with_text(document: &TextDocument, text: &str) -> TextDocument {
 /// `channels` with every sample clamped into `range`, given in the scene's
 /// units, which are the project's times `factor`: the original clamps what
 /// an expression gives at each frame. Also how many frames were clamped.
+/// How late, in composition seconds, a composition shows the time its
+/// layer's time remap expression gives ([D165]): one frame of the
+/// composition the layer sits in when the layer collapses it and the
+/// expression makes the time from other things than its own keys, such as
+/// `time` and sliders through `linear()`; else none. Inferred from the
+/// corpus's references, not from After Effects' documentation.
+///
+/// [D165]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D165-a-collapsed-composition-shows-a-time-its-remap-expression-makes-one-frame-late.md
+pub(super) fn remap_lag(property: &Property, samples: &Samples, place: &Place<'_>) -> f64 {
+    let lags = property.match_name == "ADBE Time Remapping"
+        && place.collapsed
+        && !samples.constant
+        && !samples.reads_own
+        && place.frame_rate > 0.0;
+    if lags { 1.0 / place.frame_rate } else { 0.0 }
+}
+
+/// `channels` at `times`, each value shown `lag` later: at its time plus
+/// `lag`, with the first value held from the first time. No lag leaves
+/// them as they are.
+pub(super) fn delayed(times: &[f64], channels: &[Vec<f64>], lag: f64) -> (Vec<f64>, Vec<Vec<f64>>) {
+    if lag <= 0.0 || times.is_empty() {
+        return (times.to_vec(), channels.to_vec());
+    }
+    let late = std::iter::once(times[0]).chain(times.iter().map(|t| t + lag));
+    let held = channels
+        .iter()
+        .map(|c| c.first().into_iter().chain(c).copied().collect())
+        .collect();
+    (late.collect(), held)
+}
+
 fn clamp_samples(
     channels: &[Vec<f64>],
     range: Option<(f64, f64)>,

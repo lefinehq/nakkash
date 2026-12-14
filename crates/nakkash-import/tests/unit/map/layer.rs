@@ -9,7 +9,9 @@ use crate::model::{
     AutoOrient, Child, Composition, Ease, Interpolation, Keyframe, Layer, LayerKind, Renderer,
     Spatial, Stream, Value,
 };
-use crate::test_support::build::{comp, group, layer, number, project, property, transform};
+use crate::test_support::build::{
+    comp, expressed, group, layer, number, project, property, transform,
+};
 
 /// `layers` imported as the scene of a 200 by 100 composition at 10 fps.
 fn imported_comp(main: Composition) -> Import {
@@ -360,6 +362,79 @@ fn time_remapping_becomes_remap_on_a_composition_layer_alone() {
             .iter()
             .any(|what| what.contains("time remapping"))
     );
+}
+
+#[test]
+fn a_collapsed_composition_shows_a_time_its_remap_expression_makes_one_frame_late() {
+    // D165: Main (10 fps) shows Inner through three layers whose remap
+    // expressions run Inner at twice the speed for a second. The one that
+    // collapses Inner and makes its time from `time` alone is a frame late;
+    // the one that reads its own value, and the one that does not
+    // collapse, are not.
+    let keys = Stream::Animated(vec![
+        linear(0.0, Value::Number(0.0)),
+        linear(1.0, Value::Number(2.0)),
+    ]);
+    let remapped = |id, name, collapse, source: &str| {
+        let mut out = Layer {
+            source: Some(9),
+            ..layer(
+                id,
+                name,
+                vec![Child::Property(expressed(
+                    "ADBE Time Remapping",
+                    keys.clone(),
+                    source,
+                ))],
+            )
+        };
+        out.switches.collapse = collapse;
+        out
+    };
+    let made = "linear(time, 0, 1, 0, 2)";
+    let main = comp(
+        vec![
+            remapped(1, "Made", true, made),
+            remapped(2, "Own", true, "value"),
+            remapped(3, "Flat", false, made),
+        ],
+        2.0,
+    );
+    let import = import(
+        &project(vec![(1, "Main", main), (9, "Inner", comp(Vec::new(), 4.0))]),
+        &Options::default(),
+    )
+    .expect("it imports");
+    // The remap at `t`, from the layer's linear keys.
+    let at = |id: &str, t: f64| {
+        let layer = import.json["layers"]
+            .as_array()
+            .and_then(|layers| layers.iter().find(|l| l["id"] == id))
+            .expect("the layer");
+        let keys: Vec<(f64, f64)> = layer["anim"]["remap"]
+            .as_array()
+            .expect("remap keys")
+            .iter()
+            .map(|k| {
+                let time = k["t"].as_str().and_then(|t| t.strip_suffix('s'));
+                (
+                    time.and_then(|t| t.parse().ok()).expect("a time"),
+                    k["v"].as_f64().expect("a value"),
+                )
+            })
+            .collect();
+        let after = keys.iter().position(|k| k.0 > t).unwrap_or(keys.len());
+        match (after.checked_sub(1).map(|i| keys[i]), keys.get(after)) {
+            (Some(a), Some(b)) => a.1 + (b.1 - a.1) * (t - a.0) / (b.0 - a.0),
+            (Some(a), None) => a.1,
+            (None, b) => b.expect("a key").1,
+        }
+    };
+    let round = |v: f64| (v * 1e6).round() / 1e6;
+    let shown = |id: &str| [0.0, 0.1, 0.5, 1.1].map(|t| round(at(id, t)));
+    assert_eq!(shown("made"), [0.0, 0.0, 0.8, 2.0]);
+    assert_eq!(shown("own"), [0.0, 0.2, 1.0, 2.0]);
+    assert_eq!(shown("flat"), [0.0, 0.2, 1.0, 2.0]);
 }
 
 /// Whether each layer of `import`'s scene is hidden, by its id, in id

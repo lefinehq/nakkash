@@ -179,6 +179,11 @@ pub struct Samples {
     /// Whether it read nothing that changes with time, so it ran once and
     /// its value is the same at every frame.
     pub constant: bool,
+    /// Whether some frame read the property's own keys or the value under
+    /// the expression (`value`, `valueAtTime`, `key`, `numKeys`): when none
+    /// did, the expression makes its value from other things, such as
+    /// `time` and controls.
+    pub reads_own: bool,
 }
 
 /// The values of [`Samples`].
