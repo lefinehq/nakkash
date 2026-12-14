@@ -292,6 +292,59 @@ impl Segmenter {
             .collect())
     }
 
+    /// The mask logits of each of `prompts` on one still `image`, each a
+    /// 256² plane: the image encoded once, each prompt decoded on its own
+    /// with no memory, as on a clip's first prompted frame. For segmenting
+    /// one picture into many things ([D164]); a prompt's `frame` is not
+    /// read.
+    ///
+    /// # Errors
+    /// A [`Kind::Invalid`] diagnostic for a prompt with no box and no point
+    /// on the object; the graphs' diagnostics.
+    ///
+    /// [D164]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D164-an-arm-drawn-over-the-body-is-found-by-segmenting-the-torso.md
+    pub fn still(&mut self, image: Rgb8, prompts: &[Prompt]) -> Result<Vec<Plane>> {
+        if let Some(k) = prompts
+            .iter()
+            .position(|p| p.area.is_none() && p.include.is_empty())
+        {
+            return Err(Diagnostic::new(
+                Kind::Invalid,
+                format!("prompt {k} has no box and no point on the object"),
+            ));
+        }
+        if prompts.is_empty() {
+            return Ok(Vec::new());
+        }
+        let size = (image.width, image.height);
+        let encoded = self.encode(image)?;
+        let plane = 64 * 64;
+        let mut conditioned = encoded.vision.clone();
+        for (c, embed) in self.no_memory.iter().enumerate() {
+            conditioned[c * plane..(c + 1) * plane]
+                .iter_mut()
+                .for_each(|v| *v += embed);
+        }
+        let mut position = Vec::new();
+        prompts
+            .iter()
+            .map(|prompt| {
+                let (coords, labels) = prompt.points(size);
+                let multimask = labels.len() <= 1;
+                self.decode(
+                    &encoded,
+                    conditioned.clone(),
+                    coords,
+                    labels,
+                    multimask,
+                    true,
+                    &mut position,
+                )
+                .map(|(mask, _)| mask)
+            })
+            .collect()
+    }
+
     /// Encodes one frame.
     fn encode(&mut self, frame: Rgb8) -> Result<Encoded> {
         let resized = frame.resized(INPUT, INPUT, Filter::Cubic);

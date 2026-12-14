@@ -20,7 +20,7 @@ fn here() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixture.json")
 }
 
-fn render(scene: &Value) -> Image {
+pub(crate) fn render(scene: &Value) -> Image {
     Session::open_text(here(), scene.to_string())
         .expect("the scene reads")
         .render(0.0)
@@ -159,7 +159,7 @@ fn joints_lie_where_colours_change_and_halfway() {
 
 /// The rig's scene with each elbow and knee bent by `bend` degrees through
 /// its IK target, on a transparent background.
-fn posed(rig: &Rig, bend: f64) -> Value {
+pub(crate) fn posed(rig: &Rig, bend: f64) -> Value {
     let mut scene = rig.scene();
     scene["bg"] = json!("#00000000");
     let layers = scene["layers"].as_array_mut().expect("layers");
@@ -199,7 +199,7 @@ fn posed(rig: &Rig, bend: f64) -> Value {
 }
 
 /// Pixels with nothing drawn inside the disc of each elbow and knee.
-fn holes(rig: &Rig, image: &Image) -> u64 {
+pub(crate) fn holes(rig: &Rig, image: &Image) -> u64 {
     let mut count = 0;
     for p in rig
         .parts
@@ -247,7 +247,7 @@ fn a_bent_joint_is_covered_only_with_the_overlap() {
 }
 
 /// The share of the figure's pixels `drawn` within 24 levels of `source`.
-fn drawn_again(rig: &Rig, source: &Image, drawn: &Image) -> f64 {
+pub(crate) fn drawn_again(rig: &Rig, source: &Image, drawn: &Image) -> f64 {
     let (mut same, mut figure_px) = (0u64, 0u64);
     for y in 0..source.height() {
         for x in 0..source.width() {

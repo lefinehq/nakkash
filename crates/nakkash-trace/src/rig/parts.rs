@@ -141,13 +141,17 @@ pub(crate) struct Crop {
     pub completed: u64,
 }
 
-/// Cuts part `part` out of the whole, completed at its `caps`.
+/// Cuts part `part` out of the whole, completed at its `caps` and over
+/// `under`, the pixels a part drawn over it took ([D164]), with no rim.
+///
+/// [D164]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D164-an-arm-drawn-over-the-body-is-found-by-segmenting-the-torso.md
 pub(crate) fn crop(
     whole: &Classified,
     figure: &Grid<bool>,
     owner: &Grid<u8>,
     part: u8,
     caps: &[Cap],
+    under: Option<&Grid<bool>>,
     rim: f64,
 ) -> Option<Crop> {
     let (w, h) = (owner.width, owner.height);
@@ -165,9 +169,10 @@ pub(crate) fn crop(
         b[2] = b[2].max(x);
         b[3] = b[3].max(y);
     };
+    let beneath = |x: usize, y: usize| under.is_some_and(|u| u.at(x, y));
     for y in 0..h {
         for x in 0..w {
-            if owner.at(x, y) == part {
+            if owner.at(x, y) == part || beneath(x, y) {
                 grow(x, y);
             }
         }
@@ -238,7 +243,11 @@ pub(crate) fn crop(
             if !figure.at(gx, gy) {
                 continue;
             }
-            let Some(cap) = in_cap(gx, gy) else { continue };
+            let below = beneath(gx, gy);
+            let cap = in_cap(gx, gy);
+            if cap.is_none() && !below {
+                continue;
+            }
             let f = from.cells[at];
             if f == u32::MAX {
                 continue;
@@ -247,11 +256,16 @@ pub(crate) fn crop(
             if fill == TRANSPARENT {
                 continue;
             }
-            let d = libm::hypot(
-                gx as f64 + 0.5 - cap.centre[0],
-                gy as f64 + 0.5 - cap.centre[1],
-            );
-            let on_rim = rimmed && d >= cap.radius - rim;
+            let on_rim = match (below, cap) {
+                (false, Some(cap)) => {
+                    let d = libm::hypot(
+                        gx as f64 + 0.5 - cap.centre[0],
+                        gy as f64 + 0.5 - cap.centre[1],
+                    );
+                    rimmed && d >= cap.radius - rim
+                }
+                _ => false,
+            };
             class.cells[at] = if on_rim { ink } else { fill };
             fills.cells[at] = fill;
             ink_mask.cells[at] = on_rim;
