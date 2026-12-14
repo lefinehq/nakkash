@@ -505,6 +505,67 @@ fn random_is_a_shuffle_the_seed_picks_and_repeats() {
     assert!(waits("random", 0.0, 0).is_empty());
 }
 
+/// The shuffle is part of the format (D163): these orders are what every
+/// scene with a random order of these seeds and counts has drawn since
+/// D146, and must not move. They are the seeds and counts of the three
+/// After Effects orders measured in issue #402, which they do not match.
+#[test]
+fn the_random_order_of_a_seed_and_count_is_pinned() {
+    assert_eq!(
+        waits("random", 3.0, 14),
+        [6.0, 2.0, 9.0, 4.0, 10.0, 0.0, 1.0, 11.0, 13.0, 12.0, 3.0, 8.0, 7.0, 5.0]
+    );
+    assert_eq!(
+        waits("random", 20.0, 9),
+        [8.0, 0.0, 2.0, 6.0, 1.0, 7.0, 3.0, 5.0, 4.0]
+    );
+    assert_eq!(
+        waits("random", 8.0, 8),
+        [3.0, 2.0, 6.0, 4.0, 7.0, 1.0, 0.0, 5.0]
+    );
+}
+
+/// Every seed and count gives each part a place of its own, the same each
+/// time; `-0` is the seed `0`, and one part stays where it is.
+#[test]
+fn every_random_order_is_a_permutation_fixed_by_its_seed_and_count() {
+    for n in 0..40 {
+        for seed in [0.0, 1.0, 2.0, 3.0, 7.5, 100.0, 10_000.0, -5.0] {
+            let order = waits("random", seed, n);
+            assert_eq!(order, waits("random", seed, n), "seed {seed} n {n}");
+            let mut sorted = order.clone();
+            sorted.sort_by(f64::total_cmp);
+            assert_eq!(sorted, waits("first", 0.0, n), "seed {seed} n {n}");
+        }
+        assert_eq!(waits("random", -0.0, n), waits("random", 0.0, n));
+    }
+    assert_eq!(waits("random", 9.0, 1), [0.0]);
+    // Another count is another order, not the same order cut short.
+    let five = waits("random", 7.0, 5);
+    let six = waits("random", 7.0, 6);
+    assert!(five.iter().zip(&six).any(|(a, b)| a != b));
+}
+
+/// Over many seeds, each part lands at each place about equally often:
+/// the shuffle has no favourite.
+#[test]
+fn a_random_order_favours_no_place() {
+    let seeds = 6000;
+    let mut counts = [[0_u32; 6]; 6];
+    for seed in 0..seeds {
+        for (part, place) in waits("random", f64::from(seed), 6).into_iter().enumerate() {
+            let place = waits("first", 0.0, 6).iter().position(|k| *k == place).unwrap();
+            counts[part][place] += 1;
+        }
+    }
+    let expected = f64::from(seeds) / 6.0;
+    for row in &counts {
+        for &c in row {
+            assert!((f64::from(c) - expected).abs() < expected * 0.15, "{counts:?}");
+        }
+    }
+}
+
 /// Four characters fading in over 4 frames from frame 2, with `extra` keys
 /// on the animator.
 fn staggered(extra: &str) -> String {
@@ -808,4 +869,46 @@ fn a_range_in_random_order_runs_over_the_parts_in_its_seed_s_shuffle() {
     // Some seed chooses other parts than reading order does.
     let keys = r#""text":"abcdefgh","animate":[{"animator":[{"range":"char","units":"index","end":3,"order":"random","seed":5}],"opacity":0}]"#;
     assert_ne!(opacities(keys, 0.0)[..3], [0.0, 0.0, 0.0]);
+}
+
+/// A random range shuffles the parts of its own count (D163): a line break
+/// never takes a place, a space takes one under `char` and none under
+/// `char-no-space`, and words are shuffled whole.
+#[rstest]
+#[case("char", 6, [Some(0), Some(1), Some(2), Some(3), Some(4), Some(5)])]
+#[case("char-no-space", 5, [Some(0), Some(1), None, Some(2), Some(3), Some(4)])]
+#[case("word", 3, [Some(0), Some(0), None, Some(1), Some(2), Some(2)])]
+#[case("line", 2, [Some(0), Some(0), Some(0), Some(0), Some(1), Some(1)])]
+fn a_random_range_shuffles_the_parts_of_its_count(
+    #[case] by: &str,
+    #[case] count: usize,
+    #[case] part: [Option<usize>; 6],
+) {
+    // "ab c" and "de" on two lines: six glyphs, the line break none.
+    for seed in [0.0, 3.0, 11.0] {
+        for end in 1..count {
+            let keys = format!(
+                r#""text":"ab c\nde","animate":[{{"animator":[{{"range":"{by}","units":"index","end":{end},"order":"random","seed":{seed}}}],"opacity":0}}]"#
+            );
+            let places = waits("random", seed, count);
+            let expected: Vec<f64> = part
+                .iter()
+                .map(|p| match p {
+                    Some(k) if places[*k] < end as f64 => 0.0,
+                    _ => 1.0,
+                })
+                .collect();
+            assert_eq!(opacities(&keys, 0.0), expected, "{by} seed {seed} end {end}");
+        }
+    }
+}
+
+#[test]
+fn a_random_range_of_seed_minus_zero_is_seed_zero() {
+    let keys = |seed: &str| {
+        format!(
+            r#""text":"abcdefgh","animate":[{{"animator":[{{"range":"char","units":"index","end":3,"order":"random","seed":{seed}}}],"opacity":0}}]"#
+        )
+    };
+    assert_eq!(opacities(&keys("-0"), 0.0), opacities(&keys("0"), 0.0));
 }
