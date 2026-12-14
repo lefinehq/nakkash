@@ -513,7 +513,9 @@ fn random_is_a_shuffle_the_seed_picks_and_repeats() {
 fn the_random_order_of_a_seed_and_count_is_pinned() {
     assert_eq!(
         waits("random", 3.0, 14),
-        [6.0, 2.0, 9.0, 4.0, 10.0, 0.0, 1.0, 11.0, 13.0, 12.0, 3.0, 8.0, 7.0, 5.0]
+        [
+            6.0, 2.0, 9.0, 4.0, 10.0, 0.0, 1.0, 11.0, 13.0, 12.0, 3.0, 8.0, 7.0, 5.0
+        ]
     );
     assert_eq!(
         waits("random", 20.0, 9),
@@ -554,14 +556,20 @@ fn a_random_order_favours_no_place() {
     let mut counts = [[0_u32; 6]; 6];
     for seed in 0..seeds {
         for (part, place) in waits("random", f64::from(seed), 6).into_iter().enumerate() {
-            let place = waits("first", 0.0, 6).iter().position(|k| *k == place).unwrap();
+            let place = waits("first", 0.0, 6)
+                .iter()
+                .position(|k| *k == place)
+                .unwrap();
             counts[part][place] += 1;
         }
     }
     let expected = f64::from(seeds) / 6.0;
     for row in &counts {
         for &c in row {
-            assert!((f64::from(c) - expected).abs() < expected * 0.15, "{counts:?}");
+            assert!(
+                (f64::from(c) - expected).abs() < expected * 0.15,
+                "{counts:?}"
+            );
         }
     }
 }
@@ -898,7 +906,11 @@ fn a_random_range_shuffles_the_parts_of_its_count(
                     _ => 1.0,
                 })
                 .collect();
-            assert_eq!(opacities(&keys, 0.0), expected, "{by} seed {seed} end {end}");
+            assert_eq!(
+                opacities(&keys, 0.0),
+                expected,
+                "{by} seed {seed} end {end}"
+            );
         }
     }
 }
