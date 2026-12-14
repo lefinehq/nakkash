@@ -87,6 +87,17 @@ fn a_layer_matted_by_one_that_changed_changes_too() {
     assert_eq!(flagged(before, &after), Some(vec!["m".into(), "b".into()]));
 }
 
+/// A rider moves with the outline it rides ([D158]), though nothing of
+/// its own changed.
+///
+/// [D158]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D158-a-layer-may-ride-an-outline-by-arc-length.md
+#[test]
+fn a_layer_riding_an_outline_that_changed_changes_too() {
+    let before = r#"[{"id":"o","shapes":[{"path":"M0,0 L9,0","id":"p"}]},{"id":"b","rect":"10x10","along":"o/p"},{"id":"c","rect":"10x10"}]"#;
+    let after = before.replace("M0,0 L9,0", "M0,0 L0,9");
+    assert_eq!(flagged(before, &after), Some(vec!["o".into(), "b".into()]));
+}
+
 #[test]
 fn a_new_layer_changes_the_shape() {
     let after = TWO.replace("]", r#",{"id":"new","rect":"10x10"}]"#);

@@ -48,13 +48,16 @@ pub fn at(graph: &SceneGraph, frame: f64, ids: &[String]) -> Result<String> {
 fn describe(address: &Address, visit: &Visit<'_>) -> String {
     let node = visit.node;
     // The property `at` sets is always printed, first, by its components.
-    // Depth rows only mean something on a 3D node, and a camera's own rows
-    // on a camera.
+    // Depth rows only mean something on a 3D node, a camera's own rows on
+    // a camera, and its aim on a light too.
     let camera = matches!(node.content, ContentState::Camera);
+    let light = matches!(node.content, ContentState::Light);
     let changed: String = Prop::all()
         .filter(|&prop| prop.spec().rest != Rest::At)
         .filter(|prop| node.space.is_some() || !Prop::DEPTH.contains(prop))
-        .filter(|prop| camera || !Prop::CAMERA.contains(prop))
+        .filter(|prop| {
+            camera || (light && Prop::AIM.contains(prop)) || !Prop::CAMERA.contains(prop)
+        })
         .filter_map(|prop| {
             let shown = node.get(prop).to_string();
             let rest = rest_shown(prop, node);

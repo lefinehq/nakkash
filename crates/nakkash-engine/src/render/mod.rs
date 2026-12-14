@@ -34,7 +34,7 @@ use nakkash_raster::kurbo::{Affine, Rect, RoundedRect, Shape};
 use nakkash_raster::{
     BlendMode, Blending, Clip, Color, DrawStyle, Effect, FillRule, Frame, Heard, Homography,
     ImageDraw, Layer, Matte, MatteMode as RasterMatte, Node, Paint, PathDraw, Picture, Projection,
-    Shared,
+    Shared, SolidDraw, SphereDraw, shade,
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -264,7 +264,7 @@ fn nodes(sources: Sources<'_>, at: Canvas, state: &FrameState) -> Result<Vec<Nod
 fn crossing(drawn: Vec<Node>) -> Vec<Node> {
     let resolvable = |node: &Node| match node {
         Node::Layer(layer) => {
-            layer.projection.is_some()
+            (layer.projection.is_some() || matches!(layer.children.as_slice(), [Node::Sphere(_)]))
                 && layer.blend == BlendMode::Normal
                 && layer.matte.is_none()
                 && !layer.adjust
@@ -344,12 +344,63 @@ pub(crate) fn paint_groups(state: &FrameState) -> Vec<Vec<usize>> {
     order
 }
 
-/// A 3D node as the paint order sees it: its box's corners in the camera's
-/// space, where the box shows on the canvas, and how deep its centre is.
+/// A 3D node as the paint order sees it: its shape in the camera's space,
+/// where it shows on the canvas, and how deep its centre is.
 struct Seen {
-    corners: [glam::DVec3; 4],
+    shape: Body,
     footprint: Option<Rect>,
     depth: f64,
+}
+
+/// The shape of a 3D node in the camera's space.
+enum Body {
+    /// A plane's box, by its corners.
+    Plane([glam::DVec3; 4]),
+    /// A sphere's ball ([D160]).
+    ///
+    /// [D160]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D160-a-sphere-is-a-3d-layer-drawn-exactly-per-px.md
+    Ball(nakkash_scene::sphere::Ball),
+    /// A solid's box ([D161]).
+    ///
+    /// [D161]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D161-a-3d-layer-may-be-extruded-into-a-lit-solid.md
+    Slab(nakkash_scene::solid::Slab),
+}
+
+/// Which of two 3D nodes draws first so the nearer hides the other where
+/// they overlap: `Less` when `a` is behind `b`; `None` when what they are
+/// says nothing that holds, and they are resolved px by px. Planes by
+/// [`space::depth_order`]; a sphere and a plane by which side of the plane
+/// the sphere lies, two spheres by their power from the camera
+/// ([`nakkash_scene::sphere`]).
+fn depth_order(a: &Body, b: &Body) -> Option<std::cmp::Ordering> {
+    use nakkash_scene::solid::{self, slab_order};
+    use nakkash_scene::sphere::{ball_order, plane_order};
+    match (a, b) {
+        (Body::Plane(a), Body::Plane(b)) => space::depth_order(a, b),
+        (Body::Plane(plane), Body::Ball(ball)) => plane_order(plane, ball),
+        (Body::Ball(ball), Body::Plane(plane)) => plane_order(plane, ball).map(|o| o.reverse()),
+        (Body::Ball(a), Body::Ball(b)) => ball_order(a, b),
+        (Body::Slab(slab), Body::Plane(plane)) => solid::plane_order(slab, plane),
+        (Body::Plane(plane), Body::Slab(slab)) => {
+            solid::plane_order(slab, plane).map(|o| o.reverse())
+        }
+        (Body::Slab(slab), Body::Ball(ball)) => solid::ball_order(slab, ball),
+        (Body::Ball(ball), Body::Slab(slab)) => solid::ball_order(slab, ball).map(|o| o.reverse()),
+        (Body::Slab(a), Body::Slab(b)) => slab_order(a, b),
+    }
+}
+
+/// How deep a node is extruded when it is a solid ([D161]): a 3D `rect` or
+/// `shapes` node whose `extrude` is above 0 now.
+///
+/// [D161]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D161-a-3d-layer-may-be-extruded-into-a-lit-solid.md
+fn extruded(node: &NodeState) -> Option<f64> {
+    let solid = matches!(
+        node.content,
+        ContentState::Rect(_) | ContentState::Shapes(_)
+    );
+    let extrude = node.number(Prop::EXTRUDE);
+    (solid && node.space.is_some() && extrude > 0.0).then_some(extrude)
 }
 
 /// The 3D nodes `run` of `state`, in list order, in the order they draw.
@@ -374,8 +425,26 @@ fn back_to_front(state: &FrameState, run: &[usize]) -> Vec<Vec<usize>> {
             let node = &state.nodes[i];
             let world = node.space.expect("a 3D node");
             let bounds = node.local_bounds;
+            if matches!(node.content, ContentState::Sphere) {
+                let radius = node.number(Prop::RADIUS);
+                let ball = nakkash_scene::sphere::Ball::of(&state.view, world, radius);
+                return Seen {
+                    footprint: ball.footprint(&state.view),
+                    depth: ball.centre.z,
+                    shape: Body::Ball(ball),
+                };
+            }
+            if let Some(extrude) = extruded(node) {
+                use nakkash_scene::solid::Slab;
+                let slab = Slab::of(&state.view, world, bounds, extrude);
+                return Seen {
+                    footprint: Slab::footprint(&state.view, world, bounds, extrude),
+                    depth: slab.depth(),
+                    shape: Body::Slab(slab),
+                };
+            }
             Seen {
-                corners: state.view.corners(world, bounds),
+                shape: Body::Plane(state.view.corners(world, bounds)),
                 footprint: space::bbox(&space::outline(state.view.plane(world), bounds)),
                 depth: state.view.depth(world, bounds.center()),
             }
@@ -393,7 +462,7 @@ fn back_to_front(state: &FrameState, run: &[usize]) -> Vec<Vec<usize>> {
             if !overlap {
                 continue;
             }
-            match space::depth_order(&seen[a].corners, &seen[b].corners) {
+            match depth_order(&seen[a].shape, &seen[b].shape) {
                 Some(std::cmp::Ordering::Less | std::cmp::Ordering::Equal) => orders.push((a, b)),
                 Some(std::cmp::Ordering::Greater) => orders.push((b, a)),
                 None => {
@@ -480,7 +549,7 @@ fn matted(
     let list = &at.graph(sources.graph).nodes;
     let drawn = match blurs(&list[i]) {
         true => blurred(sources, at, state, i)?,
-        false => layer(sources, &list[i], &state.view, &state.nodes[i])?,
+        false => layer(sources, &list[i], Sight::of(state), &state.nodes[i])?,
     };
     let Some(Node::Layer(mut drawn)) = drawn else {
         return Ok(None);
@@ -537,7 +606,7 @@ fn matted(
                 true => drawing(
                     sources,
                     &list[source],
-                    &state.view,
+                    Sight::of(state),
                     &state.nodes[source],
                     false,
                 )?,
@@ -754,7 +823,7 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
     let node = &comp.nodes[i];
     let shutter = comp.shutter;
     if !shutter.open() {
-        return layer(sources, node, &state.view, &state.nodes[i]);
+        return layer(sources, node, Sight::of(state), &state.nodes[i]);
     }
     let frame_node = &state.nodes[i];
     // A picture without masks draws the same at every moment, so drawing it
@@ -762,11 +831,20 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
     // per moment: a 3D picture seen up close took a gigabyte a frame.
     let still = matches!(frame_node.content, ContentState::Image(_)) && frame_node.mask.is_empty();
     let comp = matches!(frame_node.content, ContentState::Comp(..));
+    // A sphere is drawn afresh at each moment: what it draws is cast from
+    // the camera, so no move of a drawing made once shows it ([D160]).
+    //
+    // [D160]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D160-a-sphere-is-a-3d-layer-drawn-exactly-per-px.md
+    let sphere = matches!(frame_node.content, ContentState::Sphere);
+    // So is a solid: its walls are cast from the camera too ([D161]).
+    //
+    // [D161]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D161-a-3d-layer-may-be-extruded-into-a-lit-solid.md
+    let solid = extruded(frame_node).is_some();
     // An effect whose drawing runs on with time, such as particles, draws
     // something else at every moment, which a drawing moved as a whole
     // cannot show: its layer is drawn at each moment, at its time then.
     let timed = frame_node.fx.iter().any(|item| item.kind.timed);
-    let moved = !timed && (still || comp || !frame_node.fx.is_empty());
+    let moved = !timed && !sphere && !solid && (still || comp || !frame_node.fx.is_empty());
     // Each moment of the frame's shutter: what changes by jumps, such as
     // keyed words, is read as the frame sees it ([`Moment`]). A layer moved
     // reads where the node is at each moment, not what it draws then.
@@ -796,7 +874,7 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
         false => most,
     };
     if moved {
-        let Some(Node::Layer(drawn)) = layer(sources, node, &state.view, frame_node)? else {
+        let Some(Node::Layer(drawn)) = layer(sources, node, Sight::of(state), frame_node)? else {
             return Ok(None);
         };
         // A 3D node is laid through its plane at each moment, as a whole
@@ -856,7 +934,11 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
                 &outside
             }
         };
-        if let Some(Node::Layer(drawn)) = layer(sources, node, &at_moment.view, sampled)? {
+        let seen = Sight {
+            view: &at_moment.view,
+            lights: &at_moment.lights,
+        };
+        if let Some(Node::Layer(drawn)) = layer(sources, node, seen, sampled)? {
             samples.push(Node::Layer(Layer {
                 opacity: drawn.opacity / n as f32,
                 blend: BlendMode::Add,
@@ -923,13 +1005,13 @@ fn travel(from: &NodeState, to: &NodeState) -> f64 {
 fn layer(
     sources: Sources<'_>,
     compiled: &GraphNode,
-    view: &View,
+    seen: Sight<'_>,
     node: &NodeState,
 ) -> Result<Option<Node>> {
     drawing(
         sources,
         compiled,
-        view,
+        seen,
         node,
         nakkash_scene::pin::collapses(compiled, node),
     )
@@ -960,10 +1042,11 @@ fn effect_space(node: &NodeState) -> Affine {
 fn drawing(
     sources: Sources<'_>,
     compiled: &GraphNode,
-    view: &View,
+    seen: Sight<'_>,
     node: &NodeState,
     collapse: bool,
 ) -> Result<Option<Node>> {
+    let view = seen.view;
     let opacity = node.number(Prop::OPACITY) as f32;
     if opacity <= 0.0 {
         return Ok(None);
@@ -1001,7 +1084,7 @@ fn drawing(
         }
         ContentState::Comp(index, Some(inner)) if collapse => {
             let comp = &sources.graph.comps[*index];
-            let inner = joined(inner, view, node);
+            let inner = joined(inner, seen, node);
             let children = nodes(sources, Canvas::Comp(*index), &inner)?;
             if children.is_empty() {
                 return Ok(None);
@@ -1070,7 +1153,28 @@ fn drawing(
         | ContentState::Audio
         | ContentState::Pivot
         | ContentState::Bone
-        | ContentState::Camera => Vec::new(),
+        | ContentState::Camera
+        | ContentState::Light => Vec::new(),
+        ContentState::Sphere => {
+            let Some((draw, to_group)) = sphere(node, seen) else {
+                return Ok(None);
+            };
+            let Some(effects) = effect::pinned(
+                effect::effects(node, &compiled.outlines, Affine::IDENTITY),
+                node,
+            )
+            .map_err(|e| e.under(Place::of_layer(&node.id)))?
+            else {
+                return Ok(None);
+            };
+            return Ok(Some(Node::Layer(Layer {
+                transform: to_group,
+                opacity: opacity.min(1.0),
+                effects,
+                time: node.seconds,
+                ..Layer::new(vec![Node::Sphere(draw)])
+            })));
+        }
         ContentState::Filter => {
             let Some(effects) = effect::pinned(
                 effect::effects(node, &compiled.outlines, Affine::IDENTITY),
@@ -1134,9 +1238,33 @@ fn drawing(
             ..Layer::new(vec![Node::Layer(landed)])
         })));
     }
+    let solid = extruded(node).and_then(|extrude| solid(node, compiled, seen, extrude));
+    let projection = lit_projection(node, seen).map(|projection| Projection {
+        solid: solid.clone(),
+        ..projection
+    });
+    if solid.is_some() && !effects.is_empty() {
+        // A solid's effects run on the canvas it is seen on, as a
+        // sphere's do (D161).
+        let solid = Layer {
+            transform: node.transform,
+            projection,
+            clip,
+            isolate,
+            bounds,
+            time: node.seconds,
+            ..Layer::new(children)
+        };
+        return Ok(Some(Node::Layer(Layer {
+            opacity: opacity.min(1.0),
+            effects,
+            time: node.seconds,
+            ..Layer::new(vec![Node::Layer(solid)])
+        })));
+    }
     Ok(Some(Node::Layer(Layer {
         transform: node.transform,
-        projection: projection(node),
+        projection,
         opacity: opacity.min(1.0),
         clip,
         masks: mask::masks(&node.mask),
@@ -1151,18 +1279,22 @@ fn drawing(
 }
 
 /// The state of a collapsed composition's nodes as they join the canvas
-/// the `comp` node `node` sits in, seen through that canvas's `view`
-/// ([D58]): each 3D node's matrix of space continues the node's own (its
-/// matrix when it is 3D, else its transform at depth 0), and its plane is
-/// the outer camera's, in the coordinates of the group `node`'s transform
-/// moves.
+/// the `comp` node `node` sits in, seen through that canvas's camera and
+/// lit by its lights, `seen` ([D58], [D159]): each 3D node's matrix of
+/// space continues the node's own (its matrix when it is 3D, else its
+/// transform at depth 0), and its plane is the outer camera's, in the
+/// coordinates of the group `node`'s transform moves. The composition's
+/// own lights, as its own camera, are left out.
 ///
 /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
-fn joined(inner: &FrameState, view: &View, node: &NodeState) -> FrameState {
+/// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
+fn joined(inner: &FrameState, seen: Sight<'_>, node: &NodeState) -> FrameState {
+    let view = seen.view;
     let outer = node.space.unwrap_or_else(|| space::lift(node.transform));
     let back = space::projective(node.transform).inverse();
     let mut joined = inner.clone();
     joined.view = *view;
+    joined.lights = seen.lights.to_vec();
     for inside in &mut joined.nodes {
         let Some(own) = inside.space else {
             continue;
@@ -1180,6 +1312,170 @@ fn joined(inner: &FrameState, view: &View, node: &NodeState) -> FrameState {
 /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
 fn projection(node: &NodeState) -> Option<Projection> {
     node.plane.map(|plane| Projection::new(homography(plane)))
+}
+
+/// The sphere a sphere node draws ([D160]), seen through and lit by
+/// `seen`, and the map from the canvas the camera sees to the coordinates
+/// its layer is drawn in: none for a node of that canvas, and the group's
+/// own for one of a collapsed composition, whose plane [`joined`] carries
+/// there. `None` for a sphere with no place in space.
+///
+/// [D160]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D160-a-sphere-is-a-3d-layer-drawn-exactly-per-px.md
+fn sphere(node: &NodeState, seen: Sight<'_>) -> Option<(SphereDraw, Affine)> {
+    let world = node.space?;
+    let view = seen.view;
+    let to_group = to_group(node, world, view);
+    let color = node.values[Prop::COLOR.index()]
+        .as_color()
+        .expect("a colour row");
+    let lighting = (!seen.lights.is_empty()).then(|| Arc::new(lighting(node, world, seen)));
+    let draw = SphereDraw {
+        from_camera: (view.matrix * world).inverse().to_cols_array_2d(),
+        radius: node.number(Prop::RADIUS),
+        zoom: view.zoom,
+        centre: view.centre.to_array(),
+        color,
+        lighting,
+    };
+    Some((draw, to_group))
+}
+
+/// The solid a 3D `rect` or `shapes` node extruded `extrude` px is
+/// ([D161]), seen through `seen`: how the canvas's rays reach its own
+/// space, and its back's map to the coordinates its plane lands in. `None`
+/// for a node with no place in space.
+///
+/// [D161]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D161-a-3d-layer-may-be-extruded-into-a-lit-solid.md
+fn solid(
+    node: &NodeState,
+    compiled: &GraphNode,
+    seen: Sight<'_>,
+    extrude: f64,
+) -> Option<Arc<SolidDraw>> {
+    let world = node.space?;
+    let view = seen.view;
+    let to_group = to_group(node, world, view);
+    let back =
+        view.plane(world * glam::DMat4::from_translation(glam::DVec3::new(0.0, 0.0, extrude)));
+    let side = node.values[Prop::SIDE.index()]
+        .as_color()
+        .expect("a colour row");
+    Some(Arc::new(SolidDraw {
+        from_camera: (view.matrix * world).inverse().to_cols_array_2d(),
+        zoom: view.zoom,
+        centre: view.centre.to_array(),
+        from_parent: to_group.inverse(),
+        back: Homography::from(to_group) * homography(back),
+        extrude,
+        bevel: node.number(Prop::BEVEL),
+        profile: nakkash_raster::profile_index(compiled.bevel_shape.name)
+            .expect("the format's and the rasteriser's bevel tables are in step"),
+        side,
+    }))
+}
+
+/// The map from the canvas a 3D node's camera sees to the coordinates its
+/// layer is drawn in: none for a node of that canvas, and the group's own
+/// for one of a collapsed composition, whose plane [`joined`] carries
+/// there.
+fn to_group(node: &NodeState, world: glam::DMat4, view: &View) -> Affine {
+    let seen_plane = view.plane(world);
+    match node.plane {
+        Some(plane) if plane != seen_plane => {
+            let m = plane * seen_plane.inverse();
+            let w = m.z_axis.z;
+            Some(Affine::new([
+                m.x_axis.x / w,
+                m.x_axis.y / w,
+                m.y_axis.x / w,
+                m.y_axis.y / w,
+                m.z_axis.x / w,
+                m.z_axis.y / w,
+            ]))
+            .filter(Affine::is_finite)
+            .unwrap_or(Affine::IDENTITY)
+        }
+        _ => Affine::IDENTITY,
+    }
+}
+
+/// What a canvas's 3D nodes are seen through and lit by at one moment.
+#[derive(Clone, Copy)]
+struct Sight<'a> {
+    /// The camera.
+    view: &'a View,
+    /// The lights; none draws them unlit.
+    lights: &'a [nakkash_scene::Light],
+}
+
+impl<'a> Sight<'a> {
+    /// The camera and lights of a canvas's evaluation.
+    fn of(state: &'a FrameState) -> Sight<'a> {
+        Sight {
+            view: &state.view,
+            lights: &state.lights,
+        }
+    }
+}
+
+/// How a 3D node that draws is laid onto its canvas, as [`projection`],
+/// and shaded by the lights of `seen` ([D159]) when there are any.
+///
+/// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
+fn lit_projection(node: &NodeState, seen: Sight<'_>) -> Option<Projection> {
+    let projection = projection(node)?;
+    let (Some(world), false) = (node.space, seen.lights.is_empty()) else {
+        return Some(projection);
+    };
+    Some(Projection {
+        lighting: Some(Arc::new(lighting(node, world, seen))),
+        ..projection
+    })
+}
+
+/// The rasteriser's lighting of a 3D node whose matrix to its
+/// composition's space is `world`: the lights of `seen`, the camera's
+/// place, and the node's material at this moment.
+fn lighting(node: &NodeState, world: glam::DMat4, seen: Sight<'_>) -> shade::Lighting {
+    const IN_STEP: &str = "the scene's and the rasteriser's tables are in step";
+    let v3 = |v: glam::DVec3| v.to_array();
+    let lights: Arc<[shade::Light]> = seen
+        .lights
+        .iter()
+        .map(|light| shade::Light {
+            kind: shade::light_index(light.kind.name).expect(IN_STEP),
+            falloff: shade::falloff_index(light.falloff.name).expect(IN_STEP),
+            color: light.color,
+            intensity: light.intensity,
+            position: v3(light.position),
+            direction: v3(light.direction),
+            radius: light.radius,
+            cone: light.cone,
+            cone_feather: light.cone_feather,
+        })
+        .collect();
+    let eye = seen
+        .view
+        .matrix
+        .inverse()
+        .transform_point3(glam::DVec3::ZERO);
+    let number = |prop: Prop| node.number(prop);
+    shade::Lighting {
+        world: world.to_cols_array_2d(),
+        eye: v3(eye),
+        lights,
+        material: shade::Material {
+            ambient: number(Prop::AMBIENT),
+            diffuse: number(Prop::DIFFUSE),
+            specular: number(Prop::SPECULAR),
+            shininess: number(Prop::SHININESS),
+            metal: number(Prop::METAL),
+            rim: number(Prop::RIM),
+            rim_power: number(Prop::RIM_POWER),
+            bands: number(Prop::BANDS).round().max(0.0) as u32,
+            band_softness: number(Prop::BAND_SOFTNESS),
+        },
+    }
 }
 
 /// A scene's projective matrix as the rasteriser's.

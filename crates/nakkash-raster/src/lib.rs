@@ -31,6 +31,7 @@ mod distort;
 mod effect;
 mod extract;
 mod generate;
+mod grain;
 mod homography;
 mod identity;
 mod image;
@@ -56,7 +57,11 @@ mod radial;
 mod reads;
 mod render;
 mod screen;
+pub mod shade;
+mod solid;
 mod sound;
+mod sphere;
+mod starfield;
 mod style;
 pub mod taper;
 mod total;
@@ -113,7 +118,9 @@ pub use radial::{
     Fade as RadialFade, RadialBlur, RadialKind, Rays, Ring, Rings, Stretch as RadialStretch,
 };
 pub use render::{Quality, RenderOptions, Simd, render, render_on, render_with, simd_level};
+pub use solid::{PROFILES, Profile, SolidDraw, profile_index};
 pub use sound::{Heard, level};
+pub use sphere::SphereDraw;
 pub use style::{
     CAPS, Cap, Color, Dashes, DrawStyle, FILL_RULES, FillRule, Gradient, GradientShape, JOINS,
     Join, Paint, Stop, StrokeStyle, WIDTH_SPACES, WidthSpace,

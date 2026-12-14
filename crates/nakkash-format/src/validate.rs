@@ -4,7 +4,11 @@
 
 mod finish;
 mod item;
+mod light;
+mod ride;
 mod rig;
+mod solid;
+mod sphere;
 mod text;
 
 use std::collections::HashSet;
@@ -23,18 +27,21 @@ use crate::doc::{
     List, Number, Object, OverrideDoc, OverrideEntry, OverridesDoc, PathDoc, Present, PresetDoc,
     PresetsDoc, SceneDoc, Shorthand, StartDoc, TrackDoc, ValueDoc,
 };
+use crate::doc::{KeyForm, RepeatDoc, RepeatObjectDoc, RepeatingDoc};
 use crate::edit_word::NONE;
 use crate::item::{EFFECTS, FINISH, MASKS, Reads, SHAPES};
 use crate::parse::key::{
-    ADJUST, ANIM, ANIMATE, AT, AUDIO, AUTO_ORIENT, BG, BLEND, BONE, BOX, CAMERA, CHECK, COLLAPSE,
-    COMP, COMPS, CONTINUOUS, CROP, CUTOUT, DUR, FILL, FINISH as FINISH_KEY, FIT, FONT, FPS, FX,
-    HIDDEN_FROM, ID, IK, IMAGE, IN, LABELS, LAYERS, MASK, MATTE, MOTION, NAKKASH, OFFSET, OUT,
-    OVERRIDES, PARAGRAPHS, PARENT, PIVOT, PRESETS, RECT, RUNS, SEEN_BY, SHAPES as SHAPES_KEY,
-    SHUTTER, SIZE, SPAN, STRETCH, STYLE, TEXT, THREE_D, TRACKS, VIDEO, comp_path, layer_path,
+    ADJUST, ALONG, ANIM, ANIMATE, AT, AUDIO, AUTO_ORIENT, BG, BLEND, BONE, BOX, CAMERA, CHECK,
+    COLLAPSE, COMP, COMPS, CONTINUOUS, CROP, CUTOUT, DUR, FALLOFF, FILL, FINISH as FINISH_KEY, FIT,
+    FONT, FPS, FX, HIDDEN_FROM, ID, IK, IMAGE, IN, LABELS, LAYERS, LIGHT, MASK, MATTE, MOTION,
+    NAKKASH, OFFSET, OUT, OVERRIDES, PARAGRAPHS, PARENT, PIVOT, PRESETS, RECT, RUNS, SEEN_BY,
+    SHAPES as SHAPES_KEY, SHUTTER, SIZE, SPAN, SPHERE, STRETCH, STYLE, TEXT, THREE_D, TRACKS,
+    VIDEO, comp_path, layer_path,
 };
 use crate::parse::layer_keys;
 use crate::preset::{PresetSpec, Start, expand_as_anim, lookup, names};
 use crate::property::{LAYER, Prop, PropertySpec, Registry, Rest, Target};
+use crate::repeat::{Repeat, RepeatSpec};
 use crate::shorthand::{Behaviour, Coord, Font, Position, Shutter};
 use crate::slots::{Declared, Slot};
 use crate::units::{Color, SPAN_EXPECTED, Size, Time, TimeSpan};
@@ -220,6 +227,7 @@ fn layers(docs: &LayersDoc, context: &Context) -> Result<Vec<Layer>> {
         "would be its own matte through its mattes",
         "mattes that never lead back to the layer",
     )?;
+    ride::rides(&layers)?;
     inputs(&layers)?;
     outlines(&layers)?;
     pivots(&layers)?;
@@ -663,15 +671,25 @@ fn layer(doc: &LayerDoc, context: &Context, before: Option<(Time, Time)>) -> Res
             })?,
             None => AutoOrient::Off,
         },
+        along: optional(doc.along.as_ref(), ALONG)?,
+        bevel_shape: solid::bevel_shape(doc)?,
         intended: intended(doc.check.as_ref()).map_err(|e| e.under(CHECK))?,
         cameras: cameras(doc)?,
     };
     let layer = Layer {
         adjust: adjusts(doc, &layer)?,
-        three_d: layer.three_d || matches!(layer.content, Content::Camera(_)),
+        three_d: layer.three_d
+            || matches!(
+                layer.content,
+                Content::Camera(_) | Content::Light(_) | Content::Sphere
+            ),
         ..layer
     };
+    let layer = sphere::rounded(layer, doc)?;
     depth(&layer, doc)?;
+    light::lit(&layer, doc)?;
+    solid::solid(&layer, doc)?;
+    ride::ride_alone(&layer, doc)?;
     orients(&layer)?;
     finish::lands(&layer)?;
     if let Some(span) = layer.span {
@@ -745,7 +763,16 @@ fn depth(layer: &Layer, doc: &LayerDoc) -> Result<()> {
             return Err(e.expected(r#""3d":true on the layer"#));
         }
     }
-    if !camera && let Some(prop) = Prop::CAMERA.into_iter().find(|&p| used(p)) {
+    // A light that aims takes a camera's aim; which lights do,
+    // `light::lit` says.
+    let light = matches!(layer.content, Content::Light(_));
+    let camera_only = |p: &Prop| !(light && Prop::AIM.contains(p));
+    if !camera
+        && let Some(prop) = Prop::CAMERA
+            .into_iter()
+            .filter(camera_only)
+            .find(|&p| used(p))
+    {
         let e = Diagnostic::new(
             Kind::Invalid,
             format!(
@@ -760,6 +787,11 @@ fn depth(layer: &Layer, doc: &LayerDoc) -> Result<()> {
         return Err(Diagnostic::new(Kind::Conflict, "a camera is always 3D")
             .at(THREE_D)
             .expected("`3d` left out on a camera"));
+    }
+    if light && *doc.three_d == Some(false) {
+        return Err(Diagnostic::new(Kind::Conflict, "a light is always 3D")
+            .at(THREE_D)
+            .expected("`3d` left out on a light"));
     }
     Ok(())
 }
@@ -935,6 +967,13 @@ fn orients(layer: &Layer) -> Result<()> {
                 layer.id
             ),
             "either `target` or `\"auto-orient\":\"path\"` on a camera",
+        ),
+        (AutoOrient::Path, Content::Light(light)) if light.aim => conflict(
+            format!(
+                "`{}` shines towards its `target`, so it cannot also turn along its path",
+                layer.id
+            ),
+            "either `target` or `\"auto-orient\":\"path\"` on a light",
         ),
         _ => Ok(()),
     }
@@ -1384,8 +1423,8 @@ fn layer_id(id: &str) -> Result<()> {
 }
 
 /// The keys that say what a layer draws, of which it has exactly one.
-pub const CONTENT_KEYS: [&str; 10] = [
-    TEXT, RECT, SHAPES_KEY, COMP, IMAGE, VIDEO, AUDIO, PIVOT, CAMERA, BONE,
+pub const CONTENT_KEYS: [&str; 12] = [
+    TEXT, RECT, SHAPES_KEY, COMP, IMAGE, VIDEO, AUDIO, PIVOT, CAMERA, LIGHT, SPHERE, BONE,
 ];
 
 /// A layer draws exactly one of [`CONTENT_KEYS`]. None is `Missing` and two
@@ -1401,6 +1440,8 @@ fn content(doc: &LayerDoc, context: &Context) -> Result<Content> {
         doc.audio.is_some(),
         doc.pivot.is_some(),
         doc.camera.is_some(),
+        doc.light.is_some(),
+        doc.sphere.is_some(),
         doc.bone.is_some(),
     ];
     let mut keys = CONTENT_KEYS
@@ -1496,6 +1537,8 @@ fn content(doc: &LayerDoc, context: &Context) -> Result<Content> {
                     .expected(r#""camera":true"#),
             ),
         },
+        LIGHT => light::content(doc).map(Content::Light),
+        SPHERE => sphere::radius(doc).map(|_| Content::Sphere),
         BONE => Ok(Content::Bone(
             doc.bone.as_ref().expect("written").parse_at(BONE)?,
         )),
@@ -1742,7 +1785,7 @@ pub struct OnlyOn {
 
 /// The layer keys only some contents take, in the order validation checks
 /// them: a key not listed applies to every layer.
-pub const ONLY_ON: [OnlyOn; 15] = {
+pub const ONLY_ON: [OnlyOn; 16] = {
     const fn row(
         key: &'static str,
         contents: &'static [&'static str],
@@ -1774,6 +1817,7 @@ pub const ONLY_ON: [OnlyOn; 15] = {
         row(PARAGRAPHS, &[TEXT], false, |d| d.paragraphs.is_some()),
         row(ANIMATE, &[TEXT], false, |d| d.animate.is_some()),
         row(IK, &[BONE], false, |d| d.ik.is_some()),
+        row(FALLOFF, &[LIGHT], false, |d| d.falloff.is_some()),
     ]
 };
 
@@ -1977,7 +2021,7 @@ fn track(name: &str, doc: &TrackDoc, registry: &'static Registry, fps: f64) -> R
     {
         return listening(&level?, target);
     }
-    let keys = match doc {
+    let (keys, repeat) = match doc {
         TrackDoc::Line(_) if target.value_type() == ValueType::Path => {
             return Err(Diagnostic::new(
                 Kind::Invalid,
@@ -1986,14 +2030,81 @@ fn track(name: &str, doc: &TrackDoc, registry: &'static Registry, fps: f64) -> R
             .expected(KEYS_EXPECTED));
         }
         TrackDoc::Line(text) => line(text, target, fps)?,
-        TrackDoc::Keys(keys) => key_list(keys, target, fps)?,
+        TrackDoc::Keys(keys) => (key_list(keys, target, fps)?, None),
+        TrackDoc::Repeating(RepeatingDoc { keys, repeat }) => {
+            let keys: Vec<KeyDoc> = keys.iter().map(|KeyForm(k)| k.clone()).collect();
+            let keys = key_list(&keys, target, fps).map_err(|e| e.under("keys"))?;
+            let repeat = repeat_of(repeat).map_err(|e| e.under("repeat"))?;
+            (keys, Some(repeat))
+        }
     };
     something_to_move(&keys)?;
+    if let Some(repeat) = &repeat {
+        repeats(repeat, &keys, target, fps).map_err(|e| e.under("repeat"))?;
+    }
     Ok(AnimTrack {
         target,
         keys,
         listen: None,
+        repeat,
     })
+}
+
+/// A `repeat` as written, its names looked up in [`REPEATS`].
+fn repeat_of(doc: &RepeatDoc) -> Result<Repeat> {
+    match doc {
+        RepeatDoc::Name(name) => Ok(Repeat::after(RepeatSpec::named(name)?)),
+        RepeatDoc::Object(RepeatObjectDoc {
+            after,
+            before,
+            count,
+        }) => {
+            let side = |name: &Option<String>, at: &str| {
+                name.as_deref()
+                    .map_or(Ok(RepeatSpec::hold()), RepeatSpec::named)
+                    .map_err(|e| e.under(at))
+            };
+            Ok(Repeat {
+                after: side(after, "after")?,
+                before: side(before, "before")?,
+                count: *count,
+            })
+        }
+    }
+}
+
+/// A track that repeats has keys that span some time, so a lap has a
+/// length, and one that adds its change lap after lap has values that add.
+fn repeats(repeat: &Repeat, keys: &[AnimKey], target: Target, fps: f64) -> Result<()> {
+    let frames = |k: &AnimKey| k.time.to_frames(fps);
+    let span = match (keys.first(), keys.last()) {
+        (Some(first), Some(last)) => frames(last) - frames(first),
+        _ => 0.0,
+    };
+    if span <= 0.0 {
+        return Err(Diagnostic::new(
+            Kind::Invalid,
+            "a track repeats its keys lap after lap, so they must span some time",
+        )
+        .expected("at least two keys at different times"));
+    }
+    let adds = [repeat.after, repeat.before]
+        .into_iter()
+        .find(|spec| spec.adds);
+    if let Some(spec) = adds
+        && !matches!(target.value_type(), ValueType::Number | ValueType::Point)
+    {
+        return Err(Diagnostic::new(
+            Kind::Invalid,
+            format!(
+                "`{}` adds the keys' change lap after lap, and `{}` does not add",
+                spec.name,
+                target.name()
+            ),
+        )
+        .expected("a number or a point, or a repeat that does not add: cycle or ping-pong"));
+    }
+    Ok(())
 }
 
 /// A track that follows a sound's level: one key, its value at silence,
@@ -2026,6 +2137,7 @@ fn listening(level: &LevelLine, target: Target) -> Result<AnimTrack> {
             easing: Easing::All(Curve::Linear),
             path: None,
         }],
+        repeat: None,
         listen: Some(Listen {
             layer: level.layer.clone(),
             band: level.band,
@@ -2076,7 +2188,7 @@ fn something_to_move(keys: &[AnimKey]) -> Result<()> {
 
 /// The string form: both values of the target's type and in range, and a
 /// range that runs forward.
-fn line(text: &str, target: Target, fps: f64) -> Result<Vec<AnimKey>> {
+fn line(text: &str, target: Target, fps: f64) -> Result<(Vec<AnimKey>, Option<Repeat>)> {
     let line: TrackLine = text.parse()?;
     let values = line
         .values
@@ -2084,7 +2196,13 @@ fn line(text: &str, target: Target, fps: f64) -> Result<Vec<AnimKey>> {
         .map(|(word, _)| word_value(word, target))
         .collect::<Result<Vec<_>>>()?;
     runs_forward(line.span, fps)?;
-    Ok(line.keys(values, fps))
+    let repeat = line
+        .repeat
+        .as_deref()
+        .map(RepeatSpec::named)
+        .transpose()?
+        .map(Repeat::after);
+    Ok((line.keys(values, fps), repeat))
 }
 
 /// A value word of a string form, read as the target's type and
@@ -2426,11 +2544,16 @@ fn known_box(layer: &Layer, context: &Context) -> Option<Rect> {
             .map(|c| Rect::new(0.0, 0.0, f64::from(c.size.width), f64::from(c.size.height))),
         Content::Image(image) => Some(image.frame),
         Content::Video(video) => Some(video.frame),
+        Content::Sphere => layer
+            .value(Prop::RADIUS)
+            .and_then(|r| r.as_number())
+            .map(|r| Rect::new(-r, -r, r, r)),
         Content::Shapes(_)
         | Content::Audio(_)
         | Content::Pivot
         | Content::Bone(_)
         | Content::Camera(_)
+        | Content::Light(_)
         | Content::Filter => Some(Rect::ZERO),
         Content::Text { .. } => None,
     }

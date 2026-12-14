@@ -604,21 +604,47 @@ mod effects {
         assert!(import.json["layers"][0].get("fx").is_none());
     }
 
+    #[rstest::rstest]
+    #[case::particle_world("CC Particle World")]
+    #[case::particular("tc Particular")]
+    fn an_effect_drawing_in_place_of_its_layer_leaves_it_drawing_nothing(#[case] effect: &str) {
+        let import = imported(vec![transform(vec![]), group(effect, vec![])]).expect("imports");
+        let layer = &import.json["layers"][0];
+        assert_eq!(layer["pivot"], true);
+        assert!(
+            layer.get("shapes").is_none() && layer.get("fx").is_none(),
+            "{layer}"
+        );
+        let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
+        let drawn = format!("layers whose `{effect}` draws in their place (drawn as nothing)");
+        assert!(what.contains(&drawn.as_str()), "{what:?}");
+        assert!(what.contains(&format!("`{effect}`").as_str()), "{what:?}");
+    }
+
+    /// CC Star Burst becomes `starfield`, each of its parameters the
+    /// property of the same meaning, and is no longer reported.
     #[test]
-    fn an_effect_drawing_in_place_of_its_layer_leaves_it_drawing_nothing() {
-        for effect in ["CC Particle World", "CC Star Burst"] {
-            let import = imported(vec![transform(vec![]), group(effect, vec![])]).expect("imports");
-            let layer = &import.json["layers"][0];
-            assert_eq!(layer["pivot"], true);
-            assert!(
-                layer.get("shapes").is_none() && layer.get("fx").is_none(),
-                "{layer}"
-            );
-            let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
-            let drawn = format!("layers whose `{effect}` draws in their place (drawn as nothing)");
-            assert!(what.contains(&drawn.as_str()), "{what:?}");
-            assert!(what.contains(&format!("`{effect}`").as_str()), "{what:?}");
+    fn a_star_burst_becomes_a_starfield() {
+        let rows = [
+            ("0001", 50.0),
+            ("0002", 0.01),
+            ("0003", 90.0),
+            ("0004", 8.0),
+            ("0005", 40.0),
+            ("0006", 0.25),
+        ]
+        .map(|(n, v)| Child::Property(number(&format!("CC Star Burst-{n}"), v)))
+        .to_vec();
+        let import = imported(vec![group("CC Star Burst", rows)]).expect("imports");
+        let fx = &import.json["layers"][0]["fx"][0];
+        let want = json!({
+            "starfield": 0.01, "scatter": 50, "phase": 90, "spacing": 8, "size": 40, "blend": 0.25
+        });
+        for (key, value) in want.as_object().expect("an object") {
+            assert_eq!(fx[key], *value, "{key}: {fx}");
         }
+        let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
+        assert!(!what.iter().any(|w| w.contains("Star Burst")), "{what:?}");
     }
 
     /// CC Particle Systems II's Particle Type, Line (1) when the project
@@ -3198,6 +3224,42 @@ fn character_animators_wiggly_selectors_and_random_order_map() {
             "animator": [{"range": "char"}],
             "char-align": "left", "char-range": "case-and-digits", "char-offset": 19
         })
+    );
+}
+
+/// Randomize Order and Random Seed become the range's `order` and `seed`
+/// (D163) in percent and index units alike, with nothing reported; off,
+/// it is `first`, reading order, and the seed is kept as the project
+/// stores it.
+#[test]
+fn a_ranges_random_order_and_seed_map_in_either_units() {
+    let imported = |advanced: &[(&str, f64)]| {
+        let selector = selector_of("ADBE Text Selector", &[], advanced);
+        let animator = animator_of(vec![selector], &[("ADBE Text Opacity", 0.0)]);
+        let (animate, unsupported) = with_animators(vec![animator]);
+        assert_eq!(unsupported, Vec::<String>::new());
+        animate[0]["animator"][0].clone()
+    };
+    let random = [
+        ("ADBE Text Randomize Order", 1.0),
+        ("ADBE Text Random Seed", 3.0),
+    ];
+    assert_eq!(
+        imported(&random),
+        serde_json::json!({"range": "char", "order": "random", "seed": 3})
+    );
+    let mut in_index = random.to_vec();
+    in_index.push(("ADBE Text Range Units", 2.0));
+    assert_eq!(
+        imported(&in_index),
+        serde_json::json!({"range": "char", "units": "index", "order": "random", "seed": 3})
+    );
+    assert_eq!(
+        imported(&[
+            ("ADBE Text Randomize Order", 0.0),
+            ("ADBE Text Random Seed", 0.0)
+        ]),
+        serde_json::json!({"range": "char", "order": "first", "seed": 0})
     );
 }
 

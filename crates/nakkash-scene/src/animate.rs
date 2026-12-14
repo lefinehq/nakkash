@@ -184,10 +184,18 @@ pub fn waits(order: &str, seed: f64, n: usize) -> Vec<f64> {
     }
 }
 
-/// `0..n` in an order picked by `seed`: Fisher-Yates driven by SplitMix64,
-/// so every platform and every render agree.
+/// `0..n` in an order picked by `seed`: Fisher-Yates from the last place
+/// down, driven by SplitMix64 seeded with the seed's bits, so every
+/// platform and every render agree. `-0` is the seed `0`.
+///
+/// This is nakkash's own shuffle, not After Effects' Randomize Order,
+/// whose generator could not be recovered ([D163]). It is part of the
+/// format: changing it moves every scene with a random order.
+///
+/// [D163]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D163-a-random-range-order-is-nakkash-own-seeded-shuffle.md
 fn shuffled(n: usize, seed: f64) -> Vec<usize> {
-    let mut random = SplitMix64::new(seed.to_bits());
+    // `-0 + 0` is `+0`; every other seed keeps its bits.
+    let mut random = SplitMix64::new((seed + 0.0).to_bits());
     let mut order: Vec<usize> = (0..n).collect();
     for i in (1..n).rev() {
         // `i + 1` is at most `n`, so the remainder fits a `usize`.

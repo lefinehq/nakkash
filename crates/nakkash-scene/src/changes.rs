@@ -157,9 +157,13 @@ fn changed_nodes(before: &CompGraph, after: &CompGraph) -> Vec<bool> {
                     .copied()
                     .collect::<Vec<_>>()
             };
+            // A rider moves with the outline it rides ([D158]).
+            //
+            // [D158]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D158-a-layer-may-ride-an-outline-by-arc-length.md
             let sources = node
                 .parent
                 .into_iter()
+                .chain(node.along.as_ref().map(|r| r.node))
                 .chain(node.matte.map(|(m, _)| m))
                 .chain(pinned(node))
                 .chain(posed_from(after, i));
@@ -167,6 +171,7 @@ fn changed_nodes(before: &CompGraph, after: &CompGraph) -> Vec<bool> {
             let old_sources = old
                 .parent
                 .into_iter()
+                .chain(old.along.as_ref().map(|r| r.node))
                 .chain(old.matte.map(|(m, _)| m))
                 .chain(pinned(old))
                 .chain(posed_from(before, i));
@@ -183,12 +188,18 @@ fn changed_nodes(before: &CompGraph, after: &CompGraph) -> Vec<bool> {
         }
     }
     // The camera a composition is seen through places every node in space,
-    // and a camera changes with what it moves with, so this comes last.
+    // its lights shade every 3D node, and a camera or a light changes with
+    // what it moves with, so this comes last.
     let cameras = |c: &CompGraph| {
         c.nodes
             .iter()
             .enumerate()
-            .filter(|(_, n)| matches!(n.content, NodeContent::Camera { .. }))
+            .filter(|(_, n)| {
+                matches!(
+                    n.content,
+                    NodeContent::Camera { .. } | NodeContent::Light(_)
+                )
+            })
             .map(|(i, _)| i)
             .collect::<Vec<_>>()
     };

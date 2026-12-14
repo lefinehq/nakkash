@@ -75,7 +75,9 @@ fn leaves(shapes: &str) -> Vec<(Affine, PathDraw)> {
                 [Node::Path(path)] => (*transform, path.clone()),
                 other => panic!("not one path: {other:?}"),
             },
-            Node::Glyphs(_) | Node::Image(_) => panic!("not an outline: {node:?}"),
+            Node::Glyphs(_) | Node::Image(_) | Node::Sphere(_) => {
+                panic!("not an outline: {node:?}")
+            }
         })
         .collect()
 }
