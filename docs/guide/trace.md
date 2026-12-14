@@ -97,10 +97,31 @@ nakkash trace examples/trace/figure.png --rig -o figure.json
 - Each part's bone (`bone-forearm-left`) turns about its joint. The arms and legs are IK chains ([D127](../design/decisions/D127-bones-and-two-bone-ik-are-solved-before-layers-are-placed.md)): move `target-hand-left` or `target-foot-right` and the limb follows; turn `bone-head` or `bone-hand-left` directly.
 - Each part is filled in under its children's joints, in its own colour with its ink rim, so a bent elbow or knee leaves no hole. `--no-caps` leaves the parts as cut.
 
-The joints are found from the figure's shape and colours: a wrist or ankle where a sleeve or trouser ends, else where the limb turns or narrows; an elbow or knee halfway. An arm drawn over the body is not found and stays in the torso. The command prints each part with its parent, pivot and size; `--json` prints them as JSON.
+The joints are found from the figure's shape and colours: a wrist or ankle where a sleeve or trouser ends, else where the limb turns or narrows; an elbow or knee halfway. The command prints each part with its parent, pivot and size; `--json` prints them as JSON.
+
+### Arms over the body
+
+An arm drawn across the body, or hanging down its side, does not show in the figure's outline. When the outline shows fewer than two arms, `--rig` looks for them inside the torso ([D158](../design/decisions/D158-an-arm-drawn-over-the-body-is-found-by-segmenting-the-torso.md)):
+
+- The torso is cut into its colour regions, ink apart. Every region but the largest (the body) is a seed, and each seed gets a mask. Masks that touch, or lie an ink line apart (a sleeve and its glove), are one group.
+- A group is an arm when it is long for its width and meets the figure's outline at its shoulder, above the pelvis, while its hand rests inside the figure or hangs well below the shoulder. A band across the body, such as a belt, a pocket or a button, is not an arm.
+- The arm is split into upper arm, forearm and hand as an arm in the outline is, and drawn above the torso. The torso is filled in under the arm with its own colour, so the arm can swing away and leave no hole.
+
+`--segment` picks what masks the seeds:
+
+| `--segment` | masks from |
+|---|---|
+| `auto` (the default) | the local segmentation model when its files are in the model store, else the regions themselves |
+| `model` | the model, or an error when it is missing |
+| `ink` | the regions themselves: no model, the same on every machine |
+| `off` | nothing: arms over the body stay in the torso |
+
+The model is SAM 2.1's `segment.video` from the model lock. It needs a nakkash built with `--features ml` and its files fetched or imported (`nakkash ml models fetch`); nothing is downloaded here. The command says which one ran: `arms over the body: ink regions (no model: …)`, or `model segment.video (SAM 2.1)`; with `--json`, under `segmentation`.
+
+The model helps where no ink closes the arm off from the body, for example a sleeve the jacket's colour whose inner line stops short of the armpit: the regions run on into the body there, so they find only the glove. Arms that cross each other, or reach past the body's far side, are not found yet.
 
 ## Planned
 
-Parts for figures drawn posed, with a limb over the body, are next for `--rig` ([issue 426](https://github.com/lefinehq/nakkash/issues/426)).
+For `--rig`: arms that cross, a leg over the other, and which limb is behind (the far arm of a three-quarter view).
 
 A line tapering to a point thinner than a pixel ends a little short of its drawn tip, and two lines closer than their antialiasing read as one. Try `--ink fills` when a drawing is more shapes than lines.

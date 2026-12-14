@@ -27,7 +27,12 @@
 //!    pivot turns into itself, so the joint is covered at every angle. The
 //!    disc takes the colour of the part's nearest own pixel that is not
 //!    ink, under an ink rim when the part's outline is inked.
-//! 5. **Outlines and bones.** Each part is outlined from the whole
+//! 5. **Arms over the body** (`over`, [D158]). When the axis finds fewer
+//!    than two arms, the torso is segmented (by a local model given to
+//!    [`rig_with`], else by its own ink regions) and a long group that
+//!    meets the outline at a shoulder is split into an arm drawn above it;
+//!    the torso is completed under it.
+//! 6. **Outlines and bones.** Each part is outlined from the whole
 //!    picture's classes, as a trace outlines a picture, and drawn in a
 //!    layer bound to its bone; arms and legs are IK chains reaching for a
 //!    target at the wrist or ankle.
@@ -35,9 +40,13 @@
 //! [D125]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D125-a-raster-picture-is-traced-into-shared-boundary-colour.md
 //! [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D127-bones-and-two-bone-ik-are-solved-before-layers-are-placed.md
 //! [D141]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D141-a-traced-figure-is-split-into-rig-parts-along-its-medial.md
+//! [D158]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D158-an-arm-drawn-over-the-body-is-found-by-segmenting-the-torso.md
 
 mod find;
+mod over;
 mod parts;
+
+pub use over::{OVER_BYTES_PER_PIXEL, Prompt, SEEDS, Segment, Segmentation};
 
 use nakkash_format::{Diagnostic, Kind, Result};
 use nakkash_raster::Image;
@@ -65,6 +74,11 @@ pub struct RigOptions {
     pub trace: Options,
     /// Whether each part is completed under its children's joints.
     pub caps: bool,
+    /// Whether arms drawn over the body, which the outline does not show,
+    /// are looked for by segmenting the torso ([D158]).
+    ///
+    /// [D158]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D158-an-arm-drawn-over-the-body-is-found-by-segmenting-the-torso.md
+    pub over: bool,
 }
 
 impl Default for RigOptions {
@@ -72,6 +86,7 @@ impl Default for RigOptions {
         RigOptions {
             trace: Options::default(),
             caps: true,
+            over: true,
         }
     }
 }
@@ -142,6 +157,8 @@ pub struct Rig {
     /// The part of each pixel (an index into `parts`), or `u8::MAX`
     /// outside the figure, row by row.
     pub owner: Vec<u8>,
+    /// Which segmentation looked for arms drawn over the body.
+    pub segmentation: Segmentation,
 }
 
 /// Splits the figure of `image` into parts.
@@ -151,12 +168,34 @@ pub struct Rig {
 /// memory budget or options out of their ranges, and an invalid one for a
 /// picture with no figure on its background.
 pub fn rig(image: &Image, options: &RigOptions) -> Result<Rig> {
+    rig_with(image, options, None)
+}
+
+/// Splits the figure of `image` into parts, as [`rig`] does, looking for
+/// arms drawn over the body with `segment` (a local segmentation model)
+/// where one is given, else with the torso's own ink regions ([D158]).
+///
+/// # Errors
+/// As [`rig`], and the segmentation's diagnostic when it does not run.
+///
+/// [D158]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D158-an-arm-drawn-over-the-body-is-found-by-segmenting-the-torso.md
+pub fn rig_with(
+    image: &Image,
+    options: &RigOptions,
+    segment: Option<&mut dyn Segment>,
+) -> Result<Rig> {
     crate::check(&options.trace)?;
     let (width, height) = (image.width() as usize, image.height() as usize);
     within_budget(
         width,
         height,
-        BYTES_PER_PIXEL + RIG_BYTES_PER_PIXEL,
+        BYTES_PER_PIXEL
+            + RIG_BYTES_PER_PIXEL
+            + if options.over {
+                over::OVER_BYTES_PER_PIXEL
+            } else {
+                0
+            },
         nakkash_raster::memory::budget(),
     )?;
     let whole = classify(image, &options.trace)?;
@@ -176,8 +215,23 @@ pub fn rig(image: &Image, options: &RigOptions) -> Result<Rig> {
         ));
     }
     let found = find::find(&tree, &whole.fills);
-    let plan = plan(&tree, &found);
-    let owner = parts::owners(&figure, &depth, &tree, &plan.label);
+    let mut plan = plan(&tree, &found);
+    let mut owner = parts::owners(&figure, &depth, &tree, &plan.label);
+    let over = match options.over {
+        true => over::over(
+            image,
+            &whole,
+            &depth,
+            centre_of(tree.pixels[found.centre as usize]),
+            &mut owner,
+            &mut plan.parts,
+            segment,
+        )?,
+        false => over::Over {
+            segmentation: Segmentation::Off,
+            under: None,
+        },
+    };
     drop(depth);
 
     // The ink rim of a cap: the ink's typical line width.
@@ -201,7 +255,8 @@ pub fn rig(image: &Image, options: &RigOptions) -> Result<Rig> {
             false => Vec::new(),
         };
         let area = owner.cells.iter().filter(|&&o| o == index as u8).count() as u64;
-        let crop = parts::crop(&whole, &figure, &owner, index as u8, &caps, rim);
+        let under = over.under.as_ref().filter(|_| index == 0 && options.caps);
+        let crop = parts::crop(&whole, &figure, &owner, index as u8, &caps, under, rim);
         let (origin, trace, completed) = match crop {
             Some(c) => (
                 [c.origin[0] as u32, c.origin[1] as u32],
@@ -252,6 +307,7 @@ pub fn rig(image: &Image, options: &RigOptions) -> Result<Rig> {
                 }
             })
             .collect(),
+        segmentation: over.segmentation,
     })
 }
 
