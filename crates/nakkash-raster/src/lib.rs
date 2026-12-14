@@ -61,6 +61,7 @@ pub mod shade;
 mod solid;
 mod sound;
 mod sphere;
+mod starfield;
 mod style;
 pub mod taper;
 mod total;

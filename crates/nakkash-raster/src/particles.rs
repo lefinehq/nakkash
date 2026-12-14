@@ -238,10 +238,10 @@ pub(crate) fn particles(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
 /// How a particle is laid on: its straight colour, its opacity, and the
 /// `transfer`, over (0), screen (1) or add (2).
 #[derive(Clone, Copy, Debug)]
-struct Paint {
-    color: [f32; 3],
-    opacity: f32,
-    transfer: usize,
+pub(crate) struct Paint {
+    pub(crate) color: [f32; 3],
+    pub(crate) opacity: f32,
+    pub(crate) transfer: usize,
 }
 
 impl Paint {
@@ -263,7 +263,7 @@ impl Paint {
 /// Lays `cover(x, y)` of `paint` on the pixels whose centres lie within
 /// `[x0, x1) × [y0, y1)` of the grid, clipped to the frame. `cover` gets
 /// the pixel's centre.
-fn cover_box(
+pub(crate) fn cover_box(
     out: &mut Pixels,
     [x0, y0, x1, y1]: [f32; 4],
     paint: Paint,
