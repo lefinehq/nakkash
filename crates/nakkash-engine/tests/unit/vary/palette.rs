@@ -148,7 +148,7 @@ fn a_slot_that_changes_nothing_drawn_keeps_its_colour() {
 /// A finish's colours move with the palette ([D99]): an overlay's, held
 /// in its key, written as channels or as hex, and a shadow's.
 ///
-/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
 #[test]
 fn the_colours_of_a_finish_move_too() {
     let session: Session = r##"{"nakkash":1,"size":"200x200","dur":"1s","bg":"#000000","layers":[

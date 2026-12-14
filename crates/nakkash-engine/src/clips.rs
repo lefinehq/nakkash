@@ -8,7 +8,7 @@
 //! the digest the scene keeps, and opened only when it answers the layer's
 //! request for this clip, by the clip's hash, which is taken once per file.
 //!
-//! [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d85-baked-results-enter-the-scene-as-requests-on-video-layers
+//! [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D085-baked-results-enter-the-scene-as-requests-on-video-layers.md
 
 use std::collections::HashMap;
 use std::fmt;

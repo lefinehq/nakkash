@@ -2,7 +2,7 @@ Status: Draft · 2026-11-15
 
 # One layer address, and edits per instance
 
-**Goal:** [D43](../design/decisions.md#d43-one-layer-address-and-edits-per-instance). An agent edits any text, colour or value of an imported template, including inside nested comps, with one line. It also reads every place the tools report in the same form it edits with:
+**Goal:** [D43](../design/decisions/D043-one-layer-address-and-edits-per-instance.md). An agent edits any text, colour or value of an imported template, including inside nested comps, with one line. It also reads every place the tools report in the same form it edits with:
 
 ```text
 $ motion check launch.json

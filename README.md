@@ -11,7 +11,7 @@ Describe a video as a small scene file. nakkash checks it, edits it and renders 
 - **Native rendering.** Float-precision compositing, true motion blur, H.264/HEVC/ProRes/AV1 straight out.
 - **Existing work comes in.** `.aep` projects and `.mogrt` templates import as scenes ([compatibility](docs/compatibility.md)).
 
-**Status:** early development; build from source. The project was called motion until 2026-11-17 ([why nakkash](docs/design/decisions.md#d73-the-project-is-named-nakkash)).
+**Status:** early development; build from source. The project was called motion until 2026-11-17 ([why nakkash](docs/design/decisions/D073-the-project-is-named-nakkash.md)).
 
 ## Showcase
 
@@ -38,7 +38,7 @@ The first build compiles the workspace once. Then open the scene, change a word 
 
 - [Getting started](docs/guide/getting-started.md): why nakkash, use cases, every command.
 - [Scene format](docs/design/scene-format.md): every key a scene can hold.
-- [For agents](docs/guide/for-agents.md): install the agent skill with `nakkash skill install`, then the loop an agent follows.
+- [For agents](docs/guide/for-agents.md): install the agent skills with `nakkash skill install` (scenes, templates, and [gradient backgrounds](skills/nakkash-gradient-bg/SKILL.md)), then the loop an agent follows.
 - [Writing a video from scratch](docs/guide/from-scratch.md): the guide for agents.
 - [Filling a template](docs/guide/fill-a-template.md): how an agent makes a variant of a template from its brief and an instance.
 - [Compatibility](docs/compatibility.md): `.aep`, `.mogrt`, vector footage, what is planned.

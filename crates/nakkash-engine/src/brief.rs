@@ -5,7 +5,7 @@
 //! Also the fourth stage of an instance, *measure*, which holds the values
 //! an instance gives against the same measures.
 //!
-//! [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d91-an-agent-fills-a-template-through-a-pinned-instance-a-brief-and-one-merge-point
+//! [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md
 
 use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
@@ -425,7 +425,7 @@ pub(crate) fn measure(
 /// the effect or finish of kind `fx`, if any: a finish's colour is named by
 /// its kind, `overlay` or `shadow` ([D99]).
 ///
-/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
 fn usage(kind: &str, path: &[String], fx: Option<&str>) -> String {
     let last = path.last().map(String::as_str).unwrap_or_default();
     if let Some(effect) = fx {

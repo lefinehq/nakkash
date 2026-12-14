@@ -10,7 +10,7 @@
 //! brand colours add up instead, and an axis that sets one thing for the
 //! whole run, such as a file of rows, takes one value.
 //!
-//! [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d78-generated-variants-move-along-measured-axes-and-pass-when-they-add-no-error
+//! [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D078-generated-variants-move-along-measured-axes-and-pass-when.md
 
 use std::collections::BTreeMap;
 use std::fmt::Display;

@@ -7,7 +7,7 @@
 //! `comp` layer its first id names, so each level only ever sets its own
 //! layers' keys.
 //!
-//! [D43]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d43-one-layer-address-and-edits-per-instance
+//! [D43]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D043-one-layer-address-and-edits-per-instance.md
 
 use serde_json::{Map, Value};
 

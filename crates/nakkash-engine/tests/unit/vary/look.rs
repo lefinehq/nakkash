@@ -493,7 +493,7 @@ fn a_look_without_glitch_keeps_the_titles_way_in() {
 /// colour a slot gives stays the slot's, and a shadow keeps its colour, as
 /// the master's drop shadows do.
 ///
-/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
 #[test]
 fn a_texts_overlay_takes_the_looks_text_colour_and_its_shadow_stays() {
     let step = look("ember");

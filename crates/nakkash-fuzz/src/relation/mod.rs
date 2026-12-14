@@ -9,7 +9,7 @@
 //! that cannot be made of a scene (no layer to blur, a blend across the
 //! run to move) leaves the relation unresolved, never violated.
 //!
-//! [D103]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d103-bugs-are-shrunk-to-minimal-scenes-by-delta-debugging-and-found-by-scenes-generated-from-the-formats-tables-and-judged-by-metamorphic-relations
+//! [D103]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D103-bugs-are-shrunk-to-minimal-scenes-by-delta-debugging-and.md
 
 pub mod calibrate;
 pub mod transform;

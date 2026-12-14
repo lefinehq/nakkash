@@ -122,7 +122,7 @@ fn a_level_above_one_counts_as_full() {
 
 /// A finish's tracks listen as any item's do ([D99]).
 ///
-/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
 #[test]
 fn a_finish_track_is_heard() {
     let scene = nakkash_format::parse_document(

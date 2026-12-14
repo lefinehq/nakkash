@@ -2,7 +2,7 @@ Status: Accepted · 2026-11-20
 
 # Templates an agent fills in a few thousand tokens
 
-**Goal:** an agent fills a template, its words, colours, screens and logo, by reading a brief of about 3,000 tokens and writing an instance of a few hundred, never the scene ([D91](../design/decisions.md#d91-an-agent-fills-a-template-through-a-pinned-instance-a-brief-and-one-merge-point)). Every command that reads a scene reads the instance, merged into its template at one point that refuses what it cannot do, and says so with numbers.
+**Goal:** an agent fills a template, its words, colours, screens and logo, by reading a brief of about 3,000 tokens and writing an instance of a few hundred, never the scene ([D91](../design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md)). Every command that reads a scene reads the instance, merged into its template at one point that refuses what it cannot do, and says so with numbers.
 
 ```text
 $ nakkash slots promo.json --as-instance > de.json

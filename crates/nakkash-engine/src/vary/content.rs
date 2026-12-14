@@ -6,8 +6,8 @@
 //! ([D52]). A new image is fitted inside the box of the one it replaces,
 //! keeping its own aspect.
 //!
-//! [D52]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d52-a-batch-makes-every-variant-from-one-master
-//! [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d78-generated-variants-move-along-measured-axes-and-pass-when-they-add-no-error
+//! [D52]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D052-a-batch-makes-every-variant-from-one-master.md
+//! [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D078-generated-variants-move-along-measured-axes-and-pass-when.md
 
 use std::collections::BTreeMap;
 use std::fs;

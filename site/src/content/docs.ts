@@ -8,13 +8,19 @@
  * headings; `docs/media` becomes `/media/`; any other file in the
  * repository becomes its source link. A link to something that does not
  * exist fails the build, listing every such link at once.
+ *
+ * A folder of records (`docs/design/decisions/`) is a page per record and
+ * a table of them on the page that owns the folder (`records` in
+ * `site.config.ts`).
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { posix } from "node:path";
+import GithubSlugger from "github-slugger";
 import type { Token } from "markdown-it";
 import {
   extraPages,
   indexed,
+  records,
   sidebar,
   site,
   type Entry,
@@ -56,7 +62,7 @@ export type Doc = {
   sourceUrl: string;
   /** Whether the page goes into the search index. */
   search: boolean;
-  /** The indexed folder it sits in, if any. */
+  /** The indexed folder or folder of records it sits in, if any. */
   folder?: string;
 };
 
@@ -87,6 +93,13 @@ function folderOf(path: string): string | undefined {
   return Object.keys(indexed).find((f) => path.startsWith(`${f}/`));
 }
 
+/** The folder of records a file is a record of, if any. */
+function recordsOf(path: string): string | undefined {
+  return Object.keys(records).find(
+    (f) => path.startsWith(`${f}/`) && !path.slice(f.length + 1).includes("/"),
+  );
+}
+
 function parse(path: string): Parsed {
   const source = readFileSync(abs(path), "utf8");
   const tokens = md.parse(source, { path });
@@ -96,8 +109,9 @@ function parse(path: string): Parsed {
   let date: string | undefined;
   let title = "";
   let description = "";
+  const record = recordsOf(path);
   // The status line and the title are shown in the page's header, so they
-  // leave the body.
+  // leave the body. A record's title is its first heading, of any level.
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
     if (t.type === "paragraph_open" && !status && !title) {
@@ -110,7 +124,7 @@ function parse(path: string): Parsed {
         continue;
       }
     }
-    if (t.type === "heading_open" && t.tag === "h1" && !title) {
+    if (t.type === "heading_open" && (t.tag === "h1" || record) && !title) {
       title = inlineText(tokens[i + 1]);
       tokens.splice(i, 3);
       i--;
@@ -124,7 +138,9 @@ function parse(path: string): Parsed {
   if (description.length > 200) {
     description = `${description.slice(0, 197).replace(/\s+\S*$/, "")}…`;
   }
-  const folder = folderOf(path);
+  const folder = folderOf(path) ?? record;
+  // A record's title heading left the body with its anchor.
+  const body = record ? toc.slice(1) : toc;
   return {
     path,
     route: routeOf(path),
@@ -132,11 +148,11 @@ function parse(path: string): Parsed {
     status,
     date,
     description,
-    toc: toc.filter((h) => h.level === 2 || h.level === 3),
-    ids: new Set(toc.map((h) => h.id)),
+    toc: body.filter((h) => h.level === 2 || h.level === 3),
+    ids: new Set(body.map((h) => h.id)),
     editUrl: editUrl(path),
     sourceUrl: sourceUrl(path),
-    search: folder ? indexed[folder].search : true,
+    search: folder && !record ? indexed[folder].search : true,
     folder,
     tokens,
   };
@@ -166,7 +182,7 @@ async function build(): Promise<Store> {
   const listed = new Set(
     sidebar.flatMap((g) => g.entries).map(entryPath).filter((p) => p !== undefined),
   );
-  const unplaced = paths.filter((p) => !listed.has(p) && !folderOf(p));
+  const unplaced = paths.filter((p) => !listed.has(p) && !folderOf(p) && !recordsOf(p));
   const missing = [...listed].filter(
     (p) => !parsed.has(p as string) && !(p as string in indexed),
   );
@@ -178,6 +194,7 @@ async function build(): Promise<Store> {
   ];
 
   const generated = generatedPages();
+  problems.push(...listRecords(parsed));
 
   const docs = new Map<string, Doc>();
   for (const doc of parsed.values()) {
@@ -275,6 +292,8 @@ function resolveLink(
     }
     return { url: doc.route + suffix };
   }
+  const owner = records[path.replace(/\/$/, "")]?.owner;
+  if (owner && parsed.has(owner)) return { url: parsed.get(owner)!.route + suffix };
   if (path.replace(/\/$/, "") in indexed) {
     return { url: folderRoute(path.replace(/\/$/, "")) + suffix };
   }
@@ -315,6 +334,42 @@ function folderPage(folder: string, docs: Map<string, Doc>): Doc {
     sourceUrl: sourceUrl(folder),
     search: false,
   };
+}
+
+/**
+ * Puts the table of each folder of records on its owner's page, where the
+ * marker line is, and gives the owner the records' old anchors. Returns
+ * the problems: an owner that is missing or lacks the marker.
+ */
+function listRecords(parsed: Map<string, Parsed>): string[] {
+  const problems: string[] = [];
+  for (const [folder, { owner, marker }] of Object.entries(records)) {
+    const page = parsed.get(owner);
+    const at = page?.tokens.findIndex(
+      (t) => t.type === "html_block" && t.content.trim() === marker,
+    );
+    if (!page || at === undefined || at < 0) {
+      problems.push(`${owner}: owns ${folder} but has no line \`${marker}\``);
+      continue;
+    }
+    const rows = [...parsed.values()]
+      .filter((d) => recordsOf(d.path) === folder)
+      .map((d) => {
+        const m = /^D(\d+)\.\s*(.*)$/.exec(d.title);
+        return { doc: d, number: m ? Number(m[1]) : Infinity, title: m ? m[2] : d.title };
+      })
+      .sort((a, b) => a.number - b.number || a.doc.path.localeCompare(b.doc.path))
+      .map(({ doc, number, title }) => {
+        // The anchor the record had on the one page all records shared.
+        const id = new GithubSlugger().slug(doc.title);
+        page.ids.add(id);
+        const label = Number.isFinite(number) ? `D${number}` : "";
+        return `<tr id="${escape(id)}"><td class="nowrap"><a href="${doc.route}">${label}</a></td><td><a href="${doc.route}">${escape(title)}</a></td></tr>`;
+      })
+      .join("");
+    page.tokens[at].content = `<div class="table-wrap"><table><thead><tr><th>Number</th><th>Decision</th></tr></thead><tbody>${rows}</tbody></table></div>\n`;
+  }
+  return problems;
 }
 
 /** The page before and after `route` in sidebar order. */

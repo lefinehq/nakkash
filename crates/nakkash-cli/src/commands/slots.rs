@@ -3,8 +3,8 @@
 //! slot holds (`--coverage`); and whether every slot changes the frame
 //! (`--verify`, [D77]).
 //!
-//! [D44]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d44-slots-are-named-values-that-layers-follow
-//! [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary
+//! [D44]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D044-slots-are-named-values-that-layers-follow.md
+//! [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -467,7 +467,7 @@ fn declarations(raw: &Json) -> Vec<&serde_json::Map<String, Json>> {
 /// keep theirs. Saves the scene as an edit is saved, over its file's text
 /// ([D105]). Says how many are marked.
 ///
-/// [D105]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d105-an-edit-writes-over-the-text-it-read
+/// [D105]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D105-an-edit-writes-over-the-text-it-read.md
 ///
 /// # Errors
 /// As [`Session::save`], or the format's when the marked scene does not

@@ -6,6 +6,8 @@ mod animate;
 mod audio;
 mod boolean;
 mod changes;
+pub mod characters;
+mod clock;
 mod compile;
 mod curve;
 mod evaluate;
@@ -16,8 +18,10 @@ mod mask;
 mod merge;
 pub mod pin;
 mod puppet;
+mod random;
 mod rect;
 mod repeater;
+pub mod rig;
 mod round;
 mod shape;
 pub mod space;
@@ -26,6 +30,7 @@ mod text;
 mod track;
 mod trim;
 mod walk;
+mod wiggle;
 
 pub use animate::{COUNTS, GlyphParts, GlyphState, Parts};
 pub use audio::{Playing, Route, routes, routes_from};
@@ -36,7 +41,9 @@ pub use evaluate::{
     Moment, Need, NodeMoment, evaluate, evaluate_at, evaluate_comp, evaluate_comp_at,
     evaluate_node_at, local_transform,
 };
-pub use graph::{CompGraph, ItemNode, Node, NodeContent, PropertyTrack, SceneGraph, Timing};
+pub use graph::{
+    Chain, CompGraph, ItemNode, Node, NodeContent, PropertyTrack, SceneGraph, Seen, Timing,
+};
 pub use level::{Hearing, Levels, hearings};
 pub use mask::mask_box;
 pub use rect::content_rects;

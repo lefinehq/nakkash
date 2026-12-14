@@ -5,7 +5,7 @@
 //! to the same bits on every platform and a trace is the same everywhere
 //! ([D125]).
 //!
-//! [D125]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d125-a-raster-picture-is-traced-into-shared-boundary-colour-regions-under-its-ink
+//! [D125]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D125-a-raster-picture-is-traced-into-shared-boundary-colour.md
 
 use std::sync::OnceLock;
 

@@ -1,0 +1,34 @@
+{
+  "nakkash": 1,
+  "size": "1920x1080",
+  "fps": 30,
+  "dur": "6s",
+  "bg": "#15171E",
+
+  "layers": [
+    {"id": "floor", "rect": "1920x6", "fill": "#262A35", "at": "center 903"},
+
+    {"id": "aim", "pivot": true, "mblur": true, "at": "1280 700",
+     "anim": {"position": [
+       [0, [1280, 700]],
+       ["1.2s", [1180, 470], "in-out-cubic"],
+       ["2.4s", [1250, 600], "in-out-cubic"],
+       ["3.6s", [1040, 760], "in-out-cubic"],
+       ["4.8s", [1100, 380], "in-out-cubic"],
+       ["6s", [1280, 700], "in-out-cubic"]
+     ]}},
+    {"id": "ball", "parent": "aim", "at": "110 60", "shapes": [{"ellipse": [56, 56]}, {"fill": "#F5B841"}]},
+
+    {"id": "base", "rect": "260x44 r22", "fill": "#3A4050", "at": "620 878"},
+
+    {"id": "upper", "bone": "380 limit -170 -10", "mblur": true, "at": "620 846"},
+    {"id": "lower", "bone": "340 limit 10 170", "parent": "upper", "at": "380 0", "ik": "aim cw", "mblur": true},
+
+    {"id": "upper-arm", "parent": "upper", "rect": "380x22 r11", "fill": "#C9CFDB", "at": "190 0"},
+    {"id": "lower-arm", "parent": "lower", "rect": "340x22 r11", "fill": "#C9CFDB", "at": "170 0"},
+    {"id": "shoulder", "parent": "upper", "shapes": [{"ellipse": [44, 44]}, {"fill": "#7C8496"}]},
+    {"id": "elbow", "parent": "lower", "shapes": [{"ellipse": [40, 40]}, {"fill": "#7C8496"}]},
+    {"id": "shade", "parent": "lower", "at": "300 0",
+     "shapes": [{"path": "M0,-28 L0,28 L80,50 L80,-50 Z"}, {"fill": "#E8ECF4"}]}
+  ]
+}

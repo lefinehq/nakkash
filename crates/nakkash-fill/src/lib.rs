@@ -19,8 +19,8 @@
 //! is sound for every maker: every slot below the length is written before
 //! the length is set, and a maker that panics leaves the vector empty.
 //!
-//! [D48]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d48-unsafe-code-lives-only-in-platform-bindings
-//! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+//! [D48]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D048-unsafe-code-lives-only-in-platform-bindings.md
+//! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
 
 use rayon::prelude::*;
 

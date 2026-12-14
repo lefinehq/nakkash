@@ -1,6 +1,6 @@
 //! [`ModelStore`]: the locked files on this machine, kept by hash ([D82]).
 //!
-//! [D82]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d82-a-model-lock-and-a-content-addressed-model-store
+//! [D82]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D082-a-model-lock-and-a-content-addressed-model-store.md
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -80,7 +80,7 @@ impl ModelStore {
     /// compiled with `options` by runtime `version` ([D81]): a folder per
     /// combination, so no compile is ever taken for another.
     ///
-    /// [D81]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d81-one-inference-runtime-loaded-at-run-time-from-a-locked-file
+    /// [D81]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D081-one-inference-runtime-loaded-at-run-time-from-a-locked-file.md
     pub fn compiled(&self, sha256: &Sha256, options: &str, version: &str) -> PathBuf {
         self.root
             .join("compiled")
@@ -164,7 +164,7 @@ impl ModelStore {
     /// A [`Kind::Io`] diagnostic when the folder or a file cannot be read,
     /// and the check's diagnostic when a pinned graph fails it.
     ///
-    /// [D84]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d84-models-are-untrusted-input
+    /// [D84]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D084-models-are-untrusted-input.md
     pub fn import(&self, lock: &ModelLock, folder: &Path) -> Result<Vec<Imported>> {
         let entries = fs::read_dir(folder).map_err(|e| Diagnostic::io("read", folder, &e))?;
         let mut paths: Vec<PathBuf> = entries

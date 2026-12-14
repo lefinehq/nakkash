@@ -2,7 +2,7 @@
 //! and a similarity on its inliers, and the guard that keeps a homography
 //! only when the similarity agrees with it ([D88]).
 //!
-//! [D88]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d88-a-track-is-baked-once-and-applied-as-keys-on-pivots
+//! [D88]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D088-a-track-is-baked-once-and-applied-as-keys-on-pivots.md
 
 use super::linalg::{self, Mat3};
 

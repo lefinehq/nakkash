@@ -1,0 +1,52 @@
+{
+  "nakkash": 1,
+  "size": "1280x720",
+  "fps": 30,
+  "dur": "4s",
+  "bg": "#0E0C1A",
+  "layers": [
+    {
+      "id": "badge",
+      "rect": "260x260 r64",
+      "fill": "#1B1830",
+      "mblur": true,
+      "at": "640 300",
+      "fx": [
+        {
+          "glow": 60,
+          "based-on": "alpha",
+          "threshold": 0.5,
+          "intensity": 2.5,
+          "colors": "a-and-b",
+          "color-a": "#FFB347",
+          "color-b": "#7B5CFF",
+          "looping": "sawtooth-b-a",
+          "composite": "behind-original",
+          "operation": "normal"
+        }
+      ],
+      "anim": {
+        "scale": "0.7 -> 1 @0f-20f cubic(.16,1,.3,1)",
+        "opacity": "0 -> 1 @0f-16f cubic(.16,1,.3,1)"
+      }
+    },
+    {
+      "id": "mark",
+      "text": "N",
+      "font": "Inter Variable 150 800",
+      "fill": "#F2EFE8",
+      "at": "640 300",
+      "style": {"align": "center"},
+      "anim": {"opacity": "0 -> 1 @8f-26f cubic(.16,1,.3,1)"}
+    },
+    {
+      "id": "title",
+      "text": "Glows by its shape",
+      "font": "Inter Variable 56 600",
+      "fill": "#F2EFE8",
+      "at": "center 560",
+      "style": {"align": "center"},
+      "anim": {"opacity": "0 -> 1 @16f-36f cubic(.16,1,.3,1)"}
+    }
+  ]
+}

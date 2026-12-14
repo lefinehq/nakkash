@@ -18,13 +18,13 @@ pub const CACHE_VARIABLE: &str = "NAKKASH_CACHE";
 /// [`CACHE_VARIABLE`] under the project's old name: read when the new one
 /// is not set, with a deprecation note ([D73]).
 ///
-/// [D73]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d73-the-project-is-named-nakkash
+/// [D73]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D073-the-project-is-named-nakkash.md
 pub const OLD_CACHE_VARIABLE: &str = "MOTION_CACHE";
 
 /// The cache's folder name in the platform's cache folder, and its name
 /// before the project was renamed ([D73]).
 ///
-/// [D73]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d73-the-project-is-named-nakkash
+/// [D73]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D073-the-project-is-named-nakkash.md
 const FOLDER: &str = "nakkash";
 /// The folder [`FOLDER`] replaced, still read.
 const OLD_FOLDER: &str = "motion";
@@ -34,14 +34,14 @@ const OLD_FOLDER: &str = "motion";
 /// once, whole, and never changed; reading checks its hash, so a damaged or
 /// replaced file is an error, not a different font.
 ///
-/// [D39]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d39-fonts-are-resolved-before-a-render
+/// [D39]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D039-fonts-are-resolved-before-a-render.md
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cache {
     root: PathBuf,
     /// The cache under the project's old name, read for files `root` lacks,
     /// each of which then moves into `root` ([D73]).
     ///
-    /// [D73]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d73-the-project-is-named-nakkash
+    /// [D73]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D073-the-project-is-named-nakkash.md
     old: Option<PathBuf>,
 }
 
@@ -72,7 +72,7 @@ impl Cache {
     /// # Errors
     /// A [`Kind::Missing`] diagnostic when the environment names no home.
     ///
-    /// [D73]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d73-the-project-is-named-nakkash
+    /// [D73]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D073-the-project-is-named-nakkash.md
     pub fn user() -> Result<Self> {
         let var = |name| {
             std::env::var_os(name)

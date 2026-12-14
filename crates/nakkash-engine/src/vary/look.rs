@@ -25,7 +25,7 @@
 //! how much of a variant no colour transform of the master explains, and
 //! the gate fails a look that a filter could have made.
 //!
-//! [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d78-generated-variants-move-along-measured-axes-and-pass-when-they-add-no-error
+//! [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D078-generated-variants-move-along-measured-axes-and-pass-when.md
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -1167,7 +1167,7 @@ fn set_text(layer: &mut Map<String, Json>, step: &LookStep) -> bool {
 /// slot gives stays the slot's. A finish under the layer, a shadow, keeps
 /// its colour. Whether it changed any.
 ///
-/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
 fn over_colour(layer: &mut Map<String, Json>, colour: &str) -> bool {
     let Some(Json::Array(finish)) = layer.get_mut("finish") else {
         return false;

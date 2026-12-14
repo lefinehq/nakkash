@@ -7,7 +7,7 @@
 //! slot of the composition it is written in, then one of the scene. A string
 //! that starts with `$$` stands for itself with one `$` fewer.
 //!
-//! [D44]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d44-slots-are-named-values-that-layers-follow
+//! [D44]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D044-slots-are-named-values-that-layers-follow.md
 
 use std::borrow::Cow;
 use std::fmt;
@@ -33,17 +33,17 @@ pub enum SlotType {
     /// A picture or vector footage file, for an image layer, or `null` for
     /// none yet ([D77]).
     ///
-    /// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary
+    /// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
     Image,
     /// A clip, for a video layer, or `null` for none yet ([D77]).
     ///
-    /// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary
+    /// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
     Video,
     /// A word from a closed list, `values`, which any string of the scene
     /// may follow, a `comp` key included, so a section can be chosen
     /// ([D91]).
     ///
-    /// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d91-an-agent-fills-a-template-through-a-pinned-instance-a-brief-and-one-merge-point
+    /// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md
     Choice,
 }
 
@@ -100,19 +100,19 @@ pub struct Slot {
     pub label: Option<String>,
     /// What it is for, such as `title`, `accent` or `logo` ([D77]).
     ///
-    /// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary
+    /// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
     pub role: Option<Id>,
     /// Whether changing it was last seen to change the render: `false` when
     /// `nakkash slots --verify --mark` found it changes nothing, so a
     /// variant leaves it as it is ([D77]). Most often what follows it is
     /// drawn under something or not drawn yet, a gap a render fix closes.
     ///
-    /// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary
+    /// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
     pub seen: bool,
     /// What it was made from, which a later import of the same project
     /// gives again, so an instance can find it under another id ([D91]).
     ///
-    /// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d91-an-agent-fills-a-template-through-a-pinned-instance-a-brief-and-one-merge-point
+    /// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md
     pub uid: Option<String>,
     /// What an instance may give it, and what `check` measures it against.
     pub contract: Contract,
@@ -120,7 +120,7 @@ pub struct Slot {
 
 /// How a text that does not fit its `fit` is treated ([D91]).
 ///
-/// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d91-an-agent-fills-a-template-through-a-pinned-instance-a-brief-and-one-merge-point
+/// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, strum::EnumString, strum::Display, strum::VariantNames,
 )]
@@ -136,7 +136,7 @@ pub enum Overflow {
 
 /// What a file slot stands for ([D91]).
 ///
-/// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d91-an-agent-fills-a-template-through-a-pinned-instance-a-brief-and-one-merge-point
+/// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, strum::EnumString, strum::Display, strum::VariantNames,
 )]
@@ -158,7 +158,7 @@ pub enum MediaKind {
 /// is checked against, and what the brief says of it ([D91]). Every field
 /// is optional; each belongs to the types it names.
 ///
-/// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d91-an-agent-fills-a-template-through-a-pinned-instance-a-brief-and-one-merge-point
+/// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Contract {
     /// Other ids an instance may name it by, such as an id it had before.
@@ -571,7 +571,7 @@ fn check_fits(ty: SlotType, value: &Json) -> Result<()> {
 /// The slot `key` names among `declared`: `id` for one of the scene's, or
 /// `comp/id` for one a composition declares ([D91]).
 ///
-/// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d91-an-agent-fills-a-template-through-a-pinned-instance-a-brief-and-one-merge-point
+/// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md
 pub(crate) fn named<'d>(declared: &'d Declared, key: &str) -> Option<(Option<&'d str>, &'d Slot)> {
     match key.split_once('/') {
         None => declared
@@ -604,7 +604,7 @@ pub(crate) fn named<'d>(declared: &'d Declared, key: &str) -> Option<(Option<&'d
 /// slot's own diagnostic for a value that does not fit it, each at
 /// `looks.<name>.<slot>`.
 ///
-/// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d91-an-agent-fills-a-template-through-a-pinned-instance-a-brief-and-one-merge-point
+/// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md
 pub(crate) fn read_looks(written: Option<&Json>, declared: &Declared) -> Result<()> {
     use crate::parse::key::LOOKS;
     let Some(written) = written else {
@@ -717,7 +717,7 @@ enum Written<'a> {
     Reference(&'a str),
     /// `$id l-0.02 / 0.5`: the colour of slot `id`, changed ([D77]).
     ///
-    /// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary
+    /// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
     Changed(&'a str, Shift),
     /// `$$…`: itself, one `$` fewer.
     Escaped(&'a str),
@@ -840,7 +840,7 @@ pub(crate) fn resolve_comp(
 /// composition `comp`, `owner`: its `bg`, written in hex whatever form its
 /// slot has, and its `dur`, which a number slot gives in seconds ([D77]).
 ///
-/// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary
+/// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
 fn resolve_canvas(
     owner: &mut Json,
     scopes: &[&[Slot]],
@@ -872,7 +872,7 @@ fn resolve_canvas(
 /// and every `$$` unescaped, as the scene is read: what an export compares
 /// and a listing counts ([D77]).
 ///
-/// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary
+/// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
 ///
 /// # Errors
 /// The diagnostic of a slot that does not read, or of a reference to no

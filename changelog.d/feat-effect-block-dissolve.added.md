@@ -1,0 +1,1 @@
+- `block-dissolve` hides the layer block by block in an order hashed from each block's place; the import maps a project's block dissolve to it ([D145](docs/design/decisions/D145-a-block-dissolve-hides-grid-blocks-in-a-hashed-order.md)).

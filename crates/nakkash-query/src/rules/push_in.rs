@@ -9,7 +9,7 @@
 //! crops what sits next to its focus on purpose; what the layout itself
 //! puts across the edge is still found.
 //!
-//! [D95]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d95-a-push-in-and-a-matched-push-are-checked-as-the-layout-and-the-beats-not-as-their-crossing
+//! [D95]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D095-a-push-in-and-a-matched-push-are-checked-as-the-layout-and.md
 
 use super::EPSILON;
 use kurbo::{Affine, Rect};
@@ -74,7 +74,7 @@ fn inside(outer: Option<Rect>, transform: Affine, comp: &CompGraph) -> Rect {
 /// the level of a push-in, whose matte may or may not move with the pivot,
 /// is measured as drawn too.
 ///
-/// [D95]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d95-a-push-in-and-a-matched-push-are-checked-as-the-layout-and-the-beats-not-as-their-crossing
+/// [D95]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D095-a-push-in-and-a-matched-push-are-checked-as-the-layout-and.md
 pub(crate) fn before_push_in<'a>(
     visit: &Visit<'a>,
     graph: &SceneGraph,

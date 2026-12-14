@@ -53,7 +53,7 @@ fn a_bottom_layer_over_the_canvas_hides_the_background() {
 /// overlay's in its key, the shadow's in `color`, keys and all. They show
 /// where the layer draws, as its effects' colours do.
 ///
-/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
 #[test]
 fn a_finish_holds_colour_places_that_show_where_the_layer_draws() {
     let scene = json!({"nakkash":1,"size":"100x100","dur":"1s","layers":[

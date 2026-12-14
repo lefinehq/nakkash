@@ -1,6 +1,6 @@
 //! Writing a baked track into a scene as keys on pivots ([D88]).
 //!
-//! [D88]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d88-a-track-is-baked-once-and-applied-as-keys-on-pivots
+//! [D88]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D088-a-track-is-baked-once-and-applied-as-keys-on-pivots.md
 
 use nakkash_baked::{Manifest, Track};
 use nakkash_format::key::{ANIM, COMPS, ID, LAYERS, OFFSET, PARENT, PIVOT, STRETCH};
@@ -12,7 +12,7 @@ const REMAP: &str = "remap";
 /// The suffixes of the four corner pivots, in the order of a track's
 /// corners: the ones a corner pin's `pivots` reads ([D89]).
 ///
-/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
 const CORNERS: [&str; 4] = nakkash_format::item::CORNER_SUFFIXES;
 
 /// Where a track goes.

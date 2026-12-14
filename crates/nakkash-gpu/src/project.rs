@@ -2,7 +2,7 @@
 //! copies made on the GPU, then laid onto a grid through each of its
 //! landings, as `projected.rs` lays them on the CPU.
 //!
-//! [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d58-25d-layers-are-planes-projected-through-a-camera
+//! [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
 
 use nakkash_format::Result;
 use nakkash_raster::kurbo::Point;

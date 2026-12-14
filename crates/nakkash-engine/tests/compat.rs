@@ -11,7 +11,7 @@
 //!   every text style key and every curve form. A name added to the format
 //!   without a scene that uses it fails here.
 //!
-//! [D36]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d36-the-format-only-changes-in-the-open
+//! [D36]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D036-the-format-only-changes-in-the-open.md
 
 use std::collections::BTreeSet;
 use std::fs;

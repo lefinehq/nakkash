@@ -145,7 +145,7 @@ fn a_curve_many_keys_write_becomes_an_ease_named_by_its_shape() {
 /// finish two layers write the same becomes a style they inherit; the
 /// compact scene reads back as the scene written.
 ///
-/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
 #[test]
 fn a_finish_compacts_to_its_defaults_and_a_style_and_reads_back_the_same() {
     let finish = json!([

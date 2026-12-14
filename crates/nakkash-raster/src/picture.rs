@@ -13,7 +13,7 @@
 //! the few nearest and skip the rest, and a large logo drawn small would
 //! come out jagged and shimmering.
 //!
-//! [D37]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d37-engines-stay-behind-our-own-types
+//! [D37]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D037-engines-stay-behind-our-own-types.md
 
 use std::fmt;
 use std::sync::{Arc, OnceLock};

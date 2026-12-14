@@ -209,16 +209,25 @@ impl Kind {
 
     /// Its rows for a group whose properties are `properties`: the ones its
     /// switch picks, if it has one.
-    pub(super) fn rows_for(&self, properties: &[&crate::model::Property]) -> &'static [Row] {
+    ///
+    /// `held` gives the number an expression holds a property at, which
+    /// takes the place of its own value.
+    pub(super) fn rows_for(
+        &self,
+        properties: &[&crate::model::Property],
+        held: impl Fn(&crate::model::Property) -> Option<f64>,
+    ) -> &'static [Row] {
         let Some(switch) = &self.switch else {
             return self.rows;
         };
         let on = properties
             .iter()
             .find(|p| p.match_name == switch.match_name)
-            .and_then(|p| match &p.value {
-                crate::model::Stream::Static(crate::model::Value::Number(n)) => Some(*n),
-                _ => None,
+            .and_then(|p| {
+                held(p).or(match &p.value {
+                    crate::model::Stream::Static(crate::model::Value::Number(n)) => Some(*n),
+                    _ => None,
+                })
             })
             .map_or((switch.on)(switch.missing), switch.on);
         if on { self.rows } else { switch.off_rows }
@@ -349,7 +358,7 @@ const DASH_ROWS: [Row; 7] = [
 /// The group of a stroke's taper, whose properties are the stroke's own
 /// ([D124]).
 ///
-/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do
+/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do.md
 pub(super) const TAPER: &str = "ADBE Vector Stroke Taper";
 
 /// The group of a stroke's wave, whose properties are the stroke's own.
@@ -675,6 +684,17 @@ const MAP_LEVELS: &[(i64, &str)] = &[
     (10, "half"),
     (11, "off"),
 ];
+/// The levels a blob is softened from, by the project's codes (its
+/// control lists them in this order), each mapped by name: the order of
+/// the scene setting's choices does not matter here.
+const BLOB_LEVELS: &[(i64, &str)] = &[
+    (1, "red"),
+    (2, "green"),
+    (3, "blue"),
+    (4, "alpha"),
+    (5, "luminance"),
+    (6, "lightness"),
+];
 /// The levels a matte is taken from, by the project's codes.
 const MATTE_LEVELS: &[(i64, &str)] = &[
     (1, "red"),
@@ -764,6 +784,22 @@ const PINNINGS: &[(i64, &str)] = &[
 ];
 const RAMP_SHAPES: &[(i64, &str)] = &[(1, "linear"), (2, "radial")];
 const OFF_ON: &[(i64, &str)] = &[(0, "off"), (1, "on")];
+// Soft edges off; on is reported until soft edges are drawn.
+const BLOCK_EDGES: &[(i64, &str)] = &[(0, "hard")];
+// An extract's invert keeps the levels outside its range.
+const EXTRACT_KEEPS: &[(i64, &str)] = &[(0, "inside"), (1, "outside")];
+// The levels an extract reads, its channel popup's codes.
+const EXTRACT_CHANNELS: &[(i64, &str)] = &[
+    (1, "luminance"),
+    (2, "red"),
+    (3, "green"),
+    (4, "blue"),
+    (5, "alpha"),
+];
+// A mosaic's sharp colours take the pixel under each block's middle.
+const BLOCK_COLORS: &[(i64, &str)] = &[(0, "mean"), (1, "center")];
+const KEY_MATCHES: &[(i64, &str)] = &[(1, "rgb"), (2, "hue"), (3, "chroma")];
+const KEY_OPERATIONS: &[(i64, &str)] = &[(1, "key-out"), (2, "keep")];
 const STROKE_SOURCES: &[(i64, &str)] = &[(1, "contours"), (2, "outline")];
 const STROKE_CHANNELS: &[(i64, &str)] = &[
     (1, "intensity"),
@@ -909,11 +945,75 @@ const STREAK_TYPES: &[Choices] = &[
         5,
         &[("type", "spin"), ("stretch", "across"), ("fade", "none")],
     ),
+    // Scratch: rings round the centre, the mean taken evenly both ways
+    // about the pixel, measured on the Gradient Backgrounds template (D157).
+    (
+        6,
+        &[("type", "spin"), ("stretch", "across"), ("fade", "none")],
+    ),
     (
         7,
         &[("type", "spin"), ("stretch", "behind"), ("fade", "linear")],
     ),
 ];
+/// CC Lens' radius per unit of its Size, as a share of the width of the
+/// layer's effect space: Size 100 spans that width, so its radius is half
+/// of it (D156). The effect space is the layer's source, else its
+/// composition, so a shape layer's lens is sized by its composition
+/// whatever the shape's own extent.
+const LENS_RADIUS_PER_SIZE: f64 = 0.01 / 2.0;
+
+/// CC Radial Blur's Scratch type, a code of its Type menu.
+const SCRATCH: f64 = 6.0;
+
+/// Degrees of a Scratch spin per unit of CC Radial Blur's Amount: fitted
+/// to the Gradient Backgrounds help video's frames (D157), where Amount
+/// 33 spins 49.5°, both ways about the pixel.
+const SCRATCH_DEGREES_PER_AMOUNT: f64 = 1.5;
+
+/// Whether a CC Radial Blur type is any but Scratch.
+fn not_scratch(code: f64) -> bool {
+    code != SCRATCH
+}
+
+/// CC Radial Blur's rows, its Amount in the scene's units as `amount`.
+const fn cc_radial_blur(amount: f64) -> [Row; 5] {
+    [
+        row(
+            "CC Radial Blur-0000",
+            To::Ignore("the layer the effect reads, its own"),
+            Number,
+            Absent,
+        ),
+        row(
+            "CC Radial Blur-0001",
+            To::Settings(STREAK_TYPES),
+            Number,
+            Parameter,
+        ),
+        row(
+            "CC Radial Blur-0002",
+            To::Prop("amount"),
+            Times(amount),
+            Parameter,
+        ),
+        row(
+            "CC Radial Blur-0003",
+            To::Ignore(SAMPLED_STREAK),
+            Number,
+            Absent,
+        ),
+        row("CC Radial Blur-0004", To::Prop("center"), Point, Parameter),
+    ]
+}
+
+/// CC Radial Blur but Scratch: zooms whose stretch is Amount / 2 of the
+/// distance, spins of Amount / 2 degrees (aep-evidence R1).
+static CC_RADIAL_BLUR: [Row; 5] = cc_radial_blur(0.5);
+
+/// CC Radial Blur's Scratch: a spin of Amount × 1.5 degrees.
+static CC_RADIAL_SCRATCH: [Row; 5] = cc_radial_blur(SCRATCH_DEGREES_PER_AMOUNT);
+
 const VECTOR_BLURS: &[(i64, &str)] = &[
     (1, "natural"),
     (2, "constant-length"),
@@ -955,6 +1055,20 @@ const SHADOW_ONLY: &[(i64, &str)] = &[(0, "shown"), (1, "hidden")];
 const EDGE_LINES: &[(i64, &str)] = &[(0, "dark-on-light"), (1, "light-on-dark")];
 // The project's choices say where the original goes: on top of the glow
 // (1), behind it (2), or not at all (3).
+/// The colours a glow's light takes by the project's codes: its own A
+/// and B colours, or the original's. An arbitrary map (3) has no choice
+/// and is reported.
+const GLOW_COLORS: &[(i64, &str)] = &[(1, "original"), (2, "a-and-b")];
+/// The shapes of a glow's colour loops by the project's codes.
+const GLOW_LOOPING: &[(i64, &str)] = &[
+    (1, "sawtooth-a-b"),
+    (2, "sawtooth-b-a"),
+    (3, "triangle-a-b-a"),
+    (4, "triangle-b-a-b"),
+];
+/// What a glow's light comes from by the project's codes: the layer's
+/// alpha (1) or its colour channels (2).
+const GLOW_BASES: &[(i64, &str)] = &[(1, "alpha"), (2, "color-channels")];
 const GLOW_COMPOSITE: &[(i64, &str)] = &[
     (1, "behind-original"),
     (2, "with-original"),
@@ -1031,7 +1145,9 @@ const SHAPES_OF_RANGE: &[(i64, &str)] = &[
     (6, "smooth"),
 ];
 
-use Convert::{Angles, Color, FromRest, Level, Number, Path, Percent, Point, PointPercent, Times};
+use Convert::{
+    Angles, Color, FromRest, Level, Number, OfWidth, Path, Percent, Point, PointPercent, Times,
+};
 use Missing::{Absent, CameraPosition, CameraZoom, CompCentre, Parameter, SourceCentre};
 
 /// A point the project keeps in fractions of the layer's source, as it
@@ -1444,7 +1560,7 @@ pub(super) static TRANSFORM: [Row; 12] = layer_transform!(
 /// A 3D layer's transform ([D58]): its anchor point, position and scale
 /// keep their depth, and it turns about X and Y and by its orientation.
 ///
-/// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d58-25d-layers-are-planes-projected-through-a-camera
+/// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
 pub(super) static TRANSFORM_3D: [Row; 12] = layer_transform!(
     row(
         "ADBE Anchor Point",
@@ -1656,7 +1772,7 @@ pub(super) const OVERLAY_STYLE: &str = "solidFill/enabled";
 pub(super) const OVERLAY_STYLE_MODE: &str = "solidFill/mode2";
 
 /// The groups that become scene items, by match name.
-pub(super) static KINDS: [Kind; 68] = [
+pub(super) static KINDS: &[Kind] = &[
     // A colour overlay, the layer style, as a finish laid where the layer
     // lands (D99). The file keeps its opacity in percent, unlike a layer's,
     // and its colour as the style's swatch. Its blend mode, `solidFill/mode2`,
@@ -2286,6 +2402,30 @@ pub(super) static KINDS: [Kind; 68] = [
                 Number,
                 Missing::Number(1.0),
             ),
+            row(
+                "ADBE Text Character Change Type",
+                To::Setting("char-align", CHARACTER_ALIGNMENTS),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Text Character Range",
+                To::Setting("char-range", CHARACTER_RANGES),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Text Character Replace",
+                To::Prop("char-value"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Text Character Offset",
+                To::Prop("char-offset"),
+                Number,
+                Absent,
+            ),
         ],
         parts: &[
             ("ADBE Text Selectors", Part::Items),
@@ -2305,6 +2445,75 @@ pub(super) static KINDS: [Kind; 68] = [
             on: in_percent,
             off_rows: &RANGE_IN_INDEX,
         }),
+    },
+    Kind {
+        match_name: "ADBE Text Wiggly Selector",
+        item: "wiggly",
+        table: &SELECTORS,
+        rows: &[
+            row(
+                "ADBE Text Selector Mode",
+                To::Setting("mode", MODES),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Text Wiggly Max Amount",
+                To::Prop("max"),
+                Percent,
+                Absent,
+            ),
+            row(
+                "ADBE Text Wiggly Min Amount",
+                To::Prop("min"),
+                Percent,
+                Absent,
+            ),
+            row(
+                "ADBE Text Range Type2",
+                To::Setting("by", BASED_ON),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Text Temporal Freq",
+                To::Prop("wiggles"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Text Character Correlation",
+                To::Prop("correlation"),
+                Percent,
+                Absent,
+            ),
+            row(
+                "ADBE Text Temporal Phase",
+                To::Prop("time-phase"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Text Spatial Phase",
+                To::Prop("space-phase"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Text Wiggly Lock Dim",
+                To::Setting("lock", WIGGLY_LOCKS),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Text Wiggly Random Seed",
+                To::Prop("seed"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
     },
     Kind {
         match_name: "ADBE Text Expressible Selector",
@@ -2359,6 +2568,79 @@ pub(super) static KINDS: [Kind; 68] = [
                 To::Ignore("a group of parameters"),
                 Number,
                 Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    // Tritone: the three colours luminance runs through, and how much of
+    // the original stays.
+    Kind {
+        match_name: "ADBE Tritone",
+        item: "tritone",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Tritone-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Tritone-0001",
+                To::Prop("highlights"),
+                Color,
+                Parameter,
+            ),
+            row("ADBE Tritone-0002", To::Prop("midtones"), Color, Parameter),
+            row("ADBE Tritone-0003", To::Prop("shadows"), Color, Parameter),
+            row("ADBE Tritone-0004", To::Prop("blend"), Percent, Parameter),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    // Posterize: its levels as they are (D154).
+    Kind {
+        match_name: "ADBE Posterize",
+        item: "posterize",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Posterize-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Posterize-0001", To::Prop("level"), Number, Parameter),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    // Noise: its amount in percent as a share; Use Color Noise and Clip
+    // Result Values as settings, both on unless the project says (D153).
+    Kind {
+        match_name: "ADBE Noise2",
+        item: "add-noise",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Noise2-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Noise2-0001", To::Prop("amount"), Percent, Parameter),
+            row(
+                "ADBE Noise2-0002",
+                To::Setting("color", OFF_ON),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Noise2-0003",
+                To::Setting("clipping", OFF_ON),
+                Number,
+                Parameter,
             ),
         ],
         parts: &[],
@@ -2846,6 +3128,133 @@ pub(super) static KINDS: [Kind; 68] = [
         switch: None,
     },
     Kind {
+        match_name: "ADBE Mosaic",
+        item: "mosaic",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Mosaic-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Mosaic-0001", To::Prop("columns"), Number, Parameter),
+            row("ADBE Mosaic-0002", To::Prop("rows"), Number, Parameter),
+            row(
+                "ADBE Mosaic-0003",
+                To::Setting("color", BLOCK_COLORS),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Extract",
+        item: "extract",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Extract-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Extract-0001",
+                To::Ignore("the histogram the panel shows"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Extract-0002",
+                To::Setting("channel", EXTRACT_CHANNELS),
+                Number,
+                Absent,
+            ),
+            row("ADBE Extract-0003", To::Prop("black"), Number, Parameter),
+            row("ADBE Extract-0004", To::Prop("white"), Number, Parameter),
+            row(
+                "ADBE Extract-0005",
+                To::Prop("black-softness"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Extract-0006",
+                To::Prop("white-softness"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Extract-0007",
+                To::Setting("keep", EXTRACT_KEEPS),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Linear Color Key2",
+        item: "color-key",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Linear Color Key2-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Linear Color Key2-0001",
+                To::Ignore("a thumbnail of the key in the effect's panel"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Linear Color Key2-0002",
+                To::OnlyDefault("a view of the source or the matte alone, for setting the key up"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Linear Color Key2-0003",
+                To::Prop("color"),
+                Color,
+                Parameter,
+            ),
+            row(
+                "ADBE Linear Color Key2-0004",
+                To::Setting("match", KEY_MATCHES),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Linear Color Key2-0005",
+                To::Prop("tolerance"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Linear Color Key2-0006",
+                To::Prop("softness"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Linear Color Key2-0007",
+                To::Setting("operation", KEY_OPERATIONS),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
         match_name: "ADBE Invert",
         item: "invert",
         table: &EFFECTS,
@@ -3143,6 +3552,129 @@ pub(super) static KINDS: [Kind; 68] = [
                 To::Ignore(
                     "whether the layer grows to hold what moves past it; the frame holds it",
                 ),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "CC Blobbylize",
+        item: "blob",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Blobbylize-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Blobbylize-0001",
+                To::Ignore("a heading of its controls"),
+                Number,
+                Absent,
+            ),
+            row("CC Blobbylize-0002", To::Input, Number, Absent),
+            row(
+                "CC Blobbylize-0003",
+                To::Setting("level", BLOB_LEVELS),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Blobbylize-0004",
+                To::Prop("softness"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Blobbylize-0005",
+                To::Prop("cut-away"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Blobbylize-0006",
+                To::Ignore("a heading of its controls"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Blobbylize-0007",
+                To::Ignore("a heading of its controls"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Blobbylize-0022",
+                To::OnlyDefault("the composition's lights instead of the effect's own"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Blobbylize-0008",
+                To::Prop("intensity"),
+                Number,
+                Parameter,
+            ),
+            row("CC Blobbylize-0009", To::Prop("color"), Color, Parameter),
+            row(
+                "CC Blobbylize-0010",
+                To::OnlyDefault("a light at a point rather than a distant one"),
+                Number,
+                Parameter,
+            ),
+            row("CC Blobbylize-0011", To::Prop("height"), Number, Parameter),
+            row(
+                "CC Blobbylize-0012",
+                To::Ignore("where a light at a point stands; the light is distant"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Blobbylize-0013",
+                To::Prop("direction"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Blobbylize-0014",
+                To::Ignore("a heading of its controls"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Blobbylize-0015",
+                To::Ignore("a heading of its controls"),
+                Number,
+                Absent,
+            ),
+            row("CC Blobbylize-0016", To::Prop("ambient"), Number, Parameter),
+            row("CC Blobbylize-0017", To::Prop("diffuse"), Number, Parameter),
+            row(
+                "CC Blobbylize-0018",
+                To::Prop("specular"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Blobbylize-0019",
+                To::Prop("roughness"),
+                Number,
+                Parameter,
+            ),
+            row("CC Blobbylize-0020", To::Prop("metal"), Number, Parameter),
+            row(
+                "CC Blobbylize-0021",
+                To::Ignore("a heading of its controls"),
                 Number,
                 Absent,
             ),
@@ -3555,6 +4087,56 @@ pub(super) static KINDS: [Kind; 68] = [
         parts: &[],
         switch: None,
     },
+    // Spherize: a radius in px and the sphere's centre, a point of the layer.
+    Kind {
+        match_name: "ADBE Spherize",
+        item: "spherize",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Spherize-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Spherize-0001", To::Prop("radius"), Number, Parameter),
+            row("ADBE Spherize-0002", To::Prop("center"), Point, Parameter),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    // CC Lens: its centre a point of the layer, its Size a radius in px of
+    // the layer's effect space, its convergence in percent as a share
+    // (D156).
+    Kind {
+        match_name: "CC Lens",
+        item: "lens",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Lens-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("CC Lens-0001", To::Prop("center"), Point, Parameter),
+            row(
+                "CC Lens-0002",
+                To::Prop("radius"),
+                OfWidth(LENS_RADIUS_PER_SIZE),
+                Parameter,
+            ),
+            row("CC Lens-0003", To::Prop("convergence"), Percent, Parameter),
+        ],
+        parts: &[],
+        switch: None,
+    },
     Kind {
         match_name: "ADBE Polar Coordinates",
         item: "polar-coordinates",
@@ -3738,7 +4320,7 @@ pub(super) static KINDS: [Kind; 68] = [
     // taken as the px it moves from where it rests; the project lists the
     // lower left before the lower right.
     //
-    // [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+    // [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
     Kind {
         match_name: "ADBE Corner Pin",
         item: "corner-pin",
@@ -4234,6 +4816,54 @@ pub(super) static KINDS: [Kind; 68] = [
         parts: &[],
         switch: None,
     },
+    // Block Dissolve: its completion a share and its blocks in px, soft
+    // edges off as `edges` `hard`. A feather or soft edges are reported:
+    // blocks here have hard edges.
+    Kind {
+        match_name: "ADBE Block Dissolve",
+        item: "block-dissolve",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Block Dissolve-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Block Dissolve-0001",
+                To::Prop("completion"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Block Dissolve-0002",
+                To::Prop("block-width"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Block Dissolve-0003",
+                To::Prop("block-height"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Block Dissolve-0004",
+                To::OnlyDefault("a feather softening the blocks' edges"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Block Dissolve-0005",
+                To::Setting("edges", BLOCK_EDGES),
+                Number,
+                Parameter,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
     Kind {
         match_name: "ADBE Venetian Blinds",
         item: "venetian-blinds",
@@ -4503,6 +5133,36 @@ pub(super) static KINDS: [Kind; 68] = [
         parts: &[],
         switch: None,
     },
+    // Directional Blur, whose match name is that of the effect it once
+    // was: its direction in degrees and its length in px, as they are
+    // (D155).
+    Kind {
+        match_name: "ADBE Motion Blur",
+        item: "directional-blur",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Motion Blur-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Motion Blur-0001",
+                To::Prop("direction"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Motion Blur-0002",
+                To::Prop("length"),
+                Number,
+                Parameter,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
     Kind {
         match_name: "ADBE Radial Blur",
         item: "radial-blur",
@@ -4511,39 +5171,21 @@ pub(super) static KINDS: [Kind; 68] = [
         parts: &[],
         switch: None,
     },
+    // CC Radial Blur: its type as settings; Scratch, a spin of its own
+    // scale, by rows of its own (D157).
     Kind {
         match_name: "CC Radial Blur",
         item: "radial-blur",
         table: &EFFECTS,
-        rows: &[
-            row(
-                "CC Radial Blur-0000",
-                To::Ignore("the layer the effect reads, its own"),
-                Number,
-                Absent,
-            ),
-            row(
-                "CC Radial Blur-0001",
-                To::Settings(STREAK_TYPES),
-                Number,
-                Parameter,
-            ),
-            row(
-                "CC Radial Blur-0002",
-                To::Prop("amount"),
-                Times(0.5),
-                Parameter,
-            ),
-            row(
-                "CC Radial Blur-0003",
-                To::Ignore(SAMPLED_STREAK),
-                Number,
-                Absent,
-            ),
-            row("CC Radial Blur-0004", To::Prop("center"), Point, Parameter),
-        ],
+        rows: &CC_RADIAL_BLUR,
         parts: &[],
-        switch: None,
+        switch: Some(Switch {
+            match_name: "CC Radial Blur-0001",
+            // The effect definition's default type is Scratch.
+            missing: SCRATCH,
+            on: not_scratch,
+            off_rows: &CC_RADIAL_SCRATCH,
+        }),
     },
     Kind {
         match_name: "CC Vector Blur",
@@ -4844,9 +5486,9 @@ pub(super) static KINDS: [Kind; 68] = [
             ),
             row(
                 "ADBE Glo2-0001",
-                To::OnlyDefault("a glow based on alpha"),
+                To::Setting("based-on", GLOW_BASES),
                 Number,
-                Parameter,
+                Absent,
             ),
             row("ADBE Glo2-0002", To::Prop("threshold"), Level, Parameter),
             row("ADBE Glo2-0003", To::Prop("radius"), Number, Parameter),
@@ -4865,58 +5507,21 @@ pub(super) static KINDS: [Kind; 68] = [
             ),
             row(
                 "ADBE Glo2-0007",
-                To::OnlyDefault("glow colours other than the original's"),
+                To::Setting("colors", GLOW_COLORS),
                 Number,
-                Parameter,
+                Absent,
             ),
             row(
                 "ADBE Glo2-0008",
-                To::Ignore(
-                    "the A and B colours, which only glow colours other than the original's use",
-                ),
+                To::Setting("looping", GLOW_LOOPING),
                 Number,
                 Absent,
             ),
-            row(
-                "ADBE Glo2-0009",
-                To::Ignore(
-                    "the A and B colours, which only glow colours other than the original's use",
-                ),
-                Number,
-                Absent,
-            ),
-            row(
-                "ADBE Glo2-0010",
-                To::Ignore(
-                    "the A and B colours, which only glow colours other than the original's use",
-                ),
-                Number,
-                Absent,
-            ),
-            row(
-                "ADBE Glo2-0011",
-                To::Ignore(
-                    "the A and B colours, which only glow colours other than the original's use",
-                ),
-                Number,
-                Absent,
-            ),
-            row(
-                "ADBE Glo2-0012",
-                To::Ignore(
-                    "the A and B colours, which only glow colours other than the original's use",
-                ),
-                Number,
-                Absent,
-            ),
-            row(
-                "ADBE Glo2-0013",
-                To::Ignore(
-                    "the A and B colours, which only glow colours other than the original's use",
-                ),
-                Number,
-                Absent,
-            ),
+            row("ADBE Glo2-0009", To::Prop("loops"), Number, Parameter),
+            row("ADBE Glo2-0010", To::Prop("phase"), Number, Parameter),
+            row("ADBE Glo2-0011", To::Prop("midpoint"), Number, Parameter),
+            row("ADBE Glo2-0012", To::Prop("color-a"), Color, Parameter),
+            row("ADBE Glo2-0013", To::Prop("color-b"), Color, Parameter),
             row(
                 "ADBE Glo2-0014",
                 To::Setting("dimensions", DIMENSIONS),
@@ -4981,6 +5586,33 @@ pub(super) static KINDS: [Kind; 68] = [
             row(
                 "ADBE Simple Choker-0002",
                 To::Prop("choke"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Posterize Time",
+        item: "posterize-time",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Posterize Time-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Posterize Time-0001",
+                To::Prop("frame-rate"),
                 Number,
                 Parameter,
             ),
@@ -5250,16 +5882,11 @@ static RANGE_IN_PERCENT: [Row; 16] = [
     ),
     row(
         "ADBE Text Randomize Order",
-        To::OnlyDefault("random order"),
-        Number,
-        Missing::Number(0.0),
-    ),
-    row(
-        "ADBE Text Random Seed",
-        To::Ignore("the seed of an order that is not random"),
+        To::Setting("order", RANGE_ORDERS),
         Number,
         Absent,
     ),
+    row("ADBE Text Random Seed", To::Prop("seed"), Number, Absent),
 ];
 
 /// A range selector's rows when it counts in parts (`ADBE Text Range Units`
@@ -5336,20 +5963,31 @@ static RANGE_IN_INDEX: [Row; 16] = [
     ),
     row(
         "ADBE Text Randomize Order",
-        To::OnlyDefault("random order"),
-        Number,
-        Missing::Number(0.0),
-    ),
-    row(
-        "ADBE Text Random Seed",
-        To::Ignore("the seed of an order that is not random"),
+        To::Setting("order", RANGE_ORDERS),
         Number,
         Absent,
     ),
+    row("ADBE Text Random Seed", To::Prop("seed"), Number, Absent),
 ];
 
 /// The scene's range units by the project's code.
 const RANGE_UNITS: &[(i64, &str)] = &[(1, "fraction"), (2, "index")];
+
+/// A range selector's order by the project's "Randomize Order" switch.
+const RANGE_ORDERS: &[(i64, &str)] = &[(0, "first"), (1, "random")];
+
+/// A text animator's `char-align` by the project's code, in the order its
+/// menu lists them: left (or top), center, right (or bottom), and adjust
+/// kerning.
+const CHARACTER_ALIGNMENTS: &[(i64, &str)] =
+    &[(1, "left"), (2, "center"), (3, "right"), (4, "kerning")];
+
+/// A text animator's `char-range` by the project's code: preserve case and
+/// digits, or full Unicode.
+const CHARACTER_RANGES: &[(i64, &str)] = &[(1, "case-and-digits"), (2, "unicode")];
+
+/// A wiggly selector's `lock` by the project's "Lock Dimensions" switch.
+const WIGGLY_LOCKS: &[(i64, &str)] = &[(0, "apart"), (1, "together")];
 
 /// Whether range units of `code` count in percent: anything but index units.
 fn in_percent(code: f64) -> bool {

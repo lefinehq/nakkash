@@ -9,7 +9,7 @@
 //! With a beat grid, the moments where moves start after a hold are moved
 //! to the nearest beat, in order.
 //!
-//! [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d78-generated-variants-move-along-measured-axes-and-pass-when-they-add-no-error
+//! [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D078-generated-variants-move-along-measured-axes-and-pass-when.md
 
 use std::collections::BTreeMap;
 use std::fmt;

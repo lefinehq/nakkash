@@ -1,0 +1,8 @@
+### D154. A posterize cuts each channel into bands of equal width
+
+- **Decision:** `posterize` cuts each straight colour channel, 0 to 1, into `level` bands of equal width, white in the top one, and draws every level in band k as k/(`level` − 1). `level` is rounded to a whole number and held to 2 to 255; alpha is kept. Two levels split at mid grey; three draw below a third as black, to two thirds as mid grey, then white; 255 move no 8-bit level by more than one step. A level a hair short of a band's lower edge from float rounding (1/10,000 of a band) counts in it, so 8-bit levels fall in the bands they would in integers. The import maps Posterize (`ADBE Posterize`) to it, Level as `level`.
+- **Why:**
+  - **Verified:** the parameter, its range 2 to 255 and its default 7, read off the effect definition the Gradient Backgrounds template keeps; that the template's posterizes sit at 255, which this mapping leaves within one 8-bit step of the layer.
+  - **Measured** on frame 300 of compositions 01, 04 and 07, where design layers also posterize to 12 levels: the posterizes change 88 %, 90 % and 86 % of pixels, by 1.4, 2.5 and 2.9 levels on average.
+  - **Derived:** bands of equal width drawn evenly from black to white are how Photoshop's posterize, which the effect shares a name and range with, is documented to behave; the original's exact band edges were not measured against a reference render. A mapping that rounds (bands of half width at the ends) is the other common reading.
+- **Consequences:** a project posterizing to few levels is the evidence to tell the two readings apart. The GPU path leaves the effect to the CPU (D74).

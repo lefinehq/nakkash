@@ -7,7 +7,7 @@
 //!   component at a time instead, as each then fits on its own.
 //! - A source text expression whose text never changes sets the text.
 //!
-//! [D38]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d38-expressions-are-baked-at-import
+//! [D38]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D038-expressions-are-baked-at-import.md
 
 use nakkash_expr::Dialect;
 use nakkash_expr::fit::{Fitted, fit, fit_together};
@@ -411,7 +411,7 @@ impl<'p> Walk<'p> {
     /// document's first characters and paragraph, as the original sets the
     /// text an expression gives.
     ///
-    /// [D92]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d92-a-text-layers-words-may-be-keyed
+    /// [D92]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D092-a-text-layer-words-may-be-keyed.md
     pub(super) fn baked_document(
         &mut self,
         bake: &Bake,

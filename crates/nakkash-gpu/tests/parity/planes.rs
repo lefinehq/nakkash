@@ -5,7 +5,7 @@
 //! camera; by footprint, as a projected layer is, and by box, as a corner
 //! pin is ([D89]).
 //!
-//! [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+//! [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
 
 use nakkash_raster::kurbo::Affine;
 use nakkash_raster::{Accelerator, Filter, Homography, Landing, Pixels, Texels, project_on_cpu};

@@ -42,7 +42,7 @@ pub struct TextContent {
     /// held from its key to the next, the first before it ([D92]). Empty when
     /// its words do not change.
     ///
-    /// [D92]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d92-a-text-layers-words-may-be-keyed
+    /// [D92]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D092-a-text-layer-words-may-be-keyed.md
     pub keys: Vec<TextKey>,
 }
 
@@ -64,7 +64,7 @@ impl TextContent {
     /// styles count the characters and paragraphs of its own words, so they
     /// do not carry over to others.
     ///
-    /// [D92]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d92-a-text-layers-words-may-be-keyed
+    /// [D92]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D092-a-text-layer-words-may-be-keyed.md
     pub fn with_words(&self, words: &str) -> TextContent {
         let paragraph = self.paragraphs.first().cloned().unwrap_or_default();
         TextContent {

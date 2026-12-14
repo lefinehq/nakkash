@@ -18,7 +18,7 @@ use serde::ser::{Serialize, SerializeMap, SerializeSeq, Serializer};
 use crate::Curve;
 use crate::anim::{EASING_EXPECTED, KEY_EXPECTED, PATH_EXPECTED, TRACK_EXPECTED};
 use crate::preset::Start;
-use crate::shorthand::{Behaviour, Font, Matte, Position, RectShape, Shutter};
+use crate::shorthand::{Behaviour, Bone, Font, Ik, Matte, Position, RectShape, Shutter};
 use crate::units::{Color, SignedTime, Size, Time};
 use crate::when::{Moment, Moments};
 
@@ -35,7 +35,7 @@ pub(crate) trait Form {
 pub(crate) struct SceneDoc {
     /// Also read under its old name, `motion` ([D73]).
     ///
-    /// [D73]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d73-the-project-is-named-nakkash
+    /// [D73]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D073-the-project-is-named-nakkash.md
     #[serde(alias = "motion")]
     pub(crate) nakkash: Present<Number>,
     pub(crate) size: Present<Shorthand<Size>>,
@@ -87,6 +87,7 @@ pub(crate) struct LayerDoc {
     pub(crate) audio: Present<String>,
     pub(crate) pivot: Present<bool>,
     pub(crate) camera: Present<bool>,
+    pub(crate) bone: Present<Shorthand<Bone>>,
     pub(crate) font: Present<Shorthand<Font>>,
     pub(crate) fill: Present<serde_json::Value>,
     pub(crate) style: Object<StyleDoc>,
@@ -112,6 +113,7 @@ pub(crate) struct LayerDoc {
     pub(crate) exit: Present<Shorthand<Behaviour>>,
     pub(crate) anim: Object<AnimDoc>,
     pub(crate) parent: Present<String>,
+    pub(crate) ik: Present<Shorthand<Ik>>,
     pub(crate) span: Present<Shorthand<Moments>>,
     pub(crate) offset: Present<Shorthand<Moment>>,
     pub(crate) stretch: Present<Number>,
@@ -128,6 +130,11 @@ pub(crate) struct LayerDoc {
     pub(crate) three_d: Present<bool>,
     #[serde(rename = "auto-orient")]
     pub(crate) auto_orient: Present<String>,
+    pub(crate) check: Present<serde_json::Value>,
+    #[serde(rename = "seen-by")]
+    pub(crate) seen_by: Present<serde_json::Value>,
+    #[serde(rename = "hidden-from")]
+    pub(crate) hidden_from: Present<serde_json::Value>,
     /// Every other key, kept as JSON until its name is checked, so an unknown
     /// key is reported as unknown whatever its value.
     #[serde(flatten)]

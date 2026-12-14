@@ -50,6 +50,7 @@ impl NodeState {
             | ContentState::Video { .. } => Some(self.own_box),
             ContentState::Audio
             | ContentState::Pivot
+            | ContentState::Bone
             | ContentState::Camera
             | ContentState::Filter => None,
         };

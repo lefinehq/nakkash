@@ -27,7 +27,7 @@ use tracing::{info, warn};
 /// Set by `src/bin/motion.rs`, the command under its old name, so this one
 /// can say so ([D73]).
 ///
-/// [D73]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d73-the-project-is-named-nakkash
+/// [D73]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D073-the-project-is-named-nakkash.md
 const CALLED_AS: &str = "NAKKASH_CALLED_AS";
 
 /// Check, query, edit and render nakkash scenes, and inspect `.aep` projects.

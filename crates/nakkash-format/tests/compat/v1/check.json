@@ -1,0 +1,6 @@
+{"nakkash":1,"size":"480x270","fps":24,"dur":"1s","bg":"#F4EEE2",
+"layers":[
+{"id":"sun","rect":"80x80 r40","fill":"#F2A541","at":"470 10","check":{"offscreen":"intended","unsafe":"intended"}},
+{"id":"caption","text":"Hello","font":"Inter Variable 32 700","fill":"#F4EEE2","at":"center 230",
+ "style":{"stroke":"#3A3352","stroke-width":4},"check":{"contrast":"intended","easing":"intended","judder":"intended","overlap":"intended","text_hold":"intended"}}
+]}

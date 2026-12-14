@@ -7,7 +7,7 @@
 //! the bake's, and a track and a cutout with the same prompts share one.
 //! The finished matte goes to the baked store as an asset.
 //!
-//! [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d85-baked-results-enter-the-scene-as-requests-on-video-layers
+//! [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D085-baked-results-enter-the-scene-as-requests-on-video-layers.md
 
 use std::fs;
 use std::path::PathBuf;

@@ -152,7 +152,7 @@ fn apply_changes(doc: &Document, edit: &Edit) -> Result<(Value, Target)> {
     // one starts from the key as the style gives it, and a key the layer
     // only inherits cannot be removed from it.
     //
-    // [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d91-an-agent-fills-a-template-through-a-pinned-instance-a-brief-and-one-merge-point
+    // [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md
     let styled = match (
         &target,
         raw[LAYERS]

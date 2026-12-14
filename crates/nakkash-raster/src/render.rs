@@ -40,7 +40,7 @@ pub enum Quality {
     /// is drawn at its own size and laid down ([D76]). For delivered
     /// frames and golden images.
     ///
-    /// [D76]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d76-a-composition-is-drawn-at-the-size-it-lands-at
+    /// [D76]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D076-a-composition-is-drawn-at-the-size-it-lands-at.md
     #[default]
     Precise,
     /// 8- and 16-bit integers, and every layer drawn at the size it lands
@@ -54,7 +54,7 @@ pub enum Simd {
     /// The fastest the processor has. Frames are identical on one kind of
     /// processor, and may differ in the last bit between kinds ([D12]).
     ///
-    /// [D12]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d12-what-repeatable-means
+    /// [D12]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D012-what-repeatable-means.md
     #[default]
     Native,
     /// Plain scalar code: slower, and the same bits on every processor, so
@@ -104,7 +104,7 @@ impl RenderOptions {
 /// `simd128` or `fallback`. Frames drawn natively may differ in the last
 /// bit between levels ([D12]), so a record of them is kept per level.
 ///
-/// [D12]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d12-what-repeatable-means
+/// [D12]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D012-what-repeatable-means.md
 pub fn simd_level() -> &'static str {
     let native = RenderOptions {
         simd: Simd::Native,
@@ -162,7 +162,7 @@ pub fn render_with(
 /// # Errors
 /// As [`render_with`], or a failure of the accelerator.
 ///
-/// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d74-an-opt-in-gpu-path-approximates-the-cpu-reference
+/// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
 pub fn render_on(
     frame: &Frame,
     width: u32,
@@ -301,7 +301,7 @@ impl Drawn {
     /// `accel` when there is one, so what is laid, mixed and changed after
     /// stays there ([D74]), else on the CPU.
     ///
-    /// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d74-an-opt-in-gpu-path-approximates-the-cpu-reference
+    /// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
     fn into_working(self, accel: Option<&dyn Accelerator>) -> Result<Surface> {
         match accel {
             Some(accel) => self.into_held(accel),
@@ -424,7 +424,7 @@ struct Painter<'a> {
     canvas: Option<Surface>,
     /// What the float canvas's work is handed to, if anything ([D74]).
     ///
-    /// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d74-an-opt-in-gpu-path-approximates-the-cpu-reference
+    /// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
     accel: Option<&'a dyn Accelerator>,
     /// Whether the context drew anything since it was last laid on the
     /// canvas.
@@ -436,7 +436,7 @@ struct Painter<'a> {
     /// Where its px lie on the frame, which strokes measured on the screen
     /// are drawn by ([D128]).
     ///
-    /// [D128]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d128-a-strokes-width-may-be-measured-on-the-screen
+    /// [D128]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D128-a-stroke-width-may-be-measured-on-the-screen.md
     screen: Screen,
 }
 
@@ -881,7 +881,7 @@ impl<'a> Painter<'a> {
     /// blend mode other than normal it is laid onto `below` in that mode
     /// by the same share rather than replacing it ([D115]).
     ///
-    /// [D115]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d115-an-adjusting-layer-blends-its-result-in-its-blend-mode
+    /// [D115]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D115-an-adjusting-layer-blends-its-result-in-its-blend-mode.md
     ///
     /// A projected filter's region is drawn on its plane, masks included,
     /// and laid onto the canvas; its effects run on the canvas, measured by
@@ -1260,7 +1260,7 @@ impl<'a> Painter<'a> {
     /// canvas through each of its maps, then blended with `opacity`, its
     /// blend mode and its matte, as a flat layer is.
     ///
-    /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d58-25d-layers-are-planes-projected-through-a-camera
+    /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
     fn projected(
         &mut self,
         layer: &Layer,
@@ -1299,7 +1299,7 @@ impl<'a> Painter<'a> {
     /// layer is, then all composited px by px, the farthest first
     /// ([`crossing::composite`]), and laid on what is below.
     ///
-    /// [D131]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d131-planes-that-cross-are-resolved-px-by-px
+    /// [D131]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D131-planes-that-cross-are-resolved-px-by-px.md
     fn crossing(&mut self, group: &Layer, parent: Affine) -> Result<()> {
         let to_canvas = Homography::from(parent);
         let mut planes = Vec::with_capacity(group.children.len());
@@ -1436,7 +1436,7 @@ impl<'a> Painter<'a> {
     /// when nothing follows it; when effects follow it, what they drew is
     /// laid through each moment's map relative to the frame's.
     ///
-    /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+    /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
     fn pinned(
         &mut self,
         layer: &Layer,
@@ -1767,7 +1767,7 @@ impl<'a> Painter<'a> {
     /// Draws a stroke measured on the screen ([D128]): built in px of the
     /// frame and laid back onto this painter's grid ([`screen::lay`]).
     ///
-    /// [D128]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d128-a-strokes-width-may-be-measured-on-the-screen
+    /// [D128]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D128-a-stroke-width-may-be-measured-on-the-screen.md
     fn screen_stroke(&mut self, draw: &PathDraw, stroke: &StrokeStyle, transform: Affine) {
         let Some(laid) = screen::lay(&draw.path, stroke, transform, &self.screen) else {
             return;

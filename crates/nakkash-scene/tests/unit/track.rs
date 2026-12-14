@@ -529,3 +529,94 @@ fn a_held_spatial_span_jumps_as_a_whole() {
     assert_eq!(t.sample_near(10.1, 9.9), p(0.0, 0.0));
     assert_eq!(t.sample_near(9.9, 10.1), p(30.0, 40.0));
 }
+
+/// A path value read from path data.
+fn path(data: &str) -> Value {
+    Value::Path(data.parse().unwrap())
+}
+
+/// A linear path track at 10 fps through `keys`.
+fn paths(keys: &[(f64, &str)]) -> Track {
+    let keys = keys
+        .iter()
+        .map(|&(frame, data)| KeySpec::linear(frame, path(data)))
+        .collect();
+    Track::new(ValueType::Path, keys, 10.0, false)
+}
+
+/// The points of the vertices of a path value.
+fn points(value: &Value) -> Vec<[f64; 2]> {
+    value
+        .as_path()
+        .unwrap()
+        .vertices()
+        .map(|v| v.point)
+        .collect()
+}
+
+#[test]
+fn an_open_path_grows_out_of_its_end_to_a_key_with_more_vertices() {
+    // The line gains a vertex of no length on its end, which then moves
+    // out to the third vertex of the other key.
+    let track = paths(&[(0.0, "M0,0 L100,0"), (10.0, "M0,100 L100,100 L100,200")]);
+    assert_eq!(track.sample(5.0), path("M0,50 L100,50 L100,100"));
+}
+
+#[test]
+fn a_closed_path_grows_out_of_its_start_to_a_key_with_more_vertices() {
+    // The triangle gains a vertex on its start after its last, so the
+    // square's fourth vertex moves there from the start.
+    let track = paths(&[
+        (0.0, "M0,0 L100,0 L100,100 Z"),
+        (10.0, "M0,0 L100,0 L100,100 L0,100 Z"),
+    ]);
+    assert_eq!(
+        points(&track.sample(5.0)),
+        [[0.0, 0.0], [100.0, 0.0], [100.0, 100.0], [0.0, 50.0]]
+    );
+}
+
+#[test]
+fn every_key_draws_its_own_outline_with_the_most_vertices() {
+    let track = paths(&[(0.0, "M0,0 L100,0"), (10.0, "M0,100 L100,100 L100,200")]);
+    assert_eq!(track.sample(0.0), path("M0,0 L100,0 L100,0"));
+    assert_eq!(track.sample(10.0), path("M0,100 L100,100 L100,200"));
+}
+
+#[test]
+fn a_span_draws_with_its_first_keys_closure() {
+    let track = paths(&[
+        (0.0, "M0,0 L100,0 L100,100"),
+        (10.0, "M0,0 L100,0 L100,100 L0,0 Z"),
+    ]);
+    assert!(!track.sample(9.0).as_path().unwrap().closed());
+    assert!(track.sample(10.0).as_path().unwrap().closed());
+}
+
+#[test]
+fn keys_apart_by_a_closing_point_on_the_start_move_vertex_by_vertex() {
+    // The second key's last point lands on its start, so it reads as one
+    // vertex fewer; the vertex it gains sits where the first key's last
+    // point rounds off the start, and nothing sweeps across the outline.
+    let track = paths(&[
+        (0.0, "M10,0 C20,0 20,10 10,10 C0,10 0,0.1 10,0.1 Z"),
+        (10.0, "M20,0 C40,0 40,20 20,20 C0,20 0,0 20,0 Z"),
+    ]);
+    let half = points(&track.sample(5.0));
+    assert_eq!(half.len(), 3);
+    let [x, y] = half[2];
+    assert!(close(x, 15.0) && close(y, 0.05), "{x},{y}");
+}
+
+#[test]
+fn keys_that_draw_one_outline_with_different_vertex_counts_are_constant() {
+    // The second key is the first with a vertex of no length on its end.
+    assert!(paths(&[(0.0, "M0,0 L100,0"), (10.0, "M0,0 L100,0 L100,0")]).is_constant());
+    assert!(!paths(&[(0.0, "M0,0 L100,0"), (10.0, "M0,0 L100,0 L100,9")]).is_constant());
+}
+
+#[test]
+#[should_panic(expected = "path keys all with vertices or none")]
+fn a_path_key_without_vertices_among_keys_with_some_is_rejected() {
+    paths(&[(0.0, "M0,0 L100,0 Z"), (10.0, "")]);
+}

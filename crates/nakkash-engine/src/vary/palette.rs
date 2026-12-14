@@ -8,7 +8,7 @@
 //! WCAG luminance under every scheme but `brand`, so every contrast ratio
 //! between two of them is the master's.
 //!
-//! [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d78-generated-variants-move-along-measured-axes-and-pass-when-they-add-no-error
+//! [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D078-generated-variants-move-along-measured-axes-and-pass-when.md
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;

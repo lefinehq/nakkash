@@ -19,10 +19,12 @@ fn words(bounds: Rect, anchors: Rect) -> Sweep {
 fn a_sweep_grows_by_each_frame_and_keeps_its_largest_box() {
     let first = Sweep::of(
         Rect::new(0.0, 0.0, 100.0, 10.0),
+        Rect::new(0.0, 0.0, 100.0, 10.0),
         Point::new(50.0, 5.0),
         false,
     );
     let next = Sweep::of(
+        Rect::new(80.0, 0.0, 130.0, 40.0),
         Rect::new(80.0, 0.0, 130.0, 40.0),
         Point::new(90.0, 20.0),
         false,
@@ -40,8 +42,8 @@ fn a_sweep_grows_by_each_frame_and_keeps_its_largest_box() {
 
 #[test]
 fn a_sweep_bleeds_only_when_every_frame_may() {
-    let shape = Sweep::of(Rect::ZERO, Point::ZERO, true);
-    let text = Sweep::of(Rect::ZERO, Point::ZERO, false);
+    let shape = Sweep::of(Rect::ZERO, Rect::ZERO, Point::ZERO, true);
+    let text = Sweep::of(Rect::ZERO, Rect::ZERO, Point::ZERO, false);
     assert!(shape.and(shape).bleeds);
     assert!(!shape.and(text).bleeds);
 }

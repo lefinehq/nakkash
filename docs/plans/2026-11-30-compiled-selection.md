@@ -2,7 +2,7 @@ Status: Accepted · 2026-11-30
 
 # Selective runs that select
 
-**Goal:** a selective fidelity run ([D98](../design/decisions.md#d98-the-evaluator-decides-which-frames-a-change-can-affect-from-the-code-each-frame-ran)) draws only the frames a change can reach, with every exactness gate kept ([D106](../design/decisions.md#d106-the-evaluator-selects-frames-by-the-difference-of-the-compiled-code)). A check-only change draws nothing; a change to the glow draws the glow frames.
+**Goal:** a selective fidelity run ([D98](../design/decisions/D098-the-evaluator-decides-which-frames-a-change-can-affect-from.md)) draws only the frames a change can reach, with every exactness gate kept ([D106](../design/decisions/D106-the-evaluator-selects-frames-by-the-difference-of-the.md)). A check-only change draws nothing; a change to the glow draws the glow frames.
 
 ```text
 $ nakkash-eval compile --tree TB --target T --out base.compiled --cache CACHE

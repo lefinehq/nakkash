@@ -53,7 +53,7 @@ pub trait FollowPoints {
 /// tracks of the wrong length or a window of fewer than [`OVERLAP`] + 2
 /// frames.
 ///
-/// [D88]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d88-a-track-is-baked-once-and-applied-as-keys-on-pivots
+/// [D88]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D088-a-track-is-baked-once-and-applied-as-keys-on-pivots.md
 pub fn follow_all(
     tracker: &mut dyn FollowPoints,
     from: u32,

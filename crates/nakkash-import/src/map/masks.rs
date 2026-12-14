@@ -2,7 +2,7 @@
 //! ([D55]): its mode and the side it keeps, and what the scene cannot draw
 //! of it yet, reported.
 //!
-//! [D55]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d55-masks-are-items-that-cut-a-layers-content-before-its-effects
+//! [D55]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D055-masks-are-items-that-cut-a-layer-content-before-its-effects.md
 
 use std::collections::{HashMap, HashSet};
 

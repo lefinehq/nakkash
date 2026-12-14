@@ -5,7 +5,7 @@ use nakkash_format::property::Prop;
 use std::sync::Arc;
 
 use kurbo::Rect;
-use nakkash_format::shorthand::{MatteMode, RectShape};
+use nakkash_format::shorthand::{Bend, Bone, MatteMode, RectShape};
 use nakkash_format::{AudioContent, ImageContent, VideoContent};
 
 use crate::text::{TextKeyNode, TextNode};
@@ -43,6 +43,33 @@ pub struct CompGraph {
     pub shutter: nakkash_format::shorthand::Shutter,
     /// Nodes in paint order: the first is at the back.
     pub nodes: Vec<Node>,
+    /// Its two-bone chains, in the order they are solved: each after every
+    /// chain whose bones place its target, its pole or its upper bone
+    /// ([D127]).
+    ///
+    /// [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D127-bones-and-two-bone-ik-are-solved-before-layers-are-placed.md
+    pub chains: Vec<Chain>,
+}
+
+/// A two-bone chain of a composition, by the indices of its nodes: the
+/// solver turns `upper` and `lower` so that the tip of `lower` lands on
+/// `target`'s anchor ([D127]).
+///
+/// [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D127-bones-and-two-bone-ik-are-solved-before-layers-are-placed.md
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Chain {
+    /// The upper bone, the parent of `lower`.
+    pub upper: usize,
+    /// The lower bone, which wrote the `ik`.
+    pub lower: usize,
+    /// The node whose anchor the tip reaches for.
+    pub target: usize,
+    /// The node whose anchor the joint bends towards, if any.
+    pub pole: Option<usize>,
+    /// Which way the joint bends when no pole decides it.
+    pub bend: Bend,
+    /// Past its reach, the chain stretches to the target.
+    pub stretch: bool,
 }
 
 impl CompGraph {
@@ -80,6 +107,9 @@ pub enum NodeContent {
     Audio(Arc<AudioContent>),
     /// Nothing; other nodes move with it.
     Pivot,
+    /// Nothing; a pivot that runs for a length along its own X axis, which
+    /// a [`Chain`] may turn.
+    Bone(Bone),
     /// Nothing; the viewpoint of its composition's 3D nodes.
     Camera {
         /// It turns to look at its `target`.
@@ -124,7 +154,7 @@ pub struct Timing {
     /// How slowly its own time runs; negative runs backwards from `offset`.
     pub stretch: f64,
     /// Its content plays the time its `remap` gives, not its own time
-    /// ([D62](https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d62-a-layer-may-remap-the-time-of-its-content)).
+    /// ([D62](https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D062-a-layer-may-remap-the-time-of-its-content.md)).
     pub remaps: bool,
 }
 
@@ -261,7 +291,7 @@ pub struct Node {
     pub fill: [f64; 4],
     /// Its box in its own coordinates: a rect's or a composition's from the
     /// origin, a text layout's bounds, an image's `box`, or empty at the
-    /// origin for shapes and pivots.
+    /// origin for shapes, pivots and bones.
     pub bounds: Rect,
     /// The index of the node it moves with, if any.
     pub parent: Option<usize>,
@@ -274,12 +304,18 @@ pub struct Node {
     pub follows_at: (bool, bool),
     /// Masks that cut what it draws, in order; hidden ones are left out.
     pub mask: Vec<ItemNode>,
-    /// Effects on what it draws, in order; hidden ones are left out.
+    /// Effects on what it draws, in order; hidden ones and those that
+    /// hold its time ([`clock`](Node::clock)) are left out.
     pub fx: Vec<ItemNode>,
+    /// The items of its `fx` that hold its time on steps, in order
+    /// (`Role::Clock`, [D134]); hidden ones are left out.
+    ///
+    /// [D134]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D134-a-layer-may-hold-its-time-on-steps.md
+    pub clock: Vec<ItemNode>,
     /// What is laid where it lands, in order; hidden ones are left out
     /// ([D99]).
     ///
-    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
     pub finish: Vec<ItemNode>,
     /// Left out of the frame; its children still move with it.
     pub hidden: bool,
@@ -301,6 +337,10 @@ pub struct Node {
     pub three_d: bool,
     /// How it turns by itself, along its path or to face the camera.
     pub auto_orient: nakkash_format::AutoOrient,
+    /// The cameras of its own list it is seen through ([D133]).
+    ///
+    /// [D133]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D133-a-layer-may-be-seen-through-some-cameras-only.md
+    pub seen: Seen,
     /// For each of `fx`, the node of its own list whose drawing it reads,
     /// if it reads one.
     pub inputs: Vec<Option<usize>>,
@@ -310,10 +350,37 @@ pub struct Node {
     /// For each of `fx`, the nodes of its own list a corner pin's corners
     /// rest on, top left first and clockwise, if it names them ([D89]).
     ///
-    /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+    /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
     pub pivots: Vec<Option<[usize; 4]>>,
 }
 
 #[cfg(test)]
 #[path = "../tests/unit/graph.rs"]
 mod tests;
+
+/// The cameras of its own list a node is seen through ([D133]), by their
+/// index in the list.
+///
+/// [D133]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D133-a-layer-may-be-seen-through-some-cameras-only.md
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Seen {
+    /// Through every camera, and the default view.
+    #[default]
+    Always,
+    /// Through these alone.
+    Only(Vec<usize>),
+    /// Through every camera but these, and the default view.
+    Except(Vec<usize>),
+}
+
+impl Seen {
+    /// Whether the node is seen while its composition is seen through
+    /// `camera`, a node of its list, or through the default view (`None`).
+    pub fn through(&self, camera: Option<usize>) -> bool {
+        match self {
+            Seen::Always => true,
+            Seen::Only(cameras) => camera.is_some_and(|c| cameras.contains(&c)),
+            Seen::Except(cameras) => camera.is_none_or(|c| !cameras.contains(&c)),
+        }
+    }
+}

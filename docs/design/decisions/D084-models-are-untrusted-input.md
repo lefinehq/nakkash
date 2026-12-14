@@ -1,0 +1,5 @@
+### D84. Models are untrusted input
+
+- **Decision:** nakkash takes ONNX graphs and raw constant tensors only, never a pickled checkpoint. Before a file enters the store, nakkash reads the graph's protobuf itself, with size caps, and refuses one that uses an operator domain other than the standard one (no custom operators), stores data outside the file, or is larger than the format allows (2 GiB). Exports from pickled weights are made outside nakkash, offline, in eval mode, with parity checked against the upstream module; only their ONNX output is imported, by hash. A Rust dependency added for inference is vendored and scanned before it is added.
+- **Why:** pickle runs code when loaded; ONNX external data has had path-traversal and link vulnerabilities; custom operator libraries load native code into the session. Reading the graph ourselves before the runtime sees it closes all three, and costs one pass over the file when it enters the store.
+- **Not now:** sandboxing the bake process beyond an ordinary user process; model scanners as a gate.

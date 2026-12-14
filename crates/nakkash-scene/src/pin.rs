@@ -7,7 +7,7 @@
 //! canvas, taken into the pinned layer's own coordinates. Its value then
 //! moves it from there.
 //!
-//! [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+//! [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
 
 use std::fmt;
 
@@ -150,8 +150,8 @@ pub fn effect_box(graph: &SceneGraph, node: &NodeState, around: Rect) -> Rect {
 /// A 3D one runs them in its own coordinates, before its plane, as an
 /// uncollapsed layer does.
 ///
-/// [D54]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d54-a-collapsed-composition-draws-into-the-canvas-it-sits-in
-/// [D120]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d120-a-collapsed-shape-or-text-layer-runs-its-effects-after-its-transform
+/// [D54]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D054-a-collapsed-composition-draws-into-the-canvas-it-sits-in.md
+/// [D120]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D120-a-collapsed-shape-or-text-layer-runs-its-effects-after-its.md
 pub fn collapses(compiled: &Node, node: &NodeState) -> bool {
     compiled.collapse
         && match node.content {

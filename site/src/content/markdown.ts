@@ -82,7 +82,7 @@ export type Heading = { level: number; id: string; text: string };
 
 /**
  * Gives every heading the id GitHub would give it, so links written for the
- * repository (`decisions.md#d18-naming-rule`) land on the site too.
+ * repository (`decisions/D018-naming-rule.md`) land on the site too.
  */
 export function anchorHeadings(tokens: Token[]): Heading[] {
   const slugger = new GithubSlugger();

@@ -4,7 +4,7 @@
 //! already has, and `typefaces`, only the font families it already uses.
 //! Edits are checked against them where they are made.
 //!
-//! [D51]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d51-locks-are-refused-in-the-edit
+//! [D51]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D051-locks-are-refused-in-the-edit.md
 
 use std::fmt;
 

@@ -2,7 +2,7 @@
 //! names a lock in its `fonts`, and the [`LayoutJudge`] that holds
 //! candidate font files against the text a project stored.
 //!
-//! [D39]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d39-fonts-are-resolved-before-a-render
+//! [D39]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D039-fonts-are-resolved-before-a-render.md
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -76,7 +76,7 @@ pub fn missing_fonts(scene: &Scene, fonts: &FontSet) -> Vec<FontAsk> {
 /// fetch of an import has to find. The import names the others by their
 /// faces' own names ([D61]).
 ///
-/// [D61]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d61-a-font-is-found-by-the-names-its-face-gives-itself
+/// [D61]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D061-a-font-is-found-by-the-names-its-face-gives-itself.md
 pub fn unnamed_fonts(scene: &Scene, fonts: &FontSet) -> Vec<FontAsk> {
     missing_fonts(scene, fonts)
         .into_iter()

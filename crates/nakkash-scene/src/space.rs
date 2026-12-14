@@ -5,7 +5,7 @@
 //! Space is in px with X to the right, Y down and Z away from the viewer, so
 //! a turn about Z is clockwise on screen, as `rotate` is on a flat layer.
 //!
-//! [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d58-25d-layers-are-planes-projected-through-a-camera
+//! [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
 
 use std::cmp::Ordering;
 
@@ -45,7 +45,7 @@ pub fn local_matrix(values: &[Value]) -> DMat4 {
 /// `turn` before its orientation and rotations when it turns by itself
 /// ([D129]): towards the camera, or along its path.
 ///
-/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the-camera
+/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the.md
 ///
 /// # Panics
 /// If `values` does not follow the registry's types.
@@ -317,7 +317,7 @@ pub fn camera_matrix(values: &[Value], aims: bool) -> DMat4 {
 /// orientation and rotations: towards its target ([`camera_matrix`]), or
 /// along its path ([D129]).
 ///
-/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the-camera
+/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the.md
 ///
 /// # Panics
 /// If `values` does not follow the registry's types.

@@ -37,6 +37,7 @@ pub(super) fn report(means: &[[f64; CELLS]], fps: f64) -> Report {
         violations: runs
             .into_iter()
             .map(|(first, last, worst)| Violation {
+                copies: Vec::new(),
                 severity: Severity::Error,
                 code: Code::Flash,
                 address: scene.clone(),

@@ -103,7 +103,7 @@ fn a_layer_reads_its_keys_through_its_styles() {
 /// A style may hold a finish ([D99]): a layer that inherits it reads the
 /// finish as its own, and a finish it writes itself wins whole.
 ///
-/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
 #[test]
 fn a_style_holds_a_finish_and_the_layers_own_wins_whole() {
     let raw = scene(

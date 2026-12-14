@@ -42,7 +42,7 @@
 //! | `realloc`, another class | a new block, then the kept bytes copied | as `alloc`, then the kept bytes copied | as `alloc`: past the kept bytes, poison |
 //! | `dealloc` | – | kept if the cap allows it, else unmapped | a kept block filled with poison |
 //!
-//! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+//! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
 
 use std::alloc::Layout;
 use std::ptr::NonNull;
@@ -63,7 +63,7 @@ use super::{Route, route};
 /// was sized for. A caller that knows how many frames it draws at once
 /// sets twice that.
 ///
-/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
 pub const STALE_TICKS: u64 = 4;
 
 /// What the store has done since the process started, and what it holds.

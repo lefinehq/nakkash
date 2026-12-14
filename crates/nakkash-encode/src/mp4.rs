@@ -7,7 +7,7 @@
 //! a player can start before the whole file has arrived ("fast start").
 //! That costs one copy of the samples on disk, never in memory.
 //!
-//! [D46]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d46-video-is-encoded-in-a-crate-of-its-own-behind-one-codec-trait
+//! [D46]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D046-video-is-encoded-in-a-crate-of-its-own-behind-one-codec.md
 
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};

@@ -1,7 +1,7 @@
 //! [`Engine`]: compiles expressions once and runs them at any time, over a
 //! [`Host`], deterministically. The JavaScript engine stays inside ([D37]).
 //!
-//! [D37]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d37-engines-stay-behind-our-own-types
+//! [D37]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D037-engines-stay-behind-our-own-types.md
 
 use std::cell::{Cell, RefCell};
 use std::path::Path;

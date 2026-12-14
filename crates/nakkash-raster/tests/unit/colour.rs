@@ -3,6 +3,7 @@
 use vello_cpu::kurbo::Affine;
 
 use super::*;
+use crate::effect::Effect;
 use crate::style::Color;
 
 /// One pixel of straight `rgba`, premultiplied.
@@ -66,6 +67,112 @@ fn tint_maps_luma_between_black_and_white() {
         after(tint, &half, [0.0, 1.0, 0.0, 1.0]),
         [0.2935, 0.7935, 0.2935, 1.0],
     );
+}
+
+/// Shadows red, midtones green, highlights blue, nothing of the original.
+fn red_green_blue(blend: f32) -> [ParamValue; 4] {
+    [
+        color(1.0, 0.0, 0.0),
+        color(0.0, 1.0, 0.0),
+        color(0.0, 0.0, 1.0),
+        Number(blend),
+    ]
+}
+
+#[test]
+fn tritone_picks_shadows_midtones_and_highlights_at_their_lumas() {
+    let values = red_green_blue(0.0);
+    close(
+        after(tritone, &values, [0.0, 0.0, 0.0, 1.0]),
+        [1.0, 0.0, 0.0, 1.0],
+    );
+    close(
+        after(tritone, &values, [0.5, 0.5, 0.5, 0.25]),
+        [0.0, 1.0, 0.0, 0.25],
+    );
+    close(
+        after(tritone, &values, [1.0, 1.0, 1.0, 1.0]),
+        [0.0, 0.0, 1.0, 1.0],
+    );
+}
+
+#[test]
+fn tritone_mixes_the_two_stops_either_side_of_a_luma() {
+    let values = red_green_blue(0.0);
+    // A quarter grey lies halfway from shadows to midtones.
+    close(
+        after(tritone, &values, [0.25, 0.25, 0.25, 1.0]),
+        [0.5, 0.5, 0.0, 1.0],
+    );
+    // Three-quarter grey lies halfway from midtones to highlights.
+    close(
+        after(tritone, &values, [0.75, 0.75, 0.75, 1.0]),
+        [0.0, 0.5, 0.5, 1.0],
+    );
+    // Pure green reads by its luma, 0.587: 0.174 of the way past midtones.
+    close(
+        after(tritone, &values, [0.0, 1.0, 0.0, 1.0]),
+        [0.0, 0.826, 0.174, 1.0],
+    );
+}
+
+#[test]
+fn tritone_keeps_its_blend_of_the_original() {
+    // Black toned red, with three quarters of black kept.
+    close(
+        after(tritone, &red_green_blue(0.75), [0.0, 0.0, 0.0, 1.0]),
+        [0.25, 0.0, 0.0, 1.0],
+    );
+    // All of the original kept changes nothing.
+    close(
+        after(tritone, &red_green_blue(1.0), [0.2, 0.6, 0.9, 0.5]),
+        [0.2, 0.6, 0.9, 0.5],
+    );
+}
+
+#[test]
+fn tritone_at_one_colour_floods_the_layer_and_keeps_its_alpha() {
+    // The template's use: every stop white turns the layer to a white matte.
+    let white = [
+        color(1.0, 1.0, 1.0),
+        color(1.0, 1.0, 1.0),
+        color(1.0, 1.0, 1.0),
+        Number(0.0),
+    ];
+    close(
+        after(tritone, &white, [0.1, 0.3, 0.7, 0.4]),
+        [1.0, 1.0, 1.0, 0.4],
+    );
+    assert_eq!(after(tritone, &white, [0.0; 4]), [0.0; 4]);
+}
+
+#[test]
+fn tritone_plan_reads_its_values_in_order() {
+    let values = red_green_blue(0.3);
+    let plan = tritone_plan(
+        &values,
+        &Space {
+            transform: Affine::IDENTITY,
+            bounds: None,
+            input: None,
+            time: 0.0,
+            sound: None,
+            outline: None,
+            totals: Vec::new(),
+        },
+    );
+    assert_eq!(
+        plan,
+        Tritone {
+            shadows: [1.0, 0.0, 0.0],
+            midtones: [0.0, 1.0, 0.0],
+            highlights: [0.0, 0.0, 1.0],
+            blend: 0.3,
+        }
+    );
+    // Lumas beyond the ends pick the ends.
+    assert_eq!(plan.pick(-0.5), [1.0, 0.0, 0.0]);
+    assert_eq!(plan.pick(1.5), [0.0, 0.0, 1.0]);
 }
 
 #[test]
@@ -405,4 +512,73 @@ fn legacy_brightness_contrast_is_a_line_about_mid_grey_clipped_at_the_end() {
     assert_eq!(brightness_contrast_of(0.3, -1.0, 1, 0.9), 0.5);
     // The result is clipped.
     assert_eq!(brightness_contrast_of(1.0, 0.0, 1, 0.3), 1.0);
+}
+
+#[test]
+fn posterize_cuts_each_channel_into_bands_of_equal_width() {
+    let two = Posterize { levels: 2.0 };
+    assert_eq!(two.level(0.0), 0.0);
+    assert_eq!(two.level(0.49), 0.0);
+    assert_eq!(two.level(0.5), 1.0);
+    assert_eq!(two.level(1.0), 1.0);
+    // Three bands: below a third black, to two thirds mid grey, then white.
+    let three = Posterize { levels: 3.0 };
+    assert_eq!(three.level(0.3), 0.0);
+    assert_eq!(three.level(0.34), 0.5);
+    assert_eq!(three.level(0.66), 0.5);
+    assert_eq!(three.level(0.67), 1.0);
+    // Levels past the ends are held at them first.
+    assert_eq!(three.level(-0.2), 0.0);
+    assert_eq!(three.level(1.5), 1.0);
+}
+
+#[test]
+fn posterize_at_every_level_count_keeps_black_and_white_and_never_falls() {
+    for levels in 2..=255 {
+        let plan = Posterize {
+            levels: levels as f32,
+        };
+        assert_eq!(plan.level(0.0), 0.0, "{levels}");
+        assert_eq!(plan.level(1.0), 1.0, "{levels}");
+        let out: Vec<f32> = (0..=255).map(|k| plan.level(k as f32 / 255.0)).collect();
+        assert!(out.windows(2).all(|w| w[1] >= w[0]), "{levels}");
+        // Exactly `levels` levels come out of all 256 8-bit levels.
+        let mut distinct = out.clone();
+        distinct.dedup();
+        assert_eq!(distinct.len(), levels.min(256), "{levels}");
+    }
+}
+
+#[test]
+fn posterize_at_255_levels_moves_no_8_bit_level_by_more_than_one_step() {
+    let plan = Posterize { levels: 255.0 };
+    for k in 0..=255 {
+        let level = k as f32 / 255.0;
+        let moved = (plan.level(level) - level).abs() * 255.0;
+        assert!(moved <= 1.01, "{k}: {moved}");
+    }
+}
+
+#[test]
+fn posterize_works_on_straight_colour_and_keeps_alpha() {
+    // Half-covered mid-red at 4 levels: the straight 0.6 falls in the
+    // third band, two thirds, and alpha stays a half.
+    close(
+        after(posterize, &[Number(4.0)], [0.6, 0.1, 0.9, 0.5]),
+        [2.0 / 3.0, 0.0, 1.0, 0.5],
+    );
+    close(
+        after(posterize, &[Number(4.0)], [0.0, 0.0, 0.0, 0.0]),
+        [0.0, 0.0, 0.0, 0.0],
+    );
+}
+
+#[test]
+fn posterize_plan_rounds_and_holds_its_levels() {
+    let space = Space::default();
+    assert_eq!(posterize_plan(&[Number(6.6)], &space).levels, 7.0);
+    assert_eq!(posterize_plan(&[Number(1.0)], &space).levels, 2.0);
+    assert_eq!(posterize_plan(&[Number(400.0)], &space).levels, 255.0);
+    let effect = Effect::new("posterize", &[]).unwrap();
+    assert_eq!(effect.values()[0], Number(7.0));
 }

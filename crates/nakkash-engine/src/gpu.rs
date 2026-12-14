@@ -1,7 +1,7 @@
 //! The optional GPU backend ([D74]), behind the engine's `gpu` feature: a
 //! tool asks for it here and hands it to a [`Session`](crate::Session).
 //!
-//! [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d74-an-opt-in-gpu-path-approximates-the-cpu-reference
+//! [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
 
 use std::sync::Arc;
 

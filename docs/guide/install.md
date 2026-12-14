@@ -47,7 +47,7 @@ Sound in an MP4 file needs the system's AAC encoder, which nakkash uses on macOS
 
 ## Optional: learned models
 
-The commands that use learned models, `nakkash ml`, are behind the CLI's `ml` feature, which the default build leaves off so that it links no inference runtime ([D80](../design/decisions.md#d80-learned-models-run-in-a-bake-never-in-a-render)):
+The commands that use learned models, `nakkash ml`, are behind the CLI's `ml` feature, which the default build leaves off so that it links no inference runtime ([D80](../design/decisions/D080-learned-models-run-in-a-bake-never-in-a-render.md)):
 
 ```sh
 cargo build --release --locked -p nakkash-cli --features ml

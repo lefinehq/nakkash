@@ -21,8 +21,8 @@
 //! and is measured over it; the import and the engine do not change, and
 //! the ledger records the colour.
 //!
-//! [D35]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d35-fidelity-is-measured-against-reference-renders
-//! [D69]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d69-a-reference-frame-passes-over-its-codec-floor
+//! [D35]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D035-fidelity-is-measured-against-reference-renders.md
+//! [D69]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D069-a-reference-frame-passes-over-its-codec-floor.md
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -115,7 +115,7 @@ pub struct Sample {
 /// reference was; other keys of the file, such as what it was measured
 /// from, are not read.
 ///
-/// [D69]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d69-a-reference-frame-passes-over-its-codec-floor
+/// [D69]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D069-a-reference-frame-passes-over-its-codec-floor.md
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 pub struct Floors {
     /// Each reference frame's failing-share floor, by its file name.
@@ -401,7 +401,7 @@ pub enum Rule {
     /// The headline: failing on no more than the frame's codec floor plus
     /// [`DiffOptions::PASSING`] ([D69]).
     ///
-    /// [D69]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d69-a-reference-frame-passes-over-its-codec-floor
+    /// [D69]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D069-a-reference-frame-passes-over-its-codec-floor.md
     Floor,
     /// Failing on no more than [`DiffOptions::PASSING`], whatever the floor.
     Strict,

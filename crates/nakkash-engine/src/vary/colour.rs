@@ -4,7 +4,7 @@
 //! A colour moved by a scheme keeps its luminance, so its contrast ratio
 //! with every other colour stays what it was ([D78]).
 //!
-//! [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d78-generated-variants-move-along-measured-axes-and-pass-when-they-add-no-error
+//! [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D078-generated-variants-move-along-measured-axes-and-pass-when.md
 
 /// A straight sRGB colour, each channel 0 to 1, and its alpha.
 pub(crate) type Rgba = [f64; 4];

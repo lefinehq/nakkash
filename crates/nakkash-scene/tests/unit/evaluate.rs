@@ -284,7 +284,7 @@ fn effects_are_evaluated_on_the_layer_clock() {
 /// A layer's finish ([D99]) is evaluated as its effects are, on its own
 /// clock, with its hidden items left out; the renderer reads it there.
 ///
-/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
 #[test]
 fn finishes_are_evaluated_on_the_layer_clock() {
     use nakkash_format::item::props::{
@@ -807,4 +807,123 @@ fn a_layer_that_does_not_turn_keeps_its_matrix_bit_for_bit() {
     let left_out = evaluate(&graph(&json("")), 4.0);
     assert_eq!(off.nodes[0].space, left_out.nodes[0].space);
     assert_eq!(off.nodes[1].transform, left_out.nodes[1].transform);
+}
+
+/// A 24 fps scene: `figure`, on twos (`posterize-time` 12), walks right
+/// under `rig`, a parent that rises; both move linearly over the second.
+const ON_TWOS: &str = r##"{"nakkash":1,"fps":24,"dur":"1s","layers":[
+  {"id":"rig","rect":"1x1","at":"0 0","anchor":[0,0],"anim":{"position":"0,0 -> 0,240 @0-24f linear"}},
+  {"id":"figure","rect":"10x10","at":"0 0","parent":"rig","anchor":[0,0],
+   "anim":{"position":"0,0 -> 240,0 @0-24f linear","opacity":"0 -> 1 @0-24f linear"},
+   "fx":[{"posterize-time":12},{"fill":"#FF0000","anim":{"opacity":"0 -> 1 @0-24f linear"}}]}]}"##;
+
+/// A held layer's own transform, values and effects change only on its
+/// steps, its parent moves on every frame, and the clock is not among the
+/// effects it is drawn with (D134).
+#[test]
+fn a_held_layer_steps_while_its_parent_moves_on() {
+    let g = graph(ON_TWOS);
+    let at = |frame: f64| {
+        let s = evaluate(&g, frame);
+        let figure = &s.nodes[1];
+        let fill = figure.fx[0].number(nakkash_format::item::props::FILL_EFFECT_OPACITY);
+        (
+            canvas(figure, 0.0, 0.0),
+            opacity(figure),
+            fill,
+            figure.fx.len(),
+        )
+    };
+    // Frame 3 is held at frame 2; its parent is at frame 3.
+    assert_eq!(at(3.0), ((20.0, 30.0), 2.0 / 24.0, 2.0 / 24.0, 1));
+    assert_eq!(at(2.0), ((20.0, 20.0), 2.0 / 24.0, 2.0 / 24.0, 1));
+    assert_eq!(at(4.0), ((40.0, 40.0), 4.0 / 24.0, 4.0 / 24.0, 1));
+    assert_eq!(evaluate(&g, 3.0).nodes[1].seconds, 2.0 / 24.0);
+}
+
+/// Every moment of a motion-blur shutter reads its frame's step, so a held
+/// layer does not move over it by itself; its parent moves on.
+#[test]
+fn a_held_layer_holds_over_the_shutter() {
+    let g = graph(ON_TWOS);
+    let moment = Moment {
+        frame: 3.4,
+        anchor: 3.0,
+    };
+    let figure = &evaluate_at(&g, moment).nodes[1];
+    assert_eq!(canvas(figure, 0.0, 0.0), (20.0, 34.0));
+    let node = evaluate_node_at(&g, None, moment, 1, Need::Draw).node;
+    assert_eq!(canvas(&node, 0.0, 0.0), (20.0, 34.0));
+}
+
+/// Without a clock, a layer is evaluated as it was, bit for bit.
+#[test]
+fn a_layer_without_a_clock_is_unchanged() {
+    let held = graph(ON_TWOS);
+    let free = graph(&ON_TWOS.replace(r#"{"posterize-time":12},"#, ""));
+    assert!(free.root.nodes[1].clock.is_empty());
+    assert_eq!(held.root.nodes[1].clock.len(), 1);
+    assert_eq!(
+        canvas(&evaluate(&free, 3.0).nodes[1], 0.0, 0.0),
+        (30.0, 30.0)
+    );
+    assert_eq!(evaluate(&free, 3.0).nodes[0], evaluate(&held, 3.0).nodes[0]);
+}
+
+/// Steps are counted on the canvas's clock, not the layer's: a layer that
+/// starts at frame 1 is held on the scene's even frames, as one that starts
+/// at 0 is (D134).
+#[test]
+fn a_held_layer_steps_on_its_canvas_clock() {
+    let g = graph(&ON_TWOS.replace(r#""id":"figure","#, r#""id":"figure","offset":"1f","#));
+    let at = |frame: f64| canvas(&evaluate(&g, frame).nodes[1], 0.0, 0.0).0;
+    // Its own frame is the scene's less one: held at the scene's frame 2,
+    // its own 1, on the scene's frames 2 and 3.
+    assert_eq!((at(2.0), at(3.0), at(4.0)), (10.0, 10.0, 30.0));
+}
+
+/// A room cut from a wide camera (frames 0 to 9) to a top one (10 to 19),
+/// with none showing from 20: a ceiling the top camera looks through and a
+/// label for the top view alone ([D133]).
+const SHOTS: &str = r#"{"nakkash":1,"fps":10,"dur":"3s","layers":[
+    {"id":"floor","rect":"400x400","3d":true},
+    {"id":"ceiling","rect":"400x400","3d":true,"z":-200,"hidden-from":["top"]},
+    {"id":"label","text":"Plan","seen-by":["top"]},
+    {"id":"wide","camera":true,"position":[960,540],"z":-900,"span":"0-10f"},
+    {"id":"top","camera":true,"position":[960,540],"z":-1400,"span":"10-20f"}]}"#;
+
+#[rstest]
+#[case::wide(5.0, (true, true, false))]
+#[case::top(15.0, (true, false, true))]
+#[case::the_default_view(25.0, (true, true, false))]
+fn a_layer_is_seen_through_the_cameras_it_names(
+    #[case] frame: f64,
+    #[case] floor_ceiling_label: (bool, bool, bool),
+) {
+    let g = graph(SHOTS);
+    let state = evaluate(&g, frame);
+    let shown = |i: usize| state.nodes[i].shown;
+    assert_eq!((shown(0), shown(1), shown(2)), floor_ceiling_label);
+}
+
+#[test]
+fn a_node_moment_sees_the_cameras_its_canvas_does() {
+    let g = graph(SHOTS);
+    for frame in [5.0, 15.0, 25.0] {
+        let whole = evaluate(&g, frame);
+        for i in 0..3 {
+            let alone = crate::evaluate_node_at(&g, None, Moment::at(frame), i, Need::Draw);
+            assert_eq!(alone.node.shown, whole.nodes[i].shown, "{frame} {i}");
+        }
+    }
+}
+
+#[test]
+fn seen_through_reads_the_camera_of_the_moment() {
+    use crate::Seen;
+    assert!(Seen::Always.through(None) && Seen::Always.through(Some(3)));
+    assert!(Seen::Only(vec![3]).through(Some(3)));
+    assert!(!Seen::Only(vec![3]).through(Some(4)) && !Seen::Only(vec![3]).through(None));
+    assert!(!Seen::Except(vec![3]).through(Some(3)));
+    assert!(Seen::Except(vec![3]).through(Some(4)) && Seen::Except(vec![3]).through(None));
 }

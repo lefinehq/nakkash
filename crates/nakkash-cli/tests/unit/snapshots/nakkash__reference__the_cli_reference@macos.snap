@@ -2450,6 +2450,67 @@ expression: text
           "long_help": null
         },
         {
+          "id": "gate",
+          "long": "gate",
+          "short": null,
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Report, and fail (exit 1) when a measure is past its limit: the gate's defaults, or with a file, the limits it names (D136)",
+          "long_help": null
+        },
+        {
+          "id": "rig",
+          "long": "rig",
+          "short": null,
+          "value_names": [
+            "RIG"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [
+            "report",
+            "gate"
+          ],
+          "help": "Split the figure into rig parts (head, torso, arms, hands, legs, feet, accessories), each a layer bound to a bone, arms and legs IK chains (D141)",
+          "long_help": null
+        },
+        {
+          "id": "no_caps",
+          "long": "no-caps",
+          "short": null,
+          "value_names": [
+            "NO_CAPS"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "With `--rig`: leave the parts as cut, not filled in under their children's joints",
+          "long_help": null
+        },
+        {
           "id": "json",
           "long": "json",
           "short": null,
@@ -3834,6 +3895,10 @@ expression: text
                 },
                 {
                   "name": "nakkash-template",
+                  "help": null
+                },
+                {
+                  "name": "nakkash-gradient-bg",
                   "help": null
                 }
               ],

@@ -2,7 +2,7 @@ Status: In progress · 2026-11-19
 
 # Object mattes and tracks from learned models
 
-**Goal:** cut an object out of a clip and track it, from a box drawn on one frame, with models that run on the user's own machine and are licensed for commercial use ([D80 to D88](../design/decisions.md#d80-learned-models-run-in-a-bake-never-in-a-render)). A render never infers: it reads what a bake made.
+**Goal:** cut an object out of a clip and track it, from a box drawn on one frame, with models that run on the user's own machine and are licensed for commercial use ([D80 to D88](../design/decisions/D080-learned-models-run-in-a-bake-never-in-a-render.md)). A render never infers: it reads what a bake made.
 
 ```json
 {"id":"phone","video":"footage/phone.mov","box":[1920,1080],

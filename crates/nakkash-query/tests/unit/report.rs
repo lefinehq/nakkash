@@ -5,6 +5,7 @@ use rstest::rstest;
 
 fn violation(severity: Severity, fix: Option<&str>) -> Violation {
     Violation {
+        copies: Vec::new(),
         severity,
         code: Code::Offscreen,
         address: "card".parse().unwrap(),

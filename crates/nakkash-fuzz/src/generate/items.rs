@@ -19,13 +19,14 @@ use crate::tree::ITEM_LISTS;
 
 /// The roles in the order a list holds them, with how many items of each
 /// a list draws, from and to.
-pub const ROLES: [(Role, i64, i64); 13] = [
+pub const ROLES: [(Role, i64, i64); 14] = [
     (Role::Group, 0, 1),
     (Role::Geometry, 1, 3),
     (Role::Modifier, 0, 1),
     (Role::Paint, 1, 2),
     (Role::Repeater, 0, 1),
     (Role::Effect, 1, 3),
+    (Role::Clock, 0, 1),
     (Role::Mask, 1, 2),
     (Role::Under, 0, 1),
     (Role::Over, 0, 1),

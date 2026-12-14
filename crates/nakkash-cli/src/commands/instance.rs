@@ -3,7 +3,7 @@
 //! template with. Every other command reads an instance through
 //! `Session::open`, as the scene it makes.
 //!
-//! [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d91-an-agent-fills-a-template-through-a-pinned-instance-a-brief-and-one-merge-point
+//! [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -159,7 +159,7 @@ fn apply(instance: &mut Instance, line: &str) -> Result<()> {
 /// the file holds, so only the values that changed are written again
 /// ([D105]), or pretty when there is no file yet.
 ///
-/// [D105]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d105-an-edit-writes-over-the-text-it-read
+/// [D105]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D105-an-edit-writes-over-the-text-it-read.md
 fn write(path: &Path, instance: &Instance) -> Result<()> {
     let json = instance.to_json();
     let text = match fs::read_to_string(path) {

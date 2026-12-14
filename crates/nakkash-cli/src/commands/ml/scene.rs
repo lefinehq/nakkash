@@ -9,7 +9,7 @@
 //! bake segments once, and a cutout and a track with the same prompts
 //! share one.
 //!
-//! [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d85-baked-results-enter-the-scene-as-requests-on-video-layers
+//! [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D085-baked-results-enter-the-scene-as-requests-on-video-layers.md
 
 use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};

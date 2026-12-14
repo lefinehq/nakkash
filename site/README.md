@@ -1,6 +1,6 @@
 # Documentation site
 
-The documentation site, built from the repository's own documents and code ([D100](../docs/design/decisions.md#d100-the-documentation-site-is-built-from-the-repositorys-documents-and-code)). It is a static site: `pnpm run build` writes a folder of pages, `dist/`, that any static host serves.
+The documentation site, built from the repository's own documents and code ([D100](../docs/design/decisions/D100-the-documentation-site-is-built-from-the-repository.md)). It is a static site: `pnpm run build` writes a folder of pages, `dist/`, that any static host serves.
 
 ```sh
 cd site

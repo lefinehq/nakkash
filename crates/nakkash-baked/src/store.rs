@@ -15,8 +15,8 @@ use nakkash_format::{Diagnostic, Kind, Result, Sha256, Sha256Hasher};
 /// hash or not at all. Reading checks the hash, so a damaged or replaced
 /// file is an error, never other bytes.
 ///
-/// [D82]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d82-a-model-lock-and-a-content-addressed-model-store
-/// [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d85-baked-results-enter-the-scene-as-requests-on-video-layers
+/// [D82]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D082-a-model-lock-and-a-content-addressed-model-store.md
+/// [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D085-baked-results-enter-the-scene-as-requests-on-video-layers.md
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Store {
     root: PathBuf,

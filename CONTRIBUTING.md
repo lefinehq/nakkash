@@ -7,7 +7,7 @@ Thank you for helping. This project aims to be a codebase people enjoy reading, 
 nakkash needs more than Rust code, and you are welcome whichever of these you are:
 
 - **Rust developers:** the renderer, the import, the encoders and the checks. Start with [Architecture](ARCHITECTURE.md) and the rules below.
-- **Motion designers:** tell us where a render looks wrong, which presets and easings you reach for, and what a professional result needs. Taste is judged by people, never by a model ([D20](docs/design/decisions.md#d20-quality-is-measured-in-five-layers), [D22](docs/design/decisions.md#d22-no-ai-judge)).
+- **Motion designers:** tell us where a render looks wrong, which presets and easings you reach for, and what a professional result needs. Taste is judged by people, never by a model ([D20](docs/design/decisions/D020-quality-is-measured-in-five-layers.md), [D22](docs/design/decisions/D022-no-ai-judge.md)).
 - **People who work in desktop compositing and editing tools:** import your own `.aep` projects and `.mogrt` templates, and open an issue when a frame does not match. A project that renders wrong is the most useful bug report we can get.
 
 ## Before you commit
@@ -20,13 +20,33 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-CI runs these commands on Linux on every pull request and again in the merge queue, and on Linux and macOS on each push to `development` and `main`. Pull requests also run the quick jobs (formatting, cargo-deny and the hygiene checks) and the examples' check: `cargo nextest run -p nakkash-cli --test examples`, which runs `nakkash check`, pixel gates included, on every scene in `examples/` and fails on anything it finds ([D107](docs/design/decisions.md#d107-every-shipped-example-passes-the-whole-check-on-every-pull-request)). Run it before you open a pull request that changes what a scene draws or what the check reports, or that edits an example: it takes about 4 minutes on four threads.
+CI runs these commands on Linux on every pull request and again in the merge queue, and on Linux and macOS on each push to `development` and `main`. Pull requests also run the quick jobs (formatting, cargo-deny and the hygiene checks) and the examples' check: `cargo nextest run -p nakkash-cli --test examples`, which runs `nakkash check`, pixel gates included, on every scene in `examples/` and fails on anything it finds ([D107](docs/design/decisions/D107-every-shipped-example-passes-the-whole-check-on-every-pull.md)). Run it before you open a pull request that changes what a scene draws or what the check reports, or that edits an example: it takes about 4 minutes on four threads.
 
 ## Branches
 
 - Open pull requests against `development`. They land through the merge queue: `gh pr merge --squash --auto` queues the pull request once its checks pass, and the queue runs CI again on it combined with the newest `development` before it lands. A pull request the queue sends back needs a rebase and a fix; nothing lands on `development` any other way.
-- A new decision record takes the next free number on `development` when you open the pull request. CI fails when two records share a number, and the later one takes the next free number.
+- No two pull requests edit a common file to record what they did: a decision is a file of its own and a changelog entry is a fragment (see [Decisions and the changelog](#decisions-and-the-changelog)), so pull requests written side by side land in any order without a rebase.
 - `main` only moves forward to a `development` commit whose CI run passed, so `main` is always a commit CI has passed.
+
+## Decisions and the changelog
+
+Both are written one file per change, so two pull requests never edit the same line.
+
+**A decision record** is `docs/design/decisions/D<number>-<slug>.md`, for example `D142-a-layer-may-cast-a-shadow.md`:
+
+- The number is the next free one on `development`, which `cargo xtask decisions next` prints: one past the highest. A lower number that is free belongs to an open pull request; never fill it.
+- The slug is the title in lowercase words joined by `-`, at most 60 characters.
+- The file starts with the record's heading, `### D142. Title`, and holds that one record. Write it as the records beside it are written.
+- Link to it by its file: `[D142](docs/design/decisions/D142-<slug>.md)` from the root, `decisions/D142-….md` from `docs/design/`, `D142-….md` from another record. `docs/design/decisions.md` keeps the introduction and the open questions; nobody lists the records by hand: the folder and the site list them.
+- `cargo xtask decisions check` runs in CI. It fails when two records share a number: two pull requests that took the same one each pass alone, and the merge queue sends the later one back to take the next number. It also fails on a record whose name and heading disagree, on a record written into `decisions.md`, and on a link to a decision that is not its file. `cargo xtask decisions fix` rewrites such links, including the old form `decisions.md#d<number>-…`, and `cargo xtask decisions split` moves records written into `decisions.md` into files of their own.
+
+**A changelog entry** is a fragment, `changelog.d/<branch>.<kind>.md`, never an edit to `CHANGELOG.md`:
+
+- `<branch>` is your branch's name with `/` as `-` (`feat-glow-alpha.added.md`); `<kind>` is `added`, `changed`, `deprecated`, `removed`, `fixed` or `security`, Keep a Changelog's sections. A change with entries of two kinds adds two fragments.
+- The fragment holds the entries as they will read in `CHANGELOG.md`: list items, links relative to the repository's root. See [changelog.d/README.md](changelog.d/README.md).
+- A pull request that touches `crates/` must add one. When it changes nothing a user sees (a refactor, tests, CI), put the trailer `Changelog: none` on its own line in a commit message, or the label `no-changelog` on the pull request (then re-run the hygiene job). `cargo xtask changelog check --base origin/development` runs the check CI runs.
+
+**At a release** a maintainer runs `cargo xtask changelog assemble --release <version> --date <YYYY-MM-DD>`: it moves every fragment into `[Unreleased]`, at the top of its section and newest first, turns that section into the release, opens a new `[Unreleased]` and deletes the fragments. Without `--release` it moves the fragments only. Review the diff and commit it as `chore(release): <version>`.
 
 ## Where tests live
 
@@ -49,7 +69,7 @@ Tests check an error's `kind`, `path` and `expected`, not its wording. Each crat
 - **Property tests:** `proptest` checks that every parser of user text never panics on arbitrary strings, and that printing then parsing gives back the same value.
 - **Snapshot tests:** `insta` is for tests of text output. Run `cargo insta review` (from `cargo install cargo-insta`) to accept or reject changed snapshots, and commit the `.snap` files.
 - **Tests:** CI runs `cargo nextest run --workspace` (from `cargo install cargo-nextest`), then `cargo test --workspace --doc` for the doctests. A test that runs one check over several inputs is one `#[rstest]` with a `#[case]` per input. Test files that compare large values use `pretty_assertions::assert_eq`.
-- **Hygiene:** `typos` checks spelling (chunk tags and codes are allowed in `_typos.toml`), `taplo fmt --check` checks TOML formatting, and `cargo machete` finds unused dependencies.
+- **Hygiene:** `typos` checks spelling (chunk tags and codes are allowed in `_typos.toml`), `taplo fmt --check` checks TOML formatting, and `cargo machete` finds unused dependencies. `cargo xtask decisions check` and `cargo xtask changelog check` check the decision records and the changelog fragments (see [Decisions and the changelog](#decisions-and-the-changelog)).
 
 ## Standard crates
 
@@ -79,7 +99,7 @@ Diagnostic::unknown("curve", "fast", ["linear", "ease-out"]); // lists the allow
 Diagnostic::new(Kind::Conflict, "`font` only applies to text layers").at("font");
 ```
 
-- **`syntax`, `unknown`, `new(kind, …)`, `io`** start a diagnostic. `unknown` writes the list of allowed names itself, so pass the names from their table (names are data, [D27](docs/design/decisions.md#d27-one-generic-property-model)).
+- **`syntax`, `unknown`, `new(kind, …)`, `io`** start a diagnostic. `unknown` writes the list of allowed names itself, so pass the names from their table (names are data, [D27](docs/design/decisions/D027-one-generic-property-model.md)).
 - **`expected`** sets the accepted form, with an example. `or_expected` adds another form to it.
 - **`at`** sets the place where the error happened: an `Address` for anything inside the scene (`Place::of_layer(id)` for a layer), or text for a place outside it, such as a key in an imported file. **`under`** puts an outer path in front of it, so a nested parser reports its own place and the caller adds the key: `parse().map_err(|e| e.under("rect"))`.
 - **Every `Syntax` and `UnknownName` error has an expected form.** A test for a new error should check it.
@@ -146,7 +166,7 @@ Logs go to stderr, never stdout, so command output stays clean for agents. They 
 
 - **Every change comes with tests.** New behaviour gets a test that fails without it; a bug fix gets a test that reproduces the bug. Tests ship in the same commit as the code.
 - **Document the code.** Every crate and module starts with a `//!` doc saying what it is for and where it sits in the pipeline. Every public item has a `///` doc. Non-obvious logic gets a short comment saying why.
-- **Use our own vocabulary.** We do not use other products' names or trademarks in code, identifiers, docs or examples. Other tools may be named only in factual, reproducible benchmark comparisons. See [D18](docs/design/decisions.md#d18-naming-rule).
+- **Use our own vocabulary.** We do not use other products' names or trademarks in code, identifiers, docs or examples. Other tools may be named only in factual, reproducible benchmark comparisons. See [D18](docs/design/decisions/D018-naming-rule.md).
 - **Write docs the way we write docs.** See [How we write docs](docs/README.md#how-we-write-docs).
 - **Print numbers with `nakkash_format::fmt_num`** so output is stable.
 

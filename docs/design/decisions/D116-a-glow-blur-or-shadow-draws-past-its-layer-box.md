@@ -1,0 +1,8 @@
+### D116. A glow, blur or shadow draws past its layer's box
+
+- **Decision:** an effect that spreads what its layer drew, `glow`, `drop-shadow`, and `gaussian-blur` and `box-blur` with `transparent` edges, draws as far past the layer's box as it reaches (`Effect::spills`): the clip a composition, solid or footage layer shows within grows by that reach, after the content has been cut to the box. A blur with `repeat` edges and every effect that changes pixels where they are stay in the box, as before.
+  - **The content is cut first.** What a nested composition holds past its own canvas still shows nothing: the effect spreads only what the box holds, as the layers of a composition the size of its canvas are drawn in After Effects before the layer's effects run.
+- **Why:**
+  - After Effects grows such an effect's output past the layer's bounds instead of cutting it there. m786's `NOW PLAYING` sits in a 512 × 85 composition under a glow of radius 87: the reference shows its halo up to 35 px below the composition's box, where we cut it at the box's edge to a hard rectangle.
+  - Measured alone against `development` a97f43af, whole manifest (198): m786 81.31 → 68.89 % failing content (error 0.0433 → 0.0392), m798 17.97 → 12.58 %, m550 54.38 → 54.33 %. The excluded m831 rose 20.05 → 20.53 % while its error fell, which the adoption rule does not allow; with [D121](D121-a-drop-shadow-softness-is-a-gaussian-of-0-21-px-per-unit.md) and [D120](D120-a-collapsed-shape-or-text-layer-runs-its-effects-after-its.md) it falls to 16.63 %. It lands with them as one change (measured under D120), which supersedes #395, #403 and #404.
+- **Not now:** radial and directional blurs, which no sample shows past a box yet.

@@ -15,7 +15,7 @@
 //! (on by default). Without it the crate holds only what needs no engine:
 //! the [`Host`] vocabulary, [`Dialect`] and [`fit`].
 //!
-//! [D38]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d38-expressions-are-baked-at-import
+//! [D38]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D038-expressions-are-baked-at-import.md
 
 #[cfg(feature = "engine")]
 mod engine;

@@ -29,7 +29,7 @@ fn a_clear_px_shows_black() {
 /// and the frame whole drawn for each text. The reference [`pass`] is held
 /// to.
 ///
-/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
 pub(super) fn reference(session: &Session) -> Result<Found> {
     let graph = session.graph()?;
     let frames = session.frames()?;

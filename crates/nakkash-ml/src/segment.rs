@@ -24,7 +24,7 @@
 //! So the result is a function of the prompts, not of the order they were
 //! given in.
 //!
-//! [D87]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d87-an-objects-matte-is-its-segmentation-refined-at-its-edge
+//! [D87]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D087-an-object-matte-is-its-segmentation-refined-at-its-edge.md
 
 use std::collections::BTreeMap;
 

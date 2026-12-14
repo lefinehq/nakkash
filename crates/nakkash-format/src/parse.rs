@@ -16,7 +16,7 @@ pub mod key {
     /// The format version under the project's old name: still read, as
     /// [`NAKKASH`], with a deprecation note; never written ([D73]).
     ///
-    /// [D73]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d73-the-project-is-named-nakkash
+    /// [D73]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D073-the-project-is-named-nakkash.md
     pub const MOTION: &str = "motion";
     /// The canvas size.
     pub const SIZE: &str = "size";
@@ -74,6 +74,9 @@ pub mod key {
     pub const PIVOT: &str = "pivot";
     /// A layer that draws nothing and is the viewpoint of its composition's 3D layers.
     pub const CAMERA: &str = "camera";
+    /// A layer that draws nothing, for others to move with, and that runs
+    /// for a length from its anchor (D127).
+    pub const BONE: &str = "bone";
     /// The font of a text layer.
     pub const FONT: &str = "font";
     /// A layer's fill colour.
@@ -112,6 +115,8 @@ pub mod key {
     pub const ANIM: &str = "anim";
     /// The layer a layer moves with.
     pub const PARENT: &str = "parent";
+    /// A bone's reach: it and its parent bone turn to a target (D127).
+    pub const IK: &str = "ik";
     /// When a layer shows.
     pub const SPAN: &str = "span";
     /// Where a layer's own time starts.
@@ -140,6 +145,12 @@ pub mod key {
     pub const THREE_D: &str = "3d";
     /// Layer key: how the layer turns by itself.
     pub const AUTO_ORIENT: &str = "auto-orient";
+    /// Layer key: the check rules the layer breaks on purpose.
+    pub const CHECK: &str = "check";
+    /// Layer key: the only cameras the layer is seen through.
+    pub const SEEN_BY: &str = "seen-by";
+    /// Layer key: cameras the layer is not seen through.
+    pub const HIDDEN_FROM: &str = "hidden-from";
     /// Scene and composition key: the shutter its layers blur over.
     pub const SHUTTER: &str = "shutter";
 
@@ -209,7 +220,7 @@ pub const COMP_REQUIRED: [&str; 3] = [key::SIZE, key::DUR, key::LAYERS];
 /// The keys allowed on a layer besides property names, in the order of
 /// `LayerDoc`'s fields. A property in the registry is also a layer key,
 /// holding its resting value; [`layer_keys`] lists both.
-pub const LAYER_KEYS: [&str; 43] = [
+pub const LAYER_KEYS: [&str; 48] = [
     key::ID,
     key::INHERITS,
     key::TEXT,
@@ -222,6 +233,7 @@ pub const LAYER_KEYS: [&str; 43] = [
     key::AUDIO,
     key::PIVOT,
     key::CAMERA,
+    key::BONE,
     key::FONT,
     key::FILL,
     key::STYLE,
@@ -239,6 +251,7 @@ pub const LAYER_KEYS: [&str; 43] = [
     key::OUT,
     key::ANIM,
     key::PARENT,
+    key::IK,
     key::SPAN,
     key::OFFSET,
     key::STRETCH,
@@ -253,6 +266,9 @@ pub const LAYER_KEYS: [&str; 43] = [
     key::MBLUR,
     key::THREE_D,
     key::AUTO_ORIENT,
+    key::CHECK,
+    key::SEEN_BY,
+    key::HIDDEN_FROM,
 ];
 
 /// Every key a layer may hold: [`LAYER_KEYS`], then the names of the

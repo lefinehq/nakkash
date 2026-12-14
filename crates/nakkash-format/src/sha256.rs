@@ -2,9 +2,9 @@
 //! keep it: a font file ([D39]), a model file or a baked asset ([D82],
 //! [D85]).
 //!
-//! [D39]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d39-fonts-are-resolved-before-a-render
-//! [D82]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d82-a-model-lock-and-a-content-addressed-model-store
-//! [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d85-baked-results-enter-the-scene-as-requests-on-video-layers
+//! [D39]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D039-fonts-are-resolved-before-a-render.md
+//! [D82]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D082-a-model-lock-and-a-content-addressed-model-store.md
+//! [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D085-baked-results-enter-the-scene-as-requests-on-video-layers.md
 
 use std::fmt;
 use std::fs::File;

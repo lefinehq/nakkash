@@ -12,8 +12,8 @@
 //! This crate links no inference runtime and reaches no network: a render
 //! only reads what is here.
 //!
-//! [D80]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d80-learned-models-run-in-a-bake-never-in-a-render
-//! [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d85-baked-results-enter-the-scene-as-requests-on-video-layers
+//! [D80]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D080-learned-models-run-in-a-bake-never-in-a-render.md
+//! [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D085-baked-results-enter-the-scene-as-requests-on-video-layers.md
 
 mod made;
 mod manifest;

@@ -7,7 +7,7 @@
 //! which depends on nothing else, and [`gate`] measures it against the
 //! master's report.
 //!
-//! [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d78-generated-variants-move-along-measured-axes-and-pass-when-they-add-no-error
+//! [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D078-generated-variants-move-along-measured-axes-and-pass-when.md
 
 mod axis;
 mod colour;
@@ -385,7 +385,7 @@ impl Made {
 /// Builds the variant `recipe` describes from `master`. Nothing but the
 /// two is read, so the same pair always gives the same scene ([D78]).
 ///
-/// [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d78-generated-variants-move-along-measured-axes-and-pass-when-they-add-no-error
+/// [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D078-generated-variants-move-along-measured-axes-and-pass-when.md
 ///
 /// # Errors
 /// A diagnostic when a step makes a scene that does not validate, which
@@ -525,7 +525,7 @@ pub struct Gated {
 impl Gated {
     /// Whether the variant passes: it adds no error ([D78]).
     ///
-    /// [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d78-generated-variants-move-along-measured-axes-and-pass-when-they-add-no-error
+    /// [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D078-generated-variants-move-along-measured-axes-and-pass-when.md
     pub fn passed(&self) -> bool {
         !self.new.has_errors()
     }
@@ -605,7 +605,7 @@ fn unscaled(measure: Measure, scale: f64) -> Measure {
 /// Measured on frames drawn small at the same share of each film's length,
 /// so "very different" is a number ([D78]).
 ///
-/// [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d78-generated-variants-move-along-measured-axes-and-pass-when-they-add-no-error
+/// [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D078-generated-variants-move-along-measured-axes-and-pass-when.md
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
 pub struct Distance {
     /// Each film's colours, binned in OKLab by how much of the frames

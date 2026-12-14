@@ -137,6 +137,17 @@ pub(crate) fn nearest(feature: &Grid<bool>) -> Nearest {
     }
 }
 
+/// For every cell, the disc it lies deepest in: the centre whose power
+/// distance, the squared distance less the disc's squared radius, is
+/// least, given the squared radius of the disc centred on each cell
+/// (`None` for no disc there); `u32::MAX` where there is no disc. A cell
+/// inside one disc only goes to it; between two discs, the boundary is a
+/// straight line, nearer the smaller disc ([`crate::rig`]).
+pub(crate) fn deepest_disc(radius_squared: &Grid<Option<f32>>) -> Grid<u32> {
+    let weight = radius_squared.map(|r| r.map_or(f64::INFINITY, |r| -f64::from(r)));
+    transform(&weight).1
+}
+
 /// Which cells lie strictly inside some disc, given the squared radius of
 /// the disc centred on each cell (`None` for no disc there).
 pub(crate) fn covered_by_discs(radius_squared: &Grid<Option<f32>>) -> Grid<bool> {

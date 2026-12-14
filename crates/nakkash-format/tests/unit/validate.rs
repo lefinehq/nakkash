@@ -927,24 +927,29 @@ fn key_counts(json: &str) -> Vec<usize> {
 // The finding's repro, `path-rounding.json`.
 #[case::mask(format!(
     r##"{{"nakkash":1,"size":"400x400","fps":30,"dur":"10f","bg":"#FFFFFF","layers":[{{"id":"r","rect":"400x400","fill":"#000000","anchor":[0,0],"position":[0,0],"mask":[{{"mask":"M10,0 C20,0 20,10 10,10 C0,10 0,0.1 10,0.1 Z","anim":{{"path":{ROUNDED}}}}}]}}]}}"##
-))]
+), [3, 2])]
 #[case::shape(scene(&format!(
     r#"{{"id":"s","shapes":[{{"path":"M10,0 L20,0 Z","anim":{{"path":{ROUNDED}}}}}]}}"#
-)))]
-fn path_keys_apart_only_by_a_rounded_closing_point_move_vertex_by_vertex(#[case] json: String) {
-    assert_eq!(key_counts(&json), [3, 3]);
+)), [3, 2])]
+#[case::two_vertices_apart(
+    scene(r#"{"id":"s","shapes":[{"path":"M0,0 L10,0 Z","anim":{"path":[[0,"M0,0 L10,0 Z"],[9,"M0,0 L10,0 L10,10 L0,10 Z"]]}}]}"#),
+    [2, 4]
+)]
+#[case::open_and_closed(
+    scene(r#"{"id":"s","shapes":[{"path":"M0,0 L10,0 Z","anim":{"path":[[0,"M0,0 L10,0"],[9,"M0,0 L10,0 L10,10 Z"]]}}]}"#),
+    [2, 3]
+)]
+fn path_keys_of_different_vertex_counts_and_closures_are_kept_as_written(
+    #[case] json: String,
+    #[case] counts: [usize; 2],
+) {
+    assert_eq!(key_counts(&json), counts);
 }
 
 #[rstest::rstest]
-#[case::two_vertices_apart(
-    r#"[[0,"M0,0 L10,0 Z"],[9,"M0,0 L10,0 L10,10 L0,10 Z"]]"#,
-    "s.shapes[0].anim.path[1]"
-)]
-#[case::open_and_closed(
-    r#"[[0,"M0,0 L10,0"],[9,"M0,0 L10,0 L10,10 Z"]]"#,
-    "s.shapes[0].anim.path[1]"
-)]
-fn path_keys_of_another_structure_are_still_refused(#[case] keys: &str, #[case] place: &str) {
+#[case::to_none(r#"[[0,"M0,0 L10,0 Z"],[9,""]]"#, "s.shapes[0].anim.path[1]")]
+#[case::from_none(r#"[[0,""],[5,""],[9,"M0,0 L10,0"]]"#, "s.shapes[0].anim.path[2]")]
+fn path_keys_with_and_without_vertices_are_refused(#[case] keys: &str, #[case] place: &str) {
     let json = scene(&format!(
         r#"{{"id":"s","shapes":[{{"path":"M0,0 L10,0 Z","anim":{{"path":{keys}}}}}]}}"#
     ));
@@ -964,6 +969,7 @@ fn only_on_value(key: &str) -> &'static str {
         "font" => r#""Inter 20""#,
         "style" => r#"{"tracking":20}"#,
         "runs" | "paragraphs" | "animate" => "[]",
+        "ik" => r#""goal""#,
         _ => "true",
     }
 }
@@ -1116,4 +1122,97 @@ fn a_camera_may_turn_along_its_path() {
         scene.scene().root.layers[0].auto_orient,
         crate::AutoOrient::Path
     );
+}
+
+/// A layer's `check` ([D132]): none when left out, else the rules it
+/// names, in rule order, each once.
+#[rstest::rstest]
+#[case::left_out("", &[])]
+#[case::empty(r#","check":{}"#, &[])]
+#[case::two(
+    r#","check":{"contrast":"intended","offscreen":"intended"}"#,
+    &[crate::CheckRule::Offscreen, crate::CheckRule::Contrast]
+)]
+#[case::text_hold(r#","check":{"text_hold":"intended"}"#, &[crate::CheckRule::TextHold])]
+fn a_layer_reads_what_it_breaks_on_purpose(#[case] keys: &str, #[case] want: &[crate::CheckRule]) {
+    let scene = crate::parse_document(&format!(
+        r#"{{"nakkash":1,"dur":"1s","layers":[{{"id":"a","rect":"1x1"{keys}}}]}}"#
+    ))
+    .unwrap();
+    assert_eq!(scene.scene().root.layers[0].intended, want);
+}
+
+#[rstest::rstest]
+#[case::not_an_object(r#"["offscreen"]"#, Kind::WrongType, "a.check")]
+#[case::unknown_rule(r#"{"offscren":"intended"}"#, Kind::UnknownName, "a.check.offscren")]
+#[case::a_scene_rule(r#"{"crowd":"intended"}"#, Kind::UnknownName, "a.check.crowd")]
+#[case::not_intended(r#"{"offscreen":true}"#, Kind::UnknownName, "a.check.offscreen")]
+fn a_check_the_layer_cannot_hold_is_refused(
+    #[case] check: &str,
+    #[case] kind: Kind,
+    #[case] path: &str,
+) {
+    let error = crate::parse_document(&format!(
+        r#"{{"nakkash":1,"dur":"1s","layers":[{{"id":"a","rect":"1x1","check":{check}}}]}}"#
+    ))
+    .unwrap_err();
+    assert_eq!(error.kind, kind);
+    assert_eq!(
+        error.path.as_ref().map(ToString::to_string).as_deref(),
+        Some(path)
+    );
+    assert!(error.expected.is_some());
+}
+
+/// Cameras for the tests of `seen-by` and `hidden-from` ([D133]), then
+/// the layer under test.
+fn shot(keys: &str) -> String {
+    format!(
+        r#"{{"nakkash":1,"dur":"1s","layers":[
+            {{"id":"top","camera":true}},{{"id":"side","camera":true}},{{"id":"box","rect":"1x1"}},
+            {{"id":"a",{keys}}}]}}"#
+    )
+}
+
+#[rstest::rstest]
+#[case::left_out(r#""rect":"1x1""#, crate::Cameras::All)]
+#[case::seen_by(r#""rect":"1x1","seen-by":["side","top"]"#, crate::Cameras::Only(vec!["side".into(), "top".into()]))]
+#[case::hidden_from(r#""text":"a","hidden-from":["top"]"#, crate::Cameras::Except(vec!["top".into()]))]
+fn a_layer_reads_the_cameras_it_is_seen_through(#[case] keys: &str, #[case] want: crate::Cameras) {
+    let scene = crate::parse_document(&shot(keys)).unwrap();
+    assert_eq!(scene.scene().root.layers[3].cameras, want);
+}
+
+#[rstest::rstest]
+#[case::not_a_list(r#""rect":"1x1","seen-by":"top""#, Kind::WrongType, "a.seen-by")]
+#[case::empty(r#""rect":"1x1","seen-by":[]"#, Kind::WrongType, "a.seen-by")]
+#[case::twice(
+    r#""rect":"1x1","hidden-from":["top","top"]"#,
+    Kind::Invalid,
+    "a.hidden-from"
+)]
+#[case::both(
+    r#""rect":"1x1","seen-by":["top"],"hidden-from":["side"]"#,
+    Kind::Conflict,
+    "a.hidden-from"
+)]
+#[case::unknown(r#""rect":"1x1","seen-by":["front"]"#, Kind::UnknownName, "a.seen-by")]
+#[case::not_a_camera(r#""rect":"1x1","seen-by":["box"]"#, Kind::Invalid, "a.seen-by")]
+#[case::on_a_camera(
+    r#""camera":true,"hidden-from":["top"]"#,
+    Kind::Conflict,
+    "a.hidden-from"
+)]
+fn cameras_the_layer_cannot_be_seen_through_are_refused(
+    #[case] keys: &str,
+    #[case] kind: Kind,
+    #[case] path: &str,
+) {
+    let error = crate::parse_document(&shot(keys)).unwrap_err();
+    assert_eq!(error.kind, kind, "{error:?}");
+    assert_eq!(
+        error.path.as_ref().map(ToString::to_string).as_deref(),
+        Some(path)
+    );
+    assert!(error.expected.is_some());
 }

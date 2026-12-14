@@ -6,11 +6,13 @@
 //! its wall time on one thread but by the moments a waiting thread wakes;
 //! on more, it would take the machine's cores.
 //!
-//! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+//! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
 
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
+
+use rstest::rstest;
 
 const EXAMPLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples");
 
@@ -63,60 +65,95 @@ fn on_one_thread(what: &str, (wall, processors): (f64, f64)) {
     );
 }
 
-#[test]
-fn every_command_keeps_to_the_threads_it_is_given() {
-    let dir = scratch("threads-commands");
+/// The frames a render to video encodes here. Half a second holds the
+/// encoder to its threads as the whole film would, at a fraction of the
+/// time: AV1 on one thread in a debug build takes minutes over five seconds.
+const VIDEO_FRAMES: &str = "0-14";
+
+/// Each command is a case of its own, so the cases run side by side; one
+/// test running them in turn took 14 minutes of a CI run.
+#[rstest]
+#[case::check("check")]
+#[case::diff("diff")]
+#[case::slots_verify("slots --verify")]
+#[case::render_to_video("render to video")]
+#[case::render_to_video_under_the_environment("render to video under NAKKASH_THREADS=1")]
+fn every_command_keeps_to_the_threads_it_is_given(#[case] what: &str) {
+    let dir = scratch(&format!("threads-{}", what.replace([' ', '=', '-'], "_")));
     let film = dir.join("launch.mp4");
     let film = film.to_str().expect("a UTF-8 path");
-    let reference = dir.join("reference");
-    let reference = reference.to_str().expect("a UTF-8 path");
     let one = ["--threads", "1"];
-    let with = |args: &[&'static str]| [&one[..], args].concat();
-    // The reference frames `diff` compares with.
-    cost(
-        &[],
-        &[
-            "--threads",
-            "2",
-            "render",
-            "launch.json",
-            "--frames",
-            "0-5",
-            "--out",
-            &format!("{reference}/"),
-        ],
-    );
-    on_one_thread("check", cost(&[], &with(&["check", "launch.json"])));
-    on_one_thread(
-        "diff",
-        cost(
+    let with = |args: &[&str]| -> Vec<String> {
+        one.iter()
+            .chain(args)
+            .map(|arg| (*arg).to_owned())
+            .collect()
+    };
+    let run = |env: &[(&str, &str)], args: Vec<String>| {
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        cost(env, &args)
+    };
+    let spent = match what {
+        "check" => run(&[], with(&["check", "launch.json"])),
+        "diff" => {
+            // The reference frames `diff` compares with.
+            let reference = dir.join("reference");
+            let reference = format!("{}/", reference.to_str().expect("a UTF-8 path"));
+            cost(
+                &[],
+                &[
+                    "--threads",
+                    "2",
+                    "render",
+                    "launch.json",
+                    "--frames",
+                    "0-5",
+                    "--out",
+                    &reference,
+                ],
+            );
+            run(
+                &[],
+                with(&[
+                    "diff",
+                    "launch.json",
+                    "--fps",
+                    "30",
+                    "--reference",
+                    &reference,
+                ]),
+            )
+        }
+        "slots --verify" => run(&[], with(&["slots", "social-916.json", "--verify"])),
+        // The encoder's own threads too: AV1 on every core before.
+        "render to video" => run(
             &[],
-            &[
-                &with(&["diff", "launch.json", "--fps", "30", "--reference"])[..],
-                &[reference],
-            ]
-            .concat(),
+            with(&[
+                "render",
+                "launch.json",
+                "--frames",
+                VIDEO_FRAMES,
+                "--out",
+                film,
+            ]),
         ),
-    );
-    on_one_thread(
-        "slots --verify",
-        cost(&[], &with(&["slots", "social-916.json", "--verify"])),
-    );
-    // The encoder's own threads too: AV1 on every core before.
-    on_one_thread(
-        "render to video",
-        cost(
-            &[],
-            &[&with(&["render", "launch.json", "--out"])[..], &[film]].concat(),
-        ),
-    );
-    // The environment's cap holds where no `--threads` is given.
-    on_one_thread(
-        "render to video under NAKKASH_THREADS=1",
-        cost(
+        // The environment's cap holds where no `--threads` is given.
+        "render to video under NAKKASH_THREADS=1" => run(
             &[("NAKKASH_THREADS", "1")],
-            &["render", "launch.json", "--out", film],
+            [
+                "render",
+                "launch.json",
+                "--frames",
+                VIDEO_FRAMES,
+                "--out",
+                film,
+            ]
+            .iter()
+            .map(|arg| (*arg).to_owned())
+            .collect(),
         ),
-    );
+        other => unreachable!("no case {other}"),
+    };
+    on_one_thread(what, spent);
     let _ = fs::remove_dir_all(&dir);
 }

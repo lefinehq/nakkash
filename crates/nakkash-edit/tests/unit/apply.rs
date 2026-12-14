@@ -368,7 +368,7 @@ fn an_invalid_inner_result_points_at_the_inner_layer() {
 /// A finish ([D99]) is edited by address as any item list is: by index or
 /// by id, a value checked against its kind's range where it is written.
 ///
-/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
 #[test]
 fn a_finish_is_edited_by_address() {
     let finished = nakkash_format::parse_document(

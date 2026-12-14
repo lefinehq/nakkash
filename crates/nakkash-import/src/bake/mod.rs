@@ -33,8 +33,8 @@
 //!   evaluated once per part of its layer's text, with `textIndex` and
 //!   `textTotal` set ([`Bakes::parts`], [D64]).
 //!
-//! [D38]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d38-expressions-are-baked-at-import
-//! [D64]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d64-a-selector-may-choose-each-part-by-its-own-amount
+//! [D38]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D038-expressions-are-baked-at-import.md
+//! [D64]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D064-a-selector-may-choose-each-part-by-its-own-amount.md
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 

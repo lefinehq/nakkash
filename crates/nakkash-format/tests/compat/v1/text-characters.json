@@ -1,0 +1,12 @@
+{"nakkash":1,"size":"480x320","fps":24,"dur":"1s","bg":"#FFFFFF",
+"layers":[
+{"id":"decode","at":"20 50","text":"DECODE 2049","font":"Inter Variable 40 700","fill":"#1E3A5F",
+ "animate":[{"animator":[{"range":"char","order":"random","seed":2,"anim":{"start":"0 -> 1 @0-20f"}},{"wiggly":"char","mode":"intersect","max":1,"min":-1,"wiggles":4,"correlation":0.3,"time-phase":30,"space-phase":60,"lock":"apart","seed":7}],"opacity":0,"char-value":155,"char-range":"unicode","char-align":"right"}]},
+{"id":"offset","at":"20 110","text":"Scramble me","font":"Inter Variable 40 600","fill":"#101010",
+ "animate":[{"animator":[{"range":"char-no-space","order":"first","anim":{"start":"0 -> 1 @0-20f"}},{"wiggly":"char-no-space","mode":"add","min":0,"max":0.5,"lock":"together"}],"char-offset":19,"char-range":"case-and-digits","char-align":"left"}]},
+{"id":"words","at":"20 170","text":"wide WWW iii","font":"Inter Variable 40 600","fill":"#7A1E5F",
+ "animate":[{"animator":[{"range":"word"},{"wiggly":"word","mode":"subtract","wiggles":0}],"char-offset":2,"char-align":"center"},
+            {"animator":[{"range":"word"},{"wiggly":"word","mode":"min"}],"char-value":87,"char-align":"kerning"}]},
+{"id":"lines","at":"20 230","text":"line one\nline two","font":"Inter Variable 28 500","fill":"#204020",
+ "animate":[{"animator":[{"range":"line"},{"wiggly":"line","mode":"max"},{"wiggly":"line","mode":"difference"}],"position":[0,-6]}]}
+]}

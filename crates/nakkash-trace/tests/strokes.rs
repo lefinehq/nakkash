@@ -4,7 +4,7 @@
 //! wide to be a line is an outline, and the thinnest lines of a tiny
 //! picture are drawn closer than outlines draw them.
 //!
-//! [D126]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d126-ink-is-traced-as-strokes-along-its-centrelines-their-width-a-taper
+//! [D126]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D126-ink-is-traced-as-strokes-along-its-centrelines-their-width-a.md
 
 use std::path::PathBuf;
 

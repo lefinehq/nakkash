@@ -18,7 +18,9 @@ use crate::effect::{ParamValue, Space};
 use crate::memory;
 use crate::par;
 use crate::pixels::{Pixel, Pixels};
-use crate::plan::{Blur, Glow, GlowComposite, Passes, Shadow};
+use crate::plan::{
+    Blur, Glow, GlowBase, GlowColors, GlowComposite, GlowLooping, GlowRamp, Passes, Shadow,
+};
 
 /// A Gaussian's standard deviation per unit of a project's blurriness.
 /// Measured on the corpus against reference renders (see the effects plan).
@@ -79,7 +81,7 @@ fn scales(space: &Space) -> [f32; 2] {
 /// the bits of the first. Runs of a value that is not finite, and windows
 /// whose sum is not, are worked out pixel by pixel as before.
 ///
-/// [D93]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d93-glow-and-blurs-do-less-of-the-same-work
+/// [D93]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D093-glow-and-blurs-do-less-of-the-same-work.md
 fn box_pass(line: &mut [Pixel], whole: usize, part: f32, edges: Edges, padded: &mut Vec<Pixel>) {
     let n = line.len();
     if n == 0 || (whole == 0 && part <= 0.0) {
@@ -150,7 +152,7 @@ fn box_pass(line: &mut [Pixel], whole: usize, part: f32, edges: Edges, padded: &
 /// [`box_pass`] as it was before it stepped over runs: its reference
 /// ([D90], rule 7), which tests hold it to bit for bit.
 ///
-/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
 #[cfg(test)]
 fn box_pass_reference(
     line: &mut [Pixel],
@@ -211,7 +213,7 @@ fn along(pixels: &mut Pixels, way: usize, radius: f32, passes: usize, edges: Edg
         // radius and with either edges. (A `-0.0` comes out `+0.0`, so a
         // line holding one is passed as any other.)
         //
-        // [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+        // [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
         if line.iter().all(|p| p.iter().all(|c| c.to_bits() == 0)) {
             return;
         }
@@ -229,7 +231,7 @@ fn along(pixels: &mut Pixels, way: usize, radius: f32, passes: usize, edges: Edg
             // written before it is a grid, so it is asked for zeroed: a
             // fresh mapping is never written, a kept block is set to zero.
             //
-            // [D93]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d93-glow-and-blurs-do-less-of-the-same-work
+            // [D93]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D093-glow-and-blurs-do-less-of-the-same-work.md
             let held = par::columns_holding(data, width, |p| p.iter().any(|c| c.to_bits() != 0));
             let mut bands = memory::cleared(width * height);
             par::columns_in(data, width, height, &mut bands, |x| held[x], Vec::new, line);
@@ -396,27 +398,36 @@ pub(crate) const GLOW_OPERATIONS: &[&str] = &[
 ];
 
 /// `glow`'s steps: the light of the layer's bright parts ([`glow_light`]),
+/// or of its opaque ones with `based-on` `alpha` ([`glow_alpha_light`]),
 /// blurred by `radius` as a blurriness, times `intensity`, held to 0 to 1.
 /// Each straight colour channel at or past `threshold` gives its own light
 /// and one below gives none ([D123]). With `composite` `with-original` the
 /// light is laid over the layer by `operation`; with `behind-original` the
 /// layer is laid over the light by it; with `glow-only` the light is drawn
-/// alone.
+/// alone. With `colors` `a-and-b` the light takes the colour its ramp
+/// gives at its level ([`GlowRamp`], [D137], [D140]).
 ///
-/// [D123]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d123-a-glow-holds-each-colour-channel-against-its-threshold
+/// [D123]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D123-a-glow-holds-each-colour-channel-against-its-threshold.md
+/// [D137]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D137-a-glow-may-light-in-its-own-a-and-b-colours.md
+/// [D140]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D140-a-glow-may-be-based-on-alpha.md
 pub(crate) fn glow_plan(values: &[ParamValue], space: &Space) -> Glow {
     let (threshold, radius, intensity) = (number(values, 0), number(values, 1), number(values, 2));
-    let [x, y] = ways(choice(values, 3));
-    let composite = match choice(values, 4) {
+    let [x, y] = ways(choice(values, 8));
+    let composite = match choice(values, 9) {
         1 => GlowComposite::GlowOnly,
         2 => GlowComposite::BehindOriginal,
         _ => GlowComposite::WithOriginal,
     };
-    let operation = Operation::named(GLOW_OPERATIONS[choice(values, 5)])
+    let operation = Operation::named(GLOW_OPERATIONS[choice(values, 10)])
         .expect("every glow operation is a row of the operations");
     let sigma = radius * SIGMA_PER_BLURRINESS;
     let [sx, sy] = scales(space);
+    let based_on = match choice(values, 13) {
+        1 => GlowBase::Alpha,
+        _ => GlowBase::ColorChannels,
+    };
     Glow {
+        based_on,
         threshold,
         blur: Blur::gaussian(
             [
@@ -428,28 +439,66 @@ pub(crate) fn glow_plan(values: &[ParamValue], space: &Space) -> Glow {
         intensity,
         composite,
         operation,
+        colors: glow_colors(values),
     }
+}
+
+/// The ways a glow's ramp loops, by name as `looping` lists them.
+pub(crate) const GLOW_LOOPING: &[&str] = &[
+    "triangle-a-b-a",
+    "triangle-b-a-b",
+    "sawtooth-a-b",
+    "sawtooth-b-a",
+];
+
+/// `glow`'s colours from its values: the ramp's after `intensity`, and
+/// `colors` and `looping` after the other choices.
+fn glow_colors(values: &[ParamValue]) -> GlowColors {
+    if choice(values, 11) == 0 {
+        return GlowColors::Original;
+    }
+    GlowColors::Ramp(GlowRamp {
+        a: rgb(values, 3),
+        b: rgb(values, 4),
+        looping: match choice(values, 12) {
+            1 => GlowLooping::TriangleFromB,
+            2 => GlowLooping::SawtoothAToB,
+            3 => GlowLooping::SawtoothBToA,
+            _ => GlowLooping::TriangleFromA,
+        },
+        loops: number(values, 5),
+        phase: number(values, 6) / 360.0,
+        midpoint: number(values, 7),
+    })
 }
 
 /// `glow`, see [`glow_plan`].
 pub(crate) fn glow(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let Glow {
+        based_on,
         threshold,
         blur: spread,
         intensity,
         composite,
         operation,
+        colors,
     } = glow_plan(values, space);
-    // The bright parts, made from the layer as they are read: the layer is
-    // not copied first.
+    // The parts that light, made from the layer as they are read: the
+    // layer is not copied first.
     let source = pixels.data();
-    let mut light = Pixels::made(pixels.width(), pixels.height(), |i| {
-        glow_light(source[i], threshold)
+    let mut light = Pixels::made(pixels.width(), pixels.height(), |i| match based_on {
+        GlowBase::ColorChannels => glow_light(source[i], threshold),
+        GlowBase::Alpha => glow_alpha_light(source[i], threshold),
     });
     blur(&mut light, &spread);
     par::each(light.data_mut(), |_, p| {
         *p = p.map(|c| (c * intensity).min(1.0));
     });
+    if let GlowColors::Ramp(ramp) = colors {
+        par::each(light.data_mut(), |_, p| {
+            *p = glow_ramp_light(*p, &ramp, based_on);
+        });
+    }
     match composite {
         GlowComposite::GlowOnly => *pixels = light,
         GlowComposite::BehindOriginal => {
@@ -457,6 +506,44 @@ pub(crate) fn glow(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
             *pixels = light;
         }
         GlowComposite::WithOriginal => operation.pixels(pixels, &light),
+    }
+}
+
+/// The spread light `p` in the colour `ramp` gives at its level: the
+/// Rec. 709 luma of its premultiplied colour for a glow based on colour
+/// channels ([D137]), its alpha for one based on alpha ([D140]). The light
+/// is that colour times the level, its alpha kept. Equal A and B colours
+/// light every covered px in that colour, as bright as its level.
+///
+/// [D137]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D137-a-glow-may-light-in-its-own-a-and-b-colours.md
+/// [D140]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D140-a-glow-may-be-based-on-alpha.md
+pub(crate) fn glow_ramp_light(p: Pixel, ramp: &GlowRamp, based_on: GlowBase) -> Pixel {
+    let level = match based_on {
+        GlowBase::ColorChannels => LUMA[0] * p[0] + LUMA[1] * p[1] + LUMA[2] * p[2],
+        GlowBase::Alpha => p[3],
+    }
+    .clamp(0.0, 1.0);
+    if p[3] <= 0.0 || level <= 0.0 {
+        return [0.0; 4];
+    }
+    let [r, g, b] = ramp.at(level);
+    [r * level, g * level, b * level, p[3]]
+}
+
+/// The Rec. 709 luma weights of red, green and blue.
+const LUMA: [f32; 3] = [0.2126, 0.7152, 0.0722];
+
+/// The light premultiplied pixel `p` gives a glow based on alpha of
+/// `threshold`: the whole pixel where its alpha is at or past the
+/// threshold, and none where it is below or clear ([D140]). Its colours
+/// play no part in the test, so a dark opaque pixel lights as much as a
+/// bright one.
+///
+/// [D140]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D140-a-glow-may-be-based-on-alpha.md
+pub(crate) fn glow_alpha_light(p: Pixel, threshold: f32) -> Pixel {
+    match p[3] {
+        a if a > 0.0 && a >= threshold => p,
+        _ => [0.0; 4],
     }
 }
 

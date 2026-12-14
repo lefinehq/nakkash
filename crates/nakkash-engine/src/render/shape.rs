@@ -167,7 +167,7 @@ impl Lines {
     /// when it does not ([D124]): a stroke at its taper's and wave's rest
     /// is drawn as it was before either existed, bit for bit.
     ///
-    /// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do
+    /// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do.md
     fn taper(&self, paint: &ItemState) -> Option<Taper> {
         let [
             start_length,

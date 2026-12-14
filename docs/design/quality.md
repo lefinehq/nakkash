@@ -10,7 +10,7 @@ How we decide whether nakkash's clips are good enough, and how we prove it in pu
 4. **Requirement checks**, which confirm the clip did what the brief asked.
 5. **Blind human votes**, which have the final say on taste.
 
-Everything except taste is automated. Taste is judged by people only; there is no AI judge (see [D22](decisions.md#d22-no-ai-judge)). The evidence behind this plan is in the [research note](../research/2026-11-13-quality-measurement.md).
+Everything except taste is automated. Taste is judged by people only; there is no AI judge (see [D22](decisions/D022-no-ai-judge.md)). The evidence behind this plan is in the [research note](../research/2026-11-13-quality-measurement.md).
 
 ## Who judges what
 
@@ -19,7 +19,7 @@ Everything except taste is automated. Taste is judged by people only; there is n
 - write the presets and default easings that agents pick from, so quality is built in;
 - make the reference clips we measure against;
 - set and tune the craft-lint thresholds;
-- sign off the side-by-side sheet at each milestone (see [D16](decisions.md#d16-quality-gates)).
+- sign off the side-by-side sheet at each milestone (see [D16](decisions/D016-quality-gates.md)).
 
 **Independent raters** judge blind tests, because nobody can blind-judge their own work:
 
@@ -45,13 +45,13 @@ Layers 0–3 run in CI on every change. Layer 4 runs at milestones.
 Each test escalates only if the previous one fails:
 
 1. **Exact match** against the golden image.
-2. **Small tolerance:** a pixel may differ by up to 0.016 per channel, on at most 1% of pixels. This is the rule Blender's render tests use. Against a reference that is a lossy encode, the 1% comes on top of the frame's codec floor, the share its encode alone fails; the strict figure is kept beside it ([D69](decisions.md#d69-a-reference-frame-passes-over-its-codec-floor)).
+2. **Small tolerance:** a pixel may differ by up to 0.016 per channel, on at most 1% of pixels. This is the rule Blender's render tests use. Against a reference that is a lossy encode, the 1% comes on top of the frame's codec floor, the share its encode alone fails; the strict figure is kept beside it ([D69](decisions/D069-a-reference-frame-passes-over-its-codec-floor.md)).
 3. **Perceptual difference:** the ꟻLIP mean, plus a high percentile of its error map so that one broken letter isn't averaged away. Results above a calibrated limit go to a person.
 4. **Delivered files:** SSIMULACRA2 per frame on the encoded output. 90 or above means visually lossless. VMAF and banding checks run on the final MP4 only.
 
 Text is checked separately. The engine knows exactly where every glyph is, so text regions get stricter limits.
 
-**Built in from the start** (see [D21](decisions.md#d21-linear-light-float-compositing)):
+**Built in from the start** (see [D21](decisions/D021-linear-light-float-compositing.md)):
 - linear-light, 16-bit float compositing;
 - dithered output;
 - true motion blur;

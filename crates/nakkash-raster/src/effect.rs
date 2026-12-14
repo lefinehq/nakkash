@@ -11,7 +11,7 @@
 //! An [`Effect`] in a display list is built with [`Effect::new`], which checks
 //! its parameters against the row, so drawing it cannot fail.
 //!
-//! [D34]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d34-a-layer-tree-renderer-on-vello_cpu
+//! [D34]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D034-a-layer-tree-renderer-on-vello-cpu.md
 
 use std::fmt;
 use std::sync::Arc;
@@ -28,8 +28,8 @@ use crate::pixels::Pixels;
 use crate::style::Color;
 use crate::total::Total;
 use crate::{
-    blur, channel, colour, composite, contour, cycle, distort, generate, lens, light, particles,
-    radial, starfield, vector,
+    blur, channel, colour, composite, contour, cycle, directional, distort, extract, generate, key,
+    lens, light, mosaic, noise, particles, radial, starfield, vector,
 };
 
 /// The type of one effect parameter.
@@ -174,7 +174,7 @@ pub struct EffectSpec {
 /// around its content ([D58]). Each row errs on the large side, since too
 /// little room cuts what the effect draws and too much only costs pixels.
 ///
-/// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d58-25d-layers-are-planes-projected-through-a-camera
+/// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Reach {
     /// No farther than this from what the layer drew, and reading no
@@ -229,8 +229,8 @@ pub enum Apply {
     /// ([D58]); on pixels already drawn, as on an adjusting layer, it lays
     /// them through the map on their grid.
     ///
-    /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d58-25d-layers-are-planes-projected-through-a-camera
-    /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+    /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
+    /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
     Pin(fn(&[ParamValue], Rect) -> Option<Homography>),
     /// Changes the pixels the layer drew.
     Pixels {
@@ -527,6 +527,100 @@ pub const EFFECTS: &[EffectSpec] = &[
         apply: Apply::Pixels {
             over: None,
             pixels: colour::tint,
+        },
+    },
+    EffectSpec {
+        name: "tritone",
+        params: &[
+            ParamSpec {
+                name: "shadows",
+                default: ParamValue::Color(Color::rgba(0.0, 0.0, 0.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the colour black maps to",
+            },
+            ParamSpec {
+                name: "midtones",
+                default: ParamValue::Color(Color::rgba(0.498_039, 0.392_157, 0.274_51, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the colour mid grey maps to",
+            },
+            ParamSpec {
+                name: "highlights",
+                default: ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the colour white maps to",
+            },
+            ParamSpec {
+                name: "blend",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how much of the original colour stays",
+            },
+        ],
+        doc: "maps each colour's luma from shadows through midtones to highlights",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: colour::tritone,
+        },
+    },
+    EffectSpec {
+        name: "posterize",
+        params: &[ParamSpec {
+            name: "level",
+            default: ParamValue::Number(7.0),
+            range: Some((2.0, 255.0)),
+            choices: &[],
+            doc: "how many levels each colour channel keeps",
+        }],
+        doc: "cuts each colour channel into bands of equal width, each one level",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: colour::posterize,
+        },
+    },
+    EffectSpec {
+        name: "add-noise",
+        params: &[
+            ParamSpec {
+                name: "amount",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how far noise moves a level at most, 0 to 1",
+            },
+            ParamSpec {
+                name: "seed",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 100_000.0)),
+                choices: &[],
+                doc: "which pattern of draws the noise takes at each moment",
+            },
+            ParamSpec {
+                name: "color",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["on", "off"],
+                doc: "whether each channel draws its own noise or all share one",
+            },
+            ParamSpec {
+                name: "clipping",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["on", "off"],
+                doc: "whether levels moved past black or white are held there or wrap",
+            },
+        ],
+        doc: "moves each pixel's colour by a random amount, drawn afresh at every moment",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: noise::noise,
         },
     },
     EffectSpec {
@@ -1767,6 +1861,63 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "spherize",
+        params: &[
+            ParamSpec {
+                name: "radius",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 32_000.0)),
+                choices: &[],
+                doc: "the sphere's radius, in px of the layer",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "the sphere's centre, in px of the layer",
+            },
+        ],
+        doc: "wraps a disc of the layer onto a sphere seen from the front",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::spherize,
+        },
+    },
+    EffectSpec {
+        name: "lens",
+        params: &[
+            ParamSpec {
+                name: "radius",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 100_000.0)),
+                choices: &[],
+                doc: "the lens' radius, in px of the layer",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "the lens' centre, in px of the layer",
+            },
+            ParamSpec {
+                name: "convergence",
+                default: ParamValue::Number(1.0),
+                range: Some((-2.0, 1.0)),
+                choices: &[],
+                doc: "how strongly it swells the middle (above 0) or squeezes it (below)",
+            },
+        ],
+        doc: "draws a disc of the layer as seen through a round lens, and nothing around it",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::round_lens,
+        },
+    },
+    EffectSpec {
         name: "polar-coordinates",
         params: &[
             ParamSpec {
@@ -2493,6 +2644,45 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "block-dissolve",
+        params: &[
+            ParamSpec {
+                name: "completion",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "the share of the blocks hidden",
+            },
+            ParamSpec {
+                name: "block-width",
+                default: ParamValue::Number(1.0),
+                range: Some((1.0, 32_000.0)),
+                choices: &[],
+                doc: "how wide each block is, in px",
+            },
+            ParamSpec {
+                name: "block-height",
+                default: ParamValue::Number(1.0),
+                range: Some((1.0, 32_000.0)),
+                choices: &[],
+                doc: "how tall each block is, in px",
+            },
+            ParamSpec {
+                name: "edges",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["hard"],
+                doc: "how a block's edges are drawn",
+            },
+        ],
+        doc: "hides the layer block by block",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: generate::block_dissolve,
+        },
+    },
+    EffectSpec {
         name: "venetian-blinds",
         params: &[
             ParamSpec {
@@ -2853,6 +3043,31 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "directional-blur",
+        params: &[
+            ParamSpec {
+                name: "length",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1_000.0)),
+                choices: &[],
+                doc: "how long each pixel's stretch is in all, half each way, in px",
+            },
+            ParamSpec {
+                name: "direction",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "which way it streaks, in degrees clockwise from up",
+            },
+        ],
+        doc: "streaks the layer both ways along one direction",
+        reach: directional_reach,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: directional::directional_blur,
+        },
+    },
+    EffectSpec {
         name: "radial-blur",
         params: &[
             ParamSpec {
@@ -3155,6 +3370,101 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "blob",
+        params: &[
+            ParamSpec {
+                name: "softness",
+                default: ParamValue::Number(20.0),
+                range: Some((0.0, 500.0)),
+                choices: &[],
+                doc: "how far the blob layer's level is softened: a Gaussian of 0.21 px per unit, as a shadow's",
+            },
+            ParamSpec {
+                name: "cut-away",
+                default: ParamValue::Number(25.0),
+                range: Some((0.0, 100.0)),
+                choices: &[],
+                doc: "the softened level, in percent, below which the layer is cut away",
+            },
+            ParamSpec {
+                name: "intensity",
+                default: ParamValue::Number(100.0),
+                range: Some((0.0, 1000.0)),
+                choices: &[],
+                doc: "how strong the light is, in percent",
+            },
+            ParamSpec {
+                name: "color",
+                default: ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the light's colour",
+            },
+            ParamSpec {
+                name: "direction",
+                default: ParamValue::Number(-45.0),
+                range: None,
+                choices: &[],
+                doc: "where the light comes from, in degrees clockwise from straight up",
+            },
+            ParamSpec {
+                name: "height",
+                default: ParamValue::Number(65.0),
+                range: Some((-100.0, 100.0)),
+                choices: &[],
+                doc: "how high the light stands, in degrees above the layer's plane: 90 is straight in front of it",
+            },
+            ParamSpec {
+                name: "ambient",
+                default: ParamValue::Number(75.0),
+                range: Some((0.0, 200.0)),
+                choices: &[],
+                doc: "how much of the layer's colour shows unlit, out of 200",
+            },
+            ParamSpec {
+                name: "diffuse",
+                default: ParamValue::Number(25.0),
+                range: Some((0.0, 100.0)),
+                choices: &[],
+                doc: "how much light the surface gives back as squarely as it faces the light, in percent",
+            },
+            ParamSpec {
+                name: "specular",
+                default: ParamValue::Number(100.0),
+                range: Some((0.0, 100.0)),
+                choices: &[],
+                doc: "how bright the highlight is, in percent",
+            },
+            ParamSpec {
+                name: "roughness",
+                default: ParamValue::Number(0.025),
+                range: Some((0.001, 0.5)),
+                choices: &[],
+                doc: "how wide the highlight spreads: the slope spread of the surface's facets",
+            },
+            ParamSpec {
+                name: "metal",
+                default: ParamValue::Number(100.0),
+                range: Some((0.0, 100.0)),
+                choices: &[],
+                doc: "how far the highlight takes the layer's colour rather than the light's, in percent",
+            },
+            ParamSpec {
+                name: "level",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["alpha", "red", "green", "blue", "luminance", "lightness"],
+                doc: "which level of the blob layer is softened into the blob",
+            },
+        ],
+        doc: "cuts the layer to a softened level of another layer and lights it as a raised surface",
+        reach: blob_reach,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: light::blob,
+        },
+    },
+    EffectSpec {
         name: "glow",
         params: &[
             ParamSpec {
@@ -3162,7 +3472,8 @@ pub const EFFECTS: &[EffectSpec] = &[
                 default: ParamValue::Number(0.6),
                 range: Some((0.0, 1.0)),
                 choices: &[],
-                doc: "the level below which a colour channel gives no light",
+                doc: "the level below which a colour channel, or the alpha when based on alpha, \
+                      gives no light",
             },
             ParamSpec {
                 name: "radius",
@@ -3177,6 +3488,41 @@ pub const EFFECTS: &[EffectSpec] = &[
                 range: Some((0.0, 255.0)),
                 choices: &[],
                 doc: "what the glow's light is multiplied by",
+            },
+            ParamSpec {
+                name: "color-a",
+                default: ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the ramp's colour A",
+            },
+            ParamSpec {
+                name: "color-b",
+                default: ParamValue::Color(Color::rgba(0.0, 0.0, 0.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the ramp's colour B",
+            },
+            ParamSpec {
+                name: "loops",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 127.0)),
+                choices: &[],
+                doc: "how many loops the light's levels run through",
+            },
+            ParamSpec {
+                name: "phase",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "where the ramp begins, in degrees of a loop",
+            },
+            ParamSpec {
+                name: "midpoint",
+                default: ParamValue::Number(0.5),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "where in a loop A and B mix half and half",
             },
             ParamSpec {
                 name: "dimensions",
@@ -3199,6 +3545,29 @@ pub const EFFECTS: &[EffectSpec] = &[
                 range: None,
                 choices: blur::GLOW_OPERATIONS,
                 doc: "how the glow and the layer combine",
+            },
+            ParamSpec {
+                name: "colors",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["original", "a-and-b"],
+                doc: "whether the light keeps the layer's colours or takes those of a ramp \
+                      between `color-a` and `color-b`",
+            },
+            ParamSpec {
+                name: "looping",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: blur::GLOW_LOOPING,
+                doc: "the shape of each of the ramp's loops",
+            },
+            ParamSpec {
+                name: "based-on",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["color-channels", "alpha"],
+                doc: "whether the light comes from the colour channels past the threshold or \
+                      from the pixels whose alpha is past it",
             },
         ],
         doc: "adds the blurred light of the bright colours",
@@ -3263,6 +3632,137 @@ pub const EFFECTS: &[EffectSpec] = &[
         apply: Apply::Pixels {
             over: None,
             pixels: blur::find_edges,
+        },
+    },
+    EffectSpec {
+        name: "mosaic",
+        params: &[
+            ParamSpec {
+                name: "columns",
+                default: ParamValue::Number(10.0),
+                range: Some((1.0, 4000.0)),
+                choices: &[],
+                doc: "how many blocks across the layer's box, a whole number",
+            },
+            ParamSpec {
+                name: "rows",
+                default: ParamValue::Number(10.0),
+                range: Some((1.0, 4000.0)),
+                choices: &[],
+                doc: "how many blocks down the layer's box, a whole number",
+            },
+            ParamSpec {
+                name: "color",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["mean", "center"],
+                doc: "each block's colour: the mean of its pixels, or the pixel under its centre",
+            },
+        ],
+        doc: "cuts the layer's box into blocks, each filled with one colour",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: mosaic::mosaic,
+        },
+    },
+    EffectSpec {
+        name: "extract",
+        params: &[
+            ParamSpec {
+                name: "black",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 255.0)),
+                choices: &[],
+                doc: "the lowest 8-bit level kept, 0 to 255: a level rounding to it is kept",
+            },
+            ParamSpec {
+                name: "white",
+                default: ParamValue::Number(255.0),
+                range: Some((0.0, 255.0)),
+                choices: &[],
+                doc: "the highest 8-bit level kept, 0 to 255: a level rounding to it is kept",
+            },
+            ParamSpec {
+                name: "black-softness",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 255.0)),
+                choices: &[],
+                doc: "how many 8-bit levels below the range the alpha takes to fall to nothing",
+            },
+            ParamSpec {
+                name: "white-softness",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 255.0)),
+                choices: &[],
+                doc: "how many 8-bit levels above the range the alpha takes to fall to nothing",
+            },
+            ParamSpec {
+                name: "channel",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["luminance", "red", "green", "blue", "alpha"],
+                doc: "the level read off each pixel's straight colour",
+            },
+            ParamSpec {
+                name: "keep",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["inside", "outside"],
+                doc: "which levels stay: those inside the range, or, inverted, those outside it",
+            },
+        ],
+        doc: "keeps the layer where a level of its colour lies in a range",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: extract::extract,
+        },
+    },
+    EffectSpec {
+        name: "color-key",
+        params: &[
+            ParamSpec {
+                name: "color",
+                default: ParamValue::Color(Color::rgba(0.0, 0.0, 1.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the key colour",
+            },
+            ParamSpec {
+                name: "tolerance",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "the distance from the key colour, 0 to 1, within which a colour is keyed entirely",
+            },
+            ParamSpec {
+                name: "softness",
+                default: ParamValue::Number(0.1),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how far past `tolerance`, 0 to 1, a colour fades back in",
+            },
+            ParamSpec {
+                name: "match",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["rgb", "hue", "chroma"],
+                doc: "how a colour's distance from the key colour is measured",
+            },
+            ParamSpec {
+                name: "operation",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["key-out", "keep"],
+                doc: "whether the colours near the key colour go, or are all that stays",
+            },
+        ],
+        doc: "makes the colours near a key colour transparent, or all others",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: key::color_key,
         },
     },
     EffectSpec {
@@ -3398,7 +3898,7 @@ pub struct Effect {
 /// still draws the same at every time and its frames are known to repeat.
 /// A test runs every effect at two times and fails for one that changes
 /// without being here.
-pub(crate) const READS_TIME: &[&str] = &["particles", "starfield"];
+pub(crate) const READS_TIME: &[&str] = &["particles", "add-noise", "starfield"];
 
 impl Effect {
     /// Writes what the effect is into `h`, for its layer's identity: its
@@ -3530,7 +4030,7 @@ impl Effect {
     /// # Errors
     /// A [`Kind::Conflict`] diagnostic when a moment is another effect.
     ///
-    /// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d57-motion-blur-samples-a-layers-motion-over-the-shutter
+    /// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D057-motion-blur-samples-a-layer-motion-over-the-shutter.md
     pub fn with_moments(mut self, moments: impl IntoIterator<Item = Effect>) -> Result<Effect> {
         let mut values = Vec::new();
         for moment in moments {
@@ -3730,7 +4230,7 @@ impl Effect {
         };
         let transparent = |i: usize| matches!(self.values[i], ParamValue::Choice(0));
         let spills = match self.spec.name {
-            "glow" | "drop-shadow" => true,
+            "glow" | "drop-shadow" | "directional-blur" => true,
             "gaussian-blur" => transparent(2),
             "box-blur" => transparent(3),
             _ => false,
@@ -4165,6 +4665,12 @@ fn box_reach(values: &[ParamValue]) -> Reach {
     Reach::Within((number_at(values, 0) + 1.0) * number_at(values, 1).round().max(1.0))
 }
 
+/// `directional-blur` reads half its length either way along its
+/// direction, and the px beyond that a bilinear sample reaches.
+fn directional_reach(values: &[ParamValue]) -> Reach {
+    Reach::Within(number_at(values, 0).abs() / 2.0 + 1.0)
+}
+
 /// `vector-blur` reads up to its amount from each pixel.
 fn vector_reach(values: &[ParamValue]) -> Reach {
     Reach::Within(number_at(values, 0).abs() + 1.0)
@@ -4187,6 +4693,12 @@ fn shadow_reach(values: &[ParamValue]) -> Reach {
 /// thickness of each.
 fn bevel_reach(values: &[ParamValue]) -> Reach {
     Reach::Within(number_at(values, 0))
+}
+
+/// `blob` only keeps or cuts and shades pixels where they are; with no
+/// blob layer it reads its own pixels as far as its softening reaches.
+fn blob_reach(values: &[ParamValue]) -> Reach {
+    Reach::Within((number_at(values, 0) * blur::SIGMA_PER_SOFTNESS * 3.0).ceil() + 1.0)
 }
 
 /// A choke reads, and a spread reaches, as far as the disc's radius: half

@@ -5,8 +5,8 @@
 //! `nakkash fonts fetch` among the files it downloads, so a fetch locks the
 //! face the render then sets the text in ([D33], [D61]).
 //!
-//! [D33]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d33-text-is-shaped-from-font-assets
-//! [D61]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d61-a-font-is-found-by-the-names-its-face-gives-itself
+//! [D33]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D033-text-is-shaped-from-font-assets.md
+//! [D61]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D061-a-font-is-found-by-the-names-its-face-gives-itself.md
 
 use std::fmt;
 

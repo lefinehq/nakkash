@@ -4,15 +4,22 @@
 //! A part is a character, a character other than a space, a word or a line.
 //! Every glyph knows which part of each count it belongs to; selectors give
 //! each part an amount, and an animator applies its values scaled by it.
+//! An animator may also change which character a glyph shows
+//! ([`crate::characters`]).
 
 use kurbo::{Affine, Point, Rect, Vec2};
 use nakkash_format::item::props;
 use nakkash_format::property::Prop;
 use nakkash_format::text::{Align, AnchorBy};
 
-use nakkash_format::Curve;
+use std::collections::HashMap;
 
+use nakkash_format::Curve;
+use nakkash_format::text::Caps;
+
+use crate::characters::{self, Changed};
 use crate::curve::Ease;
+use crate::random::SplitMix64;
 use crate::state::ItemState;
 use crate::text::TextNode;
 
@@ -104,6 +111,11 @@ pub struct GlyphState {
     /// its own, parallel to the layer's, this far along the layer's own z.
     /// 0 keeps it in the layer's plane, and a flat layer has no depth.
     pub depth: f64,
+    /// The glyph of its run's font drawn in place of the laid-out one, for
+    /// a character an animator changed; `None` draws the laid-out glyph. A
+    /// changed character the font has no glyph for is not drawn: its
+    /// opacity is 0.
+    pub glyph: Option<u32>,
 }
 
 /// An animator at one frame: its values, which of them it applies, and its selectors.
@@ -115,6 +127,9 @@ pub struct AnimatorState {
     pub applies: Vec<Prop>,
     /// When it staggers, the animator as each part sees it in its turn.
     pub turns: Option<Turns>,
+    /// The layer's own time it is seen at, in seconds, which a `wiggly`
+    /// selector wanders by.
+    pub time: f64,
 }
 
 /// A staggered animator, as each part of one count sees it.
@@ -125,17 +140,23 @@ pub struct Turns {
     /// The animator, selectors included, as part `k` sees it: as it was
     /// its wait earlier.
     pub parts: Vec<ItemState>,
+    /// The layer's own time part `k` sees it at, in seconds: its wait
+    /// earlier.
+    pub times: Vec<f64>,
 }
 
 impl AnimatorState {
     /// The animator as the part `glyph` belongs to sees it: in its turn when
     /// it staggers, else as it is. A glyph in no part of the count, such as a
     /// space under `word`, sees it as it is.
-    fn seen_by(&self, glyph: &GlyphParts) -> &ItemState {
+    fn seen_by(&self, glyph: &GlyphParts) -> (&ItemState, f64) {
         self.turns
             .as_ref()
-            .and_then(|turns| glyph.index[turns.by].and_then(|k| turns.parts.get(k)))
-            .unwrap_or(&self.item)
+            .and_then(|turns| {
+                let k = glyph.index[turns.by]?;
+                Some((turns.parts.get(k)?, *turns.times.get(k)?))
+            })
+            .unwrap_or((&self.item, self.time))
     }
 }
 
@@ -166,21 +187,29 @@ pub fn waits(order: &str, seed: f64, n: usize) -> Vec<f64> {
 /// `0..n` in an order picked by `seed`: Fisher-Yates driven by SplitMix64,
 /// so every platform and every render agree.
 fn shuffled(n: usize, seed: f64) -> Vec<usize> {
-    let mut state = seed.to_bits();
-    let mut next = || {
-        state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = state;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    };
+    let mut random = SplitMix64::new(seed.to_bits());
     let mut order: Vec<usize> = (0..n).collect();
     for i in (1..n).rev() {
         // `i + 1` is at most `n`, so the remainder fits a `usize`.
-        let j = usize::try_from(next() % (i as u64 + 1)).expect("below n");
+        let j = usize::try_from(random.next() % (i as u64 + 1)).expect("below n");
         order.swap(i, j);
     }
     order
+}
+
+/// The shuffles of one frame's range selectors in `random` order, by seed
+/// and count, each made once however many glyphs read it.
+#[derive(Debug, Default)]
+struct Shuffles(HashMap<(u64, usize), Vec<usize>>);
+
+impl Shuffles {
+    /// Where part `i` of `n` falls in the shuffle `seed` picks: its turn in
+    /// an animator's `random` order of the same seed ([`waits`]).
+    fn place(&mut self, seed: f64, n: usize, i: usize) -> usize {
+        self.0
+            .entry((seed.to_bits(), n))
+            .or_insert_with(|| shuffled(n, seed))[i]
+    }
 }
 
 /// What one glyph accumulates from the animators before it is placed.
@@ -200,6 +229,12 @@ struct Effect {
     /// Its run's size, in px: an em, which tracking counts thousandths of
     /// unless its animator counts px.
     size: f64,
+    /// The character it was laid out to show, and what the animators have
+    /// changed it to, if any has.
+    source: char,
+    changed: Option<Changed>,
+    /// How far its changed glyph sits into its old glyph's room, in px.
+    room: f64,
     state: GlyphState,
 }
 
@@ -216,7 +251,8 @@ pub fn glyph_states(
         .enumerate()
         .flat_map(|(r, run)| {
             let style = node.style_of(r);
-            run.glyphs.iter().map(move |_| Effect {
+            let text = &node.content.text;
+            run.glyphs.iter().map(move |g| Effect {
                 offset: Vec2::ZERO,
                 anchor: Vec2::ZERO,
                 scale: Vec2::new(1.0, 1.0),
@@ -227,6 +263,11 @@ pub fn glyph_states(
                 tracking_before: 0.0,
                 tracking_around: 0.0,
                 size: run.size,
+                // A cluster of several characters, such as a ligature,
+                // shows its first.
+                source: text[g.cluster.start..].chars().next().unwrap_or(' '),
+                changed: None,
+                room: 0.0,
                 state: GlyphState {
                     transform: Affine::IDENTITY,
                     opacity: 1.0,
@@ -235,28 +276,73 @@ pub fn glyph_states(
                     stroke_width: style.stroke_width,
                     blur: [0.0, 0.0],
                     depth: 0.0,
+                    glyph: None,
                 },
             })
         })
         .collect();
+    let mut shuffles = Shuffles::default();
     for animator in animators {
+        let changes = (
+            animator.applies.contains(&props::ANIMATOR_CHAR_VALUE),
+            animator.applies.contains(&props::ANIMATOR_CHAR_OFFSET),
+        );
         for (effect, glyph) in effects.iter_mut().zip(&parts.glyphs) {
-            let item = animator.seen_by(glyph);
-            let amount = chosen(&item.items, glyph, &parts.counts);
+            let (item, time) = animator.seen_by(glyph);
+            let amount = chosen(&item.items, glyph, &parts.counts, time, &mut shuffles);
             if amount != Vec2::ZERO {
                 apply(item, &animator.applies, amount, effect);
+                effect.changed =
+                    characters::change(item, changes, amount.x, effect.changed, effect.source);
             }
         }
     }
+    swap(node, &mut effects);
     place(node, parts, &mut effects);
     effects.into_iter().map(|e| e.state).collect()
 }
 
+/// What a selector reads to choose one part.
+struct Choosing<'a> {
+    /// The part's index in the selector's count.
+    index: usize,
+    /// How many parts the count has.
+    count: usize,
+    /// The layer's own time, in seconds.
+    time: f64,
+    /// The frame's shuffles, for a range in `random` order.
+    shuffles: &'a mut Shuffles,
+}
+
+/// How a selector of one kind chooses a part, across and down.
+type Choose = fn(&ItemState, &mut Choosing) -> [f64; 2];
+
+/// How each kind of selector chooses a part, by the kind's name: a `range`
+/// by its shape, the same both ways; a `parts` selector by its item for
+/// that part, none past its last; a `wiggly` one by its noise.
+const CHOOSE: [(&str, Choose); 3] = [
+    ("range", |selector, part| [range(selector, part); 2]),
+    ("parts", |selector, part| {
+        selector
+            .items
+            .get(part.index)
+            .map_or([0.0; 2], |item| item.point(props::PART_AMOUNT))
+    }),
+    ("wiggly", |selector, part| {
+        crate::wiggle::choice(selector, part.index, part.time)
+    }),
+];
+
 /// How much the selectors choose the part `glyph` belongs to, across and
-/// down, combined in order by their modes, each from -1 to 1: a `range` by
-/// its shape, the same both ways, and a `parts` selector by its item for
-/// that part.
-fn chosen(selectors: &[ItemState], glyph: &GlyphParts, counts: &[usize; 4]) -> Vec2 {
+/// down, at `time` seconds of the layer's own time, combined in order by
+/// their modes, each from -1 to 1, each by its kind's rule ([`CHOOSE`]).
+fn chosen(
+    selectors: &[ItemState],
+    glyph: &GlyphParts,
+    counts: &[usize; 4],
+    time: f64,
+    shuffles: &mut Shuffles,
+) -> Vec2 {
     let Some(first) = selectors.first() else {
         return Vec2::ZERO;
     };
@@ -271,12 +357,20 @@ fn chosen(selectors: &[ItemState], glyph: &GlyphParts, counts: &[usize; 4]) -> V
             .iter()
             .position(|c| *c == selector.setting("by"))
             .expect("every count has a row");
+        let (_, choose) = CHOOSE
+            .iter()
+            .find(|(kind, _)| *kind == selector.kind.name)
+            .expect("every kind of selector chooses");
         let v = match glyph.index[by] {
-            Some(i) if selector.kind.name == "parts" => selector
-                .items
-                .get(i)
-                .map_or([0.0; 2], |part| part.point(props::PART_AMOUNT)),
-            Some(i) => [range(selector, i, counts[by]); 2],
+            Some(index) => choose(
+                selector,
+                &mut Choosing {
+                    index,
+                    count: counts[by],
+                    time,
+                    shuffles,
+                },
+            ),
             None => [0.0; 2],
         };
         for (a, v) in amount.iter_mut().zip(v) {
@@ -294,9 +388,18 @@ fn chosen(selectors: &[ItemState], glyph: &GlyphParts, counts: &[usize; 4]) -> V
     Vec2::new(amount[0].clamp(-1.0, 1.0), amount[1].clamp(-1.0, 1.0))
 }
 
-/// How much a range selector chooses part `i` of `n`, its amount included.
-fn range(selector: &ItemState, i: usize, n: usize) -> f64 {
-    let n = n as f64;
+/// How much a range selector chooses `part`, its amount included: in
+/// `random` order, the range runs over the parts in the shuffle its seed
+/// picks.
+fn range(selector: &ItemState, part: &mut Choosing) -> f64 {
+    let i = match selector.setting("order") {
+        "random" => {
+            let seed = selector.number(props::RANGE_SEED);
+            part.shuffles.place(seed, part.count, part.index)
+        }
+        _ => part.index,
+    };
+    let n = part.count as f64;
     // In `index` units the range counts parts; as fractions, it is the same
     // range over `n` parts.
     let per = match selector.setting("units") {
@@ -419,6 +522,9 @@ fn apply(item: &ItemState, applies: &[Prop], amounts: Vec2, effect: &mut Effect)
             p if p == props::ANIMATOR_Z => effect.state.depth += item.number(prop) * amount,
             // When each part moves, not what it does.
             p if p == props::ANIMATOR_STAGGER || p == props::ANIMATOR_SEED => {}
+            // Which character it shows, changed once its properties are
+            // all applied ([`characters::change`]).
+            p if p == props::ANIMATOR_CHAR_OFFSET || p == props::ANIMATOR_CHAR_VALUE => {}
             p => unreachable!("`{}` is not an animator property", p.name()),
         }
     }
@@ -427,6 +533,57 @@ fn apply(item: &ItemState, applies: &[Prop], amounts: Vec2, effect: &mut Effect)
 /// `v` with each axis scaled by its own amount.
 fn across(v: Vec2, amounts: Vec2) -> Vec2 {
     Vec2::new(v.x * amounts.x, v.y * amounts.y)
+}
+
+/// Gives each glyph whose character the animators changed the glyph its
+/// run's font draws for the new one, capitalised as its style capitalises
+/// ([`Caps::All`] and [`Caps::AllSmall`]), and sits it in its old glyph's
+/// room by the `char-align` of the animator that last changed it: a
+/// fraction of the room the new glyph leaves, or, for `kerning`, a room of
+/// its own advance, which moves the glyphs after it on its line as
+/// tracking does. A glyph changed back to its own character stays as laid
+/// out; one the font has no glyph for, or a code point that is no
+/// character, is not drawn and takes no room.
+fn swap(node: &TextNode, effects: &mut [Effect]) {
+    let mut at = 0;
+    for (r, run) in node.layout.runs.iter().enumerate() {
+        let caps = node.style_of(r).caps;
+        let capital = |c: char| match caps {
+            Caps::All | Caps::AllSmall => {
+                let mut upper = c.to_uppercase();
+                match (upper.next(), upper.next()) {
+                    (Some(one), None) => one,
+                    _ => c,
+                }
+            }
+            Caps::Normal | Caps::Small => c,
+        };
+        let mut glyphs = None;
+        for g in &run.glyphs {
+            let effect = &mut effects[at];
+            at += 1;
+            let Some(changed) = effect.changed else {
+                continue;
+            };
+            let shown = changed.code.and_then(char::from_u32).map(capital);
+            if shown == Some(capital(effect.source)) {
+                continue;
+            }
+            let Some(font) = glyphs.get_or_insert_with(|| run.glyphs()) else {
+                continue;
+            };
+            let id = shown.and_then(|c| font.of(c));
+            let (old, new) = (font.advance(g.id), id.map_or(0.0, |id| font.advance(id)));
+            match characters::room(changed.align) {
+                Some(fraction) => effect.room = fraction * (old - new),
+                None => effect.tracking += new - old,
+            }
+            match id {
+                Some(id) => effect.state.glyph = Some(id),
+                None => effect.state.opacity = 0.0,
+            }
+        }
+    }
 }
 
 /// Turns each glyph's accumulated effect into its transform: tracking
@@ -493,7 +650,8 @@ fn place(node: &TextNode, parts: &Parts, effects: &mut [Effect]) {
                     * Affine::rotate(effect.rotate.to_radians())
                     * slant(effect.skew, effect.skew_axis)
                     * Affine::scale_non_uniform(effect.scale.x, effect.scale.y)
-                    * Affine::translate(-pivot);
+                    * Affine::translate(-pivot)
+                    * Affine::translate(Vec2::new(effect.room, 0.0));
             at += 1;
         }
     }

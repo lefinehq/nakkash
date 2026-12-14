@@ -3,7 +3,7 @@
 //! hands out or keeps filled with poison (`NAKKASH_CLOBBER`), under either
 //! byte. The render machine runs the same comparison over the corpus.
 //!
-//! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+//! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
 
 use std::process::Command;
 

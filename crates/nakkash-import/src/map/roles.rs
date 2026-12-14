@@ -4,9 +4,9 @@
 //! name only one layer has, `logo` or `title`, takes that layer. Each
 //! proposal is in the report, for the designer to confirm.
 //!
-//! [D53]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d53-a-mogrt-imports-as-its-project-with-its-controls-as-slots
+//! [D53]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D053-a-mogrt-imports-as-its-project-with-its-controls-as-slots.md
 //!
-//! [D50]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d50-roles-name-what-a-masters-layers-do
+//! [D50]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D050-roles-name-what-a-master-layers-do.md
 
 use nakkash_format::{Address, Content, Document};
 use serde::Serialize;

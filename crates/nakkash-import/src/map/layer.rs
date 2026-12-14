@@ -62,6 +62,28 @@ pub(super) fn is_dropped(layer: &Layer, composition: &Composition) -> bool {
         })
 }
 
+/// Whether `layer` is soloed out: another layer of its kind in
+/// `composition` is soloed and it is not. A solo leaves the other layers of
+/// its kind out of what the composition draws, in its final output too, so
+/// such a layer draws nothing; as with its video switch off, a layer that
+/// mattes or carries another still does.
+pub(super) fn soloed_out(layer: &Layer, composition: &Composition) -> bool {
+    !layer.switches.solo
+        && composition
+            .layers
+            .iter()
+            .any(|other| other.switches.solo && solo_kind(other.kind) == solo_kind(layer.kind))
+}
+
+/// The kind of layer a solo leaves out the others of: lights and cameras
+/// are each a kind of their own, and every layer that draws is one kind.
+fn solo_kind(kind: LayerKind) -> LayerKind {
+    match kind {
+        LayerKind::Light | LayerKind::Camera => kind,
+        _ => LayerKind::Av,
+    }
+}
+
 /// The id of `layer`'s matte layer: the one its file names, or in files
 /// that name none, the layer just above it.
 fn matte_layer(layer: &Layer, composition: &Composition) -> Option<u32> {
@@ -501,7 +523,7 @@ impl<'p> Walk<'p> {
     /// until a variant gives its slot a file ([D77]); reported as drawn as
     /// nothing.
     ///
-    /// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary
+    /// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
     fn no_file(
         &mut self,
         (item, footage): (&Item, &Footage),
@@ -549,7 +571,7 @@ impl<'p> Walk<'p> {
     /// output's resolution, and a report of what it holds that cannot be
     /// drawn.
     ///
-    /// [D70]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d70-vector-footage-is-drawn-from-its-outlines
+    /// [D70]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D070-vector-footage-is-drawn-from-its-outlines.md
     fn vector(
         &mut self,
         footage: &Footage,
@@ -702,7 +724,7 @@ impl<'p> Walk<'p> {
         place: &Place<'_>,
     ) {
         let switches = layer.switches;
-        if !switches.enabled || switches.guide {
+        if !switches.enabled || switches.guide || soloed_out(layer, composition) {
             out.keys.insert("hidden".into(), json!(true));
         }
         let mut unsupported = |what: String| self.mapping.unsupported(&place.at, what);
@@ -729,7 +751,7 @@ impl<'p> Walk<'p> {
         // How it turns by itself ([D129]); a camera's turn towards its
         // point of interest is its `target`, among its transform's rows.
         //
-        // [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the-camera
+        // [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the.md
         match (switches.orient, layer.kind) {
             (AutoOrient::Off, _)
             | (AutoOrient::TowardsPoint, LayerKind::Camera | LayerKind::Light) => {}
@@ -752,9 +774,6 @@ impl<'p> Walk<'p> {
         // carries, does not take it.
         if switches.motion_blur && composition.motion_blur.on && !out.keys.contains_key("pivot") {
             out.keys.insert("mblur".into(), json!(true));
-        }
-        if switches.solo {
-            unsupported("solo layers".into());
         }
         match blend(layer.blend_mode) {
             Some("normal") => {}

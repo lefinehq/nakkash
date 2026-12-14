@@ -4,6 +4,7 @@
 
 mod finish;
 mod item;
+mod rig;
 mod text;
 
 use std::collections::HashSet;
@@ -25,11 +26,11 @@ use crate::doc::{
 use crate::edit_word::NONE;
 use crate::item::{EFFECTS, FINISH, MASKS, Reads, SHAPES};
 use crate::parse::key::{
-    ADJUST, ANIM, ANIMATE, AT, AUDIO, AUTO_ORIENT, BG, BLEND, BOX, CAMERA, COLLAPSE, COMP, COMPS,
-    CONTINUOUS, CROP, CUTOUT, DUR, FILL, FINISH as FINISH_KEY, FIT, FONT, FPS, FX, ID, IMAGE, IN,
-    LABELS, LAYERS, MASK, MATTE, MOTION, NAKKASH, OFFSET, OUT, OVERRIDES, PARAGRAPHS, PARENT,
-    PIVOT, PRESETS, RECT, RUNS, SHAPES as SHAPES_KEY, SHUTTER, SIZE, SPAN, STRETCH, STYLE, TEXT,
-    THREE_D, TRACKS, VIDEO, comp_path, layer_path,
+    ADJUST, ANIM, ANIMATE, AT, AUDIO, AUTO_ORIENT, BG, BLEND, BONE, BOX, CAMERA, CHECK, COLLAPSE,
+    COMP, COMPS, CONTINUOUS, CROP, CUTOUT, DUR, FILL, FINISH as FINISH_KEY, FIT, FONT, FPS, FX,
+    HIDDEN_FROM, ID, IK, IMAGE, IN, LABELS, LAYERS, MASK, MATTE, MOTION, NAKKASH, OFFSET, OUT,
+    OVERRIDES, PARAGRAPHS, PARENT, PIVOT, PRESETS, RECT, RUNS, SEEN_BY, SHAPES as SHAPES_KEY,
+    SHUTTER, SIZE, SPAN, STRETCH, STYLE, TEXT, THREE_D, TRACKS, VIDEO, comp_path, layer_path,
 };
 use crate::parse::layer_keys;
 use crate::preset::{PresetSpec, Start, expand_as_anim, lookup, names};
@@ -42,8 +43,9 @@ use crate::when::{Base, Moment, Moments, add, label_name};
 use strum::VariantNames;
 
 use crate::{
-    Address, AudioContent, AutoOrient, BLEND_MODES, CameraContent, Comp, CompContent, Content,
-    Curve, ImageContent, Layer, MediaFit, Scene, Step, VideoContent, fmt_num,
+    Address, AudioContent, AutoOrient, BLEND_MODES, CameraContent, Cameras, CheckRule, Comp,
+    CompContent, Content, Curve, INTENDED, ImageContent, Layer, MediaFit, Scene, Step,
+    VideoContent, fmt_num,
 };
 
 use crate::Place;
@@ -221,7 +223,9 @@ fn layers(docs: &LayersDoc, context: &Context) -> Result<Vec<Layer>> {
     inputs(&layers)?;
     outlines(&layers)?;
     pivots(&layers)?;
+    rig::chains(&layers, context)?;
     sounds(&layers)?;
+    seen(&layers)?;
     listens(&layers)?;
     for (layer, Object(doc)) in layers.iter().zip(docs) {
         let Object(written) = &doc.anim;
@@ -607,6 +611,7 @@ fn layer(doc: &LayerDoc, context: &Context, before: Option<(Time, Time)>) -> Res
             .transpose()?,
         anim: anim(&tracks, &LAYER, context.fps).map_err(|e| e.under(ANIM))?,
         parent: doc.parent.clone(),
+        ik: optional(doc.ik.as_ref(), IK)?,
         span: optional(doc.span.as_ref(), SPAN)?
             .map(|Moments { start, end }| {
                 Ok::<_, Diagnostic>(TimeSpan {
@@ -658,6 +663,8 @@ fn layer(doc: &LayerDoc, context: &Context, before: Option<(Time, Time)>) -> Res
             })?,
             None => AutoOrient::Off,
         },
+        intended: intended(doc.check.as_ref()).map_err(|e| e.under(CHECK))?,
+        cameras: cameras(doc)?,
     };
     let layer = Layer {
         adjust: adjusts(doc, &layer)?,
@@ -757,11 +764,150 @@ fn depth(layer: &Layer, doc: &LayerDoc) -> Result<()> {
     Ok(())
 }
 
+/// How a layer's `check` is written.
+const CHECK_FORM: &str =
+    r#"an object of check rules, each "intended", e.g. {"offscreen":"intended"}"#;
+
+/// Reads a layer's `check` ([D132]): the rules it breaks on purpose, in
+/// [`CheckRule`] order, each once.
+///
+/// [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D132-check-measures-what-can-show-tells-copies-once-and-skips.md
+fn intended(check: Option<&serde_json::Value>) -> Result<Vec<CheckRule>> {
+    let Some(check) = check else {
+        return Ok(Vec::new());
+    };
+    let serde_json::Value::Object(rules) = check else {
+        return Err(
+            Diagnostic::new(Kind::WrongType, "`check` is not an object").expected(CHECK_FORM)
+        );
+    };
+    let mut intended = Vec::with_capacity(rules.len());
+    for (name, intent) in rules {
+        let rule: CheckRule = name.parse().map_err(|_| {
+            Diagnostic::unknown("check rule", name, CheckRule::VARIANTS).at(name.as_str())
+        })?;
+        if intent.as_str() != Some(INTENDED) {
+            let written = intent
+                .as_str()
+                .map_or_else(|| intent.to_string(), str::to_owned);
+            return Err(Diagnostic::unknown("intent", written, [INTENDED]).at(name.as_str()));
+        }
+        intended.push(rule);
+    }
+    intended.sort_unstable();
+    Ok(intended)
+}
+
+/// How `seen-by` and `hidden-from` are written.
+const CAMERAS_FORM: &str = r#"a list of camera layer ids of the same list, e.g. ["top"]"#;
+
+/// Reads a layer's `seen-by` or `hidden-from` ([D133]): one of them, a
+/// list of ids, each once. That they name cameras of the list is
+/// [`seen`]'s to check.
+///
+/// [D133]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D133-a-layer-may-be-seen-through-some-cameras-only.md
+fn cameras(doc: &LayerDoc) -> Result<Cameras> {
+    let ids = |key: &str, value: &serde_json::Value| -> Result<Vec<String>> {
+        let wrong = || {
+            Diagnostic::new(
+                Kind::WrongType,
+                format!("`{key}` is not a list of layer ids"),
+            )
+            .at(key)
+            .expected(CAMERAS_FORM)
+        };
+        let list = value
+            .as_array()
+            .filter(|l| !l.is_empty())
+            .ok_or_else(wrong)?;
+        let mut ids: Vec<String> = Vec::with_capacity(list.len());
+        for id in list {
+            let id = id.as_str().ok_or_else(wrong)?;
+            if ids.iter().any(|seen| seen == id) {
+                return Err(
+                    Diagnostic::new(Kind::Invalid, format!("`{key}` names `{id}` twice"))
+                        .at(key)
+                        .expected("each camera once"),
+                );
+            }
+            ids.push(id.to_owned());
+        }
+        Ok(ids)
+    };
+    match (doc.seen_by.as_ref(), doc.hidden_from.as_ref()) {
+        (Some(_), Some(_)) => Err(Diagnostic::new(
+            Kind::Conflict,
+            "`seen-by` and `hidden-from` both say which cameras see the layer",
+        )
+        .at(HIDDEN_FROM)
+        .expected(r#"one of them: "seen-by" for the cameras it shows in, "hidden-from" for those it does not"#)),
+        (Some(only), None) => ids(SEEN_BY, only).map(Cameras::Only),
+        (None, Some(except)) => ids(HIDDEN_FROM, except).map(Cameras::Except),
+        (None, None) => Ok(Cameras::All),
+    }
+}
+
+/// Every camera a layer of `layers` names in `seen-by` or `hidden-from`
+/// is a camera layer of the list ([D133]), and the layer is one that is
+/// seen: not a camera, whose view picks the camera, nor an audio layer,
+/// which draws nothing.
+///
+/// [D133]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D133-a-layer-may-be-seen-through-some-cameras-only.md
+fn seen(layers: &[Layer]) -> Result<()> {
+    let is_camera = |layer: &Layer| matches!(layer.content, Content::Camera(_));
+    for layer in layers {
+        let key = match &layer.cameras {
+            Cameras::All => continue,
+            Cameras::Only(_) => SEEN_BY,
+            Cameras::Except(_) => HIDDEN_FROM,
+        };
+        let place = |d: Diagnostic| d.at(key).under(Place::of_layer(&layer.id));
+        let unseen = match &layer.content {
+            Content::Camera(_) => Some("a camera picks the view, so it is not seen through one"),
+            Content::Audio(_) => Some("an audio layer draws nothing to be seen"),
+            _ => None,
+        };
+        if let Some(why) = unseen {
+            return Err(place(
+                Diagnostic::new(Kind::Conflict, format!("`{}`: {why}", layer.id))
+                    .expected(format!("`{key}` on a layer that draws")),
+            ));
+        }
+        for id in layer.cameras.named() {
+            match layers.iter().find(|l| &l.id == id) {
+                Some(camera) if is_camera(camera) => {}
+                Some(_) => {
+                    return Err(place(
+                        Diagnostic::new(Kind::Invalid, format!("`{id}` is not a camera"))
+                            .expected(CAMERAS_FORM),
+                    ));
+                }
+                None => {
+                    let cameras: Vec<&str> = layers
+                        .iter()
+                        .filter(|l| is_camera(l))
+                        .map(|l| l.id.as_str())
+                        .collect();
+                    let unknown = match cameras.is_empty() {
+                        true => {
+                            Diagnostic::new(Kind::UnknownName, format!("unknown camera `{id}`"))
+                                .expected("a camera layer of the same list, which has none")
+                        }
+                        false => Diagnostic::unknown("camera", id, cameras),
+                    };
+                    return Err(place(unknown));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Whether `layer` can turn as its `auto-orient` says ([D129]): towards
 /// the camera only as a plane in 3D space other than a camera, and along
 /// its path only as a camera that does not look at a `target`.
 ///
-/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the-camera
+/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the.md
 fn orients(layer: &Layer) -> Result<()> {
     let conflict = |message: String, expected: &'static str| {
         Err(Diagnostic::new(Kind::Conflict, message)
@@ -1075,7 +1221,7 @@ fn listens(layers: &[Layer]) -> Result<()> {
 /// Every layer a corner pin's corners rest on ([D89]) is another layer of
 /// the same list.
 ///
-/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
 fn pivots(layers: &[Layer]) -> Result<()> {
     for layer in layers {
         for (i, item) in layer.fx.iter().enumerate() {
@@ -1238,8 +1384,8 @@ fn layer_id(id: &str) -> Result<()> {
 }
 
 /// The keys that say what a layer draws, of which it has exactly one.
-pub const CONTENT_KEYS: [&str; 9] = [
-    TEXT, RECT, SHAPES_KEY, COMP, IMAGE, VIDEO, AUDIO, PIVOT, CAMERA,
+pub const CONTENT_KEYS: [&str; 10] = [
+    TEXT, RECT, SHAPES_KEY, COMP, IMAGE, VIDEO, AUDIO, PIVOT, CAMERA, BONE,
 ];
 
 /// A layer draws exactly one of [`CONTENT_KEYS`]. None is `Missing` and two
@@ -1255,6 +1401,7 @@ fn content(doc: &LayerDoc, context: &Context) -> Result<Content> {
         doc.audio.is_some(),
         doc.pivot.is_some(),
         doc.camera.is_some(),
+        doc.bone.is_some(),
     ];
     let mut keys = CONTENT_KEYS
         .iter()
@@ -1269,7 +1416,7 @@ fn content(doc: &LayerDoc, context: &Context) -> Result<Content> {
             rest.join(", ")
         )
     };
-    const EXAMPLE: &str = r#"e.g. "text":"Hello", "rect":"300x100", "shapes":[…], "comp":"card", "image":"photo.jpg", "video":"clip.mov", "audio":"music.mp3" or "pivot":true"#;
+    const EXAMPLE: &str = r#"e.g. "text":"Hello", "rect":"300x100", "shapes":[…], "comp":"card", "image":"photo.jpg", "video":"clip.mov", "audio":"music.mp3", "pivot":true or "bone":"180""#;
     let key = match (keys.next(), keys.next()) {
         (Some(key), None) => key,
         // Only effects: a filter layer.
@@ -1349,6 +1496,9 @@ fn content(doc: &LayerDoc, context: &Context) -> Result<Content> {
                     .expected(r#""camera":true"#),
             ),
         },
+        BONE => Ok(Content::Bone(
+            doc.bone.as_ref().expect("written").parse_at(BONE)?,
+        )),
         _ => match *doc.pivot {
             Some(true) => Ok(Content::Pivot),
             _ => Err(
@@ -1368,8 +1518,8 @@ fn content(doc: &LayerDoc, context: &Context) -> Result<Content> {
 /// Paths are relative to the `comp` layer, and the result is validated as
 /// any composition is, so an error points at the inner layer, `title.text`.
 ///
-/// [D43]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d43-one-layer-address-and-edits-per-instance
-/// [D44]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d44-slots-are-named-values-that-layers-follow
+/// [D43]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D043-one-layer-address-and-edits-per-instance.md
+/// [D44]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D044-slots-are-named-values-that-layers-follow.md
 fn instance(canvas: &Canvas, overrides: &OverridesDoc, shared: &Shared) -> Result<Comp> {
     let at_overrides = |d: Diagnostic| d.under(OVERRIDES);
     // The slot values this instance gives, then the layer keys it sets.
@@ -1592,7 +1742,7 @@ pub struct OnlyOn {
 
 /// The layer keys only some contents take, in the order validation checks
 /// them: a key not listed applies to every layer.
-pub const ONLY_ON: [OnlyOn; 14] = {
+pub const ONLY_ON: [OnlyOn; 15] = {
     const fn row(
         key: &'static str,
         contents: &'static [&'static str],
@@ -1623,6 +1773,7 @@ pub const ONLY_ON: [OnlyOn; 14] = {
         row(RUNS, &[TEXT], false, |d| d.runs.is_some()),
         row(PARAGRAPHS, &[TEXT], false, |d| d.paragraphs.is_some()),
         row(ANIMATE, &[TEXT], false, |d| d.animate.is_some()),
+        row(IK, &[BONE], false, |d| d.ik.is_some()),
     ]
 };
 
@@ -1818,7 +1969,7 @@ fn one_writer(targets: &[Target]) -> Result<()> {
 }
 
 /// One track: a known target, and keys of its type, in range, in time order
-/// and, for a path, of one shape.
+/// and, for a path, all with vertices or all without.
 fn track(name: &str, doc: &TrackDoc, registry: &'static Registry, fps: f64) -> Result<AnimTrack> {
     let target = known_target(name, registry)?;
     if let TrackDoc::Line(text) = doc
@@ -1826,7 +1977,7 @@ fn track(name: &str, doc: &TrackDoc, registry: &'static Registry, fps: f64) -> R
     {
         return listening(&level?, target);
     }
-    let mut keys = match doc {
+    let keys = match doc {
         TrackDoc::Line(_) if target.value_type() == ValueType::Path => {
             return Err(Diagnostic::new(
                 Kind::Invalid,
@@ -1837,7 +1988,7 @@ fn track(name: &str, doc: &TrackDoc, registry: &'static Registry, fps: f64) -> R
         TrackDoc::Line(text) => line(text, target, fps)?,
         TrackDoc::Keys(keys) => key_list(keys, target, fps)?,
     };
-    one_shape(&mut keys)?;
+    something_to_move(&keys)?;
     Ok(AnimTrack {
         target,
         keys,
@@ -1896,30 +2047,30 @@ fn known_target(name: &str, registry: &'static Registry) -> Result<Target> {
     })
 }
 
-/// Every key of a track has the first key's shape, so a path can move
-/// between them vertex by vertex, once keys that differ only by a closing
-/// vertex are brought to one structure ([`crate::path::line_up`]).
-fn one_shape(keys: &mut [AnimKey]) -> Result<()> {
-    crate::path::line_up(keys.iter_mut().filter_map(|key| match &mut key.value {
-        KeyValue::Set(Value::Path(path)) => Some(path),
+/// Keys of a path either all have vertices or all have none. A track moves
+/// between keys of different vertex counts once the ones with fewer gain
+/// vertices on their outline ([`crate::Path::with_vertices`]), but a path
+/// with no vertex has no outline to gain them on, nor anything to move.
+fn something_to_move(keys: &[AnimKey]) -> Result<()> {
+    // Paths have no relative form, so their keys are all set.
+    let empty = |k: &AnimKey| match k.value.set() {
+        Some(Value::Path(path)) => Some(path.is_empty()),
         _ => None,
-    }));
-    let Some(first) = keys.first() else {
+    };
+    let Some(first) = keys.first().and_then(empty) else {
         return Ok(());
     };
-    // Paths have no relative form, so their keys are all set.
-    let shape = |k: &AnimKey| k.value.set().cloned();
-    match keys.iter().position(|k| match (shape(k), shape(first)) {
-        (Some(a), Some(b)) => !a.same_shape(&b),
-        _ => false,
-    }) {
+    match keys
+        .iter()
+        .position(|k| empty(k).is_some_and(|e| e != first))
+    {
         None => Ok(()),
         Some(i) => Err(Diagnostic::new(
             Kind::Invalid,
-            "a path key differs in vertex count or closure from the first key",
+            "a path key has no vertex where another has some",
         )
         .under(format!("[{i}]"))
-        .expected("keys whose paths have the same vertices, all open or all closed")),
+        .expected("keys of a path that all have vertices, or none of them")),
     }
 }
 
@@ -2278,6 +2429,7 @@ fn known_box(layer: &Layer, context: &Context) -> Option<Rect> {
         Content::Shapes(_)
         | Content::Audio(_)
         | Content::Pivot
+        | Content::Bone(_)
         | Content::Camera(_)
         | Content::Filter => Some(Rect::ZERO),
         Content::Text { .. } => None,

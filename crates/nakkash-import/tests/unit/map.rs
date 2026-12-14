@@ -888,6 +888,597 @@ mod effects {
         assert_eq!(what, ["a `operation` the scene does not have"]);
     }
 
+    /// A glow in its own A and B colours (D137) carries its colours and
+    /// its ramp; an arbitrary map, which the scene has no choice for, is
+    /// reported.
+    #[test]
+    fn a_glow_takes_its_own_a_and_b_colours_and_its_ramp() {
+        let red = Value::Color(crate::model::Color {
+            r: 1.0,
+            g: 0.0,
+            b: 0.0,
+            a: 1.0,
+        });
+        let import = imported(vec![
+            group(
+                "ADBE Glo2",
+                vec![
+                    Child::Property(number("ADBE Glo2-0007", 2.0)),
+                    Child::Property(number("ADBE Glo2-0008", 1.0)),
+                    Child::Property(number("ADBE Glo2-0009", 3.0)),
+                    Child::Property(number("ADBE Glo2-0010", 90.0)),
+                    Child::Property(number("ADBE Glo2-0011", 0.25)),
+                    Child::Property(property("ADBE Glo2-0013", Stream::Static(red))),
+                ],
+            ),
+            group(
+                "ADBE Glo2",
+                vec![Child::Property(number("ADBE Glo2-0007", 3.0))],
+            ),
+        ])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["colors"], "a-and-b", "{fx}");
+        assert_eq!(fx[0]["looping"], "sawtooth-a-b", "{fx}");
+        assert_eq!(fx[0]["loops"], 3.0, "{fx}");
+        assert_eq!(fx[0]["phase"], 90.0, "{fx}");
+        assert_eq!(fx[0]["midpoint"], 0.25, "{fx}");
+        assert_eq!(fx[0]["color-b"], json!([1, 0, 0, 1]), "{fx}");
+        assert!(fx[1].get("colors").is_none(), "{fx}");
+        let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
+        assert_eq!(what, ["a `colors` the scene does not have"]);
+    }
+
+    /// A mosaic takes its blocks across and down and, from its sharp
+    /// colours checkbox, which colour fills each block; nothing is
+    /// reported.
+    #[test]
+    fn a_mosaic_takes_its_blocks_and_its_sharp_colours() {
+        let import = imported(vec![
+            group(
+                "ADBE Mosaic",
+                vec![
+                    Child::Property(number("ADBE Mosaic-0001", 120.0)),
+                    Child::Property(number("ADBE Mosaic-0002", 64.0)),
+                    Child::Property(number("ADBE Mosaic-0003", 1.0)),
+                ],
+            ),
+            group(
+                "ADBE Mosaic",
+                vec![Child::Property(number("ADBE Mosaic-0003", 0.0))],
+            ),
+        ])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["mosaic"], 120.0, "{fx}");
+        assert_eq!(fx[0]["rows"], 64.0, "{fx}");
+        assert_eq!(fx[0]["color"], "center", "{fx}");
+        assert_eq!(fx[1]["color"], "mean", "{fx}");
+        assert!(
+            import.mapping.unsupported.is_empty(),
+            "{:?}",
+            import.mapping.unsupported
+        );
+    }
+
+    /// An extract takes its range and softness in 8-bit levels as they
+    /// are, its channel and invert by the project's codes, and leaves its
+    /// histogram out; nothing is reported.
+    #[test]
+    fn an_extract_takes_its_range_channel_and_invert() {
+        let import = imported(vec![
+            group(
+                "ADBE Extract",
+                vec![
+                    Child::Property(number("ADBE Extract-0002", 3.0)),
+                    Child::Property(number("ADBE Extract-0003", 39.0)),
+                    Child::Property(number("ADBE Extract-0004", 119.0)),
+                    Child::Property(number("ADBE Extract-0005", 12.0)),
+                    Child::Property(number("ADBE Extract-0006", 30.0)),
+                    Child::Property(number("ADBE Extract-0007", 1.0)),
+                ],
+            ),
+            group(
+                "ADBE Extract",
+                vec![Child::Property(number("ADBE Extract-0002", 5.0))],
+            ),
+        ])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["extract"], "green", "{fx}");
+        assert_eq!(fx[0]["black"], 39.0, "{fx}");
+        assert_eq!(fx[0]["white"], 119.0, "{fx}");
+        assert_eq!(fx[0]["black-softness"], 12.0, "{fx}");
+        assert_eq!(fx[0]["white-softness"], 30.0, "{fx}");
+        assert_eq!(fx[0]["keep"], "outside", "{fx}");
+        assert_eq!(fx[1]["extract"], "alpha", "{fx}");
+        assert!(fx[1].get("keep").is_none(), "{fx}");
+        assert!(
+            import.mapping.unsupported.is_empty(),
+            "{:?}",
+            import.mapping.unsupported
+        );
+    }
+
+    /// A linear colour key takes its colour, its tolerance and softness as
+    /// shares, and its matching and operation by the project's codes; a
+    /// view other than the final output is reported.
+    #[test]
+    fn a_linear_colour_key_takes_its_colour_shares_and_codes() {
+        let black = Value::Color(crate::model::Color {
+            r: 0.0,
+            g: 0.0,
+            b: 0.0,
+            a: 1.0,
+        });
+        let import = imported(vec![
+            group(
+                "ADBE Linear Color Key2",
+                vec![
+                    Child::Property(property(
+                        "ADBE Linear Color Key2-0003",
+                        Stream::Static(black),
+                    )),
+                    Child::Property(number("ADBE Linear Color Key2-0005", 4.0)),
+                    Child::Property(number("ADBE Linear Color Key2-0006", 10.0)),
+                ],
+            ),
+            group(
+                "ADBE Linear Color Key2",
+                vec![
+                    Child::Property(number("ADBE Linear Color Key2-0002", 3.0)),
+                    Child::Property(number("ADBE Linear Color Key2-0004", 2.0)),
+                    Child::Property(number("ADBE Linear Color Key2-0007", 2.0)),
+                ],
+            ),
+        ])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["color-key"], json!([0, 0, 0, 1]), "{fx}");
+        assert_eq!(fx[0]["tolerance"], 0.04, "{fx}");
+        assert_eq!(fx[0]["softness"], 0.1, "{fx}");
+        assert!(fx[0].get("match").is_none(), "{fx}");
+        assert_eq!(fx[1]["match"], "hue", "{fx}");
+        assert_eq!(fx[1]["operation"], "keep", "{fx}");
+        let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
+        assert_eq!(
+            what,
+            ["a view of the source or the matte alone, for setting the key up"]
+        );
+    }
+
+    /// A tritone takes its three colours and its blend as a share; a colour
+    /// the project leaves out takes its definition's default, as the
+    /// template's tritones that set only midtones and shadows do.
+    #[test]
+    fn a_tritone_takes_its_colours_and_its_blend() {
+        let colour = |r, g, b, a| Value::Color(crate::model::Color { r, g, b, a });
+        let default = |r, g, b| Control::Color {
+            default: crate::model::Color { r, g, b, a: 0.0 },
+        };
+        let definition = EffectDefinition {
+            name: "Tritone".into(),
+            parameters: vec![
+                parameter("ADBE Tritone-0000", Control::Layer),
+                parameter("ADBE Tritone-0001", default(1.0, 1.0, 1.0)),
+                parameter("ADBE Tritone-0002", default(0.5, 0.4, 0.25)),
+                parameter("ADBE Tritone-0003", default(0.0, 0.0, 0.0)),
+                parameter(
+                    "ADBE Tritone-0004",
+                    Control::Slider {
+                        default: 0.0,
+                        min: Some(0.0),
+                        max: Some(100.0),
+                        percent: true,
+                    },
+                ),
+            ],
+        };
+        let white = || colour(1.0, 1.0, 1.0, 1.0);
+        let import = defined(
+            vec![
+                group(
+                    "ADBE Tritone",
+                    vec![
+                        Child::Property(property("ADBE Tritone-0002", Stream::Static(white()))),
+                        Child::Property(property("ADBE Tritone-0003", Stream::Static(white()))),
+                    ],
+                ),
+                group(
+                    "ADBE Tritone",
+                    vec![
+                        Child::Property(property(
+                            "ADBE Tritone-0001",
+                            Stream::Static(colour(0.0, 0.0, 1.0, 1.0)),
+                        )),
+                        Child::Property(number("ADBE Tritone-0004", 25.0)),
+                    ],
+                ),
+            ],
+            vec![("ADBE Tritone", definition)],
+        )
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["tritone"], json!([1, 1, 1, 1]), "{fx}");
+        assert_eq!(fx[0]["shadows"], json!([1, 1, 1, 1]), "{fx}");
+        assert!(fx[0].get("blend").is_none(), "{fx}");
+        assert_eq!(fx[1]["highlights"], json!([0, 0, 1, 1]), "{fx}");
+        assert_eq!(fx[1]["tritone"], json!([0.5, 0.4, 0.25, 1]), "{fx}");
+        assert_eq!(fx[1]["blend"], 0.25, "{fx}");
+        assert!(import.mapping.by_what().is_empty());
+    }
+
+    /// A spherize takes its radius in px and its centre as a point of the
+    /// layer; a centre the project leaves out rests at its definition's
+    /// default, the middle of the layer.
+    #[test]
+    fn a_spherize_takes_its_radius_and_its_centre() {
+        let definition = EffectDefinition {
+            name: "Spherize".into(),
+            parameters: vec![
+                parameter("ADBE Spherize-0000", Control::Layer),
+                parameter(
+                    "ADBE Spherize-0001",
+                    Control::Slider {
+                        default: 0.0,
+                        min: Some(0.0),
+                        max: Some(2500.0),
+                        percent: false,
+                    },
+                ),
+                parameter(
+                    "ADBE Spherize-0002",
+                    Control::Point {
+                        default: vec![0.5, 0.5],
+                    },
+                ),
+            ],
+        };
+        let import = defined(
+            vec![
+                group(
+                    "ADBE Spherize",
+                    vec![
+                        Child::Property(number("ADBE Spherize-0001", 270.0)),
+                        Child::Property(property(
+                            "ADBE Spherize-0002",
+                            Stream::Static(Value::Vector2([0.25, 0.75])),
+                        )),
+                    ],
+                ),
+                group(
+                    "ADBE Spherize",
+                    vec![Child::Property(number("ADBE Spherize-0001", 40.0))],
+                ),
+            ],
+            vec![("ADBE Spherize", definition)],
+        )
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["spherize"], 270.0, "{fx}");
+        assert_eq!(fx[1]["spherize"], 40.0, "{fx}");
+        assert_ne!(fx[0]["center"], fx[1]["center"], "{fx}");
+        assert!(import.mapping.by_what().is_empty());
+    }
+
+    /// A block dissolve takes its completion as a share and its blocks in
+    /// px; a feather, which it does not draw, is reported.
+    #[test]
+    fn a_block_dissolve_takes_its_completion_and_blocks() {
+        let import = imported(vec![
+            group(
+                "ADBE Block Dissolve",
+                vec![
+                    Child::Property(number("ADBE Block Dissolve-0001", 25.0)),
+                    Child::Property(number("ADBE Block Dissolve-0002", 40.0)),
+                    Child::Property(number("ADBE Block Dissolve-0003", 30.0)),
+                    Child::Property(number("ADBE Block Dissolve-0005", 0.0)),
+                ],
+            ),
+            group(
+                "ADBE Block Dissolve",
+                vec![
+                    Child::Property(number("ADBE Block Dissolve-0004", 6.0)),
+                    Child::Property(number("ADBE Block Dissolve-0005", 1.0)),
+                ],
+            ),
+        ])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["block-dissolve"], 0.25, "{fx}");
+        assert_eq!(fx[0]["block-width"], 40.0, "{fx}");
+        assert_eq!(fx[0]["block-height"], 30.0, "{fx}");
+        assert_eq!(fx[0]["edges"], "hard", "{fx}");
+        let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
+        assert_eq!(
+            what,
+            [
+                "a `edges` the scene does not have",
+                "a feather softening the blocks' edges"
+            ]
+        );
+    }
+
+    fn slider(default: f64, min: f64, max: f64) -> Control {
+        Control::Slider {
+            default,
+            min: Some(min),
+            max: Some(max),
+            percent: false,
+        }
+    }
+
+    /// Noise takes its amount in percent as a share, and Use Color Noise
+    /// and Clip Result Values as settings; a checkbox the project leaves
+    /// out takes its definition's default, on.
+    #[test]
+    fn noise_takes_its_amount_and_its_two_checkboxes() {
+        let definition = EffectDefinition {
+            name: "Noise".into(),
+            parameters: vec![
+                parameter("ADBE Noise2-0000", Control::Layer),
+                parameter("ADBE Noise2-0001", slider(0.0, 0.0, 100.0)),
+                parameter("ADBE Noise2-0002", Control::Checkbox { default: true }),
+                parameter("ADBE Noise2-0003", Control::Checkbox { default: true }),
+            ],
+        };
+        let import = defined(
+            vec![
+                group(
+                    "ADBE Noise2",
+                    vec![
+                        Child::Property(number("ADBE Noise2-0001", 6.0)),
+                        Child::Property(number("ADBE Noise2-0002", 0.0)),
+                    ],
+                ),
+                group(
+                    "ADBE Noise2",
+                    vec![
+                        Child::Property(number("ADBE Noise2-0001", 40.0)),
+                        Child::Property(number("ADBE Noise2-0003", 0.0)),
+                    ],
+                ),
+            ],
+            vec![("ADBE Noise2", definition)],
+        )
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["add-noise"], 0.06, "{fx}");
+        assert_eq!(fx[0]["color"], "off", "{fx}");
+        assert!(
+            fx[0]["clipping"].is_null() || fx[0]["clipping"] == "on",
+            "{fx}"
+        );
+        assert_eq!(fx[1]["add-noise"], 0.4, "{fx}");
+        assert!(fx[1]["color"].is_null() || fx[1]["color"] == "on", "{fx}");
+        assert_eq!(fx[1]["clipping"], "off", "{fx}");
+        assert!(import.mapping.by_what().is_empty());
+    }
+
+    /// Posterize takes its level as it is, and its definition's 7 when
+    /// the project leaves it out.
+    #[test]
+    fn a_posterize_takes_its_levels() {
+        let definition = EffectDefinition {
+            name: "Posterize".into(),
+            parameters: vec![
+                parameter("ADBE Posterize-0000", Control::Layer),
+                parameter("ADBE Posterize-0001", slider(7.0, 2.0, 255.0)),
+            ],
+        };
+        let import = defined(
+            vec![
+                group(
+                    "ADBE Posterize",
+                    vec![Child::Property(number("ADBE Posterize-0001", 255.0))],
+                ),
+                group("ADBE Posterize", vec![]),
+            ],
+            vec![("ADBE Posterize", definition)],
+        )
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["posterize"], 255.0, "{fx}");
+        assert!(
+            fx[1]["posterize"].is_null() || fx[1]["posterize"] == 7.0,
+            "{fx}"
+        );
+        assert!(fx[1].get("posterize").is_some(), "{fx}");
+        assert!(import.mapping.by_what().is_empty());
+    }
+
+    /// Directional Blur, kept under the match name `ADBE Motion Blur`,
+    /// takes its direction in degrees and its length in px as they are.
+    #[test]
+    fn a_directional_blur_takes_its_direction_and_length() {
+        let definition = EffectDefinition {
+            name: "Directional Blur".into(),
+            parameters: vec![
+                parameter("ADBE Motion Blur-0000", Control::Layer),
+                parameter("ADBE Motion Blur-0001", Control::Angle { default: 0.0 }),
+                parameter("ADBE Motion Blur-0002", slider(0.0, 0.0, 1000.0)),
+            ],
+        };
+        let import = defined(
+            vec![group(
+                "ADBE Motion Blur",
+                vec![
+                    Child::Property(number("ADBE Motion Blur-0001", -316.0)),
+                    Child::Property(number("ADBE Motion Blur-0002", 500.0)),
+                ],
+            )],
+            vec![("ADBE Motion Blur", definition)],
+        )
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["directional-blur"], 500.0, "{fx}");
+        assert_eq!(fx[0]["direction"], -316.0, "{fx}");
+        assert!(import.mapping.by_what().is_empty());
+    }
+
+    /// CC Lens takes its centre as a point of the layer, its Size as a
+    /// radius in px (Size 100 spans the width of the layer's effect space)
+    /// and its convergence in percent as a share; a convergence the
+    /// project leaves out takes its definition's 100, a share of 1.
+    #[test]
+    fn a_lens_takes_its_centre_size_and_convergence() {
+        let definition = EffectDefinition {
+            name: "CC Lens".into(),
+            parameters: vec![
+                parameter("CC Lens-0000", Control::Layer),
+                parameter(
+                    "CC Lens-0001",
+                    Control::Point {
+                        default: vec![0.5, 0.5],
+                    },
+                ),
+                parameter("CC Lens-0002", slider(50.0, 0.0, 500.0)),
+                parameter("CC Lens-0003", slider(100.0, -200.0, 100.0)),
+            ],
+        };
+        let import = defined(
+            vec![
+                group(
+                    "CC Lens",
+                    vec![
+                        Child::Property(property(
+                            "CC Lens-0001",
+                            Stream::Static(Value::Vector2([0.5, 0.85])),
+                        )),
+                        Child::Property(number("CC Lens-0002", 500.0)),
+                    ],
+                ),
+                group(
+                    "CC Lens",
+                    vec![Child::Property(number("CC Lens-0003", -150.0))],
+                ),
+            ],
+            vec![("CC Lens", definition)],
+        )
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        // Size 500 spans five widths of the layer's effect space, here its
+        // 200 px wide composition: a radius of 500 px.
+        assert_eq!(fx[0]["lens"], 500.0, "{fx}");
+        assert!(
+            fx[0]["convergence"].is_null() || fx[0]["convergence"] == 1.0,
+            "{fx}"
+        );
+        assert_eq!(fx[1]["convergence"], -1.5, "{fx}");
+        assert_ne!(fx[0]["center"], fx[1]["center"], "{fx}");
+        assert!(import.mapping.by_what().is_empty());
+    }
+
+    fn cc_radial_blur() -> EffectDefinition {
+        EffectDefinition {
+            name: "CC Radial Blur".into(),
+            parameters: vec![
+                parameter("CC Radial Blur-0000", Control::Layer),
+                parameter(
+                    "CC Radial Blur-0001",
+                    Control::Popup {
+                        default: 6,
+                        choices: vec![],
+                    },
+                ),
+                parameter("CC Radial Blur-0002", slider(0.0, -250.0, 250.0)),
+                parameter("CC Radial Blur-0003", slider(50.0, 10.0, 100.0)),
+                parameter(
+                    "CC Radial Blur-0004",
+                    Control::Point {
+                        default: vec![0.5, 0.5],
+                    },
+                ),
+            ],
+        }
+    }
+
+    /// CC Radial Blur's Scratch is a spin taken evenly both ways, Amount
+    /// × 1.5 degrees (D157); the other types keep Amount / 2. A type the
+    /// project leaves out is the definition's default, Scratch.
+    #[test]
+    fn cc_radial_blur_scratch_is_a_spin_of_its_own_scale() {
+        let blur = |kind: Option<f64>| {
+            let mut children = vec![Child::Property(number("CC Radial Blur-0002", 33.0))];
+            if let Some(kind) = kind {
+                children.push(Child::Property(number("CC Radial Blur-0001", kind)));
+            }
+            group("CC Radial Blur", children)
+        };
+        let import = defined(
+            vec![blur(Some(6.0)), blur(Some(1.0)), blur(None)],
+            vec![("CC Radial Blur", cc_radial_blur())],
+        )
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        for scratch in [&fx[0], &fx[2]] {
+            assert_eq!(scratch["radial-blur"], 49.5, "{fx}");
+            assert_eq!(scratch["type"], "spin", "{fx}");
+            assert_eq!(scratch["stretch"], "across", "{fx}");
+        }
+        assert_eq!(fx[1]["radial-blur"], 16.5, "{fx}");
+        assert!(fx[1]["type"].is_null() || fx[1]["type"] == "zoom", "{fx}");
+        assert!(import.mapping.by_what().is_empty());
+    }
+
+    /// A setting whose expression holds one value takes that value, and
+    /// picks the rows it switches to; nothing is reported.
+    #[test]
+    fn a_setting_held_by_its_expression_takes_the_held_value() {
+        let import = defined(
+            vec![group(
+                "CC Radial Blur",
+                vec![
+                    Child::Property(crate::test_support::build::expressed(
+                        "CC Radial Blur-0001",
+                        Stream::Static(Value::Number(1.0)),
+                        "6",
+                    )),
+                    Child::Property(number("CC Radial Blur-0002", 33.0)),
+                ],
+            )],
+            vec![("CC Radial Blur", cc_radial_blur())],
+        )
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["type"], "spin", "{fx}");
+        assert_eq!(fx[0]["radial-blur"], 49.5, "{fx}");
+        assert!(
+            import.mapping.by_what().is_empty(),
+            "{:?}",
+            import.mapping.by_what()
+        );
+    }
+
+    /// A glow based on alpha (D140) says so, as one based on colour
+    /// channels does when the project stores it; neither is reported.
+    #[test]
+    fn a_glow_takes_what_it_is_based_on() {
+        let import = imported(vec![
+            group(
+                "ADBE Glo2",
+                vec![
+                    Child::Property(number("ADBE Glo2-0001", 1.0)),
+                    Child::Property(number("ADBE Glo2-0007", 2.0)),
+                ],
+            ),
+            group(
+                "ADBE Glo2",
+                vec![Child::Property(number("ADBE Glo2-0001", 2.0))],
+            ),
+        ])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["based-on"], "alpha", "{fx}");
+        assert_eq!(fx[0]["colors"], "a-and-b", "{fx}");
+        assert_eq!(fx[1]["based-on"], "color-channels", "{fx}");
+        assert!(
+            import.mapping.by_what().is_empty(),
+            "{:?}",
+            import.mapping.by_what()
+        );
+    }
+
     /// After Effects' Fill replaces the layer's colour whatever its opacity,
     /// and fades the filled layer by it: the opacity is the scene fill's
     /// `layer-opacity`, and its own `opacity`, the mix with the layer's
@@ -1056,7 +1647,7 @@ mod effects {
 
     /// A radial blur's type is several settings at once: which lines, which
     /// stretch of them, whether it fades and, for the spin/zoom blur, that
-    /// its edges repeat. A type the scene does not draw is reported; the
+    /// its edges repeat. Scratch is a spin (D157); the
     /// spin/zoom blur's zoom takes Amount as a percentage of the distance,
     /// half either side of each pixel.
     #[test]
@@ -1127,8 +1718,10 @@ mod effects {
         }
         // `CC Radial Blur` keeps the default edges.
         assert_eq!(fx[0].get("edges"), None, "{fx}");
-        let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
-        assert_eq!(what, ["a `type` the scene does not have"]);
+        // Scratch spins both ways about the pixel (D157).
+        assert_eq!(fx[2]["type"], "spin", "{fx}");
+        assert_eq!(fx[2]["stretch"], "across", "{fx}");
+        assert!(import.mapping.by_what().is_empty(), "{fx}");
     }
 
     /// A vector blur keeps its amount, angle and softness as they are and
@@ -1647,6 +2240,62 @@ mod effects {
             "{:?}",
             import.mapping.unsupported
         );
+    }
+
+    /// A blob names its blob layer, takes its level by the project's code
+    /// and its softness, cut and light as they are; a light at a point,
+    /// which it does not draw, is reported.
+    #[test]
+    fn a_blob_names_its_blob_layer_and_reports_a_light_at_a_point() {
+        let blob = |codes: &[(&str, f64)]| {
+            let mut children = vec![Child::Property(property(
+                "CC Blobbylize-0002",
+                Stream::Static(Value::Layer(7)),
+            ))];
+            children.extend(
+                codes
+                    .iter()
+                    .map(|(name, code)| Child::Property(number(name, *code))),
+            );
+            group("CC Blobbylize", children)
+        };
+        let mut shape = layer(1, "Shape", vec![]);
+        shape.kind = LayerKind::Shape;
+        shape.properties.children = vec![Child::Group(group(
+            "ADBE Effect Parade",
+            vec![
+                Child::Group(blob(&[
+                    ("CC Blobbylize-0003", 4.0),
+                    ("CC Blobbylize-0004", 16.5),
+                    ("CC Blobbylize-0005", 13.0),
+                    ("CC Blobbylize-0008", 50.0),
+                    ("CC Blobbylize-0011", 95.0),
+                ])),
+                Child::Group(blob(&[
+                    ("CC Blobbylize-0003", 6.0),
+                    ("CC Blobbylize-0010", 2.0),
+                ])),
+            ],
+        ))];
+        let mut logo = layer(7, "Logo", vec![]);
+        logo.kind = LayerKind::Shape;
+        let project = project(vec![(2, "Main", comp(vec![shape, logo], 2.0))]);
+        let import = import(&project, &Options::default()).expect("imports");
+        let shape = import.json["layers"]
+            .as_array()
+            .and_then(|layers| layers.iter().find(|l| l["id"] == "shape"))
+            .expect("the shape layer");
+        let fx = &shape["fx"];
+        assert_eq!(fx[0]["blob"], 16.5, "{fx}");
+        assert_eq!(fx[0]["layer"], "logo", "{fx}");
+        assert_eq!(fx[0]["level"], "alpha", "{fx}");
+        assert_eq!(fx[0]["cut-away"], 13, "{fx}");
+        assert_eq!(fx[0]["intensity"], 50, "{fx}");
+        assert_eq!(fx[0]["height"], 95, "{fx}");
+        assert_eq!(fx[1]["level"], "lightness", "{fx}");
+        let reported = format!("{:?}", import.mapping.unsupported);
+        assert!(reported.contains("CC Blobbylize-0010"), "{reported}");
+        assert!(!reported.contains("CC Blobbylize-0003"), "{reported}");
     }
 
     /// Shifted channels keep the project's choice for each channel, by its
@@ -2412,6 +3061,172 @@ fn a_star_maps_its_rows_settings_and_defaults_and_reports_an_unknown_direction()
     );
 }
 
+/// The sample project with `animators` in its title's text, imported: the
+/// title's animators as the scene writes them, and what was reported
+/// unsupported under them.
+fn with_animators(animators: Vec<crate::model::Group>) -> (serde_json::Value, Vec<String>) {
+    use crate::model::{Child, Group};
+    use crate::test_support::build::group;
+    let animators = Child::Group(group(
+        "ADBE Text Animators",
+        animators.into_iter().map(Child::Group).collect(),
+    ));
+    let mut sample = sample_project();
+    for item in &mut sample.items {
+        if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+            for layer in &mut c.layers {
+                for child in &mut layer.properties.children {
+                    if let Child::Group(Group {
+                        match_name,
+                        children,
+                        ..
+                    }) = child
+                        && match_name == "ADBE Text Properties"
+                    {
+                        children.push(animators.clone());
+                    }
+                }
+            }
+        }
+    }
+    let import = import(&sample, &Options::default()).expect("the sample imports");
+    let unsupported = import
+        .mapping
+        .unsupported
+        .iter()
+        .filter(|f| f.at.contains("ADBE Text Animators"))
+        .map(|f| format!("{}: {}", f.at, f.what))
+        .collect();
+    (
+        scene_layer(&import, "title")["animate"].clone(),
+        unsupported,
+    )
+}
+
+/// A text animator of `selectors` and `properties`, each a match name and
+/// a number.
+fn animator_of(
+    selectors: Vec<crate::model::Group>,
+    properties: &[(&str, f64)],
+) -> crate::model::Group {
+    use crate::model::Child;
+    use crate::test_support::build::{group, number, property};
+    group(
+        "ADBE Text Animator",
+        vec![
+            Child::Group(group(
+                "ADBE Text Selectors",
+                selectors.into_iter().map(Child::Group).collect(),
+            )),
+            Child::Group(group(
+                "ADBE Text Animator Properties",
+                properties
+                    .iter()
+                    .map(|(name, n)| Child::Property(property(name, number(*n))))
+                    .collect(),
+            )),
+        ],
+    )
+}
+
+/// A selector of `match_name` with `rows`, each a match name and a number,
+/// and `advanced` rows in its advanced group when there are any.
+fn selector_of(
+    match_name: &str,
+    rows: &[(&str, f64)],
+    advanced: &[(&str, f64)],
+) -> crate::model::Group {
+    use crate::model::Child;
+    use crate::test_support::build::{group, number, property};
+    let mut children: Vec<Child> = rows
+        .iter()
+        .map(|(name, n)| Child::Property(property(name, number(*n))))
+        .collect();
+    if !advanced.is_empty() {
+        children.push(Child::Group(group(
+            "ADBE Text Range Advanced",
+            advanced
+                .iter()
+                .map(|(name, n)| Child::Property(property(name, number(*n))))
+                .collect(),
+        )));
+    }
+    group(match_name, children)
+}
+
+/// The template decode animator: a range in a random order of seed 2,
+/// intersected by a wiggly selector, fades the characters it chooses and
+/// turns them towards code point 155 anywhere in Unicode, right aligned.
+/// A second animator offsets its characters by 19 within their groups.
+/// Every row maps; nothing is unsupported.
+#[test]
+fn character_animators_wiggly_selectors_and_random_order_map() {
+    let decode = animator_of(
+        vec![
+            selector_of(
+                "ADBE Text Selector",
+                &[("ADBE Text Percent Start", 40.0)],
+                &[
+                    ("ADBE Text Levels Min Ease", 100.0),
+                    ("ADBE Text Randomize Order", 1.0),
+                    ("ADBE Text Random Seed", 2.0),
+                ],
+            ),
+            selector_of(
+                "ADBE Text Wiggly Selector",
+                &[
+                    ("ADBE Text Selector Mode", 3.0),
+                    ("ADBE Text Wiggly Max Amount", 80.0),
+                    ("ADBE Text Wiggly Min Amount", 0.0),
+                    ("ADBE Text Range Type2", 3.0),
+                    ("ADBE Text Temporal Freq", 0.0),
+                    ("ADBE Text Character Correlation", 0.0),
+                    ("ADBE Text Temporal Phase", 90.0),
+                    ("ADBE Text Spatial Phase", 45.0),
+                    ("ADBE Text Wiggly Lock Dim", 1.0),
+                    ("ADBE Text Wiggly Random Seed", 7.0),
+                ],
+                &[],
+            ),
+        ],
+        &[
+            ("ADBE Text Opacity", 0.0),
+            ("ADBE Text Character Change Type", 3.0),
+            ("ADBE Text Character Range", 2.0),
+            ("ADBE Text Character Replace", 155.0),
+        ],
+    );
+    let offset = animator_of(
+        vec![selector_of("ADBE Text Selector", &[], &[])],
+        &[
+            ("ADBE Text Character Change Type", 1.0),
+            ("ADBE Text Character Range", 1.0),
+            ("ADBE Text Character Offset", 19.0),
+        ],
+    );
+    let (animate, unsupported) = with_animators(vec![decode, offset]);
+    assert_eq!(unsupported, Vec::<String>::new());
+    assert_eq!(
+        animate[0],
+        serde_json::json!({
+            "animator": [
+                {"range": "char", "start": 0.4, "ease-low": 1, "order": "random", "seed": 2},
+                {"wiggly": "word", "mode": "intersect", "max": 0.8, "min": 0, "wiggles": 0,
+                 "correlation": 0, "time-phase": 90, "space-phase": 45, "lock": "together",
+                 "seed": 7}
+            ],
+            "opacity": 0, "char-align": "right", "char-range": "unicode", "char-value": 155
+        })
+    );
+    assert_eq!(
+        animate[1],
+        serde_json::json!({
+            "animator": [{"range": "char"}],
+            "char-align": "left", "char-range": "case-and-digits", "char-offset": 19
+        })
+    );
+}
+
 #[test]
 fn a_range_in_index_units_takes_its_index_rows() {
     use crate::model::{Child, Group};
@@ -2880,7 +3695,7 @@ mod dashes {
 
 /// A stroke's taper and wave ([D124]).
 ///
-/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do
+/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do.md
 mod tapers {
     use pretty_assertions::assert_eq;
     use serde_json::{Value as Json, json};
@@ -3037,9 +3852,9 @@ mod tapers {
 /// m570's titles bring each letter 2000 px towards the camera with an
 /// animator's `ADBE Text Position 3D` under per-character 3D. On a 3D layer
 /// the depth becomes the animator's `z`, written only off 0, so animators
-/// that stay in the plane keep their scene. Where the scene cannot keep it,
-/// an anchor's depth, a flat layer or an animator whose parts take a random
-/// order, it is reported, not dropped silently.
+/// that stay in the plane keep their scene, under a random order too.
+/// Where the scene cannot keep it, an anchor's depth or a flat layer, it is
+/// reported, not dropped silently.
 #[test]
 fn a_text_animators_depth_is_its_z_or_reported() {
     use crate::model::{Child, Group, Interpolation, Keyframe, Stream, Value};
@@ -3131,10 +3946,12 @@ fn a_text_animators_depth_is_its_z_or_reported() {
         (0, Some(json!(-2000)))
     );
     assert_eq!(imported(position, deep.clone(), false), (1, None));
-    // Under a random order the scene's range moves other letters than the
-    // project's, so their depth is dropped and reported.
-    assert_eq!(imported_as(position, deep.clone(), true, true).0, 1);
-    assert_eq!(imported_as(position, deep.clone(), true, true).1, None);
+    // Under a random order the scene's range shuffles its parts too, so
+    // their depth is kept.
+    assert_eq!(
+        imported_as(position, deep.clone(), true, true),
+        (0, Some(json!(-2000)))
+    );
     assert_eq!(imported(anchor, deep.clone(), true), (1, None));
     assert_eq!(imported(anchor, flat, true), (0, None));
     let keyed = |zs: [f64; 2]| Stream::Animated(vec![key(0.0, zs[0]), key(1.0, zs[1])]);

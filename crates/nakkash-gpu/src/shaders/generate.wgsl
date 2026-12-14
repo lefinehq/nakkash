@@ -222,6 +222,39 @@ fn venetian_blinds(@builtin(global_invocation_id) gid: vec3<u32>) {
     dst[p.i] = painted(vec4(p.under.rgb, shown), p.coverage);
 }
 
+// `lattice`: a lattice point's value, 0 to 1, hashed from its coordinates
+// and seed, as the CPU's.
+fn lattice(at: vec3<i32>, seed: u32) -> f32 {
+    var h = (seed * 0x9E3779B9u)
+        ^ (bitcast<u32>(at.x) * 0x85EBCA6Bu)
+        ^ (bitcast<u32>(at.y) * 0xC2B2AE35u)
+        ^ (bitcast<u32>(at.z) * 0x27D4EB2Fu);
+    h ^= h >> 15u;
+    h *= 0x2C1B3C6Du;
+    h ^= h >> 12u;
+    h *= 0x297A2D39u;
+    h ^= h >> 15u;
+    return f32(h >> 8u) / 16777216.0;
+}
+
+// `block_dissolve`: k = completion, block width, block height; k2.x = the
+// seed's bits. A block shows while its hashed share is at least the
+// completion.
+@compute @workgroup_size(256)
+fn block_dissolve(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let p = place(gid);
+    if !p.covered {
+        return;
+    }
+    let block = vec2(
+        i32(floor(divided(p.at.x, params.k.y))),
+        i32(floor(divided(p.at.y, params.k.z))),
+    );
+    let share = lattice(vec3(block.x, block.y, 0), bitcast<u32>(params.k2.x));
+    let shown = select(0.0, 1.0, share >= params.k.x);
+    dst[p.i] = painted(vec4(p.under.rgb, shown), p.coverage);
+}
+
 // `linear_wipe`: k = sine, cosine, the edge, the feather.
 @compute @workgroup_size(256)
 fn linear_wipe(@builtin(global_invocation_id) gid: vec3<u32>) {

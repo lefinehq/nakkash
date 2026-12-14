@@ -16,7 +16,7 @@
 //! it on the other, so it no longer makes everything it touches one group
 //! as wide as the canvas.
 //!
-//! [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d78-generated-variants-move-along-measured-axes-and-pass-when-they-add-no-error
+//! [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D078-generated-variants-move-along-measured-axes-and-pass-when.md
 
 use std::collections::{BTreeMap, BTreeSet};
 

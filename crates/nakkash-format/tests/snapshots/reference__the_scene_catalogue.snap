@@ -45,6 +45,7 @@ expression: text
     "audio",
     "pivot",
     "camera",
+    "bone",
     "font",
     "fill",
     "style",
@@ -62,6 +63,7 @@ expression: text
     "out",
     "anim",
     "parent",
+    "ik",
     "span",
     "offset",
     "stretch",
@@ -75,7 +77,10 @@ expression: text
     "blend",
     "mblur",
     "3d",
-    "auto-orient"
+    "auto-orient",
+    "check",
+    "seen-by",
+    "hidden-from"
   ],
   "layer_properties": [
     {
@@ -683,7 +688,7 @@ expression: text
           "range": null,
           "broadcast": false,
           "spatial": false,
-          "doc": "the outline, as SVG path data in px of its group; keys of one track share their vertex count and closure"
+          "doc": "the outline, as SVG path data in px of its group; keys of one track may differ in vertex count and closure"
         }
       ],
       "settings": [],
@@ -2360,6 +2365,175 @@ expression: text
         }
       ],
       "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "tritone",
+      "role": "effect",
+      "doc": "maps each colour's luminance from `shadows` through `midtones` to `highlights`",
+      "primary": {
+        "property": "midtones"
+      },
+      "properties": [
+        {
+          "name": "shadows",
+          "type": "color",
+          "rest": {
+            "value": "#000000"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the colour black maps to"
+        },
+        {
+          "name": "midtones",
+          "type": "color",
+          "rest": {
+            "value": "0.5,0.39,0.27,1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the colour mid grey maps to"
+        },
+        {
+          "name": "highlights",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFFF"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the colour white maps to"
+        },
+        {
+          "name": "blend",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much of the original colour stays, 0 to 1"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "posterize",
+      "role": "effect",
+      "doc": "cuts each colour channel into `level` bands of equal width, each drawn as one level from black to white",
+      "primary": {
+        "property": "level"
+      },
+      "properties": [
+        {
+          "name": "level",
+          "type": "number",
+          "rest": {
+            "value": "7"
+          },
+          "components": [],
+          "range": [
+            2.0,
+            255.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many levels each colour channel keeps, a whole number"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "add-noise",
+      "role": "effect",
+      "doc": "moves each pixel's colour by a random amount up to `amount`, drawn afresh at every moment of the layer's time and for every px of the layer",
+      "primary": {
+        "property": "amount"
+      },
+      "properties": [
+        {
+          "name": "amount",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far noise moves a colour level at most, 0 to 1"
+        },
+        {
+          "name": "seed",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "which pattern of draws it takes at each moment; layers with the same seed draw alike"
+        }
+      ],
+      "settings": [
+        {
+          "name": "color",
+          "choices": [
+            "on",
+            "off"
+          ],
+          "default": "on",
+          "doc": "`on` moves each colour channel by a draw of its own; `off` moves all three by one, so the noise is grey"
+        },
+        {
+          "name": "clipping",
+          "choices": [
+            "on",
+            "off"
+          ],
+          "default": "on",
+          "doc": "`on` holds levels moved past black or white there; `off` brings them round from the other end"
+        }
+      ],
       "input": null,
       "outline": null,
       "pivots": null,
@@ -4364,6 +4538,105 @@ expression: text
       "timed": false
     },
     {
+      "name": "spherize",
+      "role": "effect",
+      "doc": "wraps a disc of the layer onto a sphere seen from the front: its middle swells, its rim is squeezed",
+      "primary": {
+        "property": "radius"
+      },
+      "properties": [
+        {
+          "name": "radius",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            32000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the sphere's radius, in px of the layer; at 0 nothing changes"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the sphere's centre, in px of the layer"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "lens",
+      "role": "effect",
+      "doc": "draws a disc of the layer as seen through a round lens that swells or squeezes its middle, and nothing around it",
+      "primary": {
+        "property": "radius"
+      },
+      "properties": [
+        {
+          "name": "radius",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the lens' radius, in px of the layer; at 0 nothing shows"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the lens' centre, in px of the layer"
+        },
+        {
+          "name": "convergence",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            -2.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how strongly it bends: 1 swells the middle as a sphere does, 0 not at all, below 0 squeezes it, -2 the most"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "polar-coordinates",
       "role": "effect",
       "doc": "turns the layer between rows and columns and rings about its middle",
@@ -5749,6 +6022,75 @@ expression: text
       "timed": false
     },
     {
+      "name": "block-dissolve",
+      "role": "effect",
+      "doc": "hides the layer block by block, in an order fixed by each block's place",
+      "primary": {
+        "property": "completion"
+      },
+      "properties": [
+        {
+          "name": "completion",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the share of the blocks hidden, 0 to 1"
+        },
+        {
+          "name": "block-width",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            1.0,
+            32000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how wide each block is, in px of the layer"
+        },
+        {
+          "name": "block-height",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            1.0,
+            32000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how tall each block is, in px of the layer"
+        }
+      ],
+      "settings": [
+        {
+          "name": "edges",
+          "choices": [
+            "hard"
+          ],
+          "default": "hard",
+          "doc": "how a block's edges are drawn: hard, each pixel shown or hidden whole; the original's soft edges are not drawn yet"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "linear-wipe",
       "role": "effect",
       "doc": "hides the layer behind a straight edge that crosses its box, from 0 (all shown) to 1 (all hidden)",
@@ -6325,6 +6667,48 @@ expression: text
       "timed": false
     },
     {
+      "name": "directional-blur",
+      "role": "effect",
+      "doc": "streaks the layer both ways along `direction`: each pixel the mean of the layer over `length` px of the line through it",
+      "primary": {
+        "property": "length"
+      },
+      "properties": [
+        {
+          "name": "length",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how long the stretch each pixel takes its mean over is in all, half each way, in px of the layer"
+        },
+        {
+          "name": "direction",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "which way it streaks, in degrees clockwise from up: 0 up and down"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "radial-blur",
       "role": "effect",
       "doc": "streaks the layer along rays out from a point, or rings round it",
@@ -6749,6 +7133,200 @@ expression: text
       "timed": false
     },
     {
+      "name": "blob",
+      "role": "effect",
+      "doc": "cuts the layer to a softened level of another layer, the blob, or of its own drawing when it names none, and lights the level as a raised surface",
+      "primary": {
+        "property": "softness"
+      },
+      "properties": [
+        {
+          "name": "softness",
+          "type": "number",
+          "rest": {
+            "value": "20"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            500.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the blob layer's level is softened, in px: a Gaussian of 0.21 px per unit, as a shadow's"
+        },
+        {
+          "name": "cut-away",
+          "type": "number",
+          "rest": {
+            "value": "25"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the softened level, in percent, below which the layer is cut away"
+        },
+        {
+          "name": "intensity",
+          "type": "number",
+          "rest": {
+            "value": "100"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how strong the light is, in percent"
+        },
+        {
+          "name": "color",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFFF"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the light's colour"
+        },
+        {
+          "name": "direction",
+          "type": "number",
+          "rest": {
+            "value": "-45"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "where the light comes from, in degrees clockwise from straight up"
+        },
+        {
+          "name": "height",
+          "type": "number",
+          "rest": {
+            "value": "65"
+          },
+          "components": [],
+          "range": [
+            -100.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how high the light stands, in degrees above the layer's plane: 90 is straight in front of it"
+        },
+        {
+          "name": "ambient",
+          "type": "number",
+          "rest": {
+            "value": "75"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            200.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much of the layer's colour shows unlit, out of 200"
+        },
+        {
+          "name": "diffuse",
+          "type": "number",
+          "rest": {
+            "value": "25"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much light the surface gives back as squarely as it faces the light, in percent"
+        },
+        {
+          "name": "specular",
+          "type": "number",
+          "rest": {
+            "value": "100"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how bright the highlight is, in percent"
+        },
+        {
+          "name": "roughness",
+          "type": "number",
+          "rest": {
+            "value": "0.03"
+          },
+          "components": [],
+          "range": [
+            0.001,
+            0.5
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how wide the highlight spreads: the slope spread of the surface's facets"
+        },
+        {
+          "name": "metal",
+          "type": "number",
+          "rest": {
+            "value": "100"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the highlight takes the layer's colour rather than the light's, in percent"
+        }
+      ],
+      "settings": [
+        {
+          "name": "level",
+          "choices": [
+            "alpha",
+            "red",
+            "green",
+            "blue",
+            "luminance",
+            "lightness"
+          ],
+          "default": "alpha",
+          "doc": "which level of the blob layer is softened into the blob, read over black"
+        }
+      ],
+      "input": {
+        "key": "layer",
+        "reads": "drawing"
+      },
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "bevel",
       "role": "effect",
       "doc": "lights the layer as if its alpha rose from its outline over `thickness` px, from `angle`",
@@ -6841,7 +7419,7 @@ expression: text
           ],
           "broadcast": false,
           "spatial": false,
-          "doc": "the level below which a colour channel gives no light, 0 to 1"
+          "doc": "the level below which a colour channel gives no light, or with `based-on` `alpha` a pixel's alpha, 0 to 1"
         },
         {
           "name": "radius",
@@ -6872,6 +7450,78 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "what the glow's light is multiplied by"
+        },
+        {
+          "name": "color-a",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFFF"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the ramp's colour A, with `colors` `a-and-b`"
+        },
+        {
+          "name": "color-b",
+          "type": "color",
+          "rest": {
+            "value": "#000000"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the ramp's colour B, with `colors` `a-and-b`"
+        },
+        {
+          "name": "loops",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            127.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many loops of the ramp, each one way between A and B, the light's levels from 0 to 1 run through"
+        },
+        {
+          "name": "phase",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "where the ramp begins, in degrees of a loop"
+        },
+        {
+          "name": "midpoint",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "where in a loop from A to B the two colours mix half and half, 0 to 1; lower uses less of A"
         }
       ],
       "settings": [
@@ -6925,6 +7575,35 @@ expression: text
           ],
           "default": "add",
           "doc": "how the glow and the layer combine: `add` sums them; `normal` and the blend modes of the same names blend them; `dissolve` shows the glow at a scattered share of the pixels as large as its alpha; `stencil-alpha` and `stencil-luma` keep the layer where the glow has alpha or brightness, `silhouette-alpha` and `silhouette-luma` cut it out there; `premultiplied-over` lays the glow over without holding its colours to its alpha; `alpha-add` adds their alphas"
+        },
+        {
+          "name": "colors",
+          "choices": [
+            "original",
+            "a-and-b"
+          ],
+          "default": "original",
+          "doc": "`original` lights each bright channel in its own colour; `a-and-b` lights in the colour a ramp between `color-a` and `color-b` gives at the light's level: the luma of its spread colour, or its spread alpha with `based-on` `alpha`"
+        },
+        {
+          "name": "looping",
+          "choices": [
+            "triangle-a-b-a",
+            "triangle-b-a-b",
+            "sawtooth-a-b",
+            "sawtooth-b-a"
+          ],
+          "default": "triangle-a-b-a",
+          "doc": "how the ramp runs through its loops, each one way between A and B: from A to B and back in the next loop, from B to A and back, from A to B in each, or from B to A in each"
+        },
+        {
+          "name": "based-on",
+          "choices": [
+            "color-channels",
+            "alpha"
+          ],
+          "default": "color-channels",
+          "doc": "`color-channels` lights each colour channel at or past `threshold`; `alpha` lights the whole of each pixel whose alpha is at or past it, so an opaque layer glows past its edges"
         }
       ],
       "input": null,
@@ -7243,6 +7922,238 @@ expression: text
       "timed": false
     },
     {
+      "name": "extract",
+      "role": "effect",
+      "doc": "keeps the layer where a level of its colour lies from `black` to `white`, and makes it transparent elsewhere, with soft ramps beyond either end",
+      "primary": {
+        "setting": "channel"
+      },
+      "properties": [
+        {
+          "name": "black",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            255.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the lowest 8-bit level kept, 0 to 255: a level rounding to it is kept"
+        },
+        {
+          "name": "white",
+          "type": "number",
+          "rest": {
+            "value": "255"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            255.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the highest 8-bit level kept, 0 to 255: a level rounding to it is kept"
+        },
+        {
+          "name": "black-softness",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            255.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many 8-bit levels below the range the alpha takes to fall to nothing"
+        },
+        {
+          "name": "white-softness",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            255.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many 8-bit levels above the range the alpha takes to fall to nothing"
+        }
+      ],
+      "settings": [
+        {
+          "name": "channel",
+          "choices": [
+            "luminance",
+            "red",
+            "green",
+            "blue",
+            "alpha"
+          ],
+          "default": "luminance",
+          "doc": "the level read off each pixel's straight colour; luminance by Rec. 601"
+        },
+        {
+          "name": "keep",
+          "choices": [
+            "inside",
+            "outside"
+          ],
+          "default": "inside",
+          "doc": "which levels stay: those inside the range, or, inverted, those outside it"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "mosaic",
+      "role": "effect",
+      "doc": "cuts the layer's box into a grid of equal blocks, each filled with one colour",
+      "primary": {
+        "property": "columns"
+      },
+      "properties": [
+        {
+          "name": "columns",
+          "type": "number",
+          "rest": {
+            "value": "10"
+          },
+          "components": [],
+          "range": [
+            1.0,
+            4000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many blocks across the layer's box, rounded to a whole number"
+        },
+        {
+          "name": "rows",
+          "type": "number",
+          "rest": {
+            "value": "10"
+          },
+          "components": [],
+          "range": [
+            1.0,
+            4000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many blocks down the layer's box, rounded to a whole number"
+        }
+      ],
+      "settings": [
+        {
+          "name": "color",
+          "choices": [
+            "mean",
+            "center"
+          ],
+          "default": "mean",
+          "doc": "each block's colour: the mean of its pixels, or the pixel under its centre, which keeps the image's own hard colours"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "color-key",
+      "role": "effect",
+      "doc": "makes the colours near a key colour transparent, fading back in over a softness, or keeps only them",
+      "primary": {
+        "property": "color"
+      },
+      "properties": [
+        {
+          "name": "color",
+          "type": "color",
+          "rest": {
+            "value": "#0000FF"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the key colour"
+        },
+        {
+          "name": "tolerance",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the distance from the key colour, 0 to 1, within which a colour is keyed entirely"
+        },
+        {
+          "name": "softness",
+          "type": "number",
+          "rest": {
+            "value": "0.1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far past `tolerance`, 0 to 1, a colour fades back in"
+        }
+      ],
+      "settings": [
+        {
+          "name": "match",
+          "choices": [
+            "rgb",
+            "hue",
+            "chroma"
+          ],
+          "default": "rgb",
+          "doc": "how a colour's distance from the key colour is measured: in RGB, by the turn between hues, or by chroma, lightness left out"
+        },
+        {
+          "name": "operation",
+          "choices": [
+            "key-out",
+            "keep"
+          ],
+          "default": "key-out",
+          "doc": "whether the colours near the key colour go, or are all that stays"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "invert",
       "role": "effect",
       "doc": "turns each level of a channel into its opposite",
@@ -7284,6 +8195,36 @@ expression: text
       "outline": null,
       "pivots": null,
       "timed": false
+    },
+    {
+      "name": "posterize-time",
+      "role": "clock",
+      "doc": "holds the layer on steps of its own time, `frame-rate` steps a second: its content, masks, effects and own transform change only on a step, as drawn on twos or threes, while its parents and the camera move on",
+      "primary": {
+        "property": "frame-rate"
+      },
+      "properties": [
+        {
+          "name": "frame-rate",
+          "type": "number",
+          "rest": {
+            "value": "24"
+          },
+          "components": [],
+          "range": [
+            0.1,
+            999.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many steps a second the layer's time is held on"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
     }
   ],
   "masks": [
@@ -7305,7 +8246,7 @@ expression: text
           "range": null,
           "broadcast": false,
           "spatial": false,
-          "doc": "the outline it cuts along, as SVG path data in px of the layer; an open outline closes; keys of one track share their vertex count"
+          "doc": "the outline it cuts along, as SVG path data in px of the layer; an open outline closes; keys of one track may differ in vertex count"
         },
         {
           "name": "feather",
@@ -7627,6 +8568,7 @@ expression: text
       "primary": {
         "items": [
           "range",
+          "wiggly",
           "parts"
         ]
       },
@@ -7840,6 +8782,33 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "how far each part moves in depth, in px, away from the viewer as it grows: on a 3D layer, each part is a plane of its own, parallel to the layer's and seen through the camera (per-character 3D)"
+        },
+        {
+          "name": "char-offset",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many code points each part's characters move along, rounded once scaled by the choice; `char-range` says whether they wrap within their group"
+        },
+        {
+          "name": "char-value",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1114111.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the code point each part's characters turn into: fully chosen they show it, part chosen they show the code point that far from their own towards it, rounded"
         }
       ],
       "settings": [
@@ -7884,6 +8853,26 @@ expression: text
           ],
           "default": "em",
           "doc": "what `tracking` counts: thousandths of an em of each part's size, or px"
+        },
+        {
+          "name": "char-range",
+          "choices": [
+            "case-and-digits",
+            "unicode"
+          ],
+          "default": "case-and-digits",
+          "doc": "where `char-offset` may take a character: round within its group (capitals, small letters, digits, each run of symbols, kana, Hangul, Hebrew), leaving characters of no group as they are, or anywhere in Unicode"
+        },
+        {
+          "name": "char-align",
+          "choices": [
+            "left",
+            "center",
+            "right",
+            "kerning"
+          ],
+          "default": "left",
+          "doc": "where a changed character sits in the room its own took: at its start, its middle or its end, or with the room changed to its own advance so the characters after it on its line move along"
         }
       ],
       "input": null,
@@ -7996,6 +8985,18 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "how the choice eases as it leaves not chosen: above 0 it starts slower, below 0 faster"
+        },
+        {
+          "name": "seed",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "which shuffle the `random` order takes"
         }
       ],
       "settings": [
@@ -8044,6 +9045,160 @@ expression: text
           ],
           "default": "fraction",
           "doc": "what `start`, `end` and `offset` count: fractions of the parts, or parts"
+        },
+        {
+          "name": "order",
+          "choices": [
+            "first",
+            "random"
+          ],
+          "default": "first",
+          "doc": "the order its range runs over the parts: reading order, or shuffled by `seed` as an animator's `random` order shuffles them"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "wiggly",
+      "role": "selector",
+      "doc": "chooses each part by a smooth noise between `min` and `max` that wanders `wiggles` times a second, neighbours alike by `correlation`",
+      "primary": {
+        "setting": "by"
+      },
+      "properties": [
+        {
+          "name": "max",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            -1.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the most a part is chosen; negative reverses the animator"
+        },
+        {
+          "name": "min",
+          "type": "number",
+          "rest": {
+            "value": "-1"
+          },
+          "components": [],
+          "range": [
+            -1.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the least a part is chosen; negative reverses the animator"
+        },
+        {
+          "name": "wiggles",
+          "type": "number",
+          "rest": {
+            "value": "2"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            null
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many times a second the choice wanders; 0 holds each part's choice"
+        },
+        {
+          "name": "correlation",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how alike neighbouring parts wander: 1 all together, 0 each on its own"
+        },
+        {
+          "name": "time-phase",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far along its wandering every part starts, in degrees: 360 is one wiggle"
+        },
+        {
+          "name": "space-phase",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the wandering moves across the parts, in degrees: 360 is one part apart at a correlation of 0"
+        },
+        {
+          "name": "seed",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "which wandering it takes"
+        }
+      ],
+      "settings": [
+        {
+          "name": "by",
+          "choices": [
+            "char",
+            "char-no-space",
+            "word",
+            "line"
+          ],
+          "default": "char",
+          "doc": "what it counts: characters, characters other than spaces, words or lines"
+        },
+        {
+          "name": "mode",
+          "choices": [
+            "add",
+            "subtract",
+            "intersect",
+            "min",
+            "max",
+            "difference"
+          ],
+          "default": "intersect",
+          "doc": "how it combines with the selectors before it"
+        },
+        {
+          "name": "lock",
+          "choices": [
+            "apart",
+            "together"
+          ],
+          "default": "apart",
+          "doc": "whether a part's choices across and down wander apart or together"
         }
       ],
       "input": null,

@@ -72,7 +72,7 @@ A dim gradient rounded to 8 bits can show bands. `render --dither` rounds the fl
 
 ## A layer's finish is not drawn
 
-A layer's `finish` list (a shadow under it, a colour over it) is read and checked, but the renderer does not draw it yet. A session says so once when it opens, naming the layers with a finish ([D99](../design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands)).
+A layer's `finish` list (a shadow under it, a colour over it) is read and checked, but the renderer does not draw it yet. A session says so once when it opens, naming the layers with a finish ([D99](../design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md)).
 
 ## `nakkash ml` is not a command
 

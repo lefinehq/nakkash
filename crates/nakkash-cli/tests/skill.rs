@@ -34,6 +34,21 @@ fn nakkash_in(dir: &Path, home: &Path, args: &[&str]) -> Output {
 }
 
 /// The file `skill`'s `SKILL.md` is installed as under `folder`.
+/// The files of the gradient-backgrounds skill, in the order they install.
+const GRADIENT_BG_FILES: [&str; 11] = [
+    "SKILL.md",
+    "design.py",
+    "diffstats.py",
+    "gradbg.py",
+    "motion_stats.py",
+    "rays.py",
+    "recipes/brand-exact.json",
+    "recipes/ember-story.json",
+    "recipes/rays-dawn.json",
+    "recipes/teal-mix.json",
+    "recipes/violet-wide.json",
+];
+
 fn installed(folder: &Path, skill: &str) -> PathBuf {
     folder.join(skill).join("SKILL.md")
 }
@@ -43,15 +58,17 @@ fn install_writes_every_skill_into_the_folder() {
     let folder = scratch("skill_install_all").join("skills");
     let out = nakkash(&["skill", "install", "--dir", arg(&folder)]);
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
-    assert_eq!(
-        stdout(&out),
-        format!(
-            "created {}\ncreated {}\n",
-            installed(&folder, "nakkash").display(),
-            installed(&folder, "nakkash-template").display()
-        )
+    let mut expected = format!(
+        "created {}\ncreated {}\n",
+        installed(&folder, "nakkash").display(),
+        installed(&folder, "nakkash-template").display()
     );
-    for skill in ["nakkash", "nakkash-template"] {
+    for file in GRADIENT_BG_FILES {
+        let path = folder.join("nakkash-gradient-bg").join(file);
+        expected.push_str(&format!("created {}\n", path.display()));
+    }
+    assert_eq!(stdout(&out), expected);
+    for skill in ["nakkash", "nakkash-template", "nakkash-gradient-bg"] {
         let text = fs::read_to_string(installed(&folder, skill)).expect("installed");
         assert_eq!(text, repo_skill(skill), "{skill}");
     }

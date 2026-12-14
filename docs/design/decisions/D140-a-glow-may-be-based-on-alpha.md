@@ -1,0 +1,20 @@
+### D140. A glow may be based on alpha
+
+- **Decision:** `glow` takes `based-on`: `color-channels` (the default, [D123](D123-a-glow-holds-each-colour-channel-against-its-threshold.md)) or `alpha`. Based on alpha, each pixel whose alpha is at or past `threshold` gives the whole of itself as light, in its own colours, and a pixel below it none; its colour channels play no part in the test. A ramp ([D137](D137-a-glow-may-light-in-its-own-a-and-b-colours.md)) is then read at the light's spread alpha, not at its luma. Two parts of D137 change with it:
+  - **Each loop of the ramp runs one way.** The level times `loops`, plus `phase`, runs through loops that each go from one colour to the other: a sawtooth starts again at the end of each, as before; a triangle turns back, from A to B in the first loop and from B to A in the second. D137's triangle went from A to B and back within one loop.
+  - **The import reads A & B midpoint as the fraction the project stores,** 0.01 to 0.99 with 0.5 at rest, as the effect's own definition gives it; D137 read it as a percent, so a midpoint at rest became 0.005.
+  - The import carries Glow Based On (the project's code 1 is alpha, 2 colour channels), which it reported. The GPU's glow kernel tests the alpha as the CPU does; a glow in its own colours still runs on the CPU.
+- **Why:**
+  - m826, the one sample based on alpha and the one sample whose A and B differ (the defaults, white and black, one triangle loop), glows its opaque full-frame video. Measured with `nakkash diff` and `nakkash fidelity` on the Mac, all 20 frames, failing content and mean content error: no glow at all 13.54 % (0.0117); the original's colours by alpha 62.19 %; based on alpha with D137's triangle 62.32 % (0.0231), since the whole alpha inside reads A, white, and lights the video; based on alpha with loops that run one way 12.92 % (0.0117). Based on colour channels with the midpoint read right: 34.05 % (0.0140) with D137's triangle, 37.82 % (0.0144) with this one.
+  - Its reference shows the light this reading draws and nothing else: against the render without a glow it is brighter in a band along all four edges of the frame, by about 0.03 of red at the edge and fading to nothing about 10 px in, as wide as the glow spreads. There the spread alpha falls short of whole, and the ramp turns from B towards A. Inside, where the spread alpha is whole, the ramp is at B, black, and adds nothing.
+  - D137's 15.83 % for m826 came from the misread midpoint: at 0.005 nearly every level reads B, so its glow drew almost nothing.
+  - A glow's own definition stores A & B Midpoint as a slider from 0.01 to 0.99 resting at 0.5, not as a percent.
+  - Measured on the Mac against D137's branch (3319c1f5), the whole manifest of 198 samples, one run each, all frames: m826 15.83 → 12.92 % failing content, error 0.01219 → 0.01167; every other ledger entry is the same. m613, m778 and m801, whose scenes change with the midpoint, light in equal white A and B, which no midpoint changes. No sample passes or fails differently.
+- **Rejected:**
+  - **A halo outside the layer only** (the light times one minus the layer's alpha): it draws nothing on m826, 13.42 %, and misses the edge band.
+  - **The level read as how far the spread alpha falls short** (one minus it) with D137's triangle: 13.30 % on m826, and it would light every clear px far from an alpha-based glow's layer in colour A.
+  - **D137's triangle with alpha:** 62.32 % on m826.
+- **Not pinned:**
+  - **The spread.** The edge band in m826's reference fades more slowly than a Gaussian of 0.3 per unit of radius gives: the reading with the spread 1.5 times as wide leaves less of the band (12.71 %). The spread is every glow's, measured with D123's, and stays as it is here.
+  - **The rest of the ramp:** no sample changes loops, phase or midpoint, nor sets a looping other than the default, so the sawtooth's restart, the triangle's turns and `phase` in degrees of one loop follow the controls' names, not a measurement.
+  - **The colours of a light based on alpha** in the original's colours: no corpus sample has one; it lights in the layer's own colours.

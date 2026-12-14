@@ -4,7 +4,7 @@
 //! unless asked otherwise), or the system saying memory is critically
 //! short. Both are machine-wide: no system says whose page was swapped.
 //!
-//! [D103]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d103-bugs-are-shrunk-to-minimal-scenes-by-delta-debugging-and-found-by-scenes-generated-from-the-formats-tables-and-judged-by-metamorphic-relations
+//! [D103]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D103-bugs-are-shrunk-to-minimal-scenes-by-delta-debugging-and.md
 
 use nakkash_machine::{Pressure, Swap};
 use serde::{Deserialize, Serialize};

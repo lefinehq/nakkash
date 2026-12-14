@@ -27,7 +27,7 @@
 //! as well as in the workspace run on push, so a change that breaks an
 //! example fails before it merges ([D107]).
 //!
-//! [D107]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d107-every-shipped-example-passes-the-whole-check-on-every-pull-request
+//! [D107]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D107-every-shipped-example-passes-the-whole-check-on-every-pull.md
 
 mod support;
 

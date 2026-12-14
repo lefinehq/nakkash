@@ -371,6 +371,27 @@ fn mirror(@builtin(global_invocation_id) gid: vec3<u32>) {
     dst[p.i] = read_at(p, source);
 }
 
+// `spherize`. v0: the sphere's centre and radius. Inside the disc each
+// point shows the layer along the same ray from the centre, at
+// asin(d / r) / (pi / 2) of the radius; outside it the layer stays.
+@compute @workgroup_size(256)
+fn spherize(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let p = pixel_of(gid);
+    if p.i >= params.count {
+        return;
+    }
+    let center = params.v0.xy;
+    let radius = params.v0.z;
+    let d = p.at - center;
+    let distance = length(d);
+    var source = p.at;
+    if distance < radius && distance > 0.0 {
+        let share = asin(clamp(distance / radius, 0.0, 1.0)) / 1.5707964;
+        source = center + d * (share * radius / distance);
+    }
+    dst[p.i] = read_at(p, source);
+}
+
 // `polar_coordinates`. v0: the box's left, top, width and height; v1: its
 // middle, the share of the way each pixel goes. a: rings unroll.
 @compute @workgroup_size(256)

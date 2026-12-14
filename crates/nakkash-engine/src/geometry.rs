@@ -8,7 +8,7 @@
 //! them: point text's first baseline starts at the origin, box text's box is
 //! where the project put it.
 //!
-//! [D35]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d35-fidelity-is-measured-against-reference-renders
+//! [D35]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D035-fidelity-is-measured-against-reference-renders.md
 
 use nakkash_format::text::{Align, TextContent};
 use nakkash_format::{Address, Content, Diagnostic, Kind, Result, Scene};
@@ -183,7 +183,7 @@ pub fn check_text(
 /// a replacement in ([D77]), so the original text fits at scale 1. Set by
 /// `typesetter` alone, without compiling the rest of the scene.
 ///
-/// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary
+/// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
 ///
 /// # Errors
 /// A missing-value diagnostic when the scene has no such text layer, or the
@@ -212,7 +212,7 @@ const MOST_WIDENED: f64 = 1.5;
 /// `None` for point text, for lines that already break as `breaks` says or
 /// break later, and when no such box is found.
 ///
-/// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary
+/// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
 ///
 /// # Errors
 /// A missing-value diagnostic when the scene has no such text layer, or the

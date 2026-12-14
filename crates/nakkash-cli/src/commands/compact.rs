@@ -2,7 +2,7 @@
 //! scene before it is written; `nakkash split` and `nakkash flatten`: a
 //! scene with its compositions in files of their own, and back.
 //!
-//! [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d91-an-agent-fills-a-template-through-a-pinned-instance-a-brief-and-one-merge-point
+//! [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md
 
 use std::fs;
 use std::path::Path;

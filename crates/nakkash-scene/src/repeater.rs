@@ -16,7 +16,7 @@
 //! the first key of a track, or after its last, holds that key's value,
 //! as every track does.
 //!
-//! [D108]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d108-a-repeaters-copies-may-take-turns-in-time
+//! [D108]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D108-a-repeater-copies-may-take-turns-in-time.md
 
 use kurbo::{Affine, Vec2};
 use nakkash_format::item::props;

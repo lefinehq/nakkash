@@ -75,7 +75,7 @@ fn scales(space: &Space) -> [f32; 2] {
 /// the bits of the first. Runs of a value that is not finite, and windows
 /// whose sum is not, are worked out pixel by pixel as before.
 ///
-/// [D93]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d93-glow-and-blurs-do-less-of-the-same-work
+/// [D93]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D093-glow-and-blurs-do-less-of-the-same-work.md
 fn box_pass(line: &mut [Pixel], whole: usize, part: f32, edges: Edges, padded: &mut Vec<Pixel>) {
     let n = line.len();
     if n == 0 || (whole == 0 && part <= 0.0) {
@@ -146,7 +146,7 @@ fn box_pass(line: &mut [Pixel], whole: usize, part: f32, edges: Edges, padded: &
 /// [`box_pass`] as it was before it stepped over runs: its reference
 /// ([D90], rule 7), which tests hold it to bit for bit.
 ///
-/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
 #[cfg(test)]
 fn box_pass_reference(
     line: &mut [Pixel],
@@ -207,7 +207,7 @@ fn along(pixels: &mut Pixels, way: usize, radius: f32, passes: usize, edges: Edg
         // radius and with either edges. (A `-0.0` comes out `+0.0`, so a
         // line holding one is passed as any other.)
         //
-        // [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+        // [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
         if line.iter().all(|p| p.iter().all(|c| c.to_bits() == 0)) {
             return;
         }
@@ -225,7 +225,7 @@ fn along(pixels: &mut Pixels, way: usize, radius: f32, passes: usize, edges: Edg
             // written before it is a grid, so it is asked for zeroed: a
             // fresh mapping is never written, a kept block is set to zero.
             //
-            // [D93]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d93-glow-and-blurs-do-less-of-the-same-work
+            // [D93]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D093-glow-and-blurs-do-less-of-the-same-work.md
             let held = par::columns_holding(data, width, |p| p.iter().any(|c| c.to_bits() != 0));
             let mut bands = memory::cleared(width * height);
             par::columns_in(data, width, height, &mut bands, |x| held[x], Vec::new, line);

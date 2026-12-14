@@ -270,8 +270,8 @@ pub fn shear(skew: f64, axis: f64) -> kurbo::Affine {
 /// depth of a 3D layer and what a camera sees ([D58]), then the time of its
 /// content ([D62]).
 ///
-/// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d58-25d-layers-are-planes-projected-through-a-camera
-/// [D62]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d62-a-layer-may-remap-the-time-of-its-content
+/// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
+/// [D62]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D062-a-layer-may-remap-the-time-of-its-content.md
 const LAYER_ROWS: [PropertySpec; 16] = transform!(
     Rest::At,
     Rest::BoxCentre,

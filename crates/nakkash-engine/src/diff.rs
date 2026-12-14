@@ -18,8 +18,8 @@
 //! 0.016); the per-frame numbers are pooled by mean, 99th percentile and
 //! worst frame, since a mean hides a few bad frames.
 //!
-//! [D35]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d35-fidelity-is-measured-against-reference-renders
-//! [D42]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d42-fidelity-is-headlined-over-the-reference-content
+//! [D35]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D035-fidelity-is-measured-against-reference-renders.md
+//! [D42]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D042-fidelity-is-headlined-over-the-reference-content.md
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -94,7 +94,7 @@ impl DiffOptions {
     /// frames lie up to 0.0038 above their error floors (m650), the floor
     /// being measured with another x264 build than the references'.
     ///
-    /// [D69]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d69-a-reference-frame-passes-over-its-codec-floor
+    /// [D69]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D069-a-reference-frame-passes-over-its-codec-floor.md
     pub const ERROR_MARGIN: f64 = 0.004;
 
     /// Whether the diff computes the identities of the lists each frame
@@ -204,7 +204,7 @@ impl Error {
     /// than it plus [`DiffOptions::ERROR_MARGIN`]. [`Floor::NONE`] is the
     /// strict rule.
     ///
-    /// [D69]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d69-a-reference-frame-passes-over-its-codec-floor
+    /// [D69]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D069-a-reference-frame-passes-over-its-codec-floor.md
     pub fn passes_over(&self, floor: Floor) -> bool {
         self.failing <= floor.failing + DiffOptions::PASSING
             && floor
@@ -217,7 +217,7 @@ impl Error {
 /// original's errs against a lossy reference, such as an x264 encode, only
 /// because the reference is lossy.
 ///
-/// [D69]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d69-a-reference-frame-passes-over-its-codec-floor
+/// [D69]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D069-a-reference-frame-passes-over-its-codec-floor.md
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Floor {
     /// The share of the content past the tolerance, 0 to 1.

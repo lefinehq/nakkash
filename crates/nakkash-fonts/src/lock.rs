@@ -17,7 +17,7 @@ pub const LOCK_VERSION: u32 = 1;
 /// and a render loads each file from the [`Cache`](crate::Cache) by its
 /// hash, so the same lock always draws with the same bytes ([D39]).
 ///
-/// [D39]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d39-fonts-are-resolved-before-a-render
+/// [D39]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D039-fonts-are-resolved-before-a-render.md
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Lock {

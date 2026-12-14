@@ -14,7 +14,7 @@
 //! which a single taper cannot draw: [`valley`] finds the deepest dip, and
 //! the line is cut there into pieces that each rise and fall once.
 //!
-//! [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do
+//! [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do.md
 
 use nakkash_raster::taper::{Taper, TaperEnd, TaperUnits};
 

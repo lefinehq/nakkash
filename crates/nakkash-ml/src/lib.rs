@@ -12,10 +12,10 @@
 //!   edge refinement, the optional flow smoothing ([D87]) and the tracks
 //!   ([D88]), each writing what it makes as a baked asset.
 //!
-//! [D80]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d80-learned-models-run-in-a-bake-never-in-a-render
-//! [D84]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d84-models-are-untrusted-input
-//! [D87]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d87-an-objects-matte-is-its-segmentation-refined-at-its-edge
-//! [D88]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d88-a-track-is-baked-once-and-applied-as-keys-on-pivots
+//! [D80]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D080-learned-models-run-in-a-bake-never-in-a-render.md
+//! [D84]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D084-models-are-untrusted-input.md
+//! [D87]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D087-an-object-matte-is-its-segmentation-refined-at-its-edge.md
+//! [D88]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D088-a-track-is-baked-once-and-applied-as-keys-on-pivots.md
 
 pub mod bake;
 #[cfg(feature = "fetch")]

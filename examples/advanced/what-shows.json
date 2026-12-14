@@ -1,0 +1,48 @@
+{
+  "nakkash": 1,
+  "size": "1280x720",
+  "fps": 30,
+  "dur": "5s",
+  "bg": "#FFFFFF",
+  "comps": {
+    "tape": {
+      "size": "1280x720",
+      "dur": "5s",
+      "layers": [
+        {"id": "strip-shadow", "rect": "1500x70", "fill": "#1F1A2E", "opacity": 0.25, "at": "640 668", "rotate": -4},
+        {"id": "strip", "rect": "1500x70", "fill": "#F2C14E", "at": "640 660", "rotate": -4}
+      ]
+    }
+  },
+  "layers": [
+    {
+      "id": "orb",
+      "rect": "320x320 r160",
+      "fill": "#BFD7EA",
+      "at": "1250 40",
+      "check": {"offscreen": "intended", "unsafe": "intended"},
+      "anim": {"scale": "0.9 -> 1 @0-5s in-out-sine"}
+    },
+    {
+      "id": "photo",
+      "rect": "520x300 r12",
+      "fill": "#2E86AB",
+      "at": "1170 330",
+      "mask": [{"mask": "M0,0 L300,0 L300,300 L0,300 Z"}]
+    },
+    {
+      "id": "ticker",
+      "comp": "tape",
+      "check": {"offscreen": "intended", "unsafe": "intended"}
+    },
+    {
+      "id": "caption",
+      "text": "Made to be read",
+      "font": "Inter Variable 64 800",
+      "fill": "#FFFFFF",
+      "style": {"stroke": "#1F1A2E", "stroke-width": 8, "paint": "fill-over"},
+      "at": "430 330",
+      "in": "fade-up 40px 15f out-cubic @0.2s"
+    }
+  ]
+}

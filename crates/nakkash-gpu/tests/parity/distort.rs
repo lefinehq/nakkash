@@ -108,6 +108,27 @@ fn mirrors_match() {
 }
 
 #[test]
+fn spherizes_match() {
+    for (center, radius) in [
+        ([200.0, 150.0], 0.0),
+        ([200.0, 150.0], 90.0),
+        ([173.0, 121.0], 37.5),
+        ([60.0, 40.0], 140.0),
+        ([-50.0, 400.0], 300.0),
+    ] {
+        matches(
+            "spherize",
+            "spherize",
+            &format!("{center:?} {radius}"),
+            &[
+                ("radius", ParamValue::Number(radius)),
+                ("center", ParamValue::Point(center)),
+            ],
+        );
+    }
+}
+
+#[test]
 fn polar_coordinates_match() {
     for amount in [0.0, 0.37, 1.0] {
         for conversion in 0..2 {
@@ -456,7 +477,7 @@ fn distortions_hold_where_points_are_as_far_out_as_on_a_4k_frame() {
     far.bounds = Some(Rect::new(3080.5, 1640.25, 3290.0, 1771.5));
     let pixels = pattern(229, 143, 61);
     let point = |x: f32, y: f32| ParamValue::Point([3100.0 + x, 1650.0 + y]);
-    let cases: [(&str, Vec<(&str, ParamValue)>); 9] = [
+    let cases: [(&str, Vec<(&str, ParamValue)>); 10] = [
         (
             "motion-tile",
             vec![
@@ -465,6 +486,13 @@ fn distortions_hold_where_points_are_as_far_out_as_on_a_4k_frame() {
             ],
         ),
         ("wrap", vec![("to", point(61.0, 23.0))]),
+        (
+            "spherize",
+            vec![
+                ("radius", ParamValue::Number(70.0)),
+                ("center", point(90.0, 60.0)),
+            ],
+        ),
         (
             "mirror",
             vec![

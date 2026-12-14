@@ -17,7 +17,7 @@
 //!   [`MAX_ANISOTROPY`] probes along its long axis, so a plane seen nearly
 //!   edge-on neither aliases nor blurs across.
 //!
-//! [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d58-25d-layers-are-planes-projected-through-a-camera
+//! [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
 
 use std::borrow::Cow;
 use std::sync::OnceLock;
@@ -55,7 +55,7 @@ pub(crate) const MAX_ANISOTROPY: usize = 16;
 /// plane is drawn ([D89]): its [`Filter::Box`] then reads each px's
 /// footprint from probes finer than the px, so pinned text keeps its edges.
 ///
-/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
 pub(crate) const PIN_OVERSAMPLE: f64 = 2.0;
 
 /// The most probes along each side of a footprint read by [`Filter::Box`].
@@ -77,7 +77,7 @@ pub enum Filter {
     /// Trilinearly from the halved copies, with up to 16 probes along its
     /// long axis, as a projected layer is laid ([D58]).
     ///
-    /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d58-25d-layers-are-planes-projected-through-a-camera
+    /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
     #[default]
     Footprint,
     /// The mean over the parallelogram the px's square covers, read by a
@@ -86,7 +86,7 @@ pub enum Filter {
     /// a side): a box filter, as a corner pin is laid
     /// ([D89]).
     ///
-    /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+    /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
     Box,
 }
 
@@ -172,7 +172,7 @@ pub(crate) fn extent(layer: &Layer) -> Extent {
 /// its own, have run: as [`extent`] for those effects alone, as the plane
 /// a corner pin lays is drawn ([D89]).
 ///
-/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
 pub(crate) fn extent_of(layer: &Layer, effects: &[Effect]) -> Extent {
     let content = match layer.bounds {
         Some(bounds) => Extent::Box(bounds),
@@ -318,7 +318,7 @@ fn glyphs_extent(draw: &GlyphDraw) -> Extent {
 /// lays is drawn on a plane of its own, which holds everything the canvas
 /// sees of it ([D89]), so only the effects after it read the layer's grid.
 ///
-/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
 pub(crate) fn grid_reach(layer: &Layer) -> Option<f64> {
     let Some(last) = layer.effects.iter().rposition(Effect::pins) else {
         return read_reach(layer);
@@ -370,7 +370,7 @@ pub(crate) fn read_reach(layer: &Layer) -> Option<f64> {
 /// size and shrinking it gives, within the reference tolerance ([D76]).
 /// Kernels a few px across take another shape on the coarser grid.
 ///
-/// [D76]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d76-a-composition-is-drawn-at-the-size-it-lands-at
+/// [D76]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D076-a-composition-is-drawn-at-the-size-it-lands-at.md
 pub(crate) const LANDED_REACH: f64 = 8.0;
 
 /// The scale a flat layer is drawn at when drawing it at the size it
@@ -414,8 +414,8 @@ pub(crate) fn whole_scale(layer: &Layer, parent: Affine) -> Option<f64> {
 /// lands gives within the tolerance ([D76]), for a layer drawn otherwise,
 /// and for motion blur of a drawing made once, which is laid as moves.
 ///
-/// [D76]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d76-a-composition-is-drawn-at-the-size-it-lands-at
-/// [D122]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d122-an-uncollapsed-composition-is-drawn-on-its-own-px-and-resampled
+/// [D76]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D076-a-composition-is-drawn-at-the-size-it-lands-at.md
+/// [D122]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D122-an-uncollapsed-composition-is-drawn-on-its-own-px-and.md
 pub(crate) fn own_px(layer: &Layer, parent: Affine) -> Option<f64> {
     if !layer.rasterized || !layer.motion.is_empty() || layer.projection.is_some() {
         return None;
@@ -448,7 +448,7 @@ pub(crate) enum Density {
     /// an uncollapsed composition ([D122]). The canvas then reads each
     /// buffer px bilinearly where the maps magnify it.
     ///
-    /// [D122]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d122-an-uncollapsed-composition-is-drawn-on-its-own-px-and-resampled
+    /// [D122]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D122-an-uncollapsed-composition-is-drawn-on-its-own-px-and.md
     Exactly(f64),
 }
 
@@ -527,7 +527,7 @@ impl Plan {
     /// one, drawn [`PIN_OVERSAMPLE`] times denser and read by
     /// [`Filter::Box`].
     ///
-    /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+    /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
     pub(crate) fn pinned(
         extent: Extent,
         reach: Option<f64>,
@@ -1046,7 +1046,7 @@ pub(crate) fn lay(
 /// halved copies, as a plane is laid. A corner pin on pixels already drawn
 /// lays them this way ([D89]).
 ///
-/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
 pub(crate) fn warp(pixels: &Pixels, maps: &[Homography], share: f32) -> Pixels {
     let (width, height) = (pixels.width(), pixels.height());
     let drawn = crate::render::drawn_box(pixels);

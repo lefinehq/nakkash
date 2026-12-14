@@ -5,7 +5,7 @@
 //! On a machine without a hardware GPU (CI's Linux runners) every case says
 //! so and passes without checking anything.
 //!
-//! [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d74-an-opt-in-gpu-path-approximates-the-cpu-reference
+//! [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
 
 use std::path::{Path, PathBuf};
 

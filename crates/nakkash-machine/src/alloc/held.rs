@@ -33,7 +33,7 @@
 //! allocator reads and writes it without allocating, on every thread, at
 //! every moment of its life.
 //!
-//! [D97]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d97-big-blocks-are-kept-in-one-store-inside-the-budget-and-the-budget-grows-with-the-frames-drawn-at-once
+//! [D97]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D097-big-blocks-are-kept-in-one-store-inside-the-budget-and-the.md
 
 use std::cell::Cell;
 

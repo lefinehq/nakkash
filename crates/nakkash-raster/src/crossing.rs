@@ -17,7 +17,7 @@
 //!   [`SUBSAMPLES`] × [`SUBSAMPLES`] points across it, each laid in its own
 //!   order, so the meeting line is smoothed as an outline's edge is.
 //!
-//! [D131]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d131-planes-that-cross-are-resolved-px-by-px
+//! [D131]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D131-planes-that-cross-are-resolved-px-by-px.md
 
 use crate::blend::BlendMode;
 use crate::pixels::{Pixel, Pixels};

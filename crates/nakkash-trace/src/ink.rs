@@ -161,6 +161,10 @@ fn typical(mask: &Grid<bool>, depth: &Grid<f32>) -> f64 {
     (WIDTH_FACTOR * median).max(LEAST_WIDTH)
 }
 
+/// The least share of a band's border in the ink's colour that puts it
+/// inside a dark fill.
+pub(crate) const IN_INK: f64 = 0.9;
+
 /// The ink a picture draws too faintly for the palette to call it ink: a
 /// line a pixel or two wide whose antialiasing left no pixel of the ink's
 /// colour, so its pixels took a grey of their own. A pixel is such ink
@@ -168,7 +172,9 @@ fn typical(mask: &Grid<bool>, depth: &Grid<f32>) -> f64 {
 /// edge (a band at most four pixels wide) and its colour lies on the
 /// way from the colour beyond it (the nearest pixel two or more from any
 /// such band or the ink) to the ink's, at least halfway: the line covers
-/// at least half of it.
+/// at least half of it. A band [`IN_INK`] or more of whose border is the
+/// ink's colour is none: it lies in a dark fill, a light line drawn on it.
+/// A faint line beside an ink line shares only a side with it.
 pub(crate) fn faint(
     class: &Grid<u16>,
     rgb: &Grid<[u8; 3]>,
@@ -178,6 +184,10 @@ pub(crate) fn faint(
 ) -> Grid<bool> {
     let regions = crate::regions::label(class);
     let label = &regions.label;
+    let mut region_class = vec![TRANSPARENT; regions.count];
+    for (l, c) in label.cells.iter().zip(&class.cells) {
+        region_class[*l as usize] = *c;
+    }
     let edge = Grid::from_fn(class.width, class.height, |x, y| {
         let own = label.at(x, y);
         let (x, y) = (x as isize, y as isize);
@@ -191,9 +201,22 @@ pub(crate) fn faint(
         let k = &mut deepest[*l as usize];
         *k = k.max(*d);
     }
+    // How much of each region's border is the ink's colour, and all of it.
+    let mut border = vec![[0u32; 2]; regions.count];
+    for (a, b, sides) in crate::regions::adjacency(&regions) {
+        for (one, other) in [(a, b), (b, a)] {
+            let entry = &mut border[one as usize];
+            entry[1] += sides;
+            if region_class[other as usize] == ink_class {
+                entry[0] += sides;
+            }
+        }
+    }
+    let in_ink = |r: usize| f64::from(border[r][0]) >= IN_INK * f64::from(border[r][1]);
     let thin = Grid::from_fn(class.width, class.height, |x, y| {
         let c = class.at(x, y);
-        c != TRANSPARENT && c != ink_class && deepest[label.at(x, y) as usize] <= FAINT_DEPTH
+        let r = label.at(x, y) as usize;
+        c != TRANSPARENT && c != ink_class && deepest[r] <= FAINT_DEPTH && !in_ink(r)
     });
     let near = |x: usize, y: usize| {
         (-1..=1).any(|dy| {

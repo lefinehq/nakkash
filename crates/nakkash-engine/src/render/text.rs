@@ -191,8 +191,20 @@ fn pass(text: &TextNode, glyphs: &[GlyphState], only: Option<Paints>) -> Vec<Nod
         first += run.glyphs.len();
         let mut at = 0;
         for same in states.chunk_by(|a, b| a == b) {
-            face.draw(&run.glyphs[at..at + same.len()], &same[0], &mut out);
+            let laid = &run.glyphs[at..at + same.len()];
             at += same.len();
+            match same[0].glyph {
+                // A changed character draws its own glyph where the laid
+                // out one was; its state places it in the room.
+                Some(id) => {
+                    let swapped: Vec<nakkash_text::Glyph> = laid
+                        .iter()
+                        .map(|g| nakkash_text::Glyph { id, ..g.clone() })
+                        .collect();
+                    face.draw(&swapped, &same[0], &mut out);
+                }
+                None => face.draw(laid, &same[0], &mut out),
+            }
         }
     }
     out
@@ -234,6 +246,7 @@ fn rest(style: &CharacterStyle) -> GlyphState {
         stroke_width: style.stroke_width,
         blur: [0.0, 0.0],
         depth: 0.0,
+        glyph: None,
     }
 }
 

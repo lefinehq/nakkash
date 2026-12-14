@@ -8,7 +8,7 @@
 //! [`Options::sounds`](super::Options::sounds) and
 //! [`Options::vectors`](super::Options::vectors).
 //!
-//! [D41]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d41-image-layers-name-their-file-and-carry-their-box
+//! [D41]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D041-image-layers-name-their-file-and-carry-their-box.md
 
 use std::collections::BTreeMap;
 
@@ -26,7 +26,7 @@ pub(super) enum Media<'a> {
     /// Vector footage that was read, found at this path for the scene's
     /// `image` ([D70]).
     ///
-    /// [D70]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d70-vector-footage-is-drawn-from-its-outlines
+    /// [D70]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D070-vector-footage-is-drawn-from-its-outlines.md
     Vector(&'a str, &'a Vector),
     /// Vector footage found in a format it could not read, by the format's
     /// name.
@@ -118,7 +118,7 @@ pub(super) fn media<'a>(footage: &Footage, stored: &str, files: Files<'a>) -> Me
 /// it is the page exactly, which the scene shows by default; an error when
 /// neither is, and the page is stretched over the box.
 ///
-/// [D70]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d70-vector-footage-is-drawn-from-its-outlines
+/// [D70]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D070-vector-footage-is-drawn-from-its-outlines.md
 pub(super) fn vector_region(footage: &Footage, vector: &Vector) -> Result<Option<[f64; 4]>, ()> {
     let size = [f64::from(footage.width), f64::from(footage.height)];
     let [width, height] = vector.page;

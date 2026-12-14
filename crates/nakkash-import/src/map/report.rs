@@ -95,11 +95,11 @@ pub struct Mapping {
     /// The slots made of what a designer would vary ([D77]): words,
     /// palette, media and timing.
     ///
-    /// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary
+    /// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
     pub variables: super::Variables,
     /// What became of a template's panel ([D53]), for a `.mogrt`.
     ///
-    /// [D53]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d53-a-mogrt-imports-as-its-project-with-its-controls-as-slots
+    /// [D53]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D053-a-mogrt-imports-as-its-project-with-its-controls-as-slots.md
     #[serde(skip_serializing_if = "Option::is_none")]
     pub panel: Option<PanelReport>,
 }

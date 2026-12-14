@@ -2,7 +2,7 @@
 //! stays open for motion blur, where it opens, and how many samples a frame
 //! takes ([D57]).
 //!
-//! [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d57-motion-blur-samples-a-layers-motion-over-the-shutter
+//! [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D057-motion-blur-samples-a-layer-motion-over-the-shutter.md
 
 use std::str::FromStr;
 

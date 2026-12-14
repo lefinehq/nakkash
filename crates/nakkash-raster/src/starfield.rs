@@ -13,7 +13,7 @@
 //! a pass. Every random draw comes from the star's cell, so any frame draws
 //! alone and the same cell is the same star at every time.
 //!
-//! [D138]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d138-a-starfield-flies-its-layers-grid-towards-the-viewer
+//! [D138]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D138-a-starfield-flies-its-layer-grid-towards-the-viewer.md
 
 use vello_cpu::kurbo::{Point, Rect};
 

@@ -12,6 +12,7 @@ use nakkash_format::{AutoOrient, Value};
 use tracing::instrument;
 
 use crate::animate::{self, AnimatorState, COUNTS, Parts, Turns};
+use crate::clock;
 use crate::shape::{self, ShapeDraw};
 use crate::space::{self, View};
 use crate::{
@@ -33,8 +34,8 @@ use nakkash_format::item::props;
 /// - a text's keyed words ([D92]) are the frame's;
 /// - a video shows the frame's frame of its clip.
 ///
-/// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d57-motion-blur-samples-a-layers-motion-over-the-shutter
-/// [D92]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d92-a-text-layers-words-may-be-keyed
+/// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D057-motion-blur-samples-a-layer-motion-over-the-shutter.md
+/// [D92]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D092-a-text-layer-words-may-be-keyed.md
 /// [`Track::sample_near`]: crate::Track::sample_near
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Moment {
@@ -101,10 +102,11 @@ pub fn evaluate_comp_at(graph: &SceneGraph, index: usize, moment: Moment) -> Fra
 fn evaluate_nodes(graph: &SceneGraph, comp: &CompGraph, moment: Moment) -> FrameState {
     let (nodes, fps) = (comp.nodes.as_slice(), comp.fps);
     let frame = moment.frame;
-    let values: Vec<Vec<Value>> = nodes.iter().map(|n| values(n, moment)).collect();
+    let mut values: Vec<Vec<Value>> = nodes.iter().map(|n| values(n, moment, fps)).collect();
     let mut world: Vec<Option<Placed>> = vec![None; nodes.len()];
     let camera = camera(comp, frame);
     let turning = Turning::of(comp, camera, moment, &values, &mut world);
+    pose(comp, &turning, &mut values, &mut world, None);
     for i in 0..nodes.len() {
         place(&turning, &values, &mut world, i);
     }
@@ -113,6 +115,7 @@ fn evaluate_nodes(graph: &SceneGraph, comp: &CompGraph, moment: Moment) -> Frame
         graph,
         comp,
         view: &view,
+        camera,
         moment,
     };
     let mut nodes: Vec<NodeState> = values
@@ -177,7 +180,7 @@ pub struct NodeMoment {
 /// whole canvas would evaluate every other node's shapes, words and
 /// compositions too ([D90]).
 ///
-/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
 ///
 /// # Panics
 /// If `comp` is not a composition of `graph`, or `i` not a node of the
@@ -202,26 +205,47 @@ pub fn evaluate_node_at(
     // The nodes whose values are read: each of those placed, and their
     // parents, which place them.
     let mut read = vec![false; nodes.len()];
+    let mark = |read: &mut [bool], start: usize| {
+        let mut at = Some(start);
+        let mut marked = false;
+        while let Some(k) = at.filter(|&k| !read[k]) {
+            read[k] = true;
+            marked = true;
+            at = nodes[k].parent;
+        }
+        marked
+    };
     for start in std::iter::once(i)
         .chain(camera)
         .chain(pivots.iter().copied())
     {
-        let mut at = Some(start);
-        while let Some(k) = at.filter(|&k| !read[k]) {
-            read[k] = true;
-            at = nodes[k].parent;
+        mark(&mut read, start);
+    }
+    // A bone a chain turns is posed from the chain's target and pole and
+    // both its bones, which may hang from other chains: read those too,
+    // until nothing more is read.
+    let mut more = true;
+    while more {
+        more = false;
+        for chain in &canvas.chains {
+            if read[chain.upper] || read[chain.lower] {
+                for start in [chain.lower, chain.target].into_iter().chain(chain.pole) {
+                    more |= mark(&mut read, start);
+                }
+            }
         }
     }
-    let values: Vec<Vec<Value>> = nodes
+    let mut values: Vec<Vec<Value>> = nodes
         .iter()
         .zip(&read)
         .map(|(node, &read)| match read {
-            true => values(node, moment),
+            true => values(node, moment, canvas.fps),
             false => Vec::new(),
         })
         .collect();
     let mut world: Vec<Option<Placed>> = vec![None; nodes.len()];
     let turning = Turning::of(canvas, camera, moment, &values, &mut world);
+    pose(canvas, &turning, &mut values, &mut world, Some(&read));
     for (k, _) in read.iter().enumerate().filter(|(_, read)| **read) {
         place(&turning, &values, &mut world, k);
     }
@@ -230,6 +254,7 @@ pub fn evaluate_node_at(
         graph,
         comp: canvas,
         view: &view,
+        camera,
         moment,
     };
     let state = |k: usize, need: Need| {
@@ -265,6 +290,8 @@ struct At<'a> {
     graph: &'a SceneGraph,
     comp: &'a CompGraph,
     view: &'a View,
+    /// The camera node `view` is through, `None` for the default view.
+    camera: Option<usize>,
     moment: Moment,
 }
 
@@ -285,11 +312,12 @@ fn node_state(at: At<'_>, i: usize, values: Vec<Value>, world: Placed, need: Nee
         graph,
         comp,
         view,
+        camera,
         moment,
     } = at;
     let (node, fps, frame) = (&comp.nodes[i], comp.fps, moment.frame);
     let matte = read_by_another(&comp.nodes, i);
-    let local = moment.local(&node.timing);
+    let local = clock::held(node, moment.local(&node.timing), fps);
     let remap = |values: &[Value]| {
         values[Prop::REMAP.index()]
             .as_number()
@@ -307,7 +335,11 @@ fn node_state(at: At<'_>, i: usize, values: Vec<Value>, world: Placed, need: Nee
             }
         },
     };
-    let mut shown = node.timing.shows_in(frame, comp.duration_frames);
+    // Outside its span, or while its composition is seen through a camera
+    // it is not seen through ([D133]), it is not shown.
+    //
+    // [D133]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D133-a-layer-may-be-seen-through-some-cameras-only.md
+    let mut shown = node.timing.shows_in(frame, comp.duration_frames) && node.seen.through(camera);
     let content = match &node.content {
         NodeContent::Text {
             text,
@@ -327,9 +359,10 @@ fn node_state(at: At<'_>, i: usize, values: Vec<Value>, world: Placed, need: Nee
                             .iter()
                             .zip(items_at(animators, local))
                             .map(|(node, item)| AnimatorState {
-                                turns: turns(node, &item, &text.parts, local),
+                                turns: turns(node, &item, &text.parts, local, fps),
                                 item,
                                 applies: node.written.clone(),
+                                time: local.frame / fps,
                             })
                             .collect();
                         animate::glyph_states(text, &text.parts, &animators)
@@ -362,6 +395,7 @@ fn node_state(at: At<'_>, i: usize, values: Vec<Value>, world: Placed, need: Nee
         },
         NodeContent::Audio(_) => ContentState::Audio,
         NodeContent::Pivot => ContentState::Pivot,
+        NodeContent::Bone(_) => ContentState::Bone,
         NodeContent::Camera { .. } => ContentState::Camera,
         NodeContent::Filter => ContentState::Filter,
     };
@@ -448,8 +482,15 @@ pub(crate) fn items_at(items: &[ItemNode], local: Moment) -> Vec<ItemState> {
 }
 
 /// A staggered animator as each part sees it at `local`: as it was each
-/// part's wait earlier. The stagger, order and seed are read at `local`.
-fn turns(node: &ItemNode, item: &ItemState, parts: &Parts, local: Moment) -> Option<Turns> {
+/// part's wait earlier, and at what time of the layer's own, in seconds of
+/// `fps` frames. The stagger, order and seed are read at `local`.
+fn turns(
+    node: &ItemNode,
+    item: &ItemState,
+    parts: &Parts,
+    local: Moment,
+    fps: f64,
+) -> Option<Turns> {
     let stagger = item.number(props::ANIMATOR_STAGGER);
     if stagger <= 0.0 {
         return None;
@@ -463,20 +504,109 @@ fn turns(node: &ItemNode, item: &ItemState, parts: &Parts, local: Moment) -> Opt
         item.number(props::ANIMATOR_SEED),
         parts.counts[by],
     );
-    let parts = waits
+    let (parts, times) = waits
         .into_iter()
         .map(|wait| {
             let earlier = local.map(|frame| frame - wait * stagger);
             let mut seen = items_at(std::slice::from_ref(node), earlier);
-            seen.pop().expect("one item in, one out")
+            let seen = seen.pop().expect("one item in, one out");
+            (seen, earlier.frame / fps)
         })
+        .unzip();
+    Some(Turns { by, parts, times })
+}
+
+/// The values of every node of `comp` at `moment` of its clock, its
+/// chains posed: what [`evaluate_comp_at`] reads them from, without the
+/// rest of each node's state.
+pub(crate) fn posed_values(comp: &CompGraph, moment: Moment) -> Vec<Vec<Value>> {
+    let mut values: Vec<Vec<Value>> = comp
+        .nodes
+        .iter()
+        .map(|n| values(n, moment, comp.fps))
         .collect();
-    Some(Turns { by, parts })
+    let mut world: Vec<Option<Placed>> = vec![None; comp.nodes.len()];
+    let camera = camera(comp, moment.frame);
+    let turning = Turning::of(comp, camera, moment, &values, &mut world);
+    pose(comp, &turning, &mut values, &mut world, None);
+    values
+}
+
+/// Poses each chain of `comp` in turn, those whose lower bone is `read`
+/// when only some nodes are: writes the bones' `rotate`, and the upper
+/// bone's `scale`, from what the solver gives ([D127]), placing in `world`
+/// what each chain reads.
+///
+/// The chains come in solve order, so whatever a chain reads is placed
+/// from values no later chain changes, and placing it now caches the place
+/// the whole frame uses. The camera and what it hangs from are placed
+/// before, by `turning`, and validation keeps them off every chain's bones.
+/// A chain under a parent that flattens it to a line or a point has no
+/// space to solve in, and keeps its keyed turns.
+///
+/// [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D127-bones-and-two-bone-ik-are-solved-before-layers-are-placed.md
+fn pose(
+    comp: &CompGraph,
+    turning: &Turning<'_>,
+    values: &mut [Vec<Value>],
+    world: &mut [Option<Placed>],
+    read: Option<&[bool]>,
+) {
+    let nodes = comp.nodes.as_slice();
+    let bone = |k: usize| match nodes[k].content {
+        NodeContent::Bone(bone) => bone,
+        _ => unreachable!("validation keeps chains to bones"),
+    };
+    let point = |values: &[Vec<Value>], k: usize, prop: Prop| {
+        let [x, y] = values[k][prop.index()]
+            .as_point()
+            .expect("a point property");
+        kurbo::Point::new(x, y)
+    };
+    for chain in &comp.chains {
+        if read.is_some_and(|read| !read[chain.lower]) {
+            continue;
+        }
+        let above = nodes[chain.upper].parent.map_or(Affine::IDENTITY, |p| {
+            let parent = place(turning, values, world, p);
+            parent.space.map_or(parent.flat, space::flatten)
+        });
+        let det = above.determinant();
+        if det == 0.0 || !det.is_finite() {
+            continue;
+        }
+        let into = above.inverse();
+        // Where a node's anchor lands, in the upper bone's parent's space.
+        let mut landed = |k: usize| {
+            let placed = place(turning, values, world, k);
+            let flat = placed.space.map_or(placed.flat, space::flatten);
+            into * (flat * point(values, k, Prop::ANCHOR))
+        };
+        let target = landed(chain.target);
+        let pole = chain.pole.map(&mut landed);
+        let (upper, lower) = (bone(chain.upper), bone(chain.lower));
+        let solved = crate::rig::solve(&crate::rig::Reach {
+            root: point(values, chain.upper, Prop::POSITION),
+            joint: point(values, chain.lower, Prop::POSITION)
+                - point(values, chain.upper, Prop::ANCHOR),
+            length: lower.length,
+            target,
+            pole,
+            bend: chain.bend,
+            stretch: chain.stretch,
+            upper_limit: upper.limit,
+            lower_limit: lower.limit,
+        });
+        values[chain.upper][Prop::ROTATE.index()] = Value::Number(solved.upper);
+        values[chain.upper][Prop::SCALE.index()] = Value::Point([solved.stretch, 1.0]);
+        values[chain.lower][Prop::ROTATE.index()] = Value::Number(solved.lower);
+    }
 }
 
 /// One node's values at the parent's `moment`, sampled at its own time.
-fn values(node: &Node, moment: Moment) -> Vec<Value> {
-    sample(PROPERTIES, &node.tracks, moment.local(&node.timing))
+fn values(node: &Node, moment: Moment, fps: f64) -> Vec<Value> {
+    let local = clock::held(node, moment.local(&node.timing), fps);
+    sample(PROPERTIES, &node.tracks, local)
 }
 
 /// The value of each of `rows` from its track at `local`, each component
@@ -514,10 +644,12 @@ struct Placed {
 /// motion, read from their tracks around the moment, and where the camera
 /// they may face is.
 ///
-/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the-camera
+/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the.md
 struct Turning<'a> {
     nodes: &'a [Node],
     moment: Moment,
+    /// Its canvas's frames a second, which a node's held time steps on.
+    fps: f64,
     /// Where the camera is in the composition's space; `None` while the
     /// camera itself and the nodes it hangs from are placed, which do not
     /// turn to face it.
@@ -538,6 +670,7 @@ impl<'a> Turning<'a> {
         let mut turning = Turning {
             nodes: &comp.nodes,
             moment,
+            fps: comp.fps,
             eye: None,
         };
         let eye = match camera {
@@ -572,7 +705,7 @@ impl<'a> Turning<'a> {
         match node.auto_orient {
             AutoOrient::Off => None,
             AutoOrient::Path => {
-                let heading = heading(node, self.moment, true)?;
+                let heading = heading(node, self.moment, self.fps, true)?;
                 space::aim(glam::DVec3::ZERO, heading)
             }
             AutoOrient::Camera => {
@@ -590,8 +723,8 @@ impl<'a> Turning<'a> {
 /// it stands still, the way it last moved, else the way it next moves,
 /// which keeps it turned as its path ends or before it starts, as a path's
 /// tangent at its end does. `None` for a node that never moves.
-fn heading(node: &Node, moment: Moment, depth: bool) -> Option<glam::DVec3> {
-    let local = moment.local(&node.timing);
+fn heading(node: &Node, moment: Moment, fps: f64, depth: bool) -> Option<glam::DVec3> {
+    let local = clock::held(node, moment.local(&node.timing), fps);
     let track = |prop: Prop| &node.tracks[prop.index()];
     let position = track(Prop::POSITION);
     let z = track(Prop::Z);
@@ -652,7 +785,7 @@ fn key_frames(track: &PropertyTrack) -> Vec<f64> {
 /// straight on, without its depth. A node that turns by itself turns as
 /// `turning` says ([D129]).
 ///
-/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the-camera
+/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the.md
 fn place(
     turning: &Turning<'_>,
     values: &[Vec<Value>],
@@ -686,9 +819,8 @@ fn place(
             let above = parent.map_or(Affine::IDENTITY, |p| p.space.map_or(p.flat, space::flatten));
             // A flat node turns in its plane: its X axis along its path.
             let turn = match node.auto_orient {
-                AutoOrient::Path => {
-                    heading(node, turning.moment, false).map(|way| way.y.atan2(way.x).to_degrees())
-                }
+                AutoOrient::Path => heading(node, turning.moment, turning.fps, false)
+                    .map(|way| way.y.atan2(way.x).to_degrees()),
                 AutoOrient::Off | AutoOrient::Camera => None,
             };
             Placed {
@@ -714,7 +846,7 @@ pub fn local_transform(values: &[Value]) -> Affine {
 /// A node's own transform from its values, as [`local_transform`], its
 /// rotation grown by `turn` degrees when it turns along its path ([D129]).
 ///
-/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the-camera
+/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the.md
 ///
 /// # Panics
 /// If `values` does not follow the registry's types.

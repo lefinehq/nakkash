@@ -60,3 +60,53 @@ fn only_paragraph_keys_off_their_default_are_written(#[case] align: &str, #[case
     assert_eq!(keys.get("indent-first"), Some(&json!(12)));
     assert_eq!(keys.get("space-after"), None);
 }
+
+/// The sample document with its one run split into `ranges`, the later
+/// ones in a bigger size.
+fn split_document(ranges: &[std::ops::Range<usize>]) -> TextDocument {
+    let mut document = sample_document();
+    let first = document.characters[0].clone();
+    document.characters = ranges
+        .iter()
+        .enumerate()
+        .map(|(i, range)| {
+            let mut run = first.clone();
+            run.range = range.clone();
+            if i > 0 {
+                run.style.size = 60.0;
+            }
+            run
+        })
+        .collect();
+    document
+}
+
+/// The `runs` written for `document` and the fonts they use.
+fn runs_of(document: &TextDocument) -> (Vec<Json>, Vec<String>) {
+    let base = &document.characters[0].style;
+    let (runs, uses) = runs(document, base, &character(base));
+    (runs, uses.into_iter().cloned().collect())
+}
+
+#[test]
+fn a_later_run_that_differs_writes_what_differs_and_its_character_range() {
+    let (runs, uses) = runs_of(&split_document(&[0..6, 6..11]));
+    assert_eq!(runs, [json!({"font": "Inter-Bold 60", "range": [6, 11]})]);
+    assert_eq!(uses, ["Inter-Bold"]);
+}
+
+#[test]
+fn a_run_covering_no_character_is_left_out() {
+    // The project keeps a run for the closing break the text drops: it
+    // covers nothing, and a scene's run ranges must cover something.
+    let (runs, uses) = runs_of(&split_document(&[0..11, 11..11]));
+    assert_eq!(runs, Vec::<Json>::new());
+    assert!(uses.is_empty());
+}
+
+#[test]
+fn an_empty_run_between_two_others_does_not_hide_them() {
+    let (runs, _) = runs_of(&split_document(&[0..3, 3..3, 3..11]));
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0]["range"], json!([3, 11]));
+}

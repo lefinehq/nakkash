@@ -9,16 +9,19 @@ use std::sync::Arc;
 use kurbo::Rect;
 use nakkash_format::Place;
 use nakkash_format::anim::{AnimTrack, Easing};
+use nakkash_format::item::Role;
 use nakkash_format::preset::{PresetSpec, Start, parts_animator};
 use nakkash_format::property::{Prop, Rest, Target};
 use nakkash_format::shorthand::{Axis, Behaviour, MatteMode};
 use nakkash_format::units::Color;
-use nakkash_format::{Comp, Content, Item, Layer, Result, Scene, Value, ValueType};
+use nakkash_format::{Cameras, Comp, Content, Item, Layer, Result, Scene, Value, ValueType};
 use nakkash_text::Typesetter;
 
 use tracing::{debug_span, field};
 
-use crate::graph::{CompGraph, ItemNode, Node, NodeContent, PropertyTrack, SceneGraph, Timing};
+use crate::graph::{
+    CompGraph, ItemNode, Node, NodeContent, PropertyTrack, SceneGraph, Seen, Timing,
+};
 use crate::level::{Ear, Levels};
 use crate::text;
 use crate::track::{KeySpec, Track};
@@ -124,6 +127,7 @@ impl Build<'_> {
                 comp.fps,
                 &comp.id,
             )?,
+            chains: crate::rig::chains(&comp.layers),
         })
     }
 
@@ -170,6 +174,23 @@ impl Build<'_> {
                 Some((index, matte.mode))
             })
             .collect();
+        // Validation has checked that each camera a layer is seen through
+        // or hidden from is a camera of this list.
+        let seen: Vec<Seen> = layers
+            .iter()
+            .map(|layer| {
+                let index = |ids: &[String]| {
+                    ids.iter()
+                        .filter_map(|id| layers.iter().position(|l| &l.id == id))
+                        .collect()
+                };
+                match &layer.cameras {
+                    Cameras::All => Seen::Always,
+                    Cameras::Only(ids) => Seen::Only(index(ids)),
+                    Cameras::Except(ids) => Seen::Except(index(ids)),
+                }
+            })
+            .collect();
         // Validation has checked that each input names a layer of this list.
         let inputs: Vec<Vec<Option<usize>>> = layers
             .iter()
@@ -177,7 +198,7 @@ impl Build<'_> {
                 layer
                     .fx
                     .iter()
-                    .filter(|item| !item.hidden)
+                    .filter(|item| drawn(item))
                     .map(|item| {
                         let id = item.input.as_deref()?;
                         layers.iter().position(|l| l.id == id)
@@ -194,7 +215,7 @@ impl Build<'_> {
                 layer
                     .fx
                     .iter()
-                    .filter(|item| !item.hidden)
+                    .filter(|item| drawn(item))
                     .map(|item| {
                         let id = item.outline.as_deref()?;
                         shown.iter().position(|m| m.id.as_deref() == Some(id))
@@ -210,7 +231,7 @@ impl Build<'_> {
                 layer
                     .fx
                     .iter()
-                    .filter(|item| !item.hidden)
+                    .filter(|item| drawn(item))
                     .map(|item| {
                         let ids = item.pivots.as_ref()?.ids();
                         let index = |id: &String| layers.iter().position(|l| &l.id == id);
@@ -224,12 +245,13 @@ impl Build<'_> {
                     .collect()
             })
             .collect();
-        // A pivot draws nothing, so its motion blur blurs every layer it
-        // carries, at any depth ([D57]).
+        // A pivot or a bone draws nothing, so its motion blur blurs every
+        // layer it carries, at any depth ([D57]).
         //
-        // [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d57-motion-blur-samples-a-layers-motion-over-the-shutter
-        let blurs_what_it_carries =
-            |p: usize| layers[p].mblur && matches!(contents[p], NodeContent::Pivot);
+        // [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D057-motion-blur-samples-a-layer-motion-over-the-shutter.md
+        let blurs_what_it_carries = |p: usize| {
+            layers[p].mblur && matches!(contents[p], NodeContent::Pivot | NodeContent::Bone(_))
+        };
         let mblur: Vec<bool> = (0..layers.len())
             .map(|i| {
                 layers[i].mblur
@@ -246,6 +268,7 @@ impl Build<'_> {
                 Node {
                     mblur: mblur[i],
                     matte: mattes[i],
+                    seen: seen[i].clone(),
                     inputs: inputs[i].clone(),
                     outlines: outlines[i].clone(),
                     pivots: pivots[i].clone(),
@@ -285,6 +308,7 @@ impl Build<'_> {
             NodeContent::Shapes(_)
             | NodeContent::Audio(_)
             | NodeContent::Pivot
+            | NodeContent::Bone(_)
             | NodeContent::Camera { .. }
             | NodeContent::Filter => Rect::ZERO,
         }
@@ -313,7 +337,7 @@ impl Build<'_> {
                 }
             }
             Content::Rect(r) => NodeContent::Rect(*r),
-            Content::Shapes(items) => NodeContent::Shapes(item_nodes(items, fps, ear)),
+            Content::Shapes(items) => NodeContent::Shapes(item_nodes(items, fps, ear, shown)),
             Content::Comp(comp) => {
                 let shared = self
                     .scene
@@ -334,6 +358,7 @@ impl Build<'_> {
             Content::Video(video) => NodeContent::Video(Arc::new(video.clone())),
             Content::Audio(audio) => NodeContent::Audio(Arc::new(audio.clone())),
             Content::Pivot => NodeContent::Pivot,
+            Content::Bone(bone) => NodeContent::Bone(*bone),
             Content::Camera(camera) => NodeContent::Camera { aim: camera.aim },
             Content::Filter => NodeContent::Filter,
         })
@@ -341,12 +366,28 @@ impl Build<'_> {
 }
 
 /// The items that are not hidden, compiled.
-fn item_nodes(items: &[Item], fps: f64, ear: Ear<'_>) -> Vec<ItemNode> {
+fn item_nodes(
+    items: &[Item],
+    fps: f64,
+    ear: Ear<'_>,
+    keep: impl Fn(&Item) -> bool,
+) -> Vec<ItemNode> {
     items
         .iter()
-        .filter(|item| !item.hidden)
+        .filter(|item| keep(item))
         .map(|item| item_node(item, fps, ear))
         .collect()
+}
+
+/// Whether an item is shown.
+fn shown(item: &Item) -> bool {
+    !item.hidden
+}
+
+/// Whether an effect is drawn: shown, and not one that holds its layer's
+/// time ([`Role::Clock`]), which the layer's evaluation reads instead.
+fn drawn(item: &Item) -> bool {
+    !item.hidden && item.kind.role != Role::Clock
 }
 
 /// One item: a track per row of its kind's registry, from its rest and `anim`.
@@ -385,7 +426,7 @@ fn item_node(item: &Item, fps: f64, ear: Ear<'_>) -> ItemNode {
         tracks,
         integrals,
         settings: item.settings.clone(),
-        items: item_nodes(&item.items, fps, ear),
+        items: item_nodes(&item.items, fps, ear, shown),
         written: item
             .kind
             .registry
@@ -478,9 +519,12 @@ fn node(
             follows_at(layer, &moves, Axis::X),
             follows_at(layer, &moves, Axis::Y),
         ),
-        mask: item_nodes(&layer.mask, fps, ear),
-        fx: item_nodes(&layer.fx, fps, ear),
-        finish: item_nodes(&layer.finish, fps, ear),
+        mask: item_nodes(&layer.mask, fps, ear, shown),
+        fx: item_nodes(&layer.fx, fps, ear, drawn),
+        clock: item_nodes(&layer.fx, fps, ear, |item| {
+            !item.hidden && item.kind.role == Role::Clock
+        }),
+        finish: item_nodes(&layer.finish, fps, ear, shown),
         hidden: layer.hidden,
         adjust: layer.adjust,
         collapse: layer.collapse,
@@ -489,6 +533,7 @@ fn node(
         mblur: layer.mblur,
         three_d: layer.three_d,
         auto_orient: layer.auto_orient,
+        seen: Seen::Always,
         inputs: Vec::new(),
         outlines: Vec::new(),
         pivots: Vec::new(),

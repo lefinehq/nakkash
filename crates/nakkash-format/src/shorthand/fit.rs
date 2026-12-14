@@ -2,7 +2,7 @@
 //! are made to fit the size laid out for them, so longer ones stay inside
 //! it ([D77]).
 //!
-//! [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary
+//! [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
 
 use std::str::FromStr;
 

@@ -257,7 +257,7 @@ fn fine_dashes(item: &Map<String, Value>) -> bool {
 /// resampled, as After Effects draws it ([D122]), which is not the same
 /// drawing at a finer grid.
 ///
-/// [D122]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d122-an-uncollapsed-composition-is-drawn-on-its-own-px-and-resampled
+/// [D122]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D122-an-uncollapsed-composition-is-drawn-on-its-own-px-and.md
 pub fn supersample(scene: &Value) -> Option<Other> {
     if drawn_on_the_grid(scene) {
         return None;

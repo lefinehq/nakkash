@@ -2,7 +2,9 @@
 //! at it and the handle leaving it, and whether the last joins the first.
 //!
 //! A path is kept as a flat list of numbers, six per vertex, so a track
-//! interpolates two paths of the same shape the way it interpolates points.
+//! interpolates two paths vertex by vertex the way it interpolates points;
+//! of two keys with different vertex counts, the one with fewer first gains
+//! vertices that leave its outline as it is ([`Path::with_vertices`]).
 //! The string form is a subset of SVG path data, absolute commands only:
 //! `M x,y`, `L x,y`, `C x1,y1 x2,y2 x,y` and `Z`. As in SVG, empty path
 //! data is the path with no vertex, which draws nothing.
@@ -107,59 +109,57 @@ impl Path {
         }
     }
 
-    /// Whether a track can move between this path and `other`: the same
-    /// number of vertices, both open or both closed.
-    pub fn same_shape(&self, other: &Path) -> bool {
-        self.closed == other.closed && self.numbers.len() == other.numbers.len()
-    }
-
-    /// The same outline with its closing side ending on a vertex of its own
-    /// at the start: that vertex takes the handle arriving at the first,
-    /// and the first arrives without one, so the closing side runs to the
-    /// new vertex and a side of no length joins it to the first. `None` for
-    /// an open or empty path, which has no closing side.
+    /// The same outline drawn with `count` vertices, for a track moving
+    /// between keys of different vertex counts; as it is when it has at
+    /// least `count` already, or no vertex at all to add them to.
     ///
-    /// A closed path written with a last segment back to its start and one
-    /// written without it read as the same vertices: that segment's end is
-    /// joined to the first. This is the first written the other way.
-    pub fn with_closing_vertex(&self) -> Option<Path> {
-        let first = self.vertices().next().filter(|_| self.closed)?;
-        let opened = Vertex {
-            arriving: [0.0; 2],
-            ..first
+    /// The added vertices are of no length, at the end of the outline:
+    ///
+    /// - on an open path, on its last vertex, which stops reaching out the
+    ///   leaving handle no segment used;
+    /// - on a closed path, on its first vertex's point after the last: the
+    ///   first of them takes the handle arriving at the first vertex, which
+    ///   arrives without one, so the closing side runs to it and sides of
+    ///   no length join it to the start.
+    ///
+    /// Every vertex the path had keeps its index, so a track pairs the
+    /// vertices two keys share as it would without the added ones. A closed
+    /// path written with a last segment back to its start reads as one
+    /// vertex fewer than one whose last point rounds off its start; with one
+    /// vertex added the first is the second written the other way.
+    pub fn with_vertices(&self, count: usize) -> Path {
+        let extra = count.saturating_sub(self.len());
+        let (Some(first), Some(last)) = (self.vertices().next(), self.vertices().last()) else {
+            return self.clone();
         };
-        let closing = Vertex {
-            leaving: [0.0; 2],
-            ..first
-        };
-        let rest = self.vertices().skip(1);
-        Some(Path::new(
-            true,
-            std::iter::once(opened).chain(rest).chain([closing]),
-        ))
-    }
-}
-
-/// Brings the keys of one track, `paths`, to one vertex structure where
-/// they differ only by a closing vertex ([`Path::with_closing_vertex`]):
-/// when every path is closed and the most vertices any has is one more than
-/// the fewest, each with the fewest gets its closing vertex. Whether the
-/// last point of a closed path lands on its start, and so is joined to it
-/// when read, then never decides whether two keys move vertex by vertex.
-/// Any other mix of counts or closures is left as it is.
-pub fn line_up<'p>(paths: impl IntoIterator<Item = &'p mut Path>) {
-    let mut paths: Vec<&mut Path> = paths.into_iter().collect();
-    let counts = paths.iter().map(|path| path.len());
-    let (Some(fewest), Some(most)) = (counts.clone().min(), counts.max()) else {
-        return;
-    };
-    if most != fewest + 1 || !paths.iter().all(|path| path.closed()) {
-        return;
-    }
-    for path in paths.iter_mut().filter(|path| path.len() == fewest) {
-        if let Some(lined) = path.with_closing_vertex() {
-            **path = lined;
+        if extra == 0 {
+            return self.clone();
         }
+        let still = |point: [f64; 2]| Vertex {
+            point,
+            arriving: [0.0; 2],
+            leaving: [0.0; 2],
+        };
+        let mut vertices: Vec<Vertex> = self.vertices().collect();
+        let added = match self.closed {
+            true => {
+                vertices[0].arriving = [0.0; 2];
+                let closing = Vertex {
+                    arriving: first.arriving,
+                    ..still(first.point)
+                };
+                std::iter::once(closing)
+                    .chain(std::iter::repeat_n(still(first.point), extra - 1))
+                    .collect::<Vec<_>>()
+            }
+            false => {
+                let end = vertices.len() - 1;
+                vertices[end].leaving = [0.0; 2];
+                vec![still(last.point); extra]
+            }
+        };
+        vertices.extend(added);
+        Path::new(self.closed, vertices)
     }
 }
 

@@ -164,7 +164,7 @@ impl Sound {
     /// channels side by side, on no more threads than the process's cap
     /// ([D90], `nakkash_machine::fan`).
     ///
-    /// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d90-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is-under-one-memory-budget
+    /// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
     fn each_channel<R: Send>(&self, work: impl Fn(&[f32]) -> R + Sync) -> Vec<R> {
         nakkash_machine::fan::map(&self.channels, |channel| work(channel))
     }

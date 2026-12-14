@@ -7,7 +7,7 @@
 //! Vector footage is read into a [`Drawing`] once; the pictures drawn of it
 //! at each size are kept with it.
 //!
-//! [D70]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d70-vector-footage-is-drawn-from-its-outlines
+//! [D70]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D070-vector-footage-is-drawn-from-its-outlines.md
 
 use std::collections::HashMap;
 use std::fs;

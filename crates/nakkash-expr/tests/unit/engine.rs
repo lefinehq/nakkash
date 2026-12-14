@@ -198,6 +198,8 @@ fn attribute(name: &str) -> Option<&'static str> {
         "scale" => "ADBE Scale",
         "anchorPoint" => "ADBE Anchor Point",
         "content" => "ADBE Root Vectors Group",
+        "text" => "ADBE Text Properties",
+        "sourceText" => "ADBE Text Document",
         _ => return None,
     })
 }
@@ -807,4 +809,32 @@ fn legacy_source_text_reaches_its_string_methods_by_name() {
         value(eval("value.substr(0, 7)", ids.text, 0.0)),
         Val::Text("Awesome".into())
     );
+}
+
+/// A template types its title out with `t.slice(0, n)` on another layer's
+/// source text, read as a property: source text is a string object there.
+#[test]
+fn source_text_read_as_a_property_is_a_string_object() {
+    let ids = ids();
+    let text = "var t = thisLayer.text.sourceText;";
+    for (source, expected) in [
+        ("t.slice(0, 7)", Val::Text("Awesome".into())),
+        ("t.length", Val::Number(23.0)),
+        ("t[1]", Val::Text("w".into())),
+        ("t.toUpperCase().split(' ')[2]", Val::Text("ASSETS".into())),
+        ("t + '_'", Val::Text("Awesome creative assets_".into())),
+        (
+            "t.slice(0, t.length * 0.5) + '|'",
+            Val::Text("Awesome cre|".into()),
+        ),
+        ("t.toString()", Val::Text("Awesome creative assets".into())),
+        ("t == 'Awesome creative assets' ? 1 : 0", Val::Number(1.0)),
+        ("t.numKeys", Val::Number(0.0)),
+    ] {
+        assert_eq!(
+            value(eval(&format!("{text} {source}"), ids.opacity, 0.0)),
+            expected,
+            "{source}"
+        );
+    }
 }

@@ -140,6 +140,73 @@ fn venetian_blinds_hide_each_stripe_from_one_side() {
     assert_eq!(pixels.get(0, 12)[3], 0.0);
 }
 
+/// The alphas of a 40 by 30 layer, dissolved in 10 by 6 px blocks by
+/// `completion`.
+fn dissolved(completion: f32) -> Pixels {
+    let mut pixels = solid(40, 30);
+    let values = [Number(completion), Number(10.0), Number(6.0)];
+    block_dissolve(&mut pixels, &values, &ONE);
+    pixels
+}
+
+#[test]
+fn block_dissolve_shows_all_at_the_start_and_nothing_at_the_end() {
+    let all = |pixels: &Pixels, alpha: f32| pixels.data().iter().all(|p| p[3] == alpha);
+    assert!(all(&dissolved(0.0), 1.0));
+    assert!(all(&dissolved(1.0), 0.0));
+}
+
+#[test]
+fn block_dissolve_hides_whole_blocks_and_never_shows_one_again() {
+    let plan = BlockDissolve {
+        back: Affine::IDENTITY,
+        completion: 0.0,
+        block: [10.0, 6.0],
+    };
+    let mut hidden_before = [false; 20];
+    for step in 0..=20 {
+        let pixels = dissolved(step as f32 / 20.0);
+        for (b, was_hidden) in hidden_before.iter_mut().enumerate() {
+            let [column, row] = [(b % 4) as i64, (b / 4) as i64];
+            // Every pixel of a block agrees with the block's share.
+            let alphas: Vec<f32> = (0..10)
+                .flat_map(|x| (0..6).map(move |y| (x, y)))
+                .map(|(x, y)| pixels.get(column * 10 + x, row * 6 + y)[3])
+                .collect();
+            assert!(alphas.windows(2).all(|w| w[0] == w[1]), "{step} {b}");
+            let shown = alphas[0] == 1.0;
+            let expected =
+                BlockDissolve::hidden_at([column as i32, row as i32]) >= step as f32 / 20.0;
+            assert_eq!(shown, expected, "{step} {b}");
+            assert!(!(*was_hidden && shown), "block {b} came back at {step}");
+            *was_hidden = !shown;
+        }
+    }
+    // The blocks are cut from the layer's origin, below it too.
+    assert_eq!(plan.block_of([9.9, 5.9]), [0, 0]);
+    assert_eq!(plan.block_of([10.0, 6.0]), [1, 1]);
+    assert_eq!(plan.block_of([-0.1, -6.0]), [-1, -1]);
+}
+
+#[test]
+fn block_dissolve_spreads_its_blocks_evenly_through_the_completion() {
+    // Of 10,000 blocks, a share near the completion is hidden.
+    let shares: Vec<f32> = (0..100)
+        .flat_map(|c| (0..100).map(move |r| BlockDissolve::hidden_at([c, r])))
+        .collect();
+    for completion in [0.1f32, 0.25, 0.5, 0.9] {
+        let hidden = shares.iter().filter(|&&s| s < completion).count() as f32 / 10_000.0;
+        assert!((hidden - completion).abs() < 0.02, "{completion}: {hidden}");
+    }
+}
+
+#[test]
+fn block_dissolve_plan_reads_its_values_and_keeps_blocks_a_pixel_wide() {
+    let plan = block_dissolve_plan(&[Number(0.4), Number(40.0), Number(0.2)], &ONE);
+    assert_eq!(plan.completion, 0.4);
+    assert_eq!(plan.block, [40.0, 1.0]);
+}
+
 /// A 100 by 1 grey layer box, wiped `completion` of the way at `angle`
 /// with `feather`: the alpha of every tenth pixel.
 fn wiped(completion: f32, angle: f32, feather: f32) -> Vec<f32> {

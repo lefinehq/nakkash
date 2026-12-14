@@ -13,9 +13,9 @@
 //! in, in decode order, pictures out, whose planes `nakkash-video` turns
 //! into colour behind its own decoder trait ([D60]).
 //!
-//! [D13]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d13-codec-licence-policy
-//! [D48]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d48-unsafe-code-lives-only-in-platform-bindings
-//! [D60]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d60-h264-footage-decodes-through-the-systems-decoder
+//! [D13]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D013-codec-licence-policy.md
+//! [D48]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D048-unsafe-code-lives-only-in-platform-bindings.md
+//! [D60]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D060-h-264-footage-decodes-through-the-system-decoder.md
 #![cfg(target_os = "macos")]
 
 mod aac;

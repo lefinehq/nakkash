@@ -43,19 +43,28 @@ pub enum Role {
     Stop,
     /// A point a puppet holds or stiffens its mesh at ([D130]).
     ///
-    /// [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are-drawn
+    /// [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are.md
     Pin,
     /// Drawn under its layer where the layer lands, from the layer's alpha
     /// after effects and transform, and laid on what is below by its own
     /// mode: a shadow ([D99]).
     ///
-    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
     Under,
     /// Changes its layer's colours where it lands, keeping its alpha: a
     /// colour overlay ([D99]).
     ///
-    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
     Over,
+    /// Holds its layer's time on steps: the layer, its content, masks,
+    /// effects and own transform are evaluated at the last step at or
+    /// before each moment, counted on its canvas's clock, while whether it
+    /// shows and where its parents and camera are follow the moment itself
+    /// ([D134]). It draws
+    /// nothing, so it is not among the effects the layer is drawn with.
+    ///
+    /// [D134]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D134-a-layer-may-hold-its-time-on-steps.md
+    Clock,
 }
 
 /// What an item's kind key holds.
@@ -126,7 +135,7 @@ pub struct ItemKind {
     /// with such an effect is drawn afresh at each moment of its motion
     /// blur, rather than drawn once and moved ([D57]).
     ///
-    /// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d57-motion-blur-samples-a-layers-motion-over-the-shutter
+    /// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D057-motion-blur-samples-a-layer-motion-over-the-shutter.md
     pub timed: bool,
     /// What it draws or does, for people and agents.
     pub doc: &'static str,
@@ -262,17 +271,22 @@ pub struct Item {
 /// by a seed.
 pub const ORDERS: [&str; 5] = ["first", "last", "center", "edges", "random"];
 
+/// Where a character a text animator changes sits in the room its own
+/// character took (the animator's `char-align`): at its start, its middle,
+/// its end, or in a room of its own advance (`kerning`).
+pub const CHAR_ALIGNS: [&str; 4] = ["left", "center", "right", "kerning"];
+
 /// The suffixes of the four corner pivots `nakkash ml track … --corners`
 /// writes after a pivot's id, in corner order: top left, then clockwise
 /// ([D88]).
 ///
-/// [D88]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d88-a-track-is-baked-once-and-applied-as-keys-on-pivots
+/// [D88]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D088-a-track-is-baked-once-and-applied-as-keys-on-pivots.md
 pub const CORNER_SUFFIXES: [&str; 4] = ["tl", "tr", "br", "bl"];
 
 /// The four layers a corner pin's corners rest on, as a scene names them
 /// ([D89]): each corner rests where its layer's anchor lands.
 ///
-/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Pivots {
     /// The corner pivots of the pivot with this id: `<id>-tl`, `<id>-tr`,
@@ -478,7 +492,7 @@ pub static PATH: Registry = Registry {
         spatial: false,
         integral: false,
         doc: "the outline, as SVG path data in px of its group; keys of one track \
-              share their vertex count and closure",
+              may differ in vertex count and closure",
     }],
 };
 
@@ -539,7 +553,7 @@ pub static STROKE: Registry = Registry {
 /// How far from one end of each line a stroke draws its taper reaches
 /// ([D124]), 0 at rest: no taper.
 ///
-/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do
+/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do.md
 const fn taper_length(name: &'static str, end: &'static str) -> PropertySpec {
     number(
         name,
@@ -731,7 +745,7 @@ pub static GRADIENT_STROKE: Registry = Registry {
 
 /// What a stroke's taper lengths count ([D124]).
 ///
-/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do
+/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do.md
 const TAPER_UNITS: SettingSpec = SettingSpec {
     name: "taper-units",
     choices: &["share", "px"],
@@ -742,7 +756,7 @@ const TAPER_UNITS: SettingSpec = SettingSpec {
 
 /// What a stroke's lengths are measured in ([D128]).
 ///
-/// [D128]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d128-a-strokes-width-may-be-measured-on-the-screen
+/// [D128]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D128-a-stroke-width-may-be-measured-on-the-screen.md
 const WIDTH_SPACE: SettingSpec = SettingSpec {
     name: "width-space",
     choices: &["layer", "screen"],
@@ -857,6 +871,60 @@ pub static TINT: Registry = Registry {
             1.0,
             Some((0.0, 1.0)),
             "how much of the tint replaces the colours, 0 to 1",
+        ),
+    ],
+};
+
+/// The properties of `tritone`.
+pub static TRITONE: Registry = Registry {
+    kind: "tritone",
+    rows: &[
+        color("shadows", [0.0, 0.0, 0.0, 1.0], "the colour black maps to"),
+        color(
+            "midtones",
+            [0.498_039, 0.392_157, 0.274_51, 1.0],
+            "the colour mid grey maps to",
+        ),
+        color(
+            "highlights",
+            [1.0, 1.0, 1.0, 1.0],
+            "the colour white maps to",
+        ),
+        number(
+            "blend",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much of the original colour stays, 0 to 1",
+        ),
+    ],
+};
+
+/// The properties of `posterize`.
+pub static POSTERIZE: Registry = Registry {
+    kind: "posterize",
+    rows: &[number(
+        "level",
+        7.0,
+        Some((2.0, 255.0)),
+        "how many levels each colour channel keeps, a whole number",
+    )],
+};
+
+/// The properties of `add-noise`.
+pub static ADD_NOISE: Registry = Registry {
+    kind: "add-noise",
+    rows: &[
+        number(
+            "amount",
+            0.0,
+            Some((0.0, 1.0)),
+            "how far noise moves a colour level at most, 0 to 1",
+        ),
+        number(
+            "seed",
+            0.0,
+            Some((0.0, 100_000.0)),
+            "which pattern of draws it takes at each moment; layers with the same seed draw alike",
         ),
     ],
 };
@@ -979,7 +1047,7 @@ pub static PARTICLES: Registry = Registry {
 
 /// The properties of a starfield ([D138]).
 ///
-/// [D138]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d138-a-starfield-flies-its-layers-grid-towards-the-viewer
+/// [D138]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D138-a-starfield-flies-its-layer-grid-towards-the-viewer.md
 pub static STARFIELD: Registry = Registry {
     kind: "starfield",
     rows: &[
@@ -1249,6 +1317,53 @@ pub static TURBULENT_DISPLACE: Registry = Registry {
     ],
 };
 
+/// The properties of `lens`.
+pub static LENS: Registry = Registry {
+    kind: "lens",
+    rows: &[
+        number(
+            "radius",
+            0.0,
+            Some((0.0, 100_000.0)),
+            "the lens' radius, in px of the layer; at 0 nothing shows",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the lens' centre, in px of the layer",
+        ),
+        number(
+            "convergence",
+            1.0,
+            Some((-2.0, 1.0)),
+            "how strongly it bends: 1 swells the middle as a sphere does, 0 not at all, \
+             below 0 squeezes it, -2 the most",
+        ),
+    ],
+};
+
+/// The properties of `spherize`.
+pub static SPHERIZE: Registry = Registry {
+    kind: "spherize",
+    rows: &[
+        number(
+            "radius",
+            0.0,
+            Some((0.0, 32_000.0)),
+            "the sphere's radius, in px of the layer; at 0 nothing changes",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the sphere's centre, in px of the layer",
+        ),
+    ],
+};
+
 /// The properties of `mirror`.
 pub static MIRROR: Registry = Registry {
     kind: "mirror",
@@ -1398,7 +1513,7 @@ pub static BEZIER_WARP: Registry = Registry {
 /// The properties of `corner-pin` ([D89]): its four corners, each in px
 /// it moves from where it rests, on the layer's box or on its pivot.
 ///
-/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
 pub static CORNER_PIN: Registry = Registry {
     kind: "corner-pin",
     rows: &[
@@ -1742,6 +1857,31 @@ pub static VENETIAN_BLINDS: Registry = Registry {
     ],
 };
 
+/// The properties of `block-dissolve`.
+pub static BLOCK_DISSOLVE: Registry = Registry {
+    kind: "block-dissolve",
+    rows: &[
+        number(
+            "completion",
+            0.0,
+            Some((0.0, 1.0)),
+            "the share of the blocks hidden, 0 to 1",
+        ),
+        number(
+            "block-width",
+            1.0,
+            Some((1.0, 32_000.0)),
+            "how wide each block is, in px of the layer",
+        ),
+        number(
+            "block-height",
+            1.0,
+            Some((1.0, 32_000.0)),
+            "how tall each block is, in px of the layer",
+        ),
+    ],
+};
+
 /// The properties of `linear-wipe`.
 pub static LINEAR_WIPE: Registry = Registry {
     kind: "linear-wipe",
@@ -1925,6 +2065,26 @@ pub static BOX_BLUR: Registry = Registry {
     ],
 };
 
+/// The properties of `directional-blur`.
+pub static DIRECTIONAL_BLUR: Registry = Registry {
+    kind: "directional-blur",
+    rows: &[
+        number(
+            "length",
+            0.0,
+            Some((0.0, 1_000.0)),
+            "how long the stretch each pixel takes its mean over is in all, half each way, in px \
+             of the layer",
+        ),
+        number(
+            "direction",
+            0.0,
+            None,
+            "which way it streaks, in degrees clockwise from up: 0 up and down",
+        ),
+    ],
+};
+
 /// The properties of the radial blur.
 pub static RADIAL_BLUR: Registry = Registry {
     kind: "radial-blur",
@@ -2044,6 +2204,75 @@ pub static BEVEL: Registry = Registry {
     ],
 };
 
+/// The properties of `blob`.
+pub static BLOB: Registry = Registry {
+    kind: "blob",
+    rows: &[
+        number(
+            "softness",
+            20.0,
+            Some((0.0, 500.0)),
+            "how far the blob layer's level is softened, in px: a Gaussian of 0.21 px per unit, as a shadow's",
+        ),
+        number(
+            "cut-away",
+            25.0,
+            Some((0.0, 100.0)),
+            "the softened level, in percent, below which the layer is cut away",
+        ),
+        number(
+            "intensity",
+            100.0,
+            Some((0.0, 1_000.0)),
+            "how strong the light is, in percent",
+        ),
+        color("color", WHITE, "the light's colour"),
+        number(
+            "direction",
+            -45.0,
+            None,
+            "where the light comes from, in degrees clockwise from straight up",
+        ),
+        number(
+            "height",
+            65.0,
+            Some((-100.0, 100.0)),
+            "how high the light stands, in degrees above the layer's plane: 90 is straight in \
+             front of it",
+        ),
+        number(
+            "ambient",
+            75.0,
+            Some((0.0, 200.0)),
+            "how much of the layer's colour shows unlit, out of 200",
+        ),
+        number(
+            "diffuse",
+            25.0,
+            Some((0.0, 100.0)),
+            "how much light the surface gives back as squarely as it faces the light, in percent",
+        ),
+        number(
+            "specular",
+            100.0,
+            Some((0.0, 100.0)),
+            "how bright the highlight is, in percent",
+        ),
+        number(
+            "roughness",
+            0.025,
+            Some((0.001, 0.5)),
+            "how wide the highlight spreads: the slope spread of the surface's facets",
+        ),
+        number(
+            "metal",
+            100.0,
+            Some((0.0, 100.0)),
+            "how far the highlight takes the layer's colour rather than the light's, in percent",
+        ),
+    ],
+};
+
 /// The properties of the drop shadow.
 pub static DROP_SHADOW: Registry = Registry {
     kind: "drop-shadow",
@@ -2156,7 +2385,8 @@ pub static GLOW: Registry = Registry {
             "threshold",
             0.6,
             Some((0.0, 1.0)),
-            "the level below which a colour channel gives no light, 0 to 1",
+            "the level below which a colour channel gives no light, or with `based-on` `alpha` \
+             a pixel's alpha, 0 to 1",
         ),
         number(
             "radius",
@@ -2170,6 +2400,36 @@ pub static GLOW: Registry = Registry {
             Some((0.0, 255.0)),
             "what the glow's light is multiplied by",
         ),
+        color(
+            "color-a",
+            [1.0, 1.0, 1.0, 1.0],
+            "the ramp's colour A, with `colors` `a-and-b`",
+        ),
+        color(
+            "color-b",
+            [0.0, 0.0, 0.0, 1.0],
+            "the ramp's colour B, with `colors` `a-and-b`",
+        ),
+        number(
+            "loops",
+            1.0,
+            Some((0.0, 127.0)),
+            "how many loops of the ramp, each one way between A and B, the light's levels from 0 \
+             to 1 run through",
+        ),
+        number(
+            "phase",
+            0.0,
+            None,
+            "where the ramp begins, in degrees of a loop",
+        ),
+        number(
+            "midpoint",
+            0.5,
+            Some((0.0, 1.0)),
+            "where in a loop from A to B the two colours mix half and half, 0 to 1; lower \
+             uses less of A",
+        ),
     ],
 };
 
@@ -2181,6 +2441,19 @@ pub static SHARPEN: Registry = Registry {
         0.0,
         Some((0.0, 4_000.0)),
         "how far each pixel moves away from its neighbours' mean, in percent of the difference",
+    )],
+};
+
+/// The properties of `posterize-time` ([D134]).
+///
+/// [D134]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D134-a-layer-may-hold-its-time-on-steps.md
+pub static POSTERIZE_TIME: Registry = Registry {
+    kind: "posterize-time",
+    rows: &[number(
+        "frame-rate",
+        24.0,
+        Some((0.1, 999.0)),
+        "how many steps a second the layer's time is held on",
     )],
 };
 
@@ -2370,6 +2643,76 @@ pub static LEVELS: Registry = Registry {
         ),
         number("output-black", 0.0, None, "the darkest level out, 0 to 1"),
         number("output-white", 1.0, None, "the brightest level out, 0 to 1"),
+    ],
+};
+
+/// The properties of `mosaic`.
+pub static MOSAIC: Registry = Registry {
+    kind: "mosaic",
+    rows: &[
+        number(
+            "columns",
+            10.0,
+            Some((1.0, 4000.0)),
+            "how many blocks across the layer's box, rounded to a whole number",
+        ),
+        number(
+            "rows",
+            10.0,
+            Some((1.0, 4000.0)),
+            "how many blocks down the layer's box, rounded to a whole number",
+        ),
+    ],
+};
+
+/// The properties of `extract`.
+pub static EXTRACT: Registry = Registry {
+    kind: "extract",
+    rows: &[
+        number(
+            "black",
+            0.0,
+            Some((0.0, 255.0)),
+            "the lowest 8-bit level kept, 0 to 255: a level rounding to it is kept",
+        ),
+        number(
+            "white",
+            255.0,
+            Some((0.0, 255.0)),
+            "the highest 8-bit level kept, 0 to 255: a level rounding to it is kept",
+        ),
+        number(
+            "black-softness",
+            0.0,
+            Some((0.0, 255.0)),
+            "how many 8-bit levels below the range the alpha takes to fall to nothing",
+        ),
+        number(
+            "white-softness",
+            0.0,
+            Some((0.0, 255.0)),
+            "how many 8-bit levels above the range the alpha takes to fall to nothing",
+        ),
+    ],
+};
+
+/// The properties of `color-key`.
+pub static COLOR_KEY: Registry = Registry {
+    kind: "color-key",
+    rows: &[
+        color("color", [0.0, 0.0, 1.0, 1.0], "the key colour"),
+        number(
+            "tolerance",
+            0.0,
+            Some((0.0, 1.0)),
+            "the distance from the key colour, 0 to 1, within which a colour is keyed entirely",
+        ),
+        number(
+            "softness",
+            0.1,
+            Some((0.0, 1.0)),
+            "how far past `tolerance`, 0 to 1, a colour fades back in",
+        ),
     ],
 };
 
@@ -2567,7 +2910,7 @@ pub static ROUND_CORNERS: Registry = Registry {
 /// The properties of a puppet ([D130]): the mesh it lays over the outlines
 /// above it, whose pins then bend them.
 ///
-/// [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are-drawn
+/// [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are.md
 pub static PUPPET: Registry = Registry {
     kind: "puppet",
     rows: &[
@@ -2590,7 +2933,7 @@ pub static PUPPET: Registry = Registry {
 
 /// The properties of a puppet's pin ([D130]).
 ///
-/// [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are-drawn
+/// [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are.md
 pub static PIN: Registry = Registry {
     kind: "pin",
     rows: &[
@@ -2625,7 +2968,7 @@ pub static PIN: Registry = Registry {
 
 /// The properties of a puppet's starch ([D130]).
 ///
-/// [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are-drawn
+/// [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are.md
 pub static STARCH: Registry = Registry {
     kind: "starch",
     rows: &[
@@ -3065,7 +3408,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 48] = [
+pub static EFFECTS: [ItemKind; 60] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -3130,6 +3473,59 @@ pub static EFFECTS: [ItemKind; 48] = [
         pivots: None,
         timed: false,
         doc: "maps each colour's luminance from `black` to `white`",
+    },
+    ItemKind {
+        name: "tritone",
+        role: Role::Effect,
+        registry: &TRITONE,
+        primary: Primary::Property("midtones"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "maps each colour's luminance from `shadows` through `midtones` to `highlights`",
+    },
+    ItemKind {
+        name: "posterize",
+        role: Role::Effect,
+        registry: &POSTERIZE,
+        primary: Primary::Property("level"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "cuts each colour channel into `level` bands of equal width, each drawn as one \
+              level from black to white",
+    },
+    ItemKind {
+        name: "add-noise",
+        role: Role::Effect,
+        registry: &ADD_NOISE,
+        primary: Primary::Property("amount"),
+        settings: &[
+            SettingSpec {
+                name: "color",
+                choices: &["on", "off"],
+                default: "on",
+                doc: "`on` moves each colour channel by a draw of its own; `off` moves all three \
+                      by one, so the noise is grey",
+            },
+            SettingSpec {
+                name: "clipping",
+                choices: &["on", "off"],
+                default: "on",
+                doc: "`on` holds levels moved past black or white there; `off` brings them round \
+                      from the other end",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "moves each pixel's colour by a random amount up to `amount`, drawn afresh at every \
+              moment of the layer's time and for every px of the layer",
     },
     ItemKind {
         name: "hue-saturation",
@@ -3673,6 +4069,32 @@ pub static EFFECTS: [ItemKind; 48] = [
         doc: "reflects one side of a line through the layer onto the other",
     },
     ItemKind {
+        name: "spherize",
+        role: Role::Effect,
+        registry: &SPHERIZE,
+        primary: Primary::Property("radius"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "wraps a disc of the layer onto a sphere seen from the front: its middle swells, \
+              its rim is squeezed",
+    },
+    ItemKind {
+        name: "lens",
+        role: Role::Effect,
+        registry: &LENS,
+        primary: Primary::Property("radius"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "draws a disc of the layer as seen through a round lens that swells or squeezes \
+              its middle, and nothing around it",
+    },
+    ItemKind {
         name: "polar-coordinates",
         role: Role::Effect,
         registry: &POLAR_COORDINATES,
@@ -3936,6 +4358,24 @@ pub static EFFECTS: [ItemKind; 48] = [
         doc: "hides the layer in stripes, from one side of each",
     },
     ItemKind {
+        name: "block-dissolve",
+        role: Role::Effect,
+        registry: &BLOCK_DISSOLVE,
+        primary: Primary::Property("completion"),
+        settings: &[SettingSpec {
+            name: "edges",
+            choices: &["hard"],
+            default: "hard",
+            doc: "how a block's edges are drawn: hard, each pixel shown or hidden whole; the \
+                  original's soft edges are not drawn yet",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "hides the layer block by block, in an order fixed by each block's place",
+    },
+    ItemKind {
         name: "linear-wipe",
         role: Role::Effect,
         registry: &LINEAR_WIPE,
@@ -4066,6 +4506,19 @@ pub static EFFECTS: [ItemKind; 48] = [
         pivots: None,
         timed: false,
         doc: "blurs the layer with boxes run one after another",
+    },
+    ItemKind {
+        name: "directional-blur",
+        role: Role::Effect,
+        registry: &DIRECTIONAL_BLUR,
+        primary: Primary::Property("length"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "streaks the layer both ways along `direction`: each pixel the mean of the layer \
+              over `length` px of the line through it",
     },
     ItemKind {
         name: "radial-blur",
@@ -4220,6 +4673,27 @@ pub static EFFECTS: [ItemKind; 48] = [
         doc: "draws the layer's shape as a soft shadow behind it",
     },
     ItemKind {
+        name: "blob",
+        role: Role::Effect,
+        registry: &BLOB,
+        primary: Primary::Property("softness"),
+        settings: &[SettingSpec {
+            name: "level",
+            choices: &["alpha", "red", "green", "blue", "luminance", "lightness"],
+            default: "alpha",
+            doc: "which level of the blob layer is softened into the blob, read over black",
+        }],
+        input: Some(Input {
+            key: "layer",
+            reads: Reads::Drawing,
+        }),
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "cuts the layer to a softened level of another layer, the blob, or of its own \
+              drawing when it names none, and lights the level as a raised surface",
+    },
+    ItemKind {
         name: "bevel",
         role: Role::Effect,
         registry: &BEVEL,
@@ -4263,6 +4737,36 @@ pub static EFFECTS: [ItemKind; 48] = [
                       `silhouette-alpha` and `silhouette-luma` cut it out there; \
                       `premultiplied-over` lays the glow over without holding its colours to its \
                       alpha; `alpha-add` adds their alphas",
+            },
+            SettingSpec {
+                name: "colors",
+                choices: &["original", "a-and-b"],
+                default: "original",
+                doc: "`original` lights each bright channel in its own colour; `a-and-b` lights \
+                      in the colour a ramp between `color-a` and `color-b` gives at the light's \
+                      level: the luma of its spread colour, or its spread alpha with `based-on` \
+                      `alpha`",
+            },
+            SettingSpec {
+                name: "looping",
+                choices: &[
+                    "triangle-a-b-a",
+                    "triangle-b-a-b",
+                    "sawtooth-a-b",
+                    "sawtooth-b-a",
+                ],
+                default: "triangle-a-b-a",
+                doc: "how the ramp runs through its loops, each one way between A and B: from A \
+                      to B and back in the next loop, from B to A and back, from A to B in each, \
+                      or from B to A in each",
+            },
+            SettingSpec {
+                name: "based-on",
+                choices: &["color-channels", "alpha"],
+                default: "color-channels",
+                doc: "`color-channels` lights each colour channel at or past `threshold`; \
+                      `alpha` lights the whole of each pixel whose alpha is at or past it, so an \
+                      opaque layer glows past its edges",
             },
         ],
         input: None,
@@ -4338,6 +4842,77 @@ pub static EFFECTS: [ItemKind; 48] = [
         doc: "maps each channel's levels through a curve: first the channel's own, then `rgb`",
     },
     ItemKind {
+        name: "extract",
+        role: Role::Effect,
+        registry: &EXTRACT,
+        primary: Primary::Setting("channel"),
+        settings: &[
+            SettingSpec {
+                name: "channel",
+                choices: &["luminance", "red", "green", "blue", "alpha"],
+                default: "luminance",
+                doc: "the level read off each pixel's straight colour; luminance by Rec. 601",
+            },
+            SettingSpec {
+                name: "keep",
+                choices: &["inside", "outside"],
+                default: "inside",
+                doc: "which levels stay: those inside the range, or, inverted, those outside it",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "keeps the layer where a level of its colour lies from `black` to `white`, and \
+              makes it transparent elsewhere, with soft ramps beyond either end",
+    },
+    ItemKind {
+        name: "mosaic",
+        role: Role::Effect,
+        registry: &MOSAIC,
+        primary: Primary::Property("columns"),
+        settings: &[SettingSpec {
+            name: "color",
+            choices: &["mean", "center"],
+            default: "mean",
+            doc: "each block's colour: the mean of its pixels, or the pixel under its centre, \
+                  which keeps the image's own hard colours",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "cuts the layer's box into a grid of equal blocks, each filled with one colour",
+    },
+    ItemKind {
+        name: "color-key",
+        role: Role::Effect,
+        registry: &COLOR_KEY,
+        primary: Primary::Property("color"),
+        settings: &[
+            SettingSpec {
+                name: "match",
+                choices: &["rgb", "hue", "chroma"],
+                default: "rgb",
+                doc: "how a colour's distance from the key colour is measured: in RGB, by the turn \
+                      between hues, or by chroma, lightness left out",
+            },
+            SettingSpec {
+                name: "operation",
+                choices: &["key-out", "keep"],
+                default: "key-out",
+                doc: "whether the colours near the key colour go, or are all that stays",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "makes the colours near a key colour transparent, fading back in over a softness, \
+              or keeps only them",
+    },
+    ItemKind {
         name: "invert",
         role: Role::Effect,
         registry: &INVERT,
@@ -4353,6 +4928,20 @@ pub static EFFECTS: [ItemKind; 48] = [
         pivots: None,
         timed: false,
         doc: "turns each level of a channel into its opposite",
+    },
+    ItemKind {
+        name: "posterize-time",
+        role: Role::Clock,
+        registry: &POSTERIZE_TIME,
+        primary: Primary::Property("frame-rate"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "holds the layer on steps of its own time, `frame-rate` steps a second: its content, \
+              masks, effects and own transform change only on a step, as drawn on twos or threes, \
+              while its parents and the camera move on",
     },
 ];
 
@@ -4466,6 +5055,20 @@ pub static ANIMATOR: Registry = Registry {
              layer, each part is a plane of its own, parallel to the layer's and seen through \
              the camera (per-character 3D)",
         ),
+        number(
+            "char-offset",
+            0.0,
+            None,
+            "how many code points each part's characters move along, rounded once scaled by the \
+             choice; `char-range` says whether they wrap within their group",
+        ),
+        number(
+            "char-value",
+            0.0,
+            Some((0.0, 1_114_111.0)),
+            "the code point each part's characters turn into: fully chosen they show it, part \
+             chosen they show the code point that far from their own towards it, rounded",
+        ),
     ],
 };
 
@@ -4521,6 +5124,53 @@ pub static RANGE: Registry = Registry {
             "how the choice eases as it leaves not chosen: above 0 it starts slower, below 0 \
              faster",
         ),
+        number("seed", 0.0, None, "which shuffle the `random` order takes"),
+    ],
+};
+
+/// The properties of a wiggly selector: each part's choice wanders between
+/// `min` and `max` over time, on a smooth noise of its own seeded by `seed`.
+pub static WIGGLY: Registry = Registry {
+    kind: "wiggly",
+    rows: &[
+        number(
+            "max",
+            1.0,
+            Some((-1.0, 1.0)),
+            "the most a part is chosen; negative reverses the animator",
+        ),
+        number(
+            "min",
+            -1.0,
+            Some((-1.0, 1.0)),
+            "the least a part is chosen; negative reverses the animator",
+        ),
+        number(
+            "wiggles",
+            2.0,
+            Some((0.0, f64::INFINITY)),
+            "how many times a second the choice wanders; 0 holds each part's choice",
+        ),
+        number(
+            "correlation",
+            0.5,
+            Some((0.0, 1.0)),
+            "how alike neighbouring parts wander: 1 all together, 0 each on its own",
+        ),
+        number(
+            "time-phase",
+            0.0,
+            None,
+            "how far along its wandering every part starts, in degrees: 360 is one wiggle",
+        ),
+        number(
+            "space-phase",
+            0.0,
+            None,
+            "how far the wandering moves across the parts, in degrees: 360 is one part apart \
+             at a correlation of 0",
+        ),
+        number("seed", 0.0, None, "which wandering it takes"),
     ],
 };
 
@@ -4556,6 +5206,22 @@ pub static ANIMATORS: [ItemKind; 1] = [ItemKind {
             choices: &["em", "px"],
             default: "em",
             doc: "what `tracking` counts: thousandths of an em of each part's size, or px",
+        },
+        SettingSpec {
+            name: "char-range",
+            choices: &["case-and-digits", "unicode"],
+            default: "case-and-digits",
+            doc: "where `char-offset` may take a character: round within its group (capitals, \
+                  small letters, digits, each run of symbols, kana, Hangul, Hebrew), leaving \
+                  characters of no group as they are, or anywhere in Unicode",
+        },
+        SettingSpec {
+            name: "char-align",
+            choices: &CHAR_ALIGNS,
+            default: "left",
+            doc: "where a changed character sits in the room its own took: at its start, its \
+                  middle or its end, or with the room changed to its own advance so the \
+                  characters after it on its line move along",
         },
     ],
     input: None,
@@ -4603,7 +5269,7 @@ pub static PART_KINDS: [ItemKind; 1] = [ItemKind {
 
 /// Every kind of a puppet's pins ([D130]).
 ///
-/// [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are-drawn
+/// [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are.md
 pub static PINS: [ItemKind; 2] = [
     ItemKind {
         name: "pin",
@@ -4638,7 +5304,7 @@ pub static PINS: [ItemKind; 2] = [
 ];
 
 /// Every kind of text selector.
-pub static SELECTORS: [ItemKind; 2] = [
+pub static SELECTORS: [ItemKind; 3] = [
     ItemKind {
         name: "range",
         role: Role::Selector,
@@ -4676,12 +5342,51 @@ pub static SELECTORS: [ItemKind; 2] = [
                 default: "fraction",
                 doc: "what `start`, `end` and `offset` count: fractions of the parts, or parts",
             },
+            SettingSpec {
+                name: "order",
+                choices: &["first", "random"],
+                default: "first",
+                doc: "the order its range runs over the parts: reading order, or shuffled by \
+                      `seed` as an animator's `random` order shuffles them",
+            },
         ],
         input: None,
         outline: None,
         pivots: None,
         timed: false,
         doc: "chooses the parts between `start` and `end`, moved by `offset`",
+    },
+    ItemKind {
+        name: "wiggly",
+        role: Role::Selector,
+        registry: &WIGGLY,
+        primary: Primary::Setting("by"),
+        settings: &[
+            SettingSpec {
+                name: "by",
+                choices: &["char", "char-no-space", "word", "line"],
+                default: "char",
+                doc: "what it counts: characters, characters other than spaces, words or lines",
+            },
+            SettingSpec {
+                name: "mode",
+                choices: &["add", "subtract", "intersect", "min", "max", "difference"],
+                default: "intersect",
+                doc: "how it combines with the selectors before it",
+            },
+            SettingSpec {
+                name: "lock",
+                choices: &["apart", "together"],
+                default: "apart",
+                doc: "whether a part's choices across and down wander apart or together",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "chooses each part by a smooth noise between `min` and `max` that wanders \
+              `wiggles` times a second, neighbours alike by `correlation`",
     },
     ItemKind {
         name: "parts",
@@ -4725,7 +5430,7 @@ pub static MASK: Registry = Registry {
             spatial: false,
             integral: false,
             doc: "the outline it cuts along, as SVG path data in px of the layer; \
-                  an open outline closes; keys of one track share their vertex count",
+                  an open outline closes; keys of one track may differ in vertex count",
         },
         PropertySpec {
             name: "feather",
@@ -4802,7 +5507,7 @@ pub static OVERLAY: Registry = Registry {
 /// layer sits in, measured where the layer lands, never scaled by the
 /// layer's own transform ([D99]).
 ///
-/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
 pub static SHADOW: Registry = Registry {
     kind: "shadow",
     rows: &[
@@ -4861,7 +5566,7 @@ const fn finish_mode(default: &'static str, doc: &'static str) -> SettingSpec {
 /// lands, after its masks, effects and transform. Each kind's role says
 /// whether it lies under its layer or over it.
 ///
-/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
 pub static FINISH: [ItemKind; 2] = [
     ItemKind {
         name: "overlay",
@@ -4929,10 +5634,12 @@ pub fn finish_kind(name: &str) -> Option<&'static ItemKind> {
 pub mod props {
     use super::{
         ANIMATOR, ELLIPSE, EXPAND, FILL, FILL_EFFECT, GRADIENT_FILL, GRADIENT_STROKE, GROUP, MASK,
-        OVERLAY, PART, PATH, PIN, PUPPET, Prop, RANGE, RECT, REPEATER, ROUND_CORNERS, SHADOW, STAR,
-        STARCH, STOP, STROKE, TRANSFORM_EFFECT, TRIM,
+        OVERLAY, PART, PATH, PIN, POSTERIZE_TIME, PUPPET, Prop, RANGE, RECT, REPEATER,
+        ROUND_CORNERS, SHADOW, STAR, STARCH, STOP, STROKE, TRANSFORM_EFFECT, TRIM, WIGGLY,
     };
 
+    /// How many steps a second `posterize-time` holds its layer's time on.
+    pub const POSTERIZE_FRAME_RATE: Prop = Prop::of(&POSTERIZE_TIME, 0);
     /// The side of a puppet mesh's triangles.
     pub const PUPPET_SPACING: Prop = Prop::of(&PUPPET, 0);
     /// How far a puppet's mesh reaches past its outlines.
@@ -5015,7 +5722,7 @@ pub mod props {
     /// `taper-start-ease`, `taper-end-ease`, `wave-amount`, `wavelength` and
     /// `wave-phase`, in that order.
     ///
-    /// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do
+    /// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do.md
     pub const STROKE_TAPER: [Prop; 9] = [
         Prop::of(&STROKE, 11),
         Prop::of(&STROKE, 12),
@@ -5152,6 +5859,10 @@ pub mod props {
     pub const ANIMATOR_SEED: Prop = Prop::of(&ANIMATOR, 13);
     /// How far an animator moves each part in depth, on a 3D layer.
     pub const ANIMATOR_Z: Prop = Prop::of(&ANIMATOR, 14);
+    /// How many code points an animator moves each part's characters.
+    pub const ANIMATOR_CHAR_OFFSET: Prop = Prop::of(&ANIMATOR, 15);
+    /// The code point an animator turns each part's characters into.
+    pub const ANIMATOR_CHAR_VALUE: Prop = Prop::of(&ANIMATOR, 16);
     /// Where a range selector starts.
     pub const RANGE_START: Prop = Prop::of(&RANGE, 0);
     /// Where a range selector ends.
@@ -5166,6 +5877,22 @@ pub mod props {
     pub const RANGE_EASE_HIGH: Prop = Prop::of(&RANGE, 5);
     /// How a range selector's choice eases near not chosen.
     pub const RANGE_EASE_LOW: Prop = Prop::of(&RANGE, 6);
+    /// Which shuffle a range selector's `random` order takes.
+    pub const RANGE_SEED: Prop = Prop::of(&RANGE, 7);
+    /// The most a wiggly selector chooses a part.
+    pub const WIGGLY_MAX: Prop = Prop::of(&WIGGLY, 0);
+    /// The least a wiggly selector chooses a part.
+    pub const WIGGLY_MIN: Prop = Prop::of(&WIGGLY, 1);
+    /// How many times a second a wiggly selector's choice wanders.
+    pub const WIGGLY_WIGGLES: Prop = Prop::of(&WIGGLY, 2);
+    /// How alike neighbouring parts of a wiggly selector wander.
+    pub const WIGGLY_CORRELATION: Prop = Prop::of(&WIGGLY, 3);
+    /// How far along its wandering a wiggly selector starts, in degrees.
+    pub const WIGGLY_TIME_PHASE: Prop = Prop::of(&WIGGLY, 4);
+    /// How far a wiggly selector's wandering moves across its parts.
+    pub const WIGGLY_SPACE_PHASE: Prop = Prop::of(&WIGGLY, 5);
+    /// Which wandering a wiggly selector takes.
+    pub const WIGGLY_SEED: Prop = Prop::of(&WIGGLY, 6);
     /// How strongly one part of a `parts` selector is chosen.
     pub const PART_AMOUNT: Prop = Prop::of(&PART, 0);
     /// A mask's outline.

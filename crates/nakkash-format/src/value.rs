@@ -128,7 +128,7 @@ impl Value {
     }
 
     /// The same type and shape of value made of `components`: what a track
-    /// gives between two keys of one shape.
+    /// gives between two keys of one vertex count.
     ///
     /// # Panics
     /// If `components` is not as long as [`Value::components`].
@@ -136,15 +136,6 @@ impl Value {
         match self {
             Value::Path(path) => Value::Path(path.with_components(components)),
             _ => Value::from_components(self.value_type(), components),
-        }
-    }
-
-    /// Whether a track can move between this value and `other`: the same
-    /// type and, for paths, the same shape.
-    pub fn same_shape(&self, other: &Value) -> bool {
-        match (self, other) {
-            (Value::Path(a), Value::Path(b)) => a.same_shape(b),
-            _ => self.value_type() == other.value_type(),
         }
     }
 

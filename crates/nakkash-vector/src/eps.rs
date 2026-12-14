@@ -17,7 +17,7 @@
 //!   interpreter names) is said with [`Canvas::unsupported`], and so is an
 //!   error or a safety limit that ended the program early.
 //!
-//! [D71]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d71-eps-footage-is-drawn-by-our-own-postscript-interpreter
+//! [D71]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D071-eps-footage-is-drawn-by-our-own-postscript-interpreter.md
 
 use nakkash_format::{Diagnostic, Kind, Result};
 use nakkash_postscript::{Item, NoteKind, Page};

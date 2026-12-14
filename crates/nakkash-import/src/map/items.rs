@@ -12,7 +12,7 @@ use super::rows::{self, Kind, Missing, Part, Policy, Row, To};
 use super::slots::{Held, address};
 use super::sources::{Marks, Writable};
 use super::{Walk, curves, cycle, hue, levels};
-use crate::bake::Bake;
+use crate::bake::{Bake, Sampled};
 use crate::model::{
     Child, ComposedLine, Control, EffectDefinition, Group, Keyframe, Property, Stream, Value,
 };
@@ -33,41 +33,18 @@ const PART_DEPTH: (&str, &str) = ("ADBE Text Position 3D", "z");
 const FLAT_DEPTH: [&str; 1] = ["ADBE Text Anchor Point 3D"];
 
 /// What the report says of a [`FLAT_DEPTH`] property whose depth is off 0,
-/// and of a [`PART_DEPTH`] off 0 on a layer that is not 3D or under a
-/// random order.
+/// and of a [`PART_DEPTH`] off 0 on a layer that is not 3D.
 const PER_CHARACTER_DEPTH: &str =
     "per-character 3D: a text animator's depth, which the scene drops (drawn in the plane)";
 
 /// A text animator's match name.
 const ANIMATOR: &str = "ADBE Text Animator";
 
-/// Whether a selector of the text animator `group` chooses its parts in a
-/// random order (`ADBE Text Randomize Order` on, at rest or on a key),
-/// which the scene does not have: its range runs in reading order, so the
-/// animator moves other parts than the project's. A depth would carry
-/// those parts towards the camera, larger and on top of the rest, so it is
-/// dropped and reported there ([D114]).
-///
-/// [D114]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d114-a-text-animator-moves-parts-in-depth-under-the-camera
-fn shuffles(group: &Group) -> bool {
-    let on = |value: &Value| matches!(value, Value::Number(n) if *n != 0.0);
-    group.children.iter().any(|child| match child {
-        Child::Group(inner) => shuffles(inner),
-        Child::Property(p) => {
-            p.match_name == "ADBE Text Randomize Order"
-                && match &p.value {
-                    Stream::Static(value) => on(value),
-                    Stream::Animated(keys) => keys.iter().any(|key| on(&key.value)),
-                }
-        }
-    })
-}
-
 /// The match name of a text animator's track type, whose value 1 (its
 /// default, "Before & After") tracks each part half before and half after
 /// it ([D119]).
 ///
-/// [D119]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d119-a-text-animators-tracking-counts-as-after-effects-counts-it
+/// [D119]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D119-a-text-animator-tracking-counts-as-after-effects-counts-it.md
 const TRACK_TYPE: &str = "ADBE Text Track Type";
 
 /// Whether the text animator written into `out` tracks: its `tracking`
@@ -281,7 +258,12 @@ impl Walk<'_> {
             return self.mapping.ignore(name, NOT_APPLYING);
         }
         let baked = self.evaluated(property, place);
-        if baked.is_some() && !matches!(row.to, To::Prop(_) | To::Split(..)) {
+        // A setting its expression holds at one value takes that value.
+        let held = match row.to {
+            To::Setting(..) | To::Settings(..) => baked.and_then(held_number),
+            _ => None,
+        };
+        if baked.is_some() && held.is_none() && !matches!(row.to, To::Prop(_) | To::Split(..)) {
             self.mapping.unsupported(
                 &place.at,
                 "an expression on a property the scene does not animate (its value is kept)",
@@ -305,8 +287,7 @@ impl Walk<'_> {
                 let three_d = self
                     .writing
                     .is_some_and(|(_, layer)| layer.switches.three_d);
-                let depth = (name == PART_DEPTH.0 && deep && three_d && !self.shuffled)
-                    .then_some(PART_DEPTH.1);
+                let depth = (name == PART_DEPTH.0 && deep && three_d).then_some(PART_DEPTH.1);
                 let flat = (FLAT_DEPTH.contains(&name) || name == PART_DEPTH.0) && depth.is_none();
                 if flat && deep {
                     self.mapping.unsupported(&place.at, PER_CHARACTER_DEPTH);
@@ -460,7 +441,9 @@ impl Walk<'_> {
             To::HueSaturation => self.put_hue_saturation(name, property, sink, out, place),
             To::Stops => self.put_stops(name, property, sink, out, place),
             To::Setting(..) | To::Settings(..) => {
+                let held = held.map(Value::Number);
                 let first = match &property.value {
+                    _ if held.is_some() => held.as_ref(),
                     Stream::Static(value) => Some(value),
                     // Keys that all hold one value hold it all the time.
                     Stream::Animated(keys) if one_value(keys).is_some() => one_value(keys),
@@ -951,15 +934,13 @@ impl Walk<'_> {
                 sub_items = parts;
             }
         }
-        self.shuffled = kind.match_name == ANIMATOR && shuffles(group);
         self.rows(
             &properties,
-            kind.rows_for(&properties),
+            kind.rows_for(&properties, |p| self.held(p)),
             sink,
             &mut out,
             &place,
         );
-        self.shuffled = false;
         if kind.match_name == ANIMATOR && tracks(&out) {
             // After Effects tracks in px of the layer, whatever the size.
             out.keys.insert("tracking-units".into(), json!("px"));
@@ -1108,7 +1089,7 @@ impl Walk<'_> {
     /// is unsupported, and one switched off, or the group's own blending
     /// options, is ignored.
     ///
-    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d99-layer-finishes-draw-where-the-layer-lands
+    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
     pub(super) fn styles(&mut self, group: &Group, place: &Place<'_>) -> Vec<Json> {
         self.mapping
             .ignore(&group.match_name, "layer styles, all switched off");
@@ -1289,6 +1270,7 @@ fn convert(row: &Row, place: &Place<'_>) -> Convert {
             size: place.size,
             origin: place.origin,
         },
+        (None, Convert::OfWidth(share)) => Convert::Times(share * place.size[0]),
         (None, Convert::PathIn(_)) => Convert::PathIn(place.source_unit),
         (None, Convert::Sized { origin, .. }) => Convert::Sized {
             size: place.source_unit,
@@ -1349,6 +1331,35 @@ pub(super) fn range_text((lo, hi): (f64, f64)) -> String {
             nakkash_format::fmt_num(hi)
         ),
     }
+}
+
+impl Walk<'_> {
+    /// The number `property`'s expression holds it at all the time, if it
+    /// has one that does ([`held_number`]).
+    pub(super) fn held(&self, property: &Property) -> Option<f64> {
+        let enabled = property.expression.as_ref().is_some_and(|e| e.enabled);
+        enabled
+            .then(|| self.bakes.get(property))
+            .flatten()
+            .and_then(held_number)
+    }
+}
+
+/// The number an expression gave at every frame it was evaluated, if it
+/// gave one number all the time: a menu or checkbox an expression reads
+/// off a control, such as a template's style picker.
+fn held_number(bake: &Bake) -> Option<f64> {
+    let Ok(samples) = &bake.outcome else {
+        return None;
+    };
+    let Sampled::Numbers { channels, .. } = &samples.values else {
+        return None;
+    };
+    let [channel] = channels.as_slice() else {
+        return None;
+    };
+    let first = *channel.first()?;
+    channel.iter().all(|v| *v == first).then_some(first)
 }
 
 /// The one value every key of `keys` holds, if they all hold the same.

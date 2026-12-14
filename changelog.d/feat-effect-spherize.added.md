@@ -1,0 +1,1 @@
+- `spherize` wraps a disc of the layer onto a sphere seen from the front, its middle swelling and its rim squeezed; the import maps a project's spherize to it ([D144](docs/design/decisions/D144-a-spherize-wraps-a-disc-onto-a-sphere-by-arc-length.md)).

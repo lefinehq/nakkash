@@ -14,7 +14,7 @@ The scene is data, not code: it says what should happen, and nakkash works out e
 
 ## Is it ready to use?
 
-It is in early development and built from source ([Install](install.md)). The format is versioned and only changes in the open: a scene written today keeps its meaning, and older versions are read through migrations ([D36](../design/decisions.md#d36-the-format-only-changes-in-the-open)). What is built and what is planned is listed in [Features](../design/features.md) and the [Roadmap](../design/roadmap.md).
+It is in early development and built from source ([Install](install.md)). The format is versioned and only changes in the open: a scene written today keeps its meaning, and older versions are read through migrations ([D36](../design/decisions/D036-the-format-only-changes-in-the-open.md)). What is built and what is planned is listed in [Features](../design/features.md) and the [Roadmap](../design/roadmap.md).
 
 ## Which platforms does it run on?
 
@@ -22,7 +22,7 @@ CI builds and tests it on Linux and macOS; one binary per platform, Windows incl
 
 ## Do I need a GPU?
 
-No. Frames are drawn on the CPU, at float precision, and the same scene, version, system and CPU type always give the same pixels. `render --gpu` hands the heaviest work to a GPU for faster previews whose frames come close to the CPU's, within measured tolerances ([D74](../design/decisions.md#d74-an-opt-in-gpu-path-approximates-the-cpu-reference)).
+No. Frames are drawn on the CPU, at float precision, and the same scene, version, system and CPU type always give the same pixels. `render --gpu` hands the heaviest work to a GPU for faster previews whose frames come close to the CPU's, within measured tolerances ([D74](../design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md)).
 
 ## Can it open my existing projects?
 
@@ -38,7 +38,7 @@ It reads what a scene holds (`roles`, `slots`, `brief`, `at`), changes it with `
 
 ## Why was it called motion?
 
-The project was named motion until 2026-11-17. Plans, research notes, the decisions before D73 and the changelog's earlier entries keep the old name as written. The `motion` command and the `"motion": 1` key still work, with a note to use the new name ([D73](../design/decisions.md#d73-the-project-is-named-nakkash)).
+The project was named motion until 2026-11-17. Plans, research notes, the decisions before D73 and the changelog's earlier entries keep the old name as written. The `motion` command and the `"motion": 1` key still work, with a note to use the new name ([D73](../design/decisions/D073-the-project-is-named-nakkash.md)).
 
 ## What licence is it under?
 

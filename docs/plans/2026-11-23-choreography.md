@@ -2,7 +2,7 @@ Status: Draft · 2026-11-17
 
 # Choreography for scenes written from scratch
 
-**Goal:** an agent writing a video from a brief gets the moves a motion designer reaches for as short data, a guide that says how to time them, and examples that show both, as [D72](../design/decisions.md#d72-scenes-written-from-scratch-get-choreography-as-data-and-a-guide) says. The engine gains exits and transitions, not taste: whether a video is good stays for people to judge ([D22](../design/decisions.md#d22-no-ai-judge)).
+**Goal:** an agent writing a video from a brief gets the moves a motion designer reaches for as short data, a guide that says how to time them, and examples that show both, as [D72](../design/decisions/D072-scenes-written-from-scratch-get-choreography-as-data-and-a.md) says. The engine gains exits and transitions, not taste: whether a video is good stays for people to judge ([D22](../design/decisions/D022-no-ai-judge.md)).
 
 ## What real use showed
 

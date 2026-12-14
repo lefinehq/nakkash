@@ -2,8 +2,8 @@
 //! flattened, saved back to the files they were read from ([D105]), and
 //! written split on request.
 //!
-//! [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d91-an-agent-fills-a-template-through-a-pinned-instance-a-brief-and-one-merge-point
-//! [D105]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d105-an-edit-writes-over-the-text-it-read
+//! [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md
+//! [D105]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D105-an-edit-writes-over-the-text-it-read.md
 
 use std::fs;
 use std::io::ErrorKind;
@@ -48,7 +48,7 @@ pub(crate) fn flattened(path: &Path, text: String) -> Result<String> {
 /// relative to the scene file's folder, and a composition the edit added to
 /// the scene file. The files must read back, flattened, as `raw`.
 ///
-/// [D105]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d105-an-edit-writes-over-the-text-it-read
+/// [D105]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D105-an-edit-writes-over-the-text-it-read.md
 ///
 /// # Errors
 /// A [`Kind::Io`] diagnostic for a file that cannot be read, a syntax one

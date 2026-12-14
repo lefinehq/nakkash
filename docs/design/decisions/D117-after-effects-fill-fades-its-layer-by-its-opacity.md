@@ -1,0 +1,8 @@
+### D117. After Effects' Fill fades its layer by its opacity
+
+- **Decision:** the import writes the Opacity of After Effects' Fill (`ADBE Fill-0005`) to a new `fill` property, `layer-opacity` (default 1): the colour replaces the layer's whole, and every channel of the result, alpha too, is multiplied by it. On an adjustment layer it stays the fill's `opacity`, the share of the colour mixed into what is below, keyed or not.
+- **Why:**
+  - m567: white text under a Fill of (0.61, 0.95, 0) at 0.75, then Glow. After Effects' letter cores are (236, 248–250, 0) and the halo has the Fill colour's own red to green ratio (0.636 against 0.645); a 75 % mix with white leaves blue at 64 or more. `nakkash diff` content error: 0.1738 as a mix, 0.1170 faded, 0.1287 with the opacity ignored.
+  - m614: an adjustment layer whose white Fill keys from 50 % to 0 % shows After Effects' frame as the mix (252, 244, 207); faded, it left its composition half transparent (116, 116, 99), 1.6 points worse. Laying any adjusting result over what is below by its alpha would explain both, but it fails on transforms and fades ([D115](D115-an-adjusting-layer-blends-its-result-in-its-blend-mode.md)), so the rule stays with the Fill.
+  - Measured against `development` de209d3e with D115, whole manifest: the 3 scored samples whose scene changes (m567, m636, m757) go from 58.90 % to 58.82 % failing content, error 0.1928 → 0.1629 (m567 85.55 → 85.32 %, error 0.1738 → 0.1170; m636 error 0.3846 → 0.3518). No sample of the 198 worse beyond the band (m614 now unchanged), and the seven samples passing every frame still pass.
+- **Rejected:** fading on adjustment layers as well (m614 +1.60 points, error +0.0148).

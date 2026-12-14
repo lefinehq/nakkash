@@ -499,6 +499,74 @@ fn a_collapsed_comp_draws_into_its_canvas_with_its_effects_over_it() {
     assert_eq!(dot.opacity, 0.5);
 }
 
+/// A 200x100 black scene drawing `arm`, a 40x40 composition whose one
+/// layer, a red bar from x 20 to 80, reaches 40 px past its right edge,
+/// at x 60 to 120 of the scene, with `keys` added to its layer.
+fn reaching_arm(keys: &str) -> String {
+    format!(
+        r##"{{"nakkash":1,"size":"200x100","fps":10,"dur":"1s","bg":"#000000",
+        "comps":{{"arm":{{"size":"40x40","dur":"1s","layers":[
+          {{"id":"bar","rect":"60x10","fill":"#FF0000","at":"50 20"}}]}}}},
+        "layers":[{{"id":"a","comp":"arm","at":"60 50"{keys}}}]}}"##
+    )
+}
+
+/// Inside the composition's canvas, and past its right edge.
+const REACH: [(usize, usize); 2] = [(70, 50), (110, 50)];
+
+/// An uncollapsed composition is cut at its canvas; a collapsed one draws
+/// its layers where they land in the canvas it sits in, past its own
+/// canvas's edge, whatever else the layer has (D54, D135).
+#[rstest]
+#[case::uncollapsed("", [[255, 0, 0], [0, 0, 0]])]
+#[case::collapsed(r#","collapse":true"#, [[255, 0, 0], [255, 0, 0]])]
+#[case::with_an_effect(r##","collapse":true,"fx":[{"fill":"#00FF00"}]"##, [[0, 255, 0], [0, 255, 0]])]
+#[case::with_a_blur(r#","collapse":true,"fx":[{"gaussian-blur":1}]"#, [[255, 0, 0], [255, 0, 0]])]
+#[case::in_3d(r#","collapse":true,"3d":true"#, [[255, 0, 0], [255, 0, 0]])]
+#[case::with_a_mask_past_its_canvas(
+    r#","collapse":true,"mask":[{"mask":"M0,0 L200,0 L200,40 L0,40 Z"}]"#,
+    [[255, 0, 0], [255, 0, 0]]
+)]
+#[case::with_a_mask_on_its_canvas(
+    r#","collapse":true,"mask":[{"mask":"M0,0 L40,0 L40,40 L0,40 Z"}]"#,
+    [[255, 0, 0], [0, 0, 0]]
+)]
+fn a_collapsed_comp_draws_past_its_canvas(#[case] keys: &str, #[case] want: [[u8; 3]; 2]) {
+    assert_eq!(colours(&reaching_arm(keys), &REACH), want);
+}
+
+/// A collapsed composition's masks cut its layers in its own coordinates,
+/// where they land, before its effects; its layers are then drawn on their
+/// own, so their blend modes stop at it (D135).
+#[test]
+fn a_collapsed_comps_masks_cut_where_its_layers_land() {
+    let scene = collapsed(true).replace(
+        r#""collapse":true"#,
+        r#""collapse":true,"mask":[{"mask":"M0,0 L20,0 L20,30 L0,30 Z"}]"#,
+    );
+    let session = session(&scene);
+    let state = session.frame(7.0).unwrap();
+    let frame = session.display_list(7.0).unwrap();
+    let layer = only_layer(&frame);
+    assert_eq!(layer.transform, Affine::IDENTITY);
+    assert_eq!(layer.clip, None);
+    assert!(layer.masks.is_empty());
+    assert!(layer.isolate);
+    let [Node::Layer(cut)] = layer.children.as_slice() else {
+        panic!("one cut layer: {:?}", layer.children)
+    };
+    assert_eq!(cut.transform, state.nodes[0].transform);
+    assert_eq!(cut.masks.len(), 1);
+    assert_eq!(cut.clip, None);
+    // Without effects, a mask alone isolates it too.
+    let plain = collapsed(false).replace(
+        r#""collapse":true"#,
+        r#""collapse":true,"mask":[{"mask":"M0,0 L20,0 L20,30 L0,30 Z"}]"#,
+    );
+    assert!(only_layer(&list(&plain, 7.0)).isolate);
+    assert!(!only_layer(&list(&collapsed(false), 7.0)).isolate);
+}
+
 /// What the displacement map of a grey layer reads from `map`, a moved,
 /// scaled and hidden layer of a 40x20 composition holding one square.
 fn read_map(map: &str) -> Node {

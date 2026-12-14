@@ -13,6 +13,7 @@ use std::ops::Range;
 
 use kurbo::{Rect, Size};
 use parley::FontData;
+use skrifa::charmap::Charmap;
 use skrifa::instance::{LocationRef, NormalizedCoord, Size as FontSize};
 use skrifa::{FontRef, GlyphId, MetadataProvider};
 
@@ -127,6 +128,68 @@ impl GlyphRun {
                 })
             })
             .collect()
+    }
+}
+
+impl GlyphRun {
+    /// What the run's font draws for characters other than those it was
+    /// laid out with, at the run's size and position on its axes, as a text
+    /// animator that changes characters asks; `None` when the font cannot
+    /// be read.
+    pub fn glyphs(&self) -> Option<Glyphs<'_>> {
+        let font = FontRef::from_index(self.font.data.data(), self.font.index).ok()?;
+        Some(Glyphs {
+            charmap: font.charmap(),
+            font,
+            coords: self
+                .coords
+                .iter()
+                .map(|&c| NormalizedCoord::from_bits(c))
+                .collect(),
+            size: self.size,
+        })
+    }
+}
+
+/// A glyph run's font, asked for the glyph of any character and for any
+/// glyph's advance ([`GlyphRun::glyphs`]).
+pub struct Glyphs<'a> {
+    font: FontRef<'a>,
+    charmap: Charmap<'a>,
+    coords: Vec<NormalizedCoord>,
+    size: f64,
+}
+
+impl Glyphs<'_> {
+    /// The glyph the font draws `c` with, or `None` when it has none: its
+    /// character map leaves `c` out or maps it to the missing glyph.
+    pub fn of(&self, c: char) -> Option<u32> {
+        self.charmap
+            .map(c)
+            .map(|id| id.to_u32())
+            .filter(|&id| id != 0)
+    }
+
+    /// How far glyph `id` advances, in px at the run's size and position
+    /// on its axes, without the tracking a layout adds after it; 0 for a
+    /// glyph the font does not have.
+    pub fn advance(&self, id: u32) -> f64 {
+        #[expect(clippy::cast_possible_truncation, reason = "font sizes fit an f32")]
+        let metrics = self.font.glyph_metrics(
+            FontSize::new(self.size as f32),
+            LocationRef::new(&self.coords),
+        );
+        metrics
+            .advance_width(GlyphId::new(id))
+            .map_or(0.0, f64::from)
+    }
+}
+
+impl std::fmt::Debug for Glyphs<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Glyphs")
+            .field("size", &self.size)
+            .finish_non_exhaustive()
     }
 }
 
