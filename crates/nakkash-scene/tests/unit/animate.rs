@@ -443,6 +443,7 @@ mod any_selector {
                 .iter()
                 .map(|&v| nakkash_format::Value::Number(v))
                 .collect(),
+            mix: 1.0,
             settings: settings.to_vec(),
             items: Vec::new(),
             integrals: Vec::new(),

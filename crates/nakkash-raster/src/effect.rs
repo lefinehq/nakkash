@@ -4084,6 +4084,7 @@ pub const EFFECTS: &[EffectSpec] = &[
 pub struct Effect {
     spec: &'static EffectSpec,
     values: Vec<ParamValue>,
+    mix: f32,
     input: Option<std::sync::Arc<Node>>,
     sound: Option<std::sync::Arc<crate::sound::Heard>>,
     outline: Option<std::sync::Arc<BezPath>>,
@@ -4117,6 +4118,7 @@ impl Effect {
         let Effect {
             spec,
             values,
+            mix,
             input: _,
             sound,
             outline,
@@ -4126,6 +4128,7 @@ impl Effect {
         } = self;
         h.text(spec.name);
         h.all(values, |h, v| v.ident(h));
+        h.f32(*mix);
         h.option(input.as_ref(), |h, id| h.id_of(*id));
         h.option(sound.as_deref(), |h, heard| {
             let crate::sound::Heard { left, right, rate } = heard;
@@ -4203,6 +4206,7 @@ impl Effect {
         Ok(Effect {
             spec,
             values,
+            mix: 1.0,
             input: None,
             sound: None,
             outline: None,
@@ -4210,6 +4214,28 @@ impl Effect {
             rest: None,
             moments: Vec::new(),
         })
+    }
+
+    /// How much of the effect's result replaces what came before it, from 0
+    /// (unchanged) to 1 (full effect).
+    ///
+    /// # Errors
+    /// A [`Kind::OutOfRange`] diagnostic at `mix` for a value outside 0 to 1.
+    pub fn with_mix(mut self, mix: f32) -> Result<Effect> {
+        if !(0.0..=1.0).contains(&mix) {
+            return Err(
+                Diagnostic::new(Kind::OutOfRange, format!("{mix} is outside 0..=1"))
+                    .at("mix")
+                    .expected("a number from 0 to 1"),
+            );
+        }
+        self.mix = mix;
+        Ok(self)
+    }
+
+    /// How much of the effect's result replaces what came before it, 0 to 1.
+    pub fn mix(&self) -> f32 {
+        self.mix
     }
 
     /// The effect pinning the box `rest` ([`Apply::Pin`]): the box its
@@ -4255,16 +4281,21 @@ impl Effect {
         Ok(self)
     }
 
-    /// Whether it pins its layer onto four corners ([`Apply::Pin`]).
-    pub fn pins(&self) -> bool {
+    /// Whether its row lays its layer onto four corners (`Apply::Pin`).
+    fn is_pin(&self) -> bool {
         matches!(self.spec.apply, Apply::Pin(_))
+    }
+
+    /// Whether it pins its layer onto four corners at full `mix` ([`Apply::Pin`]).
+    pub fn pins(&self) -> bool {
+        self.is_pin() && self.mix == 1.0
     }
 
     /// The box a pin lays, given the layer's own: the one it was given
     /// ([`Effect::with_rest`]), else the layer's. `None` for an effect that
     /// does not pin.
     pub fn pin_box(&self, bounds: Option<Rect>) -> Option<Rect> {
-        self.pins().then_some(self.rest.or(bounds)).flatten()
+        self.is_pin().then_some(self.rest.or(bounds)).flatten()
     }
 
     /// The map a pin lays `from` through at the frame; `None` when its
@@ -4401,6 +4432,9 @@ impl Effect {
     /// Paints the effect over the content drawn so far in `ctx`'s layer, if
     /// it can without reading it.
     pub(crate) fn paint_over(&self, ctx: &mut EffectContext<'_>) {
+        if self.mix == 0.0 {
+            return;
+        }
         if let Apply::Pixels {
             over: Some(over), ..
         } = self.spec.apply
@@ -4411,12 +4445,18 @@ impl Effect {
 
     /// Whether it needs the pixels its layer drew.
     pub fn reads_pixels(&self) -> bool {
-        matches!(self.spec.apply, Apply::Pixels { over: None, .. })
+        if self.mix == 0.0 {
+            return false;
+        }
+        self.mix < 1.0 || matches!(self.spec.apply, Apply::Pixels { over: None, .. })
     }
 
     /// How far what it draws reaches from what its layer drew, see
     /// [`Reach`]; a moving effect's is its move's.
     pub fn reach(&self) -> Reach {
+        if self.mix == 0.0 {
+            return Reach::Within(0.0);
+        }
         (self.spec.reach)(&self.values)
     }
 
@@ -4461,8 +4501,11 @@ impl Effect {
         }
     }
 
-    /// How it moves the content, if it is a moving one.
+    /// How it moves the content, if it is a moving one at full `mix`.
     pub fn movement(&self) -> Option<Move> {
+        if self.mix < 1.0 {
+            return None;
+        }
         match self.spec.apply {
             Apply::Move(movement) => Some(movement(&self.values)),
             Apply::Pin(_) | Apply::Pixels { .. } => None,
@@ -4470,16 +4513,31 @@ impl Effect {
     }
 
     /// Applies the effect to `pixels`, a layer's drawn in `space`: a move
-    /// resamples them, any other changes them in place.
+    /// resamples them, any other changes them in place, mixed with what came
+    /// before by `self.mix` in premultiplied RGBA.
     ///
     /// Each application is logged at debug level under the target
     /// `nakkash::effect`, with the effect's name, its time in milliseconds
     /// and the size of the pixels, so a slow frame can be read effect by
     /// effect (`--log debug`, or `NAKKASH_LOG=nakkash::effect=debug`).
     pub fn apply(&self, pixels: &mut Pixels, space: &Space) {
+        if self.mix == 0.0 {
+            return;
+        }
         let started = std::time::Instant::now();
         let (width, height) = (pixels.width(), pixels.height());
-        self.applied(pixels, space);
+        if self.mix < 1.0 {
+            let before = pixels.clone();
+            self.applied(pixels, space);
+            let keep = 1.0 - self.mix;
+            for (dst, src) in pixels.data_mut().iter_mut().zip(before.data()) {
+                for c in 0..4 {
+                    dst[c] = src[c] * keep + dst[c] * self.mix;
+                }
+            }
+        } else {
+            self.applied(pixels, space);
+        }
         tracing::debug!(
             target: "nakkash::effect",
             effect = self.spec.name,

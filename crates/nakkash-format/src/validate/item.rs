@@ -5,9 +5,9 @@ use std::collections::HashSet;
 
 use serde_json::Value as Json;
 
-use super::{anim, follows_id_rule, typed_value};
+use super::{anim_with, follows_id_rule, typed_value};
 use crate::doc::{ItemDoc, ItemsDoc, List, Object, ValueDoc};
-use crate::item::{Item, ItemKind, Pivots, Primary};
+use crate::item::{EFFECT_COMMON, Item, ItemKind, Pivots, Primary, Role, props::EFFECT_MIX};
 use crate::parse::key::{ANIM, HIDDEN, ID};
 use crate::property::{Prop, Target};
 use crate::table;
@@ -64,6 +64,8 @@ fn item(doc: &ItemDoc, kinds: &'static [ItemKind], fps: f64) -> Result<Item> {
             settings[at] = choice(written, kind, at).map_err(place)?;
         } else if let Some(prop) = kind.registry.prop(key) {
             values.push((prop, value_of(written, prop).map_err(place)?));
+        } else if kind.role == Role::Effect && key == EFFECT_MIX.name() {
+            values.push((EFFECT_MIX, value_of(written, EFFECT_MIX).map_err(place)?));
         } else {
             return Err(
                 Diagnostic::unknown(format!("{} key", kind.name), key, keys(kind)).at(key.as_str()),
@@ -74,13 +76,14 @@ fn item(doc: &ItemDoc, kinds: &'static [ItemKind], fps: f64) -> Result<Item> {
         follows_id_rule(id)?;
     }
     let Object(tracks) = &doc.anim;
+    let common = (kind.role == Role::Effect).then_some(&EFFECT_COMMON);
     Ok(Item {
         kind,
         id: doc.id.clone(),
         values,
         settings,
         items,
-        anim: anim(tracks, kind.registry, fps).map_err(|e| e.under(ANIM))?,
+        anim: anim_with(tracks, kind.registry, common, fps).map_err(|e| e.under(ANIM))?,
         hidden: doc.hidden.unwrap_or(false),
         input,
         outline,
@@ -161,6 +164,10 @@ fn choice(written: &Json, kind: &ItemKind, at: usize) -> Result<usize> {
 /// Every key an item of `kind` may hold, for an unknown-key error.
 fn keys(kind: &'static ItemKind) -> impl Iterator<Item = &'static str> {
     let primary = kind.primary_name();
+    let common = (kind.role == Role::Effect)
+        .then_some(&EFFECT_COMMON)
+        .into_iter()
+        .flat_map(|r| r.names());
     [kind.name, ID, HIDDEN, ANIM]
         .into_iter()
         .chain(kind.settings.iter().map(|s| s.name))
@@ -168,6 +175,7 @@ fn keys(kind: &'static ItemKind) -> impl Iterator<Item = &'static str> {
         .chain(kind.outline)
         .chain(kind.pivots)
         .chain(kind.registry.names())
+        .chain(common)
         .filter(move |n| Some(*n) != primary)
 }
 

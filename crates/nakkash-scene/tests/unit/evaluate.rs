@@ -1108,3 +1108,20 @@ const RIDES: &str = r#"{"nakkash":1,"dur":"2s","layers":[
 fn a_rider_alone_at_a_moment_is_the_whole_canvas_rider() {
     alone_matches_whole(&graph(RIDES));
 }
+
+#[test]
+fn effect_mix_evaluates_static_and_animated_and_clamps_overshoot() {
+    let g = graph(
+        r##"{"nakkash":1,"dur":"1s","layers":[{"id":"a","rect":"10x10","fx":[
+            {"glow":10,"mix":0.7},
+            {"fill":"#FF0000","anim":{"mix":"0 -> 1 @0-10f cubic(.3,0,.3,1.6)"}}
+        ]}]}"##,
+    );
+    assert!((evaluate(&g, 0.0).nodes[0].fx[0].mix - 0.7).abs() < 1e-9);
+    assert!((evaluate(&g, 0.0).nodes[0].fx[1].mix - 0.0).abs() < 1e-9);
+    assert!((evaluate(&g, 10.0).nodes[0].fx[1].mix - 1.0).abs() < 1e-9);
+    for frame in 1..10 {
+        let mix = evaluate(&g, frame as f64).nodes[0].fx[1].mix;
+        assert!((0.0..=1.0).contains(&mix), "frame {frame}: {mix}");
+    }
+}

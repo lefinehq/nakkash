@@ -223,3 +223,34 @@ fn an_effect_stack_and_a_finish_are_styles_of_their_own() {
     );
     same_scene(&styled, &raw);
 }
+
+#[test]
+fn effect_mix_is_dropped_at_rest_and_kept_otherwise() {
+    let raw = scene(json!([{
+        "id": "a",
+        "rect": "10x10",
+        "fx": [
+            {"glow": 10, "mix": 1},
+            {"fill": "#FF0000", "mix": 0.5}
+        ]
+    }]));
+    let (compacted, _) = compact(
+        &raw,
+        Parts {
+            defaults: true,
+            styles: false,
+            eases: false,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        compacted["layers"][0]["fx"],
+        json!([{"glow": 10}, {"fill": "#FF0000", "mix": 0.5}])
+    );
+    let mix_of = |doc: &Json, index: usize| {
+        parse_document(&doc.to_string()).unwrap().scene().root.layers[0].fx[index]
+            .rest(crate::item::props::EFFECT_MIX)
+    };
+    assert_eq!(mix_of(&compacted, 0), mix_of(&raw, 0));
+    assert_eq!(mix_of(&compacted, 1), mix_of(&raw, 1));
+}

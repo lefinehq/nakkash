@@ -124,6 +124,9 @@ pub struct ItemState {
     pub id: Option<String>,
     /// One value per row of the kind's registry.
     pub values: Vec<Value>,
+    /// For a drawing effect, how much of its result replaces what came before
+    /// it, 0 to 1.
+    pub mix: f64,
     /// The choice of each of the kind's settings.
     pub settings: Vec<usize>,
     /// A group's items; the first draws on top.

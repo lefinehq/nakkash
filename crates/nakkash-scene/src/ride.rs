@@ -58,6 +58,7 @@ fn state(node: &ItemNode, local: Moment) -> ItemState {
         kind: node.kind,
         id: node.id.clone(),
         values: sample(node.kind.registry.rows, &node.tracks, local),
+        mix: 1.0,
         settings: node.settings.clone(),
         items: Vec::new(),
         integrals: node.integrals.clone(),

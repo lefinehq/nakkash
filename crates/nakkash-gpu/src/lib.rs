@@ -586,6 +586,12 @@ impl Accelerator for Gpu {
     }
 
     fn runs(&self, effect: &Effect) -> bool {
+        if effect.mix() == 0.0 {
+            return true;
+        }
+        if effect.mix() < 1.0 {
+            return false;
+        }
         if effect.movement().is_some() {
             return effect.input().is_none();
         }
@@ -597,6 +603,9 @@ impl Accelerator for Gpu {
     }
 
     fn effect(&self, pixels: &mut Resident, effect: &Effect, space: &Space) -> Result<()> {
+        if effect.mix() == 0.0 {
+            return Ok(());
+        }
         let mut batch = self.batch();
         let grid = grid_mut(pixels);
         match (effect.movement(), effect.plan(space)) {

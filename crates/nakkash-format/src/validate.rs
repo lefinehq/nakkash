@@ -1983,9 +1983,20 @@ fn unique_ids(layers: &[Layer]) -> Result<()> {
 /// The tracks of `anim` on an object with `registry`'s properties, no two of
 /// which write the same numbers.
 fn anim(tracks: &AnimDoc, registry: &'static Registry, fps: f64) -> Result<Vec<AnimTrack>> {
+    anim_with(tracks, registry, None, fps)
+}
+
+/// The tracks of `anim` on an object with `registry`'s properties and, when
+/// present, `extra`'s shared properties (such as `mix` on drawing effects).
+fn anim_with(
+    tracks: &AnimDoc,
+    registry: &'static Registry,
+    extra: Option<&'static Registry>,
+    fps: f64,
+) -> Result<Vec<AnimTrack>> {
     let tracks = tracks
         .iter()
-        .map(|(name, doc)| track(name, doc, registry, fps).map_err(|e| e.under(name)))
+        .map(|(name, doc)| track(name, doc, registry, extra, fps).map_err(|e| e.under(name)))
         .collect::<Result<Vec<_>>>()?;
     let targets: Vec<Target> = tracks.iter().map(|t| t.target).collect();
     one_writer(&targets)?;
@@ -2014,8 +2025,14 @@ fn one_writer(targets: &[Target]) -> Result<()> {
 
 /// One track: a known target, and keys of its type, in range, in time order
 /// and, for a path, all with vertices or all without.
-fn track(name: &str, doc: &TrackDoc, registry: &'static Registry, fps: f64) -> Result<AnimTrack> {
-    let target = known_target(name, registry)?;
+fn track(
+    name: &str,
+    doc: &TrackDoc,
+    registry: &'static Registry,
+    extra: Option<&'static Registry>,
+    fps: f64,
+) -> Result<AnimTrack> {
+    let target = known_target(name, registry, extra)?;
     if let TrackDoc::Line(text) = doc
         && let Some(level) = LevelLine::read(text)
     {
@@ -2148,15 +2165,25 @@ fn listening(level: &LevelLine, target: Target) -> Result<AnimTrack> {
     })
 }
 
-/// The target called `name` among `registry`'s properties and components.
-fn known_target(name: &str, registry: &'static Registry) -> Result<Target> {
-    registry.target(name).ok_or_else(|| {
-        Diagnostic::unknown(
-            format!("{} property", registry.kind),
-            name,
-            registry.target_names(),
-        )
-    })
+/// The target called `name` among `registry`'s properties and components, or
+/// `extra`'s when given.
+fn known_target(
+    name: &str,
+    registry: &'static Registry,
+    extra: Option<&'static Registry>,
+) -> Result<Target> {
+    registry
+        .target(name)
+        .or_else(|| extra.and_then(|extra| extra.target(name)))
+        .ok_or_else(|| {
+            Diagnostic::unknown(
+                format!("{} property", registry.kind),
+                name,
+                registry
+                    .target_names()
+                    .chain(extra.into_iter().flat_map(Registry::target_names)),
+            )
+        })
 }
 
 /// Keys of a path either all have vertices or all have none. A track moves
@@ -2432,7 +2459,7 @@ fn preset(name: &str, body: &PresetDoc) -> Result<PresetSpec> {
 /// distance, or the canvas's size, starts only an unbounded number, such as
 /// `y` (opacity has a range).
 fn preset_start(name: &str, start: Start) -> Result<(Target, Start)> {
-    let target = known_target(name, &LAYER)?;
+    let target = known_target(name, &LAYER, None)?;
     match start {
         Start::Value(v) => {
             typed_value(&ValueDoc::Numbers(vec![v]), target)?;

@@ -5864,6 +5864,20 @@ pub(super) static POLICIES: [(&str, Policy); 28] = [
     ),
 ];
 
+/// Built-in compositing options on an effect, carrying effect opacity (`mix`).
+pub(super) const EFFECT_BUILT_IN: &str = "ADBE Effect Built In Params";
+
+/// The built-in opacity of an effect's result, 0 to 100 %.
+pub(super) const EFFECT_MASK_OPACITY: &str = "ADBE Effect Mask Opacity";
+
+/// Rows mapped out of [`EFFECT_BUILT_IN`] onto `EFFECT_COMMON`.
+pub(super) static EFFECT_BUILT_IN_ROWS: [Row; 1] = [row(
+    EFFECT_MASK_OPACITY,
+    To::Prop("mix"),
+    Convert::Percent,
+    Missing::Absent,
+)];
+
 /// A range selector's rows when it counts in percent of the parts.
 static RANGE_IN_PERCENT: [Row; 16] = [
     row(

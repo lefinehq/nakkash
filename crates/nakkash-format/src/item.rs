@@ -5787,6 +5787,20 @@ const fn finish_mode(default: &'static str, doc: &'static str) -> SettingSpec {
     }
 }
 
+/// Properties common to every drawing effect (`Role::Effect`), alongside
+/// its kind's own registry ([D167]).
+///
+/// [D167]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D167-an-effect-may-mix-its-result-with-what-came-before-it.md
+pub static EFFECT_COMMON: Registry = Registry {
+    kind: "effect",
+    rows: &[number(
+        "mix",
+        1.0,
+        Some((0.0, 1.0)),
+        "how much of the effect's result replaces what came before it, 0 to 1",
+    )],
+};
+
 /// The kinds of a layer's `finish` ([D99]): what is laid where the layer
 /// lands, after its masks, effects and transform. Each kind's role says
 /// whether it lies under its layer or over it.
@@ -5858,10 +5872,13 @@ pub fn finish_kind(name: &str) -> Option<&'static ItemKind> {
 /// The properties code depends on, for the drawing and measuring of items.
 pub mod props {
     use super::{
-        ANIMATOR, ELLIPSE, EXPAND, FILL, FILL_EFFECT, GRADIENT_FILL, GRADIENT_STROKE, GROUP, MASK,
-        OVERLAY, PART, PATH, PIN, POSTERIZE_TIME, PUPPET, Prop, RANGE, RECT, REPEATER,
+        ANIMATOR, EFFECT_COMMON, ELLIPSE, EXPAND, FILL, FILL_EFFECT, GRADIENT_FILL, GRADIENT_STROKE,
+        GROUP, MASK, OVERLAY, PART, PATH, PIN, POSTERIZE_TIME, PUPPET, Prop, RANGE, RECT, REPEATER,
         ROUND_CORNERS, SHADOW, STAR, STARCH, STOP, STROKE, TRANSFORM_EFFECT, TRIM, WIGGLY,
     };
+
+    /// How much of a drawing effect's result replaces what came before it.
+    pub const EFFECT_MIX: Prop = Prop::of(&EFFECT_COMMON, 0);
 
     /// How many steps a second `posterize-time` holds its layer's time on.
     pub const POSTERIZE_FRAME_RATE: Prop = Prop::of(&POSTERIZE_TIME, 0);

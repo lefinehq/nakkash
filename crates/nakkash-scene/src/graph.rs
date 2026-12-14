@@ -141,6 +141,9 @@ pub struct ItemNode {
     pub id: Option<String>,
     /// One track per row of the kind's registry, sampled at the node's own frame.
     pub tracks: Vec<PropertyTrack>,
+    /// For a drawing effect (`Role::Effect`), how much of its result replaces
+    /// what came before it, 0 to 1.
+    pub mix: Option<PropertyTrack>,
     /// The choice of each of the kind's settings.
     pub settings: Vec<usize>,
     /// A group's items, or an animator's selectors; the first draws on top.

@@ -4166,3 +4166,101 @@ fn a_colour_overlay_style_becomes_a_finish_overlay() {
             .any(|w| w == "the layer style `dropShadow`")
     );
 }
+
+#[test]
+fn effect_compositing_opacity_maps_to_mix_and_reports_other_options() {
+    use crate::model::{Child, Interpolation, Keyframe, Stream, Value};
+    use crate::test_support::build::{group, property};
+    let key = |time: f64, n: f64| Keyframe {
+        time,
+        value: Value::Number(n),
+        in_interpolation: Interpolation::Linear,
+        out_interpolation: Interpolation::Linear,
+        in_ease: Vec::new(),
+        out_ease: Vec::new(),
+        spatial: None,
+        continuous: false,
+        auto_bezier: false,
+        roving: false,
+    };
+    let import_with_builtin = |builtin_children: Vec<Child>| {
+        let mut sample = sample_project();
+        for item in &mut sample.items {
+            if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+                for layer in &mut c.layers {
+                    layer.properties.children.push(Child::Group(group(
+                        "ADBE Effect Parade",
+                        vec![Child::Group(group(
+                            "ADBE Glo2",
+                            vec![Child::Group(group(
+                                "ADBE Effect Built In Params",
+                                builtin_children.clone(),
+                            ))],
+                        ))],
+                    )));
+                }
+            }
+        }
+        import(&sample, &Options::default()).expect("the sample imports")
+    };
+
+    // Static 70% effect mask opacity maps to `mix: 0.7` with no unsupported warning.
+    let imported = import_with_builtin(vec![Child::Property(property(
+        "ADBE Effect Mask Opacity",
+        Stream::Static(Value::Number(70.0)),
+    ))]);
+    let fx = imported.json["layers"][0]["fx"].as_array().unwrap();
+    assert_eq!(fx[0]["mix"], serde_json::json!(0.7));
+    assert!(
+        imported
+            .mapping
+            .unsupported
+            .iter()
+            .all(|u| u.what != "an effect's compositing options"),
+        "{:?}",
+        imported.mapping.unsupported
+    );
+
+    // Animated effect mask opacity maps to `anim.mix`.
+    let imported = import_with_builtin(vec![Child::Property(property(
+        "ADBE Effect Mask Opacity",
+        Stream::Animated(vec![key(0.0, 0.0), key(0.5, 100.0)]),
+    ))]);
+    let fx = imported.json["layers"][0]["fx"].as_array().unwrap();
+    assert!(fx[0]["anim"]["mix"].is_array(), "{:?}", fx[0]);
+    assert!(
+        imported
+            .mapping
+            .unsupported
+            .iter()
+            .all(|u| u.what != "an effect's compositing options"),
+        "{:?}",
+        imported.mapping.unsupported
+    );
+
+    // Non-empty mask sub-group alongside opacity still maps `mix` and reports the masks.
+    let imported = import_with_builtin(vec![
+        Child::Property(property(
+            "ADBE Effect Mask Opacity",
+            Stream::Static(Value::Number(50.0)),
+        )),
+        Child::Group(group(
+            "ADBE Effect Mask",
+            vec![Child::Property(property(
+                "ADBE Effect Mask MaskId",
+                Stream::Static(Value::Number(1.0)),
+            ))],
+        )),
+    ]);
+    let fx = imported.json["layers"][0]["fx"].as_array().unwrap();
+    assert_eq!(fx[0]["mix"], serde_json::json!(0.5));
+    assert!(
+        imported
+            .mapping
+            .unsupported
+            .iter()
+            .any(|u| u.what == "an effect's compositing options"),
+        "{:?}",
+        imported.mapping.unsupported
+    );
+}

@@ -387,3 +387,60 @@ fn the_transform_skew_shears_after_the_turn_as_the_original_draws_it() {
     };
     assert!(wrong(&case_820) > 0);
 }
+
+#[test]
+fn effect_mix_blends_pre_and_post_pixels_and_zero_mix_is_a_no_op() {
+    let err = Effect::new("fill", &[]).unwrap().with_mix(1.2).unwrap_err();
+    assert_eq!(err.kind, Kind::OutOfRange);
+
+    let full = Effect::new("fill", &[("color", ParamValue::Color(Color::rgba(1.0, 0.0, 0.0, 1.0)))])
+        .unwrap();
+    let half = full.clone().with_mix(0.25).unwrap();
+    let off = full.clone().with_mix(0.0).unwrap();
+    assert_eq!(off.reach(), Reach::Within(0.0));
+    assert!(!off.reads_pixels());
+    assert!(half.reads_pixels());
+
+    let identity = |effect: &Effect| {
+        let mut h = crate::identity::Hasher::new("effect");
+        effect.ident(&mut h, None);
+        std::hash::Hasher::finish(&h)
+    };
+    assert_ne!(identity(&full), identity(&half));
+    assert_ne!(identity(&half), identity(&off));
+
+    let base = textured();
+    let space = Space {
+        bounds: Some(Rect::new(0.0, 0.0, f64::from(base.width()), f64::from(base.height()))),
+        ..Space::default()
+    };
+
+    let mut untouched = base.clone();
+    off.apply(&mut untouched, &space);
+    assert_eq!(untouched.data(), base.data());
+
+    let mut zero_move = base.clone();
+    Effect::new("transform", &[("position", ParamValue::Point([6.0, 0.0]))])
+        .unwrap()
+        .with_mix(0.0)
+        .unwrap()
+        .apply(&mut zero_move, &space);
+    assert_eq!(zero_move.data(), base.data());
+
+    let mut expected_full = base.clone();
+    full.apply(&mut expected_full, &space);
+
+    let mut actual_half = base.clone();
+    half.apply(&mut actual_half, &space);
+    for ((got, src), full_px) in actual_half
+        .data()
+        .iter()
+        .zip(base.data())
+        .zip(expected_full.data())
+    {
+        for c in 0..4 {
+            let want = src[c] * 0.75 + full_px[c] * 0.25;
+            assert!((got[c] - want).abs() < 1e-6, "channel {c}: {got:?} vs {want}");
+        }
+    }
+}
