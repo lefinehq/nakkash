@@ -1,0 +1,1 @@
+- `nakkash skill install --to claude-project` and `--to claude-home` install the skills into `.claude/skills`, the folder Claude Code reads, in this project or in the home folder; `--to project` and `--to home` keep installing into `.agents/skills`, which Codex and many other agents read.

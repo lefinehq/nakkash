@@ -65,6 +65,10 @@ pub static SKILLS: &[Skill] = &[
         "recipes/rays-dawn.json",
         "recipes/teal-mix.json",
         "recipes/violet-wide.json",
+        "references/checks.md",
+        "references/edge.md",
+        "references/glow.md",
+        "references/rays.md",
     ),
 ];
 

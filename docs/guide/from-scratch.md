@@ -1,13 +1,13 @@
 # Writing a video from scratch
 
-How an agent turns a brief into a nakkash scene: the loop, the numbers `check` holds a scene to, the moves the format has, and practice that is still provisional. The examples in [`examples/`](../../examples/README.md) follow it; read one before writing ([D72](../design/decisions/D072-scenes-written-from-scratch-get-choreography-as-data-and-a.md)). The format itself is in [Scene format](../design/scene-format.md).
+How an agent turns a brief into a nakkash scene: the loop, the numbers `check` holds a scene to, the moves the format has, and practice that is still provisional. The examples in [`examples/`](../../examples/README.md) follow this loop; when the repository is at hand, read one before writing ([D72](../design/decisions/D072-scenes-written-from-scratch-get-choreography-as-data-and-a.md)). The full format is in [Scene format](../design/scene-format.md); `check` and its `fix:` lines are enough for most scenes without it.
 
 ## The loop
 
-1. **Read the brief** for its size, length and what the film must say and show. Copy comes from the brief; do not invent numbers, names or claims.
+1. **Read the brief** for its size, length and what the film must say and show. Take every number, name and claim from the brief: an invented one may be false, and the film goes out under the client's name.
 2. **Write a beat sheet** before any layer: each beat's start, what it says, and what moves. Name the beats as `labels`, `"labels":{"punch":"1.2s","body":"2.8s","end":"7.6s"}`, so spans and offsets are written against them and moving a beat is one edit.
 3. **Write the scene** against the labels: one composition per beat, drawn by a `comp` layer whose `span` and `offset` follow the beat.
-4. **`nakkash check scene.json`** and fix every `E` line. A `W` line is a measured problem too; fix it unless the brief asks for it. A line with `fix:` gives the edit, which `nakkash edit scene.json '<line>'` applies.
+4. **`nakkash check scene.json`** and fix every `E` line. A `W` line is a measured problem too; fix it unless the brief asks for it. A line with `fix:` gives the edit, which `nakkash edit scene.json '<line>'` applies. Run the check again after the fixes, and go on only when it reports no `E` lines.
 5. **Look at a few frames:** `nakkash render scene.json --frame 45 --out frames` writes one PNG. Look at the opening, each beat after its move lands, and the end card. One sheet of frames shows more than many single ones.
 6. **Render:** `nakkash render scene.json --out film.mp4`.
 
@@ -71,7 +71,7 @@ A move is one key on the layer. Presets are in [Scene format](../design/scene-fo
 
 ## Practice that is provisional
 
-A studio wrote about forty 9:16 films with the CLI and scored their frame sheets with an AI critic. The critic is not a judge this project uses ([D22](../design/decisions/D022-no-ai-judge.md)), and its scores moved more between batches than most of the effects it measured. What it suggested is worth trying, not relying on; no rule checks it.
+These come from about forty 9:16 films scored by an AI critic, which is not a judge this project relies on ([D22](../design/decisions/D022-no-ai-judge.md)). Use them as defaults when the brief leaves the choice open; no rule checks them, and the brief wins over them.
 
 - **Frame 0:** words readable and fully opaque by 0.3 s, a subject on screen, and something moving. Half-faded words at frame 0 scored worse than opaque ones.
 - **Motion through the opening:** motion that lasts the whole opening beat scored better than a move that settles in half a second.

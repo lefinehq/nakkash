@@ -3,9 +3,10 @@
 //! the shared conventions agents read (`--to`).
 //!
 //! The conventions are `.agents/skills` in a project and in the home
-//! folder, which many agents read without naming any one of them. An agent
-//! that reads its skills from a folder of its own takes that folder as
-//! `--dir`.
+//! folder, which many agents read without naming any one of them (Codex
+//! among them), and `.claude/skills` in a project and in the home folder,
+//! which Claude Code reads instead. An agent that reads its skills from a
+//! folder of its own takes that folder as `--dir`.
 
 use std::path::{Path, PathBuf};
 
@@ -17,6 +18,9 @@ use super::embedded::{File, Skill};
 /// The skills folder of the shared convention, under a project or a home
 /// folder.
 pub const CONVENTION: &str = ".agents/skills";
+
+/// The skills folder Claude Code reads, under a project or a home folder.
+pub const CLAUDE_CONVENTION: &str = ".claude/skills";
 
 /// The file every skill's folder holds, which marks a folder as one skill
 /// rather than a folder of skills.
@@ -30,6 +34,12 @@ pub enum Convention {
     Project,
     /// `.agents/skills` in your home folder, for every project.
     Home,
+    /// `.claude/skills` in the current folder, for Claude Code in this
+    /// project.
+    ClaudeProject,
+    /// `.claude/skills` in your home folder, for Claude Code in every
+    /// project.
+    ClaudeHome,
 }
 
 impl Convention {
@@ -37,15 +47,19 @@ impl Convention {
     /// folder when there is one. The project's folder is relative, so what
     /// is printed reads as it was asked.
     pub fn folder(self, home: Option<&Path>) -> Result<PathBuf> {
-        match self {
-            Convention::Project => Ok(PathBuf::from(CONVENTION)),
-            Convention::Home => home
-                .filter(|home| !home.as_os_str().is_empty())
-                .map(|home| home.join(CONVENTION))
+        let in_home = |convention: &str, project: &str| {
+            home.filter(|home| !home.as_os_str().is_empty())
+                .map(|home| home.join(convention))
                 .ok_or_else(|| {
                     Diagnostic::new(Kind::Missing, "there is no home folder to install into")
-                        .expected("`--dir <folder>` or `--to project`")
-                }),
+                        .expected(format!("`--dir <folder>` or `--to {project}`"))
+                })
+        };
+        match self {
+            Convention::Project => Ok(PathBuf::from(CONVENTION)),
+            Convention::Home => in_home(CONVENTION, "project"),
+            Convention::ClaudeProject => Ok(PathBuf::from(CLAUDE_CONVENTION)),
+            Convention::ClaudeHome => in_home(CLAUDE_CONVENTION, "claude-project"),
         }
     }
 }
@@ -58,8 +72,9 @@ pub struct Target {
     /// skill; created if missing.
     #[arg(long, value_name = "DIR")]
     pub dir: Option<PathBuf>,
-    /// A skills folder by convention: `.agents/skills` in this project or
-    /// in your home folder.
+    /// A skills folder by convention: `.agents/skills` (read by Codex and
+    /// many other agents) or `.claude/skills` (read by Claude Code), in this
+    /// project or in your home folder.
     #[arg(long, value_enum)]
     pub to: Option<Convention>,
 }
@@ -72,7 +87,7 @@ impl Target {
             (Some(dir), _) => Ok(dir.clone()),
             (None, Some(convention)) => convention.folder(home),
             (None, None) => Err(Diagnostic::new(Kind::Missing, "no skills folder was given")
-                .expected("`--dir <folder>` or `--to project|home`")),
+                .expected("`--dir <folder>` or `--to project|home|claude-project|claude-home`")),
         }
     }
 }

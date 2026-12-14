@@ -1,18 +1,18 @@
 ---
 name: nakkash-template
-description: Fill a nakkash template (a scene made from a project or by a designer) with new words, colours, screens and logos without reading the scene: read `nakkash brief`, write an instance, check it and render it. Use when asked to localise, rebrand or make a variant of an existing template.
+description: Fills a nakkash template (a scene made from a project or by a designer) with new words, colours, screens and logos without reading the scene, by reading `nakkash brief`, writing an instance, checking it and rendering it. Use when asked to localise, translate, rebrand or make a variant of an existing nakkash template.
 ---
 
 # Filling a template
 
-How an agent makes a variant of a template without reading it: read the brief, write an instance, check it, render it ([D91](https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md)). The template stays locked; the instance holds only what differs, a few hundred tokens where the scene is tens of thousands. [`examples/instance/`](https://github.com/lefinehq/nakkash/blob/main/examples/instance/) has a template and a German instance of it.
+How an agent makes a variant of a template without reading it: read the brief, write an instance, check it, render it ([D91](https://github.com/lefinehq/nakkash/blob/development/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md)). The template stays locked; the instance holds only what differs, a few hundred tokens where the scene is tens of thousands. [`examples/instance/`](https://github.com/lefinehq/nakkash/blob/development/examples/instance/) has a template and a German instance of it.
 
 ## The loop
 
-1. **Pin an instance:** `nakkash slots promo.json --as-instance --out de.json` writes an empty instance pinned to the template by its path and hash. Never open the template's scene file.
+1. **Pin an instance:** `nakkash slots promo.json --as-instance --out de.json` writes an empty instance pinned to the template by its path and hash. Work from the brief rather than the template's scene file: the scene runs to tens of thousands of tokens and is locked, and the brief lists everything an instance may change.
 2. **Read the brief:** `nakkash brief de.json`. Rules and locks come first, then the sections with their story roles and times, then one table each for texts, colours, files, and choices and numbers. Write only the ids it lists; everything else is locked.
 3. **Fill the slots** with one `nakkash edit` of every value: `nakkash edit de.json '$headline="Jeder Markt auf einmal"' '$accent=#0B6E4F' '$screen="shots/app-de.png"' '$ending=end-left'`. The edit writes the instance only when no value is refused, and prints every problem at once. `$id=none` returns a slot to the template's value; `$id=$hide` hides what follows it; `look=<name>` chooses a look. The instance is JSON, so writing its `slots` directly works too.
-4. **`nakkash check de.json --json`** and repair every `error`. Each problem is one object with its `code`, `slot`, `measured`, `limit` and a `hint`; a `warning` renders and is listed. Then the scene's own check runs, and prints only what your values added to the template's findings.
+4. **`nakkash check de.json --json`** and repair every `error`, then run it again; go on only when it reports none. Each problem is one object with its `code`, `slot`, `measured`, `limit` and a `hint`; a `warning` renders and is listed. Then the scene's own check runs, and prints only what your values added to the template's findings.
 5. **Render:** `nakkash render de.json --out de.mp4`, or `--frame 90 --out frames` to look at one frame of a section first.
 
 ## Reading the brief

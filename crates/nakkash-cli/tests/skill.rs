@@ -35,7 +35,7 @@ fn nakkash_in(dir: &Path, home: &Path, args: &[&str]) -> Output {
 
 /// The file `skill`'s `SKILL.md` is installed as under `folder`.
 /// The files of the gradient-backgrounds skill, in the order they install.
-const GRADIENT_BG_FILES: [&str; 13] = [
+const GRADIENT_BG_FILES: [&str; 17] = [
     "SKILL.md",
     "design.py",
     "diffstats.py",
@@ -49,6 +49,10 @@ const GRADIENT_BG_FILES: [&str; 13] = [
     "recipes/rays-dawn.json",
     "recipes/teal-mix.json",
     "recipes/violet-wide.json",
+    "references/checks.md",
+    "references/edge.md",
+    "references/glow.md",
+    "references/rays.md",
 ];
 
 fn installed(folder: &Path, skill: &str) -> PathBuf {
@@ -227,6 +231,22 @@ fn the_home_convention_is_agents_skills_in_the_home_folder() {
     );
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
     let file = installed(&home.join(".agents/skills"), "nakkash");
+    assert_eq!(stdout(&out), format!("created {}\n", file.display()));
+    assert!(file.is_file());
+}
+
+#[test]
+fn the_claude_home_convention_is_claude_skills_in_the_home_folder() {
+    let root = scratch("skill_install_claude_home");
+    let home = root.join("home");
+    fs::create_dir_all(&home).expect("a home folder");
+    let out = nakkash_in(
+        &root,
+        &home,
+        &["skill", "install", "nakkash", "--to", "claude-home"],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let file = installed(&home.join(".claude/skills"), "nakkash");
     assert_eq!(stdout(&out), format!("created {}\n", file.display()));
     assert!(file.is_file());
 }
