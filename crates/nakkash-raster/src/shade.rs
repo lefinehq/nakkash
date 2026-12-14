@@ -341,6 +341,37 @@ pub(crate) fn shade_pixels(pixels: &mut Pixels, lighting: &Lighting, local: Affi
     });
 }
 
+/// The colour `colour` of a surface at `point` of a layer's own space,
+/// whose outward normal there is `normal` in that space, shaded by
+/// `lighting` ([`shade`]): the point carried to the composition's space by
+/// the lighting's matrix, the normal by the inverse transpose of its turn
+/// and stretch.
+pub(crate) fn shade_local(lighting: &Lighting, point: Vec3, normal: Vec3, colour: Vec3) -> Vec3 {
+    let m = &lighting.world;
+    let column = |c: usize| [m[c][0], m[c][1], m[c][2]];
+    let (a, b, c) = (column(0), column(1), column(2));
+    let p = point;
+    let at = std::array::from_fn(|r| a[r] * p[0] + b[r] * p[1] + c[r] * p[2] + m[3][r]);
+    let carried = [cross(b, c), cross(c, a), cross(a, b)];
+    let n: Vec3 = std::array::from_fn(|r| {
+        carried[0][r] * normal[0] + carried[1][r] * normal[1] + carried[2][r] * normal[2]
+    });
+    let n = unit(n).unwrap_or_else(|| unit(sub(lighting.eye, at)).unwrap_or(normal));
+    // A mirrored matrix turns the carried normal inside out.
+    let n = match dot(a, cross(b, c)) < 0.0 {
+        true => scale(n, -1.0),
+        false => n,
+    };
+    shade(
+        &lighting.material,
+        &lighting.lights,
+        at,
+        n,
+        lighting.eye,
+        colour,
+    )
+}
+
 /// Writes what `lighting` is into `h`, for its layer's identity
 /// ([`crate::identity`]).
 pub(crate) fn ident(h: &mut crate::identity::Hasher, lighting: &Lighting) {

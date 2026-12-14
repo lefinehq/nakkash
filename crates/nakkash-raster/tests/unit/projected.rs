@@ -448,6 +448,7 @@ fn motion_blur_samples_average_as_the_flat_moves_do() {
                 matrix: Homography::from(at),
                 samples: moves.iter().map(|m| Homography::from(*m * at)).collect(),
                 lighting: None,
+                solid: None,
             }),
             ..card(120.0, 80.0)
         })],

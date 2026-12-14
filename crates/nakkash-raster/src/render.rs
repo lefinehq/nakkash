@@ -1295,6 +1295,12 @@ impl<'a> Painter<'a> {
             )
             .expected("motion blur of a projected layer as `Projection::samples`"));
         }
+        if let Some(solid) = &projection.solid {
+            return match self.solid(layer, projection, solid, steps, parent)? {
+                Some((laid, _)) => self.lay_drawn(layer, laid, opacity, parent),
+                None => self.nothing_laid(layer.blend),
+            };
+        }
         let to_canvas = Homography::from(parent);
         let maps: Vec<Homography> = match projection.samples.is_empty() {
             true => vec![to_canvas * projection.matrix],
@@ -1311,6 +1317,68 @@ impl<'a> Painter<'a> {
             sub.on_plane(layer, steps, clip.as_ref(), plan.local)
         })?;
         self.lay_drawn(layer, laid, opacity, parent)
+    }
+
+    /// What a solid draws on this painter's grid ([D161]), and how it casts
+    /// for the depth of its faces: its layer's content, masks and effects
+    /// drawn once on a buffer in its own coordinates, as a plane's are,
+    /// planned for every depth of the slab the canvas sees; that buffer
+    /// gives its caps and the colours of its walls and bevel
+    /// ([`crate::solid::Caster::draw`]). `None` when none of it shows.
+    ///
+    /// [D161]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D161-a-3d-layer-may-be-extruded-into-a-lit-solid.md
+    fn solid(
+        &self,
+        layer: &Layer,
+        projection: &Projection,
+        solid: &crate::SolidDraw,
+        steps: &Steps<'_>,
+        parent: Affine,
+    ) -> Result<Option<(Surface, crate::solid::Caster)>> {
+        let to_canvas = Homography::from(parent);
+        let maps = crate::solid::slices(to_canvas * projection.matrix, to_canvas * solid.back);
+        let extent = projected::extent(layer);
+        let reach = projected::read_reach(layer);
+        let density = Density::AtLeast(0.0);
+        let Some(plan) = Plan::at(extent, reach, &maps, self.width, self.height, density) else {
+            return Ok(None);
+        };
+        let Some(to_view) = Some(solid.from_parent * parent.inverse()).filter(Affine::is_finite)
+        else {
+            return Ok(None);
+        };
+        let per_unit = plan.local.determinant().abs().sqrt().max(1e-9);
+        let Some(caster) = crate::solid::Caster::new(
+            solid.clone(),
+            &layer.children,
+            crate::solid::CHORD / per_unit,
+            to_view,
+        ) else {
+            return Ok(None);
+        };
+        let mut sub = Painter::new(
+            plan.width,
+            plan.height,
+            self.options,
+            self.level,
+            Arc::clone(&self.reads),
+            self.accel,
+        );
+        if let Some(to_here) = plan
+            .landing(&maps, 0)
+            .and_then(|landing| landing.to_buffer.inverse())
+        {
+            sub.screen = self.screen.under(to_here);
+        }
+        let clip = layer.shown_clip();
+        sub.on_plane(layer, steps, clip.as_ref(), plan.local)?;
+        let cap = match sub.finish()? {
+            Drawn::Bytes(pixmap) => Pixels::from_pixmap(&pixmap),
+            Drawn::Floats(surface) => surface.into_pixels(self.accel)?,
+        };
+        let lighting = projection.lighting.as_deref();
+        let drawn = caster.draw(&cap, &plan, &maps, lighting, self.width, self.height);
+        Ok(Some((Surface::Cpu(drawn), caster)))
     }
 
     /// Draws a group of planes that cross ([D131]): each of its children,
@@ -1348,6 +1416,20 @@ impl<'a> Painter<'a> {
             let steps = Steps::of(layer, children_floated(layer, self.floats()));
             let opacity = layer.opacity * steps.moved.opacity;
             if opacity <= 0.0 {
+                continue;
+            }
+            if let Some(solid) = &projection.solid {
+                // A solid is drawn alone onto the canvas's grid and is as
+                // near as the face its ray meets (D161).
+                if let Some((laid, caster)) =
+                    self.solid(layer, projection, solid, &steps, parent)?
+                {
+                    planes.push(crossing::Plane {
+                        pixels: laid.into_pixels(self.accel)?,
+                        opacity,
+                        nearness: crossing::Nearness::Solid(Box::new(caster)),
+                    });
+                }
                 continue;
             }
             let matrix = to_canvas * projection.matrix;

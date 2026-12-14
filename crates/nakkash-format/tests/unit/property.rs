@@ -105,6 +105,11 @@ fn rest_comes_from_at_the_box_or_the_row() {
             Value::Number(2.0),
             Value::Number(0.0),
             Value::Number(0.0),
+            // A plane, not a solid: no depth, no bevel, walls that carry
+            // on the front's colours.
+            Value::Number(0.0),
+            Value::Number(0.0),
+            Value::Color([0.0; 4]),
         ]
     );
 }
@@ -144,11 +149,14 @@ fn names_list_follows_registry_order() {
             "rim",
             "rim-power",
             "bands",
-            "band-softness"
+            "band-softness",
+            "extrude",
+            "bevel",
+            "side"
         ]
     );
     assert_eq!(
-        target_names().skip(31).take(6).collect::<Vec<_>>(),
+        target_names().skip(34).take(6).collect::<Vec<_>>(),
         ["x", "y", "anchor-x", "anchor-y", "scale-x", "scale-y"]
     );
 }

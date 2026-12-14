@@ -7,6 +7,7 @@ mod item;
 mod light;
 mod ride;
 mod rig;
+mod solid;
 mod sphere;
 mod text;
 
@@ -671,6 +672,7 @@ fn layer(doc: &LayerDoc, context: &Context, before: Option<(Time, Time)>) -> Res
             None => AutoOrient::Off,
         },
         along: optional(doc.along.as_ref(), ALONG)?,
+        bevel_shape: solid::bevel_shape(doc)?,
         intended: intended(doc.check.as_ref()).map_err(|e| e.under(CHECK))?,
         cameras: cameras(doc)?,
     };
@@ -686,6 +688,7 @@ fn layer(doc: &LayerDoc, context: &Context, before: Option<(Time, Time)>) -> Res
     let layer = sphere::rounded(layer, doc)?;
     depth(&layer, doc)?;
     light::lit(&layer, doc)?;
+    solid::solid(&layer, doc)?;
     ride::ride_alone(&layer, doc)?;
     orients(&layer)?;
     finish::lands(&layer)?;

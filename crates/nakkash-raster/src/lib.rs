@@ -58,6 +58,7 @@ mod reads;
 mod render;
 mod screen;
 pub mod shade;
+mod solid;
 mod sound;
 mod sphere;
 mod style;
@@ -116,6 +117,7 @@ pub use radial::{
     Fade as RadialFade, RadialBlur, RadialKind, Rays, Ring, Rings, Stretch as RadialStretch,
 };
 pub use render::{Quality, RenderOptions, Simd, render, render_on, render_with, simd_level};
+pub use solid::{PROFILES, Profile, SolidDraw, profile_index};
 pub use sound::{Heard, level};
 pub use sphere::SphereDraw;
 pub use style::{

@@ -26,6 +26,7 @@ mod ride;
 pub mod rig;
 mod round;
 mod shape;
+pub mod solid;
 pub mod space;
 pub mod sphere;
 mod state;

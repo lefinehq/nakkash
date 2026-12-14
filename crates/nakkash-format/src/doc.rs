@@ -90,6 +90,8 @@ pub(crate) struct LayerDoc {
     pub(crate) light: Present<String>,
     pub(crate) falloff: Present<String>,
     pub(crate) sphere: Present<Number>,
+    #[serde(rename = "bevel-shape")]
+    pub(crate) bevel_shape: Present<String>,
     pub(crate) bone: Present<Shorthand<Bone>>,
     pub(crate) font: Present<Shorthand<Font>>,
     pub(crate) fill: Present<serde_json::Value>,

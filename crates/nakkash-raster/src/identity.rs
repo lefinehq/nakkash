@@ -592,10 +592,12 @@ impl Identities {
                 matrix,
                 samples,
                 lighting,
+                solid,
             } = projection;
             h.homography(matrix);
             h.all(samples, |h, s| h.homography(s));
             h.option(lighting.as_deref(), crate::shade::ident);
+            h.option(solid.as_deref(), crate::solid::ident);
         });
         h.id()
     }

@@ -48,6 +48,7 @@ expression: text
     "light",
     "falloff",
     "sphere",
+    "bevel-shape",
     "bone",
     "font",
     "fill",
@@ -522,6 +523,48 @@ expression: text
       "broadcast": false,
       "spatial": false,
       "doc": "how much of a step a lit 3D layer's band edges soften over, 0 (sharp) to 1"
+    },
+    {
+      "name": "extrude",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how deep in px a 3D `rect` or `shapes` layer's outline is pushed back into a solid with walls; 0 leaves it a plane"
+    },
+    {
+      "name": "bevel",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how far in px a solid's front edge is rounded or cut off (`bevel-shape`), both in from its outline and back into its depth; held within `extrude`"
+    },
+    {
+      "name": "side",
+      "type": "color",
+      "rest": {
+        "value": "#00000000"
+      },
+      "components": [],
+      "range": null,
+      "broadcast": false,
+      "spatial": false,
+      "doc": "the colour of a solid's walls and back, laid by its alpha over the colour its front shows at the edge above; transparent at rest, so the walls carry on the front's colours"
     }
   ],
   "shapes": [

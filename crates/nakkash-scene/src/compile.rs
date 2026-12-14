@@ -635,6 +635,7 @@ fn node(
         three_d: layer.three_d,
         auto_orient: layer.auto_orient,
         along: None,
+        bevel_shape: layer.bevel_shape,
         seen: Seen::Always,
         inputs: Vec::new(),
         outlines: Vec::new(),

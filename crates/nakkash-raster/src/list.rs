@@ -205,6 +205,13 @@ pub struct Projection {
     ///
     /// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
     pub lighting: Option<std::sync::Arc<crate::shade::Lighting>>,
+    /// The solid its plane is the front of ([D161]): its outline, what its
+    /// content fills and strokes, pushed back into a slab with walls and a
+    /// bevel, cast px by px; its content is the caps' drawing. `None` for
+    /// a plane.
+    ///
+    /// [D161]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D161-a-3d-layer-may-be-extruded-into-a-lit-solid.md
+    pub solid: Option<std::sync::Arc<crate::SolidDraw>>,
 }
 
 impl Projection {
@@ -214,6 +221,7 @@ impl Projection {
             matrix,
             samples: Vec::new(),
             lighting: None,
+            solid: None,
         }
     }
 }

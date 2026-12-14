@@ -275,7 +275,7 @@ pub fn shear(skew: f64, axis: f64) -> kurbo::Affine {
 /// [D62]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D062-a-layer-may-remap-the-time-of-its-content.md
 /// [D158]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D158-a-layer-may-ride-an-outline-by-arc-length.md
 /// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
-const LAYER_ROWS: [PropertySpec; 31] = transform!(
+const LAYER_ROWS: [PropertySpec; 34] = transform!(
     Rest::At,
     Rest::BoxCentre,
     "the point of the layer that sits at `position` and that it scales and turns about, \
@@ -484,6 +484,33 @@ const LAYER_ROWS: [PropertySpec; 31] = transform!(
         Some((0.0, 1.0)),
         "how much of a step a lit 3D layer's band edges soften over, 0 (sharp) to 1",
     ),
+    number_row(
+        "extrude",
+        0.0,
+        Some((0.0, f64::INFINITY)),
+        "how deep in px a 3D `rect` or `shapes` layer's outline is pushed back into a solid \
+         with walls; 0 leaves it a plane",
+    ),
+    number_row(
+        "bevel",
+        0.0,
+        Some((0.0, f64::INFINITY)),
+        "how far in px a solid's front edge is rounded or cut off (`bevel-shape`), both in \
+         from its outline and back into its depth; held within `extrude`",
+    ),
+    PropertySpec {
+        name: "side",
+        ty: ValueType::Color,
+        rest: Rest::Value(Value::Color([0.0, 0.0, 0.0, 0.0])),
+        components: &[],
+        range: None,
+        broadcast: false,
+        spatial: false,
+        integral: false,
+        doc: "the colour of a solid's walls and back, laid by its alpha over the colour its \
+              front shows at the edge above; transparent at rest, so the walls carry on the \
+              front's colours",
+    },
 );
 
 const GROUP_ROWS: [PropertySpec; 7] = transform!(
@@ -646,6 +673,14 @@ impl Prop {
     pub const BANDS: Prop = Prop::layer(29);
     /// How far its band edges soften, as a share of a step.
     pub const BAND_SOFTNESS: Prop = Prop::layer(30);
+    /// How deep a 3D layer's outline is pushed back into a solid ([D161]).
+    ///
+    /// [D161]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D161-a-3d-layer-may-be-extruded-into-a-lit-solid.md
+    pub const EXTRUDE: Prop = Prop::layer(31);
+    /// How far a solid's front edge is bevelled.
+    pub const BEVEL: Prop = Prop::layer(32);
+    /// The colour of a solid's walls and back, over its front's edge.
+    pub const SIDE: Prop = Prop::layer(33);
 
     /// The rows only a 3D layer or a camera may set or animate.
     pub const DEPTH: [Prop; 6] = [
@@ -679,6 +714,12 @@ impl Prop {
     ///
     /// [D160]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D160-a-sphere-is-a-3d-layer-drawn-exactly-per-px.md
     pub const SPHERE: [Prop; 2] = [Prop::COLOR, Prop::RADIUS];
+
+    /// The rows of a solid ([D161]): only a 3D `rect` or `shapes` layer
+    /// may set or animate them.
+    ///
+    /// [D161]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D161-a-3d-layer-may-be-extruded-into-a-lit-solid.md
+    pub const SOLID: [Prop; 3] = [Prop::EXTRUDE, Prop::BEVEL, Prop::SIDE];
 
     /// The material of a 3D layer, how lights shade it: rows only a 3D
     /// layer that draws (not a camera or a light) may set or animate.

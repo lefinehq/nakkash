@@ -4,7 +4,8 @@
 //! outline may set (`Prop::DEPTH`, `Prop::CAMERA`, `Prop::PLAYED`,
 //! `Prop::ALONG_PROGRESS`), the rows of lights by their kind and the
 //! material of the 3D layers they shade (`Prop::LIGHT`, `Prop::MATERIAL`,
-//! D159), a sphere's colour and radius (`Prop::SPHERE`, D160), the keys only some
+//! D159), a sphere's colour and radius (`Prop::SPHERE`, D160), a solid's
+//! rows on a 3D `rect` or `shapes` layer (`Prop::SOLID`, D161), the keys only some
 //! contents take (`ONLY_ON`), and a row's own needs, keys apart and
 //! contents it is not drawn on.
 
@@ -47,7 +48,25 @@ pub fn property(name: &str, layer: &Map<String, Value>, content: &str) -> bool {
         .is_none_or(|(_, contents)| contents.contains(&content));
     // `along-progress` places a layer on the outline it rides (D158).
     let rides = prop != Prop::ALONG_PROGRESS || layer.contains_key(key::ALONG);
-    depth && aims && plays && rides && lights && shaded
+    // A solid is a 3D `rect` or `shapes` layer that rests `extrude`, with no
+    // mask, finish or collapse (D161).
+    let solid = !Prop::SOLID.contains(&prop)
+        || (layer.get(key::THREE_D) == Some(&Value::Bool(true))
+            && (content == key::RECT || content == key::SHAPES)
+            && (prop == Prop::EXTRUDE || layer.contains_key(Prop::EXTRUDE.name()))
+            && ![key::MASK, key::FINISH, key::COLLAPSE]
+                .iter()
+                .any(|k| layer.contains_key(*k)));
+    depth && aims && plays && rides && lights && shaded && solid
+}
+
+/// Whether the layer written as `layer` is a solid: it sets or animates a
+/// row of `Prop::SOLID` (D161).
+fn solid(layer: &Map<String, Value>) -> bool {
+    let anim = layer.get(key::ANIM).and_then(Value::as_object);
+    Prop::SOLID.iter().any(|prop| {
+        layer.contains_key(prop.name()) || anim.is_some_and(|a| a.contains_key(prop.name()))
+    })
 }
 
 /// The kind of light a layer of `content` written as `layer` is, if it is
@@ -122,7 +141,9 @@ pub fn key(of: &Row, layer: &Map<String, Value>, content: &str) -> bool {
     // `falloff` only on a light whose kind fades.
     let fades =
         of.key != key::FALLOFF || light_kind(layer, content).is_some_and(|k| k.takes(of.key));
-    only && needs && fades && !of.not_on.contains(&content) && apart(of.key, layer)
+    // A solid's walls follow its drawing: no mask, finish or collapse.
+    let unsolid = ![key::MASK, key::FINISH, key::COLLAPSE].contains(&of.key) || !solid(layer);
+    only && needs && fades && unsolid && !of.not_on.contains(&content) && apart(of.key, layer)
 }
 
 /// Whether no key of `layer` is kept apart from `name`, or from the

@@ -354,6 +354,10 @@ pub struct Node {
     ///
     /// [D158]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D158-a-layer-may-ride-an-outline-by-arc-length.md
     pub along: Option<crate::Ride>,
+    /// The profile of its bevel when it is a solid ([D161]).
+    ///
+    /// [D161]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D161-a-3d-layer-may-be-extruded-into-a-lit-solid.md
+    pub bevel_shape: &'static nakkash_format::solid::BevelShape,
     /// The cameras of its own list it is seen through ([D133]).
     ///
     /// [D133]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D133-a-layer-may-be-seen-through-some-cameras-only.md

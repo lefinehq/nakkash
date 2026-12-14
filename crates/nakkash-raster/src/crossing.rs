@@ -57,6 +57,10 @@ pub(crate) enum Nearness {
     Flat([f64; 3]),
     /// A sphere's, cast at the point its second maps the canvas's px to.
     Sphere(Box<crate::SphereDraw>, Affine),
+    /// A solid's, of the face the ray through the px meets ([D161]).
+    ///
+    /// [D161]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D161-a-3d-layer-may-be-extruded-into-a-lit-solid.md
+    Solid(Box<crate::solid::Caster>),
 }
 
 impl Plane {
@@ -67,6 +71,7 @@ impl Plane {
                 let at = *back * Point::new(x, y);
                 sphere.nearness(at.x, at.y)
             }
+            Nearness::Solid(solid) => solid.nearness_on_grid(x, y),
         }
     }
 }

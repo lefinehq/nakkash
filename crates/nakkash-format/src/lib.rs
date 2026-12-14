@@ -33,6 +33,7 @@ mod scene;
 mod sha256;
 pub mod shorthand;
 pub mod slots;
+pub mod solid;
 pub mod spline;
 pub mod spring;
 pub mod styles;

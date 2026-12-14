@@ -245,7 +245,7 @@ pub const COMP: [Row; 8] = [
 
 /// The layer keys, in `LAYER_KEYS` order. Its properties are drawn from
 /// the layer registry, not from here.
-pub const LAYER: [Row; 52] = [
+pub const LAYER: [Row; 53] = [
     draw(key::ID, Form::Id, 1.0),
     left(
         key::INHERITS,
@@ -277,6 +277,13 @@ pub const LAYER: [Row; 52] = [
     // A sphere's radius rests in `sphere`, so `radius` only animates it
     // (D160).
     content(key::SPHERE, Form::Number(4.0, 240.0)).apart(&["radius"]),
+    // A solid's bevel profile shapes its bevel (D161).
+    draw(
+        key::BEVEL_SHAPE,
+        Form::Choice(|| nakkash_format::solid::bevel_shape_names().collect()),
+        0.5,
+    )
+    .needs(&["bevel"]),
     content(key::BONE, Form::Bone),
     draw(key::FONT, Form::Font, 0.5),
     draw(key::FILL, Form::Colour, 0.7),

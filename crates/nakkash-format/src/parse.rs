@@ -81,6 +81,8 @@ pub mod key {
     /// A sphere (D160): its radius in px, the resting value of its
     /// `radius` row.
     pub const SPHERE: &str = "sphere";
+    /// Layer key: the profile of a solid's bevel (D161).
+    pub const BEVEL_SHAPE: &str = "bevel-shape";
     /// A layer that draws nothing, for others to move with, and that runs
     /// for a length from its anchor (D127).
     pub const BONE: &str = "bone";
@@ -229,7 +231,7 @@ pub const COMP_REQUIRED: [&str; 3] = [key::SIZE, key::DUR, key::LAYERS];
 /// The keys allowed on a layer besides property names, in the order of
 /// `LayerDoc`'s fields. A property in the registry is also a layer key,
 /// holding its resting value; [`layer_keys`] lists both.
-pub const LAYER_KEYS: [&str; 52] = [
+pub const LAYER_KEYS: [&str; 53] = [
     key::ID,
     key::INHERITS,
     key::TEXT,
@@ -245,6 +247,7 @@ pub const LAYER_KEYS: [&str; 52] = [
     key::LIGHT,
     key::FALLOFF,
     key::SPHERE,
+    key::BEVEL_SHAPE,
     key::BONE,
     key::FONT,
     key::FILL,

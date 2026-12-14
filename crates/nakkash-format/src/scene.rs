@@ -234,6 +234,12 @@ pub struct Layer {
     ///
     /// [D158]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D158-a-layer-may-ride-an-outline-by-arc-length.md
     pub along: Option<Along>,
+    /// The profile of its bevel when it is a solid ([D161]): a row of
+    /// [`BEVEL_SHAPES`](crate::solid::BEVEL_SHAPES), the first unless it
+    /// says otherwise.
+    ///
+    /// [D161]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D161-a-3d-layer-may-be-extruded-into-a-lit-solid.md
+    pub bevel_shape: &'static crate::solid::BevelShape,
     /// The check rules it breaks on purpose ([D132]), in [`CheckRule`]
     /// order, each once: `check` reports none of their findings on it or
     /// on the layers inside it.

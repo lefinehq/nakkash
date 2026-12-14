@@ -65,6 +65,7 @@ Every layer has an `id`: lowercase letters, digits, `-` and `_`, starting with a
 | `camera` | The viewpoint for 2.5D layers |
 | `light` | A light that shades its composition's 3D layers: `"light":"ambient"`, `"directional"`, `"point"` or `"spot"`; it draws nothing (see [Lights](#lights)) |
 | `sphere` | A sphere round the layer's origin, of this radius in px: `"sphere":120`; always 3D, seen exactly through the camera and lit by the lights (see [Spheres](#spheres)) |
+| `bevel-shape` | The profile of a solid's bevel: `"round"` (a quarter circle, the default) or `"flat"` (one band at 45°); needs `bevel` (see [Solids](#solids)) |
 | `audio` | A sound file played in the layer's own time; it draws nothing (see [Audio](#audio)) |
 
 3D models come in phase 2. See [Features](features.md).
@@ -82,7 +83,7 @@ Every layer can also have:
 - **`collapse`:** on a `comp` layer, `true` draws the composition's layers straight into the canvas the layer sits in, under the layer's transform and opacity: they are not clipped to the composition's canvas, its background is not drawn, and their blend modes reach what is below unless the layer has effects or masks ([D54](decisions/D054-a-collapsed-composition-draws-into-the-canvas-it-sits-in.md)). Its `mask` items cut them in the composition's own coordinates, where they land, before its effects; a mask that reaches past the canvas lets them draw there ([D135](decisions/D135-a-collapsed-composition-masks-cut-its-layers-where-they-land.md)). The layer's effects then run over that canvas, so their points and lengths are in its coordinates, not the layer's. On a flat `shapes` or `text` layer, `true` runs its effects after its transform, as After Effects runs them on a continuously rasterised layer: their points are px of the canvas it sits in, and their lengths those px times the layer's own magnification, `√|sx·sy|` of its `scale`, never less than 1 (its parents' scale and its rotation do not change them). Its masks still cut it in its own coordinates first, and a 3D one keeps its effects in its own ([D120](decisions/D120-a-collapsed-shape-or-text-layer-runs-its-effects-after-its.md))
 - **`hidden`:** `true` leaves it out of the frame but keeps it in the scene; its children still move with it
 - **`mblur`:** `true` blurs the layer along its motion. It is drawn at moments evenly spread over its composition's open shutter, each moment its whole drawing with content, effects and parents. Those drawings are averaged and then blend, fade and matte as one. Whether it draws is decided at the frame, so it doesn't fade at the ends of its span. A layer whose corners move more px over the shutter than it has samples takes one sample per px, up to 8 times as many. A `comp` layer, or one with effects, is drawn once at the frame and moved to each moment, up to 2 times as many; its composition's layers blur by that composition's own `shutter`. A layer with `particles`, which fly on with time inside the effect, is drawn at each moment, effects and all, up to 2 times as many. Adjusting layers, and layers whose effects read another layer, are drawn unblurred On a `pivot`, which draws nothing, it blurs every layer the pivot carries, at any depth.
-- **`3d`:** `true` makes the layer a plane in its composition's 3D space, seen through the composition's camera (see [Depth](#depth)). A camera, a light and a sphere always are
+- **`3d`:** `true` makes the layer a plane in its composition's 3D space, seen through the composition's camera (see [Depth](#depth)). A camera, a light and a sphere always are; a 3D `rect` or `shapes` layer with `extrude` is a solid (see [Solids](#solids))
 - **`falloff`:** how a `point` or `spot` light fades with distance from it, against its `radius` ([D159](decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md)): `none` (the default), `smooth` or `inverse-square` (see [Lights](#lights))
 - **`auto-orient`:** how the layer turns by itself, on top of its own rotation ([D129](decisions/D129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the.md)): `off` (the default); `path`, along its motion path; or `camera`, on a 3D layer, to face the composition's camera (see [Depth](#depth))
 - **`along`:** the outline the layer rides, `"<layer id>/<item id>"`: a shape item that draws an outline, or a mask, of another layer of the same list ([D158](decisions/D158-a-layer-may-ride-an-outline-by-arc-length.md)). See [Riding an outline](#riding-an-outline)
@@ -154,6 +155,24 @@ A `sphere` layer is a true sphere in its composition's 3D space ([D160](decision
 - **Order.** A sphere takes its place among the 3D layers by its centre's depth. One wholly on one side of a plane is behind or in front of it wherever both show; two spheres apart, by their power from the camera (the square of the distance to the centre less the square of the radius). A sphere a plane cuts, or two spheres that meet, are resolved px by px by the depth of the surface each shows there, as planes that cross are: a ring through a planet passes in front of it on one side and behind it on the other.
 - **Effects.** `fx` run on what the sphere draws, in px of the canvas it is seen on; `opacity`, `blend` and `matte` apply as on any layer. It has no outline in a plane, so `mask` and `finish` are errors on it, as are `3d` false and the light rows but `color` and `radius`.
 - **Motion blur.** A sphere with `mblur` is drawn afresh at each moment of the shutter.
+
+## Solids
+
+A 3D `rect` or `shapes` layer with `extrude` above 0 is a solid ([D161](decisions/D161-a-3d-layer-may-be-extruded-into-a-lit-solid.md)): its outline pushed back that many px along its own Z, away from a camera that sees its front, with lit walls and an optional bevel. Slabs, stepped tiers, badges, frames with depth.
+
+```json
+{"id":"tier","rect":"900x120 r24","fill":"#5D63E0","3d":true,"rotate-x":-90,"extrude":60,"bevel":8,"side":"#2B2F7A"},
+{"id":"badge","shapes":[{"ellipse":[90,90]},{"fill":"#FF7A59"}],"3d":true,"rotate-y":35,"extrude":24,"bevel":5,"bevel-shape":"flat","anim":{"extrude":"24 -> 48 @0-3s"}},
+{"id":"ring","shapes":[{"ellipse":[110,110]},{"stroke":"#E8C67A","width":18}],"3d":true,"extrude":30}
+```
+
+- **Outline.** What the layer fills and strokes, in its own coordinates: each filled outline by its fill rule, each stroke's band, inside wherever any is; an outline drawn inside another bounds nothing. Curves stay curves: each wall px takes the curve's normal where it is met, so a round outline gives a smooth wall.
+- **Faces.** The front is the layer's own drawing on its plane, as a plane draws it, lit as a plane is. The back, at depth `extrude`, is that drawing too. The walls take the drawing's colour at the outline just inside them, so a gradient or two fills carry on down the walls; `side` is laid over the walls and the back by its alpha (`"side":"#2B2F7A"` paints them, `"#2B2F7A80"` tints them). Each face is shaded per px on its own normal by the composition's [lights](#lights) and the layer's material rows; with no light, the faces show their colours unlit.
+- **Bevel.** `bevel` px cut back the front's edge, in from the outline and back into the depth, by `bevel-shape`: `round` (a quarter circle meeting the front and the wall without a crease) or `flat` (one band at 45°). The front shows inside the bevel's inset; the bevel takes the front's colours, lit on its own normal, so its highlight runs round the edge. `bevel` is held within `extrude`.
+- **Drawing.** Each px of the canvas casts the camera's ray into the layer's space: it enters through a cap where it crosses the cap's plane inside the outline, through a wall where its track crosses the outline, and through the bevel where it is marched to the surface. Where the face a px shows changes inside it, it is the mean of 4 × 4 points, so edges, the bevel's line and the silhouette are smooth and no seam shows between faces. `extrude` 0, at rest or at a frame of its animation, draws exactly the plane.
+- **Order.** A solid takes its place among the 3D layers by the middle of its box. A plane, a sphere or another solid that one face of the box parts from it, or whose plane leaves the solid wholly on one side, is ordered by the side the camera is on: tiers stacked on each other and a solid standing on a floor keep their order. One a plane cuts, or that meets a sphere or a solid, is resolved px by px by the depth of the face each shows there.
+- **Effects.** `fx` run on what the solid draws, in px of the canvas it is seen on, as a sphere's do; `opacity`, `blend` and `matte` apply as on any layer. Its walls follow its drawing, so `mask`, `finish` and `collapse` are errors on it, as are the solid rows on a flat layer or on a layer that is not a `rect` or `shapes` layer, and `bevel` or `side` without `extrude`.
+- **Motion blur.** A solid with `mblur` is drawn afresh at each moment of the shutter.
 
 ## Bones and IK
 
@@ -230,6 +249,9 @@ Every animatable value of a layer is a **property**. They are listed once, in `c
 | `rim-power` | number | 2 | | How tight a lit 3D layer's rim is to its grazing edge: the higher, the narrower. |
 | `bands` | number | 0 | | How many even steps of light a lit 3D layer's diffuse shading is cut into, rounded to a whole number; 0 leaves it smooth. |
 | `band-softness` | number | 0 | | How much of a step a lit 3D layer's band edges soften over, 0 (sharp) to 1. |
+| `extrude` | number | 0 | | How deep in px a 3D `rect` or `shapes` layer's outline is pushed back into a solid with walls; 0 leaves it a plane (see [Solids](#solids)). |
+| `bevel` | number | 0 | | How far in px a solid's front edge is rounded or cut off (`bevel-shape`), both in from its outline and back into its depth; held within `extrude`. |
+| `side` | colour | transparent | | The colour of a solid's walls and back, laid by its alpha over the colour its front shows at the edge above; transparent at rest, so the walls carry on the front's colours. |
 
 **Resting values.** `at` sets where `position` rests, read in the parent's box. A layer may instead write `position` itself, an exact point in the parent's own coordinates, as imported scenes do; it cannot have both. Any other property rests where the layer sets it, by its name as a layer key, or at the value above:
 
