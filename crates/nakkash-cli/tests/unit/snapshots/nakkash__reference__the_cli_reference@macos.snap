@@ -2511,6 +2511,43 @@ expression: text
           "long_help": null
         },
         {
+          "id": "segment",
+          "long": "segment",
+          "short": null,
+          "value_names": [
+            "SEGMENT"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "auto"
+          ],
+          "possible_values": [
+            {
+              "name": "auto",
+              "help": "The model when it is in the store, else the ink regions"
+            },
+            {
+              "name": "model",
+              "help": "The local segmentation model (`segment.video`), or an error"
+            },
+            {
+              "name": "ink",
+              "help": "The torso's ink regions, no model"
+            },
+            {
+              "name": "off",
+              "help": "Not at all"
+            }
+          ],
+          "conflicts_with": [],
+          "help": "With `--rig`: how arms drawn over the body, which the outline does not show, are looked for (D163): `auto` runs the local segmentation model when its files are in the model store (`nakkash ml models`), else the torso's ink regions; `model` requires the model; `ink` never runs it; `off` does not look",
+          "long_help": null
+        },
+        {
           "id": "json",
           "long": "json",
           "short": null,
