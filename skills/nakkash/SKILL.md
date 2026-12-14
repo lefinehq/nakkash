@@ -1,18 +1,18 @@
 ---
 name: nakkash
-description: Write a video from a brief as a nakkash scene (JSON), check it with the nakkash CLI and render it. Use when asked to make a motion graphics video, an animated title, a lower third or a social film from scratch.
+description: Writes a video from a brief as a nakkash scene (a JSON file), checks it with the nakkash CLI, fixes what the check reports and renders it. Use when asked to make a motion graphics video, an animated title, a lower third, a product promo or a social film from scratch with nakkash.
 ---
 
 # Writing a video from scratch
 
-How an agent turns a brief into a nakkash scene: the loop, the numbers `check` holds a scene to, the moves the format has, and practice that is still provisional. The examples in [`examples/`](https://github.com/lefinehq/nakkash/blob/main/examples/README.md) follow it; read one before writing ([D72](https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D072-scenes-written-from-scratch-get-choreography-as-data-and-a.md)). The format itself is in [Scene format](https://github.com/lefinehq/nakkash/blob/main/docs/design/scene-format.md).
+How an agent turns a brief into a nakkash scene: the loop, the numbers `check` holds a scene to, the moves the format has, and practice that is still provisional. The examples in [`examples/`](https://github.com/lefinehq/nakkash/blob/development/examples/README.md) follow this loop; when the repository is at hand, read one before writing ([D72](https://github.com/lefinehq/nakkash/blob/development/docs/design/decisions/D072-scenes-written-from-scratch-get-choreography-as-data-and-a.md)). The full format is in [Scene format](https://github.com/lefinehq/nakkash/blob/development/docs/design/scene-format.md); `check` and its `fix:` lines are enough for most scenes without it.
 
 ## The loop
 
-1. **Read the brief** for its size, length and what the film must say and show. Copy comes from the brief; do not invent numbers, names or claims.
+1. **Read the brief** for its size, length and what the film must say and show. Take every number, name and claim from the brief: an invented one may be false, and the film goes out under the client's name.
 2. **Write a beat sheet** before any layer: each beat's start, what it says, and what moves. Name the beats as `labels`, `"labels":{"punch":"1.2s","body":"2.8s","end":"7.6s"}`, so spans and offsets are written against them and moving a beat is one edit.
 3. **Write the scene** against the labels: one composition per beat, drawn by a `comp` layer whose `span` and `offset` follow the beat.
-4. **`nakkash check scene.json`** and fix every `E` line. A `W` line is a measured problem too; fix it unless the brief asks for it. A line with `fix:` gives the edit, which `nakkash edit scene.json '<line>'` applies.
+4. **`nakkash check scene.json`** and fix every `E` line. A `W` line is a measured problem too; fix it unless the brief asks for it. A line with `fix:` gives the edit, which `nakkash edit scene.json '<line>'` applies. Run the check again after the fixes, and go on only when it reports no `E` lines.
 5. **Look at a few frames:** `nakkash render scene.json --frame 45 --out frames` writes one PNG. Look at the opening, each beat after its move lands, and the end card. One sheet of frames shows more than many single ones.
 6. **Render:** `nakkash render scene.json --out film.mp4`.
 
@@ -35,11 +35,11 @@ These are the limits the check holds every scene to. They are measured, and an a
 | `flash` (error) | a quarter of the frame flashing at most 3 times a second | No strobing cuts or flicker. |
 | `pin` (error) | a `corner-pin`'s corners make a quad: not crossed, bent in, flat, or out of the layer's sight | Name corner pivots in order, top left then clockwise; `"pivots":"screen"` reads `screen-tl`, `-tr`, `-br`, `-bl`. |
 
-A layer that breaks a rule on purpose, such as a prop meant to bleed past the frame, says so: `"check":{"offscreen":"intended"}`. The check then leaves that rule's findings on it, and on the layers inside it, out ([D132](https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D132-check-measures-what-can-show-tells-copies-once-and-skips.md)).
+A layer that breaks a rule on purpose, such as a prop meant to bleed past the frame, says so: `"check":{"offscreen":"intended"}`. The check then leaves that rule's findings on it, and on the layers inside it, out ([D132](https://github.com/lefinehq/nakkash/blob/development/docs/design/decisions/D132-check-measures-what-can-show-tells-copies-once-and-skips.md)).
 
 ## Moves
 
-A move is one key on the layer. Presets are in [Scene format](https://github.com/lefinehq/nakkash/blob/main/docs/design/scene-format.md#presets); `in` enters, and `out` leaves the same way, reaching its pose on the last frame the layer shows.
+A move is one key on the layer. Presets are in [Scene format](https://github.com/lefinehq/nakkash/blob/development/docs/design/scene-format.md#presets); `in` enters, and `out` leaves the same way, reaching its pose on the last frame the layer shows.
 
 | Want | Write |
 |---|---|
@@ -56,7 +56,7 @@ A move is one key on the layer. Presets are in [Scene format](https://github.com
 | A slow drift that keeps the frame alive | `"anim":{"scale":"1 -> 1.15 @0-9s in-out-sine"}` |
 | A layer that enters before the film starts | a negative `offset`, `"offset":"-6f"`, so frame 0 shows it landed |
 | A screen or label pinned onto tracked footage | `nakkash ml track scene.json phone.tracks[screen] --to screen --corners`, then on the layer to pin `"fx":[{"corner-pin":[0,0],"pivots":"screen"}]`; nudge a corner in px of the layer with `"top-left":[4,4]` |
-| The same effect stack or entrance on several layers | write it once in `styles` and give each layer `"inherits":"<name>"`; a key the layer writes itself wins ([Scene format](https://github.com/lefinehq/nakkash/blob/main/docs/design/scene-format.md#styles-eases-and-defaults)). `nakkash compact` does it for a finished scene and proves it draws the same |
+| The same effect stack or entrance on several layers | write it once in `styles` and give each layer `"inherits":"<name>"`; a key the layer writes itself wins ([Scene format](https://github.com/lefinehq/nakkash/blob/development/docs/design/scene-format.md#styles-eases-and-defaults)). `nakkash compact` does it for a finished scene and proves it draws the same |
 
 ## Pitfalls
 
@@ -69,7 +69,7 @@ A move is one key on the layer. Presets are in [Scene format](https://github.com
 
 ## Practice that is provisional
 
-A studio wrote about forty 9:16 films with the CLI and scored their frame sheets with an AI critic. The critic is not a judge this project uses ([D22](https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D022-no-ai-judge.md)), and its scores moved more between batches than most of the effects it measured. What it suggested is worth trying, not relying on; no rule checks it.
+These come from about forty 9:16 films scored by an AI critic, which is not a judge this project relies on ([D22](https://github.com/lefinehq/nakkash/blob/development/docs/design/decisions/D022-no-ai-judge.md)). Use them as defaults when the brief leaves the choice open; no rule checks them, and the brief wins over them.
 
 - **Frame 0:** words readable and fully opaque by 0.3 s, a subject on screen, and something moving. Half-faded words at frame 0 scored worse than opaque ones.
 - **Motion through the opening:** motion that lasts the whole opening beat scored better than a move that settles in half a second.

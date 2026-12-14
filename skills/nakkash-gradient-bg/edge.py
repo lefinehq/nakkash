@@ -112,26 +112,40 @@ def design(seed, hues=None, key=None, family=None, spread=0.6, portrait=False):
 
 
 def animate(scene, frames, motion, rng, flow, orbit, cycles):
-    """Each glow slides to and fro along its edge on a long, flat ellipse (one turn per ~20 s) and breathes; its
-    inner tiers follow a little behind the halo, so the light seems to flow rather than move as one block."""
+    """Each glow slides to and fro along its edge on a long, flat ellipse (one turn per ~20 s) and breathes.
+
+    A glow's three tiers ride one pivot, so the check counts each glow as one moving thing (its `crowd` rule allows
+    four at once); only the halo adds a small motion of its own, trailing the pivot by a phase set by `flow`, so
+    the light seems to flow rather than move as one block."""
     if not motion:
         return
     dur = frames / scene["fps"]
+    layers = scene["comps"]["backdrop"]["layers"]
     stacks = {}
-    for l in scene["comps"]["backdrop"]["layers"]:
+    for l in layers:
         if l["id"].startswith("glow-"):
             stacks.setdefault(l["id"].split("-")[1], []).append(l)
-    for tiers in stacks.values():
+    for k, tiers in stacks.items():
         ph, sign = rng.uniform(0, math.tau), rng.choice([-1, 1])
-        n = cycles(dur, 20)
+        n, nb = cycles(dur, 20), cycles(dur, 9)
         a = math.radians(tiers[0]["rotate"])  # the edge direction
-        for i, l in enumerate(tiers):
-            lag = 0.35 * i * (0.5 + flow)
-            p0 = l["position"]
-            path = orbit(frames, n, 520 * motion, 90 * motion, ph - lag, sign, tempo=0.3)
-            an = l.setdefault("anim", {})
-            an["position"] = [[t, [round(p0[0] + x * math.cos(a) - y * math.sin(a), 2),
-                                   round(p0[1] + x * math.sin(a) + y * math.cos(a), 2)], "linear"] for t, x, y in path]
-            nb = cycles(dur, 9)
-            an["scale"] = [[t, [round(1 + q, 5), round(1 + q, 5)], "linear"] for t in range(0, frames + 1, 2)
-                           for q in [0.05 * motion * math.sin(math.tau * nb * t / frames + ph - lag)]]
+        p0 = tiers[0]["position"]  # the halo's centre carries the stack
+        pivot = {"id": f"glow-{k}", "pivot": True, "position": p0, "anim": {}}
+        path = orbit(frames, n, 520 * motion, 90 * motion, ph, sign, tempo=0.3)
+        pivot["anim"]["position"] = [[t, [round(p0[0] + x * math.cos(a) - y * math.sin(a), 2),
+                                          round(p0[1] + x * math.sin(a) + y * math.cos(a), 2)], "linear"]
+                                     for t, x, y in path]
+        pivot["anim"]["scale"] = [[t, [round(1 + q, 5), round(1 + q, 5)], "linear"] for t in range(0, frames + 1, 2)
+                                  for q in [0.05 * motion * math.sin(math.tau * nb * t / frames + ph)]]
+        for l in tiers:
+            l["parent"] = pivot["id"]
+            l["position"] = [round(l["position"][0] - p0[0], 1), round(l["position"][1] - p0[1], 1)]
+        # the halo trails: the difference between the pivot's path and the same path a phase later
+        lag = 0.5 * (0.5 + flow)
+        lagged = orbit(frames, n, 520 * motion, 90 * motion, ph - lag, sign, tempo=0.3)
+        h0 = tiers[0]["position"]
+        tiers[0]["anim"] = {"position": [
+            [t, [round(h0[0] + (x2 - x1) * math.cos(a) - (y2 - y1) * math.sin(a), 2),
+                 round(h0[1] + (x2 - x1) * math.sin(a) + (y2 - y1) * math.cos(a), 2)], "linear"]
+            for (t, x1, y1), (_, x2, y2) in zip(path, lagged)]}
+        layers.insert(layers.index(tiers[0]), pivot)

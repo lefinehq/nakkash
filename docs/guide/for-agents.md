@@ -30,15 +30,23 @@ created .agents/skills/nakkash-gradient-bg/recipes/ember-story.json
 created .agents/skills/nakkash-gradient-bg/recipes/rays-dawn.json
 created .agents/skills/nakkash-gradient-bg/recipes/teal-mix.json
 created .agents/skills/nakkash-gradient-bg/recipes/violet-wide.json
+created .agents/skills/nakkash-gradient-bg/references/checks.md
+created .agents/skills/nakkash-gradient-bg/references/edge.md
+created .agents/skills/nakkash-gradient-bg/references/glow.md
+created .agents/skills/nakkash-gradient-bg/references/rays.md
 ```
 
 | Where | Command |
 |---|---|
-| `.agents/skills` in the current project, which many agents read | `--to project` |
+| `.agents/skills` in the current project, which Codex and many other agents read | `--to project` |
 | `.agents/skills` in your home folder, for every project | `--to home` |
+| `.claude/skills` in the current project, which Claude Code reads | `--to claude-project` |
+| `.claude/skills` in your home folder, for Claude Code in every project | `--to claude-home` |
 | Any other folder an agent reads skills from | `--dir <folder>` |
 
-`nakkash` writes a scene from a brief ([Writing a video from scratch](from-scratch.md)); `nakkash-template` fills a template without reading it ([Filling a template](fill-a-template.md)); `nakkash-gradient-bg` makes grainy gradient-background loops from a seed, with the Python scripts that draw and edit them. Name one to install only it: `nakkash skill install nakkash --to project`. `--dry-run` prints what would be written and writes nothing. A file that is already there and differs, such as a skill you edited, is never written over: the install stops before writing anything, exits 2 and names the file, and `--force` replaces it. Run the command again after updating nakkash, so the skill matches the binary.
+For a team on more than one agent, install into each folder: run the command once per `--to`.
+
+`nakkash` writes a scene from a brief ([Writing a video from scratch](from-scratch.md)); `nakkash-template` fills a template without reading it ([Filling a template](fill-a-template.md)); `nakkash-gradient-bg` makes looping gradient backgrounds in three styles from a seed, with the Python scripts that draw and edit them and reference files an agent reads only when it needs them. Name one to install only it: `nakkash skill install nakkash --to project`. `--dry-run` prints what would be written and writes nothing. A file that is already there and differs, such as a skill you edited, is never written over: the install stops before writing anything, exits 2 and names the file, and `--force` replaces it. Run the command again after updating nakkash, so the skill matches the binary.
 
 ## The loop
 

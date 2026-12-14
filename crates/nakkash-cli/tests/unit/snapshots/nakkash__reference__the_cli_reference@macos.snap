@@ -3945,10 +3945,18 @@ expression: text
                 {
                   "name": "home",
                   "help": "`.agents/skills` in your home folder, for every project"
+                },
+                {
+                  "name": "claude-project",
+                  "help": "`.claude/skills` in the current folder, for Claude Code in this project"
+                },
+                {
+                  "name": "claude-home",
+                  "help": "`.claude/skills` in your home folder, for Claude Code in every project"
                 }
               ],
               "conflicts_with": [],
-              "help": "A skills folder by convention: `.agents/skills` in this project or in your home folder",
+              "help": "A skills folder by convention: `.agents/skills` (read by Codex and many other agents) or `.claude/skills` (read by Claude Code), in this project or in your home folder",
               "long_help": null
             },
             {

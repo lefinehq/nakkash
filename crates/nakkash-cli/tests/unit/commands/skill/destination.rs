@@ -36,6 +36,8 @@ const SKILL: Skill = Skill {
 #[case::dot(&["--dir", "."], ".")]
 #[case::project(&["--to", "project"], ".agents/skills")]
 #[case::home(&["--to", "home"], "/home/ada/.agents/skills")]
+#[case::claude_project(&["--to", "claude-project"], ".claude/skills")]
+#[case::claude_home(&["--to", "claude-home"], "/home/ada/.claude/skills")]
 fn a_target_names_one_skills_folder(#[case] args: &[&str], #[case] folder: &str) {
     let target = parse(args).expect("valid options");
     assert_eq!(
@@ -64,6 +66,17 @@ fn the_home_convention_needs_a_home_folder(#[case] home: Option<&str>) {
     assert_eq!(error.kind, Kind::Missing);
     assert_eq!(error.kind.exit_code(), 2);
     assert!(error.to_string().contains("--to project"), "{error}");
+}
+
+#[rstest]
+#[case::no_home(None)]
+#[case::an_empty_home(Some(""))]
+fn the_claude_home_convention_needs_a_home_folder(#[case] home: Option<&str>) {
+    let error = Convention::ClaudeHome
+        .folder(home.map(Path::new))
+        .expect_err("no home folder");
+    assert_eq!(error.kind, Kind::Missing);
+    assert!(error.to_string().contains("--to claude-project"), "{error}");
 }
 
 #[test]

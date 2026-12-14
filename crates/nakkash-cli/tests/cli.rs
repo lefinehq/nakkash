@@ -118,7 +118,7 @@ fn the_skill_is_the_guide(#[case] guide: &str, #[case] skill: &str) {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
     let guide = fs::read_to_string(format!("{root}/docs/guide/{guide}.md")).expect("guide");
     let skill = fs::read_to_string(format!("{root}/skills/{skill}/SKILL.md")).expect("skill");
-    let base = "https://github.com/lefinehq/nakkash/blob/main/";
+    let base = "https://github.com/lefinehq/nakkash/blob/development/";
     let linked = guide
         .replace("](../../examples/", &format!("]({base}examples/"))
         .replace("](../design/", &format!("]({base}docs/design/"));
