@@ -14,6 +14,7 @@ fn at(time: f64) -> Space {
         sound: None,
         outline: None,
         totals: Vec::new(),
+        original: None,
     }
 }
 

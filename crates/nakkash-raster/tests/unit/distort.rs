@@ -26,6 +26,7 @@ fn stripes() -> (Pixels, Space) {
         sound: None,
         outline: None,
         totals: Vec::new(),
+        original: None,
     };
     (pixels, space)
 }
@@ -57,6 +58,7 @@ fn ramps() -> (Pixels, Space) {
         sound: None,
         outline: None,
         totals: Vec::new(),
+        original: None,
     };
     (pixels, space)
 }
@@ -253,6 +255,7 @@ fn repeat_tile_repeats_flips_or_bricks_the_box_around_it() {
             sound: None,
             outline: None,
             totals: Vec::new(),
+            original: None,
         };
         (pixels, space)
     };
@@ -330,6 +333,7 @@ fn turbulent_displacement_moves_pixels_but_keeps_pinned_edges() {
         sound: None,
         outline: None,
         totals: Vec::new(),
+        original: None,
     };
     let before = pixels.clone();
     let values = [
@@ -556,6 +560,7 @@ fn framed() -> (Pixels, Space) {
         sound: None,
         outline: None,
         totals: Vec::new(),
+        original: None,
     };
     (pixels, space)
 }
@@ -772,6 +777,7 @@ fn a_size_500_lens_leaves_no_clear_px_in_a_layer_that_fills_the_frame() {
         sound: None,
         outline: None,
         totals: Vec::new(),
+        original: None,
     };
     round_lens(
         &mut pixels,
@@ -808,6 +814,7 @@ fn wave_warp_zero_height_leaves_pixels_unchanged() {
         sound: None,
         outline: None,
         totals: Vec::new(),
+        original: None,
     };
     wave_warp(
         &mut pixels,
@@ -840,6 +847,7 @@ fn wave_warp_sine_shifts_vertically_at_default_direction_and_advances_with_time(
         sound: None,
         outline: None,
         totals: Vec::new(),
+        original: None,
     };
     // width = 16, height = 8 (half = 4 px), center = 16 -> at x = 20 (along = +4, cycle = +0.25), sin = +1,
     // backward maps y from y - 4, so the bar at y = 16 appears at y = 20.

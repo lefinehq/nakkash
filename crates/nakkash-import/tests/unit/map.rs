@@ -4264,3 +4264,193 @@ fn effect_compositing_opacity_maps_to_mix_and_reports_other_options() {
         imported.mapping.unsupported
     );
 }
+
+#[test]
+fn cc_composite_maps_modes_opacity_rgb_only_and_mix() {
+    use crate::model::{
+        Child, Control, EffectDefinition, Interpolation, Keyframe, Parameter, Stream, Value,
+    };
+    use crate::test_support::build::{group, property};
+    let parameter = |match_name: &str, control: Control| Parameter {
+        match_name: match_name.into(),
+        name: String::new(),
+        invisible: false,
+        animatable: true,
+        control,
+    };
+    let slider = |default: f64, min: f64, max: f64| Control::Slider {
+        default,
+        min: Some(min),
+        max: Some(max),
+        percent: false,
+    };
+    let number = |match_name: &str, n: f64| property(match_name, Stream::Static(Value::Number(n)));
+    let key = |time: f64, n: f64| Keyframe {
+        time,
+        value: Value::Number(n),
+        in_interpolation: Interpolation::Linear,
+        out_interpolation: Interpolation::Linear,
+        in_ease: Vec::new(),
+        out_ease: Vec::new(),
+        spatial: None,
+        continuous: false,
+        auto_bezier: false,
+        roving: false,
+    };
+    let definition = EffectDefinition {
+        name: "CC Composite".into(),
+        parameters: vec![
+            parameter("CC Composite-0000", Control::Layer),
+            parameter("CC Composite-0001", slider(100.0, 0.0, 100.0)),
+            parameter(
+                "CC Composite-0002",
+                Control::Popup {
+                    default: 3,
+                    choices: vec![
+                        "Copy".into(),
+                        "Behind".into(),
+                        "In front".into(),
+                        "(-".into(),
+                        "Darken".into(),
+                    ],
+                },
+            ),
+            parameter("CC Composite-0003", Control::Checkbox { default: true }),
+        ],
+    };
+
+    // Omitted params take definition defaults: In front (3), Opacity 100%, RGB Only true.
+    let mut sample = sample_project();
+    for item in &mut sample.items {
+        if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+            c.layers[0].properties.children.push(Child::Group(group(
+                "ADBE Effect Parade",
+                vec![Child::Group(group("CC Composite", vec![]))],
+            )));
+        }
+    }
+    sample.effects.insert("CC Composite".into(), definition.clone());
+    let imported = import(&sample, &Options::default()).expect("imports");
+    assert_eq!(
+        imported.json["layers"][1]["fx"],
+        serde_json::json!([{"composite-original": "in-front"}])
+    );
+    assert!(
+        imported.mapping.unsupported.iter().all(|u| {
+            !u.at.contains("CC Composite") && u.what != "an effect's compositing options"
+        }),
+        "{:?}",
+        imported.mapping.unsupported
+    );
+
+    // Explicit static opacity, modes across separators, rgb-only off, and mix.
+    let cases = [
+        (1.0, "copy"),
+        (2.0, "behind"),
+        (3.0, "in-front"),
+        (7.0, "linear-burn"),
+        (9.0, "color-burn"),
+        (13.0, "screen"),
+        (14.0, "add"),
+        (16.0, "color-dodge"),
+        (18.0, "overlay"),
+        (22.0, "vivid-light"),
+        (23.0, "pin-light"),
+        (24.0, "hard-mix"),
+        (27.0, "difference"),
+        (35.0, "stencil-alpha"),
+        (40.0, "alpha-add"),
+        (41.0, "premultiplied-over"),
+    ];
+    for (code, mode_name) in cases {
+        let mut s = sample_project();
+        for item in &mut s.items {
+            if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+                c.layers[0].properties.children.push(Child::Group(group(
+                    "ADBE Effect Parade",
+                    vec![Child::Group(group(
+                        "CC Composite",
+                        vec![
+                            Child::Property(number("CC Composite-0001", 50.0)),
+                            Child::Property(number("CC Composite-0002", code)),
+                            Child::Property(number("CC Composite-0003", 0.0)),
+                            Child::Group(group(
+                                "ADBE Effect Built In Params",
+                                vec![Child::Property(number(
+                                    "ADBE Effect Mask Opacity",
+                                    60.0,
+                                ))],
+                            )),
+                        ],
+                    ))],
+                )));
+            }
+        }
+        s.effects.insert("CC Composite".into(), definition.clone());
+        let imp = import(&s, &Options::default()).expect("imports");
+        let fx = &imp.json["layers"][1]["fx"][0];
+        assert_eq!(fx["composite-original"], serde_json::json!(mode_name), "code {code}");
+        assert_eq!(fx["rgb-only"], serde_json::json!("off"));
+        assert_eq!(fx["opacity"], serde_json::json!(0.5));
+        assert_eq!(fx["mix"], serde_json::json!(0.6));
+        assert!(
+            imp.mapping.unsupported.iter().all(|u| {
+                !u.at.contains("CC Composite") && u.what != "an effect's compositing options"
+            }),
+            "{:?}",
+            imp.mapping.unsupported
+        );
+    }
+
+    // Animated opacity maps to `anim.opacity`.
+    let mut anim_sample = sample_project();
+    for item in &mut anim_sample.items {
+        if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+            c.layers[0].properties.children.push(Child::Group(group(
+                "ADBE Effect Parade",
+                vec![Child::Group(group(
+                    "CC Composite",
+                    vec![Child::Property(property(
+                        "CC Composite-0001",
+                        Stream::Animated(vec![key(0.0, 25.0), key(1.0, 75.0)]),
+                    ))],
+                ))],
+            )));
+        }
+    }
+    anim_sample.effects.insert("CC Composite".into(), definition.clone());
+    let anim_imp = import(&anim_sample, &Options::default()).expect("imports");
+    let anim_fx = &anim_imp.json["layers"][1]["fx"][0];
+    assert!(anim_fx["anim"]["opacity"].is_array(), "{anim_fx:?}");
+    assert!(
+        anim_imp.mapping.unsupported.iter().all(|u| {
+            !u.at.contains("CC Composite") && u.what != "an effect's compositing options"
+        }),
+        "{:?}",
+        anim_imp.mapping.unsupported
+    );
+
+    // Unknown mode code (such as separator 4 or unmapped 99) is reported.
+    let mut bad = sample_project();
+    for item in &mut bad.items {
+        if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+            c.layers[0].properties.children.push(Child::Group(group(
+                "ADBE Effect Parade",
+                vec![Child::Group(group(
+                    "CC Composite",
+                    vec![Child::Property(number("CC Composite-0002", 99.0))],
+                ))],
+            )));
+        }
+    }
+    bad.effects.insert("CC Composite".into(), definition);
+    let imp = import(&bad, &Options::default()).expect("imports");
+    assert!(
+        imp.mapping
+            .unsupported
+            .iter()
+            .any(|u| u.what.contains("`mode`")),
+        "{:?}",
+        imp.mapping.unsupported
+    );
+}

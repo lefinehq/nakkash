@@ -1379,3 +1379,146 @@ fn a_shutter_over_a_background_draws_as_at_precise_quality() {
         }
     }
 }
+
+#[test]
+fn composite_restores_pre_effect_original_over_effects_and_leading_moves() {
+    let red = Color::rgba(1.0, 0.0, 0.0, 1.0);
+    let blue = Color::rgba(0.0, 0.0, 1.0, 1.0);
+    let square = Node::Path(PathDraw {
+        path: Rect::new(2.0, 2.0, 6.0, 6.0).to_path(0.1),
+        paint: Paint::Solid(red),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let fill = Effect::new("fill", &[("color", ParamValue::Color(blue))]).unwrap();
+    let in_front = Effect::new("composite-original", &[]).unwrap();
+    let off_alpha = Effect::new("composite-original", &[("rgb-only", ParamValue::Choice(1))]).unwrap();
+    let zero_op = Effect::new("composite-original", &[("opacity", ParamValue::Number(0.0))]).unwrap();
+    let shift = Effect::new(
+        "transform",
+        &[("position", ParamValue::Point([6.0, 0.0]))],
+    )
+    .unwrap();
+
+    // `fill` then `composite` (`in-front`) restores the pre-effect red over blue.
+    let restored = Frame {
+        nodes: vec![Node::Layer(Layer {
+            effects: vec![fill.clone(), in_front.clone()],
+            ..Layer::new(vec![square.clone()])
+        })],
+        ..Frame::default()
+    };
+    assert_eq!(centre(&restored), [255, 0, 0, 255]);
+
+    // Opacity 0 leaves the fill intact.
+    let faded = Frame {
+        nodes: vec![Node::Layer(Layer {
+            effects: vec![fill.clone(), zero_op],
+            ..Layer::new(vec![square.clone()])
+        })],
+        ..Frame::default()
+    };
+    assert_eq!(centre(&faded), [0, 0, 255, 255]);
+
+    // Leading `transform` moves the rectangle off-centre, while `composite` (`rgb-only: off`)
+    // brings back the unmoved pre-effect square at the centre AND keeps the moved blue one.
+    let with_move = Frame {
+        nodes: vec![Node::Layer(Layer {
+            effects: vec![shift.clone(), fill.clone(), off_alpha],
+            ..Layer::new(vec![square.clone()])
+        })],
+        ..Frame::default()
+    };
+    let rendered = render_with(&with_move, 16, 16, RenderOptions::GOLDEN).unwrap();
+    assert_eq!(rendered.pixel(4, 4).unwrap(), [255, 0, 0, 255]);
+    assert_eq!(rendered.pixel(10, 4).unwrap(), [0, 0, 255, 255]);
+
+    // Callout pattern: `repeat-tile` (`none`) -> `beam` -> `composite` (`in-front`, `rgb-only: on`).
+    let box_rect = Rect::new(2.0, 2.0, 6.0, 6.0);
+    let expand = Effect::new(
+        "repeat-tile",
+        &[
+            ("tiling", ParamValue::Choice(3)),
+            ("right", ParamValue::Number(4.0)),
+            ("left", ParamValue::Number(4.0)),
+            ("down", ParamValue::Number(4.0)),
+            ("up", ParamValue::Number(4.0)),
+        ],
+    )
+    .unwrap();
+    let beam = Effect::new(
+        "beam",
+        &[
+            ("start", ParamValue::Point([0.0, 4.0])),
+            ("end", ParamValue::Point([10.0, 4.0])),
+            ("length", ParamValue::Number(1.0)),
+            ("time", ParamValue::Number(0.5)),
+            ("start-thickness", ParamValue::Number(12.0)),
+            ("end-thickness", ParamValue::Number(12.0)),
+            ("softness", ParamValue::Number(0.0)),
+            ("inside-color", ParamValue::Color(blue)),
+            ("outside-color", ParamValue::Color(blue)),
+        ],
+    )
+    .unwrap();
+    let callout = Frame {
+        nodes: vec![Node::Layer(Layer {
+            bounds: Some(box_rect),
+            effects: vec![expand, beam, in_front],
+            ..Layer::new(vec![square])
+        })],
+        ..Frame::default()
+    };
+    let rendered = render_with(&callout, 16, 16, RenderOptions::GOLDEN).unwrap();
+    assert_eq!(rendered.pixel(4, 4).unwrap(), [255, 0, 0, 255]);
+    assert_eq!(rendered.pixel(7, 4).unwrap(), [0, 0, 255, 255]);
+}
+
+#[test]
+fn composite_works_on_adjustment_and_pinned_layers() {
+    let red = Color::rgba(1.0, 0.0, 0.0, 1.0);
+    let blue = Color::rgba(0.0, 0.0, 1.0, 1.0);
+    let fill = Effect::new("fill", &[("color", ParamValue::Color(blue))]).unwrap();
+    let in_front = Effect::new("composite-original", &[]).unwrap();
+
+    // Filter / adjustment layer: restores underlying red over its fill.
+    let adj = Frame {
+        nodes: vec![
+            Node::Layer(Layer::new(vec![cover(8.0, red)])),
+            Node::Layer(Layer {
+                adjust: true,
+                effects: vec![fill.clone(), in_front],
+                ..Layer::new(vec![])
+            }),
+        ],
+        ..Frame::default()
+    };
+    assert_eq!(centre(&adj), [255, 0, 0, 255]);
+
+    // Pinned layer: `corner-pin` shifting right followed by `composite` (`rgb-only: off`).
+    let pin = Effect::new(
+        "corner-pin",
+        &[
+            ("top-left", ParamValue::Point([4.0, 0.0])),
+            ("top-right", ParamValue::Point([4.0, 0.0])),
+            ("bottom-right", ParamValue::Point([4.0, 0.0])),
+            ("bottom-left", ParamValue::Point([4.0, 0.0])),
+        ],
+    )
+    .unwrap();
+    let off_alpha = Effect::new("composite-original", &[("rgb-only", ParamValue::Choice(1))]).unwrap();
+    let pinned = Frame {
+        nodes: vec![Node::Layer(Layer {
+            bounds: Some(Rect::new(0.0, 0.0, 4.0, 8.0)),
+            effects: vec![pin, fill, off_alpha],
+            ..Layer::new(vec![Node::Path(PathDraw {
+                path: Rect::new(0.0, 0.0, 4.0, 8.0).to_path(0.1),
+                paint: Paint::Solid(red),
+                style: DrawStyle::Fill(FillRule::NonZero),
+            })])
+        })],
+        ..Frame::default()
+    };
+    let rendered = render_with(&pinned, 8, 8, RenderOptions::GOLDEN).unwrap();
+    assert_eq!(rendered.pixel(2, 4).unwrap(), [255, 0, 0, 255]);
+    assert_eq!(rendered.pixel(6, 4).unwrap(), [0, 0, 255, 255]);
+}

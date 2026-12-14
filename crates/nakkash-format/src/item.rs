@@ -860,6 +860,49 @@ const SOLID_COMPOSITE_MODES: &[&str] = &[
     "luminosity",
 ];
 
+/// The properties of the composite-original effect.
+pub static COMPOSITE_ORIGINAL: Registry = Registry {
+    kind: "composite-original",
+    rows: &[opacity(
+        "how much of the pre-effect original shows in the composite, 0 to 1",
+    )],
+};
+
+/// How `composite-original` combines the layer's pre-effect original with the pixels
+/// before this effect; the first is the default.
+const COMPOSITE_MODES: &[&str] = &[
+    "in-front",
+    "behind",
+    "copy",
+    "darken",
+    "multiply",
+    "linear-burn",
+    "color-burn",
+    "add",
+    "lighten",
+    "screen",
+    "color-dodge",
+    "overlay",
+    "soft-light",
+    "hard-light",
+    "linear-light",
+    "vivid-light",
+    "pin-light",
+    "hard-mix",
+    "difference",
+    "exclusion",
+    "hue",
+    "saturation",
+    "color",
+    "luminosity",
+    "stencil-alpha",
+    "stencil-luma",
+    "silhouette-alpha",
+    "silhouette-luma",
+    "alpha-add",
+    "premultiplied-over",
+];
+
 /// The properties of the tint effect.
 pub static TINT: Registry = Registry {
     kind: "tint",
@@ -3557,7 +3600,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 63] = [
+pub static EFFECTS: [ItemKind; 64] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -3596,6 +3639,36 @@ pub static EFFECTS: [ItemKind; 63] = [
         timed: false,
         doc: "lays the layer, at `source-opacity`, over a solid of `color` at `opacity` that \
               fills the layer's box",
+    },
+    ItemKind {
+        name: "composite-original",
+        role: Role::Effect,
+        registry: &COMPOSITE_ORIGINAL,
+        primary: Primary::Setting("mode"),
+        settings: &[
+            SettingSpec {
+                name: "mode",
+                choices: COMPOSITE_MODES,
+                default: "in-front",
+                doc: "how the layer's pre-effect original combines with the pixels before this \
+                      effect: laid `in-front` or `behind`, `copy`ing it in place, blended by a \
+                      blend mode, stencilled or cut out, or `alpha-add` / `premultiplied-over`",
+            },
+            SettingSpec {
+                name: "rgb-only",
+                choices: &["on", "off"],
+                default: "on",
+                doc: "whether to keep the incoming alpha channel (`on`) rather than compositing \
+                      alpha too (`off`); ignored by stencil, silhouette, `alpha-add` and \
+                      `premultiplied-over` modes",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "composites the layer's own pixels from before any of its effects ran back with \
+              the result of the effects before it",
     },
     ItemKind {
         name: "transform",

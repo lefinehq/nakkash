@@ -2466,6 +2466,83 @@ expression: text
       "timed": false
     },
     {
+      "name": "composite-original",
+      "role": "effect",
+      "doc": "composites the layer's own pixels from before any of its effects ran back with the result of the effects before it",
+      "primary": {
+        "setting": "mode"
+      },
+      "properties": [
+        {
+          "name": "opacity",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much of the pre-effect original shows in the composite, 0 to 1"
+        }
+      ],
+      "settings": [
+        {
+          "name": "mode",
+          "choices": [
+            "in-front",
+            "behind",
+            "copy",
+            "darken",
+            "multiply",
+            "linear-burn",
+            "color-burn",
+            "add",
+            "lighten",
+            "screen",
+            "color-dodge",
+            "overlay",
+            "soft-light",
+            "hard-light",
+            "linear-light",
+            "vivid-light",
+            "pin-light",
+            "hard-mix",
+            "difference",
+            "exclusion",
+            "hue",
+            "saturation",
+            "color",
+            "luminosity",
+            "stencil-alpha",
+            "stencil-luma",
+            "silhouette-alpha",
+            "silhouette-luma",
+            "alpha-add",
+            "premultiplied-over"
+          ],
+          "default": "in-front",
+          "doc": "how the layer's pre-effect original combines with the pixels before this effect: laid `in-front` or `behind`, `copy`ing it in place, blended by a blend mode, stencilled or cut out, or `alpha-add` / `premultiplied-over`"
+        },
+        {
+          "name": "rgb-only",
+          "choices": [
+            "on",
+            "off"
+          ],
+          "default": "on",
+          "doc": "whether to keep the incoming alpha channel (`on`) rather than compositing alpha too (`off`); ignored by stencil, silhouette, `alpha-add` and `premultiplied-over` modes"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "transform",
       "role": "effect",
       "doc": "moves, scales, turns and fades everything the layer draws, inside the layer: `anchor` sits at `position`, both at the origin by default, so a scale or turn on its own is about the origin",

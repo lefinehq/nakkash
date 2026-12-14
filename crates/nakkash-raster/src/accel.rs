@@ -25,6 +25,7 @@
 
 use std::any::Any;
 use std::fmt;
+use std::sync::Arc;
 
 use nakkash_format::Result;
 use vello_cpu::kurbo::Affine;
@@ -507,6 +508,14 @@ impl Surface {
         }
     }
 
+    /// A shared drawing snapshot of these pixels, where they are.
+    pub(crate) fn to_drawing(&self, accel: Option<&dyn Accelerator>) -> Result<Drawing> {
+        match self.duplicate(accel)? {
+            Surface::Cpu(pixels) => Ok(Drawing::Cpu(pixels)),
+            Surface::Held(held) => Ok(Drawing::Held(Arc::new(held))),
+        }
+    }
+
     /// Lays `source` on these pixels by `mode`, scaled by `amount`: in the
     /// accelerator when either is there or `amount` reads pixels that are,
     /// and on the CPU otherwise.
@@ -656,20 +665,29 @@ impl Surface {
             return accel.effect(self.held_mut(accel)?, effect, space);
         }
         accel.fell_back(effect);
-        // What it reads comes back to the CPU with it.
+        // What it reads (input or pre-effect original) comes back to the CPU with it.
         let brought;
-        let space = match &space.input {
+        let bring_input = match &space.input {
             Some(Input {
                 drawn: Drawing::Held(held),
                 bounds,
-            }) => {
+            }) => Some(Input::new(accel.download(held)?, *bounds)),
+            _ => None,
+        };
+        let bring_original = match &space.original {
+            Some(Drawing::Held(held)) => Some(Drawing::Cpu(accel.download(held)?)),
+            _ => None,
+        };
+        let space = match (bring_input, bring_original) {
+            (None, None) => space,
+            (input, original) => {
                 brought = Space {
-                    input: Some(Input::new(accel.download(held)?, *bounds)),
+                    input: input.or_else(|| space.input.clone()),
+                    original: original.or_else(|| space.original.clone()),
                     ..space.clone()
                 };
                 &brought
             }
-            _ => space,
         };
         effect.apply(self.pixels_mut(Some(accel))?, space);
         Ok(())

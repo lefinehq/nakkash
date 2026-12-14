@@ -241,6 +241,9 @@ pub enum Apply {
         /// The change, in place.
         pixels: fn(&mut Pixels, &[ParamValue], &Space),
     },
+    /// Changes the pixels the layer drew, reading also what the layer held
+    /// before any of its effects ran (`original`).
+    WithOriginal(fn(&mut Pixels, &Pixels, &[ParamValue], &Space)),
 }
 
 /// Where an effect's pixels are: lengths and points of its parameters are
@@ -265,6 +268,9 @@ pub struct Space {
     /// The running totals of the parameters that have one, each by the
     /// parameter's index ([`Effect::with_total`]).
     pub totals: Vec<(usize, std::sync::Arc<Total>)>,
+    /// The layer's pixels before any of its effects ran, for an effect that
+    /// reads them ([`Effect::reads_original`]).
+    pub original: Option<Drawing>,
 }
 
 impl Space {
@@ -438,6 +444,35 @@ pub const EFFECTS: &[EffectSpec] = &[
             over: None,
             pixels: composite::solid_composite,
         },
+    },
+    EffectSpec {
+        name: "composite-original",
+        params: &[
+            ParamSpec {
+                name: "opacity",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how much of the pre-effect original shows in the composite, 0 to 1",
+            },
+            ParamSpec {
+                name: "mode",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: composite::COMPOSITE_MODES,
+                doc: "how the layer's pre-effect original combines with the pixels before this effect",
+            },
+            ParamSpec {
+                name: "rgb-only",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["on", "off"],
+                doc: "whether to keep the incoming alpha channel (`on`) rather than compositing alpha too (`off`)",
+            },
+        ],
+        doc: "composites the layer's pre-effect original pixels back with the result of the effects before it",
+        reach: stays,
+        apply: Apply::WithOriginal(composite::composite_original),
     },
     EffectSpec {
         name: "transform",
@@ -4448,7 +4483,16 @@ impl Effect {
         if self.mix == 0.0 {
             return false;
         }
-        self.mix < 1.0 || matches!(self.spec.apply, Apply::Pixels { over: None, .. })
+        self.mix < 1.0
+            || matches!(
+                self.spec.apply,
+                Apply::Pixels { over: None, .. } | Apply::WithOriginal(_)
+            )
+    }
+
+    /// Whether it reads the layer's pixels from before any of its effects ran.
+    pub fn reads_original(&self) -> bool {
+        self.mix > 0.0 && matches!(self.spec.apply, Apply::WithOriginal(_))
     }
 
     /// How far what it draws reaches from what its layer drew, see
@@ -4508,7 +4552,7 @@ impl Effect {
         }
         match self.spec.apply {
             Apply::Move(movement) => Some(movement(&self.values)),
-            Apply::Pin(_) | Apply::Pixels { .. } => None,
+            Apply::Pin(_) | Apply::Pixels { .. } | Apply::WithOriginal(_) => None,
         }
     }
 
@@ -4570,6 +4614,20 @@ impl Effect {
                 };
             }
             Apply::Pixels { pixels: change, .. } => change(pixels, &self.values, space),
+            Apply::WithOriginal(change) => {
+                let owned;
+                let original = match &space.original {
+                    Some(Drawing::Cpu(orig)) => orig,
+                    Some(Drawing::Held(_)) => {
+                        panic!("an effect on the CPU reads its original on the CPU")
+                    }
+                    None => {
+                        owned = pixels.clone();
+                        &owned
+                    }
+                };
+                change(pixels, original, &self.values, space);
+            }
         }
     }
 }

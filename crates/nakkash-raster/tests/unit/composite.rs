@@ -4,6 +4,7 @@ use nakkash_format::Kind;
 use rstest::rstest;
 
 use super::*;
+use crate::Effect;
 use crate::blend::BLEND_MODES;
 
 fn close(a: Pixel, b: Pixel) {
@@ -246,6 +247,7 @@ fn layer() -> (Pixels, Space) {
         sound: None,
         outline: None,
         totals: Vec::new(),
+        original: None,
     };
     (pixels, space)
 }
@@ -308,6 +310,7 @@ fn the_solid_covers_the_share_of_a_pixel_its_box_does() {
         sound: None,
         outline: None,
         totals: Vec::new(),
+        original: None,
     };
     let values = [
         ParamValue::Number(1.0),
@@ -347,6 +350,144 @@ fn every_operation_leaves_nothing_on_nothing() {
             }
         }
     }
+}
+
+#[test]
+fn every_composite_mode_leaves_nothing_on_nothing_and_starts_in_front() {
+    assert_eq!(COMPOSITE_MODES[0], "in-front");
+    for mode in COMPOSITE_MODES {
+        for rgb_only in [true, false] {
+            for opacity in [0.0, 0.5, 1.0] {
+                let got = composite_pixel([0.0; 4], [0.0; 4], opacity, mode, rgb_only, [3, 5]);
+                assert!(
+                    got.iter().all(|c| c.to_bits() == 0),
+                    "{mode} rgb_only={rgb_only} opacity={opacity} gave {got:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn composite_orders_copy_in_front_and_behind_with_opacity_and_rgb_only() {
+    let curr = [0.0, 0.4, 0.0, 0.5];
+    let orig = [0.6, 0.0, 0.0, 0.75];
+
+    // in-front: normal over at opacity; rgb-only keeps curr alpha.
+    let over_full = composite_pixel(curr, orig, 1.0, "in-front", false, [0, 0]);
+    close(over_full, [0.6, 0.4 * 0.25, 0.0, 0.75 + 0.5 * 0.25]);
+    let over_rgb = composite_pixel(curr, orig, 1.0, "in-front", true, [0, 0]);
+    let s = straight(over_full);
+    close(over_rgb, [s[0] * 0.5, s[1] * 0.5, s[2] * 0.5, 0.5]);
+
+    // behind: curr laid over orig * opacity.
+    let behind_full = composite_pixel(curr, orig, 1.0, "behind", false, [0, 0]);
+    close(behind_full, [0.6 * 0.5, 0.4, 0.0, 0.5 + 0.75 * 0.5]);
+    let behind_half = composite_pixel(curr, orig, 0.5, "behind", false, [0, 0]);
+    close(
+        behind_half,
+        [0.3 * 0.5, 0.4, 0.0, 0.5 + 0.375 * 0.5],
+    );
+
+    // copy: lerps from curr to orig (keeping curr alpha if rgb-only).
+    close(
+        composite_pixel(curr, orig, 1.0, "copy", false, [0, 0]),
+        orig,
+    );
+    close(
+        composite_pixel(curr, orig, 0.5, "copy", false, [0, 0]),
+        [0.3, 0.2, 0.0, 0.625],
+    );
+    let copy_rgb = composite_pixel(curr, orig, 1.0, "copy", true, [0, 0]);
+    let os = straight(orig);
+    close(copy_rgb, [os[0] * 0.5, os[1] * 0.5, os[2] * 0.5, 0.5]);
+    // rgb-only on a completely transparent current pixel remains transparent.
+    close(
+        composite_pixel(CLEAR, orig, 1.0, "in-front", true, [0, 0]),
+        CLEAR,
+    );
+}
+
+#[test]
+fn composite_extra_blend_modes_and_alpha_modes_match_formulas() {
+    let b = [0.6, 0.6, 0.6, 1.0];
+    let s = [0.7, 0.7, 0.7, 1.0];
+    // linear-burn: 0.6 + 0.7 - 1 = 0.3
+    close(
+        composite_pixel(b, s, 1.0, "linear-burn", false, [0, 0]),
+        [0.3, 0.3, 0.3, 1.0],
+    );
+    // vivid-light (s > 0.5): b / (1 - (2*0.7 - 1)) = 0.6 / 0.6 = 1.0
+    close(
+        composite_pixel(b, s, 1.0, "vivid-light", false, [0, 0]),
+        [1.0, 1.0, 1.0, 1.0],
+    );
+    // pin-light (s > 0.5): max(0.6, 0.4) = 0.6; (s <= 0.5): min(0.6, 0.4) = 0.4
+    close(
+        composite_pixel(b, s, 1.0, "pin-light", false, [0, 0]),
+        [0.6, 0.6, 0.6, 1.0],
+    );
+    close(
+        composite_pixel(b, [0.2, 0.2, 0.2, 1.0], 1.0, "pin-light", false, [0, 0]),
+        [0.4, 0.4, 0.4, 1.0],
+    );
+    // hard-mix: 0.6 + 0.7 >= 1 -> 1.0; 0.6 + 0.2 < 1 -> 0.0
+    close(
+        composite_pixel(b, s, 1.0, "hard-mix", false, [0, 0]),
+        [1.0, 1.0, 1.0, 1.0],
+    );
+    close(
+        composite_pixel(b, [0.2, 0.2, 0.2, 1.0], 1.0, "hard-mix", false, [0, 0]),
+        [0.0, 0.0, 0.0, 1.0],
+    );
+
+    // Stencil/silhouette/alpha-add/premultiplied-over ignore rgb-only: on.
+    let curr = [0.8, 0.0, 0.0, 0.8];
+    let half_orig = [0.0, 0.5, 0.0, 0.5];
+    close(
+        composite_pixel(curr, half_orig, 1.0, "stencil-alpha", true, [0, 0]),
+        [0.4, 0.0, 0.0, 0.4],
+    );
+    close(
+        composite_pixel(curr, half_orig, 0.5, "stencil-alpha", true, [0, 0]),
+        [0.6, 0.0, 0.0, 0.6],
+    );
+    close(
+        composite_pixel(curr, half_orig, 1.0, "silhouette-alpha", true, [0, 0]),
+        [0.4, 0.0, 0.0, 0.4],
+    );
+    close(
+        composite_pixel(curr, half_orig, 1.0, "alpha-add", true, [0, 0]),
+        [0.5, 0.5, 0.0, 1.0],
+    );
+    close(
+        composite_pixel(curr, [0.5, 0.2, 0.0, 0.5], 1.0, "premultiplied-over", true, [0, 0]),
+        [0.9, 0.2, 0.0, 0.9],
+    );
+    // Zero opacity leaves curr untouched in all modes.
+    for mode in COMPOSITE_MODES {
+        close(
+            composite_pixel(curr, half_orig, 0.0, mode, true, [0, 0]),
+            curr,
+        );
+    }
+}
+
+#[test]
+fn composite_effect_supports_mix_and_space_original() {
+    let mut pixels = Pixels::from_data(2, 1, vec![[0.0, 0.0, 1.0, 1.0], CLEAR]);
+    let orig = Pixels::from_data(2, 1, vec![[1.0, 0.0, 0.0, 1.0], [1.0, 0.0, 0.0, 1.0]]);
+    let space = Space {
+        original: Some(crate::effect::Drawing::Cpu(orig)),
+        ..Space::default()
+    };
+    let half = Effect::new("composite-original", &[("mode", ParamValue::Choice(0))])
+        .unwrap()
+        .with_mix(0.5)
+        .unwrap();
+    half.apply(&mut pixels, &space);
+    close(pixels.get(0, 0), [0.5, 0.0, 0.5, 1.0]);
+    close(pixels.get(1, 0), CLEAR);
 }
 
 #[test]

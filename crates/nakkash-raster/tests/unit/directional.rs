@@ -18,6 +18,7 @@ fn space(transform: Affine, width: f64, height: f64) -> Space {
         sound: None,
         outline: None,
         totals: Vec::new(),
+        original: None,
     }
 }
 
