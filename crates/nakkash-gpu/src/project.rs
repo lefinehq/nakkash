@@ -50,6 +50,7 @@ impl Gpu {
             Texels::Bytes { width, height, .. } => (true, (width, height)),
             Texels::Floats(pixels) => (false, (pixels.width(), pixels.height())),
             Texels::Held(held) => (false, (held.width(), held.height())),
+            Texels::Levels(held) => (true, (held.width(), held.height())),
         };
         let sizes = chain_sizes(bw, bh);
         let mut offsets = Vec::with_capacity(sizes.len());
@@ -82,6 +83,21 @@ impl Gpu {
                     chain.buffer(),
                     0,
                     Some(grid_bytes(bw, bh)),
+                );
+            }
+            // Back to the bytes the levels were widened from, at the
+            // chain's start.
+            Texels::Levels(held) => {
+                let count = grid(held).count();
+                let (groups, row) = pixel_groups(count);
+                self.kernels.pack.dispatch(
+                    &self.device,
+                    batch.encoder(),
+                    "pack_levels",
+                    &Params::new().u32(count).u32(row),
+                    chain.buffer(),
+                    &[grid(held).buffer()],
+                    groups,
                 );
             }
         }

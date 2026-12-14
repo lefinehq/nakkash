@@ -1,0 +1,12 @@
+{"nakkash":1,"size":"480x480","fps":24,"dur":"3s","bg":"#101426",
+"layers":[
+{"id":"key","light":"directional","color":"#FFF0D8","position":[80,-200],"z":-500,"target":[240,240],"anim":{"x":"80 -> 400 @0-3s in-out-sine","intensity":"1 -> 0.7 @0-3s","color":"#FFF0D8 -> #FFD0A0 @1-3s"}},
+{"id":"fill","light":"ambient","color":"#4250C8","intensity":0.35},
+{"id":"rim","light":"directional","color":"#9FF0FF","intensity":0.8,"position":[480,120],"z":600,"target":[240,240]},
+{"id":"site","light":"point","color":"#FFB547","intensity":1.2,"falloff":"inverse-square","radius":120,"position":[150,360],"z":-40,"anim":{"radius":"120 -> 200 @0-3s in-out-sine"}},
+{"id":"lamp","light":"spot","cone":50,"cone-feather":12,"falloff":"smooth","radius":700,"position":[360,300],"z":-300,"target":[360,380],"anim":{"cone":"50 -> 70 @0-2s","cone-feather":"12 -> 4 @1-3s"}},
+{"id":"slab","rect":"200x120","fill":"#5D63E0","3d":true,"at":"240 140","rim":0.6,"bands":3,"band-softness":0.2,"anim":{"rotate-y":"-40 -> 40 @0-3s linear","rotate-x":"20 -> -20 @0-3s in-out-sine"}},
+{"id":"tile","rect":"160x160 r16","fill":"#E8E2D6","3d":true,"at":"150 360","rotate-x":70,"diffuse":0.9,"specular":0.6,"shininess":24,"metal":0.3,"rim-power":3,"ambient":0.8},
+{"id":"floor","rect":"200x160","fill":"#C9CED8","3d":true,"at":"360 380","rotate-x":80,"anim":{"ambient":"0.5 -> 1 @0-3s","diffuse":"1 -> 0.7 @0-3s","specular":"0 -> 0.4 @0-3s","shininess":"8 -> 64 @0-3s","metal":"0 -> 1 @0-3s","rim":"0 -> 0.5 @0-3s","rim-power":"2 -> 4 @0-3s","bands":"0 -> 4 @0-3s","band-softness":"0 -> 0.5 @0-3s"}},
+{"id":"flat","rect":"60x20","fill":"#F2F3F7","at":"240 460"}
+]}

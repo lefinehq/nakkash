@@ -187,6 +187,14 @@ impl Value {
         }
     }
 
+    /// The colour, straight RGBA from 0 to 1, for a [`Value::Color`].
+    pub fn as_color(&self) -> Option<[f64; 4]> {
+        match self {
+            Value::Color(c) => Some(*c),
+            _ => None,
+        }
+    }
+
     /// The three angles, for a [`Value::Orientation`].
     pub fn as_orientation(&self) -> Option<[f64; 3]> {
         match self {

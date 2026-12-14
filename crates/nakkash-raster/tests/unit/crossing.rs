@@ -13,7 +13,7 @@ fn plane(colour: [f32; 3], nearness: [f64; 3]) -> Plane {
     Plane {
         pixels: Pixels::from_data(W, H, vec![[r, g, b, 1.0]; usize::from(W) * usize::from(H)]),
         opacity: 1.0,
-        nearness,
+        nearness: Nearness::Flat(nearness),
     }
 }
 

@@ -970,6 +970,7 @@ fn only_on_value(key: &str) -> &'static str {
         "style" => r#"{"tracking":20}"#,
         "runs" | "paragraphs" | "animate" => "[]",
         "ik" => r#""goal""#,
+        "falloff" => r#""smooth""#,
         _ => "true",
     }
 }

@@ -213,6 +213,7 @@ pub fn parts_animator(
                     },
                 ],
                 listen: None,
+                repeat: None,
             }
         })
         .collect();

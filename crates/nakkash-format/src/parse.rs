@@ -74,6 +74,15 @@ pub mod key {
     pub const PIVOT: &str = "pivot";
     /// A layer that draws nothing and is the viewpoint of its composition's 3D layers.
     pub const CAMERA: &str = "camera";
+    /// A light (D159): the kind of light the layer is, which draws nothing.
+    pub const LIGHT: &str = "light";
+    /// Layer key: how a point or spot light fades with distance (D159).
+    pub const FALLOFF: &str = "falloff";
+    /// A sphere (D160): its radius in px, the resting value of its
+    /// `radius` row.
+    pub const SPHERE: &str = "sphere";
+    /// Layer key: the profile of a solid's bevel (D161).
+    pub const BEVEL_SHAPE: &str = "bevel-shape";
     /// A layer that draws nothing, for others to move with, and that runs
     /// for a length from its anchor (D127).
     pub const BONE: &str = "bone";
@@ -145,6 +154,8 @@ pub mod key {
     pub const THREE_D: &str = "3d";
     /// Layer key: how the layer turns by itself.
     pub const AUTO_ORIENT: &str = "auto-orient";
+    /// Layer key: the outline the layer rides (D158).
+    pub const ALONG: &str = "along";
     /// Layer key: the check rules the layer breaks on purpose.
     pub const CHECK: &str = "check";
     /// Layer key: the only cameras the layer is seen through.
@@ -220,7 +231,7 @@ pub const COMP_REQUIRED: [&str; 3] = [key::SIZE, key::DUR, key::LAYERS];
 /// The keys allowed on a layer besides property names, in the order of
 /// `LayerDoc`'s fields. A property in the registry is also a layer key,
 /// holding its resting value; [`layer_keys`] lists both.
-pub const LAYER_KEYS: [&str; 48] = [
+pub const LAYER_KEYS: [&str; 53] = [
     key::ID,
     key::INHERITS,
     key::TEXT,
@@ -233,6 +244,10 @@ pub const LAYER_KEYS: [&str; 48] = [
     key::AUDIO,
     key::PIVOT,
     key::CAMERA,
+    key::LIGHT,
+    key::FALLOFF,
+    key::SPHERE,
+    key::BEVEL_SHAPE,
     key::BONE,
     key::FONT,
     key::FILL,
@@ -266,6 +281,7 @@ pub const LAYER_KEYS: [&str; 48] = [
     key::MBLUR,
     key::THREE_D,
     key::AUTO_ORIENT,
+    key::ALONG,
     key::CHECK,
     key::SEEN_BY,
     key::HIDDEN_FROM,

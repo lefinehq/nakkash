@@ -9,7 +9,7 @@
 use kurbo::Rect;
 
 use super::Context;
-use crate::parse::key::{ANIM, IK, IN, OUT, PARENT, THREE_D};
+use crate::parse::key::{ALONG, ANIM, IK, IN, OUT, PARENT, THREE_D};
 use crate::preset::lookup;
 use crate::property::Prop;
 use crate::shorthand::{Bone, Ik, POLE, STRETCH};
@@ -105,7 +105,41 @@ pub(super) fn chains(layers: &[Layer], context: &Context) -> Result<()> {
         found.push(chain);
     }
     solve_order(layers, &found)?;
-    camera_off_chains(layers, &found)
+    camera_off_chains(layers, &found)?;
+    rides_off_chains(layers, &found)
+}
+
+/// No layer that rides an outline moves with a bone a chain turns, nor
+/// does the outline's layer ([D158]): rides are placed before any chain
+/// is solved, so that a chain may reach for a layer that rides.
+///
+/// [D158]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D158-a-layer-may-ride-an-outline-by-arc-length.md
+fn rides_off_chains(layers: &[Layer], chains: &[Chain]) -> Result<()> {
+    let turned = |k: usize| chains.iter().any(|c| c.upper == k || c.lower == k);
+    for (i, layer) in layers.iter().enumerate() {
+        let Some(along) = &layer.along else {
+            continue;
+        };
+        // Validation has checked that the outline's layer is in the list.
+        let ridden = layers.iter().position(|l| l.id == along.layer);
+        let placed = ancestry(layers, i)
+            .skip(1)
+            .chain(ridden.into_iter().flat_map(|r| ancestry(layers, r)));
+        if let Some(bone) = placed.into_iter().find(|&k| turned(k)) {
+            return Err(Diagnostic::new(
+                Kind::Conflict,
+                format!(
+                    "`{}` rides `{}/{}`, whose place depends on `{}`, which `{IK}` turns, and a \
+                     ride is placed before any chain is solved",
+                    layer.id, along.layer, along.item, layers[bone].id
+                ),
+            )
+            .at(ALONG)
+            .under(Place::of_layer(&layer.id))
+            .expected("an outline whose layer, and a rider whose parents, no chain turns"));
+        }
+    }
+    Ok(())
 }
 
 /// No camera moves with a bone a chain turns: the camera is placed first,

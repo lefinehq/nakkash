@@ -1,10 +1,15 @@
 //! Whether a key fits the layer drawn so far, by the format's tables and
 //! the rows of [`forms`](super::forms): the layer property rows only a 3D
-//! layer, a camera or a layer that plays content may set
-//! (`Prop::DEPTH`, `Prop::CAMERA`, `Prop::PLAYED`), the keys only some
+//! layer, a camera, a layer that plays content or one that rides an
+//! outline may set (`Prop::DEPTH`, `Prop::CAMERA`, `Prop::PLAYED`,
+//! `Prop::ALONG_PROGRESS`), the rows of lights by their kind and the
+//! material of the 3D layers they shade (`Prop::LIGHT`, `Prop::MATERIAL`,
+//! D159), a sphere's colour and radius (`Prop::SPHERE`, D160), a solid's
+//! rows on a 3D `rect` or `shapes` layer (`Prop::SOLID`, D161), the keys only some
 //! contents take (`ONLY_ON`), and a row's own needs, keys apart and
 //! contents it is not drawn on.
 
+use nakkash_format::light::LightKind;
 use nakkash_format::preset::{PresetSpec, builtin_presets};
 use nakkash_format::property::Prop;
 use nakkash_format::shorthand::Behaviour;
@@ -21,14 +26,56 @@ pub fn property(name: &str, layer: &Map<String, Value>, content: &str) -> bool {
         return true;
     };
     let camera = content == key::CAMERA;
-    let deep = camera || layer.get(key::THREE_D) == Some(&Value::Bool(true));
+    let light = light_kind(layer, content);
+    // A sphere is always 3D, and its surface has a colour and a radius
+    // (D160).
+    let sphere = content == key::SPHERE;
+    let deep =
+        camera || sphere || light.is_some() || layer.get(key::THREE_D) == Some(&Value::Bool(true));
     let depth = deep || !Prop::DEPTH.contains(&prop);
-    let aims = camera || !Prop::CAMERA.contains(&prop);
+    let takes = |kind: &LightKind| kind.takes(prop.name());
+    let aims = camera || light.is_some_and(takes) || !Prop::CAMERA.contains(&prop);
+    // A light takes the light rows of its kind, and no other layer any.
+    let lights = match light {
+        Some(kind) => !(Prop::LIGHT.contains(&prop) || Prop::AIM.contains(&prop)) || takes(kind),
+        None => !Prop::LIGHT.contains(&prop) || (sphere && Prop::SPHERE.contains(&prop)),
+    };
+    // Lights shade the 3D layers that draw.
+    let shaded = !Prop::MATERIAL.contains(&prop) || (deep && !camera && light.is_none());
     let plays = Prop::PLAYED
         .iter()
         .find(|(played, _)| *played == prop)
         .is_none_or(|(_, contents)| contents.contains(&content));
-    depth && aims && plays
+    // `along-progress` places a layer on the outline it rides (D158).
+    let rides = prop != Prop::ALONG_PROGRESS || layer.contains_key(key::ALONG);
+    // A solid is a 3D `rect` or `shapes` layer that rests `extrude`, with no
+    // mask, finish or collapse (D161).
+    let solid = !Prop::SOLID.contains(&prop)
+        || (layer.get(key::THREE_D) == Some(&Value::Bool(true))
+            && (content == key::RECT || content == key::SHAPES)
+            && (prop == Prop::EXTRUDE || layer.contains_key(Prop::EXTRUDE.name()))
+            && ![key::MASK, key::FINISH, key::COLLAPSE]
+                .iter()
+                .any(|k| layer.contains_key(*k)));
+    depth && aims && plays && rides && lights && shaded && solid
+}
+
+/// Whether the layer written as `layer` is a solid: it sets or animates a
+/// row of `Prop::SOLID` (D161).
+fn solid(layer: &Map<String, Value>) -> bool {
+    let anim = layer.get(key::ANIM).and_then(Value::as_object);
+    Prop::SOLID.iter().any(|prop| {
+        layer.contains_key(prop.name()) || anim.is_some_and(|a| a.contains_key(prop.name()))
+    })
+}
+
+/// The kind of light a layer of `content` written as `layer` is, if it is
+/// a light.
+fn light_kind(layer: &Map<String, Value>, content: &str) -> Option<&'static LightKind> {
+    (content == key::LIGHT)
+        .then(|| layer.get(key::LIGHT)?.as_str())
+        .flatten()
+        .and_then(nakkash_format::light::light_kind)
 }
 
 /// Whether the item row `name` of `registry` may be set or animated on the
@@ -91,7 +138,12 @@ pub fn key(of: &Row, layer: &Map<String, Value>, content: &str) -> bool {
         .find(|only| only.key == of.key)
         .is_none_or(|only| only.contents.contains(&content));
     let needs = of.needs.iter().all(|need| layer.contains_key(*need));
-    only && needs && !of.not_on.contains(&content) && apart(of.key, layer)
+    // `falloff` only on a light whose kind fades.
+    let fades =
+        of.key != key::FALLOFF || light_kind(layer, content).is_some_and(|k| k.takes(of.key));
+    // A solid's walls follow its drawing: no mask, finish or collapse.
+    let unsolid = ![key::MASK, key::FINISH, key::COLLAPSE].contains(&of.key) || !solid(layer);
+    only && needs && fades && unsolid && !of.not_on.contains(&content) && apart(of.key, layer)
 }
 
 /// Whether no key of `layer` is kept apart from `name`, or from the

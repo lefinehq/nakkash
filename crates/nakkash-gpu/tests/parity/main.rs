@@ -23,6 +23,7 @@ mod distort;
 mod effects;
 mod frames;
 mod generate;
+mod lights;
 mod masks;
 mod mosaic;
 mod pins;
@@ -50,6 +51,12 @@ const TOLERANCES: &[(&str, f32)] = &[
     ("drop-shadow", 1e-4),
     ("chain", 5e-5),
     ("plane", 1e-4),
+    // Lights on a plane (D162): single precision from the eye, the CPU's
+    // double; measured 1.1e-6, at a soft band's edge.
+    ("lights", 5e-6),
+    // The same rounded to whole 8-bit levels: a channel within a float's
+    // rounding of half a level takes the other side, one level off.
+    ("lights-levels", 4e-3),
     // A corner pin's box filter: a probe's count and its copy are whole
     // numbers chosen from a float, so a px on the edge of a choice reads
     // a neighbouring grid of probes.

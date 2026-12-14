@@ -620,3 +620,187 @@ fn keys_that_draw_one_outline_with_different_vertex_counts_are_constant() {
 fn a_path_key_without_vertices_among_keys_with_some_is_rejected() {
     paths(&[(0.0, "M0,0 L100,0 Z"), (10.0, "")]);
 }
+
+/// How a track repeats: `after` past its keys and `before` ahead of them.
+fn repeat(after: &str, before: &str, count: Option<u32>) -> Option<Repeat> {
+    let named = |name| nakkash_format::repeat::RepeatSpec::named(name).expect("a repeat");
+    Some(Repeat {
+        after: named(after),
+        before: named(before),
+        count,
+    })
+}
+
+/// 0 to 10 straight over frames 10 to 20 at 10 fps, repeating as given.
+fn ramp(after: &str, before: &str, count: Option<u32>) -> Track {
+    numbers(vec![
+        key(10.0, n(0.0), Curve::Linear),
+        key(20.0, n(10.0), Curve::Linear),
+    ])
+    .repeating(repeat(after, before, count))
+}
+
+fn number_at(track: &Track, frame: f64) -> f64 {
+    track.sample(frame).as_number().expect("a number")
+}
+
+#[rstest]
+#[case::hold("hold", 35.0, 10.0)]
+#[case::cycle("cycle", 25.0, 5.0)]
+#[case::cycle_end_of_a_lap("cycle", 30.0, 10.0)]
+#[case::cycle_start_of_a_lap("cycle", 31.0, 1.0)]
+#[case::ping_pong_back("ping-pong", 23.0, 7.0)]
+#[case::ping_pong_forth("ping-pong", 33.0, 3.0)]
+#[case::continue_on("continue", 25.0, 15.0)]
+#[case::continue_two_laps("continue", 45.0, 35.0)]
+fn a_track_repeats_after_its_keys(#[case] name: &str, #[case] frame: f64, #[case] want: f64) {
+    assert!(close(number_at(&ramp(name, "hold", None), frame), want));
+}
+
+#[rstest]
+#[case::hold("hold", 5.0, 0.0)]
+#[case::cycle("cycle", 5.0, 5.0)]
+#[case::ping_pong("ping-pong", 7.0, 3.0)]
+#[case::continue_back("continue", 5.0, -5.0)]
+fn a_track_repeats_before_its_keys(#[case] name: &str, #[case] frame: f64, #[case] want: f64) {
+    assert!(close(number_at(&ramp("hold", name, None), frame), want));
+}
+
+#[test]
+fn a_count_holds_where_the_last_lap_ends() {
+    let track = ramp("continue", "hold", Some(2));
+    assert!(close(number_at(&track, 35.0), 25.0));
+    assert!(close(number_at(&track, 99.0), 30.0));
+}
+
+#[test]
+fn keys_that_span_no_time_do_not_repeat() {
+    let track =
+        numbers(vec![key(10.0, n(3.0), Curve::Linear)]).repeating(repeat("cycle", "cycle", None));
+    assert!(close(number_at(&track, 50.0), 3.0));
+    assert!(close(number_at(&track, 0.0), 3.0));
+}
+
+#[test]
+fn points_continue_by_their_change() {
+    let track = Track::new(
+        ValueType::Point,
+        vec![
+            KeySpec::linear(0.0, p(0.0, 0.0)),
+            KeySpec::linear(10.0, p(40.0, -10.0)),
+        ],
+        10.0,
+        false,
+    )
+    .repeating(repeat("continue", "hold", None));
+    assert_eq!(track.sample(25.0), p(100.0, -25.0));
+}
+
+#[test]
+fn a_moment_does_not_cross_a_cycles_jump_back() {
+    // The frame at the end of a lap; a moment a little later lies in the
+    // next lap, past the jump back to 0: it keeps the lap's end.
+    let track = ramp("cycle", "hold", None);
+    assert!(close(
+        track.sample_near(30.5, 30.0).as_number().unwrap(),
+        10.0
+    ));
+    // Backwards from the start of a lap, it keeps the lap's start.
+    assert!(close(
+        track.sample_near(29.5, 30.2).as_number().unwrap(),
+        0.0
+    ));
+    // Within one lap, it reads the lap.
+    assert!(close(
+        track.sample_near(25.5, 25.0).as_number().unwrap(),
+        5.5
+    ));
+}
+
+#[test]
+fn a_moment_crosses_into_a_lap_that_joins() {
+    let track = ramp("continue", "hold", None);
+    assert!(close(
+        track.sample_near(20.5, 19.8).as_number().unwrap(),
+        10.5
+    ));
+    let track = ramp("ping-pong", "hold", None);
+    assert!(close(
+        track.sample_near(20.5, 19.8).as_number().unwrap(),
+        9.5
+    ));
+}
+
+#[test]
+fn the_total_of_a_cycled_rate_adds_a_lap_each_lap() {
+    // 0 to 10 a second over one second, from 1 s: 5 a lap.
+    let integral = ramp("cycle", "hold", None).integral(10.0, None);
+    for (seconds, total) in [(1.0, 0.0), (2.0, 5.0), (3.0, 10.0), (4.5, 15.0 + 1.25)] {
+        assert!(
+            close(integral.at(seconds), total),
+            "{seconds}: {}",
+            integral.at(seconds)
+        );
+    }
+}
+
+#[test]
+fn the_total_of_a_continued_rate_grows_as_its_rate_does() {
+    // The rate is 10·(t − 1) from 1 s on: the total is 5·(t − 1)².
+    let integral = ramp("continue", "hold", None).integral(10.0, None);
+    for seconds in [1.5, 2.0, 3.0, 4.25] {
+        let want = 5.0 * (seconds - 1.0) * (seconds - 1.0);
+        assert!(close(integral.at(seconds), want), "{seconds}");
+    }
+}
+
+#[test]
+fn the_total_of_a_rate_repeated_before_its_keys_starts_at_zero() {
+    // Keys from 1 s cycled before them too: the rate is 10·frac(t) from 0.
+    let integral = ramp("cycle", "cycle", None).integral(10.0, None);
+    assert!(close(integral.at(0.5), 1.25));
+    assert!(close(integral.at(1.0), 5.0));
+    assert!(close(integral.at(2.5), 5.0 + 5.0 + 1.25));
+}
+
+#[test]
+fn a_ping_pong_eased_rate_totals_the_same_each_way() {
+    let track = numbers(vec![
+        key(0.0, n(0.0), "in-out-cubic".parse().unwrap()),
+        key(10.0, n(8.0), Curve::Linear),
+    ])
+    .repeating(repeat("ping-pong", "hold", None));
+    let integral = track.integral(10.0, None);
+    let (one, two, four) = (integral.at(1.0), integral.at(2.0), integral.at(4.0));
+    assert!(close(two, 2.0 * one), "{one} {two}");
+    assert!(close(four, 4.0 * one), "{one} {four}");
+}
+
+#[test]
+fn a_repeated_total_is_clamped_and_held_past_its_count() {
+    // `continue` would take the rate to 20 in lap one; clamped to 12.
+    let integral = ramp("continue", "hold", Some(1)).integral(10.0, Some((0.0, 12.0)));
+    // Lap one: 10 to 12 for 0.2 s, then 12: 2.2 + 9.6, within what its
+    // straight parts make of the kink where the clamp starts.
+    let lap = integral.at(3.0) - integral.at(2.0);
+    assert!((lap - (2.2 + 9.6)).abs() < 2e-3, "{lap}");
+    // Past the one counted lap, it holds at 20, clamped to 12.
+    assert!(close(integral.at(5.0) - integral.at(4.0), 12.0));
+}
+
+#[test]
+fn a_repeated_total_worked_out_up_to_a_time_is_exact_up_to_it() {
+    let integral = ramp("cycle", "hold", None).integral(10.0, None);
+    let until = integral.until(3.5);
+    for seconds in [0.0, 1.2, 2.0, 3.5] {
+        assert!(close(until.at(seconds), integral.at(seconds)));
+    }
+    assert!(until.pieces().windows(2).all(|w| w[0].start <= w[1].start));
+    // A total that does not repeat is all there already.
+    let plain = numbers(vec![
+        key(0.0, n(1.0), Curve::Linear),
+        key(10.0, n(2.0), Curve::Linear),
+    ])
+    .integral(10.0, None);
+    assert_eq!(plain.until(99.0), plain);
+}
