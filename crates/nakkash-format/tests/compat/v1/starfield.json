@@ -1,0 +1,5 @@
+{"nakkash":1,"size":"240x120","fps":24,"dur":"1s","bg":"#000000",
+"layers":[
+{"id":"sky","rect":"240x120","fill":"#E0E8FF","at":"120 60","fx":[{"starfield":0.5,"scatter":80,"phase":45,"spacing":3,"size":150,"blend":0.1,"anim":{"speed":"0.5 -> 1 @0-1s"}}]},
+{"id":"tinted","rect":"100x100","fill":"#FFD040","at":"60 60","fx":[{"starfield":1}]}
+]}

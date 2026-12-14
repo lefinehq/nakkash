@@ -604,21 +604,47 @@ mod effects {
         assert!(import.json["layers"][0].get("fx").is_none());
     }
 
+    #[rstest::rstest]
+    #[case::particle_world("CC Particle World")]
+    #[case::particular("tc Particular")]
+    fn an_effect_drawing_in_place_of_its_layer_leaves_it_drawing_nothing(#[case] effect: &str) {
+        let import = imported(vec![transform(vec![]), group(effect, vec![])]).expect("imports");
+        let layer = &import.json["layers"][0];
+        assert_eq!(layer["pivot"], true);
+        assert!(
+            layer.get("shapes").is_none() && layer.get("fx").is_none(),
+            "{layer}"
+        );
+        let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
+        let drawn = format!("layers whose `{effect}` draws in their place (drawn as nothing)");
+        assert!(what.contains(&drawn.as_str()), "{what:?}");
+        assert!(what.contains(&format!("`{effect}`").as_str()), "{what:?}");
+    }
+
+    /// CC Star Burst becomes `starfield`, each of its parameters the
+    /// property of the same meaning, and is no longer reported.
     #[test]
-    fn an_effect_drawing_in_place_of_its_layer_leaves_it_drawing_nothing() {
-        for effect in ["CC Particle World", "CC Star Burst"] {
-            let import = imported(vec![transform(vec![]), group(effect, vec![])]).expect("imports");
-            let layer = &import.json["layers"][0];
-            assert_eq!(layer["pivot"], true);
-            assert!(
-                layer.get("shapes").is_none() && layer.get("fx").is_none(),
-                "{layer}"
-            );
-            let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
-            let drawn = format!("layers whose `{effect}` draws in their place (drawn as nothing)");
-            assert!(what.contains(&drawn.as_str()), "{what:?}");
-            assert!(what.contains(&format!("`{effect}`").as_str()), "{what:?}");
+    fn a_star_burst_becomes_a_starfield() {
+        let rows = [
+            ("0001", 50.0),
+            ("0002", 0.01),
+            ("0003", 90.0),
+            ("0004", 8.0),
+            ("0005", 40.0),
+            ("0006", 0.25),
+        ]
+        .map(|(n, v)| Child::Property(number(&format!("CC Star Burst-{n}"), v)))
+        .to_vec();
+        let import = imported(vec![group("CC Star Burst", rows)]).expect("imports");
+        let fx = &import.json["layers"][0]["fx"][0];
+        let want = json!({
+            "starfield": 0.01, "scatter": 50, "phase": 90, "spacing": 8, "size": 40, "blend": 0.25
+        });
+        for (key, value) in want.as_object().expect("an object") {
+            assert_eq!(fx[key], *value, "{key}: {fx}");
         }
+        let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
+        assert!(!what.iter().any(|w| w.contains("Star Burst")), "{what:?}");
     }
 
     /// CC Particle Systems II's Particle Type, Line (1) when the project
