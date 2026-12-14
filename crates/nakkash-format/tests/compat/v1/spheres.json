@@ -1,0 +1,15 @@
+{"nakkash":1,"size":"480x480","fps":24,"dur":"3s","bg":"#0E1124",
+"layers":[
+{"id":"cam","camera":true,"position":[240,240],"z":-600,"target":[240,250],"target-z":300,"anim":{"x":"240 -> 120 @0-3s in-out-sine","y":"240 -> 180 @0-3s in-out-sine"}},
+{"id":"key","light":"directional","color":"#FFF0D8","position":[40,-120],"z":-200,"target":[240,240],"target-z":300},
+{"id":"fill","light":"ambient","color":"#4250C8","intensity":0.3},
+{"id":"rim","light":"directional","color":"#9FF0FF","intensity":0.7,"position":[520,160],"z":800,"target":[240,240],"target-z":300},
+{"id":"site","light":"point","color":"#FFB547","intensity":1.1,"falloff":"inverse-square","radius":160,"position":[360,330],"z":120},
+{"id":"backdrop","rect":"900x900","fill":"#262B55","3d":true,"at":"240 240","z":700},
+{"id":"planet","sphere":120,"color":"#3A3EA6","at":"240 250","z":300,"rim":0.7,"bands":3,"band-softness":0.25,"specular":0.3,"shininess":20,"anim":{"rotate-y":"-20 -> 40 @0-3s linear"}},
+{"id":"ring","shapes":[{"ellipse":[380,380]},{"stroke":"#E8C67A","width":46}],"3d":true,"at":"240 250","z":300,"rotate-x":72,"rotate-y":-12,"opacity":0.85,"diffuse":0.8,"ambient":0.9},
+{"id":"moon","sphere":34,"color":"#D8D4CC","at":"110 150","z":160,"specular":0.5,"shininess":40,"anim":{"x":"110 -> 380 @0-3s in-out-sine","z":"160 -> 420 @0-3s in-out-sine","radius":"34 -> 40 @0-3s","color":"#D8D4CC -> #F2B8A0 @1-3s"}},
+{"id":"egg","sphere":30,"color":"#7FE0B0","at":"390 380","z":200,"scale":[1,1.5],"scale-z":0.6,"rotate":20,"metal":0.4,"specular":0.6},
+{"id":"dust","sphere":12,"color":"#FFFFFF","at":"300 120","z":250,"opacity":0.6,"fx":[{"glow":8,"threshold":0.2,"intensity":1.2}]},
+{"id":"label","rect":"120x24","fill":"#F2F3F7","at":"240 440"}
+]}

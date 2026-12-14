@@ -115,6 +115,18 @@ pub enum NodeContent {
         /// It turns to look at its `target`.
         aim: bool,
     },
+    /// Nothing; a light that shades its composition's 3D nodes ([D159]).
+    ///
+    /// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
+    Light(nakkash_format::LightContent),
+    /// A sphere round the node's origin ([D160]), its radius at rest: the
+    /// box it sits in before its `radius` row moves.
+    ///
+    /// [D160]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D160-a-sphere-is-a-3d-layer-drawn-exactly-per-px.md
+    Sphere {
+        /// Its radius at rest, in px.
+        radius: f64,
+    },
     /// Nothing of its own; its effects apply to what is below it.
     Filter,
 }
@@ -337,6 +349,15 @@ pub struct Node {
     pub three_d: bool,
     /// How it turns by itself, along its path or to face the camera.
     pub auto_orient: nakkash_format::AutoOrient,
+    /// The outline it rides, if it rides one ([D158]): its position and
+    /// depth add to the point `along-progress` of the way along it.
+    ///
+    /// [D158]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D158-a-layer-may-ride-an-outline-by-arc-length.md
+    pub along: Option<crate::Ride>,
+    /// The profile of its bevel when it is a solid ([D161]).
+    ///
+    /// [D161]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D161-a-3d-layer-may-be-extruded-into-a-lit-solid.md
+    pub bevel_shape: &'static nakkash_format::solid::BevelShape,
     /// The cameras of its own list it is seen through ([D133]).
     ///
     /// [D133]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D133-a-layer-may-be-seen-through-some-cameras-only.md

@@ -104,6 +104,13 @@ pub enum ContentState {
     /// Nothing; a viewpoint, which [`FrameState::view`] is made from when
     /// it is the composition's camera.
     Camera,
+    /// Nothing; a light, which [`FrameState::lights`] holds while it shows.
+    Light,
+    /// A sphere round the node's origin, of the radius its `radius` row
+    /// gives at this frame ([D160]).
+    ///
+    /// [D160]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D160-a-sphere-is-a-3d-layer-drawn-exactly-per-px.md
+    Sphere,
     /// Nothing of its own; its effects apply to what is below it.
     Filter,
 }
@@ -282,6 +289,12 @@ pub struct FrameState {
     /// The camera its 3D nodes are seen through: the last camera node that
     /// shows, or the default camera.
     pub view: crate::space::View,
+    /// The lights that shade its 3D nodes ([D159]): each light node that
+    /// shows and is seen through the camera, in paint order. Empty, its 3D
+    /// nodes are drawn unlit.
+    ///
+    /// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
+    pub lights: Vec<crate::Light>,
 }
 
 /// The axis-aligned box `rect` covers through `transform`, with trig dust

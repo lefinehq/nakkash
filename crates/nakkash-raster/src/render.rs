@@ -27,6 +27,7 @@ use crate::pixels::Pixels;
 use crate::projected::{self, Buffer, Density, Extent, Filter, Landing, Plan};
 use crate::reads::Reads;
 use crate::screen::{self, Laid, Screen};
+use crate::shade::{self, Lighting};
 use crate::style::{Color, DrawStyle, StrokeStyle, WidthSpace};
 
 /// How the rasteriser computes colours.
@@ -337,12 +338,25 @@ fn makes_pixels(layer: &Layer) -> bool {
         || children_make_pixels(layer)
 }
 
+/// The sphere `layer` draws, when it draws one alone ([D160]): what a
+/// crossing group resolves px by px by its surface's depth.
+///
+/// [D160]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D160-a-sphere-is-a-3d-layer-drawn-exactly-per-px.md
+pub(crate) fn sphere_of(layer: &Layer) -> Option<&crate::SphereDraw> {
+    match (layer.projection.is_none(), layer.children.as_slice()) {
+        (true, [Node::Sphere(sphere)]) => Some(sphere),
+        _ => None,
+    }
+}
+
 /// Whether a layer among `layer`'s children makes pixels ([`makes_pixels`]).
 fn children_make_pixels(layer: &Layer) -> bool {
-    layer
-        .children
-        .iter()
-        .any(|child| matches!(child, Node::Layer(layer) if makes_pixels(layer)))
+    layer.children.iter().any(|child| match child {
+        Node::Layer(layer) => makes_pixels(layer),
+        // A sphere is drawn per px by the rasteriser's own code.
+        Node::Sphere(_) => true,
+        Node::Path(_) | Node::Glyphs(_) | Node::Image(_) => false,
+    })
 }
 
 /// Whether `layer`, or a layer under it, blends by a mode only the float
@@ -872,6 +886,10 @@ impl<'a> Painter<'a> {
                 self.image(image, transform);
                 Ok(())
             }
+            Node::Sphere(sphere) => {
+                let drawn = sphere.draw(transform, self.width, self.height);
+                self.draw_pixels(Surface::Cpu(drawn))
+            }
         })
     }
 
@@ -1217,7 +1235,7 @@ impl<'a> Painter<'a> {
             filter: Filter::Footprint,
         };
         let clip = layer.shown_clip();
-        let laid = self.laid_by(wide, high, &[landing], 1.0, |sub| {
+        let laid = self.laid_by(wide, high, &[landing], 1.0, None, |sub| {
             sub.on_plane(layer, steps, clip.as_ref(), local)
         })?;
         self.lay_drawn(layer, laid, opacity, parent)
@@ -1277,6 +1295,12 @@ impl<'a> Painter<'a> {
             )
             .expected("motion blur of a projected layer as `Projection::samples`"));
         }
+        if let Some(solid) = &projection.solid {
+            return match self.solid(layer, projection, solid, steps, parent)? {
+                Some((laid, _)) => self.lay_drawn(layer, laid, opacity, parent),
+                None => self.nothing_laid(layer.blend),
+            };
+        }
         let to_canvas = Homography::from(parent);
         let maps: Vec<Homography> = match projection.samples.is_empty() {
             true => vec![to_canvas * projection.matrix],
@@ -1288,10 +1312,73 @@ impl<'a> Painter<'a> {
             return self.nothing_laid(layer.blend);
         };
         let clip = layer.shown_clip();
-        let laid = self.laid(&plan, &maps, |sub| {
+        let lighting = projection.lighting.as_deref();
+        let laid = self.laid_lit(&plan, &maps, lighting, |sub| {
             sub.on_plane(layer, steps, clip.as_ref(), plan.local)
         })?;
         self.lay_drawn(layer, laid, opacity, parent)
+    }
+
+    /// What a solid draws on this painter's grid ([D161]), and how it casts
+    /// for the depth of its faces: its layer's content, masks and effects
+    /// drawn once on a buffer in its own coordinates, as a plane's are,
+    /// planned for every depth of the slab the canvas sees; that buffer
+    /// gives its caps and the colours of its walls and bevel
+    /// ([`crate::solid::Caster::draw`]). `None` when none of it shows.
+    ///
+    /// [D161]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D161-a-3d-layer-may-be-extruded-into-a-lit-solid.md
+    fn solid(
+        &self,
+        layer: &Layer,
+        projection: &Projection,
+        solid: &crate::SolidDraw,
+        steps: &Steps<'_>,
+        parent: Affine,
+    ) -> Result<Option<(Surface, crate::solid::Caster)>> {
+        let to_canvas = Homography::from(parent);
+        let maps = crate::solid::slices(to_canvas * projection.matrix, to_canvas * solid.back);
+        let extent = projected::extent(layer);
+        let reach = projected::read_reach(layer);
+        let density = Density::AtLeast(0.0);
+        let Some(plan) = Plan::at(extent, reach, &maps, self.width, self.height, density) else {
+            return Ok(None);
+        };
+        let Some(to_view) = Some(solid.from_parent * parent.inverse()).filter(Affine::is_finite)
+        else {
+            return Ok(None);
+        };
+        let per_unit = plan.local.determinant().abs().sqrt().max(1e-9);
+        let Some(caster) = crate::solid::Caster::new(
+            solid.clone(),
+            &layer.children,
+            crate::solid::CHORD / per_unit,
+            to_view,
+        ) else {
+            return Ok(None);
+        };
+        let mut sub = Painter::new(
+            plan.width,
+            plan.height,
+            self.options,
+            self.level,
+            Arc::clone(&self.reads),
+            self.accel,
+        );
+        if let Some(to_here) = plan
+            .landing(&maps, 0)
+            .and_then(|landing| landing.to_buffer.inverse())
+        {
+            sub.screen = self.screen.under(to_here);
+        }
+        let clip = layer.shown_clip();
+        sub.on_plane(layer, steps, clip.as_ref(), plan.local)?;
+        let cap = match sub.finish()? {
+            Drawn::Bytes(pixmap) => Pixels::from_pixmap(&pixmap),
+            Drawn::Floats(surface) => surface.into_pixels(self.accel)?,
+        };
+        let lighting = projection.lighting.as_deref();
+        let drawn = caster.draw(&cap, &plan, &maps, lighting, self.width, self.height);
+        Ok(Some((Surface::Cpu(drawn), caster)))
     }
 
     /// Draws a group of planes that cross ([D131]): each of its children,
@@ -1307,12 +1394,42 @@ impl<'a> Painter<'a> {
             let Node::Layer(layer) = child else {
                 continue;
             };
+            if let Some(sphere) = sphere_of(layer) {
+                // A sphere is drawn alone onto the canvas's grid, effects
+                // and opacity included, and is as near as its surface.
+                let Some(back) =
+                    Some((parent * layer.transform).inverse()).filter(|back| back.is_finite())
+                else {
+                    continue;
+                };
+                let drawn = self.drawn_alone_surface(std::slice::from_ref(child), parent)?;
+                planes.push(crossing::Plane {
+                    pixels: drawn.into_pixels(self.accel)?,
+                    opacity: 1.0,
+                    nearness: crossing::Nearness::Sphere(Box::new(sphere.clone()), back),
+                });
+                continue;
+            }
             let Some(projection) = &layer.projection else {
                 continue;
             };
             let steps = Steps::of(layer, children_floated(layer, self.floats()));
             let opacity = layer.opacity * steps.moved.opacity;
             if opacity <= 0.0 {
+                continue;
+            }
+            if let Some(solid) = &projection.solid {
+                // A solid is drawn alone onto the canvas's grid and is as
+                // near as the face its ray meets (D161).
+                if let Some((laid, caster)) =
+                    self.solid(layer, projection, solid, &steps, parent)?
+                {
+                    planes.push(crossing::Plane {
+                        pixels: laid.into_pixels(self.accel)?,
+                        opacity,
+                        nearness: crossing::Nearness::Solid(Box::new(caster)),
+                    });
+                }
                 continue;
             }
             let matrix = to_canvas * projection.matrix;
@@ -1332,13 +1449,14 @@ impl<'a> Painter<'a> {
                 continue;
             };
             let clip = layer.shown_clip();
-            let laid = self.laid(&plan, &maps, |sub| {
+            let lighting = projection.lighting.as_deref();
+            let laid = self.laid_lit(&plan, &maps, lighting, |sub| {
                 sub.on_plane(layer, &steps, clip.as_ref(), plan.local)
             })?;
             planes.push(crossing::Plane {
                 pixels: laid.into_pixels(self.accel)?,
                 opacity,
-                nearness: back.rows()[2],
+                nearness: crossing::Nearness::Flat(back.rows()[2]),
             });
         }
         if planes.is_empty() {
@@ -1539,19 +1657,38 @@ impl<'a> Painter<'a> {
         maps: &[Homography],
         draw: impl FnOnce(&mut Painter<'a>) -> Result<()>,
     ) -> Result<Surface> {
+        self.laid_lit(plan, maps, None, draw)
+    }
+
+    /// As [`Painter::laid`], with the buffer shaded by `lighting` once
+    /// `draw` has painted it ([D159]): the plane's px lit where they lie in
+    /// space, before they are laid.
+    ///
+    /// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
+    fn laid_lit(
+        &self,
+        plan: &Plan,
+        maps: &[Homography],
+        lighting: Option<&Lighting>,
+        draw: impl FnOnce(&mut Painter<'a>) -> Result<()>,
+    ) -> Result<Surface> {
         let landings = plan.landings(maps);
         let share = 1.0 / maps.len() as f32;
-        self.laid_by(plan.width, plan.height, &landings, share, draw)
+        let lit = lighting.map(|lighting| (lighting, plan.local));
+        self.laid_by(plan.width, plan.height, &landings, share, lit, draw)
     }
 
     /// What `draw` paints on a painter of a `bw` by `bh` buffer, laid onto
-    /// this painter's grid through each of `landings`, each adding `share`.
+    /// this painter's grid through each of `landings`, each adding `share`;
+    /// shaded first by the lighting `lit` holds, whose second is the map
+    /// from the layer's own coordinates to the buffer's px.
     fn laid_by(
         &self,
         bw: u16,
         bh: u16,
         landings: &[Landing],
         share: f32,
+        lit: Option<(&Lighting, Affine)>,
         draw: impl FnOnce(&mut Painter<'a>) -> Result<()>,
     ) -> Result<Surface> {
         let mut sub = Painter::new(
@@ -1574,6 +1711,10 @@ impl<'a> Painter<'a> {
         let (width, height) = (self.width, self.height);
         let landings = landings.to_vec();
         let drawn = sub.finish()?;
+        let (drawn, levels) = match lit {
+            Some((lighting, local)) => self.lit(drawn, lighting, local)?,
+            None => (drawn, false),
+        };
         if let (Some(accel), true) = (self.accel, self.floats()) {
             let texels = match &drawn {
                 Drawn::Bytes(pixmap) => Texels::Bytes {
@@ -1581,6 +1722,7 @@ impl<'a> Painter<'a> {
                     width: pixmap.width(),
                     height: pixmap.height(),
                 },
+                Drawn::Floats(Surface::Held(held)) if levels => Texels::Levels(held),
                 Drawn::Floats(Surface::Held(held)) => Texels::Held(held),
                 Drawn::Floats(Surface::Cpu(pixels)) => Texels::Floats(pixels),
             };
@@ -1601,6 +1743,53 @@ impl<'a> Painter<'a> {
                 projected::lay(Buffer::Floats(&pixels), &landings, share, width, height)
             }
         }))
+    }
+
+    /// `drawn`, a plane's buffer, shaded by `lighting` ([D159]): as
+    /// floats; what the rasteriser drew in 8 bits goes back to 8 bits,
+    /// rounded as its effects' pixels are, so the buffer is laid as it
+    /// would have been. With an accelerator that can hold the buffer, on
+    /// a float canvas, it is shaded there and stays there to be laid
+    /// ([D162]); otherwise on the CPU. The second is whether it is held
+    /// in the accelerator as whole 8-bit levels, to be laid as bytes.
+    ///
+    /// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
+    /// [D162]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D162-lights-shade-a-plane-on-the-gpu-where-its-buffer-is.md
+    fn lit(&self, drawn: Drawn, lighting: &Lighting, local: Affine) -> Result<(Drawn, bool)> {
+        if let (Some(accel), true) = (self.accel, self.floats()) {
+            let (mut held, bytes) = match drawn {
+                Drawn::Bytes(pixmap) if accel.holds(pixmap.width(), pixmap.height()) => (
+                    accel.upload_bytes(bytes_of(&pixmap), pixmap.width(), pixmap.height())?,
+                    true,
+                ),
+                Drawn::Floats(Surface::Held(held)) => (held, false),
+                Drawn::Floats(Surface::Cpu(pixels))
+                    if accel.holds(pixels.width(), pixels.height()) =>
+                {
+                    (accel.upload(&pixels)?, false)
+                }
+                drawn => return Ok((self.lit_on_cpu(drawn, lighting, local)?, false)),
+            };
+            accel.shade(&mut held, lighting, local, bytes)?;
+            return Ok((Drawn::Floats(Surface::Held(held)), bytes));
+        }
+        Ok((self.lit_on_cpu(drawn, lighting, local)?, false))
+    }
+
+    /// `drawn` shaded by `lighting` on the CPU, as [`Painter::lit`] says.
+    fn lit_on_cpu(&self, drawn: Drawn, lighting: &Lighting, local: Affine) -> Result<Drawn> {
+        Ok(match drawn {
+            Drawn::Bytes(pixmap) => {
+                let mut pixels = Pixels::from_pixmap(&pixmap);
+                shade::shade_pixels(&mut pixels, lighting, local);
+                Drawn::Bytes(pixels.to_pixmap())
+            }
+            Drawn::Floats(surface) => {
+                let mut pixels = surface.into_pixels(self.accel)?;
+                shade::shade_pixels(&mut pixels, lighting, local);
+                Drawn::Floats(Surface::Cpu(pixels))
+            }
+        })
     }
 
     /// Draws a layer's content inside the buffer it was given, in

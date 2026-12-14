@@ -19,7 +19,8 @@ use crate::memory;
 use crate::par;
 use crate::pixels::{Pixel, Pixels};
 use crate::plan::{
-    Blur, Glow, GlowBase, GlowColors, GlowComposite, GlowLooping, GlowRamp, Passes, Shadow,
+    Blur, Glow, GlowBase, GlowColors, GlowComposite, GlowLooping, GlowRamp, InnerShadow, Passes,
+    Shadow,
 };
 
 /// A Gaussian's standard deviation per unit of a project's blurriness.
@@ -312,15 +313,15 @@ pub(crate) fn box_blur(pixels: &mut Pixels, values: &[ParamValue], space: &Space
     blur(pixels, &box_blur_plan(values, space));
 }
 
-/// `drop-shadow`'s steps: the layer's alpha in `color` at `opacity`, moved
-/// `distance` px towards `direction` (degrees clockwise from up), blurred
-/// by `softness` ([`SIGMA_PER_SOFTNESS`]), and drawn behind the layer, or
-/// alone.
-pub(crate) fn drop_shadow_plan(values: &[ParamValue], space: &Space) -> Shadow {
+/// What both shadows read the same way from their first five parameters,
+/// `color`, `opacity`, `direction`, `distance` and `softness`: the colour,
+/// the opacity, the move of `distance` px towards `direction` (degrees
+/// clockwise from up) through the layer's transform, as a vector of the
+/// grid, and the blur of `softness` ([`SIGMA_PER_SOFTNESS`]).
+fn shadow_steps(values: &[ParamValue], space: &Space) -> ([f32; 3], f32, Vec2, Blur) {
     let (color, opacity) = (rgb(values, 0), number(values, 1));
     let (direction, distance) = (number(values, 2).to_radians(), number(values, 3));
     let softness = number(values, 4) * SIGMA_PER_SOFTNESS;
-    let alone = choice(values, 5) == 1;
     let towards = Vec2::new(
         f64::from(direction.sin() * distance),
         f64::from(-direction.cos() * distance),
@@ -331,12 +332,22 @@ pub(crate) fn drop_shadow_plan(values: &[ParamValue], space: &Space) -> Shadow {
     });
     let offset = linear * towards.to_point();
     let [sx, sy] = scales(space);
+    let blur = Blur::gaussian([softness * sx, softness * sy], Edges::Transparent);
+    (color, opacity, offset.to_vec2(), blur)
+}
+
+/// `drop-shadow`'s steps: the layer's alpha in `color` at `opacity`, moved
+/// `distance` px towards `direction` (degrees clockwise from up), blurred
+/// by `softness` ([`SIGMA_PER_SOFTNESS`]), and drawn behind the layer, or
+/// alone.
+pub(crate) fn drop_shadow_plan(values: &[ParamValue], space: &Space) -> Shadow {
+    let (color, opacity, offset, blur) = shadow_steps(values, space);
     Shadow {
         color,
         opacity,
-        offset: offset.to_vec2(),
-        blur: Blur::gaussian([softness * sx, softness * sy], Edges::Transparent),
-        alone,
+        offset,
+        blur,
+        alone: choice(values, 5) == 1,
     }
 }
 
@@ -365,6 +376,88 @@ pub(crate) fn drop_shadow(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
         for c in 0..4 {
             p[c] += s[c] * under;
         }
+    });
+}
+
+/// How `inner-shadow` lays its colour on the layer, by name in
+/// [`crate::composite::OPERATIONS`]: the blend modes that mix two colours,
+/// `multiply` first, the default.
+pub(crate) const INNER_SHADOW_MODES: &[&str] = &[
+    "multiply",
+    "normal",
+    "screen",
+    "overlay",
+    "darken",
+    "lighten",
+    "color-dodge",
+    "color-burn",
+    "hard-light",
+    "soft-light",
+    "difference",
+    "exclusion",
+    "hue",
+    "saturation",
+    "color",
+    "luminosity",
+    "add",
+    "linear-light",
+    "subtract",
+];
+
+/// `inner-shadow`'s steps: the layer's alpha moved `distance` px towards
+/// `direction` (degrees clockwise from up, lengths through the layer's
+/// transform as `drop-shadow` moves its own) and blurred by `softness`
+/// ([`SIGMA_PER_SOFTNESS`]); the share of each pixel that moved outline
+/// leaves uncovered, times `opacity`, is how much of `color` lays on the
+/// layer by `mode`.
+pub(crate) fn inner_shadow_plan(values: &[ParamValue], space: &Space) -> InnerShadow {
+    let (color, opacity, offset, blur) = shadow_steps(values, space);
+    let operation = Operation::named(INNER_SHADOW_MODES[choice(values, 5)])
+        .expect("every inner shadow mode is an operation");
+    InnerShadow {
+        color,
+        opacity,
+        offset,
+        blur,
+        operation,
+    }
+}
+
+/// `inner-shadow`, see [`inner_shadow_plan`].
+///
+/// Blurring is linear and its weights sum to 1, so the blurred share the
+/// moved outline leaves uncovered is 1 less the blurred moved alpha: what
+/// lies beyond the grid is clear, outside the outline, and counts as
+/// uncovered, as it is. The shadow lays *atop*: on the layer's straight
+/// colour as an opaque backdrop, by `mode`, and the result takes the
+/// layer's alpha back, so the layer's outline and its clear pixels stay as
+/// they were.
+pub(crate) fn inner_shadow(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let InnerShadow {
+        color,
+        opacity,
+        offset,
+        blur: softened,
+        operation,
+    } = inner_shadow_plan(values, space);
+    let mut covered = pixels.transformed(Affine::translate(offset));
+    blur(&mut covered, &softened);
+    let width = usize::from(pixels.width());
+    par::each_with(pixels.data_mut(), covered.data(), |i, p, moved| {
+        let alpha = p[3];
+        if alpha <= 0.0 {
+            return;
+        }
+        let share = opacity * (1.0 - moved[3]).clamp(0.0, 1.0);
+        let backdrop = [p[0] / alpha, p[1] / alpha, p[2] / alpha, 1.0];
+        let shadow = [color[0] * share, color[1] * share, color[2] * share, share];
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a grid's columns and rows fit in 16 bits"
+        )]
+        let at = [(i % width) as u32, (i / width) as u32];
+        let laid = operation.pixel(backdrop, shadow, at);
+        *p = laid.map(|c| c * alpha);
     });
 }
 

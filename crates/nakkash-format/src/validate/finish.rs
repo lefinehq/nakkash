@@ -40,6 +40,7 @@ fn nothing_drawn(layer: &Layer) -> Option<&'static str> {
         Content::Pivot => Some("a pivot draws nothing"),
         Content::Bone(_) => Some("a bone draws nothing"),
         Content::Camera(_) => Some("a camera draws nothing"),
+        Content::Light(_) => Some("a light draws nothing"),
         Content::Audio(_) => Some("an audio layer draws nothing"),
         // A filter layer always adjusts, so it was answered above.
         Content::Filter => Some("a filter layer draws nothing itself"),
@@ -48,7 +49,8 @@ fn nothing_drawn(layer: &Layer) -> Option<&'static str> {
         | Content::Shapes(_)
         | Content::Comp(_)
         | Content::Image(_)
-        | Content::Video(_) => None,
+        | Content::Video(_)
+        | Content::Sphere => None,
     }
 }
 

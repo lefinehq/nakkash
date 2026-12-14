@@ -167,8 +167,16 @@ const fn left(key: &'static str, why: &'static str) -> Row {
     of(key, Use::Left(why))
 }
 
-/// The contents that draw nothing of their own.
-const DRAWS_NOTHING: &[&str] = &[key::PIVOT, key::CAMERA, key::BONE, key::AUDIO];
+/// The contents a finish does not land on: those that draw nothing of
+/// their own, and spheres, which have no outline in a plane (D160).
+const NO_FINISH: &[&str] = &[
+    key::PIVOT,
+    key::CAMERA,
+    key::LIGHT,
+    key::BONE,
+    key::AUDIO,
+    key::SPHERE,
+];
 
 /// Names out of a table of named values.
 fn names<T>(table: &[(&'static str, T)]) -> Vec<&'static str> {
@@ -237,7 +245,7 @@ pub const COMP: [Row; 8] = [
 
 /// The layer keys, in `LAYER_KEYS` order. Its properties are drawn from
 /// the layer registry, not from here.
-pub const LAYER: [Row; 48] = [
+pub const LAYER: [Row; 53] = [
     draw(key::ID, Form::Id, 1.0),
     left(
         key::INHERITS,
@@ -256,6 +264,26 @@ pub const LAYER: [Row; 48] = [
     left(key::AUDIO, MEDIA),
     content(key::PIVOT, Form::True),
     content(key::CAMERA, Form::True),
+    content(
+        key::LIGHT,
+        Form::Choice(|| nakkash_format::light::light_kind_names().collect()),
+    ),
+    // Only on a light whose kind fades, which `fits::key` asks.
+    draw(
+        key::FALLOFF,
+        Form::Choice(|| nakkash_format::light::falloff_names().collect()),
+        0.5,
+    ),
+    // A sphere's radius rests in `sphere`, so `radius` only animates it
+    // (D160).
+    content(key::SPHERE, Form::Number(4.0, 240.0)).apart(&["radius"]),
+    // A solid's bevel profile shapes its bevel (D161).
+    draw(
+        key::BEVEL_SHAPE,
+        Form::Choice(|| nakkash_format::solid::bevel_shape_names().collect()),
+        0.5,
+    )
+    .needs(&["bevel"]),
     content(key::BONE, Form::Bone),
     draw(key::FONT, Form::Font, 0.5),
     draw(key::FILL, Form::Colour, 0.7),
@@ -281,10 +309,11 @@ pub const LAYER: [Row; 48] = [
     draw(key::SPAN, Form::Span, 0.25),
     draw(key::OFFSET, Form::Offset, 0.1),
     draw(key::STRETCH, Form::Stretch, 0.1),
-    draw(key::MASK, Form::Items, 0.2),
+    // A sphere has no outline in a plane to cut or land on (D160).
+    draw(key::MASK, Form::Items, 0.2).not_on(&[key::SPHERE]),
     draw(key::FX, Form::Items, 0.35),
     draw(key::FINISH, Form::Items, 0.15)
-        .not_on(DRAWS_NOTHING)
+        .not_on(NO_FINISH)
         .apart(&[key::ADJUST]),
     draw(key::ADJUST, Form::Flag, 0.05).needs(&[key::FX]),
     draw(key::COLLAPSE, Form::Flag, 0.4).apart(&[key::ADJUST]),
@@ -292,10 +321,15 @@ pub const LAYER: [Row; 48] = [
     draw(key::MATTE, Form::Matte, 0.15),
     draw(key::BLEND, Form::Choice(|| BLEND_MODES.to_vec()), 0.2),
     draw(key::MBLUR, Form::Flag, 0.2),
-    draw(key::THREE_D, Form::Flag, 0.15).not_on(&[key::CAMERA, key::BONE]),
+    draw(key::THREE_D, Form::Flag, 0.15).not_on(&[key::CAMERA, key::LIGHT, key::SPHERE, key::BONE]),
     // `camera` needs a 3D layer and `path` no camera `target` (D129); a
     // flat layer turning along its path is valid on every other layer.
-    draw(key::AUTO_ORIENT, Form::Choice(|| vec!["off", "path"]), 0.1).not_on(&[key::CAMERA]),
+    draw(key::AUTO_ORIENT, Form::Choice(|| vec!["off", "path"]), 0.1)
+        .not_on(&[key::CAMERA, key::LIGHT]),
+    left(
+        key::ALONG,
+        "names a shape item or mask of another layer of the list; not drawn yet",
+    ),
     left(
         key::CHECK,
         "tells `check` what a layer breaks on purpose; it draws nothing",

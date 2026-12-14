@@ -48,6 +48,11 @@ pub enum Node {
     Glyphs(GlyphDraw),
     /// A picture stretched over a rectangle.
     Image(ImageDraw),
+    /// A sphere seen through a camera ([D160]), drawn per px of the canvas;
+    /// its coordinates are the canvas's its camera sees.
+    ///
+    /// [D160]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D160-a-sphere-is-a-3d-layer-drawn-exactly-per-px.md
+    Sphere(crate::SphereDraw),
 }
 
 /// A group of nodes drawn together.
@@ -192,6 +197,21 @@ pub struct Projection {
     ///
     /// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D057-motion-blur-samples-a-layer-motion-over-the-shutter.md
     pub samples: Vec<Homography>,
+    /// The lights that shade the plane ([D159]): once its content, masks
+    /// and effects are drawn on its buffer, each px is shaded where it lies
+    /// in space ([`shade`](crate::shade::shade)), before the buffer is laid.
+    /// `None` for a plane drawn unlit, as one is in a composition without
+    /// lights.
+    ///
+    /// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
+    pub lighting: Option<std::sync::Arc<crate::shade::Lighting>>,
+    /// The solid its plane is the front of ([D161]): its outline, what its
+    /// content fills and strokes, pushed back into a slab with walls and a
+    /// bevel, cast px by px; its content is the caps' drawing. `None` for
+    /// a plane.
+    ///
+    /// [D161]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D161-a-3d-layer-may-be-extruded-into-a-lit-solid.md
+    pub solid: Option<std::sync::Arc<crate::SolidDraw>>,
 }
 
 impl Projection {
@@ -200,6 +220,8 @@ impl Projection {
         Projection {
             matrix,
             samples: Vec::new(),
+            lighting: None,
+            solid: None,
         }
     }
 }

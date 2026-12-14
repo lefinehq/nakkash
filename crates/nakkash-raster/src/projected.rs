@@ -265,6 +265,11 @@ pub(crate) fn nodes_extent(nodes: &[Node]) -> Extent {
             }
             Node::Glyphs(draw) => drawn.union(glyphs_extent(draw)),
             Node::Image(draw) => drawn.union(Extent::Box(draw.rect)),
+            // A sphere is drawn on the canvas, never on a plane's buffer
+            // but as a composition's content, which reaches its canvas.
+            Node::Sphere(sphere) => {
+                drawn.union(sphere.bounds().map_or(Extent::Everywhere, Extent::Box))
+            }
         })
 }
 
@@ -1113,6 +1118,19 @@ pub struct Landing {
 impl Plan {
     /// Where the buffer lands through each of `maps`, the maps it was
     /// planned for, leaving out those it lands nowhere through.
+    pub(crate) fn landing(&self, maps: &[Homography], k: usize) -> Option<Landing> {
+        let (Some(landed), Some(back)) = (*self.landed.get(k)?, maps.get(k)?.inverse()) else {
+            return None;
+        };
+        Some(Landing {
+            to_buffer: Homography::from(self.local) * back,
+            landed,
+            filter: self.filter,
+        })
+    }
+
+    /// Where the buffer lands through each of `maps`, those it lands on
+    /// the canvas through.
     pub(crate) fn landings(&self, maps: &[Homography]) -> Vec<Landing> {
         maps.iter()
             .zip(&self.landed)

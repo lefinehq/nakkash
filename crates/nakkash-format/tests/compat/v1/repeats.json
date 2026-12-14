@@ -1,0 +1,9 @@
+{"nakkash":1,"size":"480x480","fps":24,"dur":"3s","bg":"#FFFFFF",
+"layers":[
+{"id":"spun","rect":"60x60","fill":"#3B82F6","at":"80 80","anim":{"rotate":"0 -> 90 @0-0.5s in-out-cubic repeat cycle"}},
+{"id":"bobbed","rect":"60x20","fill":"#E4572E","at":"240 80","anim":{"y":"rest -> rest-20 @0-0.75s in-out-sine repeat ping-pong"}},
+{"id":"rolled","rect":"40x40","fill":"#0B5D3B","at":"40 200","anim":{"x":{"keys":[[0,40],["1s",120]],"repeat":"continue"},"rotate":{"keys":[[0,0],["1s",180]],"repeat":"continue"}}},
+{"id":"blinked","rect":"40x40","fill":"#101010","at":"400 200","anim":{"opacity":{"keys":[["1s",1,"hold"],["1.25s",0.2,"hold"],["1.5s",1]],"repeat":{"after":"cycle","before":"cycle","count":2}}}},
+{"id":"held","rect":"40x40","fill":"#A6E22E","at":"240 200","anim":{"scale":{"keys":[[0,[1,1]],["0.5s",[1.5,1.5]]],"repeat":"hold"}}},
+{"id":"emitted","rect":"200x200","fill":"#000000","at":"240 360","fx":[{"particles":20,"longevity":1,"position":[100,100],"anim":{"rate":{"keys":[[0,0],["0.5s",40]],"repeat":"ping-pong"}}}]}
+]}

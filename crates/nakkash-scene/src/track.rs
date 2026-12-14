@@ -6,7 +6,10 @@
 //! gives along the path's length.
 
 use kurbo::{CubicBez, ParamCurve, ParamCurveArclen, Point, Vec2};
+use std::sync::Arc;
+
 use nakkash_format::anim::Easing;
+use nakkash_format::repeat::{Lap, Repeat};
 use nakkash_format::{Curve, Path, Value, ValueType};
 
 use crate::curve::Ease;
@@ -128,6 +131,9 @@ pub struct Track {
     keys: Vec<Key>,
     /// One per pair of neighbouring keys.
     segments: Vec<Segment>,
+    /// How it goes on past its keys, when it does not hold
+    /// ([`nakkash_format::repeat`]); only when its keys span some time.
+    repeat: Option<Repeat>,
 }
 
 impl Track {
@@ -166,7 +172,46 @@ impl Track {
                 })
                 .collect(),
             segments,
+            repeat: None,
         }
+    }
+
+    /// The track going on past its keys as `repeat` says, lap after lap of
+    /// as long as its keys span. Keys that span no time have no lap, and
+    /// hold.
+    #[must_use]
+    pub fn repeating(mut self, repeat: Option<Repeat>) -> Track {
+        self.repeat = repeat.filter(|_| self.span().is_some());
+        self
+    }
+
+    /// The frames of its first and last keys, when they differ.
+    fn span(&self) -> Option<(f64, f64)> {
+        let (first, last) = (self.keys.first()?.frame, self.keys.last()?.frame);
+        (last > first).then_some((first, last))
+    }
+
+    /// Where `frame` reads the keys, when it lies past them on a track that
+    /// repeats.
+    fn lap(&self, frame: f64) -> Option<Lap> {
+        let (first, last) = self.span()?;
+        self.repeat?.lap(frame, first, last)
+    }
+
+    /// `value` read from the keys with their change, last value less
+    /// first, added `laps` times.
+    fn lapped(&self, value: Value, laps: f64) -> Value {
+        if laps == 0.0 {
+            return value;
+        }
+        let (first, last) = (&self.keys[0].value, &self.keys[self.keys.len() - 1].value);
+        let components: Vec<f64> = value
+            .components()
+            .iter()
+            .zip(first.components().iter().zip(last.components()))
+            .map(|(v, (a, b))| v + laps * (b - a))
+            .collect();
+        value.with_components(&components)
     }
 
     /// A track that holds `value` at every frame.
@@ -199,35 +244,62 @@ impl Track {
     /// The running total of a number track over its own time in seconds at
     /// `fps` frames a second, from time 0, with each value first clamped to
     /// `range`: see [`Integral`]. Held, linear and still spans are exact;
-    /// other eases are cut into [`INTEGRAL_PARTS`] straight parts.
+    /// other eases are cut into [`INTEGRAL_PARTS`] straight parts. A track
+    /// that repeats has a total that goes on lap after lap, worked out as
+    /// far as it is read ([`Integral::until`]).
     ///
     /// # Panics
     /// If the track does not hold numbers.
     pub fn integral(&self, fps: f64, range: Option<(f64, f64)>) -> Integral {
         assert_eq!(self.ty, ValueType::Number, "the integral of a number track");
-        let clamp = |v: f64| range.map_or(v, |(lo, hi)| v.clamp(lo, hi));
-        let number = |v: &Value| clamp(v.as_number().expect("a number track"));
-        let within = |v: &Value| v.as_number().is_some_and(|n| clamp(n) == n);
-        let first = number(&self.keys[0].value);
+        let reading = Reading { range };
         if self.is_constant() {
-            return Integral::constant(first);
+            return Integral::constant(reading.number(&self.keys[0].value));
         }
-        let mut integral = Integral { pieces: Vec::new() };
+        if self.repeat.is_some() {
+            return Integral {
+                pieces: Vec::new(),
+                laps: Some(Arc::new(Laps {
+                    track: self.clone(),
+                    fps,
+                    reading,
+                })),
+            };
+        }
+        let mut integral = Integral::empty();
         let start = self.keys[0].frame / fps;
-        integral.add(f64::NEG_INFINITY, start, first, 0.0);
+        integral.add(
+            f64::NEG_INFINITY,
+            start,
+            reading.number(&self.keys[0].value),
+            0.0,
+        );
+        self.add_keys(&mut integral, fps, reading);
+        let last = self.keys.last().expect("a track has keys");
+        integral.add(
+            last.frame / fps,
+            f64::INFINITY,
+            reading.number(&last.value),
+            0.0,
+        );
+        integral
+    }
+
+    /// Adds the spans between the keys to `integral`.
+    fn add_keys(&self, integral: &mut Integral, fps: f64, reading: Reading) {
         for (pair, segment) in self.keys.windows(2).zip(&self.segments) {
             let [(a, from), (b, to)] = [&pair[0], &pair[1]].map(|k| (k.frame / fps, &k.value));
             if b <= a {
                 continue;
             }
-            let [v0, v1] = [number(from), number(to)];
+            let [v0, v1] = [reading.number(from), reading.number(to)];
             match segment {
                 Segment::Components(eases) if eases[0] == Ease::Hold => {
                     integral.add(a, b, v0, 0.0);
                 }
                 // A straight span stays within the range when both its ends do.
                 Segment::Components(eases)
-                    if eases[0] == Ease::Linear && within(from) && within(to) =>
+                    if eases[0] == Ease::Linear && reading.within(from) && reading.within(to) =>
                 {
                     integral.add(a, b, v0, (v1 - v0) / (b - a));
                 }
@@ -235,7 +307,10 @@ impl Track {
                     let parts = f64::from(INTEGRAL_PARTS);
                     let at = |j: u32| {
                         let p = f64::from(j) / parts;
-                        (a + (b - a) * p, number(&segment.sample(from, to, p)))
+                        (
+                            a + (b - a) * p,
+                            reading.number(&segment.sample(from, to, p)),
+                        )
                     };
                     for j in 0..INTEGRAL_PARTS {
                         let ((t0, r0), (t1, r1)) = (at(j), at(j + 1));
@@ -244,14 +319,93 @@ impl Track {
                 }
             }
         }
-        let last = self.keys.last().expect("a track has keys");
-        integral.add(last.frame / fps, f64::INFINITY, number(&last.value), 0.0);
-        integral
     }
 
-    /// The value at `frame`, held past the ends. Of several keys on one
-    /// frame, the last applies from that frame on.
+    /// Adds lap `lap` of a repeating track to `integral`. Each row of the
+    /// repeats reads its keys forwards, backwards or held within a lap, so
+    /// the lap is cut where it meets a key read either way, and each piece
+    /// then reads one span of the keys: exactly when that span holds or is
+    /// straight within the range, else in [`INTEGRAL_PARTS`] straight parts.
+    fn add_lap(&self, integral: &mut Integral, lap: i64, fps: f64, reading: Reading) {
+        let repeat = self.repeat.expect("a repeating track");
+        let (first, last) = self.span().expect("a repeating track spans time");
+        let period = last - first;
+        #[expect(clippy::cast_precision_loss, reason = "lap counts are small")]
+        let start = first + lap as f64 * period;
+        let mut cuts: Vec<f64> = self
+            .keys
+            .iter()
+            .flat_map(|k| {
+                let share = (k.frame - first) / period;
+                [share, 1.0 - share]
+            })
+            .chain([0.0, 1.0])
+            .collect();
+        cuts.sort_by(f64::total_cmp);
+        cuts.dedup();
+        let read = |share: f64| repeat.at_lap(lap, share, first, last);
+        for pair in cuts.windows(2) {
+            let (r0, r1) = (pair[0], pair[1]);
+            let [t0, t1] = [r0, r1].map(|r| (start + r * period) / fps);
+            if t1 <= t0 {
+                continue;
+            }
+            let middle = read((r0 + r1) / 2.0);
+            let i = self
+                .keys
+                .partition_point(|k| k.frame <= middle.frame)
+                .saturating_sub(1)
+                .min(self.segments.len() - 1);
+            let (key, next, segment) = (&self.keys[i], &self.keys[i + 1], &self.segments[i]);
+            let value = |frame: f64| {
+                let p = match next.frame > key.frame {
+                    true => ((frame - key.frame) / (next.frame - key.frame)).clamp(0.0, 1.0),
+                    false => 1.0,
+                };
+                self.lapped(segment.sample(&key.value, &next.value, p), middle.laps)
+            };
+            let (f0, f1) = (read(r0).frame, read(r1).frame);
+            let (v0, v1) = (value(f0), value(f1));
+            match segment {
+                Segment::Components(eases) if eases[0] == Ease::Hold => {
+                    integral.add(t0, t1, reading.number(&value(middle.frame)), 0.0);
+                }
+                Segment::Components(eases)
+                    if eases[0] == Ease::Linear && reading.within(&v0) && reading.within(&v1) =>
+                {
+                    let (n0, n1) = (reading.number(&v0), reading.number(&v1));
+                    integral.add(t0, t1, n0, (n1 - n0) / (t1 - t0));
+                }
+                _ => {
+                    let parts = f64::from(INTEGRAL_PARTS);
+                    let at = |j: u32| {
+                        let q = f64::from(j) / parts;
+                        (
+                            t0 + (t1 - t0) * q,
+                            reading.number(&value(f0 + (f1 - f0) * q)),
+                        )
+                    };
+                    for j in 0..INTEGRAL_PARTS {
+                        let ((a, r0), (b, r1)) = (at(j), at(j + 1));
+                        integral.add(a, b, r0, (r1 - r0) / (b - a));
+                    }
+                }
+            }
+        }
+    }
+
+    /// The value at `frame`: past the keys, held or repeated as the track
+    /// says. Of several keys on one frame, the last applies from that
+    /// frame on.
     pub fn sample(&self, frame: f64) -> Value {
+        match self.lap(frame) {
+            Some(lap) => self.lapped(self.sample_keys(lap.frame), lap.laps),
+            None => self.sample_keys(frame),
+        }
+    }
+
+    /// The value the keys give at `frame`, held past the ends.
+    fn sample_keys(&self, frame: f64) -> Value {
         // Lands after every key of a shared frame, so the last of them wins.
         let after = self.keys.partition_point(|k| k.frame <= frame);
         let Some(i) = after.checked_sub(1) else {
@@ -275,8 +429,45 @@ impl Track {
     /// whole, and what moves without jumps still moves over the shutter.
     ///
     /// [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D057-motion-blur-samples-a-layer-motion-over-the-shutter.md
+    ///
+    /// On a track that repeats, a moment in the anchor's lap reads the
+    /// keys there as above. One in a neighbouring lap reads the track
+    /// plainly where laps join ([`RepeatSpec::joins`]), and else keeps the
+    /// value at the edge of the anchor's lap nearest it, as at any jump.
+    ///
+    /// [`RepeatSpec::joins`]: nakkash_format::repeat::RepeatSpec::joins
     pub fn sample_near(&self, frame: f64, anchor: f64) -> Value {
-        let value = self.sample(frame);
+        let (moment, from) = (self.lap(frame), self.lap(anchor));
+        let lap_of = |lap: Option<Lap>| lap.map_or(0, |l| l.lap);
+        if lap_of(moment) == lap_of(from) {
+            let (at, laps) = moment.map_or((frame, 0.0), |l| (l.frame, l.laps));
+            let near = from.map_or(anchor, |l| l.frame);
+            return self.lapped(self.near_keys(at, near), laps);
+        }
+        if moment.or(from).is_some_and(|lap| lap.joins) {
+            return self.sample(frame);
+        }
+        let (first, last) = self.span().expect("laps lie past keys that span time");
+        let share = if frame > anchor { 1.0 } else { 0.0 };
+        let edge = match from {
+            Some(lap) => self
+                .repeat
+                .expect("a lap is of a repeat")
+                .at_lap(lap.lap, share, first, last),
+            // The keys' own edge, as a lap of nothing added.
+            None => Lap {
+                frame: if frame > anchor { last } else { first },
+                laps: 0.0,
+                lap: 0,
+                joins: false,
+            },
+        };
+        self.lapped(self.sample_keys(edge.frame), edge.laps)
+    }
+
+    /// [`Track::sample_near`] on the keys alone, held past their ends.
+    fn near_keys(&self, frame: f64, anchor: f64) -> Value {
+        let value = self.sample_keys(frame);
         let jumps = |s: &Segment| s.eases().any(|ease| ease.stretch(0.0).is_some());
         let coincide = self
             .keys
@@ -285,7 +476,7 @@ impl Track {
         if frame == anchor || !(coincide || self.segments.iter().any(jumps)) {
             return value;
         }
-        let near = self.sample(anchor);
+        let near = self.sample_keys(anchor);
         let (moment, from) = (self.place(frame), self.place(anchor));
         let components: Vec<f64> = value
             .components()
@@ -372,8 +563,97 @@ impl Track {
 /// [`PropertySpec::integral`]: nakkash_format::property::PropertySpec::integral
 #[derive(Debug, Clone, PartialEq)]
 pub struct Integral {
-    /// From time 0, in time order.
+    /// From time 0, in time order: all of a total that does not repeat.
     pieces: Vec<IntegralPiece>,
+    /// For a track that repeats, what its laps are worked out from, as far
+    /// as they are read ([`Integral::until`]).
+    laps: Option<Arc<Laps>>,
+}
+
+/// How a number is read for a running total: clamped to a range.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Reading {
+    range: Option<(f64, f64)>,
+}
+
+impl Reading {
+    /// The number `v` holds, clamped to the range.
+    fn number(self, v: &Value) -> f64 {
+        let n = v.as_number().expect("a number track");
+        self.range.map_or(n, |(lo, hi)| n.clamp(lo, hi))
+    }
+
+    /// Whether `v` lies within the range.
+    fn within(self, v: &Value) -> bool {
+        v.as_number()
+            .is_some_and(|n| self.range.is_none_or(|(lo, hi)| n.clamp(lo, hi) == n))
+    }
+}
+
+/// A repeating number track whose running total goes on lap after lap.
+#[derive(Debug, PartialEq)]
+struct Laps {
+    track: Track,
+    fps: f64,
+    reading: Reading,
+}
+
+impl Laps {
+    /// The total from before time 0 to the end of the lap that holds
+    /// `seconds`, the last piece carried on past it.
+    fn until(&self, seconds: f64) -> Integral {
+        let Laps {
+            track,
+            fps,
+            reading,
+        } = self;
+        let (fps, reading) = (*fps, *reading);
+        let repeat = track.repeat.expect("a repeating track");
+        let (first, last) = track.span().expect("a repeating track spans time");
+        let period = last - first;
+        let lap_at = |frame: f64| (frame - first) / period;
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "laps of any film fit in 64 bits"
+        )]
+        let whole = |u: f64| u as i64;
+        let count = repeat.count.map(i64::from);
+        let mut integral = Integral::empty();
+        // Before the keys: the laps from the one that holds time 0, after
+        // what holds before the earliest counted one.
+        let lowest = whole(lap_at(0.0).floor().min(0.0));
+        let lowest = count.map_or(lowest, |c| lowest.max(-c));
+        #[expect(clippy::cast_precision_loss, reason = "lap counts are small")]
+        let held = first + lowest as f64 * period;
+        integral.add(
+            f64::NEG_INFINITY,
+            held / fps,
+            reading.number(&track.sample(held)),
+            0.0,
+        );
+        for lap in lowest..0 {
+            track.add_lap(&mut integral, lap, fps, reading);
+        }
+        track.add_keys(&mut integral, fps, reading);
+        // After the keys: each lap up to the one that holds `seconds`,
+        // then what holds past the last counted one.
+        let highest = whole((lap_at(seconds * fps).ceil() - 1.0).max(1.0));
+        let highest = count.map_or(highest, |c| highest.min(c));
+        for lap in 1..=highest {
+            track.add_lap(&mut integral, lap, fps, reading);
+        }
+        if count.is_some_and(|c| highest == c) || highest == 0 {
+            #[expect(clippy::cast_precision_loss, reason = "lap counts are small")]
+            let end = first + (highest + 1) as f64 * period;
+            integral.add(
+                end / fps,
+                f64::INFINITY,
+                reading.number(&track.sample(end)),
+                0.0,
+            );
+        }
+        integral
+    }
 }
 
 /// One stretch of an [`Integral`]: from `start` seconds until the next
@@ -402,16 +682,41 @@ impl Integral {
                 rate: value,
                 slope: 0.0,
             }],
+            laps: None,
         }
     }
 
-    /// Its pieces, in time order; the first starts at 0.
+    /// No pieces yet.
+    fn empty() -> Integral {
+        Integral {
+            pieces: Vec::new(),
+            laps: None,
+        }
+    }
+
+    /// Its pieces, in time order; the first starts at 0. A total that
+    /// repeats has them only as far as [`Integral::until`] works them out.
     pub fn pieces(&self) -> &[IntegralPiece] {
         &self.pieces
     }
 
+    /// The total as pieces that hold at least up to `seconds`: itself for
+    /// a total that does not repeat; for one that does, its laps worked
+    /// out to the end of the lap that holds `seconds`, the last piece
+    /// carried on past it. Every total read at or before `seconds` is
+    /// exact.
+    pub fn until(&self, seconds: f64) -> Integral {
+        match &self.laps {
+            Some(laps) => laps.until(seconds),
+            None => self.clone(),
+        }
+    }
+
     /// The total at `seconds`, carried back from the first piece before 0.
     pub fn at(&self, seconds: f64) -> f64 {
+        if self.laps.is_some() {
+            return self.until(seconds).at(seconds);
+        }
         let k = self.pieces.partition_point(|p| p.start <= seconds);
         let piece = self.pieces[k.saturating_sub(1)];
         let u = seconds - piece.start;
