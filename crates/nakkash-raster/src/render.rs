@@ -1711,9 +1711,9 @@ impl<'a> Painter<'a> {
         let (width, height) = (self.width, self.height);
         let landings = landings.to_vec();
         let drawn = sub.finish()?;
-        let drawn = match lit {
+        let (drawn, levels) = match lit {
             Some((lighting, local)) => self.lit(drawn, lighting, local)?,
-            None => drawn,
+            None => (drawn, false),
         };
         if let (Some(accel), true) = (self.accel, self.floats()) {
             let texels = match &drawn {
@@ -1722,6 +1722,7 @@ impl<'a> Painter<'a> {
                     width: pixmap.width(),
                     height: pixmap.height(),
                 },
+                Drawn::Floats(Surface::Held(held)) if levels => Texels::Levels(held),
                 Drawn::Floats(Surface::Held(held)) => Texels::Held(held),
                 Drawn::Floats(Surface::Cpu(pixels)) => Texels::Floats(pixels),
             };
@@ -1744,13 +1745,39 @@ impl<'a> Painter<'a> {
         }))
     }
 
-    /// `drawn`, a plane's buffer, shaded by `lighting` ([D159]): on the
-    /// CPU, as floats; what the rasteriser drew in 8 bits goes back to 8
-    /// bits, rounded as its effects' pixels are, so the buffer is laid as
-    /// it would have been.
+    /// `drawn`, a plane's buffer, shaded by `lighting` ([D159]): as
+    /// floats; what the rasteriser drew in 8 bits goes back to 8 bits,
+    /// rounded as its effects' pixels are, so the buffer is laid as it
+    /// would have been. With an accelerator that can hold the buffer, on
+    /// a float canvas, it is shaded there and stays there to be laid
+    /// ([D162]); otherwise on the CPU. The second is whether it is held
+    /// in the accelerator as whole 8-bit levels, to be laid as bytes.
     ///
     /// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
-    fn lit(&self, drawn: Drawn, lighting: &Lighting, local: Affine) -> Result<Drawn> {
+    /// [D162]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D162-lights-shade-a-plane-on-the-gpu-where-its-buffer-is.md
+    fn lit(&self, drawn: Drawn, lighting: &Lighting, local: Affine) -> Result<(Drawn, bool)> {
+        if let (Some(accel), true) = (self.accel, self.floats()) {
+            let (mut held, bytes) = match drawn {
+                Drawn::Bytes(pixmap) if accel.holds(pixmap.width(), pixmap.height()) => (
+                    accel.upload_bytes(bytes_of(&pixmap), pixmap.width(), pixmap.height())?,
+                    true,
+                ),
+                Drawn::Floats(Surface::Held(held)) => (held, false),
+                Drawn::Floats(Surface::Cpu(pixels))
+                    if accel.holds(pixels.width(), pixels.height()) =>
+                {
+                    (accel.upload(&pixels)?, false)
+                }
+                drawn => return Ok((self.lit_on_cpu(drawn, lighting, local)?, false)),
+            };
+            accel.shade(&mut held, lighting, local, bytes)?;
+            return Ok((Drawn::Floats(Surface::Held(held)), bytes));
+        }
+        Ok((self.lit_on_cpu(drawn, lighting, local)?, false))
+    }
+
+    /// `drawn` shaded by `lighting` on the CPU, as [`Painter::lit`] says.
+    fn lit_on_cpu(&self, drawn: Drawn, lighting: &Lighting, local: Affine) -> Result<Drawn> {
         Ok(match drawn {
             Drawn::Bytes(pixmap) => {
                 let mut pixels = Pixels::from_pixmap(&pixmap);

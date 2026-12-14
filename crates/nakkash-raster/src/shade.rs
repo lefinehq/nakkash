@@ -315,7 +315,7 @@ pub fn banded(d: f64, bands: u32, softness: f64) -> f64 {
 /// `local` maps the layer's own coordinates to, by `lighting`: each px's
 /// centre is taken back to the layer's coordinates, through its matrix to
 /// a point of space, and its straight colour shaded there; alpha is kept.
-pub(crate) fn shade_pixels(pixels: &mut Pixels, lighting: &Lighting, local: Affine) {
+pub fn shade_pixels(pixels: &mut Pixels, lighting: &Lighting, local: Affine) {
     let width = usize::from(pixels.width());
     let back = local.inverse();
     let m = lighting.world;
@@ -339,6 +339,73 @@ pub(crate) fn shade_pixels(pixels: &mut Pixels, lighting: &Lighting, local: Affi
             p[c] = shaded[c] as f32 * alpha;
         }
     });
+}
+
+/// What shading one plane's buffer comes to ([D162]), for an accelerator
+/// to run as [`shade_pixels`] runs it on the CPU: every place a px of the
+/// buffer shows, and every light, measured from the eye, so a kernel in
+/// single precision works with the short distances the shading reads
+/// rather than with the composition's coordinates.
+///
+/// [D162]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D162-lights-shade-a-plane-on-the-gpu-where-its-buffer-is.md
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShadePlan {
+    /// The point of space a buffer px's centre `(x, y)` shows, less the
+    /// eye: `x · across + y · down + offset`, centres at whole numbers and
+    /// a half.
+    pub across: Vec3,
+    /// See [`ShadePlan::across`].
+    pub down: Vec3,
+    /// See [`ShadePlan::across`].
+    pub offset: Vec3,
+    /// The plane's unit normal, as [`shade_pixels`] takes it; the shading
+    /// turns it to the eye.
+    pub normal: Vec3,
+    /// The lights, each placed less the eye.
+    pub lights: Vec<Light>,
+    /// How they shade the plane.
+    pub material: Material,
+}
+
+impl ShadePlan {
+    /// The plan of a buffer whose px `local` maps the layer's own
+    /// coordinates to, lit by `lighting`; `None` for a plane with no
+    /// normal (seen edge on, or of no size), which [`shade_pixels`] leaves
+    /// as it is.
+    pub fn new(lighting: &Lighting, local: Affine) -> Option<ShadePlan> {
+        let m = lighting.world;
+        let column = |c: usize| [m[c][0], m[c][1], m[c][2]];
+        let normal = unit(cross(column(0), column(1)))?;
+        let [a, b, c, d, e, f] = local.inverse().as_coeffs();
+        let eye = lighting.eye;
+        let across = std::array::from_fn(|r| m[0][r] * a + m[1][r] * b);
+        let down = std::array::from_fn(|r| m[0][r] * c + m[1][r] * d);
+        let offset = std::array::from_fn(|r| m[0][r] * e + m[1][r] * f + m[3][r] - eye[r]);
+        let lights = lighting
+            .lights
+            .iter()
+            .map(|light| Light {
+                position: sub(light.position, eye),
+                ..*light
+            })
+            .collect();
+        Some(ShadePlan {
+            across,
+            down,
+            offset,
+            normal,
+            lights,
+            material: lighting.material,
+        })
+    }
+}
+
+/// As [`shade_pixels`], for a buffer the rasteriser drew in 8 bits: each
+/// channel then rounded to a whole level, kept within its alpha, and
+/// widened back, as the painter lays such a buffer once it is shaded.
+pub fn shade_levels(pixels: &mut Pixels, lighting: &Lighting, local: Affine) {
+    shade_pixels(pixels, lighting, local);
+    *pixels = Pixels::from_pixmap(&pixels.to_pixmap());
 }
 
 /// The colour `colour` of a surface at `point` of a layer's own space,

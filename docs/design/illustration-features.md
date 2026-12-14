@@ -263,6 +263,10 @@ with `k_i` each light's intensity times its kind's amount at the point. `bands` 
 
 ---
 
+## 8. Lights on the GPU path
+
+**Shipped as D162.** Where it differs from the plan above: the shading pass gains an accelerator method, `Accelerator::shade`, rather than a row of D74's `PLANS` (those are effects', run in an effect's space; the shading pass has a 4 × 4 matrix and lights no effect has), and its plan is `shade::ShadePlan`, every point and light measured from the eye so the kernel's single precision works on short distances. A buffer held on the GPU is shaded in place; one the rasteriser drew in 8 bits goes up as bytes, is shaded and rounded back to whole levels there, and is laid as those bytes (`Texels::Levels`). Within 1.1e-6 of the CPU on floats, one level in at most 1 of 120,000 channels rounded; whole frames of the compat scenes within one level. Spheres and solids are cast by the rasteriser, on the CPU as D74 keeps it, and laid on the GPU; casting them on the GPU, and a solid's cap buffer staying there, are left for a later step.
+
 ## What carries to Lottie (lottie-web, SVG renderer)
 
 *Measured* by converting three illustration scenes to Lottie and comparing lottie-web's frames with nakkash's (2026-12-10): shapes, gradient fills, blend modes 0 to 15, track mattes and Gaussian blur map with a mean error under 1 level; canvas rendering is far worse (6 to 9 levels) and is not a target.

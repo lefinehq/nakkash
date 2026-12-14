@@ -297,3 +297,63 @@ fn a_point_light_shades_a_plane_px_by_px() {
     );
     assert_eq!(red(35), 0);
 }
+
+/// A plan measured from the eye shades each px as the CPU's pass does:
+/// the same point, normal and lights, moved together.
+#[test]
+fn a_plan_from_the_eye_shades_as_the_pass_does() {
+    let lighting = Lighting {
+        world: [
+            [0.8, 0.0, -0.6, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.6, 0.0, 0.8, 0.0],
+            [3000.0, 2000.0, 400.0, 1.0],
+        ],
+        eye: [3100.0, 2050.0, -2000.0],
+        lights: vec![
+            Light {
+                falloff: falloff_index("inverse-square").unwrap(),
+                ..light("point", [3050.0, 1980.0, -300.0], [0.0, 0.0, 1.0])
+            },
+            light("directional", POINT, [0.3, 0.2, 1.0]),
+        ]
+        .into(),
+        material: Material {
+            specular: 0.7,
+            ..MATTE
+        },
+    };
+    let local = Affine::new([0.5, 0.1, -0.05, 0.5, 3.0, 4.0]);
+    let mut pixels = Pixels::from_data(4, 3, vec![[0.4, 0.3, 0.2, 0.5]; 12]);
+    shade_pixels(&mut pixels, &lighting, local);
+    let plan = ShadePlan::new(&lighting, local).unwrap();
+    for (i, p) in pixels.data().iter().enumerate() {
+        let (x, y) = ((i % 4) as f64 + 0.5, (i / 4) as f64 + 0.5);
+        let point = std::array::from_fn(|r| x * plan.across[r] + y * plan.down[r] + plan.offset[r]);
+        let shaded = shade(
+            &plan.material,
+            &plan.lights,
+            point,
+            plan.normal,
+            [0.0; 3],
+            [0.8, 0.6, 0.4],
+        );
+        for c in 0..3 {
+            assert!(
+                (f64::from(p[c]) - shaded[c] * 0.5).abs() < 1e-6,
+                "{p:?} {shaded:?}"
+            );
+        }
+    }
+    // A plane seen edge on has no plan, and the pass leaves it.
+    let edge_on = Lighting {
+        world: [
+            [1.0, 0.0, 0.0, 0.0],
+            [2.0, 0.0, 0.0, 0.0],
+            [0.0; 4],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
+        ..lighting
+    };
+    assert_eq!(ShadePlan::new(&edge_on, local), None);
+}
