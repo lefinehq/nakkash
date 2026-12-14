@@ -1317,6 +1317,43 @@ pub static TURBULENT_DISPLACE: Registry = Registry {
     ],
 };
 
+/// The properties of `wave-warp`.
+pub static WAVE_WARP: Registry = Registry {
+    kind: "wave-warp",
+    rows: &[
+        number(
+            "height",
+            10.0,
+            Some((-10_000.0, 10_000.0)),
+            "how far pixels move from peak to trough, in px of the layer",
+        ),
+        number(
+            "width",
+            50.0,
+            Some((1.0, 100_000.0)),
+            "the wavelength from crest to crest, in px of the layer",
+        ),
+        number(
+            "direction",
+            90.0,
+            None,
+            "the direction the waves travel, in degrees clockwise from straight up",
+        ),
+        number(
+            "speed",
+            1.0,
+            None,
+            "how many wavelengths the waves move each second",
+        ),
+        number(
+            "phase",
+            0.0,
+            None,
+            "where along its wave the layer starts, in degrees",
+        ),
+    ],
+};
+
 /// The properties of `lens`.
 pub static LENS: Registry = Registry {
     kind: "lens",
@@ -3520,7 +3557,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 62] = [
+pub static EFFECTS: [ItemKind; 63] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4167,6 +4204,50 @@ pub static EFFECTS: [ItemKind; 62] = [
         pivots: None,
         timed: false,
         doc: "moves each pixel by a smooth noise",
+    },
+    ItemKind {
+        name: "wave-warp",
+        role: Role::Effect,
+        registry: &WAVE_WARP,
+        primary: Primary::Property("height"),
+        settings: &[
+            SettingSpec {
+                name: "shape",
+                choices: &[
+                    "sine",
+                    "square",
+                    "triangle",
+                    "sawtooth",
+                    "circle",
+                    "semicircle",
+                    "unpinned",
+                    "noise",
+                    "smooth-noise",
+                ],
+                default: "sine",
+                doc: "the shape of each wave cycle",
+            },
+            SettingSpec {
+                name: "pinning",
+                choices: &[
+                    "none",
+                    "all",
+                    "left",
+                    "right",
+                    "top",
+                    "bottom",
+                    "left-right",
+                    "top-bottom",
+                ],
+                default: "none",
+                doc: "which edges of the layer's box stay put",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "bends the layer along a periodic wave",
     },
     ItemKind {
         name: "mirror",

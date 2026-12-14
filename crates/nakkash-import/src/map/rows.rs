@@ -782,6 +782,27 @@ const PINNINGS: &[(i64, &str)] = &[
     (4, "top-bottom"),
     (5, "left-right"),
 ];
+const WAVE_SHAPES: &[(i64, &str)] = &[
+    (1, "sine"),
+    (2, "square"),
+    (3, "triangle"),
+    (4, "sawtooth"),
+    (5, "circle"),
+    (6, "semicircle"),
+    (7, "unpinned"),
+    (8, "noise"),
+    (9, "smooth-noise"),
+];
+const WAVE_PINNINGS: &[(i64, &str)] = &[
+    (1, "none"),
+    (2, "all"),
+    (3, "left"),
+    (4, "right"),
+    (5, "top"),
+    (6, "bottom"),
+    (7, "left-right"),
+    (8, "top-bottom"),
+];
 const RAMP_SHAPES: &[(i64, &str)] = &[(1, "linear"), (2, "radial")];
 const OFF_ON: &[(i64, &str)] = &[(0, "off"), (1, "on")];
 // Soft edges off; on is reported until soft edges are drawn.
@@ -4050,6 +4071,55 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "ADBE Turbulent Displace-0014",
+                To::Ignore("antialiasing; the scene reads between pixels"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Wave Warp",
+        item: "wave-warp",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Wave Warp-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Wave Warp-0001",
+                To::Setting("shape", WAVE_SHAPES),
+                Number,
+                Absent,
+            ),
+            row("ADBE Wave Warp-0002", To::Prop("height"), Number, Parameter),
+            row("ADBE Wave Warp-0003", To::Prop("width"), Number, Parameter),
+            row(
+                "ADBE Wave Warp-0004",
+                To::Prop("direction"),
+                Number,
+                Parameter,
+            ),
+            row("ADBE Wave Warp-0005", To::Prop("speed"), Number, Parameter),
+            row(
+                "ADBE Wave Warp-0006",
+                To::Setting("pinning", WAVE_PINNINGS),
+                Number,
+                Absent,
+            ),
+            row("ADBE Wave Warp-0007", To::Prop("phase"), Number, Parameter),
+            row(
+                "ADBE Wave Warp-0008",
                 To::Ignore("antialiasing; the scene reads between pixels"),
                 Number,
                 Absent,

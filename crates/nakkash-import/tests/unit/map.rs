@@ -1369,6 +1369,81 @@ mod effects {
         assert!(import.mapping.by_what().is_empty());
     }
 
+    #[test]
+    fn wave_warp_takes_its_wave_shape_pinning_and_parameters() {
+        let definition = EffectDefinition {
+            name: "Wave Warp".into(),
+            parameters: vec![
+                parameter("ADBE Wave Warp-0000", Control::Layer),
+                parameter(
+                    "ADBE Wave Warp-0001",
+                    Control::Popup {
+                        default: 1,
+                        choices: vec![
+                            "Sine".into(),
+                            "Square".into(),
+                            "Triangle".into(),
+                            "Sawtooth".into(),
+                            "Circle".into(),
+                            "Semicircle".into(),
+                            "Unpinned".into(),
+                            "Noise".into(),
+                            "Smooth Noise".into(),
+                        ],
+                    },
+                ),
+                parameter("ADBE Wave Warp-0002", slider(10.0, -10_000.0, 10_000.0)),
+                parameter("ADBE Wave Warp-0003", slider(50.0, 1.0, 100_000.0)),
+                parameter("ADBE Wave Warp-0004", slider(90.0, -32_000.0, 32_000.0)),
+                parameter("ADBE Wave Warp-0005", slider(1.0, -100.0, 100.0)),
+                parameter(
+                    "ADBE Wave Warp-0006",
+                    Control::Popup {
+                        default: 1,
+                        choices: vec![
+                            "None".into(),
+                            "All Edges".into(),
+                            "Left Edge".into(),
+                            "Right Edge".into(),
+                            "Top Edge".into(),
+                            "Bottom Edge".into(),
+                            "Vertical Edges".into(),
+                            "Horizontal Edges".into(),
+                        ],
+                    },
+                ),
+                parameter("ADBE Wave Warp-0007", slider(0.0, -32_000.0, 32_000.0)),
+                parameter("ADBE Wave Warp-0008", slider(1.0, 1.0, 3.0)),
+            ],
+        };
+        let import = defined(
+            vec![group(
+                "ADBE Wave Warp",
+                vec![
+                    Child::Property(number("ADBE Wave Warp-0001", 2.0)),
+                    Child::Property(number("ADBE Wave Warp-0002", 13.0)),
+                    Child::Property(number("ADBE Wave Warp-0003", 171.3)),
+                    Child::Property(number("ADBE Wave Warp-0004", 58.0)),
+                    Child::Property(number("ADBE Wave Warp-0005", 0.0)),
+                    Child::Property(number("ADBE Wave Warp-0006", 2.0)),
+                    Child::Property(number("ADBE Wave Warp-0007", 694.0)),
+                    Child::Property(number("ADBE Wave Warp-0008", 2.0)),
+                ],
+            )],
+            vec![("ADBE Wave Warp", definition)],
+        )
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["wave-warp"], 13.0, "{fx}");
+        assert_eq!(fx[0]["width"], 171.3, "{fx}");
+        assert_eq!(fx[0]["direction"], 58.0, "{fx}");
+        assert_eq!(fx[0]["speed"], 0.0, "{fx}");
+        assert_eq!(fx[0]["phase"], 694.0, "{fx}");
+        assert_eq!(fx[0]["shape"], "square", "{fx}");
+        assert_eq!(fx[0]["pinning"], "all", "{fx}");
+        assert!(import.mapping.by_what().is_empty(), "{:?}", import.mapping.by_what());
+    }
+
     fn cc_radial_blur() -> EffectDefinition {
         EffectDefinition {
             name: "CC Radial Blur".into(),

@@ -445,6 +445,7 @@ An `expand` moves every side of an outline `amount` px to its left, which is out
 | `motion-tile` | `tile-width` | `center`, `tile-width`, `tile-height`, `output-width`, `output-height`, `phase` | `edges`: `repeat`, `mirror`; `shift`: `vertical`, `horizontal` |
 | `wrap` | `to` | `to`, `blend` | |
 | `turbulent-displace` | `amount` | `amount`, `size`, `offset`, `complexity`, `evolution`, `seed` | `displacement`: `turbulent`, `turbulent-smoother`, `bulge`, `bulge-smoother`, `twist`, `twist-smoother`, `horizontal`, `vertical`, `cross`; `pinning`: `all`, `left-right`, `top-bottom`, `none` |
+| `wave-warp` | `height` | `height`, `width`, `direction`, `speed`, `phase` | `shape`: `sine`, `square`, `triangle`, `sawtooth`, `circle`, `semicircle`, `unpinned`, `noise`, `smooth-noise`; `pinning`: `none`, `all`, `left`, `right`, `top`, `bottom`, `left-right`, `top-bottom` |
 | `mirror` | `center` | `center`, `angle` | |
 | `spherize` | `radius` | `radius`, `center` | |
 | `lens` | `radius` | `radius`, `center`, `convergence` | |

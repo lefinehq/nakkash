@@ -1,0 +1,1 @@
+- `wave-warp` bends a layer along a periodic wave of peak-to-trough `height` and wavelength `width`, moving along `direction` at `speed` cycles a second from `phase`, with nine wave `shape` modes and eight edge `pinning` modes; the import maps a project's wave warp to it ([D166](docs/design/decisions/D166-wave-warp-displaces-pixels-along-a-periodic-wave.md)).

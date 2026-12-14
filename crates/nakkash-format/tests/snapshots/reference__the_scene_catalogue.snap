@@ -4765,6 +4765,119 @@ expression: text
       "timed": false
     },
     {
+      "name": "wave-warp",
+      "role": "effect",
+      "doc": "bends the layer along a periodic wave",
+      "primary": {
+        "property": "height"
+      },
+      "properties": [
+        {
+          "name": "height",
+          "type": "number",
+          "rest": {
+            "value": "10"
+          },
+          "components": [],
+          "range": [
+            -10000.0,
+            10000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far pixels move from peak to trough, in px of the layer"
+        },
+        {
+          "name": "width",
+          "type": "number",
+          "rest": {
+            "value": "50"
+          },
+          "components": [],
+          "range": [
+            1.0,
+            100000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the wavelength from crest to crest, in px of the layer"
+        },
+        {
+          "name": "direction",
+          "type": "number",
+          "rest": {
+            "value": "90"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the direction the waves travel, in degrees clockwise from straight up"
+        },
+        {
+          "name": "speed",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many wavelengths the waves move each second"
+        },
+        {
+          "name": "phase",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "where along its wave the layer starts, in degrees"
+        }
+      ],
+      "settings": [
+        {
+          "name": "shape",
+          "choices": [
+            "sine",
+            "square",
+            "triangle",
+            "sawtooth",
+            "circle",
+            "semicircle",
+            "unpinned",
+            "noise",
+            "smooth-noise"
+          ],
+          "default": "sine",
+          "doc": "the shape of each wave cycle"
+        },
+        {
+          "name": "pinning",
+          "choices": [
+            "none",
+            "all",
+            "left",
+            "right",
+            "top",
+            "bottom",
+            "left-right",
+            "top-bottom"
+          ],
+          "default": "none",
+          "doc": "which edges of the layer's box stay put"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "mirror",
       "role": "effect",
       "doc": "reflects one side of a line through the layer onto the other",

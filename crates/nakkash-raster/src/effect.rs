@@ -1836,6 +1836,85 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "wave-warp",
+        params: &[
+            ParamSpec {
+                name: "height",
+                default: ParamValue::Number(10.0),
+                range: Some((-10_000.0, 10_000.0)),
+                choices: &[],
+                doc: "how far pixels move from peak to trough, in px of the layer",
+            },
+            ParamSpec {
+                name: "width",
+                default: ParamValue::Number(50.0),
+                range: Some((1.0, 100_000.0)),
+                choices: &[],
+                doc: "the wavelength from crest to crest, in px of the layer",
+            },
+            ParamSpec {
+                name: "direction",
+                default: ParamValue::Number(90.0),
+                range: None,
+                choices: &[],
+                doc: "the direction the waves travel, in degrees clockwise from straight up",
+            },
+            ParamSpec {
+                name: "speed",
+                default: ParamValue::Number(1.0),
+                range: None,
+                choices: &[],
+                doc: "how many wavelengths the waves move each second",
+            },
+            ParamSpec {
+                name: "phase",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "where along its wave the layer starts, in degrees",
+            },
+            ParamSpec {
+                name: "shape",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &[
+                    "sine",
+                    "square",
+                    "triangle",
+                    "sawtooth",
+                    "circle",
+                    "semicircle",
+                    "unpinned",
+                    "noise",
+                    "smooth-noise",
+                ],
+                doc: "the shape of each wave cycle",
+            },
+            ParamSpec {
+                name: "pinning",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &[
+                    "none",
+                    "all",
+                    "left",
+                    "right",
+                    "top",
+                    "bottom",
+                    "left-right",
+                    "top-bottom",
+                ],
+                doc: "which edges of the layer's box stay put",
+            },
+        ],
+        doc: "bends the layer along a periodic wave",
+        reach: wave_warp_reach,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::wave_warp,
+        },
+    },
+    EffectSpec {
         name: "mirror",
         params: &[
             ParamSpec {
@@ -4018,7 +4097,13 @@ pub struct Effect {
 /// still draws the same at every time and its frames are known to repeat.
 /// A test runs every effect at two times and fails for one that changes
 /// without being here.
-pub(crate) const READS_TIME: &[&str] = &["particles", "grain", "add-noise", "starfield"];
+pub(crate) const READS_TIME: &[&str] = &[
+    "particles",
+    "grain",
+    "add-noise",
+    "starfield",
+    "wave-warp",
+];
 
 impl Effect {
     /// Writes what the effect is into `h`, for its layer's identity: its
@@ -4692,6 +4777,12 @@ fn shift_reach(values: &[ParamValue]) -> Reach {
 /// steeper, so twice that.
 fn turbulent_reach(values: &[ParamValue]) -> Reach {
     Reach::Within(2.0 * (number_at(values, 0) / 100.0 * number_at(values, 1)).abs())
+}
+
+/// `wave-warp` moves each pixel up to half its peak-to-trough `height` px,
+/// plus one px for bilinear sampling.
+fn wave_warp_reach(values: &[ParamValue]) -> Reach {
+    Reach::Within((number_at(values, 0).abs() * 0.5).ceil() + 1.0)
 }
 
 /// `lens-distortion` draws within the layer's box, or grows it to hold
