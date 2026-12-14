@@ -3227,6 +3227,42 @@ fn character_animators_wiggly_selectors_and_random_order_map() {
     );
 }
 
+/// Randomize Order and Random Seed become the range's `order` and `seed`
+/// (D163) in percent and index units alike, with nothing reported; off,
+/// it is `first`, reading order, and the seed is kept as the project
+/// stores it.
+#[test]
+fn a_ranges_random_order_and_seed_map_in_either_units() {
+    let imported = |advanced: &[(&str, f64)]| {
+        let selector = selector_of("ADBE Text Selector", &[], advanced);
+        let animator = animator_of(vec![selector], &[("ADBE Text Opacity", 0.0)]);
+        let (animate, unsupported) = with_animators(vec![animator]);
+        assert_eq!(unsupported, Vec::<String>::new());
+        animate[0]["animator"][0].clone()
+    };
+    let random = [
+        ("ADBE Text Randomize Order", 1.0),
+        ("ADBE Text Random Seed", 3.0),
+    ];
+    assert_eq!(
+        imported(&random),
+        serde_json::json!({"range": "char", "order": "random", "seed": 3})
+    );
+    let mut in_index = random.to_vec();
+    in_index.push(("ADBE Text Range Units", 2.0));
+    assert_eq!(
+        imported(&in_index),
+        serde_json::json!({"range": "char", "units": "index", "order": "random", "seed": 3})
+    );
+    assert_eq!(
+        imported(&[
+            ("ADBE Text Randomize Order", 0.0),
+            ("ADBE Text Random Seed", 0.0)
+        ]),
+        serde_json::json!({"range": "char", "order": "first", "seed": 0})
+    );
+}
+
 #[test]
 fn a_range_in_index_units_takes_its_index_rows() {
     use crate::model::{Child, Group};
