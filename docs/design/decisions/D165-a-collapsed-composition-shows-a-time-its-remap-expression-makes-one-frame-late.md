@@ -1,4 +1,4 @@
-### D164. A collapsed composition shows a time its remap expression makes one frame late
+### D165. A collapsed composition shows a time its remap expression makes one frame late
 
 **Status:** accepted, 2026-12-14. Inferred from the corpus's references, not from After Effects' behaviour as documented or rendered for this purpose: revisit it with a fresh After Effects render (issue #414).
 

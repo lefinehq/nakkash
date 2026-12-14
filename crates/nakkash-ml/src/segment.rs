@@ -295,14 +295,14 @@ impl Segmenter {
     /// The mask logits of each of `prompts` on one still `image`, each a
     /// 256² plane: the image encoded once, each prompt decoded on its own
     /// with no memory, as on a clip's first prompted frame. For segmenting
-    /// one picture into many things ([D164]); a prompt's `frame` is not
+    /// one picture into many things ([D165]); a prompt's `frame` is not
     /// read.
     ///
     /// # Errors
     /// A [`Kind::Invalid`] diagnostic for a prompt with no box and no point
     /// on the object; the graphs' diagnostics.
     ///
-    /// [D164]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D164-an-arm-drawn-over-the-body-is-found-by-segmenting-the-torso.md
+    /// [D165]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D164-an-arm-drawn-over-the-body-is-found-by-segmenting-the-torso.md
     pub fn still(&mut self, image: Rgb8, prompts: &[Prompt]) -> Result<Vec<Plane>> {
         if let Some(k) = prompts
             .iter()

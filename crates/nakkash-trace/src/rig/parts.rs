@@ -142,9 +142,9 @@ pub(crate) struct Crop {
 }
 
 /// Cuts part `part` out of the whole, completed at its `caps` and over
-/// `under`, the pixels a part drawn over it took ([D164]), with no rim.
+/// `under`, the pixels a part drawn over it took ([D165]), with no rim.
 ///
-/// [D164]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D164-an-arm-drawn-over-the-body-is-found-by-segmenting-the-torso.md
+/// [D165]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D164-an-arm-drawn-over-the-body-is-found-by-segmenting-the-torso.md
 pub(crate) fn crop(
     whole: &Classified,
     figure: &Grid<bool>,

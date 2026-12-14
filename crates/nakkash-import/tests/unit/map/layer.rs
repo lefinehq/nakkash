@@ -366,7 +366,7 @@ fn time_remapping_becomes_remap_on_a_composition_layer_alone() {
 
 #[test]
 fn a_collapsed_composition_shows_a_time_its_remap_expression_makes_one_frame_late() {
-    // D164: Main (10 fps) shows Inner through three layers whose remap
+    // D165: Main (10 fps) shows Inner through three layers whose remap
     // expressions run Inner at twice the speed for a second. The one that
     // collapses Inner and makes its time from `time` alone is a frame late;
     // the one that reads its own value, and the one that does not

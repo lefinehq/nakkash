@@ -500,13 +500,13 @@ fn with_text(document: &TextDocument, text: &str) -> TextDocument {
 /// units, which are the project's times `factor`: the original clamps what
 /// an expression gives at each frame. Also how many frames were clamped.
 /// How late, in composition seconds, a composition shows the time its
-/// layer's time remap expression gives ([D164]): one frame of the
+/// layer's time remap expression gives ([D165]): one frame of the
 /// composition the layer sits in when the layer collapses it and the
 /// expression makes the time from other things than its own keys, such as
 /// `time` and sliders through `linear()`; else none. Inferred from the
 /// corpus's references, not from After Effects' documentation.
 ///
-/// [D164]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D164-a-collapsed-composition-shows-a-time-its-remap-expression-makes-one-frame-late.md
+/// [D165]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D165-a-collapsed-composition-shows-a-time-its-remap-expression-makes-one-frame-late.md
 pub(super) fn remap_lag(property: &Property, samples: &Samples, place: &Place<'_>) -> f64 {
     let lags = property.match_name == "ADBE Time Remapping"
         && place.collapsed
