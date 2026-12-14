@@ -92,6 +92,8 @@ pub(super) struct Place<'p> {
     /// The frame rate of the layer's composition, at which what the scene
     /// cannot key exactly is keyed at every frame.
     pub frame_rate: f64,
+    /// Whether the layer collapses its composition's transformations.
+    pub collapsed: bool,
     /// Where the layer's anchor point rests when the project leaves it out,
     /// in the project's units ([`Place::source_unit`]): the middle of its
     /// source, the top-left corner of a null's, or the origin.

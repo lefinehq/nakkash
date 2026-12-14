@@ -218,6 +218,7 @@ impl Baker {
             times,
             approximate: self.approximate.contains(&target.node),
             constant,
+            reads_own: self.host.own_reads.borrow().contains(&target.node),
         })
     }
 
@@ -261,6 +262,7 @@ impl Baker {
             times,
             approximate: self.approximate.contains(&target.node),
             constant,
+            reads_own: self.host.own_reads.borrow().contains(&target.node),
         })
     }
 
@@ -322,7 +324,10 @@ impl Baker {
         let program = self.program(node).map_err(Stop::Failed)?;
         for _ in 0..MAX_WAITS {
             self.host.demand.set(None);
-            match self.engine.run(program, node, time) {
+            let outer = self.host.running.replace(Some(node));
+            let ran = self.engine.run(program, node, time);
+            self.host.running.set(outer);
+            match ran {
                 Ok(run) => {
                     if run.approximate {
                         self.approximate.insert(node);

@@ -22,7 +22,7 @@
 //!   the time asked for is kept for the bake to evaluate first.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use nakkash_expr::{Host, Missing, NodeId, NodeKind, Select, Val};
 
@@ -165,6 +165,11 @@ pub(super) struct ProjectHost {
     pub(super) baked: RefCell<HashMap<NodeId, Baked>>,
     /// The last value asked for that is not baked yet, and when.
     pub(super) demand: Cell<Option<(NodeId, f64)>>,
+    /// The property whose expression is running, innermost first.
+    pub(super) running: Cell<Option<NodeId>>,
+    /// The properties whose expressions read their own keys or the value
+    /// under them (`value`, `valueAtTime`, `key`, `numKeys`) in any run.
+    pub(super) own_reads: RefCell<HashSet<NodeId>>,
     /// The rectangles measured so far.
     layouts: Layouts,
     /// The rectangles read that [`ProjectHost::layouts`] lacks, in order.
@@ -206,6 +211,8 @@ impl ProjectHost {
                 layers: HashMap::new(),
                 baked: RefCell::new(HashMap::new()),
                 demand: Cell::new(None),
+                running: Cell::new(None),
+                own_reads: RefCell::new(HashSet::new()),
                 layouts: layouts.clone(),
                 asks: RefCell::new(Vec::new()),
                 asked: RefCell::new(BTreeSet::new()),
@@ -498,6 +505,14 @@ fn source_size(project: &Project, layer: &Layer) -> Option<[f64; 2]> {
 }
 
 impl ProjectHost {
+    /// Notes a read of `node`'s keys, which counts as its own when its
+    /// expression is the one running.
+    fn read_keys(&self, node: NodeId) {
+        if self.running.get() == Some(node) {
+            self.own_reads.borrow_mut().insert(node);
+        }
+    }
+
     /// How many of an expression's units make one of the project's in each
     /// component of `node`'s value.
     pub(super) fn unit(&self, node: NodeId) -> Unit {
@@ -927,6 +942,9 @@ impl Host for ProjectHost {
             .ok_or_else(|| Missing::Unknown("a node the project does not have".into()))?;
         match &entry.node {
             Node::Property(property) => {
+                if own {
+                    self.own_reads.borrow_mut().insert(node);
+                }
                 let expression = property.expression.as_ref().is_some_and(|e| e.enabled);
                 if !own && expression {
                     match self.baked.borrow().get(&node) {
@@ -1012,6 +1030,7 @@ impl Host for ProjectHost {
     }
 
     fn key_count(&self, node: NodeId) -> usize {
+        self.read_keys(node);
         match self.entries.get(node as usize).map(|e| &e.node) {
             Some(Node::Property(property)) => match &property.value {
                 Stream::Animated(keys) => keys.len(),
@@ -1022,6 +1041,7 @@ impl Host for ProjectHost {
     }
 
     fn key(&self, node: NodeId, n: usize) -> Option<(f64, Val)> {
+        self.read_keys(node);
         let Some(Node::Property(property)) = self.entries.get(node as usize).map(|e| &e.node)
         else {
             return None;
