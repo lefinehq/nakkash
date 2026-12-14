@@ -37,6 +37,7 @@ use crate::mask::{MaskCoverage, combine_on_cpu};
 use crate::par;
 use crate::pixels::Pixels;
 use crate::projected::{self, Buffer, Landing};
+use crate::shade::{self, Lighting};
 
 /// A frame-sized grid of premultiplied RGBA float pixels held in an
 /// accelerator's memory. What it holds is the accelerator's own type; the
@@ -171,6 +172,11 @@ pub enum Texels<'a> {
     Floats(&'a Pixels),
     /// Float pixels held in the accelerator.
     Held(&'a Resident),
+    /// Float pixels held in the accelerator that are whole 8-bit levels,
+    /// premultiplied: a buffer the rasteriser drew in 8 bits, shaded and
+    /// rounded back ([`Accelerator::shade`]). Laid as its bytes would be,
+    /// its halved copies' means rounded to 8 bits.
+    Levels(&'a Resident),
 }
 
 /// What an accelerator did over a render, for the caller to report.
@@ -339,6 +345,33 @@ pub trait Accelerator: Send + Sync {
         project_on_cpu(self, buffer, landings, share, width, height)
     }
 
+    /// Shades `pixels`, a plane's buffer whose px `local` maps the layer's
+    /// own coordinates to, by `lighting` ([D159]), as the CPU shades one
+    /// ([D162]); with `bytes`, each channel then rounded to 8 bits and
+    /// widened back, as a buffer the rasteriser drew in 8 bits is after
+    /// it is shaded. By default, on the CPU, copied each way.
+    ///
+    /// # Errors
+    /// When the work fails.
+    ///
+    /// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
+    /// [D162]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D162-lights-shade-a-plane-on-the-gpu-where-its-buffer-is.md
+    fn shade(
+        &self,
+        pixels: &mut Resident,
+        lighting: &Lighting,
+        local: Affine,
+        bytes: bool,
+    ) -> Result<()> {
+        let mut on_cpu = self.download(pixels)?;
+        match bytes {
+            true => shade::shade_levels(&mut on_cpu, lighting, local),
+            false => shade::shade_pixels(&mut on_cpu, lighting, local),
+        }
+        *pixels = self.upload(&on_cpu)?;
+        Ok(())
+    }
+
     /// Whether it has a kernel for `effect` with its values. An effect
     /// without one runs on the CPU.
     fn runs(&self, effect: &Effect) -> bool;
@@ -378,6 +411,7 @@ pub fn project_on_cpu(
     height: u16,
 ) -> Result<Resident> {
     let downloaded;
+    let downloaded_bytes;
     let buffer = match buffer {
         Texels::Bytes {
             rgba,
@@ -388,6 +422,14 @@ pub fn project_on_cpu(
         Texels::Held(held) => {
             downloaded = accel.download(held)?;
             Buffer::Floats(&downloaded)
+        }
+        Texels::Levels(held) => {
+            downloaded_bytes = accel.download(held)?.to_pixmap();
+            Buffer::Bytes(
+                downloaded_bytes.data_as_u8_slice(),
+                downloaded_bytes.width(),
+                downloaded_bytes.height(),
+            )
         }
     };
     accel.upload(&projected::lay(buffer, landings, share, width, height))

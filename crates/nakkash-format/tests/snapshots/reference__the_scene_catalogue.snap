@@ -45,6 +45,10 @@ expression: text
     "audio",
     "pivot",
     "camera",
+    "light",
+    "falloff",
+    "sphere",
+    "bevel-shape",
     "bone",
     "font",
     "fill",
@@ -78,6 +82,7 @@ expression: text
     "mblur",
     "3d",
     "auto-orient",
+    "along",
     "check",
     "seen-by",
     "hidden-from"
@@ -299,6 +304,267 @@ expression: text
       "broadcast": false,
       "spatial": false,
       "doc": "the time a `comp` or video layer shows of its content, in seconds, at each moment of its own time; without it, the layer shows its content at its own time"
+    },
+    {
+      "name": "along-progress",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": null,
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how far along the outline it rides (`along`) a layer sits, by arc length: 0 at the outline's start, 1 at its end; a closed outline wraps, so 1.25 is a quarter past its start, and an open one holds its ends"
+    },
+    {
+      "name": "color",
+      "type": "color",
+      "rest": {
+        "value": "#FFFFFF"
+      },
+      "components": [],
+      "range": null,
+      "broadcast": false,
+      "spatial": false,
+      "doc": "the colour of a light's light, whose alpha is not read, or of a sphere's surface"
+    },
+    {
+      "name": "intensity",
+      "type": "number",
+      "rest": {
+        "value": "1"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how strong a light is: 1 lights a surface facing it with its whole colour"
+    },
+    {
+      "name": "radius",
+      "type": "number",
+      "rest": {
+        "value": "500"
+      },
+      "components": [],
+      "range": [
+        1.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "the distance in px a point or spot light's `falloff` is measured against, or a sphere's radius (its `sphere` key gives it at rest)"
+    },
+    {
+      "name": "cone",
+      "type": "number",
+      "rest": {
+        "value": "90"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        180.0
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "the whole angle of a spot light's cone, in degrees"
+    },
+    {
+      "name": "cone-feather",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        180.0
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how many degrees inside its edge a spot light's cone fades in over; 0 cuts it sharp"
+    },
+    {
+      "name": "ambient",
+      "type": "number",
+      "rest": {
+        "value": "1"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how much of the ambient lights a lit 3D layer takes"
+    },
+    {
+      "name": "diffuse",
+      "type": "number",
+      "rest": {
+        "value": "1"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how much of the light falling on it a lit 3D layer gives back, by the angle it falls at"
+    },
+    {
+      "name": "specular",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how bright a lit 3D layer's highlights are"
+    },
+    {
+      "name": "shininess",
+      "type": "number",
+      "rest": {
+        "value": "32"
+      },
+      "components": [],
+      "range": [
+        1.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how tight a lit 3D layer's highlights are: the higher, the smaller"
+    },
+    {
+      "name": "metal",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        1.0
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how much a lit 3D layer's highlights take its own colour rather than the light's, 0 to 1"
+    },
+    {
+      "name": "rim",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how bright the light from behind a lit 3D layer shows where it is seen at a grazing angle"
+    },
+    {
+      "name": "rim-power",
+      "type": "number",
+      "rest": {
+        "value": "2"
+      },
+      "components": [],
+      "range": [
+        0.1,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how tight a lit 3D layer's rim is to its grazing edge: the higher, the narrower"
+    },
+    {
+      "name": "bands",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        64.0
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how many even steps of light a lit 3D layer's diffuse shading is cut into, rounded to a whole number; 0 leaves it smooth"
+    },
+    {
+      "name": "band-softness",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        1.0
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how much of a step a lit 3D layer's band edges soften over, 0 (sharp) to 1"
+    },
+    {
+      "name": "extrude",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how deep in px a 3D `rect` or `shapes` layer's outline is pushed back into a solid with walls; 0 leaves it a plane"
+    },
+    {
+      "name": "bevel",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "how far in px a solid's front edge is rounded or cut off (`bevel-shape`), both in from its outline and back into its depth; held within `extrude`"
+    },
+    {
+      "name": "side",
+      "type": "color",
+      "rest": {
+        "value": "#00000000"
+      },
+      "components": [],
+      "range": null,
+      "broadcast": false,
+      "spatial": false,
+      "doc": "the colour of a solid's walls and back, laid by its alpha over the colour its front shows at the edge above; transparent at rest, so the walls carry on the front's colours"
     }
   ],
   "shapes": [
@@ -7020,6 +7286,255 @@ expression: text
           ],
           "default": "shown",
           "doc": "whether the layer is drawn over its shadow, or only the shadow"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "grain",
+      "role": "effect",
+      "doc": "moves each pixel's colour by a seeded film grain on cells of the layer, still or changing `rate` times a second",
+      "primary": {
+        "property": "amount"
+      },
+      "properties": [
+        {
+          "name": "amount",
+          "type": "number",
+          "rest": {
+            "value": "0.08"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the grain's standard deviation, in levels from 0 to 1, before it softens"
+        },
+        {
+          "name": "size",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.1,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the side of a grain cell, in px of the layer"
+        },
+        {
+          "name": "softness",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the grain blurs, in cells: the standard deviation of a Gaussian"
+        },
+        {
+          "name": "chroma",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much each colour channel has a grain of its own: 0 moves all three together"
+        },
+        {
+          "name": "shadows",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            2.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the share of the grain that shows at black; mid grey shows all of it"
+        },
+        {
+          "name": "highlights",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            2.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the share of the grain that shows at white; mid grey shows all of it"
+        },
+        {
+          "name": "rate",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many times a second of the layer's time the grain changes; 0 holds it still"
+        },
+        {
+          "name": "seed",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "which grain it is"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "inner-shadow",
+      "role": "effect",
+      "doc": "shades the layer inside its outline, along the edges its moved outline uncovers, as if it were cut into the surface",
+      "primary": {
+        "property": "distance"
+      },
+      "properties": [
+        {
+          "name": "color",
+          "type": "color",
+          "rest": {
+            "value": "#000000"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the shadow's colour"
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "rest": {
+            "value": "0.75"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the shadow's opacity, 0 to 1"
+        },
+        {
+          "name": "direction",
+          "type": "number",
+          "rest": {
+            "value": "135"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "where the light comes from the other side of, in degrees clockwise from up: the shadow lies along the edges facing away from it"
+        },
+        {
+          "name": "distance",
+          "type": "number",
+          "rest": {
+            "value": "5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            4000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the outline that casts the shadow is moved, in px"
+        },
+        {
+          "name": "softness",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            30000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the shadow blurs, in px, as `drop-shadow`'s softness does"
+        }
+      ],
+      "settings": [
+        {
+          "name": "mode",
+          "choices": [
+            "multiply",
+            "normal",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten",
+            "color-dodge",
+            "color-burn",
+            "hard-light",
+            "soft-light",
+            "difference",
+            "exclusion",
+            "hue",
+            "saturation",
+            "color",
+            "luminosity",
+            "add",
+            "linear-light",
+            "subtract"
+          ],
+          "default": "multiply",
+          "doc": "how the shadow's colour lays on the layer's, one of the blend modes that mix two colours"
         }
       ],
       "input": null,

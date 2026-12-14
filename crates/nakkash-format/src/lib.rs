@@ -17,6 +17,7 @@ pub mod edit_word;
 pub mod grammar;
 pub mod include;
 pub mod item;
+pub mod light;
 pub mod locks;
 mod number;
 pub mod oklch;
@@ -25,12 +26,14 @@ mod parse;
 pub mod path;
 pub mod preset;
 pub mod property;
+pub mod repeat;
 mod rewrite;
 pub mod roles;
 mod scene;
 mod sha256;
 pub mod shorthand;
 pub mod slots;
+pub mod solid;
 pub mod spline;
 pub mod spring;
 pub mod styles;
@@ -58,7 +61,8 @@ pub use path::{Path, Vertex};
 pub use roles::RoleTarget;
 pub use scene::{
     AudioContent, AutoOrient, BLEND_MODES, CameraContent, Cameras, CheckRule, Comp, CompContent,
-    Content, Document, Fitted, INTENDED, ImageContent, Layer, MediaFit, Scene, VideoContent,
+    Content, Document, Fitted, INTENDED, ImageContent, Layer, LightContent, MediaFit, Scene,
+    VideoContent,
 };
 pub use sha256::{Sha256, Sha256Hasher};
 pub use slots::{Contract, Listed, MediaKind, Overflow, Slot, SlotType, aspect_ratio};

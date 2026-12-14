@@ -322,6 +322,23 @@ pub struct Shadow {
     pub alone: bool,
 }
 
+/// A shadow cast inside the layer's outline: the layer's alpha moved and
+/// blurred, and what it leaves uncovered inside the layer shaded.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct InnerShadow {
+    /// The shadow's colour, unpremultiplied red, green and blue.
+    pub color: [f32; 3],
+    /// What the uncovered share is multiplied by.
+    pub opacity: f32,
+    /// How far the outline that casts the shadow moves, in pixels of the
+    /// grid.
+    pub offset: Vec2,
+    /// How the moved outline softens.
+    pub blur: Blur,
+    /// How the shadow's colour lays on the layer's.
+    pub operation: Operation,
+}
+
 /// One row of [`PLANS`]: an effect's name and how its parameter values on
 /// a layer's pixels become its plan.
 #[derive(Debug, Clone, Copy)]

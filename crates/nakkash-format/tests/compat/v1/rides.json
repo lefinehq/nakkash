@@ -1,0 +1,9 @@
+{"nakkash":1,"size":"480x480","fps":24,"dur":"3s","bg":"#FFFFFF",
+"layers":[
+{"id":"orbit","at":"240 240","shapes":[{"group":[{"ellipse":[300,300],"id":"ring"},{"stroke":"#C8CCD8","width":2}]}],"anim":{"rotate":"0 -> 30 @0-3s linear"}},
+{"id":"satellite","rect":"24x12","fill":"#3B82F6","along":"orbit/ring","auto-orient":"path","anim":{"along-progress":{"keys":[[0,0],["1.5s",1]],"repeat":"cycle"},"y":"0 -> -10 @0-0.75s in-out-sine repeat ping-pong"}},
+{"id":"guide","rect":"200x40","fill":"#F2F3F7","at":"240 420","mask":[{"mask":"M0,20 C60,-10 140,50 200,20","id":"road","mode":"none"}]},
+{"id":"car","rect":"16x8","fill":"#E4572E","along":"guide/road","auto-orient":"path","anim":{"along-progress":"0 -> 1 @0.5-2.5s in-out-cubic"}},
+{"id":"stage","3d":true,"at":"240 120","rotate-x":60,"shapes":[{"path":"M-80,0 L80,0","id":"rail","hidden":true}]},
+{"id":"bead","rect":"12x12","fill":"#0B5D3B","3d":true,"along":"stage/rail","along-progress":0.25,"z":-6}
+]}

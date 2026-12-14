@@ -101,6 +101,9 @@ fn planes_lay_as_on_the_cpu() {
     }
     let rgba = bytes(&speckled);
     let held = gpu.upload(&speckled).expect("uploaded");
+    // The bytes widened on the GPU: a shaded 8-bit buffer (D162), laid as
+    // its bytes are.
+    let levels = gpu.upload_bytes(&rgba, 301, 197).expect("uploaded");
     let filtered = |filter: Filter| {
         cases().into_iter().map(move |(name, landings)| {
             let landings: Vec<Landing> = landings
@@ -123,6 +126,7 @@ fn planes_lay_as_on_the_cpu() {
             ),
             ("floats", Texels::Floats(&speckled)),
             ("held", Texels::Held(&held)),
+            ("levels", Texels::Levels(&levels)),
         ];
         for (kind, buffer) in buffers {
             let cpu = project_on_cpu(gpu, buffer, &landings, share, WIDTH, HEIGHT)

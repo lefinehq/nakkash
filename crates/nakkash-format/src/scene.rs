@@ -10,7 +10,7 @@ use crate::item::Item;
 use crate::parse::scene_from_value;
 use crate::preset::{PresetSpec, lookup, names};
 use crate::property::Prop;
-use crate::shorthand::{Behaviour, Bone, Ik, Matte, Position, RectShape, Shutter};
+use crate::shorthand::{Along, Behaviour, Bone, Ik, Matte, Position, RectShape, Shutter};
 use crate::slots::Slot;
 use crate::text::TextContent;
 use crate::units::{Color, Size, Time, TimeSpan};
@@ -228,6 +228,18 @@ pub struct Layer {
     ///
     /// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the.md
     pub auto_orient: AutoOrient,
+    /// The outline it rides ([D158]): an item of another layer of its list,
+    /// which places its anchor by arc length at `along-progress`, its own
+    /// position and depth then adding to that point.
+    ///
+    /// [D158]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D158-a-layer-may-ride-an-outline-by-arc-length.md
+    pub along: Option<Along>,
+    /// The profile of its bevel when it is a solid ([D161]): a row of
+    /// [`BEVEL_SHAPES`](crate::solid::BEVEL_SHAPES), the first unless it
+    /// says otherwise.
+    ///
+    /// [D161]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D161-a-3d-layer-may-be-extruded-into-a-lit-solid.md
+    pub bevel_shape: &'static crate::solid::BevelShape,
     /// The check rules it breaks on purpose ([D132]), in [`CheckRule`]
     /// order, each once: `check` reports none of their findings on it or
     /// on the layers inside it.
@@ -382,10 +394,20 @@ impl Layer {
     /// registry's rest, with `at` resolved in `extent` for a box of `own`.
     ///
     /// A camera that sets no depth rests at minus its zoom, so it sees a
-    /// plane at depth 0 at 100 %.
+    /// plane at depth 0 at 100 %. A layer that rides an outline (`along`)
+    /// rests on it: its position and depth add to the outline's point, so
+    /// they rest at 0.
     pub fn rest(&self, prop: Prop, extent: kurbo::Rect, own: kurbo::Rect) -> Value {
         if let Some(value) = self.value(prop) {
             return value;
+        }
+        if self.along.is_some() {
+            if prop == Prop::POSITION {
+                return Value::Point([0.0, 0.0]);
+            }
+            if prop == Prop::Z {
+                return Value::Number(0.0);
+            }
         }
         match (&prop.spec().rest, &self.content) {
             (crate::property::Rest::Depth, Content::Camera(_)) => {
@@ -424,6 +446,15 @@ pub enum Content {
     Bone(Bone),
     /// Nothing: the viewpoint of its composition's 3D layers.
     Camera(CameraContent),
+    /// Nothing: a light that shades its composition's 3D layers ([D159]).
+    ///
+    /// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
+    Light(LightContent),
+    /// A sphere round the layer's origin, of the radius its `radius` row
+    /// gives, seen through the camera and lit by the lights ([D160]).
+    ///
+    /// [D160]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D160-a-sphere-is-a-3d-layer-drawn-exactly-per-px.md
+    Sphere,
     /// Nothing of its own: its effects apply to what is below it in its
     /// composition, mixed in by its opacity and matte.
     Filter,
@@ -434,6 +465,23 @@ pub enum Content {
 pub struct CameraContent {
     /// It turns to look at its `target`, which the layer sets or animates:
     /// a two-node camera. Otherwise it looks along its own depth axis.
+    pub aim: bool,
+}
+
+/// A light ([D159]): its kind, how it fades, and where it shines.
+///
+/// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LightContent {
+    /// The kind of light, a row of [`LIGHT_KINDS`](crate::light::LIGHT_KINDS).
+    pub kind: &'static crate::light::LightKind,
+    /// How it fades with distance, a row of
+    /// [`FALLOFFS`](crate::light::FALLOFFS); `none` for a kind that does
+    /// not fade.
+    pub falloff: &'static crate::light::Falloff,
+    /// It turns to shine towards its `target`, which the layer sets or
+    /// animates, as a two-node camera looks. Otherwise it shines along its
+    /// own depth axis.
     pub aim: bool,
 }
 

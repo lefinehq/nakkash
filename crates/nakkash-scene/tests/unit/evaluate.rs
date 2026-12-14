@@ -927,3 +927,184 @@ fn seen_through_reads_the_camera_of_the_moment() {
     assert!(!Seen::Except(vec![3]).through(Some(3)));
     assert!(Seen::Except(vec![3]).through(Some(4)) && Seen::Except(vec![3]).through(None));
 }
+
+/// A square track 100 px a side at (200, 100), wound clockwise from its
+/// top left, and a rider whose other keys are `rider`; one second at 40
+/// frames a second.
+fn track(rider: &str, track: &str) -> SceneGraph {
+    graph(&format!(
+        r#"{{"nakkash":1,"dur":"1s","fps":40,"layers":[
+        {{"id":"track","at":"200 100","shapes":[{{"group":[{{"path":"M0,0 L100,0 L100,100 L0,100 Z","id":"p"}}]}}]{track}}},
+        {{"id":"car","rect":"10x10","along":"track/p"{rider}}}]}}"#
+    ))
+}
+
+/// The angle the X axis of a flat node's transform points at, in degrees.
+fn x_axis_angle(n: &NodeState) -> f64 {
+    let [a, b, ..] = n.transform.as_coeffs();
+    b.atan2(a).to_degrees()
+}
+
+/// A rider sits a share of the way along its outline by arc length, at
+/// the outline's layer's place; its own position adds to that point.
+#[rstest]
+#[case::the_start(0.0, "", (200.0, 100.0))]
+#[case::an_eighth(5.0, "", (250.0, 100.0))]
+#[case::half(20.0, "", (300.0, 200.0))]
+#[case::the_end_meets_the_start(40.0, "", (200.0, 100.0))]
+#[case::offset(20.0, r#","position":[0,-12]"#, (300.0, 188.0))]
+#[case::offset_keys(20.0, r#","anim":{"along-progress":"0 -> 1 @0-1s linear","x":"0 -> 20 @0-1s linear"}"#, (310.0, 200.0))]
+fn a_rider_sits_along_its_outline(
+    #[case] frame: f64,
+    #[case] keys: &str,
+    #[case] want: (f64, f64),
+) {
+    let keys = match keys.contains("anim") {
+        true => keys.to_owned(),
+        false => format!(r#"{keys},"anim":{{"along-progress":"0 -> 1 @0-1s linear"}}"#),
+    };
+    let g = track(&keys, "");
+    let car = &evaluate(&g, frame).nodes[1];
+    assert!((x(car) - want.0).abs() < 1e-9, "{}", x(car));
+    assert!((y(car) - want.1).abs() < 1e-9, "{}", y(car));
+    // Its anchor lands there on the canvas.
+    let anchor = car.transform * kurbo::Point::new(5.0, 5.0);
+    assert!((anchor - kurbo::Point::new(want.0, want.1)).hypot() < 1e-9);
+}
+
+/// A rider follows an outline that moves, and one whose item is in a
+/// group that moves within its layer, though the item is hidden.
+#[test]
+fn a_rider_follows_its_outline_as_it_moves() {
+    let g = track(
+        r#","along-progress":0.25"#,
+        r#","anim":{"x":"200 -> 300 @0-1s linear"}"#,
+    );
+    let car = &evaluate(&g, 20.0).nodes[1];
+    assert_eq!((x(car), y(car)), (350.0, 100.0));
+    let g = graph(
+        r#"{"nakkash":1,"dur":"1s","fps":40,"layers":[
+        {"id":"track","at":"0 0","shapes":[{"group":[{"path":"M0,0 L100,0","id":"p","hidden":true}],"position":[10,20],"rotate":90}]},
+        {"id":"car","rect":"10x10","along":"track/p","along-progress":0.5}]}"#,
+    );
+    let car = &evaluate(&g, 0.0).nodes[1];
+    assert!((x(car) - 10.0).abs() < 1e-9 && (y(car) - 70.0).abs() < 1e-9);
+}
+
+/// A mask is ridden as written in its layer's coordinates; its path is
+/// cubic, so its length is measured to the arc-length accuracy.
+#[test]
+fn a_rider_may_ride_a_mask() {
+    let g = graph(
+        r#"{"nakkash":1,"dur":"1s","layers":[
+        {"id":"card","rect":"100x100","at":"50 50","anchor":[0,0],"mask":[{"mask":"M0,0 L0,80","id":"edge","mode":"none"}]},
+        {"id":"dot","rect":"4x4","along":"card/edge","along-progress":0.25}]}"#,
+    );
+    let dot = &evaluate(&g, 0.0).nodes[1];
+    assert!((x(dot) - 50.0).abs() < 1e-6 && (y(dot) - 70.0).abs() < 1e-6);
+}
+
+/// The point is taken into the rider's parent's space.
+#[test]
+fn a_rider_sits_in_its_parents_space() {
+    let g = graph(
+        r#"{"nakkash":1,"dur":"1s","layers":[
+        {"id":"track","at":"200 100","shapes":[{"path":"M0,0 L100,0","id":"p"}]},
+        {"id":"rig","pivot":true,"position":[100,100],"scale":2},
+        {"id":"car","rect":"10x10","parent":"rig","along":"track/p","along-progress":0.5}]}"#,
+    );
+    let car = &evaluate(&g, 0.0).nodes[2];
+    assert!((x(car) - 75.0).abs() < 1e-9 && y(car).abs() < 1e-9);
+    assert!(
+        (car.transform * kurbo::Point::new(5.0, 5.0) - kurbo::Point::new(250.0, 100.0)).hypot()
+            < 1e-9
+    );
+}
+
+/// A 3D rider on a 3D outline rides its plane in depth too.
+#[test]
+fn a_3d_rider_rides_a_3d_outline_in_depth() {
+    let g = graph(
+        r#"{"nakkash":1,"dur":"1s","layers":[
+        {"id":"ring","3d":true,"at":"400 300","z":500,"rotate-x":70,"shapes":[{"path":"M0,0 L0,100","id":"p"}]},
+        {"id":"moon","rect":"10x10","3d":true,"along":"ring/p","along-progress":1,"z":-5}]}"#,
+    );
+    let state = evaluate(&g, 0.0);
+    let want = state.nodes[0]
+        .space
+        .unwrap()
+        .transform_point3(glam::DVec3::new(0.0, 100.0, 0.0));
+    let moon = &state.nodes[1];
+    let z = moon.number(Prop::Z);
+    let got = glam::DVec3::new(x(moon), y(moon), z + 5.0);
+    assert!((got - want).length() < 1e-9, "{got} is not {want}");
+    assert!((want.z - 500.0).abs() > 50.0, "the ring is tilted in depth");
+}
+
+/// `auto-orient: path` turns a rider the way it rides, keeps the way it
+/// arrived where it stops, and on a rider parked on its outline, along it.
+#[rstest]
+#[case::along_the_top(5.0, 0.0)]
+#[case::down_the_right(15.0, 90.0)]
+#[case::back_along_the_bottom(25.0, 180.0)]
+#[case::stopped_arriving_up(40.0, -90.0)]
+fn a_rider_turns_the_way_it_rides(#[case] frame: f64, #[case] want: f64) {
+    let g = track(
+        r#","auto-orient":"path","anim":{"along-progress":"0 -> 1 @0-1s linear"}"#,
+        "",
+    );
+    let car = &evaluate(&g, frame).nodes[1];
+    let turn = x_axis_angle(car);
+    assert!(
+        (turn - want).abs() < 1e-6 || (turn.abs() - 180.0).abs() < 1e-6 && want == 180.0,
+        "{turn}"
+    );
+}
+
+#[rstest]
+#[case::forwards(r#","along-progress":0.375"#, 90.0)]
+#[case::backwards_last(r#","anim":{"along-progress":[[0,0.5],[10,0.375]]}"#, -90.0)]
+fn a_parked_rider_faces_along_its_outline(#[case] keys: &str, #[case] want: f64) {
+    let g = track(&format!(r#","auto-orient":"path"{keys}"#), "");
+    let car = &evaluate(&g, 30.0).nodes[1];
+    assert!(
+        (x_axis_angle(car) - want).abs() < 1e-6,
+        "{}",
+        x_axis_angle(car)
+    );
+}
+
+/// A rider turns with an outline that turns under it, though it holds its
+/// share of the way.
+#[test]
+fn a_rider_turns_with_a_turning_outline() {
+    let g = track(
+        r#","auto-orient":"path","along-progress":0.125"#,
+        r#","anim":{"rotate":"0 -> 90 @0-1s linear"}"#,
+    );
+    let car = &evaluate(&g, 20.0).nodes[1];
+    // The point (50, 0) of the track sweeps round its origin, clockwise:
+    // its way is square to its radius, 45° + 90°.
+    assert!(
+        (x_axis_angle(car) - 135.0).abs() < 0.01,
+        "{}",
+        x_axis_angle(car)
+    );
+}
+
+/// Rides, on riders, under parents, on a camera that rides and turns the
+/// way it rides, and on a moving 3D ring, evaluated alone are their
+/// canvas's, at every moment.
+const RIDES: &str = r#"{"nakkash":1,"dur":"2s","layers":[
+    {"id":"rail","shapes":[{"path":"M200,300 C600,100 1200,900 1700,300","id":"p"}]},
+    {"id":"dolly","camera":true,"along":"rail/p","z":-1600,"auto-orient":"path","anim":{"along-progress":"0 -> 1 @0-2s in-out-sine"}},
+    {"id":"ring","3d":true,"at":"960 540","rotate-x":60,"shapes":[{"ellipse":[600,600],"id":"o"}],"anim":{"rotate":"0 -> 90 @0-2s linear"}},
+    {"id":"moon","rect":"40x40","3d":true,"along":"ring/o","mblur":true,"auto-orient":"path","anim":{"along-progress":{"keys":[[0,0],["1s",1]],"repeat":"cycle"}}},
+    {"id":"rig","pivot":true,"along":"rail/p","anim":{"along-progress":"1 -> 0 @0-2s linear"}},
+    {"id":"flag","rect":"10x10","parent":"rig","along":"pole/flagpole","auto-orient":"path","anim":{"along-progress":"0 -> 1 @0-2s"}},
+    {"id":"pole","shapes":[{"path":"M0,0 L0,40","id":"flagpole"}],"parent":"moon"}]}"#;
+
+#[test]
+fn a_rider_alone_at_a_moment_is_the_whole_canvas_rider() {
+    alone_matches_whole(&graph(RIDES));
+}

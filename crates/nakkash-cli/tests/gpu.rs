@@ -16,9 +16,13 @@ use rstest::rstest;
 const FRAME_LEVELS: u8 = 1;
 
 fn example(path: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples")
-        .join(path)
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    match path.strip_prefix("compat/") {
+        Some(scene) => root
+            .join("crates/nakkash-format/tests/compat/v1")
+            .join(scene),
+        None => root.join("examples").join(path),
+    }
 }
 
 #[rstest]
@@ -31,6 +35,11 @@ fn example(path: &str) -> PathBuf {
 #[case::screen_pin("advanced/screen-pin.json")]
 #[case::social("social-916.json")]
 #[case::title_card("title-card.json")]
+// Lit planes shaded on the GPU (D162); lit spheres and solids, cast on
+// the CPU, laid by it.
+#[case::lights("compat/lights.json")]
+#[case::spheres("compat/spheres.json")]
+#[case::solids("compat/solids.json")]
 fn a_frame_drawn_with_the_gpu_matches_the_cpu(#[case] scene: &str) {
     let opened = match gpu::open() {
         Ok(opened) => opened,

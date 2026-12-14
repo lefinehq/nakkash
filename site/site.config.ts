@@ -92,6 +92,7 @@ export const sidebar: Group[] = [
       "docs/design/edits-and-checks.md",
       "docs/design/rendering.md",
       "docs/design/features.md",
+      "docs/design/illustration-features.md",
       "docs/design/variants.md",
       "docs/design/quality.md",
       "docs/design/roadmap.md",
