@@ -20,10 +20,12 @@ created .agents/skills/nakkash-template/SKILL.md
 created .agents/skills/nakkash-gradient-bg/SKILL.md
 created .agents/skills/nakkash-gradient-bg/design.py
 created .agents/skills/nakkash-gradient-bg/diffstats.py
+created .agents/skills/nakkash-gradient-bg/edge.py
 created .agents/skills/nakkash-gradient-bg/gradbg.py
 created .agents/skills/nakkash-gradient-bg/motion_stats.py
 created .agents/skills/nakkash-gradient-bg/rays.py
 created .agents/skills/nakkash-gradient-bg/recipes/brand-exact.json
+created .agents/skills/nakkash-gradient-bg/recipes/edge-hero.json
 created .agents/skills/nakkash-gradient-bg/recipes/ember-story.json
 created .agents/skills/nakkash-gradient-bg/recipes/rays-dawn.json
 created .agents/skills/nakkash-gradient-bg/recipes/teal-mix.json
