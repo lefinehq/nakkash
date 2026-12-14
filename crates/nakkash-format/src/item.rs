@@ -2660,6 +2660,17 @@ pub static SIMPLE_CHOKER: Registry = Registry {
     )],
 };
 
+/// The properties of `minimax`.
+pub static MINIMAX: Registry = Registry {
+    kind: "minimax",
+    rows: &[number(
+        "radius",
+        0.0,
+        Some((0.0, 32_000.0)),
+        "how far each pixel looks along each active axis, in px",
+    )],
+};
+
 /// The properties of `find-edges`.
 pub static FIND_EDGES: Registry = Registry {
     kind: "find-edges",
@@ -3600,7 +3611,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 64] = [
+pub static EFFECTS: [ItemKind; 65] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -5096,6 +5107,51 @@ pub static EFFECTS: [ItemKind; 64] = [
         pivots: None,
         timed: false,
         doc: "chokes the alpha's edge in by a disc `choke` px across, half of it each side, or spreads it out below 0, as After Effects' Simple Choker",
+    },
+    ItemKind {
+        name: "minimax",
+        role: Role::Effect,
+        registry: &MINIMAX,
+        primary: Primary::Property("radius"),
+        settings: &[
+            SettingSpec {
+                name: "operation",
+                choices: &[
+                    "maximum",
+                    "minimum",
+                    "minimum-then-maximum",
+                    "maximum-then-minimum",
+                ],
+                default: "maximum",
+                doc: "whether each pixel takes the largest value, the least, least then largest \
+                      (opening), or largest then least (closing)",
+            },
+            SettingSpec {
+                name: "channel",
+                choices: &["color", "alpha-and-color", "red", "green", "blue", "alpha"],
+                default: "color",
+                doc: "which straight channel or channels the window acts on",
+            },
+            SettingSpec {
+                name: "dimensions",
+                choices: &["both", "horizontal", "vertical"],
+                default: "both",
+                doc: "which axes the box window runs along: both, rows only, or columns only",
+            },
+            SettingSpec {
+                name: "edges",
+                choices: &["transparent", "repeat"],
+                default: "transparent",
+                doc: "what lies beyond the frame's edges: transparent black, or the edge pixels \
+                      repeated so borders do not shrink",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "replaces each pixel's active channels with the minimum or maximum over a separable \
+              axis-aligned box window of radius `radius` px",
     },
     ItemKind {
         name: "find-edges",

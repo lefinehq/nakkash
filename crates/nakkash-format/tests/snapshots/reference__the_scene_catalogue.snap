@@ -8377,6 +8377,80 @@ expression: text
       "timed": false
     },
     {
+      "name": "minimax",
+      "role": "effect",
+      "doc": "replaces each pixel's active channels with the minimum or maximum over a separable axis-aligned box window of radius `radius` px",
+      "primary": {
+        "property": "radius"
+      },
+      "properties": [
+        {
+          "name": "radius",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            32000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far each pixel looks along each active axis, in px"
+        }
+      ],
+      "settings": [
+        {
+          "name": "operation",
+          "choices": [
+            "maximum",
+            "minimum",
+            "minimum-then-maximum",
+            "maximum-then-minimum"
+          ],
+          "default": "maximum",
+          "doc": "whether each pixel takes the largest value, the least, least then largest (opening), or largest then least (closing)"
+        },
+        {
+          "name": "channel",
+          "choices": [
+            "color",
+            "alpha-and-color",
+            "red",
+            "green",
+            "blue",
+            "alpha"
+          ],
+          "default": "color",
+          "doc": "which straight channel or channels the window acts on"
+        },
+        {
+          "name": "dimensions",
+          "choices": [
+            "both",
+            "horizontal",
+            "vertical"
+          ],
+          "default": "both",
+          "doc": "which axes the box window runs along: both, rows only, or columns only"
+        },
+        {
+          "name": "edges",
+          "choices": [
+            "transparent",
+            "repeat"
+          ],
+          "default": "transparent",
+          "doc": "what lies beyond the frame's edges: transparent black, or the edge pixels repeated so borders do not shrink"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "find-edges",
       "role": "effect",
       "doc": "draws where the colours change as lines, by each channel's slope across the pixels around",

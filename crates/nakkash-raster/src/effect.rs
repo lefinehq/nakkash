@@ -3844,6 +3844,57 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "minimax",
+        params: &[
+            ParamSpec {
+                name: "radius",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 32_000.0)),
+                choices: &[],
+                doc: "how far each pixel looks along each active axis, in px",
+            },
+            ParamSpec {
+                name: "operation",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &[
+                    "maximum",
+                    "minimum",
+                    "minimum-then-maximum",
+                    "maximum-then-minimum",
+                ],
+                doc: "whether each pixel takes the largest value, the least, least then largest, or largest then least",
+            },
+            ParamSpec {
+                name: "channel",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["color", "alpha-and-color", "red", "green", "blue", "alpha"],
+                doc: "which straight channel or channels the window acts on",
+            },
+            ParamSpec {
+                name: "dimensions",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["both", "horizontal", "vertical"],
+                doc: "which axes the box window runs along: both, rows only, or columns only",
+            },
+            ParamSpec {
+                name: "edges",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["transparent", "repeat"],
+                doc: "what lies beyond the frame's edges: transparent black or the edge pixels repeated",
+            },
+        ],
+        doc: "replaces each pixel's active channels with the minimum or maximum over a separable box window",
+        reach: minimax_reach,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: blur::minimax,
+        },
+    },
+    EffectSpec {
         name: "find-edges",
         params: &[
             ParamSpec {
@@ -5032,6 +5083,20 @@ fn blob_reach(values: &[ParamValue]) -> Reach {
 /// the choke.
 fn choker_reach(values: &[ParamValue]) -> Reach {
     Reach::Within((number_at(values, 0).abs() / 2.0).ceil() + 1.0)
+}
+
+/// `minimax` reads up to `radius` px each pass along each active axis (two
+/// sequential passes for opening and closing).
+fn minimax_reach(values: &[ParamValue]) -> Reach {
+    let radius = number_at(values, 0);
+    if !radius.is_finite() || radius <= 0.0 {
+        return Reach::Within(0.0);
+    }
+    let passes = match values[1] {
+        ParamValue::Choice(2 | 3) => 2.0,
+        _ => 1.0,
+    };
+    Reach::Within(radius.ceil() * passes)
 }
 
 /// `glow` spreads by its radius, as a blurriness.

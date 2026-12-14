@@ -940,3 +940,314 @@ fn window_rows(plane: &[f32], width: usize, half: usize, op: fn(f32, f32) -> f32
     );
     out
 }
+
+/// Which morphological operation `minimax` runs over each pixel's window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MinimaxOperation {
+    /// Largest value in the window (dilation).
+    Maximum,
+    /// Least value in the window (erosion).
+    Minimum,
+    /// Full minimum pass followed by full maximum pass (opening).
+    MinimumThenMaximum,
+    /// Full maximum pass followed by full minimum pass (closing).
+    MaximumThenMinimum,
+}
+
+/// Which straight channels `minimax` morphs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MinimaxChannel {
+    /// Red, green and blue; alpha stays.
+    Color,
+    /// Alpha and red, green, blue.
+    AlphaAndColor,
+    /// Straight red only.
+    Red,
+    /// Straight green only.
+    Green,
+    /// Straight blue only.
+    Blue,
+    /// Alpha only; straight RGB stays.
+    Alpha,
+}
+
+/// `minimax`'s plan: separable box-window extrema along the active axes,
+/// in grid px.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Minimax {
+    /// Horizontal half-width of the window, in grid px (0 when inactive).
+    pub radius_x: f32,
+    /// Vertical half-height of the window, in grid px (0 when inactive).
+    pub radius_y: f32,
+    /// Which extremum sequence to apply.
+    pub operation: MinimaxOperation,
+    /// Which channel or channels to morph.
+    pub channel: MinimaxChannel,
+    /// How out-of-bounds neighbours behave.
+    pub edges: Edges,
+}
+
+/// [`Minimax`] from `minimax`'s values in `space`.
+pub(crate) fn minimax_plan(values: &[ParamValue], space: &Space) -> Minimax {
+    let radius = number(values, 0).max(0.0);
+    let operation = match choice(values, 1) {
+        1 => MinimaxOperation::Minimum,
+        2 => MinimaxOperation::MinimumThenMaximum,
+        3 => MinimaxOperation::MaximumThenMinimum,
+        _ => MinimaxOperation::Maximum,
+    };
+    let channel = match choice(values, 2) {
+        1 => MinimaxChannel::AlphaAndColor,
+        2 => MinimaxChannel::Red,
+        3 => MinimaxChannel::Green,
+        4 => MinimaxChannel::Blue,
+        5 => MinimaxChannel::Alpha,
+        _ => MinimaxChannel::Color,
+    };
+    let [x, y] = ways(choice(values, 3));
+    let edges = Edges::from_choice(choice(values, 4));
+    let [sx, sy] = scales(space);
+    Minimax {
+        radius_x: if x { radius * sx } else { 0.0 },
+        radius_y: if y { radius * sy } else { 0.0 },
+        operation,
+        channel,
+        edges,
+    }
+}
+
+/// Scratch vectors reused by each worker task in [`morph_line`].
+#[derive(Default)]
+struct MorphScratch {
+    padded: Vec<f32>,
+    ahead: Vec<f32>,
+    behind: Vec<f32>,
+}
+
+/// Replaces each element of `line` with `op` over the 1D window of radius
+/// `radius` (`floor(radius)` linearly blended toward `floor(radius) + 1`),
+/// using the van Herk–Gil–Werman sliding extremum in O(N) time.
+fn morph_line(
+    line: &mut [f32],
+    radius: f32,
+    op: fn(f32, f32) -> f32,
+    edges: Edges,
+    scratch: &mut MorphScratch,
+) {
+    let n = line.len();
+    if n == 0 || !radius.is_finite() || radius <= 0.0 {
+        return;
+    }
+    if line.iter().all(|v| v.to_bits() == 0) {
+        return;
+    }
+    let whole_f = radius.floor();
+    let share = radius - whole_f;
+    // When `whole >= n`, every window (and `whole + 1`) covers the entire
+    // line plus out-of-bounds values on both sides, so every element takes the
+    // global extremum without allocating a large padded buffer.
+    if whole_f >= n as f32 {
+        let init = match edges {
+            Edges::Transparent => 0.0,
+            Edges::Repeat => line[0],
+        };
+        let extremum = line.iter().copied().fold(init, op);
+        line.fill(extremum);
+        return;
+    }
+    let whole = whole_f as usize;
+    let pad = whole + 1;
+    let (left_edge, right_edge) = match edges {
+        Edges::Transparent => (0.0, 0.0),
+        Edges::Repeat => (line[0], line[n - 1]),
+    };
+    let padded = &mut scratch.padded;
+    padded.clear();
+    padded.resize(pad, left_edge);
+    padded.extend_from_slice(line);
+    padded.resize(n + 2 * pad, right_edge);
+
+    if whole == 0 {
+        for (i, out) in line.iter_mut().enumerate() {
+            let lo = padded[i + 1];
+            let hi = op(op(lo, padded[i]), padded[i + 2]);
+            *out = lo + (hi - lo) * share;
+        }
+        return;
+    }
+
+    let span = 2 * whole + 1;
+    let core = &padded[1..n + 2 * whole + 1];
+    let m = core.len();
+    let ahead = &mut scratch.ahead;
+    let behind = &mut scratch.behind;
+    ahead.resize(m, 0.0);
+    behind.resize(m, 0.0);
+    for i in 0..m {
+        ahead[i] = match i % span {
+            0 => core[i],
+            _ => op(ahead[i - 1], core[i]),
+        };
+    }
+    for i in (0..m).rev() {
+        behind[i] = match i + 1 == m || (i + 1) % span == 0 {
+            true => core[i],
+            false => op(behind[i + 1], core[i]),
+        };
+    }
+    for (i, out) in line.iter_mut().enumerate() {
+        let lo = op(behind[i], ahead[i + span - 1]);
+        *out = if share <= 0.0 {
+            lo
+        } else {
+            let hi = op(op(lo, padded[i]), padded[i + 2 * whole + 2]);
+            lo + (hi - lo) * share
+        };
+    }
+}
+
+/// Applies `op` separably along rows then columns of a `width × height` plane.
+#[allow(clippy::too_many_arguments)]
+fn morph_plane(
+    plane: &mut [f32],
+    width: usize,
+    height: usize,
+    radius_x: f32,
+    radius_y: f32,
+    op: fn(f32, f32) -> f32,
+    edges: Edges,
+    bands: &mut Vec<f32>,
+) {
+    if radius_x > 0.0 {
+        par::rows(plane, width, MorphScratch::default, |_, row, scratch| {
+            morph_line(row, radius_x, op, edges, scratch);
+        });
+    }
+    if radius_y > 0.0 {
+        let held = par::columns_holding(plane, width, |v| v.to_bits() != 0);
+        bands.resize(width * height, 0.0);
+        par::columns_in(
+            plane,
+            width,
+            height,
+            bands,
+            |x| held[x],
+            MorphScratch::default,
+            |column, scratch| morph_line(column, radius_y, op, edges, scratch),
+        );
+    }
+}
+
+/// `minimax`, see [`Minimax`]. Operates on straight channel values over a
+/// separable `(2r_x + 1) × (2r_y + 1)` box window and re-premultiplies by the
+/// resulting alpha.
+pub(crate) fn minimax(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let plan = minimax_plan(values, space);
+    if !plan.radius_x.is_finite()
+        || !plan.radius_y.is_finite()
+        || (plan.radius_x <= 0.0 && plan.radius_y <= 0.0)
+    {
+        return;
+    }
+    let (width, height) = (usize::from(pixels.width()), usize::from(pixels.height()));
+    if width == 0 || height == 0 {
+        return;
+    }
+    let ops: &[fn(f32, f32) -> f32] = match plan.operation {
+        MinimaxOperation::Maximum => &[f32::max],
+        MinimaxOperation::Minimum => &[f32::min],
+        MinimaxOperation::MinimumThenMaximum => &[f32::min, f32::max],
+        MinimaxOperation::MaximumThenMinimum => &[f32::max, f32::min],
+    };
+    let mut bands = Vec::new();
+    let run = |mut plane: Vec<f32>, bands: &mut Vec<f32>| -> Vec<f32> {
+        for &op in ops {
+            morph_plane(
+                &mut plane,
+                width,
+                height,
+                plan.radius_x,
+                plan.radius_y,
+                op,
+                plan.edges,
+                bands,
+            );
+        }
+        plane
+    };
+    let straight_channel = |c: usize| -> Vec<f32> {
+        par::map(pixels.data(), |_, p: &[f32; 4]| {
+            let a = p[3];
+            if a > 0.0 {
+                (p[c] / a).clamp(0.0, 1.0)
+            } else {
+                0.0
+            }
+        })
+    };
+    match plan.channel {
+        MinimaxChannel::Color => {
+            let channels: [Vec<f32>; 3] =
+                std::array::from_fn(|c| run(straight_channel(c), &mut bands));
+            par::each(pixels.data_mut(), |i, p| {
+                let a = p[3].clamp(0.0, 1.0);
+                *p = [
+                    channels[0][i] * a,
+                    channels[1][i] * a,
+                    channels[2][i] * a,
+                    p[3],
+                ];
+            });
+        }
+        MinimaxChannel::AlphaAndColor => {
+            let channels: [Vec<f32>; 3] =
+                std::array::from_fn(|c| run(straight_channel(c), &mut bands));
+            let alpha = run(
+                par::map(pixels.data(), |_, p: &[f32; 4]| p[3].clamp(0.0, 1.0)),
+                &mut bands,
+            );
+            par::each(pixels.data_mut(), |i, p| {
+                let a = alpha[i].clamp(0.0, 1.0);
+                *p = [
+                    channels[0][i] * a,
+                    channels[1][i] * a,
+                    channels[2][i] * a,
+                    a,
+                ];
+            });
+        }
+        MinimaxChannel::Red | MinimaxChannel::Green | MinimaxChannel::Blue => {
+            let c = match plan.channel {
+                MinimaxChannel::Red => 0,
+                MinimaxChannel::Green => 1,
+                MinimaxChannel::Blue => 2,
+                _ => unreachable!("handled above"),
+            };
+            let morphed = run(straight_channel(c), &mut bands);
+            par::each_with(pixels.data_mut(), &morphed, |_, p, &v| {
+                p[c] = v * p[3].clamp(0.0, 1.0);
+            });
+        }
+        MinimaxChannel::Alpha => {
+            let alpha = run(
+                par::map(pixels.data(), |_, p: &[f32; 4]| p[3].clamp(0.0, 1.0)),
+                &mut bands,
+            );
+            par::each_with(pixels.data_mut(), &alpha, |_, p, &a| {
+                let new_a = a.clamp(0.0, 1.0);
+                let old_a = p[3];
+                if old_a > 0.0 {
+                    let scale = new_a / old_a;
+                    *p = [
+                        (p[0] * scale).clamp(0.0, new_a),
+                        (p[1] * scale).clamp(0.0, new_a),
+                        (p[2] * scale).clamp(0.0, new_a),
+                        new_a,
+                    ];
+                } else {
+                    *p = [0.0, 0.0, 0.0, new_a];
+                }
+            });
+        }
+    }
+}

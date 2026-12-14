@@ -4454,3 +4454,200 @@ fn cc_composite_maps_modes_opacity_rgb_only_and_mix() {
         imp.mapping.unsupported
     );
 }
+
+#[test]
+fn maps_adbe_minimax_parameters_and_defaults() {
+    use crate::model::{
+        Child, Control, EffectDefinition, Interpolation, Keyframe, Parameter, Stream, Value,
+    };
+    use crate::test_support::build::{group, property};
+    let parameter = |match_name: &str, control: Control| Parameter {
+        match_name: match_name.into(),
+        name: String::new(),
+        invisible: false,
+        animatable: true,
+        control,
+    };
+    let slider = |default: f64, min: f64, max: f64| Control::Slider {
+        default,
+        min: Some(min),
+        max: Some(max),
+        percent: false,
+    };
+    let number = |match_name: &str, n: f64| property(match_name, Stream::Static(Value::Number(n)));
+    let key = |time: f64, n: f64| Keyframe {
+        time,
+        value: Value::Number(n),
+        in_interpolation: Interpolation::Linear,
+        out_interpolation: Interpolation::Linear,
+        in_ease: Vec::new(),
+        out_ease: Vec::new(),
+        spatial: None,
+        continuous: false,
+        auto_bezier: false,
+        roving: false,
+    };
+    let definition = EffectDefinition {
+        name: "ADBE Minimax".into(),
+        parameters: vec![
+            parameter("ADBE Minimax-0000", Control::Layer),
+            parameter(
+                "ADBE Minimax-0001",
+                Control::Popup {
+                    default: 2,
+                    choices: vec![
+                        "Minimum".into(),
+                        "Maximum".into(),
+                        "Minimum Then Maximum".into(),
+                        "Maximum Then Minimum".into(),
+                    ],
+                },
+            ),
+            parameter("ADBE Minimax-0002", slider(0.0, 0.0, 32_000.0)),
+            parameter(
+                "ADBE Minimax-0003",
+                Control::Popup {
+                    default: 1,
+                    choices: vec![
+                        "Color".into(),
+                        "Alpha and Color".into(),
+                        "Red".into(),
+                        "Green".into(),
+                        "Blue".into(),
+                        "Alpha".into(),
+                    ],
+                },
+            ),
+            parameter(
+                "ADBE Minimax-0004",
+                Control::Popup {
+                    default: 1,
+                    choices: vec![
+                        "Horizontal & Vertical".into(),
+                        "Just Horizontal".into(),
+                        "Just Vertical".into(),
+                    ],
+                },
+            ),
+            parameter("ADBE Minimax-0005", Control::Checkbox { default: false }),
+        ],
+    };
+
+    // Omitted params take definition defaults -> radius 0, maximum, color, both, transparent.
+    let mut sample = sample_project();
+    for item in &mut sample.items {
+        if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+            c.layers[0].properties.children.push(Child::Group(group(
+                "ADBE Effect Parade",
+                vec![Child::Group(group("ADBE Minimax", vec![]))],
+            )));
+        }
+    }
+    sample.effects.insert("ADBE Minimax".into(), definition.clone());
+    let imported = import(&sample, &Options::default()).expect("imports");
+    assert_eq!(
+        imported.json["layers"][1]["fx"],
+        serde_json::json!([{"minimax": 0}])
+    );
+    assert!(
+        imported.mapping.unsupported.iter().all(|u| {
+            !u.at.contains("ADBE Minimax") && u.what != "an effect's compositing options"
+        }),
+        "{:?}",
+        imported.mapping.unsupported
+    );
+
+    // Every Operation (1..=4), Channel (1..=6), Direction (1..=3), Don't Shrink Edges (0/1),
+    // fractional radius, and built-in compositing mix.
+    let ops = [
+        (1.0, "minimum"),
+        (2.0, "maximum"),
+        (3.0, "minimum-then-maximum"),
+        (4.0, "maximum-then-minimum"),
+    ];
+    let channels = [
+        (1.0, "color"),
+        (2.0, "alpha-and-color"),
+        (3.0, "red"),
+        (4.0, "green"),
+        (5.0, "blue"),
+        (6.0, "alpha"),
+    ];
+    let dims = [(1.0, "both"), (2.0, "horizontal"), (3.0, "vertical")];
+    let edges = [(0.0, "transparent"), (1.0, "repeat")];
+    for i in 0..6 {
+        let (op_code, op_name) = ops[i % ops.len()];
+        let (ch_code, ch_name) = channels[i];
+        let (dim_code, dim_name) = dims[i % dims.len()];
+        let (edge_code, edge_name) = edges[i % edges.len()];
+        let mut s = sample_project();
+        for item in &mut s.items {
+            if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+                c.layers[0].properties.children.push(Child::Group(group(
+                    "ADBE Effect Parade",
+                    vec![Child::Group(group(
+                        "ADBE Minimax",
+                        vec![
+                            Child::Property(number("ADBE Minimax-0001", op_code)),
+                            Child::Property(number("ADBE Minimax-0002", 32.5)),
+                            Child::Property(number("ADBE Minimax-0003", ch_code)),
+                            Child::Property(number("ADBE Minimax-0004", dim_code)),
+                            Child::Property(number("ADBE Minimax-0005", edge_code)),
+                            Child::Group(group(
+                                "ADBE Effect Built In Params",
+                                vec![Child::Property(number(
+                                    "ADBE Effect Mask Opacity",
+                                    40.0,
+                                ))],
+                            )),
+                        ],
+                    ))],
+                )));
+            }
+        }
+        s.effects.insert("ADBE Minimax".into(), definition.clone());
+        let imp = import(&s, &Options::default()).expect("imports");
+        let fx = &imp.json["layers"][1]["fx"][0];
+        assert_eq!(fx["minimax"], serde_json::json!(32.5));
+        assert_eq!(fx["operation"], serde_json::json!(op_name));
+        assert_eq!(fx["channel"], serde_json::json!(ch_name));
+        assert_eq!(fx["dimensions"], serde_json::json!(dim_name));
+        assert_eq!(fx["edges"], serde_json::json!(edge_name));
+        assert_eq!(fx["mix"], serde_json::json!(0.4));
+        assert!(
+            imp.mapping.unsupported.iter().all(|u| {
+                !u.at.contains("ADBE Minimax") && u.what != "an effect's compositing options"
+            }),
+            "{:?}",
+            imp.mapping.unsupported
+        );
+    }
+
+    // Animated Radius maps to `anim.radius`.
+    let mut anim_sample = sample_project();
+    for item in &mut anim_sample.items {
+        if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+            c.layers[0].properties.children.push(Child::Group(group(
+                "ADBE Effect Parade",
+                vec![Child::Group(group(
+                    "ADBE Minimax",
+                    vec![Child::Property(property(
+                        "ADBE Minimax-0002",
+                        Stream::Animated(vec![key(0.0, 0.0), key(1.0, 65.0)]),
+                    ))],
+                ))],
+            )));
+        }
+    }
+    anim_sample.effects.insert("ADBE Minimax".into(), definition);
+    let anim_imp = import(&anim_sample, &Options::default()).expect("imports");
+    let anim_fx = &anim_imp.json["layers"][1]["fx"][0];
+    assert!(anim_fx["anim"]["radius"].is_array(), "{anim_fx:?}");
+    assert!(
+        anim_imp.mapping.unsupported.iter().all(|u| {
+            !u.at.contains("ADBE Minimax") && u.what != "an effect's compositing options"
+        }),
+        "{:?}",
+        anim_imp.mapping.unsupported
+    );
+}

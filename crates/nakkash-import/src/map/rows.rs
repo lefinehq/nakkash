@@ -943,6 +943,20 @@ const OVERFLOWS: &[(i64, &str)] = &[
 ];
 const DIMENSIONS: &[(i64, &str)] = &[(1, "both"), (2, "horizontal"), (3, "vertical")];
 const EDGES: &[(i64, &str)] = &[(0, "transparent"), (1, "repeat")];
+const MINIMAX_OPERATIONS: &[(i64, &str)] = &[
+    (1, "minimum"),
+    (2, "maximum"),
+    (3, "minimum-then-maximum"),
+    (4, "maximum-then-minimum"),
+];
+const MINIMAX_CHANNELS: &[(i64, &str)] = &[
+    (1, "color"),
+    (2, "alpha-and-color"),
+    (3, "red"),
+    (4, "green"),
+    (5, "blue"),
+    (6, "alpha"),
+];
 /// How a radial blur's samples along a streak, its quality, change what it
 /// draws: not at all, as the scene sees it.
 const SAMPLED_STREAK: &str =
@@ -5722,6 +5736,52 @@ pub(super) static KINDS: &[Kind] = &[
             row(
                 "ADBE Simple Choker-0002",
                 To::Prop("choke"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Minimax",
+        item: "minimax",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Minimax-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Minimax-0001",
+                To::Setting("operation", MINIMAX_OPERATIONS),
+                Number,
+                Parameter,
+            ),
+            row("ADBE Minimax-0002", To::Prop("radius"), Number, Parameter),
+            row(
+                "ADBE Minimax-0003",
+                To::Setting("channel", MINIMAX_CHANNELS),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Minimax-0004",
+                To::Setting("dimensions", DIMENSIONS),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Minimax-0005",
+                To::Setting("edges", EDGES),
                 Number,
                 Parameter,
             ),
