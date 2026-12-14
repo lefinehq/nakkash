@@ -1,4 +1,4 @@
-//! Arms drawn over the body ([D163]): the parts a figure's outline does not
+//! Arms drawn over the body ([D164]): the parts a figure's outline does not
 //! show, found by segmenting the torso.
 //!
 //! An arm that lies across the body leaves no branch on the figure's
@@ -32,7 +32,7 @@
 //!    the arm with its own nearest colour, so the arm can swing away.
 //!
 //! [D141]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D141-a-traced-figure-is-split-into-rig-parts-along-its-medial.md
-//! [D163]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D163-an-arm-drawn-over-the-body-is-found-by-segmenting-the-torso.md
+//! [D164]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D164-an-arm-drawn-over-the-body-is-found-by-segmenting-the-torso.md
 
 use nakkash_format::{Diagnostic, Kind, Result};
 use nakkash_raster::Image;

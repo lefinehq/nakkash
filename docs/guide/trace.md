@@ -101,7 +101,7 @@ The joints are found from the figure's shape and colours: a wrist or ankle where
 
 ### Arms over the body
 
-An arm drawn across the body, or hanging down its side, does not show in the figure's outline. When the outline shows fewer than two arms, `--rig` looks for them inside the torso ([D163](../design/decisions/D163-an-arm-drawn-over-the-body-is-found-by-segmenting-the-torso.md)):
+An arm drawn across the body, or hanging down its side, does not show in the figure's outline. When the outline shows fewer than two arms, `--rig` looks for them inside the torso ([D164](../design/decisions/D164-an-arm-drawn-over-the-body-is-found-by-segmenting-the-torso.md)):
 
 - The torso is cut into its colour regions, ink apart. Every region but the largest (the body) is a seed, and each seed gets a mask. Masks that touch, or lie an ink line apart (a sleeve and its glove), are one group.
 - A group is an arm when it is long for its width and meets the figure's outline at its shoulder, above the pelvis, while its hand rests inside the figure or hangs well below the shoulder. A band across the body, such as a belt, a pocket or a button, is not an arm.

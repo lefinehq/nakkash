@@ -1,4 +1,4 @@
-### D163. An arm drawn over the body is found by segmenting the torso
+### D164. An arm drawn over the body is found by segmenting the torso
 
 - **Decision:** `nakkash trace figure.png --rig` (`nakkash_trace::rig::rig_with`) looks for arms that the figure's outline does not show, an arm across the body or hanging down its side, when [D141](D141-a-traced-figure-is-split-into-rig-parts-along-its-medial.md)'s medial axis finds fewer than two. It segments the torso part, with a local segmentation model when one is given, else with the torso's own ink regions, and says which one ran (`Rig::segmentation`; `--segment auto|model|ink|off`, default `auto`).
 - **Seeds.** The torso part is cut into its regions as the trace classed them ([D125](D125-a-raster-picture-is-traced-into-shared-boundary-colour.md)): 4-connected pixels of one fill, ink apart. The largest is the body. Every other region deep enough to hold a disc of the ink's line width (a third of the widest band taken as ink) is a seed, the 32 largest at most. A seed's prompt is a point at its deepest pixel, and the body's deepest pixel as a point off it.

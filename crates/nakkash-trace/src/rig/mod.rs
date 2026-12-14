@@ -27,7 +27,7 @@
 //!    pivot turns into itself, so the joint is covered at every angle. The
 //!    disc takes the colour of the part's nearest own pixel that is not
 //!    ink, under an ink rim when the part's outline is inked.
-//! 5. **Arms over the body** (`over`, [D163]). When the axis finds fewer
+//! 5. **Arms over the body** (`over`, [D164]). When the axis finds fewer
 //!    than two arms, the torso is segmented (by a local model given to
 //!    [`rig_with`], else by its own ink regions) and a long group that
 //!    meets the outline at a shoulder is split into an arm drawn above it;
@@ -40,7 +40,7 @@
 //! [D125]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D125-a-raster-picture-is-traced-into-shared-boundary-colour.md
 //! [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D127-bones-and-two-bone-ik-are-solved-before-layers-are-placed.md
 //! [D141]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D141-a-traced-figure-is-split-into-rig-parts-along-its-medial.md
-//! [D163]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D163-an-arm-drawn-over-the-body-is-found-by-segmenting-the-torso.md
+//! [D164]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D164-an-arm-drawn-over-the-body-is-found-by-segmenting-the-torso.md
 
 mod find;
 mod over;
@@ -75,9 +75,9 @@ pub struct RigOptions {
     /// Whether each part is completed under its children's joints.
     pub caps: bool,
     /// Whether arms drawn over the body, which the outline does not show,
-    /// are looked for by segmenting the torso ([D163]).
+    /// are looked for by segmenting the torso ([D164]).
     ///
-    /// [D163]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D163-an-arm-drawn-over-the-body-is-found-by-segmenting-the-torso.md
+    /// [D164]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D164-an-arm-drawn-over-the-body-is-found-by-segmenting-the-torso.md
     pub over: bool,
 }
 
@@ -173,12 +173,12 @@ pub fn rig(image: &Image, options: &RigOptions) -> Result<Rig> {
 
 /// Splits the figure of `image` into parts, as [`rig`] does, looking for
 /// arms drawn over the body with `segment` (a local segmentation model)
-/// where one is given, else with the torso's own ink regions ([D163]).
+/// where one is given, else with the torso's own ink regions ([D164]).
 ///
 /// # Errors
 /// As [`rig`], and the segmentation's diagnostic when it does not run.
 ///
-/// [D163]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D163-an-arm-drawn-over-the-body-is-found-by-segmenting-the-torso.md
+/// [D164]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D164-an-arm-drawn-over-the-body-is-found-by-segmenting-the-torso.md
 pub fn rig_with(
     image: &Image,
     options: &RigOptions,

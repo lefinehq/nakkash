@@ -1,4 +1,4 @@
-//! Arms drawn over the body (D163) on figures drawn by nakkash itself, each
+//! Arms drawn over the body (D164) on figures drawn by nakkash itself, each
 //! with the truth map of its parts: which part each pixel was drawn as.
 //! Part assignment is measured against it with the search off (D141 alone),
 //! with the torso's ink regions, and with a segmentation that answers with

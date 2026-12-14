@@ -2544,7 +2544,7 @@ expression: text
             }
           ],
           "conflicts_with": [],
-          "help": "With `--rig`: how arms drawn over the body, which the outline does not show, are looked for (D163): `auto` runs the local segmentation model when its files are in the model store (`nakkash ml models`), else the torso's ink regions; `model` requires the model; `ink` never runs it; `off` does not look",
+          "help": "With `--rig`: how arms drawn over the body, which the outline does not show, are looked for (D164): `auto` runs the local segmentation model when its files are in the model store (`nakkash ml models`), else the torso's ink regions; `model` requires the model; `ink` never runs it; `off` does not look",
           "long_help": null
         },
         {

@@ -88,7 +88,7 @@ pub struct Args {
     #[arg(long, requires = "rig")]
     pub no_caps: bool,
     /// With `--rig`: how arms drawn over the body, which the outline does
-    /// not show, are looked for (D163): `auto` runs the local segmentation
+    /// not show, are looked for (D164): `auto` runs the local segmentation
     /// model when its files are in the model store (`nakkash ml models`),
     /// else the torso's ink regions; `model` requires the model; `ink`
     /// never runs it; `off` does not look.
@@ -99,7 +99,7 @@ pub struct Args {
     pub json: bool,
 }
 
-/// How `--rig` looks for arms drawn over the body (D163).
+/// How `--rig` looks for arms drawn over the body (D164).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum SegmentWith {
     /// The model when it is in the store, else the ink regions.
@@ -381,7 +381,7 @@ fn print(
     }
 }
 
-/// The local segmentation model for `--rig` (D163): SAM 2.1's graphs
+/// The local segmentation model for `--rig` (D164): SAM 2.1's graphs
 /// (`segment.video` in the model lock), run on one still through the ONNX
 /// runtime, when nakkash is built with `ml` and their files are in the
 /// model store. Nothing is fetched here.
