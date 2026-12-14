@@ -175,7 +175,7 @@ pub(crate) fn walk(tree: &Tree, from: u32) -> (Vec<f64>, Vec<u32>) {
 }
 
 /// The reached pixel farthest along, the lowest index on a tie.
-fn farthest(distance: &[f64]) -> u32 {
+pub(crate) fn farthest(distance: &[f64]) -> u32 {
     let mut best: Option<usize> = None;
     for (i, d) in distance.iter().enumerate() {
         if d.is_finite() && best.is_none_or(|b| *d > distance[b]) {
@@ -186,7 +186,7 @@ fn farthest(distance: &[f64]) -> u32 {
 }
 
 /// The path from the walk's start to `to`, start first.
-fn path_to(previous: &[u32], to: u32) -> Vec<u32> {
+pub(crate) fn path_to(previous: &[u32], to: u32) -> Vec<u32> {
     let mut path = vec![to];
     let mut at = to;
     while previous[at as usize] != NONE {
@@ -423,7 +423,12 @@ fn neck(tree: &Tree, limb: &Found, split: usize) -> usize {
 /// trouser's hem), else where it is narrowest there, and the middle joint
 /// halfway between, along the axis.
 fn three(tree: &Tree, limb: &Found, split: usize, fills: &Grid<u16>) -> Vec<usize> {
-    let first = root(tree, limb, split);
+    three_from(tree, limb, root(tree, limb, split), fills)
+}
+
+/// An arm's or a leg's three joints from its root `first`, as [`three`]
+/// places them past it.
+pub(crate) fn three_from(tree: &Tree, limb: &Found, first: usize, fills: &Grid<u16>) -> Vec<usize> {
     let n = limb.path.len();
     let (s0, s1) = (limb.along[first], limb.along[n - 1]);
     let length = (s1 - s0).max(1e-9);

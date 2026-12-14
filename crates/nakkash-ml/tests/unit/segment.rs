@@ -81,6 +81,8 @@ pub(crate) struct Seen {
     pub(crate) attended: Vec<Vec<f32>>,
     /// Per decode: the multimask decoder or not, and the point count.
     pub(crate) decoded: Vec<(bool, usize)>,
+    /// Images encoded.
+    pub(crate) encoded: usize,
 }
 
 /// What a fake graph computes from its inputs.
@@ -118,9 +120,11 @@ fn first(t: &Tensor) -> f32 {
 pub(crate) fn fakes(seen: Arc<Mutex<Seen>>) -> [Box<dyn Graph>; 5] {
     let filled =
         |shape: &[usize], v: f32| Tensor::f32(shape.to_vec(), vec![v; shape.iter().product()]);
+    let encodes = seen.clone();
     let encoder = Fake {
         inputs: &["image"],
         f: Box::new(move |i| {
+            encodes.lock().unwrap().encoded += 1;
             let v = first(&get(&i, "image"));
             Outputs(vec![
                 ("feat_s0".into(), filled(&[1, 32, 256, 256], 0.0)),
@@ -294,4 +298,44 @@ fn refuses_prompts_that_point_at_nothing() {
             .unwrap_err();
         assert_eq!(error.kind, Kind::Invalid);
     }
+}
+
+#[test]
+fn a_still_is_encoded_once_and_each_prompt_decoded_alone() {
+    let seen = Arc::new(Mutex::new(Seen::default()));
+    let mut segmenter = Segmenter::from_graphs(fakes(seen.clone()), vec![0.0; 256]);
+    let mut greys = Greys(1);
+    let image = greys.frame(0).unwrap();
+    let prompts = [
+        Prompt {
+            frame: 0,
+            area: None,
+            include: vec![[3.0, 3.0]],
+            exclude: vec![],
+        },
+        Prompt {
+            frame: 0,
+            area: None,
+            include: vec![[1.0, 1.0]],
+            exclude: vec![[3.0, 3.0]],
+        },
+    ];
+    let masks = segmenter.still(image.clone(), &prompts).unwrap();
+    assert_eq!(masks.len(), 2);
+    assert!(masks.iter().all(|m| m.data.len() == 256 * 256));
+    let seen = seen.lock().unwrap();
+    // One encoding, no memory read; one click decodes three masks, two
+    // points one.
+    assert_eq!(seen.encoded, 1);
+    assert!(seen.attended.is_empty());
+    assert_eq!(seen.decoded, [(true, 1), (false, 2)]);
+    drop(seen);
+    let none = Prompt {
+        frame: 0,
+        area: None,
+        include: vec![],
+        exclude: vec![[1.0, 1.0]],
+    };
+    let error = segmenter.still(image, &[none]).unwrap_err();
+    assert!(error.to_string().contains("no point"), "{error}");
 }

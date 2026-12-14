@@ -87,9 +87,29 @@ pub struct Args {
     /// children's joints.
     #[arg(long, requires = "rig")]
     pub no_caps: bool,
+    /// With `--rig`: how arms drawn over the body, which the outline does
+    /// not show, are looked for (D164): `auto` runs the local segmentation
+    /// model when its files are in the model store (`nakkash ml models`),
+    /// else the torso's ink regions; `model` requires the model; `ink`
+    /// never runs it; `off` does not look.
+    #[arg(long, value_enum, default_value_t = SegmentWith::Auto, requires = "rig")]
+    pub segment: SegmentWith,
     /// Print the summary as JSON.
     #[arg(long)]
     pub json: bool,
+}
+
+/// How `--rig` looks for arms drawn over the body (D164).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum SegmentWith {
+    /// The model when it is in the store, else the ink regions.
+    Auto,
+    /// The local segmentation model (`segment.video`), or an error.
+    Model,
+    /// The torso's ink regions, no model.
+    Ink,
+    /// Not at all.
+    Off,
 }
 
 impl Args {
@@ -211,13 +231,28 @@ pub fn run(args: &Args) -> Result<ExitCode> {
 /// Splits the figure into rig parts, writes the scene, reads it back, and
 /// prints the parts.
 fn rig(args: &Args, image: &nakkash_engine::Image, options: Options) -> Result<ExitCode> {
-    let rig = nakkash_trace::rig::rig(
+    let (mut model, without) = match args.segment {
+        SegmentWith::Auto => segment_model::open(false)?,
+        SegmentWith::Model => segment_model::open(true)?,
+        SegmentWith::Ink | SegmentWith::Off => (None, None),
+    };
+    let rig = nakkash_trace::rig::rig_with(
         image,
         &nakkash_trace::rig::RigOptions {
             trace: options,
             caps: !args.no_caps,
+            over: args.segment != SegmentWith::Off,
         },
+        model
+            .as_mut()
+            .map(|m| m as &mut dyn nakkash_trace::rig::Segment),
     )?;
+    let segmentation = match (&rig.segmentation, &without) {
+        (nakkash_trace::rig::Segmentation::InkRegions, Some(why)) => {
+            format!("ink regions ({why})")
+        }
+        _ => rig.segmentation.label(),
+    };
     let mut text = serde_json::to_string_pretty(&rig.scene()).map_err(|e| {
         Diagnostic::new(
             Kind::Invalid,
@@ -230,11 +265,16 @@ fn rig(args: &Args, image: &nakkash_engine::Image, options: Options) -> Result<E
     if args.json {
         println!(
             "{}",
-            serde_json::json!({ "out": args.out.display().to_string(), "parts": rig.summary() })
+            serde_json::json!({
+                "out": args.out.display().to_string(),
+                "segmentation": segmentation,
+                "parts": rig.summary(),
+            })
         );
         return Ok(ExitCode::SUCCESS);
     }
     println!("wrote {}: {} parts", args.out.display(), rig.parts.len());
+    println!("  arms over the body: {segmentation}");
     for p in &rig.parts {
         let parent = p.parent.map_or("-", |q| rig.parts[q].name.as_str());
         println!(
@@ -338,5 +378,143 @@ fn print(
                 }
             }
         }
+    }
+}
+
+/// The local segmentation model for `--rig` (D164): SAM 2.1's graphs
+/// (`segment.video` in the model lock), run on one still through the ONNX
+/// runtime, when nakkash is built with `ml` and their files are in the
+/// model store. Nothing is fetched here.
+#[cfg(feature = "ml")]
+mod segment_model {
+    use nakkash_engine::{Diagnostic, Kind, Result};
+    use nakkash_ml::image::Rgb8;
+    use nakkash_ml::matte::Mask;
+    use nakkash_ml::segment::{self, Segmenter};
+    use nakkash_ml::{FETCH_COMMAND, IMPORT_COMMAND, ModelLock};
+    use nakkash_onnx::Onnx;
+    use nakkash_trace::rig::{Prompt, Segment};
+
+    /// The segmenter, open.
+    pub(super) struct Model {
+        segmenter: Segmenter,
+    }
+
+    /// The model if its files are in the store, else why not; an error
+    /// for a model `required` and missing, or one that does not open.
+    pub(super) fn open(required: bool) -> Result<(Option<Model>, Option<String>)> {
+        let lock = ModelLock::builtin();
+        let store = super::super::ml::store()?;
+        let files = lock.files();
+        let missing = files
+            .iter()
+            .filter(|f| f.name.starts_with(segment::MODEL))
+            .filter(|f| !store.files().has(f.sha256))
+            .count();
+        let runtime = lock
+            .library_here()
+            .is_ok_and(|l| store.files().has(&l.sha256));
+        let why = match (missing, runtime) {
+            (0, true) => None,
+            (0, false) => Some("the ONNX runtime is not in the model store".to_owned()),
+            (n, _) => Some(format!(
+                "{n} file(s) of the segmentation model `{}` are not in the model store",
+                segment::MODEL
+            )),
+        };
+        if let Some(why) = why {
+            if required {
+                return Err(Diagnostic::new(Kind::Missing, why).expected(format!(
+                    "the model fetched (`{FETCH_COMMAND}`) or imported (`{IMPORT_COMMAND} <folder>`)"
+                )));
+            }
+            return Ok((None, Some(format!("no model: {why}"))));
+        }
+        let backend = Onnx::load(&store, &lock)?;
+        let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+        let segmenter = Segmenter::open(&backend, &store, &lock, threads)?;
+        Ok((Some(Model { segmenter }), None))
+    }
+
+    impl Segment for Model {
+        fn name(&self) -> String {
+            format!("{} (SAM 2.1)", segment::MODEL)
+        }
+
+        fn masks(
+            &mut self,
+            image: &nakkash_engine::Image,
+            prompts: &[Prompt],
+        ) -> Result<Vec<Vec<bool>>> {
+            let (w, h) = (image.width() as usize, image.height() as usize);
+            let rgb = Rgb8 {
+                width: w,
+                height: h,
+                data: image
+                    .pixels()
+                    .chunks_exact(4)
+                    .flat_map(|p| [p[0], p[1], p[2]])
+                    .collect(),
+            };
+            let prompts: Vec<segment::Prompt> = prompts
+                .iter()
+                .map(|p| segment::Prompt {
+                    frame: 0,
+                    area: None,
+                    include: vec![[p.include[0] as f32, p.include[1] as f32]],
+                    exclude: p
+                        .exclude
+                        .iter()
+                        .map(|e| [e[0] as f32, e[1] as f32])
+                        .collect(),
+                })
+                .collect();
+            Ok(self
+                .segmenter
+                .still(rgb, &prompts)?
+                .iter()
+                .map(|logits| {
+                    Mask::of(logits, w, h)
+                        .hard
+                        .data
+                        .iter()
+                        .map(|&v| v > 0.5)
+                        .collect()
+                })
+                .collect())
+        }
+    }
+}
+
+/// Without `ml`, there is no model to run.
+#[cfg(not(feature = "ml"))]
+mod segment_model {
+    use nakkash_engine::{Diagnostic, Kind, Result};
+
+    /// No model.
+    pub(super) enum Model {}
+
+    impl nakkash_trace::rig::Segment for Model {
+        fn name(&self) -> String {
+            match *self {}
+        }
+
+        fn masks(
+            &mut self,
+            _: &nakkash_engine::Image,
+            _: &[nakkash_trace::rig::Prompt],
+        ) -> Result<Vec<Vec<bool>>> {
+            match *self {}
+        }
+    }
+
+    /// No model, and why; an error for a model `required`.
+    pub(super) fn open(required: bool) -> Result<(Option<Model>, Option<String>)> {
+        let why = "no model: this nakkash is built without `ml`".to_owned();
+        if required {
+            return Err(Diagnostic::new(Kind::Missing, why)
+                .expected("a nakkash built with `--features ml`"));
+        }
+        Ok((None, Some(why)))
     }
 }
