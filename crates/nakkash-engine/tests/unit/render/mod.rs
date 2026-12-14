@@ -1135,7 +1135,7 @@ fn a_collapsed_composition_joins_the_outer_camera() {
     let ContentState::Comp(_, Some(inner)) = &held.content else {
         panic!("a shown composition");
     };
-    let inner = joined(inner, &state.view, held);
+    let inner = joined(inner, Sight::of(&state), held);
     assert_eq!(inner.view, state.view);
     let plane = inner.nodes[0].plane.unwrap();
     // Corner (0, 0) of the card: 10 px left and 5 px up of the
@@ -1637,4 +1637,256 @@ fn planes_that_do_not_cross_draw_whole(#[case] turn: f64, #[case] z: f64) {
             .iter()
             .all(|node| !matches!(node, Node::Layer(layer) if layer.crossing))
     );
+}
+
+/// A 3D grey (#808080) plane facing the camera, lit by `lights`, in an
+/// 80x80 black scene, with `keys` added to the plane.
+fn shaded(lights: &str, keys: &str) -> String {
+    format!(
+        r##"{{"nakkash":1,"size":"80x80","fps":10,"dur":"1s","bg":"#000000","layers":[
+            {{"id":"plane","rect":"60x60","fill":"#808080","3d":true{keys}}},
+            {{"id":"flat","rect":"10x10","fill":"#808080","at":"5 5"}}{lights}]}}"##
+    )
+}
+
+#[test]
+fn lights_shade_3d_layers_and_leave_flat_ones_and_unlit_scenes_alone() {
+    let points = [(40, 40), (5, 5)];
+    let unlit = colours(&shaded("", ""), &points);
+    assert_eq!(unlit, [[130, 130, 130], [130, 130, 130]]);
+    // A white ambient light the plane takes whole changes nothing.
+    let ambient = r#",{"id":"fill","light":"ambient"}"#;
+    assert_eq!(colours(&shaded(ambient, ""), &points), unlit);
+    // Half of it, or a coloured one, multiplies the plane, not the flat layer.
+    let half = r##",{"id":"fill","light":"ambient","color":"#FF0000","intensity":0.5}"##;
+    assert_eq!(
+        colours(&shaded(half, ""), &points),
+        [[60, 0, 0], [130, 130, 130]]
+    );
+    // A sun turned 60° from the plane's normal gives it half its colour.
+    let sun = r#",{"id":"sun","light":"directional","rotate-y":60}"#;
+    assert_eq!(colours(&shaded(sun, ""), &points)[0], [60, 60, 60]);
+    // Its material: no diffuse, and the sun leaves it black.
+    assert_eq!(
+        colours(&shaded(sun, r#","diffuse":0"#), &points)[0],
+        [0, 0, 0]
+    );
+}
+
+#[test]
+fn a_hidden_light_or_one_outside_its_span_shades_nothing() {
+    let points = [(40, 40)];
+    let unlit = colours(&shaded("", ""), &points);
+    for light in [
+        r#",{"id":"sun","light":"directional","rotate-y":60,"hidden":true}"#,
+        r#",{"id":"sun","light":"directional","rotate-y":60,"span":"0.5s-1s"}"#,
+    ] {
+        assert_eq!(colours(&shaded(light, ""), &points), unlit, "{light}");
+    }
+}
+
+#[test]
+fn a_collapsed_comps_3d_layers_take_the_lights_of_the_canvas_they_join() {
+    let scene = |inner_light: &str, outer_light: &str| {
+        format!(
+            r##"{{"nakkash":1,"size":"80x80","fps":10,"dur":"1s","bg":"#000000",
+              "comps":{{"card":{{"size":"80x80","dur":"1s","layers":[
+                {{"id":"plane","rect":"60x60","fill":"#808080","3d":true}}{inner_light}]}}}},
+              "layers":[{{"id":"c","comp":"card","collapse":true}}{outer_light}]}}"##
+        )
+    };
+    let sun = r#",{"id":"sun","light":"directional","rotate-y":60}"#;
+    let points = [(40, 40)];
+    // Its own light is left out, as its own camera is; the outer one shades it.
+    assert_eq!(colours(&scene(sun, ""), &points), [[130, 130, 130]]);
+    assert_eq!(colours(&scene("", sun), &points), [[60, 60, 60]]);
+    // Uncollapsed, the composition is drawn under its own lights.
+    let own = scene(sun, "").replace(r#","collapse":true"#, "");
+    assert_eq!(colours(&own, &points), [[60, 60, 60]]);
+}
+
+/// An 80x80 black scene with a red sphere of radius 20 in the middle at
+/// depth 0, and `others` after it.
+fn ball(others: &str) -> String {
+    format!(
+        r##"{{"nakkash":1,"size":"80x80","fps":10,"dur":"1s","bg":"#000000","layers":[
+            {{"id":"ball","sphere":20,"color":"#FF0000","at":"40 40"}}{others}]}}"##
+    )
+}
+
+#[test]
+fn an_unlit_sphere_is_a_disc_of_its_colour_with_a_smooth_edge() {
+    let scene = ball("");
+    assert_eq!(
+        colours(&scene, &[(40, 40), (2, 2)]),
+        [[255, 0, 0], [0, 0, 0]]
+    );
+    let drawn = session(&scene)
+        .render_with(0.0, nakkash_raster::RenderOptions::GOLDEN)
+        .unwrap();
+    // Some px of its edge are covered in part.
+    let partly = drawn
+        .pixels()
+        .chunks(4)
+        .filter(|p| p[0] > 0 && p[0] < 250)
+        .count();
+    assert!(partly > 20, "{partly}");
+}
+
+#[test]
+fn a_lit_sphere_is_shaded_across_its_face() {
+    // A sun from the camera's left: the left of the ball lit, the right dark.
+    let sun = r#",{"id":"sun","light":"directional","rotate-y":60}"#;
+    let [left, middle, right] = colours(&ball(sun), &[(28, 40), (40, 40), (52, 40)])[..] else {
+        panic!("three points");
+    };
+    assert!(
+        left[0] != right[0] && middle[0] > 0,
+        "{left:?} {middle:?} {right:?}"
+    );
+}
+
+#[test]
+fn a_sphere_wholly_on_one_side_of_a_plane_is_ordered_against_it() {
+    let plane = |z: i32| {
+        format!(
+            r##",{{"id":"wall","rect":"80x80","fill":"#00FF00","3d":true,"at":"40 40","z":{z}}}"##
+        )
+    };
+    assert_eq!(painted(&ball(&plane(60))), ["wall", "ball"]);
+    assert_eq!(painted(&ball(&plane(-60))), ["ball", "wall"]);
+    assert_eq!(colours(&ball(&plane(60)), &[(40, 40)]), [[255, 0, 0]]);
+    assert_eq!(colours(&ball(&plane(-60)), &[(40, 40)]), [[0, 255, 0]]);
+}
+
+#[test]
+fn a_plane_through_a_sphere_is_resolved_px_by_px() {
+    // A plane tilted through the ball's centre: nearer than its surface on
+    // one side of the middle, farther on the other.
+    let wall = r##",{"id":"wall","rect":"120x120","fill":"#00FF00","3d":true,"at":"40 40","rotate-x":60}"##;
+    let session = session(&ball(wall));
+    let state = session.frame(0.0).expect("a frame");
+    assert_eq!(paint_groups(&state), [vec![0, 1]]);
+    let [above, middle, below] = colours(&ball(wall), &[(40, 27), (40, 40), (40, 53)])[..] else {
+        panic!("three points");
+    };
+    assert_eq!(
+        middle,
+        [255, 0, 0],
+        "the ball's front is nearer at its centre"
+    );
+    let green = [0, 255, 0];
+    let red = [255, 0, 0];
+    assert!(
+        (above == green && below == red) || (above == red && below == green),
+        "{above:?} {below:?}"
+    );
+}
+
+#[test]
+fn two_spheres_apart_are_ordered_and_two_that_meet_are_one_group() {
+    let small =
+        |z: i32| format!(r##",{{"id":"pea","sphere":8,"color":"#0000FF","at":"40 40","z":{z}}}"##);
+    assert_eq!(painted(&ball(&small(-60))), ["ball", "pea"]);
+    assert_eq!(painted(&ball(&small(60))), ["pea", "ball"]);
+    let session = session(&ball(&small(-20)));
+    let state = session.frame(0.0).expect("a frame");
+    assert_eq!(paint_groups(&state), [vec![0, 1]]);
+    // The pea sticks out of the ball's front.
+    assert_eq!(colours(&ball(&small(-20)), &[(40, 40)]), [[0, 0, 255]]);
+}
+
+/// An 80x80 scene of `bg` with a 3D square of `side` px in the middle,
+/// red, extruded by `solid`'s keys, and `others` after it.
+fn slab(bg: &str, side: u32, solid: &str, others: &str) -> String {
+    let at = 40 - side / 2;
+    format!(
+        r##"{{"nakkash":1,"size":"80x80","fps":10,"dur":"1s","bg":"{bg}","layers":[
+            {{"id":"slab","rect":"{side}x{side}","fill":"#FF0000","3d":true,"at":"{at} {at}"{solid}}}{others}]}}"##
+    )
+}
+
+#[test]
+fn an_extrusion_of_nothing_draws_the_plane_s_own_bytes() {
+    let plane = slab("#000000", 30, r#","rotate-y":30"#, "");
+    let rested = slab("#000000", 30, r#","rotate-y":30,"extrude":0"#, "");
+    let growing = slab(
+        "#000000",
+        30,
+        r#","rotate-y":30,"anim":{"extrude":"0 -> 20 @0.5-1s"}"#,
+        "",
+    );
+    let drawn = |scene: &str| {
+        session(scene)
+            .render_with(0.0, nakkash_raster::RenderOptions::GOLDEN)
+            .unwrap()
+            .pixels()
+            .to_vec()
+    };
+    assert_eq!(drawn(&plane), drawn(&rested));
+    assert_eq!(drawn(&plane), drawn(&growing));
+    // Once it grows, its wall shows beside the plane's outline.
+    let grown = session(&growing)
+        .render_with(9.0, nakkash_raster::RenderOptions::GOLDEN)
+        .unwrap();
+    assert_ne!(drawn(&plane), grown.pixels().to_vec());
+}
+
+#[test]
+fn a_turned_solid_shows_its_wall_and_has_no_seam_inside_its_outline() {
+    let scene = slab(
+        "#00000000",
+        30,
+        r##","extrude":30,"rotate-y":35,"rotate-x":-25,"side":"#0000FF""##,
+        "",
+    );
+    let drawn = session(&scene)
+        .render_with(0.0, nakkash_raster::RenderOptions::GOLDEN)
+        .unwrap();
+    let width = drawn.width() as usize;
+    let pixels = drawn.pixels();
+    let alpha = |x: usize, y: usize| pixels[4 * (y * width + x) + 3];
+    let (mut blue, mut red) = (0, 0);
+    for y in 0..80 {
+        // A convex outline: between its first and last whole px on a row,
+        // every px is whole, the wall's and the front's seam included.
+        let whole: Vec<usize> = (0..80).filter(|&x| alpha(x, y) == 255).collect();
+        if let (Some(&first), Some(&last)) = (whole.first(), whole.last()) {
+            for x in first..=last {
+                assert_eq!(alpha(x, y), 255, "a seam at {x},{y}");
+                let p = &pixels[4 * (y * width + x)..][..3];
+                blue += usize::from(p[2] > 200 && p[0] < 50);
+                red += usize::from(p[0] > 200 && p[2] < 50);
+            }
+        }
+    }
+    assert!(blue > 100 && red > 300, "{blue} wall px, {red} front px");
+}
+
+#[test]
+fn a_solid_is_ordered_against_a_plane_and_lit_on_its_walls() {
+    let wall = |z: i32| {
+        format!(
+            r##",{{"id":"wall","rect":"80x80","fill":"#00FF00","3d":true,"at":"0 0","z":{z}}}"##
+        )
+    };
+    let solid = r#","extrude":20"#;
+    assert_eq!(
+        painted(&slab("#000000", 30, solid, &wall(60))),
+        ["wall", "slab"]
+    );
+    assert_eq!(
+        painted(&slab("#000000", 30, solid, &wall(-60))),
+        ["slab", "wall"]
+    );
+    // A plane through the slab is resolved with it px by px.
+    let session = session(&slab("#000000", 30, solid, &wall(10)));
+    let state = session.frame(0.0).expect("a frame");
+    assert_eq!(paint_groups(&state), [vec![1, 0]]);
+    // A sun from the side shades its front.
+    let sun = r#",{"id":"sun","light":"directional","rotate-y":-70}"#;
+    let turned = r#","extrude":30,"rotate-x":-60"#;
+    let lit = colours(&slab("#000000", 30, turned, sun), &[(30, 40)]);
+    let unlit = colours(&slab("#000000", 30, turned, ""), &[(30, 40)]);
+    assert_ne!(lit, unlit);
 }

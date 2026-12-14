@@ -507,3 +507,72 @@ fn colours_paths_and_malformed_changes_have_no_rest_form() {
     assert_eq!(e.kind, Kind::Invalid, "{e:?}");
     assert!(e.message.contains("only a number or a point"));
 }
+
+#[test]
+fn a_line_may_end_in_how_it_repeats() {
+    let tracks = anim(json!({"x": "0 -> 1 @0-10f ease-out repeat ping-pong"})).unwrap();
+    let repeat = tracks[0].repeat.expect("a repeat");
+    assert_eq!(repeat.after.name, "ping-pong");
+    assert_eq!(repeat.before.name, "hold");
+    assert_eq!(repeat.count, None);
+    // The curve before it is still the curve, and without one it is linear.
+    assert_eq!(
+        tracks[0].keys[0].easing,
+        Easing::All("ease-out".parse::<Curve>().unwrap())
+    );
+    let plain = anim(json!({"x": "0 -> 1 @0-10f repeat cycle"})).unwrap();
+    assert_eq!(plain[0].keys[0].easing, Easing::All(Curve::Linear));
+    assert_eq!(plain[0].repeat.unwrap().after.name, "cycle");
+    assert_eq!(anim(json!({"x": "0 -> 1 @0-10f"})).unwrap()[0].repeat, None);
+}
+
+#[test]
+fn a_key_list_repeats_in_the_object_form() {
+    let tracks = anim(json!({"x": {"keys": [[0, 0], [10, 40]], "repeat": "continue"}})).unwrap();
+    assert_eq!(tracks[0].keys.len(), 2);
+    assert_eq!(tracks[0].repeat.unwrap().after.name, "continue");
+    let both = anim(json!({"rotate": {
+        "keys": [[0, 0], ["1s", 90]],
+        "repeat": {"after": "cycle", "before": "ping-pong", "count": 3}
+    }}))
+    .unwrap();
+    let repeat = both[0].repeat.unwrap();
+    assert_eq!(
+        (repeat.after.name, repeat.before.name, repeat.count),
+        ("cycle", "ping-pong", Some(3))
+    );
+}
+
+#[rstest::rstest]
+#[case::no_name(json!({"x": "0 -> 1 @0-5f linear repeat"}), Kind::Syntax, "a.anim.x")]
+#[case::unknown_in_a_line(json!({"x": "0 -> 1 @0-5f repeat spin"}), Kind::UnknownName, "a.anim.x")]
+#[case::unknown(json!({"x": {"keys": [[0, 0], [5, 1]], "repeat": "spin"}}), Kind::UnknownName, "a.anim.x.repeat")]
+#[case::unknown_side(json!({"x": {"keys": [[0, 0], [5, 1]], "repeat": {"before": "spin"}}}), Kind::UnknownName, "a.anim.x.repeat.before")]
+#[case::no_span(json!({"x": {"keys": [[0, 0], [0, 1]], "repeat": "cycle"}}), Kind::Invalid, "a.anim.x.repeat")]
+#[case::one_key(json!({"x": {"keys": [[0, 0]], "repeat": "cycle"}}), Kind::Invalid, "a.anim.x.repeat")]
+fn a_repeat_that_cannot_be_is_reported(#[case] v: Value, #[case] kind: Kind, #[case] path: &str) {
+    let e = err(v);
+    assert_eq!(e.kind, kind, "{e}");
+    assert_eq!(e.path_text().as_deref(), Some(path), "{e}");
+    assert!(e.expected.is_some(), "{e}");
+}
+
+#[rstest::rstest]
+#[case::after(json!("continue"))]
+#[case::before(json!({"before": "continue"}))]
+fn a_continue_needs_values_that_add(#[case] repeat: Value) {
+    let scene = json!({
+        "nakkash": 1,
+        "dur": "1s",
+        "layers": [{"id": "a", "rect": "1x1", "fx": [{"fill": "#000000", "anim": {
+            "color": {"keys": [[0, "#000000"], [5, "#FFFFFF"]], "repeat": repeat}
+        }}]}],
+    });
+    let e = scene_from_value(&scene).unwrap_err();
+    assert_eq!(e.kind, Kind::Invalid, "{e}");
+    assert_eq!(
+        e.path_text().as_deref(),
+        Some("a.fx[0].anim.color.repeat"),
+        "{e}"
+    );
+}

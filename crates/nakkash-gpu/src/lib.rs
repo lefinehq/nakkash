@@ -34,12 +34,14 @@ mod mask;
 mod pool;
 mod project;
 mod record;
+mod shade;
 mod tally;
 
 use std::sync::{Arc, Mutex, mpsc};
 
 use nakkash_format::{Diagnostic, Kind, Result};
 use nakkash_raster::kurbo::Affine;
+use nakkash_raster::shade::{Lighting, ShadePlan};
 use nakkash_raster::{
     Accelerator, Amount, BlendMode, Effect, Landing, MaskCoverage, MatteMode, Move, Pixel, Pixels,
     Resident, Share, Space, Tally, Texels,
@@ -566,6 +568,21 @@ impl Accelerator for Gpu {
             Some(grid) => Ok(grid.into_resident()),
             None => project::on_cpu(self, buffer, landings, share, width, height),
         }
+    }
+
+    fn shade(
+        &self,
+        pixels: &mut Resident,
+        lighting: &Lighting,
+        local: Affine,
+        bytes: bool,
+    ) -> Result<()> {
+        // A plane seen edge on keeps its px, as on the CPU; a buffer drawn
+        // in 8 bits is whole levels already.
+        if let Some(plan) = ShadePlan::new(lighting, local) {
+            self.shade_grid(pixels, &plan, bytes);
+        }
+        Ok(())
     }
 
     fn runs(&self, effect: &Effect) -> bool {

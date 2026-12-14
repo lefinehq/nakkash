@@ -33,3 +33,16 @@ fn pack(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     dst[i] = byte(p.r / a) | (byte(p.g / a) << 8u) | (byte(p.b / a) << 16u) | (alpha << 24u);
 }
+
+// Float pixels that are whole 8-bit levels, premultiplied (a buffer the
+// rasteriser drew in 8 bits, shaded and rounded back): the bytes they
+// were widened from, so the buffer is halved and laid as those bytes are.
+@compute @workgroup_size(256)
+fn pack_levels(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = gid.y * params.row + gid.x;
+    if i >= params.count {
+        return;
+    }
+    let p = src[i];
+    dst[i] = byte(p.r) | (byte(p.g) << 8u) | (byte(p.b) << 16u) | (byte(p.a) << 24u);
+}

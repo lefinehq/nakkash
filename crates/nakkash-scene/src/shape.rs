@@ -331,7 +331,7 @@ impl Walk {
 /// A group's transform into the space around it, and its opacity. Its rows
 /// begin with a layer's transform rows, so the layer's transform reads them;
 /// its skew slants it after its scale and before its turn.
-fn group_transform(group: &ItemState) -> (Affine, f64) {
+pub(crate) fn group_transform(group: &ItemState) -> (Affine, f64) {
     debug_assert!(std::ptr::eq(group.kind.registry, &GROUP));
     let opacity = group.values[Prop::OPACITY.index()]
         .as_number()

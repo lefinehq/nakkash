@@ -165,6 +165,147 @@ fn a_drop_shadow_falls_where_its_direction_points() {
     assert_eq!(down.get(5, 5), [0.0; 4]);
 }
 
+/// A `size` by `size` grid with the square from `from` to `to` (exclusive)
+/// in straight `level` grey at `alpha`, premultiplied, clear elsewhere.
+fn seen_through(size: u16, from: usize, to: usize, level: f32, alpha: f32) -> Pixels {
+    let mut pixels = square(size, from, to, [level * alpha; 3]);
+    for p in pixels.data_mut() {
+        p[3] *= alpha;
+    }
+    pixels
+}
+
+/// `inner-shadow`'s values: `color` at `opacity`, moved `distance` px
+/// towards `direction`, blurred by `softness`, laid by mode `mode` of
+/// [`INNER_SHADOW_MODES`].
+fn inner_values(
+    color: [f32; 3],
+    opacity: f32,
+    direction: f32,
+    distance: f32,
+    softness: f32,
+    mode: &str,
+) -> Vec<ParamValue> {
+    let mode = INNER_SHADOW_MODES
+        .iter()
+        .position(|m| *m == mode)
+        .expect("a mode of the inner shadow");
+    vec![
+        ParamValue::Color(Color::rgba(color[0], color[1], color[2], 1.0)),
+        ParamValue::Number(opacity),
+        ParamValue::Number(direction),
+        ParamValue::Number(distance),
+        ParamValue::Number(softness),
+        ParamValue::Choice(u8::try_from(mode).expect("few modes")),
+    ]
+}
+
+#[test]
+fn every_inner_shadow_mode_is_an_operation_and_multiply_comes_first() {
+    assert_eq!(INNER_SHADOW_MODES[0], "multiply");
+    for mode in INNER_SHADOW_MODES {
+        assert!(Operation::named(mode).is_ok(), "`{mode}` is no operation");
+    }
+}
+
+#[test]
+fn an_inner_shadow_that_does_not_move_or_blur_changes_nothing() {
+    let before = seen_through(12, 2, 10, 0.6, 1.0);
+    let mut pixels = before.clone();
+    let values = inner_values([1.0, 0.0, 0.0], 1.0, 90.0, 0.0, 0.0, "normal");
+    inner_shadow(&mut pixels, &values, &ONE);
+    for (got, want) in pixels.data().iter().zip(before.data()) {
+        close(*got, *want);
+    }
+}
+
+#[test]
+fn an_inner_shadow_lies_along_the_edges_its_moved_outline_uncovers() {
+    // Moved 3 px right (90°), the outline uncovers the square's 3 left
+    // columns: there the shadow lays red at full opacity; nowhere else.
+    let mut pixels = seen_through(14, 2, 12, 0.6, 1.0);
+    let values = inner_values([1.0, 0.0, 0.0], 1.0, 90.0, 3.0, 0.0, "normal");
+    inner_shadow(&mut pixels, &values, &ONE);
+    for y in 2..12 {
+        for x in 2..5 {
+            close(pixels.get(x, y), [1.0, 0.0, 0.0, 1.0]);
+        }
+        for x in 5..12 {
+            close(pixels.get(x, y), [0.6, 0.6, 0.6, 1.0]);
+        }
+    }
+    // The clear pixels around the layer stay clear: the shadow lies inside.
+    assert_eq!(pixels.get(0, 0), [0.0; 4]);
+    assert_eq!(pixels.get(1, 6), [0.0; 4]);
+    assert_eq!(pixels.get(12, 6), [0.0; 4]);
+}
+
+#[test]
+fn what_lies_beyond_the_grid_counts_as_outside_the_outline() {
+    // A layer that fills its whole grid, moved 2 px down (180°): its top
+    // two rows are uncovered by what moved in from beyond the grid.
+    let mut pixels = seen_through(8, 0, 8, 1.0, 1.0);
+    let values = inner_values([0.0, 0.0, 0.0], 1.0, 180.0, 2.0, 0.0, "normal");
+    inner_shadow(&mut pixels, &values, &ONE);
+    close(pixels.get(4, 0), [0.0, 0.0, 0.0, 1.0]);
+    close(pixels.get(4, 1), [0.0, 0.0, 0.0, 1.0]);
+    close(pixels.get(4, 2), [1.0, 1.0, 1.0, 1.0]);
+}
+
+#[test]
+fn an_inner_shadow_multiplies_by_default_at_its_opacity() {
+    // Grey 0.5 under a 0.5 grey shadow at opacity 0.5, multiplied:
+    // halfway from 0.5 to 0.5 · 0.5.
+    let mut pixels = seen_through(14, 2, 12, 0.5, 1.0);
+    let values = inner_values([0.5, 0.5, 0.5], 0.5, 270.0, 3.0, 0.0, "multiply");
+    inner_shadow(&mut pixels, &values, &ONE);
+    // Moved left (270°), the right columns are uncovered.
+    close(pixels.get(10, 6), [0.375, 0.375, 0.375, 1.0]);
+    close(pixels.get(4, 6), [0.5, 0.5, 0.5, 1.0]);
+}
+
+#[test]
+fn an_inner_shadow_keeps_a_see_through_layers_alpha() {
+    // A layer at alpha 0.5: where the moved outline lies over it, half of
+    // each pixel is still uncovered, so half the shadow shows there, and
+    // all of it in the band nothing moved over. Alpha stays 0.5.
+    let mut pixels = seen_through(14, 2, 12, 1.0, 0.5);
+    let values = inner_values([0.0, 0.0, 0.0], 1.0, 90.0, 3.0, 0.0, "normal");
+    inner_shadow(&mut pixels, &values, &ONE);
+    close(pixels.get(3, 6), [0.0, 0.0, 0.0, 0.5]);
+    close(pixels.get(8, 6), [0.25, 0.25, 0.25, 0.5]);
+    assert_eq!(pixels.get(1, 6), [0.0; 4]);
+}
+
+#[test]
+fn a_soft_inner_shadow_is_the_drop_shadows_blur_turned_inside_out() {
+    // A white layer under a black inner shadow laid normally comes out as
+    // the moved, blurred alpha a lone white drop shadow of the same move
+    // and softness draws, wherever the layer is.
+    let layer = seen_through(40, 6, 34, 1.0, 1.0);
+    let common = |values: &mut Vec<ParamValue>| values.truncate(5);
+    let mut inner = layer.clone();
+    inner_shadow(
+        &mut inner,
+        &inner_values([0.0, 0.0, 0.0], 1.0, 135.0, 4.0, 9.0, "normal"),
+        &ONE,
+    );
+    let mut drop = inner_values([1.0, 1.0, 1.0], 1.0, 135.0, 4.0, 9.0, "normal");
+    common(&mut drop);
+    drop.push(ParamValue::Choice(1));
+    let mut alone = layer.clone();
+    drop_shadow(&mut alone, &drop, &ONE);
+    for y in 6..34 {
+        for x in 6..34 {
+            let (got, want) = (inner.get(x, y)[0], alone.get(x, y)[3]);
+            assert!((got - want).abs() < 1e-5, "at {x},{y}: {got} is not {want}");
+        }
+    }
+    // The shadow is soft: it fades into the layer from the lit edges.
+    assert!(inner.get(7, 20)[0] < inner.get(12, 20)[0]);
+    assert!(inner.get(12, 20)[0] < inner.get(20, 20)[0]);
+}
+
 #[test]
 fn only_colours_past_the_threshold_glow() {
     let glow_of = |level: f32| {
