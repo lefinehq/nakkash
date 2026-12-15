@@ -957,6 +957,16 @@ const MINIMAX_CHANNELS: &[(i64, &str)] = &[
     (5, "blue"),
     (6, "alpha"),
 ];
+const ROUGHEN_EDGE_TYPES: &[(i64, &str)] = &[
+    (1, "roughen"),
+    (2, "roughen-color"),
+    (3, "cut"),
+    (4, "spiky"),
+    (5, "rusty"),
+    (6, "rusty-color"),
+    (7, "photocopy"),
+    (8, "photocopy-color"),
+];
 /// How a radial blur's samples along a streak, its quality, change what it
 /// draws: not at all, as the scene sees it.
 const SAMPLED_STREAK: &str =
@@ -5784,6 +5794,117 @@ pub(super) static KINDS: &[Kind] = &[
                 To::Setting("edges", EDGES),
                 Number,
                 Parameter,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Roughen Edges",
+        item: "roughen-edges",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Roughen Edges-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Roughen Edges-0001",
+                To::Setting("edge-type", ROUGHEN_EDGE_TYPES),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Roughen Edges-0010",
+                To::Prop("edge-color"),
+                Color,
+                Parameter,
+            ),
+            row(
+                "ADBE Roughen Edges-0002",
+                To::Prop("border"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Roughen Edges-0003",
+                To::Prop("sharpness"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Roughen Edges-0004",
+                To::Prop("influence"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Roughen Edges-0005",
+                To::Prop("scale"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Roughen Edges-0006",
+                To::Prop("stretch"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Roughen Edges-0007",
+                To::Prop("offset"),
+                Point,
+                Parameter,
+            ),
+            row(
+                "ADBE Roughen Edges-0008",
+                To::Prop("complexity"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Roughen Edges-0009",
+                To::Prop("evolution"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Roughen Edges-0011",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Roughen Edges-0012",
+                To::OnlyDefault("a cycled evolution"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Roughen Edges-0013",
+                To::Ignore("the cycle of a cycled evolution, which is reported on its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Roughen Edges-0014",
+                To::Prop("seed"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Roughen Edges-0015",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
             ),
             row(
                 "ADBE Force CPU GPU",

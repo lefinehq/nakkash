@@ -56,6 +56,7 @@ mod projected;
 mod radial;
 mod reads;
 mod render;
+mod roughen;
 mod screen;
 pub mod shade;
 mod solid;
@@ -83,8 +84,8 @@ pub use directional::{DirectionalBlur, Parallels};
 pub use distort::{
     BezierWarp, DisplacementMap, Distortion, Lay, LensDistortion, LensField, MapLevel, Mirror,
     MotionTile, Pinning, PolarCoordinates, RepeatTile, RoundLens, Spherize, TURBULENCE_Y_SEED,
-    Tiling, Turbulence, TurbulentDisplace, WARP_PIECES, WarpMesh, WavePinning, WaveShape,
-    WaveWarp, Wrap, distortion_box,
+    Tiling, Turbulence, TurbulentDisplace, WARP_PIECES, WarpMesh, WavePinning, WaveShape, WaveWarp,
+    Wrap, distortion_box,
 };
 pub use effect::{
     Apply, Curve, Drawing, EFFECTS, Effect, EffectContext, EffectSpec, Growth, Input, Move,
@@ -119,6 +120,7 @@ pub use radial::{
     Fade as RadialFade, RadialBlur, RadialKind, Rays, Ring, Rings, Stretch as RadialStretch,
 };
 pub use render::{Quality, RenderOptions, Simd, render, render_on, render_with, simd_level};
+pub use roughen::{RoughenEdgeType, RoughenEdges};
 pub use solid::{PROFILES, Profile, SolidDraw, profile_index};
 pub use sound::{Heard, level};
 pub use sphere::SphereDraw;

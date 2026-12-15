@@ -2671,6 +2671,73 @@ pub static MINIMAX: Registry = Registry {
     )],
 };
 
+/// The properties of `roughen-edges`.
+pub static ROUGHEN_EDGES: Registry = Registry {
+    kind: "roughen-edges",
+    rows: &[
+        number(
+            "border",
+            8.0,
+            Some((0.0, 500.0)),
+            "how far inward from the alpha edge the roughening reaches, in px",
+        ),
+        color(
+            "edge-color",
+            [0.6, 0.2, 0.0, 1.0],
+            "the colour applied to the roughened border in colour edge modes",
+        ),
+        number(
+            "sharpness",
+            1.0,
+            Some((0.0, 10.0)),
+            "how sharply the roughened alpha edge transitions",
+        ),
+        number(
+            "influence",
+            1.0,
+            Some((0.0, 1.0)),
+            "how strongly the fractal noise modulates the border, 0 to 1",
+        ),
+        number(
+            "scale",
+            100.0,
+            Some((10.0, 1_000.0)),
+            "the size of the fractal pattern",
+        ),
+        number(
+            "stretch",
+            0.0,
+            Some((-100.0, 100.0)),
+            "horizontal (positive) or vertical (negative) stretch of the fractal pattern",
+        ),
+        point(
+            "offset",
+            [0.0, 0.0],
+            &[],
+            false,
+            "where the fractal pattern is centred, in px of the layer",
+        ),
+        number(
+            "complexity",
+            2.0,
+            Some((1.0, 10.0)),
+            "how many octaves the fractal noise sums",
+        ),
+        number(
+            "evolution",
+            0.0,
+            None,
+            "how far the fractal pattern has evolved, in degrees; a turn is a cell",
+        ),
+        number(
+            "seed",
+            0.0,
+            Some((0.0, 100_000.0)),
+            "which fractal pattern it draws",
+        ),
+    ],
+};
+
 /// The properties of `find-edges`.
 pub static FIND_EDGES: Registry = Registry {
     kind: "find-edges",
@@ -3611,7 +3678,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 65] = [
+pub static EFFECTS: [ItemKind; 66] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -5154,6 +5221,32 @@ pub static EFFECTS: [ItemKind; 65] = [
               axis-aligned box window of radius `radius` px",
     },
     ItemKind {
+        name: "roughen-edges",
+        role: Role::Effect,
+        registry: &ROUGHEN_EDGES,
+        primary: Primary::Property("border"),
+        settings: &[SettingSpec {
+            name: "edge-type",
+            choices: &[
+                "roughen",
+                "roughen-color",
+                "cut",
+                "spiky",
+                "rusty",
+                "rusty-color",
+                "photocopy",
+                "photocopy-color",
+            ],
+            default: "roughen",
+            doc: "how the alpha border is roughened and whether `edge-color` tints or fills it",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "roughens and erodes the layer's alpha border with multi-octave fractal noise",
+    },
+    ItemKind {
         name: "find-edges",
         role: Role::Effect,
         registry: &FIND_EDGES,
@@ -6001,9 +6094,10 @@ pub fn finish_kind(name: &str) -> Option<&'static ItemKind> {
 /// The properties code depends on, for the drawing and measuring of items.
 pub mod props {
     use super::{
-        ANIMATOR, EFFECT_COMMON, ELLIPSE, EXPAND, FILL, FILL_EFFECT, GRADIENT_FILL, GRADIENT_STROKE,
-        GROUP, MASK, OVERLAY, PART, PATH, PIN, POSTERIZE_TIME, PUPPET, Prop, RANGE, RECT, REPEATER,
-        ROUND_CORNERS, SHADOW, STAR, STARCH, STOP, STROKE, TRANSFORM_EFFECT, TRIM, WIGGLY,
+        ANIMATOR, EFFECT_COMMON, ELLIPSE, EXPAND, FILL, FILL_EFFECT, GRADIENT_FILL,
+        GRADIENT_STROKE, GROUP, MASK, OVERLAY, PART, PATH, PIN, POSTERIZE_TIME, PUPPET, Prop,
+        RANGE, RECT, REPEATER, ROUND_CORNERS, SHADOW, STAR, STARCH, STOP, STROKE, TRANSFORM_EFFECT,
+        TRIM, WIGGLY,
     };
 
     /// How much of a drawing effect's result replaces what came before it.

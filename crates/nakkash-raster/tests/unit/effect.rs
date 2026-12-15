@@ -65,6 +65,10 @@ fn spreading_effects_spill_past_the_box_by_their_reach() {
         effect("minimax", &[("radius", ParamValue::Number(10.0))]).spills(),
         None
     );
+    assert_eq!(
+        effect("roughen-edges", &[("border", ParamValue::Number(20.0))]).spills(),
+        None
+    );
     // The box grows by the spill on every side.
     let grown = effect("drop-shadow", &[("distance", ParamValue::Number(30.0))])
         .grown(Rect::new(0.0, 0.0, 100.0, 50.0));
@@ -106,6 +110,15 @@ fn every_effect_says_how_far_it_reaches() {
         ),
         Reach::Within(12.0)
     );
+    assert_eq!(
+        reach("roughen-edges", &[("border", ParamValue::Number(0.0))]),
+        Reach::Within(0.0)
+    );
+    let Reach::Within(roughen) = reach("roughen-edges", &[("border", ParamValue::Number(10.0))])
+    else {
+        panic!("roughen-edges reaches a distance");
+    };
+    assert!((roughen - 14.0).abs() < 1e-4);
     assert_eq!(reach("wrap", &[]), Reach::Bounds);
     assert_eq!(
         reach("displacement-map", &[("edges", ParamValue::Choice(1))]),
@@ -413,8 +426,11 @@ fn effect_mix_blends_pre_and_post_pixels_and_zero_mix_is_a_no_op() {
     let err = Effect::new("fill", &[]).unwrap().with_mix(1.2).unwrap_err();
     assert_eq!(err.kind, Kind::OutOfRange);
 
-    let full = Effect::new("fill", &[("color", ParamValue::Color(Color::rgba(1.0, 0.0, 0.0, 1.0)))])
-        .unwrap();
+    let full = Effect::new(
+        "fill",
+        &[("color", ParamValue::Color(Color::rgba(1.0, 0.0, 0.0, 1.0)))],
+    )
+    .unwrap();
     let half = full.clone().with_mix(0.25).unwrap();
     let off = full.clone().with_mix(0.0).unwrap();
     assert_eq!(off.reach(), Reach::Within(0.0));
@@ -431,7 +447,12 @@ fn effect_mix_blends_pre_and_post_pixels_and_zero_mix_is_a_no_op() {
 
     let base = textured();
     let space = Space {
-        bounds: Some(Rect::new(0.0, 0.0, f64::from(base.width()), f64::from(base.height()))),
+        bounds: Some(Rect::new(
+            0.0,
+            0.0,
+            f64::from(base.width()),
+            f64::from(base.height()),
+        )),
         ..Space::default()
     };
 
@@ -460,7 +481,10 @@ fn effect_mix_blends_pre_and_post_pixels_and_zero_mix_is_a_no_op() {
     {
         for c in 0..4 {
             let want = src[c] * 0.75 + full_px[c] * 0.25;
-            assert!((got[c] - want).abs() < 1e-6, "channel {c}: {got:?} vs {want}");
+            assert!(
+                (got[c] - want).abs() < 1e-6,
+                "channel {c}: {got:?} vs {want}"
+            );
         }
     }
 }

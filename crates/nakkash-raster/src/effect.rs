@@ -29,7 +29,7 @@ use crate::style::Color;
 use crate::total::Total;
 use crate::{
     blur, channel, colour, composite, contour, cycle, directional, distort, extract, generate,
-    grain, key, lens, light, mosaic, noise, particles, radial, starfield, vector,
+    grain, key, lens, light, mosaic, noise, particles, radial, roughen, starfield, vector,
 };
 
 /// The type of one effect parameter.
@@ -3895,6 +3895,103 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "roughen-edges",
+        params: &[
+            ParamSpec {
+                name: "border",
+                default: ParamValue::Number(8.0),
+                range: Some((0.0, 500.0)),
+                choices: &[],
+                doc: "how far inward from the alpha edge the roughening reaches, in px",
+            },
+            ParamSpec {
+                name: "edge-color",
+                default: ParamValue::Color(Color::rgba(0.6, 0.2, 0.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the colour applied to the roughened border in colour edge modes",
+            },
+            ParamSpec {
+                name: "sharpness",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 10.0)),
+                choices: &[],
+                doc: "how sharply the roughened alpha edge transitions",
+            },
+            ParamSpec {
+                name: "influence",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how strongly the fractal noise modulates the border, 0 to 1",
+            },
+            ParamSpec {
+                name: "scale",
+                default: ParamValue::Number(100.0),
+                range: Some((10.0, 1_000.0)),
+                choices: &[],
+                doc: "the size of the fractal pattern",
+            },
+            ParamSpec {
+                name: "stretch",
+                default: ParamValue::Number(0.0),
+                range: Some((-100.0, 100.0)),
+                choices: &[],
+                doc: "horizontal (positive) or vertical (negative) stretch of the fractal pattern",
+            },
+            ParamSpec {
+                name: "offset",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "where the fractal pattern is centred, in px of the layer",
+            },
+            ParamSpec {
+                name: "complexity",
+                default: ParamValue::Number(2.0),
+                range: Some((1.0, 10.0)),
+                choices: &[],
+                doc: "how many octaves the fractal noise sums",
+            },
+            ParamSpec {
+                name: "evolution",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "how far the fractal pattern has evolved, in degrees; a turn is a cell",
+            },
+            ParamSpec {
+                name: "seed",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 100_000.0)),
+                choices: &[],
+                doc: "which fractal pattern it draws",
+            },
+            ParamSpec {
+                name: "edge-type",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &[
+                    "roughen",
+                    "roughen-color",
+                    "cut",
+                    "spiky",
+                    "rusty",
+                    "rusty-color",
+                    "photocopy",
+                    "photocopy-color",
+                ],
+                doc: "how the alpha border is roughened and whether `edge-color` tints or fills it",
+            },
+        ],
+        doc: "roughens and erodes the layer's alpha border with multi-octave fractal noise",
+        reach: roughen_edges_reach,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: roughen::roughen_edges,
+        },
+    },
+    EffectSpec {
         name: "find-edges",
         params: &[
             ParamSpec {
@@ -4184,13 +4281,8 @@ pub struct Effect {
 /// still draws the same at every time and its frames are known to repeat.
 /// A test runs every effect at two times and fails for one that changes
 /// without being here.
-pub(crate) const READS_TIME: &[&str] = &[
-    "particles",
-    "grain",
-    "add-noise",
-    "starfield",
-    "wave-warp",
-];
+pub(crate) const READS_TIME: &[&str] =
+    &["particles", "grain", "add-noise", "starfield", "wave-warp"];
 
 impl Effect {
     /// Writes what the effect is into `h`, for its layer's identity: its
@@ -5097,6 +5189,16 @@ fn minimax_reach(values: &[ParamValue]) -> Reach {
         _ => 1.0,
     };
     Reach::Within(radius.ceil() * passes)
+}
+
+/// `roughen-edges` reads the blurred alpha ramp within four standard deviations
+/// of `border` px inward (0 when `border <= 0`).
+fn roughen_edges_reach(values: &[ParamValue]) -> Reach {
+    let border = number_at(values, 0);
+    if !border.is_finite() || border <= 0.0 {
+        return Reach::Within(0.0);
+    }
+    Reach::Within(gaussian_span(border * roughen::SIGMA_PER_BORDER))
 }
 
 /// `glow` spreads by its radius, as a blurriness.
