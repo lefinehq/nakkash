@@ -1,0 +1,120 @@
+/* The landing: the hero, the chapters, the strip, install. */
+
+.hero {
+  padding-top: calc(var(--nav-top) + var(--nav-h) + clamp(40px, 8vh, 104px));
+}
+.hero-copy {
+  padding: 0 var(--gutter);
+}
+.display {
+  font-size: var(--text-display);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-display);
+  color: var(--ink);
+  text-wrap: balance;
+}
+.lead {
+  max-width: 42em;
+  margin-top: var(--space-2);
+  font-size: var(--text-lead);
+  line-height: 1.45;
+  color: var(--ink-quiet);
+}
+
+/* The hero's scene line brightens in step with the film's playhead; the
+   edge is soft, never a hard stop. */
+.hero-line {
+  --live: 1;
+  margin-top: var(--space-3);
+  max-width: 64em;
+  background: linear-gradient(
+    90deg,
+    var(--ink) calc(var(--live) * 100% - 10%),
+    var(--ink-quiet) calc(var(--live) * 100% + 10%)
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.hero-media {
+  margin-top: var(--space-4);
+}
+
+.chapter {
+  padding-top: var(--space-6);
+}
+.chapter > .media,
+.chapter > .strip {
+  margin-top: var(--space-4);
+}
+
+/* -------------------------------------------------------- made with strip */
+
+.strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4) 8px;
+  margin: 0;
+  padding: 0 var(--frame-inset);
+  list-style: none;
+}
+.card a {
+  display: block;
+  text-decoration: none;
+}
+.card .frame {
+  margin: 0;
+  transition: transform var(--dur-move) var(--ease);
+}
+.card:hover .frame,
+.card:focus-within .frame {
+  transform: scale(var(--hover-scale));
+}
+.card-title {
+  display: block;
+  padding: 12px var(--caption-inset) 0;
+  color: var(--ink);
+}
+.card-path {
+  display: block;
+  padding: 0 var(--caption-inset);
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  line-height: 1.5;
+  color: var(--ink-quiet);
+  overflow-wrap: anywhere;
+}
+
+.landing > .band {
+  margin-top: var(--space-6);
+}
+
+.commands {
+  display: grid;
+  gap: 4px;
+  margin-top: var(--space-4);
+  padding: 0 var(--gutter);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: var(--space-4);
+  padding: 0 calc(var(--gutter) - var(--pill-pad));
+}
+
+@media (max-width: 1100px) {
+  /* On tablets and phones the hero film is square: more film on the
+     first screen, the same frame. */
+  .hero-media .frame {
+    aspect-ratio: 1 / 1 !important;
+  }
+  .strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
