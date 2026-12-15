@@ -2671,6 +2671,68 @@ pub static MINIMAX: Registry = Registry {
     )],
 };
 
+/// The properties of `roughen-edges`.
+pub static ROUGHEN_EDGES: Registry = Registry {
+    kind: "roughen-edges",
+    rows: &[
+        number(
+            "border",
+            8.0,
+            Some((0.0, 500.0)),
+            "how far the roughening reaches inward from the alpha edge, in px",
+        ),
+        color(
+            "color",
+            [0.6, 0.2, 0.0, 1.0],
+            "the colour applied along the edge in colour edge modes",
+        ),
+        number(
+            "sharpness",
+            1.0,
+            Some((0.0, 10.0)),
+            "how crisp the roughened edge transition is",
+        ),
+        number(
+            "influence",
+            1.0,
+            Some((0.0, 1.0)),
+            "how strongly the fractal noise distorts the edge, 0 to 1",
+        ),
+        number(
+            "scale",
+            1.0,
+            Some((0.01, 100.0)),
+            "the noise's size; at 1 a cell is 24 px",
+        ),
+        number(
+            "stretch",
+            0.0,
+            Some((-1.0, 1.0)),
+            "how far the noise stretches horizontally above 0 or vertically below 0",
+        ),
+        point(
+            "offset",
+            [0.0, 0.0],
+            &[],
+            false,
+            "where the noise is centred, in px of the layer",
+        ),
+        number(
+            "complexity",
+            2.0,
+            Some((1.0, 10.0)),
+            "how many octaves the fractal noise sums",
+        ),
+        number(
+            "evolution",
+            0.0,
+            None,
+            "how far the noise has evolved, in degrees; a turn is a cell",
+        ),
+        number("seed", 0.0, Some((0.0, 100_000.0)), "which noise it is"),
+    ],
+};
+
 /// The properties of `find-edges`.
 pub static FIND_EDGES: Registry = Registry {
     kind: "find-edges",
@@ -3611,7 +3673,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 65] = [
+pub static EFFECTS: [ItemKind; 66] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -5152,6 +5214,32 @@ pub static EFFECTS: [ItemKind; 65] = [
         timed: false,
         doc: "replaces each pixel's active channels with the minimum or maximum over a separable \
               axis-aligned box window of radius `radius` px",
+    },
+    ItemKind {
+        name: "roughen-edges",
+        role: Role::Effect,
+        registry: &ROUGHEN_EDGES,
+        primary: Primary::Property("border"),
+        settings: &[SettingSpec {
+            name: "edge",
+            choices: &[
+                "roughen",
+                "roughen-color",
+                "cut",
+                "spiky",
+                "rusty",
+                "rusty-color",
+                "photocopy",
+                "photocopy-color",
+            ],
+            default: "roughen",
+            doc: "the style of roughening and optional edge colouring along the alpha boundary",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "roughens the layer's alpha edges with fractal noise",
     },
     ItemKind {
         name: "find-edges",

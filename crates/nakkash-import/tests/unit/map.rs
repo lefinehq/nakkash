@@ -4330,7 +4330,11 @@ fn cc_composite_maps_modes_opacity_rgb_only_and_mix() {
         }
     }
     sample.effects.insert("CC Composite".into(), definition.clone());
-    let imported = import(&sample, &Options::default()).expect("imports");
+    let plain = Options {
+        plain: true,
+        ..Options::default()
+    };
+    let imported = import(&sample, &plain).expect("imports");
     assert_eq!(
         imported.json["layers"][1]["fx"],
         serde_json::json!([{"composite-original": "in-front"}])
@@ -4544,7 +4548,11 @@ fn maps_adbe_minimax_parameters_and_defaults() {
         }
     }
     sample.effects.insert("ADBE Minimax".into(), definition.clone());
-    let imported = import(&sample, &Options::default()).expect("imports");
+    let plain = Options {
+        plain: true,
+        ..Options::default()
+    };
+    let imported = import(&sample, &plain).expect("imports");
     assert_eq!(
         imported.json["layers"][1]["fx"],
         serde_json::json!([{"minimax": 0}])
@@ -4647,6 +4655,245 @@ fn maps_adbe_minimax_parameters_and_defaults() {
         anim_imp.mapping.unsupported.iter().all(|u| {
             !u.at.contains("ADBE Minimax") && u.what != "an effect's compositing options"
         }),
+        "{:?}",
+        anim_imp.mapping.unsupported
+    );
+}
+
+#[test]
+fn maps_adbe_roughen_edges_parameters_modes_and_defaults() {
+    use crate::model::{
+        Child, Color, Control, EffectDefinition, Interpolation, Keyframe, Parameter, Stream, Value,
+    };
+    use crate::test_support::build::{group, property};
+    let parameter = |match_name: &str, control: Control| Parameter {
+        match_name: match_name.into(),
+        name: String::new(),
+        invisible: false,
+        animatable: true,
+        control,
+    };
+    let slider = |default: f64, min: f64, max: f64| Control::Slider {
+        default,
+        min: Some(min),
+        max: Some(max),
+        percent: false,
+    };
+    let number = |match_name: &str, n: f64| property(match_name, Stream::Static(Value::Number(n)));
+    let key = |time: f64, n: f64| Keyframe {
+        time,
+        value: Value::Number(n),
+        in_interpolation: Interpolation::Linear,
+        out_interpolation: Interpolation::Linear,
+        in_ease: Vec::new(),
+        out_ease: Vec::new(),
+        spatial: None,
+        continuous: false,
+        auto_bezier: false,
+        roving: false,
+    };
+    let definition = EffectDefinition {
+        name: "ADBE Roughen Edges".into(),
+        parameters: vec![
+            parameter("ADBE Roughen Edges-0000", Control::Layer),
+            parameter(
+                "ADBE Roughen Edges-0001",
+                Control::Popup {
+                    default: 1,
+                    choices: vec![
+                        "Roughen".into(),
+                        "Roughen Color".into(),
+                        "Cut".into(),
+                        "Spiky".into(),
+                        "Rusty".into(),
+                        "Rusty Color".into(),
+                        "Photocopy".into(),
+                        "Photocopy Color".into(),
+                    ],
+                },
+            ),
+            parameter(
+                "ADBE Roughen Edges-0010",
+                Control::Color {
+                    default: Color {
+                        r: 0.6,
+                        g: 0.2,
+                        b: 0.0,
+                        a: 1.0,
+                    },
+                },
+            ),
+            parameter("ADBE Roughen Edges-0002", slider(8.0, 0.0, 500.0)),
+            parameter("ADBE Roughen Edges-0003", slider(1.0, 0.0, 10.0)),
+            parameter("ADBE Roughen Edges-0004", slider(1.0, 0.0, 1.0)),
+            parameter("ADBE Roughen Edges-0005", slider(100.0, 10.0, 1000.0)),
+            parameter("ADBE Roughen Edges-0006", slider(0.0, -100.0, 100.0)),
+            parameter(
+                "ADBE Roughen Edges-0007",
+                Control::Point {
+                    default: vec![0.0, 0.0],
+                },
+            ),
+            parameter("ADBE Roughen Edges-0008", slider(2.0, 1.0, 10.0)),
+            parameter("ADBE Roughen Edges-0009", Control::Angle { default: 0.0 }),
+            parameter("ADBE Roughen Edges-0011", Control::Other { code: 0xd }),
+            parameter(
+                "ADBE Roughen Edges-0012",
+                Control::Checkbox { default: false },
+            ),
+            parameter("ADBE Roughen Edges-0013", slider(1.0, 1.0, 88.0)),
+            parameter("ADBE Roughen Edges-0014", slider(0.0, 0.0, 100_000.0)),
+            parameter("ADBE Roughen Edges-0015", Control::Other { code: 0xe }),
+        ],
+    };
+
+    // Omitted parameters take definition defaults cleanly with zero unsupported entries.
+    let mut sample = sample_project();
+    for item in &mut sample.items {
+        if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+            c.layers[0].properties.children.push(Child::Group(group(
+                "ADBE Effect Parade",
+                vec![Child::Group(group("ADBE Roughen Edges", vec![]))],
+            )));
+        }
+    }
+    sample
+        .effects
+        .insert("ADBE Roughen Edges".into(), definition.clone());
+    let plain = Options {
+        plain: true,
+        ..Options::default()
+    };
+    let imported = import(&sample, &plain).expect("imports");
+    assert_eq!(
+        imported.json["layers"][1]["fx"],
+        serde_json::json!([{"roughen-edges": 8, "offset": [-960, -540]}])
+    );
+    assert!(
+        imported.mapping.unsupported.iter().all(|u| {
+            !u.at.contains("ADBE Roughen Edges") && u.what != "an effect's compositing options"
+        }),
+        "{:?}",
+        imported.mapping.unsupported
+    );
+
+    // Every Edge Type popup code (1..=8), non-default parameters (including out-of-order -0010),
+    // percent conversion on scale/stretch, point conversion on offset, and built-in compositing mix.
+    let modes = [
+        (1.0, "roughen"),
+        (2.0, "roughen-color"),
+        (3.0, "cut"),
+        (4.0, "spiky"),
+        (5.0, "rusty"),
+        (6.0, "rusty-color"),
+        (7.0, "photocopy"),
+        (8.0, "photocopy-color"),
+    ];
+    for &(code, edge_name) in &modes {
+        let mut s = sample_project();
+        for item in &mut s.items {
+            if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+                c.layers[0].properties.children.push(Child::Group(group(
+                    "ADBE Effect Parade",
+                    vec![Child::Group(group(
+                        "ADBE Roughen Edges",
+                        vec![
+                            Child::Property(number("ADBE Roughen Edges-0001", code)),
+                            Child::Property(property(
+                                "ADBE Roughen Edges-0010",
+                                Stream::Static(Value::Color(Color {
+                                    r: 0.15,
+                                    g: 0.45,
+                                    b: 0.85,
+                                    a: 1.0,
+                                })),
+                            )),
+                            Child::Property(number("ADBE Roughen Edges-0002", 43.0)),
+                            Child::Property(number("ADBE Roughen Edges-0003", 1.86)),
+                            Child::Property(number("ADBE Roughen Edges-0004", 0.47)),
+                            Child::Property(number("ADBE Roughen Edges-0005", 400.0)),
+                            Child::Property(number("ADBE Roughen Edges-0006", -35.0)),
+                            Child::Property(property(
+                                "ADBE Roughen Edges-0007",
+                                Stream::Static(Value::Vector2([0.5, 0.25])),
+                            )),
+                            Child::Property(number("ADBE Roughen Edges-0008", 6.0)),
+                            Child::Property(number("ADBE Roughen Edges-0009", 90.0)),
+                            Child::Property(number("ADBE Roughen Edges-0012", 0.0)),
+                            Child::Property(number("ADBE Roughen Edges-0014", 42.0)),
+                            Child::Group(group(
+                                "ADBE Effect Built In Params",
+                                vec![Child::Property(number("ADBE Effect Mask Opacity", 60.0))],
+                            )),
+                        ],
+                    ))],
+                )));
+            }
+        }
+        s.effects
+            .insert("ADBE Roughen Edges".into(), definition.clone());
+        let imp = import(&s, &plain).expect("imports");
+        let fx = &imp.json["layers"][1]["fx"][0];
+        assert_eq!(fx["roughen-edges"], serde_json::json!(43));
+        assert_eq!(fx["edge"], serde_json::json!(edge_name));
+        assert_eq!(fx["color"], serde_json::json!([0.15, 0.45, 0.85, 1]));
+        assert_eq!(fx["sharpness"], serde_json::json!(1.86));
+        assert_eq!(fx["influence"], serde_json::json!(0.47));
+        assert_eq!(fx["scale"], serde_json::json!(4));
+        assert_eq!(fx["stretch"], serde_json::json!(-0.35));
+        // Default sample_project layer `title` has 1920x1080 comp effect box with origin [960, 540]
+        // -> [0.5 * 1920 - 960, 0.25 * 1080 - 540] = [0, -270].
+        assert_eq!(fx["offset"], serde_json::json!([0, -270]));
+        assert_eq!(fx["complexity"], serde_json::json!(6));
+        assert_eq!(fx["evolution"], serde_json::json!(90));
+        assert_eq!(fx["seed"], serde_json::json!(42));
+        assert_eq!(fx["mix"], serde_json::json!(0.6));
+        assert!(
+            imp.mapping.unsupported.iter().all(|u| {
+                !u.at.contains("ADBE Roughen Edges") && u.what != "an effect's compositing options"
+            }),
+            "{:?}",
+            imp.mapping.unsupported
+        );
+    }
+
+    // Animated Border + Evolution map to `anim`, while non-default Cycle Evolution reports
+    // unsupported.
+    let mut anim_sample = sample_project();
+    for item in &mut anim_sample.items {
+        if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+            c.layers[0].properties.children.push(Child::Group(group(
+                "ADBE Effect Parade",
+                vec![Child::Group(group(
+                    "ADBE Roughen Edges",
+                    vec![
+                        Child::Property(property(
+                            "ADBE Roughen Edges-0002",
+                            Stream::Animated(vec![key(0.0, 0.0), key(1.0, 120.0)]),
+                        )),
+                        Child::Property(property(
+                            "ADBE Roughen Edges-0009",
+                            Stream::Animated(vec![key(0.0, 0.0), key(1.0, 360.0)]),
+                        )),
+                        Child::Property(number("ADBE Roughen Edges-0012", 1.0)),
+                    ],
+                ))],
+            )));
+        }
+    }
+    anim_sample
+        .effects
+        .insert("ADBE Roughen Edges".into(), definition);
+    let anim_imp = import(&anim_sample, &plain).expect("imports");
+    let anim_fx = &anim_imp.json["layers"][1]["fx"][0];
+    assert!(anim_fx["anim"]["border"].is_array(), "{anim_fx:?}");
+    assert!(anim_fx["anim"]["evolution"].is_array(), "{anim_fx:?}");
+    assert!(
+        anim_imp
+            .mapping
+            .unsupported
+            .iter()
+            .any(|u| u.what.contains("a cycled evolution")),
         "{:?}",
         anim_imp.mapping.unsupported
     );

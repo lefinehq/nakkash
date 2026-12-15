@@ -56,6 +56,7 @@ mod projected;
 mod radial;
 mod reads;
 mod render;
+mod roughen;
 mod screen;
 pub mod shade;
 mod solid;
@@ -118,6 +119,7 @@ pub use projected::{Filter, Landing};
 pub use radial::{
     Fade as RadialFade, RadialBlur, RadialKind, Rays, Ring, Rings, Stretch as RadialStretch,
 };
+pub use roughen::{RoughenEdge, RoughenEdges};
 pub use render::{Quality, RenderOptions, Simd, render, render_on, render_with, simd_level};
 pub use solid::{PROFILES, Profile, SolidDraw, profile_index};
 pub use sound::{Heard, level};

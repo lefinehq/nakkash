@@ -65,6 +65,10 @@ fn spreading_effects_spill_past_the_box_by_their_reach() {
         effect("minimax", &[("radius", ParamValue::Number(10.0))]).spills(),
         None
     );
+    assert_eq!(
+        effect("roughen-edges", &[("border", ParamValue::Number(24.0))]).spills(),
+        None
+    );
     // The box grows by the spill on every side.
     let grown = effect("drop-shadow", &[("distance", ParamValue::Number(30.0))])
         .grown(Rect::new(0.0, 0.0, 100.0, 50.0));
@@ -106,6 +110,15 @@ fn every_effect_says_how_far_it_reaches() {
         ),
         Reach::Within(12.0)
     );
+    assert_eq!(
+        reach("roughen-edges", &[("border", ParamValue::Number(0.0))]),
+        Reach::Within(0.0)
+    );
+    let Reach::Within(roughen_r) = reach("roughen-edges", &[("border", ParamValue::Number(20.0))])
+    else {
+        panic!("roughen-edges reaches a distance");
+    };
+    assert!((roughen_r - 11.2).abs() < 1e-4);
     assert_eq!(reach("wrap", &[]), Reach::Bounds);
     assert_eq!(
         reach("displacement-map", &[("edges", ParamValue::Choice(1))]),

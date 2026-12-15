@@ -8451,6 +8451,181 @@ expression: text
       "timed": false
     },
     {
+      "name": "roughen-edges",
+      "role": "effect",
+      "doc": "roughens the layer's alpha edges with fractal noise",
+      "primary": {
+        "property": "border"
+      },
+      "properties": [
+        {
+          "name": "border",
+          "type": "number",
+          "rest": {
+            "value": "8"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            500.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the roughening reaches inward from the alpha edge, in px"
+        },
+        {
+          "name": "color",
+          "type": "color",
+          "rest": {
+            "value": "#993300"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the colour applied along the edge in colour edge modes"
+        },
+        {
+          "name": "sharpness",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how crisp the roughened edge transition is"
+        },
+        {
+          "name": "influence",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how strongly the fractal noise distorts the edge, 0 to 1"
+        },
+        {
+          "name": "scale",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.01,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the noise's size; at 1 a cell is 24 px"
+        },
+        {
+          "name": "stretch",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -1.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the noise stretches horizontally above 0 or vertically below 0"
+        },
+        {
+          "name": "offset",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "where the noise is centred, in px of the layer"
+        },
+        {
+          "name": "complexity",
+          "type": "number",
+          "rest": {
+            "value": "2"
+          },
+          "components": [],
+          "range": [
+            1.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many octaves the fractal noise sums"
+        },
+        {
+          "name": "evolution",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the noise has evolved, in degrees; a turn is a cell"
+        },
+        {
+          "name": "seed",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "which noise it is"
+        }
+      ],
+      "settings": [
+        {
+          "name": "edge",
+          "choices": [
+            "roughen",
+            "roughen-color",
+            "cut",
+            "spiky",
+            "rusty",
+            "rusty-color",
+            "photocopy",
+            "photocopy-color"
+          ],
+          "default": "roughen",
+          "doc": "the style of roughening and optional edge colouring along the alpha boundary"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "find-edges",
       "role": "effect",
       "doc": "draws where the colours change as lines, by each channel's slope across the pixels around",
