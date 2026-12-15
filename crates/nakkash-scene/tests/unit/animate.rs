@@ -925,3 +925,21 @@ fn a_random_range_of_seed_minus_zero_is_seed_zero() {
     };
     assert_eq!(opacities(&keys("-0"), 0.0), opacities(&keys("0"), 0.0));
 }
+
+#[test]
+fn an_animator_without_selectors_chooses_every_part_in_full() {
+    let keys = r##""text":"abc","animate":[{"animator":[],"fill":"#FF0000","opacity":0.25,"position":[10,0]}]"##;
+    let state = frame(keys, 0.0);
+    let (_, glyphs) = text_of(&state.nodes[0]);
+    assert_eq!(glyphs.len(), 3);
+    for glyph in glyphs {
+        assert!((glyph.opacity - 0.25).abs() < 1e-6);
+        assert_eq!(glyph.fill, [1.0, 0.0, 0.0, 1.0]);
+        assert!((glyph.transform.translation().x - 10.0).abs() < 1e-6);
+    }
+
+    // An empty `parts` selector (e.g. an unbaked expression selector) still
+    // selects nothing.
+    let empty_parts = r#""text":"abc","animate":[{"animator":[{"parts":[]}],"opacity":0}]"#;
+    assert_eq!(opacities(empty_parts, 0.0), [1.0, 1.0, 1.0]);
+}

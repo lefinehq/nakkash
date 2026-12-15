@@ -1522,3 +1522,73 @@ fn composite_works_on_adjustment_and_pinned_layers() {
     assert_eq!(rendered.pixel(2, 4).unwrap(), [255, 0, 0, 255]);
     assert_eq!(rendered.pixel(6, 4).unwrap(), [0, 0, 255, 255]);
 }
+
+#[test]
+fn repeat_tile_grows_tight_ink_bounds_for_unbounded_layers() {
+    let red = Color::rgba(1.0, 0.0, 0.0, 1.0);
+    let blue = Color::rgba(0.0, 0.0, 1.0, 1.0);
+    // 4x4 drawn square at [6..10, 6..10] on an unbounded layer (`bounds: None`),
+    // padded 2 px each way by `repeat-tile: none` into [4..12, 4..12].
+    let square = Node::Path(PathDraw {
+        path: Rect::new(6.0, 6.0, 10.0, 10.0).to_path(0.1),
+        paint: Paint::Solid(red),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let expand = Effect::new(
+        "repeat-tile",
+        &[
+            ("tiling", ParamValue::Choice(3)),
+            ("right", ParamValue::Number(2.0)),
+            ("left", ParamValue::Number(2.0)),
+            ("down", ParamValue::Number(2.0)),
+            ("up", ParamValue::Number(2.0)),
+        ],
+    )
+    .unwrap();
+    let beam = Effect::new(
+        "beam",
+        &[
+            ("start", ParamValue::Point([0.0, 8.0])),
+            ("end", ParamValue::Point([16.0, 8.0])),
+            ("length", ParamValue::Number(0.5)),
+            ("time", ParamValue::Number(0.5)),
+            ("start-thickness", ParamValue::Number(100.0)),
+            ("end-thickness", ParamValue::Number(100.0)),
+            ("softness", ParamValue::Number(0.0)),
+            ("inside-color", ParamValue::Color(blue)),
+            ("outside-color", ParamValue::Color(blue)),
+        ],
+    )
+    .unwrap();
+    let in_front = Effect::new("composite-original", &[]).unwrap();
+
+    let callout = Frame {
+        nodes: vec![Node::Layer(Layer {
+            effects: vec![expand.clone(), beam.clone(), in_front.clone()],
+            ..Layer::new(vec![square.clone()])
+        })],
+        ..Frame::default()
+    };
+    let rendered = render_with(&callout, 16, 16, RenderOptions::GOLDEN).unwrap();
+    // Original red square stays on top at (8, 8).
+    assert_eq!(rendered.pixel(8, 8).unwrap(), [255, 0, 0, 255]);
+    // Expanded 2 px margin around [6..10, 6..10] is filled with blue.
+    assert_eq!(rendered.pixel(4, 4).unwrap(), [0, 0, 255, 255]);
+    assert_eq!(rendered.pixel(11, 11).unwrap(), [0, 0, 255, 255]);
+    // Outside [4..12, 4..12] remains transparent.
+    assert_eq!(rendered.pixel(3, 8).unwrap(), [0, 0, 0, 0]);
+    assert_eq!(rendered.pixel(12, 8).unwrap(), [0, 0, 0, 0]);
+    assert_eq!(rendered.pixel(8, 3).unwrap(), [0, 0, 0, 0]);
+    assert_eq!(rendered.pixel(8, 12).unwrap(), [0, 0, 0, 0]);
+
+    // An empty unbounded layer (no visible ink) does not grow a ghost box.
+    let empty = Frame {
+        nodes: vec![Node::Layer(Layer {
+            effects: vec![expand, beam, in_front],
+            ..Layer::new(vec![])
+        })],
+        ..Frame::default()
+    };
+    let empty_rendered = render_with(&empty, 16, 16, RenderOptions::GOLDEN).unwrap();
+    assert_eq!(empty_rendered.pixel(8, 8).unwrap(), [0, 0, 0, 0]);
+}

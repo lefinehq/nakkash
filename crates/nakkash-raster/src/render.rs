@@ -793,6 +793,34 @@ impl<'a> Painter<'a> {
         Ok(space)
     }
 
+    /// Runs `effect` over `pixels` in `transform`, updating `bounds` in place:
+    /// an unbounded layer establishes its tight ink bounds before
+    /// `repeat-tile`, and any non-empty box grows by what `effect` draws past it.
+    fn apply_layer_effect(
+        &self,
+        pixels: &mut Surface,
+        effect: &Effect,
+        transform: Affine,
+        layer: &Layer,
+        bounds: &mut Option<Rect>,
+        original: Option<&Drawing>,
+    ) -> Result<()> {
+        if bounds.is_none() && effect.spec().name == "repeat-tile" {
+            *bounds = Some(
+                pixels
+                    .ink_bounds(transform, self.accel)?
+                    .unwrap_or(Rect::ZERO),
+            );
+        }
+        let space = self.space_with_original(effect, transform, layer, *bounds, original)?;
+        pixels.effect(effect, &space, self.accel)?;
+        *bounds = bounds.map(|b| match b.width() > 0.0 && b.height() > 0.0 {
+            true => effect.grown(b),
+            false => b,
+        });
+        Ok(())
+    }
+
     fn space(
         &self,
         effect: &Effect,
@@ -1807,15 +1835,14 @@ impl<'a> Painter<'a> {
                 .fold(b, |b, e| e.grown(b))
         });
         for effect in after {
-            let space = self.space_with_original(
+            self.apply_layer_effect(
+                &mut pixels,
                 effect,
                 transform,
                 layer,
-                bounds,
+                &mut bounds,
                 original.as_ref(),
             )?;
-            pixels.effect(effect, &space, self.accel)?;
-            bounds = bounds.map(|b| effect.grown(b));
         }
         if blurred && !after.is_empty() {
             let back = frame.and_then(|map| (to_grid * map).inverse());
@@ -2055,15 +2082,14 @@ impl<'a> Painter<'a> {
         // Each effect sees the box the ones before it grew.
         let mut bounds = layer.bounds;
         for effect in steps.on_pixels {
-            let space = self.space_with_original(
+            self.apply_layer_effect(
+                &mut pixels,
                 effect,
                 transform,
                 layer,
-                bounds,
+                &mut bounds,
                 original.as_ref(),
             )?;
-            pixels.effect(effect, &space, self.accel)?;
-            bounds = bounds.map(|b| effect.grown(b));
         }
         if !steps.motion.is_empty() {
             let drawn = pixels.into_pixels(self.accel)?;

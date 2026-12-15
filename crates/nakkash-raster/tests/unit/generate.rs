@@ -435,6 +435,37 @@ fn a_beam_draws_in_place_of_its_layer_unless_it_composites() {
     close(beam_at(1.0, 0.5, 1).get(10, 0), [0.5, 0.5, 0.5, 1.0]);
 }
 
+#[test]
+fn a_beam_caps_its_ends_round_by_half_its_thickness() {
+    // Half the line long (x 5..15) and 3 px thick (half 1.5): pixel (4, 2)
+    // is 0.5 px past x=5 and inside the round cap, while pixel (2, 2) at
+    // 2.5 px out and diagonal corner (3, 0) at 2.5 px out stay clear.
+    let half = beam_at(0.5, 0.5, 0);
+    close(half.get(4, 2), [1.0; 4]);
+    close(half.get(15, 2), [1.0; 4]);
+    close(half.get(2, 2), [0.0; 4]);
+    close(half.get(3, 0), [0.0; 4]);
+
+    // Thick beam (`length` 0.5, thickness 3000) covers the whole 20x5 layer
+    // via its semicircular end caps.
+    let wide = [
+        At([0.0, 2.5]),
+        At([20.0, 2.5]),
+        Number(0.5),
+        Number(0.5),
+        Number(3000.0),
+        Number(3000.0),
+        Number(0.0),
+        color(1.0, 1.0, 1.0),
+        color(1.0, 1.0, 1.0),
+        Choice(0),
+    ];
+    let mut pixels = solid(20, 5);
+    beam(&mut pixels, &wide, &ONE);
+    close(pixels.get(0, 2), [1.0; 4]);
+    close(pixels.get(19, 2), [1.0; 4]);
+}
+
 /// The index of `name` in `modes`, as a choice.
 fn mode_of(modes: &[&str], name: &str) -> ParamValue {
     Choice(u8::try_from(modes.iter().position(|m| *m == name).unwrap()).unwrap())

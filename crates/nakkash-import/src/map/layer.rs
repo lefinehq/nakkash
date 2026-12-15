@@ -127,12 +127,10 @@ impl<'p> Walk<'p> {
         let half = |w: f64, h: f64| [w / 2.0, h / 2.0];
         let collapsed =
             layer.kind == LayerKind::Av && layer.switches.collapse && !layer.switches.adjustment;
-        // A shape layer is always continuously rasterised: a flat one runs
-        // its effects after its transform, with their points in the px of
-        // the composition it sits in (D120). Text layers are left out: the
-        // corpus measurement that chose the effect space was made on shape
-        // layers alone.
-        let continuous = matches!(layer.kind, LayerKind::Shape)
+        // Shape and flat text layers are continuously rasterised: a flat one
+        // runs its effects after its transform, with their points in the px
+        // of the composition it sits in (D120, D172).
+        let continuous = matches!(layer.kind, LayerKind::Shape | LayerKind::Text)
             && !layer.switches.three_d
             && !layer.switches.adjustment;
         let place = Place {
@@ -331,7 +329,10 @@ impl<'p> Walk<'p> {
                 "a finish on a layer that draws nothing of its own",
             );
         }
-        if continuous && out.keys.contains_key("fx") && out.keys.contains_key("shapes") {
+        if continuous
+            && out.keys.contains_key("fx")
+            && (out.keys.contains_key("shapes") || out.keys.contains_key("text"))
+        {
             out.keys.insert("collapse".into(), json!(true));
         }
         self.switches(layer, composition, ids, &mut out, &place);

@@ -508,6 +508,61 @@ mod effects {
         );
     }
 
+    /// A flat text layer with effects runs them after its transform
+    /// (D172): it is collapsed and its effects' points are measured from
+    /// its composition's top left, while a 3D text layer or one without
+    /// effects is not collapsed.
+    #[test]
+    fn a_flat_text_layer_with_effects_is_collapsed() {
+        use crate::test_support::sample_document;
+        let text_with = |effects: Vec<Group>, three_d: bool| {
+            let mut text = layer(1, "Title", vec![]);
+            text.kind = LayerKind::Text;
+            text.switches.three_d = three_d;
+            text.properties.children = vec![
+                Child::Group(group(
+                    "ADBE Text Properties",
+                    vec![Child::Property(property(
+                        "ADBE Text Document",
+                        Stream::Static(Value::Text(Box::new(sample_document()))),
+                    ))],
+                )),
+                Child::Group(group(
+                    "ADBE Effect Parade",
+                    effects.into_iter().map(Child::Group).collect(),
+                )),
+            ];
+            let mut project = project(vec![(2, "Main", comp(vec![text], 2.0))]);
+            project.effects.insert("ADBE Geometry2".into(), geometry());
+            let options = Options {
+                plain: true,
+                ..Options::default()
+            };
+            let import = import(&project, &options).expect("imports");
+            import.json["layers"][0].clone()
+        };
+        let point = || {
+            vec![transform(vec![property(
+                "ADBE Geometry2-0002",
+                Stream::Static(Value::Vector2([0.25, 0.5])),
+            )])]
+        };
+        let flat = text_with(point(), false);
+        assert_eq!(flat["collapse"], true);
+        assert_eq!(
+            flat["fx"],
+            json!([{"transform":[1,1],"position":[50,50],"anchor":[100,50]}])
+        );
+        let deep = text_with(point(), true);
+        assert!(deep.get("collapse").is_none(), "{deep}");
+        assert_eq!(deep["fx"], json!([{"transform":[1,1],"position":[-50,0]}]));
+        let bare = text_with(Vec::new(), false);
+        assert!(
+            bare.get("collapse").is_none() && bare.get("fx").is_none(),
+            "{bare}"
+        );
+    }
+
     /// A layer with a source measures its effects' points from the
     /// source's top left, in fractions of the source's size.
     #[test]

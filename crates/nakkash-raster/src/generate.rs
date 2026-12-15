@@ -958,7 +958,7 @@ pub struct Beam {
     pub stroke: Option<BeamStroke>,
 }
 
-/// The stroke a [`Beam`] draws: thickness running along it, ends flat,
+/// The stroke a [`Beam`] draws: thickness running along it, ends round,
 /// edges faded, coloured from its middle to its edges.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BeamStroke {
@@ -1010,7 +1010,7 @@ pub(crate) fn beam_plan(values: &[ParamValue], space: &Space) -> Beam {
 /// `time` 0 it has not left `start`, at 1 its back has reached `end`, and
 /// with `length` 1 it spans the whole line at `time` 0.5. Its thickness runs
 /// from `start-thickness` at `start` to `end-thickness` at `end`, its ends
-/// are flat, and its edges fade over `softness` of its half thickness, from
+/// are round, and its edges fade over `softness` of its half thickness, from
 /// `inside-color` along its middle to `outside-color` at its edges. It
 /// draws in place of the layer, or over it with `composite` on, kept to
 /// the layer's box. See [`Beam`].

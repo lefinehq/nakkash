@@ -28,7 +28,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use nakkash_format::Result;
-use vello_cpu::kurbo::Affine;
+use vello_cpu::kurbo::{Affine, Rect};
 
 use crate::blend::BlendMode;
 use crate::effect::{Drawing, Effect, Input, Space};
@@ -506,6 +506,24 @@ impl Surface {
             Surface::Cpu(pixels) => Ok(Surface::Cpu(pixels.clone())),
             Surface::Held(held) => Ok(Surface::Held(held_by(accel).duplicate(held)?)),
         }
+    }
+
+    /// The tight bounding box of pixels with positive alpha, mapped into the
+    /// coordinates `transform` maps to the grid, or `None` when every pixel
+    /// is transparent or `transform` is singular.
+    pub(crate) fn ink_bounds(
+        &mut self,
+        transform: Affine,
+        accel: Option<&dyn Accelerator>,
+    ) -> Result<Option<Rect>> {
+        let back = transform.inverse();
+        if !back.as_coeffs().iter().all(|c| c.is_finite()) {
+            return Ok(None);
+        }
+        let Some(grid) = self.pixels_mut(accel)?.ink_bounds() else {
+            return Ok(None);
+        };
+        Ok(Some(back.transform_rect_bbox(grid)))
     }
 
     /// A shared drawing snapshot of these pixels, where they are.

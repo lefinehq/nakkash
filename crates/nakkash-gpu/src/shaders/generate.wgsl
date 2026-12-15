@@ -365,12 +365,7 @@ fn beam(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
         let half = halves.x + (halves.y - halves.x) * t;
         let fade = max(half * params.k2.x * 2.0, 1.0);
-        var distance = length(rel - ab * t);
-        if length2 > 0.0 {
-            let along = dot(rel, ab) / params.k.y;
-            let past = max(along - params.k.y, -along);
-            distance = max(distance, past + half);
-        }
+        let distance = length(rel - ab * t);
         let cover = clamp((half - distance) / fade + 0.5, 0.0, 1.0);
         if cover > 0.0 && in_box(i, px, py) {
             let edge = half + fade / 2.0;

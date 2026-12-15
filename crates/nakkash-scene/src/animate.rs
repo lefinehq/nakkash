@@ -352,7 +352,7 @@ fn chosen(
     shuffles: &mut Shuffles,
 ) -> Vec2 {
     let Some(first) = selectors.first() else {
-        return Vec2::ZERO;
+        return Vec2::new(1.0, 1.0);
     };
     // Modes that remove from or narrow a choice start from everything chosen.
     let start = match first.setting("mode") {
