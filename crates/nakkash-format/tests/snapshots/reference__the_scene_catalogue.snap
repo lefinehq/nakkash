@@ -9229,6 +9229,96 @@ expression: text
       "timed": false
     },
     {
+      "name": "echo",
+      "role": "effect",
+      "doc": "combines the layer at offset moments in time to create motion trails and ghosts",
+      "primary": {
+        "property": "count"
+      },
+      "properties": [
+        {
+          "name": "count",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            30000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many copies at offset times are combined with the current moment"
+        },
+        {
+          "name": "time",
+          "type": "number",
+          "rest": {
+            "value": "-0.03"
+          },
+          "components": [],
+          "range": [
+            -30000.0,
+            30000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "seconds between successive echoes; negative samples earlier moments, positive samples later ones"
+        },
+        {
+          "name": "intensity",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "weight of the current moment and base weight for geometric decay"
+        },
+        {
+          "name": "decay",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "ratio between each echo's weight and the one before it"
+        }
+      ],
+      "settings": [
+        {
+          "name": "operator",
+          "choices": [
+            "add",
+            "maximum",
+            "minimum",
+            "screen",
+            "in-back",
+            "in-front",
+            "blend"
+          ],
+          "default": "add",
+          "doc": "how the current moment and its echoes combine"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "posterize-time",
       "role": "clock",
       "doc": "holds the layer on steps of its own time, `frame-rate` steps a second: its content, masks, effects and own transform change only on a step, as drawn on twos or threes, while its parents and the camera move on",

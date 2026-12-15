@@ -26,6 +26,7 @@ use skrifa::instance::{LocationRef, NormalizedCoord, Size};
 use skrifa::{FontRef, GlyphId, MetadataProvider};
 use vello_cpu::kurbo::{Affine, Point, Rect, Shape};
 
+use crate::echo::EchoSample;
 use crate::effect::{Effect, Reach};
 use crate::homography::Homography;
 use crate::list::{Clip, Finish, GlyphDraw, Layer, LayerMask, Node};
@@ -230,6 +231,13 @@ fn after_effects(extent: Extent, effects: &[Effect], bounds: Option<Rect>) -> Ex
             };
             let drawn = match effect.reads_original() {
                 true => drawn.union(original),
+                false => drawn,
+            };
+            let drawn = match effect.is_echo() && effect.mix() > 0.0 {
+                true => effect.echoes().iter().fold(drawn, |all, sample| match sample {
+                    EchoSample::Node(node) => all.union(nodes_extent(std::slice::from_ref(&**node))),
+                    EchoSample::Empty | EchoSample::Current => all,
+                }),
                 false => drawn,
             };
             (drawn, grown)

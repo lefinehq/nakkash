@@ -5312,3 +5312,175 @@ fn maps_adbe_roughen_edges_parameters_modes_and_defaults() {
         anim_imp.mapping.unsupported
     );
 }
+
+/// `ADBE Echo` maps time, count, intensity, decay, all seven operator codes,
+/// built-in `mix`, animated tracks, and disabled switches (`hidden: true`).
+#[test]
+fn echo_maps_parameters_and_operators() {
+    use crate::model::{
+        Child, Control, EffectDefinition, Interpolation, Keyframe, Parameter, Stream, Value,
+    };
+    use crate::test_support::build::{group, property};
+    let parameter = |match_name: &str, control: Control| Parameter {
+        match_name: match_name.into(),
+        name: String::new(),
+        invisible: false,
+        animatable: true,
+        control,
+    };
+    let slider = |default: f64, min: f64, max: f64| Control::Slider {
+        default,
+        min: Some(min),
+        max: Some(max),
+        percent: false,
+    };
+    let number = |match_name: &str, n: f64| property(match_name, Stream::Static(Value::Number(n)));
+    let key = |time: f64, n: f64| Keyframe {
+        time,
+        value: Value::Number(n),
+        in_interpolation: Interpolation::Linear,
+        out_interpolation: Interpolation::Linear,
+        in_ease: Vec::new(),
+        out_ease: Vec::new(),
+        spatial: None,
+        continuous: false,
+        auto_bezier: false,
+        roving: false,
+    };
+    let definition = EffectDefinition {
+        name: "Echo".into(),
+        parameters: vec![
+            parameter("ADBE Echo-0000", Control::Layer),
+            parameter(
+                "ADBE Echo-0001",
+                slider(-1.0 / 30.0, -30_000.0, 30_000.0),
+            ),
+            parameter("ADBE Echo-0002", slider(1.0, 0.0, 30_000.0)),
+            parameter("ADBE Echo-0003", slider(1.0, 0.0, 1.0)),
+            parameter("ADBE Echo-0004", slider(1.0, 0.0, 100.0)),
+            parameter(
+                "ADBE Echo-0005",
+                Control::Popup {
+                    default: 1,
+                    choices: vec![
+                        "Add".into(),
+                        "Maximum".into(),
+                        "Minimum".into(),
+                        "Screen".into(),
+                        "Composite In Back".into(),
+                        "Composite In Front".into(),
+                        "Blend".into(),
+                    ],
+                },
+            ),
+        ],
+    };
+
+    let plain = Options {
+        plain: true,
+        ..Options::default()
+    };
+
+    // Omitted parameters take definition defaults cleanly; when they match the
+    // scene format's rest (-1/30 s), only the primary `"echo"` key is written.
+    let mut def_sample = sample_project();
+    for item in &mut def_sample.items {
+        if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+            c.layers[0].properties.children.push(Child::Group(group(
+                "ADBE Effect Parade",
+                vec![Child::Group(group("ADBE Echo", vec![]))],
+            )));
+        }
+    }
+    def_sample.effects.insert("ADBE Echo".into(), definition.clone());
+    let def_imp = import(&def_sample, &plain).expect("imports");
+    let def_fx = &def_imp.json["layers"][1]["fx"][0];
+    assert_eq!(def_fx, &serde_json::json!({"echo": 1}));
+    assert!(
+        def_imp.mapping.unsupported.iter().all(|u| !u.at.contains("ADBE Echo")),
+        "{:?}",
+        def_imp.mapping.unsupported
+    );
+
+    // Every Echo Operator popup code (1..=7) and built-in compositing `mix`.
+    let operators = [
+        (1.0, "add"),
+        (2.0, "maximum"),
+        (3.0, "minimum"),
+        (4.0, "screen"),
+        (5.0, "in-back"),
+        (6.0, "in-front"),
+        (7.0, "blend"),
+    ];
+    for &(code, op_name) in &operators {
+        let mut s = sample_project();
+        for item in &mut s.items {
+            if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+                c.layers[0].properties.children.push(Child::Group(group(
+                    "ADBE Effect Parade",
+                    vec![Child::Group(group(
+                        "ADBE Echo",
+                        vec![
+                            Child::Property(number("ADBE Echo-0001", -0.001)),
+                            Child::Property(number("ADBE Echo-0002", 60.0)),
+                            Child::Property(number("ADBE Echo-0003", 0.6)),
+                            Child::Property(number("ADBE Echo-0004", 0.5)),
+                            Child::Property(number("ADBE Echo-0005", code)),
+                            Child::Group(group(
+                                "ADBE Effect Built In Params",
+                                vec![Child::Property(number("ADBE Effect Mask Opacity", 80.0))],
+                            )),
+                        ],
+                    ))],
+                )));
+            }
+        }
+        s.effects.insert("ADBE Echo".into(), definition.clone());
+        let imp = import(&s, &plain).expect("imports");
+        let fx = &imp.json["layers"][1]["fx"][0];
+        assert_eq!(fx["echo"], serde_json::json!(60));
+        assert_eq!(fx["time"], serde_json::json!(-0.001));
+        assert_eq!(fx["intensity"], serde_json::json!(0.6));
+        assert_eq!(fx["decay"], serde_json::json!(0.5));
+        assert_eq!(fx["operator"], serde_json::json!(op_name));
+        assert_eq!(fx["mix"], serde_json::json!(0.8));
+        assert!(
+            imp.mapping.unsupported.iter().all(|u| {
+                !u.at.contains("ADBE Echo") && u.what != "an effect's compositing options"
+            }),
+            "{:?}",
+            imp.mapping.unsupported
+        );
+    }
+
+    // Animated time/count and disabled switch -> `hidden: true`.
+    let mut anim_sample = sample_project();
+    for item in &mut anim_sample.items {
+        if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+            let mut echo_group = group(
+                "ADBE Echo",
+                vec![
+                    Child::Property(property(
+                        "ADBE Echo-0001",
+                        Stream::Animated(vec![key(0.0, -0.05), key(1.0, -0.01)]),
+                    )),
+                    Child::Property(property(
+                        "ADBE Echo-0002",
+                        Stream::Animated(vec![key(0.0, 2.0), key(1.0, 10.0)]),
+                    )),
+                ],
+            );
+            echo_group.enabled = false;
+            c.layers[0].properties.children.push(Child::Group(group(
+                "ADBE Effect Parade",
+                vec![Child::Group(echo_group)],
+            )));
+        }
+    }
+    anim_sample.effects.insert("ADBE Echo".into(), definition);
+    let anim_imp = import(&anim_sample, &plain).expect("imports");
+    let anim_fx = &anim_imp.json["layers"][1]["fx"][0];
+    assert_eq!(anim_fx["hidden"], serde_json::json!(true));
+    assert!(anim_fx["anim"]["time"].is_array(), "{anim_fx:?}");
+    assert!(anim_fx["anim"]["count"].is_array(), "{anim_fx:?}");
+}

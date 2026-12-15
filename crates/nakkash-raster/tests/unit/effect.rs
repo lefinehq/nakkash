@@ -439,7 +439,7 @@ fn effect_mix_blends_pre_and_post_pixels_and_zero_mix_is_a_no_op() {
 
     let identity = |effect: &Effect| {
         let mut h = crate::identity::Hasher::new("effect");
-        effect.ident(&mut h, None);
+        effect.ident(&mut h, None, &[]);
         std::hash::Hasher::finish(&h)
     };
     assert_ne!(identity(&full), identity(&half));

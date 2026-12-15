@@ -971,6 +971,15 @@ const ROUGHEN_EDGES_MODES: &[(i64, &str)] = &[
     (7, "photocopy"),
     (8, "photocopy-color"),
 ];
+const ECHO_OPERATORS: &[(i64, &str)] = &[
+    (1, "add"),
+    (2, "maximum"),
+    (3, "minimum"),
+    (4, "screen"),
+    (5, "in-back"),
+    (6, "in-front"),
+    (7, "blend"),
+];
 /// How a radial blur's samples along a streak, its quality, change what it
 /// draws: not at all, as the scene sees it.
 const SAMPLED_STREAK: &str =
@@ -6111,6 +6120,37 @@ pub(super) static KINDS: &[Kind] = &[
                 To::Ignore("a group of parameters"),
                 Number,
                 Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Echo",
+        item: "echo",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Echo-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Echo-0001", To::Prop("time"), Number, Parameter),
+            row("ADBE Echo-0002", To::Prop("count"), Number, Parameter),
+            row("ADBE Echo-0003", To::Prop("intensity"), Number, Parameter),
+            row("ADBE Echo-0004", To::Prop("decay"), Number, Parameter),
+            row(
+                "ADBE Echo-0005",
+                To::Setting("operator", ECHO_OPERATORS),
+                Number,
+                Parameter,
             ),
             row(
                 "ADBE Force CPU GPU",

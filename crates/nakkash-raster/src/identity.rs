@@ -32,6 +32,7 @@ use std::hash::Hash;
 use siphasher::sip128::{Hasher128, SipHasher13};
 use vello_cpu::kurbo::{Affine, BezPath, PathEl, Point, Rect};
 
+use crate::echo::EchoSample;
 use crate::homography::Homography;
 use crate::list::{
     Clip, Finish, GlyphDraw, ImageDraw, Layer, LayerMask, Matte, Node, PathDraw, Projection,
@@ -530,6 +531,19 @@ impl Identities {
             .iter()
             .map(|effect| effect.input().map(|input| self.node(input)))
             .collect();
+        let echo_ids: Vec<Vec<Option<Id>>> = effects
+            .iter()
+            .map(|effect| {
+                effect
+                    .echoes()
+                    .iter()
+                    .map(|sample| match sample {
+                        EchoSample::Node(node) => Some(self.node(node)),
+                        EchoSample::Empty | EchoSample::Current => None,
+                    })
+                    .collect()
+            })
+            .collect();
         let matte = matte
             .as_ref()
             .map(|Matte { source, mode }| (self.node(source), *mode));
@@ -566,8 +580,8 @@ impl Identities {
             h.f32(*expand);
         });
         h.u64(effects.len() as u64);
-        for (effect, input) in effects.iter().zip(&inputs) {
-            effect.ident(&mut h, *input);
+        for ((effect, input), echoes) in effects.iter().zip(&inputs).zip(&echo_ids) {
+            effect.ident(&mut h, *input, echoes);
         }
         h.all(finishes, |h, finish| match finish {
             Finish::Shadow(ShadowFinish {

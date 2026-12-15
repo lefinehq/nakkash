@@ -14,21 +14,24 @@ use nakkash_scene::{Integral, ItemState, NodeState};
 
 use super::color;
 
-/// The rasteriser's effects for `node`'s `fx`, in order, each following
-/// the outline of the mask of `node`'s that `outlines` gives for it, moved
-/// by `to` from the layer's own coordinates into those its effects run in
-/// (a collapsed shape or text layer's effect space, D120).
+/// The rasteriser's effects for `node`'s `fx`, in order (or the first `limit`
+/// items when `limit` is `Some`; normal `overlay` finishes are included only
+/// when `limit` is `None`), each following the outline of the mask of `node`'s
+/// that `outlines` gives for it, moved by `to` from the layer's own
+/// coordinates into those its effects run in (a collapsed shape or text layer's
+/// effect space, D120).
 ///
 /// # Errors
 /// A diagnostic at `fx[i]` for an effect or parameter the rasteriser has no
 /// row for, or a value it does not accept.
-pub(super) fn effects(
+pub(super) fn effects_up_to(
     node: &NodeState,
     outlines: &[Option<usize>],
     to: Affine,
+    limit: Option<usize>,
 ) -> Result<Vec<Effect>> {
-    let mut effects = node
-        .fx
+    let slice = limit.map_or(node.fx.as_slice(), |n| &node.fx[..n]);
+    let mut effects = slice
         .iter()
         .enumerate()
         .map(|(i, item)| {
@@ -40,9 +43,11 @@ pub(super) fn effects(
             })
         })
         .collect::<Result<Vec<_>>>()?;
-    for (i, item) in node.finish.iter().enumerate() {
-        if let Some(overlay) = overlay(item).map_err(|e| e.under(format!("finish[{i}]")))? {
-            effects.push(overlay);
+    if limit.is_none() {
+        for (i, item) in node.finish.iter().enumerate() {
+            if let Some(overlay) = overlay(item).map_err(|e| e.under(format!("finish[{i}]")))? {
+                effects.push(overlay);
+            }
         }
     }
     Ok(effects)
@@ -114,19 +119,24 @@ pub(super) fn finishes(node: &NodeState) -> Result<Vec<Finish>> {
 
 /// `effects`, the rasteriser's effects for `node`'s `fx`, with each corner
 /// pin's corners as evaluation resolved them ([D89]): moved from the box
-/// they rest on, which each pin is given. `None` when a pin's corners make
-/// no quad at this frame, so the layer draws nothing; `check` reports it.
+/// they rest on, which each pin is given (skipping pins at index `>= limit`
+/// when `limit` is `Some`). `None` when a pin's corners make no quad at this
+/// frame, so the layer draws nothing; `check` reports it.
 ///
 /// # Errors
 /// The error `effects` holds.
 ///
 /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
-pub(super) fn pinned(
+pub(super) fn pinned_up_to(
     effects: Result<Vec<Effect>>,
     node: &NodeState,
+    limit: Option<usize>,
 ) -> Result<Option<Vec<Effect>>> {
     let mut effects = effects?;
     for pin in &node.pins {
+        if limit.is_some_and(|n| pin.fx >= n) {
+            continue;
+        }
         if pin.fault.is_some() {
             return Ok(None);
         }

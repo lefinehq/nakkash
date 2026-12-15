@@ -15,7 +15,8 @@ use vello_cpu::{
 use crate::accel::{Accelerator, Amount, Share, Surface, Texels, held_by};
 use crate::blend::BlendMode;
 use crate::crossing;
-use crate::effect::{Drawing, Effect, EffectContext, Input, Move, Reach, Space};
+use crate::echo::{EchoOperator, EchoSample};
+use crate::effect::{Drawing, Effect, EffectContext, Input, Move, ParamValue, Reach, Space};
 use crate::homography::Homography;
 use crate::image::Image;
 use crate::list::{
@@ -256,6 +257,10 @@ fn has_work(accel: &dyn Accelerator, nodes: &[Node]) -> bool {
                     || effect
                         .input()
                         .is_some_and(|input| has_work(accel, std::slice::from_ref(&**input)))
+                    || effect.echoes().iter().any(|sample| match sample {
+                        EchoSample::Node(node) => has_work(accel, std::slice::from_ref(&**node)),
+                        EchoSample::Empty | EchoSample::Current => false,
+                    })
             })
             || layer
                 .matte
@@ -812,12 +817,118 @@ impl<'a> Painter<'a> {
                     .unwrap_or(Rect::ZERO),
             );
         }
-        let space = self.space_with_original(effect, transform, layer, *bounds, original)?;
-        pixels.effect(effect, &space, self.accel)?;
+        if effect.is_echo() {
+            self.apply_echo_surface(pixels, effect, transform)?;
+        } else {
+            let space = self.space_with_original(effect, transform, layer, *bounds, original)?;
+            pixels.effect(effect, &space, self.accel)?;
+        }
         *bounds = bounds.map(|b| match b.width() > 0.0 && b.height() > 0.0 {
             true => effect.grown(b),
             false => b,
         });
+        Ok(())
+    }
+
+    /// Applies an `echo` effect on `pixels` (in coordinates `transform` maps
+    /// to this painter's grid), rendering each non-empty time-offset sample
+    /// node over its tight screen-space bounding box and streaming into one
+    /// accumulator grid.
+    fn apply_echo_surface(
+        &self,
+        pixels: &mut Surface,
+        effect: &Effect,
+        transform: Affine,
+    ) -> Result<()> {
+        let mix = effect.mix();
+        if mix == 0.0 {
+            return Ok(());
+        }
+        let [
+            ParamValue::Number(count),
+            ParamValue::Number(_time),
+            ParamValue::Number(intensity),
+            ParamValue::Number(decay),
+            ParamValue::Choice(op_choice),
+        ] = *effect.values()
+        else {
+            unreachable!("`Effect::new` checks the echo parameters");
+        };
+        let count = count.round().max(0.0) as usize;
+        let op = EchoOperator::from_choice(op_choice);
+        let current = std::mem::replace(pixels, Surface::Cpu(Pixels::transparent(0, 0)))
+            .into_pixels(self.accel)?;
+        let mut acc = crate::echo::EchoAccum::new(&current, intensity, op, count + 1);
+        let grid = Rect::new(0.0, 0.0, f64::from(self.width), f64::from(self.height));
+        for k in 1..=count {
+            if acc.is_done() {
+                break;
+            }
+            let w = crate::echo::weight(intensity, decay, k);
+            let sample = effect.echoes().get(k - 1).unwrap_or(&EchoSample::Empty);
+            match sample {
+                EchoSample::Empty => acc.accumulate_empty(),
+                _ if w <= 0.0 => acc.accumulate_empty(),
+                EchoSample::Current => acc.accumulate_full(&current, w),
+                EchoSample::Node(node) => {
+                    if let Node::Layer(layer) = &**node
+                        && let Some(proj) = &layer.projection
+                        && proj.samples.is_empty()
+                        && proj.matrix.inverse().is_none()
+                    {
+                        acc.accumulate_empty();
+                        continue;
+                    }
+                    let slice = std::slice::from_ref(&**node);
+                    match projected::nodes_extent(slice) {
+                        Extent::Nothing => acc.accumulate_empty(),
+                        Extent::Box(drawn) => {
+                            let landed = transform.transform_rect_bbox(drawn).inflate(2.0, 2.0);
+                            let cut = landed.intersect(grid).expand();
+                            if !(cut.width() > 0.0 && cut.height() > 0.0) {
+                                acc.accumulate_empty();
+                                continue;
+                            }
+                            let x0 = (cut.x0 as u16).min(self.width);
+                            let y0 = (cut.y0 as u16).min(self.height);
+                            let pw = (cut.width() as u16).min(self.width - x0);
+                            let ph = (cut.height() as u16).min(self.height - y0);
+                            if pw == 0 || ph == 0 {
+                                acc.accumulate_empty();
+                                continue;
+                            }
+                            let corner = Affine::translate((f64::from(x0), f64::from(y0)));
+                            let mut sub = Painter::new(
+                                pw,
+                                ph,
+                                self.options,
+                                self.level,
+                                Arc::clone(&self.reads),
+                                self.accel,
+                            );
+                            sub.screen = self.screen.under(Homography::from(corner));
+                            sub.nodes(slice, corner.inverse() * transform)?;
+                            let patch = sub.finish()?.into_pixels(self.accel)?;
+                            acc.accumulate_patch(&patch, x0, y0, w);
+                        }
+                        Extent::Everywhere => {
+                            let full = self.drawn_alone(slice, transform)?;
+                            acc.accumulate_full(&full, w);
+                        }
+                    }
+                }
+            }
+        }
+        let mut out = acc.finish();
+        if mix < 1.0 {
+            let keep = 1.0 - mix;
+            par::each_with(out.data_mut(), current.data(), |_, dst, src| {
+                for c in 0..4 {
+                    dst[c] = src[c] * keep + dst[c] * mix;
+                }
+            });
+        }
+        *pixels = Surface::Cpu(out);
         Ok(())
     }
 
@@ -1014,14 +1125,18 @@ impl<'a> Painter<'a> {
         let mut changed = drawn.duplicate(self.accel)?;
         let mut bounds = filter.bounds;
         for effect in &filter.effects {
-            let space = self.space_with_original(
-                effect,
-                transform,
-                filter,
-                bounds,
-                original.as_ref(),
-            )?;
-            changed.effect(effect, &space, self.accel)?;
+            if effect.is_echo() {
+                self.apply_echo_surface(&mut changed, effect, transform)?;
+            } else {
+                let space = self.space_with_original(
+                    effect,
+                    transform,
+                    filter,
+                    bounds,
+                    original.as_ref(),
+                )?;
+                changed.effect(effect, &space, self.accel)?;
+            }
             bounds = bounds.map(|b| effect.grown(b));
         }
         let matte = filter
@@ -1318,7 +1433,7 @@ impl<'a> Painter<'a> {
         let (on_grid, masks) = match effects.iter().rposition(Effect::pins) {
             Some(last) => (&effects[last + 1..], 0.0),
             None => {
-                let moves = match effects.iter().any(Effect::reads_original) {
+                let moves = match effects.iter().any(|e| e.reads_original() || e.is_echo()) {
                     true => 0,
                     false => effects
                         .iter()
@@ -2368,7 +2483,7 @@ impl Steps<'_> {
         let on_canvas = !layer.masks.is_empty() || !layer.motion.is_empty() || floated_children;
         let (drawing, on_pixels) = match reads < layer.effects.len() || on_canvas {
             true => {
-                let moves = match layer.effects.iter().any(Effect::reads_original) {
+                let moves = match layer.effects.iter().any(|e| e.reads_original() || e.is_echo()) {
                     true => 0,
                     false => layer.effects[..reads]
                         .iter()

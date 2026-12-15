@@ -922,3 +922,11 @@ Older `.aep` projects store `ADBE Gaussian Blur` ("Gaussian Blur (Legacy)") with
 | Belief | Evidence | Held, 2026-12-15 |
 |---|---|---|
 | CS1. A slant leans each row by slant / 100 px for each px it stands above the layer's bottom edge, which stays put; a negative slant moves the top left ([D178](decisions/D178-slant-shears-the-box-above-its-floor.md)). | `m618` at 3.0 s, slant `-23`: the reference edge at x = 923 … 1169 over rows 5 … 1075, 0.2299 px a row, the bottom unmoved; the rendered edge on the same pixels on all seven rows measured. | measured |
+
+## Echo
+
+`ADBE Echo` stores `-0000` (layer input), `-0001` (Echo Time, seconds), `-0002` (Number Of Echoes), `-0003` (Starting Intensity, 0..1), `-0004` (Decay, 0..100), and `-0005` (Echo Operator popup `1..=7`: Add, Maximum, Minimum, Screen, Composite In Back, Composite In Front, Blend). Three corpus/reference cases carry it: `m649` (two 3D parented shape layers with `time = -0.001`, `count = 60`, followed by `ADBE Fill`), `m621` (one layer at defaults), and `Title #02` (disabled, `time = 0.09`, `count = 5`, `decay = 0.6`, operator `in-back`).
+
+| Belief | Evidence | Held, 2026-12-15 |
+|---|---|---|
+| EC1. `echo` samples pre-effect content at `t + k * time` (`k = 0..=count`, weight `intensity * decay^k`) after projecting 3D shape/text layers into canvas coordinates ([D180](decisions/D180-echo-combines-time-offset-samples-of-a-layer.md)). | On `m649` at `f0002.png` (0.5005 s), the reference traces left (`x = 472..520, y = 104..170`) and right (`x = 672..725, y = 120..207`) parented 3D arcs; `nakkash` renders `x = 474..520, y = 109..169` and `x = 674..723, y = 126..203` (darkness sum `112,689` vs reference `112,431`, ratio `0.9977`). `nakkash diff` on `f0002`: mean error `0.000420 → 0.000170`, PSNR `36.44 → 44.58 dB`; `m649` fidelity drops `content_error` `0.000797 → 0.000776` (`0` unsupported). | measured |

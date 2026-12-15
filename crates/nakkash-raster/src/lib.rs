@@ -28,6 +28,7 @@ mod crossing;
 mod cycle;
 mod directional;
 mod distort;
+mod echo;
 mod effect;
 mod extract;
 mod finish;
@@ -82,6 +83,7 @@ pub use colour::{
 pub use composite::{BoxCover, OPERATIONS, Operation, OperationSpec, SolidComposite};
 pub use cycle::ColorCycle;
 pub use directional::{DirectionalBlur, Parallels};
+pub use echo::EchoSample;
 pub use distort::{
     BezierWarp, DisplacementMap, Distortion, Lay, LensDistortion, LensField, MapLevel, Mirror,
     MotionTile, Pinning, PolarCoordinates, RepeatTile, RoundLens, Spherize, TURBULENCE_Y_SEED,

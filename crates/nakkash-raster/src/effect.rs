@@ -28,8 +28,9 @@ use crate::pixels::Pixels;
 use crate::style::Color;
 use crate::total::Total;
 use crate::{
-    blur, channel, colour, composite, contour, cycle, directional, distort, extract, generate,
-    grain, key, lens, light, mosaic, noise, particles, radial, roughen, starfield, vector,
+    blur, channel, colour, composite, contour, cycle, directional, distort, echo, extract,
+    generate, grain, key, lens, light, mosaic, noise, particles, radial, roughen, starfield,
+    vector,
 };
 
 /// The type of one effect parameter.
@@ -244,6 +245,9 @@ pub enum Apply {
     /// Changes the pixels the layer drew, reading also what the layer held
     /// before any of its effects ran (`original`).
     WithOriginal(fn(&mut Pixels, &Pixels, &[ParamValue], &Space)),
+    /// Combines the layer's pixels with time-offset echo samples supplied by
+    /// the renderer ([`Effect::with_echoes`]).
+    Echo,
 }
 
 /// Where an effect's pixels are: lengths and points of its parameters are
@@ -4304,6 +4308,49 @@ pub const EFFECTS: &[EffectSpec] = &[
             pixels: colour::curves,
         },
     },
+    EffectSpec {
+        name: "echo",
+        params: &[
+            ParamSpec {
+                name: "count",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 30_000.0)),
+                choices: &[],
+                doc: "how many copies at offset times are combined with the current moment",
+            },
+            ParamSpec {
+                name: "time",
+                default: ParamValue::Number(-1.0 / 30.0),
+                range: Some((-30_000.0, 30_000.0)),
+                choices: &[],
+                doc: "seconds between successive echoes; negative samples earlier moments, positive samples later ones",
+            },
+            ParamSpec {
+                name: "intensity",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "weight of the current moment and base weight for geometric decay",
+            },
+            ParamSpec {
+                name: "decay",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 100.0)),
+                choices: &[],
+                doc: "ratio between each echo's weight and the one before it",
+            },
+            ParamSpec {
+                name: "operator",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: echo::ECHO_OPERATORS,
+                doc: "how the current moment and its echoes combine",
+            },
+        ],
+        doc: "combines the layer at offset moments in time to create motion trails and ghosts",
+        reach: stays,
+        apply: Apply::Echo,
+    },
 ];
 
 /// An effect with its parameter values, checked against its row.
@@ -4313,6 +4360,7 @@ pub struct Effect {
     values: Vec<ParamValue>,
     mix: f32,
     input: Option<std::sync::Arc<Node>>,
+    echoes: Vec<echo::EchoSample>,
     sound: Option<std::sync::Arc<crate::sound::Heard>>,
     outline: Option<std::sync::Arc<BezPath>>,
     totals: Vec<(usize, std::sync::Arc<Total>)>,
@@ -4336,17 +4384,20 @@ pub(crate) const READS_TIME: &[&str] = &[
 impl Effect {
     /// Writes what the effect is into `h`, for its layer's identity: its
     /// name, values and everything it was given, with `input` the identity
-    /// of the layer it reads ([`crate::identity`]).
+    /// of the layer it reads ([`crate::identity`]) and `echoes` the
+    /// identities of any time-echo sample nodes.
     pub(crate) fn ident(
         &self,
         h: &mut crate::identity::Hasher,
         input: Option<crate::identity::Id>,
+        echoes: &[Option<crate::identity::Id>],
     ) {
         let Effect {
             spec,
             values,
             mix,
             input: _,
+            echoes: _,
             sound,
             outline,
             totals,
@@ -4357,6 +4408,18 @@ impl Effect {
         h.all(values, |h, v| v.ident(h));
         h.f32(*mix);
         h.option(input.as_ref(), |h, id| h.id_of(*id));
+        h.u64(self.echoes.len() as u64);
+        for (sample, id) in self.echoes.iter().zip(echoes.iter().copied()) {
+            match (sample, id) {
+                (echo::EchoSample::Empty, _) => h.u8(0),
+                (echo::EchoSample::Current, _) => h.u8(1),
+                (echo::EchoSample::Node(_), Some(id)) => {
+                    h.u8(2);
+                    h.id_of(id);
+                }
+                (echo::EchoSample::Node(_), None) => h.u8(2),
+            }
+        }
         h.option(sound.as_deref(), |h, heard| {
             let crate::sound::Heard { left, right, rate } = heard;
             h.all(left, |h, v| h.f32(*v));
@@ -4435,6 +4498,7 @@ impl Effect {
             values,
             mix: 1.0,
             input: None,
+            echoes: Vec::new(),
             sound: None,
             outline: None,
             totals: Vec::new(),
@@ -4594,6 +4658,22 @@ impl Effect {
         self
     }
 
+    /// Attaches time-offset echo samples (`k = 1..=count`) for an `echo` effect.
+    pub fn with_echoes(mut self, echoes: impl IntoIterator<Item = echo::EchoSample>) -> Effect {
+        self.echoes = echoes.into_iter().collect();
+        self
+    }
+
+    /// Time-offset echo samples attached to this effect.
+    pub fn echoes(&self) -> &[echo::EchoSample] {
+        &self.echoes
+    }
+
+    /// Whether this effect combines time-offset echo samples (`Apply::Echo`).
+    pub fn is_echo(&self) -> bool {
+        matches!(self.spec.apply, Apply::Echo)
+    }
+
     /// The effect reading `heard`, the window of sound it asked for.
     pub fn with_sound(mut self, heard: crate::sound::Heard) -> Effect {
         self.sound = Some(std::sync::Arc::new(heard));
@@ -4678,7 +4758,7 @@ impl Effect {
         self.mix < 1.0
             || matches!(
                 self.spec.apply,
-                Apply::Pixels { over: None, .. } | Apply::WithOriginal(_)
+                Apply::Pixels { over: None, .. } | Apply::WithOriginal(_) | Apply::Echo
             )
     }
 
@@ -4744,7 +4824,7 @@ impl Effect {
         }
         match self.spec.apply {
             Apply::Move(movement) => Some(movement(&self.values)),
-            Apply::Pin(_) | Apply::Pixels { .. } | Apply::WithOriginal(_) => None,
+            Apply::Pin(_) | Apply::Pixels { .. } | Apply::WithOriginal(_) | Apply::Echo => None,
         }
     }
 
@@ -4820,6 +4900,7 @@ impl Effect {
                 };
                 change(pixels, original, &self.values, space);
             }
+            Apply::Echo => echo::apply_without_painter(pixels, &self.values, &self.echoes),
         }
     }
 }

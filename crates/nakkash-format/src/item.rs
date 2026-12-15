@@ -2680,6 +2680,37 @@ pub static SHARPEN: Registry = Registry {
     )],
 };
 
+/// The properties of `echo`.
+pub static ECHO: Registry = Registry {
+    kind: "echo",
+    rows: &[
+        number(
+            "count",
+            1.0,
+            Some((0.0, 30_000.0)),
+            "how many copies at offset times are combined with the current moment",
+        ),
+        number(
+            "time",
+            -1.0 / 30.0,
+            Some((-30_000.0, 30_000.0)),
+            "seconds between successive echoes; negative samples earlier moments, positive samples later ones",
+        ),
+        number(
+            "intensity",
+            1.0,
+            Some((0.0, 1.0)),
+            "weight of the current moment and base weight for geometric decay",
+        ),
+        number(
+            "decay",
+            1.0,
+            Some((0.0, 100.0)),
+            "ratio between each echo's weight and the one before it",
+        ),
+    ],
+};
+
 /// The properties of `posterize-time` ([D134]).
 ///
 /// [D134]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D134-a-layer-may-hold-its-time-on-steps.md
@@ -3717,7 +3748,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 68] = [
+pub static EFFECTS: [ItemKind; 69] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -5443,6 +5474,25 @@ pub static EFFECTS: [ItemKind; 68] = [
         doc: "turns each level of a channel into its opposite",
     },
     ItemKind {
+        name: "echo",
+        role: Role::Effect,
+        registry: &ECHO,
+        primary: Primary::Property("count"),
+        settings: &[SettingSpec {
+            name: "operator",
+            choices: &[
+                "add", "maximum", "minimum", "screen", "in-back", "in-front", "blend",
+            ],
+            default: "add",
+            doc: "how the current moment and its echoes combine",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "combines the layer at offset moments in time to create motion trails and ghosts",
+    },
+    ItemKind {
         name: "posterize-time",
         role: Role::Clock,
         registry: &POSTERIZE_TIME,
@@ -6182,13 +6232,23 @@ pub fn finish_kind(name: &str) -> Option<&'static ItemKind> {
 /// The properties code depends on, for the drawing and measuring of items.
 pub mod props {
     use super::{
-        ANIMATOR, EFFECT_COMMON, ELLIPSE, EXPAND, FILL, FILL_EFFECT, GRADIENT_FILL, GRADIENT_STROKE,
-        GROUP, MASK, OVERLAY, PART, PATH, PIN, POSTERIZE_TIME, PUPPET, Prop, RANGE, RECT, REPEATER,
-        ROUND_CORNERS, SHADOW, STAR, STARCH, STOP, STROKE, TRANSFORM_EFFECT, TRIM, WIGGLY,
+        ANIMATOR, ECHO, EFFECT_COMMON, ELLIPSE, EXPAND, FILL, FILL_EFFECT, GRADIENT_FILL,
+        GRADIENT_STROKE, GROUP, MASK, OVERLAY, PART, PATH, PIN, POSTERIZE_TIME, PUPPET, Prop,
+        RANGE, RECT, REPEATER, ROUND_CORNERS, SHADOW, STAR, STARCH, STOP, STROKE,
+        TRANSFORM_EFFECT, TRIM, WIGGLY,
     };
 
     /// How much of a drawing effect's result replaces what came before it.
     pub const EFFECT_MIX: Prop = Prop::of(&EFFECT_COMMON, 0);
+
+    /// How many copies at offset times `echo` combines with the current moment.
+    pub const ECHO_COUNT: Prop = Prop::of(&ECHO, 0);
+    /// Seconds between successive `echo` samples.
+    pub const ECHO_TIME: Prop = Prop::of(&ECHO, 1);
+    /// Base weight of the current moment and geometric decay for `echo`.
+    pub const ECHO_INTENSITY: Prop = Prop::of(&ECHO, 2);
+    /// Ratio between each successive `echo` weight and the previous one.
+    pub const ECHO_DECAY: Prop = Prop::of(&ECHO, 3);
 
     /// How many steps a second `posterize-time` holds its layer's time on.
     pub const POSTERIZE_FRAME_RATE: Prop = Prop::of(&POSTERIZE_TIME, 0);
