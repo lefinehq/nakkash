@@ -69,6 +69,8 @@ No new roadmap item starts while an open regression brief exists in `$S/outbox/`
 closes the brief when it is clean. Only Fatih can override this, and the override is written into
 the claim (`fatih_override`). The `claim_item` tool enforces it.
 
+A regression is a **scored** sample whose all-frames or settled `content_error` got worse. Excluded samples (the `excluded mNNN:` lines at the end of a fidelity run: their reference cannot match) never count as a regression; they are tracked, not gated (Fatih, 2026-12-15).
+
 ## The channel
 
 **MCP server `nakkash-bridge`** (stdio, registered for both agents). Use it instead of writing files by hand:
