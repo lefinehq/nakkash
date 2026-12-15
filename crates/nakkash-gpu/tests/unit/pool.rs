@@ -110,3 +110,25 @@ fn a_frame_counts_the_most_its_thread_held_at_once() {
         "the buffer taken before the frame is not its own"
     );
 }
+
+#[test]
+fn a_buffer_in_use_when_the_device_reported_an_error_is_dropped_not_kept() {
+    let Some(device) = device() else { return };
+    let pool = pool(64 * MIB);
+    let kept = Pooled::new(&pool, device, 2 * MIB, Kind::Storage);
+    drop(kept);
+    let in_use = Pooled::new(&pool, device, 3 * MIB, Kind::Storage);
+    pool.faults().note_words("out of memory".to_owned());
+    // The 3 MiB buffer may be one the device could not make: given back,
+    // it goes.
+    drop(in_use);
+    let held = pool.held();
+    assert_eq!((held.held, held.idle), (2 * MIB, 2 * MIB));
+    // The next buffer taken lets the idle ones go first, once.
+    let after = Pooled::new(&pool, device, MIB, Kind::Storage);
+    assert_eq!((pool.held().held, pool.held().idle), (MIB, 0));
+    drop(after);
+    assert_eq!(pool.held().idle, MIB, "taken after the error: kept");
+    assert_eq!(pool.faults().count(), 1);
+    assert_eq!(pool.faults().first().as_deref(), Some("out of memory"));
+}

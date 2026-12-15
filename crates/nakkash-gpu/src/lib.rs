@@ -28,6 +28,7 @@
 mod block;
 mod device;
 mod effects;
+mod fault;
 mod grid;
 mod kernels;
 mod mask;
@@ -100,13 +101,15 @@ impl Gpu {
     }
 
     /// Opens the best hardware GPU of Metal, Vulkan or DX12, its buffers
-    /// held within `budget` bytes ([D181]).
+    /// held within `budget` bytes ([D181]). An error the device reports
+    /// is counted ([`Accelerator::faults`]), never a panic ([D182]).
     ///
     /// # Errors
     /// A [`Refusal`] when there is none, when the only adapter draws in
     /// software, or when it will not open a device.
     ///
     /// [D181]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D181-gpu-memory-is-held-within-a-device-budget.md
+    /// [D182]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D182-a-device-error-redraws-the-frame-on-the-cpu.md
     pub fn open_within(budget: u64) -> std::result::Result<Gpu, Refusal> {
         let opened = device::open()?;
         let device = opened.device;
@@ -126,6 +129,17 @@ impl Gpu {
             usage: wgpu::BufferUsages::STORAGE,
             mapped_at_creation: false,
         });
+        // Every error no scope catches is counted, not a panic: the frame
+        // it happened in is drawn again on the CPU ([D182]).
+        let pool = Arc::new(Pool::new(budget));
+        let faults = Arc::clone(pool.faults());
+        device.on_uncaptured_error(Arc::new(move |error: wgpu::Error| faults.note(&error)));
+        let faults = Arc::clone(pool.faults());
+        device.set_device_lost_callback(move |reason, why| {
+            if reason != wgpu::DeviceLostReason::Destroyed {
+                faults.note_words(format!("the device was lost ({why})"));
+            }
+        });
         Ok(Gpu {
             recorder: Mutex::new(Recorder::new(&device)),
             queued: Mutex::new(None),
@@ -133,7 +147,7 @@ impl Gpu {
             queue: opened.queue,
             adapter: opened.adapter,
             max_binding: opened.max_binding,
-            pool: Arc::new(Pool::new(budget)),
+            pool,
             kernels,
             counts: Counts::default(),
             table,
@@ -684,10 +698,21 @@ impl Accelerator for Gpu {
     }
 
     fn tally(&self) -> Tally {
+        let faults = self.pool.faults();
         Tally {
             peak_bytes: self.pool.held().peak,
+            faults: faults.count(),
+            first_fault: faults.first(),
             ..self.counts.tally()
         }
+    }
+
+    fn faults(&self) -> u64 {
+        self.pool.faults().count()
+    }
+
+    fn redrawn(&self) {
+        self.counts.redrawn();
     }
 
     fn held(&self) -> Option<DeviceHeld> {

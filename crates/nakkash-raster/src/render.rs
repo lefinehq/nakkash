@@ -161,10 +161,20 @@ pub fn render_with(
 /// this is [`render_with`], the reference; with one the frame approximates
 /// it, within the tolerances D74 sets.
 ///
+/// When the accelerator reported an error while the frame was drawn
+/// ([`Accelerator::faults`]), such as memory it could not give, the frame
+/// is drawn again on the CPU, the reference, and the accelerator counts it
+/// ([`Accelerator::redrawn`], [D182]): its work may be lost, and a run goes
+/// on rather than ending. Frames drawn beside it meanwhile are drawn again
+/// too: an error is not told apart by the frame it came from, and work
+/// recorded together is lost together.
+///
 /// # Errors
-/// As [`render_with`], or a failure of the accelerator.
+/// As [`render_with`], or a failure of the accelerator that it reported no
+/// error for.
 ///
 /// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
+/// [D182]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D182-a-device-error-redraws-the-frame-on-the-cpu.md
 pub fn render_on(
     frame: &Frame,
     width: u32,
@@ -179,7 +189,16 @@ pub fn render_on(
         )
         .expected("the processor's default float mode (D90)"));
     }
-    drawn_at(frame, width, height, options, options.level(), accel)
+    let Some(on) = accel else {
+        return drawn_at(frame, width, height, options, options.level(), None);
+    };
+    let before = on.faults();
+    let drawn = drawn_at(frame, width, height, options, options.level(), accel);
+    if on.faults() == before {
+        return drawn;
+    }
+    on.redrawn();
+    drawn_at(frame, width, height, options, options.level(), None)
 }
 
 /// Whether this thread's floats keep subnormal numbers, as the reference
@@ -1128,13 +1147,8 @@ impl<'a> Painter<'a> {
             if effect.is_echo() {
                 self.apply_echo_surface(&mut changed, effect, transform)?;
             } else {
-                let space = self.space_with_original(
-                    effect,
-                    transform,
-                    filter,
-                    bounds,
-                    original.as_ref(),
-                )?;
+                let space =
+                    self.space_with_original(effect, transform, filter, bounds, original.as_ref())?;
                 changed.effect(effect, &space, self.accel)?;
             }
             bounds = bounds.map(|b| effect.grown(b));
@@ -1390,12 +1404,7 @@ impl<'a> Painter<'a> {
             t = (t * scale).floor();
             bt = (bt * scale).floor();
         }
-        [
-            l as u16,
-            t as u16,
-            (w + l + r) as u16,
-            (h + t + bt) as u16,
-        ]
+        [l as u16, t as u16, (w + l + r) as u16, (h + t + bt) as u16]
     }
 
     /// The plane a flat layer is drawn on when its effects read anywhere in
@@ -1931,7 +1940,10 @@ impl<'a> Painter<'a> {
         let original = match after.iter().any(Effect::reads_original) {
             true => {
                 let mut orig = self.drawn_alone_surface(&layer.children, transform)?;
-                match (self.cut(&layer.masks, transform, orig.is_held())?, self.accel) {
+                match (
+                    self.cut(&layer.masks, transform, orig.is_held())?,
+                    self.accel,
+                ) {
                     (Some(Kept::Held(kept)), Some(accel)) => orig.cut_by(&kept, accel)?,
                     (Some(Kept::Values(kept)), _) => orig.cut(&kept, self.accel)?,
                     _ => {}
@@ -2483,7 +2495,11 @@ impl Steps<'_> {
         let on_canvas = !layer.masks.is_empty() || !layer.motion.is_empty() || floated_children;
         let (drawing, on_pixels) = match reads < layer.effects.len() || on_canvas {
             true => {
-                let moves = match layer.effects.iter().any(|e| e.reads_original() || e.is_echo()) {
+                let moves = match layer
+                    .effects
+                    .iter()
+                    .any(|e| e.reads_original() || e.is_echo())
+                {
                     true => 0,
                     false => layer.effects[..reads]
                         .iter()

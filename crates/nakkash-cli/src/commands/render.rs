@@ -149,6 +149,12 @@ fn report_gpu(session: &Session) {
         tally.submissions,
         gib(tally.peak_bytes),
     );
+    if let Some(first) = &tally.first_fault {
+        eprintln!(
+            "gpu: {} errors on the device, the first: {first}; {} frames drawn again on the CPU",
+            tally.faults, tally.redrawn,
+        );
+    }
 }
 
 /// Draws `frames` of the scene (all of them when `None`) into `out`: a video

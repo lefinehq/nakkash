@@ -14,10 +14,13 @@
 
 use std::cell::Cell;
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use nakkash_raster::DeviceHeld;
+
+use crate::block::block_on;
+use crate::fault::Faults;
 
 /// The most bytes of idle buffers kept, whatever the budget; past it, the
 /// buffers idle longest are dropped. Two 4K grids of float pixels per
@@ -61,8 +64,20 @@ fn given(bytes: u64) {
 /// Idle buffers by their size and use, within a budget.
 pub(crate) struct Pool {
     /// The most bytes of buffers made and not dropped that new buffers may
-    /// take it to while idle ones are left to drop.
-    budget: u64,
+    /// take it to while idle ones are left to drop. It comes down to what
+    /// the pool held when the device could not make a buffer ([D182]).
+    ///
+    /// [D182]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D182-a-device-error-redraws-the-frame-on-the-cpu.md
+    budget: AtomicU64,
+    /// The errors the device reported ([D182]). A buffer in use when one
+    /// was reported may be one the device could not make, or one whose
+    /// contents are lost: it is dropped when given back, not kept.
+    ///
+    /// [D182]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D182-a-device-error-redraws-the-frame-on-the-cpu.md
+    faults: Arc<Faults>,
+    /// The count of [`Pool::faults`] when the idle buffers were last let
+    /// go for one.
+    faults_seen: AtomicU64,
     idle: Mutex<Idle>,
     /// Whether buffers were dropped for the budget since the work recorded
     /// was last submitted ([`Pool::pressed`]).
@@ -126,7 +141,9 @@ impl Pool {
     /// An empty pool whose buffers are held within `budget` bytes.
     pub(crate) fn new(budget: u64) -> Pool {
         Pool {
-            budget,
+            budget: AtomicU64::new(budget),
+            faults: Arc::default(),
+            faults_seen: AtomicU64::new(0),
             idle: Mutex::new(Idle::default()),
             pressed: AtomicBool::new(false),
             dropped: AtomicBool::new(false),
@@ -143,6 +160,7 @@ impl Pool {
     /// them too, so the operation being recorded is submitted once it ends
     /// ([`Pool::pressed`]).
     pub(crate) fn take(&self, device: &wgpu::Device, bytes: u64, kind: Kind) -> wgpu::Buffer {
+        self.after_fault();
         let (reused, dropped) = {
             let mut idle = self.idle.lock().unwrap_or_else(PoisonError::into_inner);
             let found = idle.buffers.get_mut(&(bytes, kind)).and_then(Vec::pop);
@@ -153,7 +171,7 @@ impl Pool {
                     idle.order.remove(at);
                 }
             } else {
-                let budget = self.budget;
+                let budget = self.budget();
                 dropped = idle.drop_while(|i| i.made + bytes > budget && i.bytes > 0);
                 idle.made += bytes;
                 idle.peak = idle.peak.max(idle.made);
@@ -167,21 +185,69 @@ impl Pool {
                 timeout: None,
             });
         }
-        reused.unwrap_or_else(|| {
-            device.create_buffer(&wgpu::BufferDescriptor {
-                label: None,
-                size: bytes,
-                usage: match kind {
-                    Kind::Storage => {
-                        wgpu::BufferUsages::STORAGE
-                            | wgpu::BufferUsages::COPY_SRC
-                            | wgpu::BufferUsages::COPY_DST
-                    }
-                    Kind::Readback => wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-                },
-                mapped_at_creation: false,
-            })
-        })
+        reused.unwrap_or_else(|| self.make(device, bytes, kind))
+    }
+
+    /// A new buffer of `bytes` for `kind`, already counted. When the device
+    /// has not the memory for it, the error is counted ([`Pool::faults`]),
+    /// the budget comes down to what the pool held without it, and the
+    /// buffer handed back is one the device could not make: the work that
+    /// uses it fails, and the frame is drawn on the CPU ([D182]).
+    ///
+    /// [D182]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D182-a-device-error-redraws-the-frame-on-the-cpu.md
+    fn make(&self, device: &wgpu::Device, bytes: u64, kind: Kind) -> wgpu::Buffer {
+        let scope = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: bytes,
+            usage: match kind {
+                Kind::Storage => {
+                    wgpu::BufferUsages::STORAGE
+                        | wgpu::BufferUsages::COPY_SRC
+                        | wgpu::BufferUsages::COPY_DST
+                }
+                Kind::Readback => wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            },
+            mapped_at_creation: false,
+        });
+        if let Some(error) = block_on(scope.pop()) {
+            let without = {
+                let idle = self.idle.lock().unwrap_or_else(PoisonError::into_inner);
+                idle.made.saturating_sub(bytes)
+            };
+            self.budget.fetch_min(without, Ordering::AcqRel);
+            self.faults.note(&error);
+        }
+        buffer
+    }
+
+    /// Lets every idle buffer go once after each error the device reported:
+    /// after it ran out of memory, what it held is what to give back first.
+    fn after_fault(&self) {
+        let count = self.faults.count();
+        if self.faults_seen.swap(count, Ordering::AcqRel) != count {
+            self.trim(0);
+        }
+    }
+
+    /// The errors the device reported.
+    pub(crate) fn faults(&self) -> &Arc<Faults> {
+        &self.faults
+    }
+
+    /// The budget in force.
+    fn budget(&self) -> u64 {
+        self.budget.load(Ordering::Acquire)
+    }
+
+    /// Drops `buffer`, in use when the device reported an error, instead of
+    /// keeping it for reuse.
+    fn forget(&self, buffer: wgpu::Buffer) {
+        {
+            let mut idle = self.idle.lock().unwrap_or_else(PoisonError::into_inner);
+            idle.made = idle.made.saturating_sub(buffer.size());
+        }
+        drop(buffer);
     }
 
     /// Keeps `buffer` for reuse, dropping those idle longest while the
@@ -195,7 +261,7 @@ impl Pool {
             idle.bytes += bytes;
             idle.buffers.entry((bytes, kind)).or_default().push(buffer);
             idle.order.push_back((bytes, kind));
-            let budget = self.budget;
+            let budget = self.budget();
             idle.drop_while(|i| i.bytes > IDLE_BYTES || i.made > budget)
         };
         self.dropped_for_budget(dropped);
@@ -238,7 +304,7 @@ impl Pool {
             held: idle.made,
             idle: idle.bytes,
             peak: idle.peak,
-            budget: self.budget,
+            budget: self.budget(),
         }
     }
 }
@@ -248,18 +314,24 @@ pub(crate) struct Pooled {
     buffer: Option<wgpu::Buffer>,
     kind: Kind,
     pool: Arc<Pool>,
+    /// How many errors the device had reported before it was taken.
+    faults: u64,
 }
 
 impl Pooled {
     /// A buffer of `bytes` for `kind` from `pool`, counted against this
     /// thread's frame.
     pub(crate) fn new(pool: &Arc<Pool>, device: &wgpu::Device, bytes: u64, kind: Kind) -> Pooled {
+        // Counted before it is taken: an error making it is one it was in
+        // use for.
+        let faults = pool.faults.count();
         let buffer = pool.take(device, bytes, kind);
         taken(buffer.size());
         Pooled {
             buffer: Some(buffer),
             kind,
             pool: Arc::clone(pool),
+            faults,
         }
     }
 
@@ -275,7 +347,11 @@ impl Drop for Pooled {
     fn drop(&mut self) {
         if let Some(buffer) = self.buffer.take() {
             given(buffer.size());
-            self.pool.give(buffer, self.kind);
+            if self.pool.faults.count() == self.faults {
+                self.pool.give(buffer, self.kind);
+            } else {
+                self.pool.forget(buffer);
+            }
         }
     }
 }

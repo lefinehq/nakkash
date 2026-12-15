@@ -440,10 +440,13 @@ impl Session {
     }
 
     /// Draws `list` on the scene's canvas, as one `render` step: every frame
-    /// the engine draws goes through here.
+    /// the engine draws goes through here. A frame during which the
+    /// accelerator reported an error is drawn again on the CPU ([D182]).
     ///
     /// # Errors
     /// As [`Session::render_with`].
+    ///
+    /// [D182]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D182-a-device-error-redraws-the-frame-on-the-cpu.md
     pub(crate) fn draw(&self, list: &Frame, options: RenderOptions) -> Result<Image> {
         let (width, height) = self.canvas()?;
         stage("render", || {

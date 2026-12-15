@@ -202,6 +202,17 @@ pub struct Tally {
     /// The most bytes of grids and buffers it held in its memory at once,
     /// in use or kept for reuse.
     pub peak_bytes: u64,
+    /// Errors it reported, such as memory it could not give ([D182]).
+    ///
+    /// [D182]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D182-a-device-error-redraws-the-frame-on-the-cpu.md
+    pub faults: u64,
+    /// The first of them, in its words.
+    pub first_fault: Option<String>,
+    /// Frames drawn again on the CPU because it reported an error while
+    /// they were drawn ([D182]).
+    ///
+    /// [D182]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D182-a-device-error-redraws-the-frame-on-the-cpu.md
+    pub redrawn: u64,
 }
 
 /// What an accelerator holds in its own memory, in bytes, against the
@@ -251,6 +262,21 @@ pub trait Accelerator: Send + Sync {
     fn frame_peak(&self) -> u64 {
         0
     }
+
+    /// How many errors it reported so far, such as memory it could not
+    /// give. A frame during which the count moved may hold lost work: the
+    /// engine draws it again on the CPU ([D182]). By default, 0.
+    ///
+    /// [D182]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D182-a-device-error-redraws-the-frame-on-the-cpu.md
+    fn faults(&self) -> u64 {
+        0
+    }
+
+    /// Counts a frame drawn again on the CPU after an error ([D182]). By
+    /// default, nothing.
+    ///
+    /// [D182]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D182-a-device-error-redraws-the-frame-on-the-cpu.md
+    fn redrawn(&self) {}
 
     /// Whether it can hold a `width` by `height` grid. A painter of a grid
     /// it cannot hold draws on the CPU.

@@ -1,0 +1,1 @@
+- The GPU path no longer panics when the device reports an error such as running out of memory: the frame is drawn again on the CPU and counted, the pool lowers its device budget to what the device gave, and `render --gpu` reports the errors and redrawn frames (D182).
