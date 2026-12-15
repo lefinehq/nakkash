@@ -377,6 +377,31 @@ fn tracking_goes_after_around_or_before_each_glyph_as_the_animator_says() {
 }
 
 #[test]
+fn a_line_anchor_holds_its_animators_tracking_where_it_says() {
+    let shift = |anchored: &str, other: &str| {
+        let keys = format!(
+            r#""text":"abc","font":"Inter Variable 100","style":{{"align":"center"}},"animate":[{{"animator":[{{"range":"char"}}],"track":"around","tracking":100{anchored}}}{other}]"#
+        );
+        let state = frame(&keys, 0.0);
+        let (_, glyphs) = text_of(&state.nodes[0]);
+        glyphs
+            .iter()
+            .map(|g| g.transform.translation().x)
+            .collect::<Vec<_>>()
+    };
+    // 20 px of growth on a centred line: without an anchor it keeps its
+    // middle; held at 0 its start stays, at 0.25 a quarter goes back.
+    assert_eq!(shift("", ""), [-10.0, 0.0, 10.0]);
+    assert_eq!(shift(r#","line-anchor":0"#, ""), [0.0, 10.0, 20.0]);
+    assert_eq!(shift(r#","line-anchor":0.25"#, ""), [-5.0, 5.0, 15.0]);
+    assert_eq!(shift(r#","line-anchor":1"#, ""), [-20.0, -10.0, 0.0]);
+    // A second animator without one keeps the paragraph's middle for its
+    // own 20 px only.
+    let other = r#",{"animator":[{"range":"char"}],"track":"around","tracking":100}"#;
+    assert_eq!(shift(r#","line-anchor":0"#, other), [-10.0, 10.0, 30.0]);
+}
+
+#[test]
 fn tracking_around_a_glyph_takes_its_own_choice_on_either_side() {
     // Only `b` is chosen: 5 px go before it and 5 px after it, so `a`
     // stays, `b` moves 5 px and `c` 10 px.

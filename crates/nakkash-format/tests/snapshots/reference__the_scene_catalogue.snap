@@ -9793,6 +9793,18 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "the opacity each part's stroke fades to, 0 to 1, apart from its fill; a `stroke` colour leaves it as it is"
+        },
+        {
+          "name": "line-anchor",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "where on its line the space this animator's `tracking` adds is held still, as a fraction of the line's growth: 0 keeps the line's start in place, 0.5 its middle, 1 its end; without it the line keeps its paragraph's alignment"
         }
       ],
       "settings": [

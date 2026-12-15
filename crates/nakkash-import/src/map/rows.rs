@@ -2593,6 +2593,12 @@ pub(super) static KINDS: &[Kind] = &[
                 Absent,
             ),
             row(
+                "ADBE Text Line Anchor",
+                To::Prop("line-anchor"),
+                Percent,
+                Absent,
+            ),
+            row(
                 "ADBE Text Track Type",
                 To::OnlyDefaultWith("tracking before and after", "ADBE Text Tracking Amount"),
                 Number,

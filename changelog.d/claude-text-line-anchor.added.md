@@ -1,0 +1,1 @@
+- Text animators take `line-anchor`, holding the space their `tracking` adds at that fraction of the line instead of the paragraph's alignment; the import maps the original's text line anchor animator property to it (D174).

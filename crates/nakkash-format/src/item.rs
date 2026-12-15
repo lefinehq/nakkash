@@ -5525,6 +5525,14 @@ pub static ANIMATOR: Registry = Registry {
             "the opacity each part's stroke fades to, 0 to 1, apart from its fill; a `stroke` \
              colour leaves it as it is",
         ),
+        number(
+            "line-anchor",
+            0.0,
+            None,
+            "where on its line the space this animator's `tracking` adds is held still, as a \
+             fraction of the line's growth: 0 keeps the line's start in place, 0.5 its middle, \
+             1 its end; without it the line keeps its paragraph's alignment",
+        ),
     ],
 };
 
@@ -6340,6 +6348,8 @@ pub mod props {
     pub const ANIMATOR_FILL_OPACITY: Prop = Prop::of(&ANIMATOR, 17);
     /// The opacity an animator fades each part's stroke to.
     pub const ANIMATOR_STROKE_OPACITY: Prop = Prop::of(&ANIMATOR, 18);
+    /// Where on its line an animator's tracking is held still.
+    pub const ANIMATOR_LINE_ANCHOR: Prop = Prop::of(&ANIMATOR, 19);
     /// Where a range selector starts.
     pub const RANGE_START: Prop = Prop::of(&RANGE, 0);
     /// Where a range selector ends.

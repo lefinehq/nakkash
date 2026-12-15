@@ -155,6 +155,7 @@ fn the_constants_name_the_rows_code_reads() {
         (ANIMATOR_TRACKING, "animator", "tracking"),
         (ANIMATOR_FILL_OPACITY, "animator", "fill-opacity"),
         (ANIMATOR_STROKE_OPACITY, "animator", "stroke-opacity"),
+        (ANIMATOR_LINE_ANCHOR, "animator", "line-anchor"),
         (RANGE_START, "range", "start"),
         (RANGE_END, "range", "end"),
         (RANGE_OFFSET, "range", "offset"),

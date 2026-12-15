@@ -3612,6 +3612,14 @@ fn an_animators_fill_and_stroke_opacity_map_from_percent() {
 }
 
 #[test]
+fn an_animators_line_anchor_maps_from_percent() {
+    let animator = animator_of(Vec::new(), &[("ADBE Text Line Anchor", 34.0)]);
+    let (animate, unsupported) = with_animators(vec![animator]);
+    assert_eq!(unsupported, Vec::<String>::new());
+    assert_eq!(animate[0]["line-anchor"], serde_json::json!(0.34));
+}
+
+#[test]
 fn an_animators_tracking_counts_px_around_each_part() {
     use crate::test_support::build::number;
     let animator = |track_type, tracking| {
