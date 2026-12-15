@@ -13,11 +13,18 @@ is planned and what was done.
 - **Antigravity** implements roadmap items in order: code, tests, decision record, changelog
   fragment, a `SPRINT_LOG.md` entry, a ticked roadmap line, and one signed commit per item on the
   active wave branch. It also owns Colab compute (the `nakkash-dev` VM).
-- **Claude Code** verifies every commit independently: it rebuilds, reruns the whole corpus
-  fidelity against the ledger, and compares the result with what the commit's event claimed. It
-  writes the briefs (the work order and regression briefs in `$S/outbox/`), owns the ledger
-  (`$S/ledger/ledger.json` and `$S/ledger/baseline.commit`) and closes briefs. It does not commit
-  code and does not edit code in this repository.
+- **Claude Code** has two parts (Fatih, 2026-12-15: "ikiniz aynı anda çalışın"):
+  - the **implementer** works at the same time as Antigravity, in its own worktree
+    (`nakkash-claude`, branch `claude/wave1`). It takes open regression briefs and the sample
+    lists of brief 01 (one-gap samples, then accuracy-only samples); Antigravity keeps the
+    roadmap lines. Both claim an item with `claim_item` before starting, so nobody does the same
+    work twice. The implementer lands one signed commit per item on the wave branch by
+    cherry-pick, holding `$S/.cycle.lock`, and posts `item-done` like Antigravity.
+  - the **guard** verifies every commit on the wave branch, Antigravity's and the implementer's
+    alike: it rebuilds, reruns the whole corpus fidelity against the ledger, and compares the
+    result with what the commit's event claimed. It writes the briefs (work order and regression
+    briefs in `$S/outbox/`), owns the ledger (`$S/ledger/ledger.json`, `$S/ledger/baseline.commit`)
+    and closes briefs. The guard does not commit code.
 - **Fatih** decides. Only he can override the regression rule or a claim.
 
 ## Commits and decisions
