@@ -28,4 +28,4 @@ jobs:
           curl -sS --fail -o /dev/null \
             "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage" \
             --data-urlencode "chat_id=${TG_CHAT_ID}" \
-            --data-urlencode "text=CI patladı: ${WF_NAME} — ${WF_BRANCH} ${WF_SHA:0:7} — ${WF_URL}"
+            --data-urlencode "text=CI failed: ${WF_NAME} on ${WF_BRANCH} (${WF_SHA:0:7}) ${WF_URL}"
