@@ -4576,6 +4576,32 @@ pub(super) static KINDS: &[Kind] = &[
     // lower left before the lower right.
     //
     // [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
+    // CC Slant ([D178]): the layer's box leant sideways over its bottom
+    // edge, the top moving right by the slant as a share of the height.
+    //
+    // [D178]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D178-slant-shears-the-box-above-its-floor.md
+    Kind {
+        match_name: "CC Slant",
+        item: "slant",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Slant-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("CC Slant-0001", To::Prop("lean"), Percent, Parameter),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
     // Basic 3D ([D177]): the layer's box turned by its swivel, then its
     // tilt, seen from the default camera. Its distance to the image moves
     // the plane along the view, read only at its rest.

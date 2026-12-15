@@ -1,0 +1,1 @@
+- A new effect `slant` leans the layer's box sideways over a floor line by `lean` px a row; the import maps the original's CC Slant to it (D178).

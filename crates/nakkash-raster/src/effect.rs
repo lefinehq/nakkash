@@ -2261,6 +2261,28 @@ pub const EFFECTS: &[EffectSpec] = &[
         apply: Apply::Pin(swivel_tilt_map),
     },
     EffectSpec {
+        name: "slant",
+        params: &[
+            ParamSpec {
+                name: "lean",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "how far a row moves right for each px it stands above the floor, in px; a row below it moves left",
+            },
+            ParamSpec {
+                name: "floor",
+                default: ParamValue::Number(1.0),
+                range: None,
+                choices: &[],
+                doc: "where the line that stays put lies, as a share of the box's height from its top",
+            },
+        ],
+        doc: "leans the layer's box sideways over the floor line it stands on",
+        reach: slant_reach,
+        apply: Apply::Pin(slant_map),
+    },
+    EffectSpec {
         name: "repeat-tile",
         params: &[
             ParamSpec {
@@ -5209,6 +5231,47 @@ fn swivel_tilt_box(from: Rect, values: &[ParamValue]) -> Rect {
             .union(from),
         None => from,
     }
+}
+
+/// Where `slant` lays the corners of the box `from`, top left first and
+/// clockwise ([D178]): each row moved right by `lean` px for each px it
+/// stands above the floor line, `floor` of the box's height down from its
+/// top, which stays put; a parallelogram, so the map is affine.
+///
+/// [D178]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D178-slant-shears-the-box-above-its-floor.md
+fn slant_corners(values: &[ParamValue], from: Rect) -> [Point; 4] {
+    let [ParamValue::Number(lean), ParamValue::Number(floor)] = values[..2] else {
+        unreachable!("`Effect::new` checks the parameter types");
+    };
+    let (lean, floor) = (f64::from(lean), f64::from(floor));
+    let floor = from.y0 + floor * (from.y1 - from.y0);
+    let at = |x: f64, y: f64| Point::new(x + lean * (floor - y), y);
+    [
+        at(from.x0, from.y0),
+        at(from.x1, from.y0),
+        at(from.x1, from.y1),
+        at(from.x0, from.y1),
+    ]
+}
+
+/// The map `slant` lays the box `from` through ([`slant_corners`]).
+fn slant_map(values: &[ParamValue], from: Rect) -> Option<Homography> {
+    Homography::from_quad(from, slant_corners(values, from))
+}
+
+/// `slant` grows the box as [`slant_box`] works it out.
+fn slant_reach(_: &[ParamValue]) -> Reach {
+    Reach::Grows(Growth::To(slant_box))
+}
+
+/// `slant` grows the box to the box of the corners it lays it on, and a px
+/// for the edge its sampling reaches past them.
+fn slant_box(from: Rect, values: &[ParamValue]) -> Rect {
+    let to = slant_corners(values, from);
+    to.iter()
+        .fold(Rect::from_points(to[0], to[0]), |r, p| r.union_pt(*p))
+        .inflate(1.0, 1.0)
+        .union(from)
 }
 
 /// `repeat-tile` grows the box by how far its tiles reach each way.

@@ -1650,6 +1650,28 @@ pub static SWIVEL_TILT: Registry = Registry {
     ],
 };
 
+/// The properties of `slant` ([D178]): how far the box leans sideways
+/// over the floor line it stands on.
+///
+/// [D178]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D178-slant-shears-the-box-above-its-floor.md
+pub static SLANT: Registry = Registry {
+    kind: "slant",
+    rows: &[
+        number(
+            "lean",
+            0.0,
+            None,
+            "how far a row moves right for each px it stands above the floor, in px; a row below it moves left",
+        ),
+        number(
+            "floor",
+            1.0,
+            None,
+            "where the line that stays put lies, as a share of the box's height from its top",
+        ),
+    ],
+};
+
 /// The properties of `repeat-tile`.
 pub static REPEAT_TILE: Registry = Registry {
     kind: "repeat-tile",
@@ -3695,7 +3717,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 67] = [
+pub static EFFECTS: [ItemKind; 68] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4548,6 +4570,19 @@ pub static EFFECTS: [ItemKind; 67] = [
         doc: "turns the layer's box in depth about its middle, by `swivel` about the upright \
               line and then `tilt` about the level one, and lays it where the default camera \
               for a canvas as wide as the box sees it",
+    },
+    ItemKind {
+        name: "slant",
+        role: Role::Effect,
+        registry: &SLANT,
+        primary: Primary::Property("lean"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "leans the layer's box sideways: each row moves right by `lean` px for each px \
+              it stands above the `floor` line, which stays put",
     },
     ItemKind {
         name: "repeat-tile",

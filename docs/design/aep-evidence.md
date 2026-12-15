@@ -914,3 +914,11 @@ Older `.aep` projects store `ADBE Gaussian Blur` ("Gaussian Blur (Legacy)") with
 |---|---|---|
 | B3D1. A positive swivel brings the layer's right side nearer, the right-handed turn about y down ([D177](decisions/D177-swivel-tilt-turns-the-layer-plane-before-a-default-camera.md)). | `nakkash diff` on `m843`, all 8 frames: content error `0.0015` with the swivel so, `0.0017` with no turn, `0.0018` with it turned over. | measured |
 | B3D2. A positive tilt brings the top nearer, turned after the swivel, seen from the default camera's distance for the box's width. | The same right-handed convention as B3D1; `m843`'s tilt ends before the logo shows and its logo is too small to tell the distance. | derived |
+
+## CC Slant
+
+`CC Slant` stores `-0000` (layer input) and `-0001` (Slant). `m618`, the one corpus sample with it, keeps only those two on twelve full-frame shape layers (slant `±22`, `±23`); its other parameters (stretching, height, floor) are never stored, so their indices are not known.
+
+| Belief | Evidence | Held, 2026-12-15 |
+|---|---|---|
+| CS1. A slant leans each row by slant / 100 px for each px it stands above the layer's bottom edge, which stays put; a negative slant moves the top left ([D178](decisions/D178-slant-shears-the-box-above-its-floor.md)). | `m618` at 3.0 s, slant `-23`: the reference edge at x = 923 … 1169 over rows 5 … 1075, 0.2299 px a row, the bottom unmoved; the rendered edge on the same pixels on all seven rows measured. | measured |

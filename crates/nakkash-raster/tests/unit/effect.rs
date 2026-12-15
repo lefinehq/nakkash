@@ -537,6 +537,45 @@ fn a_tilt_brings_the_top_nearer() {
     assert!(top > 400.0 && bottom < 400.0, "{top} {bottom}");
 }
 
+fn slant(lean: f32, floor: f32) -> Effect {
+    Effect::new(
+        "slant",
+        &[
+            ("lean", ParamValue::Number(lean)),
+            ("floor", ParamValue::Number(floor)),
+        ],
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_slant_leans_each_row_by_its_height_above_the_floor() {
+    let from = Rect::new(0.0, 0.0, 1920.0, 1080.0);
+    // The floor at the bottom by default: the bottom stays, the top moves
+    // by the lean times the box's height.
+    let map = slant(-0.23, 1.0).pin_map(from).unwrap();
+    for (p, want) in [
+        (Point::new(1170.0, 1080.0), Point::new(1170.0, 1080.0)),
+        (Point::new(1170.0, 0.0), Point::new(1170.0 - 248.4, 0.0)),
+        (Point::new(1170.0, 540.0), Point::new(1170.0 - 124.2, 540.0)),
+    ] {
+        let q = map.project(p).unwrap();
+        assert!((q - want).hypot() < 1e-3, "{p:?} -> {q:?}, not {want:?}");
+    }
+    // A floor in the middle moves the rows below it the other way.
+    let map = slant(0.5, 0.5).pin_map(from).unwrap();
+    let q = map.project(Point::new(100.0, 1080.0)).unwrap();
+    assert!((q - Point::new(-170.0, 1080.0)).hypot() < 1e-3, "{q:?}");
+}
+
+#[test]
+fn a_slant_grows_the_box_to_the_leaning_corners() {
+    let from = Rect::new(0.0, 0.0, 400.0, 300.0);
+    assert_eq!(slant(0.0, 1.0).grown(from), from.inflate(1.0, 1.0));
+    let grown = slant(0.5, 1.0).grown(from);
+    assert_eq!(grown, Rect::new(-1.0, -1.0, 551.0, 301.0));
+}
+
 #[test]
 fn a_swivel_tilt_seen_edge_on_or_through_the_eye_draws_nothing() {
     let from = Rect::new(0.0, 0.0, 400.0, 300.0);

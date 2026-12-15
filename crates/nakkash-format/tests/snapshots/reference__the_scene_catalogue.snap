@@ -5466,6 +5466,45 @@ expression: text
       "timed": false
     },
     {
+      "name": "slant",
+      "role": "effect",
+      "doc": "leans the layer's box sideways: each row moves right by `lean` px for each px it stands above the `floor` line, which stays put",
+      "primary": {
+        "property": "lean"
+      },
+      "properties": [
+        {
+          "name": "lean",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far a row moves right for each px it stands above the floor, in px; a row below it moves left"
+        },
+        {
+          "name": "floor",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "where the line that stays put lies, as a share of the box's height from its top"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "repeat-tile",
       "role": "effect",
       "doc": "repeats the layer's box around it, growing the box",

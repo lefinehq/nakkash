@@ -944,6 +944,36 @@ mod effects {
     }
 
     #[test]
+    fn cc_slant_leans_the_box_by_its_slant_as_a_share() {
+        let import = imported(vec![
+            group(
+                "CC Slant",
+                vec![
+                    Child::Property(number("CC Slant-0000", 1.0)),
+                    Child::Property(number("CC Slant-0001", -23.0)),
+                ],
+            ),
+            group(
+                "CC Slant",
+                vec![
+                    Child::Property(number("CC Slant-0001", 22.0)),
+                    Child::Property(number("CC Slant-0003", 50.0)),
+                ],
+            ),
+        ])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0], json!({"slant": -0.23}), "{fx}");
+        assert_eq!(fx[1], json!({"slant": 0.22}), "{fx}");
+        let unsupported = &import.mapping.unsupported;
+        assert_eq!(unsupported.len(), 1, "{unsupported:?}");
+        assert!(
+            unsupported[0].at.contains("CC Slant-0003"),
+            "{unsupported:?}"
+        );
+    }
+
+    #[test]
     fn basic_3d_turns_the_box_by_its_swivel_and_tilt() {
         let import = imported(vec![
             group(
