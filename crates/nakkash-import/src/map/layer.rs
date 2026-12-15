@@ -324,10 +324,8 @@ impl<'p> Walk<'p> {
             .iter()
             .any(|key| out.keys.contains_key(*key));
         if draws_nothing && out.keys.remove("finish").is_some() {
-            self.mapping.ignore(
-                STYLES,
-                "a finish on a layer that draws nothing of its own",
-            );
+            self.mapping
+                .ignore(STYLES, "a finish on a layer that draws nothing of its own");
         }
         if continuous
             && out.keys.contains_key("fx")

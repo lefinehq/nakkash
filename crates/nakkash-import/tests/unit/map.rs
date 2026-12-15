@@ -1672,7 +1672,11 @@ mod effects {
         assert_eq!(fx[0]["phase"], 694.0, "{fx}");
         assert_eq!(fx[0]["shape"], "square", "{fx}");
         assert_eq!(fx[0]["pinning"], "all", "{fx}");
-        assert!(import.mapping.by_what().is_empty(), "{:?}", import.mapping.by_what());
+        assert!(
+            import.mapping.by_what().is_empty(),
+            "{:?}",
+            import.mapping.by_what()
+        );
     }
 
     fn cc_radial_blur() -> EffectDefinition {
@@ -4462,7 +4466,10 @@ fn a_drop_shadow_style_becomes_a_finish_shadow() {
         shadow_group(
             true,
             vec![
-                Child::Property(property("dropShadow/mode2", Stream::Static(Value::Number(1.0)))),
+                Child::Property(property(
+                    "dropShadow/mode2",
+                    Stream::Static(Value::Number(1.0)),
+                )),
                 Child::Property(property(
                     "dropShadow/color",
                     Stream::Static(Value::Color(crate::model::Color {
@@ -4514,7 +4521,10 @@ fn a_drop_shadow_style_becomes_a_finish_shadow() {
     );
     let finishes = finishes_of(&res);
     assert_eq!(finishes.len(), 1, "{finishes:?}");
-    assert_eq!(res.json["slots"]["accent"]["color"], serde_json::json!([0.125, 0.5, 0.25, 1]));
+    assert_eq!(
+        res.json["slots"]["accent"]["color"],
+        serde_json::json!([0.125, 0.5, 0.25, 1])
+    );
     assert_eq!(
         finishes[0],
         serde_json::json!({
@@ -4743,7 +4753,9 @@ fn cc_composite_maps_modes_opacity_rgb_only_and_mix() {
             )));
         }
     }
-    sample.effects.insert("CC Composite".into(), definition.clone());
+    sample
+        .effects
+        .insert("CC Composite".into(), definition.clone());
     let plain = Options {
         plain: true,
         ..Options::default()
@@ -4794,10 +4806,7 @@ fn cc_composite_maps_modes_opacity_rgb_only_and_mix() {
                             Child::Property(number("CC Composite-0003", 0.0)),
                             Child::Group(group(
                                 "ADBE Effect Built In Params",
-                                vec![Child::Property(number(
-                                    "ADBE Effect Mask Opacity",
-                                    60.0,
-                                ))],
+                                vec![Child::Property(number("ADBE Effect Mask Opacity", 60.0))],
                             )),
                         ],
                     ))],
@@ -4807,7 +4816,11 @@ fn cc_composite_maps_modes_opacity_rgb_only_and_mix() {
         s.effects.insert("CC Composite".into(), definition.clone());
         let imp = import(&s, &Options::default()).expect("imports");
         let fx = &imp.json["layers"][1]["fx"][0];
-        assert_eq!(fx["composite-original"], serde_json::json!(mode_name), "code {code}");
+        assert_eq!(
+            fx["composite-original"],
+            serde_json::json!(mode_name),
+            "code {code}"
+        );
         assert_eq!(fx["rgb-only"], serde_json::json!("off"));
         assert_eq!(fx["opacity"], serde_json::json!(0.5));
         assert_eq!(fx["mix"], serde_json::json!(0.6));
@@ -4836,7 +4849,9 @@ fn cc_composite_maps_modes_opacity_rgb_only_and_mix() {
             )));
         }
     }
-    anim_sample.effects.insert("CC Composite".into(), definition.clone());
+    anim_sample
+        .effects
+        .insert("CC Composite".into(), definition.clone());
     let anim_imp = import(&anim_sample, &Options::default()).expect("imports");
     let anim_fx = &anim_imp.json["layers"][1]["fx"][0];
     assert!(anim_fx["anim"]["opacity"].is_array(), "{anim_fx:?}");
@@ -4961,7 +4976,9 @@ fn maps_adbe_minimax_parameters_and_defaults() {
             )));
         }
     }
-    sample.effects.insert("ADBE Minimax".into(), definition.clone());
+    sample
+        .effects
+        .insert("ADBE Minimax".into(), definition.clone());
     let plain = Options {
         plain: true,
         ..Options::default()
@@ -5017,10 +5034,7 @@ fn maps_adbe_minimax_parameters_and_defaults() {
                             Child::Property(number("ADBE Minimax-0005", edge_code)),
                             Child::Group(group(
                                 "ADBE Effect Built In Params",
-                                vec![Child::Property(number(
-                                    "ADBE Effect Mask Opacity",
-                                    40.0,
-                                ))],
+                                vec![Child::Property(number("ADBE Effect Mask Opacity", 40.0))],
                             )),
                         ],
                     ))],
@@ -5061,7 +5075,9 @@ fn maps_adbe_minimax_parameters_and_defaults() {
             )));
         }
     }
-    anim_sample.effects.insert("ADBE Minimax".into(), definition);
+    anim_sample
+        .effects
+        .insert("ADBE Minimax".into(), definition);
     let anim_imp = import(&anim_sample, &Options::default()).expect("imports");
     let anim_fx = &anim_imp.json["layers"][1]["fx"][0];
     assert!(anim_fx["anim"]["radius"].is_array(), "{anim_fx:?}");
@@ -5351,10 +5367,7 @@ fn echo_maps_parameters_and_operators() {
         name: "Echo".into(),
         parameters: vec![
             parameter("ADBE Echo-0000", Control::Layer),
-            parameter(
-                "ADBE Echo-0001",
-                slider(-1.0 / 30.0, -30_000.0, 30_000.0),
-            ),
+            parameter("ADBE Echo-0001", slider(-1.0 / 30.0, -30_000.0, 30_000.0)),
             parameter("ADBE Echo-0002", slider(1.0, 0.0, 30_000.0)),
             parameter("ADBE Echo-0003", slider(1.0, 0.0, 1.0)),
             parameter("ADBE Echo-0004", slider(1.0, 0.0, 100.0)),
@@ -5392,12 +5405,18 @@ fn echo_maps_parameters_and_operators() {
             )));
         }
     }
-    def_sample.effects.insert("ADBE Echo".into(), definition.clone());
+    def_sample
+        .effects
+        .insert("ADBE Echo".into(), definition.clone());
     let def_imp = import(&def_sample, &plain).expect("imports");
     let def_fx = &def_imp.json["layers"][1]["fx"][0];
     assert_eq!(def_fx, &serde_json::json!({"echo": 1}));
     assert!(
-        def_imp.mapping.unsupported.iter().all(|u| !u.at.contains("ADBE Echo")),
+        def_imp
+            .mapping
+            .unsupported
+            .iter()
+            .all(|u| !u.at.contains("ADBE Echo")),
         "{:?}",
         def_imp.mapping.unsupported
     );
@@ -5606,4 +5625,216 @@ fn emboss_maps_both_variants_parameters_and_animation() {
     let anim_fx = &variant_one.json["layers"][1]["fx"][0];
     assert_eq!(anim_fx["mix"], serde_json::json!(0.6));
     assert!(anim_fx["anim"]["relief"].is_array(), "{anim_fx:?}");
+}
+
+/// `ADBE Stroke` maps path mask links, `All Masks`, `Stroke Sequentially`,
+/// brush parameters, percent `Start`/`End`/`Spacing`, all three `Paint Style`s,
+/// and animated trim tracks with zero gaps.
+#[test]
+fn stroke_maps_paths_all_masks_styles_and_animation() {
+    use crate::model::{
+        Child, Color as AepColor, Control, EffectDefinition, Interpolation, Keyframe, MaskSettings,
+        Parameter, Path, Stream, Value, Vertex,
+    };
+    use crate::test_support::build::{group, property};
+
+    let parameter = |match_name: &str, control: Control| Parameter {
+        match_name: match_name.into(),
+        name: String::new(),
+        invisible: false,
+        animatable: true,
+        control,
+    };
+    let slider = |default: f64, min: f64, max: f64| Control::Slider {
+        default,
+        min: Some(min),
+        max: Some(max),
+        percent: false,
+    };
+    let number = |match_name: &str, n: f64| property(match_name, Stream::Static(Value::Number(n)));
+    let color = |match_name: &str, [r, g, b, a]: [f64; 4]| {
+        property(
+            match_name,
+            Stream::Static(Value::Color(AepColor { r, g, b, a })),
+        )
+    };
+    let key = |time: f64, n: f64| Keyframe {
+        time,
+        value: Value::Number(n),
+        in_interpolation: Interpolation::Linear,
+        out_interpolation: Interpolation::Linear,
+        in_ease: Vec::new(),
+        out_ease: Vec::new(),
+        spatial: None,
+        continuous: false,
+        auto_bezier: false,
+        roving: false,
+    };
+
+    let definition = EffectDefinition {
+        name: "ADBE Stroke".into(),
+        parameters: vec![
+            parameter("ADBE Stroke-0000", Control::Layer),
+            parameter("ADBE Stroke-0001", Control::Other { code: 12 }),
+            parameter("ADBE Stroke-0010", Control::Checkbox { default: false }),
+            parameter("ADBE Stroke-0011", Control::Checkbox { default: true }),
+            parameter(
+                "ADBE Stroke-0002",
+                Control::Color {
+                    default: AepColor {
+                        r: 1.0,
+                        g: 1.0,
+                        b: 1.0,
+                        a: 1.0,
+                    },
+                },
+            ),
+            parameter("ADBE Stroke-0003", slider(2.0, 0.0, 200.0)),
+            parameter("ADBE Stroke-0004", slider(0.75, 0.0, 1.0)),
+            parameter("ADBE Stroke-0005", slider(1.0, 0.0, 1.0)),
+            parameter("ADBE Stroke-0008", slider(0.0, 0.0, 100.0)),
+            parameter("ADBE Stroke-0009", slider(100.0, 0.0, 100.0)),
+            parameter("ADBE Stroke-0006", slider(15.0, 0.0, 100.0)),
+            parameter(
+                "ADBE Stroke-0007",
+                Control::Popup {
+                    default: 1,
+                    choices: vec![
+                        "On Original Image".into(),
+                        "On Transparent".into(),
+                        "Reveal Original Image".into(),
+                    ],
+                },
+            ),
+        ],
+    };
+
+    let mask_group = |name: &str, id: u32| {
+        Child::Group(crate::model::Group {
+            name: Some(name.into()),
+            mask: Some(MaskSettings {
+                inverted: false,
+                motion_blur: 0,
+                linear_falloff: false,
+                mode: 0,
+                id,
+            }),
+            ..group(
+                "ADBE Mask Atom",
+                vec![Child::Property(property(
+                    "ADBE Mask Shape",
+                    Stream::Static(Value::Path(Path {
+                        closed: false,
+                        vertices: vec![
+                            Vertex {
+                                point: [0.0, 0.0],
+                                in_tangent: [0.0, 0.0],
+                                out_tangent: [0.0, 0.0],
+                            },
+                            Vertex {
+                                point: [100.0, 0.0],
+                                in_tangent: [0.0, 0.0],
+                                out_tangent: [0.0, 0.0],
+                            },
+                        ],
+                    })),
+                ))],
+            )
+        })
+    };
+
+    // Case 1: Named mask Path (id 2), On Transparent (style 2), red brush,
+    // hardness 0.95, spacing 0, animated End.
+    let mut s1 = sample_project();
+    for item in &mut s1.items {
+        if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+            c.layers[0].properties.children.push(Child::Group(group(
+                "ADBE Mask Parade",
+                vec![mask_group("First", 1), mask_group("Target", 2)],
+            )));
+            c.layers[0].properties.children.push(Child::Group(group(
+                "ADBE Effect Parade",
+                vec![Child::Group(group(
+                    "ADBE Stroke",
+                    vec![
+                        Child::Property(property(
+                            "ADBE Stroke-0001",
+                            Stream::Static(Value::Mask(2)),
+                        )),
+                        Child::Property(color("ADBE Stroke-0002", [1.0, 0.0, 0.0, 1.0])),
+                        Child::Property(number("ADBE Stroke-0003", 14.1)),
+                        Child::Property(number("ADBE Stroke-0004", 0.95)),
+                        Child::Property(number("ADBE Stroke-0005", 0.8)),
+                        Child::Property(number("ADBE Stroke-0008", 25.0)),
+                        Child::Property(property(
+                            "ADBE Stroke-0009",
+                            Stream::Animated(vec![key(0.0, 0.0), key(1.0, 100.0)]),
+                        )),
+                        Child::Property(number("ADBE Stroke-0006", 0.0)),
+                        Child::Property(number("ADBE Stroke-0007", 2.0)),
+                    ],
+                ))],
+            )));
+        }
+    }
+    let plain = Options {
+        plain: true,
+        ..Options::default()
+    };
+    s1.effects.insert("ADBE Stroke".into(), definition.clone());
+    let imp1 = import(&s1, &plain).expect("imports");
+    assert!(
+        imp1.mapping
+            .unsupported
+            .iter()
+            .all(|u| !u.at.contains("ADBE Stroke")),
+        "{:?}",
+        imp1.mapping.unsupported
+    );
+    let fx1 = &imp1.json["layers"][1]["fx"][0];
+    assert_eq!(fx1["stroke"], serde_json::json!(14.1));
+    assert_eq!(fx1["along"], serde_json::json!("target"));
+    assert_eq!(fx1["color"], serde_json::json!([1, 0, 0, 1]));
+    assert_eq!(fx1["hardness"], serde_json::json!(0.95));
+    assert_eq!(fx1["opacity"], serde_json::json!(0.8));
+    assert_eq!(fx1["start"], serde_json::json!(0.25));
+    assert_eq!(fx1["spacing"], serde_json::json!(0));
+    assert_eq!(fx1["style"], serde_json::json!("on-transparent"));
+    assert!(fx1["anim"]["end"].is_array(), "{fx1:?}");
+
+    // Case 2: All Masks = on with Path = 0, Stroke Sequentially = off, Reveal Original (style 3).
+    let mut s2 = sample_project();
+    for item in &mut s2.items {
+        if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+            c.layers[0].properties.children.push(Child::Group(group(
+                "ADBE Effect Parade",
+                vec![Child::Group(group(
+                    "ADBE Stroke",
+                    vec![
+                        Child::Property(number("ADBE Stroke-0001", 0.0)),
+                        Child::Property(number("ADBE Stroke-0010", 1.0)),
+                        Child::Property(number("ADBE Stroke-0011", 0.0)),
+                        Child::Property(number("ADBE Stroke-0003", 21.7)),
+                        Child::Property(number("ADBE Stroke-0007", 3.0)),
+                    ],
+                ))],
+            )));
+        }
+    }
+    s2.effects.insert("ADBE Stroke".into(), definition);
+    let imp2 = import(&s2, &plain).expect("imports");
+    assert!(
+        imp2.mapping
+            .unsupported
+            .iter()
+            .all(|u| !u.at.contains("ADBE Stroke")),
+        "{:?}",
+        imp2.mapping.unsupported
+    );
+    let fx2 = &imp2.json["layers"][1]["fx"][0];
+    assert_eq!(fx2["stroke"], serde_json::json!(21.7));
+    assert!(fx2.get("along").is_none(), "{fx2:?}");
+    assert_eq!(fx2["all-masks"], serde_json::json!("on"));
+    assert_eq!(fx2["sequential"], serde_json::json!("off"));
+    assert_eq!(fx2["style"], serde_json::json!("reveal-original"));
 }

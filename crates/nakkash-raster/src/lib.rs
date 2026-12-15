@@ -65,6 +65,7 @@ mod solid;
 mod sound;
 mod sphere;
 mod starfield;
+mod stroke;
 mod style;
 pub mod taper;
 mod total;
@@ -83,23 +84,23 @@ pub use colour::{
 pub use composite::{BoxCover, OPERATIONS, Operation, OperationSpec, SolidComposite};
 pub use cycle::ColorCycle;
 pub use directional::{DirectionalBlur, Parallels};
-pub use echo::EchoSample;
 pub use distort::{
     BezierWarp, DisplacementMap, Distortion, Lay, LensDistortion, LensField, MapLevel, Mirror,
     MotionTile, Pinning, PolarCoordinates, RepeatTile, RoundLens, Spherize, TURBULENCE_Y_SEED,
-    Tiling, Turbulence, TurbulentDisplace, WARP_PIECES, WarpMesh, WavePinning, WaveShape,
-    WaveWarp, Wrap, distortion_box,
+    Tiling, Turbulence, TurbulentDisplace, WARP_PIECES, WarpMesh, WavePinning, WaveShape, WaveWarp,
+    Wrap, distortion_box,
 };
+pub use echo::EchoSample;
 pub use effect::{
     Apply, Curve, Drawing, EFFECTS, Effect, EffectContext, EffectSpec, Growth, Input, Move,
     ParamSpec, ParamType, ParamValue, Reach, Space,
 };
 pub use extract::{EXTRACT_LEVELS, Extract};
+pub use finish::SIGMA_PER_SHADOW_SIZE;
 pub use generate::{
     BLOCK_SEED, Beam, BeamStroke, BlockDissolve, FourColor, Fractal, FractalNoise, GridLines,
     IrisWipe, LinearWipe, NOISE_CELL, NoiseKind, Overflow, Ramp, VenetianBlinds,
 };
-pub use finish::SIGMA_PER_SHADOW_SIZE;
 pub use homography::Homography;
 pub use identity::{frame_identity, reused as drawings_reused, verify_hit};
 pub use image::Image;
@@ -123,11 +124,12 @@ pub use projected::{Filter, Landing};
 pub use radial::{
     Fade as RadialFade, RadialBlur, RadialKind, Rays, Ring, Rings, Stretch as RadialStretch,
 };
-pub use roughen::{RoughenEdge, RoughenEdges};
 pub use render::{Quality, RenderOptions, Simd, render, render_on, render_with, simd_level};
+pub use roughen::{RoughenEdge, RoughenEdges};
 pub use solid::{PROFILES, Profile, SolidDraw, profile_index};
 pub use sound::{Heard, level};
 pub use sphere::SphereDraw;
+pub use stroke::{PaintStyle, Stroke};
 pub use style::{
     CAPS, Cap, Color, Dashes, DrawStyle, FILL_RULES, FillRule, Gradient, GradientShape, JOINS,
     Join, Paint, Stop, StrokeStyle, WIDTH_SPACES, WidthSpace,

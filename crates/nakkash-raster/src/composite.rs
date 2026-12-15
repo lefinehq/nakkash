@@ -364,7 +364,14 @@ pub(crate) fn composite_original(
             return;
         }
         let i = i as u32;
-        *curr = composite_pixel(*curr, *orig, opacity, mode, rgb_only, [i % width, i / width]);
+        *curr = composite_pixel(
+            *curr,
+            *orig,
+            opacity,
+            mode,
+            rgb_only,
+            [i % width, i / width],
+        );
     });
 }
 
@@ -382,11 +389,7 @@ pub(crate) fn composite_pixel(
     let orig = held(orig);
     let opacity = opacity.clamp(0.0, 1.0);
     let keep_alpha = |p: Pixel| {
-        if rgb_only {
-            with_alpha(p, curr[3])
-        } else {
-            p
-        }
+        if rgb_only { with_alpha(p, curr[3]) } else { p }
     };
     let out = match mode {
         "copy" => {
@@ -403,12 +406,8 @@ pub(crate) fn composite_pixel(
             curr,
             at,
         )),
-        "linear-burn" => {
-            keep_alpha(blend_over(curr, orig.map(|c| c * opacity), linear_burn))
-        }
-        "vivid-light" => {
-            keep_alpha(blend_over(curr, orig.map(|c| c * opacity), vivid_light))
-        }
+        "linear-burn" => keep_alpha(blend_over(curr, orig.map(|c| c * opacity), linear_burn)),
+        "vivid-light" => keep_alpha(blend_over(curr, orig.map(|c| c * opacity), vivid_light)),
         "pin-light" => keep_alpha(blend_over(curr, orig.map(|c| c * opacity), pin_light)),
         "hard-mix" => keep_alpha(blend_over(curr, orig.map(|c| c * opacity), hard_mix)),
         "stencil-alpha" | "stencil-luma" | "silhouette-alpha" | "silhouette-luma" => {

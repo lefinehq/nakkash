@@ -983,6 +983,7 @@ impl<'a> Painter<'a> {
             time: layer.time,
             sound: effect.sound().cloned(),
             outline: effect.outline().cloned(),
+            outlines: effect.outlines().to_vec(),
             totals: effect.totals().to_vec(),
             original: None,
         })
@@ -1128,13 +1129,8 @@ impl<'a> Painter<'a> {
             if effect.is_echo() {
                 self.apply_echo_surface(&mut changed, effect, transform)?;
             } else {
-                let space = self.space_with_original(
-                    effect,
-                    transform,
-                    filter,
-                    bounds,
-                    original.as_ref(),
-                )?;
+                let space =
+                    self.space_with_original(effect, transform, filter, bounds, original.as_ref())?;
                 changed.effect(effect, &space, self.accel)?;
             }
             bounds = bounds.map(|b| effect.grown(b));
@@ -1390,12 +1386,7 @@ impl<'a> Painter<'a> {
             t = (t * scale).floor();
             bt = (bt * scale).floor();
         }
-        [
-            l as u16,
-            t as u16,
-            (w + l + r) as u16,
-            (h + t + bt) as u16,
-        ]
+        [l as u16, t as u16, (w + l + r) as u16, (h + t + bt) as u16]
     }
 
     /// The plane a flat layer is drawn on when its effects read anywhere in
@@ -1931,7 +1922,10 @@ impl<'a> Painter<'a> {
         let original = match after.iter().any(Effect::reads_original) {
             true => {
                 let mut orig = self.drawn_alone_surface(&layer.children, transform)?;
-                match (self.cut(&layer.masks, transform, orig.is_held())?, self.accel) {
+                match (
+                    self.cut(&layer.masks, transform, orig.is_held())?,
+                    self.accel,
+                ) {
                     (Some(Kept::Held(kept)), Some(accel)) => orig.cut_by(&kept, accel)?,
                     (Some(Kept::Values(kept)), _) => orig.cut(&kept, self.accel)?,
                     _ => {}
@@ -2483,7 +2477,11 @@ impl Steps<'_> {
         let on_canvas = !layer.masks.is_empty() || !layer.motion.is_empty() || floated_children;
         let (drawing, on_pixels) = match reads < layer.effects.len() || on_canvas {
             true => {
-                let moves = match layer.effects.iter().any(|e| e.reads_original() || e.is_echo()) {
+                let moves = match layer
+                    .effects
+                    .iter()
+                    .any(|e| e.reads_original() || e.is_echo())
+                {
                     true => 0,
                     false => layer.effects[..reads]
                         .iter()

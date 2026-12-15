@@ -98,6 +98,7 @@ impl System {
             time,
             sound: None,
             outline: None,
+            outlines: Vec::new(),
             totals: births
                 .into_iter()
                 .map(|total| (0, std::sync::Arc::new(total)))

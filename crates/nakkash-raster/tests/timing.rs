@@ -253,6 +253,7 @@ fn effect_ms(effect: &Effect, pixels: &Pixels, threads: usize, runs: usize) -> (
         time: 0.5,
         sound: None,
         outline: None,
+        outlines: Vec::new(),
         totals: Vec::new(),
         original: None,
     };

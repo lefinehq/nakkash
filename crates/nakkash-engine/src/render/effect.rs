@@ -8,7 +8,9 @@
 
 use nakkash_format::{Diagnostic, Kind, Result, Value};
 use nakkash_raster::kurbo::Affine;
-use nakkash_raster::{BlendMode, Curve, Effect, Finish, ParamValue, ShadowFinish, Total, TotalPiece};
+use nakkash_raster::{
+    BlendMode, Curve, Effect, Finish, ParamValue, ShadowFinish, Total, TotalPiece,
+};
 use nakkash_scene::pin::{CORNER_PIN, Corner, Pin};
 use nakkash_scene::{Integral, ItemState, NodeState};
 
@@ -37,10 +39,21 @@ pub(super) fn effects_up_to(
         .map(|(i, item)| {
             let effect = effect(item, node.seconds).map_err(|e| e.under(format!("fx[{i}]")))?;
             let mask = outlines.get(i).copied().flatten();
-            Ok(match mask.and_then(|m| node.mask.get(m)) {
+            let effect = match mask.and_then(|m| node.mask.get(m)) {
                 Some(mask) => effect.with_outline(to * super::mask::outline(mask)),
                 None => effect,
-            })
+            };
+            let effect = if item.kind.outline.is_some()
+                && item
+                    .kind
+                    .setting("all-masks")
+                    .is_some_and(|_| item.setting("all-masks") == "on")
+            {
+                effect.with_outlines(node.mask.iter().map(|m| to * super::mask::outline(m)))
+            } else {
+                effect
+            };
+            Ok(effect)
         })
         .collect::<Result<Vec<_>>>()?;
     if limit.is_none() {

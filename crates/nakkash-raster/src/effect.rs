@@ -25,6 +25,7 @@ use crate::accel::Resident;
 use crate::homography::Homography;
 use crate::list::Node;
 use crate::pixels::Pixels;
+use crate::stroke;
 use crate::style::Color;
 use crate::total::Total;
 use crate::{
@@ -269,6 +270,9 @@ pub struct Space {
     /// The outline the effect follows, if it follows one: one of the
     /// layer's masks, in the layer's own coordinates.
     pub outline: Option<std::sync::Arc<BezPath>>,
+    /// All outlines on the effect's layer, in order and in the layer's own
+    /// coordinates.
+    pub outlines: Vec<std::sync::Arc<BezPath>>,
     /// The running totals of the parameters that have one, each by the
     /// parameter's index ([`Effect::with_total`]).
     pub totals: Vec<(usize, std::sync::Arc<Total>)>,
@@ -4104,6 +4108,89 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "stroke",
+        params: &[
+            ParamSpec {
+                name: "color",
+                default: ParamValue::Color(Color::WHITE),
+                range: None,
+                choices: &[],
+                doc: "the stroke's colour",
+            },
+            ParamSpec {
+                name: "width",
+                default: ParamValue::Number(2.0),
+                range: Some((0.0, 200.0)),
+                choices: &[],
+                doc: "how wide the brush is, in px",
+            },
+            ParamSpec {
+                name: "hardness",
+                default: ParamValue::Number(0.75),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how sharp the brush edge is, 0 soft to 1 hard",
+            },
+            ParamSpec {
+                name: "opacity",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how opaque the stroke is, 0 to 1",
+            },
+            ParamSpec {
+                name: "start",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "where along the outline the stroke starts, 0 to 1",
+            },
+            ParamSpec {
+                name: "end",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "where along the outline the stroke ends, 0 to 1",
+            },
+            ParamSpec {
+                name: "spacing",
+                default: ParamValue::Number(0.15),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how far apart brush dabs sit as a share of brush size, 0 to 1",
+            },
+            ParamSpec {
+                name: "all-masks",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "whether to stroke every mask on the layer instead of only `along`",
+            },
+            ParamSpec {
+                name: "sequential",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["on", "off"],
+                doc: "with multiple outlines or subpaths, whether `start` to `end` \
+                      runs across them in sequence (`on`) or along each one (`off`)",
+            },
+            ParamSpec {
+                name: "style",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["on-original", "on-transparent", "reveal-original"],
+                doc: "how the stroke combines with the layer: over it (`on-original`), \
+                      alone (`on-transparent`), or revealing the layer under it (`reveal-original`)",
+            },
+        ],
+        doc: "draws a soft round brush along one or all of the layer's mask outlines",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: stroke::stroke,
+        },
+    },
+    EffectSpec {
         name: "mosaic",
         params: &[
             ParamSpec {
@@ -4402,6 +4489,7 @@ pub struct Effect {
     echoes: Vec<echo::EchoSample>,
     sound: Option<std::sync::Arc<crate::sound::Heard>>,
     outline: Option<std::sync::Arc<BezPath>>,
+    outlines: Vec<std::sync::Arc<BezPath>>,
     totals: Vec<(usize, std::sync::Arc<Total>)>,
     rest: Option<Rect>,
     moments: Vec<Vec<ParamValue>>,
@@ -4412,13 +4500,8 @@ pub struct Effect {
 /// still draws the same at every time and its frames are known to repeat.
 /// A test runs every effect at two times and fails for one that changes
 /// without being here.
-pub(crate) const READS_TIME: &[&str] = &[
-    "particles",
-    "grain",
-    "add-noise",
-    "starfield",
-    "wave-warp",
-];
+pub(crate) const READS_TIME: &[&str] =
+    &["particles", "grain", "add-noise", "starfield", "wave-warp"];
 
 impl Effect {
     /// Writes what the effect is into `h`, for its layer's identity: its
@@ -4439,6 +4522,7 @@ impl Effect {
             echoes: _,
             sound,
             outline,
+            outlines,
             totals,
             rest,
             moments,
@@ -4466,6 +4550,7 @@ impl Effect {
             h.f32(*rate);
         });
         h.option(outline.as_deref(), |h, path| h.path(path));
+        h.all(outlines, |h, path| h.path(path));
         h.all(totals, |h, (at, total)| {
             h.u64(*at as u64);
             total.ident(h);
@@ -4540,6 +4625,7 @@ impl Effect {
             echoes: Vec::new(),
             sound: None,
             outline: None,
+            outlines: Vec::new(),
             totals: Vec::new(),
             rest: None,
             moments: Vec::new(),
@@ -4726,6 +4812,13 @@ impl Effect {
         self
     }
 
+    /// The effect following every outline in `outlines`, in order and in the
+    /// layer's own coordinates.
+    pub fn with_outlines(mut self, outlines: impl IntoIterator<Item = BezPath>) -> Effect {
+        self.outlines = outlines.into_iter().map(std::sync::Arc::new).collect();
+        self
+    }
+
     /// Its point parameters moved by `by`, for effects run in other
     /// coordinates than those their points are given in, as a collapsed
     /// shape or text layer's are (D120). A point that places something is
@@ -4752,6 +4845,11 @@ impl Effect {
     /// The outline it follows, if any.
     pub fn outline(&self) -> Option<&std::sync::Arc<BezPath>> {
         self.outline.as_ref()
+    }
+
+    /// Every outline attached to this effect ([`Effect::with_outlines`]).
+    pub fn outlines(&self) -> &[std::sync::Arc<BezPath>] {
+        &self.outlines
     }
 
     /// The sound it reads, if any.

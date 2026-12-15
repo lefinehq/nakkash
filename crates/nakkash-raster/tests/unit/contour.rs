@@ -108,6 +108,7 @@ fn white_square() -> (Pixels, Space) {
         time: 0.0,
         sound: None,
         outline: None,
+        outlines: Vec::new(),
         totals: Vec::new(),
         original: None,
     };

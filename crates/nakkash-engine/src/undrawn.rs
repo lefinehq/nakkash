@@ -61,8 +61,7 @@ impl Undrawn {
 /// [D112]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D112-a-colour-overlay-laid-by-normal-is-drawn-as-its-layer-last.md
 /// [D171]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D171-layer-finish-shadows-render-where-the-layer-lands.md
 pub fn drawn(item: &Item) -> bool {
-    item.kind.name == "shadow"
-        || (item.kind.name == "overlay" && item.setting("mode") == "normal")
+    item.kind.name == "shadow" || (item.kind.name == "overlay" && item.setting("mode") == "normal")
 }
 
 impl fmt::Display for Undrawn {

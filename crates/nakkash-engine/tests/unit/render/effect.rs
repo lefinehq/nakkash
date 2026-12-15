@@ -368,3 +368,37 @@ fn echo_renders_collapsed_3d_comp_span_and_mix_scenes() {
     assert!(img_in.pixel(29, 32).unwrap()[1] > 100);
     assert!(img_in.pixel(42, 32).unwrap()[1] > 100);
 }
+
+#[test]
+fn stroke_effect_renders_named_mask_and_all_masks_across_styles() {
+    // 1. Named `along` mask with `mode: "none"` and `on-original`.
+    let named = r##"{"nakkash":1,"size":"64x64","fps":10,"dur":"1s","bg":"#000000","layers":[
+      {"id":"pad","rect":"64x64","fill":"#0000FF","at":"32 32",
+       "mask":[{"mask":"M10,16 L54,16","id":"top","mode":"none"},
+               {"mask":"M10,48 L54,48","id":"bot","mode":"none"}],
+       "fx":[{"stroke":6,"along":"top","color":"#FF0000","hardness":1,"style":"on-original"}]}]}"##;
+    let img_named = session(named).render(0.0).unwrap();
+    assert_eq!(img_named.pixel(32, 16), Some([255, 0, 0, 255]));
+    assert_eq!(img_named.pixel(32, 48), Some([0, 0, 255, 255]));
+
+    // 2. `all-masks: "on"` strokes every mask (`mode: "none"`) with `sequential: "off"`.
+    let all_masks = r##"{"nakkash":1,"size":"64x64","fps":10,"dur":"1s","bg":"#000000","layers":[
+      {"id":"pad","rect":"64x64","fill":"#0000FF","at":"32 32",
+       "mask":[{"mask":"M10,16 L54,16","mode":"none"},
+               {"mask":"M10,48 L54,48","mode":"none"}],
+       "fx":[{"stroke":6,"all-masks":"on","sequential":"off","end":0.5,"color":"#00FF00","hardness":1,"style":"on-transparent"}]}]}"##;
+    let img_all = session(all_masks).render(0.0).unwrap();
+    assert_eq!(img_all.pixel(20, 16), Some([0, 255, 0, 255]));
+    assert_eq!(img_all.pixel(20, 48), Some([0, 255, 0, 255]));
+    assert_eq!(img_all.pixel(44, 16), Some([0, 0, 0, 255]));
+    assert_eq!(img_all.pixel(32, 32), Some([0, 0, 0, 255]));
+
+    // 3. `reveal-original` keeps original colour along the stroke only.
+    let reveal = r##"{"nakkash":1,"size":"64x64","fps":10,"dur":"1s","bg":"#000000","layers":[
+      {"id":"pad","rect":"64x64","fill":"#00FFFF","at":"32 32",
+       "mask":[{"mask":"M10,32 L54,32","id":"mid","mode":"none"}],
+       "fx":[{"stroke":6,"along":"mid","hardness":1,"style":"reveal-original"}]}]}"##;
+    let img_rev = session(reveal).render(0.0).unwrap();
+    assert_eq!(img_rev.pixel(32, 32), Some([0, 255, 255, 255]));
+    assert_eq!(img_rev.pixel(32, 10), Some([0, 0, 0, 255]));
+}

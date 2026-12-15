@@ -980,6 +980,11 @@ const ECHO_OPERATORS: &[(i64, &str)] = &[
     (6, "in-front"),
     (7, "blend"),
 ];
+const STROKE_STYLES: &[(i64, &str)] = &[
+    (1, "on-original"),
+    (2, "on-transparent"),
+    (3, "reveal-original"),
+];
 /// How a radial blur's samples along a streak, its quality, change what it
 /// draws: not at all, as the scene sees it.
 const SAMPLED_STREAK: &str =
@@ -1242,8 +1247,8 @@ const SHAPES_OF_RANGE: &[(i64, &str)] = &[
 ];
 
 use Convert::{
-    Angles, Color, FromRest, Level, LightAngle, Number, OfWidth, Path, Percent, Point, PointPercent,
-    Times,
+    Angles, Color, FromRest, Level, LightAngle, Number, OfWidth, Path, Percent, Point,
+    PointPercent, Times,
 };
 use Missing::{Absent, CameraPosition, CameraZoom, CompCentre, Parameter, SourceCentre};
 
@@ -1883,7 +1888,12 @@ const SHADOW_KNOCKOUT: &[(i64, &str)] = &[(0, "off"), (1, "on")];
 macro_rules! shadow_style_rows {
     ($angle:expr) => {
         &[
-            row("dropShadow/mode2", To::Setting("mode", SHADOW_STYLE_MODES), Number, Absent),
+            row(
+                "dropShadow/mode2",
+                To::Setting("mode", SHADOW_STYLE_MODES),
+                Number,
+                Absent,
+            ),
             row("dropShadow/color", To::Prop("color"), Color, Absent),
             row("dropShadow/opacity", To::Prop("opacity"), Percent, Absent),
             row(
@@ -6177,6 +6187,53 @@ pub(super) static KINDS: &[Kind] = &[
             row("ADBE Emboss-0002", To::Prop("relief"), Number, Parameter),
             row("ADBE Emboss-0003", To::Prop("contrast"), Number, Parameter),
             row("ADBE Emboss-0004", To::Prop("blend"), Percent, Parameter),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Stroke",
+        item: "stroke",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Stroke-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Stroke-0001", To::Outline, Number, Absent),
+            row(
+                "ADBE Stroke-0010",
+                To::Setting("all-masks", OFF_ON),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Stroke-0011",
+                To::Setting("sequential", ON_OFF),
+                Number,
+                Parameter,
+            ),
+            row("ADBE Stroke-0002", To::Prop("color"), Color, Parameter),
+            row("ADBE Stroke-0003", To::Prop("width"), Number, Parameter),
+            row("ADBE Stroke-0004", To::Prop("hardness"), Number, Parameter),
+            row("ADBE Stroke-0005", To::Prop("opacity"), Number, Parameter),
+            row("ADBE Stroke-0008", To::Prop("start"), Percent, Parameter),
+            row("ADBE Stroke-0009", To::Prop("end"), Percent, Parameter),
+            row("ADBE Stroke-0006", To::Prop("spacing"), Percent, Parameter),
+            row(
+                "ADBE Stroke-0007",
+                To::Setting("style", STROKE_STYLES),
+                Number,
+                Parameter,
+            ),
             row(
                 "ADBE Force CPU GPU",
                 To::Ignore("where the original renders it"),

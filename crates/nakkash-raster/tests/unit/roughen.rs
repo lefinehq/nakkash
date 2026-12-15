@@ -174,14 +174,21 @@ fn all_eight_edge_modes_produce_distinct_valid_outputs_and_colour_modes_tint_bor
         );
         assert_premultiplied_valid(&out);
         // Far exterior stays empty; deep interior (> 4 * sigma) keeps original colour.
-        assert_eq!(out.get(1, 1), [0.0; 4], "edge mode {edge} leaked to background");
+        assert_eq!(
+            out.get(1, 1),
+            [0.0; 4],
+            "edge mode {edge} leaked to background"
+        );
         assert_eq!(
             out.get(64, 64),
             [0.2, 0.6, 0.9, 1.0],
             "edge mode {edge} altered deep interior"
         );
         // Edge boundary actually changed from base.
-        assert!(total_diff(&out, &base) > 10.0, "edge mode {edge} changed too little");
+        assert!(
+            total_diff(&out, &base) > 10.0,
+            "edge mode {edge} changed too little"
+        );
         outputs.push(out);
     }
 
@@ -306,7 +313,8 @@ fn sharpness_scale_offset_complexity_evolution_seed_and_transform_all_affect_res
     reseeded[9] = ParamValue::Number(42.0);
     assert!(total_diff(&ref_out, &eval_with(reseeded, Affine::IDENTITY)) > 5.0);
 
-    let xform = Affine::translate((12.0, 8.0)) * Affine::rotate(0.4) * Affine::scale_non_uniform(1.5, 0.7);
+    let xform =
+        Affine::translate((12.0, 8.0)) * Affine::rotate(0.4) * Affine::scale_non_uniform(1.5, 0.7);
     let xformed = eval_with(d_params, xform);
     assert_premultiplied_valid(&xformed);
     assert!(total_diff(&ref_out, &xformed) > 5.0);

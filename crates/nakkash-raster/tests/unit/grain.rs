@@ -13,6 +13,7 @@ fn at(time: f64) -> Space {
         time,
         sound: None,
         outline: None,
+        outlines: Vec::new(),
         totals: Vec::new(),
         original: None,
     }

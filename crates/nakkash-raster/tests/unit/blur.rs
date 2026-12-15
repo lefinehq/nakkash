@@ -12,6 +12,7 @@ const ONE: Space = Space {
     time: 0.0,
     sound: None,
     outline: None,
+    outlines: Vec::new(),
     totals: Vec::new(),
     original: None,
 };
@@ -89,6 +90,7 @@ fn a_blur_scales_with_the_layer() {
         time: 0.0,
         sound: None,
         outline: None,
+        outlines: Vec::new(),
         totals: Vec::new(),
         original: None,
     };

@@ -12,6 +12,7 @@ const ONE: Space = Space {
     time: 0.0,
     sound: None,
     outline: None,
+    outlines: Vec::new(),
     totals: Vec::new(),
     original: None,
 };
@@ -73,6 +74,7 @@ fn a_ramp_draws_only_where_the_layer_is_and_moves_with_it() {
         time: 0.0,
         sound: None,
         outline: None,
+        outlines: Vec::new(),
         totals: Vec::new(),
         original: None,
     };

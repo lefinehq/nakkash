@@ -173,7 +173,16 @@ fn eval_edge(ab: f32, u: f32, v: f32, plan: &RoughenEdges) -> (f32, f32) {
 
     match plan.edge {
         RoughenEdge::Roughen | RoughenEdge::RoughenColor => {
-            let f = fbm(u, v, plan.evolution, plan.complexity, plan.seed, 0, 0.58, OctaveShape::Raw);
+            let f = fbm(
+                u,
+                v,
+                plan.evolution,
+                plan.complexity,
+                plan.seed,
+                0,
+                0.58,
+                OctaveShape::Raw,
+            );
             let signed = ((f - 0.5) * 2.5).clamp(-1.0, 1.0);
             let val = ab + plan.influence * env * 1.5 * signed;
             let a_out = threshold(val, gain);
@@ -184,14 +193,32 @@ fn eval_edge(ab: f32, u: f32, v: f32, plan: &RoughenEdges) -> (f32, f32) {
             (a_out, color_mix)
         }
         RoughenEdge::Cut => {
-            let f = fbm(u, v, plan.evolution, plan.complexity, plan.seed, 0, 0.58, OctaveShape::Raw);
+            let f = fbm(
+                u,
+                v,
+                plan.evolution,
+                plan.complexity,
+                plan.seed,
+                0,
+                0.58,
+                OctaveShape::Raw,
+            );
             let d = ((f - 0.5) * 2.5).clamp(-1.0, 1.0);
             let signed = (d.signum() * d.abs().powf(0.75) - 0.12).clamp(-1.0, 1.0);
             let val = ab + plan.influence * env * 1.5 * signed;
             (threshold(val, gain), 0.0)
         }
         RoughenEdge::Spiky => {
-            let f = fbm(u, v, plan.evolution, plan.complexity, plan.seed, 0, 0.58, OctaveShape::Ridged);
+            let f = fbm(
+                u,
+                v,
+                plan.evolution,
+                plan.complexity,
+                plan.seed,
+                0,
+                0.58,
+                OctaveShape::Ridged,
+            );
             let signed = ((f - 0.35) * 2.8).clamp(-1.0, 1.0);
             let val = ab + plan.influence * env * 1.8 * signed;
             (threshold(val, gain), 0.0)
@@ -271,42 +298,47 @@ pub(crate) fn roughen_edges(pixels: &mut Pixels, values: &[ParamValue], space: &
 
     let width = usize::from(pixels.width());
     let blurred_data = blurred.data();
-    par::rows(pixels.data_mut(), width, || (), |y, row, ()| {
-        let row_offset = y * width;
-        for (x, p) in row.iter_mut().enumerate() {
-            let orig = *p;
-            let a0 = orig[3].clamp(0.0, 1.0);
-            let b = blurred_data[row_offset + x];
-            let ab = b[3].clamp(0.0, 1.0);
-            if ab <= 1e-6 {
-                *p = [0.0; 4];
-                continue;
-            }
-            if ab >= 1.0 - 1e-6 && a0 >= 1.0 - 1e-6 {
-                continue;
-            }
+    par::rows(
+        pixels.data_mut(),
+        width,
+        || (),
+        |y, row, ()| {
+            let row_offset = y * width;
+            for (x, p) in row.iter_mut().enumerate() {
+                let orig = *p;
+                let a0 = orig[3].clamp(0.0, 1.0);
+                let b = blurred_data[row_offset + x];
+                let ab = b[3].clamp(0.0, 1.0);
+                if ab <= 1e-6 {
+                    *p = [0.0; 4];
+                    continue;
+                }
+                if ab >= 1.0 - 1e-6 && a0 >= 1.0 - 1e-6 {
+                    continue;
+                }
 
-            let lp = plan.back * Point::new(x as f64 + 0.5, y as f64 + 0.5);
-            let u = (lp.x as f32 - plan.offset[0]) / plan.cell[0];
-            let v = (lp.y as f32 - plan.offset[1]) / plan.cell[1];
-            let (a_out, color_mix) = eval_edge(ab, u, v, &plan);
-            if a_out <= 0.0 {
-                *p = [0.0; 4];
-                continue;
-            }
+                let lp = plan.back * Point::new(x as f64 + 0.5, y as f64 + 0.5);
+                let u = (lp.x as f32 - plan.offset[0]) / plan.cell[0];
+                let v = (lp.y as f32 - plan.offset[1]) / plan.cell[1];
+                let (a_out, color_mix) = eval_edge(ab, u, v, &plan);
+                if a_out <= 0.0 {
+                    *p = [0.0; 4];
+                    continue;
+                }
 
-            for c in 0..3 {
-                let blur_straight = (b[c] / ab).clamp(0.0, 1.0);
-                // Preserve crisp interior straight RGB while filling outward
-                // protrusions from the blurred premultiplied colour's straight tint.
-                let straight = (orig[c] + blur_straight * (1.0 - a0)).clamp(0.0, 1.0);
-                let edge_tint = plan.color[c].clamp(0.0, 1.0);
-                let rgb_c = straight + (edge_tint - straight) * color_mix;
-                p[c] = rgb_c * a_out;
+                for c in 0..3 {
+                    let blur_straight = (b[c] / ab).clamp(0.0, 1.0);
+                    // Preserve crisp interior straight RGB while filling outward
+                    // protrusions from the blurred premultiplied colour's straight tint.
+                    let straight = (orig[c] + blur_straight * (1.0 - a0)).clamp(0.0, 1.0);
+                    let edge_tint = plan.color[c].clamp(0.0, 1.0);
+                    let rgb_c = straight + (edge_tint - straight) * color_mix;
+                    p[c] = rgb_c * a_out;
+                }
+                p[3] = a_out;
             }
-            p[3] = a_out;
-        }
-    });
+        },
+    );
 }
 
 #[cfg(test)]

@@ -5,21 +5,15 @@
 
 use std::sync::Arc;
 
+use crate::effect::ParamValue;
 use crate::list::Node;
 use crate::par;
 use crate::pixels::{Pixel, Pixels};
-use crate::effect::ParamValue;
 
 /// How the current moment and its echoes combine, in order of `operator`
 /// choices.
 pub const ECHO_OPERATORS: &[&str] = &[
-    "add",
-    "maximum",
-    "minimum",
-    "screen",
-    "in-back",
-    "in-front",
-    "blend",
+    "add", "maximum", "minimum", "screen", "in-back", "in-front", "blend",
 ];
 
 /// One time-offset sample of an `echo` effect (`k = 1..=count`).
@@ -169,7 +163,9 @@ impl EchoAccum {
         let acc = Pixels::made(current.width(), current.height(), |i| {
             let p = data[i];
             match op {
-                EchoOperator::Add | EchoOperator::Blend => [p[0] * w0, p[1] * w0, p[2] * w0, p[3] * w0],
+                EchoOperator::Add | EchoOperator::Blend => {
+                    [p[0] * w0, p[1] * w0, p[2] * w0, p[3] * w0]
+                }
                 EchoOperator::Maximum | EchoOperator::Minimum | EchoOperator::Screen => [
                     (p[0] * w0).clamp(0.0, 1.0),
                     (p[1] * w0).clamp(0.0, 1.0),

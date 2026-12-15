@@ -2850,6 +2850,52 @@ pub static EMBOSS: Registry = Registry {
     ],
 };
 
+/// The properties of `stroke` ([D183]).
+///
+/// [D183]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D183-stroke-effect-draws-along-layer-mask-outlines.md
+pub static STROKE_EFFECT: Registry = Registry {
+    kind: "stroke effect",
+    rows: &[
+        color("color", WHITE, "the stroke's colour"),
+        number(
+            "width",
+            2.0,
+            Some((0.0, 200.0)),
+            "how wide the brush is, in px",
+        ),
+        number(
+            "hardness",
+            0.75,
+            Some((0.0, 1.0)),
+            "how sharp the brush edge is, 0 soft to 1 hard",
+        ),
+        number(
+            "opacity",
+            1.0,
+            Some((0.0, 1.0)),
+            "how opaque the stroke is, 0 to 1",
+        ),
+        number(
+            "start",
+            0.0,
+            Some((0.0, 1.0)),
+            "where along the outline the stroke starts, 0 to 1",
+        ),
+        number(
+            "end",
+            1.0,
+            Some((0.0, 1.0)),
+            "where along the outline the stroke ends, 0 to 1",
+        ),
+        number(
+            "spacing",
+            0.15,
+            Some((0.0, 1.0)),
+            "how far apart brush dabs sit as a share of brush size, 0 to 1",
+        ),
+    ],
+};
+
 /// The properties of the black and white effect: how light each of six
 /// hues turns, and a tint.
 pub static BLACK_WHITE: Registry = Registry {
@@ -3779,7 +3825,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 70] = [
+pub static EFFECTS: [ItemKind; 71] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -5405,6 +5451,39 @@ pub static EFFECTS: [ItemKind; 70] = [
         doc: "raises edges into light and dark relief from mid grey along a direction",
     },
     ItemKind {
+        name: "stroke",
+        role: Role::Effect,
+        registry: &STROKE_EFFECT,
+        primary: Primary::Property("width"),
+        settings: &[
+            SettingSpec {
+                name: "all-masks",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "whether to stroke every mask on the layer instead of only `along`",
+            },
+            SettingSpec {
+                name: "sequential",
+                choices: &["on", "off"],
+                default: "on",
+                doc: "with multiple outlines or subpaths, whether `start` to `end` \
+                      runs across them in sequence (`on`) or along each one (`off`)",
+            },
+            SettingSpec {
+                name: "style",
+                choices: &["on-original", "on-transparent", "reveal-original"],
+                default: "on-original",
+                doc: "how the stroke combines with the layer: over it (`on-original`), \
+                      alone (`on-transparent`), or revealing the layer under it (`reveal-original`)",
+            },
+        ],
+        input: None,
+        outline: Some("along"),
+        pivots: None,
+        timed: false,
+        doc: "draws a soft round brush along one or all of the layer's mask outlines",
+    },
+    ItemKind {
         name: "black-white",
         role: Role::Effect,
         registry: &BLACK_WHITE,
@@ -6277,8 +6356,8 @@ pub mod props {
     use super::{
         ANIMATOR, ECHO, EFFECT_COMMON, ELLIPSE, EXPAND, FILL, FILL_EFFECT, GRADIENT_FILL,
         GRADIENT_STROKE, GROUP, MASK, OVERLAY, PART, PATH, PIN, POSTERIZE_TIME, PUPPET, Prop,
-        RANGE, RECT, REPEATER, ROUND_CORNERS, SHADOW, STAR, STARCH, STOP, STROKE,
-        TRANSFORM_EFFECT, TRIM, WIGGLY,
+        RANGE, RECT, REPEATER, ROUND_CORNERS, SHADOW, STAR, STARCH, STOP, STROKE, TRANSFORM_EFFECT,
+        TRIM, WIGGLY,
     };
 
     /// How much of a drawing effect's result replaces what came before it.

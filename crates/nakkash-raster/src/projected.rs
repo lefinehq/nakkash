@@ -234,10 +234,15 @@ fn after_effects(extent: Extent, effects: &[Effect], bounds: Option<Rect>) -> Ex
                 false => drawn,
             };
             let drawn = match effect.is_echo() && effect.mix() > 0.0 {
-                true => effect.echoes().iter().fold(drawn, |all, sample| match sample {
-                    EchoSample::Node(node) => all.union(nodes_extent(std::slice::from_ref(&**node))),
-                    EchoSample::Empty | EchoSample::Current => all,
-                }),
+                true => effect
+                    .echoes()
+                    .iter()
+                    .fold(drawn, |all, sample| match sample {
+                        EchoSample::Node(node) => {
+                            all.union(nodes_extent(std::slice::from_ref(&**node)))
+                        }
+                        EchoSample::Empty | EchoSample::Current => all,
+                    }),
                 false => drawn,
             };
             (drawn, grown)

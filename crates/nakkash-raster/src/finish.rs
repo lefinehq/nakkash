@@ -123,7 +123,13 @@ fn window_rows_max_transparent(plane: &[f32], width: usize, half: usize) -> Vec<
 
 /// Elliptical dilation of `plane` (`width × height`) with integer semi-axes
 /// `(rx, ry)`, treating out-of-bounds pixels as `0.0`.
-fn ellipse_dilate_int(plane: &[f32], width: usize, height: usize, rx: usize, ry: usize) -> Vec<f32> {
+fn ellipse_dilate_int(
+    plane: &[f32],
+    width: usize,
+    height: usize,
+    rx: usize,
+    ry: usize,
+) -> Vec<f32> {
     if (rx == 0 && ry == 0) || width == 0 || height == 0 {
         return plane.to_vec();
     }
@@ -299,7 +305,10 @@ pub(crate) fn render_shadow(
         }
         if noise > 0.0 {
             let at = parent_inv * Point::new(ox as f64 + 0.5, oy as f64 + 0.5);
-            let draw = lattice([at.x.floor() as i32, at.y.floor() as i32, 0], SHADOW_NOISE_SEED);
+            let draw = lattice(
+                [at.x.floor() as i32, at.y.floor() as i32, 0],
+                SHADOW_NOISE_SEED,
+            );
             a = (a * (1.0 + noise * (2.0 * draw - 1.0))).clamp(0.0, 1.0);
         }
         a *= opacity;

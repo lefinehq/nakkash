@@ -149,6 +149,7 @@ fn every_effect_gives_the_same_bits_however_its_work_is_split() {
         time: 0.75,
         sound: None,
         outline: None,
+        outlines: Vec::new(),
         totals: Vec::new(),
         original: None,
     };

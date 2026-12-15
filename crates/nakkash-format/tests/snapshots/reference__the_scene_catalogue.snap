@@ -8816,6 +8816,155 @@ expression: text
       "timed": false
     },
     {
+      "name": "stroke",
+      "role": "effect",
+      "doc": "draws a soft round brush along one or all of the layer's mask outlines",
+      "primary": {
+        "property": "width"
+      },
+      "properties": [
+        {
+          "name": "color",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFFF"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the stroke's colour"
+        },
+        {
+          "name": "width",
+          "type": "number",
+          "rest": {
+            "value": "2"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            200.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how wide the brush is, in px"
+        },
+        {
+          "name": "hardness",
+          "type": "number",
+          "rest": {
+            "value": "0.75"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how sharp the brush edge is, 0 soft to 1 hard"
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how opaque the stroke is, 0 to 1"
+        },
+        {
+          "name": "start",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "where along the outline the stroke starts, 0 to 1"
+        },
+        {
+          "name": "end",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "where along the outline the stroke ends, 0 to 1"
+        },
+        {
+          "name": "spacing",
+          "type": "number",
+          "rest": {
+            "value": "0.15"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far apart brush dabs sit as a share of brush size, 0 to 1"
+        }
+      ],
+      "settings": [
+        {
+          "name": "all-masks",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "whether to stroke every mask on the layer instead of only `along`"
+        },
+        {
+          "name": "sequential",
+          "choices": [
+            "on",
+            "off"
+          ],
+          "default": "on",
+          "doc": "with multiple outlines or subpaths, whether `start` to `end` runs across them in sequence (`on`) or along each one (`off`)"
+        },
+        {
+          "name": "style",
+          "choices": [
+            "on-original",
+            "on-transparent",
+            "reveal-original"
+          ],
+          "default": "on-original",
+          "doc": "how the stroke combines with the layer: over it (`on-original`), alone (`on-transparent`), or revealing the layer under it (`reveal-original`)"
+        }
+      ],
+      "input": null,
+      "outline": "along",
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "black-white",
       "role": "effect",
       "doc": "turns colours to grey, each hue as light as its share says",

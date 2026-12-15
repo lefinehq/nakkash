@@ -25,6 +25,7 @@ fn stripes() -> (Pixels, Space) {
         time: 0.0,
         sound: None,
         outline: None,
+        outlines: Vec::new(),
         totals: Vec::new(),
         original: None,
     };
@@ -57,6 +58,7 @@ fn ramps() -> (Pixels, Space) {
         time: 0.0,
         sound: None,
         outline: None,
+        outlines: Vec::new(),
         totals: Vec::new(),
         original: None,
     };
@@ -254,6 +256,7 @@ fn repeat_tile_repeats_flips_or_bricks_the_box_around_it() {
             time: 0.0,
             sound: None,
             outline: None,
+            outlines: Vec::new(),
             totals: Vec::new(),
             original: None,
         };
@@ -332,6 +335,7 @@ fn turbulent_displacement_moves_pixels_but_keeps_pinned_edges() {
         time: 0.0,
         sound: None,
         outline: None,
+        outlines: Vec::new(),
         totals: Vec::new(),
         original: None,
     };
@@ -559,6 +563,7 @@ fn framed() -> (Pixels, Space) {
         time: 0.0,
         sound: None,
         outline: None,
+        outlines: Vec::new(),
         totals: Vec::new(),
         original: None,
     };
@@ -776,6 +781,7 @@ fn a_size_500_lens_leaves_no_clear_px_in_a_layer_that_fills_the_frame() {
         time: 0.0,
         sound: None,
         outline: None,
+        outlines: Vec::new(),
         totals: Vec::new(),
         original: None,
     };
@@ -813,6 +819,7 @@ fn wave_warp_zero_height_leaves_pixels_unchanged() {
         time: 0.25,
         sound: None,
         outline: None,
+        outlines: Vec::new(),
         totals: Vec::new(),
         original: None,
     };
@@ -846,6 +853,7 @@ fn wave_warp_sine_shifts_vertically_at_default_direction_and_advances_with_time(
         time: 0.0,
         sound: None,
         outline: None,
+        outlines: Vec::new(),
         totals: Vec::new(),
         original: None,
     };
@@ -900,10 +908,22 @@ fn wave_warp_pinning_keeps_pinned_edges_fixed() {
     assert_eq!(WavePinning::Right.weight([100.0, 50.0], bounds, 20.0), 0.0);
     assert_eq!(WavePinning::Top.weight([50.0, 0.0], bounds, 20.0), 0.0);
     assert_eq!(WavePinning::Bottom.weight([50.0, 100.0], bounds, 20.0), 0.0);
-    assert_eq!(WavePinning::LeftRight.weight([50.0, 0.0], bounds, 20.0), 1.0);
-    assert_eq!(WavePinning::LeftRight.weight([0.0, 50.0], bounds, 20.0), 0.0);
-    assert_eq!(WavePinning::TopBottom.weight([0.0, 50.0], bounds, 20.0), 1.0);
-    assert_eq!(WavePinning::TopBottom.weight([50.0, 0.0], bounds, 20.0), 0.0);
+    assert_eq!(
+        WavePinning::LeftRight.weight([50.0, 0.0], bounds, 20.0),
+        1.0
+    );
+    assert_eq!(
+        WavePinning::LeftRight.weight([0.0, 50.0], bounds, 20.0),
+        0.0
+    );
+    assert_eq!(
+        WavePinning::TopBottom.weight([0.0, 50.0], bounds, 20.0),
+        1.0
+    );
+    assert_eq!(
+        WavePinning::TopBottom.weight([50.0, 0.0], bounds, 20.0),
+        0.0
+    );
 }
 
 #[test]

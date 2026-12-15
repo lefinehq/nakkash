@@ -1391,13 +1391,14 @@ fn composite_restores_pre_effect_original_over_effects_and_leading_moves() {
     });
     let fill = Effect::new("fill", &[("color", ParamValue::Color(blue))]).unwrap();
     let in_front = Effect::new("composite-original", &[]).unwrap();
-    let off_alpha = Effect::new("composite-original", &[("rgb-only", ParamValue::Choice(1))]).unwrap();
-    let zero_op = Effect::new("composite-original", &[("opacity", ParamValue::Number(0.0))]).unwrap();
-    let shift = Effect::new(
-        "transform",
-        &[("position", ParamValue::Point([6.0, 0.0]))],
+    let off_alpha =
+        Effect::new("composite-original", &[("rgb-only", ParamValue::Choice(1))]).unwrap();
+    let zero_op = Effect::new(
+        "composite-original",
+        &[("opacity", ParamValue::Number(0.0))],
     )
     .unwrap();
+    let shift = Effect::new("transform", &[("position", ParamValue::Point([6.0, 0.0]))]).unwrap();
 
     // `fill` then `composite` (`in-front`) restores the pre-effect red over blue.
     let restored = Frame {
@@ -1505,7 +1506,8 @@ fn composite_works_on_adjustment_and_pinned_layers() {
         ],
     )
     .unwrap();
-    let off_alpha = Effect::new("composite-original", &[("rgb-only", ParamValue::Choice(1))]).unwrap();
+    let off_alpha =
+        Effect::new("composite-original", &[("rgb-only", ParamValue::Choice(1))]).unwrap();
     let pinned = Frame {
         nodes: vec![Node::Layer(Layer {
             bounds: Some(Rect::new(0.0, 0.0, 4.0, 8.0)),
