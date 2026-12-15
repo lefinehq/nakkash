@@ -654,6 +654,24 @@ expression: text
           "conflicts_with": [],
           "help": "Seconds an agent may take on one brief before it is stopped",
           "long_help": null
+        },
+        {
+          "id": "measure",
+          "long": "measure",
+          "short": null,
+          "value_names": [
+            "MEASURE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "What measures the agent's work, in place of `check` and a render of `scene.json`: a shell command run in the brief's folder after the agent, with the brief's path in `NAKKASH_BRIEF`, stopped after `--timeout` too. The fields of the JSON object on its last line of output join the brief's record, so a video written with any tool can be measured (D180)",
+          "long_help": null
         }
       ],
       "commands": []

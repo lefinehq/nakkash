@@ -1,0 +1,1 @@
+- `nakkash bench --measure <command>` measures what the agent wrote with a command of the caller's in place of `check` and a render of `scene.json`: it runs in the brief's folder after the agent, and the fields of the JSON object on its last line join the brief's record ([D180](docs/design/decisions/D180-a-bench-measures-an-agent-work-with-a-command-of-the-caller.md)).

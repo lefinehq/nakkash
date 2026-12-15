@@ -212,6 +212,14 @@ enum Command {
         /// Seconds an agent may take on one brief before it is stopped.
         #[arg(long, default_value_t = 1800)]
         timeout: u64,
+        /// What measures the agent's work, in place of `check` and a render
+        /// of `scene.json`: a shell command run in the brief's folder after
+        /// the agent, with the brief's path in `NAKKASH_BRIEF`, stopped after
+        /// `--timeout` too. The fields of the JSON object on its last line of
+        /// output join the brief's record, so a video written with any tool
+        /// can be measured (D180).
+        #[arg(long)]
+        measure: Option<String>,
     },
     /// List what a scene's layers and slots do, with what each role holds.
     Roles {
@@ -814,7 +822,14 @@ fn main() -> ExitCode {
             agent,
             out,
             timeout,
-        } => commands::bench::run(&briefs, &agent, &out, Duration::from_secs(timeout)),
+            measure,
+        } => commands::bench::run(
+            &briefs,
+            &agent,
+            measure.as_deref(),
+            &out,
+            Duration::from_secs(timeout),
+        ),
         Command::At { scene, time, ids } => commands::at::run(&scene, &time, &ids),
         Command::Edit { scene, lines } => match commands::instance::is_instance(&scene) {
             true => commands::instance::edit(&scene, &lines),

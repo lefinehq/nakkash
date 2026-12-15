@@ -1,8 +1,10 @@
 //! `nakkash bench`: an agent on every brief of a set, with what each run
-//! cost and what `nakkash check` finds in the scene it wrote. It scores
-//! nothing: taste is judged by people ([D22]).
+//! cost and what `nakkash check` finds in the scene it wrote, or what a
+//! measuring command of the caller's finds in whatever it wrote ([D180]).
+//! It scores nothing: taste is judged by people ([D22]).
 //!
 //! [D22]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D022-no-ai-judge.md
+//! [D180]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D180-a-bench-measures-an-agent-work-with-a-command-of-the-caller.md
 
 use std::collections::BTreeMap;
 use std::fs::{self, File};
@@ -45,13 +47,21 @@ impl Brief {
 
 /// Runs `agent` on every brief under `briefs`, one at a time, each in a
 /// folder of its own under `out`, and writes one line per brief to
-/// `out/results.jsonl`. Prints one line per brief as it ends.
+/// `out/results.jsonl`. Prints one line per brief as it ends. With
+/// `measure`, that command measures what the agent left in place of the
+/// bench's own check and render of `scene.json`.
 ///
 /// # Errors
 /// A diagnostic when the set cannot be read or `out` written. An agent
 /// that fails, times out or writes a scene that does not open is recorded,
-/// not an error.
-pub fn run(briefs: &Path, agent: &str, out: &Path, timeout: Duration) -> Result<ExitCode> {
+/// not an error; so is a measuring command that fails.
+pub fn run(
+    briefs: &Path,
+    agent: &str,
+    measure: Option<&str>,
+    out: &Path,
+    timeout: Duration,
+) -> Result<ExitCode> {
     let set = list(briefs)?;
     if set.is_empty() {
         return Err(
@@ -63,7 +73,7 @@ pub fn run(briefs: &Path, agent: &str, out: &Path, timeout: Duration) -> Result<
     let path = out.join(RESULTS);
     let mut results = File::create(&path).map_err(|e| Diagnostic::io("create", &path, &e))?;
     for brief in &set {
-        let record = bench(brief, agent, &out.join(brief.id()), timeout)?;
+        let record = bench(brief, agent, measure, &out.join(brief.id()), timeout)?;
         println!("{}", summary(&brief.id(), &record));
         writeln!(results, "{record}").map_err(|e| Diagnostic::io("write", &path, &e))?;
     }
@@ -117,14 +127,21 @@ fn brief(group: &str, path: PathBuf) -> Brief {
     }
 }
 
-/// Runs the agent on `brief` in `dir` and measures what it left.
-fn bench(brief: &Brief, agent: &str, dir: &Path, timeout: Duration) -> Result<Value> {
+/// Runs the agent on `brief` in `dir` and measures what it left: with
+/// `measure` when given, else by checking and rendering `scene.json`.
+fn bench(
+    brief: &Brief,
+    agent: &str,
+    measure: Option<&str>,
+    dir: &Path,
+    timeout: Duration,
+) -> Result<Value> {
     fs::create_dir_all(dir).map_err(|e| Diagnostic::io("create", dir, &e))?;
     let text =
         fs::read_to_string(&brief.path).map_err(|e| Diagnostic::io("read", &brief.path, &e))?;
     let copy = dir.join("brief.md");
     fs::write(&copy, &text).map_err(|e| Diagnostic::io("write", &copy, &e))?;
-    let ran = run_agent(agent, dir, &text, timeout)?;
+    let ran = run_shell(agent, dir, &text, timeout, "agent")?;
     let log = fs::read_to_string(dir.join("agent.log")).unwrap_or_default();
     let (tokens, steps) = cost(&log);
     let mut record = json!({
@@ -136,9 +153,21 @@ fn bench(brief: &Brief, agent: &str, dir: &Path, timeout: Duration) -> Result<Va
         "tokens": tokens,
         "steps": steps,
     });
+    if let Some(command) = measure {
+        let ran = run_shell(command, dir, &text, timeout, "measure")?;
+        let log = fs::read_to_string(dir.join("measure.log")).unwrap_or_default();
+        let fields = record.as_object_mut().expect("a record is an object");
+        fields.insert("measure_seconds".into(), round(ran.seconds).into());
+        fields.insert("measure_exit".into(), ran.exit.into());
+        if ran.timed_out {
+            fields.insert("measure_timed_out".into(), true.into());
+        }
+        join_measured(fields, &log);
+        return Ok(record);
+    }
     let scene = dir.join(SCENE);
     if scene.is_file() {
-        let measured = measure(&scene, &dir.join("video.mp4"));
+        let measured = check_and_render(&scene, &dir.join("video.mp4"));
         let fields = record.as_object_mut().expect("a record is an object");
         match measured {
             Ok(m) => fields.extend(m.as_object().expect("an object").clone()),
@@ -160,10 +189,10 @@ struct Ran {
     timed_out: bool,
 }
 
-/// Runs `agent` through the shell in `dir`, the brief on its stdin and in
-/// `NAKKASH_BRIEF` (and the old `MOTION_BRIEF`), its output in `agent.log` and `agent.err`; stops it
-/// after `timeout`.
-fn run_agent(agent: &str, dir: &Path, brief: &str, timeout: Duration) -> Result<Ran> {
+/// Runs `command` through the shell in `dir`, the brief on its stdin and in
+/// `NAKKASH_BRIEF` (and the old `MOTION_BRIEF`), its output in
+/// `<name>.log` and `<name>.err`; stops it after `timeout`.
+fn run_shell(command: &str, dir: &Path, brief: &str, timeout: Duration, name: &str) -> Result<Ran> {
     let create = |name: &str| {
         let path = dir.join(name);
         File::create(&path).map_err(|e| Diagnostic::io("create", &path, &e))
@@ -171,7 +200,7 @@ fn run_agent(agent: &str, dir: &Path, brief: &str, timeout: Duration) -> Result<
     let start = Instant::now();
     let mut child = Command::new("sh")
         .arg("-c")
-        .arg(agent)
+        .arg(command)
         .current_dir(dir)
         .env("NAKKASH_BRIEF", dir.join("brief.md"))
         // Its old name, for agents written before the rename (D73).
@@ -179,8 +208,8 @@ fn run_agent(agent: &str, dir: &Path, brief: &str, timeout: Duration) -> Result<
         // The agent's own `nakkash` was not run as `motion`.
         .env_remove("NAKKASH_CALLED_AS")
         .stdin(Stdio::piped())
-        .stdout(create("agent.log")?)
-        .stderr(create("agent.err")?)
+        .stdout(create(&format!("{name}.log"))?)
+        .stderr(create(&format!("{name}.err"))?)
         .spawn()
         .map_err(|e| Diagnostic::io("run", Path::new("sh"), &e))?;
     if let Some(mut stdin) = child.stdin.take() {
@@ -206,6 +235,27 @@ fn run_agent(agent: &str, dir: &Path, brief: &str, timeout: Duration) -> Result<
             });
         }
         thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// The fields of the JSON object on the last line of a measuring command's
+/// output, joined to a brief's record. A field the bench writes itself (the
+/// brief, the agent's run and cost, the measuring run) keeps the bench's
+/// value; output whose last line is not an object adds `measure_error`.
+pub fn join_measured(record: &mut serde_json::Map<String, Value>, log: &str) {
+    let last = log.lines().rev().find(|l| !l.trim().is_empty());
+    match last.map(serde_json::from_str::<Value>) {
+        Some(Ok(Value::Object(measured))) => {
+            for (key, value) in measured {
+                record.entry(key).or_insert(value);
+            }
+        }
+        _ => {
+            record.insert(
+                "measure_error".into(),
+                "its last line of output is not a JSON object".into(),
+            );
+        }
     }
 }
 
@@ -239,7 +289,7 @@ pub fn cost(log: &str) -> (Option<u64>, Option<u64>) {
 
 /// What `nakkash check` finds in `scene`, how long the scene takes to
 /// render into `video`, and how long it is.
-fn measure(scene: &Path, video_out: &Path) -> Result<Value> {
+fn check_and_render(scene: &Path, video_out: &Path) -> Result<Value> {
     let session = Session::open(scene)?;
     let mut report = session.check()?;
     report.join(session.gates()?);
@@ -301,6 +351,20 @@ pub fn summary(id: &str, record: &Value) -> String {
     }
     if let Some(tokens) = number("tokens") {
         parts.push(format!("{tokens} tokens"));
+    }
+    if record.get("measure_exit").is_some() {
+        if let Some(why) = record.get("measure_error").and_then(Value::as_str) {
+            parts.push(format!("measure error: {why}"));
+        } else if record.get("measure_timed_out") == Some(&Value::Bool(true)) {
+            parts.push("measure timed out".into());
+        }
+        if let Some(r) = number("render_seconds") {
+            parts.push(format!("render {r}s"));
+        }
+        if let Some(Value::Bool(valid)) = record.get("valid") {
+            parts.push(if *valid { "valid" } else { "invalid" }.into());
+        }
+        return parts.join("  ");
     }
     match (record.get("scene"), record.get("scene_error")) {
         (Some(Value::Bool(false)), _) => parts.push("no scene".into()),
