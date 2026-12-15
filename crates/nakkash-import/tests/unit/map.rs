@@ -1448,6 +1448,44 @@ mod effects {
         assert!(import.mapping.by_what().is_empty());
     }
 
+    /// A Fill whose Fill Mask names no mask (0, the path parameter's rest)
+    /// fills the whole layer, as the scene's `fill` does: nothing is
+    /// reported. One that names a mask is (D179).
+    #[test]
+    fn a_fill_that_names_no_mask_is_at_its_default() {
+        let definition = |name: &str| EffectDefinition {
+            name: name.into(),
+            parameters: vec![
+                parameter("ADBE Fill-0000", Control::Layer),
+                parameter("ADBE Fill-0001", Control::Other { code: 12 }),
+                parameter("ADBE Fill-0007", Control::Checkbox { default: false }),
+            ],
+        };
+        let fill = |mask: f64| {
+            group(
+                "ADBE Fill",
+                vec![
+                    Child::Property(number("ADBE Fill-0001", mask)),
+                    Child::Property(number("ADBE Fill-0007", 0.0)),
+                ],
+            )
+        };
+        let none =
+            defined(vec![fill(0.0)], vec![("ADBE Fill", definition("Fill"))]).expect("imports");
+        assert!(
+            none.mapping.by_what().is_empty(),
+            "{:?}",
+            none.mapping.by_what()
+        );
+        let named =
+            defined(vec![fill(1.0)], vec![("ADBE Fill", definition("Fill"))]).expect("imports");
+        assert!(
+            format!("{:?}", named.mapping.by_what()).contains("filling only inside a mask"),
+            "{:?}",
+            named.mapping.by_what()
+        );
+    }
+
     /// Posterize takes its level as it is, and its definition's 7 when
     /// the project leaves it out.
     #[test]

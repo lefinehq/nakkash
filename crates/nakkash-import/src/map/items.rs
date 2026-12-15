@@ -1366,11 +1366,18 @@ fn default_value(row: &Row, place: &Place<'_>) -> Option<Value> {
                     default.first().copied().unwrap_or(0.5),
                     default.get(1).copied().unwrap_or(0.5),
                 ]),
+                // A mask the effect reads, by its index among the layer's
+                // masks: it rests at 0, no mask (D179).
+                Control::Other { code: PATH_CONTROL } => Value::Number(0.0),
                 Control::Layer | Control::Other { .. } => return None,
             }
         }
     })
 }
+
+/// The SDK's code for a path parameter: one of the layer's masks, which
+/// the project stores as its index among them, 0 for none.
+const PATH_CONTROL: u32 = 12;
 
 /// `n` and `noun`, in the plural when `n` is not one.
 pub(super) fn plural(n: usize, noun: &str) -> String {
