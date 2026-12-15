@@ -283,7 +283,7 @@ impl Session {
         // Each input is taken by the one call of its index.
         let inputs: Vec<Mutex<Option<I>>> =
             inputs.into_iter().map(|i| Mutex::new(Some(i))).collect();
-        crate::admission::frames_admitted(inputs.len(), |i| {
+        crate::admission::frames_admitted(inputs.len(), self.accelerator(), |i| {
             let input = (inputs[i].lock().unwrap_or_else(PoisonError::into_inner))
                 .take()
                 .expect("each frame's input is taken once, by its own call");

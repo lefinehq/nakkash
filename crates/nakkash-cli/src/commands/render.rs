@@ -138,7 +138,7 @@ fn report_gpu(session: &Session) {
     };
     let gib = |bytes: u64| bytes as f64 / f64::from(1u32 << 30);
     eprintln!(
-        "gpu: effects on the GPU {}; on the CPU, without a kernel {}; {} other operations; {} uploads ({:.2} GiB), {} downloads ({:.2} GiB); {} submissions",
+        "gpu: effects on the GPU {}; on the CPU, without a kernel {}; {} other operations; {} uploads ({:.2} GiB), {} downloads ({:.2} GiB); {} submissions; device memory at most {:.2} GiB",
         list(&tally.accelerated),
         list(&tally.fell_back),
         tally.operations,
@@ -147,6 +147,7 @@ fn report_gpu(session: &Session) {
         tally.downloads.0,
         gib(tally.downloads.1),
         tally.submissions,
+        gib(tally.peak_bytes),
     );
 }
 

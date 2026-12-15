@@ -67,6 +67,7 @@ impl Counts {
             uploads: inner.uploads,
             downloads: inner.downloads,
             submissions: inner.submissions,
+            peak_bytes: 0,
         }
     }
 }

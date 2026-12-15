@@ -478,6 +478,11 @@ impl Session {
         self.accelerator = accelerator;
     }
 
+    /// The accelerator renders hand their work to, if any.
+    pub(crate) fn accelerator(&self) -> Option<&dyn Accelerator> {
+        self.accelerator.as_deref()
+    }
+
     /// What the accelerator did over this session's renders so far, if
     /// renders have one.
     pub fn tally(&self) -> Option<Tally> {
@@ -660,7 +665,7 @@ impl Session {
         // block store keeps nothing.
         let _settles = crate::blocks::Settles;
         let first = frames.start;
-        crate::admission::frames_admitted(frames.len(), |i| {
+        crate::admission::frames_admitted(frames.len(), self.accelerator.as_deref(), |i| {
             // `i` is below the frames' count, so the frame is one of them.
             work(first + i as u32).map_err(|(frame, d)| (frame as usize, d))
         })
