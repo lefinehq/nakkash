@@ -1,0 +1,7 @@
+{"nakkash":1,"size":"1920x1080","fps":30,"dur":"6s","bg":"#111111",
+"layers":[
+{"id":"line","text":"Make it simple. Then make it quiet.","font":"Inter Variable 96 700","fill":"#F5F5F5","at":"center center",
+ "in":"fade-up word 40px 0.4s out-cubic @0.2s stagger 0.15s","out":"fade 0.5s in-cubic",
+ "animate":[{"animator":[{"parts":[{"part":0},{"part":0},{"part":0},{"part":0},{"part":0},{"part":0},{"part":0,"anim":{"amount":"0 -> 1 @2.4s-2.7s"}}],"by":"word"}],"fill":"#E76F51"}]},
+{"id":"who","text":"— Mara Lind","font":"Inter Variable 40 500","fill":"#9A9A9A","at":"center 650","in":"fade 0.5s out-cubic @2.8s","out":"fade 0.5s in-cubic"}
+]}

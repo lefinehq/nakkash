@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="assets/gsap.min.js"></script>
+    <style>
+      @font-face { font-family: "Inter"; src: url("assets/InterVariable.ttf") format("truetype"); font-weight: 100 900; }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1920px; height: 1080px; overflow: hidden; background: #111111; }
+      #root { position: relative; width: 1920px; height: 1080px; font-family: "Inter"; line-height: 1; }
+      .abs { position: absolute; }
+      .row { position: absolute; left: 0; width: 1920px; text-align: center; white-space: nowrap; }
+      #line { top: 492px; font-size: 96px; font-weight: 700; color: #F5F5F5; }
+      #line span { display: inline-block; }
+      #who { top: 630px; font-size: 40px; font-weight: 500; color: #9A9A9A; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="6" data-width="1920" data-height="1080">
+      <div id="stage" class="clip" data-start="0" data-duration="6">
+        <div id="line" class="row"><span>Make</span> <span>it</span> <span>simple.</span> <span>Then</span> <span>make</span> <span>it</span> <span id="quiet">quiet.</span></div>
+        <div id="who" class="row">— Mara Lind</div>
+      </div>
+    </div>
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#line span", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.4, ease: "power2.out", stagger: 0.15 }, 0.2);
+      tl.to("#quiet", { color: "#E76F51", duration: 0.3, ease: "none" }, 2.4);
+      tl.fromTo("#who", { opacity: 0 }, { opacity: 1, duration: 0.5, ease: "power2.out" }, 2.8);
+      tl.to("#stage", { opacity: 0, duration: 0.5, ease: "power2.in" }, 5.5);
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>

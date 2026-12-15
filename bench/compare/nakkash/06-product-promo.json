@@ -1,0 +1,13 @@
+{"nakkash":1,"size":"1920x1080","fps":30,"dur":"10s","bg":"#F1F5F9",
+"layers":[
+{"id":"night","rect":"1920x1080","fill":"#1E1B4B","at":"center center","span":"6.6s-10s","in":"fade 0.5s"},
+{"id":"product","image":"../assets/product.png","box":[880,880],"at":"1340 540","in":"fade-left 200px 0.8s out-cubic","anim":{"scale":"1 -> 1.08 @0s-10s"}},
+{"id":"headline","text":"Meet Aero","font":"Inter Variable 140 800","fill":"#0F172A","anchor":[0,-50],"position":[140,470],"span":"0s-3.3s","in":"fade-up 50px 0.6s out-cubic @0.3s","out":"fade 0.3s"},
+{"id":"tagline","text":"Quiet, everywhere.","font":"Inter Variable 52 500","fill":"#334155","anchor":[0,-19],"position":[140,580],"span":"0s-3.3s","in":"fade-up 50px 0.6s out-cubic @0.5s","out":"fade 0.3s"},
+{"id":"feature1","text":"40-hour battery","font":"Inter Variable 56 600","fill":"#0F172A","anchor":[0,-20],"position":[140,400],"span":"3.4s-6.6s","in":"fade-right 60px 0.4s out-cubic","out":"fade 0.3s"},
+{"id":"feature2","text":"Adaptive noise control","font":"Inter Variable 56 600","fill":"#0F172A","anchor":[0,-20],"position":[140,520],"span":"3.65s-6.6s","in":"fade-right 60px 0.4s out-cubic","out":"fade 0.3s"},
+{"id":"feature3","text":"Folds flat","font":"Inter Variable 56 600","fill":"#0F172A","anchor":[0,-20],"position":[140,640],"span":"3.9s-6.6s","in":"fade-right 60px 0.4s out-cubic","out":"fade 0.3s"},
+{"id":"price","text":"From $129","font":"Inter Variable 120 800","fill":"#FFFFFF","anchor":[0,-43],"position":[140,440],"span":"6.9s-10s","in":"fade-up 40px 0.5s out-cubic"},
+{"id":"button","rect":"420x110 r55","fill":"#F59E0B","anchor":[0,55],"position":[140,620],"span":"7.5s-10s","in":"pop 0.4s out-back"},
+{"id":"cta","text":"Order today","font":"Inter Variable 48 700","fill":"#1E1B4B","at":"350 620","span":"7.5s-10s","in":"pop 0.4s out-back"}
+]}
