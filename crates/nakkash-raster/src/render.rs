@@ -19,8 +19,8 @@ use crate::effect::{Drawing, Effect, EffectContext, Input, Move, Reach, Space};
 use crate::homography::Homography;
 use crate::image::Image;
 use crate::list::{
-    Blending, Clip, Frame, GlyphDraw, ImageDraw, Layer, LayerMask, MaskMode, Matte, MatteMode,
-    Node, PathDraw, Projection,
+    Blending, Clip, Finish, Frame, GlyphDraw, ImageDraw, Layer, LayerMask, MaskMode, Matte,
+    MatteMode, Node, PathDraw, Projection,
 };
 use crate::par;
 use crate::pixels::Pixels;
@@ -334,6 +334,7 @@ fn makes_pixels(layer: &Layer) -> bool {
         || !layer.masks.is_empty()
         || !layer.motion.is_empty()
         || layer.effects.iter().any(Effect::reads_pixels)
+        || !layer.finishes.is_empty()
         || layer.pinned()
         || children_make_pixels(layer)
 }
@@ -364,7 +365,7 @@ fn children_make_pixels(layer: &Layer) -> bool {
 /// layer is drawn alone and laid in floats, and so is every layer it sits
 /// in, so that it is laid on a canvas that holds what is below it.
 fn laid_in_floats(layer: &Layer) -> bool {
-    layer.blend.laid_in_floats() || children_laid_in_floats(layer)
+    layer.blend.laid_in_floats() || !layer.finishes.is_empty() || children_laid_in_floats(layer)
 }
 
 /// Whether a layer among `layer`'s children is laid in floats
@@ -1035,6 +1036,12 @@ impl<'a> Painter<'a> {
     /// layer's buffer is in its own coordinates and laid through its
     /// projection.
     fn layer(&mut self, layer: &Layer, parent: Affine) -> Result<()> {
+        if !layer.finishes.is_empty() {
+            if layer.opacity <= 0.0 {
+                return self.nothing_laid(layer.blend);
+            }
+            return self.finished(layer, parent);
+        }
         let steps = Steps::of(layer, children_floated(layer, self.floats()));
         // A transparent layer draws nothing, effects included.
         let opacity = layer.opacity * steps.moved.opacity;
@@ -1128,6 +1135,124 @@ impl<'a> Painter<'a> {
         self.ctx.pop_layer();
         self.open -= 1;
         drawn
+    }
+
+    /// Draws a layer that carries finishes ([D99], [D171]): renders its body
+    /// at full opacity onto a landing float buffer (widened to capture any
+    /// off-canvas shadow source within finish reach), renders each finish in
+    /// list order over the target canvas scaled by the layer's opacity, and
+    /// lays the cropped body on top with the layer's own blend mode and
+    /// opacity.
+    ///
+    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
+    /// [D171]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D171-layer-finish-shadows-render-where-the-layer-lands.md
+    fn finished(&mut self, layer: &Layer, parent: Affine) -> Result<()> {
+        let opacity = layer.opacity.clamp(0.0, 1.0);
+        let body = Layer {
+            opacity: 1.0,
+            blend: BlendMode::Normal,
+            finishes: Vec::new(),
+            ..layer.clone()
+        };
+        let [left, top, wide, high] = self.finish_grid(&body, &layer.finishes, parent);
+        let mut sub = self.in_floats(wide, high);
+        if left > 0 || top > 0 {
+            let shift = Affine::translate((-f64::from(left), -f64::from(top)));
+            sub.screen = self.screen.under(Homography::from(shift));
+        }
+        let body_parent = Affine::translate((f64::from(left), f64::from(top))) * parent;
+        sub.layer(&body, body_parent)?;
+        let landed = sub.finish()?.into_pixels(self.accel)?;
+
+        let out_crop = [left, top, self.width, self.height];
+        let amount = Amount::constant(opacity);
+        for finish in &layer.finishes {
+            match finish {
+                Finish::Shadow(shadow) => {
+                    if shadow.opacity > 0.0 || shadow.mode.keeps_below() {
+                        let shadow_pixels =
+                            crate::finish::render_shadow(&landed, shadow, parent, out_crop);
+                        self.lay_on_canvas(&Surface::Cpu(shadow_pixels), shadow.mode, &amount)?;
+                    }
+                }
+            }
+        }
+        let body_pixels = crate::finish::crop_pixels(landed, out_crop);
+        self.lay_on_canvas(&Surface::Cpu(body_pixels), layer.blend, &amount)
+    }
+
+    /// Widened landing grid `[left, top, wide, high]` for a finished layer,
+    /// adding padding only where finishes pull off-canvas pixels into the
+    /// visible frame.
+    fn finish_grid(&self, body: &Layer, finishes: &[Finish], parent: Affine) -> [u16; 4] {
+        const MAX_FINISH_PAD: f64 = 1024.0;
+        let (w, h) = (f64::from(self.width), f64::from(self.height));
+        let canvas = Rect::new(0.0, 0.0, w, h);
+        let mut needed = canvas;
+        for finish in finishes {
+            match finish {
+                Finish::Shadow(shadow) => {
+                    if shadow.opacity <= 0.0 && !shadow.mode.keeps_below() {
+                        continue;
+                    }
+                    let (offset, _, _, [rx, ry]) =
+                        crate::finish::shadow_offset_and_reach(shadow, parent);
+                    let rx = f64::from(rx);
+                    let ry = f64::from(ry);
+                    let source = Rect::new(
+                        -offset.x - rx,
+                        -offset.y - ry,
+                        w - offset.x + rx,
+                        h - offset.y + ry,
+                    );
+                    needed = needed.union(source);
+                }
+            }
+        }
+        if needed == canvas {
+            return [0, 0, self.width, self.height];
+        }
+        let grid = match projected::landed_extent(body, parent) {
+            Extent::Nothing => return [0, 0, self.width, self.height],
+            Extent::Everywhere => needed,
+            Extent::Box(drawn) => needed.intersect(drawn.inflate(2.0, 2.0)).union(canvas),
+        };
+        if !grid.x0.is_finite()
+            || !grid.y0.is_finite()
+            || !grid.x1.is_finite()
+            || !grid.y1.is_finite()
+        {
+            return [0, 0, self.width, self.height];
+        }
+        let out = |v: f64| {
+            if v > 0.0 {
+                (v.ceil() + 2.0).min(MAX_FINISH_PAD)
+            } else {
+                0.0
+            }
+        };
+        let mut l = out(-grid.x0);
+        let mut t = out(-grid.y0);
+        let mut r = out(grid.x1 - w);
+        let mut bt = out(grid.y1 - h);
+        let max_x = f64::from(u16::MAX) - w;
+        if l + r > max_x {
+            let scale = max_x / (l + r);
+            l = (l * scale).floor();
+            r = (r * scale).floor();
+        }
+        let max_y = f64::from(u16::MAX) - h;
+        if t + bt > max_y {
+            let scale = max_y / (t + bt);
+            t = (t * scale).floor();
+            bt = (bt * scale).floor();
+        }
+        [
+            l as u16,
+            t as u16,
+            (w + l + r) as u16,
+            (h + t + bt) as u16,
+        ]
     }
 
     /// The plane a flat layer is drawn on when its effects read anywhere in
@@ -1554,7 +1679,7 @@ impl<'a> Painter<'a> {
         let Some((path, rule)) = clip.map(Clip::outline) else {
             return self.content(layer, steps, local, Affine::IDENTITY);
         };
-        if self.floats() && makes_pixels(layer) {
+        if (self.floats() && makes_pixels(layer)) || laid_in_floats(layer) {
             // Its content is laid on the buffer's float canvas, cut to the
             // clip there.
             let mut alone = self.alone();

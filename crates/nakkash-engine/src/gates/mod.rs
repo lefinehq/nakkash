@@ -186,6 +186,7 @@ fn shrunk_list(list: Frame, scale: f64) -> Frame {
             shared: None,
             rasterized: false,
             crossing: false,
+            ..Layer::new(Vec::new())
         })],
     }
 }

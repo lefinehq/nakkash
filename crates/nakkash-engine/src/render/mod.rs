@@ -268,6 +268,7 @@ fn crossing(drawn: Vec<Node>) -> Vec<Node> {
                 && layer.blend == BlendMode::Normal
                 && layer.matte.is_none()
                 && !layer.adjust
+                && layer.finishes.is_empty()
         }
         _ => false,
     };
@@ -662,6 +663,8 @@ fn matted(
         };
         *effect = effect.clone().with_input(node);
     }
+    drawn.finishes = effect::finishes(&state.nodes[i])
+        .map_err(|e| e.under(Place::of_layer(&state.nodes[i].id)))?;
     let Some((source, mode)) = list[i].matte else {
         return Ok(Some(Node::Layer(drawn)));
     };

@@ -28,7 +28,7 @@ use vello_cpu::kurbo::{Affine, Point, Rect, Shape};
 
 use crate::effect::{Effect, Reach};
 use crate::homography::Homography;
-use crate::list::{Clip, GlyphDraw, Layer, LayerMask, Node};
+use crate::list::{Clip, Finish, GlyphDraw, Layer, LayerMask, Node};
 use crate::par;
 use crate::pixels::{Pixel, Pixels};
 use crate::style::DrawStyle;
@@ -139,6 +139,14 @@ impl Extent {
     fn moved(self, affine: Affine) -> Extent {
         match self {
             Extent::Box(b) => Extent::Box(affine.transform_rect_bbox(b)),
+            e => e,
+        }
+    }
+
+    /// Where it draws once expanded by `by` units on every side.
+    fn inflate(self, by: f64) -> Extent {
+        match self {
+            Extent::Box(b) => Extent::Box(b.inflate(by, by)),
             e => e,
         }
     }
@@ -259,7 +267,7 @@ pub(crate) fn nodes_extent(nodes: &[Node]) -> Extent {
                         })
                     }
                 };
-                drawn.union(placed)
+                drawn.union(after_finishes(placed, &layer.finishes))
             }
             Node::Path(draw) => {
                 let reach = match &draw.style {
@@ -276,6 +284,48 @@ pub(crate) fn nodes_extent(nodes: &[Node]) -> Extent {
                 drawn.union(sphere.bounds().map_or(Extent::Everywhere, Extent::Box))
             }
         })
+}
+
+/// Where `layer` (without its finishes) draws on a canvas mapped from its
+/// parent coordinates by `parent`: used to bound widened landing buffers for
+/// off-canvas shadow finishes.
+pub(crate) fn landed_extent(layer: &Layer, parent: Affine) -> Extent {
+    let mut own = extent(layer);
+    if layer.clip.is_none() && layer.bounds.is_some() && !layer.children.is_empty() {
+        own = own.union(after_effects(
+            nodes_extent(&layer.children),
+            &layer.effects,
+            layer.bounds,
+        ));
+    }
+    match &layer.projection {
+        Some(projection) => {
+            let to_canvas = Homography::from(parent);
+            std::iter::once(&projection.matrix)
+                .chain(&projection.samples)
+                .fold(Extent::Nothing, |all, map| {
+                    all.union(own.projected(&(to_canvas * *map)))
+                })
+        }
+        None => {
+            let moves = std::iter::once(&Affine::IDENTITY).chain(&layer.motion);
+            moves.fold(Extent::Nothing, |all, step| {
+                all.union(own.moved(parent * *step * layer.transform))
+            })
+        }
+    }
+}
+
+/// Where `placed` (a layer's extent in its parent's coordinates) draws once
+/// `finishes` have run on it.
+fn after_finishes(placed: Extent, finishes: &[Finish]) -> Extent {
+    finishes.iter().fold(placed, |drawn, finish| match finish {
+        Finish::Shadow(shadow) => {
+            let (offset, spread_r, _, blur_r) = crate::finish::shadow_parent_reach(shadow);
+            let reach = f64::from(spread_r.ceil() + blur_r);
+            drawn.union(placed.moved(Affine::translate(offset)).inflate(reach))
+        }
+    })
 }
 
 /// How far a stroke of `width` reaches past its outline: half its width,

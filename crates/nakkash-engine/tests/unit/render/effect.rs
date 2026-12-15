@@ -240,3 +240,66 @@ fn effect_mix_reaches_the_rasteriser_and_blends_rendered_layers() {
     assert!((i16::from(p5[2]) - 128).abs() <= 1, "b={:?}", p5);
     assert_eq!(p5[3], 255);
 }
+
+#[test]
+fn shadow_finishes_lower_with_evaluated_properties_and_draw_after_overlay_and_transform() {
+    let scene_json = r##"{"nakkash":1,"size":"80x80","fps":10,"dur":"1s","bg":"#FFFFFF","layers":[
+      {"id":"card","shapes":[{"rect":[40,40]},{"fill":"#0000FF"}],
+       "position":[40,40],"scale":[0.5,0.5],"rotate":45,
+       "finish":[
+         {"overlay":"#FF0000"},
+         {"shadow":12,"direction":90,"size":0,"color":"#00FF00","opacity":0.5,"mode":"normal","knockout":"off","spread":0.2,"noise":0.1,
+          "anim":{"distance":"12 -> 24 @0-10f"}}]}]}"##;
+    let f0 = list(scene_json, 0.0);
+    let l0 = only_layer(&f0);
+    assert_eq!(l0.effects.len(), 1);
+    assert_eq!(
+        l0.finishes,
+        vec![Finish::Shadow(ShadowFinish {
+            color: nakkash_raster::Color::rgba(0.0, 1.0, 0.0, 1.0),
+            opacity: 0.5,
+            direction: 90.0,
+            distance: 12.0,
+            size: 0.0,
+            spread: 0.2,
+            noise: 0.1,
+            mode: BlendMode::Normal,
+            knockout: false,
+        })]
+    );
+    let f5 = list(scene_json, 5.0);
+    let Finish::Shadow(s5) = &only_layer(&f5).finishes[0];
+    assert!((s5.distance - 18.0).abs() < 1e-4, "{s5:?}");
+
+    // Scaled down 0.5 and rotated 45°, the overlay keeps the layer red while
+    // a 20px composition-space right shadow still falls at x = 40 + 20.
+    let render_scene = r##"{"nakkash":1,"size":"80x80","fps":10,"dur":"1s","bg":"#FFFFFF","layers":[
+      {"id":"card","shapes":[{"rect":[20,20]},{"fill":"#0000FF"}],
+       "position":[40,40],"scale":[0.5,0.5],"rotate":90,
+       "finish":[
+         {"overlay":"#FF0000"},
+         {"shadow":18,"direction":90,"size":0,"color":"#0000FF","opacity":1,"mode":"normal"}]}]}"##;
+    let img = session(render_scene).render(0.0).unwrap();
+    assert_eq!(img.pixel(40, 40), Some([255, 0, 0, 255]));
+    assert_eq!(img.pixel(58, 40), Some([0, 0, 255, 255]));
+}
+
+#[test]
+fn motion_blur_shutter_places_finishes_on_outer_averaged_layer() {
+    let scene_json = r##"{"nakkash":1,"size":"80x80","fps":10,"dur":"1s","bg":"#FFFFFF",
+      "shutter":"180 -90 4",
+      "layers":[{"id":"moving","rect":"10x10","fill":"#0000FF","mblur":true,
+        "anim":{"position":"20,40 -> 60,40 @0-10f"},
+        "finish":[{"shadow":8,"direction":180,"size":0,"color":"#000000","opacity":1}]}]}"##;
+    let frame = list(scene_json, 5.0);
+    let outer = only_layer(&frame);
+    assert!(outer.shutter, "{outer:?}");
+    assert_eq!(outer.finishes.len(), 1);
+    assert!(
+        outer
+            .children
+            .iter()
+            .all(|n| matches!(n, nakkash_raster::Node::Layer(l) if l.finishes.is_empty())),
+        "inner shutter moments should not duplicate finishes"
+    );
+}

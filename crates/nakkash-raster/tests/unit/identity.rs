@@ -3,7 +3,7 @@ use std::sync::Arc;
 use super::*;
 use crate::blend::BlendMode;
 use crate::effect::{Effect, ParamValue};
-use crate::list::{MaskMode, MatteMode};
+use crate::list::{Finish, MaskMode, MatteMode, ShadowFinish};
 use crate::picture::Picture;
 use crate::style::FillRule;
 use vello_cpu::kurbo::Shape;
@@ -40,6 +40,17 @@ fn full() -> Layer {
             .expect("known")
             .with_input(Arc::new(square(Color::WHITE))),
     ];
+    layer.finishes = vec![Finish::Shadow(ShadowFinish {
+        color: Color::BLACK,
+        opacity: 0.75,
+        direction: 150.0,
+        distance: 5.0,
+        size: 5.0,
+        spread: 0.0,
+        noise: 0.0,
+        mode: BlendMode::Multiply,
+        knockout: true,
+    })];
     layer.matte = Some(Matte {
         source: Box::new(square(Color::WHITE)),
         mode: MatteMode::Alpha,
@@ -118,6 +129,69 @@ fn a_change_to_any_field_changes_the_identity() {
         ("motion", Box::new(|l| l.motion.push(Affine::scale(2.0)))),
         ("shutter", Box::new(|l| l.shutter = true)),
         ("projection", Box::new(|l| l.projection = None)),
+        (
+            "finish color",
+            Box::new(|l| {
+                let Finish::Shadow(s) = &mut l.finishes[0];
+                s.color = Color::rgba(1.0, 0.0, 0.0, 1.0);
+            }),
+        ),
+        (
+            "finish opacity",
+            Box::new(|l| {
+                let Finish::Shadow(s) = &mut l.finishes[0];
+                s.opacity = 0.5;
+            }),
+        ),
+        (
+            "finish direction",
+            Box::new(|l| {
+                let Finish::Shadow(s) = &mut l.finishes[0];
+                s.direction = 90.0;
+            }),
+        ),
+        (
+            "finish distance",
+            Box::new(|l| {
+                let Finish::Shadow(s) = &mut l.finishes[0];
+                s.distance = 8.0;
+            }),
+        ),
+        (
+            "finish size",
+            Box::new(|l| {
+                let Finish::Shadow(s) = &mut l.finishes[0];
+                s.size = 12.0;
+            }),
+        ),
+        (
+            "finish spread",
+            Box::new(|l| {
+                let Finish::Shadow(s) = &mut l.finishes[0];
+                s.spread = 0.25;
+            }),
+        ),
+        (
+            "finish noise",
+            Box::new(|l| {
+                let Finish::Shadow(s) = &mut l.finishes[0];
+                s.noise = 0.1;
+            }),
+        ),
+        (
+            "finish mode",
+            Box::new(|l| {
+                let Finish::Shadow(s) = &mut l.finishes[0];
+                s.mode = BlendMode::Normal;
+            }),
+        ),
+        (
+            "finish knockout",
+            Box::new(|l| {
+                let Finish::Shadow(s) = &mut l.finishes[0];
+                s.knockout = false;
+            }),
+        ),
     ];
     for (field, change) in changes {
         let mut layer = full();

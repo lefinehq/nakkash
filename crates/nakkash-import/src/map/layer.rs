@@ -328,7 +328,7 @@ impl<'p> Walk<'p> {
         if draws_nothing && out.keys.remove("finish").is_some() {
             self.mapping.ignore(
                 STYLES,
-                "a colour overlay on a layer that draws nothing of its own",
+                "a finish on a layer that draws nothing of its own",
             );
         }
         if continuous && out.keys.contains_key("fx") && out.keys.contains_key("shapes") {

@@ -1,12 +1,13 @@
 //! What a scene holds that this build reads and keeps but does not draw
-//! yet: the items of a layer's `finish` ([D99]) other than a colour
-//! `overlay` laid by `normal`, which the renderer draws as the layer's last
-//! effect. The format reads every finish, the scene compiles and evaluates
-//! it, and the renderer leaves the others out. A session says so once, when
-//! it opens, through the [`TARGET`] log target, which the CLI shows whatever
-//! its log level, as it shows deprecations.
+//! yet: the items of a layer's `finish` ([D99]) other than a `shadow`
+//! ([D171]) or a colour `overlay` laid by `normal`, which the renderer draws
+//! as the layer's last effect. The format reads every finish, the scene
+//! compiles and evaluates it, and the renderer leaves the others out. A
+//! session says so once, when it opens, through the [`TARGET`] log target,
+//! which the CLI shows whatever its log level, as it shows deprecations.
 //!
 //! [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
+//! [D171]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D171-layer-finish-shadows-render-where-the-layer-lands.md
 
 use std::fmt;
 
@@ -54,10 +55,14 @@ impl Undrawn {
     }
 }
 
-/// Whether this build draws the finish item `item`: a colour `overlay`
-/// laid by `normal`, as the renderer's effects do.
+/// Whether this build draws the finish item `item`: a `shadow` ([D171]) or
+/// a colour `overlay` laid by `normal` ([D112]).
+///
+/// [D112]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D112-a-colour-overlay-laid-by-normal-is-drawn-as-its-layer-last.md
+/// [D171]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D171-layer-finish-shadows-render-where-the-layer-lands.md
 pub fn drawn(item: &Item) -> bool {
-    item.kind.name == "overlay" && item.setting("mode") == "normal"
+    item.kind.name == "shadow"
+        || (item.kind.name == "overlay" && item.setting("mode") == "normal")
 }
 
 impl fmt::Display for Undrawn {

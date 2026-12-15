@@ -4113,7 +4113,7 @@ fn a_colour_overlay_style_becomes_a_finish_overlay() {
             ..group("solidFill/enabled", values)
         })
     };
-    let shadow = Child::Group(group("dropShadow/enabled", vec![]));
+    let outer_glow = Child::Group(group("outerGlow/enabled", vec![]));
     let imported = |styles: Vec<Child>| {
         let mut sample = sample_project();
         for item in &mut sample.items {
@@ -4153,7 +4153,7 @@ fn a_colour_overlay_style_becomes_a_finish_overlay() {
         unsupported.iter().all(|w| !w.contains("solidFill")),
         "{unsupported:?}"
     );
-    let (finishes, unsupported) = imported(vec![style(true, Some(5.0)), shadow]);
+    let (finishes, unsupported) = imported(vec![style(true, Some(5.0)), outer_glow]);
     assert!(finishes.is_empty(), "{finishes:?}");
     assert!(
         unsupported
@@ -4163,7 +4163,167 @@ fn a_colour_overlay_style_becomes_a_finish_overlay() {
     assert!(
         unsupported
             .iter()
-            .any(|w| w == "the layer style `dropShadow`")
+            .any(|w| w == "the layer style `outerGlow`")
+    );
+}
+
+#[test]
+fn a_drop_shadow_style_becomes_a_finish_shadow() {
+    use crate::model::{Child, Group, Stream, Value};
+    use crate::test_support::build::{group, property};
+    let shadow_group = |enabled: bool, values: Vec<Child>| {
+        Child::Group(Group {
+            enabled,
+            ..group("dropShadow/enabled", values)
+        })
+    };
+    let imported = |styles: Vec<Child>| {
+        let mut sample = sample_project();
+        for item in &mut sample.items {
+            if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+                for layer in &mut c.layers {
+                    layer
+                        .properties
+                        .children
+                        .push(Child::Group(group("ADBE Layer Styles", styles.clone())));
+                }
+            }
+        }
+        import(&sample, &Options::default()).expect("the sample imports")
+    };
+    let finishes_of = |res: &Import| {
+        res.json["layers"]
+            .as_array()
+            .expect("layers")
+            .iter()
+            .find_map(|l| l.get("finish"))
+            .and_then(|f| f.as_array())
+            .expect("finish")
+            .clone()
+    };
+
+    // Enabled dropShadow with local angle, mode2=1, spread, blur, noise, knockout=0,
+    // plus a disabled one that must not emit.
+    let res = imported(vec![
+        shadow_group(
+            true,
+            vec![
+                Child::Property(property("dropShadow/mode2", Stream::Static(Value::Number(1.0)))),
+                Child::Property(property(
+                    "dropShadow/color",
+                    Stream::Static(Value::Color(crate::model::Color {
+                        r: 0.125,
+                        g: 0.5,
+                        b: 0.25,
+                        a: 1.0,
+                    })),
+                )),
+                Child::Property(property(
+                    "dropShadow/opacity",
+                    Stream::Static(Value::Number(45.0)),
+                )),
+                Child::Property(property(
+                    "dropShadow/localLightingAngle",
+                    Stream::Static(Value::Number(-120.0)),
+                )),
+                Child::Property(property(
+                    "dropShadow/distance",
+                    Stream::Static(Value::Number(30.0)),
+                )),
+                Child::Property(property(
+                    "dropShadow/chokeMatte",
+                    Stream::Static(Value::Number(16.0)),
+                )),
+                Child::Property(property(
+                    "dropShadow/blur",
+                    Stream::Static(Value::Number(100.0)),
+                )),
+                Child::Property(property(
+                    "dropShadow/noise",
+                    Stream::Static(Value::Number(2.0)),
+                )),
+                Child::Property(property(
+                    "dropShadow/layerConceals",
+                    Stream::Static(Value::Number(0.0)),
+                )),
+            ],
+        ),
+        shadow_group(false, vec![]),
+    ]);
+    assert!(
+        res.mapping
+            .unsupported
+            .iter()
+            .all(|u| !u.what.contains("dropShadow")),
+        "{:?}",
+        res.mapping.unsupported
+    );
+    let finishes = finishes_of(&res);
+    assert_eq!(finishes.len(), 1, "{finishes:?}");
+    assert_eq!(res.json["slots"]["accent"]["color"], serde_json::json!([0.125, 0.5, 0.25, 1]));
+    assert_eq!(
+        finishes[0],
+        serde_json::json!({
+            "shadow": 30,
+            "mode": "normal",
+            "color": "$accent",
+            "opacity": 0.45,
+            "direction": 390,
+            "spread": 0.16,
+            "size": 100,
+            "noise": 0.02,
+            "knockout": "off"
+        })
+    );
+
+    // useGlobalAngle=1 ignores localLightingAngle and keeps default direction.
+    let global = imported(vec![shadow_group(
+        true,
+        vec![
+            Child::Property(property(
+                "dropShadow/useGlobalAngle",
+                Stream::Static(Value::Number(1.0)),
+            )),
+            Child::Property(property(
+                "dropShadow/localLightingAngle",
+                Stream::Static(Value::Number(0.0)),
+            )),
+            Child::Property(property(
+                "dropShadow/blur",
+                Stream::Static(Value::Number(65.0)),
+            )),
+        ],
+    )]);
+    let global_finish = global.json["layers"]
+        .as_array()
+        .expect("layers")
+        .iter()
+        .find_map(|l| l.get("finish"))
+        .expect("global finish");
+    assert_eq!(
+        global_finish[0],
+        serde_json::json!({
+            "shadow": 5,
+            "size": 65
+        })
+    );
+
+    // Unknown mode2 reports cleanly as unsupported.
+    let bad_mode = imported(vec![shadow_group(
+        true,
+        vec![Child::Property(property(
+            "dropShadow/mode2",
+            Stream::Static(Value::Number(99.0)),
+        ))],
+    )]);
+    assert!(
+        bad_mode
+            .mapping
+            .unsupported
+            .iter()
+            .any(|u| u.what == "a `mode` the scene does not have"),
+        "{:?}",
+        bad_mode.mapping.unsupported
     );
 }
 

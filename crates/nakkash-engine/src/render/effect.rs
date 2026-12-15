@@ -8,7 +8,7 @@
 
 use nakkash_format::{Diagnostic, Kind, Result, Value};
 use nakkash_raster::kurbo::Affine;
-use nakkash_raster::{Curve, Effect, ParamValue, Total, TotalPiece};
+use nakkash_raster::{BlendMode, Curve, Effect, Finish, ParamValue, ShadowFinish, Total, TotalPiece};
 use nakkash_scene::pin::{CORNER_PIN, Corner, Pin};
 use nakkash_scene::{Integral, ItemState, NodeState};
 
@@ -63,7 +63,7 @@ pub(super) fn effects(
 /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
 fn overlay(item: &ItemState) -> Result<Option<Effect>> {
     use nakkash_format::item::props::{OVERLAY_COLOR, OVERLAY_OPACITY};
-    if !drawn(item) {
+    if item.kind.name != "overlay" || item.setting("mode") != "normal" {
         return Ok(None);
     }
     let fill = Effect::new(
@@ -79,10 +79,37 @@ fn overlay(item: &ItemState) -> Result<Option<Effect>> {
     Ok(Some(fill))
 }
 
-/// Whether this build draws the finish `item`: a colour overlay laid by
-/// `normal` ([`overlay`]).
-pub(crate) fn drawn(item: &ItemState) -> bool {
-    item.kind.name == "overlay" && item.setting("mode") == "normal"
+/// The rasteriser finishes for `node`'s `finish` list (`shadow` items, in
+/// list order).
+///
+/// # Errors
+/// A diagnostic at `finish[i].mode` if the blend mode is not recognised by the
+/// rasteriser.
+pub(super) fn finishes(node: &NodeState) -> Result<Vec<Finish>> {
+    use nakkash_format::item::props::{
+        SHADOW_COLOR, SHADOW_DIRECTION, SHADOW_DISTANCE, SHADOW_NOISE, SHADOW_OPACITY, SHADOW_SIZE,
+        SHADOW_SPREAD,
+    };
+    let mut out = Vec::new();
+    for (i, item) in node.finish.iter().enumerate() {
+        if item.kind.name != "shadow" {
+            continue;
+        }
+        let mode = BlendMode::named(item.setting("mode"))
+            .map_err(|e| e.at("mode").under(format!("finish[{i}]")))?;
+        out.push(Finish::Shadow(ShadowFinish {
+            color: color(item.color(SHADOW_COLOR)),
+            opacity: item.number(SHADOW_OPACITY).clamp(0.0, 1.0) as f32,
+            direction: item.number(SHADOW_DIRECTION) as f32,
+            distance: item.number(SHADOW_DISTANCE).max(0.0) as f32,
+            size: item.number(SHADOW_SIZE).max(0.0) as f32,
+            spread: item.number(SHADOW_SPREAD).clamp(0.0, 1.0) as f32,
+            noise: item.number(SHADOW_NOISE).clamp(0.0, 1.0) as f32,
+            mode,
+            knockout: item.setting("knockout") != "off",
+        }));
+    }
+    Ok(out)
 }
 
 /// `effects`, the rasteriser's effects for `node`'s `fx`, with each corner

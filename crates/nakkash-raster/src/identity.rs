@@ -34,7 +34,8 @@ use vello_cpu::kurbo::{Affine, BezPath, PathEl, Point, Rect};
 
 use crate::homography::Homography;
 use crate::list::{
-    Clip, GlyphDraw, ImageDraw, Layer, LayerMask, Matte, Node, PathDraw, Projection,
+    Clip, Finish, GlyphDraw, ImageDraw, Layer, LayerMask, Matte, Node, PathDraw, Projection,
+    ShadowFinish,
 };
 use crate::style::{Color, DrawStyle, Gradient, GradientShape, Paint, StrokeStyle};
 
@@ -508,6 +509,7 @@ impl Identities {
             clip,
             masks,
             effects,
+            finishes,
             children,
             isolate,
             matte,
@@ -567,6 +569,30 @@ impl Identities {
         for (effect, input) in effects.iter().zip(&inputs) {
             effect.ident(&mut h, *input);
         }
+        h.all(finishes, |h, finish| match finish {
+            Finish::Shadow(ShadowFinish {
+                color,
+                opacity,
+                direction,
+                distance,
+                size,
+                spread,
+                noise,
+                mode,
+                knockout,
+            }) => {
+                h.u8(0);
+                h.color(*color);
+                h.f32(*opacity);
+                h.f32(*direction);
+                h.f32(*distance);
+                h.f32(*size);
+                h.f32(*spread);
+                h.f32(*noise);
+                h.plain(mode);
+                h.bool(*knockout);
+            }
+        });
         h.id_of(children);
         h.bool(*isolate);
         h.option(matte.as_ref(), |h, (source, mode)| {

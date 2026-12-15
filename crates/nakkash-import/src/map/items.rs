@@ -1139,12 +1139,13 @@ impl Walk<'_> {
 }
 
 impl Walk<'_> {
-    /// The finish items of a layer's styles group ([D99]): each colour
-    /// overlay switched on and laid by normal. Every other style switched on
-    /// is unsupported, and one switched off, or the group's own blending
-    /// options, is ignored.
+    /// The finish items of a layer's styles group ([D99], [D171]): each colour
+    /// overlay switched on and laid by normal, and each drop shadow switched
+    /// on. Every other style switched on is unsupported, and one switched off,
+    /// or the group's own blending options, is ignored.
     ///
     /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
+    /// [D171]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D171-layer-finish-shadows-render-where-the-layer-lands.md
     pub(super) fn styles(&mut self, group: &Group, place: &Place<'_>) -> Vec<Json> {
         self.mapping
             .ignore(&group.match_name, "layer styles, all switched off");
@@ -1166,6 +1167,9 @@ impl Walk<'_> {
                         }
                         false => finish.extend(self.child_items(style, place)),
                     }
+                }
+                Child::Group(style) if style.enabled && style.match_name == rows::SHADOW_STYLE => {
+                    finish.extend(self.child_items(style, place));
                 }
                 Child::Group(style) if style.enabled && !style.match_name.starts_with("ADBE") => {
                     self.mapping.count(&style.match_name, Fate::Unsupported);

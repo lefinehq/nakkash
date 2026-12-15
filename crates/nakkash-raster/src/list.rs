@@ -77,6 +77,11 @@ pub struct Layer {
     pub masks: Vec<LayerMask>,
     /// Effects run on its drawn content, in order.
     pub effects: Vec<Effect>,
+    /// Finishes laid where the layer lands, after its masks, effects and
+    /// transform ([D99]).
+    ///
+    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
+    pub finishes: Vec<Finish>,
     /// Its nodes, back to front.
     pub children: Vec<Node>,
     /// Draw it in a buffer of its own even when nothing else asks for one,
@@ -274,6 +279,46 @@ pub struct Matte {
     pub mode: MatteMode,
 }
 
+/// A finish laid where a layer lands, after its masks, effects and transform
+/// ([D99]).
+///
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
+#[derive(Debug, Clone, PartialEq)]
+pub enum Finish {
+    /// A drop shadow cast from the layer's landed alpha.
+    Shadow(ShadowFinish),
+}
+
+/// A drop shadow finish ([D99], [D171]): the layer's landed alpha moved
+/// `distance` px towards `direction`, dilated by `size * spread`, blurred by
+/// `size * (1 - spread)`, jittered by `noise`, and laid under the layer by
+/// `mode` (knocked out by the layer's pre-opacity alpha when `knockout` is
+/// set).
+///
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
+/// [D171]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D171-layer-finish-shadows-render-where-the-layer-lands.md
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ShadowFinish {
+    /// The shadow's colour.
+    pub color: Color,
+    /// The shadow's opacity, 0 to 1.
+    pub opacity: f32,
+    /// Where the shadow falls, in degrees clockwise from up.
+    pub direction: f32,
+    /// How far the shadow falls, in composition px where the layer lands.
+    pub distance: f32,
+    /// How far the shadow's edge reaches, in composition px where the layer lands.
+    pub size: f32,
+    /// Share of `size` that expands the shadow's outline before blurring, 0 to 1.
+    pub spread: f32,
+    /// Fixed-pattern opacity jitter, 0 to 1.
+    pub noise: f32,
+    /// How the shadow lays on what is below the layer.
+    pub mode: BlendMode,
+    /// Whether the layer's pre-opacity alpha cuts the shadow under the layer.
+    pub knockout: bool,
+}
+
 /// How a matte's drawing is read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MatteMode {
@@ -299,6 +344,7 @@ impl Layer {
             clip: None,
             masks: Vec::new(),
             effects: Vec::new(),
+            finishes: Vec::new(),
             children,
             isolate: false,
             matte: None,
@@ -321,6 +367,7 @@ impl Layer {
             || self.blend != BlendMode::Normal
             || self.clip.is_some()
             || !self.effects.is_empty()
+            || !self.finishes.is_empty()
             || !self.masks.is_empty()
             || !self.motion.is_empty()
             || self.shutter

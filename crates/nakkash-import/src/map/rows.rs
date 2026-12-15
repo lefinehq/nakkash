@@ -1229,7 +1229,8 @@ const SHAPES_OF_RANGE: &[(i64, &str)] = &[
 ];
 
 use Convert::{
-    Angles, Color, FromRest, Level, Number, OfWidth, Path, Percent, Point, PointPercent, Times,
+    Angles, Color, FromRest, Level, LightAngle, Number, OfWidth, Path, Percent, Point, PointPercent,
+    Times,
 };
 use Missing::{Absent, CameraPosition, CameraZoom, CompCentre, Parameter, SourceCentre};
 
@@ -1854,6 +1855,63 @@ pub(super) const OVERLAY_STYLE: &str = "solidFill/enabled";
 /// only when the file leaves it out (normal).
 pub(super) const OVERLAY_STYLE_MODE: &str = "solidFill/mode2";
 
+/// The match name of a drop shadow layer style, which becomes a `shadow` finish.
+pub(super) const SHADOW_STYLE: &str = "dropShadow/enabled";
+
+/// Layer-style shadow blend mode codes verified against decoded `.aep`
+/// instances (`1` = Normal; omitted = Multiply, matching `SHADOW`'s default).
+const SHADOW_STYLE_MODES: &[(i64, &str)] = &[(1, "normal")];
+
+/// Layer-style knockout (`layerConceals`) codes.
+const SHADOW_KNOCKOUT: &[(i64, &str)] = &[(0, "off"), (1, "on")];
+
+/// Common rows of `dropShadow/enabled` shared between global and local lighting
+/// angle modes.
+macro_rules! shadow_style_rows {
+    ($angle:expr) => {
+        &[
+            row("dropShadow/mode2", To::Setting("mode", SHADOW_STYLE_MODES), Number, Absent),
+            row("dropShadow/color", To::Prop("color"), Color, Absent),
+            row("dropShadow/opacity", To::Prop("opacity"), Percent, Absent),
+            row(
+                "dropShadow/useGlobalAngle",
+                To::Ignore("global light angle uses the scene default (150° shadow direction)"),
+                Number,
+                Absent,
+            ),
+            $angle,
+            row("dropShadow/distance", To::Prop("distance"), Number, Absent),
+            row("dropShadow/chokeMatte", To::Prop("spread"), Percent, Absent),
+            row("dropShadow/blur", To::Prop("size"), Number, Absent),
+            row("dropShadow/noise", To::Prop("noise"), Percent, Absent),
+            row(
+                "dropShadow/layerConceals",
+                To::Setting("knockout", SHADOW_KNOCKOUT),
+                Number,
+                Absent,
+            ),
+        ]
+    };
+}
+
+/// Drop shadow rows when `dropShadow/useGlobalAngle` is checked: ignores any
+/// local angle and keeps the default global angle (`150°` shadow direction).
+const SHADOW_STYLE_GLOBAL: &[Row] = shadow_style_rows!(row(
+    "dropShadow/localLightingAngle",
+    To::Ignore("overridden by global lighting angle"),
+    LightAngle,
+    Absent,
+));
+
+/// Drop shadow rows when `dropShadow/useGlobalAngle` is off or omitted: maps
+/// `dropShadow/localLightingAngle` to `direction` (`270 - angle`).
+const SHADOW_STYLE_LOCAL: &[Row] = shadow_style_rows!(row(
+    "dropShadow/localLightingAngle",
+    To::Prop("direction"),
+    LightAngle,
+    Absent,
+));
+
 /// The groups that become scene items, by match name.
 pub(super) static KINDS: &[Kind] = &[
     // A colour overlay, the layer style, as a finish laid where the layer
@@ -1871,6 +1929,21 @@ pub(super) static KINDS: &[Kind] = &[
         ],
         parts: &[],
         switch: None,
+    },
+    // A drop shadow layer style becomes a `shadow` finish laid where the
+    // layer lands (D99, D171).
+    Kind {
+        match_name: SHADOW_STYLE,
+        item: "shadow",
+        table: &FINISH,
+        rows: SHADOW_STYLE_GLOBAL,
+        parts: &[],
+        switch: Some(Switch {
+            match_name: "dropShadow/useGlobalAngle",
+            missing: 0.0,
+            on: checked,
+            off_rows: SHADOW_STYLE_LOCAL,
+        }),
     },
     // A mask: its path in the mask space, which the import scales to the
     // layer's px; its mode and side come from its `mkif`. Its opacity is a

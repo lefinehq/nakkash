@@ -30,6 +30,7 @@ mod directional;
 mod distort;
 mod effect;
 mod extract;
+mod finish;
 mod generate;
 mod grain;
 mod homography;
@@ -96,6 +97,7 @@ pub use generate::{
     BLOCK_SEED, Beam, BeamStroke, BlockDissolve, FourColor, Fractal, FractalNoise, GridLines,
     IrisWipe, LinearWipe, NOISE_CELL, NoiseKind, Overflow, Ramp, VenetianBlinds,
 };
+pub use finish::SIGMA_PER_SHADOW_SIZE;
 pub use homography::Homography;
 pub use identity::{frame_identity, reused as drawings_reused, verify_hit};
 pub use image::Image;
@@ -103,8 +105,8 @@ pub use key::{ColorKey, Match, SOFTNESS_REACH};
 pub use lens::{IRIS_ROWS, Iris, LensBlur, LensMap, Level as LensLevel, Row as IrisRow};
 pub use light::Bevel;
 pub use list::{
-    Blending, Clip, Frame, Glyph, GlyphDraw, ImageDraw, Layer, LayerMask, MaskMode, Matte,
-    MatteMode, Node, PathDraw, Projection, Shared,
+    Blending, Clip, Finish, Frame, Glyph, GlyphDraw, ImageDraw, Layer, LayerMask, MaskMode, Matte,
+    MatteMode, Node, PathDraw, Projection, ShadowFinish, Shared,
 };
 pub use mask::{MaskCoverage, MaskStep, SIGMA_PER_FEATHER, combine_on_cpu};
 pub use mosaic::{BlockColor, Cells, MOST_BLOCKS, Mosaic, OUTSIDE};
