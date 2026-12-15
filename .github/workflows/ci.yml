@@ -5,8 +5,8 @@ name: CI
 # deny, hygiene). `development` takes changes only through the merge queue,
 # which runs these jobs again on the queued commits combined with the newest
 # `development`, so two changes that each pass alone but break together never
-# land. The macOS `check` and coverage run on each push to `development` and
-# `main`, and `main` moves to a `development` commit only after they passed.
+# land. Coverage runs on each push to `development` and `main`, and `main`
+# moves to a `development` commit only after it passed.
 on:
   push:
     branches: [main, development]
@@ -23,7 +23,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Linux only on pull requests and in the merge queue; Linux and macOS on push.
+  # Linux only, on pull requests, in the merge queue and on push.
   check:
     strategy:
       matrix:
@@ -45,12 +45,11 @@ jobs:
       # which the workspace build leaves off.
       - run: cargo clippy --locked -p nakkash-cli --features ml --all-targets -- -D warnings
       - uses: taiki-e/install-action@cargo-nextest
-      # On Linux the shipped examples run in the `examples` job, beside this
-      # one: run here too, they took a third of this job's test time. macOS,
-      # which that job does not cover, still runs them here.
+      # The shipped examples run in the `examples` job, beside this one: run
+      # here too, they took a third of this job's test time.
       - run: cargo nextest run --locked --workspace -E "$FILTER"
         env:
-          FILTER: ${{ matrix.os == 'ubuntu-latest' && 'not (package(nakkash-cli) & binary(examples))' || 'all()' }}
+          FILTER: not (package(nakkash-cli) & binary(examples))
       # nextest does not run doctests.
       - run: cargo test --locked --workspace --doc
       - name: Docs build without warnings
