@@ -649,6 +649,10 @@ const CC_SPEED: f64 = 800.0;
 const CC_GRAVITY: f64 = 250.0;
 const CC_RESISTANCE: f64 = 0.138;
 const CC_SIZE: f64 = 100.0;
+// Legacy Gaussian Blur (`ADBE Gaussian Blur`) blurs at ~0.4 px sigma per
+// unit of blurriness versus 0.3 px for `ADBE Gaussian Blur 2` and
+// `ADBE Fast Blur` (`SIGMA_PER_BLURRINESS = 0.3`).
+const LEGACY_GAUSSIAN_BLUR: f64 = 4.0 / 3.0;
 const CC_ANIMATIONS: &[(i64, &str)] = &[
     (1, "explosive"),
     (2, "explosive"),
@@ -5330,6 +5334,45 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "ADBE Fast Blur-0003",
+                To::Setting("edges", EDGES),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Gaussian Blur",
+        item: "gaussian-blur",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Gaussian Blur-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Gaussian Blur-0001",
+                To::Prop("blurriness"),
+                Times(LEGACY_GAUSSIAN_BLUR),
+                Parameter,
+            ),
+            row(
+                "ADBE Gaussian Blur-0002",
+                To::Setting("dimensions", DIMENSIONS),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Gaussian Blur-0003",
                 To::Setting("edges", EDGES),
                 Number,
                 Absent,

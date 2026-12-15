@@ -943,6 +943,79 @@ mod effects {
         assert_eq!(what, ["a `operation` the scene does not have"]);
     }
 
+    #[test]
+    fn legacy_gaussian_blur_scales_blurriness_and_maps_settings() {
+        use crate::model::{Interpolation, Keyframe};
+        let key = |time: f64, n: f64| Keyframe {
+            time,
+            value: Value::Number(n),
+            in_interpolation: Interpolation::Linear,
+            out_interpolation: Interpolation::Linear,
+            in_ease: Vec::new(),
+            out_ease: Vec::new(),
+            spatial: None,
+            continuous: false,
+            auto_bezier: false,
+            roving: false,
+        };
+        let import = imported(vec![
+            group(
+                "ADBE Gaussian Blur",
+                vec![
+                    Child::Property(number("ADBE Gaussian Blur-0000", 1.0)),
+                    Child::Property(number("ADBE Gaussian Blur-0001", 30.0)),
+                    Child::Property(number("ADBE Gaussian Blur-0002", 2.0)),
+                    Child::Property(number("ADBE Force CPU GPU", 1.0)),
+                ],
+            ),
+            group(
+                "ADBE Gaussian Blur",
+                vec![
+                    Child::Property(number("ADBE Gaussian Blur-0001", 15.0)),
+                    Child::Property(number("ADBE Gaussian Blur-0002", 3.0)),
+                    Child::Property(number("ADBE Gaussian Blur-0003", 1.0)),
+                ],
+            ),
+            group(
+                "ADBE Gaussian Blur",
+                vec![Child::Property(property(
+                    "ADBE Gaussian Blur-0001",
+                    Stream::Animated(vec![key(0.0, 30.0), key(0.6, 0.0)]),
+                ))],
+            ),
+        ])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(
+            fx[0],
+            json!({"gaussian-blur": 40, "dimensions": "horizontal"}),
+            "{fx}"
+        );
+        assert_eq!(
+            fx[1],
+            json!({"gaussian-blur": 20, "dimensions": "vertical", "edges": "repeat"}),
+            "{fx}"
+        );
+        assert_eq!(
+            fx[2],
+            json!({
+                "gaussian-blur": 40,
+                "anim": {
+                    "blurriness": [
+                        {"t": "0s", "v": 40, "curve": "linear"},
+                        {"t": "0.6s", "v": 0}
+                    ]
+                }
+            }),
+            "{fx}"
+        );
+        assert!(
+            import.mapping.unsupported.is_empty(),
+            "{:?}",
+            import.mapping.unsupported
+        );
+    }
+
     /// A glow in its own A and B colours (D137) carries its colours and
     /// its ramp; an arbitrary map, which the scene has no choice for, is
     /// reported.

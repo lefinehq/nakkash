@@ -897,3 +897,11 @@ m636's skew sits in a transform effect on an adjustment layer at opacity 0, whic
 Other things we take without evidence:
 - **The group's order.** A group draws `T(position) · R(rotate) · slant(skew, axis) · S(scale) · T(−anchor)`: scaled, slanted along its axis, then turned, as the definition orders the group's rows and as our text animators lean their glyphs. No measured case checks a group's skew; m847 slants eight shape groups by it, and its numbers barely move (below).
 - **Past 85 degrees.** The group's skew is clamped as the effect's is; no local sample comes near it.
+
+## Legacy Gaussian blur
+
+Older `.aep` projects store `ADBE Gaussian Blur` ("Gaussian Blur (Legacy)") with `-0000` (layer input), `-0001` (`Blurriness`), `-0002` (`Blur Dimensions`, `pdnm` `Horizontal and Vertical|Horizontal|Vertical`, codes `1..=3`), optional `-0003` (`Repeat Edge Pixels`), and `ADBE Force CPU GPU`. Both `m551` (`Blurriness` `30 -> 0` over `0..0.6 s`) and `m790` (`Blurriness` `160`) carry it and omit `-0003`.
+
+| Belief | Evidence | Held, 2026-12-15 |
+|---|---|---|
+| GB1. Legacy `ADBE Gaussian Blur` blurs at `4/3` the `blurriness` of `ADBE Gaussian Blur 2` / `ADBE Fast Blur` (`sigma ≈ 0.4` vs `0.3` per unit). | On `m551` at `0 s` (`Blurriness = 30`, upper half `y < 1180`), `1.0x` (`30`) errs by `0.01139` mean / `0.01557` RMSE (`34.59 %` failing), while `1.30x–4/3x` (`39–40`) halves failing pixels to `15.5–16.5 %` (`0.0091` mean / `0.0105` RMSE). Across all frames, `m551` improves from `0.0141` (`15.80 %` failing, unmapped) and `0.0126` (`14.43 %`, `1.0x`) to `0.0125` (`13.40 %`, `4/3x`, `0 -> 1` frame passing over floor), and `m790` improves from `0.0289` (`6.90 %` failing, unmapped; settled `0.0436` / `10.34 %`) to `0.0282` (`6.65 %`, `4/3x`; settled `0.0426` / `10.09 %`). | 2 samples (`m551`, `m790`) |
