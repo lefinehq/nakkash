@@ -499,7 +499,7 @@ def environment(work: Path, chosen: list[Tool], jobs: int | None) -> dict:
         "python": platform.python_version(),
         "cores_logical": os.cpu_count(),
         "jobs": jobs,
-        "nice": os.nice(0),
+        "nice": os.getpriority(os.PRIO_PROCESS, 0),
         "load_1m": round(os.getloadavg()[0], 2),
     }
     if mac:
