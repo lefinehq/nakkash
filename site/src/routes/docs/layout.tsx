@@ -12,7 +12,7 @@ export default component$(() => {
   return (
     <div class={["docs", open.value && "nav-open"]}>
       <button
-        class="nav-toggle"
+        class="pill pill-fill nav-toggle"
         aria-expanded={open.value}
         aria-controls="sidebar"
         onClick$={() => (open.value = !open.value)}

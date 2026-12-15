@@ -1,0 +1,635 @@
+/*
+ * The documentation on the same tokens as the landing: fills instead of
+ * lines, pills for the current place, one weight, the same openings.
+ */
+
+:root {
+  --sidebar-w: 15rem;
+  --toc-w: 13rem;
+}
+
+.docs {
+  display: grid;
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--toc-w);
+  gap: var(--space-5);
+  padding: calc(var(--nav-top) + var(--nav-h) + var(--space-4)) var(--gutter) 0;
+}
+
+/* --------------------------------------------------------------- sidebar */
+
+.nav-toggle {
+  display: none;
+}
+.sidebar {
+  position: sticky;
+  top: calc(var(--nav-top) + var(--nav-h) + var(--space-3));
+  align-self: start;
+  max-height: calc(100vh - var(--nav-top) - var(--nav-h) - var(--space-4));
+  overflow-y: auto;
+  padding-bottom: var(--space-4);
+  font-size: var(--text-small);
+  scrollbar-width: thin;
+}
+.sidebar section + section {
+  margin-top: var(--space-3);
+}
+.sidebar h2,
+.toc h2 {
+  margin: 0 0 6px;
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  letter-spacing: 0.02em;
+  color: var(--ink-quiet);
+}
+.sidebar ul,
+.toc ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sidebar a {
+  display: block;
+  margin-left: -12px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  color: var(--ink-quiet);
+  line-height: 1.35;
+  text-decoration: none;
+}
+.sidebar a:hover {
+  color: var(--ink);
+  background: var(--fill);
+}
+.sidebar a[aria-current="page"] {
+  color: var(--ink-solid);
+  background: var(--fill-strong);
+}
+.sidebar a.inside {
+  color: var(--ink);
+}
+
+/* ------------------------------------------------------------------- doc */
+
+.doc {
+  min-width: 0;
+  max-width: var(--measure);
+  padding-bottom: var(--space-5);
+}
+.doc-header {
+  margin-bottom: var(--space-4);
+}
+.eyebrow {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  letter-spacing: 0.02em;
+  color: var(--ink-quiet);
+}
+.doc-header h1,
+.doc > h1 {
+  font-size: clamp(2rem, 1.4rem + 1.8vw, 2.75rem);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-display);
+  color: var(--ink);
+  text-wrap: balance;
+}
+.doc-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: var(--space-2);
+  font-size: var(--text-small);
+  color: var(--ink-quiet);
+}
+.status {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--pastel-periwinkle);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1;
+}
+.status-draft {
+  background: var(--pastel-lilac);
+}
+.status-generated,
+.status-accepted,
+.status-done {
+  background: var(--pastel-sky);
+}
+
+/* ----------------------------------------------------------------- prose */
+
+.prose {
+  font-size: 1.0625rem;
+  line-height: 1.7;
+}
+.prose > :first-child {
+  margin-top: 0;
+}
+.prose p,
+.prose ul,
+.prose ol,
+.prose pre,
+.prose blockquote,
+.prose .table-wrap,
+.prose table,
+.prose details {
+  margin: 0 0 1.15em;
+}
+.prose h2 {
+  margin: 2.4em 0 0.6em;
+  font-size: 1.6rem;
+  line-height: var(--leading-title);
+  letter-spacing: var(--tracking-title);
+  color: var(--ink);
+}
+.prose h3 {
+  margin: 1.9em 0 0.5em;
+  font-size: 1.25rem;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.prose h4 {
+  margin: 1.6em 0 0.4em;
+  font-size: 1.0625rem;
+  color: var(--ink);
+}
+.prose .anchor {
+  margin-left: 0.4em;
+  color: var(--ink-3);
+  text-decoration: none;
+  opacity: 0;
+  transition: opacity var(--dur-colour) var(--ease);
+}
+.prose .anchor::after {
+  content: "#";
+}
+.prose :is(h2, h3, h4):hover .anchor,
+.prose .anchor:focus {
+  opacity: 1;
+}
+.prose ul,
+.prose ol {
+  padding-left: 1.3em;
+}
+/* No dots: a list is marked with a dash. */
+.prose ul,
+ul.values {
+  list-style-type: "–  ";
+}
+.prose li {
+  margin: 0.3em 0;
+}
+.prose li > ol,
+.prose li > ul {
+  margin: 0.3em 0 0;
+}
+.prose img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-small);
+}
+.prose blockquote {
+  margin-left: 0;
+  margin-right: 0;
+  padding: 1em 1.25em;
+  border-radius: var(--radius-small);
+  background: var(--fill);
+  color: var(--ink);
+}
+.prose blockquote > :last-child {
+  margin-bottom: 0;
+}
+.prose hr {
+  height: 0;
+  margin: 3em 0;
+  border: 0;
+}
+
+:not(pre) > code:not(.codeline) {
+  padding: 0.12em 0.4em;
+  border-radius: 6px;
+  background: var(--fill-strong);
+  font-size: 0.86em;
+  overflow-wrap: anywhere;
+}
+a > code {
+  color: inherit;
+}
+pre.shiki {
+  overflow-x: auto;
+  padding: 1rem 1.25rem;
+  border-radius: var(--radius-small);
+  background: var(--fill) !important;
+  font-size: 0.86rem;
+  line-height: 1.65;
+  tab-size: 2;
+}
+pre.shiki span {
+  color: var(--shiki-light);
+}
+
+/* Tables: a filled head and banded rows, no rules. */
+.table-wrap {
+  overflow-x: auto;
+  border-radius: var(--radius-small);
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+th,
+td {
+  padding: 0.6rem 0.85rem;
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  background: var(--fill-strong);
+  color: var(--ink-solid);
+  white-space: nowrap;
+}
+tbody tr:nth-child(even) td {
+  background: var(--fill);
+}
+td p {
+  margin: 0 0 0.4rem;
+}
+td p:last-child {
+  margin-bottom: 0;
+}
+td[style*="center"] img,
+th[style*="center"] img {
+  display: block;
+  margin: 0 auto;
+}
+.nowrap {
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------- generated pages */
+
+.generated-note {
+  padding: 0.8rem 1rem;
+  border-radius: var(--radius-small);
+  background: var(--wash-soft), var(--fill);
+  font-size: 0.92rem;
+}
+.mark {
+  display: inline-block;
+  margin: 0 0.35rem 0 0;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--fill-strong);
+  font-size: 0.75rem;
+  color: var(--ink-quiet);
+  white-space: nowrap;
+  vertical-align: 0.1em;
+}
+td.arg .mark {
+  margin: 0.3rem 0.3rem 0 0;
+}
+td.arg {
+  min-width: 11rem;
+}
+td.arg code {
+  white-space: nowrap;
+}
+td:first-child > code,
+td:first-child > a > code,
+table.props td:first-child code,
+table.props td:nth-child(3) code,
+table.settings td:first-child code {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.note {
+  color: var(--ink-quiet);
+  font-size: 0.85rem;
+}
+.keys code,
+.kind-index code {
+  display: inline-block;
+  margin: 0 0.25rem 0.35rem 0;
+}
+ul.values {
+  margin: 0.3rem 0 0;
+  padding-left: 1.1rem;
+}
+pre.usage {
+  white-space: pre-wrap;
+}
+
+/* ------------------------------------------------------------------- toc */
+
+.toc {
+  position: sticky;
+  top: calc(var(--nav-top) + var(--nav-h) + var(--space-3));
+  align-self: start;
+  max-height: calc(100vh - var(--nav-top) - var(--nav-h) - var(--space-4));
+  overflow-y: auto;
+  font-size: var(--text-small);
+}
+.toc li {
+  margin: 4px 0;
+}
+.toc .level-3 {
+  padding-left: 12px;
+}
+.toc a {
+  color: var(--ink-quiet);
+  text-decoration: none;
+}
+.toc a:hover {
+  color: var(--ink);
+}
+.toc-inline {
+  display: none;
+  margin-bottom: var(--space-4);
+  padding: 0.8rem 1rem;
+  border-radius: var(--radius-small);
+  background: var(--fill);
+  font-size: var(--text-small);
+}
+.toc-inline summary {
+  cursor: pointer;
+  color: var(--ink);
+}
+.toc-inline ul {
+  margin: 0.6rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.toc-inline li {
+  margin: 4px 0;
+}
+.toc-inline .level-3 {
+  padding-left: 12px;
+}
+.toc-inline a {
+  color: var(--ink-quiet);
+  text-decoration: none;
+}
+
+/* ---------------------------------------------------------- doc footer */
+
+.doc-footer {
+  margin-top: var(--space-5);
+}
+.source-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  font-size: var(--text-small);
+}
+.source-links a {
+  color: var(--ink-quiet);
+  text-decoration: none;
+}
+.source-links a:hover {
+  color: var(--ink);
+}
+.pager {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: var(--space-3);
+}
+.pager a {
+  display: block;
+  padding: 1rem 1.25rem;
+  border-radius: var(--radius-frame);
+  background: var(--fill);
+  color: var(--ink);
+  text-decoration: none;
+  transition:
+    background-color var(--dur-colour) var(--ease),
+    transform var(--dur-move) var(--ease);
+}
+.pager a:hover {
+  background: var(--fill-strong);
+}
+.pager span {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  color: var(--ink-quiet);
+}
+.pager .next {
+  grid-column: 2;
+  text-align: right;
+}
+
+/* ---------------------------------------------------------------- search */
+
+.search-button kbd {
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--fill-strong);
+  font-size: 11px;
+  color: var(--ink-quiet);
+}
+.search-dialog {
+  width: min(40rem, calc(100vw - 2 * var(--frame-inset)));
+  max-height: min(36rem, 80vh);
+  margin: 12vh auto auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-frame);
+  background: var(--ground);
+  color: var(--ink);
+  box-shadow: var(--shadow-float);
+}
+.search-dialog::backdrop {
+  background: var(--scrim);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.search-panel {
+  padding: 12px;
+}
+.search-panel input {
+  width: 100%;
+  height: 48px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--fill);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-lead);
+}
+.search-panel input:focus-visible {
+  outline: var(--focus);
+  outline-offset: 0;
+}
+.search-status {
+  margin: 12px 8px 4px;
+  font-size: var(--text-small);
+  color: var(--ink-quiet);
+}
+.search-results {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.search-results a {
+  display: block;
+  padding: 10px 12px;
+  border-radius: var(--radius-small);
+  color: var(--ink);
+  text-decoration: none;
+}
+.search-results a:hover,
+.search-results a:focus-visible {
+  background: var(--fill);
+}
+.search-results strong {
+  display: block;
+}
+.search-results span {
+  display: block;
+  font-size: var(--text-small);
+  color: var(--ink-quiet);
+}
+.search-results mark {
+  background: var(--highlight);
+  color: inherit;
+  border-radius: 3px;
+}
+
+/* ------------------------------------------------------------ not found */
+
+.notfound {
+  padding-top: calc(var(--nav-top) + var(--nav-h) + clamp(40px, 12vh, 140px));
+  min-height: 60vh;
+}
+.notfound .actions {
+  margin-top: var(--space-4);
+}
+
+/* ------------------------------------------------------------ responsive */
+
+@media (max-width: 1200px) {
+  .docs {
+    grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+  }
+  .toc {
+    display: none;
+  }
+  .toc-inline {
+    display: block;
+  }
+}
+
+@media (max-width: 860px) {
+  .docs {
+    display: block;
+    padding-top: calc(var(--nav-top) + var(--nav-h) + var(--space-2));
+  }
+  .nav-toggle {
+    display: inline-flex;
+    margin-left: calc(-1 * var(--pill-pad));
+  }
+  .sidebar {
+    display: none;
+    position: static;
+    max-height: none;
+    margin-top: var(--space-2);
+    padding: var(--space-2) 0;
+  }
+  .nav-open .sidebar {
+    display: block;
+  }
+  .doc {
+    padding-top: var(--space-3);
+  }
+  .prose {
+    font-size: 1rem;
+  }
+  .prose h2 {
+    font-size: 1.35rem;
+  }
+  .pager {
+    grid-template-columns: 1fr;
+  }
+  .pager .next {
+    grid-column: 1;
+  }
+  /* An argument's name above what it does: two columns are too narrow. */
+  table.args thead,
+  table.props thead,
+  table.settings thead {
+    display: none;
+  }
+  table.args,
+  table.args tbody,
+  table.args tr,
+  table.args td {
+    display: block;
+  }
+  table.args tr {
+    padding: 0.6rem 0.8rem;
+  }
+  table.args tr:nth-child(even) {
+    background: var(--fill);
+  }
+  table.args td,
+  table.args tbody tr:nth-child(even) td {
+    padding: 0;
+    background: none;
+  }
+  table.args td.arg {
+    margin-bottom: 0.35rem;
+  }
+  table.props,
+  table.settings,
+  table.props tbody,
+  table.settings tbody {
+    display: block;
+  }
+  table.props tr,
+  table.settings tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem 0.75rem;
+    padding: 0.6rem 0.8rem;
+  }
+  table.props tr:nth-child(even),
+  table.settings tr:nth-child(even) {
+    background: var(--fill);
+  }
+  table.props td,
+  table.settings td,
+  table.props tbody tr:nth-child(even) td,
+  table.settings tbody tr:nth-child(even) td {
+    padding: 0;
+    background: none;
+    color: var(--ink-quiet);
+  }
+  table.props td:last-child,
+  table.settings td:last-child {
+    flex-basis: 100%;
+    color: var(--ink);
+  }
+}
+
+@media (max-width: 640px) {
+  /* In the docs the sidebar carries the links; the nav keeps search. */
+  .nav:has(.search-button) .nav-links {
+    display: none;
+  }
+  .search-button span,
+  .search-button kbd {
+    display: none;
+  }
+  .search-button {
+    width: var(--nav-h);
+    padding: 0;
+    justify-content: center;
+  }
+}

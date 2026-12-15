@@ -1,14 +1,15 @@
 import { component$ } from "@builder.io/qwik";
 import type { DocumentHead } from "@builder.io/qwik-city";
+import { Opening } from "~/components/ui/opening";
+import { Pill } from "~/components/ui/pill";
 
 export default component$(() => {
   return (
-    <main id="content" class="placeholder">
-      <h1>Page not found</h1>
-      <p class="lead">There is no page at this address.</p>
-      <p>
-        It may have moved when a document was renamed. Try the search above,
-        or start from the <a href="/docs/">documentation home</a>.
+    <main id="content" class="notfound">
+      <Opening as="h1" label="Not found" title="There is no page at this address. It may have moved when a document was renamed." />
+      <p class="actions">
+        <Pill href="/docs/">Documentation</Pill>
+        <Pill href="/">Home</Pill>
       </p>
     </main>
   );
