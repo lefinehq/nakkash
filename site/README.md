@@ -17,8 +17,12 @@ pnpm run build    # dist/: the pages, the search index, then a check of every li
 | Markdown to pages, and how each relative link resolves | `src/content/docs.ts`, `src/content/markdown.ts` |
 | The pages generated from code | `src/content/generated.ts` |
 | `llms.txt`, generated from the skills and the pages | `src/content/llms.ts` |
-| The layout, search and theme | `src/components/`, `src/routes/`, `src/global.css` |
-| The check of the built pages | `scripts/check-site.mjs` |
+| The design rules, tokens and components | `DESIGN.md`, `src/styles/tokens.css`, `src/components/ui/` |
+| Everything that moves | `src/motion.ts` |
+| The landing's words, films and numbers | `src/content/copy.ts`, `src/content/landing.ts`, `src/content/films.ts`, `src/content/numbers.ts` |
+| The agent loop the landing quotes | `proof/agent-loop.txt`, written by `scripts/capture-proof.sh` |
+| The layout and search | `src/components/`, `src/routes/`, `src/global.css` |
+| The check of the built pages, and the design guard | `scripts/check-site.mjs`, `scripts/check-design.mjs` |
 
 ## Adding a document
 
