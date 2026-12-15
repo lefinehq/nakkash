@@ -597,3 +597,19 @@ fn a_swivel_tilt_grows_its_box_over_the_corners_it_lays() {
     assert!(to.iter().all(|p| grown.contains(*p)));
     assert!(grown.contains(from.origin()) && grown.x1 >= from.x1 && grown.y1 >= from.y1);
 }
+
+#[test]
+fn emboss_reaches_within_relief_and_never_spills_past_its_box() {
+    let from = Rect::new(0.0, 0.0, 100.0, 100.0);
+    let rest = Effect::new("emboss", &[]).unwrap();
+    assert_eq!(rest.reach(), Reach::Within(2.0));
+    assert_eq!(rest.spills(), None);
+    assert_eq!(rest.grown(from), from);
+
+    let big = Effect::new("emboss", &[("relief", ParamValue::Number(4.2))]).unwrap();
+    assert_eq!(big.reach(), Reach::Within(5.2));
+    assert_eq!(big.spills(), None);
+
+    let flat = Effect::new("emboss", &[("relief", ParamValue::Number(0.0))]).unwrap();
+    assert_eq!(flat.reach(), Reach::Within(0.0));
+}

@@ -4065,6 +4065,45 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "emboss",
+        params: &[
+            ParamSpec {
+                name: "direction",
+                default: ParamValue::Number(45.0),
+                range: None,
+                choices: &[],
+                doc: "where the light comes from, in degrees clockwise from straight up",
+            },
+            ParamSpec {
+                name: "relief",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 1_000.0)),
+                choices: &[],
+                doc: "how high the raised edges stand, in px",
+            },
+            ParamSpec {
+                name: "contrast",
+                default: ParamValue::Number(100.0),
+                range: Some((0.0, 32_767.0)),
+                choices: &[],
+                doc: "how strongly the slopes stand out from mid grey, as a percent",
+            },
+            ParamSpec {
+                name: "blend",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how much of the layer as it was shows through, 0 to 1",
+            },
+        ],
+        doc: "raises edges into light and dark relief from mid grey along a direction",
+        reach: emboss_reach,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: blur::emboss,
+        },
+    },
+    EffectSpec {
         name: "mosaic",
         params: &[
             ParamSpec {
@@ -5437,6 +5476,16 @@ fn roughen_reach(values: &[ParamValue]) -> Reach {
         return Reach::Within(0.0);
     }
     Reach::Within(gaussian_span(border * roughen::SIGMA_PER_BORDER))
+}
+
+/// `emboss` samples `relief` px either side along its direction plus one px
+/// for bilinear interpolation.
+fn emboss_reach(values: &[ParamValue]) -> Reach {
+    let relief = number_at(values, 1);
+    if !relief.is_finite() || relief <= 0.0 {
+        return Reach::Within(0.0);
+    }
+    Reach::Within(relief + 1.0)
 }
 
 /// `glow` spreads by its radius, as a blurriness.

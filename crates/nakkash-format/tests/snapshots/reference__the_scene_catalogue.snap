@@ -8744,6 +8744,78 @@ expression: text
       "timed": false
     },
     {
+      "name": "emboss",
+      "role": "effect",
+      "doc": "raises edges into light and dark relief from mid grey along a direction",
+      "primary": {
+        "property": "relief"
+      },
+      "properties": [
+        {
+          "name": "direction",
+          "type": "number",
+          "rest": {
+            "value": "45"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "where the light comes from, in degrees clockwise from straight up"
+        },
+        {
+          "name": "relief",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how high the raised edges stand, in px"
+        },
+        {
+          "name": "contrast",
+          "type": "number",
+          "rest": {
+            "value": "100"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            32767.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how strongly the slopes stand out from mid grey, as a percent"
+        },
+        {
+          "name": "blend",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much of the layer as it was shows through, 0 to 1"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "black-white",
       "role": "effect",
       "doc": "turns colours to grey, each hue as light as its share says",

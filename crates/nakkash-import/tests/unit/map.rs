@@ -5484,3 +5484,126 @@ fn echo_maps_parameters_and_operators() {
     assert!(anim_fx["anim"]["time"].is_array(), "{anim_fx:?}");
     assert!(anim_fx["anim"]["count"].is_array(), "{anim_fx:?}");
 }
+
+/// `ADBE Emboss` maps `Direction`, `Relief`, `Contrast`, percent `Blend With
+/// Original`, built-in `mix`, animated tracks, and both `.aep` variants (with
+/// and without `ADBE Effect Built In Params`).
+#[test]
+fn emboss_maps_both_variants_parameters_and_animation() {
+    use crate::model::{
+        Child, Control, EffectDefinition, Interpolation, Keyframe, Parameter, Stream, Value,
+    };
+    use crate::test_support::build::{group, property};
+
+    let parameter = |match_name: &str, control: Control| Parameter {
+        match_name: match_name.into(),
+        name: String::new(),
+        invisible: false,
+        animatable: true,
+        control,
+    };
+    let slider = |default: f64, min: f64, max: f64| Control::Slider {
+        default,
+        min: Some(min),
+        max: Some(max),
+        percent: false,
+    };
+    let number = |match_name: &str, n: f64| property(match_name, Stream::Static(Value::Number(n)));
+    let key = |time: f64, n: f64| Keyframe {
+        time,
+        value: Value::Number(n),
+        in_interpolation: Interpolation::Linear,
+        out_interpolation: Interpolation::Linear,
+        in_ease: Vec::new(),
+        out_ease: Vec::new(),
+        spatial: None,
+        continuous: false,
+        auto_bezier: false,
+        roving: false,
+    };
+
+    let definition = EffectDefinition {
+        name: "ADBE Emboss".into(),
+        parameters: vec![
+            parameter("ADBE Emboss-0000", Control::Layer),
+            parameter("ADBE Emboss-0001", Control::Angle { default: 45.0 }),
+            parameter("ADBE Emboss-0002", slider(1.0, 0.0, 1000.0)),
+            parameter("ADBE Emboss-0003", slider(100.0, 0.0, 32_767.0)),
+            parameter("ADBE Emboss-0004", slider(0.0, 0.0, 100.0)),
+        ],
+    };
+
+    let with_effect = |effect: Child| {
+        let mut sample = sample_project();
+        for item in &mut sample.items {
+            if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+                c.layers[0].properties.children.push(Child::Group(group(
+                    "ADBE Effect Parade",
+                    vec![effect.clone()],
+                )));
+            }
+        }
+        sample
+            .effects
+            .insert("ADBE Emboss".into(), definition.clone());
+        import(&sample, &Options::default()).expect("imports")
+    };
+
+    // Variant #0: without `ADBE Effect Built In Params`, non-default direction,
+    // relief, contrast, and blend (50% -> 0.5).
+    let variant_zero = with_effect(Child::Group(group(
+        "ADBE Emboss",
+        vec![
+            Child::Property(number("ADBE Emboss-0001", 90.0)),
+            Child::Property(number("ADBE Emboss-0002", 4.2)),
+            Child::Property(number("ADBE Emboss-0003", 153.0)),
+            Child::Property(number("ADBE Emboss-0004", 50.0)),
+        ],
+    )));
+    assert!(
+        variant_zero
+            .mapping
+            .unsupported
+            .iter()
+            .all(|u| !u.at.contains("ADBE Emboss")),
+        "{:?}",
+        variant_zero.mapping.unsupported
+    );
+    let fx = &variant_zero.json["layers"][1]["fx"][0];
+    assert_eq!(fx["emboss"], serde_json::json!(4.2));
+    assert_eq!(fx["direction"], serde_json::json!(90));
+    assert_eq!(fx["contrast"], serde_json::json!(153));
+    assert_eq!(fx["blend"], serde_json::json!(0.5));
+    assert!(fx.get("mix").is_none());
+
+    // Variant #1: with `ADBE Effect Built In Params` carrying `mix`, plus
+    // animated Relief. Resting defaults are omitted cleanly.
+    let anim_prop = Child::Property(property(
+        "ADBE Emboss-0002",
+        Stream::Animated(vec![key(0.0, 0.0), key(1.0, 2.5)]),
+    ));
+    let builtin = Child::Group(group(
+        "ADBE Effect Built In Params",
+        vec![Child::Property(number("ADBE Effect Mask Opacity", 60.0))],
+    ));
+    let variant_one = with_effect(Child::Group(group(
+        "ADBE Emboss",
+        vec![
+            Child::Property(number("ADBE Emboss-0001", 45.0)),
+            anim_prop,
+            Child::Property(number("ADBE Emboss-0003", 100.0)),
+            Child::Property(number("ADBE Emboss-0004", 0.0)),
+            builtin,
+        ],
+    )));
+    assert!(
+        variant_one.mapping.unsupported.iter().all(|u| {
+            !u.at.contains("ADBE Emboss") && u.what != "an effect's compositing options"
+        }),
+        "{:?}",
+        variant_one.mapping.unsupported
+    );
+    let anim_fx = &variant_one.json["layers"][1]["fx"][0];
+    assert_eq!(anim_fx["mix"], serde_json::json!(0.6));
+    assert!(anim_fx["anim"]["relief"].is_array(), "{anim_fx:?}");
+}

@@ -73,7 +73,7 @@ mod vector;
 pub use accel::{Accelerator, Amount, DeviceHeld, Resident, Share, Tally, Texels, project_on_cpu};
 pub use blend::{BLEND_MODES, BlendMode, BlendSpec};
 pub use blur::Edges;
-pub use blur::{FindEdges, Minimax, MinimaxChannel, MinimaxOperation, Sharpen};
+pub use blur::{Emboss, FindEdges, Minimax, MinimaxChannel, MinimaxOperation, Sharpen};
 pub use channel::{LayerBox, Level, Reading, SetMatte, ShiftChannels};
 pub use colour::{BRIGHTNESS_SHAPE, BRIGHTNESS_STEEPNESS, LEAST_CONTRAST, LUMA};
 pub use colour::{

@@ -1251,3 +1251,78 @@ pub(crate) fn minimax(pixels: &mut Pixels, values: &[ParamValue], space: &Space)
         }
     }
 }
+
+/// `emboss`'s plan: directional sample offset on the grid, contrast gain, and
+/// blend share of the original pixel ([D182]).
+///
+/// [D182]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D182-emboss-renders-directional-channel-relief.md
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Emboss {
+    /// Displacement from each pixel's centre along the light vector, in grid px.
+    pub offset: Vec2,
+    /// Contrast multiplier (`contrast / 100`).
+    pub gain: f32,
+    /// Share of the original pixel mixed back in, 0 to 1.
+    pub blend: f32,
+}
+
+/// [`Emboss`] from `emboss`'s values in `space`.
+pub(crate) fn emboss_plan(values: &[ParamValue], space: &Space) -> Emboss {
+    let direction = f64::from(number(values, 0)).to_radians();
+    let relief = f64::from(number(values, 1).max(0.0));
+    let contrast = number(values, 2).max(0.0);
+    let blend = number(values, 3).clamp(0.0, 1.0);
+    let [a, b, c, d, ..] = space.transform.as_coeffs();
+    let v = Vec2::new(direction.sin(), -direction.cos()) * relief;
+    let offset = Vec2::new(a * v.x + c * v.y, b * v.x + d * v.y);
+    Emboss {
+        offset,
+        gain: contrast / 100.0,
+        blend,
+    }
+}
+
+/// `emboss`: turns colour and alpha slopes along `direction` into per-channel
+/// relief centered at mid grey (`0.5`), keeping alpha and mixing `blend` of
+/// the original pixel back in ([D182]).
+///
+/// [D182]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D182-emboss-renders-directional-channel-relief.md
+pub(crate) fn emboss(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let plan = emboss_plan(values, space);
+    if plan.blend >= 1.0 {
+        return;
+    }
+    let width = usize::from(pixels.width());
+    let height = usize::from(pixels.height());
+    if width == 0 || height == 0 {
+        return;
+    }
+    let source = pixels.clone();
+    let (ox, oy) = (plan.offset.x, plan.offset.y);
+    let keep = plan.blend;
+    let write = 1.0 - keep;
+    par::rows(
+        pixels.data_mut(),
+        width,
+        || (),
+        |y, row, ()| {
+            let cy = y as f64 + 0.5;
+            let src_row = &source.data()[y * width..(y + 1) * width];
+            for (x, (p, me)) in row.iter_mut().zip(src_row).enumerate() {
+                let a = me[3];
+                if a <= 0.0 {
+                    *p = *me;
+                    continue;
+                }
+                let cx = x as f64 + 0.5;
+                let minus = source.sample_repeating(cx - ox, cy - oy);
+                let plus = source.sample_repeating(cx + ox, cy + oy);
+                let channel = |c: usize| -> f32 {
+                    let relief = (0.5 + plan.gain * (minus[c] - plus[c])).clamp(0.0, 1.0);
+                    (relief * a * write + me[c] * keep).clamp(0.0, a)
+                };
+                *p = [channel(0), channel(1), channel(2), a];
+            }
+        },
+    );
+}

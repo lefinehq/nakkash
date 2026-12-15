@@ -6163,6 +6163,31 @@ pub(super) static KINDS: &[Kind] = &[
         switch: None,
     },
     Kind {
+        match_name: "ADBE Emboss",
+        item: "emboss",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Emboss-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Emboss-0001", To::Prop("direction"), Number, Parameter),
+            row("ADBE Emboss-0002", To::Prop("relief"), Number, Parameter),
+            row("ADBE Emboss-0003", To::Prop("contrast"), Number, Parameter),
+            row("ADBE Emboss-0004", To::Prop("blend"), Percent, Parameter),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
         match_name: "ADBE Posterize Time",
         item: "posterize-time",
         table: &EFFECTS,

@@ -1344,3 +1344,130 @@ fn minimax_edge_mode_controls_border_shrink_and_scales_per_axis() {
     );
     assert_eq!(untouched, before);
 }
+
+#[test]
+fn emboss_raises_directional_channel_relief_and_keeps_alpha() {
+    use ParamValue::Number;
+    // Left half black, right half white, opaque everywhere: with light from
+    // the right (90 degrees), the step at x=3 has p - offset inside white (1)
+    // and p + offset outside white (0) -> no, wait: +x is right, so light
+    // from 90 degrees (+x) makes a dark edge on the shadow side and bright
+    // edge facing light. Specifically at x=2 (just left of the bright block):
+    // offset = (+1, 0), minus reads x=1 (0.0), plus reads x=3 (1.0) -> -1 -> 0.0;
+    // at x=3 (just inside the bright block): minus=x=2 (0.0)? Let's verify both sides!
+    // Vertical light from 270 degrees (from the left, -x) lights the x=3 edge.
+    let mut pixels = step();
+    emboss(
+        &mut pixels,
+        &[Number(270.0), Number(1.0), Number(100.0), Number(0.0)],
+        &ONE,
+    );
+    // Flat interior (x=0, x=5) stays at neutral mid grey (0.5).
+    assert!(
+        (pixels.get(0, 1)[0] - 0.5).abs() < 1e-6,
+        "{:?}",
+        pixels.get(0, 1)
+    );
+    assert!(
+        (pixels.get(5, 1)[0] - 0.5).abs() < 1e-6,
+        "{:?}",
+        pixels.get(5, 1)
+    );
+    // Edge at x=2 and x=3 where p - offset reads white (1.0) and p + offset reads black (0.0).
+    assert!(
+        (pixels.get(1, 1)[0] - 0.5).abs() < 1e-6,
+        "{:?}",
+        pixels.get(1, 1)
+    );
+    assert_eq!(pixels.get(2, 1), [1.0; 4]);
+    // Opposite step between x=5 and x=6? `step()` repeats every 3 pixels: 0,0,0,1,1,1
+    // At x=3 (inside white block): minus = 4.5 (1.0), plus = 2.5 (0.0) -> 1.0;
+    // At x=4 (interior of white): minus = 5.5 (1.0), plus = 3.5 (1.0) -> 0.5!
+    assert_eq!(pixels.get(3, 1), [1.0; 4]);
+    assert!(
+        (pixels.get(4, 1)[0] - 0.5).abs() < 1e-6,
+        "{:?}",
+        pixels.get(4, 1)
+    );
+
+    // Per-channel behavior: red square on transparent keeps transparent
+    // outside ([0;4]) and produces chromatic relief where red drops off.
+    let mut colored = square(6, 2, 4, [1.0, 0.0, 0.0]);
+    emboss(
+        &mut colored,
+        &[Number(180.0), Number(1.0), Number(100.0), Number(0.0)],
+        &ONE,
+    );
+    // Transparent pixels outside [2..4, 2..4] stay exact [0; 4].
+    assert_eq!(colored.get(0, 0), [0.0; 4]);
+    assert_eq!(colored.get(2, 1), [0.0; 4]);
+    // Opaque interior row y=3 facing down (180 degrees): offset = (0, +1).
+    // minus reads y=2 (red: [1,0,0,1]), plus reads y=4 (transparent: [0,0,0,0]).
+    // Red channel gets 0.5 + 1.0 = 1.0, green/blue have 0 slope -> 0.5, alpha stays 1.0!
+    assert_eq!(colored.get(2, 3), [1.0, 0.5, 0.5, 1.0]);
+    // Row y=2: minus reads y=1 (0.0), plus reads y=3 (1.0 red) -> red 0.5 - 1.0 = 0.0, G/B 0.5!
+    assert_eq!(colored.get(2, 2), [0.0, 0.5, 0.5, 1.0]);
+}
+
+#[test]
+fn emboss_scales_contrast_blend_zero_relief_and_transform() {
+    use ParamValue::Number;
+    // Contrast scales deviation from 0.5: a step of 0.25 at contrast=200 gives gain=2.0 -> 0.5 + 0.5 = 1.0.
+    let mut half_step = Pixels::transparent(4, 3);
+    for y in 0..3 {
+        for x in 0..4 {
+            let v = if x < 2 { 0.25 } else { 0.5 };
+            half_step.data_mut()[y * 4 + x] = [v, v, v, 1.0];
+        }
+    }
+    emboss(
+        &mut half_step,
+        &[Number(270.0), Number(1.0), Number(200.0), Number(0.0)],
+        &ONE,
+    );
+    assert_eq!(half_step.get(1, 1), [1.0; 4]);
+
+    // Relief 0 leaves zero slope across all channels (flat mid grey, alpha kept).
+    let mut zero_relief = square(5, 1, 4, [0.8, 0.4, 0.2]);
+    emboss(
+        &mut zero_relief,
+        &[Number(45.0), Number(0.0), Number(150.0), Number(0.0)],
+        &ONE,
+    );
+    assert_eq!(zero_relief.get(2, 2), [0.5, 0.5, 0.5, 1.0]);
+    assert_eq!(zero_relief.get(0, 0), [0.0; 4]);
+
+    // Blend 1 is an exact no-op; blend 0.5 averages half-way with original.
+    let base = square(6, 2, 4, [1.0, 0.0, 0.0]);
+    let mut noop = base.clone();
+    emboss(
+        &mut noop,
+        &[Number(180.0), Number(1.0), Number(100.0), Number(1.0)],
+        &ONE,
+    );
+    assert_eq!(noop, base);
+
+    let mut half_blend = base.clone();
+    emboss(
+        &mut half_blend,
+        &[Number(180.0), Number(1.0), Number(100.0), Number(0.5)],
+        &ONE,
+    );
+    // At (2, 3), full emboss is [1.0, 0.5, 0.5, 1.0], original is [1.0, 0.0, 0.0, 1.0].
+    assert_eq!(half_blend.get(2, 3), [1.0, 0.25, 0.25, 1.0]);
+
+    // Plan transforms direction vector through linear part of space.transform.
+    let turned = Space {
+        transform: Affine::rotate(std::f64::consts::FRAC_PI_2) * Affine::scale(2.0),
+        ..ONE
+    };
+    let plan = emboss_plan(
+        &[Number(0.0), Number(3.0), Number(150.0), Number(0.25)],
+        &turned,
+    );
+    // Direction 0 -> layer vector (0, -3). Scale(2) -> (0, -6). Rotate +90 deg -> (+6, 0).
+    assert!((plan.offset.x - 6.0).abs() < 1e-6, "{:?}", plan.offset);
+    assert!(plan.offset.y.abs() < 1e-6, "{:?}", plan.offset);
+    assert_eq!(plan.gain, 1.5);
+    assert_eq!(plan.blend, 0.25);
+}
