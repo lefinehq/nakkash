@@ -985,13 +985,8 @@ impl<'a> Painter<'a> {
         let mut changed = drawn.duplicate(self.accel)?;
         let mut bounds = filter.bounds;
         for effect in &filter.effects {
-            let space = self.space_with_original(
-                effect,
-                transform,
-                filter,
-                bounds,
-                original.as_ref(),
-            )?;
+            let space =
+                self.space_with_original(effect, transform, filter, bounds, original.as_ref())?;
             changed.effect(effect, &space, self.accel)?;
             bounds = bounds.map(|b| effect.grown(b));
         }
@@ -1663,7 +1658,10 @@ impl<'a> Painter<'a> {
         let original = match after.iter().any(Effect::reads_original) {
             true => {
                 let mut orig = self.drawn_alone_surface(&layer.children, transform)?;
-                match (self.cut(&layer.masks, transform, orig.is_held())?, self.accel) {
+                match (
+                    self.cut(&layer.masks, transform, orig.is_held())?,
+                    self.accel,
+                ) {
                     (Some(Kept::Held(kept)), Some(accel)) => orig.cut_by(&kept, accel)?,
                     (Some(Kept::Values(kept)), _) => orig.cut(&kept, self.accel)?,
                     _ => {}
@@ -1682,13 +1680,8 @@ impl<'a> Painter<'a> {
                 .fold(b, |b, e| e.grown(b))
         });
         for effect in after {
-            let space = self.space_with_original(
-                effect,
-                transform,
-                layer,
-                bounds,
-                original.as_ref(),
-            )?;
+            let space =
+                self.space_with_original(effect, transform, layer, bounds, original.as_ref())?;
             pixels.effect(effect, &space, self.accel)?;
             bounds = bounds.map(|b| effect.grown(b));
         }
@@ -1930,13 +1923,8 @@ impl<'a> Painter<'a> {
         // Each effect sees the box the ones before it grew.
         let mut bounds = layer.bounds;
         for effect in steps.on_pixels {
-            let space = self.space_with_original(
-                effect,
-                transform,
-                layer,
-                bounds,
-                original.as_ref(),
-            )?;
+            let space =
+                self.space_with_original(effect, transform, layer, bounds, original.as_ref())?;
             pixels.effect(effect, &space, self.accel)?;
             bounds = bounds.map(|b| effect.grown(b));
         }

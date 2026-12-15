@@ -4,4 +4,4 @@
 - **Why:**
   - **Callout and filter-layer patterns:** Layers commonly extend or replace themselves via `repeat-tile`, `beam`, `fill`, `tint`, or `emboss` and then place or blend the clean pre-effect drawing back on top (`in-front`, `behind`, `screen`, `overlay`, `copy`). Without access to pre-effect pixels, the original shape or text is lost once earlier effects paint over or displace it.
   - **Shared pixel architecture:** Running through [`Apply::WithOriginal`] and [`Space::original`] keeps capture generic rather than special-casing `composite-original` inside the render loop, and extends the existing [`crate::composite::OPERATIONS`] blend/stencil table with `linear-burn`, `vivid-light`, `pin-light`, and `hard-mix`.
-- **Consequences:** `composite-original` runs on the CPU; the GPU path falls back to the CPU when running it and downloads `Space::original` if held on the GPU ([D74](D074-gpu-effects-and-fallback.md)).
+- **Consequences:** `composite-original` runs on the CPU; the GPU path falls back to the CPU when running it and downloads `Space::original` if held on the GPU ([D74](D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md)).

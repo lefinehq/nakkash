@@ -4,4 +4,4 @@
 - **Why:**
   - **Verified** across real project files (`m607`, `m751`, `m573`, and the Dynamic Text Animations template): default `direction` 90° sends waves horizontally across the frame and displaces columns vertically; `height` measures peak-to-trough travel in px of the layer; `pinning` enumerates the eight edge options in popup order starting from `none` (unlike `turbulent-displace`, without a separator gap).
   - **Measured** against reference frames of `m607` (`square`, height 13, width 171.3, `pinning` `all`) and `m751` (`square`, height 45, width 2, `speed` 0).
-- **Consequences:** `wave-warp` runs on the CPU; the GPU path leaves it there ([D74](D074-gpu-effects-and-fallback.md)). Any `speed` other than zero makes the layer depend on its own time, so frames do not reuse across moments where it acts.
+- **Consequences:** `wave-warp` runs on the CPU; the GPU path leaves it there ([D74](D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md)). Any `speed` other than zero makes the layer depend on its own time, so frames do not reuse across moments where it acts.

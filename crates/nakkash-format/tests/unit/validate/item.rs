@@ -132,7 +132,10 @@ fn drawing_effects_accept_mix_static_and_animated_and_non_effects_reject_it() {
         r#"{"nakkash":1,"dur":"1s","layers":[{"id":"a","rect":"10x10","fx":[{"posterize-time":12,"mix":0.5}]}]}"#,
         r##"{"nakkash":1,"dur":"1s","layers":[{"id":"a","rect":"10x10","finish":[{"overlay":"#FFF","mix":0.5}]}]}"##,
     ] {
-        assert_eq!(parse_document(bad).unwrap_err().kind, crate::Kind::UnknownName);
+        assert_eq!(
+            parse_document(bad).unwrap_err().kind,
+            crate::Kind::UnknownName
+        );
     }
 }
 
