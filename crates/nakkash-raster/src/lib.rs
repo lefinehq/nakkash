@@ -56,6 +56,7 @@ mod projected;
 mod radial;
 mod reads;
 mod render;
+mod roughen;
 mod screen;
 pub mod shade;
 mod solid;
@@ -70,7 +71,7 @@ mod vector;
 pub use accel::{Accelerator, Amount, Resident, Share, Tally, Texels, project_on_cpu};
 pub use blend::{BLEND_MODES, BlendMode, BlendSpec};
 pub use blur::Edges;
-pub use blur::{FindEdges, Sharpen};
+pub use blur::{FindEdges, Minimax, MinimaxChannel, MinimaxOperation, Sharpen};
 pub use channel::{LayerBox, Level, Reading, SetMatte, ShiftChannels};
 pub use colour::{BRIGHTNESS_SHAPE, BRIGHTNESS_STEEPNESS, LEAST_CONTRAST, LUMA};
 pub use colour::{
@@ -83,7 +84,8 @@ pub use directional::{DirectionalBlur, Parallels};
 pub use distort::{
     BezierWarp, DisplacementMap, Distortion, Lay, LensDistortion, LensField, MapLevel, Mirror,
     MotionTile, Pinning, PolarCoordinates, RepeatTile, RoundLens, Spherize, TURBULENCE_Y_SEED,
-    Tiling, Turbulence, TurbulentDisplace, WARP_PIECES, WarpMesh, Wrap, distortion_box,
+    Tiling, Turbulence, TurbulentDisplace, WARP_PIECES, WarpMesh, WavePinning, WaveShape, WaveWarp,
+    Wrap, distortion_box,
 };
 pub use effect::{
     Apply, Curve, Drawing, EFFECTS, Effect, EffectContext, EffectSpec, Growth, Input, Move,
@@ -118,6 +120,7 @@ pub use radial::{
     Fade as RadialFade, RadialBlur, RadialKind, Rays, Ring, Rings, Stretch as RadialStretch,
 };
 pub use render::{Quality, RenderOptions, Simd, render, render_on, render_with, simd_level};
+pub use roughen::{RoughenEdgeType, RoughenEdges};
 pub use solid::{PROFILES, Profile, SolidDraw, profile_index};
 pub use sound::{Heard, level};
 pub use sphere::SphereDraw;

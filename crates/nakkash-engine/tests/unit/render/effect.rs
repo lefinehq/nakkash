@@ -218,3 +218,25 @@ fn a_rate_keyed_to_zero_leaves_the_burst_to_live_out_its_longevity(
         assert_eq!(lit(&cut, frame), lit(&burst(""), frame));
     }
 }
+
+#[test]
+fn effect_mix_reaches_the_rasteriser_and_blends_rendered_layers() {
+    let scene_json = r##"{"nakkash":1,"size":"16x16","fps":10,"dur":"2s","bg":"#000000","layers":[
+      {"id":"a","rect":"16x16","fill":"#0000FF","anchor":[0,0],"position":[0,0],
+        "fx":[{"fill":"#FF0000","anim":{"mix":"0 -> 1 @0-10f"}}]}]}"##;
+    let frame0 = list(scene_json, 0.0);
+    assert_eq!(only_layer(&frame0).effects[0].mix(), 0.0);
+    let frame5 = list(scene_json, 5.0);
+    assert!((only_layer(&frame5).effects[0].mix() - 0.5).abs() < 1e-5);
+
+    let s = session(scene_json);
+    let p0 = s.render(0.0).unwrap().pixels()[..4].to_vec();
+    let p5 = s.render(5.0).unwrap().pixels()[..4].to_vec();
+    let p10 = s.render(10.0).unwrap().pixels()[..4].to_vec();
+    assert_eq!(p0, [0, 0, 255, 255]);
+    assert_eq!(p10, [255, 0, 0, 255]);
+    assert!((i16::from(p5[0]) - 128).abs() <= 1, "r={:?}", p5);
+    assert_eq!(p5[1], 0);
+    assert!((i16::from(p5[2]) - 128).abs() <= 1, "b={:?}", p5);
+    assert_eq!(p5[3], 255);
+}

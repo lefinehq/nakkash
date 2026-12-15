@@ -109,6 +109,36 @@ fn hidden_items_and_effects_are_kept() {
     assert_eq!(fx[0].anim[0].target.prop, props::FILL_EFFECT_OPACITY);
 }
 
+#[test]
+fn drawing_effects_accept_mix_static_and_animated_and_non_effects_reject_it() {
+    let json = r##"{"nakkash":1,"dur":"1s","layers":[{"id":"a","rect":"10x10","fx":[
+        {"fill":"#00FF00"},
+        {"glow":10,"mix":0.7,"anim":{"mix":"0 -> 1 @0-5f"}}
+    ]}]}"##;
+    let doc = parse_document(json).unwrap();
+    let fx = &doc.scene().root.layers[0].fx;
+    assert_eq!(fx[0].rest(props::EFFECT_MIX), Value::Number(1.0));
+    assert_eq!(fx[1].rest(props::EFFECT_MIX), Value::Number(0.7));
+    assert_eq!(fx[1].anim[0].target.prop, props::EFFECT_MIX);
+
+    let out_of_range = parse_document(
+        r##"{"nakkash":1,"dur":"1s","layers":[{"id":"a","rect":"10x10","fx":[{"fill":"#00FF00","mix":1.2}]}]}"##,
+    )
+    .unwrap_err();
+    assert_eq!(out_of_range.kind, crate::Kind::OutOfRange);
+
+    for bad in [
+        r#"{"nakkash":1,"dur":"1s","layers":[{"id":"a","shapes":[{"rect":[10,10],"mix":0.5}]}]}"#,
+        r#"{"nakkash":1,"dur":"1s","layers":[{"id":"a","rect":"10x10","fx":[{"posterize-time":12,"mix":0.5}]}]}"#,
+        r##"{"nakkash":1,"dur":"1s","layers":[{"id":"a","rect":"10x10","finish":[{"overlay":"#FFF","mix":0.5}]}]}"##,
+    ] {
+        assert_eq!(
+            parse_document(bad).unwrap_err().kind,
+            crate::Kind::UnknownName
+        );
+    }
+}
+
 mod never_panics {
     use crate::parse_document;
     use proptest::prelude::*;

@@ -22,7 +22,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use serde_json::{Map, Value as Json};
 
-use crate::item::{EFFECTS, FINISH, ItemKind, MASKS, Primary, SHAPES};
+use crate::item::{EFFECTS, FINISH, ItemKind, MASKS, Primary, Role, SHAPES, props::EFFECT_MIX};
 use crate::parse::key::{
     ANIM, COMPS, EASES, FINISH as FINISH_KEY, FX, ID, INHERITS, LAYERS, MASK, SHAPES as SHAPES_KEY,
     STYLES,
@@ -219,6 +219,9 @@ fn item_defaults(
             .iter()
             .find(|row| row.name == key)
             .is_some_and(|row| rests(row, value))
+            || (kind.role == Role::Effect
+                && key == EFFECT_MIX.name()
+                && rests(EFFECT_MIX.spec(), value))
             || kind
                 .settings
                 .iter()

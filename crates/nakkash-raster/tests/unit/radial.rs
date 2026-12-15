@@ -16,6 +16,7 @@ const ONE: Space = Space {
     sound: None,
     outline: None,
     totals: Vec::new(),
+    original: None,
 };
 
 /// A smooth, opaque test picture: colours that change over tens of px.

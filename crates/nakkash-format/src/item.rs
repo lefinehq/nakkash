@@ -860,6 +860,49 @@ const SOLID_COMPOSITE_MODES: &[&str] = &[
     "luminosity",
 ];
 
+/// The properties of the composite-original effect.
+pub static COMPOSITE_ORIGINAL: Registry = Registry {
+    kind: "composite-original",
+    rows: &[opacity(
+        "how much of the pre-effect original shows in the composite, 0 to 1",
+    )],
+};
+
+/// How `composite-original` combines the layer's pre-effect original with the pixels
+/// before this effect; the first is the default.
+const COMPOSITE_MODES: &[&str] = &[
+    "in-front",
+    "behind",
+    "copy",
+    "darken",
+    "multiply",
+    "linear-burn",
+    "color-burn",
+    "add",
+    "lighten",
+    "screen",
+    "color-dodge",
+    "overlay",
+    "soft-light",
+    "hard-light",
+    "linear-light",
+    "vivid-light",
+    "pin-light",
+    "hard-mix",
+    "difference",
+    "exclusion",
+    "hue",
+    "saturation",
+    "color",
+    "luminosity",
+    "stencil-alpha",
+    "stencil-luma",
+    "silhouette-alpha",
+    "silhouette-luma",
+    "alpha-add",
+    "premultiplied-over",
+];
+
 /// The properties of the tint effect.
 pub static TINT: Registry = Registry {
     kind: "tint",
@@ -1314,6 +1357,43 @@ pub static TURBULENT_DISPLACE: Registry = Registry {
             "how far the noise has evolved, in degrees; a turn is a cell",
         ),
         number("seed", 0.0, Some((0.0, 100_000.0)), "which noise it is"),
+    ],
+};
+
+/// The properties of `wave-warp`.
+pub static WAVE_WARP: Registry = Registry {
+    kind: "wave-warp",
+    rows: &[
+        number(
+            "height",
+            10.0,
+            Some((-10_000.0, 10_000.0)),
+            "how far pixels move from peak to trough, in px of the layer",
+        ),
+        number(
+            "width",
+            50.0,
+            Some((1.0, 100_000.0)),
+            "the wavelength from crest to crest, in px of the layer",
+        ),
+        number(
+            "direction",
+            90.0,
+            None,
+            "the direction the waves travel, in degrees clockwise from straight up",
+        ),
+        number(
+            "speed",
+            1.0,
+            None,
+            "how many wavelengths the waves move each second",
+        ),
+        number(
+            "phase",
+            0.0,
+            None,
+            "where along its wave the layer starts, in degrees",
+        ),
     ],
 };
 
@@ -2580,6 +2660,84 @@ pub static SIMPLE_CHOKER: Registry = Registry {
     )],
 };
 
+/// The properties of `minimax`.
+pub static MINIMAX: Registry = Registry {
+    kind: "minimax",
+    rows: &[number(
+        "radius",
+        0.0,
+        Some((0.0, 32_000.0)),
+        "how far each pixel looks along each active axis, in px",
+    )],
+};
+
+/// The properties of `roughen-edges`.
+pub static ROUGHEN_EDGES: Registry = Registry {
+    kind: "roughen-edges",
+    rows: &[
+        number(
+            "border",
+            8.0,
+            Some((0.0, 500.0)),
+            "how far inward from the alpha edge the roughening reaches, in px",
+        ),
+        color(
+            "edge-color",
+            [0.6, 0.2, 0.0, 1.0],
+            "the colour applied to the roughened border in colour edge modes",
+        ),
+        number(
+            "sharpness",
+            1.0,
+            Some((0.0, 10.0)),
+            "how sharply the roughened alpha edge transitions",
+        ),
+        number(
+            "influence",
+            1.0,
+            Some((0.0, 1.0)),
+            "how strongly the fractal noise modulates the border, 0 to 1",
+        ),
+        number(
+            "scale",
+            100.0,
+            Some((10.0, 1_000.0)),
+            "the size of the fractal pattern",
+        ),
+        number(
+            "stretch",
+            0.0,
+            Some((-100.0, 100.0)),
+            "horizontal (positive) or vertical (negative) stretch of the fractal pattern",
+        ),
+        point(
+            "offset",
+            [0.0, 0.0],
+            &[],
+            false,
+            "where the fractal pattern is centred, in px of the layer",
+        ),
+        number(
+            "complexity",
+            2.0,
+            Some((1.0, 10.0)),
+            "how many octaves the fractal noise sums",
+        ),
+        number(
+            "evolution",
+            0.0,
+            None,
+            "how far the fractal pattern has evolved, in degrees; a turn is a cell",
+        ),
+        number(
+            "seed",
+            0.0,
+            Some((0.0, 100_000.0)),
+            "which fractal pattern it draws",
+        ),
+    ],
+};
+
 /// The properties of `find-edges`.
 pub static FIND_EDGES: Registry = Registry {
     kind: "find-edges",
@@ -3520,7 +3678,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 62] = [
+pub static EFFECTS: [ItemKind; 66] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -3559,6 +3717,36 @@ pub static EFFECTS: [ItemKind; 62] = [
         timed: false,
         doc: "lays the layer, at `source-opacity`, over a solid of `color` at `opacity` that \
               fills the layer's box",
+    },
+    ItemKind {
+        name: "composite-original",
+        role: Role::Effect,
+        registry: &COMPOSITE_ORIGINAL,
+        primary: Primary::Setting("mode"),
+        settings: &[
+            SettingSpec {
+                name: "mode",
+                choices: COMPOSITE_MODES,
+                default: "in-front",
+                doc: "how the layer's pre-effect original combines with the pixels before this \
+                      effect: laid `in-front` or `behind`, `copy`ing it in place, blended by a \
+                      blend mode, stencilled or cut out, or `alpha-add` / `premultiplied-over`",
+            },
+            SettingSpec {
+                name: "rgb-only",
+                choices: &["on", "off"],
+                default: "on",
+                doc: "whether to keep the incoming alpha channel (`on`) rather than compositing \
+                      alpha too (`off`); ignored by stencil, silhouette, `alpha-add` and \
+                      `premultiplied-over` modes",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "composites the layer's own pixels from before any of its effects ran back with \
+              the result of the effects before it",
     },
     ItemKind {
         name: "transform",
@@ -4167,6 +4355,50 @@ pub static EFFECTS: [ItemKind; 62] = [
         pivots: None,
         timed: false,
         doc: "moves each pixel by a smooth noise",
+    },
+    ItemKind {
+        name: "wave-warp",
+        role: Role::Effect,
+        registry: &WAVE_WARP,
+        primary: Primary::Property("height"),
+        settings: &[
+            SettingSpec {
+                name: "shape",
+                choices: &[
+                    "sine",
+                    "square",
+                    "triangle",
+                    "sawtooth",
+                    "circle",
+                    "semicircle",
+                    "unpinned",
+                    "noise",
+                    "smooth-noise",
+                ],
+                default: "sine",
+                doc: "the shape of each wave cycle",
+            },
+            SettingSpec {
+                name: "pinning",
+                choices: &[
+                    "none",
+                    "all",
+                    "left",
+                    "right",
+                    "top",
+                    "bottom",
+                    "left-right",
+                    "top-bottom",
+                ],
+                default: "none",
+                doc: "which edges of the layer's box stay put",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "bends the layer along a periodic wave",
     },
     ItemKind {
         name: "mirror",
@@ -4944,6 +5176,77 @@ pub static EFFECTS: [ItemKind; 62] = [
         doc: "chokes the alpha's edge in by a disc `choke` px across, half of it each side, or spreads it out below 0, as After Effects' Simple Choker",
     },
     ItemKind {
+        name: "minimax",
+        role: Role::Effect,
+        registry: &MINIMAX,
+        primary: Primary::Property("radius"),
+        settings: &[
+            SettingSpec {
+                name: "operation",
+                choices: &[
+                    "maximum",
+                    "minimum",
+                    "minimum-then-maximum",
+                    "maximum-then-minimum",
+                ],
+                default: "maximum",
+                doc: "whether each pixel takes the largest value, the least, least then largest \
+                      (opening), or largest then least (closing)",
+            },
+            SettingSpec {
+                name: "channel",
+                choices: &["color", "alpha-and-color", "red", "green", "blue", "alpha"],
+                default: "color",
+                doc: "which straight channel or channels the window acts on",
+            },
+            SettingSpec {
+                name: "dimensions",
+                choices: &["both", "horizontal", "vertical"],
+                default: "both",
+                doc: "which axes the box window runs along: both, rows only, or columns only",
+            },
+            SettingSpec {
+                name: "edges",
+                choices: &["transparent", "repeat"],
+                default: "transparent",
+                doc: "what lies beyond the frame's edges: transparent black, or the edge pixels \
+                      repeated so borders do not shrink",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "replaces each pixel's active channels with the minimum or maximum over a separable \
+              axis-aligned box window of radius `radius` px",
+    },
+    ItemKind {
+        name: "roughen-edges",
+        role: Role::Effect,
+        registry: &ROUGHEN_EDGES,
+        primary: Primary::Property("border"),
+        settings: &[SettingSpec {
+            name: "edge-type",
+            choices: &[
+                "roughen",
+                "roughen-color",
+                "cut",
+                "spiky",
+                "rusty",
+                "rusty-color",
+                "photocopy",
+                "photocopy-color",
+            ],
+            default: "roughen",
+            doc: "how the alpha border is roughened and whether `edge-color` tints or fills it",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "roughens and erodes the layer's alpha border with multi-octave fractal noise",
+    },
+    ItemKind {
         name: "find-edges",
         role: Role::Effect,
         registry: &FIND_EDGES,
@@ -5706,6 +6009,20 @@ const fn finish_mode(default: &'static str, doc: &'static str) -> SettingSpec {
     }
 }
 
+/// Properties common to every drawing effect (`Role::Effect`), alongside
+/// its kind's own registry ([D167]).
+///
+/// [D167]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D167-an-effect-may-mix-its-result-with-what-came-before-it.md
+pub static EFFECT_COMMON: Registry = Registry {
+    kind: "effect",
+    rows: &[number(
+        "mix",
+        1.0,
+        Some((0.0, 1.0)),
+        "how much of the effect's result replaces what came before it, 0 to 1",
+    )],
+};
+
 /// The kinds of a layer's `finish` ([D99]): what is laid where the layer
 /// lands, after its masks, effects and transform. Each kind's role says
 /// whether it lies under its layer or over it.
@@ -5777,10 +6094,14 @@ pub fn finish_kind(name: &str) -> Option<&'static ItemKind> {
 /// The properties code depends on, for the drawing and measuring of items.
 pub mod props {
     use super::{
-        ANIMATOR, ELLIPSE, EXPAND, FILL, FILL_EFFECT, GRADIENT_FILL, GRADIENT_STROKE, GROUP, MASK,
-        OVERLAY, PART, PATH, PIN, POSTERIZE_TIME, PUPPET, Prop, RANGE, RECT, REPEATER,
-        ROUND_CORNERS, SHADOW, STAR, STARCH, STOP, STROKE, TRANSFORM_EFFECT, TRIM, WIGGLY,
+        ANIMATOR, EFFECT_COMMON, ELLIPSE, EXPAND, FILL, FILL_EFFECT, GRADIENT_FILL,
+        GRADIENT_STROKE, GROUP, MASK, OVERLAY, PART, PATH, PIN, POSTERIZE_TIME, PUPPET, Prop,
+        RANGE, RECT, REPEATER, ROUND_CORNERS, SHADOW, STAR, STARCH, STOP, STROKE, TRANSFORM_EFFECT,
+        TRIM, WIGGLY,
     };
+
+    /// How much of a drawing effect's result replaces what came before it.
+    pub const EFFECT_MIX: Prop = Prop::of(&EFFECT_COMMON, 0);
 
     /// How many steps a second `posterize-time` holds its layer's time on.
     pub const POSTERIZE_FRAME_RATE: Prop = Prop::of(&POSTERIZE_TIME, 0);

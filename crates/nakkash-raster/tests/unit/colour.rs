@@ -32,6 +32,7 @@ fn after(
             sound: None,
             outline: None,
             totals: Vec::new(),
+            original: None,
         },
     );
     straight(pixels.data()[0])
@@ -159,6 +160,7 @@ fn tritone_plan_reads_its_values_in_order() {
             sound: None,
             outline: None,
             totals: Vec::new(),
+            original: None,
         },
     );
     assert_eq!(

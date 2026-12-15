@@ -13,6 +13,7 @@ const ONE: Space = Space {
     sound: None,
     outline: None,
     totals: Vec::new(),
+    original: None,
 };
 
 /// A `width` by `height` grid, transparent but for one opaque white pixel.
@@ -89,6 +90,7 @@ fn a_blur_scales_with_the_layer() {
         sound: None,
         outline: None,
         totals: Vec::new(),
+        original: None,
     };
     gaussian_blur(&mut twice, &values, &doubled);
     let (_, _, v1) = row_moments(&once, 0);
@@ -1042,4 +1044,303 @@ fn a_disc_morph_is_the_least_or_largest_within_the_disc() {
             }
         }
     }
+}
+
+/// Naive O(N * R) 1D morphological extremum matching [`morph_line`] for
+/// verification across fractional radii, huge radii, and both edge modes.
+fn naive_morph_line(line: &[f32], radius: f32, op: fn(f32, f32) -> f32, edges: Edges) -> Vec<f32> {
+    let n = line.len();
+    if n == 0 || !radius.is_finite() || radius <= 0.0 {
+        return line.to_vec();
+    }
+    let whole = radius.floor() as isize;
+    let share = radius - radius.floor();
+    let sample = |idx: isize| -> f32 {
+        if idx < 0 {
+            match edges {
+                Edges::Transparent => 0.0,
+                Edges::Repeat => line[0],
+            }
+        } else if idx >= n as isize {
+            match edges {
+                Edges::Transparent => 0.0,
+                Edges::Repeat => line[n - 1],
+            }
+        } else {
+            line[idx as usize]
+        }
+    };
+    let window = |i: usize, r: isize| -> f32 {
+        let mut acc = line[i];
+        for d in -r..=r {
+            acc = op(acc, sample(i as isize + d));
+        }
+        acc
+    };
+    (0..n)
+        .map(|i| {
+            let lo = window(i, whole);
+            if share <= 0.0 {
+                lo
+            } else {
+                let hi = window(i, whole + 1);
+                lo + (hi - lo) * share
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn minimax_1d_and_2d_match_naive_separable_box_reference() {
+    type BinOp = fn(f32, f32) -> f32;
+    let ops: &[(usize, &[BinOp])] = &[
+        (0, &[f32::max]),
+        (1, &[f32::min]),
+        (2, &[f32::min, f32::max]),
+        (3, &[f32::max, f32::min]),
+    ];
+    for &(w, h) in &[(1usize, 1usize), (2, 3), (17, 13)] {
+        let mut pixels = Pixels::transparent(w as u16, h as u16);
+        for (i, p) in pixels.data_mut().iter_mut().enumerate() {
+            let a = if (i * 37 + 5) % 11 == 0 {
+                0.0
+            } else {
+                ((i * 19 + 3) % 10 + 1) as f32 / 10.0
+            };
+            let r = ((i * 7 + 1) % 13) as f32 / 12.0;
+            let g = ((i * 11 + 4) % 13) as f32 / 12.0;
+            let b = ((i * 13 + 7) % 13) as f32 / 12.0;
+            *p = [r * a, g * a, b * a, a];
+        }
+        for &radius in &[0.0f32, 0.25, 0.5, 1.0, 1.75, 2.0, 5.0, 30.0] {
+            for &(op_choice, op_list) in ops {
+                for dim in [0u8, 1, 2] {
+                    for edge_choice in [0u8, 1] {
+                        let edges = Edges::from_choice(usize::from(edge_choice));
+                        let mut got = pixels.clone();
+                        minimax(
+                            &mut got,
+                            &[
+                                ParamValue::Number(radius),
+                                ParamValue::Choice(op_choice as u8),
+                                ParamValue::Choice(1), // alpha-and-color
+                                ParamValue::Choice(dim),
+                                ParamValue::Choice(edge_choice),
+                            ],
+                            &ONE,
+                        );
+                        // Expected straight planes.
+                        let mut planes: [Vec<f32>; 4] = std::array::from_fn(|c| {
+                            pixels
+                                .data()
+                                .iter()
+                                .map(|p| {
+                                    if c == 3 {
+                                        p[3].clamp(0.0, 1.0)
+                                    } else if p[3] > 0.0 {
+                                        (p[c] / p[3]).clamp(0.0, 1.0)
+                                    } else {
+                                        0.0
+                                    }
+                                })
+                                .collect()
+                        });
+                        for &op in op_list {
+                            for plane in &mut planes {
+                                if dim == 0 || dim == 1 {
+                                    for y in 0..h {
+                                        let row = &plane[y * w..(y + 1) * w];
+                                        let next = naive_morph_line(row, radius, op, edges);
+                                        plane[y * w..(y + 1) * w].copy_from_slice(&next);
+                                    }
+                                }
+                                if dim == 0 || dim == 2 {
+                                    for x in 0..w {
+                                        let col: Vec<f32> =
+                                            (0..h).map(|y| plane[y * w + x]).collect();
+                                        let next = naive_morph_line(&col, radius, op, edges);
+                                        for y in 0..h {
+                                            plane[y * w + x] = next[y];
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        for (i, got_px) in got.data().iter().enumerate() {
+                            let a = planes[3][i].clamp(0.0, 1.0);
+                            let want = [planes[0][i] * a, planes[1][i] * a, planes[2][i] * a, a];
+                            for (c, (&g, &w_c)) in got_px.iter().zip(&want).enumerate() {
+                                assert!(
+                                    (g - w_c).abs() < 1e-5,
+                                    "{w}x{h} r={radius} op={op_choice} dim={dim} edge={edge_choice} idx={i} c={c}: got={g} want={w_c}",
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn minimax_respects_all_six_channel_modes_and_premultiplied_invariants() {
+    let mut base = Pixels::transparent(7, 7);
+    // Semi-transparent antialiased border around an opaque center pixel.
+    for y in 1..6 {
+        for x in 1..6 {
+            let a = if (2..5).contains(&x) && (2..5).contains(&y) {
+                1.0
+            } else {
+                0.25
+            };
+            let straight = if x == 3 && y == 3 {
+                [1.0, 0.2, 0.4]
+            } else {
+                [0.2, 0.8, 0.3]
+            };
+            base.data_mut()[y * 7 + x] = [straight[0] * a, straight[1] * a, straight[2] * a, a];
+        }
+    }
+
+    // Channel 0 (`color`): straight RGB expands, alpha unchanged, invariant holds.
+    let mut color_only = base.clone();
+    minimax(
+        &mut color_only,
+        &[
+            ParamValue::Number(1.0),
+            ParamValue::Choice(0), // maximum
+            ParamValue::Choice(0), // color
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
+        ],
+        &ONE,
+    );
+    // Pixel (2, 2) gets straight red=1.0, green=0.8, blue=0.4 at its original alpha 1.0.
+    assert_eq!(color_only.get(2, 2), [1.0, 0.8, 0.4, 1.0]);
+    // Transparent pixel (0, 0) keeps alpha 0 and zero premultiplied RGB.
+    assert_eq!(color_only.get(0, 0), [0.0, 0.0, 0.0, 0.0]);
+
+    // Channel 2..=4 (`red`, `green`, `blue`): only that straight channel changes.
+    for (choice_idx, ch) in [(2u8, 0usize), (3u8, 1usize), (4u8, 2usize)] {
+        let mut single = base.clone();
+        minimax(
+            &mut single,
+            &[
+                ParamValue::Number(1.0),
+                ParamValue::Choice(0),
+                ParamValue::Choice(choice_idx),
+                ParamValue::Choice(0),
+                ParamValue::Choice(0),
+            ],
+            &ONE,
+        );
+        for (got, orig) in single.data().iter().zip(base.data().iter()) {
+            assert_eq!(got[3], orig[3]);
+            for c in 0..3 {
+                assert!(got[c] <= got[3] + 1e-6);
+                if c != ch {
+                    assert_eq!(got[c], orig[c]);
+                }
+            }
+        }
+        assert!(single.get(2, 2)[ch] >= base.get(2, 2)[ch]);
+    }
+
+    // Channel 5 (`alpha`): alpha dilates onto transparent (0, 1) as black, keeps interior color.
+    let mut alpha_only = base.clone();
+    minimax(
+        &mut alpha_only,
+        &[
+            ParamValue::Number(1.0),
+            ParamValue::Choice(0),
+            ParamValue::Choice(5),
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
+        ],
+        &ONE,
+    );
+    assert_eq!(alpha_only.get(0, 1), [0.0, 0.0, 0.0, 0.25]);
+    assert_eq!(alpha_only.get(1, 1), [0.2, 0.8, 0.3, 1.0]);
+    for p in alpha_only.data() {
+        for c in 0..3 {
+            assert!(p[c] <= p[3] + 1e-6);
+        }
+    }
+}
+
+#[test]
+fn minimax_edge_mode_controls_border_shrink_and_scales_per_axis() {
+    let mut full = Pixels::transparent(5, 5);
+    full.data_mut().fill([0.4, 0.6, 0.8, 1.0]);
+
+    let mut shrunk = full.clone();
+    minimax(
+        &mut shrunk,
+        &[
+            ParamValue::Number(1.0),
+            ParamValue::Choice(1), // minimum
+            ParamValue::Choice(1), // alpha-and-color
+            ParamValue::Choice(0), // both
+            ParamValue::Choice(0), // transparent
+        ],
+        &ONE,
+    );
+    assert_eq!(shrunk.get(0, 0), [0.0, 0.0, 0.0, 0.0]);
+    assert_eq!(shrunk.get(2, 2), [0.4, 0.6, 0.8, 1.0]);
+
+    let mut kept = full.clone();
+    minimax(
+        &mut kept,
+        &[
+            ParamValue::Number(1.0),
+            ParamValue::Choice(1), // minimum
+            ParamValue::Choice(1), // alpha-and-color
+            ParamValue::Choice(0), // both
+            ParamValue::Choice(1), // repeat
+        ],
+        &ONE,
+    );
+    assert_eq!(kept, full);
+
+    let non_uniform = Space {
+        transform: Affine::scale_non_uniform(0.5, 2.0),
+        ..ONE
+    };
+    let plan = minimax_plan(
+        &[
+            ParamValue::Number(10.0),
+            ParamValue::Choice(3), // maximum-then-minimum
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
+            ParamValue::Choice(1),
+        ],
+        &non_uniform,
+    );
+    assert_eq!(
+        plan,
+        Minimax {
+            radius_x: 5.0,
+            radius_y: 20.0,
+            operation: MinimaxOperation::MaximumThenMinimum,
+            channel: MinimaxChannel::Color,
+            edges: Edges::Repeat,
+        }
+    );
+
+    // Radius 0 is an exact no-op.
+    let mut untouched = square(7, 2, 5, [0.3, 0.5, 0.7]);
+    let before = untouched.clone();
+    minimax(
+        &mut untouched,
+        &[
+            ParamValue::Number(0.0),
+            ParamValue::Choice(1),
+            ParamValue::Choice(1),
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
+        ],
+        &ONE,
+    );
+    assert_eq!(untouched, before);
 }

@@ -202,6 +202,147 @@ pub enum Turbulence {
     Cross,
 }
 
+/// The wave shape of `wave-warp`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WaveShape {
+    /// Smooth sinusoidal wave.
+    Sine,
+    /// Two-level step wave.
+    Square,
+    /// Piecewise linear saw-back wave.
+    Triangle,
+    /// Linear ramp dropping once per cycle.
+    Sawtooth,
+    /// Alternating upper and lower circular arches.
+    Circle,
+    /// Repeated upper semicircular arch.
+    Semicircle,
+    /// Unpinned wave along the axis.
+    Unpinned,
+    /// Piecewise constant random value per cycle.
+    Noise,
+    /// Smoothly interpolated random value per cycle.
+    SmoothNoise,
+}
+
+impl WaveShape {
+    /// Sample this waveform at `cycle` in `-1.0..=1.0`.
+    pub fn sample(self, cycle: f32) -> f32 {
+        let f = cycle.rem_euclid(1.0);
+        match self {
+            WaveShape::Sine | WaveShape::Unpinned => (std::f32::consts::TAU * f).sin(),
+            WaveShape::Square => {
+                if f < 0.5 {
+                    1.0
+                } else {
+                    -1.0
+                }
+            }
+            WaveShape::Triangle => {
+                if f < 0.25 {
+                    4.0 * f
+                } else if f < 0.75 {
+                    2.0 - 4.0 * f
+                } else {
+                    4.0 * f - 4.0
+                }
+            }
+            WaveShape::Sawtooth => 2.0 * f - 1.0,
+            WaveShape::Circle => {
+                let sign = if f < 0.5 { 1.0 } else { -1.0 };
+                let s = 4.0 * (f % 0.5) - 1.0;
+                sign * (1.0 - s * s).max(0.0).sqrt()
+            }
+            WaveShape::Semicircle => {
+                let s = 2.0 * f - 1.0;
+                2.0 * (1.0 - s * s).max(0.0).sqrt() - 1.0
+            }
+            WaveShape::Noise => cycle_hash(cycle.floor() as i64) * 2.0 - 1.0,
+            WaveShape::SmoothNoise => {
+                let i = cycle.floor() as i64;
+                let a = cycle_hash(i) * 2.0 - 1.0;
+                let b = cycle_hash(i + 1) * 2.0 - 1.0;
+                let t = f * f * (3.0 - 2.0 * f);
+                a + (b - a) * t
+            }
+        }
+    }
+}
+
+/// Deterministic unit float in `0.0..=1.0` for an integer wave cycle index.
+fn cycle_hash(idx: i64) -> f32 {
+    let mut x = (idx as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    x ^= x >> 31;
+    (x >> 40) as f32 / ((1u32 << 24) as f32)
+}
+
+/// Which edges of the box `wave-warp` pins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WavePinning {
+    /// No edge pinned.
+    None,
+    /// All four edges pinned.
+    All,
+    /// Left edge pinned.
+    Left,
+    /// Right edge pinned.
+    Right,
+    /// Top edge pinned.
+    Top,
+    /// Bottom edge pinned.
+    Bottom,
+    /// Left and right edges pinned.
+    LeftRight,
+    /// Top and bottom edges pinned.
+    TopBottom,
+}
+
+impl WavePinning {
+    /// Attenuation factor in `0.0..=1.0` for `p` inside `bounds` over `margin` px.
+    pub fn weight(self, p: [f32; 2], bounds: Rect, margin: f32) -> f32 {
+        let fade = |d: f64| ((d as f32) / margin.max(1.0)).clamp(0.0, 1.0);
+        let x = f64::from(p[0]);
+        let y = f64::from(p[1]);
+        let left = fade(x - bounds.x0);
+        let right = fade(bounds.x1 - x);
+        let top = fade(y - bounds.y0);
+        let bottom = fade(bounds.y1 - y);
+        match self {
+            WavePinning::None => 1.0,
+            WavePinning::All => left.min(right).min(top).min(bottom),
+            WavePinning::Left => left,
+            WavePinning::Right => right,
+            WavePinning::Top => top,
+            WavePinning::Bottom => bottom,
+            WavePinning::LeftRight => left.min(right),
+            WavePinning::TopBottom => top.min(bottom),
+        }
+    }
+}
+
+/// `wave-warp`'s plan.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WaveWarp {
+    /// Peak-to-trough amplitude in px of the layer.
+    pub height: f32,
+    /// Wavelength in px of the layer, at least 1.
+    pub width: f32,
+    /// Wave travel direction in degrees clockwise from straight up.
+    pub direction: f32,
+    /// Wave cycles per second.
+    pub speed: f32,
+    /// Phase offset in degrees.
+    pub phase: f32,
+    /// Waveform shape.
+    pub shape: WaveShape,
+    /// Which edges stay put.
+    pub pinning: WavePinning,
+    /// Layer time in seconds.
+    pub time: f32,
+}
+
 impl Turbulence {
     /// Whether its finer octaves weigh half.
     pub fn smoother(self) -> bool {
@@ -1474,5 +1615,66 @@ pub(crate) fn displacement_map(pixels: &mut Pixels, values: &[ParamValue], space
             true => origin[i] + (at[i] - origin[i]).rem_euclid(size[i]),
             false => at[i],
         }))
+    });
+}
+
+/// [`WaveWarp`] from `wave-warp`'s values at the layer's time in `space`.
+pub(crate) fn wave_warp_plan(values: &[ParamValue], space: &Space) -> WaveWarp {
+    WaveWarp {
+        height: number(values, 0),
+        width: number(values, 1).max(1.0),
+        direction: number(values, 2),
+        speed: number(values, 3),
+        phase: number(values, 4),
+        shape: match choice(values, 5) {
+            0 => WaveShape::Sine,
+            1 => WaveShape::Square,
+            2 => WaveShape::Triangle,
+            3 => WaveShape::Sawtooth,
+            4 => WaveShape::Circle,
+            5 => WaveShape::Semicircle,
+            6 => WaveShape::Unpinned,
+            7 => WaveShape::Noise,
+            _ => WaveShape::SmoothNoise,
+        },
+        pinning: match choice(values, 6) {
+            0 => WavePinning::None,
+            1 => WavePinning::All,
+            2 => WavePinning::Left,
+            3 => WavePinning::Right,
+            4 => WavePinning::Top,
+            5 => WavePinning::Bottom,
+            6 => WavePinning::LeftRight,
+            _ => WavePinning::TopBottom,
+        },
+        time: space.time as f32,
+    }
+}
+
+/// `wave-warp`: bends the layer along a periodic wave of peak-to-trough
+/// `height` px and wavelength `width` px travelling along `direction`,
+/// advancing `speed` cycles per second from `phase` degrees; pinned edges
+/// of the layer's box stay put.
+pub(crate) fn wave_warp(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let plan = wave_warp_plan(values, space);
+    if plan.height == 0.0 {
+        return;
+    }
+    let bounds = layer_box(pixels, space);
+    let center = bounds.center();
+    let origin = [center.x as f32, center.y as f32];
+    let rad = plan.direction.to_radians();
+    let (sin, cos) = rad.sin_cos();
+    // Travel vector (clockwise from straight up); perpendicular is `[cos, sin]`.
+    let travel = [sin, -cos];
+    let perp = [cos, sin];
+    let half_height = plan.height * 0.5;
+    let time_phase = plan.speed * plan.time + plan.phase / 360.0;
+    remap(pixels, space, |p| {
+        let along = (p[0] - origin[0]) * travel[0] + (p[1] - origin[1]) * travel[1];
+        let cycle = along / plan.width - time_phase;
+        let weight = plan.pinning.weight(p, bounds, plan.width);
+        let disp = half_height * plan.shape.sample(cycle) * weight;
+        Some([p[0] - perp[0] * disp, p[1] - perp[1] * disp])
     });
 }

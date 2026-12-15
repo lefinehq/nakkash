@@ -529,6 +529,13 @@ pub(crate) fn items_at(items: &[ItemNode], local: Moment) -> Vec<ItemState> {
             kind: item.kind,
             id: item.id.clone(),
             values: sample(item.kind.registry.rows, &item.tracks, local),
+            mix: item.mix.as_ref().map_or(1.0, |track| {
+                track
+                    .sample_near(local.frame, local.anchor, ValueType::Number)
+                    .as_number()
+                    .expect("mix is a number")
+                    .clamp(0.0, 1.0)
+            }),
             settings: item.settings.clone(),
             items: items_at(&item.items, local),
             integrals: item.integrals.clone(),

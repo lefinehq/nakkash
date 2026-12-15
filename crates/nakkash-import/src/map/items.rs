@@ -2,7 +2,7 @@
 //! where its row says, each item group becomes a scene item of its kind,
 //! and every other group follows its policy.
 
-use nakkash_format::item::{ItemKind, Primary};
+use nakkash_format::item::{EFFECT_COMMON, ItemKind, Primary, Role};
 use nakkash_format::property::{Registry, Rest, Target, default_zoom};
 use serde_json::{Map, Value as Json, json};
 
@@ -919,6 +919,11 @@ impl Walk<'_> {
                             }
                         });
                 }
+                None if scene_kind.role == Role::Effect
+                    && child.match_name == rows::EFFECT_BUILT_IN =>
+                {
+                    self.effect_built_in(child, &mut out, &place.inside(&child.match_name));
+                }
                 None => self.group(child, &place.inside(&child.match_name)),
             },
         });
@@ -1047,6 +1052,54 @@ impl Walk<'_> {
                 "dashes of five lengths, which repeat to ten (drawn as six, the last gap 0)",
             ),
             _ => {}
+        }
+    }
+
+    /// Built-in compositing options on an effect (`ADBE Effect Built In Params`):
+    /// maps its effect opacity (`ADBE Effect Mask Opacity`) to the universal `mix`
+    /// property, ignores empty groups, and reports any non-empty masks or unknown
+    /// compositing options inside it.
+    fn effect_built_in(&mut self, group: &Group, out: &mut Out, place: &Place<'_>) {
+        if group.hidden {
+            return self.mapping.ignore(&group.match_name, NOT_APPLYING);
+        }
+        let mut opacity = Vec::new();
+        let mut saw_other = false;
+        for child in &group.children {
+            match child {
+                Child::Property(property) => {
+                    if property.match_name == rows::EFFECT_MASK_OPACITY {
+                        opacity.push(property);
+                    } else if property.hidden {
+                        self.mapping.ignore(&property.match_name, NOT_APPLYING);
+                    } else {
+                        saw_other = true;
+                        self.unknown_property(property, &place.inside(&property.match_name));
+                    }
+                }
+                Child::Group(nested) => {
+                    let here = place.inside(&nested.match_name);
+                    if nested.hidden {
+                        self.mapping.ignore(&nested.match_name, NOT_APPLYING);
+                    } else if nested.properties().any(|property| !property.hidden) {
+                        saw_other = true;
+                        self.mapping.count(&nested.match_name, Fate::Unsupported);
+                        self.mapping
+                            .unsupported(&here.at, "an effect's compositing options");
+                    } else {
+                        self.mapping.ignore(&nested.match_name, "empty");
+                    }
+                }
+            }
+        }
+        if !opacity.is_empty() {
+            let sink = Sink {
+                registry: &EFFECT_COMMON,
+                kind: None,
+            };
+            self.rows(&opacity, &rows::EFFECT_BUILT_IN_ROWS, sink, out, place);
+        } else if !saw_other {
+            self.mapping.ignore(&group.match_name, "empty");
         }
     }
 

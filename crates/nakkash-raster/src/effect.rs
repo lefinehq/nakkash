@@ -29,7 +29,7 @@ use crate::style::Color;
 use crate::total::Total;
 use crate::{
     blur, channel, colour, composite, contour, cycle, directional, distort, extract, generate,
-    grain, key, lens, light, mosaic, noise, particles, radial, starfield, vector,
+    grain, key, lens, light, mosaic, noise, particles, radial, roughen, starfield, vector,
 };
 
 /// The type of one effect parameter.
@@ -241,6 +241,9 @@ pub enum Apply {
         /// The change, in place.
         pixels: fn(&mut Pixels, &[ParamValue], &Space),
     },
+    /// Changes the pixels the layer drew, reading also what the layer held
+    /// before any of its effects ran (`original`).
+    WithOriginal(fn(&mut Pixels, &Pixels, &[ParamValue], &Space)),
 }
 
 /// Where an effect's pixels are: lengths and points of its parameters are
@@ -265,6 +268,9 @@ pub struct Space {
     /// The running totals of the parameters that have one, each by the
     /// parameter's index ([`Effect::with_total`]).
     pub totals: Vec<(usize, std::sync::Arc<Total>)>,
+    /// The layer's pixels before any of its effects ran, for an effect that
+    /// reads them ([`Effect::reads_original`]).
+    pub original: Option<Drawing>,
 }
 
 impl Space {
@@ -438,6 +444,35 @@ pub const EFFECTS: &[EffectSpec] = &[
             over: None,
             pixels: composite::solid_composite,
         },
+    },
+    EffectSpec {
+        name: "composite-original",
+        params: &[
+            ParamSpec {
+                name: "opacity",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how much of the pre-effect original shows in the composite, 0 to 1",
+            },
+            ParamSpec {
+                name: "mode",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: composite::COMPOSITE_MODES,
+                doc: "how the layer's pre-effect original combines with the pixels before this effect",
+            },
+            ParamSpec {
+                name: "rgb-only",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["on", "off"],
+                doc: "whether to keep the incoming alpha channel (`on`) rather than compositing alpha too (`off`)",
+            },
+        ],
+        doc: "composites the layer's pre-effect original pixels back with the result of the effects before it",
+        reach: stays,
+        apply: Apply::WithOriginal(composite::composite_original),
     },
     EffectSpec {
         name: "transform",
@@ -1833,6 +1868,85 @@ pub const EFFECTS: &[EffectSpec] = &[
         apply: Apply::Pixels {
             over: None,
             pixels: distort::turbulent_displace,
+        },
+    },
+    EffectSpec {
+        name: "wave-warp",
+        params: &[
+            ParamSpec {
+                name: "height",
+                default: ParamValue::Number(10.0),
+                range: Some((-10_000.0, 10_000.0)),
+                choices: &[],
+                doc: "how far pixels move from peak to trough, in px of the layer",
+            },
+            ParamSpec {
+                name: "width",
+                default: ParamValue::Number(50.0),
+                range: Some((1.0, 100_000.0)),
+                choices: &[],
+                doc: "the wavelength from crest to crest, in px of the layer",
+            },
+            ParamSpec {
+                name: "direction",
+                default: ParamValue::Number(90.0),
+                range: None,
+                choices: &[],
+                doc: "the direction the waves travel, in degrees clockwise from straight up",
+            },
+            ParamSpec {
+                name: "speed",
+                default: ParamValue::Number(1.0),
+                range: None,
+                choices: &[],
+                doc: "how many wavelengths the waves move each second",
+            },
+            ParamSpec {
+                name: "phase",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "where along its wave the layer starts, in degrees",
+            },
+            ParamSpec {
+                name: "shape",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &[
+                    "sine",
+                    "square",
+                    "triangle",
+                    "sawtooth",
+                    "circle",
+                    "semicircle",
+                    "unpinned",
+                    "noise",
+                    "smooth-noise",
+                ],
+                doc: "the shape of each wave cycle",
+            },
+            ParamSpec {
+                name: "pinning",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &[
+                    "none",
+                    "all",
+                    "left",
+                    "right",
+                    "top",
+                    "bottom",
+                    "left-right",
+                    "top-bottom",
+                ],
+                doc: "which edges of the layer's box stay put",
+            },
+        ],
+        doc: "bends the layer along a periodic wave",
+        reach: wave_warp_reach,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::wave_warp,
         },
     },
     EffectSpec {
@@ -3730,6 +3844,154 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "minimax",
+        params: &[
+            ParamSpec {
+                name: "radius",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 32_000.0)),
+                choices: &[],
+                doc: "how far each pixel looks along each active axis, in px",
+            },
+            ParamSpec {
+                name: "operation",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &[
+                    "maximum",
+                    "minimum",
+                    "minimum-then-maximum",
+                    "maximum-then-minimum",
+                ],
+                doc: "whether each pixel takes the largest value, the least, least then largest, or largest then least",
+            },
+            ParamSpec {
+                name: "channel",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["color", "alpha-and-color", "red", "green", "blue", "alpha"],
+                doc: "which straight channel or channels the window acts on",
+            },
+            ParamSpec {
+                name: "dimensions",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["both", "horizontal", "vertical"],
+                doc: "which axes the box window runs along: both, rows only, or columns only",
+            },
+            ParamSpec {
+                name: "edges",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["transparent", "repeat"],
+                doc: "what lies beyond the frame's edges: transparent black or the edge pixels repeated",
+            },
+        ],
+        doc: "replaces each pixel's active channels with the minimum or maximum over a separable box window",
+        reach: minimax_reach,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: blur::minimax,
+        },
+    },
+    EffectSpec {
+        name: "roughen-edges",
+        params: &[
+            ParamSpec {
+                name: "border",
+                default: ParamValue::Number(8.0),
+                range: Some((0.0, 500.0)),
+                choices: &[],
+                doc: "how far inward from the alpha edge the roughening reaches, in px",
+            },
+            ParamSpec {
+                name: "edge-color",
+                default: ParamValue::Color(Color::rgba(0.6, 0.2, 0.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the colour applied to the roughened border in colour edge modes",
+            },
+            ParamSpec {
+                name: "sharpness",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 10.0)),
+                choices: &[],
+                doc: "how sharply the roughened alpha edge transitions",
+            },
+            ParamSpec {
+                name: "influence",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how strongly the fractal noise modulates the border, 0 to 1",
+            },
+            ParamSpec {
+                name: "scale",
+                default: ParamValue::Number(100.0),
+                range: Some((10.0, 1_000.0)),
+                choices: &[],
+                doc: "the size of the fractal pattern",
+            },
+            ParamSpec {
+                name: "stretch",
+                default: ParamValue::Number(0.0),
+                range: Some((-100.0, 100.0)),
+                choices: &[],
+                doc: "horizontal (positive) or vertical (negative) stretch of the fractal pattern",
+            },
+            ParamSpec {
+                name: "offset",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "where the fractal pattern is centred, in px of the layer",
+            },
+            ParamSpec {
+                name: "complexity",
+                default: ParamValue::Number(2.0),
+                range: Some((1.0, 10.0)),
+                choices: &[],
+                doc: "how many octaves the fractal noise sums",
+            },
+            ParamSpec {
+                name: "evolution",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "how far the fractal pattern has evolved, in degrees; a turn is a cell",
+            },
+            ParamSpec {
+                name: "seed",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 100_000.0)),
+                choices: &[],
+                doc: "which fractal pattern it draws",
+            },
+            ParamSpec {
+                name: "edge-type",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &[
+                    "roughen",
+                    "roughen-color",
+                    "cut",
+                    "spiky",
+                    "rusty",
+                    "rusty-color",
+                    "photocopy",
+                    "photocopy-color",
+                ],
+                doc: "how the alpha border is roughened and whether `edge-color` tints or fills it",
+            },
+        ],
+        doc: "roughens and erodes the layer's alpha border with multi-octave fractal noise",
+        reach: roughen_edges_reach,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: roughen::roughen_edges,
+        },
+    },
+    EffectSpec {
         name: "find-edges",
         params: &[
             ParamSpec {
@@ -4005,6 +4267,7 @@ pub const EFFECTS: &[EffectSpec] = &[
 pub struct Effect {
     spec: &'static EffectSpec,
     values: Vec<ParamValue>,
+    mix: f32,
     input: Option<std::sync::Arc<Node>>,
     sound: Option<std::sync::Arc<crate::sound::Heard>>,
     outline: Option<std::sync::Arc<BezPath>>,
@@ -4018,7 +4281,8 @@ pub struct Effect {
 /// still draws the same at every time and its frames are known to repeat.
 /// A test runs every effect at two times and fails for one that changes
 /// without being here.
-pub(crate) const READS_TIME: &[&str] = &["particles", "grain", "add-noise", "starfield"];
+pub(crate) const READS_TIME: &[&str] =
+    &["particles", "grain", "add-noise", "starfield", "wave-warp"];
 
 impl Effect {
     /// Writes what the effect is into `h`, for its layer's identity: its
@@ -4032,6 +4296,7 @@ impl Effect {
         let Effect {
             spec,
             values,
+            mix,
             input: _,
             sound,
             outline,
@@ -4041,6 +4306,7 @@ impl Effect {
         } = self;
         h.text(spec.name);
         h.all(values, |h, v| v.ident(h));
+        h.f32(*mix);
         h.option(input.as_ref(), |h, id| h.id_of(*id));
         h.option(sound.as_deref(), |h, heard| {
             let crate::sound::Heard { left, right, rate } = heard;
@@ -4118,6 +4384,7 @@ impl Effect {
         Ok(Effect {
             spec,
             values,
+            mix: 1.0,
             input: None,
             sound: None,
             outline: None,
@@ -4125,6 +4392,28 @@ impl Effect {
             rest: None,
             moments: Vec::new(),
         })
+    }
+
+    /// How much of the effect's result replaces what came before it, from 0
+    /// (unchanged) to 1 (full effect).
+    ///
+    /// # Errors
+    /// A [`Kind::OutOfRange`] diagnostic at `mix` for a value outside 0 to 1.
+    pub fn with_mix(mut self, mix: f32) -> Result<Effect> {
+        if !(0.0..=1.0).contains(&mix) {
+            return Err(
+                Diagnostic::new(Kind::OutOfRange, format!("{mix} is outside 0..=1"))
+                    .at("mix")
+                    .expected("a number from 0 to 1"),
+            );
+        }
+        self.mix = mix;
+        Ok(self)
+    }
+
+    /// How much of the effect's result replaces what came before it, 0 to 1.
+    pub fn mix(&self) -> f32 {
+        self.mix
     }
 
     /// The effect pinning the box `rest` ([`Apply::Pin`]): the box its
@@ -4170,16 +4459,21 @@ impl Effect {
         Ok(self)
     }
 
-    /// Whether it pins its layer onto four corners ([`Apply::Pin`]).
-    pub fn pins(&self) -> bool {
+    /// Whether its row lays its layer onto four corners (`Apply::Pin`).
+    fn is_pin(&self) -> bool {
         matches!(self.spec.apply, Apply::Pin(_))
+    }
+
+    /// Whether it pins its layer onto four corners at full `mix` ([`Apply::Pin`]).
+    pub fn pins(&self) -> bool {
+        self.is_pin() && self.mix == 1.0
     }
 
     /// The box a pin lays, given the layer's own: the one it was given
     /// ([`Effect::with_rest`]), else the layer's. `None` for an effect that
     /// does not pin.
     pub fn pin_box(&self, bounds: Option<Rect>) -> Option<Rect> {
-        self.pins().then_some(self.rest.or(bounds)).flatten()
+        self.is_pin().then_some(self.rest.or(bounds)).flatten()
     }
 
     /// The map a pin lays `from` through at the frame; `None` when its
@@ -4316,6 +4610,9 @@ impl Effect {
     /// Paints the effect over the content drawn so far in `ctx`'s layer, if
     /// it can without reading it.
     pub(crate) fn paint_over(&self, ctx: &mut EffectContext<'_>) {
+        if self.mix == 0.0 {
+            return;
+        }
         if let Apply::Pixels {
             over: Some(over), ..
         } = self.spec.apply
@@ -4326,12 +4623,27 @@ impl Effect {
 
     /// Whether it needs the pixels its layer drew.
     pub fn reads_pixels(&self) -> bool {
-        matches!(self.spec.apply, Apply::Pixels { over: None, .. })
+        if self.mix == 0.0 {
+            return false;
+        }
+        self.mix < 1.0
+            || matches!(
+                self.spec.apply,
+                Apply::Pixels { over: None, .. } | Apply::WithOriginal(_)
+            )
+    }
+
+    /// Whether it reads the layer's pixels from before any of its effects ran.
+    pub fn reads_original(&self) -> bool {
+        self.mix > 0.0 && matches!(self.spec.apply, Apply::WithOriginal(_))
     }
 
     /// How far what it draws reaches from what its layer drew, see
     /// [`Reach`]; a moving effect's is its move's.
     pub fn reach(&self) -> Reach {
+        if self.mix == 0.0 {
+            return Reach::Within(0.0);
+        }
         (self.spec.reach)(&self.values)
     }
 
@@ -4376,25 +4688,43 @@ impl Effect {
         }
     }
 
-    /// How it moves the content, if it is a moving one.
+    /// How it moves the content, if it is a moving one at full `mix`.
     pub fn movement(&self) -> Option<Move> {
+        if self.mix < 1.0 {
+            return None;
+        }
         match self.spec.apply {
             Apply::Move(movement) => Some(movement(&self.values)),
-            Apply::Pin(_) | Apply::Pixels { .. } => None,
+            Apply::Pin(_) | Apply::Pixels { .. } | Apply::WithOriginal(_) => None,
         }
     }
 
     /// Applies the effect to `pixels`, a layer's drawn in `space`: a move
-    /// resamples them, any other changes them in place.
+    /// resamples them, any other changes them in place, mixed with what came
+    /// before by `self.mix` in premultiplied RGBA.
     ///
     /// Each application is logged at debug level under the target
     /// `nakkash::effect`, with the effect's name, its time in milliseconds
     /// and the size of the pixels, so a slow frame can be read effect by
     /// effect (`--log debug`, or `NAKKASH_LOG=nakkash::effect=debug`).
     pub fn apply(&self, pixels: &mut Pixels, space: &Space) {
+        if self.mix == 0.0 {
+            return;
+        }
         let started = std::time::Instant::now();
         let (width, height) = (pixels.width(), pixels.height());
-        self.applied(pixels, space);
+        if self.mix < 1.0 {
+            let before = pixels.clone();
+            self.applied(pixels, space);
+            let keep = 1.0 - self.mix;
+            for (dst, src) in pixels.data_mut().iter_mut().zip(before.data()) {
+                for c in 0..4 {
+                    dst[c] = src[c] * keep + dst[c] * self.mix;
+                }
+            }
+        } else {
+            self.applied(pixels, space);
+        }
         tracing::debug!(
             target: "nakkash::effect",
             effect = self.spec.name,
@@ -4427,6 +4757,20 @@ impl Effect {
                 };
             }
             Apply::Pixels { pixels: change, .. } => change(pixels, &self.values, space),
+            Apply::WithOriginal(change) => {
+                let owned;
+                let original = match &space.original {
+                    Some(Drawing::Cpu(orig)) => orig,
+                    Some(Drawing::Held(_)) => {
+                        panic!("an effect on the CPU reads its original on the CPU")
+                    }
+                    None => {
+                        owned = pixels.clone();
+                        &owned
+                    }
+                };
+                change(pixels, original, &self.values, space);
+            }
         }
     }
 }
@@ -4694,6 +5038,12 @@ fn turbulent_reach(values: &[ParamValue]) -> Reach {
     Reach::Within(2.0 * (number_at(values, 0) / 100.0 * number_at(values, 1)).abs())
 }
 
+/// `wave-warp` moves each pixel up to half its peak-to-trough `height` px,
+/// plus one px for bilinear sampling.
+fn wave_warp_reach(values: &[ParamValue]) -> Reach {
+    Reach::Within((number_at(values, 0).abs() * 0.5).ceil() + 1.0)
+}
+
 /// `lens-distortion` draws within the layer's box, or grows it to hold
 /// what the lens draws beyond it.
 fn lens_reach(values: &[ParamValue]) -> Reach {
@@ -4825,6 +5175,30 @@ fn blob_reach(values: &[ParamValue]) -> Reach {
 /// the choke.
 fn choker_reach(values: &[ParamValue]) -> Reach {
     Reach::Within((number_at(values, 0).abs() / 2.0).ceil() + 1.0)
+}
+
+/// `minimax` reads up to `radius` px each pass along each active axis (two
+/// sequential passes for opening and closing).
+fn minimax_reach(values: &[ParamValue]) -> Reach {
+    let radius = number_at(values, 0);
+    if !radius.is_finite() || radius <= 0.0 {
+        return Reach::Within(0.0);
+    }
+    let passes = match values[1] {
+        ParamValue::Choice(2 | 3) => 2.0,
+        _ => 1.0,
+    };
+    Reach::Within(radius.ceil() * passes)
+}
+
+/// `roughen-edges` reads the blurred alpha ramp within four standard deviations
+/// of `border` px inward (0 when `border <= 0`).
+fn roughen_edges_reach(values: &[ParamValue]) -> Reach {
+    let border = number_at(values, 0);
+    if !border.is_finite() || border <= 0.0 {
+        return Reach::Within(0.0);
+    }
+    Reach::Within(gaussian_span(border * roughen::SIGMA_PER_BORDER))
 }
 
 /// `glow` spreads by its radius, as a blurriness.

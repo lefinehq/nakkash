@@ -158,6 +158,12 @@ fn every_row_targets_a_property_or_setting_the_scene_has() {
     }
     check(&CAMERA_OPTIONS, &LAYER, None, "camera options");
     check(&LAYER_ROOT, &LAYER, None, "layer");
+    check(
+        &EFFECT_BUILT_IN_ROWS,
+        &nakkash_format::item::EFFECT_COMMON,
+        None,
+        EFFECT_BUILT_IN,
+    );
     KINDS.iter().for_each(|kind| {
         let scene = kind.scene_kind();
         for rows in all_rows(kind) {

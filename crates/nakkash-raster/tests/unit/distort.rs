@@ -26,6 +26,7 @@ fn stripes() -> (Pixels, Space) {
         sound: None,
         outline: None,
         totals: Vec::new(),
+        original: None,
     };
     (pixels, space)
 }
@@ -57,6 +58,7 @@ fn ramps() -> (Pixels, Space) {
         sound: None,
         outline: None,
         totals: Vec::new(),
+        original: None,
     };
     (pixels, space)
 }
@@ -253,6 +255,7 @@ fn repeat_tile_repeats_flips_or_bricks_the_box_around_it() {
             sound: None,
             outline: None,
             totals: Vec::new(),
+            original: None,
         };
         (pixels, space)
     };
@@ -330,6 +333,7 @@ fn turbulent_displacement_moves_pixels_but_keeps_pinned_edges() {
         sound: None,
         outline: None,
         totals: Vec::new(),
+        original: None,
     };
     let before = pixels.clone();
     let values = [
@@ -556,6 +560,7 @@ fn framed() -> (Pixels, Space) {
         sound: None,
         outline: None,
         totals: Vec::new(),
+        original: None,
     };
     (pixels, space)
 }
@@ -772,6 +777,7 @@ fn a_size_500_lens_leaves_no_clear_px_in_a_layer_that_fills_the_frame() {
         sound: None,
         outline: None,
         totals: Vec::new(),
+        original: None,
     };
     round_lens(
         &mut pixels,
@@ -790,4 +796,155 @@ fn a_size_500_lens_leaves_no_clear_px_in_a_layer_that_fills_the_frame() {
     );
     assert_eq!(small.get(0, 0), [0.0; 4]);
     assert_eq!(small.get(95, 53)[3], 1.0);
+}
+
+#[test]
+fn wave_warp_zero_height_leaves_pixels_unchanged() {
+    let mut pixels = Pixels::made(16, 16, |i| {
+        let x = (i % 16) as f32 / 15.0;
+        let y = (i / 16) as f32 / 15.0;
+        [x, y, 0.5, 1.0]
+    });
+    let before = pixels.clone();
+    let space = Space {
+        transform: Affine::IDENTITY,
+        bounds: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
+        input: None,
+        time: 0.25,
+        sound: None,
+        outline: None,
+        totals: Vec::new(),
+        original: None,
+    };
+    wave_warp(
+        &mut pixels,
+        &[
+            Number(0.0),
+            Number(10.0),
+            Number(90.0),
+            Number(1.0),
+            Number(0.0),
+            Choice(0),
+            Choice(0),
+        ],
+        &space,
+    );
+    assert_eq!(pixels.data(), before.data());
+}
+
+#[test]
+fn wave_warp_sine_shifts_vertically_at_default_direction_and_advances_with_time() {
+    // Horizontal bar across y = 16; direction = 90 sends waves along x and shifts y.
+    let mut pixels = Pixels::made(32, 32, |i| {
+        let y = i / 32;
+        if y == 16 { [1.0; 4] } else { [0.0; 4] }
+    });
+    let mut space = Space {
+        transform: Affine::IDENTITY,
+        bounds: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+        input: None,
+        time: 0.0,
+        sound: None,
+        outline: None,
+        totals: Vec::new(),
+        original: None,
+    };
+    // width = 16, height = 8 (half = 4 px), center = 16 -> at x = 20 (along = +4, cycle = +0.25), sin = +1,
+    // backward maps y from y - 4, so the bar at y = 16 appears at y = 20.
+    let mut at_t0 = pixels.clone();
+    wave_warp(
+        &mut at_t0,
+        &[
+            Number(8.0),
+            Number(16.0),
+            Number(90.0),
+            Number(1.0),
+            Number(0.0),
+            Choice(0),
+            Choice(0),
+        ],
+        &space,
+    );
+    assert!(at_t0.get(20, 20)[0] > 0.9);
+    assert!(at_t0.get(12, 12)[0] > 0.9);
+
+    // Advancing time by 0.5 cycles (speed = 1, time = 0.5) flips the wave sign.
+    space.time = 0.5;
+    wave_warp(
+        &mut pixels,
+        &[
+            Number(8.0),
+            Number(16.0),
+            Number(90.0),
+            Number(1.0),
+            Number(0.0),
+            Choice(0),
+            Choice(0),
+        ],
+        &space,
+    );
+    assert!(pixels.get(20, 12)[0] > 0.9);
+    assert!(pixels.get(12, 20)[0] > 0.9);
+    assert!(crate::effect::READS_TIME.contains(&"wave-warp"));
+}
+
+#[test]
+fn wave_warp_pinning_keeps_pinned_edges_fixed() {
+    let bounds = Rect::new(0.0, 0.0, 100.0, 100.0);
+    assert_eq!(WavePinning::None.weight([0.0, 0.0], bounds, 20.0), 1.0);
+    assert_eq!(WavePinning::All.weight([0.0, 50.0], bounds, 20.0), 0.0);
+    assert_eq!(WavePinning::All.weight([50.0, 0.0], bounds, 20.0), 0.0);
+    assert_eq!(WavePinning::All.weight([50.0, 50.0], bounds, 20.0), 1.0);
+    assert_eq!(WavePinning::Left.weight([0.0, 50.0], bounds, 20.0), 0.0);
+    assert_eq!(WavePinning::Left.weight([99.5, 50.0], bounds, 20.0), 1.0);
+    assert_eq!(WavePinning::Right.weight([100.0, 50.0], bounds, 20.0), 0.0);
+    assert_eq!(WavePinning::Top.weight([50.0, 0.0], bounds, 20.0), 0.0);
+    assert_eq!(WavePinning::Bottom.weight([50.0, 100.0], bounds, 20.0), 0.0);
+    assert_eq!(
+        WavePinning::LeftRight.weight([50.0, 0.0], bounds, 20.0),
+        1.0
+    );
+    assert_eq!(
+        WavePinning::LeftRight.weight([0.0, 50.0], bounds, 20.0),
+        0.0
+    );
+    assert_eq!(
+        WavePinning::TopBottom.weight([0.0, 50.0], bounds, 20.0),
+        1.0
+    );
+    assert_eq!(
+        WavePinning::TopBottom.weight([50.0, 0.0], bounds, 20.0),
+        0.0
+    );
+}
+
+#[test]
+fn wave_warp_shapes_are_bounded_and_deterministic() {
+    let shapes = [
+        WaveShape::Sine,
+        WaveShape::Square,
+        WaveShape::Triangle,
+        WaveShape::Sawtooth,
+        WaveShape::Circle,
+        WaveShape::Semicircle,
+        WaveShape::Unpinned,
+        WaveShape::Noise,
+        WaveShape::SmoothNoise,
+    ];
+    for shape in shapes {
+        for step in -10..=20 {
+            let c = step as f32 * 0.13;
+            let v1 = shape.sample(c);
+            let v2 = shape.sample(c);
+            assert_eq!(v1, v2);
+            assert!(
+                (-1.0001..=1.0001).contains(&v1),
+                "{shape:?} at {c} produced {v1}"
+            );
+        }
+    }
+    assert_eq!(WaveShape::Square.sample(0.25), 1.0);
+    assert_eq!(WaveShape::Square.sample(0.75), -1.0);
+    assert!((WaveShape::Triangle.sample(0.25) - 1.0).abs() < 1e-6);
+    assert!((WaveShape::Triangle.sample(0.75) + 1.0).abs() < 1e-6);
 }

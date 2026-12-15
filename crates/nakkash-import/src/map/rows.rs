@@ -782,6 +782,27 @@ const PINNINGS: &[(i64, &str)] = &[
     (4, "top-bottom"),
     (5, "left-right"),
 ];
+const WAVE_SHAPES: &[(i64, &str)] = &[
+    (1, "sine"),
+    (2, "square"),
+    (3, "triangle"),
+    (4, "sawtooth"),
+    (5, "circle"),
+    (6, "semicircle"),
+    (7, "unpinned"),
+    (8, "noise"),
+    (9, "smooth-noise"),
+];
+const WAVE_PINNINGS: &[(i64, &str)] = &[
+    (1, "none"),
+    (2, "all"),
+    (3, "left"),
+    (4, "right"),
+    (5, "top"),
+    (6, "bottom"),
+    (7, "left-right"),
+    (8, "top-bottom"),
+];
 const RAMP_SHAPES: &[(i64, &str)] = &[(1, "linear"), (2, "radial")];
 const OFF_ON: &[(i64, &str)] = &[(0, "off"), (1, "on")];
 // Soft edges off; on is reported until soft edges are drawn.
@@ -922,6 +943,30 @@ const OVERFLOWS: &[(i64, &str)] = &[
 ];
 const DIMENSIONS: &[(i64, &str)] = &[(1, "both"), (2, "horizontal"), (3, "vertical")];
 const EDGES: &[(i64, &str)] = &[(0, "transparent"), (1, "repeat")];
+const MINIMAX_OPERATIONS: &[(i64, &str)] = &[
+    (1, "minimum"),
+    (2, "maximum"),
+    (3, "minimum-then-maximum"),
+    (4, "maximum-then-minimum"),
+];
+const MINIMAX_CHANNELS: &[(i64, &str)] = &[
+    (1, "color"),
+    (2, "alpha-and-color"),
+    (3, "red"),
+    (4, "green"),
+    (5, "blue"),
+    (6, "alpha"),
+];
+const ROUGHEN_EDGE_TYPES: &[(i64, &str)] = &[
+    (1, "roughen"),
+    (2, "roughen-color"),
+    (3, "cut"),
+    (4, "spiky"),
+    (5, "rusty"),
+    (6, "rusty-color"),
+    (7, "photocopy"),
+    (8, "photocopy-color"),
+];
 /// How a radial blur's samples along a streak, its quality, change what it
 /// draws: not at all, as the scene sees it.
 const SAMPLED_STREAK: &str =
@@ -1123,6 +1168,44 @@ const GLOW_OPERATIONS: &[(i64, &str)] = &[
     (23, "silhouette-luma"),
     (24, "premultiplied-over"),
     (25, "alpha-add"),
+];
+/// `CC Composite`'s Composite Original modes by the project's popup codes,
+/// skipping separators at 4, 10, 17, 25, 29, 34, and 39.
+const COMPOSITE_MODES: &[(i64, &str)] = &[
+    (1, "copy"),
+    (2, "behind"),
+    (3, "in-front"),
+    (5, "darken"),
+    (6, "multiply"),
+    (7, "linear-burn"),
+    (8, "color-burn"),
+    (9, "color-burn"),
+    (11, "add"),
+    (12, "lighten"),
+    (13, "screen"),
+    (14, "add"),
+    (15, "color-dodge"),
+    (16, "color-dodge"),
+    (18, "overlay"),
+    (19, "soft-light"),
+    (20, "hard-light"),
+    (21, "linear-light"),
+    (22, "vivid-light"),
+    (23, "pin-light"),
+    (24, "hard-mix"),
+    (26, "difference"),
+    (27, "difference"),
+    (28, "exclusion"),
+    (30, "hue"),
+    (31, "saturation"),
+    (32, "color"),
+    (33, "luminosity"),
+    (35, "stencil-alpha"),
+    (36, "stencil-luma"),
+    (37, "silhouette-alpha"),
+    (38, "silhouette-luma"),
+    (40, "alpha-add"),
+    (41, "premultiplied-over"),
 ];
 /// Why a levels effect's channel menu changes nothing a frame shows.
 const PANEL_CHANNEL: &str = "which channel's levels the effect's panel shows";
@@ -2352,6 +2435,34 @@ pub(super) static KINDS: &[Kind] = &[
             row(
                 "ADBE Solid Composite-0004",
                 To::Setting("mode", SOLID_COMPOSITE_MODES),
+                Number,
+                Parameter,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "CC Composite",
+        item: "composite-original",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Composite-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("CC Composite-0001", To::Prop("opacity"), Percent, Parameter),
+            row(
+                "CC Composite-0002",
+                To::Setting("mode", COMPOSITE_MODES),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Composite-0003",
+                To::Setting("rgb-only", ON_OFF),
                 Number,
                 Parameter,
             ),
@@ -4065,6 +4176,55 @@ pub(super) static KINDS: &[Kind] = &[
         switch: None,
     },
     Kind {
+        match_name: "ADBE Wave Warp",
+        item: "wave-warp",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Wave Warp-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Wave Warp-0001",
+                To::Setting("shape", WAVE_SHAPES),
+                Number,
+                Absent,
+            ),
+            row("ADBE Wave Warp-0002", To::Prop("height"), Number, Parameter),
+            row("ADBE Wave Warp-0003", To::Prop("width"), Number, Parameter),
+            row(
+                "ADBE Wave Warp-0004",
+                To::Prop("direction"),
+                Number,
+                Parameter,
+            ),
+            row("ADBE Wave Warp-0005", To::Prop("speed"), Number, Parameter),
+            row(
+                "ADBE Wave Warp-0006",
+                To::Setting("pinning", WAVE_PINNINGS),
+                Number,
+                Absent,
+            ),
+            row("ADBE Wave Warp-0007", To::Prop("phase"), Number, Parameter),
+            row(
+                "ADBE Wave Warp-0008",
+                To::Ignore("antialiasing; the scene reads between pixels"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
         match_name: "ADBE Mirror",
         item: "mirror",
         table: &EFFECTS,
@@ -5600,6 +5760,163 @@ pub(super) static KINDS: &[Kind] = &[
         switch: None,
     },
     Kind {
+        match_name: "ADBE Minimax",
+        item: "minimax",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Minimax-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Minimax-0001",
+                To::Setting("operation", MINIMAX_OPERATIONS),
+                Number,
+                Parameter,
+            ),
+            row("ADBE Minimax-0002", To::Prop("radius"), Number, Parameter),
+            row(
+                "ADBE Minimax-0003",
+                To::Setting("channel", MINIMAX_CHANNELS),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Minimax-0004",
+                To::Setting("dimensions", DIMENSIONS),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Minimax-0005",
+                To::Setting("edges", EDGES),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Roughen Edges",
+        item: "roughen-edges",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Roughen Edges-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Roughen Edges-0001",
+                To::Setting("edge-type", ROUGHEN_EDGE_TYPES),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Roughen Edges-0010",
+                To::Prop("edge-color"),
+                Color,
+                Parameter,
+            ),
+            row(
+                "ADBE Roughen Edges-0002",
+                To::Prop("border"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Roughen Edges-0003",
+                To::Prop("sharpness"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Roughen Edges-0004",
+                To::Prop("influence"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Roughen Edges-0005",
+                To::Prop("scale"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Roughen Edges-0006",
+                To::Prop("stretch"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Roughen Edges-0007",
+                To::Prop("offset"),
+                Point,
+                Parameter,
+            ),
+            row(
+                "ADBE Roughen Edges-0008",
+                To::Prop("complexity"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Roughen Edges-0009",
+                To::Prop("evolution"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Roughen Edges-0011",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Roughen Edges-0012",
+                To::OnlyDefault("a cycled evolution"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Roughen Edges-0013",
+                To::Ignore("the cycle of a cycled evolution, which is reported on its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Roughen Edges-0014",
+                To::Prop("seed"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Roughen Edges-0015",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
         match_name: "ADBE Posterize Time",
         item: "posterize-time",
         table: &EFFECTS,
@@ -5793,6 +6110,20 @@ pub(super) static POLICIES: [(&str, Policy); 28] = [
         Policy::Ignore("the options of a light layer, which is reported"),
     ),
 ];
+
+/// Built-in compositing options on an effect, carrying effect opacity (`mix`).
+pub(super) const EFFECT_BUILT_IN: &str = "ADBE Effect Built In Params";
+
+/// The built-in opacity of an effect's result, 0 to 100 %.
+pub(super) const EFFECT_MASK_OPACITY: &str = "ADBE Effect Mask Opacity";
+
+/// Rows mapped out of [`EFFECT_BUILT_IN`] onto `EFFECT_COMMON`.
+pub(super) static EFFECT_BUILT_IN_ROWS: [Row; 1] = [row(
+    EFFECT_MASK_OPACITY,
+    To::Prop("mix"),
+    Convert::Percent,
+    Missing::Absent,
+)];
 
 /// A range selector's rows when it counts in percent of the parts.
 static RANGE_IN_PERCENT: [Row; 16] = [

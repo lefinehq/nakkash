@@ -776,6 +776,22 @@ impl<'a> Painter<'a> {
     /// Where `effect` runs on a layer whose own coordinates `transform`
     /// takes to the frame: with the drawing of the layer it reads, if any,
     /// laid on those coordinates.
+    /// `space`, with `original` attached when `effect` reads pre-effect pixels.
+    fn space_with_original(
+        &self,
+        effect: &Effect,
+        transform: Affine,
+        layer: &Layer,
+        bounds: Option<Rect>,
+        original: Option<&Drawing>,
+    ) -> Result<Space> {
+        let mut space = self.space(effect, transform, layer, bounds)?;
+        if effect.reads_original() {
+            space.original = original.cloned();
+        }
+        Ok(space)
+    }
+
     fn space(
         &self,
         effect: &Effect,
@@ -828,6 +844,7 @@ impl<'a> Painter<'a> {
             sound: effect.sound().cloned(),
             outline: effect.outline().cloned(),
             totals: effect.totals().to_vec(),
+            original: None,
         })
     }
 
@@ -959,10 +976,17 @@ impl<'a> Painter<'a> {
                 (transform, Some(region), None)
             }
         };
+        let original = filter
+            .effects
+            .iter()
+            .any(Effect::reads_original)
+            .then(|| drawn.to_drawing(self.accel))
+            .transpose()?;
         let mut changed = drawn.duplicate(self.accel)?;
         let mut bounds = filter.bounds;
         for effect in &filter.effects {
-            let space = self.space(effect, transform, filter, bounds)?;
+            let space =
+                self.space_with_original(effect, transform, filter, bounds, original.as_ref())?;
             changed.effect(effect, &space, self.accel)?;
             bounds = bounds.map(|b| effect.grown(b));
         }
@@ -1136,10 +1160,13 @@ impl<'a> Painter<'a> {
         let (on_grid, masks) = match effects.iter().rposition(Effect::pins) {
             Some(last) => (&effects[last + 1..], 0.0),
             None => {
-                let moves = effects
-                    .iter()
-                    .take_while(|e| e.movement().is_some())
-                    .count();
+                let moves = match effects.iter().any(Effect::reads_original) {
+                    true => 0,
+                    false => effects
+                        .iter()
+                        .take_while(|e| e.movement().is_some())
+                        .count(),
+                };
                 (&effects[moves..], projected::mask_reach(&layer.masks))
             }
         };
@@ -1628,13 +1655,33 @@ impl<'a> Painter<'a> {
             },
         };
         // Each effect after it sees the box it and those before it grew.
+        let original = match after.iter().any(Effect::reads_original) {
+            true => {
+                let mut orig = self.drawn_alone_surface(&layer.children, transform)?;
+                match (
+                    self.cut(&layer.masks, transform, orig.is_held())?,
+                    self.accel,
+                ) {
+                    (Some(Kept::Held(kept)), Some(accel)) => orig.cut_by(&kept, accel)?,
+                    (Some(Kept::Values(kept)), _) => orig.cut(&kept, self.accel)?,
+                    _ => {}
+                }
+                if let (Some(clip), true) = (&layer.clip, steps.grows) {
+                    let clipped = self.coverage(clip, transform);
+                    orig.cut(&clipped, self.accel)?;
+                }
+                Some(orig.to_drawing(self.accel)?)
+            }
+            false => None,
+        };
         let mut bounds = layer.bounds.map(|b| {
             layer.effects[..=steps.drawing.len() + at]
                 .iter()
                 .fold(b, |b, e| e.grown(b))
         });
         for effect in after {
-            let space = self.space(effect, transform, layer, bounds)?;
+            let space =
+                self.space_with_original(effect, transform, layer, bounds, original.as_ref())?;
             pixels.effect(effect, &space, self.accel)?;
             bounds = bounds.map(|b| effect.grown(b));
         }
@@ -1867,10 +1914,17 @@ impl<'a> Painter<'a> {
         if let Some(clipped) = &clipped {
             pixels.cut(clipped, self.accel)?;
         }
+        let original = steps
+            .on_pixels
+            .iter()
+            .any(Effect::reads_original)
+            .then(|| pixels.to_drawing(self.accel))
+            .transpose()?;
         // Each effect sees the box the ones before it grew.
         let mut bounds = layer.bounds;
         for effect in steps.on_pixels {
-            let space = self.space(effect, transform, layer, bounds)?;
+            let space =
+                self.space_with_original(effect, transform, layer, bounds, original.as_ref())?;
             pixels.effect(effect, &space, self.accel)?;
             bounds = bounds.map(|b| effect.grown(b));
         }
@@ -2151,10 +2205,13 @@ impl Steps<'_> {
         let on_canvas = !layer.masks.is_empty() || !layer.motion.is_empty() || floated_children;
         let (drawing, on_pixels) = match reads < layer.effects.len() || on_canvas {
             true => {
-                let moves = layer.effects[..reads]
-                    .iter()
-                    .take_while(|e| e.movement().is_some())
-                    .count();
+                let moves = match layer.effects.iter().any(Effect::reads_original) {
+                    true => 0,
+                    false => layer.effects[..reads]
+                        .iter()
+                        .take_while(|e| e.movement().is_some())
+                        .count(),
+                };
                 layer.effects.split_at(moves)
             }
             false => (layer.effects.as_slice(), &[][..]),

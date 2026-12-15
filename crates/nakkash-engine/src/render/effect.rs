@@ -103,7 +103,9 @@ pub(super) fn pinned(
         if pin.fault.is_some() {
             return Ok(None);
         }
-        effects[pin.fx] = pin_effect(pin).map_err(|e| e.under(format!("fx[{}]", pin.fx)))?;
+        effects[pin.fx] = pin_effect(pin)
+            .and_then(|effect| effect.with_mix(node.fx[pin.fx].mix as f32))
+            .map_err(|e| e.under(format!("fx[{}]", pin.fx)))?;
     }
     Ok(Some(effects))
 }
@@ -175,10 +177,13 @@ fn effect(item: &ItemState, seconds: f64) -> Result<Effect> {
         params.push((setting.name, ParamValue::Choice(choice)));
     }
     let integral_rows = item.kind.registry.rows.iter().filter(|row| row.integral);
-    integral_rows.zip(&item.integrals).try_fold(
-        Effect::new(item.kind.name, &params)?,
-        |effect, (row, integral)| effect.with_total(row.name, total(&integral.until(seconds))),
-    )
+    integral_rows
+        .zip(&item.integrals)
+        .try_fold(
+            Effect::new(item.kind.name, &params)?,
+            |effect, (row, integral)| effect.with_total(row.name, total(&integral.until(seconds))),
+        )?
+        .with_mix(item.mix as f32)
 }
 
 /// A running total as the rasteriser reads it, in single precision.

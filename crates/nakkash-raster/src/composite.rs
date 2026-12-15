@@ -309,6 +309,203 @@ pub(crate) fn solid_composite(pixels: &mut Pixels, values: &[ParamValue], space:
     }
 }
 
+/// How `composite` combines the layer's pre-effect original with the pixels
+/// before this effect; the first is the default.
+pub(crate) const COMPOSITE_MODES: &[&str] = &[
+    "in-front",
+    "behind",
+    "copy",
+    "darken",
+    "multiply",
+    "linear-burn",
+    "color-burn",
+    "add",
+    "lighten",
+    "screen",
+    "color-dodge",
+    "overlay",
+    "soft-light",
+    "hard-light",
+    "linear-light",
+    "vivid-light",
+    "pin-light",
+    "hard-mix",
+    "difference",
+    "exclusion",
+    "hue",
+    "saturation",
+    "color",
+    "luminosity",
+    "stencil-alpha",
+    "stencil-luma",
+    "silhouette-alpha",
+    "silhouette-luma",
+    "alpha-add",
+    "premultiplied-over",
+];
+
+/// `composite`: blends the layer's pre-effect `original` back with `pixels`.
+pub(crate) fn composite_original(
+    pixels: &mut Pixels,
+    original: &Pixels,
+    values: &[ParamValue],
+    _space: &Space,
+) {
+    let opacity = number(values, 0).clamp(0.0, 1.0);
+    if opacity <= 0.0 {
+        return;
+    }
+    let mode = COMPOSITE_MODES[choice(values, 1)];
+    let rgb_only = choice(values, 2) == 0;
+    let width = u32::from(pixels.width()).max(1);
+    let nothing = |p: &Pixel| p.iter().all(|c| c.to_bits() == 0);
+    par::each_with(pixels.data_mut(), original.data(), |i, curr, orig| {
+        if nothing(curr) && nothing(orig) {
+            return;
+        }
+        let i = i as u32;
+        *curr = composite_pixel(
+            *curr,
+            *orig,
+            opacity,
+            mode,
+            rgb_only,
+            [i % width, i / width],
+        );
+    });
+}
+
+/// One pixel of `composite`: combines `orig` (pre-effect) with `curr` (current)
+/// by `mode`, `opacity` and `rgb_only`.
+pub(crate) fn composite_pixel(
+    curr: Pixel,
+    orig: Pixel,
+    opacity: f32,
+    mode: &str,
+    rgb_only: bool,
+    at: [u32; 2],
+) -> Pixel {
+    let curr = held(curr);
+    let orig = held(orig);
+    let opacity = opacity.clamp(0.0, 1.0);
+    let keep_alpha = |p: Pixel| {
+        if rgb_only { with_alpha(p, curr[3]) } else { p }
+    };
+    let out = match mode {
+        "copy" => {
+            let target = keep_alpha(orig);
+            lerp(curr, target, opacity)
+        }
+        "in-front" => keep_alpha(Operation::Blend(BlendMode::Normal).pixel(
+            curr,
+            orig.map(|c| c * opacity),
+            at,
+        )),
+        "behind" => keep_alpha(Operation::Blend(BlendMode::Normal).pixel(
+            orig.map(|c| c * opacity),
+            curr,
+            at,
+        )),
+        "linear-burn" => keep_alpha(blend_over(curr, orig.map(|c| c * opacity), linear_burn)),
+        "vivid-light" => keep_alpha(blend_over(curr, orig.map(|c| c * opacity), vivid_light)),
+        "pin-light" => keep_alpha(blend_over(curr, orig.map(|c| c * opacity), pin_light)),
+        "hard-mix" => keep_alpha(blend_over(curr, orig.map(|c| c * opacity), hard_mix)),
+        "stencil-alpha" | "stencil-luma" | "silhouette-alpha" | "silhouette-luma" => {
+            let op = Operation::named(mode).expect("composite mode is a known operation");
+            lerp(curr, op.pixel(curr, orig, at), opacity)
+        }
+        "alpha-add" | "premultiplied-over" => {
+            let op = Operation::named(mode).expect("composite mode is a known operation");
+            op.pixel(curr, orig.map(|c| c * opacity), at)
+        }
+        other => {
+            let op = Operation::named(other).expect("composite mode is a known operation");
+            keep_alpha(op.pixel(curr, orig.map(|c| c * opacity), at))
+        }
+    };
+    held(out)
+}
+
+/// Linearly interpolates premultiplied pixels `a` and `b` by `t`.
+fn lerp(a: Pixel, b: Pixel, t: f32) -> Pixel {
+    std::array::from_fn(|c| a[c] + (b[c] - a[c]) * t)
+}
+
+/// Keeps `p`'s straight colour at premultiplied `alpha`.
+fn with_alpha(p: Pixel, alpha: f32) -> Pixel {
+    if alpha <= 0.0 {
+        return [0.0; 4];
+    }
+    let [r, g, b] = straight(p);
+    [r * alpha, g * alpha, b * alpha, alpha]
+}
+
+/// `source` laid over `below` by straight channel blend `mix`.
+fn blend_over(below: Pixel, source: Pixel, mix: fn(f32, f32) -> f32) -> Pixel {
+    let (below_alpha, source_alpha) = (below[3], source[3]);
+    if source_alpha <= 0.0 {
+        return below;
+    }
+    let unmultiplied = |p: Pixel, a: f32| -> [f32; 3] {
+        if a > 0.0 {
+            std::array::from_fn(|c| (p[c] / a).clamp(0.0, 1.0))
+        } else {
+            [0.0; 3]
+        }
+    };
+    let b = unmultiplied(below, below_alpha);
+    let s = unmultiplied(source, source_alpha);
+    let rgb: [f32; 3] = std::array::from_fn(|c| {
+        source[c] * (1.0 - below_alpha)
+            + below[c] * (1.0 - source_alpha)
+            + source_alpha * below_alpha * mix(b[c], s[c])
+    });
+    [
+        rgb[0],
+        rgb[1],
+        rgb[2],
+        source_alpha + below_alpha * (1.0 - source_alpha),
+    ]
+}
+
+fn linear_burn(b: f32, s: f32) -> f32 {
+    (b + s - 1.0).max(0.0)
+}
+
+fn vivid_light(b: f32, s: f32) -> f32 {
+    if s <= 0.5 {
+        let s2 = 2.0 * s;
+        if b >= 1.0 {
+            1.0
+        } else if s2 <= 0.0 {
+            0.0
+        } else {
+            1.0 - ((1.0 - b) / s2).min(1.0)
+        }
+    } else {
+        let s2 = 2.0 * s - 1.0;
+        if b <= 0.0 {
+            0.0
+        } else if s2 >= 1.0 {
+            1.0
+        } else {
+            (b / (1.0 - s2)).min(1.0)
+        }
+    }
+}
+
+fn pin_light(b: f32, s: f32) -> f32 {
+    if s <= 0.5 {
+        b.min(2.0 * s)
+    } else {
+        b.max(2.0 * s - 1.0)
+    }
+}
+
+fn hard_mix(b: f32, s: f32) -> f32 {
+    if b + s >= 1.0 { 1.0 } else { 0.0 }
+}
+
 /// A premultiplied pixel held to 0 to 1, its colours to its alpha.
 fn held(p: Pixel) -> Pixel {
     let a = p[3].clamp(0.0, 1.0);

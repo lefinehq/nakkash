@@ -191,6 +191,7 @@ pub(crate) fn extent_of(layer: &Layer, effects: &[Effect]) -> Extent {
 /// its map, at the frame and at each moment it has.
 fn after_effects(extent: Extent, effects: &[Effect], bounds: Option<Rect>) -> Extent {
     let own = bounds;
+    let original = extent;
     let (drawn, _) = effects
         .iter()
         .fold((extent, bounds), |(drawn, bounds), effect| {
@@ -218,6 +219,10 @@ fn after_effects(extent: Extent, effects: &[Effect], bounds: Option<Rect>) -> Ex
                     None => Extent::Everywhere,
                 },
                 Reach::Anywhere => Extent::Everywhere,
+            };
+            let drawn = match effect.reads_original() {
+                true => drawn.union(original),
+                false => drawn,
             };
             (drawn, grown)
         });
@@ -343,7 +348,10 @@ pub(crate) fn grid_reach(layer: &Layer) -> Option<f64> {
 /// buffer: `None` when one reads anywhere in its box.
 pub(crate) fn reach_of(layer: &Layer, effects: &[Effect]) -> Option<f64> {
     let masks = mask_reach(&layer.masks);
-    let mut on_pixels = effects.iter().skip_while(|e| e.movement().is_some());
+    let reads_orig = effects.iter().any(Effect::reads_original);
+    let mut on_pixels = effects
+        .iter()
+        .skip_while(|e| !reads_orig && e.movement().is_some());
     on_pixels.try_fold(masks, |sum, effect| match effect.movement() {
         Some(_) => None,
         None => match effect.reach() {
@@ -358,9 +366,14 @@ pub(crate) fn reach_of(layer: &Layer, effects: &[Effect]) -> Option<f64> {
 /// some effect reads anywhere in its box.
 pub(crate) fn read_reach(layer: &Layer) -> Option<f64> {
     let masks = mask_reach(&layer.masks);
+    let reads_orig = layer.effects.iter().any(Effect::reads_original);
     // Moves before the first effect that reads pixels apply as the
-    // content is drawn, and read nothing.
-    let mut on_pixels = layer.effects.iter().skip_while(|e| e.movement().is_some());
+    // content is drawn, and read nothing (unless a later effect reads
+    // pre-effect pixels).
+    let mut on_pixels = layer
+        .effects
+        .iter()
+        .skip_while(|e| !reads_orig && e.movement().is_some());
     on_pixels.try_fold(masks, |sum, effect| match effect.movement() {
         Some(_) => None,
         None => match effect.reach() {

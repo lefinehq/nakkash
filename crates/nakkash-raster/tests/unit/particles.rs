@@ -102,6 +102,7 @@ impl System {
                 .into_iter()
                 .map(|total| (0, std::sync::Arc::new(total)))
                 .collect(),
+            original: None,
         };
         particles(&mut pixels, &values, &space);
         pixels

@@ -9,7 +9,7 @@ use std::sync::Arc;
 use kurbo::Rect;
 use nakkash_format::Place;
 use nakkash_format::anim::{AnimTrack, Easing};
-use nakkash_format::item::Role;
+use nakkash_format::item::{Role, props::EFFECT_MIX};
 use nakkash_format::preset::{PresetSpec, Start, parts_animator};
 use nakkash_format::property::{Prop, Rest, Target};
 use nakkash_format::repeat::Repeat;
@@ -525,6 +525,8 @@ fn item_node(item: &Item, fps: f64, ear: Ear<'_>) -> ItemNode {
         kind: item.kind,
         id: item.id.clone(),
         tracks,
+        mix: (item.kind.role == Role::Effect)
+            .then(|| property_track(EFFECT_MIX, item.rest(EFFECT_MIX), &written, fps)),
         integrals,
         settings: item.settings.clone(),
         items: item_nodes(&item.items, fps, ear, shown),
