@@ -335,11 +335,13 @@ class Sampler(threading.Thread):
         super().__init__(daemon=True)
         self.root, self.tree = root, Tree()
         self.peak_rss = self.peak_own = self.peak_procs = self.samples = 0
+        self.seen: set[int] = set()
         self.done = threading.Event()
 
     def run(self):
         while not self.done.is_set():
             pids = self.tree.pids_under(self.root)
+            self.seen.update(pids)
             rss = own = 0
             for pid in pids:
                 r, o = self.tree.memory(pid)
@@ -352,6 +354,13 @@ class Sampler(threading.Thread):
 
 
 # ---------------------------------------------------------------- one render
+
+
+def kill(pid: int) -> None:
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
 
 
 def drop_os_cache() -> str:
@@ -368,19 +377,30 @@ def drop_os_cache() -> str:
     return "kept"
 
 
-def render(tool: Tool, brief: str, out: Path, state: Path, log: Path) -> dict:
-    """Runs one render as a fresh process and measures it."""
+def render(tool: Tool, brief: str, out: Path, state: Path, log: Path, timeout: float = 600) -> dict:
+    """Runs one render as a fresh process in a session of its own and measures it; after `timeout`
+    seconds the whole session is killed and the run recorded as timed out."""
     out.parent.mkdir(parents=True, exist_ok=True)
     out.unlink(missing_ok=True)
     env = tool.env(state)
     before = os.times()
     start = time.perf_counter()
     with open(log, "w") as err:
-        child = subprocess.Popen(tool.command(brief, out), cwd=tool.cwd(brief), env=env,
+        child = subprocess.Popen(tool.command(brief, out), cwd=tool.cwd(brief), env=env, start_new_session=True,
                                  stdin=subprocess.DEVNULL, stdout=err, stderr=subprocess.STDOUT)
         sampler = Sampler(child.pid)
         sampler.start()
+        timed_out = threading.Event()
+
+        def stop():
+            timed_out.set()
+            for pid in reversed(sampler.tree.pids_under(child.pid)):
+                kill(pid)
+
+        timer = threading.Timer(timeout, stop)
+        timer.start()
         _, status, usage = os.wait4(child.pid, 0)
+        timer.cancel()
         wall = time.perf_counter() - start
         sampler.done.set()
         sampler.join()
@@ -388,8 +408,13 @@ def render(tool: Tool, brief: str, out: Path, state: Path, log: Path) -> dict:
     after = os.times()
     # ru_maxrss of the largest process reaped under this one: bytes on macOS, KiB on Linux.
     unit = 1 if sys.platform == "darwin" else 1024
+    # A browser a tool starts in a process group of its own can outlive the tool; nothing the render
+    # started may run on into the next one.
+    for pid in sampler.seen - {child.pid}:
+        kill(pid)
     return {
         "exit": child.returncode,
+        "timed_out": timed_out.is_set(),
         "wall_s": round(wall, 3),
         "cpu_s": round((after.children_user - before.children_user) + (after.children_system - before.children_system), 3),
         "peak_rss_mib": round(sampler.peak_rss / MIB, 1),
@@ -584,8 +609,13 @@ def suite(args) -> None:
             os_cache = drop_os_cache()
         state.mkdir(parents=True, exist_ok=True)
         out = runs_dir / t.name / b["id"] / f"{mode}-{i}.mp4"
-        m = render(t, b["id"], out, state, out.with_suffix(".log"))
-        check = probe(out, b) if m["exit"] == 0 else {"ok": False, "problems": [f"exit {m['exit']}: " + tail(out.with_suffix('.log'))]}
+        m = render(t, b["id"], out, state, out.with_suffix(".log"), args.render_timeout)
+        if m["timed_out"]:
+            check = {"ok": False, "problems": [f"timed out after {args.render_timeout:g} s"]}
+        elif m["exit"] != 0:
+            check = {"ok": False, "problems": [f"exit {m['exit']}: " + tail(out.with_suffix(".log"))]}
+        else:
+            check = probe(out, b)
         record = {"tool": t.name, "brief": b["id"], "mode": mode, "i": i, "os_cache": os_cache, **m, "check": check}
         result["runs"].append(record)
         thumbs = "" if check.get("ok") else f"  {'; '.join(check.get('problems', []))[:160]}"
@@ -750,6 +780,7 @@ def main() -> None:
     r.add_argument("--repeat", type=int, default=3)
     r.add_argument("--jobs", type=int, default=None, help="parallelism given to every tool (nakkash --threads, Remotion --concurrency, HyperFrames --workers); each tool's default when left out")
     r.add_argument("--modes", default="cold,warm")
+    r.add_argument("--render-timeout", type=float, default=600, help="seconds one render may take before it is killed (600)")
     r.add_argument("--label", default="")
     r.add_argument("--out", default="")
     s = sub.add_parser("summary", help="the markdown summary of a results file")

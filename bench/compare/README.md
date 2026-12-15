@@ -52,6 +52,7 @@ Or all of it in one step, which also writes `summary.md`: `bench/compare/suite.s
 - **`--repeat N`:** how many cold and how many warm runs per tool and brief (3).
 - **`--jobs N`:** the same parallelism for every tool: `nakkash --threads`, Remotion `--concurrency`, HyperFrames `--workers`. Without it each tool takes its default.
 - **`--tools`, `--briefs`, `--modes`:** a subset, comma-separated.
+- **`--render-timeout S`:** a render still running after S seconds (600) is stopped with every process it started, and recorded as timed out.
 - `run.py tokens` prints the token table alone.
 
 **What is pinned.** [`versions.json`](versions.json) holds Node.js (with the SHA-256 of each platform's archive, checked by `install.sh`) and the tools' versions; each project's `package-lock.json` holds every package. Each tool downloads its own pinned headless browser. nakkash is the repository's own build at the commit that is checked out. Every result records the commit, every version (browsers and ffmpeg included), the OS, the CPU model, its physical and logical cores, memory, GPU, load average, process priority and power source.
@@ -65,7 +66,7 @@ Or all of it in one step, which also writes `summary.md`: `bench/compare/suite.s
 - **Cold.** Before each cold run the harness empties the tool's caches: nakkash's `NAKKASH_CACHE`; Remotion's bundler cache (`node_modules/.cache`) and its bundle (written under `TMPDIR`); HyperFrames' cache folder (`HYPERFRAMES_CACHE_DIR`: compile cache, extracted frames) and what a render leaves in the project. Every run gets a `TMPDIR` of its own, empty for a cold run. On Linux as root it also drops the OS file cache; on macOS it can only do that when `sudo -n purge` works, and the result says which (`os_cache`). The tools' installed packages and browsers are not caches: they stay.
 - **Warm.** One untimed run of each brief fills the caches, then the timed runs keep them.
 - **Order.** The tools take turns brief by brief, and each round starts with another tool, so a slow minute on the machine does not fall on one tool alone.
-- **Time** is the wall-clock time from starting the process to its exit; **CPU time** the user and system time of the whole tree.
+- **Time** is the wall-clock time from starting the process to its exit; **CPU time** the user and system time of the whole tree. After each render every process it started is stopped, a browser that outlives its tool included, so none runs on into the next render.
 - **Memory** is sampled every 50 ms over the process and all its descendants: `peak_rss_mib`, the largest sum of resident memory; on macOS `peak_footprint_mib`, the largest sum of each process's physical footprint, and on Linux `peak_pss_mib`, the proportional set size, which counts a page shared by two processes once. The sum of resident memory counts shared pages in every process that maps them, so it overstates a tree of browser processes; the footprint or PSS is the closer number. `largest_process_rss_mib` is the exact peak of the largest single process, from the kernel. A spike shorter than 50 ms can be missed.
 - **Validity** reads the output with ffprobe: width, height, frame rate, frame count within one of the brief's, a full decode without errors, and contrast in three frames.
 
