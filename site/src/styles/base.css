@@ -1,0 +1,111 @@
+/* Elements before any component: ground, type, links, focus. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-padding-top: calc(var(--nav-top) + var(--nav-h) + var(--space-3));
+}
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font);
+  font-weight: var(--weight);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  margin: 0;
+  font-weight: var(--weight);
+}
+
+/* One weight: emphasis is the full ink, not bold. */
+strong,
+b,
+th {
+  font-weight: var(--weight);
+  color: var(--ink-solid);
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: inherit;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--ink-3);
+  text-underline-offset: 0.22em;
+  transition:
+    color var(--dur-colour) var(--ease),
+    text-decoration-color var(--dur-colour) var(--ease),
+    background-color var(--dur-colour) var(--ease);
+}
+a:hover {
+  text-decoration-color: var(--ink);
+}
+
+code,
+kbd,
+pre {
+  font-family: var(--font-mono);
+  font-weight: var(--weight);
+}
+
+img,
+video,
+canvas {
+  max-width: 100%;
+}
+
+::selection {
+  background: var(--highlight);
+}
+
+/* The one line the site draws. */
+:focus-visible {
+  outline: var(--focus);
+  outline-offset: var(--focus-offset);
+  border-radius: var(--radius-small);
+}
+
+.skip {
+  position: absolute;
+  z-index: 100;
+  left: var(--gutter);
+  top: -100px;
+  padding: 8px var(--pill-pad);
+  border-radius: var(--radius-pill);
+  background: var(--ink-solid);
+  color: var(--on-ink);
+  text-decoration: none;
+}
+.skip:focus {
+  top: calc(var(--nav-top) + var(--nav-h) + 8px);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
