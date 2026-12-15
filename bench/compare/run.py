@@ -23,6 +23,7 @@ import json
 import os
 import platform
 import re
+import shlex
 import shutil
 import signal
 import statistics
@@ -89,10 +90,12 @@ class Tool:
 
     name = ""
 
-    def __init__(self, work: Path, jobs: int | None, nakkash: Path, agent: Path | None = None):
+    def __init__(self, work: Path, jobs: int | None, nakkash: Path, agent: Path | None = None, extra: list[str] | None = None):
         """`agent`: an agent's own folder, holding one video in the tool's usual entry (see
-        `measure`), in place of the references under the work folder."""
+        `measure`), in place of the references under the work folder. `extra`: arguments added to
+        every render command, such as another codec or quality."""
         self.work, self.jobs, self.nakkash, self.agent = work, jobs, nakkash, agent
+        self.extra = extra or []
         self.dir = work / self.name
 
     def env(self, state: Path) -> dict:
@@ -121,6 +124,10 @@ class Tool:
 
     def versions(self) -> dict: ...
 
+    def phases(self, log: str) -> dict:
+        """The time of each step of a render, in seconds, as the tool itself reports it."""
+        return {}
+
 
 class Nakkash(Tool):
     name = "nakkash"
@@ -140,7 +147,12 @@ class Nakkash(Tool):
     def command(self, brief, out):
         jobs = ["--threads", str(self.jobs)] if self.jobs else []
         scene = "scene.json" if self.agent else f"{brief}.json"
-        return [str(self.nakkash), "render", scene, "--out", str(out), *jobs]
+        return [str(self.nakkash), "render", scene, "--out", str(out), "--timings", *jobs, *self.extra]
+
+    def phases(self, log):
+        # `--timings` ends a render with `timings read=0.43ms … render=149.62ms encode=439.91ms`.
+        line = next((l for l in reversed(log.splitlines()) if l.startswith("timings ")), "")
+        return {k: round(float(v) / 1000, 3) for k, v in re.findall(r"(\w+)=([\d.]+)ms", line)}
 
     def sources(self, brief):
         return [HERE / "nakkash" / f"{brief}.json"]
@@ -176,7 +188,7 @@ class Remotion(Tool):
         browser = self.browser()
         pinned = ["--browser-executable", str(browser)] if browser else []
         composition = "main" if self.agent else brief
-        return [str(cli), "render", "src/index.ts", composition, str(out), "--log=error", *pinned, *jobs]
+        return [str(cli), "render", "src/index.ts", composition, str(out), "--log=error", *pinned, *jobs, *self.extra]
 
     def clear(self, brief):
         # The bundler's cache; the bundle itself goes to TMPDIR, which a cold run starts empty.
@@ -226,7 +238,7 @@ class HyperFrames(Tool):
     def command(self, brief, out):
         jobs = ["--workers", str(self.jobs)] if self.jobs else []
         cli = self.dir / "node_modules" / ".bin" / "hyperframes"
-        return [str(cli), "render", "." if self.agent else brief, "-o", str(out), "--quiet", *jobs]
+        return [str(cli), "render", "." if self.agent else brief, "-o", str(out), "--quiet", *jobs, *self.extra]
 
     def clear(self, brief):
         # What a render leaves in the project: its history, proxies and render leftovers.
@@ -245,9 +257,9 @@ class HyperFrames(Tool):
         }
 
 
-def tools(names, work, jobs, nakkash, agent: Path | None = None) -> list[Tool]:
+def tools(names, work, jobs, nakkash, agent: Path | None = None, extra: dict | None = None) -> list[Tool]:
     kinds = {"nakkash": Nakkash, "remotion": Remotion, "hyperframes": HyperFrames}
-    return [kinds[n](work, jobs, nakkash, agent) for n in names]
+    return [kinds[n](work, jobs, nakkash, agent, (extra or {}).get(n)) for n in names]
 
 
 def package_version(project: Path, name: str) -> str | None:
@@ -423,6 +435,7 @@ def render(tool: Tool, brief: str, out: Path, state: Path, log: Path, timeout: f
         "processes": sampler.peak_procs,
         "samples": sampler.samples,
         "bytes": out.stat().st_size if out.is_file() else None,
+        "phases_s": tool.phases(log.read_text(errors="replace")) or None,
     }
 
 
@@ -581,7 +594,13 @@ METRICS = ("wall_s", "cpu_s", "peak_rss_mib", "peak_footprint_mib", "peak_pss_mi
 
 def suite(args) -> None:
     work = Path(args.work).expanduser().resolve()
-    chosen = tools(args.tools.split(","), work, args.jobs, Path(args.nakkash).resolve())
+    extra: dict[str, list[str]] = {}
+    for given in args.args:
+        name, _, words = given.partition("=")
+        if name not in TOOLS:
+            sys.exit(f"run.py: --args names no tool: {given}")
+        extra.setdefault(name, []).extend(shlex.split(words))
+    chosen = tools(args.tools.split(","), work, args.jobs, Path(args.nakkash).resolve(), extra=extra)
     plan = briefs(args.briefs.split(",") if args.briefs else None)
     ids = [b["id"] for b in plan]
     modes = args.modes.split(",")
@@ -596,6 +615,7 @@ def suite(args) -> None:
         "modes": modes,
         "sample_interval_s": SAMPLE_S,
         "environment": environment(work, chosen, args.jobs),
+        "extra_args": extra,
         "tokens": tokens(work, chosen, ids),
         "briefs": {b["id"]: b for b in plan},
         "runs": [],
@@ -684,6 +704,9 @@ def summarize(result: dict) -> dict:
         entry = {m: stats([r.get(m) for r in runs]) for m in METRICS if any(m in r for r in runs)}
         entry["valid"] = f"{sum(1 for r in runs if r['check'].get('ok'))}/{len(runs)}"
         entry["thumb_diff_vs_nakkash"] = stats([r.get("thumb_diff_vs_nakkash") for r in runs])
+        steps = sorted({k for r in runs for k in (r.get("phases_s") or {})})
+        if steps:
+            entry["phases_s"] = {k: stats([(r.get("phases_s") or {}).get(k) for r in runs]) for k in steps}
         summary.setdefault(tool, {}).setdefault(brief, {})[mode] = entry
     return summary
 
@@ -706,6 +729,7 @@ def markdown(result: dict) -> str:
         f"- **Versions:** nakkash {v.get('nakkash', {}).get('commit', '?')[:10]}, "
         + ", ".join(f"{k} {v[k].get(k)}" for k in ("remotion", "hyperframes") if k in v)
         + f", node {v.get('node')}, {v.get('ffmpeg')}",
+        *([f"- **Extra arguments:** " + "; ".join(f"{k} `{' '.join(v)}`" for k, v in result["extra_args"].items())] if result.get("extra_args") else []),
         f"- **Runs:** {result['repeat']} cold and {result['repeat']} warm per tool and brief; median (min–max). "
         f"Memory is the peak over the whole process tree, sampled every {int(result['sample_interval_s'] * 1000)} ms.",
         "",
@@ -723,16 +747,17 @@ def markdown(result: dict) -> str:
             lines.append(f"| {brief} | " + " | ".join(cells) + " |")
         lines.append("")
     lines += ["## Footprint, CPU time, size, checks (warm medians)", "",
-              "| Brief | Tool | " + ("Footprint" if own == "peak_footprint_mib" else "PSS") + " | CPU time | Output | Valid | Frames vs nakkash |",
-              "|---|---|---:|---:|---:|---:|---:|"]
+              "| Brief | Tool | " + ("Footprint" if own == "peak_footprint_mib" else "PSS") + " | CPU time | Output | Valid | Frames vs nakkash | Steps the tool reports |",
+              "|---|---|---:|---:|---:|---:|---:|---|"]
     mode = "warm" if "warm" in result["modes"] else result["modes"][0]
     for brief in result["briefs"]:
         for t in tool_names:
             e = summary.get(t, {}).get(brief, {}).get(mode, {})
             g = lambda k: (e.get(k) or {}).get("median")
             fmt = lambda x, f: f.format(x) if x is not None else "–"
+            steps = ", ".join(f"{k} {v['median']:.2f} s" for k, v in (e.get("phases_s") or {}).items() if v and v["median"] >= 0.05)
             lines.append(f"| {brief} | {t} | {fmt(g(own), '{:.0f} MiB')} | {fmt(g('cpu_s'), '{:.2f} s')} | "
-                         f"{fmt(g('bytes') and g('bytes') / 1024, '{:.0f} KiB')} | {e.get('valid', '–')} | {fmt(g('thumb_diff_vs_nakkash'), '{:.1f}')} |")
+                         f"{fmt(g('bytes') and g('bytes') / 1024, '{:.0f} KiB')} | {e.get('valid', '–')} | {fmt(g('thumb_diff_vs_nakkash'), '{:.1f}')} | {steps or '–'} |")
     tok = result.get("tokens", {})
     if tok.get("briefs"):
         lines += ["", f"## Tokens of each reference ({tok['encoding']})", "", "| Brief | " + " | ".join(tool_names) + " |",
@@ -780,6 +805,8 @@ def main() -> None:
     r.add_argument("--repeat", type=int, default=3)
     r.add_argument("--jobs", type=int, default=None, help="parallelism given to every tool (nakkash --threads, Remotion --concurrency, HyperFrames --workers); each tool's default when left out")
     r.add_argument("--modes", default="cold,warm")
+    r.add_argument("--args", action="append", default=[], metavar="TOOL=ARGS",
+                   help="arguments added to one tool's render command, e.g. nakkash='--video-quality draft'; repeatable")
     r.add_argument("--render-timeout", type=float, default=600, help="seconds one render may take before it is killed (600)")
     r.add_argument("--label", default="")
     r.add_argument("--out", default="")

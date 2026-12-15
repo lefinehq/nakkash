@@ -52,6 +52,7 @@ Or all of it in one step, which also writes `summary.md`: `bench/compare/suite.s
 - **`--repeat N`:** how many cold and how many warm runs per tool and brief (3).
 - **`--jobs N`:** the same parallelism for every tool: `nakkash --threads`, Remotion `--concurrency`, HyperFrames `--workers`. Without it each tool takes its default.
 - **`--tools`, `--briefs`, `--modes`:** a subset, comma-separated.
+- **`--args TOOL=ARGS`:** arguments added to one tool's render command, recorded with the results; for instance `--args "nakkash=--video-quality draft"`. Repeatable.
 - **`--render-timeout S`:** a render still running after S seconds (600) is stopped with every process it started, and recorded as timed out.
 - `run.py tokens` prints the token table alone.
 
@@ -68,11 +69,12 @@ Or all of it in one step, which also writes `summary.md`: `bench/compare/suite.s
 - **Order.** The tools take turns brief by brief, and each round starts with another tool, so a slow minute on the machine does not fall on one tool alone.
 - **Time** is the wall-clock time from starting the process to its exit; **CPU time** the user and system time of the whole tree. After each render every process it started is stopped, a browser that outlives its tool included, so none runs on into the next render.
 - **Memory** is sampled every 50 ms over the process and all its descendants: `peak_rss_mib`, the largest sum of resident memory; on macOS `peak_footprint_mib`, the largest sum of each process's physical footprint, and on Linux `peak_pss_mib`, the proportional set size, which counts a page shared by two processes once. The sum of resident memory counts shared pages in every process that maps them, so it overstates a tree of browser processes; the footprint or PSS is the closer number. `largest_process_rss_mib` is the exact peak of the largest single process, from the kernel. A spike shorter than 50 ms can be missed.
+- **Steps** a tool reports itself go with each run: nakkash renders with `--timings`, which splits its time into drawing (`render`) and encoding (`encode`).
 - **Validity** reads the output with ffprobe: width, height, frame rate, frame count within one of the brief's, a full decode without errors, and contrast in three frames.
 
 **Read with care.**
 
-- The tools encode differently, each by its own default: on macOS nakkash encodes H.264 on the hardware encoder, and on Linux AV1 in software; the two browser-based tools encode H.264 with ffmpeg in software on both. Output sizes therefore compare encoders and quality settings as much as tools, and the result records each output's codec.
+- The tools encode differently, each by its own default: on macOS nakkash encodes H.264 on the hardware encoder, and on Linux AV1 in software; the two browser-based tools encode H.264 with ffmpeg in software on both. Output sizes therefore compare encoders and quality settings as much as tools, and the result records each output's codec. On Linux nakkash's time is mostly its AV1 encoder: its own `encode` step says how much.
 - Browser-based tools on a machine without a display draw with a software renderer.
 - Numbers from two machines are not comparable with each other; compare tools within one run.
 - A run on a busy machine is noisy: the result records the load at its start and end and each measurement's range.
