@@ -473,10 +473,12 @@ impl Session {
     /// Hands the float canvas's work of every render after this to
     /// `accelerator`, or, with `None`, to nobody: renders draw on the CPU,
     /// the reference ([D74]). With one, frames approximate the reference
-    /// within the tolerances D74 sets; `diff` and every check still draw on
-    /// the CPU.
+    /// within the tolerances D74 sets. A diff of a session given one draws
+    /// its frames there and its masks on the CPU (`fidelity --gpu`, [D183]);
+    /// every check still draws on the CPU.
     ///
     /// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
+    /// [D183]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D183-fidelity-gpu-measures-the-frames-the-gpu-draws.md
     pub fn set_accelerator(&mut self, accelerator: Option<Arc<dyn Accelerator>>) {
         self.accelerator = accelerator;
     }

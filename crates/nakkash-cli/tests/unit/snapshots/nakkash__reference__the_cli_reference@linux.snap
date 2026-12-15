@@ -1797,6 +1797,30 @@ expression: text
           "long_help": null
         },
         {
+          "id": "gpu",
+          "long": "gpu",
+          "short": null,
+          "value_names": [
+            "GPU"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [
+            "record",
+            "reuse",
+            "report"
+          ],
+          "help": "Draw each sample's frames on a GPU opened for it alone, its masks on the CPU (D183): the ledger notes, per sample, how many frames the GPU drew and how many were drawn again on the CPU after a device error. A content error more than one 8-bit level from the ledger's, either way, fails the run; compare with the CPU ledger of the same commit. Refused with `--record`, `--reuse` and `--report`, which hold the CPU's frames (D94); a sample with no GPU is not measured",
+          "long_help": null
+        },
+        {
           "id": "prepare",
           "long": "prepare",
           "short": null,
@@ -1816,7 +1840,8 @@ expression: text
             "images",
             "record",
             "reuse",
-            "report"
+            "report",
+            "gpu"
           ],
           "help": "Prepare each sample into `DIR/<id>/` instead of measuring it: import it and build its lists, draw nothing and open no reference frame, and write `scene.json` and `sample.json` as a recording would, then `plan.json` (`nakkash.FramePlan.1`), the identities of the lists each frame will draw. A sample that fails is written as `failed.json`, and the run exits 1",
           "long_help": null

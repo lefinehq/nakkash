@@ -68,6 +68,7 @@ fn measure_at(error: f64) -> Measure {
             ..window
         }),
         bg: None,
+        gpu: None,
     }
 }
 
@@ -724,7 +725,13 @@ fn a_ledger_from_before_floors_reads_and_compares_as_strict() {
 /// The star sample, compared every second over its first two seconds, with
 /// its reference drawn from its own scene into `dir`.
 pub(crate) fn star_sample(dir: &Path) -> Sample {
-    let import = import_scene(STAR, &Options::default(), None).unwrap();
+    own_sample(dir, STAR, "star")
+}
+
+/// The sample `id` of `project`, compared every second over its first two
+/// seconds, with its reference drawn from its own scene into `dir`.
+fn own_sample(dir: &Path, project: &str, id: &str) -> Sample {
+    let import = import_scene(project, &Options::default(), None).unwrap();
     let session: Session = write_document(&import.json).parse().unwrap();
     let fps = import.json["fps"].as_f64().unwrap();
     let reference = dir.join("reference");
@@ -734,11 +741,11 @@ pub(crate) fn star_sample(dir: &Path) -> Sample {
         fs::write(reference.join(format!("f{i}.png")), png).unwrap();
     }
     Sample {
-        project: STAR.into(),
+        project: project.into(),
         reference,
         fps: 1.0,
         settled: Some(1.0),
-        ..sample("star", None)
+        ..sample(id, None)
     }
 }
 
@@ -1133,4 +1140,171 @@ fn the_entry_does_not_depend_on_how_the_manifest_is_named() {
         ..read.samples[0].clone()
     };
     assert_ne!(moved.entry().unwrap(), entries[0]);
+}
+
+/// Options drawing on a GPU, and nothing else.
+fn on_gpu() -> MeasureOptions {
+    MeasureOptions {
+        gpu: true,
+        ..MeasureOptions::default()
+    }
+}
+
+#[test]
+fn a_gpu_run_neither_records_nor_reuses() {
+    let dir = scratch("gpu-record");
+    let records = dir.join("records");
+    let sample = star_sample(&dir);
+    let options = MeasureOptions {
+        gpu: true,
+        ..recording(&records)
+    };
+    let refused = measure(&sample, &dir.join("work"), &options).unwrap_err();
+    assert_eq!(refused.kind, Kind::Conflict, "{}", refused.message);
+    assert!(refused.message.contains("neither recorded nor reused"));
+    assert!(!records.exists(), "refused before anything is written");
+    let options = MeasureOptions {
+        gpu: true,
+        ..reusing_all(&records, &[])
+    };
+    let refused = measure(&sample, &dir.join("work"), &options).unwrap_err();
+    assert_eq!(refused.kind, Kind::Conflict, "{}", refused.message);
+}
+
+/// On a GPU, every compared frame is drawn there and counted, the masks
+/// stay on the CPU, and the numbers lie within one 8-bit level of the
+/// CPU's; the ledger says the sample was drawn on the GPU. A machine
+/// without one fails the sample, never measuring it on the CPU instead.
+#[cfg(feature = "gpu")]
+#[test]
+fn a_gpu_run_draws_the_frames_there_and_says_so() {
+    let dir = scratch("gpu-draws");
+    let work = dir.join("work");
+    let sample = star_sample(&dir);
+    let (cpu, _) = measured(&sample, &work, &with_images(false));
+    assert_eq!(cpu.gpu, None);
+    let gpu = match measure(&sample, &work, &on_gpu()) {
+        Ok(gpu) => gpu,
+        Err(none) if none.message.contains("no GPU to draw on") => {
+            eprintln!("skipped: {}", none.message);
+            return;
+        }
+        Err(error) => panic!("{error}"),
+    };
+    let drawn = gpu.measure.gpu.expect("the GPU's frames are counted");
+    assert_eq!((drawn.frames, drawn.redrawn), (3, 0));
+    let device = gpu.device.expect("the GPU is named");
+    assert_eq!(device.faults, 0, "{device:?}");
+    let before = Ledger {
+        samples: BTreeMap::from([("star".to_owned(), cpu)]),
+    };
+    let after = Ledger {
+        samples: BTreeMap::from([("star".to_owned(), gpu.measure)]),
+    };
+    assert_eq!(beyond(&before, &after, GPU_TOLERANCE), Vec::new());
+    assert!(after.to_json().contains("\"gpu\""), "{}", after.to_json());
+}
+
+#[cfg(not(feature = "gpu"))]
+#[test]
+fn a_build_without_a_gpu_backend_fails_a_gpu_run() {
+    let dir = scratch("gpu-none");
+    let sample = star_sample(&dir);
+    let refused = measure(&sample, &dir.join("work"), &on_gpu()).unwrap_err();
+    assert_eq!(refused.kind, Kind::Missing, "{}", refused.message);
+    assert!(refused.message.contains("no GPU backend"));
+}
+
+#[test]
+fn a_gpu_run_is_held_to_the_cpu_ledger_within_one_level() {
+    let ledger = |error: f64| Ledger {
+        samples: BTreeMap::from([("s".to_owned(), measure_at(error))]),
+    };
+    let cpu = ledger(0.01);
+    // Within one level either way: nothing, though `compare` sees it move.
+    for near in [0.01 + 0.003, 0.01 - 0.003] {
+        assert_eq!(beyond(&cpu, &ledger(near), GPU_TOLERANCE), Vec::new());
+        assert!(!compare(&cpu, &ledger(near)).is_empty());
+    }
+    // Past it, either way: both windows' content errors, nothing else.
+    for far in [0.01 + 0.005, 0.01 - 0.005] {
+        let off = beyond(&cpu, &ledger(far), GPU_TOLERANCE);
+        let metrics: Vec<&str> = off.iter().map(|c| c.metric.as_str()).collect();
+        assert_eq!(metrics, ["all content_error", "settled content_error"]);
+    }
+}
+
+#[test]
+fn a_ledger_keeps_where_a_sample_was_drawn() {
+    let measure = Measure {
+        gpu: Some(GpuDrawn {
+            frames: 3,
+            redrawn: 1,
+        }),
+        ..measure_at(0.01)
+    };
+    let ledger = Ledger {
+        samples: BTreeMap::from([("s".to_owned(), measure)]),
+    };
+    let json = ledger.to_json();
+    assert!(json.contains("\"redrawn\": 1"), "{json}");
+    let path = scratch("gpu-ledger").join("ledger.json");
+    fs::write(&path, &json).unwrap();
+    assert_eq!(
+        Ledger::read(&path).unwrap().samples["s"].gpu,
+        Some(GpuDrawn {
+            frames: 3,
+            redrawn: 1
+        })
+    );
+    // A CPU sample's line has no such field.
+    assert!(
+        !Ledger {
+            samples: BTreeMap::from([("s".to_owned(), measure_at(0.01))])
+        }
+        .to_json()
+        .contains("gpu")
+    );
+}
+
+/// A session given a GPU draws the compared frames of a diff there, so the
+/// device does the work, and its frames lie within one 8-bit level of the
+/// CPU's; the masks are drawn on the CPU.
+#[cfg(feature = "gpu")]
+#[test]
+fn a_diff_on_a_gpu_draws_its_frames_there() {
+    let Ok(opened) = crate::gpu::open() else {
+        eprintln!("skipped: no hardware GPU");
+        return;
+    };
+    let scene = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/showcase/product-launch.json"
+    );
+    let mut session = Session::open(scene).unwrap();
+    let dir = scratch("gpu-diff");
+    let reference = dir.join("reference");
+    fs::create_dir_all(&reference).unwrap();
+    let fps = session.scene().root.fps;
+    for (i, frame) in [fps, 2.0 * fps].iter().enumerate() {
+        let png = session.render(*frame).unwrap().to_png().unwrap();
+        fs::write(reference.join(format!("f{i}.png")), png).unwrap();
+    }
+    let sample = Sample {
+        reference: reference.clone(),
+        fps: 1.0,
+        start: 1.0,
+        ..sample("launch", None)
+    };
+    let options = compared(&sample, DiffOptions::frames_in(&reference).unwrap());
+    session.set_accelerator(Some(opened.accelerator));
+    let diff = session.diff_recorded(&options).unwrap().diff;
+    let tally = session.tally().unwrap();
+    let accelerated: u64 = tally.accelerated.iter().map(|(_, n)| n).sum();
+    assert!(tally.operations + accelerated > 0, "{tally:?}");
+    assert_eq!((tally.faults, tally.redrawn), (0, 0), "{tally:?}");
+    assert_eq!(diff.frames.len(), 2);
+    for frame in &diff.frames {
+        assert!(frame.content.mean <= GPU_TOLERANCE, "{frame:?}");
+    }
 }
