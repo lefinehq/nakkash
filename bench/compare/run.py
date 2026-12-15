@@ -159,7 +159,8 @@ class Nakkash(Tool):
 
     def versions(self):
         out = run_text([str(self.nakkash), "--version"]).strip()
-        commit = run_text(["git", "-C", str(REPO), "rev-parse", "HEAD"]).strip()
+        # A tree unpacked from an archive (a Colab job) has no git; its job names the commit.
+        commit = run_text(["git", "-C", str(REPO), "rev-parse", "HEAD"]).strip() or os.environ.get("NAKKASH_SHA", "")
         dirty = bool(run_text(["git", "-C", str(REPO), "status", "--porcelain", "--", "crates"]).strip())
         return {"nakkash": out.split()[-1] if out else None, "commit": commit, "crates_dirty": dirty}
 
