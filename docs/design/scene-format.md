@@ -454,6 +454,7 @@ An `expand` moves every side of an outline `amount` px to its left, which is out
 | `lens-distortion` | `field-of-view` | `field-of-view`, `center` | `distortion`: `add`, `remove`; `field`: `horizontal`, `vertical`, `diagonal`; `grow`: `off`, `2x`, `4x` |
 | `bezier-warp` | `top-left` | `top-left`, `top-handle-left`, `top-handle-right`, `top-right`, `right-handle-top`, `right-handle-bottom`, `bottom-right`, `bottom-handle-right`, `bottom-handle-left`, `bottom-left`, `left-handle-bottom`, `left-handle-top` | |
 | `corner-pin` | `top-left` | `top-left`, `top-right`, `bottom-right`, `bottom-left` | |
+| `swivel-tilt` | `swivel` | `swivel`, `tilt` | |
 | `repeat-tile` | `tiling` | `right`, `left`, `down`, `up` | |
 | `ramp` | `blend` | `start`, `start-color`, `end`, `end-color`, `blend` | `shape`: `linear`, `radial` |
 | `four-color` | `opacity` | `point-1`, `color-1`, `point-2`, `color-2`, `point-3`, `color-3`, `point-4`, `color-4`, `blend`, `opacity` | `mode`: `replace`, `over`, `add`, `multiply`, `screen`, `overlay`, `soft-light`, `hard-light`, `color-dodge`, `color-burn`, `darken`, `lighten`, `difference`, `exclusion`, `hue`, `saturation`, `color`, `luminosity`, `stencil-alpha` |
@@ -527,6 +528,8 @@ The distortions read the layer's drawing at other points of its own coordinates.
 ```json
 {"id":"app","comp":"app","fx":[{"corner-pin":[0,0],"pivots":"screen"}]}
 ```
+
+`swivel-tilt` turns the layer's box in depth about its middle and lays it where a camera sees it ([D177](decisions/D177-swivel-tilt-turns-the-layer-plane-before-a-default-camera.md)): first by `swivel` degrees about the upright middle line, a positive turn bringing the right side nearer, then by `tilt` degrees about the level one, a positive turn bringing the top nearer. The camera is the default camera for a canvas as wide as the box, its eye `width × 50/36` px in front of the middle, so the unturned box lies where it was. The box rests as `corner-pin`'s does, and it is laid through the perspective that takes its corners where they are seen; when it is seen edge-on, or a corner reaches the eye, the layer draws nothing.
 
 - **`pivots`** is the id of a pivot whose four corner pivots `screen-tl`, `screen-tr`, `screen-br` and `screen-bl` are in the same list, as `nakkash ml track scene.json phone.tracks[screen] --to screen --corners` writes them, or a list of four layer ids, top left first and clockwise: `"pivots":["a","b","c","d"]`. A pivot's landing is taken into the pinned layer's own coordinates, so the pin meets the pivots wherever the pinned layer is, parented, scaled or 3D. The corner values then move the corners from the pivots, in px of the layer: `"top-left":[6,6]` insets that corner from a tracked bezel.
 - **Drawing.** The layer's content, masks and the effects before the pin are drawn flat at twice the size they land at (up to four times their own), so text and shapes stay sharp, and laid onto the canvas with each px the mean of what it covers on that drawing. A pin draws all of its box, however much of it lies off the canvas before it is pinned. The effects after it run on the pinned layer, in its coordinates, with the box grown to the corners; a pin on an adjusting layer pins what is below it.

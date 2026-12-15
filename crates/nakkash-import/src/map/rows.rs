@@ -4576,6 +4576,52 @@ pub(super) static KINDS: &[Kind] = &[
     // lower left before the lower right.
     //
     // [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
+    // Basic 3D ([D177]): the layer's box turned by its swivel, then its
+    // tilt, seen from the default camera. Its distance to the image moves
+    // the plane along the view, read only at its rest.
+    //
+    // [D177]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D177-swivel-tilt-turns-the-layer-plane-before-a-default-camera.md
+    Kind {
+        match_name: "ADBE Basic 3D",
+        item: "swivel-tilt",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Basic 3D-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Basic 3D-0001", To::Prop("swivel"), Number, Parameter),
+            row("ADBE Basic 3D-0002", To::Prop("tilt"), Number, Parameter),
+            row(
+                "ADBE Basic 3D-0003",
+                To::OnlyDefault("a distance to the image other than the default camera's"),
+                Number,
+                Missing::Number(0.0),
+            ),
+            row(
+                "ADBE Basic 3D-0004",
+                To::OnlyDefault("a specular highlight"),
+                Number,
+                Missing::Number(0.0),
+            ),
+            row(
+                "ADBE Basic 3D-0005",
+                To::Ignore("a wireframe drawn only in draft previews"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
     Kind {
         match_name: "ADBE Corner Pin",
         item: "corner-pin",

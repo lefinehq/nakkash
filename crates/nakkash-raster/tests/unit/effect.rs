@@ -426,8 +426,11 @@ fn effect_mix_blends_pre_and_post_pixels_and_zero_mix_is_a_no_op() {
     let err = Effect::new("fill", &[]).unwrap().with_mix(1.2).unwrap_err();
     assert_eq!(err.kind, Kind::OutOfRange);
 
-    let full = Effect::new("fill", &[("color", ParamValue::Color(Color::rgba(1.0, 0.0, 0.0, 1.0)))])
-        .unwrap();
+    let full = Effect::new(
+        "fill",
+        &[("color", ParamValue::Color(Color::rgba(1.0, 0.0, 0.0, 1.0)))],
+    )
+    .unwrap();
     let half = full.clone().with_mix(0.25).unwrap();
     let off = full.clone().with_mix(0.0).unwrap();
     assert_eq!(off.reach(), Reach::Within(0.0));
@@ -444,7 +447,12 @@ fn effect_mix_blends_pre_and_post_pixels_and_zero_mix_is_a_no_op() {
 
     let base = textured();
     let space = Space {
-        bounds: Some(Rect::new(0.0, 0.0, f64::from(base.width()), f64::from(base.height()))),
+        bounds: Some(Rect::new(
+            0.0,
+            0.0,
+            f64::from(base.width()),
+            f64::from(base.height()),
+        )),
         ..Space::default()
     };
 
@@ -473,7 +481,80 @@ fn effect_mix_blends_pre_and_post_pixels_and_zero_mix_is_a_no_op() {
     {
         for c in 0..4 {
             let want = src[c] * 0.75 + full_px[c] * 0.25;
-            assert!((got[c] - want).abs() < 1e-6, "channel {c}: {got:?} vs {want}");
+            assert!(
+                (got[c] - want).abs() < 1e-6,
+                "channel {c}: {got:?} vs {want}"
+            );
         }
     }
+}
+
+fn swivel_tilt(swivel: f32, tilt: f32) -> Effect {
+    Effect::new(
+        "swivel-tilt",
+        &[
+            ("swivel", ParamValue::Number(swivel)),
+            ("tilt", ParamValue::Number(tilt)),
+        ],
+    )
+    .unwrap()
+}
+
+#[test]
+fn an_unturned_swivel_tilt_leaves_the_box_where_it_was() {
+    let from = Rect::new(10.0, 20.0, 410.0, 320.0);
+    let map = swivel_tilt(0.0, 0.0).pin_map(from).unwrap();
+    for p in [from.origin(), Point::new(from.x1, from.y1), from.center()] {
+        let q = map.project(p).unwrap();
+        assert!((q - p).hypot() < 1e-9, "{p:?} -> {q:?}");
+    }
+    assert_eq!(swivel_tilt(0.0, 0.0).grown(from), from.inflate(1.0, 1.0));
+}
+
+#[test]
+fn a_swivel_brings_the_right_side_nearer_and_narrows_the_box() {
+    let from = Rect::new(0.0, 0.0, 400.0, 300.0);
+    let to =
+        swivel_tilt_corners(&[ParamValue::Number(30.0), ParamValue::Number(0.0)], from).unwrap();
+    let (left, right) = (to[3].y - to[0].y, to[2].y - to[1].y);
+    assert!(right > 300.0 && left < 300.0, "{left} {right}");
+    // Level about the middle line, and narrower than the box.
+    assert!((to[0].y + to[3].y - 300.0).abs() < 1e-9);
+    assert!(to[1].x - to[0].x < 400.0);
+    // The eye sits the default camera's distance from the box: the near
+    // side's half-height grows by that distance over what is left of it.
+    let eye = nakkash_format::property::default_zoom(400.0);
+    let near = 200.0 * 30f64.to_radians().sin();
+    assert!((right - 300.0 * eye / (eye - near)).abs() < 1e-9);
+}
+
+#[test]
+fn a_tilt_brings_the_top_nearer() {
+    let from = Rect::new(0.0, 0.0, 400.0, 300.0);
+    let to =
+        swivel_tilt_corners(&[ParamValue::Number(0.0), ParamValue::Number(40.0)], from).unwrap();
+    let (top, bottom) = (to[1].x - to[0].x, to[2].x - to[3].x);
+    assert!(top > 400.0 && bottom < 400.0, "{top} {bottom}");
+}
+
+#[test]
+fn a_swivel_tilt_seen_edge_on_or_through_the_eye_draws_nothing() {
+    let from = Rect::new(0.0, 0.0, 400.0, 300.0);
+    assert!(swivel_tilt(90.0, 0.0).pin_map(from).is_none());
+    assert_eq!(swivel_tilt(90.0, 0.0).grown(from), from);
+    // A box far taller than wide reaches past the eye, which sits the
+    // default camera's distance for its width away.
+    let tall = Rect::new(0.0, 0.0, 100.0, 1000.0);
+    assert!(swivel_tilt(0.0, 60.0).pin_map(tall).is_none());
+    assert_eq!(swivel_tilt(0.0, 60.0).grown(tall), tall);
+}
+
+#[test]
+fn a_swivel_tilt_grows_its_box_over_the_corners_it_lays() {
+    let from = Rect::new(0.0, 0.0, 400.0, 300.0);
+    let values = [ParamValue::Number(-35.0), ParamValue::Number(20.0)];
+    let to = swivel_tilt_corners(&values, from).unwrap();
+    let grown = swivel_tilt(-35.0, 20.0).grown(from);
+    assert!(to.iter().all(|p| grown.contains(*p)));
+    assert!(grown.contains(from.origin()) && grown.x1 >= from.x1 && grown.y1 >= from.y1);
 }

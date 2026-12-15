@@ -944,6 +944,41 @@ mod effects {
     }
 
     #[test]
+    fn basic_3d_turns_the_box_by_its_swivel_and_tilt() {
+        let import = imported(vec![
+            group(
+                "ADBE Basic 3D",
+                vec![
+                    Child::Property(number("ADBE Basic 3D-0000", 1.0)),
+                    Child::Property(number("ADBE Basic 3D-0001", 22.0)),
+                    Child::Property(number("ADBE Basic 3D-0002", -75.0)),
+                    Child::Property(number("ADBE Basic 3D-0003", 0.0)),
+                    Child::Property(number("ADBE Basic 3D-0004", 0.0)),
+                    Child::Property(number("ADBE Basic 3D-0005", 1.0)),
+                ],
+            ),
+            group(
+                "ADBE Basic 3D",
+                vec![
+                    Child::Property(number("ADBE Basic 3D-0001", 0.0)),
+                    Child::Property(number("ADBE Basic 3D-0002", 10.0)),
+                    Child::Property(number("ADBE Basic 3D-0003", 40.0)),
+                ],
+            ),
+        ])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0], json!({"swivel-tilt": 22, "tilt": -75}), "{fx}");
+        assert_eq!(fx[1], json!({"swivel-tilt": 0, "tilt": 10}), "{fx}");
+        let unsupported = &import.mapping.unsupported;
+        assert_eq!(unsupported.len(), 1, "{unsupported:?}");
+        assert!(
+            unsupported[0].at.contains("ADBE Basic 3D-0003"),
+            "{unsupported:?}"
+        );
+    }
+
+    #[test]
     fn legacy_gaussian_blur_scales_blurriness_and_maps_settings() {
         use crate::model::{Interpolation, Keyframe};
         let key = |time: f64, n: f64| Keyframe {

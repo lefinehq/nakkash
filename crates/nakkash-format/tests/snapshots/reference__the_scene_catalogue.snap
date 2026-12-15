@@ -5427,6 +5427,45 @@ expression: text
       "timed": false
     },
     {
+      "name": "swivel-tilt",
+      "role": "effect",
+      "doc": "turns the layer's box in depth about its middle, by `swivel` about the upright line and then `tilt` about the level one, and lays it where the default camera for a canvas as wide as the box sees it",
+      "primary": {
+        "property": "swivel"
+      },
+      "properties": [
+        {
+          "name": "swivel",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the box turns about its upright middle line, in degrees, its right side coming nearer"
+        },
+        {
+          "name": "tilt",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the box then turns about its level middle line, in degrees, its top side coming nearer"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "repeat-tile",
       "role": "effect",
       "doc": "repeats the layer's box around it, growing the box",

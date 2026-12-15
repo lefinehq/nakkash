@@ -2239,6 +2239,28 @@ pub const EFFECTS: &[EffectSpec] = &[
         apply: Apply::Pin(pin_map),
     },
     EffectSpec {
+        name: "swivel-tilt",
+        params: &[
+            ParamSpec {
+                name: "swivel",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "how far the box turns about its upright middle line, in degrees, its right side coming nearer",
+            },
+            ParamSpec {
+                name: "tilt",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "how far the box then turns about its level middle line, in degrees, its top side coming nearer",
+            },
+        ],
+        doc: "turns the layer's box in depth about its middle and lays it where the default camera sees it",
+        reach: swivel_tilt_reach,
+        apply: Apply::Pin(swivel_tilt_map),
+    },
+    EffectSpec {
         name: "repeat-tile",
         params: &[
             ParamSpec {
@@ -5119,6 +5141,74 @@ fn pin_map(values: &[ParamValue], from: Rect) -> Option<Homography> {
         Point::new(rest[k].0 + f64::from(dx), rest[k].1 + f64::from(dy))
     });
     Homography::from_quad(from, to)
+}
+
+/// Where `swivel-tilt` lays the corners of the box `from`, top left first
+/// and clockwise ([D177]): the box turned about its middle, by `swivel`
+/// about the upright line (its right side coming nearer) and then by
+/// `tilt` about the level one (its top coming nearer), both right-handed
+/// with x right, y down and depth away from the eye, seen from the default
+/// camera's distance for a canvas as wide as the box, so the unturned box
+/// lies where it was. `None` when a corner reaches the eye or behind it.
+///
+/// [D177]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D177-swivel-tilt-turns-the-layer-plane-before-a-default-camera.md
+fn swivel_tilt_corners(values: &[ParamValue], from: Rect) -> Option<[Point; 4]> {
+    let [ParamValue::Number(swivel), ParamValue::Number(tilt)] = values[..2] else {
+        unreachable!("`Effect::new` checks the parameter types");
+    };
+    let (ss, cs) = f64::from(swivel).to_radians().sin_cos();
+    let (st, ct) = f64::from(tilt).to_radians().sin_cos();
+    let eye = nakkash_format::property::default_zoom(from.width().abs());
+    let middle = from.center();
+    let rest = [
+        (from.x0, from.y0),
+        (from.x1, from.y0),
+        (from.x1, from.y1),
+        (from.x0, from.y1),
+    ];
+    let mut to = [Point::ZERO; 4];
+    for (k, (x, y)) in rest.into_iter().enumerate() {
+        let (x, y) = (x - middle.x, y - middle.y);
+        // Right-handed turns about y (down) and then x (right), depth
+        // growing away from the eye: a positive swivel brings the right
+        // side nearer, a positive tilt the top.
+        let (x, z) = (x * cs, -x * ss);
+        let (y, z) = (y * ct - z * st, y * st + z * ct);
+        let w = eye + z;
+        // A corner within a thousandth of the distance to the eye would
+        // land beyond any frame.
+        if w.is_nan() || w <= eye * 1e-3 {
+            return None;
+        }
+        let scale = eye / w;
+        to[k] = Point::new(middle.x + x * scale, middle.y + y * scale);
+    }
+    Some(to)
+}
+
+/// The map `swivel-tilt` lays the box `from` through ([`swivel_tilt_corners`]).
+fn swivel_tilt_map(values: &[ParamValue], from: Rect) -> Option<Homography> {
+    Homography::from_quad(from, swivel_tilt_corners(values, from)?)
+}
+
+/// `swivel-tilt` grows the box as [`swivel_tilt_box`] works it out.
+fn swivel_tilt_reach(_: &[ParamValue]) -> Reach {
+    Reach::Grows(Growth::To(swivel_tilt_box))
+}
+
+/// `swivel-tilt` grows the box to the box of the corners it lays it on,
+/// and a px for the edge its sampling reaches past them; the box as it is
+/// when they make no quad.
+fn swivel_tilt_box(from: Rect, values: &[ParamValue]) -> Rect {
+    match swivel_tilt_corners(values, from).filter(|to| Homography::from_quad(from, *to).is_some())
+    {
+        Some(to) => to
+            .iter()
+            .fold(Rect::from_points(to[0], to[0]), |r, p| r.union_pt(*p))
+            .inflate(1.0, 1.0)
+            .union(from),
+        None => from,
+    }
 }
 
 /// `repeat-tile` grows the box by how far its tiles reach each way.

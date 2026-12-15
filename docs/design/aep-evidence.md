@@ -905,3 +905,12 @@ Older `.aep` projects store `ADBE Gaussian Blur` ("Gaussian Blur (Legacy)") with
 | Belief | Evidence | Held, 2026-12-15 |
 |---|---|---|
 | GB1. Legacy `ADBE Gaussian Blur` blurs at `4/3` the `blurriness` of `ADBE Gaussian Blur 2` / `ADBE Fast Blur` (`sigma ≈ 0.4` vs `0.3` per unit). | On `m551` at `0 s` (`Blurriness = 30`, upper half `y < 1180`), `1.0x` (`30`) errs by `0.01139` mean / `0.01557` RMSE (`34.59 %` failing), while `1.30x–4/3x` (`39–40`) halves failing pixels to `15.5–16.5 %` (`0.0091` mean / `0.0105` RMSE). Across all frames, `m551` improves from `0.0141` (`15.80 %` failing, unmapped) and `0.0126` (`14.43 %`, `1.0x`) to `0.0125` (`13.40 %`, `4/3x`, `0 -> 1` frame passing over floor), and `m790` improves from `0.0289` (`6.90 %` failing, unmapped; settled `0.0436` / `10.34 %`) to `0.0282` (`6.65 %`, `4/3x`; settled `0.0426` / `10.09 %`). | 2 samples (`m551`, `m790`) |
+
+## Basic 3D
+
+`ADBE Basic 3D` stores `-0000` (layer input), `-0001` (Swivel, degrees), `-0002` (Tilt, degrees), `-0003` (Distance to Image), `-0004` (Specular Highlight) and `-0005` (Draw Preview Wireframe). `m843` keeps only `-0000..-0002` (swivel `22 → 0` over `0.21–1.41 s`, tilt `-75 → 0` over `0–0.31 s`, the logo fading in at `0.34–0.45 s`); `m580` animates only the swivel, on an adjustment layer.
+
+| Belief | Evidence | Held, 2026-12-15 |
+|---|---|---|
+| B3D1. A positive swivel brings the layer's right side nearer, the right-handed turn about y down ([D177](decisions/D177-swivel-tilt-turns-the-layer-plane-before-a-default-camera.md)). | `nakkash diff` on `m843`, all 8 frames: content error `0.0015` with the swivel so, `0.0017` with no turn, `0.0018` with it turned over. | measured |
+| B3D2. A positive tilt brings the top nearer, turned after the swivel, seen from the default camera's distance for the box's width. | The same right-handed convention as B3D1; `m843`'s tilt ends before the logo shows and its logo is too small to tell the distance. | derived |

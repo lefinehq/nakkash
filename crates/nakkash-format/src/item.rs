@@ -1628,6 +1628,28 @@ pub static CORNER_PIN: Registry = Registry {
     ],
 };
 
+/// The properties of `swivel-tilt` ([D177]): how far the box turns about
+/// its middle lines, in degrees.
+///
+/// [D177]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D177-swivel-tilt-turns-the-layer-plane-before-a-default-camera.md
+pub static SWIVEL_TILT: Registry = Registry {
+    kind: "swivel-tilt",
+    rows: &[
+        number(
+            "swivel",
+            0.0,
+            None,
+            "how far the box turns about its upright middle line, in degrees, its right side coming nearer",
+        ),
+        number(
+            "tilt",
+            0.0,
+            None,
+            "how far the box then turns about its level middle line, in degrees, its top side coming nearer",
+        ),
+    ],
+};
+
 /// The properties of `repeat-tile`.
 pub static REPEAT_TILE: Registry = Registry {
     kind: "repeat-tile",
@@ -3673,7 +3695,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 66] = [
+pub static EFFECTS: [ItemKind; 67] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4512,6 +4534,20 @@ pub static EFFECTS: [ItemKind; 66] = [
         doc: "lays the layer's box onto four corners through the perspective that takes it \
               there, each corner moved from where it rests: the box's corner, or where the \
               layer `pivots` names for it lands",
+    },
+    ItemKind {
+        name: "swivel-tilt",
+        role: Role::Effect,
+        registry: &SWIVEL_TILT,
+        primary: Primary::Property("swivel"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "turns the layer's box in depth about its middle, by `swivel` about the upright \
+              line and then `tilt` about the level one, and lays it where the default camera \
+              for a canvas as wide as the box sees it",
     },
     ItemKind {
         name: "repeat-tile",
