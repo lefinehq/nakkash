@@ -2567,7 +2567,19 @@ pub(super) static KINDS: &[Kind] = &[
             row("ADBE Text Blur", To::Prop("blur"), Point, Absent),
             row("ADBE Text Opacity", To::Prop("opacity"), Percent, Absent),
             row("ADBE Text Fill Color", To::Prop("fill"), Color, Absent),
+            row(
+                "ADBE Text Fill Opacity",
+                To::Prop("fill-opacity"),
+                Percent,
+                Absent,
+            ),
             row("ADBE Text Stroke Color", To::Prop("stroke"), Color, Absent),
+            row(
+                "ADBE Text Stroke Opacity",
+                To::Prop("stroke-opacity"),
+                Percent,
+                Absent,
+            ),
             row(
                 "ADBE Text Stroke Width",
                 To::Prop("stroke-width"),

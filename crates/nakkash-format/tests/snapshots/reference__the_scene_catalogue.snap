@@ -9763,6 +9763,36 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "the code point each part's characters turn into: fully chosen they show it, part chosen they show the code point that far from their own towards it, rounded"
+        },
+        {
+          "name": "fill-opacity",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the opacity each part's fill fades to, 0 to 1, apart from its stroke; a `fill` colour leaves it as it is"
+        },
+        {
+          "name": "stroke-opacity",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the opacity each part's stroke fades to, 0 to 1, apart from its fill; a `stroke` colour leaves it as it is"
         }
       ],
       "settings": [

@@ -284,6 +284,18 @@ fn colours_and_stroke_width_blend_toward_the_animator() {
 }
 
 #[test]
+fn fill_and_stroke_opacity_fade_each_ink_apart_and_outlast_a_later_colour() {
+    // Half chosen, a fill opacity of 0 fades the fill to half; a later
+    // animator's opaque colour turns the colour but not that fade.
+    let keys = r##""text":"a","fill":"#000000","style":{"stroke":"#000000","stroke-width":2},"animate":[{"animator":[{"range":"char","amount":0.5}],"fill-opacity":0,"stroke-opacity":0.5},{"animator":[],"fill":"#FFFFFF"}]"##;
+    let state = frame(keys, 0.0);
+    let (_, glyphs) = text_of(&state.nodes[0]);
+    assert_eq!(glyphs[0].fill, [1.0, 1.0, 1.0, 0.5]);
+    assert_eq!(glyphs[0].stroke, [0.0, 0.0, 0.0, 0.75]);
+    assert_eq!(glyphs[0].opacity, 1.0);
+}
+
+#[test]
 fn blur_adds_up_scaled_by_the_choice_each_way() {
     let keys = r#""text":"ab","animate":[{"animator":[{"range":"char","amount":0.5}],"blur":[10,4]},{"animator":[{"range":"char","start":0.5}],"blur":2}]"#;
     let state = frame(keys, 0.0);

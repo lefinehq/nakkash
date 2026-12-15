@@ -3597,6 +3597,21 @@ fn tracked(track_type: Option<crate::model::Stream>, tracking: Option<f64>) -> I
 }
 
 #[test]
+fn an_animators_fill_and_stroke_opacity_map_from_percent() {
+    let animator = animator_of(
+        Vec::new(),
+        &[
+            ("ADBE Text Fill Opacity", 25.0),
+            ("ADBE Text Stroke Opacity", 60.0),
+        ],
+    );
+    let (animate, unsupported) = with_animators(vec![animator]);
+    assert_eq!(unsupported, Vec::<String>::new());
+    assert_eq!(animate[0]["fill-opacity"], serde_json::json!(0.25));
+    assert_eq!(animate[0]["stroke-opacity"], serde_json::json!(0.6));
+}
+
+#[test]
 fn an_animators_tracking_counts_px_around_each_part() {
     use crate::test_support::build::number;
     let animator = |track_type, tracking| {

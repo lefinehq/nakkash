@@ -243,6 +243,12 @@ struct Effect {
     changed: Option<Changed>,
     /// How far its changed glyph sits into its old glyph's room, in px.
     room: f64,
+    /// How opaque its fill and its stroke are, apart from each other and
+    /// from their colours: an animator's `fill` or `stroke` colour turns
+    /// the colour but leaves these, which scale the colours' own alpha
+    /// once every animator has applied.
+    fill_opacity: f64,
+    stroke_opacity: f64,
     state: GlyphState,
 }
 
@@ -276,6 +282,8 @@ pub fn glyph_states(
                 source: text[g.cluster.start..].chars().next().unwrap_or(' '),
                 changed: None,
                 room: 0.0,
+                fill_opacity: 1.0,
+                stroke_opacity: 1.0,
                 state: GlyphState {
                     transform: Affine::IDENTITY,
                     opacity: 1.0,
@@ -307,7 +315,15 @@ pub fn glyph_states(
     }
     swap(node, &mut effects);
     place(node, parts, &mut effects);
-    effects.into_iter().map(|e| e.state).collect()
+    effects
+        .into_iter()
+        .map(|e| {
+            let mut state = e.state;
+            state.fill[3] *= e.fill_opacity;
+            state.stroke[3] *= e.stroke_opacity;
+            state
+        })
+        .collect()
 }
 
 /// What a selector reads to choose one part.
@@ -499,6 +515,16 @@ fn apply(item: &ItemState, applies: &[Prop], amounts: Vec2, effect: &mut Effect)
             p if p == props::ANIMATOR_OPACITY => {
                 effect.state.opacity =
                     (effect.state.opacity * toward(1.0, item.number(prop), amount)).clamp(0.0, 1.0);
+            }
+            // Each ink fades as the part's opacity does, apart from the other.
+            p if p == props::ANIMATOR_FILL_OPACITY => {
+                effect.fill_opacity =
+                    (effect.fill_opacity * toward(1.0, item.number(prop), amount)).clamp(0.0, 1.0);
+            }
+            p if p == props::ANIMATOR_STROKE_OPACITY => {
+                effect.stroke_opacity = (effect.stroke_opacity
+                    * toward(1.0, item.number(prop), amount))
+                .clamp(0.0, 1.0);
             }
             p if p == props::ANIMATOR_FILL => {
                 effect.state.fill = mix(effect.state.fill, item.color(prop))

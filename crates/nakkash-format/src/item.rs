@@ -5511,6 +5511,20 @@ pub static ANIMATOR: Registry = Registry {
             "the code point each part's characters turn into: fully chosen they show it, part \
              chosen they show the code point that far from their own towards it, rounded",
         ),
+        number(
+            "fill-opacity",
+            1.0,
+            Some((0.0, 1.0)),
+            "the opacity each part's fill fades to, 0 to 1, apart from its stroke; a `fill` \
+             colour leaves it as it is",
+        ),
+        number(
+            "stroke-opacity",
+            1.0,
+            Some((0.0, 1.0)),
+            "the opacity each part's stroke fades to, 0 to 1, apart from its fill; a `stroke` \
+             colour leaves it as it is",
+        ),
     ],
 };
 
@@ -6322,6 +6336,10 @@ pub mod props {
     pub const ANIMATOR_CHAR_OFFSET: Prop = Prop::of(&ANIMATOR, 15);
     /// The code point an animator turns each part's characters into.
     pub const ANIMATOR_CHAR_VALUE: Prop = Prop::of(&ANIMATOR, 16);
+    /// The opacity an animator fades each part's fill to.
+    pub const ANIMATOR_FILL_OPACITY: Prop = Prop::of(&ANIMATOR, 17);
+    /// The opacity an animator fades each part's stroke to.
+    pub const ANIMATOR_STROKE_OPACITY: Prop = Prop::of(&ANIMATOR, 18);
     /// Where a range selector starts.
     pub const RANGE_START: Prop = Prop::of(&RANGE, 0);
     /// Where a range selector ends.
