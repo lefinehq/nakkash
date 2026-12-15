@@ -318,6 +318,19 @@ class Tree:
             todo.extend(kids.get(pid, []))
         return seen
 
+    def started(self, pid: int) -> int | None:
+        """When the process started, in the kernel's own units: with the pid it names one process,
+        never a later one that reuses the pid. None once it is gone."""
+        if self.mac:
+            if self.lib.proc_pid_rusage(pid, 0, self.info) != 0:
+                return None
+            return int(self.info[10])  # ri_proc_start_abstime
+        try:
+            with open(f"/proc/{pid}/stat") as f:
+                return int(f.read().rsplit(")", 1)[1].split()[19])  # starttime, field 22
+        except (OSError, IndexError, ValueError):
+            return None
+
     def memory(self, pid: int) -> tuple[int, int]:
         """(resident bytes, footprint or PSS bytes) of one process; zeros once it is gone."""
         if self.mac:
@@ -347,13 +360,15 @@ class Sampler(threading.Thread):
         super().__init__(daemon=True)
         self.root, self.tree = root, Tree()
         self.peak_rss = self.peak_own = self.peak_procs = self.samples = 0
-        self.seen: set[int] = set()
+        self.seen: dict[int, int | None] = {}  # pid -> its start, as first seen
         self.done = threading.Event()
 
     def run(self):
         while not self.done.is_set():
             pids = self.tree.pids_under(self.root)
-            self.seen.update(pids)
+            for pid in pids:
+                if pid not in self.seen:
+                    self.seen[pid] = self.tree.started(pid)
             rss = own = 0
             for pid in pids:
                 r, o = self.tree.memory(pid)
@@ -391,7 +406,7 @@ def drop_os_cache() -> str:
 
 def render(tool: Tool, brief: str, out: Path, state: Path, log: Path, timeout: float = 600) -> dict:
     """Runs one render as a fresh process in a session of its own and measures it; after `timeout`
-    seconds the whole session is killed and the run recorded as timed out."""
+    seconds every process under it is killed and the run recorded as timed out."""
     out.parent.mkdir(parents=True, exist_ok=True)
     out.unlink(missing_ok=True)
     env = tool.env(state)
@@ -421,9 +436,11 @@ def render(tool: Tool, brief: str, out: Path, state: Path, log: Path, timeout: f
     # ru_maxrss of the largest process reaped under this one: bytes on macOS, KiB on Linux.
     unit = 1 if sys.platform == "darwin" else 1024
     # A browser a tool starts in a process group of its own can outlive the tool; nothing the render
-    # started may run on into the next one.
-    for pid in sampler.seen - {child.pid}:
-        kill(pid)
+    # started may run on into the next one. Only the very processes seen in its tree are stopped:
+    # a pid whose start differs now names another process.
+    for pid, began in sampler.seen.items():
+        if pid != child.pid and began is not None and sampler.tree.started(pid) == began:
+            kill(pid)
     return {
         "exit": child.returncode,
         "timed_out": timed_out.is_set(),
