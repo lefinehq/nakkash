@@ -5985,6 +5985,21 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "how much of the layer's own colour stays, 0 to 1"
+        },
+        {
+          "name": "scatter",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            512.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the ramp dithers each pixel's place along the gradient, 0 to 512"
         }
       ],
       "settings": [

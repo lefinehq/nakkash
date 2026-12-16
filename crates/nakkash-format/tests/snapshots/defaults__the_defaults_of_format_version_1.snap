@@ -377,6 +377,7 @@ ramp start-color = Color([0.0, 0.0, 0.0, 1.0])
 ramp end = Point([0.0, 100.0])
 ramp end-color = Color([1.0, 1.0, 1.0, 1.0])
 ramp blend = Number(0.0)
+ramp scatter = Number(0.0)
 ramp shape = "linear"
 four-color point-1 = Point([0.0, 0.0])
 four-color color-1 = Color([1.0, 1.0, 0.0, 1.0])

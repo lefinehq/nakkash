@@ -3112,6 +3112,116 @@ mod effects {
         let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
         assert_eq!(what, ["`ADBE Lens Flare`"]);
     }
+
+    #[test]
+    fn ramp_scatter_maps_static_default_and_animated_values() {
+        use crate::model::{Interpolation, Keyframe};
+        let key = |time: f64, n: f64| Keyframe {
+            time,
+            value: Value::Number(n),
+            in_interpolation: Interpolation::Linear,
+            out_interpolation: Interpolation::Linear,
+            in_ease: Vec::new(),
+            out_ease: Vec::new(),
+            spatial: None,
+            continuous: false,
+            auto_bezier: false,
+            roving: false,
+        };
+        let ramp_def = EffectDefinition {
+            name: "Gradient Ramp".into(),
+            parameters: vec![
+                parameter("ADBE Ramp-0000", Control::Layer),
+                parameter(
+                    "ADBE Ramp-0001",
+                    Control::Point {
+                        default: vec![0.5, 0.0],
+                    },
+                ),
+                parameter(
+                    "ADBE Ramp-0002",
+                    Control::Color {
+                        default: crate::model::Color {
+                            r: 0.0,
+                            g: 0.0,
+                            b: 0.0,
+                            a: 1.0,
+                        },
+                    },
+                ),
+                parameter(
+                    "ADBE Ramp-0003",
+                    Control::Point {
+                        default: vec![0.5, 1.0],
+                    },
+                ),
+                parameter(
+                    "ADBE Ramp-0004",
+                    Control::Color {
+                        default: crate::model::Color {
+                            r: 1.0,
+                            g: 1.0,
+                            b: 1.0,
+                            a: 1.0,
+                        },
+                    },
+                ),
+                parameter(
+                    "ADBE Ramp-0005",
+                    Control::Popup {
+                        default: 1,
+                        choices: vec!["Linear Ramp".into(), "Radial Ramp".into()],
+                    },
+                ),
+                parameter(
+                    "ADBE Ramp-0006",
+                    Control::Slider {
+                        default: 0.0,
+                        min: Some(0.0),
+                        max: Some(512.0),
+                        percent: false,
+                    },
+                ),
+                parameter(
+                    "ADBE Ramp-0007",
+                    Control::Slider {
+                        default: 0.0,
+                        min: Some(0.0),
+                        max: Some(1.0),
+                        percent: false,
+                    },
+                ),
+            ],
+        };
+        let import = defined(
+            vec![
+                group(
+                    "ADBE Ramp",
+                    vec![Child::Property(number("ADBE Ramp-0006", 79.7))],
+                ),
+                group("ADBE Ramp", vec![]),
+                group(
+                    "ADBE Ramp",
+                    vec![Child::Property(property(
+                        "ADBE Ramp-0006",
+                        Stream::Animated(vec![key(0.0, 0.0), key(1.0, 200.0)]),
+                    ))],
+                ),
+            ],
+            vec![("ADBE Ramp", ramp_def)],
+        )
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["scatter"], 79.7, "{fx}");
+        assert!(fx[1].get("scatter").is_none(), "{fx}");
+        assert!(fx[2].get("scatter").is_none(), "{fx}");
+        assert!(fx[2]["anim"]["scatter"].is_array(), "{fx}");
+        assert!(
+            import.mapping.unsupported.is_empty(),
+            "{:?}",
+            import.mapping.unsupported
+        );
+    }
 }
 
 /// The scene layer called `name` of `import`.

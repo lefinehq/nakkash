@@ -142,9 +142,16 @@ fn composite(
     }
 }
 
+/// The seed of `ramp`'s static spatial scatter hash.
+pub const RAMP_SCATTER_SEED: u32 = 0x5241_4D50;
+
+/// Divisor mapping `ramp`'s `scatter` (0 to 512) to the half-width added to `t`.
+pub const RAMP_SCATTER_DIVISOR: f32 = 65_536.0;
+
 /// `ramp`'s plan: a gradient from one colour at `start` to another
 /// `direction` from it, along that line or around `start`, keeping `blend`
-/// of the layer's own colour.
+/// of the layer's own colour and dithering each pixel's place along it by
+/// `scatter`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Ramp {
     /// From pixels of the grid to the layer's own coordinates.
@@ -161,6 +168,8 @@ pub struct Ramp {
     pub to: [f32; 4],
     /// How much of the layer's own colour stays.
     pub blend: f32,
+    /// How far each pixel's place along the ramp is dithered, 0 to 512.
+    pub scatter: f32,
     /// Around `start`, rather than along the line.
     pub radial: bool,
 }
@@ -183,13 +192,15 @@ pub(crate) fn ramp_plan(values: &[ParamValue], space: &Space) -> Ramp {
         from: [from[0], from[1], from[2], from_a],
         to: [to[0], to[1], to[2], to_a],
         blend: number(values, 4),
-        radial: choice(values, 5) == 1,
+        scatter: number(values, 5).max(0.0),
+        radial: choice(values, 6) == 1,
     }
 }
 
 /// `ramp`: a gradient from `start-color` at `start` to `end-color` at
-/// `end`, along the line between them or around `start`; `blend` keeps
-/// that much of the layer's own colour. See [`Ramp`].
+/// `end`, along the line between them or around `start`, dithered by
+/// `scatter`; `blend` keeps that much of the layer's own colour. See
+/// [`Ramp`].
 pub(crate) fn ramp(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let Ramp {
         back,
@@ -199,17 +210,24 @@ pub(crate) fn ramp(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
         from,
         to,
         blend,
+        scatter,
         radial,
     } = ramp_plan(values, space);
     let (from_a, to_a) = (from[3], to[3]);
+    let spread = scatter / RAMP_SCATTER_DIVISOR;
     each_in_layer(pixels, back, |[x, y], under, _| {
         let v = [x - start[0], y - start[1]];
-        let t = match (radial, length2 > 0.0) {
+        let mut t = match (radial, length2 > 0.0) {
             (_, false) => 1.0,
             (false, true) => (v[0] * d[0] + v[1] * d[1]) / length2,
             (true, true) => ((v[0] * v[0] + v[1] * v[1]) / length2).sqrt(),
+        };
+        if spread > 0.0 {
+            let cell = [x.floor() as i32, y.floor() as i32, 0];
+            let draw = 2.0 * lattice(cell, RAMP_SCATTER_SEED) - 1.0;
+            t += draw * spread;
         }
-        .clamp(0.0, 1.0);
+        let t = t.clamp(0.0, 1.0);
         let c: [f32; 3] = std::array::from_fn(|i| from[i] + (to[i] - from[i]) * t);
         let a = from_a + (to_a - from_a) * t;
         let mix = |i: usize| c[i] + (under[i] - c[i]) * blend;

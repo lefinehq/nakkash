@@ -101,7 +101,8 @@ pub use effect::{
 pub use extract::{EXTRACT_LEVELS, Extract};
 pub use generate::{
     BLOCK_SEED, Beam, BeamStroke, BlockDissolve, FourColor, Fractal, FractalNoise, GridLines,
-    IrisWipe, LinearWipe, NOISE_CELL, NoiseKind, Overflow, Ramp, VenetianBlinds,
+    IrisWipe, LinearWipe, NOISE_CELL, NoiseKind, Overflow, RAMP_SCATTER_DIVISOR, RAMP_SCATTER_SEED,
+    Ramp, VenetianBlinds,
 };
 pub use finish::SIGMA_PER_SHADOW_SIZE;
 pub use homography::Homography;

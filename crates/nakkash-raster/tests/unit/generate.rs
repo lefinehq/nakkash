@@ -44,6 +44,7 @@ fn a_linear_ramp_runs_from_start_to_end_and_holds_beyond() {
         At([10.0, 0.0]),
         color(1.0, 1.0, 1.0),
         Number(0.0),
+        Number(0.0),
         Choice(0),
     ];
     let mut pixels = solid(20, 1);
@@ -60,6 +61,7 @@ fn a_ramp_draws_only_where_the_layer_is_and_moves_with_it() {
         color(1.0, 0.0, 0.0),
         At([0.0, 10.0]),
         color(0.0, 0.0, 1.0),
+        Number(0.0),
         Number(0.0),
         Choice(1),
     ];
@@ -81,6 +83,71 @@ fn a_ramp_draws_only_where_the_layer_is_and_moves_with_it() {
     let t = 0.5f32.sqrt() / 10.0;
     close(pixels.get(5, 0), [1.0 - t, 0.0, t, 1.0]);
     close(pixels.get(9, 0), [0.0; 4]);
+}
+
+#[test]
+fn ramp_scatter_dithers_along_gradient_deterministically_and_moves_with_layer() {
+    let make = |scatter: f32, start_c: [f32; 3], end_c: [f32; 3], end: [f32; 2]| {
+        [
+            At([0.0, 0.0]),
+            color(start_c[0], start_c[1], start_c[2]),
+            At(end),
+            color(end_c[0], end_c[1], end_c[2]),
+            Number(0.0),
+            Number(scatter),
+            Choice(0),
+        ]
+    };
+    let clean_v = make(0.0, [0.0, 0.0, 0.0], [1.0, 0.5, 0.25], [100.0, 0.0]);
+    let noisy_v = make(256.0, [0.0, 0.0, 0.0], [1.0, 0.5, 0.25], [100.0, 0.0]);
+    let mut clean = solid(64, 16);
+    let mut noisy = solid(64, 16);
+    let mut again = solid(64, 16);
+    ramp(&mut clean, &clean_v, &ONE);
+    ramp(&mut noisy, &noisy_v, &ONE);
+    ramp(&mut again, &noisy_v, &ONE);
+    assert_eq!(noisy.data(), again.data());
+
+    let spread = 256.0 / RAMP_SCATTER_DIVISOR;
+    let mut moved = false;
+    for (c, n) in clean.data().iter().zip(noisy.data()) {
+        let dr = n[0] - c[0];
+        if dr.abs() > 1e-6 {
+            moved = true;
+            assert!((n[1] - c[1] - 0.5 * dr).abs() < 1e-5, "{c:?} -> {n:?}");
+            assert!((n[2] - c[2] - 0.25 * dr).abs() < 1e-5, "{c:?} -> {n:?}");
+        }
+        assert!(dr.abs() <= spread + 1e-6, "dr={dr} spread={spread}");
+    }
+    assert!(moved);
+
+    // Past the ramp's clamped end or with identical colours, scatter changes nothing.
+    let mut far = solid(16, 4);
+    let far_v = make(512.0, [0.0, 0.0, 0.0], [1.0, 1.0, 1.0], [0.1, 0.0]);
+    let mut far_clean = solid(16, 4);
+    ramp(&mut far, &far_v, &ONE);
+    ramp(
+        &mut far_clean,
+        &make(0.0, [0.0, 0.0, 0.0], [1.0, 1.0, 1.0], [0.1, 0.0]),
+        &ONE,
+    );
+    assert_eq!(far.get(15, 0), far_clean.get(15, 0));
+
+    let mut flat = solid(16, 4);
+    let flat_v = make(512.0, [0.3, 0.4, 0.5], [0.3, 0.4, 0.5], [16.0, 0.0]);
+    ramp(&mut flat, &flat_v, &ONE);
+    for p in flat.data() {
+        close(*p, [0.3, 0.4, 0.5, 1.0]);
+    }
+
+    // Translating the layer moves the dither pattern with layer coordinates.
+    let mut shifted = solid(64, 16);
+    let space = Space {
+        transform: Affine::translate((3.0, 2.0)),
+        ..ONE
+    };
+    ramp(&mut shifted, &noisy_v, &space);
+    assert_eq!(shifted.get(5, 3), noisy.get(2, 1));
 }
 
 #[test]

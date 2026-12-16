@@ -103,7 +103,8 @@ fn place(gid: vec3<u32>) -> Place {
 }
 
 // `ramp`: spots[0] = start, direction; colours[0], colours[1] = the
-// colours and alphas at its ends; k = length², blend; flag = radial.
+// colours and alphas at its ends; k = length², blend, spread; k2.x = the
+// scatter seed's bits; flag = radial.
 @compute @workgroup_size(256)
 fn ramp(@builtin(global_invocation_id) gid: vec3<u32>) {
     let p = place(gid);
@@ -114,6 +115,7 @@ fn ramp(@builtin(global_invocation_id) gid: vec3<u32>) {
     let d = params.spots[0].zw;
     let length2 = params.k.x;
     let blend = params.k.y;
+    let spread = params.k.z;
     let v = p.at - start;
     var t = 1.0;
     if length2 > 0.0 {
@@ -122,6 +124,11 @@ fn ramp(@builtin(global_invocation_id) gid: vec3<u32>) {
         } else {
             t = sqrt((v.x * v.x + v.y * v.y) / length2);
         }
+    }
+    if spread > 0.0 {
+        let cell = vec3<i32>(i32(floor(p.at.x)), i32(floor(p.at.y)), 0);
+        let draw = 2.0 * lattice(cell, bitcast<u32>(params.k2.x)) - 1.0;
+        t = t + draw * spread;
     }
     t = clamp(t, 0.0, 1.0);
     let start_colour = params.colours[0];

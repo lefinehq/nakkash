@@ -2571,6 +2571,13 @@ pub const EFFECTS: &[EffectSpec] = &[
                 doc: "how much of the layer's own colour stays",
             },
             ParamSpec {
+                name: "scatter",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 512.0)),
+                choices: &[],
+                doc: "how far the ramp dithers each pixel's place along the gradient",
+            },
+            ParamSpec {
                 name: "shape",
                 default: ParamValue::Choice(0),
                 range: None,

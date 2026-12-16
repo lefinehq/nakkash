@@ -962,3 +962,11 @@ The shatter extrusion effect stores `-0000` (layer input), `-0002` (`View`, `1` 
 | Belief | Evidence | Held, 2026-12-16 |
 |---|---|---|
 | EX1. The extrusion camera projects with `zoom = (focal / 35) · W`, `distance = Z · W`, `depth = 0.05 · W · extrusion_depth`, rotation order `Rz(-rz) · Ry(ry) · Rx(rx)` in `xyz` order, and ambient-only lighting when `Light Type = 3` finds no composition light ([D191](decisions/D191-extrude-casts-a-layers-alpha-outline-into-a-lit-solid.md)). | Measured against `Dynamic Text Animations.aep` `Tutorial.mp4` (`Color #01` `#01 Shape 02`, `W = 3840`, screen viewport scale `0.530729`) at `62.5 s` (`01:01`, `rx=29.29°, ry=163.98°, rz=36.15°`, `outer_scale=0.8858`) and `97.5 s` (`01:17`, `rx=18.74°, ry=163.67°, rz=38.31°`, `outer_scale=0.9206`): `F / (35 · Z) = 0.8530` matches the projected star tip diagonals within `< 0.5` px, and `0.05 · 3840 · 0.45 = 86.4` px predicts vertical bottom-wall thickness `18.6` px vs measured `18.5 ± 0.5` px at `62.5 s` and `15.0` px vs measured `15.1` px at `97.5 s`, with `Ambient Light = 1.15` leaving solid walls uniformly lit at `(255, 206, 255)` after post-glow. | measured |
+
+## Gradient ramp scatter
+
+The gradient ramp effect stores `-0006` (`Ramp Scatter`, slider `0..=512`, default `0`) across `9` corpus templates (`15` non-default instances from `1.8` in `m840` to `450` in `m563`).
+
+| Belief | Evidence | Held, 2026-12-16 |
+|---|---|---|
+| RS1. `scatter` adds a static layer-space uniform dither `±scatter / 65_536` to the unclamped ramp coordinate `t` before `clamp(0, 1)` ([D202](decisions/D202-ramp-scatter-dithers-gradient-position-by-a-layer-hash.md)). | Static frame differences across `m563` (`f0007..f0011`) and `m546` (`f0003..f0004`, `f0006..f0009`) are `0.00`; high-pass RGB residuals on `m546` `f0003` (`scatter = 155.2`) correlate negatively between `R` and `G` (`-0.58`) along the gradient vector while `m797` clamped corners (`t > 1`) have `std = 0.00`; `±scatter / 65_536` preserves exact background `content_error` on `m563` (`0.002261`), `m775` (`0.007466`), and `m790` (`0.001710`) whereas `±scatter / 16_384` and `±scatter / (2·L)` degrade all three. | measured |

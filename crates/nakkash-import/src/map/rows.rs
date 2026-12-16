@@ -4784,12 +4784,7 @@ pub(super) static KINDS: &[Kind] = &[
                 Number,
                 Absent,
             ),
-            row(
-                "ADBE Ramp-0006",
-                To::OnlyDefault("ramp scatter, a dither of the gradient"),
-                Number,
-                Parameter,
-            ),
+            row("ADBE Ramp-0006", To::Prop("scatter"), Number, Parameter),
             row("ADBE Ramp-0007", To::Prop("blend"), Number, Parameter),
             row(
                 "ADBE Ramp-0008",

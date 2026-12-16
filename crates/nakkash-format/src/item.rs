@@ -1830,6 +1830,12 @@ pub static RAMP: Registry = Registry {
             Some((0.0, 1.0)),
             "how much of the layer's own colour stays, 0 to 1",
         ),
+        number(
+            "scatter",
+            0.0,
+            Some((0.0, 512.0)),
+            "how far the ramp dithers each pixel's place along the gradient, 0 to 512",
+        ),
     ],
 };
 
