@@ -14,7 +14,8 @@ use super::sources::{Marks, Writable};
 use super::{Walk, curves, cycle, hue, levels};
 use crate::bake::{Bake, Sampled};
 use crate::model::{
-    Child, ComposedLine, Control, EffectDefinition, Group, Keyframe, Property, Stream, Value,
+    Child, ComposedLine, Control, EffectDefinition, Group, Keyframe, LayerKind, Property, Stream,
+    Value,
 };
 
 /// Why a hidden property or group is ignored.
@@ -968,6 +969,9 @@ impl Walk<'_> {
         {
             out.keys.insert(key.into(), json!(id));
         }
+        if kind.match_name == "APC Shatter" {
+            self.shatter_post(&properties, &mut out, &place);
+        }
         for (_, target) in rows::FRAME_TIMES
             .iter()
             .filter(|(item, _)| *item == kind.item)
@@ -1110,6 +1114,116 @@ impl Walk<'_> {
             self.rows(&opacity, &rows::EFFECT_BUILT_IN_ROWS, sink, out, place);
         } else if !saw_other {
             self.mapping.ignore(&group.match_name, "empty");
+        }
+    }
+
+    /// Resolves `APC Shatter` light type and validates non-extrusion features
+    /// (preview views, pieces-only render, separate custom/texture layers, and
+    /// active shatter forces or thresholds).
+    fn shatter_post(&mut self, properties: &[&Property], out: &mut Out, place: &Place<'_>) {
+        let static_number = |match_name: &str| -> Option<f64> {
+            if let Some(prop) = properties.iter().find(|p| p.match_name == match_name) {
+                match &prop.value {
+                    Stream::Static(Value::Number(n)) => Some(*n),
+                    Stream::Animated(keys) => match one_value(keys) {
+                        Some(Value::Number(n)) => Some(*n),
+                        _ => None,
+                    },
+                    _ => None,
+                }
+            } else {
+                let param = place.effect?.parameter(match_name)?;
+                match &param.control {
+                    Control::Slider { default, .. } | Control::Angle { default } => Some(*default),
+                    Control::Popup { default, .. } => Some(f64::from(*default)),
+                    Control::Checkbox { default } => Some(f64::from(u8::from(*default))),
+                    _ => None,
+                }
+            }
+        };
+
+        if static_number("APC Shatter-0002").is_none_or(|v| (v - 1.0).abs() > 1e-6) {
+            self.mapping.unsupported(
+                &place.inside("APC Shatter-0002").at,
+                "a shatter preview view (drawn rendered)",
+            );
+        }
+        if static_number("APC Shatter-0004").is_some_and(|v| (v - 3.0).abs() <= 1e-6) {
+            self.mapping.unsupported(
+                &place.inside("APC Shatter-0004").at,
+                "shatter pieces-only render mode",
+            );
+        }
+
+        let own_id = self.writing.map(|(_, l)| l.id);
+        let names_other_layer = |match_name: &str| -> bool {
+            let Some(prop) = properties.iter().find(|p| p.match_name == match_name) else {
+                return false;
+            };
+            match &prop.value {
+                Stream::Static(Value::Number(n)) => *n != 0.0,
+                Stream::Static(Value::Layer(id)) => *id != 0 && own_id != Some(*id),
+                _ => true,
+            }
+        };
+        if names_other_layer("APC Shatter-0008") {
+            self.mapping.unsupported(
+                &place.inside("APC Shatter-0008").at,
+                "a custom shatter map layer",
+            );
+        }
+        for (suffix, what) in [
+            ("APC Shatter-0062", "a separate shatter texture layer"),
+            ("APC Shatter-0066", "a separate shatter texture layer"),
+            ("APC Shatter-0070", "a separate shatter texture layer"),
+        ] {
+            if names_other_layer(suffix) {
+                self.mapping.unsupported(&place.inside(suffix).at, what);
+                break;
+            }
+        }
+
+        let is_zero = |match_name: &str| {
+            static_number(match_name).is_some_and(|v| v.abs() <= 1e-6)
+        };
+        let force1 = !is_zero("APC Shatter-0028") && !is_zero("APC Shatter-0030");
+        let force2 = !is_zero("APC Shatter-0036") && !is_zero("APC Shatter-0038");
+        let threshold = !is_zero("APC Shatter-0018");
+        if force1 || force2 || threshold {
+            self.mapping.unsupported(
+                &place.at,
+                "shatter physics forces (drawn unshattered)",
+            );
+        }
+
+        match static_number("APC Shatter-0108").map(|v| v.round() as i64) {
+            Some(1) => {
+                out.keys.insert("light-type".into(), json!("point"));
+            }
+            Some(2) => {
+                out.keys.insert("light-type".into(), json!("distant"));
+            }
+            Some(3) => {
+                let has_comp_light = self.writing.is_some_and(|(comp, _)| {
+                    comp.layers
+                        .iter()
+                        .any(|l| l.kind == LayerKind::Light && l.switches.enabled)
+                });
+                if has_comp_light {
+                    self.mapping.unsupported(
+                        &place.inside("APC Shatter-0108").at,
+                        "a shatter effect linked to a composition light",
+                    );
+                    out.keys.insert("light-type".into(), json!("distant"));
+                }
+            }
+            _ => {
+                self.mapping.unsupported(
+                    &place.inside("APC Shatter-0108").at,
+                    "an animated shatter light type",
+                );
+                out.keys.insert("light-type".into(), json!("distant"));
+            }
         }
     }
 

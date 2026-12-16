@@ -5841,3 +5841,290 @@ fn path_stroke_maps_masks_settings_percentages_and_implicit_first_mask() {
     assert!(fxs[2].get("along").is_none(), "{fxs}");
     assert!(fxs[2].get("masks").is_none(), "{fxs}");
 }
+
+#[test]
+fn apc_shatter_maps_extrusion_camera_and_lighting_and_reports_active_shatter() {
+    use crate::model::{
+        BlendMode, Child, Control, EffectDefinition, Interpolation, Keyframe, Layer, LayerKind,
+        Parameter, Stream, Switches, TrackMatte, Value,
+    };
+    use crate::test_support::build::{group, property};
+    let parameter = |match_name: &str, control: Control| Parameter {
+        match_name: match_name.into(),
+        name: String::new(),
+        invisible: false,
+        animatable: true,
+        control,
+    };
+    let slider = |default: f64, min: f64, max: f64| Control::Slider {
+        default,
+        min: Some(min),
+        max: Some(max),
+        percent: false,
+    };
+    let modes = vec![
+        "Color".into(),
+        "Layer".into(),
+        "Tinted Layer".into(),
+        "Color + Opacity".into(),
+        "Layer + Opacity".into(),
+        "Tinted Layer + Opacity".into(),
+    ];
+    let definition = EffectDefinition {
+        name: "Shatter".into(),
+        parameters: vec![
+            parameter("APC Shatter-0000", Control::Layer),
+            parameter(
+                "APC Shatter-0002",
+                Control::Popup {
+                    default: 5,
+                    choices: vec![
+                        "Rendered".into(),
+                        "Wireframe Front View".into(),
+                        "Wireframe".into(),
+                        "Wireframe Front View + Forces".into(),
+                        "Wireframe + Forces".into(),
+                    ],
+                },
+            ),
+            parameter(
+                "APC Shatter-0004",
+                Control::Popup {
+                    default: 1,
+                    choices: vec!["All".into(), "Layer".into(), "Pieces".into()],
+                },
+            ),
+            parameter("APC Shatter-0016", slider(0.2, 0.0, 10.0)),
+            parameter("APC Shatter-0018", slider(0.0, 0.0, 100.0)),
+            parameter("APC Shatter-0028", slider(0.4, 0.0, 5.0)),
+            parameter("APC Shatter-0030", slider(5.0, -50.0, 50.0)),
+            parameter("APC Shatter-0036", slider(0.0, 0.0, 5.0)),
+            parameter("APC Shatter-0038", slider(5.0, -50.0, 50.0)),
+            parameter(
+                "APC Shatter-0056",
+                Control::Color {
+                    default: crate::model::Color {
+                        r: 1.0,
+                        g: 1.0,
+                        b: 1.0,
+                        a: 1.0,
+                    },
+                },
+            ),
+            parameter("APC Shatter-0058", slider(1.0, 0.0, 1.0)),
+            parameter(
+                "APC Shatter-0060",
+                Control::Popup {
+                    default: 2,
+                    choices: modes.clone(),
+                },
+            ),
+            parameter(
+                "APC Shatter-0064",
+                Control::Popup {
+                    default: 2,
+                    choices: modes.clone(),
+                },
+            ),
+            parameter(
+                "APC Shatter-0068",
+                Control::Popup {
+                    default: 2,
+                    choices: modes,
+                },
+            ),
+            parameter(
+                "APC Shatter-0072",
+                Control::Popup {
+                    default: 1,
+                    choices: vec![
+                        "Camera Position".into(),
+                        "Corner Pins".into(),
+                        "Comp Camera".into(),
+                    ],
+                },
+            ),
+            parameter("APC Shatter-0074", Control::Angle { default: 0.0 }),
+            parameter("APC Shatter-0076", Control::Angle { default: 0.0 }),
+            parameter("APC Shatter-0078", Control::Angle { default: 0.0 }),
+            parameter(
+                "APC Shatter-0080",
+                Control::Point {
+                    default: vec![0.5, 0.5],
+                },
+            ),
+            parameter("APC Shatter-0082", slider(2.0, -1000.0, 1000.0)),
+            parameter("APC Shatter-0084", slider(70.0, 10.0, 1000.0)),
+            parameter(
+                "APC Shatter-0086",
+                Control::Popup {
+                    default: 1,
+                    choices: vec!["Rotate XYZ, Position".into(), "Rotate XZY, Position".into()],
+                },
+            ),
+            parameter("APC Shatter-0100", slider(1.0, 0.0, 50.0)),
+            parameter(
+                "APC Shatter-0102",
+                Control::Color {
+                    default: crate::model::Color {
+                        r: 1.0,
+                        g: 1.0,
+                        b: 1.0,
+                        a: 1.0,
+                    },
+                },
+            ),
+            parameter(
+                "APC Shatter-0104",
+                Control::Point {
+                    default: vec![0.5, 0.5],
+                },
+            ),
+            parameter("APC Shatter-0106", slider(1.0, -100.0, 100.0)),
+            parameter(
+                "APC Shatter-0108",
+                Control::Popup {
+                    default: 2,
+                    choices: vec![
+                        "Point Source".into(),
+                        "Distant Source".into(),
+                        "First Comp Light".into(),
+                    ],
+                },
+            ),
+            parameter("APC Shatter-0110", slider(0.25, 0.0, 2.0)),
+            parameter("APC Shatter-0112", slider(0.75, 0.0, 2.0)),
+            parameter("APC Shatter-0114", slider(0.0, 0.0, 2.0)),
+            parameter("APC Shatter-0116", slider(10.0, 0.0, 100.0)),
+        ],
+    };
+    let number = |match_name: &str, n: f64| property(match_name, Stream::Static(Value::Number(n)));
+    let key = |time: f64, n: f64| Keyframe {
+        time,
+        value: Value::Number(n),
+        in_interpolation: Interpolation::Linear,
+        out_interpolation: Interpolation::Linear,
+        in_ease: Vec::new(),
+        out_ease: Vec::new(),
+        spatial: None,
+        continuous: false,
+        auto_bezier: false,
+        roving: false,
+    };
+    let plain = Options {
+        plain: true,
+        ..Options::default()
+    };
+
+    // 1. Pure 3D extrusion (zero forces, Rendered view, First Comp Light with no light in comp).
+    let mut pure = sample_project();
+    for item in &mut pure.items {
+        if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+            c.layers[0].properties.children.push(Child::Group(group(
+                "ADBE Effect Parade",
+                vec![Child::Group(group(
+                    "APC Shatter",
+                    vec![
+                        Child::Property(number("APC Shatter-0002", 1.0)),
+                        Child::Property(number("APC Shatter-0016", 0.45)),
+                        Child::Property(number("APC Shatter-0028", 0.0)),
+                        Child::Property(number("APC Shatter-0030", 0.0)),
+                        Child::Property(number("APC Shatter-0038", 0.0)),
+                        Child::Property(property(
+                            "APC Shatter-0056",
+                            Stream::Static(Value::Color(crate::model::Color {
+                                r: 0.8,
+                                g: 0.75,
+                                b: 1.0,
+                                a: 1.0,
+                            })),
+                        )),
+                        Child::Property(number("APC Shatter-0064", 1.0)),
+                        Child::Property(property(
+                            "APC Shatter-0074",
+                            Stream::Animated(vec![key(0.0, -29.0), key(1.0, -43.0)]),
+                        )),
+                        Child::Property(number("APC Shatter-0076", -34.0)),
+                        Child::Property(number("APC Shatter-0082", 8.554428)),
+                        Child::Property(number("APC Shatter-0084", 255.39822)),
+                        Child::Property(number("APC Shatter-0108", 3.0)),
+                        Child::Property(number("APC Shatter-0110", 1.15)),
+                    ],
+                ))],
+            )));
+        }
+    }
+    pure.effects.insert("APC Shatter".into(), definition.clone());
+    let imp1 = import(&pure, &plain).expect("imports");
+    let fx = &imp1.json["layers"][1]["fx"][0];
+    // sample_project comp width is 1920; 0.45 * 0.05 * 1920 = 43.2.
+    assert_eq!(fx["extrude"], serde_json::json!(43.2));
+    assert_eq!(fx["side-mode"], serde_json::json!("color"));
+    assert_eq!(fx["ambient"], serde_json::json!(1.15));
+    assert_eq!(fx["rotate-y"], serde_json::json!(-34));
+    assert!(fx["anim"]["rotate-x"].is_array(), "{fx:?}");
+    assert!(fx.get("light-type").is_none(), "{fx:?}");
+    assert!(
+        imp1.mapping
+            .unsupported
+            .iter()
+            .all(|u| !u.at.contains("APC Shatter")),
+        "{:?}",
+        imp1.mapping.unsupported
+    );
+
+    // 2. Active forces (default Radius=0.4, Strength=5), non-Rendered view, separate texture layer,
+    //    and First Comp Light when a Light layer exists in the comp all report unsupported.
+    let mut active = sample_project();
+    for item in &mut active.items {
+        if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+            let light_layer = Layer {
+                id: 99,
+                name: "Key Light".into(),
+                kind: LayerKind::Light,
+                source: None,
+                parent: None,
+                in_point: 0.0,
+                out_point: 5.0,
+                start_time: 0.0,
+                stretch: 1.0,
+                switches: Switches {
+                    enabled: true,
+                    three_d: true,
+                    ..Switches::default()
+                },
+                blend_mode: BlendMode::Normal,
+                track_matte: TrackMatte::None,
+                matte_layer: None,
+                properties: group("", vec![]),
+            };
+            c.layers.push(light_layer);
+            c.layers[0].properties.children.push(Child::Group(group(
+                "ADBE Effect Parade",
+                vec![Child::Group(group(
+                    "APC Shatter",
+                    vec![
+                        Child::Property(number("APC Shatter-0002", 5.0)),
+                        Child::Property(property(
+                            "APC Shatter-0066",
+                            Stream::Static(Value::Layer(77)),
+                        )),
+                        Child::Property(number("APC Shatter-0108", 3.0)),
+                    ],
+                ))],
+            )));
+        }
+    }
+    active.effects.insert("APC Shatter".into(), definition);
+    let imp2 = import(&active, &plain).expect("imports");
+    let whats: Vec<&str> = imp2
+        .mapping
+        .unsupported
+        .iter()
+        .map(|u| u.what.as_str())
+        .collect();
+    assert!(whats.contains(&"a shatter preview view (drawn rendered)"), "{whats:?}");
+    assert!(whats.contains(&"a separate shatter texture layer"), "{whats:?}");
+    assert!(whats.contains(&"shatter physics forces (drawn unshattered)"), "{whats:?}");
+    assert!(whats.contains(&"a shatter effect linked to a composition light"), "{whats:?}");
+}

@@ -69,7 +69,7 @@ const WHOLE: f32 = 0.999;
 
 /// How far inside the outline a wall's colour is read, in px of the cap's
 /// buffer: past the edge's own smoothing.
-const INWARD: f64 = 1.5;
+pub(crate) const INWARD: f64 = 1.5;
 
 /// A solid as the display list holds it, beside the projection of its
 /// front ([`crate::Projection::solid`]): how a canvas px is cast into the
@@ -965,7 +965,7 @@ fn crossing(p0: [f64; 2], p1: [f64; 2], edge: &Edge) -> Option<(f64, f64)> {
 
 /// The part of the line from `e` along `d`, by its parameter, inside
 /// `bounds`: `None` when it misses.
-fn slab_2d(e: [f64; 2], d: [f64; 2], bounds: Rect) -> Option<(f64, f64)> {
+pub(crate) fn slab_2d(e: [f64; 2], d: [f64; 2], bounds: Rect) -> Option<(f64, f64)> {
     let (mut lo, mut hi) = (f64::NEG_INFINITY, f64::INFINITY);
     for (o, v, a, b) in [
         (e[0], d[0], bounds.x0, bounds.x1),

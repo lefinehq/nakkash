@@ -1672,6 +1672,107 @@ pub static SLANT: Registry = Registry {
     ],
 };
 
+/// The properties of `extrude`: a layer's alpha outline pushed back in depth
+/// into a lit solid viewed through a 3D camera.
+pub static EXTRUDE: Registry = Registry {
+    kind: "extrude",
+    rows: &[
+        number(
+            "depth",
+            0.0,
+            Some((0.0, 32_000.0)),
+            "how deep the layer's outline is pushed back into a solid, in px of the layer",
+        ),
+        number(
+            "rotate-x",
+            0.0,
+            None,
+            "turn about the horizontal axis, in degrees",
+        ),
+        number(
+            "rotate-y",
+            0.0,
+            None,
+            "turn about the upright axis, in degrees",
+        ),
+        number(
+            "rotate-z",
+            0.0,
+            None,
+            "turn about the depth axis, in degrees",
+        ),
+        point(
+            "camera-offset",
+            [0.0, 0.0],
+            &[],
+            false,
+            "camera offset from the box's middle, in px of the layer",
+        ),
+        number(
+            "distance",
+            0.0,
+            None,
+            "camera distance from the layer's plane, in px of the layer; 0 matches zoom",
+        ),
+        number(
+            "zoom",
+            0.0,
+            Some((0.0, 1_000_000.0)),
+            "camera focal length, in px of the layer; 0 uses the default camera for the box's width",
+        ),
+        color(
+            "side",
+            WHITE,
+            "colour used by faces whose mode is color or tinted",
+        ),
+        opacity("opacity multiplier for faces whose mode applies opacity, 0 to 1"),
+        number(
+            "ambient",
+            1.0,
+            Some((0.0, 10.0)),
+            "ambient illumination on every face",
+        ),
+        number(
+            "diffuse",
+            0.75,
+            Some((0.0, 10.0)),
+            "diffuse reflection coefficient",
+        ),
+        number(
+            "specular",
+            0.0,
+            Some((0.0, 10.0)),
+            "specular highlight intensity",
+        ),
+        number(
+            "shininess",
+            10.0,
+            Some((0.0, 1000.0)),
+            "specular highlight exponent",
+        ),
+        number(
+            "light-intensity",
+            1.0,
+            Some((0.0, 100.0)),
+            "strength of the effect's light source",
+        ),
+        color("light-color", WHITE, "colour of the effect's light source"),
+        point(
+            "light-offset",
+            [0.0, 0.0],
+            &[],
+            false,
+            "light offset from the box's middle, in px of the layer",
+        ),
+        number(
+            "light-depth",
+            0.0,
+            None,
+            "light distance in front of the layer's plane, in px of the layer; 0 matches the camera distance",
+        ),
+    ],
+};
+
 /// The properties of `repeat-tile`.
 pub static REPEAT_TILE: Registry = Registry {
     kind: "repeat-tile",
@@ -3827,7 +3928,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 71] = [
+pub static EFFECTS: [ItemKind; 72] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4693,6 +4794,83 @@ pub static EFFECTS: [ItemKind; 71] = [
         timed: false,
         doc: "leans the layer's box sideways: each row moves right by `lean` px for each px \
               it stands above the `floor` line, which stays put",
+    },
+    ItemKind {
+        name: "extrude",
+        role: Role::Effect,
+        registry: &EXTRUDE,
+        primary: Primary::Property("depth"),
+        settings: &[
+            SettingSpec {
+                name: "front",
+                choices: &[
+                    "layer",
+                    "color",
+                    "tinted",
+                    "color-opacity",
+                    "layer-opacity",
+                    "tinted-opacity",
+                ],
+                default: "layer",
+                doc: "what colours the front face: the layer's drawing, `side`, or tinted by `side`, optionally scaled by `opacity`",
+            },
+            SettingSpec {
+                name: "side-mode",
+                choices: &[
+                    "layer",
+                    "color",
+                    "tinted",
+                    "color-opacity",
+                    "layer-opacity",
+                    "tinted-opacity",
+                ],
+                default: "layer",
+                doc: "what colours the side walls: the layer's edge drawing, `side`, or tinted by `side`, optionally scaled by `opacity`",
+            },
+            SettingSpec {
+                name: "back",
+                choices: &[
+                    "layer",
+                    "color",
+                    "tinted",
+                    "color-opacity",
+                    "layer-opacity",
+                    "tinted-opacity",
+                ],
+                default: "layer",
+                doc: "what colours the back face: the layer's drawing, `side`, or tinted by `side`, optionally scaled by `opacity`",
+            },
+            SettingSpec {
+                name: "order",
+                choices: &[
+                    "xyz",
+                    "xzy",
+                    "yxz",
+                    "yzx",
+                    "zxy",
+                    "zyx",
+                    "pos-xyz",
+                    "pos-xzy",
+                    "pos-yxz",
+                    "pos-yzx",
+                    "pos-zxy",
+                    "pos-zyx",
+                ],
+                default: "xyz",
+                doc: "the order in which the three rotation axes and the camera offset apply",
+            },
+            SettingSpec {
+                name: "light-type",
+                choices: &["none", "point", "distant"],
+                default: "none",
+                doc: "the kind of light source shading the solid alongside `ambient`: none, a point light, or a distant directional light",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "pushes the layer's alpha outline back in depth into a lit 3D solid viewed through its camera",
     },
     ItemKind {
         name: "repeat-tile",

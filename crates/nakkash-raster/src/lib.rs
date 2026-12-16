@@ -32,6 +32,7 @@ mod echo;
 mod effect;
 mod emboss;
 mod extract;
+mod extrude;
 mod finish;
 mod generate;
 mod grain;

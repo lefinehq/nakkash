@@ -5505,6 +5505,324 @@ expression: text
       "timed": false
     },
     {
+      "name": "extrude",
+      "role": "effect",
+      "doc": "pushes the layer's alpha outline back in depth into a lit 3D solid viewed through its camera",
+      "primary": {
+        "property": "depth"
+      },
+      "properties": [
+        {
+          "name": "depth",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            32000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how deep the layer's outline is pushed back into a solid, in px of the layer"
+        },
+        {
+          "name": "rotate-x",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "turn about the horizontal axis, in degrees"
+        },
+        {
+          "name": "rotate-y",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "turn about the upright axis, in degrees"
+        },
+        {
+          "name": "rotate-z",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "turn about the depth axis, in degrees"
+        },
+        {
+          "name": "camera-offset",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "camera offset from the box's middle, in px of the layer"
+        },
+        {
+          "name": "distance",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "camera distance from the layer's plane, in px of the layer; 0 matches zoom"
+        },
+        {
+          "name": "zoom",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1000000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "camera focal length, in px of the layer; 0 uses the default camera for the box's width"
+        },
+        {
+          "name": "side",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFFF"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "colour used by faces whose mode is color or tinted"
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "opacity multiplier for faces whose mode applies opacity, 0 to 1"
+        },
+        {
+          "name": "ambient",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "ambient illumination on every face"
+        },
+        {
+          "name": "diffuse",
+          "type": "number",
+          "rest": {
+            "value": "0.75"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "diffuse reflection coefficient"
+        },
+        {
+          "name": "specular",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "specular highlight intensity"
+        },
+        {
+          "name": "shininess",
+          "type": "number",
+          "rest": {
+            "value": "10"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "specular highlight exponent"
+        },
+        {
+          "name": "light-intensity",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "strength of the effect's light source"
+        },
+        {
+          "name": "light-color",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFFF"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "colour of the effect's light source"
+        },
+        {
+          "name": "light-offset",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "light offset from the box's middle, in px of the layer"
+        },
+        {
+          "name": "light-depth",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "light distance in front of the layer's plane, in px of the layer; 0 matches the camera distance"
+        }
+      ],
+      "settings": [
+        {
+          "name": "front",
+          "choices": [
+            "layer",
+            "color",
+            "tinted",
+            "color-opacity",
+            "layer-opacity",
+            "tinted-opacity"
+          ],
+          "default": "layer",
+          "doc": "what colours the front face: the layer's drawing, `side`, or tinted by `side`, optionally scaled by `opacity`"
+        },
+        {
+          "name": "side-mode",
+          "choices": [
+            "layer",
+            "color",
+            "tinted",
+            "color-opacity",
+            "layer-opacity",
+            "tinted-opacity"
+          ],
+          "default": "layer",
+          "doc": "what colours the side walls: the layer's edge drawing, `side`, or tinted by `side`, optionally scaled by `opacity`"
+        },
+        {
+          "name": "back",
+          "choices": [
+            "layer",
+            "color",
+            "tinted",
+            "color-opacity",
+            "layer-opacity",
+            "tinted-opacity"
+          ],
+          "default": "layer",
+          "doc": "what colours the back face: the layer's drawing, `side`, or tinted by `side`, optionally scaled by `opacity`"
+        },
+        {
+          "name": "order",
+          "choices": [
+            "xyz",
+            "xzy",
+            "yxz",
+            "yzx",
+            "zxy",
+            "zyx",
+            "pos-xyz",
+            "pos-xzy",
+            "pos-yxz",
+            "pos-yzx",
+            "pos-zxy",
+            "pos-zyx"
+          ],
+          "default": "xyz",
+          "doc": "the order in which the three rotation axes and the camera offset apply"
+        },
+        {
+          "name": "light-type",
+          "choices": [
+            "none",
+            "point",
+            "distant"
+          ],
+          "default": "none",
+          "doc": "the kind of light source shading the solid alongside `ambient`: none, a point light, or a distant directional light"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "repeat-tile",
       "role": "effect",
       "doc": "repeats the layer's box around it, growing the box",
