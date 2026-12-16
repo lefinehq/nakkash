@@ -517,3 +517,55 @@ fn layer_source_links_to_composition_or_footage_without_exposing_footage_as_comp
     assert_eq!(host.attribute(footage, "height"), Some(Val::Number(240.0)));
     assert_eq!(host.child(PROJECT, Select::Name("Solid 9")), None);
 }
+
+/// Main: Shape (a bare vector group, its properties and its marker left
+/// out) and Title (a position under an expression), with or without a
+/// footage item before the comp.
+fn seeded(footage: bool) -> (ProjectHost, NodeId) {
+    use crate::model::LayerKind;
+    let contents = Child::Group(group(
+        "ADBE Root Vectors Group",
+        vec![Child::Group(group("ADBE Vector Group", vec![]))],
+    ));
+    let shape = Layer {
+        kind: LayerKind::Shape,
+        ..layer(1, "Shape", vec![contents])
+    };
+    let title = layer(
+        2,
+        "Title",
+        vec![transform(vec![expressed(
+            "ADBE Position",
+            point(10.0, 20.0),
+            "wiggle(1, 15)",
+        )])],
+    );
+    let mut project = project(vec![(5, "Main", comp(vec![shape, title], 2.0))]);
+    if footage {
+        project
+            .items
+            .insert(0, crate::test_support::build::solid(9, 320, 240));
+    }
+    let (host, targets) = ProjectHost::new(&project, &super::super::Layouts::default());
+    (host, targets[0].node)
+}
+
+#[test]
+fn a_seed_counts_only_the_nodes_before_it_that_are_not_aids() {
+    let (host, title) = seeded(false);
+    let counted = host.entries[..title as usize]
+        .iter()
+        .filter(|e| e.seed.is_some())
+        .count();
+    assert_eq!(host.seed(title), counted as u64);
+    // The bare group's rests and the omitted markers are aids before it.
+    assert!(host.seed(title) < u64::from(title));
+}
+
+#[test]
+fn footage_and_rests_added_for_reading_leave_seeds_alone() {
+    let (bare, title) = seeded(false);
+    let (with_footage, moved) = seeded(true);
+    assert_ne!(title, moved);
+    assert_eq!(bare.seed(title), with_footage.seed(moved));
+}

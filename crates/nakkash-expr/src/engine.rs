@@ -124,6 +124,9 @@ pub enum Failure {
 struct State {
     host: Rc<dyn Host>,
     this: Cell<NodeId>,
+    /// What seeds the running expression's random numbers and noise:
+    /// [`Host::seed`] of [`State::this`].
+    seed: Cell<u64>,
     missing: RefCell<Option<Missing>>,
     approximate: Cell<bool>,
     random: Cell<u64>,
@@ -507,12 +510,17 @@ fn natives() -> Vec<(&'static str, usize, NativeFunction)> {
                 let x = number(a, 3, ctx)?;
                 let st = state(ctx);
                 st.approximate.set(true);
-                let seed = noise::mix(&[
-                    n.to_bits(),
-                    dim.to_bits(),
-                    octave.to_bits(),
-                    u64::from(st.this.get()),
-                ]);
+                // The property whose value it moves, by its seed, mixed as
+                // a number as its id was before seeds (D199).
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    clippy::cast_precision_loss,
+                    reason = "node ids and seeds are below 2^32"
+                )]
+                let n = st.host.seed(n as NodeId) as f64;
+                let seed =
+                    noise::mix(&[n.to_bits(), dim.to_bits(), octave.to_bits(), st.seed.get()]);
                 Ok(noise::gradient(seed, x).into())
             }),
         ),
@@ -567,7 +575,7 @@ fn natives() -> Vec<(&'static str, usize, NativeFunction)> {
                 st.timeless.set(timeless);
                 let time = if timeless { 0.0 } else { st.time.get() };
                 st.random.set(noise::mix(&[
-                    u64::from(st.this.get()),
+                    st.seed.get(),
                     offset.to_bits(),
                     time.to_bits(),
                 ]));
@@ -700,6 +708,7 @@ impl Engine {
         context.insert_data(State {
             host,
             this: Cell::new(0),
+            seed: Cell::new(0),
             missing: RefCell::new(None),
             approximate: Cell::new(false),
             random: Cell::new(0),
@@ -825,13 +834,14 @@ impl Engine {
     ) -> std::result::Result<Run, Failure> {
         let st = state(&self.context);
         st.this.set(this);
+        let seed = st.host.seed(this);
+        st.seed.set(seed);
         st.time.set(time);
         st.approximate.set(false);
         st.missing.replace(None);
         st.timeless.set(false);
         st.varies.set(false);
-        st.random
-            .set(noise::mix(&[u64::from(this), 0, time.to_bits()]));
+        st.random.set(noise::mix(&[seed, 0, time.to_bits()]));
         let global = self.context.global_object();
         let set = global.set(js_string!("time"), time, false, &mut self.context);
         let loaded = &self.programs[program.0];

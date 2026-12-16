@@ -116,6 +116,23 @@ struct Entry {
     /// fewer than the project keeps: two of a 2D layer's anchor point,
     /// position and scale.
     components: Option<usize>,
+    /// What seeds its expression's random numbers ([`Host::seed`]): its
+    /// place among the nodes counted for seeds. Aids ([`Origin::Aid`]) are
+    /// not counted and hold none.
+    seed: Option<u32>,
+}
+
+/// Whether a node is counted for random seeds (D199).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Origin {
+    /// A comp, layer, group or property, and the rests of a layer's
+    /// transform and an effect's parameters: counted in the order they are
+    /// added, so each expression's seed is its place among them.
+    Counted,
+    /// Added only so that expressions can read it: footage sources and the
+    /// rests of omitted markers, vector, mask and repeater properties. It
+    /// holds no expression, and adding it changes no other node's seed.
+    Aid,
 }
 
 /// How many of an expression's units make one of the project's, per
@@ -179,6 +196,8 @@ pub(super) struct ProjectHost {
     layers: HashMap<(u32, u32), NodeId>,
     /// The comp or footage node of each project item id.
     sources: HashMap<u32, NodeId>,
+    /// How many nodes are counted for random seeds so far.
+    seeds: u32,
     /// The values of the properties with expressions, as baked so far.
     pub(super) baked: RefCell<HashMap<NodeId, Baked>>,
     /// The last value asked for that is not baked yet, and when.
@@ -225,7 +244,9 @@ impl ProjectHost {
                     index: 1,
                     unit: [1.0; 3],
                     components: None,
+                    seed: Some(0),
                 }],
+                seeds: 1,
                 layers: HashMap::new(),
                 sources: HashMap::new(),
                 baked: RefCell::new(HashMap::new()),
@@ -249,10 +270,14 @@ impl ProjectHost {
                 frame_rate: footage.frame_rate,
                 pixel_aspect: footage.pixel_aspect,
             };
-            let id =
-                build
-                    .host
-                    .add_detached(PROJECT, Node::Footage(info), "", item.name.clone(), 1);
+            let id = build.host.add_detached(
+                PROJECT,
+                Node::Footage(info),
+                "",
+                item.name.clone(),
+                1,
+                Origin::Aid,
+            );
             build.host.sources.insert(item.id, id);
         }
         let comps = project.items.iter().filter_map(|item| match &item.kind {
@@ -312,7 +337,7 @@ impl ProjectHost {
                 );
                 if !has_marker {
                     let index = build.host.entries[layer_id as usize].children.len() + 1;
-                    build.host.add(
+                    build.host.add_aid(
                         layer_id,
                         Node::Rest(Val::Marker(Box::default())),
                         "ADBE Marker",
@@ -332,9 +357,15 @@ impl ProjectHost {
         match_name: &str,
         name: String,
         index: usize,
+        origin: Origin,
     ) -> NodeId {
         let id = NodeId::try_from(self.entries.len()).expect("fewer than 2^32 nodes");
+        let seed = (origin == Origin::Counted).then(|| {
+            self.seeds += 1;
+            self.seeds - 1
+        });
         self.entries.push(Entry {
+            seed,
             node,
             up: Some(up),
             children: Vec::new(),
@@ -355,7 +386,31 @@ impl ProjectHost {
         name: String,
         index: usize,
     ) -> NodeId {
-        let id = self.add_detached(up, node, match_name, name, index);
+        self.add_under(up, node, match_name, name, index, Origin::Counted)
+    }
+
+    /// Adds an aid ([`Origin::Aid`]) under `up`.
+    fn add_aid(
+        &mut self,
+        up: NodeId,
+        node: Node,
+        match_name: &str,
+        name: String,
+        index: usize,
+    ) -> NodeId {
+        self.add_under(up, node, match_name, name, index, Origin::Aid)
+    }
+
+    fn add_under(
+        &mut self,
+        up: NodeId,
+        node: Node,
+        match_name: &str,
+        name: String,
+        index: usize,
+        origin: Origin,
+    ) -> NodeId {
+        let id = self.add_detached(up, node, match_name, name, index, origin);
         self.entries[up as usize].children.push(id);
         id
     }
@@ -473,7 +528,9 @@ impl<'p> Build<'p> {
         {
             let sub_index = self.host.entries[up as usize].children.len() + 1;
             let name = display_name(sub_match).unwrap_or(sub_match).to_owned();
-            let sub_id = self.host.add(up, Node::Group, sub_match, name, sub_index);
+            let sub_id = self
+                .host
+                .add_aid(up, Node::Group, sub_match, name, sub_index);
             self.add_missing_rests(sub_id, sub_match, None, 0);
         }
     }
@@ -497,7 +554,7 @@ impl<'p> Build<'p> {
             index += 1;
             let name = display_name(prop_match).unwrap_or(prop_match).to_owned();
             self.host
-                .add(up, Node::Rest(value), prop_match, name, index);
+                .add_aid(up, Node::Rest(value), prop_match, name, index);
         }
     }
 
@@ -1086,6 +1143,11 @@ fn group_rests(match_name: &str) -> Vec<(&'static str, Val)> {
 impl Host for ProjectHost {
     fn project(&self) -> NodeId {
         PROJECT
+    }
+
+    fn seed(&self, node: NodeId) -> u64 {
+        let seed = self.entries.get(node as usize).and_then(|e| e.seed);
+        u64::from(seed.unwrap_or(node))
     }
 
     fn kind(&self, node: NodeId) -> NodeKind {

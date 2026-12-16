@@ -29,6 +29,8 @@ struct TestNode {
 /// the rig of [`rig`].
 struct TestHost {
     nodes: Vec<TestNode>,
+    /// Seeds other than the node's id.
+    seeds: HashMap<NodeId, u64>,
 }
 
 impl TestHost {
@@ -72,7 +74,10 @@ fn v2(x: f64, y: f64) -> Val {
 }
 
 fn project() -> (Rc<TestHost>, Ids) {
-    let mut h = TestHost { nodes: Vec::new() };
+    let mut h = TestHost {
+        nodes: Vec::new(),
+        seeds: HashMap::new(),
+    };
     let project = h.add(None, NodeKind::Project, "project");
     let main = h.add(Some(project), NodeKind::Comp, "Main");
     for (k, v) in [
@@ -210,6 +215,9 @@ fn attribute(name: &str) -> Option<&'static str> {
 impl Host for TestHost {
     fn project(&self) -> NodeId {
         0
+    }
+    fn seed(&self, node: NodeId) -> u64 {
+        self.seeds.get(&node).copied().unwrap_or(u64::from(node))
     }
     fn kind(&self, node: NodeId) -> NodeKind {
         self.nodes[node as usize].kind.unwrap()
@@ -488,6 +496,28 @@ fn runs_are_deterministic_and_sandboxed() {
     assert_eq!(eval("wiggle(2, 30)", ids().position, 0.7).unwrap(), wiggled);
     assert!(!eval("value", o, 0.7).unwrap().approximate);
     assert_eq!(eval("random()", o, 0.3), eval("Math.random()", o, 0.3));
+}
+
+/// Runs `source` on the position, whose seed is `seed` where given.
+fn eval_seeded(source: &str, seed: Option<u64>) -> Run {
+    let (host, ids) = project();
+    let mut host = Rc::try_unwrap(host).ok().unwrap();
+    if let Some(seed) = seed {
+        host.seeds.insert(ids.position, seed);
+    }
+    let mut engine = Engine::new(Rc::new(host), Dialect::Modern, Limits::default()).unwrap();
+    let compiled = engine.compile(source, Dialect::Modern).unwrap();
+    engine.run(compiled.program, ids.position, 0.7).unwrap()
+}
+
+#[test]
+fn random_numbers_and_noise_follow_the_hosts_seed_not_the_node_id() {
+    let position = u64::from(ids().position);
+    for source in ["wiggle(2, 30)", "random()", "seedRandom(3, true); random()"] {
+        let by_id = eval_seeded(source, None);
+        assert_eq!(eval_seeded(source, Some(position)), by_id, "{source}");
+        assert_ne!(eval_seeded(source, Some(position + 40)), by_id, "{source}");
+    }
 }
 
 #[test]
