@@ -462,6 +462,48 @@ fn motion_blur_samples_average_as_the_flat_moves_do() {
     assert!(alone.abs_diff(128) <= 1, "{alone}");
 }
 
+/// A white `w` by `h` layer cut to the box from the origin `cut` wide,
+/// as a composition's layer is cut to its canvas, moved by `moves` for
+/// motion blur.
+fn moving_white(w: f64, h: f64, cut: Option<f64>, at: f64, moves: &[f64]) -> Layer {
+    Layer {
+        transform: Affine::translate((at, 0.0)),
+        clip: cut.map(|cut| crate::list::Clip::Rect(Rect::new(0.0, 0.0, cut, h))),
+        bounds: Some(Rect::new(0.0, 0.0, cut.unwrap_or(w), h)),
+        motion: moves.iter().map(|&x| Affine::translate((x, 0.0))).collect(),
+        ..Layer::new(vec![fill(
+            Rect::new(0.0, 0.0, w, h).to_path(0.1),
+            Color::WHITE,
+        )])
+    }
+}
+
+#[test]
+fn a_clipped_layer_moved_for_motion_blur_trails_past_its_clip() {
+    // Cut to 100 px at x 40, moved 20 px either way: each edge of the cut
+    // trails 20 px past where it stands at the frame, and what lies past
+    // the cut never shows.
+    let layer = moving_white(200.0, 20.0, Some(100.0), 40.0, &[-20.0, 20.0]);
+    let image = draw(vec![Node::Layer(layer)], 240, 20);
+    let alpha = |x: u32| image.pixel(x, 10).unwrap()[3];
+    assert!(alpha(30).abs_diff(128) <= 1, "left trail {}", alpha(30));
+    assert_eq!(alpha(80), 255);
+    assert!(alpha(150).abs_diff(128) <= 1, "right trail {}", alpha(150));
+    assert_eq!(alpha(165), 0, "past the cut");
+}
+
+#[test]
+fn a_layer_moved_for_motion_blur_brings_in_what_lies_past_the_canvas() {
+    // 200 px wide on a 100 px canvas, moved 20 px either way: the move to
+    // the left brings in what lies past the canvas's right edge.
+    for cut in [None, Some(200.0)] {
+        let layer = moving_white(200.0, 20.0, cut, 0.0, &[-20.0, 20.0]);
+        let image = draw(vec![Node::Layer(layer)], 100, 20);
+        let edge = image.pixel(95, 10).unwrap()[3];
+        assert_eq!(edge, 255, "cut {cut:?}");
+    }
+}
+
 #[test]
 fn a_projected_layer_with_affine_moves_is_a_conflict() {
     let layer = Layer {

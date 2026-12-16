@@ -396,9 +396,25 @@ impl Layer {
     /// cut to its own clip before those effects run. A grown outline
     /// becomes the grown box around it.
     ///
+    /// A layer with motion-blur moves of a drawing made once
+    /// ([`Layer::motion`]) shows within none: its content is cut to its own
+    /// clip before it is moved, and each move takes that cut drawing, edge
+    /// and all, to where the move puts it. A clip at the frame's place
+    /// would cut away the blur its edges trail past it.
+    ///
     /// [`Reach::Grows`]: crate::Reach::Grows
     pub fn shown_clip(&self) -> Option<Clip> {
+        if !self.motion.is_empty() {
+            return None;
+        }
         self.clip_after(&self.effects)
+    }
+
+    /// Whether its content is cut to its own clip before its effects run
+    /// and its drawing is moved: when an effect draws beyond its box, or it
+    /// has motion-blur moves ([`Layer::shown_clip`]).
+    pub(crate) fn cut_to_clip_first(&self) -> bool {
+        self.effects_grow() || !self.motion.is_empty()
     }
 
     /// The region it shows within once `effects`, the first of its own,

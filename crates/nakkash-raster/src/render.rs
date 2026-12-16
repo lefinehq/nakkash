@@ -1246,7 +1246,7 @@ impl<'a> Painter<'a> {
         // on a grid of the canvas's own px, widened past the edges by what
         // its effects read, and moves among them bring in, and laid back
         // px for px.
-        if let Some(grid) = self.widened_grid(layer, transform) {
+        if let Some(grid) = self.widened_grid(layer, transform, parent) {
             return self.widened(layer, &steps, opacity, parent, transform, grid);
         }
         // On the float canvas, a layer that makes pixels is laid in floats,
@@ -1432,14 +1432,19 @@ impl<'a> Painter<'a> {
     /// grid must hold is found from the canvas back through the effects:
     /// each that reads round a pixel widens it by how far, each move takes
     /// it to where its px come from. It is cut to where the layer draws at
-    /// any step, beyond which all is clear. `None` when the canvas's own
-    /// grid holds all they read, or some effect reads its whole box.
-    fn widened_grid(&self, layer: &Layer, transform: Affine) -> Option<[u16; 4]> {
-        if !layer.motion.is_empty() || !makes_pixels(layer) {
+    /// any step, beyond which all is clear. A drawing moved for motion
+    /// blur ([`Layer::motion`], in the coordinates `parent` takes to the
+    /// canvas) must hold, after its effects, all its moves bring onto the
+    /// canvas: a fast layer half off the canvas brings in what lies past
+    /// its edge. `None` when the canvas's own grid holds all they read, or
+    /// some effect reads its whole box.
+    fn widened_grid(&self, layer: &Layer, transform: Affine, parent: Affine) -> Option<[u16; 4]> {
+        if !makes_pixels(layer) {
             return None;
         }
         let effects = &layer.effects;
         let (start, masks) = match effects.iter().rposition(Effect::pins) {
+            Some(_) if !layer.motion.is_empty() => return None,
             Some(last) => (last + 1, 0.0),
             None => {
                 let moves = match effects.iter().any(|e| e.reads_original() || e.is_echo()) {
@@ -1466,6 +1471,14 @@ impl<'a> Painter<'a> {
         // What the effects from step `k` on read of the px at step `k`,
         // for each step on the grid, the canvas after the last.
         let mut needs = vec![canvas; effects.len() + 1];
+        for step in &layer.motion {
+            let to_canvas = parent * *step * parent.inverse();
+            if !invertible(to_canvas) {
+                return None;
+            }
+            let read = to_canvas.inverse().transform_rect_bbox(canvas);
+            needs[effects.len()] = needs[effects.len()].union(read);
+        }
         for k in (start..effects.len()).rev() {
             let after = needs[k + 1];
             let effect = &effects[k];
@@ -1551,8 +1564,10 @@ impl<'a> Painter<'a> {
             filter: Filter::Footprint,
         };
         let clip = layer.shown_clip();
+        // Motion-blur moves are given in the parent's coordinates, which
+        // the shift takes onto the grid.
         let laid = self.laid_by(wide, high, &[landing], 1.0, None, |sub| {
-            sub.on_plane(layer, steps, clip.as_ref(), local)
+            sub.on_plane_in(layer, steps, clip.as_ref(), local, shift * parent)
         })?;
         self.lay_drawn(layer, laid, opacity, parent)
     }
@@ -1832,17 +1847,30 @@ impl<'a> Painter<'a> {
         clip: Option<&Clip>,
         local: Affine,
     ) -> Result<()> {
+        self.on_plane_in(layer, steps, clip, local, Affine::IDENTITY)
+    }
+
+    /// [`Painter::on_plane`], with `parent` taking the coordinates the
+    /// layer's motion-blur moves are given in to this buffer's px.
+    fn on_plane_in(
+        &mut self,
+        layer: &Layer,
+        steps: &Steps<'_>,
+        clip: Option<&Clip>,
+        local: Affine,
+        parent: Affine,
+    ) -> Result<()> {
         // The buffer holds the layer alone, so only a clip needs a layer
         // of its own in it: what effects paint over the content composes
         // with the buffer's own px either way.
         let Some((path, rule)) = clip.map(Clip::outline) else {
-            return self.content(layer, steps, local, Affine::IDENTITY);
+            return self.content(layer, steps, local, parent);
         };
         if (self.floats() && makes_pixels(layer)) || laid_in_floats(layer) {
             // Its content is laid on the buffer's float canvas, cut to the
             // clip there.
             let mut alone = self.alone();
-            alone.content(layer, steps, local, Affine::IDENTITY)?;
+            alone.content(layer, steps, local, parent)?;
             let drawn = alone.finish()?.into_working(self.accel)?;
             let clip = self.coverage(&Clip::Path(path, rule), local);
             let amount = Amount::constant(1.0).and(Share::Values(&clip));
@@ -1853,7 +1881,7 @@ impl<'a> Painter<'a> {
         self.ctx.set_fill_rule(rule.to_vello());
         self.ctx.push_layer(Some(&path), None, None, None, None);
         self.open += 1;
-        let drawn = self.content(layer, steps, local, Affine::IDENTITY);
+        let drawn = self.content(layer, steps, local, parent);
         self.ctx.pop_layer();
         self.open -= 1;
         drawn
@@ -2194,7 +2222,8 @@ impl<'a> Painter<'a> {
                     }
                 })?;
         // An effect that draws beyond the box grows the clip the layer
-        // shows within, so the content is cut to its own clip first.
+        // shows within, and a drawing moved for motion blur shows within
+        // none, so the content is cut to its own clip first.
         let clipped = match (&layer.clip, steps.grows) {
             (Some(clip), true) => Some(self.coverage(clip, transform)),
             _ => None,
@@ -2516,8 +2545,9 @@ struct Steps<'a> {
     /// The layer's motion-blur moves of a drawing made once, in its
     /// parent's coordinates; none for a drawing laid once.
     motion: &'a [Affine],
-    /// Whether an effect among them draws beyond the layer's box, so its
-    /// content is cut to its clip before they run.
+    /// Whether an effect among them draws beyond the layer's box, or the
+    /// drawing is moved for motion blur, so its content is cut to its clip
+    /// before they run.
     grows: bool,
 }
 
@@ -2572,7 +2602,7 @@ impl Steps<'_> {
             on_pixels,
             moved,
             motion: &layer.motion,
-            grows: layer.effects_grow(),
+            grows: layer.cut_to_clip_first(),
         }
     }
 }
