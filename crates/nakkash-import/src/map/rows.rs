@@ -2960,6 +2960,47 @@ pub(super) static KINDS: &[Kind] = &[
         parts: &[],
         switch: None,
     },
+    // Color Balance (HLS): legacy master Hue/Lightness/Saturation sliders
+    // mapped to `hue-saturation` (D207).
+    Kind {
+        match_name: "ADBE Color Balance (HLS)",
+        item: "hue-saturation",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Color Balance (HLS)-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Color Balance (HLS)-0001",
+                To::Prop("hue"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Color Balance (HLS)-0002",
+                To::Prop("lightness"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Color Balance (HLS)-0003",
+                To::Prop("saturation"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
     Kind {
         match_name: "APC Colorama",
         item: "color-cycle",

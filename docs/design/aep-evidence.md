@@ -979,3 +979,12 @@ The fast radial blur effect stores `-0000` (layer input), `-0001` (`Center`, nor
 |---|---|---|
 | RFB1. Pixels carry outward along rays from `center` with radius-independent exponential decay `(amount / 100)^(1 / 10)` per layer px ([D203](decisions/D203-radial-fast-blur-carries-pixels-outward-along-rays-with-exponential-decay.md)). | On `m827` `f0014` (`Amount = 50`, `Standard`), outward ray half-decay spans `10..15` px at `r = 92`, `195`, `312`, and `450` px (`14.43` px predicted); on `m561` `f0014` (`Shadow`, `Amount = 72` before 3-pass `box-blur` `13`), sweeping `lambda` puts the minimum at `lambda = 30` px (`30.44` px predicted, shadow box MAE `0.01119 → 0.00436`). | measured |
 | RFB2. `Brightest` carries `max(x, alpha * prev)` per channel without smearing inward edges ([D203](decisions/D203-radial-fast-blur-carries-pixels-outward-along-rays-with-exponential-decay.md)). | On `m563` `f0004` (`Amount = 70`, `Zoom = Brightest`), 15 clean outer rays decay with `lambda ~ 28.5` px (`28.04` px predicted), and `Brightest` lowers ring MAE `0.04227 → 0.03466` (`f0004`) and `0.11362 → 0.10541` (`f0005`), beating `Standard` (`0.04073`). | measured |
+
+## Color Balance (HLS)
+
+The Color Balance (HLS) effect stores `-0000` (layer input), `-0001` (`Hue`, angle in degrees, default `0`), `-0002` (`Lightness`, slider `-100..=100`, default `0`), `-0003` (`Saturation`, slider `-100..=100`, default `0`), plus optional built-in compositing options across `4` corpus templates (`91` enabled instances: `30` each in `m593`, `m782`, and `m784` on `TR_Light Flare_01..10` layers with expression-driven `Hue` and `Saturation = 20`/`30`; `1` in `m787` on `MAIN COMP/TV EFFECT` with `Lightness = -100`, `Saturation = -50`, layer `opacity = 0.23`).
+
+| Belief | Evidence | Held, 2026-12-17 |
+|---|---|---|
+| HLS1. Mapping `Hue` in degrees and `Lightness`/`Saturation` in `-100..=100` (`/ 100` to `-1..=1`) onto `hue-saturation` matches the darkened output of Color Balance (HLS) at `Lightness = -100, Saturation = -50` ([D207](decisions/D207-color-balance-hls-maps-to-hue-saturation.md)). | On `m787` (`MAIN COMP/TV EFFECT`, `Lightness = -100`, `Saturation = -50`, `opacity = 0.23`), mapping Color Balance (HLS) to `hue-saturation` drops `all content_error` `0.2251 → 0.1846` and `settled content_error` `0.2259 → 0.1855`, clearing all `91` occurrences across `m593`, `m782`, `m784`, and `m787` with zero scored regressions. | measured |
+

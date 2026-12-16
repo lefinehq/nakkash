@@ -1,0 +1,1 @@
+- The importer maps the legacy Color Balance (HLS) effect's Hue, Lightness, and Saturation controls onto `hue-saturation` ([D207](docs/design/decisions/D207-color-balance-hls-maps-to-hue-saturation.md)).

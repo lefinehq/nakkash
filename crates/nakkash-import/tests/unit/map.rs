@@ -2943,6 +2943,116 @@ mod effects {
     }
 
     #[test]
+    fn color_balance_hls_maps_to_hue_saturation() {
+        use crate::model::{Interpolation, Keyframe};
+        let key = |time: f64, n: f64| Keyframe {
+            time,
+            value: Value::Number(n),
+            in_interpolation: Interpolation::Linear,
+            out_interpolation: Interpolation::Linear,
+            in_ease: Vec::new(),
+            out_ease: Vec::new(),
+            spatial: None,
+            continuous: false,
+            auto_bezier: false,
+            roving: false,
+        };
+        let definition = EffectDefinition {
+            name: "Color Balance (HLS)".into(),
+            parameters: vec![
+                parameter("ADBE Color Balance (HLS)-0000", Control::Layer),
+                parameter(
+                    "ADBE Color Balance (HLS)-0001",
+                    Control::Angle { default: 0.0 },
+                ),
+                parameter(
+                    "ADBE Color Balance (HLS)-0002",
+                    slider(0.0, -100.0, 100.0),
+                ),
+                parameter(
+                    "ADBE Color Balance (HLS)-0003",
+                    slider(0.0, -100.0, 100.0),
+                ),
+            ],
+        };
+        let import = defined(
+            vec![
+                group(
+                    "ADBE Color Balance (HLS)",
+                    vec![
+                        Child::Property(number("ADBE Color Balance (HLS)-0000", 1.0)),
+                        Child::Property(number("ADBE Color Balance (HLS)-0002", -100.0)),
+                        Child::Property(number("ADBE Color Balance (HLS)-0003", -50.0)),
+                        Child::Property(number("ADBE Force CPU GPU", 1.0)),
+                        Child::Group(group(
+                            "ADBE Effect Built In Params",
+                            vec![Child::Property(number(
+                                "ADBE Effect Mask Opacity",
+                                75.0,
+                            ))],
+                        )),
+                    ],
+                ),
+                group(
+                    "ADBE Color Balance (HLS)",
+                    vec![
+                        Child::Property(number("ADBE Color Balance (HLS)-0001", 135.0)),
+                        Child::Property(number("ADBE Color Balance (HLS)-0003", 30.0)),
+                    ],
+                ),
+                group(
+                    "ADBE Color Balance (HLS)",
+                    vec![
+                        Child::Property(property(
+                            "ADBE Color Balance (HLS)-0001",
+                            Stream::Animated(vec![key(0.0, 0.0), key(1.0, 180.0)]),
+                        )),
+                        Child::Property(property(
+                            "ADBE Color Balance (HLS)-0002",
+                            Stream::Animated(vec![key(0.0, 0.0), key(1.0, -50.0)]),
+                        )),
+                    ],
+                ),
+            ],
+            vec![("ADBE Color Balance (HLS)", definition)],
+        )
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(
+            fx[0],
+            json!({"hue-saturation": 0, "lightness": -1, "saturation": -0.5, "mix": 0.75}),
+            "{fx}"
+        );
+        assert_eq!(
+            fx[1],
+            json!({"hue-saturation": 135, "saturation": 0.3}),
+            "{fx}"
+        );
+        assert_eq!(
+            fx[2],
+            json!({
+                "hue-saturation": 0,
+                "anim": {
+                    "hue": [
+                        {"t": "0s", "v": 0, "curve": "linear"},
+                        {"t": "1s", "v": 180}
+                    ],
+                    "lightness": [
+                        {"t": "0s", "v": 0, "curve": "linear"},
+                        {"t": "1s", "v": -0.5}
+                    ]
+                }
+            }),
+            "{fx}"
+        );
+        assert!(
+            import.mapping.unsupported.is_empty(),
+            "{:?}",
+            import.mapping.unsupported
+        );
+    }
+
+    #[test]
     fn levels_come_from_the_data_kept_for_them() {
         use crate::map::levels::IDENTITY;
         let rgb = [0.137_255, 1.0, 2.1, 0.0, 1.0];
