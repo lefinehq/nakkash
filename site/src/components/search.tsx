@@ -98,7 +98,7 @@ export const Search = component$(() => {
           <path d="M20 20l-4-4" />
         </svg>
         <span>Search</span>
-        <kbd>/</kbd>
+        <kbd>⌘K</kbd>
       </button>
       <dialog
         ref={dialog}

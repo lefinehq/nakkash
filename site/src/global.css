@@ -1,10 +1,10 @@
 /*
  * The site's styles, in order: the tokens (`styles/tokens.css`, the only
- * place a colour, size or duration is written), elements, the component
- * set, then the landing and the docs. `site/DESIGN.md` lists the rules.
+ * place a colour, line, size or duration is written), elements and the
+ * shared chrome, then the landing and the docs. `site/DESIGN.md` lists
+ * the rules.
  */
 @import "./styles/tokens.css";
 @import "./styles/base.css";
-@import "./styles/ui.css";
 @import "./styles/landing.css";
 @import "./styles/docs.css";

@@ -1,8 +1,9 @@
 /*
- * The design tokens: every colour, size, radius, shadow and duration the
- * site uses comes from here. `site/DESIGN.md` lists the rules they encode.
- * Components read tokens only; a literal colour or duration outside this
- * file is a bug.
+ * The design tokens of direction A (VoidZero-like): every colour, line,
+ * radius, shadow, size and duration the site uses is written here and
+ * nowhere else. `site/DESIGN.md` lists the rules they encode, and
+ * `scripts/check-design.mjs` fails the build on a border that does not
+ * come from a hairline token.
  */
 
 @font-face {
@@ -23,101 +24,76 @@
 :root {
   color-scheme: light;
 
-  /* Ground and ink. Ink is black at three strengths; body text uses
-     --ink or --ink-quiet, both above 4.5:1 on white. --ink-2 is for type
-     at 24 px and up, --ink-3 for marks that are not text. */
-  --ground: #ffffff;
-  --ink: rgba(0, 0, 0, 0.8);
-  --ink-quiet: rgba(0, 0, 0, 0.58);
-  --ink-2: rgba(0, 0, 0, 0.48);
-  --ink-3: rgba(0, 0, 0, 0.32);
-  --ink-solid: #1e1e1e;
-  --on-ink: #ffffff;
+  /* Ink. One near-black is both text on white and the dark band's ground. */
+  --white: #ffffff;
+  --ink: #16171d;
+  --ink-body: #3b3440;
+  --grey: #6f6878; /* small grey text on white, 5.4:1 */
+  --grey-d: #8f8898; /* grey text on the ink ground, 5.2:1 */
+  --on-d: rgba(255, 255, 255, 0.74);
+  --cream: #fbfaf7;
+  --tint: #f6f5f8; /* the one fill: hover rows, code on white */
 
-  /* Surfaces: fills, never lines. */
-  --fill: rgba(30, 30, 30, 0.04);
-  --fill-strong: rgba(30, 30, 30, 0.07);
-  --glass: rgba(255, 255, 255, 0.72);
-  --scrim: rgba(255, 255, 255, 0.6);
+  /* The one accent. */
+  --accent: #6c3bff;
+  --accent-soft: #efeaff;
+  --accent-on-d: #b39aff;
 
-  /* Pastels: the only hues. They appear as soft washes, never as dots. */
-  --pastel-periwinkle: #d3ddff;
-  --pastel-sky: #b8daff;
-  --pastel-lilac: #d6c1ff;
-  --pastel-iris: #c4c3ff;
-  --wash: linear-gradient(
-    120deg in oklch,
-    color-mix(in oklch, var(--pastel-sky) 70%, transparent),
-    color-mix(in oklch, var(--pastel-lilac) 60%, transparent) 55%,
-    transparent
-  );
-  --wash-soft: radial-gradient(
-    120% 90% at 0% 0% in oklch,
-    color-mix(in oklch, var(--pastel-periwinkle) 80%, transparent),
-    transparent 70%
-  );
-  --highlight: color-mix(in oklch, var(--pastel-lilac) 55%, transparent);
+  /* Hairlines: the only way the site draws a line. */
+  --line: #e5e4e7;
+  --line-d: #2e2b35;
+  --line-strong: #cfcbd5;
+  --hair: 1px solid var(--line);
+  --hair-d: 1px solid var(--line-d);
+  --hair-strong: 1px solid var(--line-strong);
+  --hair-accent: 1px solid var(--accent);
+  --hair-dash: 1px dashed var(--line-strong);
+  --hair-warn: 1px solid #d14b2f;
+  /* A marked code line: a 2 px accent bar on its left. */
+  --mark-bar: inset 2px 0 var(--accent);
 
-  /* Type: one family at one weight; hierarchy is size and grey. */
-  --font: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --weight: 400;
-  --text-display: clamp(2.25rem, 1.2rem + 3.6vw, 4rem);
-  --text-title: clamp(1.5rem, 1.1rem + 1.4vw, 2.25rem);
-  --text-lead: clamp(1.0625rem, 0.95rem + 0.45vw, 1.25rem);
-  --text-body: 1rem;
-  --text-small: 0.875rem;
-  --text-mono: 0.8125rem;
-  --leading-tight: 1.08;
-  --leading-title: 1.22;
-  --leading-body: 1.6;
-  --tracking-display: -0.025em;
-  --tracking-title: -0.015em;
+  /* Terminal colours (real output, coloured by kind). */
+  --term-bg: #111114;
+  --term-ink: #e6e3ea;
+  --term-note: #c9b8ff;
+  --term-ok: #8ce0a8;
+  --term-err: #ff9a8b;
+  --term-out: #cfcad6;
+  --term-dim: #8f8898;
 
-  /* Radii: pills, frames, small things. */
-  --radius-pill: 999px;
-  --radius-frame: 20px;
-  --radius-small: 10px;
+  /* Type. Display is 500, pulled tight; everything else is small. */
+  --f: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --m: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --display: clamp(38px, 4.4vw, 62px);
+  --display-track: -0.05em;
+  --h2: clamp(30px, 3.4vw, 48px);
+  --h2-track: -0.03em;
+  --h3: clamp(24px, 2.2vw, 30px);
+  --lead: 18px;
+  --body: 16px;
+  --small: 14px;
+  --label: 13px;
+  --tiny: 12px;
 
-  /* Space. The page gutter is the frame inset plus the caption inset, so
-     text inside a frame's caption and text on the page share one edge. */
-  --frame-inset: 8px;
-  --caption-inset: 24px;
-  --gutter: calc(var(--frame-inset) + var(--caption-inset));
-  --pill-pad: 16px;
-  --nav-h: 40px;
-  --nav-top: 12px;
-  --measure: 44rem;
-  --space-1: 0.5rem;
-  --space-2: 1rem;
-  --space-3: 1.5rem;
-  --space-4: 2.5rem;
-  --space-5: 4rem;
-  --space-6: clamp(5rem, 3rem + 6vw, 9rem);
+  /* Radii: small only. */
+  --r-1: 4px;
+  --r-2: 6px;
+  --r-3: 8px;
 
-  /* Shadows: soft and physical; the glass highlight is an inset top light,
-     not an outline. */
-  --shadow-pill: 0 1px 2px rgba(0, 0, 0, 0.04), 0 6px 20px rgba(0, 0, 0, 0.06),
-    inset 0 1px 0 rgba(255, 255, 255, 0.8);
-  --shadow-float: 0 2px 6px rgba(0, 0, 0, 0.04), 0 24px 60px rgba(0, 0, 0, 0.1);
-  --blur-glass: saturate(1.6) blur(18px);
+  /* Space and layout. */
+  --max: 1280px;
+  --pad: clamp(20px, 4vw, 56px);
+  --nav-h: 72px;
+  --measure: 72ch;
 
-  /* Motion: one curve; colour moves in 0.4 s, everything else in 0.45 s. */
-  --ease: ease;
-  --dur-colour: 0.4s;
-  --dur-move: 0.45s;
-  --hover-scale: 1.02;
-  --hover-blur: 8px;
-  --reveal-rise: 14px;
+  /* The one shadow: under a terminal card that floats on a colour field. */
+  --lift: 0 30px 60px -24px rgba(0, 0, 0, 0.55);
 
-  /* The one line the site draws: the focus ring. */
-  --focus: 2px solid var(--pastel-iris);
-  --focus-offset: 3px;
-}
+  /* Motion. */
+  --e: cubic-bezier(0.4, 0, 0.2, 1);
+  --e-out: cubic-bezier(0, 0, 0.2, 1);
+  --t-ui: 0.15s;
+  --t-reveal: 0.7s;
 
-@media (max-width: 640px) {
-  :root {
-    --caption-inset: 16px;
-    --nav-top: 8px;
-  }
+  --focus: 2px solid var(--accent);
 }

@@ -5,7 +5,8 @@ import { Footer } from "~/components/ui/footer";
 
 export default component$(() => {
   const loc = useLocation();
-  // The one motion system (`src/motion.ts`), started once the page is ready.
+  const path = loc.url.pathname;
+  // The one motion module (`src/motion.ts`), started once the page is ready.
   // eslint-disable-next-line qwik/no-use-visible-task -- it drives the DOM directly by design.
   useVisibleTask$(
     async () => {
@@ -19,7 +20,7 @@ export default component$(() => {
       <a class="skip" href="#content">
         Skip to content
       </a>
-      <Nav search={loc.url.pathname !== "/"} />
+      <Nav search={path.startsWith("/docs/")} here={path} />
       <Slot />
       <Footer />
     </>

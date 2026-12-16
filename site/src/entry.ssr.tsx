@@ -22,6 +22,9 @@ export default function (opts: RenderToStreamOptions) {
     // Use container attributes to set attributes on the html tag.
     containerAttributes: {
       lang: "en",
+      // Removed by `motion.ts`; until then (and without scripts) nothing
+      // waits for a reveal.
+      class: "no-js",
       ...opts.containerAttributes,
     },
     serverData: {
