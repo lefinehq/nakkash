@@ -88,7 +88,7 @@ export default component$(() => {
               <div class="term" data-tool>
                 <div class="term-bar">
                   <span class="who">agent</span>
-                  <span>session on rich.json</span>
+                  <span class="file">session on rich.json</span>
                   <span class="sp" />
                   <a href={`${PROOF}hero-session.json`}>recorded</a>
                   <button class="term-copy" type="button" aria-label="Copy the command">

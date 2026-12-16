@@ -675,3 +675,13 @@
     filter: none;
   }
 }
+.term-bar > span:not(.sp) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 420px) {
+  .term-bar .file {
+    display: none;
+  }
+}
