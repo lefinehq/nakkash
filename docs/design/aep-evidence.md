@@ -933,7 +933,7 @@ Older `.aep` projects store `ADBE Gaussian Blur` ("Gaussian Blur (Legacy)") with
 
 ## Emboss
 
-`ADBE Emboss` stores `-0000` (layer input), `-0001` (Direction, angle degrees clockwise from up), `-0002` (Relief, px `0..=1000`, default `1`), `-0003` (Contrast, percent `0..=32767`, default `100`), `-0004` (Blend With Original, percent `0..=100`, default `0`), plus optional `ADBE Effect Built In Params`. Five corpus templates carry it (`m561` on an `overlay`-blended adjustment layer with `Relief = 4.2`, `Contrast = 153`; `m591`, `m593`, `m782`, and `m784` inside chromatic flare comps).
+The emboss effect stores `-0000` (layer input), `-0001` (Direction, angle degrees clockwise from up), `-0002` (Relief, px `0..=1000`, default `1`), `-0003` (Contrast, percent `0..=32767`, default `100`), `-0004` (Blend With Original, percent `0..=100`, default `0`), plus optional built-in compositing parameters. Five corpus templates carry it (`m561` on an `overlay`-blended adjustment layer with `Relief = 4.2`, `Contrast = 153`; `m591`, `m593`, `m782`, and `m784` inside chromatic flare comps).
 
 | Belief | Evidence | Held, 2026-12-16 |
 |---|---|---|
@@ -941,7 +941,7 @@ Older `.aep` projects store `ADBE Gaussian Blur` ("Gaussian Blur (Legacy)") with
 
 ## Path stroke
 
-`ADBE Stroke` stores `-0000` (layer input), `-0001` (Path mask reference, `0` when explicit None, or omitted when defaulting to mask 1), `-0010` (All Masks, checkbox default `false`), `-0011` (Stroke Sequentially, checkbox default `true`), `-0002` (Color), `-0003` (Brush Size, `0..=200`), `-0004` (Brush Hardness, `0..=0.95` default `0.75`), `-0005` (Opacity, `0..=1` default `1`), `-0008` (Start, `%`), `-0009` (End, `%`), `-0006` (Spacing, `%` default `15`), and `-0007` (Paint Style popup `1..=3`: On Original Image, On Transparent, Reveal Original Image). Five corpus templates carry it (`m553`, `m555`, `m594`, `m595`, `m738`).
+The mask-stroke effect stores `-0000` (layer input), `-0001` (Path mask reference, `0` when explicit None, or omitted when defaulting to mask 1), `-0010` (All Masks, checkbox default `false`), `-0011` (Stroke Sequentially, checkbox default `true`), `-0002` (Color), `-0003` (Brush Size, `0..=200`), `-0004` (Brush Hardness, `0..=0.95` default `0.75`), `-0005` (Opacity, `0..=1` default `1`), `-0008` (Start, `%`), `-0009` (End, `%`), `-0006` (Spacing, `%` default `15`), and `-0007` (Paint Style popup `1..=3`: On Original Image, On Transparent, Reveal Original Image). Five corpus templates carry it (`m553`, `m555`, `m594`, `m595`, `m738`).
 
 | Belief | Evidence | Held, 2026-12-16 |
 |---|---|---|
