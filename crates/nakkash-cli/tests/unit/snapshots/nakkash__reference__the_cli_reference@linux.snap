@@ -1383,12 +1383,16 @@ expression: text
           "defaults": [],
           "possible_values": [
             {
+              "name": "h264",
+              "help": null
+            },
+            {
               "name": "av1",
               "help": null
             }
           ],
           "conflicts_with": [],
-          "help": "The codec of a video file; the first this build has of H.264 and AV1 when not given",
+          "help": "The codec of a video file; when not given, H.264 where this machine encodes it (the system's encoder, or the library `nakkash codecs fetch` keeps), else AV1",
           "long_help": null
         },
         {
@@ -3328,6 +3332,34 @@ expression: text
               "long_help": null
             }
           ],
+          "commands": []
+        }
+      ]
+    },
+    {
+      "name": "codecs",
+      "path": "nakkash codecs",
+      "usage": "Usage: nakkash codecs [OPTIONS] <COMMAND>",
+      "about": "Codec libraries: fetch the H.264 library where the system has no encoder of its own, and list what is kept (D184)",
+      "long_about": null,
+      "args": [],
+      "commands": [
+        {
+          "name": "fetch",
+          "path": "nakkash codecs fetch",
+          "usage": "Usage: nakkash codecs fetch [OPTIONS]",
+          "about": "Download the H.264 library for this platform from its maker into the cache, checked against its pinned hash; renders then encode H.264 by default. The only codec command that reaches the network",
+          "long_about": null,
+          "args": [],
+          "commands": []
+        },
+        {
+          "name": "list",
+          "path": "nakkash codecs list",
+          "usage": "Usage: nakkash codecs list [OPTIONS]",
+          "about": "Print which codec libraries the cache holds and which codec a render uses by default",
+          "long_about": null,
+          "args": [],
           "commands": []
         }
       ]

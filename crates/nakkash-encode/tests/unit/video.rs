@@ -30,7 +30,14 @@ fn write(path: &Path, count: u32) -> Vec<u8> {
 
 /// Writes `count` frames of a moving bar in `codec`.
 fn write_in(path: &Path, count: u32, codec: Codec) -> Vec<u8> {
-    let mut writer = VideoWriter::create(path, SPEC, codec, VideoQuality::Web).unwrap();
+    let mut writer = VideoWriter::create(
+        path,
+        SPEC,
+        codec,
+        VideoQuality::Web,
+        &CodecLibraries::none(),
+    )
+    .unwrap();
     for frame in 0..count {
         let mut rgba = [20, 20, 60, 255].repeat(48 * 32);
         for y in 0..32 {
@@ -60,6 +67,7 @@ fn an_unknown_extension_names_the_known_ones() {
         SPEC,
         Codec::Av1,
         VideoQuality::Web,
+        &CodecLibraries::none(),
     )
     .err()
     .unwrap();
@@ -76,6 +84,7 @@ fn an_empty_spec_is_refused(#[case] spec: VideoSpec) {
         spec,
         Codec::Av1,
         VideoQuality::Web,
+        &CodecLibraries::none(),
     )
     .err()
     .unwrap();
@@ -85,7 +94,14 @@ fn an_empty_spec_is_refused(#[case] spec: VideoSpec) {
 #[test]
 fn a_frame_of_another_size_is_refused() {
     let path = scratch("size").join("a.mp4");
-    let mut writer = VideoWriter::create(&path, SPEC, Codec::Av1, VideoQuality::Web).unwrap();
+    let mut writer = VideoWriter::create(
+        &path,
+        SPEC,
+        Codec::Av1,
+        VideoQuality::Web,
+        &CodecLibraries::none(),
+    )
+    .unwrap();
     let err = writer.push(&[0; 16]).unwrap_err();
     assert!(err.message.contains("16 bytes"), "{}", err.message);
 }
@@ -185,6 +201,7 @@ fn av1_is_refused_in_quicktime() {
         SPEC,
         Codec::Av1,
         VideoQuality::Web,
+        &CodecLibraries::none(),
     )
     .err()
     .unwrap();
@@ -201,6 +218,7 @@ fn prores_goes_in_quicktime_at_one_quality() {
         SPEC,
         Codec::ProRes,
         VideoQuality::Master,
+        &CodecLibraries::none(),
     )
     .err()
     .unwrap();
@@ -208,9 +226,15 @@ fn prores_goes_in_quicktime_at_one_quality() {
         err.expected.as_deref(),
         Some("a `.mov` file for ProRes 4444")
     );
-    let err = VideoWriter::create(&dir.join("a.mov"), SPEC, Codec::ProRes, VideoQuality::Web)
-        .err()
-        .unwrap();
+    let err = VideoWriter::create(
+        &dir.join("a.mov"),
+        SPEC,
+        Codec::ProRes,
+        VideoQuality::Web,
+        &CodecLibraries::none(),
+    )
+    .err()
+    .unwrap();
     assert_eq!(err.message, "unknown video quality for ProRes 4444 `web`");
     assert_eq!(Codec::ProRes.default_quality(), VideoQuality::Master);
 }
@@ -219,7 +243,14 @@ fn prores_goes_in_quicktime_at_one_quality() {
 #[test]
 fn prores_writes_a_quicktime_file_with_alpha() {
     let path = scratch("prores").join("clear.mov");
-    let mut writer = VideoWriter::create(&path, SPEC, Codec::ProRes, VideoQuality::Master).unwrap();
+    let mut writer = VideoWriter::create(
+        &path,
+        SPEC,
+        Codec::ProRes,
+        VideoQuality::Master,
+        &CodecLibraries::none(),
+    )
+    .unwrap();
     // A clear frame with an opaque bar.
     for frame in 0..3usize {
         let mut rgba = [0u8; 4].repeat(48 * 32);
@@ -258,7 +289,14 @@ fn tone() -> Soundtrack {
 /// The index of a video of 30 frames with [`tone`] as its sound.
 #[cfg(target_os = "macos")]
 fn with_sound(path: &Path, codec: Codec) -> (Moov, Vec<u8>) {
-    let mut writer = VideoWriter::create(path, SPEC, codec, codec.default_quality()).unwrap();
+    let mut writer = VideoWriter::create(
+        path,
+        SPEC,
+        codec,
+        codec.default_quality(),
+        &CodecLibraries::none(),
+    )
+    .unwrap();
     writer.set_sound(&tone()).unwrap();
     for _ in 0..30 {
         writer.push(&[20, 20, 60, 255].repeat(48 * 32)).unwrap();
@@ -322,7 +360,14 @@ fn an_mp4_file_holds_aac_with_its_priming_edited_out() {
 #[test]
 fn an_mp4_file_without_an_aac_encoder_refuses_sound() {
     let path = scratch("no-aac").join("tone.mp4");
-    let mut writer = VideoWriter::create(&path, SPEC, Codec::Av1, VideoQuality::Web).unwrap();
+    let mut writer = VideoWriter::create(
+        &path,
+        SPEC,
+        Codec::Av1,
+        VideoQuality::Web,
+        &CodecLibraries::none(),
+    )
+    .unwrap();
     let refused = writer.set_sound(&tone()).unwrap_err();
     assert!(refused.to_string().contains(".mov"), "{refused}");
 }

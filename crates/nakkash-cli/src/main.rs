@@ -357,8 +357,9 @@ enum Command {
         /// such frame by up to a level.
         #[arg(long)]
         dither: bool,
-        /// The codec of a video file; the first this build has of H.264 and
-        /// AV1 when not given.
+        /// The codec of a video file; when not given, H.264 where this
+        /// machine encodes it (the system's encoder, or the library `nakkash
+        /// codecs fetch` keeps), else AV1.
         #[arg(long, value_parser = PossibleValuesParser::new(<Codec as VariantNames>::VARIANTS))]
         codec: Option<String>,
         /// What a video file is for: `draft` to check timing, `web` to
@@ -628,6 +629,12 @@ enum Command {
         #[command(subcommand)]
         command: FontsCommand,
     },
+    /// Codec libraries: fetch the H.264 library where the system has no
+    /// encoder of its own, and list what is kept (D184).
+    Codecs {
+        #[command(subcommand)]
+        command: commands::codecs::CodecsCommand,
+    },
     /// Learned models: fetch and check them, then preview and bake what a
     /// scene asks of them (D80).
     #[cfg(feature = "ml")]
@@ -708,7 +715,7 @@ impl Command {
             Command::Ml { command } => command.file(),
             Command::Skill { command } => return command.file(),
             Command::Fuzz { command } => return command.file(),
-            Command::Probe => return None,
+            Command::Probe | Command::Codecs { .. } => return None,
         })
     }
 }
@@ -993,6 +1000,7 @@ fn main() -> ExitCode {
         ),
         Command::Probe => commands::probe::run(),
         Command::Skill { command } => command.run(),
+        Command::Codecs { command } => command.run(),
         Command::Trace(args) => commands::trace::run(&args),
         Command::Fuzz { command } => command.run(cli.stats),
         #[cfg(feature = "ml")]

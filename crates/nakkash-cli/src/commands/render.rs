@@ -6,7 +6,9 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::str::FromStr;
 
-use nakkash_encode::{Codec, Container, Soundtrack, VideoQuality, VideoSpec, VideoWriter};
+use nakkash_encode::{
+    Codec, CodecLibraries, Container, Soundtrack, VideoQuality, VideoSpec, VideoWriter,
+};
 use nakkash_engine::telemetry::timing::timed;
 use nakkash_engine::{Diagnostic, Kind, Quality, RenderOptions, Result, Session};
 
@@ -61,6 +63,18 @@ impl FromStr for Frames {
 /// The name of frame `frame`'s file: `frame-00042.png`.
 pub fn file_name(frame: u32) -> String {
     format!("frame-{frame:05}.png")
+}
+
+/// The codec libraries the cache keeps for this platform ([D184]).
+///
+/// # Errors
+/// A diagnostic when the cache cannot be found, or a kept library's bytes
+/// are not its pin's.
+///
+/// [D184]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D184-h-264-on-linux-from-a-fetched-library.md
+pub fn codec_libraries() -> Result<CodecLibraries> {
+    let cache = nakkash_fonts::Cache::user()?;
+    CodecLibraries::in_store(&nakkash_encode::h264::codec_store(cache.root()))
 }
 
 /// How a video file is encoded, as asked for; unset parts take the defaults.
@@ -380,7 +394,16 @@ pub fn video(
     encoding: Encoding,
 ) -> Result<Written> {
     let fps = session.scene().root.fps;
-    let codec = encoding.codec.unwrap_or_default();
+    let libraries = codec_libraries()?;
+    let codec = encoding
+        .codec
+        .unwrap_or_else(|| Codec::preferred(&libraries));
+    if encoding.codec.is_none() && codec == Codec::Av1 {
+        eprintln!(
+            "note: encoding AV1 in software, which is slow; `{}` once makes H.264 the default",
+            nakkash_encode::h264::FETCH_COMMAND
+        );
+    }
     let quality = encoding.quality.unwrap_or(codec.default_quality());
     // The sound of the frames drawn, when the scene plays any.
     let sound = match session.plays_sound()? {
@@ -408,7 +431,7 @@ pub fn video(
                         height: size.1,
                         fps,
                     };
-                    let mut created = VideoWriter::create(out, spec, codec, quality)?;
+                    let mut created = VideoWriter::create(out, spec, codec, quality, &libraries)?;
                     if let Some(sound) = &sound {
                         created.set_sound(sound)?;
                     }

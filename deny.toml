@@ -32,7 +32,16 @@ allow = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.
 confidence-threshold = 0.93
 # Mozilla's root certificates, which the font fetcher's HTTP client trusts
 # (D39), are data under a permissive data licence.
-exceptions = [{ crate = "webpki-roots", allow = ["CDLA-Permissive-2.0"] }]
+# The pure-Rust bzip2 decoder that unpacks the fetched H.264 library (D184)
+# keeps bzip2's own permissive licence.
+exceptions = [
+  { crate = "webpki-roots", allow = [
+    "CDLA-Permissive-2.0",
+  ] },
+  { crate = "libbz2-rs-sys", allow = [
+    "bzip2-1.0.6",
+  ] },
+]
 
 [bans]
 multiple-versions = "warn"

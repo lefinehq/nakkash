@@ -273,8 +273,14 @@ mod h264 {
             height: h as u32,
             fps: 30.0,
         };
-        let mut writer =
-            VideoWriter::create(&path, spec, Codec::H264, VideoQuality::Master).unwrap();
+        let mut writer = VideoWriter::create(
+            &path,
+            spec,
+            Codec::H264,
+            VideoQuality::Master,
+            &nakkash_encode::CodecLibraries::none(),
+        )
+        .unwrap();
         let pixel = |frame: usize, x: usize, y: usize| -> [u8; 4] {
             if y < 64 && x / 64 == frame {
                 return [255, 255, 255, 255];
