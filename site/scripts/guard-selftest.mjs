@@ -1,0 +1,87 @@
+// Proves the design guard catches what it is for: plants one fault of each
+// kind into a copy of the built landing and fails unless the guard reports
+// every one of them, and reports nothing on the copy before planting.
+// Run after the build (`pnpm build` runs it).
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { checkDesign } from "./check-design.mjs";
+
+const DIST = new URL("../dist/", import.meta.url).pathname;
+const REPO = join(DIST, "..", "..");
+
+function run(dir) {
+  const html = readFileSync(join(dir, "index.html"), "utf8");
+  const pages = new Map([[join(dir, "index.html"), { route: "/", html, ids: new Set() }]]);
+  const problems = [];
+  checkDesign({ DIST: dir, pages, problems, repo: REPO });
+  return problems;
+}
+
+function copy() {
+  const dir = mkdtempSync(join(tmpdir(), "nakkash-guard-"));
+  cpSync(join(DIST, "index.html"), join(dir, "index.html"));
+  cpSync(join(DIST, "numbers.json"), join(dir, "numbers.json"));
+  return dir;
+}
+
+const clean = copy();
+const base = run(clean);
+rmSync(clean, { recursive: true });
+if (base.length) {
+  console.error(`Guard self-test: the unplanted landing already fails:\n  ${base.join("\n  ")}`);
+  process.exit(1);
+}
+
+const plants = [
+  {
+    what: "a border outside the hairline tokens",
+    plant: (d) => writeFileSync(join(d, "x.css"), ".cell{border:1px solid #ddd}"),
+    expect: /a line outside the hairline tokens/,
+  },
+  {
+    what: "a dot separator",
+    plant: (d) => edit(d, (h) => h.replace("</h1>", "</h1><p>Rust · scenes</p>")),
+    expect: /"·"\/"•"/,
+  },
+  {
+    what: "Inter as a font",
+    plant: (d) => writeFileSync(join(d, "y.css"), "body{font-family:Geist,Inter,sans-serif}"),
+    expect: /Inter in body/,
+  },
+  {
+    what: "an unsourced number",
+    plant: (d) => edit(d, (h) => h.replace("</h1>", "</h1><p>Renders 120 frames a second</p>")),
+    expect: /has a digit outside the numbers ledger/,
+  },
+  {
+    what: "a second primary button",
+    plant: (d) => edit(d, (h) => h.replace("</h1>", '</h1><a class="btn btn-primary" data-primary href="/">Go</a>')),
+    expect: /2 primary actions/,
+  },
+  {
+    what: "a frame inside a frame",
+    plant: (d) => edit(d, (h) => h.replace("</h1>", "</h1><div data-frame><div data-frame>x</div></div>")),
+    expect: /a frame inside a frame/,
+  },
+];
+
+function edit(d, f) {
+  const p = join(d, "index.html");
+  writeFileSync(p, f(readFileSync(p, "utf8")));
+}
+
+let failed = 0;
+for (const p of plants) {
+  const d = copy();
+  p.plant(d);
+  const found = run(d).filter((x) => p.expect.test(x));
+  rmSync(d, { recursive: true });
+  console.log(`  ${found.length ? "caught" : "MISSED"}  ${p.what}${found.length ? `: ${found[0].slice(0, 110)}` : ""}`);
+  if (!found.length) failed++;
+}
+if (failed) {
+  console.error(`Guard self-test: ${failed} planted fault(s) not caught.`);
+  process.exit(1);
+}
+console.log(`Guard self-test: all ${plants.length} planted faults caught, the clean landing passes.`);

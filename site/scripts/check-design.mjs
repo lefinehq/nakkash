@@ -1,13 +1,18 @@
 // The design guard, run by `check-site.mjs` on the built site. It fails
-// the build on the things the redesign removed (see `site/DESIGN.md`):
+// the build on what direction A (`site/DESIGN.md`) rules out:
 //
-// - a CSS border that is not `0`/`none` outside a focus rule, a ring
-//   drawn with a spread-only shadow, or an outline outside focus;
+// - a line drawn any way but a hairline token: a CSS border whose value is
+//   not `0`/`none` or `var(--hair…)`, a `border-color` that is not a line
+//   token, an outline outside focus, a box-shadow that is not a token
+//   (`--lift`, `--mark-bar`) or is a ring;
+// - Inter anywhere the site sets type: CSS (`font-family`, `font`,
+//   `@font-face`), inline styles, canvas fonts in scripts, font files;
 // - "·" or "•" anywhere in the built pages' bodies but the repository's
 //   own Markdown (the doc body and the headings taken from it, marked
 //   `data-authored`, where "·" is a multiplication sign);
-// - on the landing: more than 350 words, more than 45 on the first screen
+// - on the landing: 350 words or more, more than 45 on the first screen
 //   (`data-first-screen`), an h1 outside 3–7 words, a subline over 15;
+//   terminal and tool text (`data-tool`) is real output, counted apart;
 // - a digit on the landing outside a `data-n` element, a `data-n` element
 //   whose text is not its ledger entry, a ledger entry whose source file is
 //   missing or does not hold the value (`/numbers.json`);
@@ -91,7 +96,14 @@ function cssFiles(dir) {
 }
 
 const BORDER_PROP = /^border(-(top|right|bottom|left|block|inline)(-(start|end))?)?(-(width|style))?$/;
+const COLOR_PROP = /^border(-(top|right|bottom|left|block|inline)(-(start|end))?)?-color$/;
 const ALLOWED = /^(0(px|rem|em)?|none|hidden)(\s|$|!)/;
+const HAIR = /^var\(--hair(-[a-z]+)?\)(\s*!important)?$/;
+const LINE_COLOR = /^(var\(--(line|line-d|line-strong|accent)\)|transparent|currentcolor)(\s*!important)?$/;
+const SHADOW = /^(none|var\(--(lift|mark-bar)\))(\s*!important)?$/;
+const INTER = /(^|[\s,"'(])inter(\s+variable|\s+display)?(["'\s,)]|$)/i;
+
+let inter = 0;
 
 function checkCss(css, where, problems) {
   const clean = css.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -104,25 +116,42 @@ function checkCss(css, where, problems) {
       if (i < 0) continue;
       const prop = decl.slice(0, i).trim().toLowerCase();
       const value = decl.slice(i + 1).trim().toLowerCase();
-      if (BORDER_PROP.test(prop) && !ALLOWED.test(value) && !focus) {
-        problems.push(`${where}: a border (${selector} { ${prop}: ${value} }); use a fill or spacing`);
+      if (prop.startsWith("--")) continue;
+      if (BORDER_PROP.test(prop) && !ALLOWED.test(value) && !HAIR.test(value) && !focus) {
+        problems.push(`${where}: a line outside the hairline tokens (${selector} { ${prop}: ${value} }); use var(--hair…)`);
+        count++;
+      }
+      if (COLOR_PROP.test(prop) && !LINE_COLOR.test(value)) {
+        problems.push(`${where}: a border colour that is not a line token (${selector} { ${prop}: ${value} })`);
         count++;
       }
       if (prop === "outline" && !focus && !ALLOWED.test(value)) {
         problems.push(`${where}: an outline outside focus (${selector})`);
         count++;
       }
-      if (prop === "box-shadow" && !focus && /(^|,)\s*(inset\s+)?0(px)?\s+0(px)?\s+0(px)?\s+[1-9]/.test(value)) {
-        problems.push(`${where}: a ring drawn as a shadow (${selector})`);
+      if (prop === "box-shadow" && !focus && !SHADOW.test(value)) {
+        problems.push(`${where}: a shadow that is not a token (${selector} { box-shadow: ${value} }); cells have no shadow`);
         count++;
+      }
+      if ((prop === "font-family" || prop === "font") && INTER.test(value)) {
+        problems.push(`${where}: Inter in ${selector} { ${prop}: ${value} }; the site is set in Geist`);
+        inter++;
       }
     }
   }
   return count;
 }
 
-export function checkDesign({ DIST, pages, problems }) {
-  const REPO = join(DIST, "..", "..");
+function allFiles(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = join(dir, e.name);
+    return e.isDirectory() ? (e.name === "pagefind" ? [] : allFiles(p)) : [p];
+  });
+}
+
+export function checkDesign({ DIST, pages, problems, repo }) {
+  const REPO = repo ?? join(DIST, "..", "..");
+  inter = 0;
   const rel = (f) => relative(DIST, f);
   let borders = 0;
 
@@ -134,6 +163,30 @@ export function checkDesign({ DIST, pages, problems }) {
     }
     for (const m of page.html.matchAll(/\sstyle="([^"]*)"/g)) {
       borders += checkCss(`x{${decode(m[1])}}`, `${rel(file)} style=""`, problems);
+    }
+  }
+
+  // -------------------------------------------------------------- Inter
+  for (const file of allFiles(DIST)) {
+    if (/inter/i.test(file.split("/").pop()) && /\.(woff2?|ttf|otf)$/i.test(file)) {
+      problems.push(`${rel(file)}: an Inter font file in the build`);
+      inter++;
+    }
+    if (file.endsWith(".js")) {
+      for (const m of readFileSync(file, "utf8").matchAll(/font[^;\n]{0,120}/gi)) {
+        if (INTER.test(m[0].replace(/^font\w*/i, ""))) {
+          problems.push(`${rel(file)}: Inter set as a font in a script ("${m[0].slice(0, 60)}")`);
+          inter++;
+        }
+      }
+    }
+  }
+  for (const [file, page] of pages) {
+    for (const m of page.html.matchAll(/<link[^>]+href="([^"]+)"/g)) {
+      if (/inter/i.test(m[1].split("/").pop()) && /font|woff|ttf/i.test(m[0])) {
+        problems.push(`${rel(file)}: links an Inter font (${m[1]})`);
+        inter++;
+      }
     }
   }
 
@@ -199,6 +252,7 @@ export function checkDesign({ DIST, pages, problems }) {
   const html = readFileSync(landingFile, "utf8");
   let total = 0;
   let first = 0;
+  let tool = 0;
   let traced = 0;
   const h1 = [];
   const lead = [];
@@ -207,8 +261,11 @@ export function checkDesign({ DIST, pages, problems }) {
       const inBody = stack.some((e) => e.tag === "body");
       if (!inBody) return;
       const n = words(text);
-      total += n;
-      if (stack.some((e) => "data-first-screen" in e.attrs)) first += n;
+      if (stack.some((e) => "data-tool" in e.attrs)) tool += n;
+      else {
+        total += n;
+        if (stack.some((e) => "data-first-screen" in e.attrs)) first += n;
+      }
       if (stack.some((e) => e.tag === "h1")) h1.push(text);
       if (stack.some((e) => e.tag === "p" && /\blead\b/.test(e.attrs.class ?? ""))) lead.push(text);
       const owner = [...stack].reverse().find((e) => "data-n" in e.attrs);
@@ -227,12 +284,12 @@ export function checkDesign({ DIST, pages, problems }) {
       } else traced++;
     },
   });
-  if (total > 350) problems.push(`landing: ${total} words; the page keeps under 350`);
+  if (total >= 350) problems.push(`landing: ${total} words; the page keeps under 350`);
   if (first > 45) problems.push(`landing: ${first} words on the first screen; at most 45`);
   const h1Words = words(h1.join(" "));
   if (h1Words < 3 || h1Words > 7) problems.push(`landing: the h1 has ${h1Words} words; 3 to 7`);
   const leadWords = words(lead.join(" "));
   if (leadWords > 15) problems.push(`landing: the subline has ${leadWords} words; at most 15`);
 
-  return `landing ${total} words (first screen ${first}, h1 ${h1Words}, subline ${leadWords}), ${traced} numerals traced to the ledger, ${borders} borders, ${dots} dots.`;
+  return `landing ${total} words and ${tool} of tool output (first screen ${first}, h1 ${h1Words}, subline ${leadWords}), ${traced} numerals traced to the ledger, ${borders} off-token lines, ${inter} Inter, ${dots} dots.`;
 }
