@@ -47,8 +47,8 @@ use crate::pictures::Still;
 use nakkash_format::shorthand::Shutter;
 use nakkash_scene::space::{self, View};
 use nakkash_scene::{
-    CompGraph, ContentState, FrameState, ItemState, Moment, Need, Node as GraphNode, NodeMoment,
-    NodeState, SceneGraph,
+    CompGraph, ContentState, FrameState, GlyphState, ItemState, Moment, Need, Node as GraphNode,
+    NodeMoment, NodeState, SceneGraph,
 };
 
 /// How closely curves are flattened into the outlines this module builds
@@ -1124,7 +1124,8 @@ fn blurs(node: &GraphNode) -> bool {
 const MOVED_GROWTH: u32 = 2;
 
 /// Node `i` of the canvas `at` blurred along its motion ([D57]), over the
-/// canvas's open shutter. Its corners' travel over the shutter, in px,
+/// canvas's open shutter. How far its corners, or its glyphs' under its
+/// text's animators, travel over the shutter, in px ([`travel`]),
 /// decides the number of moments `n`: the shutter's samples, up to
 /// [`Shutter::MAX_GROWTH`] times as many. Whether it draws is decided at
 /// the frame: a moment outside its span still moves it, with its drawing
@@ -1218,7 +1219,7 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
         false => Shutter::MAX_GROWTH,
     };
     let most = shutter.samples * growth;
-    let travel = travel(&opens.node, &closes.node).ceil();
+    let travel = travel(&opens, &closes).ceil();
     let n = match travel.is_finite() {
         true => (travel.min(f64::from(most)) as u32).max(shutter.samples),
         false => most,
@@ -1338,9 +1339,16 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
     }))
 }
 
+/// How far, in px of the canvas, a node moves from `from` to `to`: the
+/// most any corner of its box moves, or any corner of a glyph its text's
+/// animators place ([`glyph_travel`]).
+fn travel(from: &NodeMoment, to: &NodeMoment) -> f64 {
+    glyph_travel(from, to).max(box_travel(&from.node, &to.node))
+}
+
 /// How far, in px of the canvas, the corners of a node's box move from
 /// `from` to `to`: the most any of them moves.
-fn travel(from: &NodeState, to: &NodeState) -> f64 {
+fn box_travel(from: &NodeState, to: &NodeState) -> f64 {
     // A 3D node's corners as the camera sees them; one behind the camera
     // counts as far, so the layer takes the most samples.
     let corners = |node: &NodeState| {
@@ -1382,6 +1390,56 @@ fn travel(from: &NodeState, to: &NodeState) -> f64 {
         .zip(corners(to))
         .map(|(a, b)| a.distance(b))
         .fold(pins, f64::max)
+}
+
+/// How far, in px of the canvas, the corners of a text node's glyphs move
+/// from `from` to `to` where its animators place them: each glyph's box
+/// from its origin across its advance and up by its run's size, moved by
+/// its state and, on a 3D layer, carried to its depth as the camera of
+/// each moment sees it ([`View::in_depth`]). Animators move glyphs, not
+/// the layer, so the layer's box can stand still while its glyphs sweep
+/// the frame; 0 when no animator moves them. A glyph its plane cannot show
+/// at either end is left out.
+fn glyph_travel(from: &NodeMoment, to: &NodeMoment) -> f64 {
+    let (ContentState::Text { text, glyphs: a }, ContentState::Text { glyphs: b, .. }) =
+        (&from.node.content, &to.node.content)
+    else {
+        return 0.0;
+    };
+    if a.is_empty() || a.len() != b.len() {
+        return 0.0;
+    }
+    // Where a point of glyph `g`'s layout lands on the canvas at one end.
+    let lands = |m: &NodeMoment, g: &GlyphState, p: nakkash_raster::kurbo::Point| {
+        let node = &m.node;
+        let map = match (node.space, g.depth != 0.0) {
+            (Some(world), true) => m.view.in_depth(world, g.depth)?,
+            _ => Affine::IDENTITY,
+        };
+        let p = map * g.transform * p;
+        match node.plane {
+            None => Some(node.transform * p),
+            Some(plane) => space::project(plane, p),
+        }
+    };
+    let boxes = text.layout.runs.iter().flat_map(|run| {
+        run.glyphs
+            .iter()
+            .map(move |g| Rect::new(g.x, g.y - run.size, g.x + g.advance, g.y))
+    });
+    boxes
+        .zip(a.iter().zip(b))
+        .filter(|(_, (a, b))| a.opacity > 0.0 || b.opacity > 0.0)
+        .flat_map(|(r, (a, b))| {
+            [(r.x0, r.y0), (r.x1, r.y0), (r.x1, r.y1), (r.x0, r.y1)].map(|(x, y)| {
+                let p = nakkash_raster::kurbo::Point::new(x, y);
+                match (lands(from, a, p), lands(to, b, p)) {
+                    (Some(p), Some(q)) => p.distance(q),
+                    _ => 0.0,
+                }
+            })
+        })
+        .fold(0.0, f64::max)
 }
 
 /// The space a collapsed flat shape or text layer's effects run in (D120):
