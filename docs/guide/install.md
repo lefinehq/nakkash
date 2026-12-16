@@ -10,6 +10,18 @@ nakkash is built from source for now: clone the repository and build the `nakkas
 - **A Rust toolchain from `rustup`.** The repository pins its version in [`rust-toolchain.toml`](../../rust-toolchain.toml), so `rustup` installs the right one the first time you build.
 - **A C compiler**, which a few dependencies use to build their native parts: the command line tools on macOS (`xcode-select --install`), or `build-essential` or your distribution's equivalent on Linux.
 
+```sh tab="macOS"
+xcode-select --install
+```
+
+```sh tab="Debian, Ubuntu"
+sudo apt install build-essential
+```
+
+```sh tab="Fedora"
+sudo dnf install gcc
+```
+
 Nothing else is needed at run time: the AV1 encoder is compiled in, fonts are read by nakkash itself, and the family `Inter Variable` ships built in.
 
 ## Build

@@ -1,26 +1,33 @@
-import { component$ } from "@builder.io/qwik";
+import { component$, Slot } from "@builder.io/qwik";
 import type { Page } from "~/content/page";
 
-/** A document: its header, body, contents, and the pages around it. */
+const ARROW_L = <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg>;
+const ARROW_R = <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg>;
+
+/**
+ * A document: where it sits, its title and status, the body, then the
+ * pages before and after it; "On this page" on the right follows the
+ * scroll (`motion.ts`). A route may put its own block above the body.
+ */
 export const DocPage = component$((props: { page: Page }) => {
   const page = props.page;
-  const toc = page.toc;
+  const toc = page.toc.filter((h) => h.level <= 3);
   return (
     <>
       <main id="content" class="doc">
         <article {...(page.search ? { "data-pagefind-body": "" } : {})}>
           <header class="doc-header">
-            {page.group && <p class="eyebrow">{page.group}</p>}
+            {page.group && (
+              <p class="label" data-pagefind-ignore>
+                // {page.group.toLowerCase()}
+              </p>
+            )}
             <h1 data-pagefind-meta="title" data-authored>
               {page.title}
             </h1>
             {(page.status || page.date) && (
               <p class="doc-status" data-pagefind-ignore>
-                {page.status && (
-                  <span class={["status", `status-${page.status.toLowerCase()}`]}>
-                    {page.status}
-                  </span>
-                )}
+                {page.status && <span class={["tag", `status-${page.status.toLowerCase()}`]}>{page.status}</span>}
                 {page.date && <time>{page.date}</time>}
               </p>
             )}
@@ -31,40 +38,46 @@ export const DocPage = component$((props: { page: Page }) => {
               <TocList toc={toc} />
             </details>
           )}
+          <Slot />
           {/* The body is the repository's Markdown; the end marker tells the
               site check where authored text stops and chrome resumes. */}
           <div class="prose" data-prose dangerouslySetInnerHTML={page.html} />
           <template data-prose-end />
         </article>
         <footer class="doc-footer" data-pagefind-ignore>
-          <p class="source-links">
-            <a href={page.editUrl}>Edit this page</a>
-            <a href={page.sourceUrl}>View the source</a>
-          </p>
           <nav class="pager" aria-label="Previous and next">
             {page.prev ? (
               <a class="prev" href={page.prev.route}>
-                <span>Previous</span>
-                {page.prev.title}
+                <span class="label">{ARROW_L} Previous</span>
+                <span class="pager-t">{page.prev.title}</span>
               </a>
             ) : (
               <span />
             )}
-            {page.next && (
+            {page.next ? (
               <a class="next" href={page.next.route}>
-                <span>Next</span>
-                {page.next.title}
+                <span class="label">Next {ARROW_R}</span>
+                <span class="pager-t">{page.next.title}</span>
               </a>
+            ) : (
+              <span />
             )}
           </nav>
+          <p class="source-links">
+            <a href={page.editUrl}>Edit this page</a>
+            <a href={page.sourceUrl}>View the Markdown</a>
+            <a href="/llms.txt">llms.txt</a>
+          </p>
         </footer>
       </main>
-      {toc.length > 0 && (
-        <aside class="toc" aria-label="On this page">
-          <h2>On this page</h2>
-          <TocList toc={toc} />
-        </aside>
-      )}
+      <aside class="toc" aria-label="On this page" data-pagefind-ignore>
+        {toc.length > 0 && (
+          <>
+            <p class="label">On this page</p>
+            <TocList toc={toc} />
+          </>
+        )}
+      </aside>
     </>
   );
 });

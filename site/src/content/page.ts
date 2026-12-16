@@ -3,6 +3,7 @@
  * Server-side only, called from route loaders at build time.
  */
 import { loadDocs, neighbours, type NavGroup, type NavItem } from "./docs";
+import { gallery } from "./media";
 import type { Heading } from "./markdown";
 
 export type Page = {
@@ -40,7 +41,7 @@ export async function pageAt(route: string): Promise<Page | undefined> {
     date: status ? doc.date : undefined,
     description: doc.description,
     toc: doc.toc,
-    html: doc.html,
+    html: filmsForGifs(doc.html),
     editUrl: doc.editUrl,
     sourceUrl: doc.sourceUrl,
     search: doc.search,
@@ -48,6 +49,20 @@ export async function pageAt(route: string): Promise<Page | undefined> {
     ...neighbours(order, navRoute ?? route),
   };
   return page;
+}
+
+/**
+ * A GIF from `docs/media` that has a film beside it (`media.ts`) is shown
+ * as that film: a poster, then H.264 that plays in view, at a fraction of
+ * the GIF's weight. GitHub keeps showing the GIF.
+ */
+function filmsForGifs(html: string): string {
+  const films = new Map(gallery().filter((f) => f.mp4).map((f) => [f.id, f]));
+  return html.replace(/<img src="\/media\/[\w-]+\/([\w-]+)\.gif" alt="([^"]*)"[^>]*>/g, (all, id: string, alt: string) => {
+    const f = films.get(id);
+    if (!f) return all;
+    return `<video class="doc-film" data-film="view" muted loop playsinline preload="none" poster="${f.poster}" width="${f.w}" height="${f.h}" aria-label="${alt}">${f.webm ? `<source src="${f.webm}" type="video/webm">` : ""}<source src="${f.mp4}" type="video/mp4"></video>`;
+  });
 }
 
 export async function sidebarNav(): Promise<NavGroup[]> {

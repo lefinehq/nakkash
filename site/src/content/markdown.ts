@@ -35,25 +35,123 @@ function escapeHtml(text: string): string {
     .replace(/"/g, "&quot;");
 }
 
-/** A code block as HTML, highlighted when its language is known. */
-export function highlight(code: string, lang: string): string {
+/** What a code block's header says when the fence names no title. */
+const LABELS: Record<string, string> = {
+  sh: "Terminal",
+  json: "JSON",
+  rust: "Rust",
+  toml: "TOML",
+  ts: "TypeScript",
+  yaml: "YAML",
+  diff: "Diff",
+  text: "Output",
+  "": "Text",
+};
+
+/**
+ * A fence's info string: the language, then optional `title="…"`,
+ * `tab="…"` and line ranges to highlight, `{1,3-4}`. GitHub reads only
+ * the language, so the repository's Markdown stays plain there.
+ */
+export function fenceInfo(info: string) {
+  const lang = info.trim().split(/\s+/)[0] ?? "";
+  const title = info.match(/title="([^"]+)"/)?.[1];
+  const tab = info.match(/tab="([^"]+)"/)?.[1];
+  const lines = new Set<number>();
+  for (const part of info.match(/\{([\d,\s-]+)\}/)?.[1].split(",") ?? []) {
+    const [a, b] = part.split("-").map((x) => Number(x.trim()));
+    for (let i = a; i <= (b || a); i++) lines.add(i);
+  }
+  return { lang, title, tab, lines };
+}
+
+/** Highlighted code, one `.line` span per line, marked lines `.hl`. */
+export function highlight(code: string, lang: string, marked = new Set<number>()): string {
   const name = ALIASES[lang] ?? lang;
   const known = (LANGS as readonly string[]).includes(name);
+  const text = code.replace(/\n$/, "");
   if (highlighter && known) {
-    return highlighter.codeToHtml(code.replace(/\n$/, ""), {
+    return highlighter.codeToHtml(text, {
       lang: name,
       themes: { light: "github-light", dark: "github-dark" },
       defaultColor: false,
+      transformers: [
+        {
+          line(node, line) {
+            if (marked.has(line)) this.addClassToHast(node, "hl");
+          },
+        },
+      ],
     });
   }
-  return `<pre class="shiki plain"><code>${escapeHtml(code.replace(/\n$/, ""))}</code></pre>`;
+  const lines = text
+    .split("\n")
+    .map((l, i) => `<span class="line${marked.has(i + 1) ? " hl" : ""}">${escapeHtml(l)}</span>`)
+    .join("\n");
+  return `<pre class="shiki plain"><code>${lines}</code></pre>`;
+}
+
+const COPY =
+  '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 3.5v-.5A1.5 1.5 0 0 0 9 1.5H3A1.5 1.5 0 0 0 1.5 3v6A1.5 1.5 0 0 0 3 10.5h.5"/></svg>';
+const copyButton = `<button type="button" class="code-copy" data-copy aria-label="Copy the code">${COPY}</button>`;
+
+/** A code block: a header with its file name or language and a copy button. */
+export function codeBlock(code: string, info: string): string {
+  const f = fenceInfo(info);
+  const name = ALIASES[f.lang] ?? f.lang;
+  const label = f.title ?? LABELS[name] ?? name.toUpperCase();
+  const kind = f.title ? "file" : name === "sh" ? "terminal" : name === "text" ? "output" : "code";
+  return `<figure class="code code-${kind}" data-lang="${escapeHtml(name)}"><figcaption><span class="code-label">${escapeHtml(label)}</span>${copyButton}</figcaption>${highlight(code, f.lang, f.lines)}</figure>`;
+}
+
+let tabGroup = 0;
+
+/** Adjacent fences that each name a `tab` become one block with tabs. */
+export function tabbedBlock(fences: { code: string; info: string }[]): string {
+  const g = ++tabGroup;
+  const tabs = fences.map((x) => fenceInfo(x.info).tab!);
+  const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const head = tabs
+    .map((t, i) => `<button type="button" role="tab" id="tab-${g}-${i}" data-tab="${escapeHtml(slug(t))}" aria-controls="panel-${g}-${i}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}">${escapeHtml(t)}</button>`)
+    .join("");
+  const panels = fences
+    .map((x, i) => {
+      const f = fenceInfo(x.info);
+      return `<div class="code-panel" role="tabpanel" id="panel-${g}-${i}" aria-labelledby="tab-${g}-${i}"${i ? " hidden" : ""}>${highlight(x.code, f.lang, f.lines)}</div>`;
+    })
+    .join("");
+  return `<figure class="code code-tabs" data-tabs><figcaption><span role="tablist" class="code-tablist">${head}</span>${copyButton}</figcaption>${panels}</figure>`;
 }
 
 export const md: Markdown = new MarkdownIt({
   html: true,
   linkify: false,
   typographer: false,
-  highlight: (code, lang) => highlight(code, lang.trim().split(/\s+/)[0] ?? ""),
+});
+
+md.renderer.rules.fence = (tokens, idx) => {
+  const t = tokens[idx];
+  const tabbed = (k: number) => tokens[k]?.type === "fence" && /tab="/.test(tokens[k].info);
+  if (!tabbed(idx)) return codeBlock(t.content, t.info);
+  if (tabbed(idx - 1)) return "";
+  const group = [];
+  for (let k = idx; tabbed(k); k++) group.push({ code: tokens[k].content, info: tokens[k].info });
+  return tabbedBlock(group);
+};
+
+// GitHub's alerts (`> [!NOTE]`) become callouts.
+const ALERTS: Record<string, string> = { NOTE: "Note", TIP: "Tip", IMPORTANT: "Important", WARNING: "Warning", CAUTION: "Caution" };
+md.core.ruler.after("block", "alerts", (state) => {
+  const tokens = state.tokens;
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i].type !== "blockquote_open") continue;
+    const inline = tokens[i + 2];
+    const m = inline?.type === "inline" ? inline.content.match(/^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/) : null;
+    if (!m) continue;
+    tokens[i].attrSet("class", `callout callout-${m[1].toLowerCase()}`);
+    tokens[i].attrSet("data-label", ALERTS[m[1]]);
+    inline.content = inline.content.slice(m[0].length);
+  }
 });
 
 md.renderer.rules.table_open = () => '<div class="table-wrap"><table>\n';
