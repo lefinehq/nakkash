@@ -2,12 +2,10 @@
  * Serves the repository's `docs/media` folder at `/media/`: read in place
  * while developing, and written into the client build. The files are never
  * copied into the site's source.
- *
- * It also serves `site/.films-tmp/` at `/media/tmp/`: an uncommitted,
- * interim set of films the landing uses only while the site's own films
- * (`public/media/films/manifest.json`) are missing (`src/content/films.ts`).
+ * The site's gallery and chapters read their films from here
+ * (`src/content/media.ts`).
  */
-import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { createReadStream, readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, relative, resolve } from "node:path";
 import type { Plugin } from "vite";
 
@@ -32,9 +30,6 @@ function files(dir: string): string[] {
 export function repoMedia(): Plugin {
   const repo = resolve(process.env.NAKKASH_REPO_ROOT ?? "..");
   const root = resolve(repo, "docs/media");
-  const tmp = resolve(repo, "site/.films-tmp");
-  const useTmp = () =>
-    existsSync(tmp) && !existsSync(resolve(repo, "site/public/media/films/manifest.json"));
   let ssr = false;
   return {
     name: "nakkash-repo-media",
@@ -44,9 +39,8 @@ export function repoMedia(): Plugin {
     configureServer(server) {
       server.middlewares.use("/media", (req, res, next) => {
         const url = decodeURIComponent(req.url ?? "").split("?")[0];
-        const base = url.startsWith("/tmp/") && useTmp() ? tmp : root;
-        const path = resolve(base, `.${base === tmp ? url.slice("/tmp".length) : url}`);
-        if (!path.startsWith(base)) return next();
+        const path = resolve(root, `.${url}`);
+        if (!path.startsWith(root)) return next();
         try {
           if (!statSync(path).isFile()) return next();
         } catch {
@@ -62,14 +56,6 @@ export function repoMedia(): Plugin {
         this.emitFile({
           type: "asset",
           fileName: `media/${relative(root, path).split("\\").join("/")}`,
-          source: readFileSync(path),
-        });
-      }
-      if (!useTmp()) return;
-      for (const path of files(tmp)) {
-        this.emitFile({
-          type: "asset",
-          fileName: `media/tmp/${relative(tmp, path).split("\\").join("/")}`,
           source: readFileSync(path),
         });
       }
