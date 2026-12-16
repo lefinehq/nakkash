@@ -6324,6 +6324,155 @@ expression: text
       "timed": false
     },
     {
+      "name": "path-stroke",
+      "role": "effect",
+      "doc": "paints brush dabs along the layer's masks",
+      "primary": {
+        "property": "size"
+      },
+      "properties": [
+        {
+          "name": "size",
+          "type": "number",
+          "rest": {
+            "value": "2"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            200.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "brush radius along the path, in px of the layer"
+        },
+        {
+          "name": "color",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFFF"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "colour of the painted stroke"
+        },
+        {
+          "name": "hardness",
+          "type": "number",
+          "rest": {
+            "value": "0.75"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "edge crispness of each brush dab, 0 soft to 1 hard"
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "opacity of the whole stroke, 0 to 1"
+        },
+        {
+          "name": "start",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "where along the path the stroke begins, 0 to 1"
+        },
+        {
+          "name": "end",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "where along the path the stroke ends, 0 to 1"
+        },
+        {
+          "name": "spacing",
+          "type": "number",
+          "rest": {
+            "value": "0.15"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "gap between successive brush dabs as a share of the brush diameter, 0 for a continuous stroke"
+        }
+      ],
+      "settings": [
+        {
+          "name": "masks",
+          "choices": [
+            "selected",
+            "all"
+          ],
+          "default": "selected",
+          "doc": "whether to stroke the mask `along` names or every mask on the layer"
+        },
+        {
+          "name": "sequential",
+          "choices": [
+            "on",
+            "off"
+          ],
+          "default": "on",
+          "doc": "whether `start` and `end` span all stroked paths end-to-end (`on`) or each independently (`off`)"
+        },
+        {
+          "name": "paint",
+          "choices": [
+            "on-original",
+            "on-transparent",
+            "reveal"
+          ],
+          "default": "on-original",
+          "doc": "how the stroke paints onto the layer: over original (`on-original`), alone (`on-transparent`), or revealing original (`reveal`)"
+        }
+      ],
+      "input": null,
+      "outline": "along",
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "grid",
       "role": "effect",
       "doc": "draws a grid of lines",

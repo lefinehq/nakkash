@@ -760,6 +760,14 @@ const CYCLE_MODIFIES: &[(i64, &str)] = &[
     (13, "hue-saturation"),
     (14, "none"),
 ];
+/// Whether an `ADBE Stroke` effect strokes only the selected mask or all masks.
+const STROKE_MASKS: &[(i64, &str)] = &[(0, "selected"), (1, "all")];
+/// How `ADBE Stroke` paints its strokes relative to the layer pixels.
+const STROKE_PAINT_STYLES: &[(i64, &str)] = &[
+    (1, "on-original"),
+    (2, "on-transparent"),
+    (3, "reveal"),
+];
 /// A checkbox whose scene setting lists `on` first.
 const ON_OFF: &[(i64, &str)] = &[(1, "on"), (0, "off")];
 /// Whether a colour cycle runs smoothly between its stops.
@@ -5966,6 +5974,63 @@ pub(super) static KINDS: &[Kind] = &[
                 Parameter,
             ),
             row("ADBE Emboss-0004", To::Prop("blend"), Percent, Parameter),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Stroke",
+        item: "path-stroke",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Stroke-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Stroke-0001", To::Outline, Number, Absent),
+            row(
+                "ADBE Stroke-0010",
+                To::Setting("masks", STROKE_MASKS),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Stroke-0011",
+                To::Setting("sequential", ON_OFF),
+                Number,
+                Parameter,
+            ),
+            row("ADBE Stroke-0002", To::Prop("color"), Color, Parameter),
+            row("ADBE Stroke-0003", To::Prop("size"), Number, Parameter),
+            row(
+                "ADBE Stroke-0004",
+                To::Prop("hardness"),
+                Number,
+                Parameter,
+            ),
+            row("ADBE Stroke-0005", To::Prop("opacity"), Number, Parameter),
+            row("ADBE Stroke-0008", To::Prop("start"), Percent, Parameter),
+            row("ADBE Stroke-0009", To::Prop("end"), Percent, Parameter),
+            row(
+                "ADBE Stroke-0006",
+                To::Prop("spacing"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Stroke-0007",
+                To::Setting("paint", STROKE_PAINT_STYLES),
+                Number,
+                Parameter,
+            ),
             row(
                 "ADBE Force CPU GPU",
                 To::Ignore("where the original renders it"),

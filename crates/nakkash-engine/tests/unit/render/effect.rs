@@ -368,3 +368,27 @@ fn echo_renders_collapsed_3d_comp_span_and_mix_scenes() {
     assert!(img_in.pixel(29, 32).unwrap()[1] > 100);
     assert!(img_in.pixel(42, 32).unwrap()[1] > 100);
 }
+
+#[test]
+fn path_stroke_all_masks_combines_every_layer_mask_outline() {
+    let scene_json = r##"{"nakkash":1,"size":"40x40","fps":10,"dur":"1s","bg":"#000000","layers":[
+      {"id":"card","rect":"40x40","fill":"#202020",
+       "mask":[
+         {"mask":"M4,10 L36,10","id":"top","mode":"none"},
+         {"mask":"M4,30 L36,30","id":"bottom","mode":"none"}],
+       "fx":[{"path-stroke":2,"along":"top","masks":"all","hardness":1,"color":"#FFFFFF","paint":"on-transparent"}]}]}"##;
+    let frame = list(scene_json, 0.0);
+    let outline = only_layer(&frame).effects[0]
+        .outline()
+        .expect("combined outline");
+    let move_count = outline
+        .elements()
+        .iter()
+        .filter(|el| matches!(el, nakkash_raster::kurbo::PathEl::MoveTo(_)))
+        .count();
+    assert_eq!(move_count, 2);
+
+    let img = session(scene_json).render(0.0).unwrap();
+    assert_eq!(img.pixel(20, 10), Some([255, 255, 255, 255]));
+    assert_eq!(img.pixel(20, 30), Some([255, 255, 255, 255]));
+}

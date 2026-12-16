@@ -1822,6 +1822,54 @@ pub static BEAM: Registry = Registry {
     ],
 };
 
+/// The properties of `path-stroke`.
+pub static PATH_STROKE: Registry = Registry {
+    kind: "path-stroke",
+    rows: &[
+        number(
+            "size",
+            2.0,
+            Some((0.0, 200.0)),
+            "brush radius along the path, in px of the layer",
+        ),
+        color(
+            "color",
+            [1.0, 1.0, 1.0, 1.0],
+            "colour of the painted stroke",
+        ),
+        number(
+            "hardness",
+            0.75,
+            Some((0.0, 1.0)),
+            "edge crispness of each brush dab, 0 soft to 1 hard",
+        ),
+        number(
+            "opacity",
+            1.0,
+            Some((0.0, 1.0)),
+            "opacity of the whole stroke, 0 to 1",
+        ),
+        number(
+            "start",
+            0.0,
+            Some((0.0, 1.0)),
+            "where along the path the stroke begins, 0 to 1",
+        ),
+        number(
+            "end",
+            1.0,
+            Some((0.0, 1.0)),
+            "where along the path the stroke ends, 0 to 1",
+        ),
+        number(
+            "spacing",
+            0.15,
+            Some((0.0, 1.0)),
+            "gap between successive brush dabs as a share of the brush diameter, 0 for a continuous stroke",
+        ),
+    ],
+};
+
 /// The properties of `contour-strokes`.
 pub static CONTOUR_STROKES: Registry = Registry {
     kind: "contour-strokes",
@@ -3779,7 +3827,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 70] = [
+pub static EFFECTS: [ItemKind; 71] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4783,6 +4831,37 @@ pub static EFFECTS: [ItemKind; 70] = [
         doc: "draws strokes along the contours where a level of the layer's drawing, or of the \
               layer `layer` names, crosses `threshold`, or along the outline of its mask `along` \
               names",
+    },
+    ItemKind {
+        name: "path-stroke",
+        role: Role::Effect,
+        registry: &PATH_STROKE,
+        primary: Primary::Property("size"),
+        settings: &[
+            SettingSpec {
+                name: "masks",
+                choices: &["selected", "all"],
+                default: "selected",
+                doc: "whether to stroke the mask `along` names or every mask on the layer",
+            },
+            SettingSpec {
+                name: "sequential",
+                choices: &["on", "off"],
+                default: "on",
+                doc: "whether `start` and `end` span all stroked paths end-to-end (`on`) or each independently (`off`)",
+            },
+            SettingSpec {
+                name: "paint",
+                choices: &["on-original", "on-transparent", "reveal"],
+                default: "on-original",
+                doc: "how the stroke paints onto the layer: over original (`on-original`), alone (`on-transparent`), or revealing original (`reveal`)",
+            },
+        ],
+        input: None,
+        outline: Some("along"),
+        pivots: None,
+        timed: false,
+        doc: "paints brush dabs along the layer's masks",
     },
     ItemKind {
         name: "grid",

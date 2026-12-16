@@ -218,6 +218,10 @@ impl<'p> Walk<'p> {
         let mut root = Vec::new();
         // The masks its effects follow get ids before either is written.
         let outer = std::mem::replace(&mut self.mask_ids, super::masks::followed(layer));
+        let outer_first = std::mem::replace(
+            &mut self.first_mask_id,
+            super::masks::first_id(layer, &self.mask_ids),
+        );
         layer
             .properties
             .children
@@ -280,6 +284,7 @@ impl<'p> Walk<'p> {
                 }
             });
         self.mask_ids = outer;
+        self.first_mask_id = outer_first;
         self.rows(&root, &LAYER_ROOT, sink, &mut out, &place);
         // Only a composition or a clip plays in time; a still, a solid or a
         // null shows the same whatever time it is remapped to.

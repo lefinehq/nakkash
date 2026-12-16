@@ -66,6 +66,7 @@ mod solid;
 mod sound;
 mod sphere;
 mod starfield;
+mod stroke;
 mod style;
 pub mod taper;
 mod total;

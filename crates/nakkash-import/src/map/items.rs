@@ -958,6 +958,16 @@ impl Walk<'_> {
         if kind.part(rows::DASHES).is_some() {
             self.repeat_dashes(&properties, &mut out, &place);
         }
+        // When `ADBE Stroke` omits its Path parameter and does not select All Masks,
+        // it defaults to the layer's first mask.
+        if kind.match_name == "ADBE Stroke"
+            && !properties.iter().any(|p| p.match_name == "ADBE Stroke-0001")
+            && out.keys.get("masks") != Some(&json!("all"))
+            && let Some(key) = scene_kind.outline
+            && let Some(id) = self.first_mask_id.as_ref()
+        {
+            out.keys.insert(key.into(), json!(id));
+        }
         for (_, target) in rows::FRAME_TIMES
             .iter()
             .filter(|(item, _)| *item == kind.item)

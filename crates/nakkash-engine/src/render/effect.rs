@@ -36,9 +36,28 @@ pub(super) fn effects_up_to(
         .enumerate()
         .map(|(i, item)| {
             let effect = effect(item, node.seconds).map_err(|e| e.under(format!("fx[{i}]")))?;
-            let mask = outlines.get(i).copied().flatten();
-            Ok(match mask.and_then(|m| node.mask.get(m)) {
-                Some(mask) => effect.with_outline(to * super::mask::outline(mask)),
+            let mask_path = if item
+                .kind
+                .setting("masks")
+                .is_some_and(|_| item.setting("masks") == "all")
+            {
+                let mut combined = nakkash_raster::kurbo::BezPath::new();
+                for m in &node.mask {
+                    for el in (to * super::mask::outline(m)).elements() {
+                        combined.push(*el);
+                    }
+                }
+                Some(combined)
+            } else {
+                outlines
+                    .get(i)
+                    .copied()
+                    .flatten()
+                    .and_then(|m| node.mask.get(m))
+                    .map(|mask| to * super::mask::outline(mask))
+            };
+            Ok(match mask_path {
+                Some(path) => effect.with_outline(path),
                 None => effect,
             })
         })

@@ -30,7 +30,7 @@ use crate::total::Total;
 use crate::{
     blur, channel, colour, composite, contour, cycle, directional, distort, echo, emboss, extract,
     generate, grain, key, lens, light, mosaic, noise, particles, radial, roughen, starfield,
-    vector,
+    stroke, vector,
 };
 
 /// The type of one effect parameter.
@@ -2722,6 +2722,87 @@ pub const EFFECTS: &[EffectSpec] = &[
         apply: Apply::Pixels {
             over: None,
             pixels: contour::contour_strokes,
+        },
+    },
+    EffectSpec {
+        name: "path-stroke",
+        params: &[
+            ParamSpec {
+                name: "size",
+                default: ParamValue::Number(2.0),
+                range: Some((0.0, 200.0)),
+                choices: &[],
+                doc: "brush radius along the path, in px of the layer",
+            },
+            ParamSpec {
+                name: "color",
+                default: ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "colour of the painted stroke",
+            },
+            ParamSpec {
+                name: "hardness",
+                default: ParamValue::Number(0.75),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "edge crispness of each brush dab, 0 soft to 1 hard",
+            },
+            ParamSpec {
+                name: "opacity",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "opacity of the whole stroke, 0 to 1",
+            },
+            ParamSpec {
+                name: "start",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "where along the path the stroke begins, 0 to 1",
+            },
+            ParamSpec {
+                name: "end",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "where along the path the stroke ends, 0 to 1",
+            },
+            ParamSpec {
+                name: "spacing",
+                default: ParamValue::Number(0.15),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "gap between successive brush dabs as a share of the brush diameter, 0 for a continuous stroke",
+            },
+            ParamSpec {
+                name: "masks",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["selected", "all"],
+                doc: "whether to stroke the mask `along` names or every mask on the layer",
+            },
+            ParamSpec {
+                name: "sequential",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["on", "off"],
+                doc: "whether `start` and `end` span all stroked paths end-to-end (`on`) or each independently (`off`)",
+            },
+            ParamSpec {
+                name: "paint",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["on-original", "on-transparent", "reveal"],
+                doc: "how the stroke paints onto the layer: over original (`on-original`), alone (`on-transparent`), or revealing original (`reveal`)",
+            },
+        ],
+        doc: "paints brush dabs along the layer's masks",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: stroke::path_stroke,
         },
     },
     EffectSpec {

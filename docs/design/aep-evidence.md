@@ -938,3 +938,11 @@ Older `.aep` projects store `ADBE Gaussian Blur` ("Gaussian Blur (Legacy)") with
 | Belief | Evidence | Held, 2026-12-16 |
 |---|---|---|
 | EM1. `emboss` takes the per-channel symmetric difference `(pos[c] - neg[c])` across `±relief` px along `direction` around `0.5`, scaled by `contrast / 100` ([D185](decisions/D185-emboss-shades-each-channel-by-its-directional-difference.md)). | On `m561` `f0014.png` across interior cyan/dark-blue/pink boundaries under `overlay` (`scale = 0.4541`, `relief = 4.2 * 0.4541 = 1.91` px, `contrast = 1.53`), symmetric `±1.0 * relief` at `1.0 * contrast` reduces interior patch MAE `0.01390 → 0.01006` and RMSE `0.04181 → 0.02498`, beating `±0.5 * relief` (`RMSE 0.02594`) and one-sided `+relief` (`RMSE 0.02521`). | measured |
+
+## Path stroke
+
+`ADBE Stroke` stores `-0000` (layer input), `-0001` (Path mask reference, `0` when explicit None, or omitted when defaulting to mask 1), `-0010` (All Masks, checkbox default `false`), `-0011` (Stroke Sequentially, checkbox default `true`), `-0002` (Color), `-0003` (Brush Size, `0..=200`), `-0004` (Brush Hardness, `0..=0.95` default `0.75`), `-0005` (Opacity, `0..=1` default `1`), `-0008` (Start, `%`), `-0009` (End, `%`), `-0006` (Spacing, `%` default `15`), and `-0007` (Paint Style popup `1..=3`: On Original Image, On Transparent, Reveal Original Image). Five corpus templates carry it (`m553`, `m555`, `m594`, `m595`, `m738`).
+
+| Belief | Evidence | Held, 2026-12-16 |
+|---|---|---|
+| PS1. `Brush Size` specifies the outer brush radius (`2 * size` diameter) with soft radial falloff `(1 - u^2)^(8 * (1 - hardness))`, and omitting `-0001` without `All Masks` strokes the layer's first mask ([D186](decisions/D186-path-stroke-paints-brush-dabs-along-layer-masks.md)). | On `m555` (`f0008.png`, `Brush Size = 3`, `scale = 1.439`, `Hardness = 0.75`, `Spacing = 15%`), the painted horizontal line spans `x = 184..447` matching `x = 445.03 + 4.32` cap reach, with cross-section `[1.00, 0.99, 0.92, 0.48, 0.07, 0.00]` (`6.0` px FWHM) and round cap tip `[1.00, 0.93, 0.68, 0.33, 0.05, 0.00]`; `m553` and `m738` drop solid-white unmasked rectangles (`Adjustment Layer 8`) to crisp `On Transparent` strokes when `-0001` defaults to mask 1. | measured |

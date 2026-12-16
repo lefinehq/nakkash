@@ -5617,3 +5617,227 @@ fn emboss_maps_direction_relief_contrast_blend_and_compositing_mix() {
         imp.mapping.unsupported
     );
 }
+
+#[test]
+fn path_stroke_maps_masks_settings_percentages_and_implicit_first_mask() {
+    use crate::model::{
+        Child, Control, EffectDefinition, Group, Interpolation, Keyframe, MaskSettings, Parameter,
+        Path, Stream, Value, Vertex,
+    };
+    use crate::test_support::build::{group, property};
+    let parameter = |match_name: &str, control: Control| Parameter {
+        match_name: match_name.into(),
+        name: String::new(),
+        invisible: false,
+        animatable: true,
+        control,
+    };
+    let slider = |default: f64, min: f64, max: f64| Control::Slider {
+        default,
+        min: Some(min),
+        max: Some(max),
+        percent: false,
+    };
+    let number = |match_name: &str, n: f64| property(match_name, Stream::Static(Value::Number(n)));
+    let key = |time: f64, n: f64| Keyframe {
+        time,
+        value: Value::Number(n),
+        in_interpolation: Interpolation::Linear,
+        out_interpolation: Interpolation::Linear,
+        in_ease: Vec::new(),
+        out_ease: Vec::new(),
+        spatial: None,
+        continuous: false,
+        auto_bezier: false,
+        roving: false,
+    };
+    let definition = EffectDefinition {
+        name: "Stroke".into(),
+        parameters: vec![
+            parameter("ADBE Stroke-0000", Control::Layer),
+            parameter("ADBE Stroke-0001", Control::Layer),
+            parameter("ADBE Stroke-0010", Control::Checkbox { default: false }),
+            parameter("ADBE Stroke-0011", Control::Checkbox { default: true }),
+            parameter(
+                "ADBE Stroke-0002",
+                Control::Color {
+                    default: crate::model::Color {
+                        r: 1.0,
+                        g: 1.0,
+                        b: 1.0,
+                        a: 1.0,
+                    },
+                },
+            ),
+            parameter("ADBE Stroke-0003", slider(2.0, 0.0, 200.0)),
+            parameter("ADBE Stroke-0004", slider(0.75, 0.0, 0.95)),
+            parameter("ADBE Stroke-0005", slider(1.0, 0.0, 1.0)),
+            parameter("ADBE Stroke-0008", slider(0.0, 0.0, 100.0)),
+            parameter("ADBE Stroke-0009", slider(100.0, 0.0, 100.0)),
+            parameter("ADBE Stroke-0006", slider(15.0, 0.0, 100.0)),
+            parameter(
+                "ADBE Stroke-0007",
+                Control::Popup {
+                    default: 1,
+                    choices: vec![
+                        "On Original Image".into(),
+                        "On Transparent".into(),
+                        "Reveal Original Image".into(),
+                    ],
+                },
+            ),
+        ],
+    };
+    let line = Path {
+        closed: false,
+        vertices: [[0.0, 0.0], [50.0, 0.0]]
+            .map(|point| Vertex {
+                point,
+                in_tangent: [0.0, 0.0],
+                out_tangent: [0.0, 0.0],
+            })
+            .to_vec(),
+    };
+    let mask_atom = |name: &str, id: u32| {
+        Child::Group(Group {
+            name: Some(name.into()),
+            mask: Some(MaskSettings {
+                inverted: false,
+                motion_blur: 0,
+                linear_falloff: false,
+                mode: 6,
+                id,
+            }),
+            ..group(
+                "ADBE Mask Atom",
+                vec![Child::Property(property(
+                    "ADBE Mask Shape",
+                    Stream::Static(Value::Path(line.clone())),
+                ))],
+            )
+        })
+    };
+    let plain = Options {
+        plain: true,
+        ..Options::default()
+    };
+
+    // 1. Omitted `ADBE Stroke-0001` & omitted `All Masks`: binds to the layer's first mask.
+    // Explicit hardness/opacity stay 0..1 while Start/End/Spacing divide by 100.
+    let mut implicit = sample_project();
+    for item in &mut implicit.items {
+        if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+            c.layers[0].properties.children.push(Child::Group(group(
+                "ADBE Mask Parade",
+                vec![mask_atom("Mask 1", 10), mask_atom("Mask 2", 20)],
+            )));
+            c.layers[0].properties.children.push(Child::Group(group(
+                "ADBE Effect Parade",
+                vec![Child::Group(group(
+                    "ADBE Stroke",
+                    vec![
+                        Child::Property(number("ADBE Stroke-0003", 14.1)),
+                        Child::Property(number("ADBE Stroke-0004", 0.95)),
+                        Child::Property(number("ADBE Stroke-0005", 0.5)),
+                        Child::Property(number("ADBE Stroke-0006", 0.0)),
+                        Child::Property(number("ADBE Stroke-0007", 3.0)),
+                        Child::Property(number("ADBE Stroke-0011", 0.0)),
+                        Child::Property(property(
+                            "ADBE Stroke-0008",
+                            Stream::Animated(vec![key(0.0, 10.0), key(1.0, 50.0)]),
+                        )),
+                        Child::Property(property(
+                            "ADBE Stroke-0009",
+                            Stream::Animated(vec![key(0.0, 20.0), key(1.0, 100.0)]),
+                        )),
+                        Child::Group(group(
+                            "ADBE Effect Built In Params",
+                            vec![Child::Property(number("ADBE Effect Mask Opacity", 75.0))],
+                        )),
+                    ],
+                ))],
+            )));
+        }
+    }
+    implicit
+        .effects
+        .insert("ADBE Stroke".into(), definition.clone());
+    let imp1 = import(&implicit, &plain).expect("imports");
+    let layer1 = &imp1.json["layers"][1];
+    assert_eq!(layer1["mask"][0]["id"], serde_json::json!("mask-1"));
+    assert!(layer1["mask"][1].get("id").is_none(), "{layer1}");
+    let fx0 = &layer1["fx"][0];
+    assert_eq!(fx0["path-stroke"], serde_json::json!(14.1));
+    assert_eq!(fx0["along"], serde_json::json!("mask-1"));
+    assert_eq!(fx0["hardness"], serde_json::json!(0.95));
+    assert_eq!(fx0["opacity"], serde_json::json!(0.5));
+    assert_eq!(fx0["spacing"], serde_json::json!(0));
+    assert_eq!(fx0["paint"], serde_json::json!("reveal"));
+    assert_eq!(fx0["sequential"], serde_json::json!("off"));
+    assert_eq!(fx0["mix"], serde_json::json!(0.75));
+    assert_eq!(
+        fx0["anim"]["start"][0]["v"],
+        serde_json::json!(0.1),
+        "{fx0:?}"
+    );
+    assert_eq!(
+        fx0["anim"]["end"][0]["v"],
+        serde_json::json!(0.2),
+        "{fx0:?}"
+    );
+    assert!(
+        imp1.mapping
+            .unsupported
+            .iter()
+            .all(|u| !u.at.contains("ADBE Stroke")),
+        "{:?}",
+        imp1.mapping.unsupported
+    );
+
+    // 2. Explicit `Path = mask(20)`, explicit `Path = 0` + `All Masks = 1`, and explicit `Path = 0` alone.
+    let mut explicit = sample_project();
+    for item in &mut explicit.items {
+        if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+            c.layers[0].properties.children.push(Child::Group(group(
+                "ADBE Mask Parade",
+                vec![mask_atom("Mask 1", 10), mask_atom("Mask 2", 20)],
+            )));
+            c.layers[0].properties.children.push(Child::Group(group(
+                "ADBE Effect Parade",
+                vec![
+                    Child::Group(group(
+                        "ADBE Stroke",
+                        vec![
+                            Child::Property(property(
+                                "ADBE Stroke-0001",
+                                Stream::Static(Value::Mask(20)),
+                            )),
+                            Child::Property(number("ADBE Stroke-0007", 2.0)),
+                        ],
+                    )),
+                    Child::Group(group(
+                        "ADBE Stroke",
+                        vec![
+                            Child::Property(number("ADBE Stroke-0001", 0.0)),
+                            Child::Property(number("ADBE Stroke-0010", 1.0)),
+                            Child::Property(number("ADBE Stroke-0003", 4.0)),
+                        ],
+                    )),
+                    Child::Group(group(
+                        "ADBE Stroke",
+                        vec![Child::Property(number("ADBE Stroke-0001", 0.0))],
+                    )),
+                ],
+            )));
+        }
+    }
+    explicit.effects.insert("ADBE Stroke".into(), definition);
+    let imp2 = import(&explicit, &plain).expect("imports");
+    let fxs = &imp2.json["layers"][1]["fx"];
+    assert_eq!(fxs[0]["along"], serde_json::json!("mask-2"));
+    assert_eq!(fxs[0]["paint"], serde_json::json!("on-transparent"));
+    assert_eq!(fxs[1]["masks"], serde_json::json!("all"));
+    assert!(fxs[1].get("along").is_none(), "{fxs}");
+    assert!(fxs[2].get("along").is_none(), "{fxs}");
+    assert!(fxs[2].get("masks").is_none(), "{fxs}");
+}
