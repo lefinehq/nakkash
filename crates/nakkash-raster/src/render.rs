@@ -1439,8 +1439,8 @@ impl<'a> Painter<'a> {
             return None;
         }
         let effects = &layer.effects;
-        let (on_grid, masks) = match effects.iter().rposition(Effect::pins) {
-            Some(last) => (&effects[last + 1..], 0.0),
+        let (start, masks) = match effects.iter().rposition(Effect::pins) {
+            Some(last) => (last + 1, 0.0),
             None => {
                 let moves = match effects.iter().any(|e| e.reads_original() || e.is_echo()) {
                     true => 0,
@@ -1449,7 +1449,7 @@ impl<'a> Painter<'a> {
                         .take_while(|e| e.movement().is_some())
                         .count(),
                 };
-                (&effects[moves..], projected::mask_reach(&layer.masks))
+                (moves, projected::mask_reach(&layer.masks))
             }
         };
         let invertible = |a: Affine| {
@@ -1463,51 +1463,58 @@ impl<'a> Painter<'a> {
         let stretch = (a * a + b * b + c * c + d * d).sqrt();
         let (w, h) = (f64::from(self.width), f64::from(self.height));
         let canvas = Rect::new(0.0, 0.0, w, h);
-        let mut needed = canvas;
-        for effect in on_grid.iter().rev() {
-            if let Some(movement) = effect.movement() {
+        // What the effects from step `k` on read of the px at step `k`,
+        // for each step on the grid, the canvas after the last.
+        let mut needs = vec![canvas; effects.len() + 1];
+        for k in (start..effects.len()).rev() {
+            let after = needs[k + 1];
+            let effect = &effects[k];
+            needs[k] = if let Some(movement) = effect.movement() {
                 let moved = transform * movement.transform * transform.inverse();
                 if !invertible(moved) {
                     return None;
                 }
-                needed = needed.union(moved.inverse().transform_rect_bbox(needed));
-                continue;
-            }
-            match effect.reach() {
-                Reach::Within(by) if !effect.pins() => {
-                    let by = f64::from(by) * stretch;
-                    needed = needed.inflate(by, by);
+                after.union(moved.inverse().transform_rect_bbox(after))
+            } else {
+                match effect.reach() {
+                    Reach::Within(by) if !effect.pins() => {
+                        let by = f64::from(by) * stretch;
+                        after.inflate(by, by)
+                    }
+                    _ => return None,
                 }
-                _ => return None,
-            }
+            };
         }
         let by = masks * stretch;
-        needed = needed.inflate(by, by);
-        let finite = [needed.x0, needed.y0, needed.x1, needed.y1]
-            .iter()
-            .all(|v| v.is_finite());
-        if !finite || needed == canvas {
+        let content = needs[start].inflate(by, by);
+        needs[..=start].fill(content);
+        let finite = |r: &Rect| [r.x0, r.y0, r.x1, r.y1].iter().all(|v| v.is_finite());
+        if !needs.iter().all(finite) || needs[0] == canvas {
             return None;
         }
-        // Where the layer draws at any step of its effects.
-        let mut drawn: Option<Rect> = None;
-        for k in 0..=effects.len() {
-            match projected::extent_of(layer, &effects[..k]) {
-                Extent::Nothing => {}
-                Extent::Everywhere => {
-                    drawn = Some(needed);
-                    break;
-                }
-                Extent::Box(b) => {
-                    let landed = transform.transform_rect_bbox(b);
-                    drawn = Some(drawn.map_or(landed, |d| d.union(landed)));
-                }
+        // At each step, the px the grid must hold: where the layer draws
+        // then, within what the effects read of it from the first step on,
+        // as one grid holds every step. What an effect that spills makes
+        // ([`Effect::spills`]: it reads past the grid's edge as clear) is
+        // held only where the effects after it read it: a far-reaching
+        // shadow or glow so widens the grid round what it reads, not by its
+        // whole reach on every side. An effect that does not spill, such
+        // as a blur repeating its edges, sees where the grid ends, so what
+        // it makes is held as far as anything is read.
+        let mut grid: Option<Rect> = None;
+        for (k, need) in needs.iter().enumerate() {
+            let cut = k <= start || effects[k - 1].spills().is_some();
+            let need = if cut { *need } else { needs[0] };
+            let held = match projected::extent_of(layer, &effects[..k]) {
+                Extent::Nothing => continue,
+                Extent::Everywhere => need,
+                Extent::Box(b) => need.intersect(transform.transform_rect_bbox(b).inflate(2.0, 2.0)),
+            };
+            if held.width() >= 0.0 && held.height() >= 0.0 {
+                grid = Some(grid.map_or(held, |g| g.union(held)));
             }
         }
-        let grid = needed.intersect(drawn?.inflate(2.0, 2.0));
-        if !(grid.width() >= 0.0 && grid.height() >= 0.0) {
-            return None;
-        }
+        let grid = grid?;
         let out = |v: f64| if v > 0.0 { v.ceil() + 2.0 } else { 0.0 };
         let (l, t) = (out(-grid.x0), out(-grid.y0));
         let (r, bt) = (out(grid.x1 - w), out(grid.y1 - h));

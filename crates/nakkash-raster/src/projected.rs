@@ -187,7 +187,7 @@ pub(crate) fn extent_of(layer: &Layer, effects: &[Effect]) -> Extent {
         Some(bounds) => Extent::Box(bounds),
         None => nodes_extent(&layer.children),
     };
-    let drawn = after_effects(content, effects, layer.bounds);
+    let drawn = after_effects(content, effects, layer.bounds, Some(layer));
     match layer.clip_after(effects) {
         Some(clip) => drawn.within(clip_box(&clip)),
         None => drawn,
@@ -197,51 +197,75 @@ pub(crate) fn extent_of(layer: &Layer, effects: &[Effect]) -> Extent {
 /// Where `extent` draws once `effects` have run on it, for a layer whose
 /// box is `bounds`; an effect that grows the box leaves the grown box to
 /// the effects after it, and a corner pin lays what came before through
-/// its map, at the frame and at each moment it has.
-fn after_effects(extent: Extent, effects: &[Effect], bounds: Option<Rect>) -> Extent {
+/// its map, at the frame and at each moment it has. A pin with no box of
+/// its own nor the layer's pins the box of what came before, cut by the
+/// clip of `layer`, the layer `effects` begin, as the drawing does
+/// (`Painter::pinned`); with no such layer it may draw anywhere.
+fn after_effects(
+    extent: Extent,
+    effects: &[Effect],
+    bounds: Option<Rect>,
+    layer: Option<&Layer>,
+) -> Extent {
     let own = bounds;
     let original = extent;
-    let (drawn, _) = effects
-        .iter()
-        .fold((extent, bounds), |(drawn, bounds), effect| {
-            if let Some(movement) = effect.movement() {
-                return (drawn.moved(movement.transform), bounds);
-            }
-            if effect.pins() {
-                let Some(from) = effect.pin_box(own) else {
-                    return (Extent::Everywhere, bounds);
+    let (drawn, _) =
+        effects
+            .iter()
+            .enumerate()
+            .fold((extent, bounds), |(drawn, bounds), (at, effect)| {
+                if let Some(movement) = effect.movement() {
+                    return (drawn.moved(movement.transform), bounds);
+                }
+                if effect.pins() {
+                    let before = |layer: &Layer| match layer.clip_after(&effects[..at]) {
+                        Some(clip) => drawn.within(clip_box(&clip)),
+                        None => drawn,
+                    };
+                    let drawn_box = layer.map(before).and_then(|e| match e {
+                        Extent::Box(b) => Some(b),
+                        Extent::Nothing | Extent::Everywhere => None,
+                    });
+                    let Some(from) = effect.pin_box(own).or(drawn_box) else {
+                        return (Extent::Everywhere, bounds);
+                    };
+                    let maps =
+                        std::iter::once(effect.pin_map(from)).chain(effect.pin_moments(from));
+                    let laid = maps
+                        .flatten()
+                        .fold(Extent::Nothing, |all, map| all.union(drawn.projected(&map)));
+                    return (laid, bounds.map(|b| effect.grown(b)));
+                }
+                let grown = bounds.map(|b| effect.grown(b));
+                let drawn = match effect.reach() {
+                    Reach::Within(by) => match drawn {
+                        Extent::Box(b) => Extent::Box(b.inflate(f64::from(by), f64::from(by))),
+                        e => e,
+                    },
+                    Reach::Bounds | Reach::Grows(_) => match grown {
+                        Some(grown) => drawn.union(Extent::Box(grown)),
+                        None => Extent::Everywhere,
+                    },
+                    Reach::Anywhere => Extent::Everywhere,
                 };
-                let maps = std::iter::once(effect.pin_map(from)).chain(effect.pin_moments(from));
-                let laid = maps
-                    .flatten()
-                    .fold(Extent::Nothing, |all, map| all.union(drawn.projected(&map)));
-                return (laid, bounds.map(|b| effect.grown(b)));
-            }
-            let grown = bounds.map(|b| effect.grown(b));
-            let drawn = match effect.reach() {
-                Reach::Within(by) => match drawn {
-                    Extent::Box(b) => Extent::Box(b.inflate(f64::from(by), f64::from(by))),
-                    e => e,
-                },
-                Reach::Bounds | Reach::Grows(_) => match grown {
-                    Some(grown) => drawn.union(Extent::Box(grown)),
-                    None => Extent::Everywhere,
-                },
-                Reach::Anywhere => Extent::Everywhere,
-            };
-            let drawn = match effect.reads_original() {
-                true => drawn.union(original),
-                false => drawn,
-            };
-            let drawn = match effect.is_echo() && effect.mix() > 0.0 {
-                true => effect.echoes().iter().fold(drawn, |all, sample| match sample {
-                    EchoSample::Node(node) => all.union(nodes_extent(std::slice::from_ref(&**node))),
-                    EchoSample::Empty | EchoSample::Current => all,
-                }),
-                false => drawn,
-            };
-            (drawn, grown)
-        });
+                let drawn = match effect.reads_original() {
+                    true => drawn.union(original),
+                    false => drawn,
+                };
+                let drawn = match effect.is_echo() && effect.mix() > 0.0 {
+                    true => effect
+                        .echoes()
+                        .iter()
+                        .fold(drawn, |all, sample| match sample {
+                            EchoSample::Node(node) => {
+                                all.union(nodes_extent(std::slice::from_ref(&**node)))
+                            }
+                            EchoSample::Empty | EchoSample::Current => all,
+                        }),
+                    false => drawn,
+                };
+                (drawn, grown)
+            });
     drawn
 }
 
@@ -260,7 +284,7 @@ pub(crate) fn nodes_extent(nodes: &[Node]) -> Extent {
         .iter()
         .fold(Extent::Nothing, |drawn, node| match node {
             Node::Layer(layer) if layer.adjust => {
-                after_effects(drawn, &layer.effects, layer.bounds).union(drawn)
+                after_effects(drawn, &layer.effects, layer.bounds, None).union(drawn)
             }
             Node::Layer(layer) => {
                 let own = extent(layer);
@@ -304,6 +328,7 @@ pub(crate) fn landed_extent(layer: &Layer, parent: Affine) -> Extent {
             nodes_extent(&layer.children),
             &layer.effects,
             layer.bounds,
+            Some(layer),
         ));
     }
     match &layer.projection {

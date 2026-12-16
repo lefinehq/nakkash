@@ -1256,6 +1256,46 @@ fn a_blur_past_the_frame_is_not_cut_at_its_edge() {
     }
 }
 
+/// A shadow that falls back onto the frame from far off it, and spreads
+/// far past it, is the same moved with its frame: the grid it is worked on
+/// is cut to what the shadow reads where the layer draws, never short of
+/// it.
+#[test]
+fn a_far_shadow_on_a_grid_cut_to_where_it_draws_is_the_same_moved() {
+    let frame = |x: f64, y: f64| Frame {
+        nodes: vec![Node::Layer(Layer {
+            transform: Affine::translate((x, y)),
+            effects: vec![
+                Effect::new(
+                    "drop-shadow",
+                    &[
+                        ("distance", ParamValue::Number(40.0)),
+                        ("direction", ParamValue::Number(90.0)),
+                        ("softness", ParamValue::Number(40.0)),
+                        ("opacity", ParamValue::Number(1.0)),
+                    ],
+                )
+                .unwrap(),
+            ],
+            ..Layer::new(vec![cover_rect(20.0, 20.0, Color::WHITE)])
+        })],
+        ..Frame::default()
+    };
+    // The square lies left of the frame; its shadow falls 40 px right,
+    // into it, and its softness reaches far past the frame every way.
+    let shown = render_with(&frame(-30.0, 20.0), 50, 40, RenderOptions::GOLDEN).unwrap();
+    let wider = render_with(&frame(-27.0, 25.0), 53, 45, RenderOptions::GOLDEN).unwrap();
+    assert!(
+        (0..40).any(|y| shown.pixel(15, y).is_some_and(|p| p[3] > 0)),
+        "the shadow shows"
+    );
+    for y in 0..40 {
+        for x in 0..50 {
+            assert_eq!(shown.pixel(x, y), wider.pixel(x + 3, y + 5), "({x}, {y})");
+        }
+    }
+}
+
 /// A `width` by `height` rectangle at the origin in `color`.
 fn cover_rect(width: f64, height: f64, color: Color) -> Node {
     Node::Path(PathDraw {

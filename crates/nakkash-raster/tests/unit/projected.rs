@@ -669,6 +669,48 @@ fn extents_grow_by_effects_and_shrink_to_the_clip() {
     assert_eq!(nodes_extent(&[]), Extent::Nothing);
 }
 
+/// A pin with no box of its own nor the layer's lays the box the layer
+/// draws before it, as the drawing pins it, so it draws within what that
+/// box is laid on, not anywhere; cut by the layer's clip as the drawing's
+/// box is.
+#[test]
+fn a_pin_without_a_box_lays_the_box_the_layer_draws() {
+    let square = Node::Path(PathDraw {
+        path: Rect::new(10.0, 20.0, 30.0, 40.0).to_path(0.1),
+        paint: Paint::Solid(Color::WHITE),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let tilt = Effect::new(
+        "swivel-tilt",
+        &[
+            ("swivel", ParamValue::Number(-2.0)),
+            ("tilt", ParamValue::Number(-5.0)),
+        ],
+    )
+    .unwrap();
+    let mut layer = Layer {
+        effects: vec![tilt],
+        ..Layer::new(vec![square])
+    };
+    assert_eq!(layer.bounds, None);
+    let Extent::Box(laid) = extent(&layer) else {
+        panic!("a box, not {:?}", extent(&layer));
+    };
+    assert!(
+        Rect::new(8.0, 18.0, 32.0, 42.0).contains_rect(laid),
+        "{laid:?}"
+    );
+    // Cut by the clip, the box pinned is the clipped one.
+    layer.clip = Some(Clip::Rect(Rect::new(10.0, 20.0, 20.0, 30.0)));
+    let Extent::Box(cut) = extent(&layer) else {
+        panic!("a box, not {:?}", extent(&layer));
+    };
+    assert!(
+        Rect::new(8.0, 18.0, 22.0, 32.0).contains_rect(cut),
+        "{cut:?}"
+    );
+}
+
 #[test]
 fn a_plane_that_draws_everywhere_ends_short_of_its_horizon() {
     // A floor tipped 80° back, 300 px below the camera's eye: its horizon
