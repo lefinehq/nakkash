@@ -199,11 +199,11 @@
 }
 .prose :not(pre) > code {
   font-size: 0.86em;
-  padding: 1px 5px;
+  padding: 0.1em 0.3em;
+  white-space: nowrap;
   border-radius: var(--r-1);
   background: var(--tint);
   color: var(--ink);
-  overflow-wrap: anywhere;
 }
 .prose img {
   border-radius: var(--r-1);
@@ -282,6 +282,8 @@
 
 /* ---------------------------------------------------------- code blocks */
 .code {
+  max-width: 100%;
+  min-width: 0;
   border: var(--hair);
   border-radius: var(--r-3);
   overflow: hidden;
@@ -326,6 +328,9 @@
 }
 .code-tablist {
   flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
   display: flex;
   gap: 18px;
   height: 100%;
@@ -726,6 +731,10 @@ a.agents-cell:hover h2 {
 @media (max-width: 560px) {
   .prose h2 {
     font-size: 22px;
+  }
+  .prose :not(pre) > code {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .pager {
     grid-template-columns: 1fr;

@@ -85,6 +85,8 @@
   --pad: clamp(20px, 4vw, 56px);
   --nav-h: 72px;
   --measure: 72ch;
+  /* One content inset inside the rails, for every section and the nav. */
+  --inset: 32px;
 
   /* The one shadow: under a terminal card that floats on a colour field. */
   --lift: 0 30px 60px -24px rgba(0, 0, 0, 0.55);

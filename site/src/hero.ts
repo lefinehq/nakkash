@@ -241,7 +241,7 @@ export function startHero(root: HTMLElement, subscribe: Subscribe, reduced: bool
         w: bw,
         h: bh,
       };
-      const alpha = clamp01(fan * 1.4) * (isPick ? 1 : 1 - 0.72 * ease(pick));
+      const alpha = clamp01(fan * 1.4) * (isPick ? 1 : 1 - 0.5 * ease(pick));
       if (alpha < 0.02) return;
       draw(v.image, r, alpha);
       box(r, isPick && pick > 0 ? VIO : LINE, undefined, alpha);

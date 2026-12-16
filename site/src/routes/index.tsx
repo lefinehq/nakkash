@@ -83,6 +83,14 @@ export default component$(() => {
                 {hero.title[2]}
               </h1>
               <p class="lead">{hero.sub}</p>
+              <p class="hero-acts">
+                <a class="btn btn-line" href="/docs/guide/install/">
+                  Install guide
+                </a>
+                <a class="btn btn-line" href="/docs/guide/for-agents/">
+                  For agents
+                </a>
+              </p>
             </div>
             <div class="hx" data-hero>
               <div class="term" data-tool>

@@ -103,6 +103,9 @@ ul {
   border-bottom: var(--hair);
 }
 .nav {
+  padding: 0 var(--inset);
+  border-left: var(--hair);
+  border-right: var(--hair);
   height: var(--nav-h);
   display: flex;
   align-items: center;
@@ -200,6 +203,7 @@ ul {
 
 /* ------------------------------------------------------------- search */
 .search-button {
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -309,35 +313,48 @@ kbd {
   background: var(--ink);
   color: var(--white);
 }
-.site-footer .wrap {
-  display: flex;
-  gap: 28px;
-  align-items: center;
-  flex-wrap: wrap;
-  padding-top: 28px;
-  padding-bottom: 28px;
+.site-footer .rail-d {
+  border-top: var(--hair-d);
+  display: grid;
+  grid-template-columns: 1.4fr repeat(3, 1fr);
+  gap: 32px;
+  padding: 56px var(--inset) 40px;
   font-size: var(--small);
   color: var(--grey-d);
 }
-.site-footer .rail-d {
-  border-top: var(--hair-d);
-}
 .site-footer .nav-mark {
   color: var(--white);
+  align-self: start;
 }
 .site-footer .nav-mark svg {
-  height: 18px;
+  height: 20px;
+}
+.footer-col .label {
+  color: var(--grey-d);
+  margin-bottom: 14px;
+}
+.footer-col li + li {
+  margin-top: 8px;
+}
+.site-footer a {
+  transition: color var(--t-ui) var(--e);
 }
 .site-footer a:hover {
   color: var(--white);
 }
-.site-footer .sp {
-  flex: 1;
+.footer-base {
+  grid-column: 1 / -1;
+  padding-top: 24px;
+  border-top: var(--hair-d);
+  font: var(--tiny) var(--m);
 }
-.footer-links {
-  display: flex;
-  gap: 22px;
-  flex-wrap: wrap;
+@media (max-width: 860px) {
+  .site-footer .rail-d {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .site-footer .nav-mark {
+    grid-column: 1 / -1;
+  }
 }
 
 /* ------------------------------------------------------------ reveals */
@@ -375,6 +392,7 @@ kbd {
 @media (max-width: 560px) {
   :root {
     --nav-h: 60px;
+    --inset: 20px;
   }
   .nav-mark svg {
     height: 19px;
@@ -382,9 +400,13 @@ kbd {
   .nav-links .opt {
     display: none;
   }
+  .nav {
+    gap: 12px;
+  }
   .nav .btn-primary {
     height: 34px;
-    padding: 0 12px;
+    padding: 0 10px;
+    font-size: 13px;
   }
   .nav-gh {
     display: none;

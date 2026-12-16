@@ -17,7 +17,7 @@ export const Nav = component$((props: { search?: boolean; here?: string }) => {
   return (
     <header class="topbar" data-first-screen>
       <div class="wrap">
-        <div class={["nav", !props.search && "rail"]} style={!props.search ? { paddingInline: "20px" } : undefined}>
+        <div class="nav">
           <a class="nav-mark" href="/" dangerouslySetInnerHTML={LOCKUP} aria-label={`${site.name} home`} />
           <nav class="nav-links" aria-label="Site">
             <a href="/docs/" aria-current={here === "/docs/" ? "page" : undefined}>
