@@ -472,17 +472,25 @@ impl Decoder {
 /// value per cue-point parameter, each a `Utf8`
 /// ([spec](https://github.com/forticheprod/aep_parser/blob/main/docs/file_format.md#listnmrd)).
 ///
+/// The header's parameter count bounds the pairs read; the list's own
+/// `Utf8` chunks end them sooner.
+///
 /// # Errors
 /// A diagnostic when the `NmHd` is missing or too short.
 fn marker(mut scan: Scan<'_, '_>) -> Result<Marker> {
     let head: NmHd = scan.record()?;
-    let mut next = || {
-        scan.find(UTF8)
-            .map(|chunk| text(chunk.body))
-            .unwrap_or_default()
-    };
-    let [comment, chapter, url, frame_target, cue_point_name] = std::array::from_fn(|_| next());
-    let parameters = (0..head.parameters).map(|_| (next(), next())).collect();
+    let mut next = || scan.find(UTF8).map(|chunk| text(chunk.body));
+    let [comment, chapter, url, frame_target, cue_point_name] =
+        std::array::from_fn(|_| next().unwrap_or_default());
+    // The header's count is read as an upper bound: a parameter is a key the
+    // list holds, so a count past the `Utf8` chunks left reads only those
+    // there and reserves nothing for the rest (D189).
+    let parameters = (0..head.parameters)
+        .map_while(|_| {
+            let key = next()?;
+            Some((key, next().unwrap_or_default()))
+        })
+        .collect();
     Ok(Marker {
         comment,
         duration: head.duration(),

@@ -1,0 +1,1 @@
+- A marker whose header claims more cue-point parameters than its list holds no longer makes the import reserve room for all of them; it reads the pairs the list stores. A damaged header claiming about 3.6 billion parameters had aborted the import on a 174 GB allocation ([D189](docs/design/decisions/D189-a-marker-reads-no-more-parameters-than-its-list-holds.md)).
