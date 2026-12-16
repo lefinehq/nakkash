@@ -2273,6 +2273,24 @@ impl<'a> Painter<'a> {
     }
 
     fn path(&mut self, draw: &PathDraw, transform: Affine) {
+        // A dash pattern finer than a px is seen as the share of the solid
+        // stroke it covers (D188).
+        if let DrawStyle::Stroke(stroke) = &draw.style
+            && let Some((solid, cover)) = stroke.seen_solid(match stroke.space {
+                WidthSpace::Layer => crate::taper::stretch(transform),
+                WidthSpace::Screen => 1.0,
+            })
+        {
+            if cover > 0.0 {
+                let seen = PathDraw {
+                    path: draw.path.clone(),
+                    paint: draw.paint.with_opacity(cover as f32),
+                    style: DrawStyle::Stroke(solid),
+                };
+                self.path(&seen, transform);
+            }
+            return;
+        }
         if let DrawStyle::Stroke(stroke) = &draw.style
             && stroke.space == WidthSpace::Screen
         {

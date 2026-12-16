@@ -190,10 +190,17 @@ pub(crate) fn outline(nodes: &[Node], transform: Affine, tolerance: f64) -> Vec<
             Node::Path(draw) => {
                 let (path, rule) = match &draw.style {
                     DrawStyle::Fill(rule) => (draw.path.clone(), *rule),
+                    // A dash pattern finer than the outline is cut to is
+                    // its solid stroke there, or nothing when its dashes
+                    // cover none of it (D188).
                     DrawStyle::Stroke(stroke) => (
                         kurbo::stroke(
                             draw.path.iter(),
-                            &stroke.to_vello(),
+                            &match stroke.seen_solid(crate::taper::DEVICE_TOLERANCE / tolerance) {
+                                Some((_, cover)) if cover <= 0.0 => continue,
+                                Some((solid, _)) => solid.to_vello(),
+                                None => stroke.to_vello(),
+                            },
                             &kurbo::StrokeOpts::default(),
                             tolerance.max(1e-3),
                         ),

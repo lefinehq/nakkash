@@ -138,12 +138,16 @@ const MOST_ARC_POINTS: usize = 1024;
 /// works its stroke tolerance out: never coarser than the device tolerance
 /// in the outline's units.
 pub fn tolerance(transform: Affine) -> f64 {
+    DEVICE_TOLERANCE / stretch(transform).max(1.0)
+}
+
+/// How far `transform` stretches a length the most: its largest singular
+/// value.
+pub(crate) fn stretch(transform: Affine) -> f64 {
     let [a, b, c, d, _, _] = transform.as_coeffs();
-    // The largest singular value: how far the transform stretches the most.
     let sum = a * a + b * b + c * c + d * d;
     let det = a * d - b * c;
-    let stretch = ((sum + (sum * sum - 4.0 * det * det).max(0.0).sqrt()) / 2.0).sqrt();
-    DEVICE_TOLERANCE / stretch.max(1.0)
+    ((sum + (sum * sum - 4.0 * det * det).max(0.0).sqrt()) / 2.0).sqrt()
 }
 
 /// The ramp from an end, `u` 0 at the end to 1 where the full width starts,
