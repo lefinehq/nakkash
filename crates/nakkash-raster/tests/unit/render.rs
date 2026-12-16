@@ -703,6 +703,53 @@ fn an_effect_that_grows_the_box_grows_the_clip_with_it() {
 }
 
 #[test]
+fn motion_tile_shows_its_tiles_past_the_clip_over_its_output() {
+    // A composition's 2 by 2 canvas, white on its left column, clipped to
+    // the canvas as an uncollapsed composition is, and tiled 3 times as
+    // wide and as high about its middle.
+    let tiled = Layer {
+        clip: Some(Clip::Rect(Rect::new(3.0, 3.0, 5.0, 5.0))),
+        bounds: Some(Rect::new(3.0, 3.0, 5.0, 5.0)),
+        effects: vec![
+            Effect::new(
+                "motion-tile",
+                &[
+                    ("center", ParamValue::Point([4.0, 4.0])),
+                    ("output-width", ParamValue::Number(3.0)),
+                    ("output-height", ParamValue::Number(3.0)),
+                ],
+            )
+            .unwrap(),
+        ],
+        ..Layer::new(vec![Node::Path(PathDraw {
+            path: Rect::new(3.0, 3.0, 4.0, 5.0).to_path(0.1),
+            paint: Paint::Solid(Color::WHITE),
+            style: DrawStyle::Fill(FillRule::NonZero),
+        })])
+    };
+    let image = render_with(
+        &Frame {
+            nodes: vec![Node::Layer(tiled)],
+            ..Frame::default()
+        },
+        8,
+        8,
+        RenderOptions::GOLDEN,
+    )
+    .unwrap();
+    // Every tile's left column is white, from 1 to 7 each way.
+    for (x, y) in [(1, 1), (3, 4), (5, 6), (5, 1)] {
+        assert_eq!(image.pixel(x, y), Some([255, 255, 255, 255]), "{x},{y}");
+    }
+    for (x, y) in [(2, 1), (4, 4), (6, 6)] {
+        assert_eq!(image.pixel(x, y), Some([0, 0, 0, 0]), "{x},{y}");
+    }
+    // Past the output nothing shows.
+    assert_eq!(image.pixel(7, 4), Some([0, 0, 0, 0]));
+    assert_eq!(image.pixel(0, 4), Some([0, 0, 0, 0]));
+}
+
+#[test]
 fn a_glow_or_blur_spreads_past_the_clip_and_a_colour_effect_does_not() {
     // A white 8 px square in a 16 px canvas, its layer's box and clip the
     // square itself, as a nested composition's is, under one effect.

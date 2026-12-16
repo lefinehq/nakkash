@@ -1766,7 +1766,7 @@ pub const EFFECTS: &[EffectSpec] = &[
             },
         ],
         doc: "repeats the layer in tiles around a point",
-        reach: anywhere,
+        reach: motion_tile_reach,
         apply: Apply::Pixels {
             over: None,
             pixels: distort::motion_tile,
@@ -5538,6 +5538,14 @@ fn wave_warp_reach(values: &[ParamValue]) -> Reach {
 /// px for bilinear interpolation.
 fn emboss_reach(values: &[ParamValue]) -> Reach {
     Reach::Within(number_at(values, 0).abs().ceil() + 1.0)
+}
+
+/// `motion-tile` draws its tiles over its output box, which its layer's
+/// box and clip become ([D205]).
+///
+/// [D205]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D205-motion-tile-draws-past-its-layer-box.md
+fn motion_tile_reach(_: &[ParamValue]) -> Reach {
+    Reach::Grows(Growth::To(distort::motion_tile_box))
 }
 
 /// `lens-distortion` draws within the layer's box, or grows it to hold

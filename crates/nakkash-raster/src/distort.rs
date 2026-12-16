@@ -513,6 +513,17 @@ pub(crate) fn motion_tile_plan(values: &[ParamValue]) -> MotionTile {
     }
 }
 
+/// The box `motion-tile` draws its tiles over, given the layer's box
+/// `bounds`: `output-width` by `output-height` of it about its middle. It
+/// is the layer's box after the effect, so tiles past the box are not cut
+/// by its clip ([D205]).
+///
+/// [D205]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D205-motion-tile-draws-past-its-layer-box.md
+pub(crate) fn motion_tile_box(bounds: Rect, values: &[ParamValue]) -> Rect {
+    let [w, h] = motion_tile_plan(values).output.map(f64::from);
+    Rect::from_center_size(bounds.center(), (bounds.width() * w, bounds.height() * h))
+}
+
 /// `motion-tile`: the layer's box shrunk to `tile-width` by `tile-height`
 /// of itself and repeated around `center`, drawn over `output-width` by
 /// `output-height` of the box about its middle; with `mirror`, every other
