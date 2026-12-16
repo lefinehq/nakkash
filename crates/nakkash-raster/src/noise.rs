@@ -32,11 +32,15 @@ pub enum Clipping {
     Wrap,
 }
 
-/// `add-noise`'s plan: each colour level of a pixel moved by `amount` times a
-/// draw between -1 and 1, one draw for all three channels or one for each.
+/// `add-noise`'s plan: each colour level of a pixel moved by half `amount`
+/// times a draw between -1 and 1, so the moves span `amount` in all ([D198]),
+/// one draw for all three channels or one for each.
+///
+/// [D198]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D198-noise-spreads-its-amount-across-both-sides.md
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Noise {
-    /// How far a draw of 1 moves a level, 0 to 1.
+    /// How wide the moves spread in all, 0 to 1: a draw of 1 moves a level
+    /// up by half of it, a draw of -1 down by half.
     pub amount: f32,
     /// Whether each channel draws its own (colour noise), or all three
     /// share one, so the noise is grey.
@@ -66,16 +70,18 @@ impl Noise {
         2.0 * lattice([x, y, channel], self.seed) - 1.0
     }
 
-    /// How far the red, green and blue levels of the layer px `at` move.
+    /// How far the red, green and blue levels of the layer px `at` move:
+    /// at most half the amount either way.
     pub fn offsets(&self, at: [i32; 2]) -> [f32; 3] {
+        let half = 0.5 * self.amount;
         match self.color {
-            true => std::array::from_fn(|c| self.amount * self.draw(at, c as i32)),
-            false => [self.amount * self.draw(at, 0); 3],
+            true => std::array::from_fn(|c| half * self.draw(at, c as i32)),
+            false => [half * self.draw(at, 0); 3],
         }
     }
 
     /// `level` moved by `offset`, clipped or wrapped back into 0 to 1. A
-    /// move is at most 1, so one wrap brings any level back.
+    /// move is at most a half, so one wrap brings any level back.
     pub fn moved(&self, level: f32, offset: f32) -> f32 {
         let moved = level + offset;
         match self.clipping {

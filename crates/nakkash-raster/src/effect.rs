@@ -631,7 +631,7 @@ pub const EFFECTS: &[EffectSpec] = &[
                 default: ParamValue::Number(0.0),
                 range: Some((0.0, 1.0)),
                 choices: &[],
-                doc: "how far noise moves a level at most, 0 to 1",
+                doc: "how wide noise spreads a level in all, half up and half down, 0 to 1",
             },
             ParamSpec {
                 name: "seed",
