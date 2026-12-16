@@ -147,9 +147,9 @@ fn faux_italic_slants_each_glyph_about_its_origin() {
         0.0,
     );
     let slant = glyphs_of(&nodes[0]).glyph_transform.expect("a slant");
-    // A point 10 px above the baseline leans right by tan 12° of that.
+    // A point 10 px above the baseline leans right by tan 10.5° of that.
     let top = slant * nakkash_raster::kurbo::Point::new(0.0, -10.0);
-    assert!((top.x - 10.0 * 12f64.to_radians().tan()).abs() < 1e-12);
+    assert!((top.x - 10.0 * 10.5f64.to_radians().tan()).abs() < 1e-12);
     assert_eq!(top.y, -10.0);
     assert_eq!(
         slant * nakkash_raster::kurbo::Point::ORIGIN,

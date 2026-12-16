@@ -48,8 +48,8 @@
 //!   thickening stroke are drawn into one buffer at full strength that
 //!   takes the colour's alpha, so their overlap is not painted twice.
 //! - **Faux italic** slants every glyph about its own origin on the baseline
-//!   by [`ITALIC_SLANT_DEGREES`], the angle FreeType's synthetic oblique
-//!   uses: tops lean right, the baseline stays put.
+//!   by [`ITALIC_SLANT_DEGREES`], 10.5°, the slant measured on the corpus
+//!   references (D196): tops lean right, the baseline stays put.
 
 use nakkash_format::text::{CharacterStyle, PaintAcross, PaintOrder};
 use nakkash_raster::kurbo::Affine;
@@ -64,7 +64,7 @@ use nakkash_text::GlyphRun;
 use super::{color, moved, opaque_enough};
 
 /// How far faux italic slants glyphs from upright, in degrees.
-pub(crate) const ITALIC_SLANT_DEGREES: f64 = 12.0;
+pub(crate) const ITALIC_SLANT_DEGREES: f64 = 10.5;
 
 /// The width of the stroke that thickens glyphs of `size` px for faux bold:
 /// 1/24 of the size at 9 px and below, 1/32 at 36 px and above, and linear
