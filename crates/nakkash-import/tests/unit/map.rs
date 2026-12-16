@@ -5484,3 +5484,136 @@ fn echo_maps_parameters_and_operators() {
     assert!(anim_fx["anim"]["time"].is_array(), "{anim_fx:?}");
     assert!(anim_fx["anim"]["count"].is_array(), "{anim_fx:?}");
 }
+
+#[test]
+fn emboss_maps_direction_relief_contrast_blend_and_compositing_mix() {
+    use crate::model::{
+        Child, Control, EffectDefinition, Interpolation, Keyframe, Parameter, Stream, Value,
+    };
+    use crate::test_support::build::{group, property};
+    let parameter = |match_name: &str, control: Control| Parameter {
+        match_name: match_name.into(),
+        name: String::new(),
+        invisible: false,
+        animatable: true,
+        control,
+    };
+    let slider = |default: f64, min: f64, max: f64| Control::Slider {
+        default,
+        min: Some(min),
+        max: Some(max),
+        percent: false,
+    };
+    let number = |match_name: &str, n: f64| property(match_name, Stream::Static(Value::Number(n)));
+    let key = |time: f64, n: f64| Keyframe {
+        time,
+        value: Value::Number(n),
+        in_interpolation: Interpolation::Linear,
+        out_interpolation: Interpolation::Linear,
+        in_ease: Vec::new(),
+        out_ease: Vec::new(),
+        spatial: None,
+        continuous: false,
+        auto_bezier: false,
+        roving: false,
+    };
+    let definition = EffectDefinition {
+        name: "Emboss".into(),
+        parameters: vec![
+            parameter("ADBE Emboss-0000", Control::Layer),
+            parameter("ADBE Emboss-0001", Control::Angle { default: 45.0 }),
+            parameter("ADBE Emboss-0002", slider(1.0, 0.0, 1000.0)),
+            parameter("ADBE Emboss-0003", slider(100.0, 0.0, 32767.0)),
+            parameter("ADBE Emboss-0004", slider(0.0, 0.0, 100.0)),
+        ],
+    };
+    let plain = Options {
+        plain: true,
+        ..Options::default()
+    };
+
+    // Omitted values keep defaults; primary `emboss` writes default relief `1`.
+    let mut def_sample = sample_project();
+    for item in &mut def_sample.items {
+        if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+            c.layers[0].properties.children.push(Child::Group(group(
+                "ADBE Effect Parade",
+                vec![Child::Group(group("ADBE Emboss", vec![]))],
+            )));
+        }
+    }
+    def_sample
+        .effects
+        .insert("ADBE Emboss".into(), definition.clone());
+    let def_imp = import(&def_sample, &plain).expect("imports");
+    assert_eq!(
+        def_imp.json["layers"][1]["fx"][0],
+        serde_json::json!({"emboss": 1})
+    );
+    assert!(
+        def_imp
+            .mapping
+            .unsupported
+            .iter()
+            .all(|u| !u.at.contains("ADBE Emboss")),
+        "{:?}",
+        def_imp.mapping.unsupported
+    );
+
+    // Explicit static values + built-in mix + animated keyframes.
+    let mut sample = sample_project();
+    for item in &mut sample.items {
+        if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+            c.layers[0].properties.children.push(Child::Group(group(
+                "ADBE Effect Parade",
+                vec![
+                    Child::Group(group(
+                        "ADBE Emboss",
+                        vec![
+                            Child::Property(number("ADBE Emboss-0001", 90.0)),
+                            Child::Property(number("ADBE Emboss-0002", 4.2)),
+                            Child::Property(number("ADBE Emboss-0003", 153.0)),
+                            Child::Property(number("ADBE Emboss-0004", 25.0)),
+                            Child::Group(group(
+                                "ADBE Effect Built In Params",
+                                vec![Child::Property(number("ADBE Effect Mask Opacity", 60.0))],
+                            )),
+                        ],
+                    )),
+                    Child::Group(group(
+                        "ADBE Emboss",
+                        vec![
+                            Child::Property(property(
+                                "ADBE Emboss-0001",
+                                Stream::Animated(vec![key(0.0, 0.0), key(1.0, 90.0)]),
+                            )),
+                            Child::Property(property(
+                                "ADBE Emboss-0002",
+                                Stream::Animated(vec![key(0.0, 1.0), key(1.0, 5.0)]),
+                            )),
+                        ],
+                    )),
+                ],
+            )));
+        }
+    }
+    sample.effects.insert("ADBE Emboss".into(), definition);
+    let imp = import(&sample, &plain).expect("imports");
+    let fx0 = &imp.json["layers"][1]["fx"][0];
+    assert_eq!(fx0["emboss"], serde_json::json!(4.2));
+    assert_eq!(fx0["direction"], serde_json::json!(90));
+    assert_eq!(fx0["contrast"], serde_json::json!(1.53));
+    assert_eq!(fx0["blend"], serde_json::json!(0.25));
+    assert_eq!(fx0["mix"], serde_json::json!(0.6));
+    let fx1 = &imp.json["layers"][1]["fx"][1];
+    assert!(fx1["anim"]["direction"].is_array(), "{fx1:?}");
+    assert!(fx1["anim"]["relief"].is_array(), "{fx1:?}");
+    assert!(
+        imp.mapping
+            .unsupported
+            .iter()
+            .all(|u| !u.at.contains("ADBE Emboss")),
+        "{:?}",
+        imp.mapping.unsupported
+    );
+}

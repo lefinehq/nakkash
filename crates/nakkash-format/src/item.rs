@@ -2819,6 +2819,37 @@ pub static FIND_EDGES: Registry = Registry {
     )],
 };
 
+/// The properties of `emboss`.
+pub static EMBOSS: Registry = Registry {
+    kind: "emboss",
+    rows: &[
+        number(
+            "relief",
+            1.0,
+            Some((0.0, 1000.0)),
+            "how far each side of a pixel is sampled along the direction, in px",
+        ),
+        number(
+            "direction",
+            45.0,
+            None,
+            "which way the relief faces, in degrees clockwise from up",
+        ),
+        number(
+            "contrast",
+            1.0,
+            Some((0.0, 327.67)),
+            "how strongly colour differences push away from mid-grey; 1 is neutral scale",
+        ),
+        number(
+            "blend",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much of the layer as it was shows through the emboss, 0 to 1",
+        ),
+    ],
+};
+
 /// The properties of the black and white effect: how light each of six
 /// hues turns, and a tint.
 pub static BLACK_WHITE: Registry = Registry {
@@ -3748,7 +3779,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 69] = [
+pub static EFFECTS: [ItemKind; 70] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -5360,6 +5391,18 @@ pub static EFFECTS: [ItemKind; 69] = [
         timed: false,
         doc: "draws where the colours change as lines, by each channel's slope across the \
               pixels around",
+    },
+    ItemKind {
+        name: "emboss",
+        role: Role::Effect,
+        registry: &EMBOSS,
+        primary: Primary::Property("relief"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "shades each channel around mid-grey by its directional difference across relief px",
     },
     ItemKind {
         name: "black-white",

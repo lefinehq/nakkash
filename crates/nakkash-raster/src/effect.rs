@@ -28,7 +28,7 @@ use crate::pixels::Pixels;
 use crate::style::Color;
 use crate::total::Total;
 use crate::{
-    blur, channel, colour, composite, contour, cycle, directional, distort, echo, extract,
+    blur, channel, colour, composite, contour, cycle, directional, distort, echo, emboss, extract,
     generate, grain, key, lens, light, mosaic, noise, particles, radial, roughen, starfield,
     vector,
 };
@@ -4065,6 +4065,45 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "emboss",
+        params: &[
+            ParamSpec {
+                name: "relief",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 1000.0)),
+                choices: &[],
+                doc: "how far each side of a pixel is sampled along the direction, in px",
+            },
+            ParamSpec {
+                name: "direction",
+                default: ParamValue::Number(45.0),
+                range: None,
+                choices: &[],
+                doc: "which way the relief faces, in degrees clockwise from up",
+            },
+            ParamSpec {
+                name: "contrast",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 327.67)),
+                choices: &[],
+                doc: "how strongly colour differences push away from mid-grey; 1 is neutral scale",
+            },
+            ParamSpec {
+                name: "blend",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how much of the layer as it was shows through the emboss, 0 to 1",
+            },
+        ],
+        doc: "shades each channel around mid-grey by its directional difference across relief px",
+        reach: emboss_reach,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: emboss::emboss,
+        },
+    },
+    EffectSpec {
         name: "mosaic",
         params: &[
             ParamSpec {
@@ -5172,6 +5211,12 @@ fn turbulent_reach(values: &[ParamValue]) -> Reach {
 /// plus one px for bilinear sampling.
 fn wave_warp_reach(values: &[ParamValue]) -> Reach {
     Reach::Within((number_at(values, 0).abs() * 0.5).ceil() + 1.0)
+}
+
+/// `emboss` samples `relief` px either side along the relief direction plus one
+/// px for bilinear interpolation.
+fn emboss_reach(values: &[ParamValue]) -> Reach {
+    Reach::Within(number_at(values, 0).abs().ceil() + 1.0)
 }
 
 /// `lens-distortion` draws within the layer's box, or grows it to hold

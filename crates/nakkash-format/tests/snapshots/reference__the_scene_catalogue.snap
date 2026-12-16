@@ -8744,6 +8744,78 @@ expression: text
       "timed": false
     },
     {
+      "name": "emboss",
+      "role": "effect",
+      "doc": "shades each channel around mid-grey by its directional difference across relief px",
+      "primary": {
+        "property": "relief"
+      },
+      "properties": [
+        {
+          "name": "relief",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far each side of a pixel is sampled along the direction, in px"
+        },
+        {
+          "name": "direction",
+          "type": "number",
+          "rest": {
+            "value": "45"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "which way the relief faces, in degrees clockwise from up"
+        },
+        {
+          "name": "contrast",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            327.67
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how strongly colour differences push away from mid-grey; 1 is neutral scale"
+        },
+        {
+          "name": "blend",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much of the layer as it was shows through the emboss, 0 to 1"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "black-white",
       "role": "effect",
       "doc": "turns colours to grey, each hue as light as its share says",

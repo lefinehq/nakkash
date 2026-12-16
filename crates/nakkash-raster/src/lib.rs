@@ -30,6 +30,7 @@ mod directional;
 mod distort;
 mod echo;
 mod effect;
+mod emboss;
 mod extract;
 mod finish;
 mod generate;
@@ -84,6 +85,7 @@ pub use composite::{BoxCover, OPERATIONS, Operation, OperationSpec, SolidComposi
 pub use cycle::ColorCycle;
 pub use directional::{DirectionalBlur, Parallels};
 pub use echo::EchoSample;
+pub use emboss::Emboss;
 pub use distort::{
     BezierWarp, DisplacementMap, Distortion, Lay, LensDistortion, LensField, MapLevel, Mirror,
     MotionTile, Pinning, PolarCoordinates, RepeatTile, RoundLens, Spherize, TURBULENCE_Y_SEED,

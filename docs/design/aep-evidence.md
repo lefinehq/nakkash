@@ -930,3 +930,11 @@ Older `.aep` projects store `ADBE Gaussian Blur` ("Gaussian Blur (Legacy)") with
 | Belief | Evidence | Held, 2026-12-15 |
 |---|---|---|
 | EC1. `echo` samples pre-effect content at `t + k * time` (`k = 0..=count`, weight `intensity * decay^k`) after projecting 3D shape/text layers into canvas coordinates ([D180](decisions/D180-echo-combines-time-offset-samples-of-a-layer.md)). | On `m649` at `f0002.png` (0.5005 s), the reference traces left (`x = 472..520, y = 104..170`) and right (`x = 672..725, y = 120..207`) parented 3D arcs; `nakkash` renders `x = 474..520, y = 109..169` and `x = 674..723, y = 126..203` (darkness sum `112,689` vs reference `112,431`, ratio `0.9977`). `nakkash diff` on `f0002`: mean error `0.000420 → 0.000170`, PSNR `36.44 → 44.58 dB`; `m649` fidelity drops `content_error` `0.000797 → 0.000776` (`0` unsupported). | measured |
+
+## Emboss
+
+`ADBE Emboss` stores `-0000` (layer input), `-0001` (Direction, angle degrees clockwise from up), `-0002` (Relief, px `0..=1000`, default `1`), `-0003` (Contrast, percent `0..=32767`, default `100`), `-0004` (Blend With Original, percent `0..=100`, default `0`), plus optional `ADBE Effect Built In Params`. Five corpus templates carry it (`m561` on an `overlay`-blended adjustment layer with `Relief = 4.2`, `Contrast = 153`; `m591`, `m593`, `m782`, and `m784` inside chromatic flare comps).
+
+| Belief | Evidence | Held, 2026-12-16 |
+|---|---|---|
+| EM1. `emboss` takes the per-channel symmetric difference `(pos[c] - neg[c])` across `±relief` px along `direction` around `0.5`, scaled by `contrast / 100` ([D185](decisions/D185-emboss-shades-each-channel-by-its-directional-difference.md)). | On `m561` `f0014.png` across interior cyan/dark-blue/pink boundaries under `overlay` (`scale = 0.4541`, `relief = 4.2 * 0.4541 = 1.91` px, `contrast = 1.53`), symmetric `±1.0 * relief` at `1.0 * contrast` reduces interior patch MAE `0.01390 → 0.01006` and RMSE `0.04181 → 0.02498`, beating `±0.5 * relief` (`RMSE 0.02594`) and one-sided `+relief` (`RMSE 0.02521`). | measured |
