@@ -2113,7 +2113,7 @@ pub static VENETIAN_BLINDS: Registry = Registry {
             "direction",
             0.0,
             None,
-            "which way the stripes run, in degrees; 0 is horizontal",
+            "which way the stripes run, in degrees clockwise; 0 stands them upright",
         ),
         number(
             "width",

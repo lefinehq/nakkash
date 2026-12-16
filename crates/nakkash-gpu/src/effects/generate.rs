@@ -352,7 +352,8 @@ impl Gpu {
         blinds: &VenetianBlinds,
     ) {
         let (lines, points) = layer(blinds.back, grid.width, grid.height, true);
-        let [sin, cos] = blinds.turn;
+        let [cos, sin] = blinds.across;
+        let [cx, cy] = blinds.centre(grid.width, grid.height);
         self.generator(
             batch,
             grid,
@@ -360,8 +361,8 @@ impl Gpu {
             &lines,
             Generator {
                 points,
-                k: [blinds.completion, sin, cos, blinds.width],
-                k2: [blinds.feather, 0.0, 0.0, 0.0],
+                k: [blinds.completion, cos, sin, blinds.width],
+                k2: [blinds.feather, cx, cy, 0.0],
                 ..Generator::default()
             },
         );

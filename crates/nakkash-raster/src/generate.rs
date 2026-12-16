@@ -365,14 +365,32 @@ pub(crate) fn grid(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
 pub struct VenetianBlinds {
     /// From pixels of the grid to the layer's own coordinates.
     pub back: Affine,
+    /// The layer's box; `None` for the frame's, as the layer sees it. The
+    /// stripes are counted from its centre.
+    pub bounds: Option<Rect>,
     /// How much of each stripe is hidden.
     pub completion: f32,
-    /// The sine and cosine of the stripes' direction.
-    pub turn: [f32; 2],
+    /// The unit vector across the stripes: `[cos, sin]` of the
+    /// direction, turned clockwise from x (0° stands the stripes upright,
+    /// 90° lays them flat).
+    pub across: [f32; 2],
     /// How wide each stripe is, at least 0.001 px.
     pub width: f32,
     /// How wide a stripe's soft edge is; 0 for a hard one.
     pub feather: f32,
+}
+
+impl VenetianBlinds {
+    /// The centre of the layer's box, in its own coordinates, on a grid
+    /// `width` by `height` pixels: where the first stripe starts (D197).
+    pub fn centre(&self, width: u16, height: u16) -> [f32; 2] {
+        let bounds = self.bounds.unwrap_or_else(|| {
+            let frame = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
+            (self.back * frame.to_path(0.1)).bounding_box()
+        });
+        let centre = bounds.center();
+        [centre.x as f32, centre.y as f32]
+    }
 }
 
 /// [`VenetianBlinds`] from `venetian-blinds`' values in `space`.
@@ -380,27 +398,33 @@ pub(crate) fn venetian_blinds_plan(values: &[ParamValue], space: &Space) -> Vene
     let (sin, cos) = number(values, 1).to_radians().sin_cos();
     VenetianBlinds {
         back: space.transform.inverse(),
+        bounds: space.bounds,
         completion: number(values, 0),
-        turn: [sin, cos],
+        across: [cos, sin],
         width: number(values, 2).max(1e-3),
         feather: number(values, 3),
     }
 }
 
 /// `venetian-blinds`: the layer cut into stripes `width` px wide, running
-/// across `direction` (0° horizontal stripes), each hidden from one side
-/// by `completion`, with a soft edge `feather` px wide. See
+/// across `direction` (0° upright stripes, turning clockwise) from the
+/// centre of the layer's box (D197), each hidden from one side by
+/// `completion`, with a soft edge `feather` px wide. See
 /// [`VenetianBlinds`].
 pub(crate) fn venetian_blinds(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let plan = venetian_blinds_plan(values, space);
+    let [cx, cy] = plan.centre(pixels.width(), pixels.height());
     let VenetianBlinds {
         back,
         completion,
-        turn: [sin, cos],
+        across: [cos, sin],
         width,
         feather,
-    } = venetian_blinds_plan(values, space);
+        ..
+    } = plan;
     each_in_layer(pixels, back, |[x, y], under, _| {
-        let along = (x * sin + y * cos).rem_euclid(width);
+        // Counted from the centre of the layer's box (D197).
+        let along = ((x - cx) * cos + (y - cy) * sin).rem_euclid(width);
         let edge = completion * width;
         let shown = match feather > 0.0 {
             true => ((along - edge) / feather + 0.5).clamp(0.0, 1.0),

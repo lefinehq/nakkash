@@ -202,7 +202,9 @@ fn grid(@builtin(global_invocation_id) gid: vec3<u32>) {
     dst[p.i] = painted(composite(params.op, params.mode, w, p.under, c, on * params.k.y, p.i), p.coverage);
 }
 
-// `venetian_blinds`: k = completion, sine, cosine, width; k2.x = feather.
+// `venetian_blinds`: k = completion, then the unit vector across the stripes
+// (cosine, sine of the direction), width; k2.x = feather, k2.yz = the centre
+// of the layer's box the stripes are counted from.
 @compute @workgroup_size(256)
 fn venetian_blinds(@builtin(global_invocation_id) gid: vec3<u32>) {
     let p = place(gid);
@@ -211,7 +213,10 @@ fn venetian_blinds(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     let width = params.k.w;
     let feather = params.k2.x;
-    let along = rem_euclid(product(p.at.x, params.k.y) + product(p.at.y, params.k.z), width);
+    let along = rem_euclid(
+        product(p.at.x - params.k2.y, params.k.y) + product(p.at.y - params.k2.z, params.k.z),
+        width,
+    );
     let edge = product(params.k.x, width);
     var shown: f32;
     if feather > 0.0 {

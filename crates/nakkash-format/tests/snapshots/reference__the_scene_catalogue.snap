@@ -6983,7 +6983,7 @@ expression: text
           "range": null,
           "broadcast": false,
           "spatial": false,
-          "doc": "which way the stripes run, in degrees; 0 is horizontal"
+          "doc": "which way the stripes run, in degrees clockwise; 0 stands them upright"
         },
         {
           "name": "width",

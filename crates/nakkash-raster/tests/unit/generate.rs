@@ -132,14 +132,63 @@ fn a_grid_draws_its_lines_or_its_cells() {
     close(cells.get(10, 5), [0.0; 4]);
 }
 
+/// The alphas of a `width` by `height` grey layer cut by blinds 10 px wide,
+/// half hidden, turned `direction` degrees, its box `bounds` (the frame's
+/// when `None`).
+fn blinds(direction: f32, width: u16, height: u16, bounds: Option<Rect>) -> Pixels {
+    let values = [Number(0.5), Number(direction), Number(10.0), Number(0.0)];
+    let mut pixels = solid(width, height);
+    let space = Space { bounds, ..ONE };
+    venetian_blinds(&mut pixels, &values, &space);
+    pixels
+}
+
 #[test]
 fn venetian_blinds_hide_each_stripe_from_one_side() {
-    let values = [Number(0.5), Number(0.0), Number(10.0), Number(0.0)];
-    let mut pixels = solid(1, 20);
-    venetian_blinds(&mut pixels, &values, &ONE);
-    assert_eq!(pixels.get(0, 2)[3], 0.0);
-    assert_eq!(pixels.get(0, 7)[3], 1.0);
-    assert_eq!(pixels.get(0, 12)[3], 0.0);
+    // Counted from the frame's centre, x = 10: each stripe hidden over its
+    // first 5 px.
+    let pixels = blinds(0.0, 20, 1, None);
+    assert_eq!(pixels.get(2, 0)[3], 0.0);
+    assert_eq!(pixels.get(7, 0)[3], 1.0);
+    assert_eq!(pixels.get(12, 0)[3], 0.0);
+    assert_eq!(pixels.get(17, 0)[3], 1.0);
+}
+
+/// D197: at 0° the blinds stand upright, cutting the layer into columns
+/// (a row of pixels crosses them, a column does not); at 90° they lie
+/// flat, and the direction turns them clockwise, so at 45° the stripes
+/// run from the top right to the bottom left.
+#[test]
+fn venetian_blinds_stand_upright_at_zero_and_turn_clockwise() {
+    let upright = blinds(0.0, 20, 20, None);
+    for y in 0..20 {
+        assert_eq!(upright.get(2, y)[3], 0.0);
+        assert_eq!(upright.get(7, y)[3], 1.0);
+    }
+    let flat = blinds(90.0, 20, 20, None);
+    for x in 0..20 {
+        assert_eq!(flat.get(x, 2)[3], 0.0);
+        assert_eq!(flat.get(x, 7)[3], 1.0);
+    }
+    // At 45° a stripe is where x + y is constant: (3, 0) and (0, 3) lie
+    // 8.7 px into one and show; (6, 3) is 2.9 px into the next, hidden.
+    // Turned the other way, (3, 0) would be 2.1 px into a stripe, hidden.
+    let turned = blinds(45.0, 20, 20, None);
+    assert_eq!(turned.get(3, 0)[3], 1.0);
+    assert_eq!(turned.get(0, 3)[3], 1.0);
+    assert_eq!(turned.get(6, 3)[3], 0.0);
+}
+
+/// D197: the stripes are counted from the centre of the layer's box, so
+/// moving the box half a stripe swaps what shows.
+#[test]
+fn venetian_blinds_are_counted_from_the_centre_of_the_box() {
+    let framed = blinds(0.0, 20, 1, Some(Rect::new(0.0, 0.0, 20.0, 1.0)));
+    let moved = blinds(0.0, 20, 1, Some(Rect::new(5.0, 0.0, 25.0, 1.0)));
+    for x in [2, 7, 12, 17] {
+        assert_eq!(framed.get(x, 0)[3], 1.0 - moved.get(x, 0)[3]);
+    }
+    assert_eq!(framed.get(2, 0)[3], 0.0);
 }
 
 /// The alphas of a 40 by 30 layer, dissolved in 10 by 6 px blocks by
