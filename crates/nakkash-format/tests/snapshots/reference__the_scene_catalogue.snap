@@ -10772,8 +10772,8 @@ expression: text
     },
     {
       "name": "kerning",
-      "form": "`font` or `none`",
-      "doc": "whether the font's kerning pairs space the characters; the font's by default",
+      "form": "`font`, `none` or `optical`",
+      "doc": "how pairs of characters are spaced: by the font's kerning pairs (the default), not at all, or by their shapes",
       "on_layer": false
     },
     {

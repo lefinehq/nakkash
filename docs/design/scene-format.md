@@ -1010,7 +1010,7 @@ The layer's box is the box its lines cover, which for point text starts above an
 | `stroke-width` | character | a number of px, at least 0 |
 | `paint` | character | `fill-over` or `stroke-over` |
 | `tracking` | character | a number, in thousandths of an em |
-| `kerning` | character | `font` or `none` |
+| `kerning` | character | `font`, `none` or `optical` |
 | `horizontal-scale` | character | a number above 0, e.g. `0.93` |
 | `vertical-scale` | character | a number above 0, e.g. `1.04` |
 | `leading` | character | `auto` or a number of px |
@@ -1034,7 +1034,7 @@ The layer's box is the box its lines cover, which for point text starts above an
 
 `faux-bold` thickens the glyphs and adds 30 thousandths of an em after each character, the space the project files' own layouts give it.
 
-`kerning` `font` (the default) spaces each pair of characters by the font's kerning, `none` advances each character by its own width.
+`kerning` `font` (the default) spaces each pair of characters by the font's kerning, `none` advances each character by its own width, and `optical` spaces each pair by the two glyphs' shapes, leaving the font's pairs out ([D176](decisions/D176-optical-kerning-from-glyph-profiles.md)): the white space between them is measured in 32 bands from the baseline to the capital height, each band capped at 0.2 em, and a band where either glyph has no ink counts as the pair's widest; the pair then moves four tenths of the way from the mean of those gaps toward nine tenths of the face's own gap between two `o`s (0.12 em when the face has no `o`). A character that draws nothing but advances, such as a space, is white across its advance; one with neither ink nor advance, or a character the face lacks, keeps the pair's own advance.
 
 `paint-across` stacks fills and strokes across characters. With `each`, the default, every character draws its two paints in its own `paint` order over the characters before it, so a wide stroke can cover a neighbour's fill. `fills-over` draws every stroke and then every fill, so no stroke covers a fill; `strokes-over` draws every fill and then every stroke.
 

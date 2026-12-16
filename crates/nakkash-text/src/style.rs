@@ -253,9 +253,8 @@ pub struct CharacterStyle {
     /// How much taller than its size each glyph is drawn; the lines' spacing
     /// does not change.
     pub vertical_scale: f64,
-    /// Whether the font's kerning pairs move the characters together or
-    /// apart; without, each character advances by its own width only.
-    pub kerning: bool,
+    /// How pairs of characters are spaced beyond their own widths.
+    pub kerning: Kerning,
     /// The distance from the previous baseline.
     pub leading: Leading,
     /// How far the baseline is raised, in pixels.
@@ -282,7 +281,7 @@ impl CharacterStyle {
             tracking: 0.0,
             horizontal_scale: 1.0,
             vertical_scale: 1.0,
-            kerning: true,
+            kerning: Kerning::Font,
             leading: Leading::Auto,
             baseline_shift: 0.0,
             caps: Caps::Normal,
@@ -309,6 +308,18 @@ impl CharacterStyle {
         }
         Ok(())
     }
+}
+
+/// How pairs of characters are spaced beyond their own widths.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kerning {
+    /// By the font's kerning pairs.
+    Font,
+    /// Not at all: each character advances by its own width only.
+    None,
+    /// By the characters' shapes, the font's kerning pairs left out: each
+    /// pair closes halfway toward an even optical gap.
+    Optical,
 }
 
 /// The distance from one baseline to the next.

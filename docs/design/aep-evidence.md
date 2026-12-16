@@ -946,3 +946,11 @@ Older `.aep` projects store `ADBE Gaussian Blur` ("Gaussian Blur (Legacy)") with
 | Belief | Evidence | Held, 2026-12-16 |
 |---|---|---|
 | PS1. `Brush Size` specifies the outer brush radius (`2 * size` diameter) with soft radial falloff `(1 - u^2)^(8 * (1 - hardness))`, and omitting `-0001` without `All Masks` strokes the layer's first mask ([D186](decisions/D186-path-stroke-paints-brush-dabs-along-layer-masks.md)). | On `m555` (`f0008.png`, `Brush Size = 3`, `scale = 1.439`, `Hardness = 0.75`, `Spacing = 15%`), the painted horizontal line spans `x = 184..447` matching `x = 445.03 + 4.32` cap reach, with cross-section `[1.00, 0.99, 0.92, 0.48, 0.07, 0.00]` (`6.0` px FWHM) and round cap tip `[1.00, 0.93, 0.68, 0.33, 0.05, 0.00]`; `m553` and `m738` drop solid-white unmasked rectangles (`Adjustment Layer 8`) to crisp `On Transparent` strokes when `-0001` defaults to mask 1. | measured |
+
+## Optical kerning
+
+Projects store optical kerning as the character style's kerning type and leave the composed line's width in the layout cache, with no per-character advances. Each optically kerned line's width, less its glyph advances and its tracking after every character, is the sum of its pairs' kerns.
+
+| Belief | Evidence | Held, 2026-12-15 |
+|---|---|---|
+| OK1. Optical kerning moves each pair four tenths of the way from its mean band gap (baseline to capital height, 32 bands, each capped at 0.2 em, an inkless band at the pair's widest) toward 0.9 × the face's `oo` gap, and a space is white across its advance ([D176](decisions/D176-optical-kerning-from-glyph-profiles.md)). | 75 stored line widths in `m565`, `m603`, `m647`, `m713`, `m714`, `m715`, `m716`, `m769`: error per pair 21 → 9.5 thousandths of an em (no kerning → model), 4.7 on `m565`, `m603`, `m713`, `m714`, `m715`; a single constant kern reaches 10.1 and 7.3. A one-character line's width is its advance plus its tracking, so tracking follows the last character too. | yes, by line sums; no per-pair measurement |

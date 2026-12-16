@@ -1,0 +1,5 @@
+{"nakkash":1,"size":"480x200","fps":24,"dur":"1s","bg":"#FFFFFF",
+"layers":[
+{"id":"font","at":"240 80","text":"AVATAR Toy","font":"Inter Variable 48 700","fill":"#1E3A5F","style":{"align":"center"}},
+{"id":"optical","at":"240 160","text":"AVATAR Toy","font":"Inter Variable 48 700","fill":"#C0392B","style":{"align":"center","kerning":"optical"}}
+]}
