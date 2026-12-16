@@ -400,7 +400,7 @@ An `expand` moves every side of an outline `amount` px to its left, which is out
 
 - **The outline.** `path` is in the layer's own coordinates, written as a shape's `path` is. It closes when it is open, and keys of one track keep their vertex count, lined up where they differ only by a closing vertex as a shape's path keys are.
 - **One mask's coverage.** It covers what is inside its outline, or what is outside it with `"keep":"outside"`, times its `opacity`.
-  - `expand` moves the edge out by that many px, or in when negative.
+  - `expand` moves the edge out by that many px, or in when negative. Out, every point moves the same distance whichever way the outline runs, and corners round about themselves, so an ellipse stays an ellipse-like outline ([D204](decisions/D204-a-mask-grows-by-the-same-distance-everywhere.md)).
   - `feather` fades the edge over about that many px, half inside and half outside. It is a Gaussian whose standard deviation is 0.3 of it, and one number fades both axes.
 - **Combining.** The masks combine in order, each with the coverage of the ones before it, `a`, as its `mode` says:
   - `add` gives `a + m − a·m`;

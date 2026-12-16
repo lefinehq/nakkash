@@ -50,6 +50,7 @@ pub use graph::{
 };
 pub use level::{Hearing, Levels, hearings};
 pub use light::Light;
+pub use expand::grow_outward;
 pub use mask::mask_box;
 pub use rect::content_rects;
 pub use ride::{Ride, point_along};
