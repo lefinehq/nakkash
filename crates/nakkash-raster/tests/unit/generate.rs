@@ -84,7 +84,7 @@ fn a_ramp_draws_only_where_the_layer_is_and_moves_with_it() {
 }
 
 #[test]
-fn four_colors_hold_at_their_points_and_mix_between() {
+fn four_colors_mix_between_their_points() {
     let values = [
         At([0.5, 0.5]),
         color(1.0, 0.0, 0.0),
@@ -101,9 +101,43 @@ fn four_colors_hold_at_their_points_and_mix_between() {
     let mut pixels = solid(21, 21);
     four_color(&mut pixels, &values, &ONE);
     let corner = pixels.get(0, 0);
-    assert!(corner[0] > 0.9 && corner[1] < 0.1, "{corner:?}");
+    // The nearest point weighs most; the two at the same distance alike.
+    assert!(
+        corner[0] > corner[1] + 0.005 && (corner[1] - corner[2]).abs() < 1e-5,
+        "{corner:?}"
+    );
     // At the middle, pixel centre (10.5, 10.5), every colour weighs the same.
     close(pixels.get(10, 10), [0.5, 0.5, 0.5, 1.0]);
+}
+
+#[test]
+fn a_point_holds_its_colour_only_as_far_as_the_softened_distances_say() {
+    let far = 400.0;
+    let values = |blend: f32| {
+        [
+            At([0.5, 0.5]),
+            color(1.0, 0.0, 0.0),
+            At([far + 0.5, 0.5]),
+            color(0.0, 1.0, 0.0),
+            At([0.5, far + 0.5]),
+            color(0.0, 0.0, 1.0),
+            At([far + 0.5, far + 0.5]),
+            color(0.0, 0.0, 0.0),
+            Number(blend),
+            Number(1.0),
+            Choice(0),
+        ]
+    };
+    for blend in [100.0f32, 50.0] {
+        let mut pixels = solid(1, 1);
+        // The pixel's centre sits on the first point.
+        four_color(&mut pixels, &values(blend), &ONE);
+        let soft2 = FOUR_COLOR_SOFT * FOUR_COLOR_SOFT;
+        let w = |d2: f32| (d2 + soft2).powf(-100.0 / blend);
+        let total = w(0.0) + 2.0 * w(far * far) + w(2.0 * far * far);
+        let side = w(far * far) / total;
+        close(pixels.get(0, 0), [w(0.0) / total, side, side, 1.0]);
+    }
 }
 
 #[test]

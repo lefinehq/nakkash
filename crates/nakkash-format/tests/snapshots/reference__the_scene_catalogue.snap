@@ -6132,7 +6132,7 @@ expression: text
           ],
           "broadcast": false,
           "spatial": false,
-          "doc": "how far the colours mix; the weights fall with distance to the power 2 × 100 / `blend`"
+          "doc": "how far the colours mix; the weights fall with the squared distance plus 100² px² to the power 100 / `blend`"
         },
         {
           "name": "opacity",

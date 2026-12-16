@@ -312,7 +312,7 @@ impl Gpu {
                 points,
                 spots: [[a[0], a[1], b[0], b[1]], [c[0], c[1], d[0], d[1]]],
                 colours: four.colors.map(|c| rgba(c, 1.0)),
-                k: [four.power, four.opacity, 0.0, 0.0],
+                k: [four.power, four.opacity, four.soft * four.soft, 0.0],
                 ..Generator::default()
             },
         );

@@ -133,7 +133,8 @@ fn ramp(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 
 // `four_color`: spots = the four points; colours = their colours; k =
-// the power, the opacity. The weights are taken against the nearest
+// the power, the opacity, the softness squared added to every squared
+// distance. The weights are taken against the nearest
 // point's, the inverse of the distances' ratio to the power: the same
 // mean, without the tiny floats the GPU would flush to zero where the CPU
 // keeps them, and without the large logarithms its power would round.
@@ -146,30 +147,21 @@ fn four_color(@builtin(global_invocation_id) gid: vec3<u32>) {
     let points = array(params.spots[0].xy, params.spots[0].zw, params.spots[1].xy, params.spots[1].zw);
     let exponent = -params.k.x / 2.0;
     var d2: array<f32, 4>;
-    var at = 4u;
     var nearest = 3.4e38;
     for (var j = 0u; j < 4u; j++) {
         let d = p.at - points[j];
-        d2[j] = d.x * d.x + d.y * d.y;
-        if d2[j] > 1e-6 {
-            nearest = min(nearest, d2[j]);
-        } else if at == 4u {
-            at = j;
-        }
+        d2[j] = d.x * d.x + d.y * d.y + params.k.z;
+        nearest = min(nearest, d2[j]);
     }
-    var c: vec3<f32>;
-    if at < 4u {
-        c = params.colours[at].rgb;
-    } else {
-        var total = 0.0;
-        var sum = vec3(0.0);
-        for (var j = 0u; j < 4u; j++) {
-            let w = pow(d2[j] / nearest, exponent);
-            total += w;
-            sum += w * params.colours[j].rgb;
-        }
-        c = sum / total;
+    nearest = max(nearest, 1e-12);
+    var total = 0.0;
+    var sum = vec3(0.0);
+    for (var j = 0u; j < 4u; j++) {
+        let w = pow(d2[j] / nearest, exponent);
+        total += w;
+        sum += w * params.colours[j].rgb;
     }
+    let c = sum / total;
     let w = max(params.width, 1u);
     dst[p.i] = painted(composite(params.op, params.mode, w, p.under, c, params.k.y, p.i), p.coverage);
 }

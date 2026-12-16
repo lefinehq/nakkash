@@ -218,8 +218,8 @@ pub(crate) fn ramp(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
 }
 
 /// `four-color`'s plan: four colours at four points, each pixel the mean
-/// of them weighted by the inverse of its distance to each to `power`,
-/// combined with the layer by an operation.
+/// of them weighted by (d² + `soft`²)^(−`power` / 2) for its distance d to
+/// each, combined with the layer by an operation.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FourColor {
     /// From pixels of the grid to the layer's own coordinates.
@@ -228,13 +228,22 @@ pub struct FourColor {
     pub points: [[f32; 2]; 4],
     /// The straight colours.
     pub colors: [[f32; 3]; 4],
-    /// What the distances are raised to, negated: 2 × 100 / `blend`.
+    /// What the softened distances are raised to, negated: 2 × 100 /
+    /// `blend`.
     pub power: f32,
+    /// How far from each point, in px of the layer, its weight stops
+    /// growing: the colours meet in a round spot there instead of a point.
+    pub soft: f32,
     /// How much of the colours show.
     pub opacity: f32,
     /// How they combine with the layer.
     pub operation: Operation,
 }
+
+/// How far from each of `four-color`'s points, in px of the layer, its
+/// weight stops growing (D200): fitted on m559's frames, where a sharp
+/// weight left a bright spot at every point the reference does not have.
+pub const FOUR_COLOR_SOFT: f32 = 100.0;
 
 /// [`FourColor`] from `four-color`'s values in `space`.
 pub(crate) fn four_color_plan(values: &[ParamValue], space: &Space) -> FourColor {
@@ -243,47 +252,43 @@ pub(crate) fn four_color_plan(values: &[ParamValue], space: &Space) -> FourColor
         points: std::array::from_fn(|i| point(values, 2 * i)),
         colors: std::array::from_fn(|i| rgb(values, 2 * i + 1)),
         power: 2.0 * 100.0 / number(values, 8).max(1.0),
+        soft: FOUR_COLOR_SOFT,
         opacity: number(values, 9),
         operation: mode(GENERATOR_MODES, values, 10),
     }
 }
 
 /// `four-color`: four colours at four points, each pixel the mean of them
-/// weighted by the inverse of its distance to each to the power
-/// 2 × 100 / `blend`, so a larger `blend` mixes them further. See
-/// [`FourColor`].
+/// weighted by the inverse of its squared distance to each plus
+/// [`FOUR_COLOR_SOFT`]², to the power 100 / `blend`, so a larger `blend`
+/// mixes them further and no point draws a sharp spot. See [`FourColor`].
 pub(crate) fn four_color(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let FourColor {
         back,
         points,
         colors,
         power,
+        soft,
         opacity,
         operation,
     } = four_color_plan(values, space);
+    let soft2 = soft * soft;
     each_in_layer(pixels, back, |[x, y], under, at| {
-        let mut weights = [0.0f32; 4];
-        for (w, p) in weights.iter_mut().zip(&points) {
-            let d2 = (x - p[0]).powi(2) + (y - p[1]).powi(2);
-            *w = match d2 > 1e-6 {
-                true => d2.powf(-power / 2.0),
-                false => f32::INFINITY,
-            };
-        }
-        let c: [f32; 3] = match weights.iter().position(|w| w.is_infinite()) {
-            Some(at) => colors[at],
-            None => {
-                let total: f32 = weights.iter().sum();
-                std::array::from_fn(|i| {
-                    weights
-                        .iter()
-                        .zip(&colors)
-                        .map(|(w, c)| w * c[i])
-                        .sum::<f32>()
-                        / total
-                })
-            }
-        };
+        let d2: [f32; 4] = std::array::from_fn(|j| {
+            (x - points[j][0]).powi(2) + (y - points[j][1]).powi(2) + soft2
+        });
+        // Relative to the nearest, so a far pixel's weights stay finite.
+        let nearest = d2.iter().copied().fold(f32::INFINITY, f32::min).max(1e-12);
+        let weights = d2.map(|d| (d / nearest).powf(-power / 2.0));
+        let total: f32 = weights.iter().sum();
+        let c: [f32; 3] = std::array::from_fn(|i| {
+            weights
+                .iter()
+                .zip(&colors)
+                .map(|(w, c)| w * c[i])
+                .sum::<f32>()
+                / total
+        });
         composite(operation, under, c, opacity, at)
     });
 }

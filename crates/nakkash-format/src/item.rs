@@ -1855,7 +1855,7 @@ pub static FOUR_COLOR: Registry = Registry {
             "blend",
             100.0,
             Some((1.0, 10_000.0)),
-            "how far the colours mix; the weights fall with distance to the power 2 × 100 / `blend`",
+            "how far the colours mix; the weights fall with the squared distance plus 100² px² to the power 100 / `blend`",
         ),
         opacity("how much of the gradient shows, 0 to 1"),
     ],
