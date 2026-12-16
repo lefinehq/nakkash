@@ -21,6 +21,8 @@ struct TestNode {
     pending: bool,
     /// A layer's parent.
     parent: Option<NodeId>,
+    /// A layer's source composition.
+    source: Option<NodeId>,
 }
 
 /// A project: comp "Main" (30 fps), layers "CONTROLS" and "Title", and
@@ -96,6 +98,7 @@ fn project() -> (Rc<TestHost>, Ids) {
     let check = h.add(Some(effects), NodeKind::Group, "Shadows ON/OFF");
     h.property(check, "ADBE Checkbox Control-0001", Val::Number(1.0));
     let title = h.add(Some(main), NodeKind::Layer, "Title");
+    h.nodes[title as usize].source = Some(main);
     h.nodes[title as usize]
         .attributes
         .insert("index", Val::Number(2.0));
@@ -240,7 +243,11 @@ impl Host for TestHost {
         }
     }
     fn link(&self, node: NodeId, name: &str) -> Option<NodeId> {
-        (name == "parent").then(|| self.nodes[node as usize].parent)?
+        match name {
+            "parent" => self.nodes[node as usize].parent,
+            "source" => self.nodes[node as usize].source,
+            _ => None,
+        }
     }
     fn attribute(&self, node: NodeId, name: &str) -> Option<Val> {
         let n = &self.nodes[node as usize];
@@ -837,4 +844,55 @@ fn source_text_read_as_a_property_is_a_string_object() {
             "{source}"
         );
     }
+}
+
+#[test]
+fn legacy_control_flow_keeps_earlier_expression_result_and_flags_empty() {
+    let ids = ids();
+    let legacy = |source: &str| eval_in(Dialect::Legacy, source, ids.opacity, 0.0);
+    // Pattern from legacy multi-branch effects where no `else` follows.
+    let multi_if = "option = 0;\nif (option == 0) { 100 }\nif (option == 1) { -100 }";
+    assert_eq!(value(legacy(multi_if)), Val::Number(100.0));
+    // Modern dialect still yields `undefined` (not a value).
+    assert!(matches!(
+        eval(multi_if, ids.opacity, 0.0),
+        Err(Failure::Error(msg)) if msg.contains("undefined")
+    ));
+    // Array division inside conditional branches (e.g. colour presets).
+    let colour_if = "list = 2;\nif (list == 1) { rgb = [255, 64, 0, 0] / 255 }\nif (list == 2 || list == 3) { rgb = [255, 0, 0, 0] / 255 }\nif (list == 7) { [0, 0, 0, 1] }";
+    assert_eq!(
+        value(legacy(colour_if)),
+        Val::Vector(vec![1.0, 0.0, 0.0, 0.0])
+    );
+    // An unentered single `if` still yields `undefined`.
+    assert!(matches!(
+        legacy("if (false) { 100 }"),
+        Err(Failure::Error(msg)) if msg.contains("undefined")
+    ));
+
+    let (mut engine, _) = engine(Dialect::Legacy);
+    assert!(
+        engine
+            .compile("//mainRule:MC,duplicate:false", Dialect::Legacy)
+            .unwrap()
+            .empty
+    );
+    assert!(!engine.compile("1;", Dialect::Legacy).unwrap().empty);
+}
+
+#[test]
+fn a_layer_reads_its_source_link() {
+    let ids = ids();
+    assert_eq!(
+        value(eval("thisLayer.source.name", ids.opacity, 0.0)),
+        Val::Text("Main".into())
+    );
+    assert_eq!(
+        value(eval(
+            "comp(source.name).layer('Title').name",
+            ids.opacity,
+            0.0
+        )),
+        Val::Text("Title".into())
+    );
 }

@@ -116,6 +116,13 @@ impl<'p> Walk<'p> {
             self.not_baked(place, property, None, &why);
             return None;
         };
+        if bake.empty {
+            self.mapping.ignore(
+                &property.match_name,
+                "a comment-only or empty expression (its own value is kept)",
+            );
+            return None;
+        }
         if let Err(why) = &bake.outcome {
             self.not_baked(place, property, Some(bake), why);
             return None;

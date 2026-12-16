@@ -88,6 +88,8 @@ pub struct Compiled {
     pub program: Program,
     /// The legacy forms repaired before it compiled.
     pub repairs: Vec<String>,
+    /// Whether the parsed script has no statements (empty or comments only).
+    pub empty: bool,
 }
 
 /// What one run gives.
@@ -797,6 +799,7 @@ impl Engine {
         Ok(Compiled {
             program: Program(self.programs.len() - 1),
             repairs: rewritten.repairs,
+            empty: rewritten.empty,
         })
     }
 
