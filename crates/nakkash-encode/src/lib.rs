@@ -18,12 +18,17 @@
 mod av1;
 pub mod colour;
 mod mp4;
+mod rate;
 mod sound;
 #[cfg(target_os = "macos")]
 mod toolbox;
 mod video;
 
 pub use colour::{Ayuv16, Planes};
+pub use rate::{
+    BUDGET_SECONDS, Bitrate, Budget, FileSize, MAX_BITRATE, MIN_BITRATE, RateControl, SIZE_MARGIN,
+    STEER_SECONDS, Steer, VideoSettings,
+};
 pub use sound::{AAC_FRAMES, EncodedSound, Soundtrack, encode_sound};
 pub use video::{
     Codec, Container, DecoderConfig, Frame, Muxer, Packet, VideoEncoder, VideoQuality, VideoSpec,

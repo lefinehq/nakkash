@@ -1314,7 +1314,9 @@ expression: text
           "conflicts_with": [
             "out",
             "codec",
-            "video_quality"
+            "video_quality",
+            "video_bitrate",
+            "video_size"
           ],
           "help": "Write nothing: print each frame's SHA-256, of its RGBA bytes as a PNG would hold them, one line a frame in frame order. For comparing renders bit for bit without wearing a disk",
           "long_help": null
@@ -1432,6 +1434,44 @@ expression: text
           ],
           "conflicts_with": [],
           "help": "What a video file is for: `draft` to check timing, `web` to deliver, `master` to edit or encode again",
+          "long_help": null
+        },
+        {
+          "id": "video_bitrate",
+          "long": "video-bitrate",
+          "short": null,
+          "value_names": [
+            "RATE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [
+            "video_size"
+          ],
+          "help": "Aim a video file's frames at this many bits a second on average, `2.5M` or `800k`, instead of the quality's constant quality; the quality then sets how hard the encoder works and the finest it encodes. Without it, each quality holds noise such as film grain under a ceiling of its own (D192)",
+          "long_help": null
+        },
+        {
+          "id": "video_size",
+          "long": "video-size",
+          "short": null,
+          "value_names": [
+            "SIZE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Aim a video file at this size, `3MB` or `800KB`, sound and container included: the bitrate that fills it over the frames drawn, as `--video-bitrate` takes it (D192)",
           "long_help": null
         },
         {

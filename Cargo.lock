@@ -1909,6 +1909,7 @@ dependencies = [
  "nakkash-format",
  "nakkash-machine",
  "nakkash-videotoolbox",
+ "png",
  "pretty_assertions",
  "proptest",
  "rav1e",

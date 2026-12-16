@@ -346,7 +346,10 @@ enum Command {
         /// Write nothing: print each frame's SHA-256, of its RGBA bytes as
         /// a PNG would hold them, one line a frame in frame order. For
         /// comparing renders bit for bit without wearing a disk.
-        #[arg(long, conflicts_with_all = ["out", "codec", "video_quality"])]
+        #[arg(
+            long,
+            conflicts_with_all = ["out", "codec", "video_quality", "video_bitrate", "video_size"]
+        )]
         digest: bool,
         /// How colours are computed: `precise` for delivered frames, `fast`
         /// for previews.
@@ -368,6 +371,18 @@ enum Command {
             value_parser = PossibleValuesParser::new(<VideoQuality as VariantNames>::VARIANTS)
         )]
         video_quality: Option<String>,
+        /// Aim a video file's frames at this many bits a second on average,
+        /// `2.5M` or `800k`, instead of the quality's constant quality; the
+        /// quality then sets how hard the encoder works and the finest it
+        /// encodes. Without it, each quality holds noise such as film grain
+        /// under a ceiling of its own (D192).
+        #[arg(long, value_name = "RATE", conflicts_with = "video_size")]
+        video_bitrate: Option<String>,
+        /// Aim a video file at this size, `3MB` or `800KB`, sound and
+        /// container included: the bitrate that fills it over the frames
+        /// drawn, as `--video-bitrate` takes it (D192).
+        #[arg(long, value_name = "SIZE")]
+        video_size: Option<String>,
         /// Hand compositing and the heaviest effects to the GPU, for a
         /// faster preview that approximates the CPU's frames (D74). A
         /// machine without a hardware GPU says so and draws on the CPU.
@@ -829,20 +844,27 @@ fn main() -> ExitCode {
             dither,
             codec,
             video_quality,
+            video_bitrate,
+            video_size,
             gpu,
             digest,
-        } => commands::render::Encoding::named(codec.as_deref(), video_quality.as_deref())
-            .and_then(|encoding| {
-                commands::render::run(
-                    &scene,
-                    frames.or(frame.map(commands::render::Frames::one)),
-                    out.as_deref().filter(|_| !digest),
-                    quality.into(),
-                    dither,
-                    encoding,
-                    commands::render::Backend::from_flag(gpu),
-                )
-            }),
+        } => commands::render::Encoding::named(
+            codec.as_deref(),
+            video_quality.as_deref(),
+            video_bitrate.as_deref(),
+            video_size.as_deref(),
+        )
+        .and_then(|encoding| {
+            commands::render::run(
+                &scene,
+                frames.or(frame.map(commands::render::Frames::one)),
+                out.as_deref().filter(|_| !digest),
+                quality.into(),
+                dither,
+                encoding,
+                commands::render::Backend::from_flag(gpu),
+            )
+        }),
         Command::Diff {
             scene,
             reference,

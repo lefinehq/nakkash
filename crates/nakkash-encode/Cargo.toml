@@ -27,6 +27,7 @@ nakkash-videotoolbox = { path = "../nakkash-videotoolbox" }
 pretty_assertions.workspace = true
 proptest.workspace = true
 rstest.workspace = true
+png.workspace = true
 
 [lints]
 workspace = true

@@ -6,7 +6,10 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::str::FromStr;
 
-use nakkash_encode::{Codec, Container, Soundtrack, VideoQuality, VideoSpec, VideoWriter};
+use nakkash_encode::{
+    Bitrate, Codec, Container, FileSize, Soundtrack, VideoQuality, VideoSettings, VideoSpec,
+    VideoWriter, encode_sound,
+};
 use nakkash_engine::telemetry::timing::timed;
 use nakkash_engine::{Diagnostic, Kind, Quality, RenderOptions, Result, Session};
 
@@ -70,17 +73,36 @@ pub struct Encoding {
     pub codec: Option<Codec>,
     /// `--video-quality`.
     pub quality: Option<VideoQuality>,
+    /// `--video-bitrate`.
+    pub bitrate: Option<Bitrate>,
+    /// `--video-size`.
+    pub size: Option<FileSize>,
 }
 
 impl Encoding {
     /// The encoding the arguments name.
     ///
     /// # Errors
-    /// An unknown-name diagnostic for a codec or quality this build lacks.
-    pub fn named(codec: Option<&str>, quality: Option<&str>) -> Result<Encoding> {
+    /// An unknown-name diagnostic for a codec or quality this build lacks,
+    /// a syntax diagnostic for a bitrate or size that is not one, or an
+    /// invalid-value diagnostic for both a bitrate and a size.
+    pub fn named(
+        codec: Option<&str>,
+        quality: Option<&str>,
+        bitrate: Option<&str>,
+        size: Option<&str>,
+    ) -> Result<Encoding> {
+        if bitrate.is_some() && size.is_some() {
+            return Err(
+                Diagnostic::new(Kind::Invalid, "both a video bitrate and a video size")
+                    .expected("one of them: the size names the bitrate"),
+            );
+        }
         Ok(Encoding {
             codec: codec.map(Codec::named).transpose()?,
             quality: quality.map(VideoQuality::named).transpose()?,
+            bitrate: bitrate.map(str::parse).transpose()?,
+            size: size.map(str::parse).transpose()?,
         })
     }
 }
@@ -192,7 +214,7 @@ pub fn run(
             return Err(Diagnostic::new(
                 Kind::Invalid,
                 format!(
-                    "`--codec` or `--video-quality` for the sound file `{}`",
+                    "`--codec`, `--video-quality`, `--video-bitrate` or `--video-size` for the sound file `{}`",
                     out.display()
                 ),
             )
@@ -211,7 +233,7 @@ pub fn run(
         return Err(Diagnostic::new(
             Kind::Invalid,
             format!(
-                "`--codec` or `--video-quality` for the folder `{}`",
+                "`--codec`, `--video-quality`, `--video-bitrate` or `--video-size` for the folder `{}`",
                 out.display()
             ),
         )
@@ -291,6 +313,12 @@ pub struct Written {
     pub codec: Codec,
     /// Its quality.
     pub quality: VideoQuality,
+    /// The bitrate it aimed at, when one was asked for or a size named it.
+    pub bitrate: Option<Bitrate>,
+    /// The size asked for, if any.
+    pub asked: Option<FileSize>,
+    /// The file's size.
+    pub bytes: u64,
     /// Its size in pixels.
     pub size: (u32, u32),
     /// Its frames per second.
@@ -304,9 +332,18 @@ impl std::fmt::Display for Written {
         let noun = if self.frames == 1 { "frame" } else { "frames" };
         let (width, height) = self.size;
         let seconds = (self.frames as f64 / self.fps * 100.0).round() / 100.0;
+        let bitrate = match self.bitrate {
+            Some(bitrate) => format!(" at {bitrate}"),
+            None => String::new(),
+        };
+        // The file's size, beside the one asked for, when there was one.
+        let size = match self.asked {
+            Some(asked) => format!(", {} of {asked}", FileSize::new(self.bytes)),
+            None => String::new(),
+        };
         write!(
             f,
-            "{} {noun} written to {} ({}, {}, {width}x{height}, {} fps, {seconds} s{})",
+            "{} {noun} written to {} ({}, {}{bitrate}, {width}x{height}, {} fps, {seconds} s{}{size})",
             self.frames,
             self.out.display(),
             self.codec.label(),
@@ -375,19 +412,42 @@ pub fn video(
     let fps = session.scene().root.fps;
     let codec = encoding.codec.unwrap_or_default();
     let quality = encoding.quality.unwrap_or(codec.default_quality());
-    // The sound of the frames drawn, when the scene plays any.
-    let sound = match session.plays_sound()? {
+    let count = u64::from(frames.end.saturating_sub(frames.start));
+    // The sound of the frames drawn, when the scene plays any, encoded now
+    // so a size can count it.
+    let mut sound = match session.plays_sound()? {
         true => {
             let range = f64::from(frames.start)..f64::from(frames.end);
             let mix = session.mix(range)?;
-            Some(Soundtrack {
+            let track = Soundtrack {
                 rate: mix.rate(),
                 channels: mix.channels().to_vec(),
-            })
+            };
+            let container = Container::of(out).unwrap_or(Container::Mp4);
+            Some(encode_sound(&track, container)?)
         }
         false => None,
     };
+    let bitrate = match encoding.size {
+        Some(size) => Some(
+            size.bitrate(
+                count,
+                fps,
+                sound
+                    .as_ref()
+                    .map_or(0, nakkash_encode::EncodedSound::bytes),
+            )?,
+        ),
+        None => encoding.bitrate,
+    };
+    let settings = VideoSettings {
+        codec,
+        quality,
+        bitrate,
+        frames: Some(count),
+    };
     // The writer takes its size from the first frame, as drawn.
+    let has_sound = sound.is_some();
     let mut writer: Option<VideoWriter> = None;
     let mut size = (0, 0);
     session.render_in_order(frames, options, |_, image| {
@@ -401,9 +461,9 @@ pub fn video(
                         height: size.1,
                         fps,
                     };
-                    let mut created = VideoWriter::create(out, spec, codec, quality)?;
-                    if let Some(sound) = &sound {
-                        created.set_sound(sound)?;
+                    let mut created = VideoWriter::create(out, spec, settings)?;
+                    if let Some(sound) = sound.take() {
+                        created.set_encoded_sound(sound);
                     }
                     writer.insert(created)
                 }
@@ -418,14 +478,20 @@ pub fn video(
         );
     };
     let frames = timed("encode", || writer.finish())?;
+    let bytes = fs::metadata(out)
+        .map_err(|e| Diagnostic::io("read", out, &e))?
+        .len();
     Ok(Written {
         out: out.to_path_buf(),
         frames,
         codec,
         quality,
+        bitrate,
+        asked: encoding.size,
+        bytes,
         size,
         fps,
-        sound: sound.is_some(),
+        sound: has_sound,
     })
 }
 
