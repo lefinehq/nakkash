@@ -3222,6 +3222,92 @@ mod effects {
             import.mapping.unsupported
         );
     }
+
+    #[test]
+    fn cc_radial_fast_blur_maps_defaults_modes_and_animated_center() {
+        use crate::model::{Interpolation, Keyframe};
+        let key = |time: f64, xy: [f64; 2]| Keyframe {
+            time,
+            value: Value::Vector2(xy),
+            in_interpolation: Interpolation::Linear,
+            out_interpolation: Interpolation::Linear,
+            in_ease: Vec::new(),
+            out_ease: Vec::new(),
+            spatial: None,
+            continuous: false,
+            auto_bezier: false,
+            roving: false,
+        };
+        let slider = |default, min, max| Control::Slider {
+            default,
+            min: Some(min),
+            max: Some(max),
+            percent: false,
+        };
+        let rfb_def = EffectDefinition {
+            name: "CC Radial Fast Blur".into(),
+            parameters: vec![
+                parameter("CC Radial Fast Blur-0000", Control::Layer),
+                parameter(
+                    "CC Radial Fast Blur-0001",
+                    Control::Point {
+                        default: vec![0.5, 0.5],
+                    },
+                ),
+                parameter("CC Radial Fast Blur-0002", slider(50.0, 0.0, 100.0)),
+                parameter(
+                    "CC Radial Fast Blur-0003",
+                    Control::Popup {
+                        default: 1,
+                        choices: vec!["Standard".into(), "Brightest".into(), "Darkest".into()],
+                    },
+                ),
+            ],
+        };
+        let import = defined(
+            vec![
+                group("CC Radial Fast Blur", vec![]),
+                group(
+                    "CC Radial Fast Blur",
+                    vec![
+                        Child::Property(number("CC Radial Fast Blur-0002", 72.0)),
+                        Child::Property(number("CC Radial Fast Blur-0003", 2.0)),
+                    ],
+                ),
+                group(
+                    "CC Radial Fast Blur",
+                    vec![
+                        Child::Property(property(
+                            "CC Radial Fast Blur-0001",
+                            Stream::Animated(vec![key(0.0, [0.25, 0.5]), key(1.0, [0.75, 0.5])]),
+                        )),
+                        Child::Property(number("CC Radial Fast Blur-0003", 3.0)),
+                    ],
+                ),
+            ],
+            vec![("CC Radial Fast Blur", rfb_def)],
+        )
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        // Comp size is 200x100, default center [0.5, 0.5] -> [100, 50], amount 50, mode standard.
+        assert_eq!(fx[0]["radial-fast-blur"], 50.0, "{fx}");
+        assert_eq!(fx[0]["center"], json!([100, 50]), "{fx}");
+        assert!(fx[0].get("mode").is_none(), "{fx}");
+
+        assert_eq!(fx[1]["radial-fast-blur"], 72.0, "{fx}");
+        assert_eq!(fx[1]["mode"], "brightest", "{fx}");
+        assert_eq!(fx[1]["center"], json!([100, 50]), "{fx}");
+
+        assert_eq!(fx[2]["radial-fast-blur"], 50.0, "{fx}");
+        assert_eq!(fx[2]["mode"], "darkest", "{fx}");
+        assert_eq!(fx[2]["anim"]["center"][0]["v"], json!([50, 50]), "{fx}");
+        assert_eq!(fx[2]["anim"]["center"][1]["v"], json!([150, 50]), "{fx}");
+        assert!(
+            import.mapping.unsupported.is_empty(),
+            "{:?}",
+            import.mapping.unsupported
+        );
+    }
 }
 
 /// The scene layer called `name` of `import`.

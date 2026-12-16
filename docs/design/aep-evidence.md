@@ -970,3 +970,12 @@ The gradient ramp effect stores `-0006` (`Ramp Scatter`, slider `0..=512`, defau
 | Belief | Evidence | Held, 2026-12-16 |
 |---|---|---|
 | RS1. `scatter` adds a static layer-space uniform dither `±scatter / 65_536` to the unclamped ramp coordinate `t` before `clamp(0, 1)` ([D202](decisions/D202-ramp-scatter-dithers-gradient-position-by-a-layer-hash.md)). | Static frame differences across `m563` (`f0007..f0011`) and `m546` (`f0003..f0004`, `f0006..f0009`) are `0.00`; high-pass RGB residuals on `m546` `f0003` (`scatter = 155.2`) correlate negatively between `R` and `G` (`-0.58`) along the gradient vector while `m797` clamped corners (`t > 1`) have `std = 0.00`; `±scatter / 65_536` preserves exact background `content_error` on `m563` (`0.002261`), `m775` (`0.007466`), and `m790` (`0.001710`) whereas `±scatter / 16_384` and `±scatter / (2·L)` degrade all three. | measured |
+
+## Fast radial blur
+
+The fast radial blur effect stores `-0000` (layer input), `-0001` (`Center`, normalized fraction default `[0.5, 0.5]`), `-0002` (`Amount`, slider `0..=100`, default `50`), `-0003` (`Zoom` popup `1..=3`: `Standard`, `Brightest`, `Darkest`, default `1`), plus optional built-in compositing parameters across `5` corpus templates (`m561` `Amount=72`, `m563` `Amount={70, 85, 94}` with `Zoom=Brightest` and animated `Center`, `m774` `Amount=60`, `m827` and `m840` at omitted defaults).
+
+| Belief | Evidence | Held, 2026-12-16 |
+|---|---|---|
+| RFB1. Pixels carry outward along rays from `center` with radius-independent exponential decay `(amount / 100)^(1 / 10)` per layer px ([D203](decisions/D203-radial-fast-blur-carries-pixels-outward-along-rays-with-exponential-decay.md)). | On `m827` `f0014` (`Amount = 50`, `Standard`), outward ray half-decay spans `10..15` px at `r = 92`, `195`, `312`, and `450` px (`14.43` px predicted); on `m561` `f0014` (`Shadow`, `Amount = 72` before 3-pass `box-blur` `13`), sweeping `lambda` puts the minimum at `lambda = 30` px (`30.44` px predicted, shadow box MAE `0.01119 → 0.00436`). | measured |
+| RFB2. `Brightest` carries `max(x, alpha * prev)` per channel without smearing inward edges ([D203](decisions/D203-radial-fast-blur-carries-pixels-outward-along-rays-with-exponential-decay.md)). | On `m563` `f0004` (`Amount = 70`, `Zoom = Brightest`), 15 clean outer rays decay with `lambda ~ 28.5` px (`28.04` px predicted), and `Brightest` lowers ring MAE `0.04227 → 0.03466` (`f0004`) and `0.11362 → 0.10541` (`f0005`), beating `Standard` (`0.04073`). | measured |

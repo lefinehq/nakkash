@@ -7804,6 +7804,59 @@ expression: text
       "timed": false
     },
     {
+      "name": "radial-fast-blur",
+      "role": "effect",
+      "doc": "streaks the layer outward along rays from a point with exponential decay",
+      "primary": {
+        "property": "amount"
+      },
+      "properties": [
+        {
+          "name": "amount",
+          "type": "number",
+          "rest": {
+            "value": "50"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how strongly pixels carry outward along each ray from `center`, 0 to 100"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the point the rays run out from, in px of the layer"
+        }
+      ],
+      "settings": [
+        {
+          "name": "mode",
+          "choices": [
+            "standard",
+            "brightest",
+            "darkest"
+          ],
+          "default": "standard",
+          "doc": "how pixels combine along each ray: exponential average (`standard`), decayed maximum (`brightest`), or decayed darkest absorption (`darkest`)"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "vector-blur",
       "role": "effect",
       "doc": "smears the layer along the slope of a map's level, its own without one",

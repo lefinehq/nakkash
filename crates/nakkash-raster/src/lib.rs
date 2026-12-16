@@ -126,7 +126,8 @@ pub use plan::{
 };
 pub use projected::{Filter, Landing};
 pub use radial::{
-    Fade as RadialFade, RadialBlur, RadialKind, Rays, Ring, Rings, Stretch as RadialStretch,
+    FAST_RADIAL_STEP, Fade as RadialFade, FastRadialMode, RadialBlur, RadialKind, Rays, Ring,
+    Rings, Stretch as RadialStretch,
 };
 pub use roughen::{RoughenEdge, RoughenEdges};
 pub use render::{Quality, RenderOptions, Simd, render, render_on, render_with, simd_level};

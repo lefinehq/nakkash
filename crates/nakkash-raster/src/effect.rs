@@ -3574,6 +3574,39 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "radial-fast-blur",
+        params: &[
+            ParamSpec {
+                name: "amount",
+                default: ParamValue::Number(50.0),
+                range: Some((0.0, 100.0)),
+                choices: &[],
+                doc: "how strongly pixels carry outward along each ray from `center`",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "the point the rays run out from, in px of the layer's own coordinates",
+            },
+            ParamSpec {
+                name: "mode",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["standard", "brightest", "darkest"],
+                doc: "exponential average (`standard`), decayed maximum (`brightest`), or \
+                      decayed darkest absorption (`darkest`)",
+            },
+        ],
+        doc: "streaks the layer outward along rays from a point with exponential decay",
+        reach: anywhere,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: radial::radial_fast_blur,
+        },
+    },
+    EffectSpec {
         name: "vector-blur",
         params: &[
             ParamSpec {

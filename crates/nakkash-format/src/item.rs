@@ -2385,6 +2385,26 @@ pub static RADIAL_BLUR: Registry = Registry {
     ],
 };
 
+/// The properties of the fast radial blur.
+pub static RADIAL_FAST_BLUR: Registry = Registry {
+    kind: "radial-fast-blur",
+    rows: &[
+        number(
+            "amount",
+            50.0,
+            Some((0.0, 100.0)),
+            "how strongly pixels carry outward along each ray from `center`, 0 to 100",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the point the rays run out from, in px of the layer",
+        ),
+    ],
+};
+
 /// The properties of the vector blur.
 pub static VECTOR_BLUR: Registry = Registry {
     kind: "vector-blur",
@@ -3934,7 +3954,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 72] = [
+pub static EFFECTS: [ItemKind; 73] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -5295,6 +5315,24 @@ pub static EFFECTS: [ItemKind; 72] = [
         pivots: None,
         timed: false,
         doc: "streaks the layer along rays out from a point, or rings round it",
+    },
+    ItemKind {
+        name: "radial-fast-blur",
+        role: Role::Effect,
+        registry: &RADIAL_FAST_BLUR,
+        primary: Primary::Property("amount"),
+        settings: &[SettingSpec {
+            name: "mode",
+            choices: &["standard", "brightest", "darkest"],
+            default: "standard",
+            doc: "how pixels combine along each ray: exponential average (`standard`), \
+                  decayed maximum (`brightest`), or decayed darkest absorption (`darkest`)",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "streaks the layer outward along rays from a point with exponential decay",
     },
     ItemKind {
         name: "vector-blur",

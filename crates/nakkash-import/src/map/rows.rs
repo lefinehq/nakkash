@@ -5588,6 +5588,45 @@ pub(super) static KINDS: &[Kind] = &[
         }),
     },
     Kind {
+        match_name: "CC Radial Fast Blur",
+        item: "radial-fast-blur",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Radial Fast Blur-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Radial Fast Blur-0001",
+                To::Prop("center"),
+                Point,
+                Parameter,
+            ),
+            row(
+                "CC Radial Fast Blur-0002",
+                To::Prop("amount"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Radial Fast Blur-0003",
+                To::Setting("mode", RADIAL_FAST_MODES),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
         match_name: "CC Vector Blur",
         item: "vector-blur",
         table: &EFFECTS,
@@ -7052,6 +7091,9 @@ pub(super) fn policy(match_name: &str) -> Option<Policy> {
         .find(|(name, _)| *name == match_name)
         .map(|(_, policy)| *policy)
 }
+
+/// The modes of CC Radial Fast Blur.
+const RADIAL_FAST_MODES: &[(i64, &str)] = &[(1, "standard"), (2, "brightest"), (3, "darkest")];
 
 /// The spin/zoom radial blur's types: a spin of Amount degrees round the
 /// centre, or a zoom over Amount percent of each pixel's distance from
