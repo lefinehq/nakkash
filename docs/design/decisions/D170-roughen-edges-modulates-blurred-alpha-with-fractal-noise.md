@@ -4,4 +4,4 @@
 - **Why:**
   - **Symmetry and corner rounding:** Weighting fractal perturbation by `2 * min(ab, 1 - ab)` keeps deep opaque interiors intact and deep transparent exteriors strictly zero (preventing background noise leakage), while `influence = 0` smoothly rounds sharp corners through the Gaussian threshold contour.
   - **Clean RGB across protrusions:** Reconstructing straight colour via `orig + (blurred_rgb / ab) * (1 - a0)` keeps crisp interior pixels untouched while avoiding dark fringes where rough teeth extend into originally transparent pixels.
-- **Consequences:** `roughen-edges` runs on the CPU; the GPU path falls back to the CPU when running it ([D74](D074-gpu-effects-and-fallback.md)).
+- **Consequences:** `roughen-edges` runs on the CPU; the GPU path falls back to the CPU when running it ([D74](D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md)).

@@ -4,4 +4,4 @@
 - **Why:**
   - **Measured geometry:** Reference renders (`m615` transitions, `m569` vertical glitch streaks, `m550` and `m786` spectrum bars) expand highlights and bars into crisp axis-aligned rectangular boxes matching a separable horizontal + vertical pass, not a Euclidean disc (`simple-choker`).
   - **Straight-channel morphology and fractional scaling:** Operating on straight channels (`p[c] / a` when `a > 0`, `0` otherwise) and re-premultiplying preserves antialiased edge hues during dilation and erosion and keeps `0 <= c <= a` valid; interpolating fractional grid radii matches non-integer radii (`32.5`, `97.5`) and scaled layers (`m786` at `0.383` horizontal scale).
-- **Consequences:** `minimax` runs on the CPU; the GPU path falls back to the CPU when running it ([D74](D074-gpu-effects-and-fallback.md)).
+- **Consequences:** `minimax` runs on the CPU; the GPU path falls back to the CPU when running it ([D74](D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md)).
