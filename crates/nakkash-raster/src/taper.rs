@@ -15,9 +15,13 @@
 //!
 //! [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do.md
 
+use std::cell::Cell;
 use std::f64::consts::{PI, TAU};
 
-use vello_cpu::kurbo::{self, Affine, BezPath, PathEl, Point, Vec2};
+use vello_cpu::kurbo::{
+    self, Affine, BezPath, CubicBez, ParamCurve, ParamCurveArclen, PathEl, PathSeg, Point, QuadBez,
+    Rect, Vec2,
+};
 
 use nakkash_format::Result;
 
@@ -283,6 +287,59 @@ impl Taper {
 /// tapers from its first point around back to it, joined there by the
 /// narrower of its two ends, with no caps.
 pub fn outline(path: &BezPath, style: &StrokeStyle, taper: &Taper, tolerance: f64) -> BezPath {
+    outline_in(path, style, taper, tolerance, View::EVERYTHING)
+}
+
+/// What a drawing shows of an outline: the map from the outline's units to
+/// the px it is drawn on, and the rectangle of those px that is drawn
+/// (D194).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct View {
+    /// From the outline's units to px.
+    pub transform: Affine,
+    /// The px drawn, in those px.
+    pub window: Rect,
+}
+
+impl View {
+    /// A view that shows all of an outline wherever it lies.
+    pub const EVERYTHING: View = View {
+        transform: Affine::IDENTITY,
+        window: Rect::new(
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+            f64::INFINITY,
+            f64::INFINITY,
+        ),
+    };
+}
+
+/// The most times the curves of one outline are halved, all together, to
+/// find what of them a view shows (D194). A view that magnifies a path past
+/// what the window can follow (a stroke wider than the window by many
+/// times, a curve longer by many) runs out of halvings, and the pieces left
+/// are sampled to [`FINEST_SHARE`].
+const MOST_SPLITS: usize = 4096;
+
+/// The finest a piece of a curve is sampled, as a share of its own size: a
+/// piece is never cut into more than about a thousand lines, however fine
+/// the tolerance (D194).
+const FINEST_SHARE: f64 = 1.0 / (1u64 << 20) as f64;
+
+/// [`outline`] as `view` shows it (D194): what of `path` lies outside the
+/// view's window by more than the stroke reaches is not sampled, so the
+/// work is bounded by what the window shows, however far the view
+/// magnifies the path. Each curve is halved until its pieces either lie
+/// wholly in the window, are no larger than the window there, or lie
+/// outside it; a piece outside counts towards the length the taper runs
+/// along by its arc length, and draws nothing.
+pub fn outline_in(
+    path: &BezPath,
+    style: &StrokeStyle,
+    taper: &Taper,
+    tolerance: f64,
+    view: View,
+) -> BezPath {
     let mut out = BezPath::new();
     let half = style.width / 2.0;
     if !(half > 0.0 && tolerance > 0.0) {
@@ -302,56 +359,221 @@ pub fn outline(path: &BezPath, style: &StrokeStyle, taper: &Taper, tolerance: f6
         taper,
         tolerance,
     };
-    for line in lines(source, tolerance) {
+    // How far from its line the outline reaches at most: a mitre's point,
+    // a square cap's corner.
+    let reach = half * style.miter_limit.max(std::f64::consts::SQRT_2);
+    for line in lines(source, tolerance, &Cull::new(view, reach)) {
         pen.line(&line, &mut out);
     }
     out
 }
 
-/// One line a stroke draws, flattened: its points, without repeats, and
-/// whether it closes back to its first.
+/// One line a stroke draws, flattened: its points, without repeats, each
+/// stretch between them, and whether it closes back to its first. A closed
+/// line has a stretch more than it has points, the one back to the first.
 #[derive(Debug, Clone, PartialEq)]
 struct Line {
     points: Vec<Point>,
+    stretches: Vec<Stretch>,
     closed: bool,
 }
 
-/// The lines of `path`, flattened to `tolerance`.
-fn lines(path: &BezPath, tolerance: f64) -> Vec<Line> {
+/// One stretch of a [`Line`]: how long it is along the path, and whether
+/// the view shows nothing of it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Stretch {
+    length: f64,
+    hidden: bool,
+}
+
+impl Line {
+    fn at(p: Point) -> Line {
+        Line {
+            points: vec![p],
+            stretches: Vec::new(),
+            closed: false,
+        }
+    }
+
+    /// Goes on to `p`: straight and seen, or past what the view hides,
+    /// `length` long.
+    fn to(&mut self, p: Point, length: Option<f64>) {
+        let last = self.points[self.points.len() - 1];
+        let stretch = match length {
+            None if last == p => return,
+            None => Stretch {
+                length: (p - last).hypot(),
+                hidden: false,
+            },
+            Some(length) => Stretch {
+                length,
+                hidden: true,
+            },
+        };
+        self.points.push(p);
+        self.stretches.push(stretch);
+    }
+
+    /// Closes it back to its first point.
+    fn close(&mut self) {
+        let first = self.points[0];
+        if self.points.len() > 1 && self.points.last() == Some(&first) {
+            // The stretch into the repeated first point becomes the one
+            // back to it.
+            self.points.pop();
+        } else if self.points.len() > 1 {
+            let last = self.points[self.points.len() - 1];
+            self.stretches.push(Stretch {
+                length: (first - last).hypot(),
+                hidden: false,
+            });
+        }
+        self.closed = self.points.len() > 1;
+        if !self.closed {
+            self.stretches.clear();
+        }
+    }
+}
+
+/// What of an outline's path a [`View`] cannot show.
+struct Cull {
+    view: View,
+    /// How far the outline reaches from its line, in px.
+    reach: f64,
+    /// The larger side of the window, in px: a piece no larger is sampled
+    /// whole.
+    side: f64,
+    /// How many more halvings this outline may make ([`MOST_SPLITS`]).
+    splits: Cell<usize>,
+}
+
+/// What [`Cull`] makes of one piece of a curve.
+enum Seen {
+    /// Sampled whole.
+    Whole,
+    /// Outside the window, nothing of its outline drawn.
+    Hidden,
+    /// Halved again.
+    Split,
+}
+
+impl Cull {
+    fn new(view: View, reach: f64) -> Cull {
+        Cull {
+            view,
+            reach: reach * stretch(view.transform),
+            side: view.window.width().max(view.window.height()),
+            splits: Cell::new(MOST_SPLITS),
+        }
+    }
+
+    /// What to make of a piece whose control points are `points`. Its
+    /// outline lies in their hull, widened by the reach.
+    fn piece(&self, points: &[Point]) -> Seen {
+        let mut bounds = Rect::from_points(
+            self.view.transform * points[0],
+            self.view.transform * points[0],
+        );
+        for &p in &points[1..] {
+            bounds = bounds.union_pt(self.view.transform * p);
+        }
+        let bounds = bounds.inflate(self.reach, self.reach);
+        let window = self.view.window;
+        if bounds.x0 >= window.x0
+            && bounds.y0 >= window.y0
+            && bounds.x1 <= window.x1
+            && bounds.y1 <= window.y1
+        {
+            Seen::Whole
+        } else if bounds.x1 < window.x0
+            || bounds.y1 < window.y0
+            || bounds.x0 > window.x1
+            || bounds.y0 > window.y1
+        {
+            Seen::Hidden
+        } else if bounds.width().max(bounds.height()) <= self.side || self.splits.get() == 0 {
+            Seen::Whole
+        } else {
+            self.splits.set(self.splits.get() - 1);
+            Seen::Split
+        }
+    }
+
+    /// Adds `segment` to `line`, its pieces the view shows flattened to
+    /// `tolerance`.
+    fn segment(&self, segment: PathSeg, tolerance: f64, line: &mut Line) {
+        let points: &[Point] = match &segment {
+            PathSeg::Line(l) => &[l.p0, l.p1],
+            PathSeg::Quad(q) => &[q.p0, q.p1, q.p2],
+            PathSeg::Cubic(c) => &[c.p0, c.p1, c.p2, c.p3],
+        };
+        let end = points[points.len() - 1];
+        // How long its control polygon is: no shorter than the piece.
+        let size = points
+            .windows(2)
+            .map(|p| (p[1] - p[0]).hypot())
+            .sum::<f64>();
+        match (self.piece(points), segment) {
+            (Seen::Hidden, segment) => {
+                // Below this an arc length is no finer than an `f64` holds.
+                let accuracy = tolerance.max(size * 1e-12);
+                line.to(end, Some(segment.arclen(accuracy)));
+            }
+            (_, PathSeg::Line(_)) => line.to(end, None),
+            (Seen::Whole, segment) => {
+                let el = match segment {
+                    PathSeg::Quad(QuadBez { p1, p2, .. }) => PathEl::QuadTo(p1, p2),
+                    PathSeg::Cubic(CubicBez { p1, p2, p3, .. }) => PathEl::CurveTo(p1, p2, p3),
+                    PathSeg::Line(_) => unreachable!(),
+                };
+                let tolerance = tolerance.max(size * FINEST_SHARE);
+                kurbo::flatten([PathEl::MoveTo(points[0]), el], tolerance, |el| {
+                    if let PathEl::LineTo(p) = el {
+                        line.to(p, None);
+                    }
+                });
+            }
+            (Seen::Split, segment) => {
+                self.segment(segment.subsegment(0.0..0.5), tolerance, line);
+                self.segment(segment.subsegment(0.5..1.0), tolerance, line);
+            }
+        }
+    }
+}
+
+/// The lines of `path`, flattened to `tolerance` where `cull` lets them be
+/// seen.
+fn lines(path: &BezPath, tolerance: f64, cull: &Cull) -> Vec<Line> {
     let mut lines = Vec::new();
     let mut current: Option<Line> = None;
     // Where a line drawn on after a close starts, as in SVG: the closed one's start.
     let mut start = Point::ZERO;
-    kurbo::flatten(path.iter(), tolerance, |el| match el {
-        PathEl::MoveTo(p) => {
-            lines.extend(current.take());
-            start = p;
-            current = Some(Line {
-                points: vec![p],
-                closed: false,
-            });
-        }
-        PathEl::LineTo(p) => {
-            let line = current.get_or_insert_with(|| Line {
-                points: vec![start],
-                closed: false,
-            });
-            if line.points.last() != Some(&p) {
-                line.points.push(p);
+    let mut last = Point::ZERO;
+    for el in path.iter() {
+        let segment = match el {
+            PathEl::MoveTo(p) => {
+                lines.extend(current.take());
+                start = p;
+                last = p;
+                current = Some(Line::at(p));
+                continue;
             }
-        }
-        PathEl::ClosePath => {
-            if let Some(mut line) = current.take() {
-                if line.points.len() > 1 && line.points.first() == line.points.last() {
-                    line.points.pop();
+            PathEl::ClosePath => {
+                if let Some(mut line) = current.take() {
+                    line.close();
+                    lines.push(line);
                 }
-                line.closed = line.points.len() > 1;
-                lines.push(line);
+                last = start;
+                continue;
             }
-        }
-        // Flattening leaves only moves, lines and closes.
-        PathEl::QuadTo(..) | PathEl::CurveTo(..) => {}
-    });
+            PathEl::LineTo(p) => PathSeg::Line(kurbo::Line::new(last, p)),
+            PathEl::QuadTo(p1, p2) => PathSeg::Quad(QuadBez::new(last, p1, p2)),
+            PathEl::CurveTo(p1, p2, p3) => PathSeg::Cubic(CubicBez::new(last, p1, p2, p3)),
+        };
+        let line = current.get_or_insert_with(|| Line::at(start));
+        cull.segment(segment, tolerance, line);
+        last = segment.end();
+    }
     lines.extend(current);
     lines
 }
@@ -374,10 +596,11 @@ impl Pen<'_> {
         let mut along = Vec::with_capacity(points.len());
         let mut length = 0.0;
         along.push(0.0);
-        for pair in points.windows(2) {
-            length += (pair[1] - pair[0]).hypot();
+        for stretch in &line.stretches {
+            length += stretch.length;
             along.push(length);
         }
+        let hidden = |k: usize| line.stretches[k].hidden;
         let radius = |s: f64| self.half * self.taper.share(s, length);
         if points.len() < 2 || length <= 0.0 {
             self.dot(points[0], radius(0.0), out);
@@ -391,6 +614,10 @@ impl Pen<'_> {
             .collect();
         for (k, pair) in points.windows(2).enumerate() {
             let (from, to) = (along[k], along[k + 1]);
+            if hidden(k) {
+                while knot.next_if(|&s| s < to).is_some() {}
+                continue;
+            }
             let mut stops = vec![(from, radius(from))];
             while let Some(s) = knot.next_if(|&s| s < to) {
                 if s > from {
@@ -429,7 +656,8 @@ impl Pen<'_> {
             }
         }
         let last = directions.len() - 1;
-        for k in 1..=last {
+        // A join or cap beside a hidden stretch lies outside the window with it.
+        for k in (1..=last).filter(|&k| !hidden(k - 1) && !hidden(k)) {
             self.join(
                 points[k],
                 directions[k - 1],
@@ -439,11 +667,17 @@ impl Pen<'_> {
             );
         }
         if line.closed {
-            let seam = radius(0.0).min(radius(length));
-            self.join(points[0], directions[last], directions[0], seam, out);
+            if !hidden(last) && !hidden(0) {
+                let seam = radius(0.0).min(radius(length));
+                self.join(points[0], directions[last], directions[0], seam, out);
+            }
         } else {
-            self.cap(points[0], -directions[0], radius(0.0), out);
-            self.cap(points[last + 1], directions[last], radius(length), out);
+            if !hidden(0) {
+                self.cap(points[0], -directions[0], radius(0.0), out);
+            }
+            if !hidden(last) {
+                self.cap(points[last + 1], directions[last], radius(length), out);
+            }
         }
     }
 

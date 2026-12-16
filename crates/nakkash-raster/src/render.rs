@@ -2272,6 +2272,19 @@ impl<'a> Painter<'a> {
         Ok(())
     }
 
+    /// The px this painter draws: what lies outside them is never seen.
+    fn window(&self) -> Rect {
+        Rect::new(0.0, 0.0, f64::from(self.width), f64::from(self.height))
+    }
+
+    /// What this painter shows of an outline drawn under `transform` (D194).
+    fn view(&self, transform: Affine) -> crate::taper::View {
+        crate::taper::View {
+            transform,
+            window: self.window(),
+        }
+    }
+
     fn path(&mut self, draw: &PathDraw, transform: Affine) {
         // A dash pattern finer than a px is seen as the share of the solid
         // stroke it covers (D188).
@@ -2312,7 +2325,13 @@ impl<'a> Painter<'a> {
                 // sampled to the tolerance the rasteriser strokes to here.
                 Some(taper) => {
                     let tolerance = crate::taper::tolerance(transform);
-                    let outline = crate::taper::outline(&draw.path, stroke, taper, tolerance);
+                    let outline = crate::taper::outline_in(
+                        &draw.path,
+                        stroke,
+                        taper,
+                        tolerance,
+                        self.view(transform),
+                    );
                     self.ctx
                         .set_fill_rule(crate::style::FillRule::NonZero.to_vello());
                     self.ctx.fill_path(&outline);
@@ -2327,7 +2346,8 @@ impl<'a> Painter<'a> {
     ///
     /// [D128]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D128-a-stroke-width-may-be-measured-on-the-screen.md
     fn screen_stroke(&mut self, draw: &PathDraw, stroke: &StrokeStyle, transform: Affine) {
-        let Some(laid) = screen::lay(&draw.path, stroke, transform, &self.screen) else {
+        let Some(laid) = screen::lay(&draw.path, stroke, transform, &self.screen, self.window())
+        else {
             return;
         };
         match laid {
