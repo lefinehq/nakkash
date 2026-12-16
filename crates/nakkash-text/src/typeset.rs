@@ -353,12 +353,15 @@ impl Typesetter {
             IndentOptions::default(),
         );
         // Point text wraps only when its fit asks; its lines are anchored
-        // below, so Parley sets them flush left.
+        // below, so Parley sets them flush left. The fit's width is the
+        // width its lines may take, as an import measures it from the lines
+        // as written, so a point line's indents, which only move it, do not
+        // narrow it (D190); a box's indents do.
         let inside = |width: f64| {
             (width - paragraph.style.start_indent - paragraph.style.end_indent).max(0.0) as f32
         };
         let (available, alignment, last_line) = match text.frame {
-            TextFrame::Point => (wrap.map(inside), Alignment::Left, None),
+            TextFrame::Point => (wrap.map(|w| w.max(0.0) as f32), Alignment::Left, None),
             TextFrame::Box { width, .. } => (Some(inside(width)), rule.in_box, rule.last_line),
         };
         layout.set_alignment(
