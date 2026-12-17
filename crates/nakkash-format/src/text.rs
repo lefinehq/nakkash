@@ -158,6 +158,8 @@ pub struct CharacterStyle {
     pub baseline: f64,
     /// Capitals.
     pub caps: Caps,
+    /// Script position: baseline, superscript or subscript.
+    pub script: Script,
     /// A bold drawn by thickening the glyphs, for a face without a bold.
     pub faux_bold: bool,
     /// An italic drawn by slanting the glyphs, for a face without an italic.
@@ -184,6 +186,7 @@ impl CharacterStyle {
             leading: Leading::Auto,
             baseline: 0.0,
             caps: Caps::Normal,
+            script: Script::Normal,
             faux_bold: false,
             faux_italic: false,
             lang: None,
@@ -318,6 +321,17 @@ pub enum Caps {
     AllSmall,
 }
 
+/// Baseline script position.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Script {
+    /// On the baseline at the style's size.
+    Normal,
+    /// Reduced and raised above the baseline.
+    Superscript,
+    /// Reduced and lowered below the baseline.
+    Subscript,
+}
+
 /// How a paragraph's lines align.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Align {
@@ -370,6 +384,13 @@ pub const CAPS: [(&str, Caps); 4] = [
     ("small", Caps::Small),
     ("all", Caps::All),
     ("all-small", Caps::AllSmall),
+];
+
+/// The names of [`Script`].
+pub const SCRIPTS: [(&str, Script); 3] = [
+    ("normal", Script::Normal),
+    ("superscript", Script::Superscript),
+    ("subscript", Script::Subscript),
 ];
 
 /// The names of [`Align`].
@@ -533,7 +554,7 @@ fn flag(written: &Json) -> Result<bool> {
 }
 
 /// Every style key: characters, then paragraphs, then the whole text.
-pub static STYLE_KEYS: [StyleKey; 26] = [
+pub static STYLE_KEYS: [StyleKey; 27] = [
     StyleKey {
         name: "font",
         form: "`<family or PostScript name> <size> [<weight>]`, e.g. `Lato-Black 55`",
@@ -666,6 +687,16 @@ pub static STYLE_KEYS: [StyleKey; 26] = [
         on_layer: false,
         set: Setter::Character(|s, j| {
             s.caps = choice(j, "caps", &CAPS)?;
+            Ok(())
+        }),
+    },
+    StyleKey {
+        name: "script",
+        form: "`normal`, `superscript` or `subscript`",
+        doc: "script position: on the baseline, or reduced and shifted as superscript or subscript",
+        on_layer: false,
+        set: Setter::Character(|s, j| {
+            s.script = choice(j, "script", &SCRIPTS)?;
             Ok(())
         }),
     },

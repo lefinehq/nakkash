@@ -52,6 +52,7 @@ fn key_names_are_unique_and_documented() {
         format!("{:?}", style_key("caps").unwrap()),
         "StyleKey { name: \"caps\", level: Character, .. }"
     );
+    assert!(style_key("script").is_some_and(|k| k.level() == Level::Character));
 }
 
 #[rstest]
@@ -71,6 +72,9 @@ fn key_names_are_unique_and_documented() {
 #[case::fills_over("paint-across", json!("fills-over"), false)]
 #[case::font_kerning("kerning", json!("font"), true)]
 #[case::no_kerning("kerning", json!("none"), false)]
+#[case::normal_script("script", json!("normal"), true)]
+#[case::superscript("script", json!("superscript"), false)]
+#[case::subscript("script", json!("subscript"), false)]
 #[case::layer_font("font", json!("Inter 40"), false)]
 #[case::layer_fill("fill", json!([0, 0, 0, 0]), false)]
 fn a_key_is_at_its_default_only_when_setting_it_changes_nothing(

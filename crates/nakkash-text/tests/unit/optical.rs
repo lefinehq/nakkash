@@ -21,17 +21,11 @@ fn open_sides_close_more_than_straight_stems() {
 }
 
 #[test]
-fn a_space_is_white_across_its_advance() {
+fn a_space_keeps_its_advance() {
     let face = inter();
     let mut profiles = Profiles::default();
-    // Every band beside a space is capped, so the pair closes as far as the
-    // deepest open side and a space reads the same on either side of `A`.
-    let target = profiles.target(0, &face);
-    let after = profiles.kern(0, &face, 'A', ' ');
-    let before = profiles.kern(0, &face, ' ', 'A');
-    assert!((after - PULL * (target - CAP)).abs() < 1e-12, "A␣ {after}");
-    assert!((before - after).abs() < 1e-12, "␣A {before}");
-    assert!(after < profiles.kern(0, &face, 'H', 'I'));
+    assert_eq!(profiles.kern(0, &face, 'A', ' '), 0.0);
+    assert_eq!(profiles.kern(0, &face, ' ', 'A'), 0.0);
 }
 
 #[test]
@@ -44,38 +38,63 @@ fn a_pair_with_a_missing_or_empty_glyph_keeps_its_advance() {
 }
 
 #[test]
-fn the_gap_is_the_mean_of_capped_bands_with_open_bands_at_the_widest() {
+fn the_gap_is_the_soft_minimum_over_overlapping_inked_bands() {
     let mut a = Profile {
         left: [Some(0.0); BANDS],
         right: [Some(0.05); BANDS],
+        top: 1.0,
     };
     let b = Profile {
         left: [Some(0.5); BANDS],
         right: [Some(0.0); BANDS],
+        top: 1.0,
     };
     // Every band is 0.55, capped at 0.2.
     assert!((pair(&a, &b).unwrap() - CAP).abs() < 1e-12);
-    let narrow = Profile {
+    let mut narrow = Profile {
         left: [Some(0.01); BANDS],
         right: [Some(0.0); BANDS],
+        top: 1.0,
     };
-    // Half the bands have no ink on `a`'s side: they take the widest, 0.06.
+    // Half the bands have no ink on `a`'s side and are skipped; only
+    // overlapping inked bands contribute to the shifted Log-Sum-Exp.
     a.right[..BANDS / 2].fill(None);
-    a.right[BANDS / 2] = Some(0.05);
-    assert!((pair(&a, &narrow).unwrap() - 0.06).abs() < 1e-12);
-    a.right.fill(None);
+    a.right[BANDS / 2] = Some(0.01);
+    let expected_gap = {
+        let lo = 0.02_f64;
+        let hi = 0.06_f64;
+        let n = (BANDS / 2) as f64;
+        let avg = (1.0 + (n - 1.0) * ((lo - hi) / SOFTNESS).exp()) / n;
+        lo - SOFTNESS * avg.ln()
+    };
+    assert!((pair(&a, &narrow).unwrap() - expected_gap).abs() < 1e-12);
+    // Inkless overlap returns `None`.
+    narrow.left[BANDS / 2..].fill(None);
     assert_eq!(pair(&a, &narrow), None);
 }
 
 #[test]
-fn two_os_keep_the_spacing_their_face_gives_them() {
+fn target_interpolates_by_height_between_lowercase_o_and_capital_o() {
     let face = inter();
     let mut profiles = Profiles::default();
-    // A share of the face's own `oo` gap is the target, so `oo` closes a
-    // little and other pairs move toward the same target.
-    let target = profiles.target(0, &face);
-    assert!((0.0..CAP).contains(&target), "target {target}");
-    let oo = target / OO_SHARE;
-    let kern = profiles.kern(0, &face, 'o', 'o');
-    assert!((kern - PULL * (target - oo)).abs() < 1e-12, "oo {kern}");
+    let targets = profiles.targets(0, &face);
+    let (lo_h, lo_t) = targets.lower.expect("Inter has 'o'");
+    let (hi_h, hi_t) = targets.upper.expect("Inter has 'O'");
+    assert!(hi_h > lo_h, "cap height {hi_h} > x-height {lo_h}");
+    assert!((0.0..CAP).contains(&lo_t) && (0.0..CAP).contains(&hi_t));
+    // Pure lower-case `oo` uses `lo_t`; pure capital `OO` uses `hi_t`.
+    let oo = lo_t / OO_SHARE;
+    let kern_oo = profiles.kern(0, &face, 'o', 'o');
+    assert!((kern_oo - PULL * (lo_t - oo)).abs() < 1e-12, "oo {kern_oo}");
+    let upper_oo = hi_t / OO_SHARE;
+    let kern_upper_oo = profiles.kern(0, &face, 'O', 'O');
+    assert!(
+        (kern_upper_oo - PULL * (hi_t - upper_oo)).abs() < 1e-12,
+        "OO {kern_upper_oo}"
+    );
+    // Mixed pair interpolates linearly between lower and upper targets.
+    let po = profiles.profile(0, &face, 'o').unwrap();
+    let p_cap = profiles.profile(0, &face, 'O').unwrap();
+    let mid_target = targets.for_pair(&p_cap, &po);
+    assert!((mid_target - 0.5 * (lo_t + hi_t)).abs() < 1e-12);
 }

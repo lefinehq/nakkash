@@ -1020,6 +1020,7 @@ The layer's box is the box its lines cover, which for point text starts above an
 | `leading` | character | `auto` or a number of px |
 | `baseline` | character | a number of px |
 | `caps` | character | `normal`, `small`, `all` or `all-small` |
+| `script` | character | `normal`, `superscript` or `subscript` |
 | `faux-bold` | character | `true` or `false` |
 | `faux-italic` | character | `true` or `false` |
 | `lang` | character | a language tag such as `tr` or `pt-BR` |
@@ -1034,11 +1035,13 @@ The layer's box is the box its lines cover, which for point text starts above an
 | `anchor-align` | text | `[x, y]`, fractions, e.g. `[0, -0.3]` |
 | `paint-across` | text | `each`, `fills-over` or `strokes-over` |
 
-`horizontal-scale` sets the characters wider (above 1) or narrower than the font draws them: each advance, the tracking after it and the glyph scale across by it, so a line of `horizontal-scale` 0.93 is 93 % as long. `vertical-scale` draws the glyphs taller or shorter, up from their baseline; a line's ascent grows with its tallest glyphs, while the spacing from one baseline to the next stays.
+`horizontal-scale` sets the characters wider (above 1) or narrower than the font draws them: each advance, the tracking after it and the glyph scale across by it, so a line of `horizontal-scale` 0.93 is 93 % as long. `vertical-scale` draws the glyphs taller or shorter, up from their baseline; a line's ascent grows with its tallest glyphs, while the spacing from one baseline to the next stays. When a line mixes runs, its leading is the largest run leading shown on the line, unscaled.
+
+`script` sets characters as `superscript` or `subscript` (default `normal`): both scale the glyph size and tracking by 0.583, and shift glyphs by `+0.333` (`superscript`) or `-0.333` (`subscript`) of the unscaled font size while leaving line leading and a box's first baseline below top at the unscaled size ([D216](decisions/D216-optical-kerning-soft-minimum-and-text-layout-refinements.md)).
 
 `faux-bold` thickens the glyphs and adds 30 thousandths of an em after each character, the space the project files' own layouts give it.
 
-`kerning` `font` (the default) spaces each pair of characters by the font's kerning, `none` advances each character by its own width, and `optical` spaces each pair by the two glyphs' shapes, leaving the font's pairs out ([D176](decisions/D176-optical-kerning-from-glyph-profiles.md)): the white space between them is measured in 32 bands from the baseline to the capital height, each band capped at 0.2 em, and a band where either glyph has no ink counts as the pair's widest; the pair then moves four tenths of the way from the mean of those gaps toward nine tenths of the face's own gap between two `o`s (0.12 em when the face has no `o`). A character that draws nothing but advances, such as a space, is white across its advance; one with neither ink nor advance, or a character the face lacks, keeps the pair's own advance.
+`kerning` `font` (the default) spaces each pair of characters by the font's kerning, `none` advances each character by its own width, and `optical` spaces each pair by the two glyphs' shapes, leaving the font's pairs out ([D176](decisions/D176-optical-kerning-from-glyph-profiles.md), [D216](decisions/D216-optical-kerning-soft-minimum-and-text-layout-refinements.md)): the horizontal space between them is measured in 32 bands from the baseline to the capital height, each band capped at 0.2 em, taking only bands where both glyphs have ink via a shifted Log-Sum-Exp soft minimum (`0.03` em temperature); the pair then moves halfway (0.5) from that gap toward 0.9 × the face's optical gap interpolated by pair height between `oo` and `OO` (0.12 em when the face has neither). Characters without ink (such as spaces), pairs with no overlapping inked bands, zero-width glyphs, and characters missing from the face keep their own advance.
 
 `paint-across` stacks fills and strokes across characters. With `each`, the default, every character draws its two paints in its own `paint` order over the characters before it, so a wide stroke can cover a neighbour's fill. `fills-over` draws every stroke and then every fill, so no stroke covers a fill; `strokes-over` draws every fill and then every stroke.
 
