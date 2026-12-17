@@ -163,6 +163,8 @@ pub struct Bake {
     pub dialect: Dialect,
     /// The legacy forms repaired before it compiled.
     pub repairs: Vec<String>,
+    /// Whether the expression has no statements (empty or comments only).
+    pub empty: bool,
     /// Its samples, or why it could not be evaluated.
     pub outcome: Result<Samples, String>,
 }

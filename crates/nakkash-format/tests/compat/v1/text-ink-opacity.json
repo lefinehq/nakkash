@@ -1,0 +1,7 @@
+{"nakkash":1,"size":"480x200","fps":24,"dur":"1s","bg":"#FFFFFF",
+"layers":[
+{"id":"hollow","at":"240 90","text":"HOLLOW","font":"Inter Variable 64 800","fill":"#1E3A5F","style":{"align":"center","stroke":"#1E3A5F","stroke-width":3},
+ "animate":[{"animator":[{"range":"char","anim":{"offset":"0 -> 1 @0-24f"}}],"fill-opacity":0}]},
+{"id":"solid","at":"240 170","text":"fill stays","font":"Inter Variable 40 700","fill":"#101010","style":{"align":"center","stroke":"#C0392B","stroke-width":4},
+ "animate":[{"animator":[],"anim":{"stroke-opacity":"1 -> 0 @0-24f"}}]}
+]}

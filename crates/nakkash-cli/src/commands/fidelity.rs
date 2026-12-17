@@ -27,11 +27,12 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::str::FromStr;
 use std::sync::Arc;
+use std::time::Instant;
 
 use nakkash_engine::record::{Build, FidelityRun, Platform, Quota, Reuse, RunSchema, SampleRun};
 use nakkash_engine::{
-    Change, Diagnostic, Ledger, Manifest, Measure, MeasureOptions, Recording, Result, Rule, Sample,
-    Scoreboard, Verdict, Window,
+    Change, Device, Diagnostic, GPU_TOLERANCE, GpuDrawn, Ledger, Manifest, Measure, MeasureOptions,
+    Recording, Result, Rule, Sample, Scoreboard, Verdict, Window,
 };
 
 use crate::build_identity;
@@ -95,6 +96,8 @@ pub struct Args<'a> {
     pub reuse: Option<&'a Path>,
     /// Where to write the run's report, if anywhere.
     pub report: Option<&'a Path>,
+    /// Draw the frames on a GPU (D183).
+    pub gpu: bool,
 }
 
 /// Says on stderr, when `build` cannot name its code, that what it writes,
@@ -170,15 +173,26 @@ pub fn run(args: &Args<'_>) -> Result<ExitCode> {
         record,
         reuse: args.reuse.map(Reuse::read).transpose()?.map(Arc::new),
         report: args.report.is_some(),
+        gpu: args.gpu,
     };
     let mut reported = BTreeMap::new();
+    let mut devices = Devices::default();
     for sample in &manifest.samples {
         if !args.only.is_empty() && !args.only.contains(&sample.id) {
             continue;
         }
+        let began = Instant::now();
         match nakkash_engine::measure(sample, args.work, &options) {
             Ok(measured) => {
                 print_measure(&sample.id, &measured.measure);
+                if let Some(device) = &measured.device {
+                    let drawn = measured.measure.gpu.unwrap_or(GpuDrawn {
+                        frames: 0,
+                        redrawn: 0,
+                    });
+                    print_device(device, drawn, began.elapsed().as_secs_f64());
+                    devices.add(device, drawn);
+                }
                 after.samples.insert(sample.id.clone(), measured.measure);
                 reported.extend(measured.run.map(|run| (sample.id.clone(), run)));
             }
@@ -190,10 +204,22 @@ pub fn run(args: &Args<'_>) -> Result<ExitCode> {
         }
     }
     let changes = nakkash_engine::compare(&before, &after);
-    let worse = changes.iter().any(|c| c.better == Some(false));
+    // A GPU run is held to the CPU ledger within one 8-bit level, either
+    // way (D183), not to every last digit.
+    let off = nakkash_engine::beyond(&before, &after, GPU_TOLERANCE);
+    let worse = match args.gpu {
+        true => !off.is_empty(),
+        false => changes.iter().any(|c| c.better == Some(false)),
+    };
     if args.ledger.is_some() {
         print_changes(&changes);
         print_backgrounds(&before, &after);
+        if args.gpu {
+            print_off(&off);
+        }
+    }
+    if args.gpu {
+        devices.print();
     }
     let chosen: Vec<&Sample> = manifest
         .samples
@@ -281,6 +307,82 @@ pub fn prepare(manifest: &Path, dir: &Path, only: &[String]) -> Result<ExitCode>
         true => ExitCode::from(1),
         false => ExitCode::SUCCESS,
     })
+}
+
+/// What the GPUs of a run drew and held, over its samples.
+#[derive(Default)]
+struct Devices {
+    /// Samples drawn on a GPU.
+    samples: usize,
+    /// Frames the GPUs drew and kept.
+    frames: usize,
+    /// Frames drawn again on the CPU after a device error.
+    redrawn: usize,
+    /// The most one sample's GPU held at once, in bytes.
+    peak: u64,
+    /// Errors the devices reported.
+    faults: u64,
+}
+
+impl Devices {
+    /// Counts one sample's GPU.
+    fn add(&mut self, device: &Device, drawn: GpuDrawn) {
+        self.samples += 1;
+        self.frames += drawn.frames;
+        self.redrawn += drawn.redrawn;
+        self.peak = self.peak.max(device.peak_bytes);
+        self.faults += device.faults;
+    }
+
+    /// The run's line.
+    fn print(&self) {
+        println!(
+            "  gpu: {} frames of {} samples drawn on the GPU, {} drawn again on the CPU after {} device errors; the most one sample held {:.2} GiB",
+            self.frames,
+            self.samples,
+            self.redrawn,
+            self.faults,
+            gib(self.peak)
+        );
+    }
+}
+
+/// `bytes` in GiB.
+#[expect(clippy::cast_precision_loss, reason = "a size printed to two decimals")]
+fn gib(bytes: u64) -> f64 {
+    bytes as f64 / f64::from(1u32 << 30)
+}
+
+/// A sample's GPU: where it drew, what it held, and the sample's time.
+fn print_device(device: &Device, drawn: GpuDrawn, seconds: f64) {
+    println!(
+        "  gpu {}: {} frames, {} drawn again on the CPU; held at most {:.2} GiB; {seconds:.1} s",
+        device.adapter,
+        drawn.frames,
+        drawn.redrawn,
+        gib(device.peak_bytes)
+    );
+    if let Some(first) = &device.first_fault {
+        println!("  gpu: {} device errors, the first: {first}", device.faults);
+    }
+}
+
+/// The content errors a GPU run measured more than [`GPU_TOLERANCE`] from
+/// the ledger's.
+fn print_off(off: &[Change]) {
+    if off.is_empty() {
+        return;
+    }
+    println!("off the ledger by more than one 8-bit level (D183):");
+    for change in off {
+        println!(
+            "  {} {}: {} -> {}",
+            change.sample,
+            change.metric,
+            change.before.map_or("none".into(), |v| format!("{v:.6}")),
+            change.after.map_or("none".into(), |v| format!("{v:.6}")),
+        );
+    }
 }
 
 /// One sample's numbers, on a few lines.

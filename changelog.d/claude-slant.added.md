@@ -1,0 +1,1 @@
+- A new effect `slant` leans the layer's box sideways over a floor line by `lean` px a row; the import maps a project's slant effect to it (D178).

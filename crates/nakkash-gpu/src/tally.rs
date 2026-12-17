@@ -19,6 +19,7 @@ struct Inner {
     uploads: (u64, u64),
     downloads: (u64, u64),
     submissions: u64,
+    redrawn: u64,
 }
 
 impl Counts {
@@ -56,6 +57,12 @@ impl Counts {
         self.with(|i| i.submissions += 1);
     }
 
+    /// A frame drawn again on the CPU after the device reported an error
+    /// while it was drawn.
+    pub(crate) fn redrawn(&self) {
+        self.with(|i| i.redrawn += 1);
+    }
+
     /// The counts so far.
     pub(crate) fn tally(&self) -> Tally {
         let inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
@@ -67,6 +74,8 @@ impl Counts {
             uploads: inner.uploads,
             downloads: inner.downloads,
             submissions: inner.submissions,
+            redrawn: inner.redrawn,
+            ..Tally::default()
         }
     }
 }

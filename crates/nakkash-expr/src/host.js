@@ -88,6 +88,7 @@ function $layer(id) {
     fromWorldVec: function (p, t) { return $space(id, p, t, false, true, true); },
     get parent() { return $node(__link(id, "parent")); },
     get hasParent() { return __link(id, "parent") >= 0; },
+    get source() { return $node(__link(id, "source")); },
     get index() { return __attr(id, "index"); }
   });
 }
@@ -356,7 +357,7 @@ $global("textIndex", function () { return __textPart(0); });
 $global("textTotal", function () { return __textPart(1); });
 $global("selectorValue", function () { __textPart(0); return [100, 100, 100]; });
 ["index", "inPoint", "outPoint", "startTime", "width", "height", "name", "hasParent", "parent",
- "transform", "anchorPoint", "position", "scale", "rotation", "opacity", "marker", "text",
+ "source", "transform", "anchorPoint", "position", "scale", "rotation", "opacity", "marker", "text",
  "timeRemap"].forEach(function (n) { $global(n, function () { return $thisLayer()[n]; }); });
 function comp(name) { return $comp($childOrThrow(__project(), name, "comp")); }
 function key(n) { return $key(__this(), $v(n)); }

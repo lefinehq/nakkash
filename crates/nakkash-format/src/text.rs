@@ -292,6 +292,8 @@ pub enum Kerning {
     Font,
     /// Not at all: each character advances by its own width.
     None,
+    /// By the characters' shapes, the font's kerning pairs left out.
+    Optical,
 }
 
 /// Which paint is on top.
@@ -356,7 +358,11 @@ pub const PAINTS_ACROSS: [(&str, PaintAcross); 3] = [
     ("strokes-over", PaintAcross::StrokesOver),
 ];
 /// The names of [`Kerning`].
-pub const KERNINGS: [(&str, Kerning); 2] = [("font", Kerning::Font), ("none", Kerning::None)];
+pub const KERNINGS: [(&str, Kerning); 3] = [
+    ("font", Kerning::Font),
+    ("none", Kerning::None),
+    ("optical", Kerning::Optical),
+];
 
 /// The names of [`Caps`].
 pub const CAPS: [(&str, Caps); 4] = [
@@ -600,8 +606,8 @@ pub static STYLE_KEYS: [StyleKey; 26] = [
     },
     StyleKey {
         name: "kerning",
-        form: "`font` or `none`",
-        doc: "whether the font's kerning pairs space the characters; the font's by default",
+        form: "`font`, `none` or `optical`",
+        doc: "how pairs of characters are spaced: by the font's kerning pairs (the default), not at all, or by their shapes",
         on_layer: false,
         set: Setter::Character(|s, j| {
             s.kerning = choice(j, "kerning", &KERNINGS)?;

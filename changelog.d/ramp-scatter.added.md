@@ -1,0 +1,1 @@
+- `ramp` adds `scatter` (`0` to `512`, default `0`) to dither each pixel's position along the gradient with a static layer-space hash (`±scatter / 65536`) before clamping on both CPU and GPU, and the import maps a project's ramp scatter parameter to it ([D202](docs/design/decisions/D202-ramp-scatter-dithers-gradient-position-by-a-layer-hash.md)).

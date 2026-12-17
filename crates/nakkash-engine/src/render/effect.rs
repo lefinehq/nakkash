@@ -8,41 +8,67 @@
 
 use nakkash_format::{Diagnostic, Kind, Result, Value};
 use nakkash_raster::kurbo::Affine;
-use nakkash_raster::{Curve, Effect, ParamValue, Total, TotalPiece};
+use nakkash_raster::{
+    BlendMode, Curve, Effect, Finish, ParamValue, ShadowFinish, Total, TotalPiece,
+};
 use nakkash_scene::pin::{CORNER_PIN, Corner, Pin};
 use nakkash_scene::{Integral, ItemState, NodeState};
 
 use super::color;
 
-/// The rasteriser's effects for `node`'s `fx`, in order, each following
-/// the outline of the mask of `node`'s that `outlines` gives for it, moved
-/// by `to` from the layer's own coordinates into those its effects run in
-/// (a collapsed shape or text layer's effect space, D120).
+/// The rasteriser's effects for `node`'s `fx`, in order (or the first `limit`
+/// items when `limit` is `Some`; normal `overlay` finishes are included only
+/// when `limit` is `None`), each following the outline of the mask of `node`'s
+/// that `outlines` gives for it, moved by `to` from the layer's own
+/// coordinates into those its effects run in (a collapsed shape or text layer's
+/// effect space, D120).
 ///
 /// # Errors
 /// A diagnostic at `fx[i]` for an effect or parameter the rasteriser has no
 /// row for, or a value it does not accept.
-pub(super) fn effects(
+pub(super) fn effects_up_to(
     node: &NodeState,
     outlines: &[Option<usize>],
     to: Affine,
+    limit: Option<usize>,
 ) -> Result<Vec<Effect>> {
-    let mut effects = node
-        .fx
+    let slice = limit.map_or(node.fx.as_slice(), |n| &node.fx[..n]);
+    let mut effects = slice
         .iter()
         .enumerate()
         .map(|(i, item)| {
             let effect = effect(item, node.seconds).map_err(|e| e.under(format!("fx[{i}]")))?;
-            let mask = outlines.get(i).copied().flatten();
-            Ok(match mask.and_then(|m| node.mask.get(m)) {
-                Some(mask) => effect.with_outline(to * super::mask::outline(mask)),
+            let mask_path = if item
+                .kind
+                .setting("masks")
+                .is_some_and(|_| item.setting("masks") == "all")
+            {
+                let mut combined = nakkash_raster::kurbo::BezPath::new();
+                for m in &node.mask {
+                    for el in (to * super::mask::outline(m)).elements() {
+                        combined.push(*el);
+                    }
+                }
+                Some(combined)
+            } else {
+                outlines
+                    .get(i)
+                    .copied()
+                    .flatten()
+                    .and_then(|m| node.mask.get(m))
+                    .map(|mask| to * super::mask::outline(mask))
+            };
+            Ok(match mask_path {
+                Some(path) => effect.with_outline(path),
                 None => effect,
             })
         })
         .collect::<Result<Vec<_>>>()?;
-    for (i, item) in node.finish.iter().enumerate() {
-        if let Some(overlay) = overlay(item).map_err(|e| e.under(format!("finish[{i}]")))? {
-            effects.push(overlay);
+    if limit.is_none() {
+        for (i, item) in node.finish.iter().enumerate() {
+            if let Some(overlay) = overlay(item).map_err(|e| e.under(format!("finish[{i}]")))? {
+                effects.push(overlay);
+            }
         }
     }
     Ok(effects)
@@ -63,7 +89,7 @@ pub(super) fn effects(
 /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
 fn overlay(item: &ItemState) -> Result<Option<Effect>> {
     use nakkash_format::item::props::{OVERLAY_COLOR, OVERLAY_OPACITY};
-    if !drawn(item) {
+    if item.kind.name != "overlay" || item.setting("mode") != "normal" {
         return Ok(None);
     }
     let fill = Effect::new(
@@ -79,27 +105,59 @@ fn overlay(item: &ItemState) -> Result<Option<Effect>> {
     Ok(Some(fill))
 }
 
-/// Whether this build draws the finish `item`: a colour overlay laid by
-/// `normal` ([`overlay`]).
-pub(crate) fn drawn(item: &ItemState) -> bool {
-    item.kind.name == "overlay" && item.setting("mode") == "normal"
+/// The rasteriser finishes for `node`'s `finish` list (`shadow` items, in
+/// list order).
+///
+/// # Errors
+/// A diagnostic at `finish[i].mode` if the blend mode is not recognised by the
+/// rasteriser.
+pub(super) fn finishes(node: &NodeState) -> Result<Vec<Finish>> {
+    use nakkash_format::item::props::{
+        SHADOW_COLOR, SHADOW_DIRECTION, SHADOW_DISTANCE, SHADOW_NOISE, SHADOW_OPACITY, SHADOW_SIZE,
+        SHADOW_SPREAD,
+    };
+    let mut out = Vec::new();
+    for (i, item) in node.finish.iter().enumerate() {
+        if item.kind.name != "shadow" {
+            continue;
+        }
+        let mode = BlendMode::named(item.setting("mode"))
+            .map_err(|e| e.at("mode").under(format!("finish[{i}]")))?;
+        out.push(Finish::Shadow(ShadowFinish {
+            color: color(item.color(SHADOW_COLOR)),
+            opacity: item.number(SHADOW_OPACITY).clamp(0.0, 1.0) as f32,
+            direction: item.number(SHADOW_DIRECTION) as f32,
+            distance: item.number(SHADOW_DISTANCE).max(0.0) as f32,
+            size: item.number(SHADOW_SIZE).max(0.0) as f32,
+            spread: item.number(SHADOW_SPREAD).clamp(0.0, 1.0) as f32,
+            noise: item.number(SHADOW_NOISE).clamp(0.0, 1.0) as f32,
+            mode,
+            knockout: item.setting("knockout") != "off",
+        }));
+    }
+    Ok(out)
 }
 
 /// `effects`, the rasteriser's effects for `node`'s `fx`, with each corner
 /// pin's corners as evaluation resolved them ([D89]): moved from the box
-/// they rest on, which each pin is given. `None` when a pin's corners make
-/// no quad at this frame, so the layer draws nothing; `check` reports it.
+/// they rest on, which each pin is given (skipping pins at index `>= limit`
+/// when `limit` is `Some`). `None` when a pin's corners make no quad at this
+/// frame, so the layer draws nothing; `check` reports it.
 ///
 /// # Errors
 /// The error `effects` holds.
 ///
 /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
-pub(super) fn pinned(
+pub(super) fn pinned_up_to(
     effects: Result<Vec<Effect>>,
     node: &NodeState,
+    limit: Option<usize>,
 ) -> Result<Option<Vec<Effect>>> {
     let mut effects = effects?;
     for pin in &node.pins {
+        if limit.is_some_and(|n| pin.fx >= n) {
+            continue;
+        }
         if pin.fault.is_some() {
             return Ok(None);
         }

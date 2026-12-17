@@ -33,10 +33,11 @@ use crate::caps::{self, Cased};
 use crate::first;
 use crate::font::{Face, Slant};
 use crate::layout::{Glyph, GlyphRun, Line, TextLayout};
+use crate::optical::Profiles;
 use crate::set::FontSet;
 use crate::style::{
-    CharacterStyle, FAUX_BOLD_TRACKING, Justification, Leading, ParagraphStyle, StyledText,
-    TextFrame,
+    CharacterStyle, FAUX_BOLD_TRACKING, Justification, Kerning, Leading, ParagraphStyle,
+    StyledText, TextFrame,
 };
 
 /// How one justification lays out: Parley's alignment in a box, the last
@@ -167,6 +168,8 @@ pub struct Typesetter {
     /// ([`first::below_top`]), parallel to the set's faces, once box text
     /// first asks for it.
     below_top: Vec<Option<first::BelowTop>>,
+    /// The glyph profiles optical kerning has measured.
+    profiles: Profiles,
 }
 
 impl std::fmt::Debug for Typesetter {
@@ -209,6 +212,7 @@ impl Typesetter {
                 source_cache: SourceCache::default(),
             },
             layout_cx: LayoutContext::new(),
+            profiles: Profiles::default(),
             families,
             variations,
         }
@@ -349,12 +353,15 @@ impl Typesetter {
             IndentOptions::default(),
         );
         // Point text wraps only when its fit asks; its lines are anchored
-        // below, so Parley sets them flush left.
+        // below, so Parley sets them flush left. The fit's width is the
+        // width its lines may take, as an import measures it from the lines
+        // as written, so a point line's indents, which only move it, do not
+        // narrow it (D190); a box's indents do.
         let inside = |width: f64| {
             (width - paragraph.style.start_indent - paragraph.style.end_indent).max(0.0) as f32
         };
         let (available, alignment, last_line) = match text.frame {
-            TextFrame::Point => (wrap.map(inside), Alignment::Left, None),
+            TextFrame::Point => (wrap.map(|w| w.max(0.0) as f32), Alignment::Left, None),
             TextFrame::Box { width, .. } => (Some(inside(width)), rule.in_box, rule.last_line),
         };
         layout.set_alignment(
@@ -493,6 +500,7 @@ impl Typesetter {
         paragraph: &Paragraph,
     ) -> Layout<usize> {
         let set_text = &cased.text[paragraph.set.clone()];
+        let optical = self.optical(text, cased, faces, paragraph);
         let styler = Styler {
             text,
             faces,
@@ -515,7 +523,62 @@ impl Typesetter {
                 builder.push(property, range.clone());
             }
         }
+        for (range, spacing) in optical {
+            builder.push(StyleProperty::LetterSpacing(spacing as f32), range);
+        }
         builder.build(set_text)
+    }
+}
+
+impl Typesetter {
+    /// The letter spacing of each character of `paragraph` that optical
+    /// kerning moves, by its bytes in the paragraph's set text: its run's
+    /// tracking plus the kern between it and the next character, when both
+    /// are optically kerned in one face. A segment's own spacing is its
+    /// tracking, so a character without a kern keeps it.
+    fn optical(
+        &mut self,
+        text: &StyledText,
+        cased: &Cased,
+        faces: &[usize],
+        paragraph: &Paragraph,
+    ) -> Vec<(Range<usize>, f64)> {
+        let base = paragraph.set.start;
+        let characters: Vec<(Range<usize>, char, usize, bool)> = segments(cased, &paragraph.set)
+            .into_iter()
+            .filter(|segment| text.runs[segment.run].style.kerning == Kerning::Optical)
+            .flat_map(|segment| {
+                cased.text[segment.set.clone()]
+                    .char_indices()
+                    .map(move |(at, c)| {
+                        let start = segment.set.start + at - base;
+                        (start..start + c.len_utf8(), c, segment.run, segment.small)
+                    })
+            })
+            .collect();
+        let mut out = Vec::new();
+        for pair in characters.windows(2) {
+            let [(range, first, run, small), (next, second, next_run, _)] = pair else {
+                continue;
+            };
+            let face = faces[*run];
+            if range.end != next.start || faces[*next_run] != face {
+                continue;
+            }
+            let style = &text.runs[*run].style;
+            let kern = self
+                .profiles
+                .kern(face, &self.fonts.faces()[face], *first, *second);
+            if kern != 0.0 {
+                let size = match small {
+                    true => style.size * text.small_caps_scale,
+                    false => style.size,
+                } * style.horizontal_scale;
+                let tracking = tracking(style) / 1000.0 * style.size * style.horizontal_scale;
+                out.push((range.clone(), tracking + kern * size));
+            }
+        }
+        out
     }
 }
 
@@ -565,9 +628,11 @@ impl<'a> Styler<'a> {
             StyleProperty::LineHeight(leading),
             // Validated as a tag when the scene is read.
             StyleProperty::Locale(style.lang.as_deref().and_then(|l| Language::parse(l).ok())),
+            // Optical kerning leaves the font's pairs out and spaces each
+            // pair itself ([`Typesetter::optical`]).
             StyleProperty::FontFeatures(match style.kerning {
-                true => FontFeatures::empty(),
-                false => FontFeatures::Source(Cow::Borrowed(NO_KERNING)),
+                Kerning::Font => FontFeatures::empty(),
+                Kerning::None | Kerning::Optical => FontFeatures::Source(Cow::Borrowed(NO_KERNING)),
             }),
         ]
     }

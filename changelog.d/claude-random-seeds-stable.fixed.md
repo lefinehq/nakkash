@@ -1,0 +1,1 @@
+- Expressions' random numbers and wiggles keep their seeds when the expression host adds nodes only for reading, such as footage sources and omitted properties at rest; D195 had moved them, and m797's wiggle drew another path ([D199](docs/design/decisions/D199-random-seeds-count-only-stored-nodes.md)).

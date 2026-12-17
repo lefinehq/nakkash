@@ -963,7 +963,7 @@ fn move_effect(item: &mut Map<String, Json>, role: Role, step: &LookStep) -> usi
             ("horizontal", Change::Times(step.title.displace)),
             ("vertical", Change::Times(step.title.displace)),
         ],
-        (Role::Field, "radial-blur" | "vector-blur") => {
+        (Role::Field, "radial-blur" | "radial-fast-blur" | "vector-blur") => {
             vec![("amount", Change::Times(field.blur))]
         }
         _ => Vec::new(),

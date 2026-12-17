@@ -359,14 +359,8 @@ impl Walk<'_> {
                 if style.tsume != 0.0 {
                     found.push("tsume");
                 }
-                match style.kerning {
-                    Kerning::Optical => {
-                        found.push("optical kerning (the font's kerning pairs are kept)");
-                    }
-                    Kerning::Other(_) => {
-                        found.push("a kerning the scene does not have (the font's is kept)");
-                    }
-                    Kerning::Metrics | Kerning::None => {}
+                if let Kerning::Other(_) = style.kerning {
+                    found.push("a kerning the scene does not have (the font's is kept)");
                 }
             });
         document.paragraphs.iter().for_each(|run| {
@@ -499,7 +493,8 @@ fn character(style: &CharacterStyle) -> Vec<(&'static str, Json)> {
     keys.push(("vertical-scale", num(style.vertical_scale)));
     let kerning = match style.kerning {
         Kerning::None => "none",
-        Kerning::Metrics | Kerning::Optical | Kerning::Other(_) => "font",
+        Kerning::Optical => "optical",
+        Kerning::Metrics | Kerning::Other(_) => "font",
     };
     keys.push(("kerning", json!(kerning)));
     let leading = if style.auto_leading {

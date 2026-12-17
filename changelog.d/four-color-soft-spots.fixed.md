@@ -1,0 +1,1 @@
+- `four-color` adds 100² px² to each squared distance before weighing its colours, so the colours meet in soft round spots instead of sharp points, as the reference renders show; m559 draws closer (content error 0.0135 → 0.0110) ([D200](docs/design/decisions/D200-four-color-points-meet-in-soft-spots.md)).

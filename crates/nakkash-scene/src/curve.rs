@@ -68,8 +68,9 @@ impl Ease {
     /// The value at progress `p` (clamped to 0..=1) through a span from `v0` to `v1`.
     pub fn sample(self, v0: f64, v1: f64, p: f64) -> f64 {
         let p = p.clamp(0.0, 1.0);
-        // Pin the ends so bisection round-off never leaks out.
-        if p == 0.0 {
+        // Pin the ends so bisection round-off never leaks out, and return `v0`
+        // directly for a still span so Bezier arithmetic cannot drift by an ULP.
+        if p == 0.0 || (v0 == v1 && self.is_still()) {
             return v0;
         }
         if p == 1.0 {

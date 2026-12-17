@@ -310,6 +310,7 @@ fn project_value(
 ) -> std::result::Result<Value, String> {
     let (ty, broadcast) = match convert {
         Convert::Number
+        | Convert::LightAngle
         | Convert::Percent
         | Convert::Level
         | Convert::Times(_)

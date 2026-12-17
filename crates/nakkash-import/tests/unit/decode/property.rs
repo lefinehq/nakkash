@@ -1002,6 +1002,31 @@ fn reads_one_marker_per_keyframe_with_its_fields() {
 }
 
 #[test]
+fn a_marker_reads_no_more_parameters_than_its_list_holds() {
+    // A header that claims 0xd900_0000 parameters with one pair in its list
+    // (the import fuzzer's `oom` finding asked for 174 GB up front).
+    let mut marker = nmrd(0x00, 0, 600, &["Note", "", "", "", "", "k", "v"]);
+    let head = 12 + 8 + 4;
+    marker[head..head + 4].copy_from_slice(&0xd900_0000u32.to_be_bytes());
+    let markers = list(
+        b"mrst",
+        &[
+            tdbs(&[
+                tdb4(1, 0x00, true, false),
+                keys(16, &[key_item(1140, 3, 0, &[0.0])]),
+            ]),
+            list(b"mrky", &[marker]),
+        ],
+    );
+    let keys = animated("ADBE Marker", markers);
+    let Value::Marker(marker) = &keys[0].value else {
+        panic!("a marker, not {:?}", keys[0].value);
+    };
+    assert_eq!(marker.comment, "Note");
+    assert_eq!(marker.parameters, [("k".into(), "v".into())]);
+}
+
+#[test]
 fn a_marker_stream_without_markers_has_no_key() {
     // A layer whose last marker was removed keeps the stream, static, and an
     // empty `LIST:mrky`.

@@ -14,6 +14,10 @@ use crate::model::{Color, Interpolation, Keyframe, Path, Stream, Value, Vertex};
 pub(crate) enum Convert {
     /// A number, as it is.
     Number,
+    /// A light-source angle in degrees counter-clockwise from +X (as layer
+    /// styles store it) to a shadow fall direction in degrees clockwise from
+    /// up (`270 - angle`).
+    LightAngle,
     /// A number in percent, to a fraction.
     Percent,
     /// An 8-bit level, 0 to 255, to a fraction.
@@ -67,6 +71,7 @@ impl Convert {
     pub(crate) fn factor(self, dim: usize) -> f64 {
         match self {
             Convert::Percent | Convert::PointPercent => 0.01,
+            Convert::LightAngle => -1.0,
             Convert::Level => 1.0 / 255.0,
             Convert::Times(k) => k,
             Convert::Sized { size, .. } => size[dim.min(1)],
@@ -79,6 +84,7 @@ impl Convert {
     pub(crate) fn offset(self, dim: usize) -> f64 {
         match self {
             Convert::Sized { origin, .. } => origin[dim.min(1)],
+            Convert::LightAngle => -270.0,
             _ => 0.0,
         }
     }
@@ -119,6 +125,7 @@ impl Convert {
         match (self, value) {
             (
                 Convert::Number
+                | Convert::LightAngle
                 | Convert::Percent
                 | Convert::Level
                 | Convert::Times(_)

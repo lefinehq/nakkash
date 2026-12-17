@@ -28,7 +28,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use nakkash_format::Result;
-use vello_cpu::kurbo::Affine;
+use vello_cpu::kurbo::{Affine, Rect};
 
 use crate::blend::BlendMode;
 use crate::effect::{Drawing, Effect, Input, Space};
@@ -199,6 +199,37 @@ pub struct Tally {
     /// Times the work recorded so far was handed to the accelerator to
     /// run: once a frame when nothing comes back to the CPU before its end.
     pub submissions: u64,
+    /// The most bytes of grids and buffers it held in its memory at once,
+    /// in use or kept for reuse.
+    pub peak_bytes: u64,
+    /// Errors it reported, such as memory it could not give ([D182]).
+    ///
+    /// [D182]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D182-a-device-error-redraws-the-frame-on-the-cpu.md
+    pub faults: u64,
+    /// The first of them, in its words.
+    pub first_fault: Option<String>,
+    /// Frames drawn again on the CPU because it reported an error while
+    /// they were drawn ([D182]).
+    ///
+    /// [D182]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D182-a-device-error-redraws-the-frame-on-the-cpu.md
+    pub redrawn: u64,
+}
+
+/// What an accelerator holds in its own memory, in bytes, against the
+/// budget frames are admitted within there ([D181]).
+///
+/// [D181]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D181-gpu-memory-is-held-within-a-device-budget.md
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DeviceHeld {
+    /// Grids and buffers held now, in use or kept for reuse.
+    pub held: u64,
+    /// Of them, those kept for reuse, which it can let go at once
+    /// ([`Accelerator::trim`]).
+    pub idle: u64,
+    /// The most it held at once.
+    pub peak: u64,
+    /// The most frames drawn at once may have it hold.
+    pub budget: u64,
 }
 
 /// Something that does the float canvas's work in its own memory, such as
@@ -207,6 +238,46 @@ pub struct Tally {
 ///
 /// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
 pub trait Accelerator: Send + Sync {
+    /// What it holds in its own memory now, when it counts it: frames are
+    /// then drawn beside each other only while what they held there fits
+    /// its budget ([D181]). By default, `None`: not counted.
+    ///
+    /// [D181]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D181-gpu-memory-is-held-within-a-device-budget.md
+    fn held(&self) -> Option<DeviceHeld> {
+        None
+    }
+
+    /// Lets what it keeps for reuse go, down to `keep` bytes. By default,
+    /// nothing.
+    fn trim(&self, keep: u64) {
+        let _ = keep;
+    }
+
+    /// Starts counting, on this thread, what a frame holds in its memory.
+    /// By default, nothing.
+    fn frame_start(&self) {}
+
+    /// The most bytes this thread held in its memory at once since
+    /// [`Accelerator::frame_start`]. By default, 0.
+    fn frame_peak(&self) -> u64 {
+        0
+    }
+
+    /// How many errors it reported so far, such as memory it could not
+    /// give. A frame during which the count moved may hold lost work: the
+    /// engine draws it again on the CPU ([D182]). By default, 0.
+    ///
+    /// [D182]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D182-a-device-error-redraws-the-frame-on-the-cpu.md
+    fn faults(&self) -> u64 {
+        0
+    }
+
+    /// Counts a frame drawn again on the CPU after an error ([D182]). By
+    /// default, nothing.
+    ///
+    /// [D182]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D182-a-device-error-redraws-the-frame-on-the-cpu.md
+    fn redrawn(&self) {}
+
     /// Whether it can hold a `width` by `height` grid. A painter of a grid
     /// it cannot hold draws on the CPU.
     fn holds(&self, width: u16, height: u16) -> bool;
@@ -506,6 +577,24 @@ impl Surface {
             Surface::Cpu(pixels) => Ok(Surface::Cpu(pixels.clone())),
             Surface::Held(held) => Ok(Surface::Held(held_by(accel).duplicate(held)?)),
         }
+    }
+
+    /// The tight bounding box of pixels with positive alpha, mapped into the
+    /// coordinates `transform` maps to the grid, or `None` when every pixel
+    /// is transparent or `transform` is singular.
+    pub(crate) fn ink_bounds(
+        &mut self,
+        transform: Affine,
+        accel: Option<&dyn Accelerator>,
+    ) -> Result<Option<Rect>> {
+        let back = transform.inverse();
+        if !back.as_coeffs().iter().all(|c| c.is_finite()) {
+            return Ok(None);
+        }
+        let Some(grid) = self.pixels_mut(accel)?.ink_bounds() else {
+            return Ok(None);
+        };
+        Ok(Some(back.transform_rect_bbox(grid)))
     }
 
     /// A shared drawing snapshot of these pixels, where they are.

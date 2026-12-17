@@ -449,6 +449,9 @@ struct Walk<'p> {
     /// The scene ids of the masks of the layer being written that its
     /// effects follow, by the id the project gives each mask.
     mask_ids: HashMap<u32, String>,
+    /// The scene id of the layer's first mask when followed, for effects whose
+    /// omitted path defaults to the first mask.
+    first_mask_id: Option<String>,
     /// The project's name of each layer written, by the scene composition
     /// it is in (none for the scene's own) and its id.
     layer_names: HashMap<(Option<String>, String), String>,
@@ -496,6 +499,7 @@ impl<'p> Walk<'p> {
             named_roles: Vec::new(),
             offered: HashMap::new(),
             mask_ids: HashMap::new(),
+            first_mask_id: None,
             layer_names: HashMap::new(),
             comp_names: HashMap::new(),
             comp_items: HashMap::new(),

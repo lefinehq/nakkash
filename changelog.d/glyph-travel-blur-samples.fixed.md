@@ -1,0 +1,1 @@
+- A text layer with motion blur counts how far its animators move its glyphs, in depth too, when it picks how many moments to draw, so glyphs flying in fast blur smoothly instead of as a row of separate copies; m748 draws closer (content error 0.0098 → 0.0093) ([D201](docs/design/decisions/D201-glyphs-an-animator-moves-set-their-own-motion-blur-samples.md)).

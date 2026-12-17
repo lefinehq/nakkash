@@ -4,16 +4,22 @@
 
 use std::ops::ControlFlow;
 
+use boa_ast::declaration::{Declaration, VarDeclaration, Variable, VariableList};
 use boa_ast::expression::literal::{Literal, LiteralKind, TemplateElement};
 use boa_ast::expression::operator::Assign;
 use boa_ast::expression::operator::assign::{AssignOp, AssignTarget};
 use boa_ast::expression::operator::binary::{ArithmeticOp, BinaryOp};
 use boa_ast::expression::operator::unary::UnaryOp;
-use boa_ast::expression::{Call, Expression, Identifier};
+use boa_ast::expression::{Call, Expression, Identifier, Parenthesized};
+use boa_ast::function::FunctionDeclaration;
 use boa_ast::scope::Scope;
+use boa_ast::statement::iteration::{ForLoopInitializer, IterableLoopInitializer};
+use boa_ast::statement::{Block, Catch, ErrorHandler, Finally, Try};
 use boa_ast::visitor::{VisitWith, Visitor, VisitorMut};
-use boa_ast::{Position, Span, Spanned};
-use boa_interner::{Interner, ToIndentedString, ToInternedString};
+use boa_ast::{
+    LinearPosition, Position, Span, Spanned, Statement, StatementList, StatementListItem,
+};
+use boa_interner::{Interner, Sym, ToIndentedString, ToInternedString};
 use boa_parser::{Parser, Source};
 use nakkash_format::{Diagnostic, Kind, Result};
 
@@ -26,6 +32,8 @@ pub struct Rewritten {
     pub source: String,
     /// The legacy forms that were repaired, as messages.
     pub repairs: Vec<String>,
+    /// Whether the parsed script has no statements (empty or comments only).
+    pub empty: bool,
 }
 
 /// The most legacy forms repaired in one source.
@@ -53,9 +61,27 @@ pub fn rewrite(source: &str, dialect: Dialect) -> Result<Rewritten> {
                     dialect,
                 };
                 let _ = script.visit_with_mut(&mut visitor);
+                let empty = script.statements().is_empty();
+                let source =
+                    if dialect == Dialect::Legacy && needs_legacy_completion(script.statements()) {
+                        let slot = fresh_sym(&mut interner, "$last");
+                        let mut completion = LegacyCompletion {
+                            interner: &mut interner,
+                            slot,
+                        };
+                        let _ = script.visit_with_mut(&mut completion);
+                        let slot_name = interner.resolve_expect(slot).to_string();
+                        format!(
+                            "var {slot_name} = void 0;\n{}{slot_name};\n",
+                            script.to_indented_string(&interner, 0)
+                        )
+                    } else {
+                        script.to_indented_string(&interner, 0)
+                    };
                 return Ok(Rewritten {
-                    source: script.to_indented_string(&interner, 0),
+                    source,
                     repairs,
+                    empty,
                 });
             }
             Err(error) => {
@@ -213,6 +239,185 @@ impl Quote {
 fn span() -> Span {
     let start = Position::new(1, 1);
     Span::new(start, start)
+}
+
+/// Whether `list` in the legacy engine can lose a prior statement's
+/// completion value under ECMAScript 6+ `UpdateEmpty(..., undefined)` rules:
+/// any top-level control-flow statement, or an expression statement followed
+/// later by a declaration, `var`, empty statement, or `debugger`.
+fn needs_legacy_completion(list: &StatementList) -> bool {
+    let mut saw_expr = false;
+    for item in list.statements() {
+        match item {
+            StatementListItem::Statement(stmt) => match stmt.as_ref() {
+                Statement::Block(_)
+                | Statement::If(_)
+                | Statement::DoWhileLoop(_)
+                | Statement::WhileLoop(_)
+                | Statement::ForLoop(_)
+                | Statement::ForInLoop(_)
+                | Statement::ForOfLoop(_)
+                | Statement::Switch(_)
+                | Statement::Try(_)
+                | Statement::Labelled(_)
+                | Statement::With(_) => return true,
+                Statement::Expression(_) => saw_expr = true,
+                Statement::Var(_) | Statement::Empty | Statement::Debugger => {
+                    if saw_expr {
+                        return true;
+                    }
+                }
+                Statement::Continue(_)
+                | Statement::Break(_)
+                | Statement::Return(_)
+                | Statement::Throw(_) => {}
+            },
+            StatementListItem::Declaration(_) => {
+                if saw_expr {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+/// An identifier symbol starting with `prefix` not yet interned in
+/// `interner`.
+fn fresh_sym(interner: &mut Interner, prefix: &str) -> Sym {
+    if interner.get(prefix).is_none() {
+        return interner.get_or_intern(prefix);
+    }
+    let mut index = 0usize;
+    loop {
+        let candidate = format!("{prefix}{index}");
+        if interner.get(candidate.as_str()).is_none() {
+            return interner.get_or_intern(candidate.as_str());
+        }
+        index += 1;
+    }
+}
+
+/// Preserves ES3 completion-value semantics for top-level legacy scripts by
+/// assigning every top-level / control-flow expression statement into `slot`
+/// (`$last = (expr);`), while leaving `finally`, variable declarations, loop
+/// headers, and nested function bodies untouched.
+struct LegacyCompletion<'i> {
+    interner: &'i mut Interner,
+    slot: Sym,
+}
+
+impl LegacyCompletion<'_> {
+    fn assign_last(&self, rhs: Expression) -> Expression {
+        let target = AssignTarget::Identifier(Identifier::new(self.slot, span()));
+        Assign::new(AssignOp::Assign, target, rhs).into()
+    }
+}
+
+impl<'ast> VisitorMut<'ast> for LegacyCompletion<'_> {
+    type BreakTy = ();
+
+    fn visit_statement_mut(&mut self, node: &'ast mut Statement) -> ControlFlow<()> {
+        match node {
+            Statement::Expression(expr) => {
+                let inner = std::mem::replace(
+                    expr,
+                    Expression::Identifier(Identifier::new(Sym::EMPTY_STRING, span())),
+                );
+                *expr = self.assign_last(Parenthesized::new(inner, span()).into());
+                ControlFlow::Continue(())
+            }
+            Statement::Try(try_stmt) if try_stmt.catch().is_some() => {
+                let saved = fresh_sym(self.interner, "$saved");
+                let mut try_block = try_stmt.block().clone();
+                self.visit_block_mut(&mut try_block)?;
+                let catch = try_stmt.catch().expect("checked is_some");
+                let mut catch_block = catch.block().clone();
+                self.visit_block_mut(&mut catch_block)?;
+
+                let slot_ident = Identifier::new(self.slot, span());
+                let saved_ident = Identifier::new(saved, span());
+                let restore: StatementListItem =
+                    Statement::Expression(self.assign_last(Expression::Identifier(saved_ident)))
+                        .into();
+                let mut catch_stmts =
+                    Vec::with_capacity(1 + catch_block.statement_list().statements().len());
+                catch_stmts.push(restore);
+                catch_stmts.extend(catch_block.statement_list().statements().iter().cloned());
+                let new_catch = Catch::new(
+                    catch.parameter().cloned(),
+                    Block::from((catch_stmts, LinearPosition::default())),
+                );
+                let handler = match try_stmt.finally().cloned() {
+                    Some(finally) => ErrorHandler::Full(new_catch, finally),
+                    None => ErrorHandler::Catch(new_catch),
+                };
+                let new_try = Try::new(try_block, handler);
+                let save_vars = VariableList::new(Box::new([Variable::from_identifier(
+                    saved_ident,
+                    Some(Expression::Identifier(slot_ident)),
+                )]))
+                .expect("non-empty variable list");
+                let save_stmt: StatementListItem = Statement::Var(VarDeclaration(save_vars)).into();
+                *node = Statement::Block(Block::from((
+                    vec![save_stmt, Statement::Try(new_try).into()],
+                    LinearPosition::default(),
+                )));
+                ControlFlow::Continue(())
+            }
+            Statement::Block(_)
+            | Statement::If(_)
+            | Statement::DoWhileLoop(_)
+            | Statement::WhileLoop(_)
+            | Statement::ForLoop(_)
+            | Statement::ForInLoop(_)
+            | Statement::ForOfLoop(_)
+            | Statement::Switch(_)
+            | Statement::Try(_)
+            | Statement::Labelled(_)
+            | Statement::With(_) => node.visit_with_mut(self),
+            Statement::Var(_)
+            | Statement::Empty
+            | Statement::Continue(_)
+            | Statement::Break(_)
+            | Statement::Return(_)
+            | Statement::Throw(_)
+            | Statement::Debugger => ControlFlow::Continue(()),
+        }
+    }
+
+    fn visit_expression_mut(&mut self, _: &'ast mut Expression) -> ControlFlow<()> {
+        ControlFlow::Continue(())
+    }
+
+    fn visit_declaration_mut(&mut self, _: &'ast mut Declaration) -> ControlFlow<()> {
+        ControlFlow::Continue(())
+    }
+
+    fn visit_function_declaration_mut(
+        &mut self,
+        _: &'ast mut FunctionDeclaration,
+    ) -> ControlFlow<()> {
+        ControlFlow::Continue(())
+    }
+
+    fn visit_for_loop_initializer_mut(
+        &mut self,
+        _: &'ast mut ForLoopInitializer,
+    ) -> ControlFlow<()> {
+        ControlFlow::Continue(())
+    }
+
+    fn visit_iterable_loop_initializer_mut(
+        &mut self,
+        _: &'ast mut IterableLoopInitializer,
+    ) -> ControlFlow<()> {
+        ControlFlow::Continue(())
+    }
+
+    fn visit_finally_mut(&mut self, _: &'ast mut Finally) -> ControlFlow<()> {
+        ControlFlow::Continue(())
+    }
 }
 
 /// The helper for an arithmetic operator; none for `**`, which takes numbers only.

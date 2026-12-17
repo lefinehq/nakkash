@@ -215,6 +215,10 @@ fn a_point_keeps_the_projects_depth_and_a_percent_scales_back() {
         Ok(Value::Number(50.0))
     );
     assert_eq!(
+        project_value(&json!(390), Convert::LightAngle, &Value::Number(0.0)),
+        Ok(Value::Number(-120.0))
+    );
+    assert_eq!(
         project_value(&json!(1.5), Convert::Point, &Value::Vector2([1.0, 1.0])),
         Ok(Value::Vector2([1.5, 1.5])),
         "one number sets both, as the scene reads it"

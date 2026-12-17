@@ -19,7 +19,7 @@ ml = ["dep:nakkash-baked", "dep:nakkash-ml", "dep:nakkash-onnx", "dep:nakkash-vi
 
 [dependencies]
 nakkash-audio = { path = "../nakkash-audio" }
-nakkash-encode = { path = "../nakkash-encode" }
+nakkash-encode = { path = "../nakkash-encode", features = ["fetch"] }
 nakkash-engine = { path = "../nakkash-engine", features = ["bake", "gpu"] }
 nakkash-fonts = { path = "../nakkash-fonts", features = ["fetch"] }
 # `reduce` and its probes (D103).

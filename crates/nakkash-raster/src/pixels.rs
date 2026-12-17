@@ -2,7 +2,7 @@
 //! premultiplied RGBA from 0 to 1 per channel, for effects that need to read
 //! what was drawn rather than paint over it.
 
-use vello_cpu::kurbo::{Affine, Point};
+use vello_cpu::kurbo::{Affine, Point, Rect};
 use vello_cpu::peniko::ImageAlphaType;
 use vello_cpu::{PixelMetadata, Pixmap};
 
@@ -329,17 +329,34 @@ impl Pixels {
     /// `+0.0` in every channel, or `None` when there are none; worked out
     /// over runs of rows on every thread, the same however they are split.
     pub(crate) fn drawn_box(&self) -> Option<[usize; 4]> {
+        self.box_matching(|p| p.iter().any(|c| c.to_bits() != 0))
+    }
+
+    /// The tight bounding box in grid pixels of pixels with positive alpha,
+    /// or `None` when every pixel is transparent.
+    pub(crate) fn ink_bounds(&self) -> Option<Rect> {
+        let [x0, y0, x1, y1] = self.box_matching(|p| p[3] > 0.0)?;
+        Some(Rect::new(
+            x0 as f64,
+            y0 as f64,
+            (x1 + 1) as f64,
+            (y1 + 1) as f64,
+        ))
+    }
+
+    /// The inclusive grid-coordinate box `[x0, y0, x1, y1]` of pixels
+    /// satisfying `keep`, worked out deterministically across rows.
+    fn box_matching(&self, keep: impl Fn(&Pixel) -> bool + Sync) -> Option<[usize; 4]> {
         let width = usize::from(self.width);
         if width == 0 {
             return None;
         }
-        let drawn = |p: &Pixel| p.iter().any(|c| c.to_bits() != 0);
         par::rows_reduce(
             &self.data,
             width,
             |y, row| {
-                let x0 = row.iter().position(drawn)?;
-                let x1 = row.iter().rposition(drawn)?;
+                let x0 = row.iter().position(&keep)?;
+                let x1 = row.iter().rposition(&keep)?;
                 Some([x0, y, x1, y])
             },
             |a, b| match (a, b) {

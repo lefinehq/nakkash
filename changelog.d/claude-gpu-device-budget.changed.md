@@ -1,0 +1,1 @@
+- The GPU path holds its buffers within a device budget (8 GiB by default): idle buffers are let go before a new one would pass it, frames are drawn side by side only while what they held on the device fits, at most two submissions are queued, and `render --gpu` reports the most device memory held (D181).

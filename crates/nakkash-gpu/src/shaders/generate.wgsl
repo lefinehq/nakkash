@@ -103,7 +103,8 @@ fn place(gid: vec3<u32>) -> Place {
 }
 
 // `ramp`: spots[0] = start, direction; colours[0], colours[1] = the
-// colours and alphas at its ends; k = length², blend; flag = radial.
+// colours and alphas at its ends; k = length², blend, spread; k2.x = the
+// scatter seed's bits; flag = radial.
 @compute @workgroup_size(256)
 fn ramp(@builtin(global_invocation_id) gid: vec3<u32>) {
     let p = place(gid);
@@ -114,6 +115,7 @@ fn ramp(@builtin(global_invocation_id) gid: vec3<u32>) {
     let d = params.spots[0].zw;
     let length2 = params.k.x;
     let blend = params.k.y;
+    let spread = params.k.z;
     let v = p.at - start;
     var t = 1.0;
     if length2 > 0.0 {
@@ -122,6 +124,11 @@ fn ramp(@builtin(global_invocation_id) gid: vec3<u32>) {
         } else {
             t = sqrt((v.x * v.x + v.y * v.y) / length2);
         }
+    }
+    if spread > 0.0 {
+        let cell = vec3<i32>(i32(floor(p.at.x)), i32(floor(p.at.y)), 0);
+        let draw = 2.0 * lattice(cell, bitcast<u32>(params.k2.x)) - 1.0;
+        t = t + draw * spread;
     }
     t = clamp(t, 0.0, 1.0);
     let start_colour = params.colours[0];
@@ -133,7 +140,8 @@ fn ramp(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 
 // `four_color`: spots = the four points; colours = their colours; k =
-// the power, the opacity. The weights are taken against the nearest
+// the power, the opacity, the softness squared added to every squared
+// distance. The weights are taken against the nearest
 // point's, the inverse of the distances' ratio to the power: the same
 // mean, without the tiny floats the GPU would flush to zero where the CPU
 // keeps them, and without the large logarithms its power would round.
@@ -146,30 +154,21 @@ fn four_color(@builtin(global_invocation_id) gid: vec3<u32>) {
     let points = array(params.spots[0].xy, params.spots[0].zw, params.spots[1].xy, params.spots[1].zw);
     let exponent = -params.k.x / 2.0;
     var d2: array<f32, 4>;
-    var at = 4u;
     var nearest = 3.4e38;
     for (var j = 0u; j < 4u; j++) {
         let d = p.at - points[j];
-        d2[j] = d.x * d.x + d.y * d.y;
-        if d2[j] > 1e-6 {
-            nearest = min(nearest, d2[j]);
-        } else if at == 4u {
-            at = j;
-        }
+        d2[j] = d.x * d.x + d.y * d.y + params.k.z;
+        nearest = min(nearest, d2[j]);
     }
-    var c: vec3<f32>;
-    if at < 4u {
-        c = params.colours[at].rgb;
-    } else {
-        var total = 0.0;
-        var sum = vec3(0.0);
-        for (var j = 0u; j < 4u; j++) {
-            let w = pow(d2[j] / nearest, exponent);
-            total += w;
-            sum += w * params.colours[j].rgb;
-        }
-        c = sum / total;
+    nearest = max(nearest, 1e-12);
+    var total = 0.0;
+    var sum = vec3(0.0);
+    for (var j = 0u; j < 4u; j++) {
+        let w = pow(d2[j] / nearest, exponent);
+        total += w;
+        sum += w * params.colours[j].rgb;
     }
+    let c = sum / total;
     let w = max(params.width, 1u);
     dst[p.i] = painted(composite(params.op, params.mode, w, p.under, c, params.k.y, p.i), p.coverage);
 }
@@ -202,7 +201,9 @@ fn grid(@builtin(global_invocation_id) gid: vec3<u32>) {
     dst[p.i] = painted(composite(params.op, params.mode, w, p.under, c, on * params.k.y, p.i), p.coverage);
 }
 
-// `venetian_blinds`: k = completion, sine, cosine, width; k2.x = feather.
+// `venetian_blinds`: k = completion, then the unit vector across the stripes
+// (cosine, sine of the direction), width; k2.x = feather, k2.yz = the centre
+// of the layer's box the stripes are counted from.
 @compute @workgroup_size(256)
 fn venetian_blinds(@builtin(global_invocation_id) gid: vec3<u32>) {
     let p = place(gid);
@@ -211,7 +212,10 @@ fn venetian_blinds(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     let width = params.k.w;
     let feather = params.k2.x;
-    let along = rem_euclid(product(p.at.x, params.k.y) + product(p.at.y, params.k.z), width);
+    let along = rem_euclid(
+        product(p.at.x - params.k2.y, params.k.y) + product(p.at.y - params.k2.z, params.k.z),
+        width,
+    );
     let edge = product(params.k.x, width);
     var shown: f32;
     if feather > 0.0 {
@@ -365,12 +369,7 @@ fn beam(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
         let half = halves.x + (halves.y - halves.x) * t;
         let fade = max(half * params.k2.x * 2.0, 1.0);
-        var distance = length(rel - ab * t);
-        if length2 > 0.0 {
-            let along = dot(rel, ab) / params.k.y;
-            let past = max(along - params.k.y, -along);
-            distance = max(distance, past + half);
-        }
+        let distance = length(rel - ab * t);
         let cover = clamp((half - distance) / fade + 0.5, 0.0, 1.0);
         if cover > 0.0 && in_box(i, px, py) {
             let edge = half + fade / 2.0;

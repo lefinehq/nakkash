@@ -260,6 +260,50 @@ pub struct MeasureOptions {
     pub reuse: Option<Arc<Reuse>>,
     /// Whether to report every frame ([`Measured::run`]).
     pub report: bool,
+    /// Whether to draw each sample's frames on a GPU opened for it alone,
+    /// its masks still on the CPU ([D183]): refused with a recording or
+    /// reuse ([D94]), and a sample fails when no GPU opens, never measured
+    /// on the CPU instead.
+    ///
+    /// [D94]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D094-a-fidelity-run-reuses-what-it-drew-by-identity-and-a-pinned.md
+    /// [D183]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D183-fidelity-gpu-measures-the-frames-the-gpu-draws.md
+    pub gpu: bool,
+}
+
+/// How far a sample's content error measured on the GPU may lie from the
+/// CPU's at the same commit, either way: one 8-bit level, what D74 holds
+/// whole frames to ([D183]).
+///
+/// [D183]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D183-fidelity-gpu-measures-the-frames-the-gpu-draws.md
+pub const GPU_TOLERANCE: f64 = 1.0 / 255.0;
+
+/// Where a sample's frames were drawn, when a run drew them on a GPU
+/// ([D183]): a ledger that holds it says so for that sample.
+///
+/// [D183]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D183-fidelity-gpu-measures-the-frames-the-gpu-draws.md
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GpuDrawn {
+    /// The compared frames drawn on the GPU and kept.
+    pub frames: usize,
+    /// The compared frames drawn again on the CPU because the device
+    /// reported an error while they were drawn ([D182]).
+    ///
+    /// [D182]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D182-a-device-error-redraws-the-frame-on-the-cpu.md
+    pub redrawn: usize,
+}
+
+/// What the GPU of a sample measured with [`MeasureOptions::gpu`] held and
+/// reported, which a ledger does not keep, as it changes from run to run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Device {
+    /// The adapter it drew on.
+    pub adapter: String,
+    /// The most bytes it held at once.
+    pub peak_bytes: u64,
+    /// Errors the device reported.
+    pub faults: u64,
+    /// The first of them, in its words.
+    pub first_fault: Option<String>,
 }
 
 /// A sample measured: its numbers, and its frames when the run reports.
@@ -272,6 +316,8 @@ pub struct Measured {
     /// entry, when [`MeasureOptions::report`] is set: always
     /// [`SampleRun::Measured`].
     pub run: Option<SampleRun>,
+    /// The GPU the sample was drawn on, when [`MeasureOptions::gpu`] is set.
+    pub device: Option<Device>,
 }
 
 /// Where a fidelity run records its samples, and what build it is.
@@ -339,6 +385,12 @@ pub struct Measure {
     /// samples were measured over the project's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bg: Option<String>,
+    /// How many frames were drawn on a GPU, when the run drew them there
+    /// (`fidelity --gpu`, [D183]); none for the CPU, the reference.
+    ///
+    /// [D183]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D183-fidelity-gpu-measures-the-frames-the-gpu-draws.md
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu: Option<GpuDrawn>,
 }
 
 /// The errors over a run of frames, each the mean of the frames' own.
@@ -505,6 +557,15 @@ pub fn measure(sample: &Sample, work: &Path, options: &MeasureOptions) -> Result
     // block store keeps nothing.
     let _settles = crate::blocks::Settles;
     let under = under(&sample.id);
+    if options.gpu && (options.record.is_some() || options.reuse.is_some()) {
+        return Err(under(
+            Diagnostic::new(
+                Kind::Conflict,
+                "frames drawn on the GPU are neither recorded nor reused (D94)",
+            )
+            .expected("`--gpu` without `--record` and `--reuse`"),
+        ));
+    }
     let listed = (options.reuse.as_ref()).and_then(|reuse| reuse.samples.get(&sample.id));
     // The recording begins first, so a sample that fails anywhere leaves no
     // record, not even the one of the run before it.
@@ -538,7 +599,13 @@ pub fn measure(sample: &Sample, work: &Path, options: &MeasureOptions) -> Result
     // Drawn from the text written, not the file read back: another run on
     // the same work folder may write over it, and the record names this
     // text's hash.
-    let session = Session::open_text(&scene, text.clone()).map_err(under)?;
+    let mut session = Session::open_text(&scene, text.clone()).map_err(under)?;
+    // A GPU of its own: what a sample's frames keep on the device goes with
+    // it, so a run holds one sample's device memory, not the corpus'.
+    let adapter = match options.gpu {
+        true => Some(accelerate(&mut session).map_err(under)?),
+        false => None,
+    };
     let geometry = session.text_geometry(&import.texts).map_err(under)?;
     let frames = DiffOptions::frames_in(&sample.reference).map_err(under)?;
     let floors = match &sample.floor {
@@ -602,7 +669,20 @@ pub fn measure(sample: &Sample, work: &Path, options: &MeasureOptions) -> Result
             window(&frames, floors.is_some().then_some(&held[..]), from)
         }),
         bg: sample.bg.clone(),
+        gpu: session.tally().map(|tally| {
+            let redrawn = usize::try_from(tally.redrawn).unwrap_or(usize::MAX);
+            GpuDrawn {
+                frames: diff.frames.len().saturating_sub(redrawn),
+                redrawn,
+            }
+        }),
     };
+    let device = adapter.zip(session.tally()).map(|(adapter, tally)| Device {
+        adapter,
+        peak_bytes: tally.peak_bytes,
+        faults: tally.faults,
+        first_fault: tally.first_fault,
+    });
     if let (Some((dir, recording)), Some(frames), Some(entry)) = (recording, recorded.frames, entry)
     {
         // What draws its frames again from the folder alone, then the
@@ -631,7 +711,52 @@ pub fn measure(sample: &Sample, work: &Path, options: &MeasureOptions) -> Result
             Ok(entry) => SampleRun::Measured { entry, frames },
             Err(error) => SampleRun::failed(&under(error)),
         });
-    Ok(Measured { measure, run })
+    Ok(Measured {
+        measure,
+        run,
+        device,
+    })
+}
+
+/// Hands `session`'s frames to a GPU opened for it alone, and names its
+/// adapter ([D183]).
+///
+/// # Errors
+/// A missing diagnostic when no GPU opens, or this build has none.
+///
+/// [D183]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D183-fidelity-gpu-measures-the-frames-the-gpu-draws.md
+fn accelerate(session: &mut Session) -> Result<String> {
+    #[cfg(feature = "gpu")]
+    {
+        let opened = crate::gpu::open().map_err(|refusal| {
+            Diagnostic::new(Kind::Missing, format!("no GPU to draw on: {refusal}"))
+                .expected("a hardware GPU, or a run without `--gpu`")
+        })?;
+        session.set_accelerator(Some(opened.accelerator));
+        Ok(opened.adapter.to_string())
+    }
+    #[cfg(not(feature = "gpu"))]
+    {
+        let _ = session;
+        Err(
+            Diagnostic::new(Kind::Missing, "this build has no GPU backend")
+                .expected("a build with the engine's `gpu` feature"),
+        )
+    }
+}
+
+/// The samples whose content error, over all frames or settled, lies
+/// more than `tolerance` from `before`'s, either way: what a GPU run is
+/// held to against the CPU ledger of its commit ([`GPU_TOLERANCE`]).
+pub fn beyond(before: &Ledger, after: &Ledger, tolerance: f64) -> Vec<Change> {
+    compare(before, after)
+        .into_iter()
+        .filter(|c| c.metric.ends_with(" content_error"))
+        .filter(|c| match (c.before, c.after) {
+            (Some(b), Some(a)) => (a - b).abs() > tolerance,
+            _ => false,
+        })
+        .collect()
 }
 
 /// What a diagnostic of the sample `id` says: its message under the

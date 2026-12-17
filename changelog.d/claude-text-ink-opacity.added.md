@@ -1,0 +1,1 @@
+- Text animators take `fill-opacity` and `stroke-opacity`, fading a part's fill or stroke alone; the import maps the original's text fill and stroke opacity animator properties to them (D173).
