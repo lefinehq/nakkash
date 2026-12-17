@@ -1138,9 +1138,54 @@ fn morph_plane(
     }
 }
 
+/// The step a drawn pixel's premultiplied channels and alpha are rounded
+/// to: the 8 bits the context draws in, at either quality.
+const DRAWN_STEP: f32 = 1.0 / 255.0;
+
+/// One extremum pass of `minimax`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Extremum {
+    /// The largest value in the window.
+    Max,
+    /// The least value in the window.
+    Min,
+}
+
+impl Extremum {
+    /// The pass's operation on two values.
+    fn op(self) -> fn(f32, f32) -> f32 {
+        match self {
+            Extremum::Max => f32::max,
+            Extremum::Min => f32::min,
+        }
+    }
+
+    /// What straight value `v` of a pixel of alpha `a` lends its
+    /// neighbours: `v` moved toward the pass's other end by the rounding
+    /// dividing by `a` adds to it. A premultiplied channel `c` and alpha
+    /// `a`, each rounded by up to [`DRAWN_STEP`], give `c / a` to within
+    /// `step · (1 + v) / a`; of that, `step · (1 + v)` is the rounding the
+    /// neighbour has at full alpha, so the rest is what the pass must not
+    /// carry onto a pixel more opaque than the one it is read from. A pixel
+    /// of full alpha lends `v` as it is.
+    fn known(self, v: f32, a: f32) -> f32 {
+        if a <= 0.0 || a >= 1.0 {
+            return v;
+        }
+        let doubt = DRAWN_STEP * (1.0 + v) * (1.0 / a - 1.0);
+        match self {
+            Extremum::Max => (v - doubt).max(0.0),
+            Extremum::Min => (v + doubt).min(1.0),
+        }
+    }
+}
+
 /// `minimax`, see [`Minimax`]. Operates on straight channel values over a
 /// separable `(2r_x + 1) × (2r_y + 1)` box window and re-premultiplies by the
-/// resulting alpha.
+/// resulting alpha. A pixel keeps its own straight value as it is; what a
+/// partly covered neighbour lends is held to what its 8-bit rounding lets
+/// be known ([`Extremum::known`]), so the rounding dividing by a small alpha
+/// magnifies is not spread onto the opaque pixels beside it.
 pub(crate) fn minimax(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let plan = minimax_plan(values, space);
     if !plan.radius_x.is_finite()
@@ -1153,25 +1198,31 @@ pub(crate) fn minimax(pixels: &mut Pixels, values: &[ParamValue], space: &Space)
     if width == 0 || height == 0 {
         return;
     }
-    let ops: &[fn(f32, f32) -> f32] = match plan.operation {
-        MinimaxOperation::Maximum => &[f32::max],
-        MinimaxOperation::Minimum => &[f32::min],
-        MinimaxOperation::MinimumThenMaximum => &[f32::min, f32::max],
-        MinimaxOperation::MaximumThenMinimum => &[f32::max, f32::min],
+    let ops: &[Extremum] = match plan.operation {
+        MinimaxOperation::Maximum => &[Extremum::Max],
+        MinimaxOperation::Minimum => &[Extremum::Min],
+        MinimaxOperation::MinimumThenMaximum => &[Extremum::Min, Extremum::Max],
+        MinimaxOperation::MaximumThenMinimum => &[Extremum::Max, Extremum::Min],
     };
     let mut bands = Vec::new();
-    let run = |mut plane: Vec<f32>, bands: &mut Vec<f32>| -> Vec<f32> {
-        for &op in ops {
+    // Each pass of a straight colour plane: the extremum of the neighbours'
+    // values as far as their rounding lets them be known, and the pixel's
+    // own value as it is. `alphas` holds the alpha the plane's values belong
+    // to before each pass.
+    let run = |mut plane: Vec<f32>, alphas: &[&[f32]], bands: &mut Vec<f32>| -> Vec<f32> {
+        for (&extremum, alpha) in ops.iter().zip(alphas) {
+            let mut known = par::map(&plane[..], |i, &v| extremum.known(v, alpha[i]));
             morph_plane(
-                &mut plane,
+                &mut known,
                 width,
                 height,
                 plan.radius_x,
                 plan.radius_y,
-                op,
+                extremum.op(),
                 plan.edges,
                 bands,
             );
+            par::each_with(&mut plane[..], &known, |_, v, &k| *v = extremum.op()(*v, k));
         }
         plane
     };
@@ -1185,10 +1236,12 @@ pub(crate) fn minimax(pixels: &mut Pixels, values: &[ParamValue], space: &Space)
             }
         })
     };
+    let own_alpha: Vec<f32> = par::map(pixels.data(), |_, p: &[f32; 4]| p[3].clamp(0.0, 1.0));
+    let unchanged: Vec<&[f32]> = ops.iter().map(|_| own_alpha.as_slice()).collect();
     match plan.channel {
         MinimaxChannel::Color => {
             let channels: [Vec<f32>; 3] =
-                std::array::from_fn(|c| run(straight_channel(c), &mut bands));
+                std::array::from_fn(|c| run(straight_channel(c), &unchanged, &mut bands));
             par::each(pixels.data_mut(), |i, p| {
                 let a = p[3].clamp(0.0, 1.0);
                 *p = [
@@ -1200,12 +1253,27 @@ pub(crate) fn minimax(pixels: &mut Pixels, values: &[ParamValue], space: &Space)
             });
         }
         MinimaxChannel::AlphaAndColor => {
+            // Alpha is exact wherever it lies, so it is morphed as it is;
+            // each colour pass reads the alpha the pass before it left.
+            let mut alphas = vec![own_alpha.clone()];
+            for &extremum in ops {
+                let mut next = alphas[alphas.len() - 1].clone();
+                morph_plane(
+                    &mut next,
+                    width,
+                    height,
+                    plan.radius_x,
+                    plan.radius_y,
+                    extremum.op(),
+                    plan.edges,
+                    &mut bands,
+                );
+                alphas.push(next);
+            }
+            let before: Vec<&[f32]> = alphas[..ops.len()].iter().map(Vec::as_slice).collect();
             let channels: [Vec<f32>; 3] =
-                std::array::from_fn(|c| run(straight_channel(c), &mut bands));
-            let alpha = run(
-                par::map(pixels.data(), |_, p: &[f32; 4]| p[3].clamp(0.0, 1.0)),
-                &mut bands,
-            );
+                std::array::from_fn(|c| run(straight_channel(c), &before, &mut bands));
+            let alpha = alphas.pop().unwrap_or_default();
             par::each(pixels.data_mut(), |i, p| {
                 let a = alpha[i].clamp(0.0, 1.0);
                 *p = [
@@ -1223,16 +1291,25 @@ pub(crate) fn minimax(pixels: &mut Pixels, values: &[ParamValue], space: &Space)
                 MinimaxChannel::Blue => 2,
                 _ => unreachable!("handled above"),
             };
-            let morphed = run(straight_channel(c), &mut bands);
+            let morphed = run(straight_channel(c), &unchanged, &mut bands);
             par::each_with(pixels.data_mut(), &morphed, |_, p, &v| {
                 p[c] = v * p[3].clamp(0.0, 1.0);
             });
         }
         MinimaxChannel::Alpha => {
-            let alpha = run(
-                par::map(pixels.data(), |_, p: &[f32; 4]| p[3].clamp(0.0, 1.0)),
-                &mut bands,
-            );
+            let mut alpha = own_alpha;
+            for &extremum in ops {
+                morph_plane(
+                    &mut alpha,
+                    width,
+                    height,
+                    plan.radius_x,
+                    plan.radius_y,
+                    extremum.op(),
+                    plan.edges,
+                    &mut bands,
+                );
+            }
             par::each_with(pixels.data_mut(), &alpha, |_, p, &a| {
                 let new_a = a.clamp(0.0, 1.0);
                 let old_a = p[3];

@@ -1148,22 +1148,46 @@ fn minimax_1d_and_2d_match_naive_separable_box_reference() {
                                 .collect()
                         });
                         for &op in op_list {
-                            for plane in &mut planes {
+                            // A pixel keeps its own straight value; the window
+                            // reads its neighbours' as far as they are known.
+                            let extremum = if op(0.0, 1.0) == 1.0 {
+                                Extremum::Max
+                            } else {
+                                Extremum::Min
+                            };
+                            let alpha_before = planes[3].clone();
+                            for (c, plane) in planes.iter_mut().enumerate() {
+                                let mut known: Vec<f32> = if c == 3 {
+                                    plane.clone()
+                                } else {
+                                    plane
+                                        .iter()
+                                        .zip(&alpha_before)
+                                        .map(|(&v, &a)| extremum.known(v, a))
+                                        .collect()
+                                };
                                 if dim == 0 || dim == 1 {
                                     for y in 0..h {
-                                        let row = &plane[y * w..(y + 1) * w];
+                                        let row = &known[y * w..(y + 1) * w];
                                         let next = naive_morph_line(row, radius, op, edges);
-                                        plane[y * w..(y + 1) * w].copy_from_slice(&next);
+                                        known[y * w..(y + 1) * w].copy_from_slice(&next);
                                     }
                                 }
                                 if dim == 0 || dim == 2 {
                                     for x in 0..w {
                                         let col: Vec<f32> =
-                                            (0..h).map(|y| plane[y * w + x]).collect();
+                                            (0..h).map(|y| known[y * w + x]).collect();
                                         let next = naive_morph_line(&col, radius, op, edges);
                                         for y in 0..h {
-                                            plane[y * w + x] = next[y];
+                                            known[y * w + x] = next[y];
                                         }
+                                    }
+                                }
+                                if c == 3 {
+                                    *plane = known;
+                                } else {
+                                    for (v, &k) in plane.iter_mut().zip(&known) {
+                                        *v = op(*v, k);
                                     }
                                 }
                             }
@@ -1183,6 +1207,71 @@ fn minimax_1d_and_2d_match_naive_separable_box_reference() {
             }
         }
     }
+}
+
+/// An opaque row beside a row its layer's edge barely covers, as a
+/// composition's edge lands when the layer is moved by a fraction of a px.
+fn edge_rows(edge: [u8; 4]) -> Pixels {
+    let mut pixels = Pixels::transparent(1, 4);
+    let opaque = [199.0 / 255.0, 44.0 / 255.0, 111.0 / 255.0, 1.0];
+    let edge = edge.map(|v| f32::from(v) / 255.0);
+    pixels
+        .data_mut()
+        .copy_from_slice(&[[0.0; 4], edge, opaque, opaque]);
+    pixels
+}
+
+#[test]
+fn minimax_does_not_spread_the_rounding_of_a_barely_covered_edge() {
+    // 8/255 of the colour 199, 44, 111 rounds to 6, 1, 3 or 7, 2, 4 by
+    // how the 8 bits round; divided by 8/255 that reads 191 or 223 for
+    // 199. Neither reading may reach the opaque row, by a maximum or a
+    // minimum, while the edge's own straight colour stays as it was.
+    for edge in [[6, 1, 3, 8], [7, 2, 4, 8]] {
+        for op in [0u8, 1] {
+            let mut got = edge_rows(edge);
+            minimax(
+                &mut got,
+                &[
+                    ParamValue::Number(1.0),
+                    ParamValue::Choice(op),
+                    ParamValue::Choice(0), // color
+                    ParamValue::Choice(0), // both
+                    ParamValue::Choice(1), // repeat, so only the edge borders it
+                ],
+                &ONE,
+            );
+            let want = edge_rows(edge);
+            assert_eq!(got.data()[2], want.data()[2], "edge {edge:?} op {op}");
+            assert_eq!(got.data()[1][3], want.data()[1][3]);
+        }
+    }
+}
+
+#[test]
+fn minimax_spreads_an_opaque_neighbour_as_it_is() {
+    // Full alpha is known exactly, so its straight colour spreads whole.
+    let mut pixels = Pixels::transparent(3, 1);
+    pixels.data_mut().copy_from_slice(&[
+        [0.2, 0.2, 0.2, 1.0],
+        [0.9, 0.1, 0.4, 1.0],
+        [0.25, 0.25, 0.25, 0.5],
+    ]);
+    minimax(
+        &mut pixels,
+        &[
+            ParamValue::Number(1.0),
+            ParamValue::Choice(0), // maximum
+            ParamValue::Choice(0), // color
+            ParamValue::Choice(1), // horizontal
+            ParamValue::Choice(1), // repeat
+        ],
+        &ONE,
+    );
+    let [r, g, b, a] = pixels.data()[0];
+    assert_eq!([r, g, b, a], [0.9, 0.2, 0.4, 1.0]);
+    // The half-covered pixel takes the opaque one's red whole, at its alpha.
+    assert!((pixels.data()[2][0] - 0.45).abs() < 1e-6);
 }
 
 #[test]
