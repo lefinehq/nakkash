@@ -165,8 +165,10 @@ pub const RELATIONS: [Relation; 14] = [
                  the two sample edges' coverage differently, so the mean and the share past a \
                  level are bounded, never the largest (calibrated: at most a mean of 0.2 and \
                  0.3 % past 32 levels); a scene that draws on the grid of px it runs on, by an \
-                 effect of `transform::ON_THE_GRID` or dashes repeating within 2 px, is left \
-                 out, as twice the px draw it otherwise",
+                 effect of `transform::ON_THE_GRID`, dashes repeating within 2 px or an \
+                 extrusion a point light shades, is left out, as twice the px draw it \
+                 otherwise, and so is one whose root camera draws a 3D layer, whose depth \
+                 twice the px do not double",
     },
     Relation {
         name: "remap-identity",

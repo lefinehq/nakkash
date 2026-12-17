@@ -14,7 +14,7 @@
 use nakkash_format::compact::{Parts, compact};
 use nakkash_format::include::{flatten, split};
 use nakkash_format::property::{LAYER, Rest};
-use nakkash_format::{Diagnostic, Document, Kind, key};
+use nakkash_format::{Diagnostic, Document, Kind, Layer, Scene, key};
 use serde_json::{Map, Value, json};
 
 use super::Other;
@@ -251,7 +251,10 @@ fn drawn_on_the_grid(value: &Value) -> bool {
                             .any(|(kind, _)| item.get(*kind).is_some())
                     })
                 });
-            effect || fine_dashes(map) || map.values().any(drawn_on_the_grid)
+            effect
+                || fine_dashes(map)
+                || point_lit_extrude(map)
+                || map.values().any(drawn_on_the_grid)
         }
         Value::Array(items) => items.iter().any(drawn_on_the_grid),
         _ => false,
@@ -274,9 +277,54 @@ fn fine_dashes(item: &Map<String, Value>) -> bool {
     animated || (repeat > 0.0 && repeat < LEAST_DASH_REPEAT)
 }
 
+/// Whether `item`, an effect or anything else, is an `extrude` lit by a
+/// point light (its `light-type` is not animated).
+///
+/// Near the extrusion's vanishing point a px of the grid holds a long run
+/// of the solid's depth, and a point light shades each point of it from
+/// another side, faster than the px's subsamples follow; twice the px
+/// sample that run otherwise. A distant light or none shades it alike all
+/// along and holds the rule: a line of type pushed 3000 px back is a mean
+/// of 0.22 and 0.33 % past lit by either, and 2.73 and 0.57 % by a point
+/// light (300 px back: 0.03 and none past by all three).
+fn point_lit_extrude(item: &Map<String, Value>) -> bool {
+    item.contains_key("extrude") && item.get("light-type").and_then(Value::as_str) == Some("point")
+}
+
+/// Whether the root's camera draws a 3D layer: one of the root, or of a
+/// composition a collapsed instance draws, through any chain of them.
+///
+/// Twice the px double a layer's width and height, not its depth: the
+/// doubled instance is 2D, and a `scale-z` on it does not reach through a
+/// 2D collapsed instance below it. The camera, twice as far back, then sees
+/// a solid half as deep (a sphere of 100 px under a 2D collapsed instance
+/// on 64x97 px: the camera is inside it at its size and outside it at
+/// twice it). An uncollapsed composition draws its 3D layers through its
+/// own camera, on its own px, and stays.
+fn drawn_in_depth(scene: &Value) -> bool {
+    fn reaches(scene: &Scene, layers: &[Layer], depth: usize) -> bool {
+        depth <= MOST_NESTING
+            && layers.iter().any(|layer| {
+                layer.three_d
+                    || (layer.collapse
+                        && scene
+                            .drawn(layer)
+                            .is_some_and(|inner| reaches(scene, inner, depth + 1)))
+            })
+    }
+    Document::from_value(scene.clone())
+        .is_ok_and(|document| reaches(document.scene(), &document.scene().root.layers, 0))
+}
+
+/// The deepest chain of collapsed instances [`drawn_in_depth`] follows; a
+/// valid scene has no cycle, and this bounds one that slipped through.
+const MOST_NESTING: usize = 64;
+
 /// Every root layer moved into a composition shown at twice its size on a
 /// canvas twice the size; none when the scene draws something of
-/// [`ON_THE_GRID`] or dashes finer than [`LEAST_DASH_REPEAT`]. The instance
+/// [`ON_THE_GRID`], dashes finer than [`LEAST_DASH_REPEAT`] or an extrusion
+/// a point light shades ([`point_lit_extrude`]), and none when its camera
+/// draws a 3D layer ([`drawn_in_depth`]). The instance
 /// collapses its composition, so its outlines are drawn at twice their
 /// size: an uncollapsed one, magnified, is drawn as its own px and
 /// resampled, as After Effects draws it ([D122]), which is not the same
@@ -284,7 +332,7 @@ fn fine_dashes(item: &Map<String, Value>) -> bool {
 ///
 /// [D122]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D122-an-uncollapsed-composition-is-drawn-on-its-own-px-and.md
 pub fn supersample(scene: &Value) -> Option<Other> {
-    if drawn_on_the_grid(scene) {
+    if drawn_on_the_grid(scene) || drawn_in_depth(scene) {
         return None;
     }
     let ((w, h), _, _) = space(scene)?;

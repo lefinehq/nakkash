@@ -80,11 +80,18 @@ fn supersample_doubles_the_canvas_and_the_instance() {
 #[case::polar_coordinates_in_a_composition(json!({"nakkash":1,"size":"62x29","dur":"1f","comps":{"c0":{"size":"108x82","dur":"8f","layers":[{"id":"l0","text":"Ö"}]},"w0":{"size":"124x58","dur":"9f","layers":[{"id":"l2","comp":"c0","fx":[{"polar-coordinates":0.1}]}]}},"layers":[{"id":"l2","comp":"w0"}]}), false)]
 #[case::a_1_px_dash_pattern(json!({"nakkash":1,"size":"94x80","dur":"1f","layers":[{"id":"l0","shapes":[{"path":"M85.33,17.08 L54.55,57.34 L67.13,78.58 Z"},{"stroke":"#FFFFFF","gap-2":1,"cap":"square"}]}]}), false)]
 #[case::an_animated_dash_pattern(json!({"nakkash":1,"size":"94x80","dur":"2f","layers":[{"id":"l0","shapes":[{"rect":[40,40]},{"stroke":"#FFFFFF","dash":6,"anim":{"gap":[[0,1],[1,8]]}}]}]}), false)]
+// An extrusion a point light shades (repro 1235e9b7089f), and a sphere a 2D collapsed instance hands to the
+// root's camera (repro 1c757d2f4d40 is the same sphere in the root).
+#[case::a_point_lit_extrusion(json!({"nakkash":1,"dur":"1f","comps":{"w0":{"size":"144x254","dur":"2f","layers":[{"id":"l0","text":"AVAWAY Away","fill":"#875B58","fx":[{"extrude":14494,"ambient":0,"light-intensity":88,"light-offset":[-0.24,0.16],"light-type":"point"}]}]}},"layers":[{"id":"l0","comp":"w0"}]}), false)]
+#[case::a_sphere_under_a_collapsed_instance(json!({"nakkash":1,"size":"64x97","dur":"1f","comps":{"c":{"size":"64x97","dur":"1f","layers":[{"id":"l3","sphere":100}]}},"layers":[{"id":"i","comp":"c","collapse":true}]}), false)]
 // A pattern of 2 px or more, a solid stroke, and effects that do not read
-// the grid are compared.
+// the grid are compared; so are an extrusion a distant light shades and a
+// sphere an uncollapsed composition draws through its own camera.
 #[case::a_2_px_dash_pattern(json!({"nakkash":1,"size":"94x80","dur":"1f","layers":[{"id":"l0","shapes":[{"rect":[40,40]},{"stroke":"#FFFFFF","gap-2":2,"cap":"square"}]}]}), true)]
 #[case::a_solid_stroke(json!({"nakkash":1,"size":"94x80","dur":"1f","layers":[{"id":"l0","shapes":[{"rect":[40,40]},{"stroke":"#FFFFFF"}]}]}), true)]
 #[case::a_blur(json!({"nakkash":1,"size":"94x80","dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"gaussian-blur":4}]}]}), true)]
+#[case::a_distantly_lit_extrusion(json!({"nakkash":1,"size":"94x80","dur":"1f","layers":[{"id":"l0","text":"Hi","fx":[{"extrude":300,"light-intensity":1,"light-type":"distant"}]}]}), true)]
+#[case::a_sphere_in_an_uncollapsed_composition(json!({"nakkash":1,"size":"64x97","dur":"1f","comps":{"c":{"size":"64x97","dur":"1f","layers":[{"id":"l3","sphere":100}]}},"layers":[{"id":"i","comp":"c"}]}), true)]
 fn supersample_leaves_out_what_draws_on_the_grid(#[case] scene: Value, #[case] compared: bool) {
     valid(&scene);
     assert_eq!(supersample(&scene).is_some(), compared);
