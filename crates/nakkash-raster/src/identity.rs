@@ -343,6 +343,16 @@ pub fn frame_identity(
     h.id().0
 }
 
+/// The identity of `node` alone ([D90]): two nodes with the same identity
+/// draw the same pixels at the same transform, on the same grid, with the
+/// same options. Motion blur reads it to tell a layer whose moments all
+/// draw alike, which it then draws once.
+///
+/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
+pub fn node_identity(node: &Node) -> u128 {
+    Identities::default().node(node).0
+}
+
 /// The identity of a font's bytes ([D90]), so a glyph run's identity does
 /// not depend on which load of the font it holds. Made once per font: the
 /// memo is keyed by the blob's id, which `Blob::new` takes from a

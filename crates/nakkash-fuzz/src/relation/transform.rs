@@ -359,7 +359,13 @@ fn rest(name: &str) -> Option<Value> {
 
 /// The first layer, at any depth, that does not move over the shutter,
 /// with motion blur: no track, entrance or exit on it or what holds it,
-/// no composition, text animator or item track in it, nothing timed.
+/// no composition, text animator or item track in it, nothing timed. A
+/// layer seen in 3D, a sphere or a `3d` layer, also needs every camera and
+/// light beside it to stand still and to last the whole scene: one that
+/// turns or comes on within the shutter changes how the layer is seen or
+/// lit over it ([D211]).
+///
+/// [D211]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D211-motion-blur-blurs-motion-only.md
 pub fn still_blur(scene: &Value) -> Option<Other> {
     let layers: Vec<tree::Node> = tree::nodes(scene)
         .into_iter()
@@ -395,6 +401,11 @@ pub fn still_blur(scene: &Value) -> Option<Other> {
         let held_still = ancestors(scene, &node.at)
             .iter()
             .all(|a| still(a) || a[key::MBLUR] == Value::Bool(true));
+        let seen_in_3d =
+            layer.get(key::SPHERE).is_some() || layer[key::THREE_D] == Value::Bool(true);
+        if seen_in_3d && !views_still(scene, &node.at, &still) {
+            continue;
+        }
         if still(layer) && held_still && layer.get(key::PIVOT).is_none() {
             node.at
                 .get_mut(&mut out)?
@@ -407,6 +418,31 @@ pub fn still_blur(scene: &Value) -> Option<Other> {
         }
     }
     None
+}
+
+/// Whether every camera and light in the list of the layer at `at` stands
+/// still, as `still` tells, with what holds it, and lasts the whole scene.
+fn views_still(
+    scene: &Value,
+    at: &crate::pointer::Pointer,
+    still: &dyn Fn(&Value) -> bool,
+) -> bool {
+    let Some((list, _)) = at.split_last() else {
+        return true;
+    };
+    let Some(siblings) = list.get(scene).and_then(Value::as_array) else {
+        return true;
+    };
+    let mut views = siblings
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.get(key::CAMERA).is_some() || l.get(key::LIGHT).is_some());
+    views.all(|(k, view)| {
+        let at = list.index(k);
+        view.get(key::SPAN).is_none()
+            && still(view)
+            && ancestors(scene, &at).iter().all(|a| still(a))
+    })
 }
 
 /// The layers `at` is parented to, in its list, nearest first.

@@ -1342,8 +1342,11 @@ fn a_blurred_particles_layer_is_drawn_at_each_moment(#[case] more: &str) {
 
 /// How many moments the shutter of a still text layer "ab" takes at frame
 /// 5, with `keys` after its id, whose animator applies `moves` by an
-/// amount keyed from 1 to 0 over the first second.
-fn text_moments(keys: &str, moves: &str) -> usize {
+/// amount keyed from 1 to 0 over the first second; none when it is drawn
+/// once, its moments all alike ([D211]).
+///
+/// [D211]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D211-motion-blur-blurs-motion-only.md
+fn text_moments(keys: &str, moves: &str) -> Option<usize> {
     let frame = list(
         &scene(&format!(
             r##"{{"id":"t",{keys}"text":"ab","font":"Inter Variable 20","fill":"#FFFFFF","mblur":true,
@@ -1351,20 +1354,24 @@ fn text_moments(keys: &str, moves: &str) -> usize {
         )),
         5.0,
     );
-    only_layer(&frame).children.len()
+    let layer = only_layer(&frame);
+    layer.shutter.then_some(layer.children.len())
 }
 
 /// Animators move a text's glyphs while its layer's box stands still, so
 /// the glyphs' own travel sets how many moments the shutter takes: on a 3D
 /// layer, glyphs an animator flies at the camera grow about the point in
 /// line with it and sweep across the frame, which takes more than the
-/// setting's 16 moments, while glyphs it leaves in place take the setting.
+/// setting's 16 moments, while glyphs it leaves in place draw alike at
+/// every moment and are drawn once ([D211]).
+///
+/// [D211]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D211-motion-blur-blurs-motion-only.md
 #[test]
 fn glyphs_an_animator_moves_in_depth_take_moments_by_their_own_travel() {
     let keys = r#""3d":true,"at":"20 50","#;
-    assert_eq!(text_moments(keys, r#""z":0"#), 16);
+    assert_eq!(text_moments(keys, r#""z":0"#), None);
     let flying = text_moments(keys, r#""z":-300"#);
-    assert!(flying > 16, "{flying} moments");
+    assert!(flying.is_some_and(|n| n > 16), "{flying:?} moments");
 }
 
 /// The lit pixels of `scene` at frame 2, and the brightest red.
@@ -1397,6 +1404,32 @@ fn drawn_at(scene: &str, frame: f64, quality: nakkash_raster::Quality) -> nakkas
         ..nakkash_raster::RenderOptions::GOLDEN
     };
     session(scene).render_with(frame, options).unwrap()
+}
+
+/// Motion blur blurs motion only ([D211]): a layer standing still over the
+/// shutter draws the bits it draws without blur, at either quality. The
+/// cases are the reduced fuzz scenes of the relation `still-blur`: a
+/// translucent shape, whose shares of its opacity summed rounded an edge
+/// px a level off, and a sphere with noise, which drew a new pattern at
+/// each moment.
+///
+/// [D211]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D211-motion-blur-blurs-motion-only.md
+#[rstest]
+#[case::translucent_shape(
+    r##"{"id":"l","shapes":[{"path":"M16.84,15.29 L80.23,8.7 L100.21,22.72 L93.54,37.93 L72.06,9.61 Z"},{"fill":"#FFFFFF","opacity":0.79}]"##,
+    6.0
+)]
+#[case::sphere_with_noise(r##"{"id":"l","sphere":237.85,"fx":[{"add-noise":1}]"##, 0.0)]
+fn a_layer_standing_still_draws_the_same_blurred(#[case] layer: &str, #[case] frame: f64) {
+    let scene = |blur: &str| format!(r#"{{"nakkash":1,"dur":"12f","layers":[{layer}{blur}}}]}}"#);
+    for quality in [
+        nakkash_raster::Quality::Fast,
+        nakkash_raster::Quality::Precise,
+    ] {
+        let sharp = drawn_at(&scene(""), frame, quality);
+        let blurred = drawn_at(&scene(r#","mblur":true"#), frame, quality);
+        assert!(sharp == blurred, "{quality:?}");
+    }
 }
 
 /// One-file finding 1: six cards in `#F1EEE7` (one `#E2583E`), still at

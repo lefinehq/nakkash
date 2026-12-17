@@ -1174,8 +1174,9 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
     let node = &comp.nodes[i];
     let frame_node = &state.nodes[i];
     let shutter = comp.shutter;
-    if !shutter.open() {
-        return layer_at(
+    // The layer as the frame draws it, without blur.
+    let at_frame = || {
+        layer_at(
             sources,
             node,
             Sight::of(state),
@@ -1192,7 +1193,10 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
                 read: None,
                 state: Some(state),
             },
-        );
+        )
+    };
+    if !shutter.open() {
+        return at_frame();
     }
     // A picture without masks draws the same at every moment, so drawing it
     // once and moving it is exact, and it holds one drawing rather than one
@@ -1242,24 +1246,7 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
         false => most,
     };
     if moved {
-        let Some(Node::Layer(drawn)) = layer_at(
-            sources,
-            node,
-            Sight::of(state),
-            frame_node,
-            nakkash_scene::pin::collapses(node, frame_node),
-            None,
-            false,
-            false,
-            EvalContext {
-                at,
-                frame: state.frame,
-                fps: state.fps,
-                i,
-                read: None,
-                state: Some(state),
-            },
-        )? else {
+        let Some(Node::Layer(drawn)) = at_frame()? else {
             return Ok(None);
         };
         // A 3D node is laid through its plane at each moment, as a whole
@@ -1309,9 +1296,22 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
         let at_moment = moment(frame);
         let sampled = &at_moment.node;
         let outside;
-        let sampled = match sampled.shown {
-            true => sampled,
-            false => {
+        let sampled = match (sampled.shown, timed) {
+            (true, true) => sampled,
+            // Only motion blurs ([D211]): the layer's own time and its
+            // effects' values are the frame's, so an effect drawing anew
+            // each moment, such as noise, draws the frame's pattern.
+            //
+            // [D211]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D211-motion-blur-blurs-motion-only.md
+            (true, false) => {
+                outside = NodeState {
+                    seconds: frame_node.seconds,
+                    fx: frame_node.fx.clone(),
+                    ..sampled.clone()
+                };
+                &outside
+            }
+            (false, _) => {
                 outside = NodeState {
                     transform: sampled.transform,
                     ..frame_node.clone()
@@ -1346,6 +1346,22 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
                 blend: BlendMode::Add,
                 ..drawn
             }));
+        }
+    }
+    // Moments that all draw alike are the layer standing still: drawn once,
+    // as the frame draws it, it keeps its colour to the bit, where a sum of
+    // shares of its opacity rounds otherwise ([D211]).
+    //
+    // [D211]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D211-motion-blur-blurs-motion-only.md
+    if samples.len() == n as usize
+        && let Some((first, rest)) = samples.split_first()
+    {
+        let first = nakkash_raster::node_identity(first);
+        if rest
+            .iter()
+            .all(|sample| nakkash_raster::node_identity(sample) == first)
+        {
+            return at_frame();
         }
     }
     Ok((!samples.is_empty()).then(|| {

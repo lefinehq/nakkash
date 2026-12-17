@@ -106,7 +106,7 @@ pub use generate::{
 };
 pub use finish::SIGMA_PER_SHADOW_SIZE;
 pub use homography::Homography;
-pub use identity::{frame_identity, reused as drawings_reused, verify_hit};
+pub use identity::{frame_identity, node_identity, reused as drawings_reused, verify_hit};
 pub use image::Image;
 pub use key::{ColorKey, Match, SOFTNESS_REACH};
 pub use lens::{IRIS_ROWS, Iris, LensBlur, LensMap, Level as LensLevel, Row as IrisRow};
