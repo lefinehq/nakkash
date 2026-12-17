@@ -150,7 +150,7 @@ fn a_codec_this_build_lacks_names_the_ones_it_has() {
     assert_eq!(err.message, "unknown codec `vp9`");
     let expected = match cfg!(target_os = "macos") {
         true => "one of h264, hevc, prores, av1",
-        false => "one of av1",
+        false => "one of h264, av1",
     };
     assert_eq!(err.expected.as_deref(), Some(expected));
 }
