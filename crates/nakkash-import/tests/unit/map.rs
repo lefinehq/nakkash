@@ -1448,6 +1448,121 @@ mod effects {
         assert!(import.mapping.by_what().is_empty());
     }
 
+    /// Legacy Noise (`ADBE Noise`) maps onto `add-noise` with the same
+    /// parameter slots, defaults, built-in `mix` compositing, animation, and
+    /// export source marks as `ADBE Noise2` (D208).
+    #[test]
+    fn legacy_noise_maps_to_add_noise() {
+        use crate::model::{Interpolation, Keyframe, Origin};
+        let key = |time: f64, n: f64| Keyframe {
+            time,
+            value: Value::Number(n),
+            in_interpolation: Interpolation::Linear,
+            out_interpolation: Interpolation::Linear,
+            in_ease: Vec::new(),
+            out_ease: Vec::new(),
+            spatial: None,
+            continuous: false,
+            auto_bezier: false,
+            roving: false,
+        };
+        let definition = EffectDefinition {
+            name: "Noise".into(),
+            parameters: vec![
+                parameter("ADBE Noise-0000", Control::Layer),
+                parameter("ADBE Noise-0001", slider(0.0, 0.0, 100.0)),
+                parameter("ADBE Noise-0002", Control::Checkbox { default: true }),
+                parameter("ADBE Noise-0003", Control::Checkbox { default: true }),
+            ],
+        };
+        let mut amount_with_origin = number("ADBE Noise-0001", 2.0);
+        amount_with_origin.origin = Some(Origin {
+            numbers: 100..108,
+            dims: 1,
+            color: false,
+        });
+        let import = defined(
+            vec![
+                // Variant #0: omitted checkboxes keep definition defaults (`on`), no built-in group.
+                group(
+                    "ADBE Noise",
+                    vec![
+                        Child::Property(number("ADBE Noise-0000", 1.0)),
+                        Child::Property(amount_with_origin),
+                    ],
+                ),
+                // Variant #1: monochrome (`Noise Type = 0`), unclipped (`Clipping = 0`),
+                // built-in `mix`, and `ADBE Force CPU GPU` ignored.
+                group(
+                    "ADBE Noise",
+                    vec![
+                        Child::Property(number("ADBE Noise-0001", 3.0)),
+                        Child::Property(number("ADBE Noise-0002", 0.0)),
+                        Child::Property(number("ADBE Noise-0003", 0.0)),
+                        Child::Property(number("ADBE Force CPU GPU", 1.0)),
+                        Child::Group(group(
+                            "ADBE Effect Built In Params",
+                            vec![Child::Property(number("ADBE Effect Mask Opacity", 60.0))],
+                        )),
+                    ],
+                ),
+                // Animated `Amount of Noise` and omitted `-0001` default (`0`).
+                group(
+                    "ADBE Noise",
+                    vec![Child::Property(property(
+                        "ADBE Noise-0001",
+                        Stream::Animated(vec![key(0.0, 0.0), key(1.0, 33.0)]),
+                    ))],
+                ),
+                group("ADBE Noise", vec![]),
+            ],
+            vec![("ADBE Noise", definition)],
+        )
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0], json!({"add-noise": 0.02}), "{fx}");
+        assert_eq!(
+            fx[1],
+            json!({"add-noise": 0.03, "color": "off", "clipping": "off", "mix": 0.6}),
+            "{fx}"
+        );
+        assert_eq!(
+            fx[2],
+            json!({
+                "add-noise": 0,
+                "anim": {
+                    "amount": [
+                        {"t": "0s", "v": 0, "curve": "linear"},
+                        {"t": "1s", "v": 0.33}
+                    ]
+                }
+            }),
+            "{fx}"
+        );
+        assert_eq!(fx[3], json!({"add-noise": 0}), "{fx}");
+        assert!(
+            import.mapping.unsupported.is_empty(),
+            "{:?}",
+            import.mapping.unsupported
+        );
+        assert!(
+            import.mapping.by_what().is_empty(),
+            "{:?}",
+            import.mapping.by_what()
+        );
+
+        // Static `add-noise` plans an export patch back in 0..=100 units.
+        let mut edited = import.json.clone();
+        edited["layers"][0]["fx"][0]["add-noise"] = json!(0.33);
+        let export_plan = crate::export::plan(&import.json, &import.sources, &edited);
+        assert_eq!(export_plan.written.len(), 1, "{export_plan}");
+        assert!(export_plan.not_written.is_empty(), "{export_plan}");
+        assert_eq!(export_plan.written[0].at, "layers[shape].fx[0].add-noise");
+        assert_eq!(export_plan.written[0].from, Some(json!(0.02)));
+        assert_eq!(export_plan.written[0].to, Some(json!(0.33)));
+        assert_eq!(export_plan.patched_bytes(), 8);
+    }
+
     /// A Fill whose Fill Mask names no mask (0, the path parameter's rest)
     /// fills the whole layer, as the scene's `fill` does: nothing is
     /// reported. One that names a mask is (D179).

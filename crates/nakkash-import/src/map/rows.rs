@@ -1957,6 +1957,46 @@ const SHADOW_STYLE_LOCAL: &[Row] = shadow_style_rows!(row(
     Absent,
 ));
 
+/// Common rows of `add-noise` effects (`ADBE Noise2` and legacy `ADBE Noise`,
+/// D153 / D208): `Amount of Noise` as a percent share (`amount`), `Noise Type`
+/// (`Use Color Noise`) as `color`, and `Clipping` as `clipping`.
+macro_rules! noise_rows {
+    ($prefix:literal) => {
+        &[
+            row(
+                concat!($prefix, "-0000"),
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                concat!($prefix, "-0001"),
+                To::Prop("amount"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                concat!($prefix, "-0002"),
+                To::Setting("color", OFF_ON),
+                Number,
+                Parameter,
+            ),
+            row(
+                concat!($prefix, "-0003"),
+                To::Setting("clipping", OFF_ON),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ]
+    };
+}
+
 /// The groups that become scene items, by match name.
 pub(super) static KINDS: &[Kind] = &[
     // A colour overlay, the layer style, as a finish laid where the layer
@@ -2869,27 +2909,17 @@ pub(super) static KINDS: &[Kind] = &[
         match_name: "ADBE Noise2",
         item: "add-noise",
         table: &EFFECTS,
-        rows: &[
-            row(
-                "ADBE Noise2-0000",
-                To::Ignore("the layer the effect reads, its own"),
-                Number,
-                Absent,
-            ),
-            row("ADBE Noise2-0001", To::Prop("amount"), Percent, Parameter),
-            row(
-                "ADBE Noise2-0002",
-                To::Setting("color", OFF_ON),
-                Number,
-                Parameter,
-            ),
-            row(
-                "ADBE Noise2-0003",
-                To::Setting("clipping", OFF_ON),
-                Number,
-                Parameter,
-            ),
-        ],
+        rows: noise_rows!("ADBE Noise2"),
+        parts: &[],
+        switch: None,
+    },
+    // Legacy Noise: same parameter slots and defaults as `ADBE Noise2`,
+    // mapped onto `add-noise` (D208).
+    Kind {
+        match_name: "ADBE Noise",
+        item: "add-noise",
+        table: &EFFECTS,
+        rows: noise_rows!("ADBE Noise"),
         parts: &[],
         switch: None,
     },

@@ -988,3 +988,11 @@ The Color Balance (HLS) effect stores `-0000` (layer input), `-0001` (`Hue`, ang
 |---|---|---|
 | HLS1. Mapping `Hue` in degrees and `Lightness`/`Saturation` in `-100..=100` (`/ 100` to `-1..=1`) onto `hue-saturation` matches the darkened output of Color Balance (HLS) at `Lightness = -100, Saturation = -50` ([D207](decisions/D207-color-balance-hls-maps-to-hue-saturation.md)). | On `m787` (`MAIN COMP/TV EFFECT`, `Lightness = -100`, `Saturation = -50`, `opacity = 0.23`), mapping Color Balance (HLS) to `hue-saturation` drops `all content_error` `0.2251 → 0.1846` and `settled content_error` `0.2259 → 0.1855`, clearing all `91` occurrences across `m593`, `m782`, `m784`, and `m787` with zero scored regressions. | measured |
 
+## Legacy Noise
+
+The legacy Noise effect stores `-0000` (layer input), `-0001` (`Amount of Noise`, slider `0..=100`, default `0`), `-0002` (`Noise Type` / Use Color Noise, checkbox default `true`), and `-0003` (`Clipping`, checkbox default `true`), in two variants (with and without built-in compositing options) across `5` corpus templates (`15` enabled instances: `m563` `Amount=2`, `m564` `Amount=2`, `m591` `Amount=3` and `Noise Type=0` monochromatic, `m595` `11` instances at `Amount=3`, `m787` `Amount=33`).
+
+| Belief | Evidence | Held, 2026-12-17 |
+|---|---|---|
+| LN1. Mapping legacy Noise `-0001..=-0003` with the same `0..=100` percentage-of-range scaling (`amount = Amount / 100`) and checkbox polarity (`color`, `clipping`) as modern Noise onto `add-noise` clears all `15` occurrences across the five templates ([D208](decisions/D208-legacy-noise-maps-to-add-noise.md)). | Decoded `.aep` effect definitions across all five templates share identical parameter indices, bounds, and defaults (`0`, `true`, `true`) with modern Noise; verified on synthetic Variant #0/#1 projects and export planning (`legacy_noise_maps_to_add_noise`). Corpus fidelity renders pending local run. | derived |
+
