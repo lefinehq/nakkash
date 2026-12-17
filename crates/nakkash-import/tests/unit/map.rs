@@ -1448,6 +1448,100 @@ mod effects {
         assert!(import.mapping.by_what().is_empty());
     }
 
+    /// Legacy Noise maps its amount in percent, colour-noise and clipping
+    /// checkboxes, GPU-rendering selector, built-in `mix`, and animated keys
+    /// onto `add-noise` (D210).
+    #[test]
+    fn legacy_noise_maps_to_add_noise() {
+        use crate::model::{Interpolation, Keyframe};
+        let key = |time: f64, n: f64| Keyframe {
+            time,
+            value: Value::Number(n),
+            in_interpolation: Interpolation::Linear,
+            out_interpolation: Interpolation::Linear,
+            in_ease: Vec::new(),
+            out_ease: Vec::new(),
+            spatial: None,
+            continuous: false,
+            auto_bezier: false,
+            roving: false,
+        };
+        let definition = EffectDefinition {
+            name: "Noise".into(),
+            parameters: vec![
+                parameter("ADBE Noise-0000", Control::Layer),
+                parameter("ADBE Noise-0001", slider(0.0, 0.0, 100.0)),
+                parameter("ADBE Noise-0002", Control::Checkbox { default: true }),
+                parameter("ADBE Noise-0003", Control::Checkbox { default: true }),
+            ],
+        };
+        let import = defined(
+            vec![
+                group(
+                    "ADBE Noise",
+                    vec![
+                        Child::Property(number("ADBE Noise-0000", 1.0)),
+                        Child::Property(number("ADBE Noise-0001", 2.0)),
+                        Child::Property(number("ADBE Force CPU GPU", 1.0)),
+                        Child::Group(group(
+                            "ADBE Effect Built In Params",
+                            vec![Child::Property(number(
+                                "ADBE Effect Mask Opacity",
+                                75.0,
+                            ))],
+                        )),
+                    ],
+                ),
+                group(
+                    "ADBE Noise",
+                    vec![
+                        Child::Property(number("ADBE Noise-0001", 3.0)),
+                        Child::Property(number("ADBE Noise-0002", 0.0)),
+                        Child::Property(number("ADBE Noise-0003", 0.0)),
+                    ],
+                ),
+                group(
+                    "ADBE Noise",
+                    vec![Child::Property(property(
+                        "ADBE Noise-0001",
+                        Stream::Animated(vec![key(0.0, 0.0), key(1.0, 33.0)]),
+                    ))],
+                ),
+            ],
+            vec![("ADBE Noise", definition)],
+        )
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        assert_eq!(fx[0]["add-noise"], 0.02, "{fx}");
+        assert_eq!(fx[0]["mix"], 0.75, "{fx}");
+        assert!(fx[0]["color"].is_null() || fx[0]["color"] == "on", "{fx}");
+        assert!(
+            fx[0]["clipping"].is_null() || fx[0]["clipping"] == "on",
+            "{fx}"
+        );
+        assert_eq!(fx[1]["add-noise"], 0.03, "{fx}");
+        assert_eq!(fx[1]["color"], "off", "{fx}");
+        assert_eq!(fx[1]["clipping"], "off", "{fx}");
+        assert_eq!(
+            fx[2],
+            json!({
+                "add-noise": 0,
+                "anim": {
+                    "amount": [
+                        {"t": "0s", "v": 0, "curve": "linear"},
+                        {"t": "1s", "v": 0.33}
+                    ]
+                }
+            }),
+            "{fx}"
+        );
+        assert!(
+            import.mapping.by_what().is_empty(),
+            "{:?}",
+            import.mapping.by_what()
+        );
+    }
+
     /// A Fill whose Fill Mask names no mask (0, the path parameter's rest)
     /// fills the whole layer, as the scene's `fill` does: nothing is
     /// reported. One that names a mask is (D179).

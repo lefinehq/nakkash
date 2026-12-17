@@ -2891,6 +2891,42 @@ pub(super) static KINDS: &[Kind] = &[
         parts: &[],
         switch: None,
     },
+    // Noise (legacy): amount in percent as a share; colour-noise and clipping
+    // checkboxes, both on unless the project says (D153, D210).
+    Kind {
+        match_name: "ADBE Noise",
+        item: "add-noise",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Noise-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Noise-0001", To::Prop("amount"), Percent, Parameter),
+            row(
+                "ADBE Noise-0002",
+                To::Setting("color", OFF_ON),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Noise-0003",
+                To::Setting("clipping", OFF_ON),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
     Kind {
         match_name: "ADBE HUE SATURATION",
         item: "hue-saturation",
