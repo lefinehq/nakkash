@@ -516,6 +516,7 @@ impl Identities {
             matte,
             adjust,
             bounds,
+            frame,
             time,
             motion,
             shutter,
@@ -615,6 +616,7 @@ impl Identities {
         });
         h.bool(*adjust);
         h.option(bounds.as_ref(), |h, b| h.rect(*b));
+        h.option(frame.as_ref(), |h, b| h.rect(*b));
         // Its own time draws only through effects that read it.
         h.option(
             effects

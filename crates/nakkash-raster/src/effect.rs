@@ -259,6 +259,10 @@ pub struct Space {
     /// The layer's box in its own coordinates, when it has one: what its
     /// rect, image, video or composition fills.
     pub bounds: Option<Rect>,
+    /// The canvas the layer sits on, in its own coordinates
+    /// ([`Layer::frame`](crate::Layer::frame)): the box an effect meets
+    /// where `bounds` is `None`. `None`: the grid it runs on.
+    pub frame: Option<Rect>,
     /// The drawing of the layer the effect reads, if it reads one.
     pub input: Option<Input>,
     /// The layer's own time, in seconds.

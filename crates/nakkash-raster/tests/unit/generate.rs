@@ -8,6 +8,7 @@ use crate::style::Color;
 const ONE: Space = Space {
     transform: Affine::IDENTITY,
     bounds: None,
+    frame: None,
     input: None,
     time: 0.0,
     sound: None,
@@ -71,6 +72,7 @@ fn a_ramp_draws_only_where_the_layer_is_and_moves_with_it() {
     let space = Space {
         transform: Affine::translate((5.0, 0.0)),
         bounds: None,
+        frame: None,
         input: None,
         time: 0.0,
         sound: None,

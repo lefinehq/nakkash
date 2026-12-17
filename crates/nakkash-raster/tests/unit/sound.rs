@@ -32,6 +32,7 @@ fn space(width: f64, height: f64, sound: Option<Arc<Heard>>) -> Space {
     Space {
         transform: Affine::IDENTITY,
         bounds: Some(Rect::new(0.0, 0.0, width, height)),
+        frame: None,
         input: None,
         time: 0.0,
         sound,

@@ -1,6 +1,6 @@
 {
   "schema": "nakkash.Case.1",
-  "status": "open",
+  "status": "fixed",
   "predicate": {
     "relation": {
       "name": "translate"

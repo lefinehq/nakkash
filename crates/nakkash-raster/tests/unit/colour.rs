@@ -27,6 +27,7 @@ fn after(
         &Space {
             transform: Affine::IDENTITY,
             bounds: None,
+            frame: None,
             input: None,
             time: 0.0,
             sound: None,
@@ -155,6 +156,7 @@ fn tritone_plan_reads_its_values_in_order() {
         &Space {
             transform: Affine::IDENTITY,
             bounds: None,
+            frame: None,
             input: None,
             time: 0.0,
             sound: None,

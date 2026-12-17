@@ -8,6 +8,7 @@ use crate::style::Color;
 const ONE: Space = Space {
     transform: Affine::IDENTITY,
     bounds: None,
+    frame: None,
     input: None,
     time: 0.0,
     sound: None,
@@ -85,6 +86,7 @@ fn a_blur_scales_with_the_layer() {
     let doubled = Space {
         transform: Affine::scale(2.0),
         bounds: None,
+        frame: None,
         input: None,
         time: 0.0,
         sound: None,

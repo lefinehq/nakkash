@@ -273,6 +273,7 @@ pub(crate) fn space(transform: Affine) -> Space {
     Space {
         transform,
         bounds: Some(Rect::new(0.0, 0.0, 400.0, 300.0)),
+        frame: None,
         input: None,
         time: 0.0,
         sound: None,

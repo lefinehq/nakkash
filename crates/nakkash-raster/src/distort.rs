@@ -30,10 +30,10 @@ pub(crate) fn layer_box(pixels: &Pixels, space: &Space) -> Rect {
 
 /// The box a distortion tiles, wraps or pins at on a grid of `width` by
 /// `height` pixels in `space`, in the layer's own coordinates: the layer's
-/// own box, or, for a layer without one, the frame's box seen from the
-/// layer.
+/// own box, or, for a layer without one, the canvas it sits on, else the
+/// grid's box seen from the layer.
 pub fn distortion_box(space: &Space, width: u16, height: u16) -> Rect {
-    space.bounds.unwrap_or_else(|| {
+    space.bounds.or(space.frame).unwrap_or_else(|| {
         let frame = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
         (space.transform.inverse() * frame.to_path(0.1)).bounding_box()
     })

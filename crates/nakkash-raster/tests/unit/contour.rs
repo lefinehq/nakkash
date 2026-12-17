@@ -104,6 +104,7 @@ fn white_square() -> (Pixels, Space) {
     let space = Space {
         transform: Affine::IDENTITY,
         bounds: None,
+        frame: None,
         input: None,
         time: 0.0,
         sound: None,

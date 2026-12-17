@@ -100,6 +100,12 @@ pub struct Layer {
     /// an image's or video's frame, a composition's canvas. Effects that
     /// wrap, tile or pin at a layer's edges read it.
     pub bounds: Option<Rect>,
+    /// The canvas it sits on, in its own coordinates: the box of the
+    /// composition whose px it is drawn into. Effects that meet a layer's
+    /// box read it where [`Layer::bounds`] is `None`, such as a shape,
+    /// text or sphere layer's, so that box lands with the composition
+    /// rather than with the grid the effect runs on. `None`: that grid.
+    pub frame: Option<Rect>,
     /// Its own time, in seconds, which effects that run over time read.
     pub time: f64,
     /// Motion blur of a drawing made once: moves in its parent's
@@ -350,6 +356,7 @@ impl Layer {
             matte: None,
             adjust: false,
             bounds: None,
+            frame: None,
             time: 0.0,
             motion: Vec::new(),
             shutter: false,

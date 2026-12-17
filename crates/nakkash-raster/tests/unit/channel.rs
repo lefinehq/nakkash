@@ -16,6 +16,7 @@ fn white() -> (Pixels, Space) {
     let space = Space {
         transform: Affine::IDENTITY,
         bounds: Some(Rect::new(0.0, 0.0, 4.0, 1.0)),
+        frame: None,
         input: None,
         time: 0.0,
         sound: None,

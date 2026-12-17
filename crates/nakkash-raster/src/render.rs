@@ -998,6 +998,7 @@ impl<'a> Painter<'a> {
         Ok(Space {
             transform,
             bounds,
+            frame: layer.frame,
             input,
             time: layer.time,
             sound: effect.sound().cloned(),

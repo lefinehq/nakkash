@@ -222,6 +222,7 @@ fn every_effect_gives_the_same_bits_on_one_thread_and_on_many() {
             * Affine::scale(0.5)
             * Affine::translate((-120.0, -80.0)),
         bounds: Some(Rect::new(0.0, 0.0, 240.0, 160.0)),
+        frame: None,
         input: Some(Input::new(textured(), None)),
         time: 0.75,
         sound: None,
@@ -258,6 +259,7 @@ fn only_the_effects_that_say_so_draw_their_layers_time() {
         let space = Space {
             transform: Affine::translate((30.0, 20.0)),
             bounds: Some(Rect::new(0.0, 0.0, 240.0, 160.0)),
+            frame: None,
             input: Some(Input::new(textured(), None)),
             time,
             sound: None,

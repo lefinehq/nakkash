@@ -21,6 +21,7 @@ fn stripes() -> (Pixels, Space) {
     let space = Space {
         transform: Affine::IDENTITY,
         bounds: Some(Rect::new(0.0, 0.0, 4.0, 1.0)),
+        frame: None,
         input: None,
         time: 0.0,
         sound: None,
@@ -53,6 +54,7 @@ fn ramps() -> (Pixels, Space) {
     let space = Space {
         transform: Affine::IDENTITY,
         bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        frame: None,
         input: None,
         time: 0.0,
         sound: None,
@@ -250,6 +252,7 @@ fn repeat_tile_repeats_flips_or_bricks_the_box_around_it() {
         let space = Space {
             transform: Affine::IDENTITY,
             bounds: Some(Rect::new(4.0, 0.0, 8.0, 1.0)),
+            frame: None,
             input: None,
             time: 0.0,
             sound: None,
@@ -328,6 +331,7 @@ fn turbulent_displacement_moves_pixels_but_keeps_pinned_edges() {
     let space = Space {
         transform: Affine::IDENTITY,
         bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        frame: None,
         input: None,
         time: 0.0,
         sound: None,
@@ -555,6 +559,7 @@ fn framed() -> (Pixels, Space) {
     let space = Space {
         transform: Affine::IDENTITY,
         bounds: Some(Rect::new(16.0, 16.0, 80.0, 80.0)),
+        frame: None,
         input: None,
         time: 0.0,
         sound: None,
@@ -772,6 +777,7 @@ fn a_size_500_lens_leaves_no_clear_px_in_a_layer_that_fills_the_frame() {
     let space = Space {
         transform: Affine::scale(1.0 / 40.0),
         bounds: None,
+        frame: None,
         input: None,
         time: 0.0,
         sound: None,
@@ -809,6 +815,7 @@ fn wave_warp_zero_height_leaves_pixels_unchanged() {
     let space = Space {
         transform: Affine::IDENTITY,
         bounds: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
+        frame: None,
         input: None,
         time: 0.25,
         sound: None,
@@ -842,6 +849,7 @@ fn wave_warp_sine_shifts_vertically_at_default_direction_and_advances_with_time(
     let mut space = Space {
         transform: Affine::IDENTITY,
         bounds: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+        frame: None,
         input: None,
         time: 0.0,
         sound: None,
@@ -935,4 +943,37 @@ fn wave_warp_shapes_are_bounded_and_deterministic() {
     assert_eq!(WaveShape::Square.sample(0.75), -1.0);
     assert!((WaveShape::Triangle.sample(0.25) - 1.0).abs() < 1e-6);
     assert!((WaveShape::Triangle.sample(0.75) + 1.0).abs() < 1e-6);
+}
+
+#[test]
+fn a_layer_without_a_box_meets_the_canvas_it_sits_on_not_the_grid() {
+    // A shape layer moved 3 px across inside a 100 px composition that
+    // lands 40 px across: its box is the composition's canvas, seen from
+    // the layer, wherever the grid the effect runs on lies.
+    let space = Space {
+        transform: Affine::translate((43.0, 0.0)),
+        frame: Some(Rect::new(-3.0, 0.0, 97.0, 50.0)),
+        ..Space::default()
+    };
+    assert_eq!(
+        distortion_box(&space, 200, 50),
+        Rect::new(-3.0, 0.0, 97.0, 50.0)
+    );
+    // Its own box comes first; with neither, the grid seen from the layer.
+    let boxed = Space {
+        bounds: Some(Rect::new(0.0, 0.0, 10.0, 10.0)),
+        ..space.clone()
+    };
+    assert_eq!(
+        distortion_box(&boxed, 200, 50),
+        Rect::new(0.0, 0.0, 10.0, 10.0)
+    );
+    let bare = Space {
+        frame: None,
+        ..space
+    };
+    assert_eq!(
+        distortion_box(&bare, 200, 50),
+        Rect::new(-43.0, 0.0, 157.0, 50.0)
+    );
 }

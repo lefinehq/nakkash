@@ -94,6 +94,7 @@ impl System {
         let space = Space {
             transform,
             bounds: None,
+            frame: None,
             input: None,
             time,
             sound: None,

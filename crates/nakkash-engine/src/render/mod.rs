@@ -539,6 +539,22 @@ fn canvas(comp: &CompGraph) -> Rect {
     Rect::new(0.0, 0.0, comp.width, comp.height)
 }
 
+/// The canvas of `comp` seen from `layer`, in its own coordinates, for a
+/// flat layer with effects and no box of its own ([`Layer::frame`]): its
+/// effects meet the box of the composition they are drawn in, which lands
+/// with the composition, rather than the grid they run on. `None` for a
+/// layer with a box, without effects, or seen through a camera.
+fn frame_seen(layer: &Layer, comp: &CompGraph) -> Option<Rect> {
+    if layer.bounds.is_some() || layer.effects.is_empty() || layer.projection.is_some() {
+        return None;
+    }
+    let det = layer.transform.determinant();
+    if !det.is_finite() || det.abs() <= 1e-12 {
+        return None;
+    }
+    Some((layer.transform.inverse() * canvas(comp).to_path(TOLERANCE)).bounding_box())
+}
+
 /// The coordinate space a layer's effects run in, used to place `echo`
 /// samples evaluated at offset moments into the same coordinates as the
 /// frame's layer.
@@ -655,6 +671,7 @@ fn layer_at(
     let Some(Node::Layer(mut drawn)) = drawn else {
         return Ok(None);
     };
+    drawn.frame = frame_seen(&drawn, ctx.at.graph(sources.graph));
     if compiled.adjust {
         echo_space = EchoSpace::Adjust(node.transform);
     }
