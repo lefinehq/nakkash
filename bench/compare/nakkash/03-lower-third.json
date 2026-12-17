@@ -1,0 +1,7 @@
+{"nakkash":1,"size":"1920x1080","fps":30,"dur":"5s","bg":"#24303A",
+"layers":[
+{"id":"plate","rect":"760x150 r12","fill":"#101418","opacity":0.92,"anchor":[0,75],"position":[120,860],"anim":{"scale-x":[["0s",0,"out-cubic"],["0.5s",1],["4.4s",1,"in-cubic"],["4.8s",0]]}},
+{"id":"accent","rect":"10x150","fill":"#F2A541","anchor":[0,0],"position":[120,785],"span":"0s-4.7s","in":"fade 0.2s","out":"fade 0.2s"},
+{"id":"name","text":"Dana Okafor","font":"Inter Variable 64 700","fill":"#FFFFFF","anchor":[0,0],"position":[170,855],"span":"0s-4.45s","in":"fade-right 40px 0.4s out-cubic @0.25s","out":"fade-left 30px 0.25s in-cubic"},
+{"id":"role","text":"Head of Research, Northwind Labs","font":"Inter Variable 34 500","fill":"#C9D2DA","anchor":[0,0],"position":[172,909],"span":"0s-4.45s","in":"fade-right 40px 0.4s out-cubic @0.4s","out":"fade-left 30px 0.25s in-cubic"}
+]}

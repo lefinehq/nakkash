@@ -1,0 +1,24 @@
+{"nakkash":1,"size":"1920x1080","fps":30,"dur":"6s","bg":"#0F172A",
+"styles":{
+ "bar":{"fill":"#38BDF8","anim":{"scale-y":"0 -> 1 @0s-0.6s out-cubic"}},
+ "value":{"font":"Inter Variable 40 600","fill":"#E2E8F0","in":"fade 0.3s"},
+ "quarter":{"font":"Inter Variable 32 500","fill":"#94A3B8","in":"fade 0.4s @0.6s"}},
+"layers":[
+{"id":"title","text":"Revenue by quarter","font":"Inter Variable 64 700","fill":"#F8FAFC","anchor":[0,0],"position":[160,165],"in":"fade-up 30px 0.5s out-cubic"},
+{"id":"axis","rect":"1600x4","fill":"#475569","anchor":[0,0],"position":[160,900],"anim":{"scale-x":"0 -> 1 @0.3s-0.9s out-cubic"}},
+{"id":"bar1","inherits":["bar"],"rect":"200x252","anchor":[100,252],"position":[340,900],"offset":"0.8s"},
+{"id":"bar2","inherits":["bar"],"rect":"200x348","anchor":[100,348],"position":[660,900],"offset":"0.92s"},
+{"id":"bar3","inherits":["bar"],"rect":"200x306","anchor":[100,306],"position":[980,900],"offset":"1.04s"},
+{"id":"bar4","inherits":["bar"],"rect":"200x444","anchor":[100,444],"position":[1300,900],"offset":"1.16s"},
+{"id":"bar5","inherits":["bar"],"rect":"200x540","anchor":[100,540],"position":[1620,900],"offset":"1.28s","fill":"#F59E0B"},
+{"id":"value1","inherits":["value"],"text":"$4.2M","at":"340 608","offset":"1.4s"},
+{"id":"value2","inherits":["value"],"text":"$5.8M","at":"660 512","offset":"1.52s"},
+{"id":"value3","inherits":["value"],"text":"$5.1M","at":"980 554","offset":"1.64s"},
+{"id":"value4","inherits":["value"],"text":"$7.4M","at":"1300 416","offset":"1.76s"},
+{"id":"value5","inherits":["value"],"text":"$9.0M","at":"1620 320","offset":"1.88s"},
+{"id":"q1","inherits":["quarter"],"text":"Q1 2025","at":"340 944"},
+{"id":"q2","inherits":["quarter"],"text":"Q2 2025","at":"660 944"},
+{"id":"q3","inherits":["quarter"],"text":"Q3 2025","at":"980 944"},
+{"id":"q4","inherits":["quarter"],"text":"Q4 2025","at":"1300 944"},
+{"id":"q5","inherits":["quarter"],"text":"Q1 2026","at":"1620 944"}
+]}

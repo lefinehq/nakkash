@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="assets/gsap.min.js"></script>
+    <style>
+      @font-face { font-family: "Inter"; src: url("assets/InterVariable.ttf") format("truetype"); font-weight: 100 900; }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1920px; height: 1080px; overflow: hidden; background: #FFFFFF; }
+      #root { position: relative; width: 1920px; height: 1080px; font-family: "Inter"; line-height: 1; }
+      .abs { position: absolute; }
+      .row { position: absolute; left: 0; width: 1920px; text-align: center; white-space: nowrap; }
+      #ring { left: 850px; top: 360px; width: 220px; height: 220px; border-radius: 50%; border: 6px solid #4F46E5; }
+      #circle { left: 850px; top: 360px; width: 220px; height: 220px; border-radius: 50%; background: #4F46E5; }
+      #square { left: 915px; top: 425px; width: 90px; height: 90px; background: #FFFFFF; }
+      #wordmark { top: 656px; font-size: 88px; font-weight: 700; color: #111827; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="4" data-width="1920" data-height="1080">
+      <div id="ring" class="abs"></div>
+      <div id="circle" class="abs"></div>
+      <div id="square" class="abs"></div>
+      <div id="wordmark" class="row">Fold Studio</div>
+    </div>
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      tl.set("#ring", { opacity: 0 }, 0);
+      tl.fromTo("#ring", { opacity: 0.6, scale: 1 }, { opacity: 0, scale: 520 / 220, duration: 0.75, ease: "power2.out" }, 0.35);
+      tl.fromTo("#circle", { scale: 0 }, { scale: 1, duration: 0.5, ease: "back.out(1.70158)" }, 0.1);
+      tl.fromTo("#square", { rotation: -90, scale: 0 }, { rotation: 45, scale: 1, duration: 0.5, ease: "power2.out" }, 0.4);
+      tl.fromTo("#wordmark", { opacity: 0, letterSpacing: "30px" }, { opacity: 1, letterSpacing: "0px", duration: 0.6, ease: "power2.out" }, 0.8);
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>

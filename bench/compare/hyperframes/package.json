@@ -1,0 +1,10 @@
+{
+  "name": "nakkash-compare-hyperframes",
+  "private": true,
+  "description": "The comparison briefs written once for HyperFrames, rendered by the suite's harness.",
+  "license": "SEE LICENSE IN ../README.md",
+  "dependencies": {
+    "gsap": "3.15.1",
+    "hyperframes": "0.10.46"
+  }
+}

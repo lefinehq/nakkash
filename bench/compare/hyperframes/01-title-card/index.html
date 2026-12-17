@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="assets/gsap.min.js"></script>
+    <style>
+      @font-face { font-family: "Inter"; src: url("assets/InterVariable.ttf") format("truetype"); font-weight: 100 900; }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1920px; height: 1080px; overflow: hidden; background: #F4F1EA; }
+      #root { position: relative; width: 1920px; height: 1080px; font-family: "Inter"; line-height: 1; }
+      .abs { position: absolute; }
+      .row { position: absolute; left: 0; width: 1920px; text-align: center; white-space: nowrap; }
+      #card { left: 340px; top: 240px; width: 1240px; height: 600px; border-radius: 40px; background: #1D3557; }
+      #title { top: 440px; font-size: 120px; font-weight: 800; color: #FFFFFF; }
+      #rule { left: 840px; top: 596px; width: 240px; height: 8px; border-radius: 4px; background: #E9C46A; }
+      #subtitle { top: 656px; font-size: 48px; font-weight: 500; color: #D8E2EC; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="5" data-width="1920" data-height="1080">
+      <div id="stage" class="clip" data-start="0" data-duration="5">
+        <div id="card" class="abs"></div>
+        <div id="title" class="row">The Quiet Season</div>
+        <div id="rule" class="abs"></div>
+        <div id="subtitle" class="row">A film in four chapters</div>
+      </div>
+    </div>
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#card", { opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1, duration: 0.6, ease: "power2.out" }, 0);
+      tl.fromTo("#title", { opacity: 0, y: 60 }, { opacity: 1, y: 0, duration: 0.7, ease: "power2.out" }, 0.3);
+      tl.fromTo("#rule", { scaleX: 0 }, { scaleX: 1, duration: 0.4, ease: "power2.out" }, 0.5);
+      tl.fromTo("#subtitle", { opacity: 0 }, { opacity: 1, duration: 0.5, ease: "power2.out" }, 0.7);
+      tl.to("#stage", { opacity: 0, duration: 0.4, ease: "power2.in" }, 4.6);
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>

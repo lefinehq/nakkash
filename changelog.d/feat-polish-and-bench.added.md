@@ -1,2 +1,4 @@
 - Text `script` style (`normal`, `superscript`, `subscript`) mapping BaselineOption runs with `0.583` size/tracking scale and `±0.333` em baseline shift ([D216](docs/design/decisions/D216-optical-kerning-soft-minimum-and-text-layout-refinements.md)).
 - Height-matched shifted Log-Sum-Exp optical kerning, multi-run maximum line leading, and empty-text placeholder geometry matching ([D216](docs/design/decisions/D216-optical-kerning-soft-minimum-and-text-layout-refinements.md)).
+- `nakkash bench --measure <command>` measures an agent's output with a caller-supplied command so any tool can share the same agent harness ([D217](docs/design/decisions/D217-a-bench-measures-an-agent-work-with-a-command-of-the-caller.md)).
+- `bench/compare/` reproducible comparison suite across `nakkash`, Remotion, and HyperFrames (six equal briefs, cold/warm render time, CPU time, peak memory, output size, video validity, token counts, and agent mode).
