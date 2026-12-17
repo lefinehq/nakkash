@@ -6,7 +6,8 @@
 //! Several move a run of the scene's root layers into a composition of the
 //! canvas's size, rate and length, with no background, shown in their
 //! place by one instance: the longest run in which no layer blends other
-//! than normally, filters what is below it, is 3D, a camera or collapsed
+//! than normally, filters what is below it, is 3D as the format reads it
+//! (written `3d`, or a camera, light or sphere), or collapsed
 //! (each reads what is below it in the root), and no parent, matte or
 //! input crosses the run's edge.
 
@@ -52,14 +53,37 @@ fn roots(scene: &Value) -> &[Value] {
     scene[key::LAYERS].as_array().map_or(&[], Vec::as_slice)
 }
 
+/// The ids of the scene's root layers that are 3D as the format reads them:
+/// those written `3d`, and cameras, lights and spheres, which always are.
+fn in_space(scene: &Value) -> Vec<String> {
+    Document::from_value(scene.clone())
+        .map(|document| {
+            document
+                .scene()
+                .root
+                .layers
+                .iter()
+                .filter(|layer| layer.three_d)
+                .map(|layer| layer.id.clone())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// Whether the root layer `layer` may move into a composition: it reads
-/// nothing below it in the root.
-fn movable(layer: &Value) -> bool {
+/// nothing below it in the root and is not 3D (`space` lists the 3D ids,
+/// [`in_space`]), as a 3D layer meets the root's other 3D layers, lights
+/// and camera, and a composition of its own would cut it off from them.
+fn movable(layer: &Value, space: &[String]) -> bool {
     let normal = layer[key::BLEND]
         .as_str()
         .is_none_or(|blend| blend == "normal");
     let flag = |key: &str| layer[key] == Value::Bool(true);
+    let flat = layer[key::ID]
+        .as_str()
+        .is_none_or(|id| !space.iter().any(|s| s == id));
     normal
+        && flat
         && !flag(key::ADJUST)
         && !flag(key::THREE_D)
         && !flag(key::COLLAPSE)
@@ -84,11 +108,12 @@ fn run(scene: &Value) -> Option<std::ops::Range<usize>> {
     let closed = |r: &std::ops::Range<usize>| {
         (0..layers.len()).all(|i| names[i].iter().all(|j| r.contains(&i) == r.contains(j)))
     };
+    let space = in_space(scene);
     let mut best: Option<std::ops::Range<usize>> = None;
     for start in 0..layers.len() {
         for end in start + 1..=layers.len() {
             let r = start..end;
-            if !layers[r.clone()].iter().all(movable) {
+            if !layers[r.clone()].iter().all(|l| movable(l, &space)) {
                 break;
             }
             if closed(&r) && best.as_ref().is_none_or(|b| r.len() > b.len()) {
@@ -536,6 +561,7 @@ pub fn roundtrip(scene: &Value) -> Option<Other> {
 /// below it. Whether their drawings meet is the relation's to observe.
 pub fn neighbours(scene: &Value) -> Option<(usize, String, String)> {
     let layers = roots(scene);
+    let space = in_space(scene);
     let list = crate::pointer::Pointer::root().key(key::LAYERS);
     let names = |i: usize, other: &Value| {
         let id = other[key::ID].as_str().unwrap_or_default();
@@ -545,7 +571,7 @@ pub fn neighbours(scene: &Value) -> Option<(usize, String, String)> {
     };
     (1..layers.len()).find_map(|i| {
         let (a, b) = (&layers[i - 1], &layers[i]);
-        let free = movable(a) && movable(b) && !names(i - 1, b) && !names(i, a);
+        let free = movable(a, &space) && movable(b, &space) && !names(i - 1, b) && !names(i, a);
         let ids = (
             a[key::ID].as_str()?.to_owned(),
             b[key::ID].as_str()?.to_owned(),

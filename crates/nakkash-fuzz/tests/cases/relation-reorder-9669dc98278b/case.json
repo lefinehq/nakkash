@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "relation": {
+      "name": "reorder"
+    }
+  },
+  "frames": [
+    0
+  ],
+  "signature": "relation reorder",
+  "note": "found by the fuzz loop in case 309",
+  "reduction": {
+    "tests": 65,
+    "cached": 27,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 11,
+    "rounds": 3,
+    "before": {
+      "nodes": 56,
+      "fields": 18,
+      "bytes": 1315
+    },
+    "after": {
+      "nodes": 3,
+      "fields": 0,
+      "bytes": 128
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 90.880622714
+  }
+}

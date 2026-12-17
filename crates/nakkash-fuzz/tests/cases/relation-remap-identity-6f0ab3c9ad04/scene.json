@@ -1,0 +1,5 @@
+{"nakkash":1,"dur":"15f",
+"layers":[
+{"id":"l1","light":"spot"},
+{"id":"l2","shapes":[{"path":"M18.92,14.74 L38.8,81.04 L30.43,87.92 Z"},{"stroke":"#FFFFFF"}],"3d":true}
+]}

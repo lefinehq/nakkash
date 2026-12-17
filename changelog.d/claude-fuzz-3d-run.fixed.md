@@ -1,0 +1,1 @@
+- `nakkash fuzz` no longer reports `precomp`, `remap-identity` or `reorder` as broken when it moved a light or a sphere out of the root: a layer the format reads as 3D now stays where it is ([D212](docs/design/decisions/D212-a-layer-the-format-reads-as-3d-stays-in-the-root.md)).
