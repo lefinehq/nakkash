@@ -248,9 +248,68 @@ fn effect_mix_is_dropped_at_rest_and_kept_otherwise() {
         json!([{"glow": 10}, {"fill": "#FF0000", "mix": 0.5}])
     );
     let mix_of = |doc: &Json, index: usize| {
-        parse_document(&doc.to_string()).unwrap().scene().root.layers[0].fx[index]
+        parse_document(&doc.to_string())
+            .unwrap()
+            .scene()
+            .root
+            .layers[0]
+            .fx[index]
             .rest(crate::item::props::EFFECT_MIX)
     };
     assert_eq!(mix_of(&compacted, 0), mix_of(&raw, 0));
     assert_eq!(mix_of(&compacted, 1), mix_of(&raw, 1));
+}
+
+/// Whether the first layer of `raw`, a camera or a light, aims.
+fn aims(raw: &Json) -> bool {
+    let doc = parse_document(&raw.to_string()).unwrap();
+    match &doc.scene().root.layers[0].content {
+        crate::Content::Camera(camera) => camera.aim,
+        crate::Content::Light(light) => light.aim,
+        other => panic!("not a camera or a light: {other:?}"),
+    }
+}
+
+const DEFAULTS: Parts = Parts {
+    defaults: true,
+    styles: false,
+    eases: false,
+};
+
+#[test]
+fn an_aim_written_at_its_rest_stays_while_nothing_else_tells_the_aim() {
+    for raw in [
+        scene(json!([
+            {"id":"l","light":"directional","target-z":0},
+            {"id":"s","sphere":36.84}
+        ])),
+        scene(json!([
+            {"id":"c","camera":true,"anim":{"position":[[2,[258.46,4.41],"in-circ"]]},"target-z":0},
+            {"id":"r","rect":"250x36","3d":true}
+        ])),
+    ] {
+        assert!(aims(&raw));
+        let (compacted, done) = compact(&raw, DEFAULTS).unwrap();
+        assert!(aims(&compacted), "{compacted}");
+        assert_eq!(compacted["layers"][0]["target-z"], 0);
+        assert_eq!(done.defaults, 0);
+        assert!(default_rows(&raw).unwrap().is_empty());
+    }
+}
+
+#[test]
+fn an_aim_at_its_rest_is_left_out_when_another_row_tells_the_aim() {
+    for raw in [
+        scene(json!([{"id":"c","camera":true,"target":[50,20],"target-z":0}])),
+        scene(
+            json!([{"id":"c","camera":true,"target-z":0,"anim":{"target":[[0,[0,0]],[10,[40,0]]]}}]),
+        ),
+    ] {
+        let (compacted, _) = compact(&raw, DEFAULTS).unwrap();
+        assert!(aims(&compacted), "{compacted}");
+        assert!(
+            compacted["layers"][0].get("target-z").is_none(),
+            "{compacted}"
+        );
+    }
 }
