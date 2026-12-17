@@ -135,8 +135,8 @@ pub use solid::{PROFILES, Profile, SolidDraw, profile_index};
 pub use sound::{Heard, level};
 pub use sphere::SphereDraw;
 pub use style::{
-    CAPS, Cap, Color, Dashes, DrawStyle, FILL_RULES, FillRule, Gradient, GradientShape, JOINS,
-    Join, Paint, Stop, StrokeStyle, WIDTH_SPACES, WidthSpace,
+    CAPS, Cap, Color, Dashes, DrawStyle, FILL_RULES, FINEST_DASH_PERIOD, FillRule, Gradient,
+    GradientShape, JOINS, Join, Paint, Stop, StrokeStyle, WIDTH_SPACES, WidthSpace,
 };
 pub use taper::{TAPER_UNITS, Taper, TaperEnd, TaperUnits, WAVE_UNITS, Wave, WaveUnits};
 pub use total::{Total, TotalPiece};
