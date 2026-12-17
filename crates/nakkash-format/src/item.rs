@@ -4869,18 +4869,8 @@ pub static EFFECTS: [ItemKind; 73] = [
             SettingSpec {
                 name: "order",
                 choices: &[
-                    "xyz",
-                    "xzy",
-                    "yxz",
-                    "yzx",
-                    "zxy",
-                    "zyx",
-                    "pos-xyz",
-                    "pos-xzy",
-                    "pos-yxz",
-                    "pos-yzx",
-                    "pos-zxy",
-                    "pos-zyx",
+                    "xyz", "xzy", "yxz", "yzx", "zxy", "zyx", "pos-xyz", "pos-xzy", "pos-yxz",
+                    "pos-yzx", "pos-zxy", "pos-zyx",
                 ],
                 default: "xyz",
                 doc: "the order in which the three rotation axes and the camera offset apply",
@@ -6578,8 +6568,8 @@ pub mod props {
     use super::{
         ANIMATOR, ECHO, EFFECT_COMMON, ELLIPSE, EXPAND, FILL, FILL_EFFECT, GRADIENT_FILL,
         GRADIENT_STROKE, GROUP, MASK, OVERLAY, PART, PATH, PIN, POSTERIZE_TIME, PUPPET, Prop,
-        RANGE, RECT, REPEATER, ROUND_CORNERS, SHADOW, STAR, STARCH, STOP, STROKE,
-        TRANSFORM_EFFECT, TRIM, WIGGLY,
+        RANGE, RECT, REPEATER, ROUND_CORNERS, SHADOW, STAR, STARCH, STOP, STROKE, TRANSFORM_EFFECT,
+        TRIM, WIGGLY,
     };
 
     /// How much of a drawing effect's result replaces what came before it.

@@ -1521,7 +1521,9 @@ impl<'a> Painter<'a> {
             let held = match projected::extent_of(layer, &effects[..k]) {
                 Extent::Nothing => continue,
                 Extent::Everywhere => need,
-                Extent::Box(b) => need.intersect(transform.transform_rect_bbox(b).inflate(2.0, 2.0)),
+                Extent::Box(b) => {
+                    need.intersect(transform.transform_rect_bbox(b).inflate(2.0, 2.0))
+                }
             };
             if held.width() >= 0.0 && held.height() >= 0.0 {
                 grid = Some(grid.map_or(held, |g| g.union(held)));

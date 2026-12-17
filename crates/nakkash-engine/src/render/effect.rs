@@ -8,7 +8,9 @@
 
 use nakkash_format::{Diagnostic, Kind, Result, Value};
 use nakkash_raster::kurbo::Affine;
-use nakkash_raster::{BlendMode, Curve, Effect, Finish, ParamValue, ShadowFinish, Total, TotalPiece};
+use nakkash_raster::{
+    BlendMode, Curve, Effect, Finish, ParamValue, ShadowFinish, Total, TotalPiece,
+};
 use nakkash_scene::pin::{CORNER_PIN, Corner, Pin};
 use nakkash_scene::{Integral, ItemState, NodeState};
 

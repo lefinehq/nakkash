@@ -900,10 +900,22 @@ fn wave_warp_pinning_keeps_pinned_edges_fixed() {
     assert_eq!(WavePinning::Right.weight([100.0, 50.0], bounds, 20.0), 0.0);
     assert_eq!(WavePinning::Top.weight([50.0, 0.0], bounds, 20.0), 0.0);
     assert_eq!(WavePinning::Bottom.weight([50.0, 100.0], bounds, 20.0), 0.0);
-    assert_eq!(WavePinning::LeftRight.weight([50.0, 0.0], bounds, 20.0), 1.0);
-    assert_eq!(WavePinning::LeftRight.weight([0.0, 50.0], bounds, 20.0), 0.0);
-    assert_eq!(WavePinning::TopBottom.weight([0.0, 50.0], bounds, 20.0), 1.0);
-    assert_eq!(WavePinning::TopBottom.weight([50.0, 0.0], bounds, 20.0), 0.0);
+    assert_eq!(
+        WavePinning::LeftRight.weight([50.0, 0.0], bounds, 20.0),
+        1.0
+    );
+    assert_eq!(
+        WavePinning::LeftRight.weight([0.0, 50.0], bounds, 20.0),
+        0.0
+    );
+    assert_eq!(
+        WavePinning::TopBottom.weight([0.0, 50.0], bounds, 20.0),
+        1.0
+    );
+    assert_eq!(
+        WavePinning::TopBottom.weight([50.0, 0.0], bounds, 20.0),
+        0.0
+    );
 }
 
 #[test]

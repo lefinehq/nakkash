@@ -662,7 +662,10 @@ fn layer_at(
     let fx_slice = fx_limit.map_or(node.fx.as_slice(), |n| &node.fx[..n]);
     let wrap_3d_vector = force_3d_vector_canvas
         || (node.space.is_some()
-            && matches!(node.content, ContentState::Shapes(_) | ContentState::Text { .. })
+            && matches!(
+                node.content,
+                ContentState::Shapes(_) | ContentState::Text { .. }
+            )
             && fx_slice.iter().any(|item| item.kind.name == "echo"));
     hear(
         sources,
@@ -696,10 +699,9 @@ fn layer_at(
                             EchoSample::Empty
                         } else {
                             let state_k = match ctx.at {
-                                Canvas::Root => nakkash_scene::evaluate_at(
-                                    sources.graph,
-                                    Moment::at(frame_k),
-                                ),
+                                Canvas::Root => {
+                                    nakkash_scene::evaluate_at(sources.graph, Moment::at(frame_k))
+                                }
                                 Canvas::Comp(idx) => nakkash_scene::evaluate_comp_at(
                                     sources.graph,
                                     idx,
@@ -796,7 +798,10 @@ fn layer_at(
                         }
                     }
                     _ => {
-                        let m_k = sources.moments.at(ctx.at, Moment::at(frame_k), ctx.i, Need::Draw);
+                        let m_k =
+                            sources
+                                .moments
+                                .at(ctx.at, Moment::at(frame_k), ctx.i, Need::Draw);
                         if !m_k.node.shown {
                             EchoSample::Empty
                         } else {
@@ -986,12 +991,10 @@ fn attach_inputs(
                 let from = match ctx.state {
                     Some(state) => effect_box(sources, &state.nodes[source], around),
                     None => {
-                        let m_src = sources.moments.at(
-                            ctx.at,
-                            Moment::at(ctx.frame),
-                            source,
-                            Need::Place,
-                        );
+                        let m_src =
+                            sources
+                                .moments
+                                .at(ctx.at, Moment::at(ctx.frame), source, Need::Place);
                         effect_box(sources, &m_src.node, around)
                     }
                 };
@@ -1089,10 +1092,7 @@ fn hear(
         let centre = frame / fps + offset;
         let frames = (centre - duration / 2.0) * fps..(centre + duration / 2.0) * fps;
         let routes = nakkash_scene::routes_from(sources.graph, list, source);
-        let canvas = crate::mix::Canvas {
-            nodes: list,
-            fps,
-        };
+        let canvas = crate::mix::Canvas { nodes: list, fps };
         let sound = |route: &nakkash_scene::Route| {
             (sources.sounds)(route.path())
                 .map_err(|e| e.at(AUDIO).under(Place::of_layer(route.id(sources.graph))))
@@ -1242,7 +1242,8 @@ fn blurred(sources: Sources<'_>, at: Canvas, state: &FrameState, i: usize) -> Re
                 read: None,
                 state: Some(state),
             },
-        )? else {
+        )?
+        else {
             return Ok(None);
         };
         // A 3D node is laid through its plane at each moment, as a whole
@@ -1487,7 +1488,10 @@ fn drawing_up_to(
     let fx_slice = fx_limit.map_or(node.fx.as_slice(), |n| &node.fx[..n]);
     let wrap_3d_vector = force_3d_vector_canvas
         || (node.space.is_some()
-            && matches!(node.content, ContentState::Shapes(_) | ContentState::Text { .. })
+            && matches!(
+                node.content,
+                ContentState::Shapes(_) | ContentState::Text { .. }
+            )
             && fx_slice.iter().any(|item| item.kind.name == "echo"));
     let mut clip = None;
     let mut isolate = false;

@@ -962,7 +962,9 @@ impl Walk<'_> {
         // When `ADBE Stroke` omits its Path parameter and does not select All Masks,
         // it defaults to the layer's first mask.
         if kind.match_name == "ADBE Stroke"
-            && !properties.iter().any(|p| p.match_name == "ADBE Stroke-0001")
+            && !properties
+                .iter()
+                .any(|p| p.match_name == "ADBE Stroke-0001")
             && out.keys.get("masks") != Some(&json!("all"))
             && let Some(key) = scene_kind.outline
             && let Some(id) = self.first_mask_id.as_ref()
@@ -1183,17 +1185,13 @@ impl Walk<'_> {
             }
         }
 
-        let is_zero = |match_name: &str| {
-            static_number(match_name).is_some_and(|v| v.abs() <= 1e-6)
-        };
+        let is_zero = |match_name: &str| static_number(match_name).is_some_and(|v| v.abs() <= 1e-6);
         let force1 = !is_zero("APC Shatter-0028") && !is_zero("APC Shatter-0030");
         let force2 = !is_zero("APC Shatter-0036") && !is_zero("APC Shatter-0038");
         let threshold = !is_zero("APC Shatter-0018");
         if force1 || force2 || threshold {
-            self.mapping.unsupported(
-                &place.at,
-                "shatter physics forces (drawn unshattered)",
-            );
+            self.mapping
+                .unsupported(&place.at, "shatter physics forces (drawn unshattered)");
         }
 
         match static_number("APC Shatter-0108").map(|v| v.round() as i64) {

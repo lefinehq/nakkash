@@ -248,7 +248,12 @@ fn effect_mix_is_dropped_at_rest_and_kept_otherwise() {
         json!([{"glow": 10}, {"fill": "#FF0000", "mix": 0.5}])
     );
     let mix_of = |doc: &Json, index: usize| {
-        parse_document(&doc.to_string()).unwrap().scene().root.layers[0].fx[index]
+        parse_document(&doc.to_string())
+            .unwrap()
+            .scene()
+            .root
+            .layers[0]
+            .fx[index]
             .rest(crate::item::props::EFFECT_MIX)
     };
     assert_eq!(mix_of(&compacted, 0), mix_of(&raw, 0));

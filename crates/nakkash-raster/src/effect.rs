@@ -2455,18 +2455,8 @@ pub const EFFECTS: &[EffectSpec] = &[
                 default: ParamValue::Choice(0),
                 range: None,
                 choices: &[
-                    "xyz",
-                    "xzy",
-                    "yxz",
-                    "yzx",
-                    "zxy",
-                    "zyx",
-                    "pos-xyz",
-                    "pos-xzy",
-                    "pos-yxz",
-                    "pos-yzx",
-                    "pos-zxy",
-                    "pos-zyx",
+                    "xyz", "xzy", "yxz", "yzx", "zxy", "zyx", "pos-xyz", "pos-xzy", "pos-yxz",
+                    "pos-yzx", "pos-zxy", "pos-zyx",
                 ],
                 doc: "the order in which the three rotation axes and the camera offset apply",
             },
@@ -4732,13 +4722,8 @@ pub struct Effect {
 /// still draws the same at every time and its frames are known to repeat.
 /// A test runs every effect at two times and fails for one that changes
 /// without being here.
-pub(crate) const READS_TIME: &[&str] = &[
-    "particles",
-    "grain",
-    "add-noise",
-    "starfield",
-    "wave-warp",
-];
+pub(crate) const READS_TIME: &[&str] =
+    &["particles", "grain", "add-noise", "starfield", "wave-warp"];
 
 impl Effect {
     /// Writes what the effect is into `h`, for its layer's identity: its

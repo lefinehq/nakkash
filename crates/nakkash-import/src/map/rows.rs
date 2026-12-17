@@ -763,11 +763,8 @@ const CYCLE_MODIFIES: &[(i64, &str)] = &[
 /// Whether an `ADBE Stroke` effect strokes only the selected mask or all masks.
 const STROKE_MASKS: &[(i64, &str)] = &[(0, "selected"), (1, "all")];
 /// How `ADBE Stroke` paints its strokes relative to the layer pixels.
-const STROKE_PAINT_STYLES: &[(i64, &str)] = &[
-    (1, "on-original"),
-    (2, "on-transparent"),
-    (3, "reveal"),
-];
+const STROKE_PAINT_STYLES: &[(i64, &str)] =
+    &[(1, "on-original"), (2, "on-transparent"), (3, "reveal")];
 /// A checkbox whose scene setting lists `on` first.
 const ON_OFF: &[(i64, &str)] = &[(1, "on"), (0, "off")];
 /// Whether a colour cycle runs smoothly between its stops.
@@ -1272,8 +1269,8 @@ const SHAPES_OF_RANGE: &[(i64, &str)] = &[
 ];
 
 use Convert::{
-    Angles, Color, FromRest, Level, LightAngle, Number, OfWidth, Path, Percent, Point, PointPercent,
-    Times,
+    Angles, Color, FromRest, Level, LightAngle, Number, OfWidth, Path, Percent, Point,
+    PointPercent, Times,
 };
 use Missing::{Absent, CameraPosition, CameraZoom, CompCentre, Parameter, SourceCentre};
 
@@ -1913,7 +1910,12 @@ const SHADOW_KNOCKOUT: &[(i64, &str)] = &[(0, "off"), (1, "on")];
 macro_rules! shadow_style_rows {
     ($angle:expr) => {
         &[
-            row("dropShadow/mode2", To::Setting("mode", SHADOW_STYLE_MODES), Number, Absent),
+            row(
+                "dropShadow/mode2",
+                To::Setting("mode", SHADOW_STYLE_MODES),
+                Number,
+                Absent,
+            ),
             row("dropShadow/color", To::Prop("color"), Color, Absent),
             row("dropShadow/opacity", To::Prop("opacity"), Percent, Absent),
             row(
@@ -6057,19 +6059,9 @@ pub(super) static KINDS: &[Kind] = &[
                 Number,
                 Absent,
             ),
-            row(
-                "ADBE Emboss-0001",
-                To::Prop("direction"),
-                Number,
-                Parameter,
-            ),
+            row("ADBE Emboss-0001", To::Prop("direction"), Number, Parameter),
             row("ADBE Emboss-0002", To::Prop("relief"), Number, Parameter),
-            row(
-                "ADBE Emboss-0003",
-                To::Prop("contrast"),
-                Percent,
-                Parameter,
-            ),
+            row("ADBE Emboss-0003", To::Prop("contrast"), Percent, Parameter),
             row("ADBE Emboss-0004", To::Prop("blend"), Percent, Parameter),
             row(
                 "ADBE Force CPU GPU",
@@ -6107,21 +6099,11 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row("ADBE Stroke-0002", To::Prop("color"), Color, Parameter),
             row("ADBE Stroke-0003", To::Prop("size"), Number, Parameter),
-            row(
-                "ADBE Stroke-0004",
-                To::Prop("hardness"),
-                Number,
-                Parameter,
-            ),
+            row("ADBE Stroke-0004", To::Prop("hardness"), Number, Parameter),
             row("ADBE Stroke-0005", To::Prop("opacity"), Number, Parameter),
             row("ADBE Stroke-0008", To::Prop("start"), Percent, Parameter),
             row("ADBE Stroke-0009", To::Prop("end"), Percent, Parameter),
-            row(
-                "ADBE Stroke-0006",
-                To::Prop("spacing"),
-                Percent,
-                Parameter,
-            ),
+            row("ADBE Stroke-0006", To::Prop("spacing"), Percent, Parameter),
             row(
                 "ADBE Stroke-0007",
                 To::Setting("paint", STROKE_PAINT_STYLES),
@@ -6371,26 +6353,126 @@ pub(super) static KINDS: &[Kind] = &[
                 Absent,
             ),
             // UI group start/end markers.
-            row("APC Shatter-0007", To::Ignore("a group of parameters"), Number, Absent),
-            row("APC Shatter-0023", To::Ignore("a group of parameters"), Number, Absent),
-            row("APC Shatter-0025", To::Ignore("a group of parameters"), Number, Absent),
-            row("APC Shatter-0035", To::Ignore("a group of parameters"), Number, Absent),
-            row("APC Shatter-0037", To::Ignore("a group of parameters"), Number, Absent),
-            row("APC Shatter-0047", To::Ignore("a group of parameters"), Number, Absent),
-            row("APC Shatter-0049", To::Ignore("a group of parameters"), Number, Absent),
-            row("APC Shatter-0057", To::Ignore("a group of parameters"), Number, Absent),
-            row("APC Shatter-0059", To::Ignore("a group of parameters"), Number, Absent),
-            row("APC Shatter-0077", To::Ignore("a group of parameters"), Number, Absent),
-            row("APC Shatter-0079", To::Ignore("a group of parameters"), Number, Absent),
-            row("APC Shatter-0097", To::Ignore("a group of parameters"), Number, Absent),
-            row("APC Shatter-0146", To::Ignore("a group of parameters"), Number, Absent),
-            row("APC Shatter-0117", To::Ignore("a group of parameters"), Number, Absent),
-            row("APC Shatter-0148", To::Ignore("a group of parameters"), Number, Absent),
-            row("APC Shatter-0133", To::Ignore("a group of parameters"), Number, Absent),
-            row("APC Shatter-0150", To::Ignore("a group of parameters"), Number, Absent),
-            row("APC Shatter-0149", To::Ignore("a group of parameters"), Number, Absent),
-            row("APC Shatter-0152", To::Ignore("a group of parameters"), Number, Absent),
-            row("APC Shatter-0159", To::Ignore("a group of parameters"), Number, Absent),
+            row(
+                "APC Shatter-0007",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0023",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0025",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0035",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0037",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0047",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0049",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0057",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0059",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0077",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0079",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0097",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0146",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0117",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0148",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0133",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0150",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0149",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0152",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0159",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
             // View, Render, Shape/Gradient/Forces/Physics/Texture layers/Light Type
             // are validated or resolved in `items::shatter_post`.
             row(
@@ -6441,7 +6523,12 @@ pub(super) static KINDS: &[Kind] = &[
                 Number,
                 Absent,
             ),
-            row("APC Shatter-0016", To::Prop("depth"), OfWidth(0.05), Parameter),
+            row(
+                "APC Shatter-0016",
+                To::Prop("depth"),
+                OfWidth(0.05),
+                Parameter,
+            ),
             row(
                 "APC Shatter-0018",
                 To::Ignore("shatter threshold"),
