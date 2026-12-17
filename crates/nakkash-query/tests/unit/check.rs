@@ -478,7 +478,7 @@ fn a_title_under_a_drifting_pivot_gets_a_fix() {
     );
     assert_eq!(
         fix_of(&r, "title"),
-        Some(r#"title at="704 500" scale=0.9"#),
+        Some(r#"title at="706 500" scale=0.9"#),
         "{r}"
     );
 }
@@ -1366,6 +1366,70 @@ fn cut_by_the_layout(from: f64) -> Vec<Measure> {
 #[case::laid_out_above_1(1.1, 110.0)]
 fn what_the_layout_cuts_is_found_under_a_push_in(#[case] from: f64, #[case] amount: f64) {
     assert_eq!(cut_by_the_layout(from), [Measure::Overshoot(amount)]);
+}
+
+/// Scenes the fuzz campaign reduced, each with a fix line that did not
+/// clear its finding: the composition's canvas or a matte cut the layer
+/// and stays as it moves, one frame bled past the canvas and another did
+/// not, frames off the canvas came onto it, or a camera saw the layer.
+/// Every fix printed now applies and clears its finding; where no one move
+/// does, none is printed.
+#[rstest]
+// `relation-fix-clears-10f24dff`
+#[case::a_3d_layer_seen_through_the_default_camera(
+    r##"{"nakkash":1,"size":"16x115","dur":"22f","layers":[{"id":"l3","shapes":[{"path":"M26.68,135.51 L29.22,138.61 L15.09,226.11 L7.95,101.1 Z"},{"stroke":"#FFFFFF"}],"3d":true,"rotate-x":1}]}"##
+)]
+// `relation-fix-clears-9416e8a5`
+#[case::a_star_cut_by_its_compositions_canvas(
+    r##"{"nakkash":1,"size":"120x62","dur":"14f","comps":{"w0":{"size":"240x124","dur":"14f","layers":[{"id":"l1","shapes":[{"group":[{"group":[{"star":78},{"gradient-stroke":[]}]}]}],"anchor":[215,81]}]}},"layers":[{"id":"l1","comp":"w0"}]}"##
+)]
+// `relation-fix-clears-8d33fd68`
+#[case::a_layer_cut_by_its_matte(
+    r##"{"nakkash":1,"size":"70x234","dur":"11f","layers":[{"id":"l0","text":"Привет","fit":"wrap 57x144","at":"43 19"},{"id":"l3","rect":"33x6","out":"spin-in","fx":[{"posterize-time":1}],"matte":"l0 luma","scale":[4,24]}]}"##
+)]
+// `relation-fix-clears-d208bbff`
+#[case::text_whose_frames_off_the_canvas_would_come_on(
+    r##"{"nakkash":1,"size":"138x76","dur":"20f","layers":[{"id":"l0","text":"1234 the Öl Привет","anim":{"anchor":[[1,[122,52.64],"in-out-cubic"],[15,[77.08,47.05],"out-sine"]]}}]}"##
+)]
+// `relation-fix-clears-44311fd8`
+#[case::a_stroke_cut_by_its_compositions_canvas(
+    r##"{"nakkash":1,"size":"78x71","dur":"23f","comps":{"w0":{"size":"312x286","dur":"23f","layers":[{"id":"l2","shapes":[{"rect":[2,56]},{"gradient-stroke":[]}],"anim":{"anchor":[[21,[89.6,144.16],"ease"]]}}]}},"layers":[{"id":"l2","comp":"w0"}]}"##
+)]
+// `relation-fix-clears-06cd94df`
+#[case::words_cut_by_their_compositions_canvas(
+    r##"{"nakkash":1,"size":"30x28","dur":"8f","comps":{"w0":{"size":"122x114","dur":"8f","layers":[{"id":"l2","text":"Öl Привет Привет"}]}},"layers":[{"id":"l2","comp":"w0"}]}"##
+)]
+// `relation-fix-clears-dc79d9be`
+#[case::a_turning_shape_wider_than_the_canvas_at_some_frames(
+    r##"{"nakkash":1,"size":"80x106","dur":"22f","layers":[{"id":"l4","shapes":[{"path":"M56.17,14.46 L76.04,15.95 L30.65,17.64 Z"},{"path":"M54.67,61.52 L28.72,83.98 L63.51,58.2 L13.04,24.59 L44.46,33.99 Z"},{"gradient-stroke":[]}],"anim":{"rotate":[[6,-0.66],[14,14,"out-in-back"]]}}]}"##
+)]
+// `relation-fix-clears-067dca43`
+#[case::a_dot_after_a_line_that_bleeds(
+    r##"{"nakkash":1,"size":"320x252","dur":"20f","layers":[{"id":"l0","shapes":[{"rect":[0,0]},{"trim":0,"anim":{"end":[[10,0.86,"out-in-cubic"],[12,0.65,"in-out-cubic"]],"start":[[14,0.65,"in-quart"]]}},{"stroke":"#FFFFFF"},{"repeater":45}],"at":"332 8"}]}"##
+)]
+// `relation-fix-clears-92c51e8e`
+#[case::a_layer_that_carries_the_camera(
+    r##"{"nakkash":1,"size":"210x312","dur":"1f","layers":[{"id":"l0","sphere":97.46},{"id":"l2","camera":true,"at":"250 362","parent":"l0"}]}"##
+)]
+// `relation-fix-clears-63` in the fuzz cases
+#[case::text_in_a_composition_larger_than_the_canvas(
+    r##"{"nakkash":1,"size":"17x153","dur":"4f","comps":{"c0":{"size":"236x284","dur":"7f","layers":[{"id":"l1","text":"1234 brown çağ"}]}},"layers":[{"id":"l1","comp":"c0"}]}"##
+)]
+fn a_printed_fix_clears_its_finding(#[case] json: &str) {
+    let before = check_json(json);
+    for v in &before.violations {
+        let Some(fix) = v.fix.as_deref() else {
+            continue;
+        };
+        let address = v.address.to_string();
+        let after = edited(json, fix);
+        let left: Vec<_> = after
+            .violations
+            .iter()
+            .filter(|w| w.code == v.code && w.address.to_string() == address)
+            .collect();
+        assert!(left.is_empty(), "{fix}\n{after}");
+    }
 }
 
 /// A camera is not measured by the layout rules: it draws nothing, so it

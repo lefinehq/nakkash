@@ -8,7 +8,7 @@
 //!
 //! [D79]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D079-an-edit-checks-only-what-it-can-change.md
 
-use crate::fix::{self, Frame, Sweep};
+use crate::fix::{self, Frame, Seen, Sweep};
 use crate::intent::intended;
 use crate::report::{Code, Measure, Report, Severity, Violation};
 use crate::rules::push_in::{Canvases, before_push_in};
@@ -376,8 +376,9 @@ struct Look {
     /// What each layout rule finds at the frame, parallel to [`RULES`].
     found: Vec<Option<Overshoot>>,
     /// Where the layout rules measure it, when it draws, and its parents'
-    /// transform to the canvas there: what a fix hint moves.
-    placed: Option<(Sweep, Affine)>,
+    /// transform to the canvas there, `None` when a camera sees it: what a
+    /// fix hint moves.
+    placed: Option<(Sweep, Option<Affine>)>,
     /// Its own box on the canvas when it is placed, before any clip or
     /// mask: what tells a copy of a layer ([`copy_box`]).
     own: Option<Rect>,
@@ -441,11 +442,18 @@ fn look(
         let parent = measured.transform * local_transform(&measured.node.values).inverse();
         let [x, y] = measured.node.values[Prop::POSITION.index()].as_point()?;
         let anchor = parent * Point::new(x, y);
-        let whole = measured.drawn()?;
-        let sweep = Sweep::of(shows(measured)?, whole, anchor, bounds::bleeds(measured));
-        Some((sweep, parent))
+        // Only a frame that can show is measured, so only it must move.
+        shows(measured)?;
+        let seen = Seen {
+            bounds: measured.bounds(),
+            masked: measured.masked,
+            clip: measured.clip,
+            anchor,
+        };
+        let sweep = Sweep::of(seen, bounds::bleeds(measured));
+        Some((sweep, (!measured.projected).then_some(parent)))
     });
-    let own = placed.map(|_| measured.bounds());
+    let own = placed.as_ref().map(|_| measured.bounds());
     let sample = sample(frame, visit, blurred[visit.index]);
     let inks = text_hold::may_hold(&sample).then(|| {
         let inks = laid[visit.index].get_or_init(|| overlap::layout_inks(visit));
@@ -931,8 +939,13 @@ impl LayerScan {
     /// Feeds the layer's look at `frame` to every rule and to the sweep, and
     /// says whether it catches the eye over the step to it and, when it is
     /// text being read, where its glyphs draw.
-    fn observe(&mut self, frame: u32, look: Look, graph: &SceneGraph) -> (bool, Option<Vec<Rect>>) {
-        self.layout(frame, &look, graph);
+    fn observe(
+        &mut self,
+        frame: u32,
+        mut look: Look,
+        graph: &SceneGraph,
+    ) -> (bool, Option<Vec<Rect>>) {
+        self.layout(frame, &mut look, graph);
         self.pin.observe(frame, look.pin);
         let now = look.sample;
         let before = self.previous.take().filter(|b| b.frame + 1 == frame);
@@ -948,7 +961,7 @@ impl LayerScan {
     }
 
     /// Feeds the layer's look at `frame` to the layout rules and the sweep.
-    fn layout(&mut self, frame: u32, look: &Look, graph: &SceneGraph) {
+    fn layout(&mut self, frame: u32, look: &mut Look, graph: &SceneGraph) {
         let drawn = look.drawn;
         let (width, height) = (graph.root.width, graph.root.height);
         // Off the canvas: on or past one of its edges, so a box of no size
@@ -966,13 +979,16 @@ impl LayerScan {
         for (scan, found) in self.runs.iter_mut().zip(&look.found) {
             scan.observe(frame, place, *found, brief);
         }
-        if let Some((seen, parent)) = look.placed {
+        if let Some((seen, parent)) = look.placed.take() {
             self.frame = self.frame.and(parent);
             let sweep = match place {
                 Place::Off => &mut self.off_sweep,
                 _ => &mut self.sweep,
             };
-            *sweep = Some(sweep.map_or(seen, |so_far| so_far.and(seen)));
+            match sweep {
+                Some(so_far) => so_far.add(seen),
+                None => *sweep = Some(seen),
+            }
         }
         if let Some(own) = look.own {
             self.own = Some(self.own.map_or(own, |so_far| so_far.union(own)));
@@ -1003,13 +1019,15 @@ impl LayerScan {
                 continue;
             }
             failed.push(rule.code);
-            let fix = self
-                .sweep
-                .or(self.off_sweep)
-                .zip(placed)
-                .and_then(|(sweep, placed)| {
-                    fix::hint(rule, sweep, self.frame, address, placed, graph)
-                });
+            // The frames off the canvas are moved too: when the layer comes
+            // onto it, they must stay off or land as well.
+            let (sweep, off) = match &self.sweep {
+                Some(on) => (Some(on), self.off_sweep.as_ref()),
+                None => (self.off_sweep.as_ref(), None),
+            };
+            let fix = sweep.zip(placed).and_then(|(sweep, placed)| {
+                fix::hint(rule, sweep, off, self.frame, address, placed, graph)
+            });
             let violations = runs
                 .into_iter()
                 .map(|run| run.into_violation(rule, address, fix.clone()));
