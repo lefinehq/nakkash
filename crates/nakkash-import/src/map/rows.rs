@@ -643,12 +643,14 @@ const EXPOSURE_SPACES: &[(i64, &str)] = &[(0, "linear"), (1, "gamma")];
 // The scene's particle units per one of CC Particle Systems II's: births
 // a second per unit of birth rate, px a second (and a second per second)
 // per unit of velocity and gravity, drag a second per unit of resistance,
-// px per unit of size. Read off the corpus's reference frames.
+// px per unit of size and per unit of the producer's radius. Read off the
+// corpus's reference frames.
 const CC_RATE: f64 = 120.0;
 const CC_SPEED: f64 = 800.0;
 const CC_GRAVITY: f64 = 250.0;
 const CC_RESISTANCE: f64 = 0.138;
 const CC_SIZE: f64 = 100.0;
+const CC_RADIUS: f64 = 10.0;
 // Legacy Gaussian Blur (`ADBE Gaussian Blur`) blurs at ~0.4 px sigma per
 // unit of blurriness versus 0.3 px for `ADBE Gaussian Blur 2` and
 // `ADBE Fast Blur` (`SIGMA_PER_BLURRINESS = 0.3`).
@@ -3663,13 +3665,13 @@ pub(super) static KINDS: &[Kind] = &[
             row(
                 "CC Particle Systems II-0005",
                 To::Prop("radius-x"),
-                Number,
+                Times(CC_RADIUS),
                 Parameter,
             ),
             row(
                 "CC Particle Systems II-0006",
                 To::Prop("radius-y"),
-                Number,
+                Times(CC_RADIUS),
                 Parameter,
             ),
             row(

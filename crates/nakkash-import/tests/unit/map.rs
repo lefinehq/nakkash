@@ -730,6 +730,23 @@ mod effects {
         }
     }
 
+    /// The particle producer's radii are in units of 10 px, read
+    /// off m563's comets and m827's bursts and logo reveal (D221).
+    #[test]
+    fn a_producer_radius_is_ten_px_a_unit() {
+        let import = imported(vec![group(
+            "CC Particle Systems II",
+            vec![
+                Child::Property(number("CC Particle Systems II-0005", 5.0)),
+                Child::Property(number("CC Particle Systems II-0006", 2.5)),
+            ],
+        )])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"][0];
+        assert_eq!(fx["radius-x"].as_f64(), Some(50.0), "{fx}");
+        assert_eq!(fx["radius-y"].as_f64(), Some(25.0), "{fx}");
+    }
+
     /// The channel menu and the sliders of a levels effect only show the
     /// levels its data keeps: without data, the effect changes nothing.
     #[test]
