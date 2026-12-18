@@ -4,6 +4,12 @@ Status: Draft · 2026-11-29
 
 nakkash is built from source for now: clone the repository and build the `nakkash` command with the Rust toolchain. The result is one binary that checks, edits and renders scenes, with nothing else to install. Published binaries and packages are planned ([Rendering](../design/rendering.md#install-and-distribution)).
 
+## Try in Google Colab (zero install)
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/lefinehq/nakkash/blob/main/notebooks/nakkash_colab.ipynb)
+
+Open the [interactive Colab notebook](../../notebooks/README.md) to try nakkash in a browser with no local setup. On Linux runtimes it fetches a prebuilt binary when published (or builds once from source) and runs `nakkash codecs fetch` ([D184](../design/decisions/D184-h-264-on-linux-from-a-fetched-library.md)) for fast H.264 encoding.
+
 ## What you need
 
 - **Git**, to clone the repository.

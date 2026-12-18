@@ -1,0 +1,1 @@
+- Zero-install Google Colab interactive demo and reproducible benchmark notebook (`notebooks/nakkash_colab.ipynb`), with prebuilt-release-first install, automatic H.264 codec setup (`nakkash codecs fetch`, [D184](docs/design/decisions/D184-h-264-on-linux-from-a-fetched-library.md)), interactive scene/variant workflows, and a validation suite (`notebooks/validate_notebook.py`).

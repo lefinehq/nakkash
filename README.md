@@ -28,6 +28,10 @@ More: [showcase](examples/showcase/README.md) · [advanced examples](examples/ad
 
 ## Try it
 
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/lefinehq/nakkash/blob/main/notebooks/nakkash_colab.ipynb)
+
+Try nakkash in a browser with nothing to install in the [Colab interactive demo and benchmark notebook](notebooks/README.md), or build from source locally:
+
 ```
 cargo run -q -p nakkash-cli -- render examples/launch.json --out /tmp/launch.mp4
 ```

@@ -9,6 +9,7 @@ nakkash is an open-source engine for making motion graphics and video. It is des
 3. [For agents](guide/for-agents.md): install the agent skill, and the loop, exit codes and output an agent works with.
 4. [Gallery](guide/gallery.md): films rendered from scene files in this repository.
 5. [Questions](guide/faq.md) and [Troubleshooting](guide/troubleshooting.md).
+6. [Interactive Colab notebook](../notebooks/README.md): try nakkash in a browser with no local install and run the benchmarks.
 
 The command line and the scene catalogue are also published as reference pages generated from the code, on the documentation site, which `site/` builds from this folder.
 
