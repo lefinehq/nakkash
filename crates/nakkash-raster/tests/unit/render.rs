@@ -441,6 +441,89 @@ fn the_transform_effect_moves_and_fades_the_content_wherever_it_stands() {
     }
 }
 
+#[rstest]
+#[case::drawn_with_the_content(vec![])]
+#[case::moving_pixels(vec![Effect::new("invert", &[]).unwrap()])]
+fn the_transform_effect_takes_the_box_where_it_moves_it(#[case] before: Vec<Effect>) {
+    // A 4 by 4 box, its content running past it, scaled up twice about its
+    // centre: the box shows 8 wide, cut to what the box held before the
+    // move (D224), whether the move is drawn with the content or moves the
+    // pixels after an effect that reads them.
+    let wide = Node::Path(PathDraw {
+        path: Rect::new(-8.0, -8.0, 24.0, 24.0).to_path(0.1),
+        paint: Paint::Solid(Color::WHITE),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let mut effects = before;
+    effects.push(transform([8.0, 8.0], [8.0, 8.0], [2.0, 2.0], 1.0));
+    let frame = Frame {
+        nodes: vec![Node::Layer(Layer {
+            effects,
+            bounds: Some(Rect::new(6.0, 6.0, 10.0, 10.0)),
+            clip: Some(Clip::Rect(Rect::new(6.0, 6.0, 10.0, 10.0))),
+            ..Layer::new(vec![wide])
+        })],
+        ..Frame::default()
+    };
+    let image = render_with(&frame, 16, 16, RenderOptions::GOLDEN).unwrap();
+    // A pixel in from the edge, which a move of pixels resamples soft.
+    for (x, y) in [(5, 5), (10, 10), (5, 10), (8, 8)] {
+        assert_eq!(image.pixel(x, y).unwrap()[3], 255, "({x}, {y}) inside");
+    }
+    for (x, y) in [(3, 8), (12, 8), (8, 3), (8, 12), (1, 1)] {
+        assert_eq!(image.pixel(x, y).unwrap()[3], 0, "({x}, {y}) outside");
+    }
+}
+
+#[test]
+fn a_turning_transform_effect_shows_its_box_turned_not_the_box_round_it() {
+    // A square box turned 45° about its centre shows as a diamond: the
+    // corners of the box around it stay clear.
+    let wide = Node::Path(PathDraw {
+        path: Rect::new(-16.0, -16.0, 32.0, 32.0).to_path(0.1),
+        paint: Paint::Solid(Color::WHITE),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let turned = Effect::new(
+        "transform",
+        &[
+            ("position", ParamValue::Point([8.0, 8.0])),
+            ("anchor", ParamValue::Point([8.0, 8.0])),
+            ("rotate", ParamValue::Number(45.0)),
+        ],
+    )
+    .unwrap();
+    let frame = Frame {
+        nodes: vec![Node::Layer(Layer {
+            effects: vec![turned],
+            bounds: Some(Rect::new(4.0, 4.0, 12.0, 12.0)),
+            clip: Some(Clip::Rect(Rect::new(4.0, 4.0, 12.0, 12.0))),
+            ..Layer::new(vec![wide])
+        })],
+        ..Frame::default()
+    };
+    let image = render_with(&frame, 16, 16, RenderOptions::GOLDEN).unwrap();
+    // The diamond's tips reach 8 · √2 / 2 ≈ 5.66 px from the centre; a
+    // corner of the box before the turn and of the box round the diamond
+    // are clear.
+    assert_eq!(image.pixel(8, 4).unwrap()[3], 255);
+    assert_eq!(image.pixel(8, 8).unwrap()[3], 255);
+    assert_eq!(image.pixel(4, 4).unwrap()[3], 0);
+    assert_eq!(image.pixel(3, 3).unwrap()[3], 0);
+}
+
+#[test]
+fn a_mixed_transform_effect_grows_the_box_to_hold_both() {
+    let moved = transform([20.0, 0.0], [0.0, 0.0], [1.0, 1.0], 1.0);
+    let bounds = Rect::new(0.0, 0.0, 10.0, 10.0);
+    assert_eq!(moved.grown(bounds), Rect::new(20.0, 0.0, 30.0, 10.0));
+    let mixed = moved.with_mix(0.5).unwrap();
+    assert_eq!(mixed.grown(bounds), Rect::new(0.0, 0.0, 30.0, 10.0));
+    // One that does not move reaches nowhere, so it cuts nothing first.
+    let still = transform([0.0, 0.0], [0.0, 0.0], [1.0, 1.0], 0.5);
+    assert!(matches!(still.reach(), crate::Reach::Within(0.0)));
+}
+
 #[test]
 fn transform_effects_apply_in_order_each_moving_what_the_last_moved() {
     let effects = [

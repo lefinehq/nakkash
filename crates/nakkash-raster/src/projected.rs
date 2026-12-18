@@ -215,7 +215,10 @@ fn after_effects(
             .enumerate()
             .fold((extent, bounds), |(drawn, bounds), (at, effect)| {
                 if let Some(movement) = effect.movement() {
-                    return (drawn.moved(movement.transform), bounds);
+                    return (
+                        drawn.moved(movement.transform),
+                        bounds.map(|b| effect.grown(b)),
+                    );
                 }
                 if effect.pins() {
                     let before = |layer: &Layer| match layer.clip_after(&effects[..at]) {

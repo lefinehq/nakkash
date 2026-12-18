@@ -2233,8 +2233,9 @@ impl<'a> Painter<'a> {
         // An effect that draws beyond the box grows the clip the layer
         // shows within, and a drawing moved for motion blur shows within
         // none, so the content is cut to its own clip first.
-        let clipped = match (&layer.clip, steps.grows) {
-            (Some(clip), true) => Some(self.coverage(clip, transform)),
+        // Moves drawn with the content take its clip with it.
+        let clipped = match (layer.clip_after(steps.drawing), steps.grows) {
+            (Some(clip), true) => Some(self.coverage(&clip, transform)),
             _ => None,
         };
         match (self.cut(&layer.masks, at, pixels.is_held())?, self.accel) {

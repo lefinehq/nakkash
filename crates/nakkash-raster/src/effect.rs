@@ -537,7 +537,7 @@ pub const EFFECTS: &[EffectSpec] = &[
             },
         ],
         doc: "moves, scales, turns, shears and fades the content inside the layer",
-        reach: stays,
+        reach: moved_box,
         apply: Apply::Move(transform),
     },
     EffectSpec {
@@ -5176,7 +5176,13 @@ impl Effect {
                 bounds.x1 + f64::from(right),
                 bounds.y1 + f64::from(bottom),
             ),
-            Reach::Grows(Growth::To(grow)) => grow(bounds, &self.values),
+            // A move mixed with what it moved shows both.
+            Reach::Grows(Growth::To(grow)) => match self.movement() {
+                None if matches!(self.spec.apply, Apply::Move(_)) => {
+                    grow(bounds, &self.values).union(bounds)
+                }
+                _ => grow(bounds, &self.values),
+            },
             _ => bounds,
         }
     }
@@ -5456,6 +5462,29 @@ fn transform(values: &[ParamValue]) -> Move {
             * Affine::translate(-point(*anchor)),
         opacity: *opacity,
     }
+}
+
+/// The reach of the `transform` effect: the layer's box goes where the
+/// move takes it, as the original draws a moved layer past its own box
+/// rather than cutting it there: a nested composition scaled up by the
+/// effect shows taller than the composition (m592, [D224]). Its content is
+/// cut to its box first ([`Layer::cut_to_clip_first`]), and the clip it
+/// shows within is that box moved ([`Layer::shown_clip`]). A move that
+/// leaves the content where it is reaches nowhere.
+///
+/// [`Layer::cut_to_clip_first`]: crate::Layer
+/// [`Layer::shown_clip`]: crate::Layer::shown_clip
+/// [D224]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D224-a-transform-effect-takes-the-layer-box-where-it-moves.md
+fn moved_box(values: &[ParamValue]) -> Reach {
+    match transform(values).transform == Affine::IDENTITY {
+        true => Reach::Within(0.0),
+        false => Reach::Grows(Growth::To(moved_bounds)),
+    }
+}
+
+/// The box `bounds` once the `transform` effect with `values` has moved it.
+fn moved_bounds(bounds: Rect, values: &[ParamValue]) -> Rect {
+    transform(values).transform.transform_rect_bbox(bounds)
 }
 
 /// The reach of an effect that changes pixels only where they are.

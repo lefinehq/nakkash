@@ -431,13 +431,11 @@ impl Layer {
         if !grow(effects) {
             return Some(clip.clone());
         }
-        let outline = match clip {
-            Clip::Rect(rect) => *rect,
-            Clip::Path(path, _) => path.bounding_box(),
-        };
-        Some(Clip::Rect(
-            effects.iter().fold(outline, |b, effect| effect.grown(b)),
-        ))
+        Some(
+            effects
+                .iter()
+                .fold(clip.clone(), |clip, effect| clip.after(effect)),
+        )
     }
 
     /// Whether an effect of it draws beyond its box.
@@ -464,6 +462,35 @@ impl Layer {
 }
 
 impl Clip {
+    /// The clip once `effect` has run: where a move takes it, outline and
+    /// all, or the box it grows its box to; itself when it grows nothing.
+    fn after(self, effect: &Effect) -> Clip {
+        if !grow(std::slice::from_ref(effect)) {
+            return self;
+        }
+        if let Some(movement) = effect.movement() {
+            return self.moved(movement.transform);
+        }
+        let outline = match &self {
+            Clip::Rect(rect) => *rect,
+            Clip::Path(path, _) => path.bounding_box(),
+        };
+        Clip::Rect(effect.grown(outline))
+    }
+
+    /// The clip moved by `transform`: a rectangle stays one under a move
+    /// that neither turns nor shears it.
+    fn moved(self, transform: Affine) -> Clip {
+        let [_, b, c, ..] = transform.as_coeffs();
+        match self {
+            Clip::Rect(rect) if b == 0.0 && c == 0.0 => {
+                Clip::Rect(transform.transform_rect_bbox(rect))
+            }
+            Clip::Rect(rect) => Clip::Path(transform * rect.to_path(0.1), FillRule::NonZero),
+            Clip::Path(path, rule) => Clip::Path(transform * path, rule),
+        }
+    }
+
     /// The clip as an outline and the rule that says what is inside.
     pub(crate) fn outline(&self) -> (BezPath, FillRule) {
         match self {
