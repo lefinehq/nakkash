@@ -1200,7 +1200,13 @@ impl<'a> Painter<'a> {
             }
             return self.finished(layer, parent);
         }
-        let steps = Steps::of(layer, children_floated(layer, self.floats()));
+        // A layer that holds one drawn on its own px is laid in floats when
+        // the context would otherwise hold it open ([D122]).
+        let holds_own = self.floats()
+            && self.open == 0
+            && layer.is_isolated()
+            && projected::holds_own_px(&layer.children, parent * layer.transform);
+        let steps = Steps::of(layer, children_floated(layer, self.floats()) || holds_own);
         // A transparent layer draws nothing, effects included.
         let opacity = layer.opacity * steps.moved.opacity;
         if opacity <= 0.0 {
@@ -1264,7 +1270,7 @@ impl<'a> Painter<'a> {
             !floated || self.open == 0,
             "a layer laid in floats sits in no layer open in the context"
         );
-        if (self.floats() && makes_pixels(layer)) || blends_with_canvas || floated {
+        if (self.floats() && makes_pixels(layer)) || blends_with_canvas || floated || holds_own {
             return self.floated(layer, &steps, opacity, parent);
         }
         self.pending = true;
@@ -1867,7 +1873,9 @@ impl<'a> Painter<'a> {
         let Some((path, rule)) = clip.map(Clip::outline) else {
             return self.content(layer, steps, local, parent);
         };
-        if (self.floats() && makes_pixels(layer)) || laid_in_floats(layer) {
+        let holds_own =
+            self.floats() && self.open == 0 && projected::holds_own_px(&layer.children, local);
+        if (self.floats() && makes_pixels(layer)) || laid_in_floats(layer) || holds_own {
             // Its content is laid on the buffer's float canvas, cut to the
             // clip there.
             let mut alone = self.alone();
