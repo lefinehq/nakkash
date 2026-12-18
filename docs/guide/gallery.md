@@ -12,6 +12,8 @@ Long films in several acts, each act a composition, with something meaningful mo
 |:---:|:---:|:---:|
 | [![Product launch](../media/showcase/product-launch.gif)](../../examples/showcase/README.md#product-launch) | [![Brand identity system](../media/showcase/brand-system.gif)](../../examples/showcase/README.md#brand-identity-system) | [![Data story](../media/showcase/data-story.gif)](../../examples/showcase/README.md#data-story) |
 | [Product launch](../../examples/showcase/README.md#product-launch) | [Brand identity system](../../examples/showcase/README.md#brand-identity-system) | [Data story](../../examples/showcase/README.md#data-story) |
+| [![4K launch film](../media/showcase/launch-film-4k.gif)](../../examples/showcase/README.md#4k-launch-film) | [![4K comparison reel](../media/showcase/comparison-race-4k.gif)](../../examples/showcase/README.md#4k-side-by-side-comparison-reel) | [![Vertical comparison reel](../media/showcase/comparison-split-vertical.gif)](../../examples/showcase/README.md#vertical-side-by-side-comparison-reel) |
+| [4K launch film](../../examples/showcase/README.md#4k-launch-film) | [4K comparison reel](../../examples/showcase/README.md#4k-side-by-side-comparison-reel) | [Vertical comparison reel](../../examples/showcase/README.md#vertical-side-by-side-comparison-reel) |
 
 ## Advanced examples
 

@@ -1,0 +1,2189 @@
+{
+  "nakkash": 1,
+  "size": "3840x2160",
+  "fps": 30,
+  "dur": "450f",
+  "bg": "#08080A",
+  "shutter": "180 -90 8",
+  "presets": {
+    "grow": {
+      "opacity": 0,
+      "scale": 0.9
+    }
+  },
+  "labels": {
+    "race": "0f",
+    "scorecard": "252f"
+  },
+  "comps": {
+    "title_card_brief": {
+      "size": "1920x1080",
+      "dur": "8s",
+      "layers": [
+        {
+          "id": "paper",
+          "rect": "1920x1080",
+          "fill": "#F4F1EA",
+          "at": "center center"
+        },
+        {
+          "id": "card",
+          "rect": "1240x600 r40",
+          "fill": "#1D3557",
+          "at": "center center",
+          "in": "grow 18f out-cubic"
+        },
+        {
+          "id": "title",
+          "text": "The Quiet Season",
+          "font": "Inter Variable 120 800",
+          "fill": "#FFFFFF",
+          "at": "center 500",
+          "span": "9f-8s",
+          "offset": "9f",
+          "in": "fade-up 60px 18f out-cubic"
+        },
+        {
+          "id": "rule",
+          "rect": "240x8 r4",
+          "fill": "#E9C46A",
+          "at": "center 600",
+          "anim": {
+            "scale-x": "0 -> 1 @15f-27f out-cubic"
+          }
+        },
+        {
+          "id": "subtitle",
+          "text": "A film in four chapters",
+          "font": "Inter Variable 48 500",
+          "fill": "#D8E2EC",
+          "at": "center 680",
+          "span": "16f-8s",
+          "offset": "16f",
+          "in": "fade 12f out-cubic"
+        }
+      ]
+    },
+    "race": {
+      "size": "3840x2160",
+      "dur": "264f",
+      "layers": [
+        {
+          "id": "race-kicker",
+          "text": "1:1 WALL-CLOCK COLD RENDER RACE · 01-TITLE-CARD (5 S 1080P)",
+          "font": "Inter Variable 34 600",
+          "fill": "#60A5FA",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            260,
+            180
+          ],
+          "style": {
+            "tracking": 140
+          },
+          "offset": "-6f",
+          "in": "fade 8f out-cubic"
+        },
+        {
+          "id": "race-title",
+          "text": "Cold render & RSS on Apple M4 Max",
+          "font": "Inter Variable 76 800",
+          "fill": "#FFFFFF",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            260,
+            276
+          ],
+          "style": {
+            "tracking": -12
+          },
+          "offset": "-6f",
+          "in": "rise 24px 10f cubic(.16,1,.3,1)"
+        },
+        {
+          "id": "race-meta",
+          "text": "VideoToolbox H.264 vs ffmpeg H.264",
+          "font": "Inter Variable 32 500",
+          "fill": "#A1A1AA",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            3580,
+            276
+          ],
+          "style": {
+            "align": "right"
+          },
+          "offset": "-6f",
+          "in": "fade 8f out-cubic"
+        },
+        {
+          "id": "timeline-card",
+          "at": "1920 1760",
+          "shapes": [
+            {
+              "rect": [
+                3320,
+                420
+              ],
+              "round": 32
+            },
+            {
+              "stroke": "#262938",
+              "width": 3
+            },
+            {
+              "fill": "#12131A"
+            }
+          ]
+        },
+        {
+          "id": "timeline-ticks",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "shapes": [
+            {
+              "group": [
+                {
+                  "path": "M620.0,1600 L620.0,1915"
+                },
+                {
+                  "stroke": "#222638",
+                  "width": 2
+                }
+              ]
+            },
+            {
+              "group": [
+                {
+                  "path": "M1090.0,1600 L1090.0,1915"
+                },
+                {
+                  "stroke": "#222638",
+                  "width": 2
+                }
+              ]
+            },
+            {
+              "group": [
+                {
+                  "path": "M1560.0,1600 L1560.0,1915"
+                },
+                {
+                  "stroke": "#222638",
+                  "width": 2
+                }
+              ]
+            },
+            {
+              "group": [
+                {
+                  "path": "M2030.0,1600 L2030.0,1915"
+                },
+                {
+                  "stroke": "#222638",
+                  "width": 2
+                }
+              ]
+            },
+            {
+              "group": [
+                {
+                  "path": "M2500.0,1600 L2500.0,1915"
+                },
+                {
+                  "stroke": "#222638",
+                  "width": 2
+                }
+              ]
+            },
+            {
+              "group": [
+                {
+                  "path": "M2970.0,1600 L2970.0,1915"
+                },
+                {
+                  "stroke": "#222638",
+                  "width": 2
+                }
+              ]
+            },
+            {
+              "group": [
+                {
+                  "path": "M3440.0,1600 L3440.0,1915"
+                },
+                {
+                  "stroke": "#222638",
+                  "width": 2
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "tl-axis-0",
+          "text": "0 s",
+          "font": "Inter Variable 28 600",
+          "fill": "#A1A1AA",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            620.0,
+            1948
+          ],
+          "style": {
+            "align": "center"
+          }
+        },
+        {
+          "id": "tl-axis-1",
+          "text": "1 s",
+          "font": "Inter Variable 28 600",
+          "fill": "#A1A1AA",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            1090.0,
+            1948
+          ],
+          "style": {
+            "align": "center"
+          }
+        },
+        {
+          "id": "tl-axis-2",
+          "text": "2 s",
+          "font": "Inter Variable 28 600",
+          "fill": "#A1A1AA",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            1560.0,
+            1948
+          ],
+          "style": {
+            "align": "center"
+          }
+        },
+        {
+          "id": "tl-axis-3",
+          "text": "3 s",
+          "font": "Inter Variable 28 600",
+          "fill": "#A1A1AA",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            2030.0,
+            1948
+          ],
+          "style": {
+            "align": "center"
+          }
+        },
+        {
+          "id": "tl-axis-4",
+          "text": "4 s",
+          "font": "Inter Variable 28 600",
+          "fill": "#A1A1AA",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            2500.0,
+            1948
+          ],
+          "style": {
+            "align": "center"
+          }
+        },
+        {
+          "id": "tl-axis-5",
+          "text": "5 s",
+          "font": "Inter Variable 28 600",
+          "fill": "#A1A1AA",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            2970.0,
+            1948
+          ],
+          "style": {
+            "align": "center"
+          }
+        },
+        {
+          "id": "tl-axis-6",
+          "text": "6 s",
+          "font": "Inter Variable 28 600",
+          "fill": "#A1A1AA",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            3440.0,
+            1948
+          ],
+          "style": {
+            "align": "center"
+          }
+        },
+        {
+          "id": "col-nakkash-card",
+          "at": "780 930",
+          "shapes": [
+            {
+              "rect": [
+                1040,
+                1140
+              ],
+              "round": 32
+            },
+            {
+              "stroke": "#262938",
+              "width": 3
+            },
+            {
+              "fill": "#12131A"
+            }
+          ]
+        },
+        {
+          "id": "col-nakkash-head",
+          "text": "nakkash",
+          "font": "Inter Variable 54 800",
+          "fill": "#FFFFFF",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            300,
+            465
+          ]
+        },
+        {
+          "id": "col-nakkash-ver",
+          "text": "f2646c077b · 299 tok",
+          "font": "Inter Variable 30 500",
+          "fill": "#A1A1AA",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            1260,
+            465
+          ],
+          "style": {
+            "align": "right"
+          }
+        },
+        {
+          "id": "vp-nakkash-wait",
+          "at": "780 790",
+          "span": "0f-38f",
+          "shapes": [
+            {
+              "rect": [
+                960,
+                540
+              ],
+              "round": 18
+            },
+            {
+              "stroke": "#2B3044",
+              "width": 3
+            },
+            {
+              "fill": "#0C0E14"
+            }
+          ]
+        },
+        {
+          "id": "vp-nakkash-status",
+          "text": "RENDERING",
+          "font": "Inter Variable 36 700",
+          "fill": "#A1A1AA",
+          "at": "780 760",
+          "style": {
+            "align": "center",
+            "tracking": 120
+          },
+          "span": "0f-38f"
+        },
+        {
+          "id": "vp-nakkash-prog-track",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "shapes": [
+            {
+              "path": "M480.0,840.0 L1080.0,840.0"
+            },
+            {
+              "stroke": "#1D2234",
+              "width": 14,
+              "cap": "round"
+            }
+          ],
+          "span": "0f-38f"
+        },
+        {
+          "id": "vp-nakkash-prog",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "shapes": [
+            {
+              "path": "M480.0,840.0 L1080.0,840.0"
+            },
+            {
+              "stroke": "#34D399",
+              "width": 14,
+              "cap": "round"
+            },
+            {
+              "trim": 0,
+              "start": 0,
+              "anim": {
+                "end": "0 -> 1 @24f-38f"
+              }
+            }
+          ],
+          "span": "0f-38f"
+        },
+        {
+          "id": "vp-nakkash-live",
+          "comp": "title_card_brief",
+          "at": "780 790",
+          "scale": 0.5,
+          "span": "38f-264f",
+          "offset": "38f"
+        },
+        {
+          "id": "badge-nakkash-wait",
+          "at": "510 1165",
+          "span": "0f-38f",
+          "shapes": [
+            {
+              "rect": [
+                420,
+                74
+              ],
+              "round": 37
+            },
+            {
+              "stroke": "#2B3044",
+              "width": 2
+            },
+            {
+              "fill": "#161822"
+            }
+          ]
+        },
+        {
+          "id": "badge-nakkash-wait-txt",
+          "text": "ACTIVE...",
+          "font": "Inter Variable 32 700",
+          "fill": "#A1A1AA",
+          "at": "510 1165",
+          "style": {
+            "align": "center",
+            "tracking": 80
+          },
+          "span": "0f-38f"
+        },
+        {
+          "id": "badge-nakkash-done",
+          "at": "560 1165",
+          "span": "38f-264f",
+          "offset": "38f",
+          "in": "pop 8f out-back(1)",
+          "shapes": [
+            {
+              "rect": [
+                520,
+                74
+              ],
+              "round": 37
+            },
+            {
+              "stroke": "#34D399",
+              "width": 3
+            },
+            {
+              "fill": "#0B2E24"
+            }
+          ]
+        },
+        {
+          "id": "badge-nakkash-done-txt",
+          "text": "DONE · 0.47 s",
+          "font": "Inter Variable 32 700",
+          "fill": "#34D399",
+          "at": "560 1165",
+          "style": {
+            "align": "center",
+            "tracking": 40
+          },
+          "span": "38f-264f",
+          "offset": "38f",
+          "in": "pop 8f out-back(1)"
+        },
+        {
+          "id": "rss-nakkash-lbl",
+          "text": "PEAK RSS",
+          "font": "Inter Variable 28 600",
+          "fill": "#A1A1AA",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            300,
+            1300
+          ]
+        },
+        {
+          "id": "rss-nakkash-val",
+          "text": "317 MiB",
+          "font": "Inter Variable 40 800",
+          "fill": "#FFFFFF",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            1260,
+            1300
+          ],
+          "style": {
+            "align": "right"
+          }
+        },
+        {
+          "id": "rss-nakkash-bar-track",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "shapes": [
+            {
+              "path": "M300.0,1350.0 L372.5,1350.0"
+            },
+            {
+              "stroke": "#1D2030",
+              "width": 22,
+              "cap": "round"
+            }
+          ]
+        },
+        {
+          "id": "rss-nakkash-bar",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "shapes": [
+            {
+              "path": "M300.0,1350.0 L372.5,1350.0"
+            },
+            {
+              "stroke": "#34D399",
+              "width": 22,
+              "cap": "round"
+            },
+            {
+              "trim": 0,
+              "start": 0,
+              "anim": {
+                "end": "0 -> 1 @10f-44f cubic(.16,1,.3,1)"
+              }
+            }
+          ]
+        },
+        {
+          "id": "tl-nakkash-lbl",
+          "text": "nakkash",
+          "font": "Inter Variable 34 700",
+          "fill": "#34D399",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            330,
+            1662
+          ]
+        },
+        {
+          "id": "tl-nakkash-bar",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "shapes": [
+            {
+              "path": "M620.0,1650.0 L838.5,1650.0"
+            },
+            {
+              "stroke": "#34D399",
+              "width": 28,
+              "cap": "round"
+            },
+            {
+              "trim": 0,
+              "start": 0,
+              "anim": {
+                "end": "0 -> 1 @24f-38f"
+              }
+            }
+          ]
+        },
+        {
+          "id": "tl-nakkash-time",
+          "text": "0.47 s",
+          "font": "Inter Variable 32 700",
+          "fill": "#FFFFFF",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            864.55,
+            1661
+          ],
+          "span": "38f-264f",
+          "offset": "38f",
+          "in": "fade 6f out-cubic"
+        },
+        {
+          "id": "col-hyperframes-card",
+          "at": "1920 930",
+          "shapes": [
+            {
+              "rect": [
+                1040,
+                1140
+              ],
+              "round": 32
+            },
+            {
+              "stroke": "#262938",
+              "width": 3
+            },
+            {
+              "fill": "#12131A"
+            }
+          ]
+        },
+        {
+          "id": "col-hyperframes-head",
+          "text": "HyperFrames",
+          "font": "Inter Variable 54 800",
+          "fill": "#FFFFFF",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            1440,
+            465
+          ]
+        },
+        {
+          "id": "col-hyperframes-ver",
+          "text": "0.10.46 · 775 tok",
+          "font": "Inter Variable 30 500",
+          "fill": "#A1A1AA",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            2400,
+            465
+          ],
+          "style": {
+            "align": "right"
+          }
+        },
+        {
+          "id": "vp-hyperframes-wait",
+          "at": "1920 790",
+          "span": "0f-107f",
+          "shapes": [
+            {
+              "rect": [
+                960,
+                540
+              ],
+              "round": 18
+            },
+            {
+              "stroke": "#2B3044",
+              "width": 3
+            },
+            {
+              "fill": "#0C0E14"
+            }
+          ]
+        },
+        {
+          "id": "vp-hyperframes-status",
+          "text": "RENDERING",
+          "font": "Inter Variable 36 700",
+          "fill": "#A1A1AA",
+          "at": "1920 760",
+          "style": {
+            "align": "center",
+            "tracking": 120
+          },
+          "span": "0f-107f"
+        },
+        {
+          "id": "vp-hyperframes-prog-track",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "shapes": [
+            {
+              "path": "M1620.0,840.0 L2220.0,840.0"
+            },
+            {
+              "stroke": "#1D2234",
+              "width": 14,
+              "cap": "round"
+            }
+          ],
+          "span": "0f-107f"
+        },
+        {
+          "id": "vp-hyperframes-prog",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "shapes": [
+            {
+              "path": "M1620.0,840.0 L2220.0,840.0"
+            },
+            {
+              "stroke": "#FBBF24",
+              "width": 14,
+              "cap": "round"
+            },
+            {
+              "trim": 0,
+              "start": 0,
+              "anim": {
+                "end": "0 -> 1 @24f-107f"
+              }
+            }
+          ],
+          "span": "0f-107f"
+        },
+        {
+          "id": "vp-hyperframes-live",
+          "comp": "title_card_brief",
+          "at": "1920 790",
+          "scale": 0.5,
+          "span": "107f-264f",
+          "offset": "107f"
+        },
+        {
+          "id": "badge-hyperframes-wait",
+          "at": "1650 1165",
+          "span": "0f-107f",
+          "shapes": [
+            {
+              "rect": [
+                420,
+                74
+              ],
+              "round": 37
+            },
+            {
+              "stroke": "#2B3044",
+              "width": 2
+            },
+            {
+              "fill": "#161822"
+            }
+          ]
+        },
+        {
+          "id": "badge-hyperframes-wait-txt",
+          "text": "ACTIVE...",
+          "font": "Inter Variable 32 700",
+          "fill": "#A1A1AA",
+          "at": "1650 1165",
+          "style": {
+            "align": "center",
+            "tracking": 80
+          },
+          "span": "0f-107f"
+        },
+        {
+          "id": "badge-hyperframes-done",
+          "at": "1700 1165",
+          "span": "107f-264f",
+          "offset": "107f",
+          "in": "pop 8f out-back(1)",
+          "shapes": [
+            {
+              "rect": [
+                520,
+                74
+              ],
+              "round": 37
+            },
+            {
+              "stroke": "#FBBF24",
+              "width": 3
+            },
+            {
+              "fill": "#2E2106"
+            }
+          ]
+        },
+        {
+          "id": "badge-hyperframes-done-txt",
+          "text": "DONE · 2.77 s · 6.0x",
+          "font": "Inter Variable 32 700",
+          "fill": "#FBBF24",
+          "at": "1700 1165",
+          "style": {
+            "align": "center",
+            "tracking": 40
+          },
+          "span": "107f-264f",
+          "offset": "107f",
+          "in": "pop 8f out-back(1)"
+        },
+        {
+          "id": "rss-hyperframes-lbl",
+          "text": "PEAK RSS",
+          "font": "Inter Variable 28 600",
+          "fill": "#A1A1AA",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            1440,
+            1300
+          ]
+        },
+        {
+          "id": "rss-hyperframes-val",
+          "text": "2,842 MiB",
+          "font": "Inter Variable 40 800",
+          "fill": "#FFFFFF",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            2400,
+            1300
+          ],
+          "style": {
+            "align": "right"
+          }
+        },
+        {
+          "id": "rss-hyperframes-bar-track",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "shapes": [
+            {
+              "path": "M1440.0,1350.0 L2089.7,1350.0"
+            },
+            {
+              "stroke": "#1D2030",
+              "width": 22,
+              "cap": "round"
+            }
+          ]
+        },
+        {
+          "id": "rss-hyperframes-bar",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "shapes": [
+            {
+              "path": "M1440.0,1350.0 L2089.7,1350.0"
+            },
+            {
+              "stroke": "#FBBF24",
+              "width": 22,
+              "cap": "round"
+            },
+            {
+              "trim": 0,
+              "start": 0,
+              "anim": {
+                "end": "0 -> 1 @10f-44f cubic(.16,1,.3,1)"
+              }
+            }
+          ]
+        },
+        {
+          "id": "tl-hyperframes-lbl",
+          "text": "HyperFrames",
+          "font": "Inter Variable 34 700",
+          "fill": "#FBBF24",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            330,
+            1767
+          ]
+        },
+        {
+          "id": "tl-hyperframes-bar",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "shapes": [
+            {
+              "path": "M620.0,1755.0 L1924.2,1755.0"
+            },
+            {
+              "stroke": "#FBBF24",
+              "width": 28,
+              "cap": "round"
+            },
+            {
+              "trim": 0,
+              "start": 0,
+              "anim": {
+                "end": "0 -> 1 @24f-107f"
+              }
+            }
+          ]
+        },
+        {
+          "id": "tl-hyperframes-time",
+          "text": "2.77 s",
+          "font": "Inter Variable 32 700",
+          "fill": "#FFFFFF",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            1950.25,
+            1766
+          ],
+          "span": "107f-264f",
+          "offset": "107f",
+          "in": "fade 6f out-cubic"
+        },
+        {
+          "id": "col-remotion-card",
+          "at": "3060 930",
+          "shapes": [
+            {
+              "rect": [
+                1040,
+                1140
+              ],
+              "round": 32
+            },
+            {
+              "stroke": "#262938",
+              "width": 3
+            },
+            {
+              "fill": "#12131A"
+            }
+          ]
+        },
+        {
+          "id": "col-remotion-head",
+          "text": "Remotion",
+          "font": "Inter Variable 54 800",
+          "fill": "#FFFFFF",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            2580,
+            465
+          ]
+        },
+        {
+          "id": "col-remotion-ver",
+          "text": "4.0.550 · 471+756 tok",
+          "font": "Inter Variable 30 500",
+          "fill": "#A1A1AA",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            3540,
+            465
+          ],
+          "style": {
+            "align": "right"
+          }
+        },
+        {
+          "id": "vp-remotion-wait",
+          "at": "3060 790",
+          "span": "0f-192f",
+          "shapes": [
+            {
+              "rect": [
+                960,
+                540
+              ],
+              "round": 18
+            },
+            {
+              "stroke": "#2B3044",
+              "width": 3
+            },
+            {
+              "fill": "#0C0E14"
+            }
+          ]
+        },
+        {
+          "id": "vp-remotion-status",
+          "text": "RENDERING",
+          "font": "Inter Variable 36 700",
+          "fill": "#A1A1AA",
+          "at": "3060 760",
+          "style": {
+            "align": "center",
+            "tracking": 120
+          },
+          "span": "0f-192f"
+        },
+        {
+          "id": "vp-remotion-prog-track",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "shapes": [
+            {
+              "path": "M2760.0,840.0 L3360.0,840.0"
+            },
+            {
+              "stroke": "#1D2234",
+              "width": 14,
+              "cap": "round"
+            }
+          ],
+          "span": "0f-192f"
+        },
+        {
+          "id": "vp-remotion-prog",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "shapes": [
+            {
+              "path": "M2760.0,840.0 L3360.0,840.0"
+            },
+            {
+              "stroke": "#F87171",
+              "width": 14,
+              "cap": "round"
+            },
+            {
+              "trim": 0,
+              "start": 0,
+              "anim": {
+                "end": "0 -> 1 @24f-192f"
+              }
+            }
+          ],
+          "span": "0f-192f"
+        },
+        {
+          "id": "vp-remotion-live",
+          "comp": "title_card_brief",
+          "at": "3060 790",
+          "scale": 0.5,
+          "span": "192f-264f",
+          "offset": "192f"
+        },
+        {
+          "id": "badge-remotion-wait",
+          "at": "2790 1165",
+          "span": "0f-192f",
+          "shapes": [
+            {
+              "rect": [
+                420,
+                74
+              ],
+              "round": 37
+            },
+            {
+              "stroke": "#2B3044",
+              "width": 2
+            },
+            {
+              "fill": "#161822"
+            }
+          ]
+        },
+        {
+          "id": "badge-remotion-wait-txt",
+          "text": "ACTIVE...",
+          "font": "Inter Variable 32 700",
+          "fill": "#A1A1AA",
+          "at": "2790 1165",
+          "style": {
+            "align": "center",
+            "tracking": 80
+          },
+          "span": "0f-192f"
+        },
+        {
+          "id": "badge-remotion-done",
+          "at": "2840 1165",
+          "span": "192f-264f",
+          "offset": "192f",
+          "in": "pop 8f out-back(1)",
+          "shapes": [
+            {
+              "rect": [
+                520,
+                74
+              ],
+              "round": 37
+            },
+            {
+              "stroke": "#F87171",
+              "width": 3
+            },
+            {
+              "fill": "#301012"
+            }
+          ]
+        },
+        {
+          "id": "badge-remotion-done-txt",
+          "text": "DONE · 5.59 s · 12.0x",
+          "font": "Inter Variable 32 700",
+          "fill": "#F87171",
+          "at": "2840 1165",
+          "style": {
+            "align": "center",
+            "tracking": 40
+          },
+          "span": "192f-264f",
+          "offset": "192f",
+          "in": "pop 8f out-back(1)"
+        },
+        {
+          "id": "rss-remotion-lbl",
+          "text": "PEAK RSS",
+          "font": "Inter Variable 28 600",
+          "fill": "#A1A1AA",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            2580,
+            1300
+          ]
+        },
+        {
+          "id": "rss-remotion-val",
+          "text": "3,603 MiB",
+          "font": "Inter Variable 40 800",
+          "fill": "#FFFFFF",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            3540,
+            1300
+          ],
+          "style": {
+            "align": "right"
+          }
+        },
+        {
+          "id": "rss-remotion-bar-track",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "shapes": [
+            {
+              "path": "M2580.0,1350.0 L3403.5,1350.0"
+            },
+            {
+              "stroke": "#1D2030",
+              "width": 22,
+              "cap": "round"
+            }
+          ]
+        },
+        {
+          "id": "rss-remotion-bar",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "shapes": [
+            {
+              "path": "M2580.0,1350.0 L3403.5,1350.0"
+            },
+            {
+              "stroke": "#F87171",
+              "width": 22,
+              "cap": "round"
+            },
+            {
+              "trim": 0,
+              "start": 0,
+              "anim": {
+                "end": "0 -> 1 @10f-44f cubic(.16,1,.3,1)"
+              }
+            }
+          ]
+        },
+        {
+          "id": "tl-remotion-lbl",
+          "text": "Remotion",
+          "font": "Inter Variable 34 700",
+          "fill": "#F87171",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            330,
+            1872
+          ]
+        },
+        {
+          "id": "tl-remotion-bar",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "shapes": [
+            {
+              "path": "M620.0,1860.0 L3245.9,1860.0"
+            },
+            {
+              "stroke": "#F87171",
+              "width": 28,
+              "cap": "round"
+            },
+            {
+              "trim": 0,
+              "start": 0,
+              "anim": {
+                "end": "0 -> 1 @24f-192f"
+              }
+            }
+          ]
+        },
+        {
+          "id": "tl-remotion-time",
+          "text": "5.59 s",
+          "font": "Inter Variable 32 700",
+          "fill": "#FFFFFF",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            3271.89,
+            1871
+          ],
+          "span": "192f-264f",
+          "offset": "192f",
+          "in": "fade 6f out-cubic"
+        }
+      ]
+    },
+    "scorecard": {
+      "size": "3840x2160",
+      "dur": "198f",
+      "layers": [
+        {
+          "id": "sc-kicker",
+          "text": "REPRODUCIBLE CROSS-PLATFORM SUMMARY",
+          "font": "Inter Variable 34 600",
+          "fill": "#60A5FA",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            280,
+            190
+          ],
+          "style": {
+            "tracking": 140
+          },
+          "offset": "12f",
+          "in": "fade 10f out-cubic"
+        },
+        {
+          "id": "sc-title",
+          "text": "macOS arm64 & Cloud Linux x86_64",
+          "font": "Inter Variable 84 800",
+          "fill": "#FFFFFF",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            280,
+            295
+          ],
+          "style": {
+            "tracking": -16
+          },
+          "offset": "12f",
+          "in": "fade-up 32px 12f cubic(.16,1,.3,1)"
+        },
+        {
+          "id": "mac-panel",
+          "at": "1060 1120",
+          "shapes": [
+            {
+              "rect": [
+                1560,
+                1360
+              ],
+              "round": 36
+            },
+            {
+              "stroke": "#262938",
+              "width": 3
+            },
+            {
+              "fill": "#12131A"
+            }
+          ]
+        },
+        {
+          "id": "mac-hdr",
+          "text": "macOS (Apple M4 Max)\nmacOS 26.3 · VideoToolbox vs ffmpeg H.264",
+          "font": "Inter Variable 52 800",
+          "fill": "#FFFFFF",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            364,
+            540
+          ],
+          "style": {
+            "leading": 62
+          },
+          "runs": [
+            {
+              "range": [
+                21,
+                62
+              ],
+              "font": "Inter Variable 32 500",
+              "fill": "#A1A1AA"
+            }
+          ],
+          "offset": "14f",
+          "in": "fade 10f out-cubic"
+        },
+        {
+          "id": "mac-nakkash-name",
+          "text": "nakkash",
+          "font": "Inter Variable 40 700",
+          "fill": "#34D399",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            364,
+            760
+          ]
+        },
+        {
+          "id": "mac-nakkash-nums",
+          "text": "Cold 0.47 s · Warm 0.46 s · RSS 317 MiB",
+          "font": "Inter Variable 34 600",
+          "fill": "#FFFFFF",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            1744.0,
+            760
+          ],
+          "style": {
+            "align": "right"
+          }
+        },
+        {
+          "id": "mac-nakkash-bar-track",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "shapes": [
+            {
+              "path": "M364.0,815.0 L470.9,815.0"
+            },
+            {
+              "stroke": "#1D2030",
+              "width": 26,
+              "cap": "round"
+            }
+          ]
+        },
+        {
+          "id": "mac-nakkash-bar",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "shapes": [
+            {
+              "path": "M364.0,815.0 L470.9,815.0"
+            },
+            {
+              "stroke": "#34D399",
+              "width": 26,
+              "cap": "round"
+            },
+            {
+              "trim": 0,
+              "start": 0,
+              "anim": {
+                "end": "0 -> 1 @18f-44f cubic(.16,1,.3,1)"
+              }
+            }
+          ]
+        },
+        {
+          "id": "mac-nakkash-range",
+          "text": "6-brief cold range: 0.40–0.78 s",
+          "font": "Inter Variable 30 400",
+          "fill": "#A1A1AA",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            364,
+            876
+          ]
+        },
+        {
+          "id": "mac-hyperframes-name",
+          "text": "HyperFrames",
+          "font": "Inter Variable 40 700",
+          "fill": "#FBBF24",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            364,
+            1010
+          ]
+        },
+        {
+          "id": "mac-hyperframes-nums",
+          "text": "Cold 2.77 s · Warm 2.68 s · RSS 2,842 MiB",
+          "font": "Inter Variable 34 600",
+          "fill": "#FFFFFF",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            1744.0,
+            1010
+          ],
+          "style": {
+            "align": "right"
+          }
+        },
+        {
+          "id": "mac-hyperframes-bar-track",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "shapes": [
+            {
+              "path": "M364.0,1065.0 L1002.2,1065.0"
+            },
+            {
+              "stroke": "#1D2030",
+              "width": 26,
+              "cap": "round"
+            }
+          ]
+        },
+        {
+          "id": "mac-hyperframes-bar",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "shapes": [
+            {
+              "path": "M364.0,1065.0 L1002.2,1065.0"
+            },
+            {
+              "stroke": "#FBBF24",
+              "width": 26,
+              "cap": "round"
+            },
+            {
+              "trim": 0,
+              "start": 0,
+              "anim": {
+                "end": "0 -> 1 @22f-48f cubic(.16,1,.3,1)"
+              }
+            }
+          ]
+        },
+        {
+          "id": "mac-hyperframes-range",
+          "text": "6-brief cold range: 2.56–3.76 s",
+          "font": "Inter Variable 30 400",
+          "fill": "#A1A1AA",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            364,
+            1126
+          ]
+        },
+        {
+          "id": "mac-remotion-name",
+          "text": "Remotion",
+          "font": "Inter Variable 40 700",
+          "fill": "#F87171",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            364,
+            1260
+          ]
+        },
+        {
+          "id": "mac-remotion-nums",
+          "text": "Cold 5.59 s · Warm 2.74 s · RSS 3,603 MiB",
+          "font": "Inter Variable 34 600",
+          "fill": "#FFFFFF",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            1744.0,
+            1260
+          ],
+          "style": {
+            "align": "right"
+          }
+        },
+        {
+          "id": "mac-remotion-bar-track",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "shapes": [
+            {
+              "path": "M364.0,1315.0 L1649.0,1315.0"
+            },
+            {
+              "stroke": "#1D2030",
+              "width": 26,
+              "cap": "round"
+            }
+          ]
+        },
+        {
+          "id": "mac-remotion-bar",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "shapes": [
+            {
+              "path": "M364.0,1315.0 L1649.0,1315.0"
+            },
+            {
+              "stroke": "#F87171",
+              "width": 26,
+              "cap": "round"
+            },
+            {
+              "trim": 0,
+              "start": 0,
+              "anim": {
+                "end": "0 -> 1 @26f-52f cubic(.16,1,.3,1)"
+              }
+            }
+          ]
+        },
+        {
+          "id": "mac-remotion-range",
+          "text": "6-brief cold range: 5.39–6.71 s",
+          "font": "Inter Variable 30 400",
+          "fill": "#A1A1AA",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            364,
+            1376
+          ]
+        },
+        {
+          "id": "mac-summary",
+          "text": "Tokens (o200k): nakkash 299 (0 shared) · HyperFrames 775 · Remotion 471+756",
+          "font": "Inter Variable 30 500",
+          "fill": "#D4D4DC",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            364,
+            1590
+          ],
+          "offset": "22f",
+          "in": "fade 10f out-cubic"
+        },
+        {
+          "id": "lin-panel",
+          "at": "2780 1120",
+          "shapes": [
+            {
+              "rect": [
+                1560,
+                1360
+              ],
+              "round": 36
+            },
+            {
+              "stroke": "#262938",
+              "width": 3
+            },
+            {
+              "fill": "#12131A"
+            }
+          ]
+        },
+        {
+          "id": "lin-hdr",
+          "text": "Cloud Linux (Ubuntu 24.04.5)\nXeon 6C/12T x86_64 · OpenH264 2.6.0 vs ffmpeg H.264",
+          "font": "Inter Variable 52 800",
+          "fill": "#FFFFFF",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            2084,
+            540
+          ],
+          "style": {
+            "leading": 62
+          },
+          "runs": [
+            {
+              "range": [
+                29,
+                80
+              ],
+              "font": "Inter Variable 32 500",
+              "fill": "#A1A1AA"
+            }
+          ],
+          "offset": "14f",
+          "in": "fade 10f out-cubic"
+        },
+        {
+          "id": "lin-nakkash-name",
+          "text": "nakkash",
+          "font": "Inter Variable 40 700",
+          "fill": "#34D399",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            2084,
+            760
+          ]
+        },
+        {
+          "id": "lin-nakkash-nums",
+          "text": "Cold 2.49 s · Warm 2.85 s · RSS 322 MiB",
+          "font": "Inter Variable 34 600",
+          "fill": "#FFFFFF",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            3464.0,
+            760
+          ],
+          "style": {
+            "align": "right"
+          }
+        },
+        {
+          "id": "lin-nakkash-bar-track",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "shapes": [
+            {
+              "path": "M2084.0,815.0 L2227.2,815.0"
+            },
+            {
+              "stroke": "#1D2030",
+              "width": 26,
+              "cap": "round"
+            }
+          ]
+        },
+        {
+          "id": "lin-nakkash-bar",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "shapes": [
+            {
+              "path": "M2084.0,815.0 L2227.2,815.0"
+            },
+            {
+              "stroke": "#34D399",
+              "width": 26,
+              "cap": "round"
+            },
+            {
+              "trim": 0,
+              "start": 0,
+              "anim": {
+                "end": "0 -> 1 @18f-44f cubic(.16,1,.3,1)"
+              }
+            }
+          ]
+        },
+        {
+          "id": "lin-nakkash-range",
+          "text": "6-brief cold range: 2.03–6.08 s",
+          "font": "Inter Variable 30 400",
+          "fill": "#A1A1AA",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            2084,
+            876
+          ]
+        },
+        {
+          "id": "lin-hyperframes-name",
+          "text": "HyperFrames",
+          "font": "Inter Variable 40 700",
+          "fill": "#FBBF24",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            2084,
+            1010
+          ]
+        },
+        {
+          "id": "lin-hyperframes-nums",
+          "text": "Cold 7.08 s · Warm 7.29 s · RSS 3,022 MiB",
+          "font": "Inter Variable 34 600",
+          "fill": "#FFFFFF",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            3464.0,
+            1010
+          ],
+          "style": {
+            "align": "right"
+          }
+        },
+        {
+          "id": "lin-hyperframes-bar-track",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "shapes": [
+            {
+              "path": "M2084.0,1065.0 L2491.2,1065.0"
+            },
+            {
+              "stroke": "#1D2030",
+              "width": 26,
+              "cap": "round"
+            }
+          ]
+        },
+        {
+          "id": "lin-hyperframes-bar",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "shapes": [
+            {
+              "path": "M2084.0,1065.0 L2491.2,1065.0"
+            },
+            {
+              "stroke": "#FBBF24",
+              "width": 26,
+              "cap": "round"
+            },
+            {
+              "trim": 0,
+              "start": 0,
+              "anim": {
+                "end": "0 -> 1 @22f-48f cubic(.16,1,.3,1)"
+              }
+            }
+          ]
+        },
+        {
+          "id": "lin-hyperframes-range",
+          "text": "6-brief cold range: 6.74–11.04 s",
+          "font": "Inter Variable 30 400",
+          "fill": "#A1A1AA",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            2084,
+            1126
+          ]
+        },
+        {
+          "id": "lin-remotion-name",
+          "text": "Remotion",
+          "font": "Inter Variable 40 700",
+          "fill": "#F87171",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            2084,
+            1260
+          ]
+        },
+        {
+          "id": "lin-remotion-nums",
+          "text": "Cold 21.73 s · Warm 9.03 s · RSS 3,544 MiB",
+          "font": "Inter Variable 34 600",
+          "fill": "#FFFFFF",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            3464.0,
+            1260
+          ],
+          "style": {
+            "align": "right"
+          }
+        },
+        {
+          "id": "lin-remotion-bar-track",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "shapes": [
+            {
+              "path": "M2084.0,1315.0 L3333.6,1315.0"
+            },
+            {
+              "stroke": "#1D2030",
+              "width": 26,
+              "cap": "round"
+            }
+          ]
+        },
+        {
+          "id": "lin-remotion-bar",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "shapes": [
+            {
+              "path": "M2084.0,1315.0 L3333.6,1315.0"
+            },
+            {
+              "stroke": "#F87171",
+              "width": 26,
+              "cap": "round"
+            },
+            {
+              "trim": 0,
+              "start": 0,
+              "anim": {
+                "end": "0 -> 1 @26f-52f cubic(.16,1,.3,1)"
+              }
+            }
+          ]
+        },
+        {
+          "id": "lin-remotion-range",
+          "text": "6-brief cold range: 20.02–25.34 s",
+          "font": "Inter Variable 30 400",
+          "fill": "#A1A1AA",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            2084,
+            1376
+          ]
+        },
+        {
+          "id": "lin-summary",
+          "text": "Tokens (o200k): nakkash 299 (0 shared) · HyperFrames 775 · Remotion 471+756",
+          "font": "Inter Variable 30 500",
+          "fill": "#D4D4DC",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            2084,
+            1590
+          ],
+          "offset": "22f",
+          "in": "fade 10f out-cubic"
+        },
+        {
+          "id": "sc-disclosure",
+          "text": "Measured 2026-12-17 · nakkash f2646c077b · HyperFrames 0.10.46 · Remotion 4.0.550 · Diff 0.2–3.4/255",
+          "font": "Inter Variable 32 500",
+          "fill": "#A1A1AA",
+          "at": "center 1920",
+          "style": {
+            "align": "center"
+          },
+          "offset": "20f",
+          "in": "fade 10f out-cubic"
+        }
+      ]
+    }
+  },
+  "layers": [
+    {
+      "id": "backdrop",
+      "rect": "3840x2160",
+      "fill": "#08080A",
+      "at": "center center"
+    },
+    {
+      "id": "race",
+      "comp": "race",
+      "span": "0f-scorecard+12f",
+      "out": "push-up 12f in-out-cubic",
+      "mblur": true
+    },
+    {
+      "id": "scorecard",
+      "comp": "scorecard",
+      "span": "scorecard-450f",
+      "offset": "scorecard",
+      "in": "push-up 12f in-out-cubic",
+      "mblur": true
+    }
+  ]
+}
