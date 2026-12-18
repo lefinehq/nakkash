@@ -878,3 +878,120 @@ fn bezier_warp(@builtin(global_invocation_id) gid: vec3<u32>) {
     );
     dst[p.i] = read_at(p, at) * kept;
 }
+
+fn mul64(a: vec2<u32>, b: vec2<u32>) -> vec2<u32> {
+    let a0 = a.x & 0xFFFFu;
+    let a1 = a.x >> 16u;
+    let a2 = a.y & 0xFFFFu;
+    let a3 = a.y >> 16u;
+    let b0 = b.x & 0xFFFFu;
+    let b1 = b.x >> 16u;
+    let b2 = b.y & 0xFFFFu;
+    let b3 = b.y >> 16u;
+
+    let p00 = a0 * b0;
+    let p01 = a0 * b1;
+    let p10 = a1 * b0;
+
+    let lo0 = p00 & 0xFFFFu;
+    let mid0 = (p00 >> 16u) + (p01 & 0xFFFFu) + (p10 & 0xFFFFu);
+    let lo = lo0 | ((mid0 & 0xFFFFu) << 16u);
+    var hi = (mid0 >> 16u) + (p01 >> 16u) + (p10 >> 16u);
+    hi += a0 * b2 + a1 * b1 + a2 * b0;
+    hi += ((a0 * b3 + a1 * b2 + a2 * b1 + a3 * b0) & 0xFFFFu) << 16u;
+    return vec2<u32>(lo, hi);
+}
+
+fn xor_shr(x: vec2<u32>, k: u32) -> vec2<u32> {
+    return vec2<u32>(x.x ^ ((x.x >> k) | (x.y << (32u - k))), x.y ^ (x.y >> k));
+}
+
+// `distort::cycle_hash`: 64-bit SplitMix64 integer cycle index hash in `0..=1`.
+fn cycle_hash(idx: i32) -> f32 {
+    var x = vec2<u32>(bitcast<u32>(idx), select(0u, 0xFFFFFFFFu, idx < 0));
+    x = mul64(x, vec2<u32>(0x7F4A7C15u, 0x9E3779B9u));
+    x = mul64(xor_shr(x, 30u), vec2<u32>(0x1CE4E5B9u, 0xBF58476Du));
+    x = mul64(xor_shr(x, 27u), vec2<u32>(0x133111EBu, 0x94D049BBu));
+    x = xor_shr(x, 31u);
+    return f32(x.y >> 8u) / 16777216.0;
+}
+
+fn wave_sample(shape: u32, cycle: f32) -> f32 {
+    let f = wrapped(cycle, 1.0);
+    switch shape {
+        case 0u, 6u: {
+            return sin(TURN * f);
+        }
+        case 1u: {
+            return select(-1.0, 1.0, f < 0.5);
+        }
+        case 2u: {
+            if f < 0.25 {
+                return 4.0 * f;
+            }
+            if f < 0.75 {
+                return 2.0 - 4.0 * f;
+            }
+            return 4.0 * f - 4.0;
+        }
+        case 3u: {
+            return 2.0 * f - 1.0;
+        }
+        case 4u: {
+            let sgn = select(-1.0, 1.0, f < 0.5);
+            let s = 4.0 * wrapped(f, 0.5) - 1.0;
+            return sgn * sqrt(max(1.0 - s * s, 0.0));
+        }
+        case 5u: {
+            let s = 2.0 * f - 1.0;
+            return 2.0 * sqrt(max(1.0 - s * s, 0.0)) - 1.0;
+        }
+        case 7u: {
+            return cycle_hash(i32(floor(cycle))) * 2.0 - 1.0;
+        }
+        default: {
+            let i = i32(floor(cycle));
+            let a = cycle_hash(i) * 2.0 - 1.0;
+            let b = cycle_hash(i + 1) * 2.0 - 1.0;
+            let t = f * f * (3.0 - 2.0 * f);
+            return a + (b - a) * t;
+        }
+    }
+}
+
+fn wave_weight(pinning: u32, p: vec2<f32>, b: vec4<f32>, margin: f32) -> f32 {
+    let left = clamp((p.x - b.x) / margin, 0.0, 1.0);
+    let right = clamp((b.z - p.x) / margin, 0.0, 1.0);
+    let top = clamp((p.y - b.y) / margin, 0.0, 1.0);
+    let bottom = clamp((b.w - p.y) / margin, 0.0, 1.0);
+    switch pinning {
+        case 1u: { return min(min(left, right), min(top, bottom)); }
+        case 2u: { return left; }
+        case 3u: { return right; }
+        case 4u: { return top; }
+        case 5u: { return bottom; }
+        case 6u: { return min(left, right); }
+        case 7u: { return min(top, bottom); }
+        default: { return 1.0; }
+    }
+}
+
+// `wave-warp`. v0: travel xy, perp xy; v1: origin xy, width, half_height;
+// v2: bounds x0, y0, x1, y1; v3: time_phase, pinning margin. a: shape, b: pinning.
+@compute @workgroup_size(256)
+fn wave_warp(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let p = pixel_of(gid);
+    if p.i >= params.count {
+        return;
+    }
+    let travel = params.v0.xy;
+    let perp = params.v0.zw;
+    let origin = params.v1.xy;
+    let width = params.v1.z;
+    let half_height = params.v1.w;
+    let along = (p.at.x - origin.x) * travel.x + (p.at.y - origin.y) * travel.y;
+    let cycle = along / width - params.v3.x;
+    let weight = wave_weight(params.b, p.at, params.v2, params.v3.y);
+    let disp = half_height * wave_sample(params.a, cycle) * weight;
+    dst[p.i] = read_by(p, -perp * disp);
+}

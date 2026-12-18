@@ -734,3 +734,90 @@ fn generators_match_on_a_4k_grid() {
         }
     }
 }
+
+#[test]
+fn roughen_edges_match_every_style() {
+    // Shape with opaque interior, soft alpha ramp, and transparent margin so
+    // the edge band and colour tinting exercise every branch.
+    let (w, h) = (167u16, 113u16);
+    let mut pixels = Pixels::transparent(w, h);
+    for (i, p) in pixels.data_mut().iter_mut().enumerate() {
+        let (x, y) = ((i % usize::from(w)) as f32, (i / usize::from(w)) as f32);
+        let d = ((x - 80.0) / 48.0).hypot((y - 56.0) / 34.0);
+        if d < 1.0 {
+            let a = (1.0 - (d - 0.72).max(0.0) / 0.28).clamp(0.0, 1.0);
+            *p = [0.75 * a, 0.32 * a, 0.54 * a, a];
+        }
+    }
+    for (edge, style) in [
+        ("roughen", 0),
+        ("roughen-color", 1),
+        ("cut", 2),
+        ("spiky", 3),
+        ("rusty", 4),
+        ("rusty-color", 5),
+        ("photocopy", 6),
+        ("photocopy-color", 7),
+    ] {
+        // Stay off `sharpness = 0.0` where Gaussian-blur rounding around
+        // `1.0 - 1e-6` crosses `roughen-edges`'s opaque shortcut step.
+        for sharpness in [0.35, 0.8, 3.0] {
+            let effect = generator(
+                "roughen-edges",
+                &[
+                    ("border", ParamValue::Number(14.0)),
+                    (
+                        "color",
+                        ParamValue::Color(Color::rgba(0.15, 0.7, 0.85, 1.0)),
+                    ),
+                    ("sharpness", ParamValue::Number(sharpness)),
+                    ("influence", ParamValue::Number(0.85)),
+                    ("scale", ParamValue::Number(1.2)),
+                    ("complexity", ParamValue::Number(3.4)),
+                    ("evolution", ParamValue::Number(55.0)),
+                    ("seed", ParamValue::Number(7.0)),
+                    ("edge", ParamValue::Choice(style)),
+                ],
+            );
+            for (space_name, sp) in noise_spaces() {
+                effect_matches(
+                    "roughen-edges",
+                    &format!("{edge} sharp={sharpness} {space_name}"),
+                    &effect,
+                    &pixels,
+                    &sp,
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn add_noise_matches_clip_wrap_and_color() {
+    let pixels = holed(pattern(151, 97, 37));
+    for (color_choice, label) in [(0, "color"), (1, "grey")] {
+        for (clip_choice, clip_label) in [(0, "clip"), (1, "wrap")] {
+            for amount in [0.0, 0.45, 0.9] {
+                let effect = generator(
+                    "add-noise",
+                    &[
+                        ("amount", ParamValue::Number(amount)),
+                        ("seed", ParamValue::Number(17.0)),
+                        ("color", ParamValue::Choice(color_choice)),
+                        ("clipping", ParamValue::Choice(clip_choice)),
+                    ],
+                );
+                for (space_name, mut sp) in noise_spaces() {
+                    sp.time = 1.25;
+                    effect_matches(
+                        "add-noise",
+                        &format!("{label} {clip_label} {amount} {space_name}"),
+                        &effect,
+                        &pixels,
+                        &sp,
+                    );
+                }
+            }
+        }
+    }
+}

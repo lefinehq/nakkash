@@ -92,7 +92,7 @@ impl Gpu {
                 let (groups, row) = pixel_groups(count);
                 self.kernels.pack.dispatch(
                     &self.device,
-                    batch.encoder(),
+                    &mut batch,
                     "pack_levels",
                     &Params::new().u32(count).u32(row),
                     chain.buffer(),
@@ -117,7 +117,7 @@ impl Gpu {
                 .u32(tw);
             self.kernels.halve.dispatch(
                 &self.device,
-                batch.encoder(),
+                &mut batch,
                 "halve",
                 &params,
                 chain.buffer(),
@@ -126,7 +126,9 @@ impl Gpu {
             );
         }
         let out = self.grid(width, height);
-        batch.encoder().clear_buffer(out.buffer(), 0, None);
+        batch
+            .encoder()
+            .clear_buffer(out.buffer(), 0, Some(grid_bytes(width, height)));
         let laid: Vec<&Landing> = landings
             .iter()
             .filter(|l| l.landed[0] < l.landed[2] && l.landed[1] < l.landed[3])
@@ -165,7 +167,7 @@ impl Gpu {
                 .f32(f32::from(bh));
             self.kernels.project.dispatch(
                 &self.device,
-                batch.encoder(),
+                &mut batch,
                 "project",
                 &params,
                 out.buffer(),

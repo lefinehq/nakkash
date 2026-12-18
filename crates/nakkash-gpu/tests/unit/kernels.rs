@@ -22,6 +22,7 @@ fn sources() -> Vec<(&'static str, String, &'static FamilySpec)> {
         ("noise", with_layer(NOISE.source), &NOISE),
         ("generate", with_layer(GENERATE.source), &GENERATE),
         ("radial", RADIAL.source.to_owned(), &RADIAL),
+        ("fast_radial", FAST_RADIAL.source.to_owned(), &FAST_RADIAL),
         ("vector", VECTOR.source.to_owned(), &VECTOR),
         ("lens", LENS.source.to_owned(), &LENS),
         ("bevel", BEVEL.source.to_owned(), &BEVEL),
@@ -81,7 +82,8 @@ fn a_dispatch_past_the_limit_of_one_dimension_takes_two() {
 
 #[test]
 fn parameters_are_laid_out_as_wgsl_lays_out_a_struct() {
-    let bytes = Params::new().u32(1).f32(2.0).vec4([3.0; 4]).bytes();
+    let params = Params::new().u32(1).f32(2.0).vec4([3.0; 4]);
+    let bytes = params.bytes();
     assert_eq!(bytes.len(), PARAMS_BYTES);
     assert_eq!(&bytes[0..4], &1u32.to_le_bytes());
     assert_eq!(&bytes[16..20], &3.0f32.to_le_bytes());

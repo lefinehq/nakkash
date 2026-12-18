@@ -5,7 +5,7 @@
 
 use nakkash_raster::kurbo::Affine;
 use nakkash_raster::{
-    BlackWhite, BoxTest, BrightnessContrast, ColorCycle, ColorKey, Curve, Curves, Exposure,
+    BlackWhite, BoxTest, BrightnessContrast, ColorCycle, ColorKey, Curve, Curves, Emboss, Exposure,
     Extract, Fill, FindEdges, HueSaturation, Invert, Level, Levels, Match, Plan, Reading,
     SOFTNESS_REACH, SetMatte, Sharpen, ShiftChannels, Space, Tint, Tritone,
 };
@@ -37,6 +37,7 @@ fn family(plan: &Plan) -> bool {
             | Plan::Fill(_)
             | Plan::ShiftChannels(_)
             | Plan::Sharpen(_)
+            | Plan::Emboss(_)
             | Plan::Invert(_)
             | Plan::Levels(_)
             | Plan::HueSaturation(_)
@@ -92,6 +93,7 @@ pub(super) fn run(gpu: &Gpu, batch: &mut Batch<'_>, grid: &mut Grid, plan: &Plan
         Plan::ColorCycle(cycle) => gpu.color_cycle(batch, grid, cycle, space),
         Plan::Sharpen(sharpen) => gpu.sharpen(batch, grid, sharpen),
         Plan::FindEdges(edges) => gpu.find_edges(batch, grid, edges),
+        Plan::Emboss(emboss) => gpu.emboss(batch, grid, emboss),
         Plan::Extract(extract) => gpu.extract(batch, grid, extract),
         _ => unreachable!("`family` names every plan of the family"),
     }
@@ -242,15 +244,7 @@ impl Gpu {
                 .u32(u32::from(grid.height)),
         );
         let read: Vec<&wgpu::Buffer> = read.iter().map(|b| b.unwrap_or(&self.empty)).collect();
-        family.dispatch(
-            &self.device,
-            batch.encoder(),
-            entry,
-            &params,
-            written,
-            &read,
-            groups,
-        );
+        family.dispatch(&self.device, batch, entry, &params, written, &read, groups);
     }
 
     /// Records a kernel of `colour.wgsl` on `grid` in place: `channels`,
@@ -706,28 +700,45 @@ impl Gpu {
         );
     }
 
+    /// Records `edges` on `grid`, into a new buffer.
+    pub(crate) fn find_edges(&self, batch: &mut Batch<'_>, grid: &mut Grid, edges: &FindEdges) {
+        self.neighbours(batch, grid, "find_edges", |p| {
+            p.u32(u32::from(edges.light)).f32(edges.blend)
+        });
+    }
+
+    /// Records `emboss` on `grid`, into a new buffer.
+    pub(crate) fn emboss(&self, batch: &mut Batch<'_>, grid: &mut Grid, emboss: &Emboss) {
+        if grid.width == 0 || grid.height == 0 || emboss.blend >= 1.0 {
+            return;
+        }
+        self.neighbours(batch, grid, "emboss", |p| {
+            p.u32(0)
+                .f32(0.0)
+                .f32(emboss.offset[0])
+                .f32(emboss.offset[1])
+                .f32(emboss.contrast)
+                .f32(emboss.blend)
+        });
+    }
+
     /// Records `sharpen` on `grid`, into a new buffer.
     pub(crate) fn sharpen(&self, batch: &mut Batch<'_>, grid: &mut Grid, sharpen: &Sharpen) {
         if sharpen.amount <= 0.0 {
             return;
         }
-        self.neighbours(batch, grid, "sharpen", 0, sharpen.amount);
-    }
-
-    /// Records `edges` on `grid`, into a new buffer.
-    pub(crate) fn find_edges(&self, batch: &mut Batch<'_>, grid: &mut Grid, edges: &FindEdges) {
-        self.neighbours(
-            batch,
-            grid,
-            "find_edges",
-            u32::from(edges.light),
-            edges.blend,
-        );
+        self.neighbours(batch, grid, "sharpen", |p| p.u32(0).f32(sharpen.amount));
     }
 
     /// Records `entry` of `neighbours.wgsl` reading `grid` into a new
     /// buffer, which becomes the grid's.
-    fn neighbours(&self, batch: &mut Batch<'_>, grid: &mut Grid, entry: &str, light: u32, k: f32) {
+    fn neighbours(
+        &self,
+        batch: &mut Batch<'_>,
+        grid: &mut Grid,
+        entry: &str,
+        extra: impl FnOnce(Params) -> Params,
+    ) {
         let out = self.grid(grid.width, grid.height);
         self.colour_kernel(
             batch,
@@ -736,7 +747,7 @@ impl Gpu {
             grid,
             out.buffer(),
             &[Some(grid.buffer())],
-            |p| p.u32(light).f32(k),
+            extra,
         );
         grid.pixels = out.pixels;
     }

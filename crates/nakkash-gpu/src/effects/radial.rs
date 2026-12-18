@@ -12,7 +12,10 @@ use std::f64::consts::TAU;
 use std::sync::OnceLock;
 
 use nakkash_raster::kurbo::Point;
-use nakkash_raster::{Edges, RadialBlur, RadialFade, RadialKind, RadialStretch, Rays, Rings};
+use nakkash_raster::{
+    Edges, FAST_RADIAL_STEP, FastRadialLayout, FastRadialMode, RadialBlur, RadialFade,
+    RadialFastBlur, RadialKind, RadialStretch, Rays, Rings, Space,
+};
 
 use crate::Gpu;
 use crate::grid::Grid;
@@ -210,7 +213,7 @@ impl Gpu {
     ) {
         self.kernels.radial.dispatch(
             &self.device,
-            batch.encoder(),
+            batch,
             entry,
             &params.params(),
             written,
@@ -422,4 +425,129 @@ fn ring_table(rings: &Rings, stride: u64, budget: u64) -> (Vec<f32>, Vec<Span>) 
         first = last;
     }
     (table.into_iter().map(f32::from_bits).collect(), spans)
+}
+
+impl Gpu {
+    /// Records `plan` (`radial-fast-blur`) on `grid` in `space`.
+    pub(crate) fn radial_fast_blur(
+        &self,
+        batch: &mut Batch<'_>,
+        grid: &mut Grid,
+        plan: &RadialFastBlur,
+        space: &Space,
+    ) {
+        let (width, height) = (usize::from(grid.width), usize::from(grid.height));
+        let Some(FastRadialLayout {
+            centre,
+            inv_linear: [ia, ib, ic, id],
+            view_from,
+            view_width: _,
+            first,
+            rays,
+            step,
+            samples,
+            share,
+        }) = plan.layout(width, height, space.transform)
+        else {
+            return;
+        };
+        let mode = match plan.mode {
+            FastRadialMode::Standard => 0u32,
+            FastRadialMode::Brightest => 1,
+            FastRadialMode::Darkest => 2,
+        };
+        let mut meta = Vec::with_capacity(8 * (rays + 1));
+        for j in 0..=rays {
+            let a = view_from + j as f64 * step;
+            let (dx, dy) = (a.cos(), -a.sin());
+            let step_layer = (ia * dx + ic * dy).hypot(ib * dx + id * dy);
+            let alpha = if share >= 1.0 {
+                1.0
+            } else if share <= 0.0 || !step_layer.is_finite() || step_layer <= 0.0 {
+                0.0
+            } else {
+                share.powf(step_layer / FAST_RADIAL_STEP)
+            };
+            let start_x = centre.x + dx * first;
+            let start_y = centre.y + dy * first;
+            meta.extend_from_slice(&[
+                dx as f32,
+                dy as f32,
+                start_x as f32,
+                start_y as f32,
+                alpha as f32,
+                0.0,
+                0.0,
+                0.0,
+            ]);
+        }
+        let meta = self.values(batch, &meta);
+        let max_binding = self.device.limits().max_storage_buffer_binding_size;
+        let budget = BATCH_BYTES.min(max_binding.saturating_div(2).max(16));
+        let per_ray = (samples as u64).saturating_mul(16);
+        let most = (budget / per_ray.max(1)).clamp(2, rays as u64 + 1) as u32;
+        let out = self.grid(grid.width, grid.height);
+        let count = grid.count();
+        let (px_groups, px_row) = pixel_groups(count);
+
+        let mut batch_first = 0u32;
+        while batch_first < rays as u32 {
+            let batch_lines = most.min(rays as u32 + 1 - batch_first);
+            let rays_buf = self.buffer(
+                u64::from(batch_lines) * samples as u64 * 16,
+                BufferKind::Storage,
+            );
+            let (ray_groups, ray_row) = pixel_groups(batch_lines);
+            let ray_params = Params::new()
+                .u32(grid.width as u32)
+                .u32(grid.height as u32)
+                .u32(count)
+                .u32(ray_row)
+                .u32(rays as u32)
+                .u32(samples as u32)
+                .u32(mode)
+                .u32(batch_first)
+                .u32(batch_lines)
+                .f32(centre.x as f32)
+                .f32(centre.y as f32)
+                .f32(view_from as f32)
+                .f32(step as f32)
+                .f32(first as f32);
+            self.kernels.fast_radial.dispatch(
+                &self.device,
+                batch,
+                "fast_radial_rays",
+                &ray_params,
+                rays_buf.buffer(),
+                &[grid.buffer(), meta.buffer(), &self.empty],
+                ray_groups,
+            );
+            let px_params = Params::new()
+                .u32(grid.width as u32)
+                .u32(grid.height as u32)
+                .u32(count)
+                .u32(px_row)
+                .u32(rays as u32)
+                .u32(samples as u32)
+                .u32(mode)
+                .u32(batch_first)
+                .u32(batch_lines)
+                .f32(centre.x as f32)
+                .f32(centre.y as f32)
+                .f32(view_from as f32)
+                .f32(step as f32)
+                .f32(first as f32);
+            self.kernels.fast_radial.dispatch(
+                &self.device,
+                batch,
+                "fast_radial_pixels",
+                &px_params,
+                out.buffer(),
+                &[grid.buffer(), meta.buffer(), rays_buf.buffer()],
+                px_groups,
+            );
+            batch_first += batch_lines - 1;
+        }
+        grid.pixels = out.pixels;
+    }
 }

@@ -226,3 +226,50 @@ fn a_blur_leaves_transparent_what_it_does_not_reach_as_the_cpu_does() {
         );
     }
 }
+
+#[rstest]
+#[case::zero(0.0)]
+#[case::partial(0.35)]
+#[case::mostly(0.7)]
+#[case::full(1.0)]
+fn effects_with_mix_match(#[case] mix: f32) {
+    let pixels = pattern(191, 113, 41);
+    let space = space(Affine::IDENTITY);
+    let fill = Effect::new(
+        "fill",
+        &[("color", ParamValue::Color(Color::rgba(0.2, 0.7, 0.4, 0.85)))],
+    )
+    .expect("fill")
+    .with_mix(mix)
+    .expect("valid mix");
+    effect_matches("mix", &format!("fill {mix}"), &fill, &pixels, &space);
+    let blur = Effect::new("gaussian-blur", &[("blurriness", ParamValue::Number(12.0))])
+        .expect("blur")
+        .with_mix(mix)
+        .expect("valid mix");
+    effect_matches(
+        "gaussian-blur",
+        &format!("blur mix {mix}"),
+        &blur,
+        &pixels,
+        &space,
+    );
+    let moved = Effect::new(
+        "transform",
+        &[
+            ("position", ParamValue::Point([18.0, -7.0])),
+            ("rotate", ParamValue::Number(12.0)),
+            ("opacity", ParamValue::Number(0.8)),
+        ],
+    )
+    .expect("transform")
+    .with_mix(mix)
+    .expect("valid mix");
+    effect_matches(
+        "transform",
+        &format!("transform mix {mix}"),
+        &moved,
+        &pixels,
+        &space,
+    );
+}

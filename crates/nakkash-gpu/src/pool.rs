@@ -61,6 +61,28 @@ fn given(bytes: u64) {
     });
 }
 
+/// Rounds `bytes` up to a size-class bucket (~12.5% steps above 4 KiB) so
+/// slight resolution changes reuse idle buffers instead of thrashing, while
+/// keeping any allocation within `max_binding` under that cap.
+pub(crate) fn bucket(bytes: u64, max_binding: u64) -> u64 {
+    if bytes <= 4096 {
+        let rounded = bytes.max(16).next_multiple_of(256);
+        return if bytes <= max_binding && rounded > max_binding {
+            bytes.next_multiple_of(4)
+        } else {
+            rounded
+        };
+    }
+    let shift = (63 - bytes.leading_zeros()).saturating_sub(3);
+    let step = 1u64 << shift;
+    let rounded = bytes.next_multiple_of(step);
+    if bytes <= max_binding && rounded > max_binding {
+        bytes.next_multiple_of(4)
+    } else {
+        rounded
+    }
+}
+
 /// Idle buffers by their size and use, within a budget.
 pub(crate) struct Pool {
     /// The most bytes of buffers made and not dropped that new buffers may

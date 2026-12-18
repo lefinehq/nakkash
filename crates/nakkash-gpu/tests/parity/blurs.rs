@@ -519,3 +519,47 @@ fn bevels_match_on_a_large_grid() {
         &space(Affine::IDENTITY),
     );
 }
+
+#[test]
+fn radial_fast_blurs_match() {
+    let pixels = pattern(181, 117, 52);
+    let plain = space(Affine::IDENTITY);
+    let turned = space(
+        Affine::rotate_about(0.35, Point::new(80.0, 50.0)) * Affine::scale_non_uniform(1.4, 0.7),
+    );
+    for (mode, label) in [(0u8, "standard"), (1, "brightest"), (2, "darkest")] {
+        for centre in CENTRES {
+            for amount in [0.0f32, 15.0, 55.0, 100.0] {
+                let effect = Effect::new(
+                    "radial-fast-blur",
+                    &[
+                        ("amount", ParamValue::Number(amount)),
+                        ("center", ParamValue::Point(centre)),
+                        ("mode", ParamValue::Choice(mode)),
+                    ],
+                )
+                .expect("a radial-fast-blur");
+                for (sp_name, sp) in [("plain", &plain), ("turned", &turned)] {
+                    effect_matches(
+                        "radial-fast-blur",
+                        &format!("{label} amount={amount} at {centre:?} {sp_name}"),
+                        &effect,
+                        &pixels,
+                        sp,
+                    );
+                }
+            }
+        }
+    }
+    let hd = pattern(1_920, 1_080, 53);
+    let hd_effect = Effect::new(
+        "radial-fast-blur",
+        &[
+            ("amount", ParamValue::Number(65.0)),
+            ("center", ParamValue::Point([960.0, 540.0])),
+            ("mode", ParamValue::Choice(0)),
+        ],
+    )
+    .expect("a radial-fast-blur");
+    effect_matches("radial-fast-blur", "1080p", &hd_effect, &hd, &plain);
+}

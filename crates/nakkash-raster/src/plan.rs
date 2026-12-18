@@ -19,10 +19,11 @@ use crate::colour::{
     self, BlackWhite, BrightnessContrast, Curves, Exposure, Fill, HueSaturation, Invert, Levels,
     Tint, Tritone,
 };
-use crate::composite::{self, Operation, SolidComposite};
+use crate::composite::{self, CompositeOriginal, Operation, SolidComposite};
 use crate::cycle::{self, ColorCycle};
 use crate::distort::{self, Distortion};
 use crate::effect::{Effect, ParamValue, Space};
+use crate::emboss::{self, Emboss};
 use crate::extract::{self, Extract};
 use crate::generate::{
     self, Beam, BlockDissolve, FourColor, FractalNoise, GridLines, IrisWipe, LinearWipe, Ramp,
@@ -32,7 +33,9 @@ use crate::key::{self, ColorKey};
 use crate::lens::{self, LensBlur};
 use crate::light::{self, Bevel};
 use crate::mosaic::{self, Mosaic};
-use crate::radial::{self, RadialBlur};
+use crate::noise::{self, Noise};
+use crate::radial::{self, RadialBlur, RadialFastBlur};
+use crate::roughen::{self, RoughenEdges};
 use crate::vector::{self, VectorBlur};
 
 /// The steps an effect runs on its layer's pixels. More variants come as
@@ -114,6 +117,16 @@ pub enum Plan {
     Extract(Extract),
     /// Colours near a key colour made transparent, or all else.
     ColorKey(ColorKey),
+    /// Directional difference shading along a facing angle.
+    Emboss(Emboss),
+    /// Eroded or roughened alpha boundary with fractal noise.
+    RoughenEdges(RoughenEdges),
+    /// Per-pixel random colour noise.
+    Noise(Noise),
+    /// Pre-effect pixels composited back over the current pixels.
+    CompositeOriginal(CompositeOriginal),
+    /// Exponential radial blur along rays from a centre.
+    RadialFastBlur(RadialFastBlur),
 }
 
 /// Passes of one extended box along one way of the grid: each averages
@@ -553,6 +566,34 @@ pub const PLANS: &[PlanSpec] = &[
     PlanSpec {
         name: "bevel",
         plan: |values, space| Plan::Bevel(light::bevel_plan(values, space)),
+    },
+    PlanSpec {
+        name: "emboss",
+        plan: |values, space| Plan::Emboss(emboss::emboss_plan(values, space)),
+    },
+    PlanSpec {
+        name: "roughen-edges",
+        plan: |values, space| Plan::RoughenEdges(roughen::roughen_edges_plan(values, space)),
+    },
+    PlanSpec {
+        name: "wave-warp",
+        plan: |values, space| {
+            Plan::Distort(Distortion::WaveWarp(distort::wave_warp_plan(values, space)))
+        },
+    },
+    PlanSpec {
+        name: "add-noise",
+        plan: |values, space| Plan::Noise(noise::noise_plan(values, space)),
+    },
+    PlanSpec {
+        name: "composite-original",
+        plan: |values, space| {
+            Plan::CompositeOriginal(composite::composite_original_plan(values, space))
+        },
+    },
+    PlanSpec {
+        name: "radial-fast-blur",
+        plan: |values, _| Plan::RadialFastBlur(radial::radial_fast_blur_plan(values)),
     },
 ];
 

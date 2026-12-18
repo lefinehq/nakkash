@@ -42,7 +42,7 @@ impl Gpu {
         batch.stage(bytes.buffer(), mask.drawn);
         self.kernels.unpack.dispatch(
             &self.device,
-            batch.encoder(),
+            &mut batch,
             "unpack",
             &Params::new().u32(count).u32(row),
             own.buffer(),
@@ -65,7 +65,7 @@ impl Gpu {
                 let out = self.grid(width, height);
                 self.kernels.mask.dispatch(
                     &self.device,
-                    batch.encoder(),
+                    &mut batch,
                     "spread",
                     &params(columns),
                     out.buffer(),
@@ -86,7 +86,7 @@ impl Gpu {
         let kept = kept.unwrap_or_else(|| self.grid(width, height).into_resident());
         self.kernels.mask.dispatch(
             &self.device,
-            batch.encoder(),
+            &mut batch,
             "combine",
             &params(false)
                 .u32(u32::from(first))

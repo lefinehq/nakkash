@@ -36,7 +36,7 @@ impl Gpu {
             |batch: &mut Batch<'_>, entry: &str, written: &Grid, distances: Option<&Grid>| {
                 self.kernels.bevel.dispatch(
                     &self.device,
-                    batch.encoder(),
+                    batch,
                     entry,
                     &params,
                     written.buffer(),

@@ -545,3 +545,30 @@ fn distortions_hold_where_points_are_as_far_out_as_on_a_4k_frame() {
         );
     }
 }
+
+#[test]
+fn wave_warps_match() {
+    for shape in 0..=8 {
+        for pinning in 0..=7 {
+            let (direction, speed, phase) = match shape % 3 {
+                0 => (0.0, 0.25, 30.0),
+                1 => (47.5, -0.4, 120.0),
+                _ => (135.0, 1.1, 270.0),
+            };
+            matches(
+                "wave-warp",
+                "wave-warp",
+                &format!("shape={shape} pin={pinning}"),
+                &[
+                    ("height", ParamValue::Number(28.0)),
+                    ("width", ParamValue::Number(43.0)),
+                    ("direction", ParamValue::Number(direction)),
+                    ("speed", ParamValue::Number(speed)),
+                    ("phase", ParamValue::Number(phase)),
+                    ("shape", ParamValue::Choice(shape)),
+                    ("pinning", ParamValue::Choice(pinning)),
+                ],
+            );
+        }
+    }
+}

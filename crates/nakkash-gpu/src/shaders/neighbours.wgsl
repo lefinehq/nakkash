@@ -14,6 +14,11 @@ struct Params {
     light: u32,
     // sharpen: the amount; find_edges: the blend.
     k: f32,
+    // emboss: pixel offset along relief direction, contrast, and blend.
+    ox: f32,
+    oy: f32,
+    contrast: f32,
+    blend: f32,
 }
 
 @group(0) @binding(0) var<uniform> params: Params;
@@ -100,4 +105,46 @@ fn find_edges(@builtin(global_invocation_id) gid: vec3<u32>) {
     let blend = params.k;
     // The colour channels stay premultiplied by the layer's alpha.
     dst[i] = vec4(line * a * (1.0 - blend) + me.rgb * blend, a);
+}
+
+fn sample_clamped(x: f32, y: f32) -> vec4<f32> {
+    let w = i32(params.width);
+    let h = i32(params.height);
+    let cx = clamp(x, 0.0, f32(w - 1));
+    let cy = clamp(y, 0.0, f32(h - 1));
+    let x0 = i32(floor(cx));
+    let y0 = i32(floor(cy));
+    let x1 = min(x0 + 1, w - 1);
+    let y1 = min(y0 + 1, h - 1);
+    let tx = cx - f32(x0);
+    let ty = cy - f32(y0);
+    let p00 = at(x0, y0);
+    let p10 = at(x1, y0);
+    let p01 = at(x0, y1);
+    let p11 = at(x1, y1);
+    let top = p00 + (p10 - p00) * tx;
+    let bottom = p01 + (p11 - p01) * tx;
+    return top + (bottom - top) * ty;
+}
+
+// `emboss`: relief differences across two opposite samples along the light
+// direction, mixed over mid-grey with the original layer pixel.
+@compute @workgroup_size(256)
+fn emboss(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = index(gid);
+    if i >= params.count {
+        return;
+    }
+    let me = src[i];
+    let a = me.a;
+    if a <= 0.0 {
+        dst[i] = vec4(0.0);
+        return;
+    }
+    let fx = f32(i % params.width);
+    let fy = f32(i / params.width);
+    let pos = sample_clamped(fx + params.ox, fy + params.oy);
+    let neg = sample_clamped(fx - params.ox, fy - params.oy);
+    let e = clamp(vec3(0.5) + params.contrast * (pos.rgb - neg.rgb), vec3(0.0), vec3(1.0));
+    dst[i] = vec4(e * a * (1.0 - params.blend) + me.rgb * params.blend, a);
 }

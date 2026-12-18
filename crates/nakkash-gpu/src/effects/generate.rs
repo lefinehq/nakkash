@@ -11,9 +11,10 @@
 
 use nakkash_raster::kurbo::{Affine, Point};
 use nakkash_raster::{
-    BLOCK_SEED, Beam, BlockDissolve, FourColor, Fractal, FractalNoise, GridLines, IrisWipe,
-    LinearWipe, NOISE_CELL, NoiseKind, Operation, Plan, RAMP_SCATTER_DIVISOR, RAMP_SCATTER_SEED,
-    Ramp, VenetianBlinds,
+    BLOCK_SEED, Beam, BlockDissolve, Blur, Edges, FourColor, Fractal, FractalNoise, GridLines,
+    IrisWipe, LinearWipe, NOISE_CELL, Noise, NoiseClipping, NoiseKind, Operation, Plan,
+    RAMP_SCATTER_DIVISOR, RAMP_SCATTER_SEED, Ramp, RoughenEdge, RoughenEdges, Space,
+    VenetianBlinds,
 };
 use rayon::prelude::*;
 
@@ -59,14 +60,22 @@ pub(crate) fn runs(plan: &Plan) -> Option<bool> {
         | Plan::BlockDissolve(_)
         | Plan::LinearWipe(_)
         | Plan::IrisWipe(_)
-        | Plan::Beam(_) => Some(true),
+        | Plan::Beam(_)
+        | Plan::RoughenEdges(_)
+        | Plan::Noise(_) => Some(true),
         _ => None,
     }
 }
 
 /// Records `plan` on `grid`, when it is a generator's; `false` for other
 /// plans.
-pub(crate) fn run(gpu: &Gpu, batch: &mut Batch<'_>, grid: &Grid, plan: &Plan) -> bool {
+pub(crate) fn run(
+    gpu: &Gpu,
+    batch: &mut Batch<'_>,
+    grid: &mut Grid,
+    plan: &Plan,
+    space: &Space,
+) -> bool {
     match plan {
         Plan::FractalNoise(noise) => gpu.fractal_noise(batch, grid, noise),
         Plan::Ramp(ramp) => gpu.ramp(batch, grid, ramp),
@@ -77,6 +86,8 @@ pub(crate) fn run(gpu: &Gpu, batch: &mut Batch<'_>, grid: &Grid, plan: &Plan) ->
         Plan::LinearWipe(wipe) => gpu.linear_wipe(batch, grid, wipe),
         Plan::IrisWipe(iris) => gpu.iris_wipe(batch, grid, iris),
         Plan::Beam(beam) => gpu.beam(batch, grid, beam),
+        Plan::RoughenEdges(roughen) => gpu.roughen_edges(batch, grid, roughen),
+        Plan::Noise(noise) => gpu.add_noise(batch, grid, noise, space),
         _ => return false,
     }
     true
@@ -224,11 +235,154 @@ impl Gpu {
             ]);
         self.kernels.noise.dispatch(
             &self.device,
-            batch.encoder(),
+            batch,
             "fractal_noise",
             &params,
             grid.buffer(),
-            &[lines.buffer()],
+            &[lines.buffer(), &self.empty],
+            groups,
+        );
+    }
+
+    /// Records `roughen` (`roughen-edges`) on `grid`.
+    pub(crate) fn roughen_edges(&self, batch: &mut Batch<'_>, grid: &Grid, roughen: &RoughenEdges) {
+        if !roughen.sigma[0].is_finite()
+            || !roughen.sigma[1].is_finite()
+            || (roughen.sigma[0] <= 0.0 && roughen.sigma[1] <= 0.0)
+            || !roughen.back.as_coeffs().iter().all(|c| c.is_finite())
+            || grid.width == 0
+            || grid.height == 0
+        {
+            return;
+        }
+        let mut blurred = self.duplicate_grid(batch, grid);
+        self.blur(
+            batch,
+            &mut blurred,
+            &Blur::gaussian(roughen.sigma, Edges::Transparent),
+        );
+        let (lines, points) = layer(roughen.back, grid.width, grid.height, true);
+        let lines = self.values(batch, &lines);
+        let edge = match roughen.edge {
+            RoughenEdge::Roughen => 0u32,
+            RoughenEdge::RoughenColor => 1,
+            RoughenEdge::Cut => 2,
+            RoughenEdge::Spiky => 3,
+            RoughenEdge::Rusty => 4,
+            RoughenEdge::RustyColor => 5,
+            RoughenEdge::Photocopy => 6,
+            RoughenEdge::PhotocopyColor => 7,
+        };
+        let octaves = roughen.complexity.ceil() as u32;
+        let max_sigma = roughen.sigma[0].max(roughen.sigma[1]);
+        let count = grid.count();
+        let (groups, row) = pixel_groups(count);
+        let params = Params::new()
+            .u32(count)
+            .u32(row)
+            .u32(u32::from(grid.width))
+            .u32(u32::from(grid.height))
+            .u32(0)
+            .u32(0)
+            .u32(octaves)
+            .u32(u32::from(points))
+            .u32(roughen.seed)
+            .u32(edge)
+            .u32(0)
+            .u32(0)
+            .u32(0)
+            .f32(roughen.sharpness)
+            .f32(max_sigma)
+            .f32(roughen.complexity)
+            .f32(roughen.influence)
+            .f32(0.0)
+            .f32(roughen.evolution)
+            .f32(0.0)
+            .vec4([0.0; 4])
+            .vec4([
+                roughen.cell[0],
+                roughen.cell[1],
+                roughen.offset[0],
+                roughen.offset[1],
+            ])
+            .vec4([0.0; 4])
+            .vec4([roughen.color[0], roughen.color[1], roughen.color[2], 0.0]);
+        self.kernels.noise.dispatch(
+            &self.device,
+            batch,
+            "roughen_edges",
+            &params,
+            grid.buffer(),
+            &[lines.buffer(), blurred.buffer()],
+            groups,
+        );
+    }
+
+    /// Records `noise` (`add-noise`) on `grid` in `space`.
+    pub(crate) fn add_noise(
+        &self,
+        batch: &mut Batch<'_>,
+        grid: &Grid,
+        noise: &Noise,
+        space: &Space,
+    ) {
+        let back = space.transform.inverse();
+        if noise.amount <= 0.0 || !back.as_coeffs().iter().all(|c| c.is_finite()) {
+            return;
+        }
+        // Pass exact 64-bit floored cell indices so 32-bit float rounding never
+        // flips a layer pixel across an integer cell boundary.
+        let points = turns(back);
+        let [a, _, _, d, e, f] = back.as_coeffs();
+        let cells =
+            if points {
+                per_pixel(grid.width, grid.height, |x, y| {
+                    let at = back * Point::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+                    [
+                        f32::from_bits((at.x.floor() as i32) as u32),
+                        f32::from_bits((at.y.floor() as i32) as u32),
+                    ]
+                })
+            } else {
+                let mut line_cells =
+                    Vec::with_capacity(usize::from(grid.width) + usize::from(grid.height));
+                line_cells.extend((0..grid.width).map(|x| {
+                    f32::from_bits(((a * (f64::from(x) + 0.5) + e).floor() as i32) as u32)
+                }));
+                line_cells.extend((0..grid.height).map(|y| {
+                    f32::from_bits(((d * (f64::from(y) + 0.5) + f).floor() as i32) as u32)
+                }));
+                line_cells
+            };
+        let lines = self.values(batch, &cells);
+        let clipping = match noise.clipping {
+            NoiseClipping::Clip => 0u32,
+            NoiseClipping::Wrap => 1,
+        };
+        let count = grid.count();
+        let (groups, row) = pixel_groups(count);
+        let params = Params::new()
+            .u32(count)
+            .u32(row)
+            .u32(u32::from(grid.width))
+            .u32(u32::from(grid.height))
+            .u32(0)
+            .u32(0)
+            .u32(0)
+            .u32(u32::from(points))
+            .u32(noise.seed)
+            .u32(u32::from(noise.color))
+            .u32(clipping)
+            .u32(0)
+            .u32(0)
+            .f32(noise.amount);
+        self.kernels.noise.dispatch(
+            &self.device,
+            batch,
+            "add_noise",
+            &params,
+            grid.buffer(),
+            &[lines.buffer(), &self.empty],
             groups,
         );
     }
@@ -267,7 +421,7 @@ impl Gpu {
         let lines = self.values(batch, lines);
         self.kernels.generate.dispatch(
             &self.device,
-            batch.encoder(),
+            batch,
             entry,
             &params,
             grid.buffer(),

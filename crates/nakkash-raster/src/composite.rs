@@ -311,7 +311,7 @@ pub(crate) fn solid_composite(pixels: &mut Pixels, values: &[ParamValue], space:
 
 /// How `composite` combines the layer's pre-effect original with the pixels
 /// before this effect; the first is the default.
-pub(crate) const COMPOSITE_MODES: &[&str] = &[
+pub const COMPOSITE_MODES: &[&str] = &[
     "in-front",
     "behind",
     "copy",
@@ -344,19 +344,47 @@ pub(crate) const COMPOSITE_MODES: &[&str] = &[
     "premultiplied-over",
 ];
 
+/// `composite-original`'s plan: blends the layer's pre-effect pixels
+/// back over the current pixels.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CompositeOriginal {
+    /// Blend opacity, 0 to 1.
+    pub opacity: f32,
+    /// Index of [`CompositeOriginal::mode`] inside [`COMPOSITE_MODES`].
+    pub mode_index: u8,
+    /// Blend mode name in [`COMPOSITE_MODES`].
+    pub mode: &'static str,
+    /// Whether the current layer alpha is preserved.
+    pub rgb_only: bool,
+}
+
+/// [`CompositeOriginal`] from `composite-original`'s values.
+pub(crate) fn composite_original_plan(values: &[ParamValue], _space: &Space) -> CompositeOriginal {
+    let idx = choice(values, 1);
+    CompositeOriginal {
+        opacity: number(values, 0).clamp(0.0, 1.0),
+        mode_index: idx as u8,
+        mode: COMPOSITE_MODES[idx],
+        rgb_only: choice(values, 2) == 0,
+    }
+}
+
 /// `composite`: blends the layer's pre-effect `original` back with `pixels`.
 pub(crate) fn composite_original(
     pixels: &mut Pixels,
     original: &Pixels,
     values: &[ParamValue],
-    _space: &Space,
+    space: &Space,
 ) {
-    let opacity = number(values, 0).clamp(0.0, 1.0);
+    let CompositeOriginal {
+        opacity,
+        mode,
+        rgb_only,
+        ..
+    } = composite_original_plan(values, space);
     if opacity <= 0.0 {
         return;
     }
-    let mode = COMPOSITE_MODES[choice(values, 1)];
-    let rgb_only = choice(values, 2) == 0;
     let width = u32::from(pixels.width()).max(1);
     let nothing = |p: &Pixel| p.iter().all(|c| c.to_bits() == 0);
     par::each_with(pixels.data_mut(), original.data(), |i, curr, orig| {

@@ -7,7 +7,8 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 
 use nakkash_raster::BLEND_MODES;
-use wgpu::util::DeviceExt;
+
+use crate::record::Batch;
 
 /// The invocations of one workgroup of the per-pixel kernels.
 pub(crate) const PIXEL_GROUP: u32 = 256;
@@ -55,7 +56,7 @@ pub(crate) const UNPACK: FamilySpec = FamilySpec {
 pub(crate) const OPERATE: FamilySpec = FamilySpec {
     source: include_str!("shaders/operate.wgsl"),
     reads: 1,
-    entries: &["operate", "light", "solid_composite"],
+    entries: &["operate", "light", "solid_composite", "composite_original"],
 };
 pub(crate) const HALVE: FamilySpec = FamilySpec {
     source: include_str!("shaders/halve.wgsl"),
@@ -96,6 +97,7 @@ pub(crate) const DISTORT: FamilySpec = FamilySpec {
         "turbulent_displace",
         "displacement_map",
         "bezier_warp",
+        "wave_warp",
     ],
 };
 pub(crate) const COVER: FamilySpec = FamilySpec {
@@ -105,8 +107,8 @@ pub(crate) const COVER: FamilySpec = FamilySpec {
 };
 pub(crate) const NOISE: FamilySpec = FamilySpec {
     source: include_str!("shaders/noise.wgsl"),
-    reads: 1,
-    entries: &["fractal_noise"],
+    reads: 2,
+    entries: &["fractal_noise", "roughen_edges", "add_noise"],
 };
 pub(crate) const GENERATE: FamilySpec = FamilySpec {
     source: include_str!("shaders/generate.wgsl"),
@@ -152,7 +154,7 @@ pub(crate) const CHANNEL: FamilySpec = FamilySpec {
 pub(crate) const NEIGHBOURS: FamilySpec = FamilySpec {
     source: include_str!("shaders/neighbours.wgsl"),
     reads: 1,
-    entries: &["sharpen", "find_edges"],
+    entries: &["sharpen", "find_edges", "emboss"],
 };
 
 pub(crate) const RADIAL: FamilySpec = FamilySpec {
@@ -167,6 +169,11 @@ pub(crate) const RADIAL: FamilySpec = FamilySpec {
         "spin_keys",
         "spin_pixels",
     ],
+};
+pub(crate) const FAST_RADIAL: FamilySpec = FamilySpec {
+    source: include_str!("shaders/fast_radial.wgsl"),
+    reads: 3,
+    entries: &["fast_radial_rays", "fast_radial_pixels"],
 };
 
 pub(crate) const VECTOR: FamilySpec = FamilySpec {
@@ -233,6 +240,7 @@ pub(crate) struct Kernels {
     pub(crate) noise: Family,
     pub(crate) generate: Family,
     pub(crate) radial: Family,
+    pub(crate) fast_radial: Family,
     pub(crate) vector: Family,
     pub(crate) lens: Family,
     pub(crate) bevel: Family,
@@ -323,6 +331,7 @@ impl Kernels {
             noise: Family::new(device, &with_layer(NOISE.source), &NOISE),
             generate: Family::new(device, &with_layer(GENERATE.source), &GENERATE),
             radial: Family::new(device, RADIAL.source, &RADIAL),
+            fast_radial: Family::new(device, FAST_RADIAL.source, &FAST_RADIAL),
             vector: Family::new(device, VECTOR.source, &VECTOR),
             lens: Family::new(device, LENS.source, &LENS),
             bevel: Family::new(device, BEVEL.source, &BEVEL),
@@ -358,8 +367,8 @@ impl Family {
                 visibility: wgpu::ShaderStages::COMPUTE,
                 ty: wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
+                    has_dynamic_offset: true,
+                    min_binding_size: wgpu::BufferSize::new(PARAMS_BYTES as u64),
                 },
                 count: None,
             },
@@ -399,13 +408,14 @@ impl Family {
         }
     }
 
-    /// Records one dispatch of `entry` into `encoder`: `params` at binding
-    /// 0, `written` at 1 and `read` after it, over `groups` workgroups.
+    /// Records one dispatch of `entry` into `batch`: `params` at binding
+    /// 0 (with a dynamic offset into the batched uniform ring), `written`
+    /// at 1 and `read` after it, over `groups` workgroups.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn dispatch(
         &self,
         device: &wgpu::Device,
-        encoder: &mut wgpu::CommandEncoder,
+        batch: &mut Batch<'_>,
         entry: &str,
         params: &Params,
         written: &wgpu::Buffer,
@@ -413,31 +423,53 @@ impl Family {
         groups: (u32, u32),
     ) {
         debug_assert_eq!(read.len(), self.reads, "every read binding is bound");
-        let uniform = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: None,
-            contents: &params.bytes(),
-            usage: wgpu::BufferUsages::UNIFORM,
-        });
-        let mut entries = vec![
+        debug_assert!(read.len() <= 5, "at most 5 read bindings fit on the stack");
+        let (uniform, offset, encoder) = batch.uniform_and_encoder(params.bytes());
+        let placeholder = written.as_entire_binding();
+        let mut entries = [
             wgpu::BindGroupEntry {
                 binding: 0,
-                resource: uniform.as_entire_binding(),
+                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                    buffer: uniform,
+                    offset: 0,
+                    size: wgpu::BufferSize::new(PARAMS_BYTES as u64),
+                }),
             },
             wgpu::BindGroupEntry {
                 binding: 1,
-                resource: written.as_entire_binding(),
+                resource: placeholder.clone(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: placeholder.clone(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 3,
+                resource: placeholder.clone(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 4,
+                resource: placeholder.clone(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 5,
+                resource: placeholder.clone(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 6,
+                resource: placeholder,
             },
         ];
         for (i, buffer) in read.iter().enumerate() {
-            entries.push(wgpu::BindGroupEntry {
+            entries[2 + i] = wgpu::BindGroupEntry {
                 binding: 2 + i as u32,
                 resource: buffer.as_entire_binding(),
-            });
+            };
         }
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: None,
             layout: &self.layout,
-            entries: &entries,
+            entries: &entries[..2 + read.len()],
         });
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
         pass.set_pipeline(
@@ -445,7 +477,7 @@ impl Family {
                 .get(entry)
                 .expect("every entry point is compiled"),
         );
-        pass.set_bind_group(0, &group, &[]);
+        pass.set_bind_group(0, &group, &[offset]);
         pass.dispatch_workgroups(groups.0, groups.1, 1);
     }
 }
@@ -459,50 +491,62 @@ pub(crate) fn pixel_groups(count: u32) -> ((u32, u32), u32) {
 }
 
 /// The bytes of every uniform block: more than the largest kernel's.
-const PARAMS_BYTES: usize = 256;
+pub(crate) const PARAMS_BYTES: usize = 256;
 
-/// A kernel's uniform block, written field by field as WGSL lays out a
-/// struct of 32-bit scalars and `vec4<f32>`s.
-#[derive(Debug, Clone, Default)]
-pub(crate) struct Params(Vec<u8>);
+/// A kernel's uniform block, written field by field on the stack as WGSL
+/// lays out a struct of 32-bit scalars and `vec4<f32>`s.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Params {
+    bytes: [u8; PARAMS_BYTES],
+    len: usize,
+}
+
+impl Default for Params {
+    fn default() -> Params {
+        Params::new()
+    }
+}
 
 impl Params {
     /// An empty block.
     pub(crate) fn new() -> Params {
-        Params(Vec::new())
+        Params {
+            bytes: [0u8; PARAMS_BYTES],
+            len: 0,
+        }
     }
 
     /// The block with an unsigned integer after what it holds.
     pub(crate) fn u32(mut self, value: u32) -> Params {
-        self.0.extend_from_slice(&value.to_le_bytes());
+        debug_assert!(self.len + 4 <= PARAMS_BYTES, "a uniform block fits");
+        self.bytes[self.len..self.len + 4].copy_from_slice(&value.to_le_bytes());
+        self.len += 4;
         self
     }
 
     /// The block with a float after what it holds.
     pub(crate) fn f32(mut self, value: f32) -> Params {
-        self.0.extend_from_slice(&value.to_le_bytes());
+        debug_assert!(self.len + 4 <= PARAMS_BYTES, "a uniform block fits");
+        self.bytes[self.len..self.len + 4].copy_from_slice(&value.to_le_bytes());
+        self.len += 4;
         self
     }
 
     /// The block with a `vec4<f32>` after what it holds, aligned to 16
     /// bytes as WGSL aligns one.
     pub(crate) fn vec4(mut self, value: [f32; 4]) -> Params {
-        while !self.0.len().is_multiple_of(16) {
-            self.0.push(0);
-        }
+        self.len = self.len.next_multiple_of(16);
         for v in value {
             self = self.f32(v);
         }
         self
     }
 
-    /// Its bytes, padded with zeros to [`PARAMS_BYTES`]: a kernel's
-    /// fields that a caller leaves out read as zero.
-    pub(crate) fn bytes(&self) -> Vec<u8> {
-        debug_assert!(self.0.len() <= PARAMS_BYTES, "a uniform block fits");
-        let mut bytes = self.0.clone();
-        bytes.resize(PARAMS_BYTES, 0);
-        bytes
+    /// Its bytes, zero-padded to [`PARAMS_BYTES`]: a kernel's fields that
+    /// a caller leaves out read as zero.
+    pub(crate) fn bytes(&self) -> &[u8; PARAMS_BYTES] {
+        debug_assert!(self.len <= PARAMS_BYTES, "a uniform block fits");
+        &self.bytes
     }
 }
 
@@ -528,6 +572,7 @@ pub(crate) struct OperateParams {
     bounds: [f32; 4],
     step: [f32; 4],
     opacity: f32,
+    rgb_only: u32,
 }
 
 impl OperateParams {
@@ -549,12 +594,20 @@ impl OperateParams {
             bounds: [0.0; 4],
             step: [1.0; 4],
             opacity: 1.0,
+            rgb_only: 0,
         }
     }
 
     /// The operation combining the two sides.
     pub(crate) fn operation(mut self, operation: nakkash_raster::Operation) -> OperateParams {
         (self.op, self.mode) = crate::effects::operation_row(operation);
+        self
+    }
+
+    /// Selects one composite variant and whether `composite_original` keeps alpha.
+    pub(crate) fn composite_kind(mut self, kind: u32, rgb_only: bool) -> OperateParams {
+        self.boxed = kind;
+        self.rgb_only = u32::from(rgb_only);
         self
     }
 
@@ -611,5 +664,6 @@ impl OperateParams {
             .vec4(self.bounds)
             .vec4(self.step)
             .f32(self.opacity)
+            .u32(self.rgb_only)
     }
 }

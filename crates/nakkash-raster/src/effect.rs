@@ -5162,15 +5162,20 @@ impl Effect {
         }
     }
 
+    /// How it moves the content, if it is a moving effect, regardless of `mix`.
+    pub fn moved(&self) -> Option<Move> {
+        match self.spec.apply {
+            Apply::Move(movement) => Some(movement(&self.values)),
+            Apply::Pin(_) | Apply::Pixels { .. } | Apply::WithOriginal(_) | Apply::Echo => None,
+        }
+    }
+
     /// How it moves the content, if it is a moving one at full `mix`.
     pub fn movement(&self) -> Option<Move> {
         if self.mix < 1.0 {
             return None;
         }
-        match self.spec.apply {
-            Apply::Move(movement) => Some(movement(&self.values)),
-            Apply::Pin(_) | Apply::Pixels { .. } | Apply::WithOriginal(_) | Apply::Echo => None,
-        }
+        self.moved()
     }
 
     /// Applies the effect to `pixels`, a layer's drawn in `space`: a move

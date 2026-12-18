@@ -183,7 +183,7 @@ impl Gpu {
                         groups: (u32, u32)| {
             self.kernels.lens.dispatch(
                 &self.device,
-                batch.encoder(),
+                batch,
                 entry,
                 &params,
                 written,

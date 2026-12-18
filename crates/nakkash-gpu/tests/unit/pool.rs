@@ -132,3 +132,37 @@ fn a_buffer_in_use_when_the_device_reported_an_error_is_dropped_not_kept() {
     assert_eq!(pool.faults().count(), 1);
     assert_eq!(pool.faults().first().as_deref(), Some("out of memory"));
 }
+
+#[test]
+fn size_class_buckets_stay_monotonic_bounded_and_reuse_near_sizes() {
+    let cap = 128 * MIB;
+    let mut prev = 0u64;
+    for bytes in [
+        16u64,
+        64,
+        256,
+        257,
+        4096,
+        4097,
+        100_000,
+        33_177_600,
+        126 * MIB,
+        cap,
+    ] {
+        let b = bucket(bytes, cap);
+        assert!(b >= bytes && b <= cap, "bucket({bytes}) = {b}");
+        assert!(b >= prev, "monotonic at {bytes}: {b} < {prev}");
+        if bytes > 4096 {
+            assert!(b * 8 <= bytes * 9, "overhead <= 12.5% for {bytes}: {b}");
+        }
+        prev = b;
+    }
+    let Some(device) = device() else { return };
+    let pool = pool(64 * MIB);
+    let a = Pooled::new(&pool, device, bucket(100_000, cap), Kind::Storage);
+    let first_size = a.buffer().size();
+    drop(a);
+    let b = Pooled::new(&pool, device, bucket(102_000, cap), Kind::Storage);
+    assert_eq!(b.buffer().size(), first_size);
+    assert_eq!(pool.held().held, first_size);
+}

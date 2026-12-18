@@ -101,7 +101,7 @@ impl Gpu {
         let params = params(plan, count, row, grid.width, bytes);
         self.kernels.shade.dispatch(
             &self.device,
-            batch.encoder(),
+            &mut batch,
             "shade",
             &params,
             grid.buffer(),

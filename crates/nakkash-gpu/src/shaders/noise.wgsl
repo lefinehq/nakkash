@@ -48,9 +48,12 @@ struct Params {
     // The sub-offset in cells, then 0 and 1, which the kernel cannot see
     // through and so cannot fold into the steps they keep apart.
     step: vec4<f32>,
+    // Extra parameters for `roughen_edges`: straight RGB edge tint.
+    extra0: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> params: Params;
+@group(0) @binding(3) var<storage, read> extra: array<vec4<f32>>;
 
 // What `lines` holds: the layer's lines (`layer.wgsl`), whose points are
 // the CPU's to the bit in a layer its transform keeps upright; or the
@@ -263,4 +266,182 @@ fn fractal_noise(@builtin(global_invocation_id) gid: vec3<u32>) {
     let v = level(i, i % w, i / w);
     let under = straight_of(pixel, coverage);
     dst[i] = painted(composite(params.op, params.mode, w, under, vec3(v), params.opacity, i), coverage);
+}
+
+const ROUGHEN_RAW: u32 = 0u;
+const ROUGHEN_RIDGED: u32 = 1u;
+const ROUGHEN_TURBULENT: u32 = 2u;
+
+fn fbm_roughen(
+    u: f32,
+    v: f32,
+    evolution: f32,
+    complexity: f32,
+    seed: u32,
+    kind: u32,
+    persistence: f32,
+    shape: u32,
+) -> f32 {
+    var sum = 0.0;
+    var total = 0.0;
+    var weight = 1.0;
+    var freq = 1.0;
+    for (var octave = 0u; octave < params.octaves; octave++) {
+        let share = min(complexity - f32(octave), 1.0);
+        let n = value_noise(vec3(u * freq, v * freq, evolution), seed + octave, kind);
+        var val = n;
+        if shape == ROUGHEN_RIDGED {
+            let ridge = 1.0 - abs(clamp((n - 0.5) * 3.0, -1.0, 1.0));
+            val = ridge * ridge;
+        } else if shape == ROUGHEN_TURBULENT {
+            val = abs(clamp((n - 0.5) * 3.0, -1.0, 1.0));
+        }
+        sum += val * weight * share;
+        total += weight * share;
+        weight *= persistence;
+        freq *= 2.0;
+    }
+    if total > 0.0 {
+        return sum / total;
+    }
+    return 0.5;
+}
+
+fn eval_roughen_edge(ab: f32, u: f32, v: f32) -> vec2<f32> {
+    let env = 2.0 * min(ab, 1.0 - ab);
+    let max_sigma = params.brightness;
+    let gain = 1.0 + params.contrast * (0.65 * max_sigma + 4.0 * params.contrast);
+    let edge = params.fractal;
+    if edge <= 1u {
+        let f = fbm_roughen(u, v, params.evolution, params.complexity, params.seed, 0u, 0.58, ROUGHEN_RAW);
+        let signed = clamp((f - 0.5) * 2.5, -1.0, 1.0);
+        let val = ab + params.influence * env * 1.5 * signed;
+        let a_out = clamp((val - 0.56) * gain + 0.5, 0.0, 1.0);
+        let color_mix = select(0.0, clamp((1.0 - val) * 2.0, 0.0, 1.0), edge == 1u);
+        return vec2(a_out, color_mix);
+    }
+    if edge == 2u {
+        let f = fbm_roughen(u, v, params.evolution, params.complexity, params.seed, 0u, 0.58, ROUGHEN_RAW);
+        let d = clamp((f - 0.5) * 2.5, -1.0, 1.0);
+        let ad = abs(d);
+        let p = select(0.0, pow(ad, 0.75), ad > 0.0);
+        let signed = clamp(sign(d) * p - 0.12, -1.0, 1.0);
+        let val = ab + params.influence * env * 1.5 * signed;
+        return vec2(clamp((val - 0.56) * gain + 0.5, 0.0, 1.0), 0.0);
+    }
+    if edge == 3u {
+        let f = fbm_roughen(u, v, params.evolution, params.complexity, params.seed, 0u, 0.58, ROUGHEN_RIDGED);
+        let signed = clamp((f - 0.35) * 2.8, -1.0, 1.0);
+        let val = ab + params.influence * env * 1.8 * signed;
+        return vec2(clamp((val - 0.56) * gain + 0.5, 0.0, 1.0), 0.0);
+    }
+    if edge == 4u {
+        let f = fbm_roughen(u, v, params.evolution, params.complexity, params.seed, 0u, 0.62, ROUGHEN_TURBULENT);
+        let signed = clamp((0.35 - f) * 2.2, -1.0, 1.0);
+        let val = ab + params.influence * env * 1.5 * signed;
+        return vec2(clamp((val - 0.56) * gain + 0.5, 0.0, 1.0), 0.0);
+    }
+    if edge == 5u {
+        let f = fbm_roughen(u, v, params.evolution, params.complexity, params.seed, 0u, 0.62, ROUGHEN_TURBULENT);
+        let signed_a = clamp((0.55 - f) * 1.8, -1.0, 1.0);
+        let val_a = ab + params.influence * env * 1.5 * signed_a;
+        let a_out = clamp((val_a - 0.56) * gain + 0.5, 0.0, 1.0);
+        let color_mix = clamp((1.0 - ab) * 1.6 + params.influence * env * (f - 0.25) * 1.5, 0.0, 1.0);
+        return vec2(a_out, color_mix);
+    }
+    let f = fbm_roughen(
+        u * 2.0,
+        v * 2.0,
+        params.evolution,
+        params.complexity,
+        params.seed,
+        1u,
+        0.65,
+        ROUGHEN_RAW,
+    );
+    let signed = clamp((f - 0.5) * 3.2, -1.0, 1.0);
+    let val = ab + params.influence * env * 1.5 * signed;
+    let photo_gain = 1.0 + params.contrast * (1.2 * max_sigma + 8.0 * params.contrast);
+    let a_out = clamp((val - 0.56) * photo_gain + 0.5, 0.0, 1.0);
+    let color_mix = select(0.0, clamp((1.0 - val) * 2.0, 0.0, 1.0), edge == 7u);
+    return vec2(a_out, color_mix);
+}
+
+// `roughen-edges`: breaks up the layer's blurred alpha outline with fractal noise
+// and tints the eroded boundary in colour modes.
+@compute @workgroup_size(256)
+fn roughen_edges(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = gid.y * params.row + gid.x;
+    if i >= params.count {
+        return;
+    }
+    let orig = dst[i];
+    let a0 = clamp(orig.a, 0.0, 1.0);
+    let b = extra[i];
+    let ab = clamp(b.a, 0.0, 1.0);
+    if ab <= 1e-6 {
+        dst[i] = vec4(0.0);
+        return;
+    }
+    if ab >= 1.0 - 1e-6 && a0 >= 1.0 - 1e-6 {
+        return;
+    }
+    let w = max(params.width, 1u);
+    var lp: vec2<f32>;
+    if params.lines == LINES_POINTS {
+        lp = vec2(lines[2u * i], lines[2u * i + 1u]);
+    } else {
+        lp = layer_point(i % w, i / w, w, params.height);
+    }
+    let u = divided(lp.x - params.scale.z, params.scale.x);
+    let v = divided(lp.y - params.scale.w, params.scale.y);
+    let res = eval_roughen_edge(ab, u, v);
+    let a_out = res.x;
+    if a_out <= 0.0 {
+        dst[i] = vec4(0.0);
+        return;
+    }
+    let blur_straight = clamp(b.rgb / ab, vec3(0.0), vec3(1.0));
+    let straight = clamp(orig.rgb + blur_straight * (1.0 - a0), vec3(0.0), vec3(1.0));
+    let edge_tint = clamp(params.extra0.rgb, vec3(0.0), vec3(1.0));
+    let rgb_c = straight + (edge_tint - straight) * res.y;
+    dst[i] = vec4(rgb_c * a_out, a_out);
+}
+
+// `add-noise`: adds per-pixel pseudo-random noise to straight colour channels,
+// clipping or wrapping past black and white while preserving alpha.
+@compute @workgroup_size(256)
+fn add_noise(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = gid.y * params.row + gid.x;
+    if i >= params.count {
+        return;
+    }
+    let pixel = dst[i];
+    let alpha = pixel.a;
+    if alpha <= 0.0 {
+        return;
+    }
+    let w = max(params.width, 1u);
+    var cell: vec2<i32>;
+    if params.lines == LINES_POINTS {
+        cell = vec2(bitcast<i32>(lines[2u * i]), bitcast<i32>(lines[2u * i + 1u]));
+    } else {
+        cell = vec2(bitcast<i32>(lines[i % w]), bitcast<i32>(lines[w + i / w]));
+    }
+    let half = 0.5 * params.contrast;
+    let d0 = half * (2.0 * lattice(vec3(cell.x, cell.y, 0), params.seed) - 1.0);
+    var offsets = vec3(d0, d0, d0);
+    if params.fractal != 0u {
+        offsets.y = half * (2.0 * lattice(vec3(cell.x, cell.y, 1), params.seed) - 1.0);
+        offsets.z = half * (2.0 * lattice(vec3(cell.x, cell.y, 2), params.seed) - 1.0);
+    }
+    let moved = (pixel.rgb / alpha) + offsets;
+    var rgb = moved;
+    if params.kind == 0u {
+        rgb = clamp(moved, vec3(0.0), vec3(1.0));
+    } else {
+        rgb = select(rgb, moved - vec3(1.0), moved > vec3(1.0));
+        rgb = select(rgb, moved + vec3(1.0), moved < vec3(0.0));
+    }
+    dst[i] = vec4(rgb * alpha, alpha);
 }

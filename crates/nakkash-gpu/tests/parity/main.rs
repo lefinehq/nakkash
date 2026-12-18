@@ -48,6 +48,7 @@ const TOLERANCES: &[(&str, f32)] = &[
     ("glow", 1e-5),
     ("glow-dissolve", 1e-4),
     ("solid-composite", 5e-5),
+    ("composite-original", 1e-5),
     ("drop-shadow", 1e-4),
     ("chain", 5e-5),
     ("plane", 1e-4),
@@ -75,14 +76,17 @@ const TOLERANCES: &[(&str, f32)] = &[
     ("levels-threshold", 1e-6),
     ("black-white", 1e-6),
     // A hard end is a threshold at a half step, which a level a last bit
-    // off sends the other way; the random levels stay off it.
-    ("extract", 1e-6),
+    // off sends the other way; the random levels stay off it. Measured
+    // 1.19e-6 on Linux NVIDIA Vulkan where fma in luminance * 255 / softness
+    // adds 1 ULP.
+    ("extract", 2e-6),
     // The distance's square root and the square of its share round in
     // their last bits: measured 9.5e-7.
     ("color-key", 2e-6),
     ("fill", 1e-6),
     ("sharpen", 1e-6),
     ("find-edges", 1e-6),
+    ("emboss", 1e-5),
     // Powers are the GPU's own, less exact than the CPU's.
     ("exposure", 1e-5),
     // The curves' powers too; the legacy threshold sends a level a bit
@@ -116,6 +120,7 @@ const TOLERANCES: &[(&str, f32)] = &[
     // (`distort.rs`).
     ("displacement-map-straight", 2e-2),
     ("bezier-warp", 1e-4),
+    ("wave-warp", 2e-4),
     // 3,000 px out, where the CPU's own points are 32-bit floats a step
     // of 2.4e-4 px apart, so any arithmetic the GPU reorders moves a
     // point by about that.
@@ -128,6 +133,10 @@ const TOLERANCES: &[(&str, f32)] = &[
     // octave by the level so far, which carries the ease's rounding into
     // the next octave's point. Measured 8.5e-5.
     ("fractal-noise-far", 3e-4),
+    // At sharpness == 0 the blurred alpha shortcut at 1 - 1e-6 creates a 0.06
+    // step; positive sharpness stays continuous across the edge band.
+    ("roughen-edges", 1e-4),
+    ("add-noise", 1e-6),
     // Measured 1.8e-7.
     ("ramp", 1e-6),
     // Measured 2.1e-5: the hue of four colours mixed to near grey, which
@@ -151,6 +160,9 @@ const TOLERANCES: &[(&str, f32)] = &[
     // rounding puts it on the other side; the cases stay off that edge.
     ("radial-zoom", 3e-6),
     ("radial-spin", 3e-6),
+    // Exterior centres add f32 atan2 and recurrence rounding along rays:
+    // measured ~1.15e-4 at [420.6, -310.2] turned (well under 1/255).
+    ("radial-fast-blur", 2e-4),
     // The vector blur's streaks follow the slope's direction even where
     // it is all but flat, and take their samples up to 4,000 px away,
     // where a float holds a px to 2.4e-4.

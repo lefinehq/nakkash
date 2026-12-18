@@ -5,7 +5,8 @@ use nakkash_raster::kurbo::{Point, Rect, Vec2};
 use nakkash_raster::{
     DisplacementMap, Distortion, LUMA, Lay, LensDistortion, MapLevel, Mirror, MotionTile,
     PolarCoordinates, RepeatTile, Space, Spherize, TURBULENCE_Y_SEED, Tiling, Turbulence,
-    TurbulentDisplace, WARP_PIECES, WarpMesh, Wrap, distortion_box,
+    TurbulentDisplace, WARP_PIECES, WarpMesh, WavePinning, WaveShape, WaveWarp, Wrap,
+    distortion_box,
 };
 
 use crate::Gpu;
@@ -260,6 +261,12 @@ impl Gpu {
                 mesh = Some(self.cover(batch, grid, &warp, bounds, &mut p));
                 "bezier_warp"
             }
+            Distortion::WaveWarp(plan) => {
+                if !wave_warp(&mut p, plan, bounds) {
+                    return;
+                }
+                "wave_warp"
+            }
         };
         let table = centres(grid, space).map(|table| self.values(batch, &table));
         p.exact = table.is_some();
@@ -267,7 +274,7 @@ impl Gpu {
         let (groups, _) = pixel_groups(p.count);
         self.kernels.distort.dispatch(
             &self.device,
-            batch.encoder(),
+            batch,
             entry,
             &p.params(),
             out.buffer(),
@@ -327,7 +334,7 @@ impl Gpu {
             .u32(COVER_BAND);
         self.kernels.cover.dispatch(
             &self.device,
-            batch.encoder(),
+            batch,
             "warp_cover",
             &params,
             buffer.buffer(),
@@ -503,4 +510,54 @@ fn displacement_map(
         0,
         0,
     ];
+}
+
+fn wave_warp(p: &mut DistortParams, plan: &WaveWarp, bounds: Rect) -> bool {
+    if plan.height == 0.0 {
+        return false;
+    }
+    let center = bounds.center();
+    let rad = plan.direction.to_radians();
+    let (sin, cos) = rad.sin_cos();
+    p.v[0] = [sin, -cos, cos, sin];
+    p.v[1] = [
+        center.x as f32,
+        center.y as f32,
+        plan.width,
+        plan.height * 0.5,
+    ];
+    p.v[2] = [
+        bounds.x0 as f32,
+        bounds.y0 as f32,
+        bounds.x1 as f32,
+        bounds.y1 as f32,
+    ];
+    p.v[3] = [
+        plan.speed * plan.time + plan.phase / 360.0,
+        plan.width.max(1.0),
+        0.0,
+        0.0,
+    ];
+    p.choices[0] = match plan.shape {
+        WaveShape::Sine => 0,
+        WaveShape::Square => 1,
+        WaveShape::Triangle => 2,
+        WaveShape::Sawtooth => 3,
+        WaveShape::Circle => 4,
+        WaveShape::Semicircle => 5,
+        WaveShape::Unpinned => 6,
+        WaveShape::Noise => 7,
+        WaveShape::SmoothNoise => 8,
+    };
+    p.choices[1] = match plan.pinning {
+        WavePinning::None => 0,
+        WavePinning::All => 1,
+        WavePinning::Left => 2,
+        WavePinning::Right => 3,
+        WavePinning::Top => 4,
+        WavePinning::Bottom => 5,
+        WavePinning::LeftRight => 6,
+        WavePinning::TopBottom => 7,
+    };
+    true
 }

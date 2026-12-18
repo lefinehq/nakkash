@@ -141,7 +141,7 @@ impl Gpu {
         let (groups, block_params) = params(cells.count() as u32);
         self.kernels.mosaic.dispatch(
             &self.device,
-            batch.encoder(),
+            batch,
             entry,
             &block_params,
             blocks.buffer(),
@@ -152,7 +152,7 @@ impl Gpu {
         let (groups, pixel_params) = params(grid.count());
         self.kernels.mosaic.dispatch(
             &self.device,
-            batch.encoder(),
+            batch,
             "paint",
             &pixel_params,
             out.buffer(),

@@ -83,7 +83,10 @@ pub use colour::{
     BlackWhite, BoxTest, BrightnessContrast, CurveTable, Curves, Exposure, Fill, HueSaturation,
     Invert, Levels, Posterize, Tint, Tritone,
 };
-pub use composite::{BoxCover, OPERATIONS, Operation, OperationSpec, SolidComposite};
+pub use composite::{
+    BoxCover, COMPOSITE_MODES, CompositeOriginal, OPERATIONS, Operation, OperationSpec,
+    SolidComposite,
+};
 pub use cycle::ColorCycle;
 pub use directional::{DirectionalBlur, Parallels};
 pub use distort::{
@@ -126,8 +129,8 @@ pub use plan::{
 };
 pub use projected::{Filter, Landing};
 pub use radial::{
-    FAST_RADIAL_STEP, Fade as RadialFade, FastRadialMode, RadialBlur, RadialKind, Rays, Ring,
-    Rings, Stretch as RadialStretch,
+    FAST_RADIAL_STEP, Fade as RadialFade, FastRadialLayout, FastRadialMode, RadialBlur,
+    RadialFastBlur, RadialKind, Rays, Ring, Rings, Stretch as RadialStretch,
 };
 pub use render::{Quality, RenderOptions, Simd, render, render_on, render_with, simd_level};
 pub use roughen::{RoughenEdge, RoughenEdges};

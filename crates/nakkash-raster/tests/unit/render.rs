@@ -1681,3 +1681,83 @@ fn repeat_tile_grows_tight_ink_bounds_for_unbounded_layers() {
     let empty_rendered = render_with(&empty, 16, 16, RenderOptions::GOLDEN).unwrap();
     assert_eq!(empty_rendered.pixel(8, 8).unwrap(), [0, 0, 0, 0]);
 }
+
+#[test]
+fn offscreen_masks_fold_without_changing_pixels() {
+    let white = Color::WHITE;
+    let in_frame = LayerMask {
+        path: Rect::new(2.0, 2.0, 6.0, 6.0).to_path(0.1),
+        mode: MaskMode::Add,
+        inverted: false,
+        opacity: 1.0,
+        feather: [0.0; 2],
+        expand: 0.0,
+    };
+    let off_screen = |mode: MaskMode, inverted: bool, opacity: f32| LayerMask {
+        path: Rect::new(100.0, 100.0, 110.0, 110.0).to_path(0.1),
+        mode,
+        inverted,
+        opacity,
+        feather: [0.0; 2],
+        expand: 0.0,
+    };
+    let render_masks = |masks: Vec<LayerMask>| {
+        let frame = Frame {
+            nodes: vec![Node::Layer(Layer {
+                masks,
+                ..Layer::new(vec![cover(8.0, white)])
+            })],
+            ..Frame::default()
+        };
+        render_with(&frame, 8, 8, RenderOptions::GOLDEN).unwrap()
+    };
+
+    // All-offscreen Add folds to transparent.
+    let all_add = render_masks(vec![off_screen(MaskMode::Add, false, 1.0)]);
+    assert_eq!(all_add.pixel(4, 4).unwrap(), [0, 0, 0, 0]);
+
+    // All-offscreen Subtract leaves the layer unchanged.
+    let all_sub = render_masks(vec![off_screen(MaskMode::Subtract, false, 1.0)]);
+    assert_eq!(all_sub.pixel(4, 4).unwrap(), [255, 255, 255, 255]);
+
+    // Off-screen Add / Subtract / Difference / Lighten masks before or after an
+    // in-frame mask give identical pixels to the in-frame mask alone.
+    let base = render_masks(vec![in_frame.clone()]);
+    let with_offscreen = render_masks(vec![
+        off_screen(MaskMode::Add, false, 1.0),
+        in_frame.clone(),
+        off_screen(MaskMode::Subtract, false, 1.0),
+        off_screen(MaskMode::Difference, false, 1.0),
+        off_screen(MaskMode::Lighten, false, 1.0),
+    ]);
+    assert_eq!(base.pixels(), with_offscreen.pixels());
+
+    // Off-screen Intersect after an in-frame mask zeros the coverage.
+    let cut_zero = render_masks(vec![
+        in_frame.clone(),
+        off_screen(MaskMode::Intersect, false, 1.0),
+    ]);
+    assert_eq!(cut_zero.pixel(4, 4).unwrap(), [0, 0, 0, 0]);
+
+    // Off-screen inverted mask at opacity 0.5 folds cleanly into coverage.
+    let inv_only = render_masks(vec![off_screen(MaskMode::Add, true, 0.5)]);
+    assert_eq!(inv_only.pixel(4, 4).unwrap()[3], 128);
+    let inv_after = render_masks(vec![
+        in_frame.clone(),
+        off_screen(MaskMode::Intersect, true, 0.5),
+    ]);
+    assert_eq!(inv_after.pixel(4, 4).unwrap()[3], 128);
+    assert_eq!(inv_after.pixel(0, 0).unwrap()[3], 0);
+
+    // Off-screen outline whose feather reaches into the frame is NOT culled.
+    let reaching = LayerMask {
+        path: Rect::new(-8.0, 0.0, -2.0, 8.0).to_path(0.1),
+        mode: MaskMode::Add,
+        inverted: false,
+        opacity: 1.0,
+        feather: [20.0, 0.0],
+        expand: 0.0,
+    };
+    let feathered_reach = render_masks(vec![reaching]);
+    assert!(feathered_reach.pixel(0, 4).unwrap()[3] > 0);
+}

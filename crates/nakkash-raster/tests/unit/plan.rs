@@ -69,3 +69,19 @@ fn an_effect_without_a_row_has_no_plan() {
     assert!(!effect.has_plan());
     assert_eq!(effect.plan(&space(1.0)), None);
 }
+
+#[test]
+fn wave_one_and_two_hot_effects_have_plans() {
+    for name in [
+        "emboss",
+        "roughen-edges",
+        "wave-warp",
+        "add-noise",
+        "composite-original",
+        "radial-fast-blur",
+    ] {
+        let effect = Effect::new(name, &[]).expect("an effect");
+        assert!(effect.has_plan(), "{name} should have a plan");
+        assert!(effect.plan(&space(1.0)).is_some(), "{name} plan builds");
+    }
+}

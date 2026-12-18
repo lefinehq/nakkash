@@ -141,7 +141,7 @@ impl Gpu {
             }
         });
         Ok(Gpu {
-            recorder: Mutex::new(Recorder::new(&device)),
+            recorder: Mutex::new(Recorder::new(&device, opened.uniform_alignment)),
             queued: Mutex::new(None),
             device,
             queue: opened.queue,
@@ -169,9 +169,11 @@ impl Gpu {
         }
     }
 
-    /// A pooled buffer of `bytes`, at least one pixel's.
+    /// A pooled buffer of at least `bytes` (bucketed by size class), at
+    /// least one pixel's.
     pub(crate) fn buffer(&self, bytes: u64, kind: BufferKind) -> Pooled {
-        Pooled::new(&self.pool, &self.device, bytes.max(PIXEL_BYTES), kind)
+        let size = pool::bucket(bytes.max(PIXEL_BYTES), self.max_binding);
+        Pooled::new(&self.pool, &self.device, size, kind)
     }
 
     /// A buffer holding `values`, copied into it in `batch`.
@@ -202,7 +204,7 @@ impl Gpu {
         let params = params(Params::new().u32(count).u32(row));
         self.kernels.pixel.dispatch(
             &self.device,
-            batch.encoder(),
+            batch,
             entry,
             &params,
             written,
@@ -245,7 +247,7 @@ impl Gpu {
                 .f32(amount.opacity);
             self.kernels.amount.dispatch(
                 &self.device,
-                batch.encoder(),
+                batch,
                 entry,
                 &params,
                 out.buffer(),
@@ -283,7 +285,7 @@ impl Gpu {
             .f32(f);
         self.kernels.transform.dispatch(
             &self.device,
-            batch.encoder(),
+            batch,
             "transformed",
             &params,
             out.buffer(),
@@ -296,9 +298,10 @@ impl Gpu {
     /// Records a copy of `grid`.
     pub(crate) fn duplicate_grid(&self, batch: &mut Batch<'_>, grid: &Grid) -> Grid {
         let out = self.grid(grid.width, grid.height);
+        let bytes = grid_bytes(grid.width, grid.height);
         batch
             .encoder()
-            .copy_buffer_to_buffer(grid.buffer(), 0, out.buffer(), 0, None);
+            .copy_buffer_to_buffer(grid.buffer(), 0, out.buffer(), 0, Some(bytes));
         out
     }
 
@@ -453,7 +456,7 @@ impl Accelerator for Gpu {
         let (groups, row) = pixel_groups(count);
         self.kernels.unpack.dispatch(
             &self.device,
-            batch.encoder(),
+            &mut batch,
             "unpack",
             &Params::new().u32(count).u32(row),
             grid.buffer(),
@@ -468,7 +471,9 @@ impl Accelerator for Gpu {
     fn transparent(&self, width: u16, height: u16) -> Result<Resident> {
         let grid = self.grid(width, height);
         let mut batch = self.batch();
-        batch.encoder().clear_buffer(grid.buffer(), 0, None);
+        batch
+            .encoder()
+            .clear_buffer(grid.buffer(), 0, Some(grid_bytes(width, height)));
         self.finish(batch);
         Ok(grid.into_resident())
     }
@@ -517,7 +522,7 @@ impl Accelerator for Gpu {
                 let (groups, row) = pixel_groups(count);
                 self.kernels.pack.dispatch(
                     &self.device,
-                    batch.encoder(),
+                    batch,
                     "pack",
                     &Params::new().u32(count).u32(row),
                     packed.buffer(),
@@ -640,10 +645,7 @@ impl Accelerator for Gpu {
         if effect.mix() == 0.0 {
             return true;
         }
-        if effect.mix() < 1.0 {
-            return false;
-        }
-        if effect.movement().is_some() {
+        if effect.moved().is_some() {
             return effect.input().is_none();
         }
         // What a plan does comes from the effect's values alone, so any
@@ -654,12 +656,14 @@ impl Accelerator for Gpu {
     }
 
     fn effect(&self, pixels: &mut Resident, effect: &Effect, space: &Space) -> Result<()> {
-        if effect.mix() == 0.0 {
+        let mix = effect.mix();
+        if mix == 0.0 {
             return Ok(());
         }
         let mut batch = self.batch();
         let grid = grid_mut(pixels);
-        match (effect.movement(), effect.plan(space)) {
+        let before = (mix < 1.0).then(|| self.duplicate_grid(&mut batch, grid));
+        match (effect.moved(), effect.plan(space)) {
             (Some(Move { transform, opacity }), _) => {
                 // As `Effect::apply` moves pixels.
                 let inside = space.transform * transform * space.transform.inverse();
@@ -687,6 +691,17 @@ impl Accelerator for Gpu {
                 )
                 .expected("an effect the GPU runs"));
             }
+        }
+        if let Some(before) = before {
+            self.pixel_kernel(
+                &mut batch,
+                "mix_towards",
+                grid.count(),
+                |p| p.u32(0).u32(0).f32(1.0 - mix),
+                grid.buffer(),
+                Some(before.buffer()),
+                None,
+            );
         }
         self.finish(batch);
         self.counts.accelerated(effect.spec().name);

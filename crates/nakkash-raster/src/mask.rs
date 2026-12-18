@@ -192,7 +192,7 @@ fn mix(kept: &mut [f32], own: &[f32], step: &MaskStep) {
 }
 
 /// What the coverage so far, `a`, becomes with a mask covering `m`.
-fn combine(a: f32, m: f32, mode: MaskMode) -> f32 {
+pub(crate) fn combine(a: f32, m: f32, mode: MaskMode) -> f32 {
     match mode {
         MaskMode::Add => a + m - a * m,
         MaskMode::Subtract => a * (1.0 - m),

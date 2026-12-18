@@ -699,24 +699,69 @@ impl<'a> Painter<'a> {
         // feathering it read the outline that lies there rather than a
         // frame-sized cut of it: none when the outline stays farther inside
         // the frame than the step reaches (1 px more for its antialiased
-        // rim), at most what keeps the canvas in 16 bits.
+        // rim), at most what keeps the canvas in 16 bits. Outlines whose
+        // reach cannot touch the frame are folded or skipped without drawing.
         let room = (u16::MAX - width.max(height)) / 2;
-        let pads: Vec<u16> = steps
-            .iter()
-            .map(|(mask, step)| {
-                let reach = crate::mask::reach(step);
-                let margin = f64::from(reach) + 1.0;
-                let bounds = transform.transform_rect_bbox(mask.path.bounding_box());
-                let inside = bounds.x0 >= margin
-                    && bounds.y0 >= margin
-                    && bounds.x1 <= f64::from(width) - margin
-                    && bounds.y1 <= f64::from(height) - margin;
-                match inside {
-                    true => 0,
-                    false => reach.min(room),
+        let mut const_kept = start;
+        let mut active: Vec<(&LayerMask, crate::mask::MaskStep, u16)> =
+            Vec::with_capacity(steps.len());
+        for (mask, step) in steps {
+            let reach = crate::mask::reach(&step);
+            let margin = f64::from(reach) + 1.0;
+            let bounds = transform.transform_rect_bbox(mask.path.bounding_box());
+            let finite = bounds.x0.is_finite()
+                && bounds.y0.is_finite()
+                && bounds.x1.is_finite()
+                && bounds.y1.is_finite();
+            let disjoint = mask.path.elements().is_empty()
+                || !finite
+                || !(bounds.x1 >= -margin
+                    && bounds.y1 >= -margin
+                    && bounds.x0 <= f64::from(width) + margin
+                    && bounds.y0 <= f64::from(height) + margin);
+            if disjoint {
+                let m = if step.inverted { step.opacity } else { 0.0 };
+                if active.is_empty() {
+                    const_kept = crate::mask::combine(const_kept, m, step.mode);
+                    continue;
                 }
-            })
-            .collect();
+                if m == 0.0 {
+                    match step.mode {
+                        MaskMode::Add
+                        | MaskMode::Subtract
+                        | MaskMode::Lighten
+                        | MaskMode::Difference
+                        | MaskMode::None => continue,
+                        MaskMode::Intersect | MaskMode::Darken => {
+                            active.clear();
+                            const_kept = 0.0;
+                            continue;
+                        }
+                    }
+                }
+                active.push((mask, step, 0));
+                continue;
+            }
+            let inside = bounds.x0 >= margin
+                && bounds.y0 >= margin
+                && bounds.x1 <= f64::from(width) - margin
+                && bounds.y1 <= f64::from(height) - margin;
+            let pad = match inside {
+                true => 0,
+                false => reach.min(room),
+            };
+            active.push((mask, step, pad));
+        }
+        if active.is_empty() {
+            if const_kept == 1.0 {
+                return Ok(None);
+            }
+            return Ok(Some(Kept::Values(vec![
+                const_kept;
+                usize::from(width)
+                    * usize::from(height)
+            ])));
+        }
         // The outline drawn on a canvas `pad` px wider than the frame on
         // every side.
         let draw = |mask: &LayerMask, pad: u16| {
@@ -738,26 +783,26 @@ impl<'a> Painter<'a> {
         };
         // The accelerator holds frame-sized masks; one drawn wider is
         // worked out on the CPU, which is the accelerator's reference.
-        let framed = pads.iter().all(|&pad| pad == 0);
+        let framed = active.iter().all(|(_, _, pad)| *pad == 0);
         match self
             .accel
             .filter(|a| held && framed && a.holds(width, height))
         {
             Some(accel) => {
                 let mut kept = None;
-                for (mask, step) in steps {
+                for (mask, step, _) in active {
                     let drawn = draw(mask, 0);
                     let mask = crate::mask::MaskCoverage {
                         drawn: bytes_of(&drawn),
                         step,
                     };
-                    kept = Some(accel.mask(kept, start, &mask, width, height)?);
+                    kept = Some(accel.mask(kept, const_kept, &mask, width, height)?);
                 }
                 Ok(kept.map(Kept::Held))
             }
             None => {
-                let mut kept = vec![start; usize::from(width) * usize::from(height)];
-                for ((mask, step), pad) in steps.into_iter().zip(pads) {
+                let mut kept = vec![const_kept; usize::from(width) * usize::from(height)];
+                for (mask, step, pad) in active {
                     let drawn = draw(mask, pad);
                     let mask = crate::mask::MaskCoverage {
                         drawn: bytes_of(&drawn),

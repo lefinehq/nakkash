@@ -56,6 +56,8 @@ pub(crate) struct Opened {
     pub(crate) adapter: Adapter,
     /// The largest storage buffer one binding may hold, in bytes.
     pub(crate) max_binding: u64,
+    /// Minimum alignment in bytes for dynamic uniform buffer offsets.
+    pub(crate) uniform_alignment: u32,
 }
 
 /// Whether an adapter of this type draws on hardware. A CPU adapter is a
@@ -110,6 +112,7 @@ pub(crate) fn open() -> Result<Opened, Refusal> {
         max_binding: limits
             .max_storage_buffer_binding_size
             .min(limits.max_buffer_size),
+        uniform_alignment: limits.min_uniform_buffer_offset_alignment,
     })
 }
 

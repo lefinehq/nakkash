@@ -458,3 +458,24 @@ fn edges_match() {
         }
     }
 }
+
+#[test]
+fn embosses_match() {
+    for (relief, direction, contrast, blend) in [
+        (3.5, 45.0, 2.5, 0.0),
+        (12.0, 135.0, 4.0, 0.35),
+        (18.0, 270.0, 1.2, 0.8),
+        (5.0, 0.0, 1.0, 1.0),
+    ] {
+        matches(
+            "emboss",
+            "emboss",
+            &[
+                ("relief", ParamValue::Number(relief)),
+                ("direction", ParamValue::Number(direction)),
+                ("contrast", ParamValue::Number(contrast)),
+                ("blend", ParamValue::Number(blend)),
+            ],
+        );
+    }
+}

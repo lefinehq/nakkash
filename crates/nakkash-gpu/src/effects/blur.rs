@@ -48,7 +48,7 @@ impl Gpu {
                 let out = self.buffer(grid_bytes(grid.width, grid.height), BufferKind::Storage);
                 self.kernels.box_pass.dispatch(
                     &self.device,
-                    batch.encoder(),
+                    batch,
                     "box_pass",
                     &params,
                     out.buffer(),

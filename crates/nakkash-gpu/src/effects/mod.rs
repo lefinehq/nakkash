@@ -37,10 +37,11 @@ pub(crate) fn runs(plan: &Plan) -> bool {
     // A glow in its own colours runs on the CPU (D137).
     matches!(
         plan,
-        Plan::Blur(_) | Plan::Shadow(_) | Plan::SolidComposite(_)
+        Plan::Blur(_) | Plan::Shadow(_) | Plan::SolidComposite(_) | Plan::CompositeOriginal(_)
     ) || matches!(plan, Plan::Glow(g) if g.colors == GlowColors::Original)
         || colour::runs(plan)
         || matches!(plan, Plan::Radial(r) if radial::runs(r))
+        || matches!(plan, Plan::RadialFastBlur(r) if r.amount.is_finite())
         || matches!(
             plan,
             Plan::Vector(_) | Plan::Lens(_) | Plan::Bevel(_) | Plan::Mosaic(_)
@@ -90,8 +91,7 @@ pub(crate) fn run(
     plan: &Plan,
     space: &Space,
 ) -> Result<()> {
-    let _ = space;
-    if generate::run(gpu, batch, grid, plan) {
+    if generate::run(gpu, batch, grid, plan, space) {
         return Ok(());
     }
     match plan {
@@ -99,9 +99,11 @@ pub(crate) fn run(
         Plan::Glow(glow) => gpu.glow(batch, grid, glow),
         Plan::Shadow(shadow) => gpu.shadow(batch, grid, shadow),
         Plan::SolidComposite(solid) => gpu.solid_composite(batch, grid, solid),
+        Plan::CompositeOriginal(comp) => gpu.composite_original(batch, grid, comp, space),
         plan if colour::runs(plan) => colour::run(gpu, batch, grid, plan, space),
         Plan::Distort(distortion) => gpu.distort(batch, grid, distortion, space),
         Plan::Radial(radial) => gpu.radial(batch, grid, radial),
+        Plan::RadialFastBlur(radial) => gpu.radial_fast_blur(batch, grid, radial, space),
         Plan::Vector(vector) => gpu.vector(batch, grid, vector, space),
         Plan::Lens(lens) => gpu.lens(batch, grid, lens, space),
         Plan::Bevel(bevel) => gpu.bevel(batch, grid, bevel),

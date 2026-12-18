@@ -64,6 +64,8 @@ pub enum Distortion {
     BezierWarp(BezierWarp),
     /// `spherize`.
     Spherize(Spherize),
+    /// `wave-warp`.
+    WaveWarp(WaveWarp),
 }
 
 /// `motion-tile`'s plan: the box shrunk to `tile` of itself and repeated

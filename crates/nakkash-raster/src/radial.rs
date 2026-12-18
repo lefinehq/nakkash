@@ -23,7 +23,7 @@
 
 use std::f64::consts::TAU;
 
-use vello_cpu::kurbo::{Point, Rect, Vec2};
+use vello_cpu::kurbo::{Affine, Point, Rect, Vec2};
 
 use crate::blur::Edges;
 use crate::colour::{choice, number};
@@ -502,6 +502,104 @@ pub enum FastRadialMode {
     Darkest,
 }
 
+/// `radial-fast-blur`'s plan: carries pixels outward along rays from
+/// `center` with exponential decay `amount / 100` per
+/// [`FAST_RADIAL_STEP`] layer px.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RadialFastBlur {
+    /// Blur strength; non-finite or `<= 1e-6` is a no-op.
+    pub amount: f64,
+    /// Blur centre in the layer's own coordinates.
+    pub center: [f32; 2],
+    /// How samples combine along each ray.
+    pub mode: FastRadialMode,
+}
+
+/// Ray geometry for [`RadialFastBlur`] on a `width` by `height` grid under
+/// `transform`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FastRadialLayout {
+    /// Centre in grid pixels.
+    pub centre: Point,
+    /// Linear part of `transform.inverse()` (`[ia, ib, ic, id]`).
+    pub inv_linear: [f64; 4],
+    /// First ray angle in radians.
+    pub view_from: f64,
+    /// Angular span in radians.
+    pub view_width: f64,
+    /// First sample radius along each ray.
+    pub first: f64,
+    /// Number of angular intervals (`rays + 1` rays evaluated).
+    pub rays: usize,
+    /// Angular step between adjacent rays in radians.
+    pub step: f64,
+    /// Number of samples along each ray.
+    pub samples: usize,
+    /// Clamped `amount / 100.0` decay share per [`FAST_RADIAL_STEP`].
+    pub share: f64,
+}
+
+impl RadialFastBlur {
+    /// Computes the ray layout on a `width` by `height` grid under `transform`,
+    /// returning `None` when the effect is a no-op or transforms are invalid.
+    pub fn layout(
+        &self,
+        width: usize,
+        height: usize,
+        transform: Affine,
+    ) -> Option<FastRadialLayout> {
+        if width == 0 || height == 0 || !self.amount.is_finite() || self.amount <= 1e-6 {
+            return None;
+        }
+        let centre = transform * Point::new(f64::from(self.center[0]), f64::from(self.center[1]));
+        let back = transform.inverse();
+        let [ia, ib, ic, id, _, _] = back.as_coeffs();
+        if !centre.x.is_finite()
+            || !centre.y.is_finite()
+            || !ia.is_finite()
+            || !ib.is_finite()
+            || !ic.is_finite()
+            || !id.is_finite()
+        {
+            return None;
+        }
+        let view = View::of(width as f64, height as f64, centre);
+        if !view.far.is_finite() || !view.near.is_finite() {
+            return None;
+        }
+        let rays = ((view.width * view.far).ceil() as usize).max(1);
+        let step = view.width / rays as f64;
+        let first = view.near.floor();
+        let samples = ((view.far.ceil() - first) as usize + 2).max(2);
+        let share = (self.amount / 100.0).clamp(0.0, 1.0);
+        Some(FastRadialLayout {
+            centre,
+            inv_linear: [ia, ib, ic, id],
+            view_from: view.from,
+            view_width: view.width,
+            first,
+            rays,
+            step,
+            samples,
+            share,
+        })
+    }
+}
+
+/// [`RadialFastBlur`] from `radial-fast-blur`'s values.
+pub(crate) fn radial_fast_blur_plan(values: &[ParamValue]) -> RadialFastBlur {
+    let mode = match choice(values, 2) {
+        1 => FastRadialMode::Brightest,
+        2 => FastRadialMode::Darkest,
+        _ => FastRadialMode::Standard,
+    };
+    RadialFastBlur {
+        amount: f64::from(number(values, 0)),
+        center: point(values, 1),
+        mode,
+    }
+}
+
 /// Two neighbouring rays kept ready while scanning pixels by angular bucket.
 struct RayPair {
     this: (Vec<Pixel>, Option<usize>),
@@ -536,38 +634,29 @@ impl RayPair {
 /// exponential decay `amount / 100` per [`FAST_RADIAL_STEP`] layer px,
 /// combined by `mode`.
 pub(crate) fn radial_fast_blur(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
-    let amount = f64::from(number(values, 0));
-    let [cx, cy] = point(values, 1);
-    let mode = match choice(values, 2) {
-        1 => FastRadialMode::Brightest,
-        2 => FastRadialMode::Darkest,
-        _ => FastRadialMode::Standard,
-    };
+    let plan = radial_fast_blur_plan(values);
+    let mode = plan.mode;
     let (width, height) = (usize::from(pixels.width()), usize::from(pixels.height()));
-    if width == 0 || height == 0 || !amount.is_finite() || amount <= 1e-6 {
+    let Some(FastRadialLayout {
+        centre,
+        inv_linear: [ia, ib, ic, id],
+        view_from,
+        view_width,
+        first,
+        rays,
+        step,
+        samples,
+        share,
+    }) = plan.layout(width, height, space.transform)
+    else {
         return;
-    }
-    let centre = space.transform * Point::new(f64::from(cx), f64::from(cy));
-    let back = space.transform.inverse();
-    let [ia, ib, ic, id, _, _] = back.as_coeffs();
-    if !centre.x.is_finite()
-        || !centre.y.is_finite()
-        || !ia.is_finite()
-        || !ib.is_finite()
-        || !ic.is_finite()
-        || !id.is_finite()
-    {
-        return;
-    }
-    let view = View::of(width as f64, height as f64, centre);
-    if !view.far.is_finite() || !view.near.is_finite() {
-        return;
-    }
-    let rays = ((view.width * view.far).ceil() as usize).max(1);
-    let step = view.width / rays as f64;
-    let first = view.near.floor();
-    let samples = ((view.far.ceil() - first) as usize + 2).max(2);
-    let share = (amount / 100.0).clamp(0.0, 1.0);
+    };
+    let view = View {
+        from: view_from,
+        width: view_width,
+        near: 0.0,
+        far: 0.0,
+    };
     let along = |i: usize| (view.unwind(angle(centre_of(i, width) - centre)) - view.from) / step;
     let keys: Vec<u32> = (0..width * height)
         .map(|i| (along(i).floor().max(0.0) as usize).min(rays - 1) as u32)
