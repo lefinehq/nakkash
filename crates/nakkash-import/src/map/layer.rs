@@ -342,7 +342,7 @@ impl<'p> Walk<'p> {
         }
         self.switches(layer, composition, ids, &mut out, &place);
         self.audio_switch(layer, source, plays, &mut out);
-        self.timing(layer, composition, &mut out);
+        self.timing(layer, composition, source, &mut out, &place);
         if let Some(lines) = out.lines.take() {
             let id = ids[&layer.id].parse().expect("the import writes valid ids");
             self.texts.push(StoredText {
@@ -809,8 +809,19 @@ impl<'p> Walk<'p> {
         }
     }
 
-    /// When the layer shows, where its own time starts and how fast it runs.
-    fn timing(&mut self, layer: &Layer, composition: &Composition, out: &mut Out) {
+    /// When the layer shows, where its own time starts and how fast it runs,
+    /// and, on a stretched composition layer, the time it shows of a
+    /// composition with protected regions ([D223]).
+    ///
+    /// [D223]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D223-a-stretched-composition-plays-its-protected-regions-at.md
+    fn timing(
+        &mut self,
+        layer: &Layer,
+        composition: &Composition,
+        source: Option<&Item>,
+        out: &mut Out,
+        place: &Place<'_>,
+    ) {
         let (first, last) = layer.shown();
         let start = first.max(0.0);
         let end = last;
@@ -833,6 +844,24 @@ impl<'p> Walk<'p> {
         }
         if layer.stretch != 1.0 {
             out.keys.insert("stretch".into(), num(layer.stretch));
+        }
+        // A layer that remaps its time itself shows the time it remaps to.
+        let remapped = out.keys.contains_key("remap") || out.anim.contains_key("remap");
+        let protected = match source.map(|item| &item.kind) {
+            Some(ItemKind::Composition(inner)) if !remapped => inner.protected_time(layer.stretch),
+            _ => None,
+        };
+        if let Some(knots) = protected {
+            let keys = knots
+                .iter()
+                .map(|&[elapsed, shown]| {
+                    json!({
+                        "t": place.clock.time(layer.start_time + elapsed),
+                        "v": num(shown),
+                    })
+                })
+                .collect();
+            out.anim.insert("remap".into(), Json::Array(keys));
         }
     }
 }

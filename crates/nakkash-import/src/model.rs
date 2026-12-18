@@ -131,6 +131,86 @@ pub struct Composition {
     pub panel: Vec<PanelControl>,
 }
 
+impl Composition {
+    /// The time a layer stretched by `stretch` shows of this composition
+    /// when its markers mark protected regions ([D223]): each region plays
+    /// at its own speed and the time between regions takes up the rest of
+    /// the stretched length, evenly. The knots are pairs of the seconds
+    /// since the layer's start and the composition's seconds it shows
+    /// there, from the start to the end, straight between them.
+    ///
+    /// `None` where the stretch is uniform: no protected region, a stretch
+    /// of 1, one that runs backwards, or one too short to play the regions
+    /// at their speed.
+    ///
+    /// [D223]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D223-a-stretched-composition-plays-its-protected-regions-at.md
+    pub fn protected_time(&self, stretch: f64) -> Option<Vec<[f64; 2]>> {
+        /// Lengths below this, in seconds, count as none.
+        const EPSILON: f64 = 1e-9;
+        let length = self.duration;
+        if !stretch.is_finite() || stretch <= 0.0 || stretch == 1.0 || length <= 0.0 {
+            return None;
+        }
+        let mut regions: Vec<(f64, f64)> = self
+            .markers
+            .iter()
+            .filter(|m| m.marker.protected_region && m.marker.duration > 0.0)
+            .map(|m| {
+                let from = m.time.clamp(0.0, length);
+                (from, (m.time + m.marker.duration).clamp(from, length))
+            })
+            .filter(|(from, to)| to - from > EPSILON)
+            .collect();
+        regions.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut merged: Vec<(f64, f64)> = Vec::with_capacity(regions.len());
+        for (from, to) in regions {
+            match merged.last_mut() {
+                Some(last) if from <= last.1 => last.1 = last.1.max(to),
+                _ => merged.push((from, to)),
+            }
+        }
+        let protected: f64 = merged.iter().map(|(from, to)| to - from).sum();
+        let free = length - protected;
+        let stretched = stretch * length - protected;
+        if merged.is_empty() || free <= EPSILON || stretched <= EPSILON {
+            return None;
+        }
+        let rate = stretched / free;
+        let mut knots = vec![[0.0, 0.0]];
+        let mut push = |elapsed: f64, shown: f64| {
+            if knots.last().is_none_or(|last| shown - last[1] > EPSILON) {
+                knots.push([elapsed, shown]);
+            }
+        };
+        let (mut elapsed, mut shown) = (0.0, 0.0);
+        for (from, to) in merged {
+            elapsed += (from - shown) * rate;
+            push(elapsed, from);
+            elapsed += to - from;
+            push(elapsed, to);
+            shown = to;
+        }
+        push(elapsed + (length - shown) * rate, length);
+        Some(knots)
+    }
+}
+
+/// The composition's seconds that `knots` from [`Composition::protected_time`]
+/// show `elapsed` seconds after the layer's start: straight between knots,
+/// held before the first and after the last.
+pub fn along(knots: &[[f64; 2]], elapsed: f64) -> f64 {
+    let next = knots.partition_point(|k| k[0] <= elapsed);
+    match (
+        next.checked_sub(1).and_then(|i| knots.get(i)),
+        knots.get(next),
+    ) {
+        (Some(a), Some(b)) => a[1] + (elapsed - a[0]) / (b[0] - a[0]) * (b[1] - a[1]),
+        (Some(a), None) => a[1],
+        (None, Some(b)) => b[1],
+        (None, None) => elapsed,
+    }
+}
+
 /// One marker of a composition, at its time in the composition's seconds
 /// ([spec](https://github.com/forticheprod/aep_parser/blob/main/docs/file_format.md#listsecl)).
 #[derive(Debug, Clone, PartialEq, Serialize)]

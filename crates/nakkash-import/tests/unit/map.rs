@@ -4319,6 +4319,53 @@ fn markers_become_labels_of_their_composition() {
     );
 }
 
+/// A stretched composition layer shows a composition with protected
+/// regions through a remap in its own time (D223): the regions at their
+/// speed, the time between them slower, so its keys keep the stretch.
+#[test]
+fn a_stretched_layer_remaps_a_composition_with_protected_regions() {
+    use crate::model::{CompMarker, Marker};
+    use crate::test_support::build::{comp, layer, project};
+    let region = |time: f64| CompMarker {
+        time,
+        marker: Marker {
+            duration: 1.0,
+            protected_region: true,
+            ..Marker::default()
+        },
+    };
+    let inner = crate::model::Composition {
+        markers: vec![region(0.0), region(3.0)],
+        ..comp(vec![], 6.0)
+    };
+    let mut shown = layer(2, "Inner", vec![]);
+    shown.source = Some(5);
+    (shown.in_point, shown.out_point, shown.stretch) = (0.0, 9.0, 1.5);
+    let main = comp(vec![shown], 9.0);
+    let imported = import(
+        &project(vec![(1, "Main", main), (5, "Inner", inner)]),
+        &Options::default(),
+    )
+    .expect("it imports");
+    let layer = &imported.json["layers"][0];
+    assert_eq!(layer["stretch"], serde_json::json!(1.5));
+    let keys: Vec<(String, f64)> = layer["anim"]["remap"]
+        .as_array()
+        .expect("it remaps")
+        .iter()
+        .map(|k| (k["t"].as_str().unwrap().to_owned(), k["v"].as_f64().unwrap()))
+        .collect();
+    // In the layer's own time, which the stretch runs at two thirds.
+    let expected = [
+        ("0s", 0.0),
+        ("0.666667s", 1.0),
+        ("3s", 3.0),
+        ("3.666667s", 4.0),
+        ("6s", 6.0),
+    ];
+    assert_eq!(keys, expected.map(|(t, v)| (t.to_owned(), v)).to_vec());
+}
+
 #[test]
 fn label_names_keep_letters_and_digits() {
     assert_eq!(label_name("Section 1: Intro"), "section_1_intro");
