@@ -292,7 +292,7 @@ Distortion effects keep no formula in the project, only their parameters. These 
 | D2. `ADBE Polar Coordinates` with `Type of Conversion` 1 (the definition lists `Rect to Polar`, `Polar to Rect`, default 2) shows, at the point at angle φ counterclockwise from straight up of the layer's middle and `r` px from it, the layer φ/2π of the way across its box and √2·`r` px below its top. Each pixel goes `Interpolation` (`-0001`, a share from 0 to 1) of the way from itself towards that point. | m799 draws a spectrum along the middle row of a 1,920 by 1,080 solid and converts it at 0.806. Its reference ring (frame 12) is a circle of radius 381 px, between 377 and 389 px in every 10° away from its loud bands, about a point 49 px above the layer's middle, with the loud bands (x 520 to 910 in our drawing of the spectrum) as long spokes from 100° to 170° counterclockwise from up. We drew our spectrum through the belief and its variants and compared the ink with the reference's, outside the logo (overlap of both, each grown by 3 px, over either): √2·`r` overlaps 0.30, 1.3·`r` 0.15 and 1.5·`r` 0.23; columns running clockwise 0.09. The ring the belief draws has radius 382 px. | 1 effect, in m799. |
 | D3. `CC RepeTile` grows the layer's box by `Expand Right`, `Left`, `Down` and `Up` (`-0001` to `-0004`, px of the layer) and fills what it adds with copies of the box, aligned with it. `Tiling` 1 (`Repeat`, the definition's default) copies it as it is. On a collapsed composition the box is that composition's canvas where it lands, not the canvas it draws into. | m583 scrolls the 443 by 44 composition `Text01_LT03` (`MIXKIT` bold, then thin) through a window, collapsed, expanding it 743 px right and 741 left. Reference frames 5 and 8 show the words repeating at the composition's width, through the layer's scale. With the composition's canvas as the box, our tiles show the same words in the same order and phase. With the canvas it draws into as the box, which the engine gave collapsed layers before, the tile is 1,920 px wide and the strip ends after one copy. | 1 collapsed layer (m583). The 12 other corpus samples that put a distortion on a collapsed layer (m565, m576 to m580, m591, m597, m598, m600, m601, m785) draw the same with the new box, to the fourth decimal, except m565 settled (0.1364 → 0.1365). |
 | D4. `Tiling` 17 (`Brick`) shifts every other row of tiles by half a tile. The row of the box itself is not shifted. | m713 tiles the 230 by 120 composition `Line_Particle`, a dash, as bricks. In reference frame 4, the dashes away from the hexagon (pixels darker than 248) overlap ours by 0.938 (both, over either) with `brick`, and by 0.442 with `repeat` or `unfold`. | 7 brick tilings, in m549, m613, m713, m715 and m716. |
-| D5. `Tiling` 11 (`None`) grows the box with nothing in it. | m587 to m590 name such an effect "Extend text box" and set it just before a beam that draws in the grown box. The beam is not drawn yet, so no frame shows the grown box. | 9 in m587 to m590. |
+| D5. `Tiling` 11 (`None`) grows the box with nothing in it. | m587 to m590 name such an effect "Extend text box" and set it just before a beam that draws in the grown box. With text layers collapsed, `repeat-tile` establishing the tight ink box on unbounded layers, and `beam` capping its ends round, all four templates draw crisp padded callout boxes behind their text. | 9 in m587 to m590. |
 | D6. `ADBE Optics Compensation` with `Reverse Lens Distortion` (`-0002`) on draws, at the point `r` px from its `View Center`, what the layer shows `r / √(1 + (r/f)²)` px from it on the same ray: it undoes a lens that draws a ray at angle φ from its axis f·sin φ from it, where a pinhole draws it f·tan φ away. The focal length f is the half span over tan(FOV/2), `Field Of View` (`-0001`) in degrees. | m802 bends a video with FOV 52.5, `FOV Orientation` 3 and `View Center` `[0.498, 1]`, keyed from 118.4 to 52.5 over its first second, on an adjustment layer over 1,920 by 1,080. Over reference frames 4 to 9 (1.5 to 4.0 s), against our unbent frames, both high-passed: we fitted the scale `r_read / r` per 60 px ring about the centre (1.00 near it, 0.97 at 570 px, 0.925 at 930, 0.905 at 1,050), then four lens forms with a free f. All four fit as well (mean error 0.0087 to 0.0088 against 0.0195 unbent), at f = 2,240 for the form above, 1,800 for f·φ, 1,920 for 2f·sin(φ/2) and 1,560 for 2f·tan(φ/2). Only the first lands on the f the stored values give, 1,101 / tan 26.25° = 2,233.5 (0.3 % off), with no free number. | 4 lenses in m802, all with the same values. |
 | D7. The lens's axis is the `View Center` (`-0004`), a point of the layer's effect space. | In the fit of D6, the centre at the stored point (y 1,080) errs 0.0087, 1,040 or 1,120 0.0136 and 0.0143, the layer's middle 0.0214. | m802 |
 | D8. `FOV Orientation` (`-0003`, `Horizontal`, `Vertical`, `Diagonal`, default 1) says which span of the layer's box the field of view covers: its width, its height or its diagonal, from one end to the other, so the half span is half of it. | m802's diagonal: half its 2,203 px diagonal gives the f that D6 holds to 0.3 %; the distance from its axis to the far corner, 1,447 px, would give 2,934. | m802; the width and height by analogy. |
@@ -304,7 +304,7 @@ What is left open:
 - **Polar interpolation.** The overlap peaks a little past the stored share: 0.297 at 0.81, 0.314 at 0.83 and 0.307 at 0.85. The ring's centre sits 49 px above the layer's middle in the reference and 64 px with the share as stored, which 0.85 would match. The scene takes the share as stored.
 - **Polar coordinates on other shapes of layer.** One 16:9 layer cannot tell whether the radius scale follows the height, the width or neither: √2·`r` with the columns across the width is what it shows, and the scene takes that for every box.
 - **Polar to rect** is taken as the inverse, unmeasured: no local sample uses it.
-- **m799's dashes.** Its reference breaks the ring into short spokes; ours into short arcs. The spokes come from the venetian blinds drawn before the conversion, which the reference cuts into columns where the scene cuts rows at a direction of 0° (720° in m799). Turning m799's blinds by 90° in its scene takes it from 4.67% to 4.46% failing over all frames.
+- **m799's dashes** are settled by [D197](decisions/D197-venetian-blinds-stand-upright-at-zero-from-the-box-centre.md): the blinds stand upright at 0°, so the ring breaks into spokes. What stays open there: m736's reference shows its 7 px stripes about a third as deep as the scene draws them, which may be the encoder's softening or a weaker cut.
 - **RepeTile unfold** (`Tiling` 4) is taken as every other column flipped across and every other row upside down, as `motion-tile` mirrors. Its two samples do not show it: m595 tiles on adjustment layers a few px wide, and m819 inside a matte.
 - **The other 12 RepeTile tilings**, from `Checker Flip H` to `Slide`, are not set in any local project and are reported. So is `Blend Borders` (`-0006`) other than 0, which none sets.
 - **m713's dashes** needed its `Fill` effect drawn opaque for D4: the project's fill colour stores alpha 0 (from a colour control) and the reference draws the dashes grey. The import now writes colours opaque ([C1](#colours)), and they show.
@@ -410,7 +410,7 @@ Other things we take without evidence:
 | B3. The thickness is in px of the layer. | m622's lines, 4 px by their controls, are 4.0 px wide drawn so against 4.4 px in the reference, measured across the diagonal line as the light summed over 15 rows. The 0.4 px is in line with the blur that scaling up the 1080p reference adds. | 1 sample |
 
 Other things we take without evidence:
-- **Length below 1.** Only the `Text Box` lasers of m587 to m590 use another length (0.5), on text layers behind `CC Composite`, which the scene does not draw. The scene gives a text layer no box to keep the beam to, so those beams draw as tall strips rather than boxes behind the text (m589's error rises 0.2867 → 0.3141).
+- **Length below 1 and round caps.** `ADBE Laser` caps both ends with semicircles of radius `thickness / 2`, matching m622 (`2598`..`3546` vs `2612`..`3544` endpoints) and the `Text Box` lasers (`length` `0.5`, `thickness` `3000`) of m587 to m590, which fill the `repeat-tile`-expanded text box cleanly behind `composite-original` once flat text layers collapse and `repeat-tile` bounds drawn ink ([D172](decisions/D172-text-layers-collapse-their-effects-and-repeat-tile-grows-their-ink-box.md)).
 - **Softness and colours.** Every local laser has Softness 0 and the same inside and outside colour, after expressions. The scene fades the edges and blends from the inside to the outside colour as the audio effects, which share the parameters, do.
 - **Unequal thicknesses.** Every local laser draws the same thickness at both ends after expressions; the scene runs it straight from one to the other along the line.
 - **3D Perspective and Composite On Original.** No sample shows what 3D Perspective changes; the scene draws the beam flat and reports a laser that turns it off. No sample turns on Composite On Original; the scene keeps the layer under the beam when it is on.
@@ -897,3 +897,94 @@ m636's skew sits in a transform effect on an adjustment layer at opacity 0, whic
 Other things we take without evidence:
 - **The group's order.** A group draws `T(position) · R(rotate) · slant(skew, axis) · S(scale) · T(−anchor)`: scaled, slanted along its axis, then turned, as the definition orders the group's rows and as our text animators lean their glyphs. No measured case checks a group's skew; m847 slants eight shape groups by it, and its numbers barely move (below).
 - **Past 85 degrees.** The group's skew is clamped as the effect's is; no local sample comes near it.
+
+## Legacy Gaussian blur
+
+Older `.aep` projects store `ADBE Gaussian Blur` ("Gaussian Blur (Legacy)") with `-0000` (layer input), `-0001` (`Blurriness`), `-0002` (`Blur Dimensions`, `pdnm` `Horizontal and Vertical|Horizontal|Vertical`, codes `1..=3`), optional `-0003` (`Repeat Edge Pixels`), and `ADBE Force CPU GPU`. Both `m551` (`Blurriness` `30 -> 0` over `0..0.6 s`) and `m790` (`Blurriness` `160`) carry it and omit `-0003`.
+
+| Belief | Evidence | Held, 2026-12-15 |
+|---|---|---|
+| GB1. Legacy `ADBE Gaussian Blur` blurs at `4/3` the `blurriness` of `ADBE Gaussian Blur 2` / `ADBE Fast Blur` (`sigma ≈ 0.4` vs `0.3` per unit). | On `m551` at `0 s` (`Blurriness = 30`, upper half `y < 1180`), `1.0x` (`30`) errs by `0.01139` mean / `0.01557` RMSE (`34.59 %` failing), while `1.30x–4/3x` (`39–40`) halves failing pixels to `15.5–16.5 %` (`0.0091` mean / `0.0105` RMSE). Across all frames, `m551` improves from `0.0141` (`15.80 %` failing, unmapped) and `0.0126` (`14.43 %`, `1.0x`) to `0.0125` (`13.40 %`, `4/3x`, `0 -> 1` frame passing over floor), and `m790` improves from `0.0289` (`6.90 %` failing, unmapped; settled `0.0436` / `10.34 %`) to `0.0282` (`6.65 %`, `4/3x`; settled `0.0426` / `10.09 %`). | 2 samples (`m551`, `m790`) |
+
+## Basic 3D
+
+`ADBE Basic 3D` stores `-0000` (layer input), `-0001` (Swivel, degrees), `-0002` (Tilt, degrees), `-0003` (Distance to Image), `-0004` (Specular Highlight) and `-0005` (Draw Preview Wireframe). `m843` keeps only `-0000..-0002` (swivel `22 → 0` over `0.21–1.41 s`, tilt `-75 → 0` over `0–0.31 s`, the logo fading in at `0.34–0.45 s`); `m580` animates only the swivel, on an adjustment layer.
+
+| Belief | Evidence | Held, 2026-12-15 |
+|---|---|---|
+| B3D1. A positive swivel brings the layer's right side nearer, the right-handed turn about y down ([D177](decisions/D177-swivel-tilt-turns-the-layer-plane-before-a-default-camera.md)). | `nakkash diff` on `m843`, all 8 frames: content error `0.0015` with the swivel so, `0.0017` with no turn, `0.0018` with it turned over. | measured |
+| B3D2. A positive tilt brings the top nearer, turned after the swivel, seen from the default camera's distance for the box's width. | The same right-handed convention as B3D1; `m843`'s tilt ends before the logo shows and its logo is too small to tell the distance. | derived |
+
+## CC Slant
+
+`CC Slant` stores `-0000` (layer input) and `-0001` (Slant). `m618`, the one corpus sample with it, keeps only those two on twelve full-frame shape layers (slant `±22`, `±23`); its other parameters (stretching, height, floor) are never stored, so their indices are not known.
+
+| Belief | Evidence | Held, 2026-12-15 |
+|---|---|---|
+| CS1. A slant leans each row by slant / 100 px for each px it stands above the layer's bottom edge, which stays put; a negative slant moves the top left ([D178](decisions/D178-slant-shears-the-box-above-its-floor.md)). | `m618` at 3.0 s, slant `-23`: the reference edge at x = 923 … 1169 over rows 5 … 1075, 0.2299 px a row, the bottom unmoved; the rendered edge on the same pixels on all seven rows measured. | measured |
+
+## Echo
+
+`ADBE Echo` stores `-0000` (layer input), `-0001` (Echo Time, seconds), `-0002` (Number Of Echoes), `-0003` (Starting Intensity, 0..1), `-0004` (Decay, 0..100), and `-0005` (Echo Operator popup `1..=7`: Add, Maximum, Minimum, Screen, Composite In Back, Composite In Front, Blend). Three corpus/reference cases carry it: `m649` (two 3D parented shape layers with `time = -0.001`, `count = 60`, followed by `ADBE Fill`), `m621` (one layer at defaults), and `Title #02` (disabled, `time = 0.09`, `count = 5`, `decay = 0.6`, operator `in-back`).
+
+| Belief | Evidence | Held, 2026-12-15 |
+|---|---|---|
+| EC1. `echo` samples pre-effect content at `t + k * time` (`k = 0..=count`, weight `intensity * decay^k`) after projecting 3D shape/text layers into canvas coordinates ([D180](decisions/D180-echo-combines-time-offset-samples-of-a-layer.md)). | On `m649` at `f0002.png` (0.5005 s), the reference traces left (`x = 472..520, y = 104..170`) and right (`x = 672..725, y = 120..207`) parented 3D arcs; `nakkash` renders `x = 474..520, y = 109..169` and `x = 674..723, y = 126..203` (darkness sum `112,689` vs reference `112,431`, ratio `0.9977`). `nakkash diff` on `f0002`: mean error `0.000420 → 0.000170`, PSNR `36.44 → 44.58 dB`; `m649` fidelity drops `content_error` `0.000797 → 0.000776` (`0` unsupported). | measured |
+
+## Emboss
+
+The emboss effect stores `-0000` (layer input), `-0001` (Direction, angle degrees clockwise from up), `-0002` (Relief, px `0..=1000`, default `1`), `-0003` (Contrast, percent `0..=32767`, default `100`), `-0004` (Blend With Original, percent `0..=100`, default `0`), plus optional built-in compositing parameters. Five corpus templates carry it (`m561` on an `overlay`-blended adjustment layer with `Relief = 4.2`, `Contrast = 153`; `m591`, `m593`, `m782`, and `m784` inside chromatic flare comps).
+
+| Belief | Evidence | Held, 2026-12-16 |
+|---|---|---|
+| EM1. `emboss` takes the per-channel symmetric difference `(pos[c] - neg[c])` across `±relief` px along `direction` around `0.5`, scaled by `contrast / 100` ([D185](decisions/D185-emboss-shades-each-channel-by-its-directional-difference.md)). | On `m561` `f0014.png` across interior cyan/dark-blue/pink boundaries under `overlay` (`scale = 0.4541`, `relief = 4.2 * 0.4541 = 1.91` px, `contrast = 1.53`), symmetric `±1.0 * relief` at `1.0 * contrast` reduces interior patch MAE `0.01390 → 0.01006` and RMSE `0.04181 → 0.02498`, beating `±0.5 * relief` (`RMSE 0.02594`) and one-sided `+relief` (`RMSE 0.02521`). | measured |
+
+## Path stroke
+
+The mask-stroke effect stores `-0000` (layer input), `-0001` (Path mask reference, `0` when explicit None, or omitted when defaulting to mask 1), `-0010` (All Masks, checkbox default `false`), `-0011` (Stroke Sequentially, checkbox default `true`), `-0002` (Color), `-0003` (Brush Size, `0..=200`), `-0004` (Brush Hardness, `0..=0.95` default `0.75`), `-0005` (Opacity, `0..=1` default `1`), `-0008` (Start, `%`), `-0009` (End, `%`), `-0006` (Spacing, `%` default `15`), and `-0007` (Paint Style popup `1..=3`: On Original Image, On Transparent, Reveal Original Image). Five corpus templates carry it (`m553`, `m555`, `m594`, `m595`, `m738`).
+
+| Belief | Evidence | Held, 2026-12-16 |
+|---|---|---|
+| PS1. `Brush Size` specifies the outer brush radius (`2 * size` diameter) with soft radial falloff `(1 - u^2)^(8 * (1 - hardness))`, and omitting `-0001` without `All Masks` strokes the layer's first mask ([D186](decisions/D186-path-stroke-paints-brush-dabs-along-layer-masks.md)). | On `m555` (`f0008.png`, `Brush Size = 3`, `scale = 1.439`, `Hardness = 0.75`, `Spacing = 15%`), the painted horizontal line spans `x = 184..447` matching `x = 445.03 + 4.32` cap reach, with cross-section `[1.00, 0.99, 0.92, 0.48, 0.07, 0.00]` (`6.0` px FWHM) and round cap tip `[1.00, 0.93, 0.68, 0.33, 0.05, 0.00]`; `m553` and `m738` drop solid-white unmasked rectangles (`Adjustment Layer 8`) to crisp `On Transparent` strokes when `-0001` defaults to mask 1. | measured |
+
+## Optical kerning
+
+Projects store optical kerning as the character style's kerning type and leave the composed line's width in the layout cache, with no per-character advances. Each optically kerned line's width, less its glyph advances and its tracking after every character, is the sum of its pairs' kerns.
+
+| Belief | Evidence | Held, 2026-12-15 |
+|---|---|---|
+| OK1. Optical kerning moves each pair four tenths of the way from its mean band gap (baseline to capital height, 32 bands, each capped at 0.2 em, an inkless band at the pair's widest) toward 0.9 × the face's `oo` gap, and a space is white across its advance ([D176](decisions/D176-optical-kerning-from-glyph-profiles.md)). | 75 stored line widths in `m565`, `m603`, `m647`, `m713`, `m714`, `m715`, `m716`, `m769`: error per pair 21 → 9.5 thousandths of an em (no kerning → model), 4.7 on `m565`, `m603`, `m713`, `m714`, `m715`; a single constant kern reaches 10.1 and 7.3. A one-character line's width is its advance plus its tracking, so tracking follows the last character too. | yes, by line sums; no per-pair measurement |
+
+## 3D extrusion
+
+The shatter extrusion effect stores `-0000` (layer input), `-0002` (`View`, `1` for Rendered), `-0004` (`Render`), `-0006` (`Pattern`), `-0008` (`Custom Shatter Map`), `-0016` (`Extrusion Depth`), `-0018` (`Shatter Threshold`), `-0028`/`-0030` and `-0036`/`-0038` (`Force 1`/`Force 2` Radius and Strength), `-0056` (`Color`), `-0058` (`Opacity`), `-0060`/`-0064`/`-0068` (`Front`/`Side`/`Back Mode` `1..=6`), `-0062`/`-0066`/`-0070` (texture layers), `-0072` (`Camera System`, `1` for Camera Position), `-0074`/`-0076`/`-0078` (`X`/`Y`/`Z Rotation`), `-0080` (`X,Y Position`), `-0082` (`Z Position`), `-0084` (`Focal Length`), `-0086` (`Transform Order` `1..=12`), `-0100`/`-0102`/`-0104`/`-0106`/`-0108`/`-0110` (lighting), and `-0112`/`-0114`/`-0116` (`Material`). All 14 instances across 11 `Dynamic Text Animations.aep` titles set zero force (`Force 1` and `Force 2` at `0`), `View=1`, `Side Mode=1`, `Extrusion Depth=0.45`, `Z Position=8.554428`, `Focal Length=255.39822`, `Light Type=3` with no light layer in the composition, and `Ambient Light=1.15`.
+
+| Belief | Evidence | Held, 2026-12-16 |
+|---|---|---|
+| EX1. The extrusion camera projects with `zoom = (focal / 35) · W`, `distance = Z · W`, `depth = 0.05 · W · extrusion_depth`, rotation order `Rz(-rz) · Ry(ry) · Rx(rx)` in `xyz` order, and ambient-only lighting when `Light Type = 3` finds no composition light ([D191](decisions/D191-extrude-casts-a-layers-alpha-outline-into-a-lit-solid.md)). | Measured against `Dynamic Text Animations.aep` `Tutorial.mp4` (`Color #01` `#01 Shape 02`, `W = 3840`, screen viewport scale `0.530729`) at `62.5 s` (`01:01`, `rx=29.29°, ry=163.98°, rz=36.15°`, `outer_scale=0.8858`) and `97.5 s` (`01:17`, `rx=18.74°, ry=163.67°, rz=38.31°`, `outer_scale=0.9206`): `F / (35 · Z) = 0.8530` matches the projected star tip diagonals within `< 0.5` px, and `0.05 · 3840 · 0.45 = 86.4` px predicts vertical bottom-wall thickness `18.6` px vs measured `18.5 ± 0.5` px at `62.5 s` and `15.0` px vs measured `15.1` px at `97.5 s`, with `Ambient Light = 1.15` leaving solid walls uniformly lit at `(255, 206, 255)` after post-glow. | measured |
+
+## Gradient ramp scatter
+
+The gradient ramp effect stores `-0006` (`Ramp Scatter`, slider `0..=512`, default `0`) across `9` corpus templates (`15` non-default instances from `1.8` in `m840` to `450` in `m563`).
+
+| Belief | Evidence | Held, 2026-12-16 |
+|---|---|---|
+| RS1. `scatter` adds a static layer-space uniform dither `±scatter / 65_536` to the unclamped ramp coordinate `t` before `clamp(0, 1)` ([D202](decisions/D202-ramp-scatter-dithers-gradient-position-by-a-layer-hash.md)). | Static frame differences across `m563` (`f0007..f0011`) and `m546` (`f0003..f0004`, `f0006..f0009`) are `0.00`; high-pass RGB residuals on `m546` `f0003` (`scatter = 155.2`) correlate negatively between `R` and `G` (`-0.58`) along the gradient vector while `m797` clamped corners (`t > 1`) have `std = 0.00`; `±scatter / 65_536` preserves exact background `content_error` on `m563` (`0.002261`), `m775` (`0.007466`), and `m790` (`0.001710`) whereas `±scatter / 16_384` and `±scatter / (2·L)` degrade all three. | measured |
+
+## Fast radial blur
+
+The fast radial blur effect stores `-0000` (layer input), `-0001` (`Center`, normalized fraction default `[0.5, 0.5]`), `-0002` (`Amount`, slider `0..=100`, default `50`), `-0003` (`Zoom` popup `1..=3`: `Standard`, `Brightest`, `Darkest`, default `1`), plus optional built-in compositing parameters across `5` corpus templates (`m561` `Amount=72`, `m563` `Amount={70, 85, 94}` with `Zoom=Brightest` and animated `Center`, `m774` `Amount=60`, `m827` and `m840` at omitted defaults).
+
+| Belief | Evidence | Held, 2026-12-16 |
+|---|---|---|
+| RFB1. Pixels carry outward along rays from `center` with radius-independent exponential decay `(amount / 100)^(1 / 10)` per layer px ([D203](decisions/D203-radial-fast-blur-carries-pixels-outward-along-rays-with-exponential-decay.md)). | On `m827` `f0014` (`Amount = 50`, `Standard`), outward ray half-decay spans `10..15` px at `r = 92`, `195`, `312`, and `450` px (`14.43` px predicted); on `m561` `f0014` (`Shadow`, `Amount = 72` before 3-pass `box-blur` `13`), sweeping `lambda` puts the minimum at `lambda = 30` px (`30.44` px predicted, shadow box MAE `0.01119 → 0.00436`). | measured |
+| RFB2. `Brightest` carries `max(x, alpha * prev)` per channel without smearing inward edges ([D203](decisions/D203-radial-fast-blur-carries-pixels-outward-along-rays-with-exponential-decay.md)). | On `m563` `f0004` (`Amount = 70`, `Zoom = Brightest`), 15 clean outer rays decay with `lambda ~ 28.5` px (`28.04` px predicted), and `Brightest` lowers ring MAE `0.04227 → 0.03466` (`f0004`) and `0.11362 → 0.10541` (`f0005`), beating `Standard` (`0.04073`). | measured |
+
+## Color Balance (HLS)
+
+The Color Balance (HLS) effect stores `-0000` (layer input), `-0001` (`Hue`, angle in degrees, default `0`), `-0002` (`Lightness`, slider `-100..=100`, default `0`), `-0003` (`Saturation`, slider `-100..=100`, default `0`), plus optional built-in compositing options across `4` corpus templates (`91` enabled instances: `30` each in `m593`, `m782`, and `m784` on `TR_Light Flare_01..10` layers with expression-driven `Hue` and `Saturation = 20`/`30`; `1` in `m787` on `MAIN COMP/TV EFFECT` with `Lightness = -100`, `Saturation = -50`, layer `opacity = 0.23`).
+
+| Belief | Evidence | Held, 2026-12-17 |
+|---|---|---|
+| HLS1. Mapping `Hue` in degrees and `Lightness`/`Saturation` in `-100..=100` (`/ 100` to `-1..=1`) onto `hue-saturation` matches the darkened output of Color Balance (HLS) at `Lightness = -100, Saturation = -50` ([D207](decisions/D207-color-balance-hls-maps-to-hue-saturation.md)). | On `m787` (`MAIN COMP/TV EFFECT`, `Lightness = -100`, `Saturation = -50`, `opacity = 0.23`), mapping Color Balance (HLS) to `hue-saturation` drops `all content_error` `0.2251 → 0.1846` and `settled content_error` `0.2259 → 0.1855`, clearing all `91` occurrences across `m593`, `m782`, `m784`, and `m787` with zero scored regressions. | measured |
+

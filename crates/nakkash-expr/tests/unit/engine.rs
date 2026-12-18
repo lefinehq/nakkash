@@ -21,12 +21,16 @@ struct TestNode {
     pending: bool,
     /// A layer's parent.
     parent: Option<NodeId>,
+    /// A layer's source composition.
+    source: Option<NodeId>,
 }
 
 /// A project: comp "Main" (30 fps), layers "CONTROLS" and "Title", and
 /// the rig of [`rig`].
 struct TestHost {
     nodes: Vec<TestNode>,
+    /// Seeds other than the node's id.
+    seeds: HashMap<NodeId, u64>,
 }
 
 impl TestHost {
@@ -70,7 +74,10 @@ fn v2(x: f64, y: f64) -> Val {
 }
 
 fn project() -> (Rc<TestHost>, Ids) {
-    let mut h = TestHost { nodes: Vec::new() };
+    let mut h = TestHost {
+        nodes: Vec::new(),
+        seeds: HashMap::new(),
+    };
     let project = h.add(None, NodeKind::Project, "project");
     let main = h.add(Some(project), NodeKind::Comp, "Main");
     for (k, v) in [
@@ -96,6 +103,7 @@ fn project() -> (Rc<TestHost>, Ids) {
     let check = h.add(Some(effects), NodeKind::Group, "Shadows ON/OFF");
     h.property(check, "ADBE Checkbox Control-0001", Val::Number(1.0));
     let title = h.add(Some(main), NodeKind::Layer, "Title");
+    h.nodes[title as usize].source = Some(main);
     h.nodes[title as usize]
         .attributes
         .insert("index", Val::Number(2.0));
@@ -208,6 +216,9 @@ impl Host for TestHost {
     fn project(&self) -> NodeId {
         0
     }
+    fn seed(&self, node: NodeId) -> u64 {
+        self.seeds.get(&node).copied().unwrap_or(u64::from(node))
+    }
     fn kind(&self, node: NodeId) -> NodeKind {
         self.nodes[node as usize].kind.unwrap()
     }
@@ -240,7 +251,11 @@ impl Host for TestHost {
         }
     }
     fn link(&self, node: NodeId, name: &str) -> Option<NodeId> {
-        (name == "parent").then(|| self.nodes[node as usize].parent)?
+        match name {
+            "parent" => self.nodes[node as usize].parent,
+            "source" => self.nodes[node as usize].source,
+            _ => None,
+        }
     }
     fn attribute(&self, node: NodeId, name: &str) -> Option<Val> {
         let n = &self.nodes[node as usize];
@@ -481,6 +496,28 @@ fn runs_are_deterministic_and_sandboxed() {
     assert_eq!(eval("wiggle(2, 30)", ids().position, 0.7).unwrap(), wiggled);
     assert!(!eval("value", o, 0.7).unwrap().approximate);
     assert_eq!(eval("random()", o, 0.3), eval("Math.random()", o, 0.3));
+}
+
+/// Runs `source` on the position, whose seed is `seed` where given.
+fn eval_seeded(source: &str, seed: Option<u64>) -> Run {
+    let (host, ids) = project();
+    let mut host = Rc::try_unwrap(host).ok().unwrap();
+    if let Some(seed) = seed {
+        host.seeds.insert(ids.position, seed);
+    }
+    let mut engine = Engine::new(Rc::new(host), Dialect::Modern, Limits::default()).unwrap();
+    let compiled = engine.compile(source, Dialect::Modern).unwrap();
+    engine.run(compiled.program, ids.position, 0.7).unwrap()
+}
+
+#[test]
+fn random_numbers_and_noise_follow_the_hosts_seed_not_the_node_id() {
+    let position = u64::from(ids().position);
+    for source in ["wiggle(2, 30)", "random()", "seedRandom(3, true); random()"] {
+        let by_id = eval_seeded(source, None);
+        assert_eq!(eval_seeded(source, Some(position)), by_id, "{source}");
+        assert_ne!(eval_seeded(source, Some(position + 40)), by_id, "{source}");
+    }
 }
 
 #[test]
@@ -837,4 +874,55 @@ fn source_text_read_as_a_property_is_a_string_object() {
             "{source}"
         );
     }
+}
+
+#[test]
+fn legacy_control_flow_keeps_earlier_expression_result_and_flags_empty() {
+    let ids = ids();
+    let legacy = |source: &str| eval_in(Dialect::Legacy, source, ids.opacity, 0.0);
+    // Pattern from legacy multi-branch effects where no `else` follows.
+    let multi_if = "option = 0;\nif (option == 0) { 100 }\nif (option == 1) { -100 }";
+    assert_eq!(value(legacy(multi_if)), Val::Number(100.0));
+    // Modern dialect still yields `undefined` (not a value).
+    assert!(matches!(
+        eval(multi_if, ids.opacity, 0.0),
+        Err(Failure::Error(msg)) if msg.contains("undefined")
+    ));
+    // Array division inside conditional branches (e.g. colour presets).
+    let colour_if = "list = 2;\nif (list == 1) { rgb = [255, 64, 0, 0] / 255 }\nif (list == 2 || list == 3) { rgb = [255, 0, 0, 0] / 255 }\nif (list == 7) { [0, 0, 0, 1] }";
+    assert_eq!(
+        value(legacy(colour_if)),
+        Val::Vector(vec![1.0, 0.0, 0.0, 0.0])
+    );
+    // An unentered single `if` still yields `undefined`.
+    assert!(matches!(
+        legacy("if (false) { 100 }"),
+        Err(Failure::Error(msg)) if msg.contains("undefined")
+    ));
+
+    let (mut engine, _) = engine(Dialect::Legacy);
+    assert!(
+        engine
+            .compile("//mainRule:MC,duplicate:false", Dialect::Legacy)
+            .unwrap()
+            .empty
+    );
+    assert!(!engine.compile("1;", Dialect::Legacy).unwrap().empty);
+}
+
+#[test]
+fn a_layer_reads_its_source_link() {
+    let ids = ids();
+    assert_eq!(
+        value(eval("thisLayer.source.name", ids.opacity, 0.0)),
+        Val::Text("Main".into())
+    );
+    assert_eq!(
+        value(eval(
+            "comp(source.name).layer('Title').name",
+            ids.opacity,
+            0.0
+        )),
+        Val::Text("Title".into())
+    );
 }

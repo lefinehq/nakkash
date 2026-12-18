@@ -18,6 +18,18 @@ rav1e = { version = "0.8", default-features = false, features = ["threading"] }
 # MP4 boxes; the layout and streaming are ours (D46).
 mp4-atom = "0.17"
 strum.workspace = true
+# The codec store the H.264 library is kept in (D184).
+nakkash-baked = { path = "../nakkash-baked" }
+# H.264 on Cisco's library, loaded at run time from the store: only the
+# binding's run-time loading, none of the library's source (D13, D184).
+openh264 = { version = "0.9", default-features = false, features = ["libloading"] }
+# Downloading the library: only the CLI's `codecs fetch` turns this on.
+sha2 = { workspace = true, optional = true }
+ureq = { workspace = true, optional = true }
+bzip2 = { version = "0.6", optional = true }
+
+[features]
+fetch = ["dep:sha2", "dep:ureq", "dep:bzip2"]
 
 # H.264 and HEVC from the system's encoder (D13, D48).
 [target.'cfg(target_os = "macos")'.dependencies]

@@ -30,7 +30,7 @@ use crate::colour::{choice, number};
 use crate::effect::{ParamValue, Space};
 pub use crate::line::{Fade, Stretch};
 use crate::line::{Line, Pair, centre_of, ends, sample, sorted};
-use crate::pixels::Pixels;
+use crate::pixels::{Pixel, Pixels};
 
 /// The point in `values[i]`.
 fn point(values: &[ParamValue], i: usize) -> [f32; 2] {
@@ -484,6 +484,167 @@ pub(crate) fn radial_blur(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
     match kind {
         RadialKind::Zoom => zoom(pixels, centre, stretch, fade, edges),
         RadialKind::Spin => spin(pixels, centre, stretch, fade, edges),
+    }
+}
+
+/// Layer pixels along a ray over which a fast radial blur's carry falls by
+/// `amount / 100`.
+pub const FAST_RADIAL_STEP: f64 = 10.0;
+
+/// How `radial-fast-blur` combines pixels outward along each ray.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FastRadialMode {
+    /// Exponential moving average along each ray.
+    Standard,
+    /// Decayed channelwise maximum along each ray, keeping sharp highlights.
+    Brightest,
+    /// Decayed darkness absorption (`alpha - rgb`) along each ray.
+    Darkest,
+}
+
+/// Two neighbouring rays kept ready while scanning pixels by angular bucket.
+struct RayPair {
+    this: (Vec<Pixel>, Option<usize>),
+    next: (Vec<Pixel>, Option<usize>),
+}
+
+impl RayPair {
+    fn new() -> Self {
+        Self {
+            this: (Vec::new(), None),
+            next: (Vec::new(), None),
+        }
+    }
+
+    fn at(&mut self, j: usize, read: impl Fn(&mut Vec<Pixel>, usize)) -> (&[Pixel], &[Pixel]) {
+        if self.next.1 == Some(j) {
+            std::mem::swap(&mut self.this, &mut self.next);
+        }
+        if self.this.1 != Some(j) {
+            read(&mut self.this.0, j);
+            self.this.1 = Some(j);
+        }
+        if self.next.1 != Some(j + 1) {
+            read(&mut self.next.0, j + 1);
+            self.next.1 = Some(j + 1);
+        }
+        (&self.this.0, &self.next.0)
+    }
+}
+
+/// `radial-fast-blur`: carries pixels outward along rays from `center` with
+/// exponential decay `amount / 100` per [`FAST_RADIAL_STEP`] layer px,
+/// combined by `mode`.
+pub(crate) fn radial_fast_blur(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let amount = f64::from(number(values, 0));
+    let [cx, cy] = point(values, 1);
+    let mode = match choice(values, 2) {
+        1 => FastRadialMode::Brightest,
+        2 => FastRadialMode::Darkest,
+        _ => FastRadialMode::Standard,
+    };
+    let (width, height) = (usize::from(pixels.width()), usize::from(pixels.height()));
+    if width == 0 || height == 0 || !amount.is_finite() || amount <= 1e-6 {
+        return;
+    }
+    let centre = space.transform * Point::new(f64::from(cx), f64::from(cy));
+    let back = space.transform.inverse();
+    let [ia, ib, ic, id, _, _] = back.as_coeffs();
+    if !centre.x.is_finite()
+        || !centre.y.is_finite()
+        || !ia.is_finite()
+        || !ib.is_finite()
+        || !ic.is_finite()
+        || !id.is_finite()
+    {
+        return;
+    }
+    let view = View::of(width as f64, height as f64, centre);
+    if !view.far.is_finite() || !view.near.is_finite() {
+        return;
+    }
+    let rays = ((view.width * view.far).ceil() as usize).max(1);
+    let step = view.width / rays as f64;
+    let first = view.near.floor();
+    let samples = ((view.far.ceil() - first) as usize + 2).max(2);
+    let share = (amount / 100.0).clamp(0.0, 1.0);
+    let along = |i: usize| (view.unwind(angle(centre_of(i, width) - centre)) - view.from) / step;
+    let keys: Vec<u32> = (0..width * height)
+        .map(|i| (along(i).floor().max(0.0) as usize).min(rays - 1) as u32)
+        .collect();
+    let (order, starts) = sorted(&keys, rays);
+    let source = pixels.clone();
+    let read = |buf: &mut Vec<Pixel>, j: usize| {
+        let a = view.from + j as f64 * step;
+        let (dx, dy) = (a.cos(), -a.sin());
+        let step_layer = (ia * dx + ic * dy).hypot(ib * dx + id * dy);
+        let alpha = if share >= 1.0 {
+            1.0
+        } else if !step_layer.is_finite() || step_layer <= 0.0 {
+            0.0
+        } else {
+            share.powf(step_layer / FAST_RADIAL_STEP)
+        };
+        buf.clear();
+        buf.reserve(samples);
+        let mut prev = [0.0f64; 4];
+        let mut dark_prev = [0.0f64; 3];
+        for k in 0..samples {
+            let r = first + k as f64;
+            let x = source
+                .sample_repeating(centre.x + dx * r, centre.y + dy * r)
+                .map(f64::from);
+            let y = if k == 0 {
+                // Keep uniform layers flat across the ray start.
+                if mode == FastRadialMode::Darkest {
+                    dark_prev = std::array::from_fn(|c| (x[3] - x[c]).max(0.0));
+                }
+                x
+            } else {
+                match mode {
+                    FastRadialMode::Standard => {
+                        std::array::from_fn(|c| (1.0 - alpha) * x[c] + alpha * prev[c])
+                    }
+                    FastRadialMode::Brightest => std::array::from_fn(|c| x[c].max(alpha * prev[c])),
+                    FastRadialMode::Darkest => {
+                        let y_a = x[3].max(alpha * prev[3]);
+                        let mut out = [0.0f64; 4];
+                        out[3] = y_a;
+                        for c in 0..3 {
+                            let d_in = (x[3] - x[c]).max(0.0);
+                            let d_out = d_in.max(alpha * dark_prev[c]);
+                            dark_prev[c] = d_out;
+                            out[c] = (y_a - d_out).clamp(0.0, y_a);
+                        }
+                        out
+                    }
+                }
+            };
+            prev = y;
+            buf.push(y.map(|v| v as f32));
+        }
+    };
+    let mut pair = RayPair::new();
+    let out = pixels.data_mut();
+    for j in 0..rays {
+        let range = starts[j]..starts[j + 1];
+        if range.is_empty() {
+            continue;
+        }
+        let (this, next) = pair.at(j, read);
+        for &i in &order[range] {
+            let i = i as usize;
+            let r = centre_of(i, width).distance(centre);
+            let t = (along(i) - j as f64).clamp(0.0, 1.0) as f32;
+            let pos = (r - first).max(0.0);
+            let k0 = (pos.floor() as usize).min(samples - 2);
+            let rf = (pos - k0 as f64).clamp(0.0, 1.0) as f32;
+            let a: [f32; 4] =
+                std::array::from_fn(|c| this[k0][c] + (this[k0 + 1][c] - this[k0][c]) * rf);
+            let b: [f32; 4] =
+                std::array::from_fn(|c| next[k0][c] + (next[k0 + 1][c] - next[k0][c]) * rf);
+            out[i] = std::array::from_fn(|c| a[c] + (b[c] - a[c]) * t);
+        }
     }
 }
 

@@ -213,3 +213,50 @@ fn a_zero_amount_leaves_the_outline_as_it_is() {
         one(&format!("{rect},{FILL}"))
     );
 }
+
+#[test]
+fn a_mask_grows_outward_by_the_same_distance_whichever_way_it_runs() {
+    let circle = kurbo::Circle::new((100.0, 100.0), 50.0).to_path(1e-4);
+    let mut reversed = BezPath::new();
+    for seg in circle.segments().collect::<Vec<_>>().iter().rev() {
+        let seg = seg.reverse();
+        if reversed.elements().is_empty() {
+            reversed.move_to(seg.start());
+        }
+        reversed.push(seg.as_path_el());
+    }
+    reversed.close_path();
+    for path in [&circle, &reversed] {
+        let grown = grow_outward(path, 30.0);
+        same_box(
+            grown.bounding_box(),
+            Rect::new(20.0, 20.0, 180.0, 180.0),
+            0.05,
+        );
+        // Every point lies 80 px from the centre: a circle, not a box, so
+        // the corners of its box stay uncovered.
+        for t in 0..32 {
+            let p = grown
+                .segments()
+                .nth(t % grown.segments().count())
+                .unwrap()
+                .eval(0.5);
+            near((p - kurbo::Point::new(100.0, 100.0)).hypot(), 80.0, 0.05);
+        }
+        assert_eq!(grown.winding((25.0, 25.0).into()), 0);
+        assert_ne!(grown.winding((100.0, 22.0).into()), 0);
+    }
+    // A rectangle's corners are rounded about them.
+    let rect = Rect::new(0.0, 0.0, 100.0, 40.0).to_path(1e-4);
+    let grown = grow_outward(&rect, 10.0);
+    same_box(
+        grown.bounding_box(),
+        Rect::new(-10.0, -10.0, 110.0, 50.0),
+        1e-6,
+    );
+    assert_eq!(grown.winding((-9.0, -9.0).into()), 0);
+    assert_ne!(grown.winding((-6.0, -6.0).into()), 0);
+    // No growth leaves it as it is.
+    assert_eq!(grow_outward(&rect, 0.0), rect);
+    assert_eq!(grow_outward(&rect, -5.0), rect);
+}

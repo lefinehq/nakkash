@@ -12,7 +12,8 @@
 use nakkash_raster::kurbo::{Affine, Point};
 use nakkash_raster::{
     BLOCK_SEED, Beam, BlockDissolve, FourColor, Fractal, FractalNoise, GridLines, IrisWipe,
-    LinearWipe, NOISE_CELL, NoiseKind, Operation, Plan, Ramp, VenetianBlinds,
+    LinearWipe, NOISE_CELL, NoiseKind, Operation, Plan, RAMP_SCATTER_DIVISOR, RAMP_SCATTER_SEED,
+    Ramp, VenetianBlinds,
 };
 use rayon::prelude::*;
 
@@ -275,9 +276,11 @@ impl Gpu {
         );
     }
 
-    /// Records `ramp` on `grid`.
+    /// Records `ramp` on `grid`. When `scatter` is above zero, each layer
+    /// pixel's cell floor jumps at integer boundaries, so a turned layer gives
+    /// every point.
     pub(crate) fn ramp(&self, batch: &mut Batch<'_>, grid: &Grid, ramp: &Ramp) {
-        let (lines, points) = layer(ramp.back, grid.width, grid.height, false);
+        let (lines, points) = layer(ramp.back, grid.width, grid.height, ramp.scatter > 0.0);
         let [sx, sy] = ramp.start;
         let [dx, dy] = ramp.direction;
         let mut colours = [[0.0; 4]; 4];
@@ -292,7 +295,13 @@ impl Gpu {
                 flag: ramp.radial,
                 spots: [[sx, sy, dx, dy], [0.0; 4]],
                 colours,
-                k: [ramp.length2, ramp.blend, 0.0, 0.0],
+                k: [
+                    ramp.length2,
+                    ramp.blend,
+                    ramp.scatter / RAMP_SCATTER_DIVISOR,
+                    0.0,
+                ],
+                k2: [f32::from_bits(RAMP_SCATTER_SEED), 0.0, 0.0, 0.0],
                 ..Generator::default()
             },
         );
@@ -312,7 +321,7 @@ impl Gpu {
                 points,
                 spots: [[a[0], a[1], b[0], b[1]], [c[0], c[1], d[0], d[1]]],
                 colours: four.colors.map(|c| rgba(c, 1.0)),
-                k: [four.power, four.opacity, 0.0, 0.0],
+                k: [four.power, four.opacity, four.soft * four.soft, 0.0],
                 ..Generator::default()
             },
         );
@@ -352,7 +361,8 @@ impl Gpu {
         blinds: &VenetianBlinds,
     ) {
         let (lines, points) = layer(blinds.back, grid.width, grid.height, true);
-        let [sin, cos] = blinds.turn;
+        let [cos, sin] = blinds.across;
+        let [cx, cy] = blinds.centre(grid.width, grid.height);
         self.generator(
             batch,
             grid,
@@ -360,8 +370,8 @@ impl Gpu {
             &lines,
             Generator {
                 points,
-                k: [blinds.completion, sin, cos, blinds.width],
-                k2: [blinds.feather, 0.0, 0.0, 0.0],
+                k: [blinds.completion, cos, sin, blinds.width],
+                k2: [blinds.feather, cx, cy, 0.0],
                 ..Generator::default()
             },
         );

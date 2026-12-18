@@ -440,10 +440,13 @@ impl Session {
     }
 
     /// Draws `list` on the scene's canvas, as one `render` step: every frame
-    /// the engine draws goes through here.
+    /// the engine draws goes through here. A frame during which the
+    /// accelerator reported an error is drawn again on the CPU ([D182]).
     ///
     /// # Errors
     /// As [`Session::render_with`].
+    ///
+    /// [D182]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D182-a-device-error-redraws-the-frame-on-the-cpu.md
     pub(crate) fn draw(&self, list: &Frame, options: RenderOptions) -> Result<Image> {
         let (width, height) = self.canvas()?;
         stage("render", || {
@@ -470,12 +473,19 @@ impl Session {
     /// Hands the float canvas's work of every render after this to
     /// `accelerator`, or, with `None`, to nobody: renders draw on the CPU,
     /// the reference ([D74]). With one, frames approximate the reference
-    /// within the tolerances D74 sets; `diff` and every check still draw on
-    /// the CPU.
+    /// within the tolerances D74 sets. A diff of a session given one draws
+    /// its frames there and its masks on the CPU (`fidelity --gpu`, [D183]);
+    /// every check still draws on the CPU.
     ///
     /// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
+    /// [D183]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D183-fidelity-gpu-measures-the-frames-the-gpu-draws.md
     pub fn set_accelerator(&mut self, accelerator: Option<Arc<dyn Accelerator>>) {
         self.accelerator = accelerator;
+    }
+
+    /// The accelerator renders hand their work to, if any.
+    pub(crate) fn accelerator(&self) -> Option<&dyn Accelerator> {
+        self.accelerator.as_deref()
     }
 
     /// What the accelerator did over this session's renders so far, if
@@ -660,7 +670,7 @@ impl Session {
         // block store keeps nothing.
         let _settles = crate::blocks::Settles;
         let first = frames.start;
-        crate::admission::frames_admitted(frames.len(), |i| {
+        crate::admission::frames_admitted(frames.len(), self.accelerator.as_deref(), |i| {
             // `i` is below the frames' count, so the frame is one of them.
             work(first + i as u32).map_err(|(frame, d)| (frame as usize, d))
         })

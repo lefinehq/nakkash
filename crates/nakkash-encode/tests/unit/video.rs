@@ -39,7 +39,13 @@ fn write(path: &Path, count: u32) -> Vec<u8> {
 
 /// Writes `count` frames of a moving bar in `codec`.
 fn write_in(path: &Path, count: u32, codec: Codec) -> Vec<u8> {
-    let mut writer = VideoWriter::create(path, SPEC, settings(codec, VideoQuality::Web)).unwrap();
+    let mut writer = VideoWriter::create(
+        path,
+        SPEC,
+        settings(codec, VideoQuality::Web),
+        &CodecLibraries::none(),
+    )
+    .unwrap();
     for frame in 0..count {
         let mut rgba = [20, 20, 60, 255].repeat(48 * 32);
         for y in 0..32 {
@@ -68,6 +74,7 @@ fn an_unknown_extension_names_the_known_ones() {
         &scratch("ext").join("a.avi"),
         SPEC,
         settings(Codec::Av1, VideoQuality::Web),
+        &CodecLibraries::none(),
     )
     .err()
     .unwrap();
@@ -83,6 +90,7 @@ fn an_empty_spec_is_refused(#[case] spec: VideoSpec) {
         &scratch("spec").join("a.mp4"),
         spec,
         settings(Codec::Av1, VideoQuality::Web),
+        &CodecLibraries::none(),
     )
     .err()
     .unwrap();
@@ -92,8 +100,13 @@ fn an_empty_spec_is_refused(#[case] spec: VideoSpec) {
 #[test]
 fn a_frame_of_another_size_is_refused() {
     let path = scratch("size").join("a.mp4");
-    let mut writer =
-        VideoWriter::create(&path, SPEC, settings(Codec::Av1, VideoQuality::Web)).unwrap();
+    let mut writer = VideoWriter::create(
+        &path,
+        SPEC,
+        settings(Codec::Av1, VideoQuality::Web),
+        &CodecLibraries::none(),
+    )
+    .unwrap();
     let err = writer.push(&[0; 16]).unwrap_err();
     assert!(err.message.contains("16 bytes"), "{}", err.message);
 }
@@ -142,7 +155,7 @@ fn a_codec_this_build_lacks_names_the_ones_it_has() {
     assert_eq!(err.message, "unknown codec `vp9`");
     let expected = match cfg!(target_os = "macos") {
         true => "one of h264, hevc, prores, av1",
-        false => "one of av1",
+        false => "one of h264, av1",
     };
     assert_eq!(err.expected.as_deref(), Some(expected));
 }
@@ -192,6 +205,7 @@ fn av1_is_refused_in_quicktime() {
         &scratch("av1-mov").join("a.mov"),
         SPEC,
         settings(Codec::Av1, VideoQuality::Web),
+        &CodecLibraries::none(),
     )
     .err()
     .unwrap();
@@ -207,6 +221,7 @@ fn prores_goes_in_quicktime_at_one_quality() {
         &dir.join("a.mp4"),
         SPEC,
         settings(Codec::ProRes, VideoQuality::Master),
+        &CodecLibraries::none(),
     )
     .err()
     .unwrap();
@@ -218,6 +233,7 @@ fn prores_goes_in_quicktime_at_one_quality() {
         &dir.join("a.mov"),
         SPEC,
         settings(Codec::ProRes, VideoQuality::Web),
+        &CodecLibraries::none(),
     )
     .err()
     .unwrap();
@@ -229,8 +245,13 @@ fn prores_goes_in_quicktime_at_one_quality() {
 #[test]
 fn prores_writes_a_quicktime_file_with_alpha() {
     let path = scratch("prores").join("clear.mov");
-    let mut writer =
-        VideoWriter::create(&path, SPEC, settings(Codec::ProRes, VideoQuality::Master)).unwrap();
+    let mut writer = VideoWriter::create(
+        &path,
+        SPEC,
+        settings(Codec::ProRes, VideoQuality::Master),
+        &CodecLibraries::none(),
+    )
+    .unwrap();
     // A clear frame with an opaque bar.
     for frame in 0..3usize {
         let mut rgba = [0u8; 4].repeat(48 * 32);
@@ -269,8 +290,13 @@ fn tone() -> Soundtrack {
 /// The index of a video of 30 frames with [`tone`] as its sound.
 #[cfg(target_os = "macos")]
 fn with_sound(path: &Path, codec: Codec) -> (Moov, Vec<u8>) {
-    let mut writer =
-        VideoWriter::create(path, SPEC, settings(codec, codec.default_quality())).unwrap();
+    let mut writer = VideoWriter::create(
+        path,
+        SPEC,
+        settings(codec, codec.default_quality()),
+        &CodecLibraries::none(),
+    )
+    .unwrap();
     writer.set_sound(&tone()).unwrap();
     for _ in 0..30 {
         writer.push(&[20, 20, 60, 255].repeat(48 * 32)).unwrap();
@@ -334,8 +360,13 @@ fn an_mp4_file_holds_aac_with_its_priming_edited_out() {
 #[test]
 fn an_mp4_file_without_an_aac_encoder_refuses_sound() {
     let path = scratch("no-aac").join("tone.mp4");
-    let mut writer =
-        VideoWriter::create(&path, SPEC, settings(Codec::Av1, VideoQuality::Web)).unwrap();
+    let mut writer = VideoWriter::create(
+        &path,
+        SPEC,
+        settings(Codec::Av1, VideoQuality::Web),
+        &CodecLibraries::none(),
+    )
+    .unwrap();
     let refused = writer.set_sound(&tone()).unwrap_err();
     assert!(refused.to_string().contains(".mov"), "{refused}");
 }
@@ -352,7 +383,7 @@ const NOISY: VideoSpec = VideoSpec {
 fn write_noisy(path: &Path, settings: VideoSettings) -> u64 {
     let (w, h) = (NOISY.width, NOISY.height);
     let spec = NOISY;
-    let mut writer = VideoWriter::create(path, spec, settings).unwrap();
+    let mut writer = VideoWriter::create(path, spec, settings, &CodecLibraries::none()).unwrap();
     let mut seed = 1u32;
     for frame in 0..60u32 {
         let mut rgba = Vec::with_capacity((w * h * 4) as usize);
@@ -395,7 +426,7 @@ fn a_smaller_size_makes_a_smaller_file_near_it(#[case] codec: Codec) {
     for (bytes, asked) in [(small, small_asked), (large, large_asked)] {
         let ratio = bytes as f64 / asked as f64;
         // The system's encoders run up to a third over at this small size,
-        // within a fifth on whole films (D192).
+        // within a fifth on whole films (D208).
         assert!(
             (0.5..1.4).contains(&ratio),
             "{bytes} bytes for {asked}: {ratio}"
@@ -428,7 +459,7 @@ fn prores_refuses_a_bitrate() {
         bitrate: Some("10M".parse().unwrap()),
         ..VideoSettings::new(Codec::ProRes)
     };
-    let err = VideoWriter::create(&dir.join("a.mov"), SPEC, settings)
+    let err = VideoWriter::create(&dir.join("a.mov"), SPEC, settings, &CodecLibraries::none())
         .err()
         .unwrap()
         .to_string();

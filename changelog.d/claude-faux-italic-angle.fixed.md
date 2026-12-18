@@ -1,0 +1,1 @@
+- Faux italic leans 10.5° instead of 12°, the slant measured on the corpus references; faux italic samples draw closer to them (m558's content error 0.0326 → 0.0124) ([D196](docs/design/decisions/D196-faux-italic-slants-glyphs-ten-and-a-half-degrees.md)).

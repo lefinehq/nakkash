@@ -45,6 +45,7 @@ pub use evaluate::{
     Moment, Need, NodeMoment, evaluate, evaluate_at, evaluate_comp, evaluate_comp_at,
     evaluate_node_at, local_transform,
 };
+pub use expand::grow_outward;
 pub use graph::{
     Chain, CompGraph, ItemNode, Node, NodeContent, PropertyTrack, SceneGraph, Seen, Timing,
 };

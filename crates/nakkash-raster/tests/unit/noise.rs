@@ -135,7 +135,7 @@ fn grey_noise_moves_all_three_channels_alike_and_colour_noise_each_its_own() {
 }
 
 #[test]
-fn levels_move_at_most_the_amount_and_alpha_is_kept() {
+fn levels_move_at_most_half_the_amount_and_alpha_is_kept() {
     let before = flat([0.4, 0.5, 0.6, 0.5]);
     let after = noised(
         before.clone(),
@@ -147,9 +147,33 @@ fn levels_move_at_most_the_amount_and_alpha_is_kept() {
         for c in 0..3 {
             // Straight levels: premultiplied over alpha.
             let moved = (a[c] - b[c]).abs() / b[3];
-            assert!(moved <= 0.06 + 1e-6, "{moved}");
+            assert!(moved <= 0.03 + 1e-6, "{moved}");
         }
     }
+}
+
+/// D198: the amount is the width of the whole spread, half up and half
+/// down, as the original's 7 % noise measures through its encoder.
+#[test]
+fn the_moves_span_the_amount_half_up_and_half_down() {
+    let plan = Noise {
+        amount: 0.2,
+        color: true,
+        clipping: Clipping::Clip,
+        seed: Noise::moment_seed(2.0, 7),
+    };
+    let moves: Vec<f32> = (0..200)
+        .flat_map(|x| (0..50).map(move |y| [x, y]))
+        .flat_map(|at| plan.offsets(at))
+        .collect();
+    let (low, high) = moves
+        .iter()
+        .fold((f32::MAX, f32::MIN), |(l, h), m| (l.min(*m), h.max(*m)));
+    assert!((-0.1..-0.099).contains(&low), "{low}");
+    assert!((0.099..=0.1).contains(&high), "{high}");
+    // Uniform on ±0.1: a variance of 0.1² / 3.
+    let variance = moves.iter().map(|m| m * m).sum::<f32>() / moves.len() as f32;
+    assert!((variance - 0.01 / 3.0).abs() < 0.0002, "{variance}");
 }
 
 #[test]

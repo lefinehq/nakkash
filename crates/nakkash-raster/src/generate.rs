@@ -142,9 +142,16 @@ fn composite(
     }
 }
 
+/// The seed of `ramp`'s static spatial scatter hash.
+pub const RAMP_SCATTER_SEED: u32 = 0x5241_4D50;
+
+/// Divisor mapping `ramp`'s `scatter` (0 to 512) to the half-width added to `t`.
+pub const RAMP_SCATTER_DIVISOR: f32 = 65_536.0;
+
 /// `ramp`'s plan: a gradient from one colour at `start` to another
 /// `direction` from it, along that line or around `start`, keeping `blend`
-/// of the layer's own colour.
+/// of the layer's own colour and dithering each pixel's place along it by
+/// `scatter`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Ramp {
     /// From pixels of the grid to the layer's own coordinates.
@@ -161,6 +168,8 @@ pub struct Ramp {
     pub to: [f32; 4],
     /// How much of the layer's own colour stays.
     pub blend: f32,
+    /// How far each pixel's place along the ramp is dithered, 0 to 512.
+    pub scatter: f32,
     /// Around `start`, rather than along the line.
     pub radial: bool,
 }
@@ -183,13 +192,15 @@ pub(crate) fn ramp_plan(values: &[ParamValue], space: &Space) -> Ramp {
         from: [from[0], from[1], from[2], from_a],
         to: [to[0], to[1], to[2], to_a],
         blend: number(values, 4),
-        radial: choice(values, 5) == 1,
+        scatter: number(values, 5).max(0.0),
+        radial: choice(values, 6) == 1,
     }
 }
 
 /// `ramp`: a gradient from `start-color` at `start` to `end-color` at
-/// `end`, along the line between them or around `start`; `blend` keeps
-/// that much of the layer's own colour. See [`Ramp`].
+/// `end`, along the line between them or around `start`, dithered by
+/// `scatter`; `blend` keeps that much of the layer's own colour. See
+/// [`Ramp`].
 pub(crate) fn ramp(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let Ramp {
         back,
@@ -199,17 +210,24 @@ pub(crate) fn ramp(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
         from,
         to,
         blend,
+        scatter,
         radial,
     } = ramp_plan(values, space);
     let (from_a, to_a) = (from[3], to[3]);
+    let spread = scatter / RAMP_SCATTER_DIVISOR;
     each_in_layer(pixels, back, |[x, y], under, _| {
         let v = [x - start[0], y - start[1]];
-        let t = match (radial, length2 > 0.0) {
+        let mut t = match (radial, length2 > 0.0) {
             (_, false) => 1.0,
             (false, true) => (v[0] * d[0] + v[1] * d[1]) / length2,
             (true, true) => ((v[0] * v[0] + v[1] * v[1]) / length2).sqrt(),
+        };
+        if spread > 0.0 {
+            let cell = [x.floor() as i32, y.floor() as i32, 0];
+            let draw = 2.0 * lattice(cell, RAMP_SCATTER_SEED) - 1.0;
+            t += draw * spread;
         }
-        .clamp(0.0, 1.0);
+        let t = t.clamp(0.0, 1.0);
         let c: [f32; 3] = std::array::from_fn(|i| from[i] + (to[i] - from[i]) * t);
         let a = from_a + (to_a - from_a) * t;
         let mix = |i: usize| c[i] + (under[i] - c[i]) * blend;
@@ -218,8 +236,8 @@ pub(crate) fn ramp(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
 }
 
 /// `four-color`'s plan: four colours at four points, each pixel the mean
-/// of them weighted by the inverse of its distance to each to `power`,
-/// combined with the layer by an operation.
+/// of them weighted by (d² + `soft`²)^(−`power` / 2) for its distance d to
+/// each, combined with the layer by an operation.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FourColor {
     /// From pixels of the grid to the layer's own coordinates.
@@ -228,13 +246,22 @@ pub struct FourColor {
     pub points: [[f32; 2]; 4],
     /// The straight colours.
     pub colors: [[f32; 3]; 4],
-    /// What the distances are raised to, negated: 2 × 100 / `blend`.
+    /// What the softened distances are raised to, negated: 2 × 100 /
+    /// `blend`.
     pub power: f32,
+    /// How far from each point, in px of the layer, its weight stops
+    /// growing: the colours meet in a round spot there instead of a point.
+    pub soft: f32,
     /// How much of the colours show.
     pub opacity: f32,
     /// How they combine with the layer.
     pub operation: Operation,
 }
+
+/// How far from each of `four-color`'s points, in px of the layer, its
+/// weight stops growing (D200): fitted on m559's frames, where a sharp
+/// weight left a bright spot at every point the reference does not have.
+pub const FOUR_COLOR_SOFT: f32 = 100.0;
 
 /// [`FourColor`] from `four-color`'s values in `space`.
 pub(crate) fn four_color_plan(values: &[ParamValue], space: &Space) -> FourColor {
@@ -243,47 +270,43 @@ pub(crate) fn four_color_plan(values: &[ParamValue], space: &Space) -> FourColor
         points: std::array::from_fn(|i| point(values, 2 * i)),
         colors: std::array::from_fn(|i| rgb(values, 2 * i + 1)),
         power: 2.0 * 100.0 / number(values, 8).max(1.0),
+        soft: FOUR_COLOR_SOFT,
         opacity: number(values, 9),
         operation: mode(GENERATOR_MODES, values, 10),
     }
 }
 
 /// `four-color`: four colours at four points, each pixel the mean of them
-/// weighted by the inverse of its distance to each to the power
-/// 2 × 100 / `blend`, so a larger `blend` mixes them further. See
-/// [`FourColor`].
+/// weighted by the inverse of its squared distance to each plus
+/// [`FOUR_COLOR_SOFT`]², to the power 100 / `blend`, so a larger `blend`
+/// mixes them further and no point draws a sharp spot. See [`FourColor`].
 pub(crate) fn four_color(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let FourColor {
         back,
         points,
         colors,
         power,
+        soft,
         opacity,
         operation,
     } = four_color_plan(values, space);
+    let soft2 = soft * soft;
     each_in_layer(pixels, back, |[x, y], under, at| {
-        let mut weights = [0.0f32; 4];
-        for (w, p) in weights.iter_mut().zip(&points) {
-            let d2 = (x - p[0]).powi(2) + (y - p[1]).powi(2);
-            *w = match d2 > 1e-6 {
-                true => d2.powf(-power / 2.0),
-                false => f32::INFINITY,
-            };
-        }
-        let c: [f32; 3] = match weights.iter().position(|w| w.is_infinite()) {
-            Some(at) => colors[at],
-            None => {
-                let total: f32 = weights.iter().sum();
-                std::array::from_fn(|i| {
-                    weights
-                        .iter()
-                        .zip(&colors)
-                        .map(|(w, c)| w * c[i])
-                        .sum::<f32>()
-                        / total
-                })
-            }
-        };
+        let d2: [f32; 4] = std::array::from_fn(|j| {
+            (x - points[j][0]).powi(2) + (y - points[j][1]).powi(2) + soft2
+        });
+        // Relative to the nearest, so a far pixel's weights stay finite.
+        let nearest = d2.iter().copied().fold(f32::INFINITY, f32::min).max(1e-12);
+        let weights = d2.map(|d| (d / nearest).powf(-power / 2.0));
+        let total: f32 = weights.iter().sum();
+        let c: [f32; 3] = std::array::from_fn(|i| {
+            weights
+                .iter()
+                .zip(&colors)
+                .map(|(w, c)| w * c[i])
+                .sum::<f32>()
+                / total
+        });
         composite(operation, under, c, opacity, at)
     });
 }
@@ -365,14 +388,32 @@ pub(crate) fn grid(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
 pub struct VenetianBlinds {
     /// From pixels of the grid to the layer's own coordinates.
     pub back: Affine,
+    /// The layer's box; `None` for the frame's, as the layer sees it. The
+    /// stripes are counted from its centre.
+    pub bounds: Option<Rect>,
     /// How much of each stripe is hidden.
     pub completion: f32,
-    /// The sine and cosine of the stripes' direction.
-    pub turn: [f32; 2],
+    /// The unit vector across the stripes: `[cos, sin]` of the
+    /// direction, turned clockwise from x (0° stands the stripes upright,
+    /// 90° lays them flat).
+    pub across: [f32; 2],
     /// How wide each stripe is, at least 0.001 px.
     pub width: f32,
     /// How wide a stripe's soft edge is; 0 for a hard one.
     pub feather: f32,
+}
+
+impl VenetianBlinds {
+    /// The centre of the layer's box, in its own coordinates, on a grid
+    /// `width` by `height` pixels: where the first stripe starts (D197).
+    pub fn centre(&self, width: u16, height: u16) -> [f32; 2] {
+        let bounds = self.bounds.unwrap_or_else(|| {
+            let frame = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
+            (self.back * frame.to_path(0.1)).bounding_box()
+        });
+        let centre = bounds.center();
+        [centre.x as f32, centre.y as f32]
+    }
 }
 
 /// [`VenetianBlinds`] from `venetian-blinds`' values in `space`.
@@ -380,27 +421,33 @@ pub(crate) fn venetian_blinds_plan(values: &[ParamValue], space: &Space) -> Vene
     let (sin, cos) = number(values, 1).to_radians().sin_cos();
     VenetianBlinds {
         back: space.transform.inverse(),
+        bounds: space.bounds,
         completion: number(values, 0),
-        turn: [sin, cos],
+        across: [cos, sin],
         width: number(values, 2).max(1e-3),
         feather: number(values, 3),
     }
 }
 
 /// `venetian-blinds`: the layer cut into stripes `width` px wide, running
-/// across `direction` (0° horizontal stripes), each hidden from one side
-/// by `completion`, with a soft edge `feather` px wide. See
+/// across `direction` (0° upright stripes, turning clockwise) from the
+/// centre of the layer's box (D197), each hidden from one side by
+/// `completion`, with a soft edge `feather` px wide. See
 /// [`VenetianBlinds`].
 pub(crate) fn venetian_blinds(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let plan = venetian_blinds_plan(values, space);
+    let [cx, cy] = plan.centre(pixels.width(), pixels.height());
     let VenetianBlinds {
         back,
         completion,
-        turn: [sin, cos],
+        across: [cos, sin],
         width,
         feather,
-    } = venetian_blinds_plan(values, space);
+        ..
+    } = plan;
     each_in_layer(pixels, back, |[x, y], under, _| {
-        let along = (x * sin + y * cos).rem_euclid(width);
+        // Counted from the centre of the layer's box (D197).
+        let along = ((x - cx) * cos + (y - cy) * sin).rem_euclid(width);
         let edge = completion * width;
         let shown = match feather > 0.0 {
             true => ((along - edge) / feather + 0.5).clamp(0.0, 1.0),
@@ -958,7 +1005,7 @@ pub struct Beam {
     pub stroke: Option<BeamStroke>,
 }
 
-/// The stroke a [`Beam`] draws: thickness running along it, ends flat,
+/// The stroke a [`Beam`] draws: thickness running along it, ends round,
 /// edges faded, coloured from its middle to its edges.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BeamStroke {
@@ -1010,7 +1057,7 @@ pub(crate) fn beam_plan(values: &[ParamValue], space: &Space) -> Beam {
 /// `time` 0 it has not left `start`, at 1 its back has reached `end`, and
 /// with `length` 1 it spans the whole line at `time` 0.5. Its thickness runs
 /// from `start-thickness` at `start` to `end-thickness` at `end`, its ends
-/// are flat, and its edges fade over `softness` of its half thickness, from
+/// are round, and its edges fade over `softness` of its half thickness, from
 /// `inside-color` along its middle to `outside-color` at its edges. It
 /// draws in place of the layer, or over it with `composite` on, kept to
 /// the layer's box. See [`Beam`].

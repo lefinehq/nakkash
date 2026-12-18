@@ -1628,6 +1628,151 @@ pub static CORNER_PIN: Registry = Registry {
     ],
 };
 
+/// The properties of `swivel-tilt` ([D177]): how far the box turns about
+/// its middle lines, in degrees.
+///
+/// [D177]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D177-swivel-tilt-turns-the-layer-plane-before-a-default-camera.md
+pub static SWIVEL_TILT: Registry = Registry {
+    kind: "swivel-tilt",
+    rows: &[
+        number(
+            "swivel",
+            0.0,
+            None,
+            "how far the box turns about its upright middle line, in degrees, its right side coming nearer",
+        ),
+        number(
+            "tilt",
+            0.0,
+            None,
+            "how far the box then turns about its level middle line, in degrees, its top side coming nearer",
+        ),
+    ],
+};
+
+/// The properties of `slant` ([D178]): how far the box leans sideways
+/// over the floor line it stands on.
+///
+/// [D178]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D178-slant-shears-the-box-above-its-floor.md
+pub static SLANT: Registry = Registry {
+    kind: "slant",
+    rows: &[
+        number(
+            "lean",
+            0.0,
+            None,
+            "how far a row moves right for each px it stands above the floor, in px; a row below it moves left",
+        ),
+        number(
+            "floor",
+            1.0,
+            None,
+            "where the line that stays put lies, as a share of the box's height from its top",
+        ),
+    ],
+};
+
+/// The properties of `extrude`: a layer's alpha outline pushed back in depth
+/// into a lit solid viewed through a 3D camera.
+pub static EXTRUDE: Registry = Registry {
+    kind: "extrude",
+    rows: &[
+        number(
+            "depth",
+            0.0,
+            Some((0.0, 32_000.0)),
+            "how deep the layer's outline is pushed back into a solid, in px of the layer",
+        ),
+        number(
+            "rotate-x",
+            0.0,
+            None,
+            "turn about the horizontal axis, in degrees",
+        ),
+        number(
+            "rotate-y",
+            0.0,
+            None,
+            "turn about the upright axis, in degrees",
+        ),
+        number(
+            "rotate-z",
+            0.0,
+            None,
+            "turn about the depth axis, in degrees",
+        ),
+        point(
+            "camera-offset",
+            [0.0, 0.0],
+            &[],
+            false,
+            "camera offset from the box's middle, in px of the layer",
+        ),
+        number(
+            "distance",
+            0.0,
+            None,
+            "camera distance from the layer's plane, in px of the layer; 0 matches zoom",
+        ),
+        number(
+            "zoom",
+            0.0,
+            Some((0.0, 1_000_000.0)),
+            "camera focal length, in px of the layer; 0 uses the default camera for the box's width",
+        ),
+        color(
+            "side",
+            WHITE,
+            "colour used by faces whose mode is color or tinted",
+        ),
+        opacity("opacity multiplier for faces whose mode applies opacity, 0 to 1"),
+        number(
+            "ambient",
+            1.0,
+            Some((0.0, 10.0)),
+            "ambient illumination on every face",
+        ),
+        number(
+            "diffuse",
+            0.75,
+            Some((0.0, 10.0)),
+            "diffuse reflection coefficient",
+        ),
+        number(
+            "specular",
+            0.0,
+            Some((0.0, 10.0)),
+            "specular highlight intensity",
+        ),
+        number(
+            "shininess",
+            10.0,
+            Some((0.0, 1000.0)),
+            "specular highlight exponent",
+        ),
+        number(
+            "light-intensity",
+            1.0,
+            Some((0.0, 100.0)),
+            "strength of the effect's light source",
+        ),
+        color("light-color", WHITE, "colour of the effect's light source"),
+        point(
+            "light-offset",
+            [0.0, 0.0],
+            &[],
+            false,
+            "light offset from the box's middle, in px of the layer",
+        ),
+        number(
+            "light-depth",
+            0.0,
+            None,
+            "light distance in front of the layer's plane, in px of the layer; 0 matches the camera distance",
+        ),
+    ],
+};
+
 /// The properties of `repeat-tile`.
 pub static REPEAT_TILE: Registry = Registry {
     kind: "repeat-tile",
@@ -1685,6 +1830,12 @@ pub static RAMP: Registry = Registry {
             Some((0.0, 1.0)),
             "how much of the layer's own colour stays, 0 to 1",
         ),
+        number(
+            "scatter",
+            0.0,
+            Some((0.0, 512.0)),
+            "how far the ramp dithers each pixel's place along the gradient, 0 to 512",
+        ),
     ],
 };
 
@@ -1710,7 +1861,7 @@ pub static FOUR_COLOR: Registry = Registry {
             "blend",
             100.0,
             Some((1.0, 10_000.0)),
-            "how far the colours mix; the weights fall with distance to the power 2 × 100 / `blend`",
+            "how far the colours mix; the weights fall with the squared distance plus 100² px² to the power 100 / `blend`",
         ),
         opacity("how much of the gradient shows, 0 to 1"),
     ],
@@ -1774,6 +1925,54 @@ pub static BEAM: Registry = Registry {
             "outside-color",
             [1.0, 0.1, 0.1, 1.0],
             "the colour at the beam's edges",
+        ),
+    ],
+};
+
+/// The properties of `path-stroke`.
+pub static PATH_STROKE: Registry = Registry {
+    kind: "path-stroke",
+    rows: &[
+        number(
+            "size",
+            2.0,
+            Some((0.0, 200.0)),
+            "brush radius along the path, in px of the layer",
+        ),
+        color(
+            "color",
+            [1.0, 1.0, 1.0, 1.0],
+            "colour of the painted stroke",
+        ),
+        number(
+            "hardness",
+            0.75,
+            Some((0.0, 1.0)),
+            "edge crispness of each brush dab, 0 soft to 1 hard",
+        ),
+        number(
+            "opacity",
+            1.0,
+            Some((0.0, 1.0)),
+            "opacity of the whole stroke, 0 to 1",
+        ),
+        number(
+            "start",
+            0.0,
+            Some((0.0, 1.0)),
+            "where along the path the stroke begins, 0 to 1",
+        ),
+        number(
+            "end",
+            1.0,
+            Some((0.0, 1.0)),
+            "where along the path the stroke ends, 0 to 1",
+        ),
+        number(
+            "spacing",
+            0.15,
+            Some((0.0, 1.0)),
+            "gap between successive brush dabs as a share of the brush diameter, 0 for a continuous stroke",
         ),
     ],
 };
@@ -1920,7 +2119,7 @@ pub static VENETIAN_BLINDS: Registry = Registry {
             "direction",
             0.0,
             None,
-            "which way the stripes run, in degrees; 0 is horizontal",
+            "which way the stripes run, in degrees clockwise; 0 stands them upright",
         ),
         number(
             "width",
@@ -2182,6 +2381,26 @@ pub static RADIAL_BLUR: Registry = Registry {
             &[],
             false,
             "the point the streaks run out from or round, in px of the layer",
+        ),
+    ],
+};
+
+/// The properties of the fast radial blur.
+pub static RADIAL_FAST_BLUR: Registry = Registry {
+    kind: "radial-fast-blur",
+    rows: &[
+        number(
+            "amount",
+            50.0,
+            Some((0.0, 100.0)),
+            "how strongly pixels carry outward along each ray from `center`, 0 to 100",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the point the rays run out from, in px of the layer",
         ),
     ],
 };
@@ -2636,6 +2855,37 @@ pub static SHARPEN: Registry = Registry {
     )],
 };
 
+/// The properties of `echo`.
+pub static ECHO: Registry = Registry {
+    kind: "echo",
+    rows: &[
+        number(
+            "count",
+            1.0,
+            Some((0.0, 30_000.0)),
+            "how many copies at offset times are combined with the current moment",
+        ),
+        number(
+            "time",
+            -1.0 / 30.0,
+            Some((-30_000.0, 30_000.0)),
+            "seconds between successive echoes; negative samples earlier moments, positive samples later ones",
+        ),
+        number(
+            "intensity",
+            1.0,
+            Some((0.0, 1.0)),
+            "weight of the current moment and base weight for geometric decay",
+        ),
+        number(
+            "decay",
+            1.0,
+            Some((0.0, 100.0)),
+            "ratio between each echo's weight and the one before it",
+        ),
+    ],
+};
+
 /// The properties of `posterize-time` ([D134]).
 ///
 /// [D134]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D134-a-layer-may-hold-its-time-on-steps.md
@@ -2679,43 +2929,43 @@ pub static ROUGHEN_EDGES: Registry = Registry {
             "border",
             8.0,
             Some((0.0, 500.0)),
-            "how far inward from the alpha edge the roughening reaches, in px",
+            "how far the roughening reaches inward from the alpha edge, in px",
         ),
         color(
-            "edge-color",
+            "color",
             [0.6, 0.2, 0.0, 1.0],
-            "the colour applied to the roughened border in colour edge modes",
+            "the colour applied along the edge in colour edge modes",
         ),
         number(
             "sharpness",
             1.0,
             Some((0.0, 10.0)),
-            "how sharply the roughened alpha edge transitions",
+            "how crisp the roughened edge transition is",
         ),
         number(
             "influence",
             1.0,
             Some((0.0, 1.0)),
-            "how strongly the fractal noise modulates the border, 0 to 1",
+            "how strongly the fractal noise distorts the edge, 0 to 1",
         ),
         number(
             "scale",
-            100.0,
-            Some((10.0, 1_000.0)),
-            "the size of the fractal pattern",
+            1.0,
+            Some((0.01, 100.0)),
+            "the noise's size; at 1 a cell is 24 px",
         ),
         number(
             "stretch",
             0.0,
-            Some((-100.0, 100.0)),
-            "horizontal (positive) or vertical (negative) stretch of the fractal pattern",
+            Some((-1.0, 1.0)),
+            "how far the noise stretches horizontally above 0 or vertically below 0",
         ),
         point(
             "offset",
             [0.0, 0.0],
             &[],
             false,
-            "where the fractal pattern is centred, in px of the layer",
+            "where the noise is centred, in px of the layer",
         ),
         number(
             "complexity",
@@ -2727,14 +2977,9 @@ pub static ROUGHEN_EDGES: Registry = Registry {
             "evolution",
             0.0,
             None,
-            "how far the fractal pattern has evolved, in degrees; a turn is a cell",
+            "how far the noise has evolved, in degrees; a turn is a cell",
         ),
-        number(
-            "seed",
-            0.0,
-            Some((0.0, 100_000.0)),
-            "which fractal pattern it draws",
-        ),
+        number("seed", 0.0, Some((0.0, 100_000.0)), "which noise it is"),
     ],
 };
 
@@ -2747,6 +2992,37 @@ pub static FIND_EDGES: Registry = Registry {
         Some((0.0, 1.0)),
         "how much of the layer as it was shows through the lines, 0 to 1",
     )],
+};
+
+/// The properties of `emboss`.
+pub static EMBOSS: Registry = Registry {
+    kind: "emboss",
+    rows: &[
+        number(
+            "relief",
+            1.0,
+            Some((0.0, 1000.0)),
+            "how far each side of a pixel is sampled along the direction, in px",
+        ),
+        number(
+            "direction",
+            45.0,
+            None,
+            "which way the relief faces, in degrees clockwise from up",
+        ),
+        number(
+            "contrast",
+            1.0,
+            Some((0.0, 327.67)),
+            "how strongly colour differences push away from mid-grey; 1 is neutral scale",
+        ),
+        number(
+            "blend",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much of the layer as it was shows through the emboss, 0 to 1",
+        ),
+    ],
 };
 
 /// The properties of the black and white effect: how light each of six
@@ -3678,7 +3954,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 66] = [
+pub static EFFECTS: [ItemKind; 73] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4519,6 +4795,100 @@ pub static EFFECTS: [ItemKind; 66] = [
               layer `pivots` names for it lands",
     },
     ItemKind {
+        name: "swivel-tilt",
+        role: Role::Effect,
+        registry: &SWIVEL_TILT,
+        primary: Primary::Property("swivel"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "turns the layer's box in depth about its middle, by `swivel` about the upright \
+              line and then `tilt` about the level one, and lays it where the default camera \
+              for a canvas as wide as the box sees it",
+    },
+    ItemKind {
+        name: "slant",
+        role: Role::Effect,
+        registry: &SLANT,
+        primary: Primary::Property("lean"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "leans the layer's box sideways: each row moves right by `lean` px for each px \
+              it stands above the `floor` line, which stays put",
+    },
+    ItemKind {
+        name: "extrude",
+        role: Role::Effect,
+        registry: &EXTRUDE,
+        primary: Primary::Property("depth"),
+        settings: &[
+            SettingSpec {
+                name: "front",
+                choices: &[
+                    "layer",
+                    "color",
+                    "tinted",
+                    "color-opacity",
+                    "layer-opacity",
+                    "tinted-opacity",
+                ],
+                default: "layer",
+                doc: "what colours the front face: the layer's drawing, `side`, or tinted by `side`, optionally scaled by `opacity`",
+            },
+            SettingSpec {
+                name: "side-mode",
+                choices: &[
+                    "layer",
+                    "color",
+                    "tinted",
+                    "color-opacity",
+                    "layer-opacity",
+                    "tinted-opacity",
+                ],
+                default: "layer",
+                doc: "what colours the side walls: the layer's edge drawing, `side`, or tinted by `side`, optionally scaled by `opacity`",
+            },
+            SettingSpec {
+                name: "back",
+                choices: &[
+                    "layer",
+                    "color",
+                    "tinted",
+                    "color-opacity",
+                    "layer-opacity",
+                    "tinted-opacity",
+                ],
+                default: "layer",
+                doc: "what colours the back face: the layer's drawing, `side`, or tinted by `side`, optionally scaled by `opacity`",
+            },
+            SettingSpec {
+                name: "order",
+                choices: &[
+                    "xyz", "xzy", "yxz", "yzx", "zxy", "zyx", "pos-xyz", "pos-xzy", "pos-yxz",
+                    "pos-yzx", "pos-zxy", "pos-zyx",
+                ],
+                default: "xyz",
+                doc: "the order in which the three rotation axes and the camera offset apply",
+            },
+            SettingSpec {
+                name: "light-type",
+                choices: &["none", "point", "distant"],
+                default: "none",
+                doc: "the kind of light source shading the solid alongside `ambient`: none, a point light, or a distant directional light",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "pushes the layer's alpha outline back in depth into a lit 3D solid viewed through its camera",
+    },
+    ItemKind {
         name: "repeat-tile",
         role: Role::Effect,
         registry: &REPEAT_TILE,
@@ -4655,6 +5025,37 @@ pub static EFFECTS: [ItemKind; 66] = [
         doc: "draws strokes along the contours where a level of the layer's drawing, or of the \
               layer `layer` names, crosses `threshold`, or along the outline of its mask `along` \
               names",
+    },
+    ItemKind {
+        name: "path-stroke",
+        role: Role::Effect,
+        registry: &PATH_STROKE,
+        primary: Primary::Property("size"),
+        settings: &[
+            SettingSpec {
+                name: "masks",
+                choices: &["selected", "all"],
+                default: "selected",
+                doc: "whether to stroke the mask `along` names or every mask on the layer",
+            },
+            SettingSpec {
+                name: "sequential",
+                choices: &["on", "off"],
+                default: "on",
+                doc: "whether `start` and `end` span all stroked paths end-to-end (`on`) or each independently (`off`)",
+            },
+            SettingSpec {
+                name: "paint",
+                choices: &["on-original", "on-transparent", "reveal"],
+                default: "on-original",
+                doc: "how the stroke paints onto the layer: over original (`on-original`), alone (`on-transparent`), or revealing original (`reveal`)",
+            },
+        ],
+        input: None,
+        outline: Some("along"),
+        pivots: None,
+        timed: false,
+        doc: "paints brush dabs along the layer's masks",
     },
     ItemKind {
         name: "grid",
@@ -4904,6 +5305,24 @@ pub static EFFECTS: [ItemKind; 66] = [
         pivots: None,
         timed: false,
         doc: "streaks the layer along rays out from a point, or rings round it",
+    },
+    ItemKind {
+        name: "radial-fast-blur",
+        role: Role::Effect,
+        registry: &RADIAL_FAST_BLUR,
+        primary: Primary::Property("amount"),
+        settings: &[SettingSpec {
+            name: "mode",
+            choices: &["standard", "brightest", "darkest"],
+            default: "standard",
+            doc: "how pixels combine along each ray: exponential average (`standard`), \
+                  decayed maximum (`brightest`), or decayed darkest absorption (`darkest`)",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "streaks the layer outward along rays from a point with exponential decay",
     },
     ItemKind {
         name: "vector-blur",
@@ -5226,7 +5645,7 @@ pub static EFFECTS: [ItemKind; 66] = [
         registry: &ROUGHEN_EDGES,
         primary: Primary::Property("border"),
         settings: &[SettingSpec {
-            name: "edge-type",
+            name: "edge",
             choices: &[
                 "roughen",
                 "roughen-color",
@@ -5238,13 +5657,13 @@ pub static EFFECTS: [ItemKind; 66] = [
                 "photocopy-color",
             ],
             default: "roughen",
-            doc: "how the alpha border is roughened and whether `edge-color` tints or fills it",
+            doc: "the style of roughening and optional edge colouring along the alpha boundary",
         }],
         input: None,
         outline: None,
         pivots: None,
         timed: false,
-        doc: "roughens and erodes the layer's alpha border with multi-octave fractal noise",
+        doc: "roughens the layer's alpha edges with fractal noise",
     },
     ItemKind {
         name: "find-edges",
@@ -5263,6 +5682,18 @@ pub static EFFECTS: [ItemKind; 66] = [
         timed: false,
         doc: "draws where the colours change as lines, by each channel's slope across the \
               pixels around",
+    },
+    ItemKind {
+        name: "emboss",
+        role: Role::Effect,
+        registry: &EMBOSS,
+        primary: Primary::Property("relief"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "shades each channel around mid-grey by its directional difference across relief px",
     },
     ItemKind {
         name: "black-white",
@@ -5375,6 +5806,25 @@ pub static EFFECTS: [ItemKind; 66] = [
         pivots: None,
         timed: false,
         doc: "turns each level of a channel into its opposite",
+    },
+    ItemKind {
+        name: "echo",
+        role: Role::Effect,
+        registry: &ECHO,
+        primary: Primary::Property("count"),
+        settings: &[SettingSpec {
+            name: "operator",
+            choices: &[
+                "add", "maximum", "minimum", "screen", "in-back", "in-front", "blend",
+            ],
+            default: "add",
+            doc: "how the current moment and its echoes combine",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "combines the layer at offset moments in time to create motion trails and ghosts",
     },
     ItemKind {
         name: "posterize-time",
@@ -5515,6 +5965,28 @@ pub static ANIMATOR: Registry = Registry {
             Some((0.0, 1_114_111.0)),
             "the code point each part's characters turn into: fully chosen they show it, part \
              chosen they show the code point that far from their own towards it, rounded",
+        ),
+        number(
+            "fill-opacity",
+            1.0,
+            Some((0.0, 1.0)),
+            "the opacity each part's fill fades to, 0 to 1, apart from its stroke; a `fill` \
+             colour leaves it as it is",
+        ),
+        number(
+            "stroke-opacity",
+            1.0,
+            Some((0.0, 1.0)),
+            "the opacity each part's stroke fades to, 0 to 1, apart from its fill; a `stroke` \
+             colour leaves it as it is",
+        ),
+        number(
+            "line-anchor",
+            0.0,
+            None,
+            "where on its line the space this animator's `tracking` adds is held still, as a \
+             fraction of the line's growth: 0 keeps the line's start in place, 0.5 its middle, \
+             1 its end; without it the line keeps its paragraph's alignment",
         ),
     ],
 };
@@ -6094,7 +6566,7 @@ pub fn finish_kind(name: &str) -> Option<&'static ItemKind> {
 /// The properties code depends on, for the drawing and measuring of items.
 pub mod props {
     use super::{
-        ANIMATOR, EFFECT_COMMON, ELLIPSE, EXPAND, FILL, FILL_EFFECT, GRADIENT_FILL,
+        ANIMATOR, ECHO, EFFECT_COMMON, ELLIPSE, EXPAND, FILL, FILL_EFFECT, GRADIENT_FILL,
         GRADIENT_STROKE, GROUP, MASK, OVERLAY, PART, PATH, PIN, POSTERIZE_TIME, PUPPET, Prop,
         RANGE, RECT, REPEATER, ROUND_CORNERS, SHADOW, STAR, STARCH, STOP, STROKE, TRANSFORM_EFFECT,
         TRIM, WIGGLY,
@@ -6102,6 +6574,15 @@ pub mod props {
 
     /// How much of a drawing effect's result replaces what came before it.
     pub const EFFECT_MIX: Prop = Prop::of(&EFFECT_COMMON, 0);
+
+    /// How many copies at offset times `echo` combines with the current moment.
+    pub const ECHO_COUNT: Prop = Prop::of(&ECHO, 0);
+    /// Seconds between successive `echo` samples.
+    pub const ECHO_TIME: Prop = Prop::of(&ECHO, 1);
+    /// Base weight of the current moment and geometric decay for `echo`.
+    pub const ECHO_INTENSITY: Prop = Prop::of(&ECHO, 2);
+    /// Ratio between each successive `echo` weight and the previous one.
+    pub const ECHO_DECAY: Prop = Prop::of(&ECHO, 3);
 
     /// How many steps a second `posterize-time` holds its layer's time on.
     pub const POSTERIZE_FRAME_RATE: Prop = Prop::of(&POSTERIZE_TIME, 0);
@@ -6328,6 +6809,12 @@ pub mod props {
     pub const ANIMATOR_CHAR_OFFSET: Prop = Prop::of(&ANIMATOR, 15);
     /// The code point an animator turns each part's characters into.
     pub const ANIMATOR_CHAR_VALUE: Prop = Prop::of(&ANIMATOR, 16);
+    /// The opacity an animator fades each part's fill to.
+    pub const ANIMATOR_FILL_OPACITY: Prop = Prop::of(&ANIMATOR, 17);
+    /// The opacity an animator fades each part's stroke to.
+    pub const ANIMATOR_STROKE_OPACITY: Prop = Prop::of(&ANIMATOR, 18);
+    /// Where on its line an animator's tracking is held still.
+    pub const ANIMATOR_LINE_ANCHOR: Prop = Prop::of(&ANIMATOR, 19);
     /// Where a range selector starts.
     pub const RANGE_START: Prop = Prop::of(&RANGE, 0);
     /// Where a range selector ends.

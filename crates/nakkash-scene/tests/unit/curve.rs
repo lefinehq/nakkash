@@ -232,6 +232,24 @@ fn a_family_scales_with_the_change_so_equal_keys_hold() {
     assert_eq!(ease.sample(5.0, 5.0, 0.4), 5.0);
 }
 
+#[test]
+fn a_zero_speed_bezier_between_equal_values_holds_without_ulp_drift() {
+    let ease = Ease::from_curve(
+        Curve::Speed {
+            out_speed: 0.0,
+            out_reach: 0.333333,
+            in_speed: 0.0,
+            in_reach: 0.333333,
+        },
+        0.0,
+        7.15 - 1.133333,
+    );
+    assert!(ease.is_still());
+    // This `p` makes `cubic(v, v, v, v, t)` round up by 1 ULP without short-circuiting.
+    let p = (1.1833336666666666 - 1.133333) / (7.15 - 1.133333);
+    assert_eq!(ease.sample(1.133333, 1.133333, p), 1.133333);
+}
+
 /// Progress on one stretch has one value, and the value jumps between
 /// stretches; an ease that moves without jumps has none.
 #[rstest::rstest]

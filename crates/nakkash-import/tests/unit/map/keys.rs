@@ -49,6 +49,9 @@ fn track(keys: Vec<Keyframe>, convert: Convert, spatial: bool, clock: Clock) -> 
 fn values_convert_to_the_scenes_units() {
     let cases = [
         (Convert::Number, Value::Number(45.0), json!(45)),
+        (Convert::LightAngle, Value::Number(120.0), json!(150)),
+        (Convert::LightAngle, Value::Number(-120.0), json!(390)),
+        (Convert::LightAngle, Value::Number(0.0), json!(270)),
         (Convert::Percent, Value::Number(64.0), json!(0.64)),
         (
             Convert::Point,

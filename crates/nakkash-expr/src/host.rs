@@ -151,4 +151,11 @@ pub trait Host {
         let _ = (layer, time, extents);
         Err(Missing::Unknown("the size of a layer's content".into()))
     }
+    /// What seeds the random numbers and the noise of the expression on
+    /// `node`. Two properties' differ; nodes a host adds only so that
+    /// expressions can read them must not change another's (D199). By
+    /// default the node's id.
+    fn seed(&self, node: NodeId) -> u64 {
+        u64::from(node)
+    }
 }

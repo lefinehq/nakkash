@@ -1,12 +1,15 @@
 //! Encodes a folder of drawn frames, `frame-00000.png` on, into a video
-//! file, to measure the encoders' settings on the same frames ([D192]):
+//! file, to measure the encoders' settings on the same frames ([D208]):
 //!
 //! ```text
 //! cargo run --release -p nakkash-encode --example encode-frames -- \
 //!     <frames> <out.mp4> <codec> <quality> [<bitrate> | <size>B] [fps]
 //! ```
 //!
-//! [D192]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D192-a-video-aims-at-its-quality-under-a-bitrate-ceiling.md
+//! Off macOS, H.264 takes its library from the codec store under
+//! `NAKKASH_CACHE`, as `nakkash codecs fetch` keeps it.
+//!
+//! [D208]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D208-a-video-aims-at-its-quality-under-a-bitrate-ceiling.md
 
 use std::fs::{self, File};
 use std::io::BufReader;
@@ -14,7 +17,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
-use nakkash_encode::{Codec, FileSize, VideoQuality, VideoSettings, VideoSpec, VideoWriter};
+use nakkash_encode::{
+    Codec, CodecLibraries, FileSize, VideoQuality, VideoSettings, VideoSpec, VideoWriter,
+};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -65,8 +70,15 @@ fn run(args: &[String]) -> Result<String, String> {
         ),
     };
     settings.frames = Some(files.len() as u64);
-    let mut writer =
-        VideoWriter::create(Path::new(out), spec, settings).map_err(|d| d.to_string())?;
+    let libraries = match std::env::var_os("NAKKASH_CACHE") {
+        Some(root) => {
+            let store = nakkash_encode::h264::codec_store(Path::new(&root));
+            CodecLibraries::in_store(&store).map_err(|d| d.to_string())?
+        }
+        None => CodecLibraries::none(),
+    };
+    let mut writer = VideoWriter::create(Path::new(out), spec, settings, &libraries)
+        .map_err(|d| d.to_string())?;
     let started = Instant::now();
     for file in &files {
         let (_, _, pixels) = read(file)?;

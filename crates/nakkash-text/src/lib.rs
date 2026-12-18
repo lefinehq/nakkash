@@ -31,6 +31,7 @@ mod first;
 mod fit;
 mod font;
 mod layout;
+mod optical;
 mod set;
 mod style;
 mod typeset;
@@ -45,7 +46,7 @@ pub use font::{Face, Slant, name_key};
 pub use layout::{Glyph, GlyphRun, Glyphs, Line, TextLayout};
 pub use set::{FontQuery, FontSet};
 pub use style::{
-    AUTO_LEADING, Caps, CharacterStyle, FAUX_BOLD_TRACKING, Fit, Justification, Leading,
+    AUTO_LEADING, Caps, CharacterStyle, FAUX_BOLD_TRACKING, Fit, Justification, Kerning, Leading,
     ParagraphStyle, SMALL_CAPS_SCALE, StyledRun, StyledText, TextFrame,
 };
 pub use typeset::Typesetter;

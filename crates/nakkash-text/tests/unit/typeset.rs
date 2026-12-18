@@ -1064,7 +1064,7 @@ fn without_kerning_each_character_advances_by_its_own_width() {
     // Inter kerns `T` and `o` together.
     let kerned = plain("To", REGULAR, 100.0);
     let mut styled = StyledText::plain("To", style(REGULAR, 100.0));
-    styled.runs[0].style.kerning = false;
+    styled.runs[0].style.kerning = Kerning::None;
     let apart = lay(&styled);
     let (face, coords) = instance(REGULAR);
     let font = FontRef::from_index(face.data.data.as_ref(), face.data.index).unwrap();

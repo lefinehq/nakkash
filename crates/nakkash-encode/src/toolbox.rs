@@ -3,7 +3,7 @@
 //!
 //! The system's encoders aim at a quality or at an average bitrate, chosen
 //! when a session starts, and have no quality held under a ceiling
-//! ([D192]): a rate limit set beside a quality becomes the rate aimed at,
+//! ([D208]): a rate limit set beside a quality becomes the rate aimed at,
 //! and a rate set on a running session is not taken. So a quality's
 //! session counts its bits against a [`Budget`], and once the frames have
 //! overdrawn it, the next frame starts a session aimed at the ceiling,
@@ -12,7 +12,7 @@
 //! the quality's session goes on.
 //!
 //! [D48]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D048-unsafe-code-lives-only-in-platform-bindings.md
-//! [D192]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D192-a-video-aims-at-its-quality-under-a-bitrate-ceiling.md
+//! [D208]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D208-a-video-aims-at-its-quality-under-a-bitrate-ceiling.md
 
 use nakkash_format::{Diagnostic, Kind, Result};
 use nakkash_videotoolbox::{

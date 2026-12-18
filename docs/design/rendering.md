@@ -101,13 +101,13 @@ In a fast renderer, encoding is usually the slowest step.
 - The system's encoders are reached through `nakkash-videotoolbox`, the one crate allowed unsafe code ([D48](decisions/D048-unsafe-code-lives-only-in-platform-bindings.md)).
 - `--video-quality draft|web|master` is a row in one table per codec; ProRes has `master` only.
 
-**Size** ([D192](decisions/D192-a-video-aims-at-its-quality-under-a-bitrate-ceiling.md)). A video is sized in one of three ways, the same in every codec but ProRes:
+**Size** ([D208](decisions/D208-a-video-aims-at-its-quality-under-a-bitrate-ceiling.md)). A video is sized in one of three ways, the same in every codec but ProRes:
 
 - `--video-quality` alone: the codec's constant quality, held under a ceiling of the quality's own, 0.05, 0.15 and 0.6 bits a pixel a frame for `draft`, `web` and `master` (3.1, 9.3 and 37 Mbit/s at 1080p30). The frames may run ahead of it by one second of its bits, so cuts and bursts of motion are untouched; noise in every frame, such as grain, uses that up within a third of a second, and from the next frame the encoder aims at the ceiling on average. A video that never reaches it is the same file as without one.
 - `--video-bitrate 2.5M`: that many bits a second of video on average, never finer than the quality. `render` knows the video's length, so the encoder is steered every half second onto the bits left over the time left.
 - `--video-size 3MB`: the bitrate that fills the size, sound and the container's index counted, less 4 % for overshoot. *Measured* on 3 to 4 s scenes: 88 to 99 % of the size in H.264 and HEVC, up to 120 % for a clip whose last half second is its busiest. The line `render` prints gives the bitrate aimed at and the file's size against the one asked for.
 
-The system's encoders take either a quality or a bitrate for a session's life, so a ceiling reached starts a second session, with a keyframe, which keeps the stream's configuration (the higher of the two levels). `rav1e` aims at the ceiling or bitrate with the quality's quantizer as its finest.
+The system's encoders take either a quality or a bitrate for a session's life, so a ceiling reached starts a second session, with a keyframe, which keeps the stream's configuration (the higher of the two levels). `rav1e` aims at the ceiling or bitrate with the quality's quantizer as its finest, and so does OpenH264, the H.264 library off macOS, which cannot plan over the video's length.
 
 **Grain and noise.** Constant quality keeps grain, so it costs bits in every frame: a 1080×1920 gradient with 2 % grain took 42.3 Mbit/s at `web` before the ceiling, and 14.1 Mbit/s with it over 2 s (the first third of a second runs ahead). An x264 reference at CRF 18 took 34.3 Mbit/s for the same frames. For a smaller file, ask for a size or a bitrate: the grain softens, the gradient stays.
 

@@ -1385,12 +1385,16 @@ expression: text
           "defaults": [],
           "possible_values": [
             {
+              "name": "h264",
+              "help": null
+            },
+            {
               "name": "av1",
               "help": null
             }
           ],
           "conflicts_with": [],
-          "help": "The codec of a video file; the first this build has of H.264 and AV1 when not given",
+          "help": "The codec of a video file; when not given, H.264 where this machine encodes it (the system's encoder, or the library `nakkash codecs fetch` keeps), else AV1",
           "long_help": null
         },
         {
@@ -1441,7 +1445,7 @@ expression: text
           "conflicts_with": [
             "video_size"
           ],
-          "help": "Aim a video file's frames at this many bits a second on average, `2.5M` or `800k`, instead of the quality's constant quality; the quality then sets how hard the encoder works and the finest it encodes. Without it, each quality holds noise such as film grain under a ceiling of its own (D192)",
+          "help": "Aim a video file's frames at this many bits a second on average, `2.5M` or `800k`, instead of the quality's constant quality; the quality then sets how hard the encoder works and the finest it encodes. Without it, each quality holds noise such as film grain under a ceiling of its own (D208)",
           "long_help": null
         },
         {
@@ -1459,7 +1463,7 @@ expression: text
           "defaults": [],
           "possible_values": [],
           "conflicts_with": [],
-          "help": "Aim a video file at this size, `3MB` or `800KB`, sound and container included: the bitrate that fills it over the frames drawn, as `--video-bitrate` takes it (D192)",
+          "help": "Aim a video file at this size, `3MB` or `800KB`, sound and container included: the bitrate that fills it over the frames drawn, as `--video-bitrate` takes it (D208)",
           "long_help": null
         },
         {
@@ -1837,6 +1841,30 @@ expression: text
           "long_help": null
         },
         {
+          "id": "gpu",
+          "long": "gpu",
+          "short": null,
+          "value_names": [
+            "GPU"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [
+            "record",
+            "reuse",
+            "report"
+          ],
+          "help": "Draw each sample's frames on a GPU opened for it alone, its masks on the CPU (D183): the ledger notes, per sample, how many frames the GPU drew and how many were drawn again on the CPU after a device error. A content error more than one 8-bit level from the ledger's, either way, fails the run; compare with the CPU ledger of the same commit. Refused with `--record`, `--reuse` and `--report`, which hold the CPU's frames (D94); a sample with no GPU is not measured",
+          "long_help": null
+        },
+        {
           "id": "prepare",
           "long": "prepare",
           "short": null,
@@ -1856,7 +1884,8 @@ expression: text
             "images",
             "record",
             "reuse",
-            "report"
+            "report",
+            "gpu"
           ],
           "help": "Prepare each sample into `DIR/<id>/` instead of measuring it: import it and build its lists, draw nothing and open no reference frame, and write `scene.json` and `sample.json` as a recording would, then `plan.json` (`nakkash.FramePlan.1`), the identities of the lists each frame will draw. A sample that fails is written as `failed.json`, and the run exits 1",
           "long_help": null
@@ -3343,6 +3372,34 @@ expression: text
               "long_help": null
             }
           ],
+          "commands": []
+        }
+      ]
+    },
+    {
+      "name": "codecs",
+      "path": "nakkash codecs",
+      "usage": "Usage: nakkash codecs [OPTIONS] <COMMAND>",
+      "about": "Codec libraries: fetch the H.264 library where the system has no encoder of its own, and list what is kept (D184)",
+      "long_about": null,
+      "args": [],
+      "commands": [
+        {
+          "name": "fetch",
+          "path": "nakkash codecs fetch",
+          "usage": "Usage: nakkash codecs fetch [OPTIONS]",
+          "about": "Download the H.264 library for this platform from its maker into the cache, checked against its pinned hash; renders then encode H.264 by default. The only codec command that reaches the network",
+          "long_about": null,
+          "args": [],
+          "commands": []
+        },
+        {
+          "name": "list",
+          "path": "nakkash codecs list",
+          "usage": "Usage: nakkash codecs list [OPTIONS]",
+          "about": "Print which codec libraries the cache holds and which codec a render uses by default",
+          "long_about": null,
+          "args": [],
           "commands": []
         }
       ]

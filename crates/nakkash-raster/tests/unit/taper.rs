@@ -1,4 +1,4 @@
-use vello_cpu::kurbo::{Affine, BezPath, PathEl, Point, Shape};
+use vello_cpu::kurbo::{self, Affine, BezPath, PathEl, Point, Rect, Shape};
 
 use super::*;
 use crate::style::{Cap, Dashes, Join, StrokeStyle};
@@ -452,14 +452,97 @@ fn a_line_after_a_close_starts_where_the_closed_one_did() {
     path.line_to((10.0, 10.0));
     path.close_path();
     path.line_to((0.0, 50.0));
-    let found = lines(&path, 0.1);
+    let found = lines(&path, 0.1, &Cull::new(View::EVERYTHING, 1.0));
     assert_eq!(found.len(), 2);
     assert!(found[0].closed);
+    assert_eq!(found[0].stretches.len(), 3);
     assert_eq!(
         found[1],
         Line {
             points: vec![Point::ZERO, Point::new(0.0, 50.0)],
+            stretches: vec![Stretch {
+                length: 50.0,
+                hidden: false
+            }],
             closed: false
         }
     );
+}
+
+/// An ellipse `width` wide and of no height around the origin.
+fn flat_ellipse(width: f64) -> BezPath {
+    kurbo::Ellipse::new(Point::ZERO, (width / 2.0, 0.0), 0.0).to_path(0.1)
+}
+
+/// A taper that narrows the end of a line over its last px.
+fn end_taper() -> Taper {
+    Taper {
+        end: TaperEnd {
+            length: 1.0,
+            ..TaperEnd::default()
+        },
+        units: TaperUnits::Px,
+        ..Taper::default()
+    }
+}
+
+#[test]
+fn a_view_that_magnifies_a_curve_past_any_frame_samples_only_what_it_bounds() {
+    // The scene fuzzer's capacity overflow (D194): a repeater scaled a
+    // tapered ellipse of no height some 10^77 times, and sampling all of it
+    // to the frame's tolerance asked for more points than memory holds.
+    let transform = Affine::scale(1e77);
+    let view = View {
+        transform,
+        window: Rect::new(0.0, 0.0, 214.0, 158.0),
+    };
+    let style = StrokeStyle::new(2.0);
+    let path = flat_ellipse(27.0);
+    let outline = outline_in(&path, &style, &end_taper(), tolerance(transform), view);
+    assert!(
+        outline.elements().len() < 50_000_000,
+        "{}",
+        outline.elements().len()
+    );
+}
+
+#[test]
+fn a_view_that_holds_the_whole_outline_changes_nothing() {
+    let circle = kurbo::Circle::new((100.0, 100.0), 60.0).to_path(0.1);
+    let style = StrokeStyle::new(10.0);
+    let taper = start(0.5, 0.0, 0.0);
+    let view = View {
+        transform: Affine::IDENTITY,
+        window: Rect::new(0.0, 0.0, 200.0, 200.0),
+    };
+    assert_eq!(
+        outline_in(&circle, &style, &taper, 0.01, view),
+        outline(&circle, &style, &taper, 0.01)
+    );
+}
+
+#[test]
+fn what_a_view_hides_still_counts_towards_the_taper_s_length() {
+    // The circle's left half lies outside the window; the ramp runs along
+    // all of it, so the right half tapers as it would with all drawn.
+    let circle = kurbo::Circle::new((0.0, 0.0), 100.0).to_path(0.1);
+    let style = StrokeStyle::new(20.0);
+    let taper = start(0.5, 0.0, 0.0);
+    let view = View {
+        transform: Affine::IDENTITY,
+        window: Rect::new(60.0, -150.0, 300.0, 150.0),
+    };
+    let seen = outline_in(&circle, &style, &taper, 0.01, view);
+    let all = outline(&circle, &style, &taper, 0.01);
+    assert!(seen.elements().len() < all.elements().len());
+    let mut differ = 0;
+    for i in 0..=48 {
+        for j in 0..=60 {
+            let (x, y) = (60.3 + 5.0 * f64::from(i), -150.3 + 5.0 * f64::from(j));
+            if inside(&seen, x, y) != inside(&all, x, y) {
+                differ += 1;
+            }
+        }
+    }
+    assert_eq!(differ, 0);
 }

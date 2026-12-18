@@ -1,6 +1,6 @@
 # Tests that measure the rate of the system's video encoders run one at a
 # time: with several sessions at once, the encoders run far over the rate
-# they are aimed at (D192).
+# they are aimed at (D208).
 [test-groups]
 system-encoder-rate = { max-threads = 1 }
 

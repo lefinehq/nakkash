@@ -1,9 +1,9 @@
-//! How many bits a video may spend ([D192]): a video aims at its quality's
+//! How many bits a video may spend ([D208]): a video aims at its quality's
 //! constant quality, held under the quality's ceiling on its bitrate, in
 //! bits a pixel; or, when a bitrate or a file size is asked for, at that
 //! bitrate on average.
 //!
-//! [D192]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D192-a-video-aims-at-its-quality-under-a-bitrate-ceiling.md
+//! [D208]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D208-a-video-aims-at-its-quality-under-a-bitrate-ceiling.md
 
 use std::fmt;
 use std::str::FromStr;

@@ -62,8 +62,9 @@ pub use diff::{
 };
 pub use export::export_project;
 pub use fidelity::{
-    Change, Floors, Ledger, Manifest, Measure, MeasureOptions, Measured, NOISE, Recording, Rule,
-    Sample, Scoreboard, Verdict, Window, compare, measure, prepare,
+    Change, Device, Floors, GPU_TOLERANCE, GpuDrawn, Ledger, Manifest, Measure, MeasureOptions,
+    Measured, NOISE, Recording, Rule, Sample, Scoreboard, Verdict, Window, beyond, compare,
+    measure, prepare,
 };
 pub use fonts::{
     LOCK_EXTENSION, LayoutJudge, add_fonts_entry, add_locked, font_asks, font_names, lock_path,

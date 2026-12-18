@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use nakkash_format::{Diagnostic, Kind, Result};
 
 use crate::colour::{Ayuv16, Planes, to_ayuv16, to_planes};
+use crate::h264::CodecLibraries;
 use crate::rate::VideoSettings;
 use crate::sound::{EncodedSound, Soundtrack, encode_sound};
 #[cfg(target_os = "macos")]
@@ -118,9 +119,12 @@ pub trait Muxer: Send {
 )]
 #[strum(serialize_all = "lowercase")]
 pub enum Codec {
-    /// H.264 from the system's encoder, on macOS; the default there.
-    #[cfg(target_os = "macos")]
-    #[default]
+    /// H.264: from the system's encoder on macOS, the default there;
+    /// elsewhere from the library `nakkash codecs fetch` keeps, the default
+    /// when it is kept ([`Codec::preferred`], [D184]).
+    ///
+    /// [D184]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D184-h-264-on-linux-from-a-fetched-library.md
+    #[cfg_attr(target_os = "macos", default)]
     H264,
     /// HEVC from the system's encoder, on macOS.
     #[cfg(target_os = "macos")]
@@ -130,8 +134,8 @@ pub enum Codec {
     #[cfg(target_os = "macos")]
     #[strum(serialize = "prores")]
     ProRes,
-    /// AV1, through `rav1e`, on every platform; the default where the
-    /// platform's own encoder has not landed.
+    /// AV1, through `rav1e`, on every platform; the default elsewhere
+    /// when no H.264 library is kept.
     #[cfg_attr(not(target_os = "macos"), default)]
     Av1,
 }
@@ -140,7 +144,6 @@ impl Codec {
     /// The codec's name as people write it: `H.264`, `HEVC`, `AV1`.
     pub fn label(self) -> &'static str {
         match self {
-            #[cfg(target_os = "macos")]
             Codec::H264 => "H.264",
             #[cfg(target_os = "macos")]
             Codec::Hevc => "HEVC",
@@ -187,6 +190,15 @@ impl Codec {
         }
     }
 
+    /// The codec a render uses when none is asked for: H.264 where the
+    /// system encodes it or `libraries` has its library, else AV1.
+    pub fn preferred(libraries: &CodecLibraries) -> Codec {
+        match cfg!(target_os = "macos") || libraries.h264().is_some() {
+            true => Codec::H264,
+            false => Codec::Av1,
+        }
+    }
+
     /// The codec named `name`.
     ///
     /// # Errors
@@ -201,9 +213,9 @@ impl Codec {
 /// How much a video keeps of the drawn frames, against its size and the
 /// time it takes: a use, not a bitrate. Each codec has its own settings for
 /// each, and each quality a ceiling on the bitrate
-/// ([`VideoQuality::ceiling`], [D192]).
+/// ([`VideoQuality::ceiling`], [D208]).
 ///
-/// [D192]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D192-a-video-aims-at-its-quality-under-a-bitrate-ceiling.md
+/// [D208]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D208-a-video-aims-at-its-quality-under-a-bitrate-ceiling.md
 #[derive(
     Debug,
     Clone,
@@ -296,14 +308,25 @@ pub struct VideoWriter {
 
 impl VideoWriter {
     /// A writer of `spec`-sized frames into `path`, whose extension picks
-    /// the container, compressed as `settings` say.
+    /// the container, compressed as `settings` say, loading the codec's
+    /// library from `libraries` when it needs one.
     ///
     /// # Errors
     /// A diagnostic for an extension that names no container, a container
     /// that does not hold the codec, a quality the codec does not offer, a
     /// bitrate for a codec without rate control, a size or rate the codec
-    /// refuses, or a file that cannot be created.
-    pub fn create(path: &Path, spec: VideoSpec, settings: VideoSettings) -> Result<VideoWriter> {
+    /// refuses, a codec library that is missing or does not load, or a file
+    /// that cannot be created.
+    pub fn create(
+        path: &Path,
+        spec: VideoSpec,
+        settings: VideoSettings,
+        #[cfg_attr(
+            target_os = "macos",
+            allow(unused_variables, reason = "macOS encodes with the system's encoders")
+        )]
+        libraries: &CodecLibraries,
+    ) -> Result<VideoWriter> {
         let VideoSettings { codec, quality, .. } = settings;
         let container = Container::of(path).ok_or_else(|| {
             Diagnostic::unknown(
@@ -366,6 +389,18 @@ impl VideoWriter {
                 quality,
                 rate,
             )?),
+            #[cfg(not(target_os = "macos"))]
+            Codec::H264 => {
+                let library = libraries.h264().ok_or_else(|| {
+                    Diagnostic::new(Kind::Missing, "the H.264 library on this machine").expected(
+                        format!(
+                            "`{}` once, which downloads it, or `--codec av1`",
+                            crate::h264::FETCH_COMMAND
+                        ),
+                    )
+                })?;
+                Box::new(crate::h264::LoadedH264::new(spec, quality, rate, library)?)
+            }
             #[cfg(target_os = "macos")]
             Codec::Hevc => Box::new(crate::toolbox::Toolbox::new(
                 spec,

@@ -1,0 +1,1 @@
+- Debug builds keep line tables only (`debug = "line-tables-only"`): a test build's target directory is about a quarter smaller (5.1 GB to 3.8 GB for the engine, raster and format tests) and builds about 14 % faster, and backtraces still name file and line.

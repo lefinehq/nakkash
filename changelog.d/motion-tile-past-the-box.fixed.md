@@ -1,0 +1,1 @@
+- `motion-tile` shows its tiles past a composition layer's canvas, over its whole output, instead of only the one tile on the canvas; m773's background lattice appears (content error 0.0191 → 0.0165) ([D205](docs/design/decisions/D205-motion-tile-draws-past-its-layer-box.md)).

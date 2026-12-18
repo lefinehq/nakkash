@@ -276,6 +276,31 @@ fn a_fit_that_does_not_suit_its_text_is_refused(#[case] text: StyledText, #[case
 }
 
 #[test]
+fn indented_point_lines_wrap_at_the_width_they_take_as_written() {
+    // Start and end indents move a point line; they do not narrow the
+    // width its fit wraps it at, which is measured from the lines.
+    let mut words = point("minimalism\ntitles and cool\nclean design", 52.0, None);
+    for paragraph in &mut words.paragraphs {
+        paragraph.start_indent = 53.0;
+        paragraph.end_indent = 53.0;
+    }
+    let written = lay(&words);
+    let size = written.size();
+    let mut fitted = words.clone();
+    fitted.fit = Some(Fit::Wrap {
+        width: size.width,
+        height: size.height,
+    });
+    assert_eq!(lay(&fitted), written);
+    // Narrower than its widest line, it wraps that line and shrinks.
+    fitted.fit = Some(Fit::Wrap {
+        width: size.width - 1.0,
+        height: size.height,
+    });
+    assert!(lay(&fitted).scale < 1.0);
+}
+
+#[test]
 fn a_text_fits_the_size_of_its_own_lines_as_written() {
     let words = point("one\ntwo three", 50.0, None);
     let size = lay(&words).size();

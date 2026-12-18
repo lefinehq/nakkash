@@ -1,0 +1,1 @@
+- A mask grown with `expand` keeps its shape: every point of its edge moves the same distance and corners round, so a grown ellipse no longer turns into a box; m769 draws closer (content error 0.0366 → 0.0152) ([D204](docs/design/decisions/D204-a-mask-grows-by-the-same-distance-everywhere.md)).

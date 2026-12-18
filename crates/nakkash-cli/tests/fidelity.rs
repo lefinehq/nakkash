@@ -303,7 +303,10 @@ fn fidelity_stops_recording_at_its_cap() {
     &["--record", "r", "--record-cap", "big"],
     "`big` is not a positive number of gibibytes"
 )]
-#[case::on_the_gpu(&["--record", "r", "--record-cap", "1", "--gpu"], "unexpected argument '--gpu'")]
+#[case::recording_on_the_gpu(&["--record", "r", "--record-cap", "1", "--gpu"], "'--gpu'")]
+#[case::reusing_on_the_gpu(&["--reuse", "reuse.json", "--gpu"], "'--gpu'")]
+#[case::reporting_on_the_gpu(&["--report", "run.json", "--gpu"], "'--gpu'")]
+#[case::preparing_on_the_gpu(&["--prepare", "p", "--gpu"], "'--gpu'")]
 #[case::prepare_with_a_ledger(&["--prepare", "p", "--ledger", "l.json"], "--ledger <FILE>")]
 #[case::prepare_while_recording(
     &["--prepare", "p", "--record", "r", "--record-cap", "1"],

@@ -280,6 +280,7 @@ mod h264 {
                 quality: VideoQuality::Master,
                 ..nakkash_encode::VideoSettings::new(Codec::H264)
             },
+            &nakkash_encode::CodecLibraries::none(),
         )
         .unwrap();
         let pixel = |frame: usize, x: usize, y: usize| -> [u8; 4] {

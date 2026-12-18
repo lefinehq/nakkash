@@ -247,7 +247,11 @@ fn character(style: &CharacterStyle, fonts: &FontSet) -> nakkash_text::Character
     out.tracking = style.tracking;
     out.horizontal_scale = style.scale_x;
     out.vertical_scale = style.scale_y;
-    out.kerning = style.kerning == Kerning::Font;
+    out.kerning = match style.kerning {
+        Kerning::Font => nakkash_text::Kerning::Font,
+        Kerning::None => nakkash_text::Kerning::None,
+        Kerning::Optical => nakkash_text::Kerning::Optical,
+    };
     out.leading = match style.leading {
         Leading::Auto => nakkash_text::Leading::Auto,
         Leading::Px(px) => nakkash_text::Leading::Px(px),
