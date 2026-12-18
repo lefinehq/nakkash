@@ -246,6 +246,10 @@ file = "deny.toml"
 [[ignore]]
 file = "taplo.toml"
 
+# How the test runner schedules tests, which no build reads.
+[[ignore]]
+file = ".config/nextest.toml"
+
 [[ignore]]
 file = "LICENSE-APACHE"
 

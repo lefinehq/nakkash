@@ -15,6 +15,7 @@ fn settings(codec: Codec) -> Settings {
         fps: 30.0,
         quality: 0.6,
         keyframe_interval: 240,
+        average_bitrate: None,
     }
 }
 

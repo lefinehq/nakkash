@@ -1927,6 +1927,7 @@ dependencies = [
  "nakkash-machine",
  "nakkash-videotoolbox",
  "openh264",
+ "png",
  "pretty_assertions",
  "proptest",
  "rav1e",

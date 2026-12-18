@@ -276,8 +276,10 @@ mod h264 {
         let mut writer = VideoWriter::create(
             &path,
             spec,
-            Codec::H264,
-            VideoQuality::Master,
+            nakkash_encode::VideoSettings {
+                quality: VideoQuality::Master,
+                ..nakkash_encode::VideoSettings::new(Codec::H264)
+            },
             &nakkash_encode::CodecLibraries::none(),
         )
         .unwrap();

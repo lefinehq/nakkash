@@ -12,6 +12,7 @@ use rav1e::config::SpeedSettings;
 use rav1e::data::{EncoderStatus, FrameType, Rational};
 use rav1e::{Config, Context, EncoderConfig};
 
+use crate::rate::RateControl as Rate;
 use crate::video::{DecoderConfig, Frame, Packet, VideoEncoder, VideoQuality, VideoSpec};
 
 /// A keyframe at least this often, in frames, so a player can seek.
@@ -38,6 +39,60 @@ fn settings(quality: VideoQuality) -> (u8, usize) {
     }
 }
 
+/// The rate control of one encode, as `rav1e` takes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct RateControl {
+    /// Without a bitrate, every frame's base quantizer; with one, the
+    /// coarsest a frame may take.
+    quantizer: usize,
+    /// With a bitrate, the finest base quantizer a frame may take.
+    min_quantizer: u8,
+    /// Bits a second aimed at, or 0 for none.
+    bitrate: i32,
+    /// The frames the rate is planned over: the whole video when its
+    /// length is known, so a short one lands on its bitrate; else
+    /// `rav1e`'s own.
+    reservoir: Option<i32>,
+}
+
+/// The quality's `quantizer` as `rate` asks: with no ceiling, every frame
+/// at the quantizer; with a ceiling or an average bitrate, which `rav1e`
+/// takes alike, the encoder aims at that bitrate but never finer than the
+/// quantizer, so frames the quantizer already keeps whole spend no more,
+/// and those it cannot are held to the bitrate.
+fn rate_control(quantizer: usize, rate: Rate) -> RateControl {
+    match rate {
+        Rate::Quality { ceiling: None } => RateControl {
+            quantizer,
+            min_quantizer: 0,
+            bitrate: 0,
+            reservoir: None,
+        },
+        Rate::Quality {
+            ceiling: Some(ceiling),
+        }
+        | Rate::Average {
+            bitrate: ceiling,
+            frames: None,
+        } => RateControl {
+            quantizer: 255,
+            min_quantizer: u8::try_from(quantizer).unwrap_or(u8::MAX),
+            bitrate: i32::try_from(ceiling.bits()).unwrap_or(i32::MAX),
+            reservoir: None,
+        },
+        Rate::Average {
+            bitrate,
+            frames: Some(frames),
+        } => RateControl {
+            quantizer: 255,
+            min_quantizer: u8::try_from(quantizer).unwrap_or(u8::MAX),
+            bitrate: i32::try_from(bitrate.bits()).unwrap_or(i32::MAX),
+            // `rav1e` takes 12 frames at the least.
+            reservoir: Some(i32::try_from(frames.max(12)).unwrap_or(i32::MAX)),
+        },
+    }
+}
+
 /// How many tiles a frame is cut into, which are encoded in parallel. It
 /// follows the frame's size, never the machine, so the file is the same
 /// whatever the number of cores.
@@ -54,13 +109,19 @@ impl Av1 {
     /// An encoder of `spec`-sized frames at `quality`, tagged BT.709
     /// limited range, on as many threads as the process works on
     /// ([`nakkash_machine::threads`]).
-    pub(crate) fn new(spec: VideoSpec, quality: VideoQuality) -> Result<Av1> {
-        Av1::with_threads(spec, quality, nakkash_machine::threads())
+    pub(crate) fn new(spec: VideoSpec, quality: VideoQuality, rate: Rate) -> Result<Av1> {
+        Av1::with_threads(spec, quality, rate, nakkash_machine::threads())
     }
 
     /// As [`Av1::new`], on `threads` threads, or every core when zero.
-    fn with_threads(spec: VideoSpec, quality: VideoQuality, threads: usize) -> Result<Av1> {
+    fn with_threads(
+        spec: VideoSpec,
+        quality: VideoQuality,
+        rate: Rate,
+        threads: usize,
+    ) -> Result<Av1> {
         let (speed, quantizer) = settings(quality);
+        let rate = rate_control(quantizer, rate);
         let encoder = EncoderConfig {
             width: spec.width as usize,
             height: spec.height as usize,
@@ -74,7 +135,10 @@ impl Av1 {
                 matrix_coefficients: MatrixCoefficients::BT709,
             }),
             speed_settings: SpeedSettings::from_preset(speed),
-            quantizer,
+            quantizer: rate.quantizer,
+            min_quantizer: rate.min_quantizer,
+            bitrate: rate.bitrate,
+            reservoir_frame_delay: rate.reservoir,
             tiles: tiles(spec),
             max_key_frame_interval: MAX_KEYFRAME_INTERVAL,
             ..EncoderConfig::default()
