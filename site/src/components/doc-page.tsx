@@ -11,7 +11,9 @@ export const DocPage = component$((props: { page: Page }) => {
         <article {...(page.search ? { "data-pagefind-body": "" } : {})}>
           <header class="doc-header">
             {page.group && <p class="eyebrow">{page.group}</p>}
-            <h1 data-pagefind-meta="title">{page.title}</h1>
+            <h1 data-pagefind-meta="title" data-authored>
+              {page.title}
+            </h1>
             {(page.status || page.date) && (
               <p class="doc-status" data-pagefind-ignore>
                 {page.status && (
@@ -29,7 +31,10 @@ export const DocPage = component$((props: { page: Page }) => {
               <TocList toc={toc} />
             </details>
           )}
-          <div class="prose" dangerouslySetInnerHTML={page.html} />
+          {/* The body is the repository's Markdown; the end marker tells the
+              site check where authored text stops and chrome resumes. */}
+          <div class="prose" data-prose dangerouslySetInnerHTML={page.html} />
+          <template data-prose-end />
         </article>
         <footer class="doc-footer" data-pagefind-ignore>
           <p class="source-links">
@@ -68,7 +73,9 @@ const TocList = component$((props: { toc: Page["toc"] }) => (
   <ul>
     {props.toc.map((h) => (
       <li key={h.id} class={`level-${h.level}`}>
-        <a href={`#${h.id}`}>{h.text}</a>
+        <a href={`#${h.id}`} data-authored>
+          {h.text}
+        </a>
       </li>
     ))}
   </ul>

@@ -6,3 +6,5 @@ node_modules
 tsconfig.tsbuildinfo
 *.log
 .DS_Store
+# Interim films while public/media/films/ is missing (src/content/films.ts)
+.films-tmp

@@ -7,7 +7,7 @@ export const RouterHead = component$(() => {
   const head = useDocumentHead();
   const loc = useLocation();
   const url = new URL(loc.url.pathname, site.origin).href;
-  const title = head.title ? `${head.title} · ${site.name}` : site.name;
+  const title = head.title ? `${head.title} – ${site.name}` : site.name;
   const description =
     (head.meta.find((m) => m.name === "description")?.content as string) ??
     site.tagline;
@@ -16,7 +16,8 @@ export const RouterHead = component$(() => {
     <>
       <title>{title}</title>
       <meta name="viewport" content="width=device-width, initial-scale=1" />
-      <meta name="color-scheme" content="light dark" />
+      <meta name="color-scheme" content="light" />
+      <meta name="theme-color" content="#ffffff" />
       <link rel="canonical" href={url} />
       <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
       <meta property="og:type" content="website" />

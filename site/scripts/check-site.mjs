@@ -77,8 +77,12 @@ for (const required of ["404.html", "sitemap.xml", "pagefind/pagefind.js", "robo
   if (!existsSync(join(DIST, required))) problems.push(`dist/${required} is missing`);
 }
 
+const design = await import("./check-design.mjs");
+const report = design.checkDesign({ DIST, pages, problems });
+
 if (problems.length) {
   console.error(`The built site has ${problems.length} problem(s):\n  ${problems.join("\n  ")}`);
   process.exit(1);
 }
 console.log(`Site check: ${pages.size} pages, ${links} internal links and assets, all present.`);
+console.log(`Design check: ${report}`);
