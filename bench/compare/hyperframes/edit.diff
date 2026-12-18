@@ -1,0 +1,20 @@
+--- a/index.html
++++ b/index.html
+@@ -35,7 +35,7 @@
+     }
+     #card1 { left: 230px; }
+     #card2 { left: 530px; }
+-    #card3 { left: 830px; }
++    #card3 { left: 830px; background: #EF476F; }
+     #card4 { left: 1130px; }
+     #card5 { left: 1430px; }
+   </style>
+@@ -55,7 +55,7 @@
+     const ease = "cubic-bezier(0,0,0.58,1)";
+     tl.fromTo("#title", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.4, ease }, 0);
+     ["#card1", "#card2", "#card3", "#card4", "#card5"].forEach((id, i) => {
+-      tl.fromTo(id, { opacity: 0, y: 60 }, { opacity: 1, y: 0, duration: 0.4, ease }, (15 + i * 6) / 30);
++      tl.fromTo(id, { opacity: 0, y: 60 }, { opacity: 1, y: 0, duration: 0.4, ease }, (i === 2 ? 37 : 15 + i * 6) / 30);
+     });
+     window.__timelines = window.__timelines || {};
+     window.__timelines["launch-week"] = tl;

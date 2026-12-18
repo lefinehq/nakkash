@@ -1,0 +1,13 @@
+--- a/src/Scene.tsx
++++ b/src/Scene.tsx
+@@ -13,8 +13,8 @@
+ const CARDS = Array.from({length: CARD_COUNT}, (_, index) => ({
+   id: `card${index + 1}`,
+   x: ROW_LEFT + index * (CARD_WIDTH + CARD_GAP),
+-  startFrame: 15 + index * 6,
+-  fill: '#F5F3EE',
++  startFrame: index === 2 ? 37 : 15 + index * 6,
++  fill: index === 2 ? '#EF476F' : '#F5F3EE',
+ }));
+ 
+ export const LaunchWeek: React.FC = () => {

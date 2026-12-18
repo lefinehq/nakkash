@@ -1,0 +1,47 @@
+{
+  "name": "launch-week-five-cards",
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "duration_frames": 150,
+  "duration_seconds": 5.0,
+  "background": "#0B0D12",
+  "easing": {
+    "name": "ease-out",
+    "cubic_bezier": [0.0, 0.0, 0.58, 1.0]
+  },
+  "title": {
+    "id": "title",
+    "text": "Launch Week",
+    "font_family": "Inter Variable",
+    "font_size": 96,
+    "font_weight": 700,
+    "color": "#F5F3EE",
+    "center_x": 960,
+    "center_y": 260,
+    "enter_start_frame": 0,
+    "enter_duration_frames": 12,
+    "enter_offset_y": 24
+  },
+  "cards": {
+    "count": 5,
+    "width": 260,
+    "height": 380,
+    "radius": 24,
+    "gap": 40,
+    "fill": "#F5F3EE",
+    "center_y": 680,
+    "first_start_frame": 15,
+    "stagger_frames": 6,
+    "enter_duration_frames": 12,
+    "enter_offset_y": 60,
+    "centers_x": [360, 660, 960, 1260, 1560]
+  },
+  "edit": {
+    "description": "Make card 3 red (#EF476F) and bring it in 10 frames later",
+    "target_card_id": "card3",
+    "new_fill": "#EF476F",
+    "old_start_frame": 27,
+    "new_start_frame": 37
+  }
+}

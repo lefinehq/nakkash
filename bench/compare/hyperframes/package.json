@@ -1,0 +1,13 @@
+{
+  "name": "nakkash-bench-hyperframes",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "render": "hyperframes render -o out.mp4",
+    "check": "hyperframes check"
+  },
+  "dependencies": {
+    "gsap": "3.13.0",
+    "hyperframes": "0.9.70"
+  }
+}

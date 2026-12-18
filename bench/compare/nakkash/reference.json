@@ -1,0 +1,12 @@
+{"nakkash":1,"size":"1920x1080","fps":30,"dur":"5s","bg":"#0B0D12",
+"styles":{
+ "card":{"rect":"260x380 r24","fill":"#F5F3EE","in":"fade-up 60px 12f ease-out"}
+},
+"layers":[
+{"id":"title","text":"Launch Week","font":"Inter Variable 96 700","fill":"#F5F3EE","at":"center 260","in":"fade-up 24px 12f ease-out"},
+{"id":"card1","inherits":["card"],"at":"360 680","offset":"15f"},
+{"id":"card2","inherits":["card"],"at":"660 680","offset":"21f"},
+{"id":"card3","inherits":["card"],"at":"960 680","offset":"27f"},
+{"id":"card4","inherits":["card"],"at":"1260 680","offset":"33f"},
+{"id":"card5","inherits":["card"],"at":"1560 680","offset":"39f"}
+]}

@@ -4,6 +4,8 @@ Thirty briefs for agents writing videos from scratch, grouped by use case: `ads`
 
 These are the briefs the [public scoreboard](../docs/design/quality.md#the-public-scoreboard) uses ([craft lint plan](../docs/plans/2026-11-22-craft-lint.md), step 6).
 
+For the reproducible token, render-time, and memory comparison across Nakkash, Remotion, and HyperFrames on the shared 5-second 1080p reference scene, see [`compare/`](compare/README.md).
+
 ## Running them
 
 `nakkash bench` runs an agent on every brief, one at a time, each in a folder of its own:
