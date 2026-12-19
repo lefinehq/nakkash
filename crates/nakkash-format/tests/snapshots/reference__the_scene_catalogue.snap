@@ -10032,6 +10032,64 @@ expression: text
       "timed": false
     },
     {
+      "name": "time-displace",
+      "role": "effect",
+      "doc": "draws each pixel as the layer was or will be at another moment, `max-time` times (2 × the luminance of a map there − 1) seconds away, in steps of 1/`resolution`; the layer's own luminance without a map",
+      "primary": {
+        "property": "max-time"
+      },
+      "properties": [
+        {
+          "name": "max-time",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the most a pixel is moved in time, in seconds either way: where the map is white or black"
+        },
+        {
+          "name": "resolution",
+          "type": "number",
+          "rest": {
+            "value": "60"
+          },
+          "components": [],
+          "range": [
+            1.0,
+            120.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many steps a second the moments a pixel is moved to lie on"
+        }
+      ],
+      "settings": [
+        {
+          "name": "placement",
+          "choices": [
+            "stretch",
+            "center"
+          ],
+          "default": "stretch",
+          "doc": "how `map`'s box lies on the layer's: stretched over it, or centred on it"
+        }
+      ],
+      "input": {
+        "key": "map",
+        "reads": "drawing"
+      },
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "posterize-time",
       "role": "clock",
       "doc": "holds the layer on steps of its own time, `frame-rate` steps a second: its content, masks, effects and own transform change only on a step, as drawn on twos or threes, while its parents and the camera move on",

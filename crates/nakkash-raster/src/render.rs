@@ -836,7 +836,10 @@ impl<'a> Painter<'a> {
                     .unwrap_or(Rect::ZERO),
             );
         }
-        if effect.is_echo() {
+        if effect.is_time_displace() {
+            let space = self.space(effect, transform, layer, *bounds)?;
+            self.apply_time_displace_surface(pixels, effect, transform, &space)?;
+        } else if effect.is_echo() {
             self.apply_echo_surface(pixels, effect, transform)?;
         } else {
             let space = self.space_with_original(effect, transform, layer, *bounds, original)?;
@@ -878,7 +881,6 @@ impl<'a> Painter<'a> {
         let current = std::mem::replace(pixels, Surface::Cpu(Pixels::transparent(0, 0)))
             .into_pixels(self.accel)?;
         let mut acc = crate::echo::EchoAccum::new(&current, intensity, op, count + 1);
-        let grid = Rect::new(0.0, 0.0, f64::from(self.width), f64::from(self.height));
         for k in 1..=count {
             if acc.is_done() {
                 break;
@@ -889,56 +891,128 @@ impl<'a> Painter<'a> {
                 EchoSample::Empty => acc.accumulate_empty(),
                 _ if w <= 0.0 => acc.accumulate_empty(),
                 EchoSample::Current => acc.accumulate_full(&current, w),
-                EchoSample::Node(node) => {
-                    if let Node::Layer(layer) = &**node
-                        && let Some(proj) = &layer.projection
-                        && proj.samples.is_empty()
-                        && proj.matrix.inverse().is_none()
-                    {
-                        acc.accumulate_empty();
-                        continue;
-                    }
-                    let slice = std::slice::from_ref(&**node);
-                    match projected::nodes_extent(slice) {
-                        Extent::Nothing => acc.accumulate_empty(),
-                        Extent::Box(drawn) => {
-                            let landed = transform.transform_rect_bbox(drawn).inflate(2.0, 2.0);
-                            let cut = landed.intersect(grid).expand();
-                            if !(cut.width() > 0.0 && cut.height() > 0.0) {
-                                acc.accumulate_empty();
-                                continue;
-                            }
-                            let x0 = (cut.x0 as u16).min(self.width);
-                            let y0 = (cut.y0 as u16).min(self.height);
-                            let pw = (cut.width() as u16).min(self.width - x0);
-                            let ph = (cut.height() as u16).min(self.height - y0);
-                            if pw == 0 || ph == 0 {
-                                acc.accumulate_empty();
-                                continue;
-                            }
-                            let corner = Affine::translate((f64::from(x0), f64::from(y0)));
-                            let mut sub = Painter::new(
-                                pw,
-                                ph,
-                                self.options,
-                                self.level,
-                                Arc::clone(&self.reads),
-                                self.accel,
-                            );
-                            sub.screen = self.screen.under(Homography::from(corner));
-                            sub.nodes(slice, corner.inverse() * transform)?;
-                            let patch = sub.finish()?.into_pixels(self.accel)?;
-                            acc.accumulate_patch(&patch, x0, y0, w);
-                        }
-                        Extent::Everywhere => {
-                            let full = self.drawn_alone(slice, transform)?;
-                            acc.accumulate_full(&full, w);
-                        }
-                    }
-                }
+                EchoSample::Node(node) => match self.drawn_sample(node, transform)? {
+                    Sampled::Nothing => acc.accumulate_empty(),
+                    Sampled::Patch(patch, x0, y0) => acc.accumulate_patch(&patch, x0, y0, w),
+                    Sampled::Full(full) => acc.accumulate_full(&full, w),
+                },
             }
         }
         let mut out = acc.finish();
+        if mix < 1.0 {
+            let keep = 1.0 - mix;
+            par::each_with(out.data_mut(), current.data(), |_, dst, src| {
+                for c in 0..4 {
+                    dst[c] = src[c] * keep + dst[c] * mix;
+                }
+            });
+        }
+        *pixels = Surface::Cpu(out);
+        Ok(())
+    }
+
+    /// Draws a time-offset sample `node` (in coordinates `transform` maps
+    /// to this painter's grid) over its tight box on the grid only.
+    fn drawn_sample(&self, node: &Node, transform: Affine) -> Result<Sampled> {
+        if let Node::Layer(layer) = node
+            && let Some(proj) = &layer.projection
+            && proj.samples.is_empty()
+            && proj.matrix.inverse().is_none()
+        {
+            return Ok(Sampled::Nothing);
+        }
+        let grid = Rect::new(0.0, 0.0, f64::from(self.width), f64::from(self.height));
+        let slice = std::slice::from_ref(node);
+        match projected::nodes_extent(slice) {
+            Extent::Nothing => Ok(Sampled::Nothing),
+            Extent::Box(drawn) => {
+                let landed = transform.transform_rect_bbox(drawn).inflate(2.0, 2.0);
+                let cut = landed.intersect(grid).expand();
+                if !(cut.width() > 0.0 && cut.height() > 0.0) {
+                    return Ok(Sampled::Nothing);
+                }
+                let x0 = (cut.x0 as u16).min(self.width);
+                let y0 = (cut.y0 as u16).min(self.height);
+                let pw = (cut.width() as u16).min(self.width - x0);
+                let ph = (cut.height() as u16).min(self.height - y0);
+                if pw == 0 || ph == 0 {
+                    return Ok(Sampled::Nothing);
+                }
+                let corner = Affine::translate((f64::from(x0), f64::from(y0)));
+                let mut sub = Painter::new(
+                    pw,
+                    ph,
+                    self.options,
+                    self.level,
+                    Arc::clone(&self.reads),
+                    self.accel,
+                );
+                sub.screen = self.screen.under(Homography::from(corner));
+                sub.nodes(slice, corner.inverse() * transform)?;
+                let patch = sub.finish()?.into_pixels(self.accel)?;
+                Ok(Sampled::Patch(patch, x0, y0))
+            }
+            Extent::Everywhere => Ok(Sampled::Full(self.drawn_alone(slice, transform)?)),
+        }
+    }
+
+    /// Applies a `time-displace` effect on `pixels` (in coordinates
+    /// `transform` maps to this painter's grid, its map in `space`): each
+    /// pixel is taken from the sample its step names
+    /// ([`crate::echo::time_steps`]), each sample some pixel names drawn
+    /// once.
+    fn apply_time_displace_surface(
+        &self,
+        pixels: &mut Surface,
+        effect: &Effect,
+        transform: Affine,
+        space: &Space,
+    ) -> Result<()> {
+        let mix = effect.mix();
+        if mix == 0.0 {
+            return Ok(());
+        }
+        let current = std::mem::replace(pixels, Surface::Cpu(Pixels::transparent(0, 0)))
+            .into_pixels(self.accel)?;
+        let steps = crate::echo::time_steps(effect.values(), space, &current);
+        let samples = effect.echoes();
+        let n = (samples.len() / 2) as i32;
+        // The pixels each sample is picked for.
+        let mut picked: Vec<Vec<usize>> = vec![Vec::new(); samples.len()];
+        for (i, &k) in steps.iter().enumerate() {
+            if let Some(pixels) = picked.get_mut((k + n) as usize) {
+                pixels.push(i);
+            }
+        }
+        let width = usize::from(current.width());
+        let mut out = current.clone();
+        for (index, sample) in samples.iter().enumerate() {
+            if picked[index].is_empty() || index as i32 == n {
+                continue;
+            }
+            let sampled = match sample {
+                EchoSample::Current => continue,
+                EchoSample::Empty => Sampled::Nothing,
+                EchoSample::Node(node) => self.drawn_sample(node, transform)?,
+            };
+            let picks = picked[index].iter().copied();
+            let data = out.data_mut();
+            match &sampled {
+                Sampled::Nothing => picks.for_each(|i| data[i] = [0.0; 4]),
+                Sampled::Full(full) => picks.for_each(|i| data[i] = full.data()[i]),
+                Sampled::Patch(patch, x0, y0) => {
+                    let (x0, y0) = (usize::from(*x0), usize::from(*y0));
+                    let (pw, ph) = (usize::from(patch.width()), usize::from(patch.height()));
+                    picks.for_each(|i| {
+                        let (x, y) = (i % width, i / width);
+                        data[i] = match x >= x0 && y >= y0 && x < x0 + pw && y < y0 + ph {
+                            true => patch.data()[(y - y0) * pw + (x - x0)],
+                            false => [0.0; 4],
+                        };
+                    });
+                }
+            }
+        }
         if mix < 1.0 {
             let keep = 1.0 - mix;
             par::each_with(out.data_mut(), current.data(), |_, dst, src| {
@@ -1145,7 +1219,10 @@ impl<'a> Painter<'a> {
         let mut changed = drawn.duplicate(self.accel)?;
         let mut bounds = filter.bounds;
         for effect in &filter.effects {
-            if effect.is_echo() {
+            if effect.is_time_displace() {
+                let space = self.space(effect, transform, filter, bounds)?;
+                self.apply_time_displace_surface(&mut changed, effect, transform, &space)?;
+            } else if effect.is_echo() {
                 self.apply_echo_surface(&mut changed, effect, transform)?;
             } else {
                 let space =
@@ -2680,3 +2757,13 @@ pub(crate) fn drawn_box(pixels: &Pixels) -> Option<Rect> {
 #[cfg(test)]
 #[path = "../tests/unit/render.rs"]
 mod tests;
+
+/// A time-offset sample drawn on a painter's grid.
+enum Sampled {
+    /// It draws nothing on the grid.
+    Nothing,
+    /// Its pixels over a box of the grid, from its corner `x`, `y`.
+    Patch(Pixels, u16, u16),
+    /// Its pixels over the whole grid.
+    Full(Pixels),
+}

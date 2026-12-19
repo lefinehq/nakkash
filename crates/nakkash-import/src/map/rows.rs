@@ -6010,6 +6010,40 @@ pub(super) static KINDS: &[Kind] = &[
         switch: None,
     },
     Kind {
+        match_name: "ADBE Time Displacement",
+        item: "time-displace",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Time Displacement-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Time Displacement-0001", To::Input, Number, Absent),
+            row(
+                "ADBE Time Displacement-0002",
+                To::Prop("max-time"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Time Displacement-0003",
+                To::Prop("resolution"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Time Displacement-0004",
+                To::Setting("placement", MAP_STRETCHES),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
         match_name: "ADBE Bevel Alpha",
         item: "bevel",
         table: &EFFECTS,

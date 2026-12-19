@@ -248,6 +248,10 @@ pub enum Apply {
     /// Combines the layer's pixels with time-offset echo samples supplied by
     /// the renderer ([`Effect::with_echoes`]).
     Echo,
+    /// Draws each pixel from one of the time-offset samples supplied by the
+    /// renderer ([`Effect::with_echoes`]), the one a map's luminance there
+    /// picks ([`echo::time_steps`]).
+    TimeDisplace,
 }
 
 /// Where an effect's pixels are: lengths and points of its parameters are
@@ -4778,6 +4782,35 @@ pub const EFFECTS: &[EffectSpec] = &[
         reach: stays,
         apply: Apply::Echo,
     },
+    EffectSpec {
+        name: "time-displace",
+        params: &[
+            ParamSpec {
+                name: "max-time",
+                default: ParamValue::Number(1.0),
+                range: Some((0.0, 100.0)),
+                choices: &[],
+                doc: "the most a pixel is moved in time, in seconds either way",
+            },
+            ParamSpec {
+                name: "resolution",
+                default: ParamValue::Number(60.0),
+                range: Some((1.0, 120.0)),
+                choices: &[],
+                doc: "how many steps a second the moments a pixel is moved to lie on",
+            },
+            ParamSpec {
+                name: "placement",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["stretch", "center"],
+                doc: "how the map's box lies on the layer's",
+            },
+        ],
+        doc: "draws each pixel as the layer was or will be at another moment, by a map's luminance",
+        reach: stays,
+        apply: Apply::TimeDisplace,
+    },
 ];
 
 /// An effect with its parameter values, checked against its row.
@@ -5096,9 +5129,16 @@ impl Effect {
         &self.echoes
     }
 
-    /// Whether this effect combines time-offset echo samples (`Apply::Echo`).
+    /// Whether this effect reads time-offset samples (`Apply::Echo` or
+    /// `Apply::TimeDisplace`).
     pub fn is_echo(&self) -> bool {
-        matches!(self.spec.apply, Apply::Echo)
+        matches!(self.spec.apply, Apply::Echo | Apply::TimeDisplace)
+    }
+
+    /// Whether this effect picks each pixel from one of its time-offset
+    /// samples (`Apply::TimeDisplace`).
+    pub fn is_time_displace(&self) -> bool {
+        matches!(self.spec.apply, Apply::TimeDisplace)
     }
 
     /// The effect reading `heard`, the window of sound it asked for.
@@ -5186,7 +5226,10 @@ impl Effect {
         self.mix < 1.0
             || matches!(
                 self.spec.apply,
-                Apply::Pixels { over: None, .. } | Apply::WithOriginal(_) | Apply::Echo
+                Apply::Pixels { over: None, .. }
+                    | Apply::WithOriginal(_)
+                    | Apply::Echo
+                    | Apply::TimeDisplace
             )
     }
 
@@ -5258,7 +5301,11 @@ impl Effect {
         }
         match self.spec.apply {
             Apply::Move(movement) => Some(movement(&self.values)),
-            Apply::Pin(_) | Apply::Pixels { .. } | Apply::WithOriginal(_) | Apply::Echo => None,
+            Apply::Pin(_)
+            | Apply::Pixels { .. }
+            | Apply::WithOriginal(_)
+            | Apply::Echo
+            | Apply::TimeDisplace => None,
         }
     }
 
@@ -5335,6 +5382,11 @@ impl Effect {
                 change(pixels, original, &self.values, space);
             }
             Apply::Echo => echo::apply_without_painter(pixels, &self.values, &self.echoes),
+            // Without a painter no sample can be drawn: where a pixel is
+            // moved in time it shows nothing, else the moment as it is.
+            Apply::TimeDisplace => {
+                echo::time_displace_without_painter(pixels, &self.values, &self.echoes, space)
+            }
         }
     }
 }

@@ -2343,6 +2343,32 @@ mod effects {
         );
     }
 
+    /// A time displacement takes its maximum time as its primary and its
+    /// resolution as a property; a map centred on the layer is a setting.
+    #[test]
+    fn a_time_displacement_takes_its_time_and_resolution() {
+        let import = imported(vec![group(
+            "ADBE Time Displacement",
+            vec![
+                Child::Property(number("ADBE Time Displacement-0002", 0.5)),
+                Child::Property(number("ADBE Time Displacement-0003", 30.0)),
+                Child::Property(number("ADBE Time Displacement-0004", 0.0)),
+            ],
+        )])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"][0];
+        assert_eq!(
+            *fx,
+            json!({"time-displace":0.5,"resolution":30,"placement":"center"}),
+            "{fx}"
+        );
+        assert!(
+            import.mapping.unsupported.is_empty(),
+            "{:?}",
+            import.mapping.unsupported
+        );
+    }
+
     /// A mirror's centre is a point of the layer's effect space, a flat
     /// shape layer's composition from its top left (D120); one the project
     /// leaves out is its definition's, the right edge's middle.

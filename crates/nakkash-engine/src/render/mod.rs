@@ -25,7 +25,9 @@ mod mask;
 mod shape;
 mod text;
 
-use nakkash_format::item::props::{ECHO_COUNT, ECHO_TIME};
+use nakkash_format::item::props::{
+    ECHO_COUNT, ECHO_TIME, TIME_DISPLACE_MAX, TIME_DISPLACE_RESOLUTION,
+};
 use nakkash_format::key::{AUDIO, BLEND, IMAGE, VIDEO};
 use nakkash_format::property::Prop;
 use nakkash_format::shorthand::{MatteMode, RectShape};
@@ -35,7 +37,7 @@ use nakkash_raster::kurbo::{Affine, Rect, RoundedRect, Shape};
 use nakkash_raster::{
     BlendMode, Blending, Clip, Color, DrawStyle, EchoSample, Effect, FillRule, Frame, Heard,
     Homography, ImageDraw, Layer, Matte, MatteMode as RasterMatte, Node, Paint, PathDraw, Picture,
-    Projection, Shared, SolidDraw, SphereDraw, shade,
+    Projection, Shared, SolidDraw, SphereDraw, shade, time_displace_steps,
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -692,20 +694,39 @@ fn layer_at(
     )?;
     attach_inputs(sources, list, ctx, node, fx_slice, &mut drawn)?;
     for (e, item) in fx_slice.iter().enumerate() {
-        if item.kind.name != "echo" || item.mix == 0.0 {
+        if item.mix == 0.0 {
             continue;
         }
-        let count = item.number(ECHO_COUNT).round().max(0.0) as usize;
-        let dt = item.number(ECHO_TIME);
-        if count == 0 {
+        // The frames the effect's samples are drawn at, in order; `None`
+        // for the current moment.
+        let moments: Vec<Option<f64>> = match item.kind.name {
+            "echo" => {
+                let count = item.number(ECHO_COUNT).round().max(0.0) as usize;
+                let dt = item.number(ECHO_TIME);
+                (1..=count)
+                    .map(|k| (dt != 0.0).then_some(ctx.frame + (k as f64) * dt * ctx.fps))
+                    .collect()
+            }
+            // Steps of 1/`resolution` s either way, `-n..=n`.
+            "time-displace" => {
+                let resolution = item.number(TIME_DISPLACE_RESOLUTION).max(1.0);
+                let n = time_displace_steps(item.number(TIME_DISPLACE_MAX), resolution) as i64;
+                (-n..=n)
+                    .map(|k| (k != 0).then_some(ctx.frame + k as f64 / resolution * ctx.fps))
+                    .collect()
+            }
+            _ => continue,
+        };
+        if moments.is_empty() {
             continue;
         }
-        let echoes = if dt == 0.0 {
-            vec![EchoSample::Current; count]
-        } else {
-            let mut samples = Vec::with_capacity(count);
-            for k in 1..=count {
-                let frame_k = ctx.frame + (k as f64) * dt * ctx.fps;
+        let echoes = {
+            let mut samples = Vec::with_capacity(moments.len());
+            for moment in moments {
+                let Some(frame_k) = moment else {
+                    samples.push(EchoSample::Current);
+                    continue;
+                };
                 let sample = match echo_space {
                     EchoSpace::Adjust(filter_tx) => {
                         let det = filter_tx.determinant();

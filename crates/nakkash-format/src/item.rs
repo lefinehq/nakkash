@@ -2924,6 +2924,25 @@ pub static ECHO: Registry = Registry {
     ],
 };
 
+/// The properties of `time-displace`.
+pub static TIME_DISPLACE: Registry = Registry {
+    kind: "time-displace",
+    rows: &[
+        number(
+            "max-time",
+            1.0,
+            Some((0.0, 100.0)),
+            "the most a pixel is moved in time, in seconds either way: where the map is white or black",
+        ),
+        number(
+            "resolution",
+            60.0,
+            Some((1.0, 120.0)),
+            "how many steps a second the moments a pixel is moved to lie on",
+        ),
+    ],
+};
+
 /// The properties of `posterize-time` ([D134]).
 ///
 /// [D134]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D134-a-layer-may-hold-its-time-on-steps.md
@@ -3992,7 +4011,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 75] = [
+pub static EFFECTS: [ItemKind; 76] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -5918,6 +5937,28 @@ pub static EFFECTS: [ItemKind; 75] = [
         doc: "combines the layer at offset moments in time to create motion trails and ghosts",
     },
     ItemKind {
+        name: "time-displace",
+        role: Role::Effect,
+        registry: &TIME_DISPLACE,
+        primary: Primary::Property("max-time"),
+        settings: &[SettingSpec {
+            name: "placement",
+            choices: &["stretch", "center"],
+            default: "stretch",
+            doc: "how `map`'s box lies on the layer's: stretched over it, or centred on it",
+        }],
+        input: Some(Input {
+            key: "map",
+            reads: Reads::Drawing,
+        }),
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "draws each pixel as the layer was or will be at another moment, `max-time` times \
+              (2 × the luminance of a map there − 1) seconds away, in steps of 1/`resolution`; \
+              the layer's own luminance without a map",
+    },
+    ItemKind {
         name: "posterize-time",
         role: Role::Clock,
         registry: &POSTERIZE_TIME,
@@ -6659,7 +6700,7 @@ pub mod props {
     use super::{
         ANIMATOR, ECHO, EFFECT_COMMON, ELLIPSE, EXPAND, FILL, FILL_EFFECT, GRADIENT_FILL,
         GRADIENT_STROKE, GROUP, MASK, OVERLAY, PART, PATH, PIN, POSTERIZE_TIME, PUPPET, Prop,
-        RANGE, RECT, REPEATER, ROUND_CORNERS, SHADOW, STAR, STARCH, STOP, STROKE,
+        RANGE, RECT, REPEATER, ROUND_CORNERS, SHADOW, STAR, STARCH, STOP, STROKE, TIME_DISPLACE,
         TRANSFORM_EFFECT, TRIM, WIGGLY,
     };
 
@@ -6674,6 +6715,11 @@ pub mod props {
     pub const ECHO_INTENSITY: Prop = Prop::of(&ECHO, 2);
     /// Ratio between each successive `echo` weight and the previous one.
     pub const ECHO_DECAY: Prop = Prop::of(&ECHO, 3);
+
+    /// The most `time-displace` moves a pixel in time, in seconds.
+    pub const TIME_DISPLACE_MAX: Prop = Prop::of(&TIME_DISPLACE, 0);
+    /// How many steps a second `time-displace`'s moments lie on.
+    pub const TIME_DISPLACE_RESOLUTION: Prop = Prop::of(&TIME_DISPLACE, 1);
 
     /// How many steps a second `posterize-time` holds its layer's time on.
     pub const POSTERIZE_FRAME_RATE: Prop = Prop::of(&POSTERIZE_TIME, 0);

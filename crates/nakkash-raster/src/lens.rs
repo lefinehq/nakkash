@@ -296,7 +296,7 @@ impl Level {
         Level::Alpha,
     ];
 
-    fn of(self, [r, g, b, a]: Pixel) -> f64 {
+    pub(crate) fn of(self, [r, g, b, a]: Pixel) -> f64 {
         let straight = |c: f32| if a > 0.0 { f64::from(c / a) } else { 0.0 };
         match self {
             Level::Luminance => straight(r) * 0.299 + straight(g) * 0.587 + straight(b) * 0.114,
