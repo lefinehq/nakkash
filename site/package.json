@@ -16,7 +16,8 @@
     "check": "node scripts/check-site.mjs",
     "dev": "vite --mode ssr",
     "qwik": "qwik",
-    "guard": "node scripts/guard-selftest.mjs"
+    "guard": "node scripts/guard-selftest.mjs",
+    "preview": "node scripts/serve.mjs"
   },
   "devDependencies": {
     "@builder.io/qwik": "1.20.4",
