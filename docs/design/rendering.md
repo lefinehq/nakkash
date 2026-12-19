@@ -101,7 +101,7 @@ In a fast renderer, encoding is usually the slowest step.
 - The system's encoders are reached through `nakkash-videotoolbox`, the one crate allowed unsafe code ([D48](decisions/D048-unsafe-code-lives-only-in-platform-bindings.md)).
 - `--video-quality draft|web|master` is a row in one table per codec; ProRes has `master` only.
 
-**Speed and size** (*measured*, M4 Max, release build, 60 frames of `examples/launch.json` at 1080p; PSNR of the decoded RGB against the drawn frames, which 4:2:0 chroma caps near 53 dB):
+**Speed and size** (*measured*, M4 Max, release build, 60 frames of `examples/launch.json` at 1080p, as it was before 2026-12-20 (a title and a card, now `crates/nakkash-format/tests/fixtures/title-and-card.json`); PSNR of the decoded RGB against the drawn frames, which 4:2:0 chroma caps near 53 dB):
 
 | | draft | web | master | time (web) |
 |---|---|---|---|---|

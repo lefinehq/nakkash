@@ -50,7 +50,7 @@ type LoopLine = { id: string; kind: "in" | "out" | "fix"; value: string };
 const lines = (...ids: string[]): LoopLine[] => ids.map((id) => PROOF_LOOP.find((l) => l.id === id)!);
 const CLI = "/docs/reference/cli/";
 export const LOOP: { cmd: string; verb: string; say: string; docs: { label: string; href: string }; lines: LoopLine[] }[] = [
-  { cmd: "cp examples/advanced/kinetic-type.json", verb: "cp", say: "A scene file: canvas, layers, keys.", docs: { label: "first-render guide", href: START }, lines: [{ id: "", kind: "in", value: "$ cp examples/advanced/kinetic-type.json ." }] },
+  { cmd: "cp examples/launch.json", verb: "cp", say: "A short scene file: canvas, layers, keys.", docs: { label: "first-render guide", href: START }, lines: [{ id: "", kind: "in", value: "$ cp examples/launch.json launch.json" }] },
   { cmd: "nakkash check", verb: "check", say: "Measures without drawing, answers with the fix.", docs: { label: "check docs", href: `${CLI}#check` }, lines: lines("loop.check", "loop.check.out") },
   { cmd: "nakkash edit", verb: "edit", say: "Changes one value, kept only while valid.", docs: { label: "edit docs", href: `${CLI}#edit` }, lines: lines("loop.fix", "loop.fix.out") },
   { cmd: "nakkash render", verb: "render", say: "Draws on every core, encodes in order.", docs: { label: "render docs", href: `${CLI}#render` }, lines: lines("loop.render", "loop.render.out") },
@@ -91,7 +91,7 @@ export const ENGINE = {
      * nakkash's own renderer") */
     imports: "After Effects projects and templates become scenes; vector artwork is drawn natively.",
     // Measured's caption is the guide's measurement itself, its numbers from the ledger (engine.frames, engine.size), so it is
-    // written in components/site/engine.tsx. Its frames are the ones measured: examples/advanced/kinetic-type.json 0 to 29
+    // written in components/site/engine.tsx. Its frames are the ones measured: examples/launch.json 0 to 29
     // (site/proof/engine-measure.txt). Another scene needs its own measurement and ledger entries.
   },
 };
@@ -107,9 +107,9 @@ const PAGES: [string, string, string][] = [["Home", "/", "house"], ["What you ca
 export const cmds = (sections: [string, string, string][], extra: Cmd[] = []): Cmd[] => [
   ...PAGES.map(([label, href, icon]) => ({ group: "Pages", label, href, icon })),
   ...sections.map(([label, href, icon]) => ({ group: "On this page", label, href, icon })),
-  { group: "Commands", label: "Copy: render the first example", copy: "nakkash render examples/advanced/kinetic-type.json --out kinetic-type.mp4", icon: "terminal-window", hint: "nakkash render" },
-  { group: "Commands", label: "Copy: check a scene", copy: "nakkash check examples/advanced/kinetic-type.json", icon: "list-checks", hint: "nakkash check" },
-  { group: "Commands", label: "Copy: run from the repository", copy: "cargo run -q -p nakkash-cli -- render examples/advanced/kinetic-type.json", icon: "code", hint: "cargo run" },
+  { group: "Commands", label: "Copy: render the first example", copy: "nakkash render examples/launch.json --out launch.mp4", icon: "terminal-window", hint: "nakkash render" },
+  { group: "Commands", label: "Copy: check a scene", copy: "nakkash check examples/launch.json", icon: "list-checks", hint: "nakkash check" },
+  { group: "Commands", label: "Copy: run from the repository", copy: "cargo run -q -p nakkash-cli -- render examples/launch.json", icon: "code", hint: "cargo run" },
   ...extra,
 ];
 

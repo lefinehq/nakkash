@@ -1,14 +1,14 @@
 # The Engine cards' media, drawn by nakkash 0.0.0 (release build of 674c3781), 2026-12-19.
 # Encoded for the web after (cwebp; the frames as one sheet); the commands and nakkash's own output follow.
 
-# 2026-12-20: the Renders and Measured cards moved from examples/launch.json to examples/advanced/kinetic-type.json, drawn by
-# the release build of 567895b7: frame 180 for Renders (960x540), frames 0 to 29 for Measured (the frames measured in
-# site/proof/engine-measure.txt), as a 6x5 sheet of 240x135 cells
-$ nakkash render examples/advanced/kinetic-type.json --frames 0-29 --out frames
+# 2026-12-20: the Renders and Measured cards draw examples/launch.json as rewritten that day (a title, a kicker, a line of
+# light and a subline), by the release build of 567895b7: frame 90 for Renders (960x540), frames 0 to 29 for Measured (the
+# frames measured in site/proof/engine-measure.txt), as a 6x5 sheet of 240x135 cells
+$ nakkash render examples/launch.json --frames 0-29 --out frames
 30 frames written to frames
 [exit 0]
 
-$ nakkash render examples/advanced/kinetic-type.json --frame 180 --out frame
+$ nakkash render examples/launch.json --frame 90 --out frame
 1 frame written to frame
 [exit 0]
 

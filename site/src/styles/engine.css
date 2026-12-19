@@ -75,8 +75,8 @@
 /* ---------------------------------------------------------------- renders: the codec menu over a rendered frame */
 .en-cr .en-th { --bx: 7.25; --by: 1.75; --bw: 19; --bh: 10.6875; --fx: 1.75; --fy: 7; --fw: 13.5; --lx: .74; --ly: .53; --lr: .32;
   --rf: url(/media/engine/frame.webp); }
-/* the frame a little larger than its panel and lifted, so its three words clear the front panel */
-.en-pv { position: absolute; left: 2%; top: -14%; width: 118%; height: 118%; object-fit: cover; }
+/* the frame a little larger than its panel, lifted and moved left, so its title clears the front panel */
+.en-pv { position: absolute; left: -10%; top: -30%; width: 110%; height: 110%; object-fit: cover; }
 /* the encode, under the frame: fills each time a codec is picked */
 .en-bp { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: 2px; transform-origin: 0 50%;
   background: linear-gradient(90deg, var(--acc-d), var(--acc)); box-shadow: 0 0 8px oklch(.8 .1 235 / .7); }

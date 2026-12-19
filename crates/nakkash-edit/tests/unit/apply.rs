@@ -9,7 +9,10 @@ use rstest::rstest;
 use serde_json::json;
 
 fn doc() -> Document {
-    nakkash_format::parse_document(include_str!("../../../../examples/launch.json")).unwrap()
+    nakkash_format::parse_document(include_str!(
+        "../../../../crates/nakkash-format/tests/fixtures/title-and-card.json"
+    ))
+    .unwrap()
 }
 fn raw() -> Value {
     doc().into_raw()

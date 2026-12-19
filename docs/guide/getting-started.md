@@ -8,8 +8,8 @@ When an AI agent makes a motion-graphics video today, it usually writes web code
 
 nakkash works on the scene itself:
 
-- **The scene is data.** A scene says what should happen ("five cards fade up, six frames apart"), not where every element is on every frame. The [example scene](../../examples/launch.json) that [Your first render](first-render.md) walks through is five lines of JSON.
-- **Edits are small.** `nakkash edit scene.json 'card fill=#FF0000'` changes one value and keeps the rest of the file as it was.
+- **The scene is data.** A scene says what should happen ("five cards fade up, six frames apart"), not where every element is on every frame. The [example scene](../../examples/launch.json) that [Your first render](first-render.md) walks through is seven lines of JSON.
+- **Edits are small.** `nakkash edit scene.json 'title fill=#FF0000'` changes one value and keeps the rest of the file as it was.
 - **Checks speak in numbers, not pictures.** `nakkash check` reports layers leaving the frame, text too faint or too brief to read, and flashing, each with the fix, so an agent never has to look at frames to find out.
 - **Rendering is native.** Layers are composited at float precision in the blending space the project uses (linear-light blending is planned), with true motion blur, and encoded straight to H.264, HEVC, ProRes or AV1.
 - **Existing projects come in.** nakkash imports `.aep` projects and `.mogrt` templates, so work that already exists can become a programmable workflow (see [compatibility](../compatibility.md)).
@@ -27,13 +27,13 @@ After the first build (which compiles the workspace once), from the repository r
 
 ```
 cargo run -q -p nakkash-cli -- check examples/launch.json
-OK 12
+OK 20
 
 cargo run -q -p nakkash-cli -- render examples/launch.json --out launch.mp4
-150 frames written to launch.mp4 (H.264, web, 1920x1080, 30 fps, 5 s)
+120 frames written to launch.mp4 (H.264, web, 1920x1080, 30 fps, 4 s)
 ```
 
-`OK 12` says the check found nothing: twelve checks, each a rule on a layer, ran and passed. The video line is from macOS; on Linux the file is AV1 ([Install](install.md#what-each-platform-encodes)).
+`OK 20` says the check found nothing: twenty checks, each a rule on a layer, ran and passed. The video line is from macOS; on Linux the file is AV1 ([Install](install.md#what-each-platform-encodes)).
 
 Open `examples/launch.json`, change a word or a colour, and render again.
 
@@ -43,20 +43,20 @@ Build the `nakkash` tool and point it at the example scene, editing a copy in a 
 
 ```
 cargo run -q -p nakkash-cli -- check examples/launch.json
-OK 12
+OK 20
 
 cargo run -q -p nakkash-cli -- at examples/launch.json 1s title
-title x=960 y=260 w=633.42 h=116.16
+title x=960 y=580 w=1173.58 h=222.63
 
 mkdir -p my-film && cp examples/launch.json my-film/launch.json
-cargo run -q -p nakkash-cli -- edit my-film/launch.json 'card fill=#FF0000'
-OK 10
+cargo run -q -p nakkash-cli -- edit my-film/launch.json 'title fill=#FF0000'
+OK 16
 
 cargo run -q -p nakkash-cli -- render examples/launch.json --frames 0-29 --out my-film/frames
 30 frames written to my-film/frames
 
 cargo run -q -p nakkash-cli -- render examples/launch.json --out my-film/launch.mp4
-150 frames written to my-film/launch.mp4 (H.264, web, 1920x1080, 30 fps, 5 s)
+120 frames written to my-film/launch.mp4 (H.264, web, 1920x1080, 30 fps, 4 s)
 ```
 
 A test runs these commands and holds this page to what they print, except the video line, which names the platform's codec.

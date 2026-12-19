@@ -36,7 +36,7 @@ export default component$(() => (
           <a class="btn primary press" href={START} data-primary>
             Your first render <Icon n="arrow-right" />
           </a>
-          <button class="btn ghost press" data-copy="nakkash render examples/advanced/kinetic-type.json --out kinetic-type.mp4">
+          <button class="btn ghost press" data-copy="nakkash render examples/launch.json --out launch.mp4">
             <Icon n="copy" class="ic-cp" />
             <Icon n="check" class="ic-ok" />
             <span>nakkash render</span>

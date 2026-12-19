@@ -5,10 +5,12 @@ use nakkash_text::{FontSet, Typesetter};
 use rstest::rstest;
 
 fn launch() -> nakkash_format::Scene {
-    nakkash_format::parse_document(include_str!("../../../../examples/launch.json"))
-        .unwrap()
-        .scene()
-        .clone()
+    nakkash_format::parse_document(include_str!(
+        "../../../../crates/nakkash-format/tests/fixtures/title-and-card.json"
+    ))
+    .unwrap()
+    .scene()
+    .clone()
 }
 
 fn compile_json(json: &str) -> SceneGraph {

@@ -1,13 +1,13 @@
 # Captured 2026-12-19 with: nakkash 0.0.0
-# Scene: examples/advanced/kinetic-type.json (a copy, edited in a temp folder)
-$ nakkash check kinetic-type.json
-OK 30
-$ nakkash edit kinetic-type.json 'has-a-job at="center 1000"'
-E offscreen has-a-job 0-86f +25px; fix: has-a-job at="center 921"
-OK 21
-$ nakkash edit kinetic-type.json 'has-a-job at="center 921"'
-OK 23
-$ nakkash at kinetic-type.json 1s has-a-job
-has-a-job x=960 y=921 w=752.23 h=203.27
-$ nakkash render kinetic-type.json --out kinetic-type.mp4
-300 frames written to kinetic-type.mp4 (H.264, web, 1920x1080, 30 fps, 10 s)
+# Scene: examples/launch.json (a copy, edited in a temp folder)
+$ nakkash check launch.json
+OK 20
+$ nakkash edit launch.json 'sub at="center 1100"'
+E offscreen sub 0-119f +63px; fix: sub at="center 983"
+OK 14
+$ nakkash edit launch.json 'sub at="center 983"'
+OK 16
+$ nakkash at launch.json 1s sub
+sub x=960 y=983 w=508.77 h=53.24
+$ nakkash render launch.json --out launch.mp4
+120 frames written to launch.mp4 (H.264, web, 1920x1080, 30 fps, 4 s)

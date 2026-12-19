@@ -15,7 +15,13 @@ use super::*;
 use crate::telemetry::timing::Timings;
 use crate::test_support::{machine_turn, with_subscriber};
 
-const LAUNCH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/launch.json");
+/// The first launch example, a title and a card that fade up, kept as a
+/// fixture when `examples/launch.json` was rewritten (2026-12-20): these
+/// tests hold its ids, places and counts.
+const LAUNCH: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../nakkash-format/tests/fixtures/title-and-card.json"
+);
 
 /// A copy of the launch example in a fresh directory of its own.
 fn scratch_copy(name: &str) -> PathBuf {
