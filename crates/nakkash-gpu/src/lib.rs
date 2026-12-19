@@ -267,7 +267,9 @@ impl Gpu {
         transform: Affine,
     ) -> Grid {
         let out = self.grid(grid.width, grid.height);
-        let [a, b, c, d, e, f] = transform.inverse().as_coeffs().map(|v| v as f32);
+        let back = transform.inverse();
+        let [a, b, c, d, e, f] = back.as_coeffs().map(|v| v as f32);
+        let [across_x, across_y] = nakkash_raster::footprint(back);
         let count = grid.count();
         let (groups, row) = pixel_groups(count);
         let params = Params::new()
@@ -280,7 +282,9 @@ impl Gpu {
             .f32(c)
             .f32(d)
             .f32(e)
-            .f32(f);
+            .f32(f)
+            .u32(across_x)
+            .u32(across_y);
         self.kernels.transform.dispatch(
             &self.device,
             batch.encoder(),

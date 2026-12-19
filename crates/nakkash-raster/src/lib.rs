@@ -120,7 +120,7 @@ pub use mask::{MaskCoverage, MaskStep, SIGMA_PER_FEATHER, combine_on_cpu};
 pub use mosaic::{BlockColor, Cells, MOST_BLOCKS, Mosaic, OUTSIDE};
 pub use noise::{Clipping as NoiseClipping, Noise};
 pub use picture::{Picture, decode_image};
-pub use pixels::{Pixel, Pixels};
+pub use pixels::{Pixel, Pixels, footprint};
 pub use plan::{
     Blur, Glow, GlowBase, GlowColors, GlowComposite, GlowLooping, GlowRamp, PLANS, Passes, Plan,
     PlanSpec, Shadow,
