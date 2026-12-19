@@ -4200,7 +4200,7 @@ pub const EFFECTS: &[EffectSpec] = &[
                 default: ParamValue::Number(10.0),
                 range: Some((0.0, 1_000.0)),
                 choices: &[],
-                doc: "how far the glow spreads, in px",
+                doc: "how far the glow spreads, in px: a Gaussian of 0.4 of it",
             },
             ParamSpec {
                 name: "intensity",
@@ -6014,10 +6014,10 @@ fn roughen_reach(values: &[ParamValue]) -> Reach {
     Reach::Within(gaussian_span(border * roughen::SIGMA_PER_BORDER))
 }
 
-/// `glow` spreads by its radius, as a blurriness.
+/// `glow` spreads by its radius, at [`blur::SIGMA_PER_GLOW_RADIUS`].
 fn glow_reach(values: &[ParamValue]) -> Reach {
     Reach::Within(gaussian_span(
-        number_at(values, 1) * blur::SIGMA_PER_BLURRINESS,
+        number_at(values, 1) * blur::SIGMA_PER_GLOW_RADIUS,
     ))
 }
 

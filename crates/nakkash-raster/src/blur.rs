@@ -27,6 +27,13 @@ use crate::plan::{
 /// Measured on the corpus against reference renders (see the effects plan).
 pub const SIGMA_PER_BLURRINESS: f32 = 0.3;
 
+/// A glow's Gaussian standard deviation per unit of its radius: 4/3 of
+/// [`SIGMA_PER_BLURRINESS`], as the legacy Gaussian Blur spreads ([D193]).
+/// Measured on the corpus's glow samples against reference renders.
+///
+/// [D193]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D193-a-glow-spreads-four-thirds-as-far-as-a-blur.md
+pub const SIGMA_PER_GLOW_RADIUS: f32 = SIGMA_PER_BLURRINESS * 4.0 / 3.0;
+
 /// A Gaussian's standard deviation per unit of `drop-shadow`'s softness:
 /// 0.21, about 0.3 / √2 of [`SIGMA_PER_BLURRINESS`]. Swept over the 27
 /// corpus samples whose drop shadows have a softness (0.15 to 0.30): with
@@ -516,7 +523,7 @@ pub(crate) fn glow_plan(values: &[ParamValue], space: &Space) -> Glow {
     };
     let operation = Operation::named(GLOW_OPERATIONS[choice(values, 10)])
         .expect("every glow operation is a row of the operations");
-    let sigma = radius * SIGMA_PER_BLURRINESS;
+    let sigma = radius * SIGMA_PER_GLOW_RADIUS;
     let [sx, sy] = scales(space);
     let based_on = match choice(values, 13) {
         1 => GlowBase::Alpha,

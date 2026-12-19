@@ -325,6 +325,27 @@ fn only_colours_past_the_threshold_glow() {
     assert_eq!(bright.get(10, 0)[3], 1.0);
 }
 
+/// A glow's radius spreads its light as a Gaussian of 0.4 px per unit,
+/// 4/3 of a blur's blurriness ([D193]): radius 10 plans the passes of a
+/// Gaussian of 4 px, and those of a blurriness of 40/3.
+///
+/// [D193]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D193-a-glow-spreads-four-thirds-as-far-as-a-blur.md
+#[test]
+fn a_glow_radius_spreads_four_thirds_as_far_as_a_blurriness() {
+    let plan = glow_plan(&glow_values(0.6), &ONE);
+    assert_eq!(plan.blur, Blur::gaussian([4.0, 4.0], Edges::Transparent));
+    let sigma = 10.0 * 4.0 / 3.0 * SIGMA_PER_BLURRINESS;
+    assert_eq!(
+        plan.blur,
+        Blur::gaussian([sigma, sigma], Edges::Transparent)
+    );
+    assert_ne!(
+        plan.blur,
+        Blur::gaussian([3.0, 3.0], Edges::Transparent),
+        "a radius of 10 no longer spreads as a blurriness of 10"
+    );
+}
+
 /// `glow`'s values: `threshold`, radius 10, intensity 1, both ways, laid
 /// over by add, in the original's colours.
 fn glow_values(threshold: f32) -> Vec<ParamValue> {
