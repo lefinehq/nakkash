@@ -5,8 +5,8 @@ import { Icon } from "./icon";
 /**
  * The showcase (2026-12-20): five 16:9 films and four 9:16 reels made with
  * nakkash, mixed (Fatih: "karışık", the reels keep their height, the names
- * never wrap). Koma leads at full width; then two rows, each a pair of reels
- * and a stack of two films, the reels as tall as the stack (styles: the
+ * never wrap; the top film not wide, 2026-12-20). Two rows, each a pair of
+ * reels and a stack of films (three, then two), the reels as tall as the stack (styles: the
  * showcase block in site.css). A card shows its poster first;
  * `behaviour/showcase.js` loads and plays its loop while it is in view
  * (never under reduced motion), and a click opens the 1080p cut.
@@ -39,10 +39,10 @@ export const Showcase = component$(() => {
   };
   return (
     <div class="sc-mix" ref={root} data-tt-in="each">
-      {card(F.koma, "sc-card feat")}
-      <div class="sc-row">
+      <div class="sc-row three">
         {card(F["wj-json"], "sc-card tall")}
         <div class="sc-stack">
+          {card(F.koma, "sc-card")}
           {card(F.velo, "sc-card")}
           {card(F.solis, "sc-card")}
         </div>

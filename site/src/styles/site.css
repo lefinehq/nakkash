@@ -347,13 +347,15 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px 40px; }
 .sc-blurb { max-width: 52ch; padding-top: 3px; }
 .sc-x { width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--r-btn); color: var(--ink); background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line), var(--lip); font-size: 15px; }
 .sc-x:hover { box-shadow: inset 0 0 0 1px var(--line-2), var(--lip), inset 0 -6px 10px var(--h-20); }
-/* the mix (2026-12-20): Koma at full width, then rows of two reels (9:16) and a stack of two films (16:9). A reel is as
-   tall as the stack: with caption C, gaps g (across) and gv (down), and stack width F = 100% - 2g - 2R, the reel
-   width R solves R = 9/16 * (2 * 9/16 * F + C + gv), i.e. R = (0.6328125 * (100% - 2g) + 0.5625 * (C + gv)) / 2.265625 */
+/* the mix (2026-12-20): rows of two reels (9:16) and a stack of n films (16:9), three in the first row, two in the
+   second. A reel is as tall as the stack: with caption C, gaps g (across) and gv (down), and stack width
+   F = 100% - 2g - 2R, the reel width R solves R = 9/16 * (n * 9/16 * F + (n - 1) * (C + gv)), i.e.
+   R = (0.31640625 n (100% - 2g) + 0.5625 (n - 1)(C + gv)) / (1 + 0.6328125 n) */
 .sc-mix { --g: 20px; --gv: 28px; --cap: 36px; display: flex; flex-direction: column; gap: 44px; }
 .sc-row { --r: calc((0.6328125 * (100% - 2 * var(--g)) + 0.5625 * (var(--cap) + var(--gv))) / 2.265625);
   display: grid; grid-template-columns: var(--r) minmax(0, 1fr) var(--r); gap: var(--g); align-items: start; }
 .sc-row.flip { grid-template-columns: minmax(0, 1fr) var(--r) var(--r); }
+.sc-row.three { --r: calc((0.94921875 * (100% - 2 * var(--g)) + 1.125 * (var(--cap) + var(--gv))) / 2.8984375); }
 .sc-stack { display: flex; flex-direction: column; gap: var(--gv); min-width: 0; }
 .sc-cap { height: 22px; line-height: 22px; }
 .sc-card.tall .sc-m { aspect-ratio: 9 / 16; }
