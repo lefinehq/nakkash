@@ -384,7 +384,10 @@ enum Command {
         /// in name order.
         #[arg(long, value_name = "DIR")]
         reference: PathBuf,
-        /// The reference's frame rate, such as `59.94`.
+        /// The reference's frame rate, such as `59.94`. Each reference frame
+        /// is compared with the scene frame a render at another rate shows
+        /// then: the one at or before its time, or the next from 0.45 of a
+        /// frame before it starts (D192).
         #[arg(long)]
         fps: f64,
         /// The scene time of the first reference frame, in seconds.

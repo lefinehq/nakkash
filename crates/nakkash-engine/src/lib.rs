@@ -58,7 +58,7 @@ mod codegen;
 
 pub use diff::{
     Diff, DiffOptions, Error as DiffError, Floor, FrameCounts, FrameDiff, FrameLists, Pooled,
-    RecordedDiff, Replayer, frame_counts,
+    RecordedDiff, Replayer, frame_counts, shown_time,
 };
 pub use export::export_project;
 pub use fidelity::{

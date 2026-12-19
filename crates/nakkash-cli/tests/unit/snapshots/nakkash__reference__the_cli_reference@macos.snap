@@ -1515,7 +1515,7 @@ expression: text
           "defaults": [],
           "possible_values": [],
           "conflicts_with": [],
-          "help": "The reference's frame rate, such as `59.94`",
+          "help": "The reference's frame rate, such as `59.94`. Each reference frame is compared with the scene frame a render at another rate shows then: the one at or before its time, or the next from 0.45 of a frame before it starts (D192)",
           "long_help": null
         },
         {
