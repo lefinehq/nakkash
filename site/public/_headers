@@ -15,6 +15,11 @@
   Content-Type: text/javascript; charset=utf-8
 /engine/pkg/*.js
   Content-Type: text/javascript; charset=utf-8
+# The Engine cards' media (drawn by nakkash, site/proof/engine-media.txt): a frame, the 30 measured frames as one sheet, the star
+# and its poster. Their names carry no hash, so they are cached for a day and revalidated after.
+/media/engine/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+  X-Content-Type-Options: nosniff
 /grain.png
   Cache-Control: public, max-age=604800
 /fonts/*

@@ -1,346 +1,203 @@
-// The Engine cards' light (components/site/engine.tsx), loaded by behaviour/engine.js the first time the cards are seen.
-// Ported from the picked prototype (2026-12-19, reports/nakkash-landing/delight/engine-ab/p2x/w, take w2, picked "w2 iyi"; neon.js there).
+// The Engine cards' light (components/site/engine.tsx, styles/engine.css), loaded by behaviour/engine.js the first time the cards
+// are seen. The l3 port (2026-12-19), drawn per pixel as the l2x light was (reports/nakkash-landing/delight/engine-ab/lue/l2x).
 //
-// - The frame's light: each thumb's fine ordered dither (8 x 8 Bayer, 2 px cells) of a horizon low on the left, in the loop's
-//   tones (black, its graphite step, its blues; behaviour/loop-light.js), painted about 8 times a second while on screen.
-// - The lit text: every codec label and the readout's 72 and ms are drawn by one shader from a signed distance field of their own
-//   glyphs; everything it adds is multiplied by the glyph coverage, so nothing outside the letters changes. Brightest on each
-//   stroke's centre (a tube lit from inside), a band that travels through the letters on the nav's spring when a codec is picked or
-//   the count lands, a faint shimmer, the scanlines and a fine grain in the same pass. Light never steps: a picked codec lights
-//   behind the band (650 ms), the one it leaves fades over 250 ms, the 72 brightens as the count slows, sweeps as it lands and
-//   settles toward ink over 850 ms.
-// - Paths: WebGPU on the page's one device (behaviour/gpu.js) -> WebGL2 with the same shader -> engine.css's gradient clip.
-//   `?gl=webgpu|webgl|css` forces one; `root.__light` reports the path, its start time and the draws.
-// - Nothing runs off screen or in a hidden tab, and it draws only while something moves; reduced motion draws one still frame.
+// One shader, one light per card: a soft ice bloom far behind the panels, with real depth.
+// - The bloom: a hot core, an ice falloff, a wide blue body and a deep tail, a slow fbm haze drifting through it, and a breath of
+//   12 s; the Measured card's bloom brightens while its frames are drawn. (No dust: at card size its streaks read as scratches.)
+// - The back panel stands in it: its silhouette is wrapped by a thin rim and a soft spill, as bright as the bloom is there.
+// - The front panel catches it: a line of light along its top edge, and the ground darkens under it (a contact shadow).
+// - Tone-mapped (1 - e^-x), then dithered (two hashes, +-1.6/255) and grained, so the falloffs never band on 8-bit screens.
+// The panels' places come from the page (their boxes, measured on resize), the bloom's from engine.css (--lx, --ly, --lr), so the
+// CSS bloom that stands in until a GPU path draws, and stays when there is none, sits where this one does. The rim's highlight
+// on each glass (--rx) and the breath (--br) are set here for every path.
+//
+// Paths: WebGPU on the page's one device (behaviour/gpu.js, shared with behaviour/loop-light.js), else WebGL2 with the same
+// maths, else the CSS bloom (`lt-css` on the section). `?gl=webgpu|webgl|css` forces one; `root.__light` reports the path, its
+// start time and the draws. It draws only while a card is on screen and the tab is shown; reduced motion draws one still frame.
 import { gpuDevice } from './gpu.js';
 
-const TONES = [[0, 0, 0], [8, 9, 12], [14, 16, 21], [18, 28, 48], [22, 38, 66], [28, 52, 94], [40, 72, 124], [60, 102, 164]];
-function wireDither(root) {
-  const RM = matchMedia('(prefers-reduced-motion: reduce)');
-  const B = [0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12, 44, 4, 36, 14, 46, 6, 38, 60, 28, 52, 20, 62, 30, 54, 22, 3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25, 15, 47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21];
-  const field = (x, y, W, H, t) => { const dx = x / W - 0.3 - 0.1 * Math.sin(t * 0.18), dy = y / H - 1, dx2 = x / W - 0.95, dy2 = y / H + 0.05; return 0.02 + 0.78 * Math.exp(-(dx * dx * 2.2 + dy * dy * 3.6)) + 0.26 * Math.exp(-(dx2 * dx2 * 6 + dy2 * dy2 * 8)); };
-  const cvs = [...root.querySelectorAll('.en-dth')];
-  const paint = (cv, now) => {
-    const S = 2, W = Math.ceil(cv.clientWidth / S), H = Math.ceil(cv.clientHeight / S); if (!W || !H) return;
-    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-    const ctx = cv.getContext('2d'), im = ctx.createImageData(W, H), d = im.data, t = now / 1000;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const v = Math.min(0.999, Math.max(0, field(x, y, W, H, t))) * (TONES.length - 1), i = Math.floor(v), f = v - i, th = (B[(y & 7) * 8 + (x & 7)] + 0.5) / 64;
-      const c = TONES[Math.min(TONES.length - 1, i + (f > th ? 1 : 0))], o = (y * W + x) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
-    }
-    ctx.putImageData(im, 0, 0);
-  };
-  let last = 0;
-  const loop = (now) => { if (root.vis && !document.hidden && !RM.matches && now - last > 120) { last = now; cvs.forEach((c) => paint(c, now)); } requestAnimationFrame(loop); };
-  const all = () => cvs.forEach((c) => paint(c, performance.now()));
-  all(); new ResizeObserver(all).observe(root);
-  if (!RM.matches) requestAnimationFrame(loop);
-}
+const RM = matchMedia('(prefers-reduced-motion: reduce)');
 
-export function wireEngineLight(root) {
-  if (root.__light) return;
-  wireDither(root);
-
-  const T0 = performance.now();
-  const CFG = { disp: true }; // w2 picked: the faint chromatic split (at most 1 px) inside the glyphs
-  const RM = matchMedia('(prefers-reduced-motion: reduce)');
-  const FORCE = new URLSearchParams(location.search).get('gl');
-  const S = (root.__light = { path: 'css', initMs: 0, frames: 0, ready: false, paused: false, seek: null });
-  const RANGE = 8; // CSS px either side of the outline the SDF encodes
-  const DPR = () => Math.min(devicePixelRatio || 1, 2);
-  const sp = t => (t >= 1 ? 1 : 1 - (1 + 8 * t) * Math.exp(-8 * t)); // the nav's critically damped spring
-
-  /* ---------- colours from the site's tokens ---------- */
-  const cx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-  const rgb = c => { cx.clearRect(0, 0, 1, 1); cx.fillStyle = '#000'; cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); const d = cx.getImageData(0, 0, 1, 1).data; return [d[0] / 255, d[1] / 255, d[2] / 255]; };
-  const tok = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-  let ACC, HI, ACCD;
-  const readTokens = () => { ACC = rgb(tok('--acc') || 'oklch(.9 .08 235)'); HI = rgb(tok('--hue-hi') || 'oklch(.86 .08 245)'); ACCD = rgb(tok('--acc-d') || 'oklch(.74 .1 240)'); };
-  const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
-
-  /* ---------- the labels ---------- */
-  const labels = [];
-  const kindOf = el => (el.classList.contains('en-d') ? 'num' : el.matches('.en-v small') ? 'unit' : 'codec');
-  root.querySelectorAll('.en-d, .en-v small, .en-menu .en-lb').forEach(el => labels.push({ el, kind: kindOf(el), text0: el.dataset.final || el.textContent, sweep0: -1e9, cv: null, gpu: null }));
-  const numL = labels.find(l => l.kind === 'num');
-  const mm = root.querySelector('.en-m');
-  const INK = { num: ['--ink', 1], unit: ['--ink-2', 1], codec: ['--ink-2', 1] };
-  labels.forEach(L => { L.cur = 0; L.anim = null; });
-  const colours = L => {
-    const ink = rgb(tok(INK[L.kind][0])), inkA = L.kind === 'num' ? 1 : 0.7; // --ink-2 is ink at 70 %
-    const inkC = L.kind === 'num' ? ink : rgb(tok('--ink'));
-    if (L.kind === 'unit') return { ink: inkC, inkA, edge: mix(HI, [0, 0, 0], 0.1), core: mix(HI, [1, 1, 1], 0.3), boost: 0.75 };
-    if (L.kind === 'codec') return { ink: inkC, inkA, edge: mix(ACC, ACCD, 0.2), core: mix(ACC, [1, 1, 1], 0.4), boost: 1 };
-    return { ink: inkC, inkA, edge: mix(ACC, ACCD, 0.2), core: mix(ACC, [1, 1, 1], 0.45), boost: 1.1 };
-  };
-  const easeOut = t => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
-  const SWEEP = 650, FADE = 250, SETTLE = 850, REST_NUM = 0.12;
-  // the lit level and the band at a time: {from, to, s, band}; s is the band centre across the label (0..1), behind it the level is `to`
-  function litAt(L, now) {
-    const A = L.anim;
-    if (!A) return { from: L.cur, to: L.cur, s: 9, band: 0 };
-    const t = (now - A.t0) / A.dur;
-    if (t < 0) return { from: A.from, to: A.from, s: 9, band: 0 };
-    if (A.type === 'sweep') {
-      if (t >= 1) { L.cur = A.to; L.anim = A.then ? Object.assign(A.then, { t0: A.t0 + A.dur, from: A.to }) : null; return litAt(L, now); }
-      return { from: A.from, to: A.to, s: -0.3 + 1.6 * sp(t), band: Math.min(1, (1 - t) * 4) };
-    }
-    if (t >= 1) { L.cur = A.to; L.anim = null; return { from: L.cur, to: L.cur, s: 9, band: 0 }; }
-    const v = A.from + (A.to - A.from) * easeOut(t); return { from: v, to: v, s: 9, band: 0 };
-  }
-  const sweepTo = (L, to, now, then) => { const c = litAt(L, now), base = c.s < 9 ? c.to : c.from; L.anim = { type: 'sweep', t0: now, dur: SWEEP, from: base, to, then }; };
-  const fadeTo = (L, to, now, dur) => { const c = litAt(L, now); L.anim = { type: 'fade', t0: now, dur, from: c.s < 9 ? c.to : c.from, to }; };
-  const counting = () => !!numL && numL.el.textContent !== numL.text0; // the readout is counting up to the ledger value
-  /* ---------- raster + SDF ---------- */
-  function edt1(f, n, d, v, z) { // Felzenszwalb & Huttenlocher, squared distances
-    let k = 0; v[0] = 0; z[0] = -1e20; z[1] = 1e20;
-    for (let q = 1; q < n; q++) { let s; do { const r = v[k]; s = (f[q] + q * q - (f[r] + r * r)) / (2 * q - 2 * r); } while (s <= z[k] && --k > -1); k++; v[k] = q; z[k] = s; z[k + 1] = 1e20; }
-    k = 0; for (let q = 0; q < n; q++) { while (z[k + 1] < q) k++; const r = v[k]; d[q] = (q - r) * (q - r) + f[r]; }
-  }
-  function edt(grid, W, H) {
-    const n = Math.max(W, H), f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
-    for (let x = 0; x < W; x++) { for (let y = 0; y < H; y++) f[y] = grid[y * W + x]; edt1(f, H, d, v, z); for (let y = 0; y < H; y++) grid[y * W + x] = d[y]; }
-    for (let y = 0; y < H; y++) { for (let x = 0; x < W; x++) f[x] = grid[y * W + x]; edt1(f, W, d, v, z); for (let x = 0; x < W; x++) grid[y * W + x] = Math.sqrt(d[x]); }
-  }
-  const CACHE = new Map();
-  function build(L) {
-    const el = L.el, box = el.getBoundingClientRect();
-    if (!box.width) return false;
-    const pad = 6, R = DPR() * 2, Wc = box.width + pad * 2, Hc = box.height + pad * 2, W = Math.ceil(Wc * R), H = Math.ceil(Hc * R);
-    const key = L.kind + '|' + el.textContent + '|' + W + 'x' + H, hit = CACHE.get(key);
-    if (hit) { L.tex = hit.tex; L.maxIn = hit.maxIn; } else {
-    const c = new OffscreenCanvas(W, H), x = c.getContext('2d', { willReadFrequently: true });
-    x.scale(R, R); x.fillStyle = '#fff';
-    const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    while (tw.nextNode()) {
-      const tn = tw.currentNode, par = tn.parentElement, cs = getComputedStyle(par);
-      x.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-      const pr = document.createElement('span'); pr.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
-      par.appendChild(pr); const base = pr.getBoundingClientRect().top; pr.remove();
-      const ls = parseFloat(cs.letterSpacing) || 0, rg = document.createRange();
-      for (let i = 0; i < tn.length; i++) {
-        const ch = tn.data[i]; if (!ch.trim()) continue;
-        rg.setStart(tn, i); rg.setEnd(tn, i + 1); const r = rg.getBoundingClientRect();
-        const adv = x.measureText(ch).width, slot = r.width - ls; // tabular figures: centre the outline in its slot
-        x.fillText(ch, r.left - box.left + pad + (slot - adv) / 2, base - box.top + pad);
-      }
-    }
-    const a = x.getImageData(0, 0, W, H).data, N = W * H, gin = new Float64Array(N), gout = new Float64Array(N), al = new Float32Array(N);
-    for (let i = 0; i < N; i++) { const v = a[i * 4 + 3] / 255; al[i] = v; gout[i] = v > 0.5 ? 0 : 1e20; gin[i] = v > 0.5 ? 1e20 : 0; }
-    edt(gout, W, H); edt(gin, W, H);
-    const px = new Uint8Array(N * 4); let maxIn = 0;
-    for (let i = 0; i < N; i++) {
-      let d = gout[i] > 0 ? gout[i] - 0.5 : -(gin[i] - 0.5); // raster px, outline at the pixel edge
-      if (al[i] > 0 && al[i] < 1) d = 0.5 - al[i]; // sub-pixel: the raster's own coverage on edge pixels
-      const dc = d / R; if (-dc > maxIn) maxIn = -dc;
-      px[i * 4] = Math.round(Math.min(1, Math.max(0, 0.5 - dc / (2 * RANGE))) * 255); px[i * 4 + 1] = Math.round(al[i] * 255); px[i * 4 + 3] = 255;
-    }
-    L.tex = { W, H, px }; L.maxIn = Math.max(0.6, maxIn); CACHE.set(key, { tex: L.tex, maxIn: L.maxIn });
-    }
-    L.box = { w: Wc, h: Hc, pad };
-    // the canvas over the label: same box (padded), inside the panel, never catching the pointer
-    if (!L.cv) { L.cv = document.createElement('canvas'); L.cv.className = 'en-cv-gl'; L.cv.setAttribute('aria-hidden', 'true'); }
-    const host = el.closest('.en-ui'), hb = host.getBoundingClientRect(), th = el.closest('.en-th').getBoundingClientRect();
-    if (L.cv.parentNode !== host) host.appendChild(L.cv);
-    const d = DPR();
-    // placed by transform from the host's corner: moving a label (codec swap, count-up) is never a layout shift
-    L.cv.style.left = '0px'; L.cv.style.top = '0px'; L.cv.style.transform = `translate(${box.left - hb.left - pad}px, ${box.top - hb.top - pad}px)`;
-    L.cv.style.width = Wc + 'px'; L.cv.style.height = Hc + 'px';
-    L.cv.width = Math.round(Wc * d); L.cv.height = Math.round(Hc * d);
-    L.yOff = (box.top - pad - th.top) % 3; // scanline phase, locked to the thumb's 3 px grid
-    L.col = colours(L); L.dirty = true;
-    return true;
-  }
-
-  /* ---------- shaders ---------- */
-  const WGSL = /* wgsl */ `
-struct U{a:vec4f,b:vec4f,c:vec4f,e:vec4f,k:vec4f,f:vec4f,g:vec4f};
-@group(0) @binding(0) var<uniform> u:U;
-@group(0) @binding(1) var tx:texture_2d<f32>;
-@group(0) @binding(2) var sm:sampler;
-@vertex fn vs(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{var p=array<vec2f,3>(vec2f(-1.,-1.),vec2f(3.,-1.),vec2f(-1.,3.));return vec4f(p[i],0.,1.);}
-fn sd(uv:vec2f)->f32{return (.5-textureSampleLevel(tx,sm,uv,0.).r)*2.*u.c.z;}
-fn h2(p:vec2f)->f32{return fract(sin(dot(p,vec2f(12.9898,78.233)))*43758.5453);}
-fn lum(dep:f32)->f32{return smoothstep(.08,.95,dep);}
-@fragment fn fs(@builtin(position) fp:vec4f)->@location(0) vec4f{
-  let uv=fp.xy/u.a.xy;let d=sd(uv);let cov=clamp(.5-d*u.a.z,0.,1.);
-  if(cov<=0.){return vec4f(0.);}
-  let dep=clamp(-d/u.b.z,0.,1.);let m=lum(dep);
-  let tube=mix(u.e.rgb,u.k.rgb,m)*(.9+.1*m);let hot=mix(u.k.rgb,vec3f(1.),.85);
-  let bh=smoothstep(u.b.x+u.b.y*.5,u.b.x-u.b.y*.5,uv.x);let lit=mix(u.g.x,u.g.y,bh);
-  var col=mix(u.f.rgb,tube,lit);let al=mix(u.f.w,1.,lit);
-  let z=(uv.x-u.b.x)/u.b.y;let band=exp(-z*z*4.)*u.b.w;
-  col+=band*u.c.w*((hot-col)*pow(dep,.45)*.95+u.e.rgb*.2*smoothstep(0.,.35,dep));
-  if(u.c.y>.5){let fl=clamp(abs(z)*2.,0.,1.)*band;let o=vec2f(min(1.,fl*1.4)/u.a.x,0.);
-    let mr=lum(clamp(-sd(uv+o)/u.b.z,0.,1.));let mb=lum(clamp(-sd(uv-o)/u.b.z,0.,1.));
-    col.r+=(mr-m)*.7*fl*lit;col.b+=(mb-m)*.7*fl*lit;}
-  let t=u.a.w;let sh=1.+.03*sin(uv.x*3.3+t*.55+sin(uv.y*2.1-t*.37)*1.7)*u.e.w;
-  let yc=fp.y/u.a.z+u.c.x;let scan=1.-.025*step(fract(yc/3.),.34);
-  let gr=1.+.035*(h2(floor(fp.xy)+floor(t*12.))-.5)*u.e.w;
-  let shv=mix(1.,sh,lit);col=clamp(col*shv*scan*gr,vec3f(0.),vec3f(1.));let a=cov*clamp(al+band*.3,0.,1.);
-  return vec4f(col*a,a);
+const GLSL = `#version 300 es
+precision highp float;
+uniform vec4 U0; // res.x, res.y, time, glow
+uniform vec4 U1; // back panel x, y, w, h (in thumb heights)
+uniform vec4 U2; // front panel x, y, w, h
+uniform vec4 U3; // bloom x, y (fractions), radius, motion
+out vec4 o;
+float h12(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+float n2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h12(i),h12(i+vec2(1.,0.)),f.x),mix(h12(i+vec2(0.,1.)),h12(i+vec2(1.,1.)),f.x),f.y); }
+float fbm(vec2 p){ float s=0., a=.5; for(int i=0;i<4;i++){ s+=a*n2(p); p=p*2.03+vec2(1.7,9.2); a*=.5; } return s; }
+float sdRR(vec2 p, vec4 r, float k){ vec2 q=abs(p-(r.xy+r.zw*.5))-r.zw*.5+k; return length(max(q,0.))+min(max(q.x,q.y),0.)-k; }
+const vec3 WH=vec3(1.), ICE=vec3(.80,.91,1.), BLU=vec3(.16,.46,1.), DEEP=vec3(.03,.09,.30), GROUND=vec3(.008,.009,.012);
+void main(){
+  vec2 R=U0.xy; float t=U0.z, GL=U0.w, MO=U3.w, A=R.x/R.y;
+  vec2 p=vec2(gl_FragCoord.x, R.y-gl_FragCoord.y)/R.y;
+  vec2 c=U3.xy*vec2(A,1.)+vec2(.012*sin(t*.21),.008*cos(t*.17))*MO; float r=U3.z;
+  float br=1.+.07*sin(t*.5236)*MO+.3*GL;
+  vec2 dp=(p-c)*vec2(1.,1.12); float d=length(dp);
+  vec3 col = ICE*1.2*br*exp(-d*d/(r*r*.16)) + mix(BLU,ICE,.35)*br*exp(-d/(r*.42)) + BLU*.26*exp(-d/(r*.9)) + DEEP*.55*exp(-d/(r*1.7));
+  col += BLU*.1*fbm(p*3.6+vec2(t*.012,-t*.009))*exp(-d/(r*1.3));
+  float k=1./23.;
+  float eb=sdRR(p,U1,k), Lb=exp(-d/(r*.55));
+  if(eb>0.) col += mix(ICE,WH,.25)*1.3*br*Lb*exp(-eb/.0035) + mix(BLU,ICE,.4)*.45*Lb*exp(-eb/.035);
+  float ef=sdRR(p,U2,k), Lf=exp(-d/(r*.75)), top=1.-smoothstep(-.005,.03,p.y-U2.y);
+  if(ef>0.){ col += mix(ICE,WH,.3)*1.1*br*Lf*exp(-ef/.004)*top; col *= 1.-.6*exp(-ef/.05)*smoothstep(-.02,.06,p.y-U2.y); }
+  col *= mix(1.,.35,smoothstep(.2,.95,length(p-vec2(.5*A,.45))));
+  col = 1.-exp(-col*1.1);
+  col += GROUND;
+  float n=h12(gl_FragCoord.xy)+h12(gl_FragCoord.xy+17.)-1.;
+  col += n*(1.6/255.) + (h12(gl_FragCoord.yx*1.3)-.5)*.012*(1.-col);
+  o=vec4(col,1.);
 }`;
-  const VS = `#version 300 es
-void main(){vec2 p[3]=vec2[3](vec2(-1.,-1.),vec2(3.,-1.),vec2(-1.,3.));gl_Position=vec4(p[gl_VertexID],0.,1.);}`;
-  const FS = `#version 300 es
-precision highp float;uniform vec4 ua,ub,uc,ue,uk,uf,ug;uniform sampler2D tx;out vec4 o;
-float sd(vec2 uv){return (.5-texture(tx,uv).r)*2.*uc.z;}
-float h2(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
-float lum(float dep){return smoothstep(.08,.95,dep);}
-void main(){vec2 fp=vec2(gl_FragCoord.x,ua.y-gl_FragCoord.y);vec2 uv=fp/ua.xy;float d=sd(uv);float cov=clamp(.5-d*ua.z,0.,1.);
-  if(cov<=0.){o=vec4(0.);return;}
-  float dep=clamp(-d/ub.z,0.,1.);float m=lum(dep);
-  vec3 tube=mix(ue.rgb,uk.rgb,m)*(.9+.1*m);vec3 hot=mix(uk.rgb,vec3(1.),.85);
-  float bh=smoothstep(ub.x+ub.y*.5,ub.x-ub.y*.5,uv.x);float lit=mix(ug.x,ug.y,bh);
-  vec3 col=mix(uf.rgb,tube,lit);float al=mix(uf.w,1.,lit);
-  float z=(uv.x-ub.x)/ub.y;float band=exp(-z*z*4.)*ub.w;
-  col+=band*uc.w*((hot-col)*pow(dep,.45)*.95+ue.rgb*.2*smoothstep(0.,.35,dep));
-  if(uc.y>.5){float fl=clamp(abs(z)*2.,0.,1.)*band;vec2 of=vec2(min(1.,fl*1.4)/ua.x,0.);
-    float mr=lum(clamp(-sd(uv+of)/ub.z,0.,1.));float mb=lum(clamp(-sd(uv-of)/ub.z,0.,1.));col.r+=(mr-m)*.7*fl*lit;col.b+=(mb-m)*.7*fl*lit;}
-  float t=ua.w;float sh=1.+.03*sin(uv.x*3.3+t*.55+sin(uv.y*2.1-t*.37)*1.7)*ue.w;
-  float yc=fp.y/ua.z+uc.x;float scan=1.-.025*step(fract(yc/3.),.34);
-  float gr=1.+.035*(h2(floor(fp)+floor(t*12.))-.5)*ue.w;
-  float shv=mix(1.,sh,lit);col=clamp(col*shv*scan*gr,0.,1.);float a=cov*clamp(al+band*.3,0.,1.);o=vec4(col*a,a);}`;
 
-  const uni = (L, now) => {
-    const d = DPR(); let c = litAt(L, now);
-    if (L.kind !== 'codec' && !L.anim && counting()) { const p = parseFloat(mm.style.getPropertyValue('--p')) || 0, v = 0.5 * p * p * (L.kind === 'unit' ? 0.8 : 1); c = { from: v, to: v, s: 9, band: 0 }; L.cur = v; }
-    if (S.seek != null) c = { from: L.kind === 'codec' && !L.el.closest('li').classList.contains('sel') ? 0 : REST_NUM, to: 1, s: S.seek, band: 1 };
-    if (RM.matches) { c = { from: c.to, to: c.to, s: 9, band: 0 }; }
-    if (S.dark) c = { from: 0, to: 0, s: 9, band: 0 }; // test hook: the same glyphs with no light at all
-    return new Float32Array([
-      L.cv.width, L.cv.height, d, S.paused ? 0 : (now - T0) / 1000,
-      c.s, 0.35, L.maxIn, c.band,
-      L.yOff, CFG.disp ? 1 : 0, RANGE, L.col.boost,
-      ...L.col.edge, RM.matches ? 0 : 1, ...L.col.core, 0,
-      ...L.col.ink, L.col.inkA, c.from, c.to, 0, 0]);
+const VERT_GL = `#version 300 es
+const vec2 P[3]=vec2[3](vec2(-1.,-1.),vec2(3.,-1.),vec2(-1.,3.));
+void main(){ gl_Position=vec4(P[gl_VertexID],0.,1.); }`;
+
+// the same maths in WGSL (its position's y already runs down)
+const WGSL = `
+struct U { u0: vec4f, u1: vec4f, u2: vec4f, u3: vec4f };
+@group(0) @binding(0) var<uniform> u: U;
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+  var P = array<vec2f,3>(vec2f(-1.,-1.), vec2f(3.,-1.), vec2f(-1.,3.)); return vec4f(P[i], 0., 1.); }
+fn h12(p: vec2f) -> f32 { var q = fract(vec3f(p.x,p.y,p.x)*.1031); q += dot(q, q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+fn n2(p: vec2f) -> f32 { let i=floor(p); var f=fract(p); f=f*f*(3.-2.*f);
+  return mix(mix(h12(i),h12(i+vec2f(1.,0.)),f.x), mix(h12(i+vec2f(0.,1.)),h12(i+vec2f(1.,1.)),f.x), f.y); }
+fn fbm(p0: vec2f) -> f32 { var p=p0; var s=0.; var a=.5; for (var i=0; i<4; i++) { s+=a*n2(p); p=p*2.03+vec2f(1.7,9.2); a*=.5; } return s; }
+fn sdRR(p: vec2f, r: vec4f, k: f32) -> f32 { let q=abs(p-(r.xy+r.zw*.5))-r.zw*.5+k; return length(max(q,vec2f(0.)))+min(max(q.x,q.y),0.)-k; }
+const WH=vec3f(1.); const ICE=vec3f(.80,.91,1.); const BLU=vec3f(.16,.46,1.); const DEEP=vec3f(.03,.09,.30); const GROUND=vec3f(.008,.009,.012);
+@fragment fn fs(@builtin(position) fc: vec4f) -> @location(0) vec4f {
+  let R=u.u0.xy; let t=u.u0.z; let GL=u.u0.w; let MO=u.u3.w; let A=R.x/R.y;
+  let p=fc.xy/R.y;
+  let c=u.u3.xy*vec2f(A,1.)+vec2f(.012*sin(t*.21),.008*cos(t*.17))*MO; let r=u.u3.z;
+  let br=1.+.07*sin(t*.5236)*MO+.3*GL;
+  let dp=(p-c)*vec2f(1.,1.12); let d=length(dp);
+  var col = ICE*1.2*br*exp(-d*d/(r*r*.16)) + mix(BLU,ICE,vec3f(.35))*br*exp(-d/(r*.42)) + BLU*.26*exp(-d/(r*.9)) + DEEP*.55*exp(-d/(r*1.7));
+  col += BLU*.1*fbm(p*3.6+vec2f(t*.012,-t*.009))*exp(-d/(r*1.3));
+  let k=1./23.;
+  let eb=sdRR(p,u.u1,k); let Lb=exp(-d/(r*.55));
+  if (eb>0.) { col += mix(ICE,WH,vec3f(.25))*1.3*br*Lb*exp(-eb/.0035) + mix(BLU,ICE,vec3f(.4))*.45*Lb*exp(-eb/.035); }
+  let ef=sdRR(p,u.u2,k); let Lf=exp(-d/(r*.75)); let top=1.-smoothstep(-.005,.03,p.y-u.u2.y);
+  if (ef>0.) { col += mix(ICE,WH,vec3f(.3))*1.1*br*Lf*exp(-ef/.004)*top; col *= 1.-.6*exp(-ef/.05)*smoothstep(-.02,.06,p.y-u.u2.y); }
+  col *= mix(1.,.35,smoothstep(.2,.95,length(p-vec2f(.5*A,.45))));
+  col = 1.-exp(-col*1.1);
+  col += GROUND;
+  let n=h12(fc.xy)+h12(fc.xy+17.)-1.;
+  col += n*(1.6/255.) + (h12(fc.yx*1.3)-.5)*.012*(1.-col);
+  return vec4f(col,1.); }`;
+
+export async function wireEngineLight(root) {
+  if (root.__light) return root.__light;
+  const FORCE = new URLSearchParams(location.search).get('gl');
+  const S = (root.__light = { path: 'css', initMs: 0, frames: 0, ready: false });
+  const T0 = performance.now();
+  const L = [...root.querySelectorAll('.en-c')].map((card) => ({
+    card, th: card.querySelector('.en-th'), cv: card.querySelector('canvas.en-lt'), bk: card.querySelector('.en-bk'), fp: card.querySelector('.en-fp'),
+    vis: false, u: new Float32Array(16),
+  }));
+
+  // the places: the bloom from the CSS, the panels from their boxes, in thumb heights; the rim's highlight under the bloom
+  const place = () => {
+    for (const l of L) {
+      const cs = getComputedStyle(l.th), b = l.th.getBoundingClientRect(), H = b.height || 1;
+      const box = (e) => { const r = e.getBoundingClientRect(); return [(r.left - b.left) / H, (r.top - b.top) / H, r.width / H, r.height / H]; };
+      const lx = parseFloat(cs.getPropertyValue('--lx')) || 0.6, ly = parseFloat(cs.getPropertyValue('--ly')) || 0.35, lr = parseFloat(cs.getPropertyValue('--lr')) || 0.34;
+      l.u.set(box(l.bk), 4); l.u.set(box(l.fp), 8); l.u[12] = lx; l.u[13] = ly; l.u[14] = lr;
+      const f = l.fp.getBoundingClientRect(), rx = ((lx * b.width + b.left - f.left) / (f.width || 1)) * 100;
+      l.fp.style.setProperty('--rx', `${Math.max(12, Math.min(88, rx)).toFixed(1)}%`);
+    }
   };
-  /* ---------- WebGPU ---------- */
-  async function gpuPath() {
-    if (!navigator.gpu) throw 'no navigator.gpu';
-    const dev = await gpuDevice(), fmt = navigator.gpu.getPreferredCanvasFormat();
-    const mod = dev.createShaderModule({ code: WGSL });
-    const pipe = dev.createRenderPipeline({ layout: 'auto', vertex: { module: mod, entryPoint: 'vs' },
-      fragment: { module: mod, entryPoint: 'fs', targets: [{ format: fmt }] }, primitive: { topology: 'triangle-list' } });
-    const smp = dev.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
-    return {
-      setup(L) {
-        if (!L.ctx) { L.ctx = L.cv.getContext('webgpu'); if (!L.ctx) throw 'no webgpu canvas'; }
-        L.ctx.configure({ device: dev, format: fmt, alphaMode: 'premultiplied' });
-        L.tx && L.tx.destroy();
-        L.tx = dev.createTexture({ size: [L.tex.W, L.tex.H], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-        dev.queue.writeTexture({ texture: L.tx }, L.tex.px, { bytesPerRow: L.tex.W * 4 }, [L.tex.W, L.tex.H]);
-        L.ub = L.ub || dev.createBuffer({ size: 112, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-        L.bg = dev.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: L.ub } }, { binding: 1, resource: L.tx.createView() }, { binding: 2, resource: smp }] });
-      },
-      draw(L, now) {
-        dev.queue.writeBuffer(L.ub, 0, uni(L, now));
-        const enc = dev.createCommandEncoder(), pass = enc.beginRenderPass({ colorAttachments: [{ view: L.ctx.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }] });
-        pass.setPipeline(pipe); pass.setBindGroup(0, L.bg); pass.draw(3); pass.end(); dev.queue.submit([enc.finish()]);
-      },
-      done: () => dev.queue.onSubmittedWorkDone(),
-    };
-  }
-  /* ---------- WebGL2 ---------- */
-  function glPath() {
-    return {
-      setup(L) {
-        let gl = L.gl;
-        if (!gl) {
-          gl = L.gl = L.cv.getContext('webgl2', { premultipliedAlpha: true, alpha: true, antialias: false });
-          if (!gl) throw 'no webgl2';
-          const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(o); return o; };
-          const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(p);
-          if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw gl.getProgramInfoLog(p);
-          L.prog = p; L.loc = ['ua', 'ub', 'uc', 'ue', 'uk', 'uf', 'ug'].map(n => gl.getUniformLocation(p, n)); L.gtx = gl.createTexture();
+  let draw = null, still = null, raf = 0;
+  place();
+  new ResizeObserver(() => { place(); if (still && (RM.matches || !raf)) still(); }).observe(root);
+
+  const css = () => { root.classList.add('lt-css'); root.classList.remove('lt-gpu'); S.path = 'css'; S.initMs = performance.now() - T0; S.ready = true; return S; };
+  if (FORCE === 'css') return css();
+  const size = (l) => {
+    const d = Math.min(2, devicePixelRatio || 1), w = Math.round(l.cv.clientWidth * d), h = Math.round(l.cv.clientHeight * d);
+    if (l.cv.width !== w || l.cv.height !== h) { l.cv.width = w; l.cv.height = h; }
+    return [w, h];
+  };
+  const order = FORCE === 'webgl' ? ['webgl'] : FORCE === 'webgpu' ? ['webgpu'] : ['webgpu', 'webgl'];
+  for (const p of order) {
+    try {
+      if (p === 'webgpu') {
+        const dev = await gpuDevice(), fmt = navigator.gpu.getPreferredCanvasFormat();
+        const mod = dev.createShaderModule({ code: WGSL });
+        const info = await mod.getCompilationInfo();
+        if (info.messages.some((m) => m.type === 'error')) throw new Error(info.messages.map((m) => m.message).join('; '));
+        const pipe = await dev.createRenderPipelineAsync({ layout: 'auto', vertex: { module: mod, entryPoint: 'vs' }, fragment: { module: mod, entryPoint: 'fs', targets: [{ format: fmt }] }, primitive: { topology: 'triangle-list' } });
+        for (const l of L) {
+          l.ctx = l.cv.getContext('webgpu');
+          if (!l.ctx) throw new Error('no webgpu canvas');
+          l.ctx.configure({ device: dev, format: fmt, alphaMode: 'opaque' });
+          l.buf = dev.createBuffer({ size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+          l.bg = dev.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: l.buf } }] });
         }
-        gl.bindTexture(gl.TEXTURE_2D, L.gtx); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, L.tex.W, L.tex.H, 0, gl.RGBA, gl.UNSIGNED_BYTE, L.tex.px);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      },
-      draw(L, now) {
-        const gl = L.gl, u = uni(L, now); gl.viewport(0, 0, L.cv.width, L.cv.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-        gl.useProgram(L.prog); for (let i = 0; i < 7; i++) gl.uniform4fv(L.loc[i], u.subarray(i * 4, i * 4 + 4));
-        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, L.gtx); gl.drawArrays(gl.TRIANGLES, 0, 3);
-      },
-      done: () => Promise.resolve(),
-    };
+        draw = (l) => {
+          const [w, h] = size(l); l.u[0] = w; l.u[1] = h; dev.queue.writeBuffer(l.buf, 0, l.u);
+          const enc = dev.createCommandEncoder();
+          const pass = enc.beginRenderPass({ colorAttachments: [{ view: l.ctx.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }] });
+          pass.setPipeline(pipe); pass.setBindGroup(0, l.bg); pass.draw(3); pass.end(); dev.queue.submit([enc.finish()]);
+        };
+      } else {
+        for (const l of L) {
+          const gl = (l.gl = l.cv.getContext('webgl2', { alpha: false, antialias: false, premultipliedAlpha: false }));
+          if (!gl) throw new Error('no webgl2');
+          const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+          const pr = gl.createProgram();
+          gl.attachShader(pr, sh(gl.VERTEX_SHADER, VERT_GL)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, GLSL)); gl.linkProgram(pr);
+          if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+          l.pr = pr; l.loc = ['U0', 'U1', 'U2', 'U3'].map((n) => gl.getUniformLocation(pr, n)); l.vao = gl.createVertexArray();
+        }
+        draw = (l) => {
+          const gl = l.gl, [w, h] = size(l); l.u[0] = w; l.u[1] = h;
+          gl.viewport(0, 0, w, h); gl.useProgram(l.pr); gl.bindVertexArray(l.vao);
+          l.loc.forEach((loc, i) => gl.uniform4fv(loc, l.u.subarray(i * 4, i * 4 + 4)));
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+        };
+      }
+      S.path = p;
+      break;
+    } catch (e) {
+      draw = null;
+      console.info(`light: ${p} unavailable (${e.message || e})`);
+      // a canvas that got a context of one kind cannot take another: fresh canvases before the next path
+      L.forEach((l) => { l.ctx = l.gl = null; const n = l.cv.cloneNode(false); l.cv.replaceWith(n); l.cv = n; });
+    }
   }
+  if (!draw) return css();
+  root.classList.add('lt-gpu'); root.classList.remove('lt-css');
+  S.initMs = performance.now() - T0;
 
-  /* ---------- run ---------- */
-  let R = null, raf = 0, lastShimmer = 0;
-  const show = (L, on) => { L.el.classList.toggle('en-on', on); if (L.cv) L.cv.style.visibility = on ? 'visible' : 'hidden'; };
-  const cache = new Map();
-  function rebuildAll() { if (!R) return; CACHE.clear(); for (const L of labels) { L.text = null; } kick(); }
-  function ensure(L) {
-    // rebuilt when its text changes or it moves (the unit follows the counting digits); the field itself is cached per text and size
-    const q = L.el.getBoundingClientRect(), txt = L.el.textContent + '|' + Math.round(q.left) + ',' + Math.round(q.top) + ',' + Math.round(q.width);
-    if (L.built && L.text === txt) return;
-    if (build(L)) { R.setup(L); L.built = true; L.text = txt; }
-  }
-  const moving = now => labels.some(L => L.anim) || counting();
-  function frame(now) {
+  let tAcc = 0, last = 0;
+  const frame = (now) => {
     raf = 0;
-    if (!R || (!root.vis && !S.force) || document.hidden) return;
-    const mv = moving(now), shimmer = !RM.matches && !S.paused && now - lastShimmer > 50;
-    for (const L of labels) {
-      ensure(L); show(L, L.built);
-      if (L.built && (mv || shimmer || L.dirty)) { R.draw(L, now); L.dirty = false; S.frames++; }
+    const live = !RM.matches && !document.hidden && L.some((l) => l.vis);
+    if (!live) { last = 0; return; }
+    tAcc += last ? Math.min(100, now - last) / 1000 : 0;
+    last = now;
+    const br = (0.5 + 0.5 * Math.sin(tAcc * 0.5236)).toFixed(3);
+    for (const l of L) {
+      if (!l.vis) continue;
+      l.u[2] = tAcc + 20; l.u[3] = l.card.__glow || 0; l.u[15] = 1;
+      draw(l); S.frames++;
+      l.card.style.setProperty('--br', br);
     }
-    if (shimmer) lastShimmer = now;
-    if (mv || (!RM.matches && !S.paused)) raf = requestAnimationFrame(frame);
-  }
-  const kick = () => { labels.forEach(L => (L.dirty = true)); if (!raf) raf = requestAnimationFrame(frame); };
-  S.kick = kick;
-  // selection: the new codec's band starts as the pill starts to glide; the previous codec fades out over 250 ms, 100 ms of overlap
-  // landing: the band runs through the 72 (its ms 90 ms behind), then the tube settles toward ink
-  let landed = false;
-  new MutationObserver(ms => {
-    const now = performance.now();
-    for (const m of ms) {
-      const t = m.target;
-      if (m.type !== 'attributes') continue;
-      if (t.matches && t.matches('.en-menu li')) {
-        const L = labels.find(l => l.el.closest('li') === t); if (!L) continue;
-        if (t.classList.contains('sel') && !L.wasSel) sweepTo(L, 1, now + 0);
-        if (!t.classList.contains('sel') && L.wasSel) fadeTo(L, 0, now + 0, FADE);
-        L.wasSel = t.classList.contains('sel');
-      }
-      if (t === mm) {
-        const isLand = mm.classList.contains('land');
-        if (isLand && !landed) labels.filter(l => l.kind !== 'codec').forEach(l => { const top = l.kind === 'unit' ? 0.8 : 1; sweepTo(l, top, now + (l.kind === 'unit' ? 90 : 0), { type: 'fade', dur: SETTLE, to: l.kind === 'unit' ? REST_NUM * 0.8 : REST_NUM }); });
-        if (!isLand && landed) labels.filter(l => l.kind !== 'codec').forEach(l => { l.anim = null; });
-        landed = isLand;
-      }
-    }
-    kick();
-  }).observe(root, { attributes: true, attributeFilter: ['class', 'style'], subtree: true, characterData: true, childList: true });
-  labels.filter(l => l.kind === 'codec').forEach(L => { L.wasSel = L.el.closest('li').classList.contains('sel'); L.cur = L.wasSel ? 1 : 0; });
-  if (mm && mm.classList.contains('land')) { landed = true; labels.filter(l => l.kind !== 'codec').forEach(l => (l.cur = REST_NUM)); }
-  root.addEventListener('eb:on', kick);
+    raf = requestAnimationFrame(frame);
+  };
+  const kick = () => { if (!raf) raf = requestAnimationFrame(frame); };
+  // reduced motion, or before the first frame: one settled frame per card, no drift, no breath
+  still = () => L.forEach((l) => { l.u[2] = 20; l.u[3] = 0; l.u[15] = 0; draw(l); l.card.style.setProperty('--br', '.5'); });
+  still();
+  const io = new IntersectionObserver((es) => {
+    es.forEach((e) => { const l = L.find((x) => x.card === e.target); if (l) l.vis = e.isIntersecting; });
+    if (RM.matches) still(); else kick();
+  }, { threshold: 0 });
+  L.forEach((l) => io.observe(l.card));
   document.addEventListener('visibilitychange', kick);
-  new IntersectionObserver(() => setTimeout(kick, 0)).observe(root);
-  let rz = 0; new ResizeObserver(() => { clearTimeout(rz); rz = setTimeout(rebuildAll, 120); }).observe(root);
-  RM.addEventListener('change', kick);
-
-  (async () => {
-    await document.fonts.ready;
-    readTokens();
-    const order = FORCE === 'css' ? [] : FORCE === 'webgl' ? ['webgl'] : FORCE === 'webgpu' ? ['webgpu'] : ['webgpu', 'webgl'];
-    for (const p of order) {
-      try {
-        const r = p === 'webgpu' ? await gpuPath() : glPath();
-        // probe the path on a scratch label so a failure falls through cleanly
-        const L0 = labels[0];
-        if (!build(L0)) throw 'no layout';
-        r.setup(L0); L0.built = true; R = r; S.path = p; break;
-      } catch (e) { S.err = (S.err || '') + p + ': ' + e + '; '; labels.forEach(L => { if (L.cv) { L.cv.remove(); L.cv = null; } L.ctx = L.gl = null; L.built = false; }); }
-    }
-    if (!R) { S.path = 'css'; S.ready = true; S.initMs = performance.now() - T0; return; }
-    root.classList.add('en-gl');
-    S.ready = true; S.initMs = performance.now() - T0;
-    document.fonts.addEventListener && document.fonts.addEventListener('loadingdone', rebuildAll);
-    kick();
-  })();
+  RM.addEventListener('change', () => { still(); kick(); });
+  S.ready = true;
+  return S;
 }

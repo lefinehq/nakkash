@@ -74,20 +74,26 @@ export const ENGINE = {
   ],
   /** The ledger entry for a container whose name has a digit. */
   extIds: { ".mp4": "container.mp4" } as Record<string, string>,
-  /** What imports, each with its Phosphor fill glyph (docs/compatibility.md; the list is in beta there). */
-  imports: [[".aep", "stack"], [".mogrt", "package"], [".ai", "pen-nib"], [".pdf", "file-pdf"], [".eps", "vector-two"]] as [string, string][],
+  /** The Imports card: `Star.aep` (the repository's fixture, crates/nakkash-import/tests/fixtures) as `nakkash inspect` reads it
+   * (site/proof/engine-media.txt): the composition, its shape layer, the layer's group and the group's star path, each with its
+   * depth in the tree, its Phosphor fill glyph and, for a name with a digit, its ledger id. */
+  project: "Star.aep",
+  layers: [
+    { name: "Star", depth: 0, glyph: "film-strip", id: "" },
+    { name: "Shape Layer 1", depth: 1, glyph: "shapes", id: "layer.shape" },
+    { name: "Polystar 1", depth: 2, glyph: "squares-four", id: "layer.group" },
+    { name: "Polystar Path 1", depth: 3, glyph: "bezier-curve", id: "layer.path" },
+  ],
   captions: {
     /** docs/guide/getting-started.md: "the frames are encoded in order as they are drawn, with nothing else installed" */
     renders: "Encoded as the frames are drawn, with nothing else installed.",
     /** docs/guide/getting-started.md (".aep projects and .mogrt templates") and docs/compatibility.md (vector footage "drawn by
      * nakkash's own renderer") */
     imports: "After Effects projects and templates become scenes; vector artwork is drawn natively.",
-    /** the readout's three numbers are the guide's one measurement (numbers ledger engine.*) */
-    measured: "As measured in the first-render guide.",
+    // Measured's caption is the guide's measurement itself, its numbers from the ledger (engine.frames, engine.size), so it is
+    // written in components/site/engine.tsx. Its frames are the ones measured: examples/launch.json 0 to 29. Whether a richer
+    // scene is measured for this card is Fatih's open call (2026-12-19); a new scene needs its own measurement and ledger entry.
   },
-  /** "2.4 ms a frame, on average" under the filmstrip: derived, 72 ms / 30 frames (ledger engine.per-frame). Fatih has not decided
-   * whether it stays; this is the one switch. */
-  showAverage: true,
 };
 
 /** The live editor's scenes: the four it can load from `/engine/scenes/`. */

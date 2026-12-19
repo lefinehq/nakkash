@@ -61,6 +61,7 @@ export const LOOP: { id: string; kind: "in" | "out" | "fix"; value: string }[] =
 
 const GUIDE = "docs/guide/first-render.md";
 const MEASURED = "30 frames of a 1920x1080 scene drawn in 72 ms";
+const ENGINE_MEDIA = "site/proof/engine-media.txt";
 
 const STATIC: Record<string, Entry> = {
   ...Object.fromEntries(LOOP.map((l) => [l.id, { value: l.value, source: PROOF }])),
@@ -73,8 +74,10 @@ const STATIC: Record<string, Entry> = {
   "codec.av1": { value: "AV1", source: GUIDE },
   // The container H.264, HEVC and AV1 write, as the rendering design's codec table names it.
   "container.mp4": { value: ".mp4", source: "docs/design/rendering.md", quote: "`.mp4`" },
-  // Under the readout's filmstrip: the measurement per frame, 72 ms / 30 frames, an average (the ledger has no per-frame timings).
-  "engine.per-frame": { value: "2.4 ms a frame, on average", source: GUIDE, quote: MEASURED, derive: "engine.ms / engine.frames" },
+  // The Imports card's layer names with digits in them, as `nakkash inspect` reads Star.aep (the capture is in ENGINE_MEDIA).
+  "layer.shape": { value: "Shape Layer 1", source: ENGINE_MEDIA, quote: 'layer 13 "Shape Layer 1" shape' },
+  "layer.group": { value: "Polystar 1", source: ENGINE_MEDIA, quote: 'ADBE Vector Group "Polystar 1"' },
+  "layer.path": { value: "Polystar Path 1", source: ENGINE_MEDIA, quote: 'ADBE Vector Shape - Star "Polystar Path 1"' },
   // The star count in the nav, as `scripts/capture-stars.sh` last read it.
   // How many scene files the gallery shows: the guard checks each path.
   "scenes.count": { value: String(SCENES.length), source: "site/src/content/scenes.ts", files: SCENES.map((f) => f.path) },

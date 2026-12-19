@@ -424,7 +424,7 @@ export function checkDesign({ DIST, pages, problems, repo }) {
       if (String(e.files.length) !== e.value) problems.push(`numbers ledger: ${id} = "${e.value}" but lists ${e.files.length} files`);
       continue;
     }
-    // a derived value (2026-12-19, the Engine readout's "2.4 ms a frame, on average"): its number must be the quotient of the
+    // a derived value (2026-12-19; the Engine readout had one, "2.4 ms a frame, on average", until the l3 port): its number must be the quotient of the
     // two entries it names, to the value's own decimals; the inputs keep their own checks
     if (e.derive) {
       const [a, b] = e.derive.split("/").map((x) => entries[x.trim()]);

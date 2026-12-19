@@ -1,0 +1,77 @@
+# The Engine cards' media, drawn by nakkash 0.0.0 (release build of 674c3781), 2026-12-19.
+# Encoded for the web after (cwebp, a 6x5 sheet of the 30 frames); the commands and nakkash's own output follow.
+
+$ nakkash render examples/launch.json --frames 0-29 --out frames
+30 frames written to frames
+[exit 0]
+
+# the Imports card's layer tree: the composition, its layer, the layer's group and the group's path, as inspect reads them
+$ nakkash inspect crates/nakkash-import/tests/fixtures/Star.aep
+project 88.1, 8 bits per channel, expressions in extendscript
+composition 1 "Star" 400x400, 60 fps, 4s, work area 0s-4s
+  layer 13 "Shape Layer 1" shape, 0s-4s, audio, collapse
+    ADBE Root Vectors Group
+      ADBE Vector Group "Polystar 1"
+        ADBE Vectors Group
+          ADBE Vector Shape - Star "Polystar Path 1"
+            ADBE Vector Star Points: 2 keyframes 0s-3.98s
+            ADBE Vector Star Position: 2 keyframes 0s-3.98s
+            ADBE Vector Star Rotation: 2 keyframes 0s-3.98s
+            ADBE Vector Star Inner Radius: 2 keyframes 0s-3.98s
+            ADBE Vector Star Outer Radius: 2 keyframes 0s-3.98s
+            ADBE Vector Star Inner Roundess: 2 keyframes 0s-3.98s
+            ADBE Vector Star Outer Roundess: 2 keyframes 0s-3.98s
+        ADBE Vector Transform Group
+          ADBE Vector Position = [-2.33, 0]
+    ADBE Transform Group
+      ADBE Position = [203, 208, 0]
+      ADBE Position_0 = 0
+      ADBE Position_1 = 0
+      ADBE Orientation = [0, 0, 0]
+      ADBE Rotate X = 0
+      ADBE Rotate Y = 0
+      ADBE Envir Appear in Reflect = 1
+    ADBE Extrsn Options Group
+      ADBE Bevel Direction = 1
+    ADBE Material Options Group
+      ADBE Appears in Reflections = 1
+      ADBE Reflection Coefficient = 0
+      ADBE Glossiness Coefficient = 100
+      ADBE Fresnel Coefficient = 0
+      ADBE Transparency Coefficient = 0
+      ADBE Transp Rolloff = 0
+      ADBE Index of Refraction = 1
+report
+  items: composition 1
+  layers: shape 1
+  effects: none
+  opaque: none
+  skipped: LIST:CLay 3, LIST:CPPl 1, LIST:CapI 1, LIST:Ewst 11, LIST:FEE 1, LIST:Gide 3, LIST:LRdr 1, LIST:LSIf 1, LIST:PTRE 1, LIST:SLay 6, LIST:gpuG 1, Utf8 1, acer 1, adfr 1, cdrp 1, cpid 1, fcid 1, fdta 1, fiac 23, fidi 1, fifl 23, fimr 1, fiop 23, fipc 23, fipl 1, fips 4, fits 1, fitt 1, fivc 1, fivi 1, foac 23, fots 1, fott 1, fovc 1, fovi 1, ftts 23, fvdv 23, prda 1, qtlg 1, svap 1, wsnm 1, wsns 1
+[exit 0]
+
+$ nakkash import crates/nakkash-import/tests/fixtures/Star.aep -o star.json
+imported `Star`
+  14 mapped, 10 defaulted, 11 ignored, 0 unsupported, over 35 match names
+  ignored, drawing nothing:
+    it does not apply to the layer as it is (3D-only, or the unused half of a position) (11)
+  slots to vary: 0 text, 2 colour, 0 media, 0 placeholder, 1 timing
+  unsupported: none
+  wrote star.json
+[exit 0]
+
+$ nakkash edit star.json 'scene $accent=#CFE6FF'
+OK 2
+[exit 0]
+
+# twice the size, for 2x screens: the canvas, the layer's position and its scale
+$ nakkash edit star.json 'scene size=800x800' 'shape-layer-1 position=[406,416]' 'shape-layer-1 scale=2'
+OK 2
+[exit 0]
+
+$ nakkash render star.json --frames 0-143 --out star.mp4
+144 frames written to star.mp4 (H.264, web, 800x800, 60 fps, 2.4 s)
+[exit 0]
+
+$ nakkash render star.json --frame 0 --out star-0
+1 frame written to star-0
+[exit 0]
