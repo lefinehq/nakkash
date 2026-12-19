@@ -43,32 +43,36 @@ const PROOF = "site/proof/agent-loop.txt";
  * binary. The ids keep the order the page shows them in.
  */
 export const LOOP: { id: string; kind: "in" | "out" | "fix"; value: string }[] = [
-  { id: "loop.check", kind: "in", value: "$ nakkash check launch.json" },
-  { id: "loop.check.out", kind: "out", value: "OK 12" },
-  { id: "loop.edit", kind: "in", value: `$ nakkash edit launch.json 'card at="center 1300"'` },
-  { id: "loop.edit.out", kind: "fix", value: `E offscreen card 16-149f +472px; fix: card at="center 774"` },
-  { id: "loop.fix", kind: "in", value: `$ nakkash edit launch.json 'card at="center 774"'` },
-  { id: "loop.fix.out", kind: "out", value: "OK 10" },
-  { id: "loop.at", kind: "in", value: "$ nakkash at launch.json 1s card" },
-  { id: "loop.at.out", kind: "out", value: "card x=960 y=774 w=300 h=400" },
-  { id: "loop.render", kind: "in", value: "$ nakkash render launch.json --out launch.mp4" },
+  { id: "loop.check", kind: "in", value: "$ nakkash check kinetic-type.json" },
+  { id: "loop.check.out", kind: "out", value: "OK 30" },
+  { id: "loop.edit", kind: "in", value: `$ nakkash edit kinetic-type.json 'has-a-job at="center 1000"'` },
+  { id: "loop.edit.out", kind: "fix", value: `E offscreen has-a-job 0-86f +25px; fix: has-a-job at="center 921"` },
+  { id: "loop.fix", kind: "in", value: `$ nakkash edit kinetic-type.json 'has-a-job at="center 921"'` },
+  { id: "loop.fix.out", kind: "out", value: "OK 23" },
+  { id: "loop.at", kind: "in", value: "$ nakkash at kinetic-type.json 1s has-a-job" },
+  { id: "loop.at.out", kind: "out", value: "has-a-job x=960 y=921 w=752.23 h=203.27" },
+  { id: "loop.render", kind: "in", value: "$ nakkash render kinetic-type.json --out kinetic-type.mp4" },
   {
     id: "loop.render.out",
     kind: "out",
-    value: "150 frames written to launch.mp4 (H.264, web, 1920x1080, 30 fps, 5 s)",
+    value: "300 frames written to kinetic-type.mp4 (H.264, web, 1920x1080, 30 fps, 10 s)",
   },
 ];
 
 const GUIDE = "docs/guide/first-render.md";
-const MEASURED = "30 frames of a 1920x1080 scene drawn in 72 ms";
+const MEASURE = "site/proof/engine-measure.txt";
+const MEASURED = "kinetic-type 30 frames at 1920x1080 on one thread drawn in 1.1 s";
 const ENGINE_MEDIA = "site/proof/engine-media.txt";
 
 const STATIC: Record<string, Entry> = {
   ...Object.fromEntries(LOOP.map((l) => [l.id, { value: l.value, source: PROOF }])),
-  // The engine section: the one measurement the first-render guide records.
-  "engine.frames": { value: "30", source: GUIDE, quote: MEASURED },
-  "engine.size": { value: "1920x1080", source: GUIDE, quote: MEASURED },
-  "engine.ms": { value: "72 ms", source: GUIDE, quote: MEASURED },
+  // The engine section's measurement: 30 frames of examples/advanced/kinetic-type.json at 1920x1080 drawn on one thread, the
+  // `render` step of `--timings`, the fastest of nine runs (site/proof/engine-measure.txt has every run, the median and the
+  // spread). Until 2026-12-20 it was the first-render guide's 72 ms for examples/launch.json; a number never pairs with frames
+  // of another scene.
+  "engine.frames": { value: "30", source: MEASURE, quote: MEASURED },
+  "engine.size": { value: "1920x1080", source: MEASURE, quote: MEASURED },
+  "engine.draw": { value: "1.1 s", source: MEASURE, quote: MEASURED },
   // Codec names with digits in them, as the guide names them.
   "codec.h264": { value: "H.264", source: GUIDE },
   "codec.av1": { value: "AV1", source: GUIDE },

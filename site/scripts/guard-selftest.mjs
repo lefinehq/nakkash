@@ -35,15 +35,15 @@ if (base.length) {
 
 const plants = [
   // 2026-12-19: a derived ledger value must be the quotient it names. The landing shows none since the Engine cards' l3 port
-  // dropped "2.4 ms a frame, on average", so the plant adds one: engine.ms over engine.size is not 2.4.
+  // dropped "2.4 ms a frame, on average", so the plant adds one: engine.draw over engine.size is not 2.4.
   {
     what: "a derived number that is not its quotient",
     plant: (d) => {
       const f = join(d, "numbers.json"), j = JSON.parse(readFileSync(f, "utf8"));
-      j.entries["planted.derived"] = { ...j.entries["engine.ms"], value: "2.4 ms", derive: "engine.ms / engine.size" };
+      j.entries["planted.derived"] = { ...j.entries["engine.draw"], value: "2.4 s", derive: "engine.draw / engine.size" };
       writeFileSync(f, JSON.stringify(j));
     },
-    expect: /planted\.derived = .* but engine\.ms \/ engine\.size is/,
+    expect: /planted\.derived = .* but engine\.draw \/ engine\.size is/,
   },
   {
     what: "a border outside the hairline tokens",

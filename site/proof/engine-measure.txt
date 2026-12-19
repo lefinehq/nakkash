@@ -1,0 +1,66 @@
+# The Engine card's measurement (2026-12-20): how long nakkash takes to draw 30 frames of examples/advanced/kinetic-type.json
+# at 1920x1080 on one thread. Taken the way the first-render guide's 72 ms was and the way the repository measures frame times
+# (docs/research/2026-11-18-gpu-backend.md): the `render` step of `--timings`, drawing only (the `encode` step is printed apart),
+# with `--threads 1`, the fastest of the runs. The frames are 0 to 29, as in the guide's step 5.
+# Machine: Apple M4 Max (10 performance cores), shared with other work (load average 20 to 47 during the runs, printed per run).
+# Binary: the release build in the nakkash-launch worktree, built 2026-12-20 00:15 (+03:00) from 567895b7.
+# examples/launch.json is measured in the same runs as a control: the guide recorded 72 ms for it.
+#
+# kinetic-type: fastest 1108.20 ms, median 1524.31 ms, slowest 1930.67 ms over 9 runs
+# launch (control): fastest 65.49 ms, median 112.89 ms, slowest 143.15 ms over 9 runs
+# Shown on the landing as the fastest, rounded: kinetic-type 30 frames at 1920x1080 on one thread drawn in 1.1 s
+#
+$ nakkash render examples/advanced/kinetic-type.json --frames 0-29 --threads 1 --timings --out /tmp/nkm/m.mp4   # run 1, load 24.85
+30 frames written to /tmp/nkm/m.mp4 (H.264, web, 1920x1080, 30 fps, 1 s)
+timings read=0.06ms parse=0.43ms fonts=0.08ms compile=0.48ms evaluate=6.23ms display=0.66ms render=1503.51ms encode=416.49ms
+$ nakkash render examples/launch.json --frames 0-29 --threads 1 --timings --out /tmp/nkm/m.mp4   # run 1, load 24.85
+30 frames written to /tmp/nkm/m.mp4 (H.264, web, 1920x1080, 30 fps, 1 s)
+timings read=0.27ms parse=0.20ms fonts=0.15ms compile=0.62ms evaluate=0.38ms display=0.39ms render=84.89ms encode=383.16ms
+$ nakkash render examples/advanced/kinetic-type.json --frames 0-29 --threads 1 --timings --out /tmp/nkm/m.mp4   # run 2, load 23.90
+30 frames written to /tmp/nkm/m.mp4 (H.264, web, 1920x1080, 30 fps, 1 s)
+timings read=0.06ms parse=0.38ms fonts=0.06ms compile=0.41ms evaluate=6.60ms display=0.80ms render=1930.67ms encode=408.13ms
+$ nakkash render examples/launch.json --frames 0-29 --threads 1 --timings --out /tmp/nkm/m.mp4   # run 2, load 23.90
+30 frames written to /tmp/nkm/m.mp4 (H.264, web, 1920x1080, 30 fps, 1 s)
+timings read=0.08ms parse=0.18ms fonts=0.09ms compile=0.52ms evaluate=0.46ms display=0.43ms render=112.89ms encode=568.11ms
+$ nakkash render examples/advanced/kinetic-type.json --frames 0-29 --threads 1 --timings --out /tmp/nkm/m.mp4   # run 3, load 23.90
+30 frames written to /tmp/nkm/m.mp4 (H.264, web, 1920x1080, 30 fps, 1 s)
+timings read=0.07ms parse=0.47ms fonts=0.11ms compile=0.79ms evaluate=6.79ms display=0.63ms render=1760.66ms encode=426.03ms
+$ nakkash render examples/launch.json --frames 0-29 --threads 1 --timings --out /tmp/nkm/m.mp4   # run 3, load 23.03
+30 frames written to /tmp/nkm/m.mp4 (H.264, web, 1920x1080, 30 fps, 1 s)
+timings read=0.11ms parse=0.24ms fonts=0.09ms compile=0.30ms evaluate=0.51ms display=0.45ms render=117.98ms encode=466.54ms
+$ nakkash render examples/advanced/kinetic-type.json --frames 0-29 --threads 1 --timings --out /tmp/nkm/m.mp4   # run 4, load 23.03
+30 frames written to /tmp/nkm/m.mp4 (H.264, web, 1920x1080, 30 fps, 1 s)
+timings read=0.31ms parse=1.25ms fonts=0.09ms compile=0.54ms evaluate=5.14ms display=0.60ms render=1270.01ms encode=389.98ms
+$ nakkash render examples/launch.json --frames 0-29 --threads 1 --timings --out /tmp/nkm/m.mp4   # run 4, load 23.03
+30 frames written to /tmp/nkm/m.mp4 (H.264, web, 1920x1080, 30 fps, 1 s)
+timings read=0.09ms parse=0.17ms fonts=0.14ms compile=0.48ms evaluate=0.86ms display=0.53ms render=143.15ms encode=550.85ms
+$ nakkash render examples/advanced/kinetic-type.json --frames 0-29 --threads 1 --timings --out /tmp/nkm/m.mp4   # run 5, load 23.03
+30 frames written to /tmp/nkm/m.mp4 (H.264, web, 1920x1080, 30 fps, 1 s)
+timings read=0.08ms parse=0.61ms fonts=0.13ms compile=1.06ms evaluate=6.77ms display=0.72ms render=1738.77ms encode=446.83ms
+$ nakkash render examples/launch.json --frames 0-29 --threads 1 --timings --out /tmp/nkm/m.mp4   # run 5, load 21.82
+30 frames written to /tmp/nkm/m.mp4 (H.264, web, 1920x1080, 30 fps, 1 s)
+timings read=0.09ms parse=0.16ms fonts=0.07ms compile=0.27ms evaluate=0.56ms display=0.54ms render=124.82ms encode=463.75ms
+$ nakkash render examples/advanced/kinetic-type.json --frames 0-29 --threads 1 --timings --out /tmp/nkm/m.mp4   # run 6, load 21.82
+30 frames written to /tmp/nkm/m.mp4 (H.264, web, 1920x1080, 30 fps, 1 s)
+timings read=0.10ms parse=0.83ms fonts=0.10ms compile=1.10ms evaluate=6.02ms display=0.72ms render=1924.88ms encode=476.52ms
+$ nakkash render examples/launch.json --frames 0-29 --threads 1 --timings --out /tmp/nkm/m.mp4   # run 6, load 21.82
+30 frames written to /tmp/nkm/m.mp4 (H.264, web, 1920x1080, 30 fps, 1 s)
+timings read=0.03ms parse=0.27ms fonts=0.10ms compile=0.32ms evaluate=0.29ms display=0.28ms render=65.49ms encode=259.46ms
+$ nakkash render examples/advanced/kinetic-type.json --frames 0-29 --threads 1 --timings --out /tmp/nkm/m.mp4   # run 7, load 21.82
+30 frames written to /tmp/nkm/m.mp4 (H.264, web, 1920x1080, 30 fps, 1 s)
+timings read=0.03ms parse=0.37ms fonts=0.07ms compile=0.50ms evaluate=4.19ms display=0.50ms render=1108.20ms encode=255.89ms
+$ nakkash render examples/launch.json --frames 0-29 --threads 1 --timings --out /tmp/nkm/m.mp4   # run 7, load 20.40
+30 frames written to /tmp/nkm/m.mp4 (H.264, web, 1920x1080, 30 fps, 1 s)
+timings read=0.04ms parse=0.13ms fonts=0.05ms compile=0.24ms evaluate=0.32ms display=0.31ms render=76.48ms encode=299.09ms
+$ nakkash render examples/advanced/kinetic-type.json --frames 0-29 --threads 1 --timings --out /tmp/nkm/m.mp4   # run 8, load 20.40
+30 frames written to /tmp/nkm/m.mp4 (H.264, web, 1920x1080, 30 fps, 1 s)
+timings read=0.06ms parse=0.37ms fonts=0.09ms compile=0.48ms evaluate=6.19ms display=0.62ms render=1524.31ms encode=372.33ms
+$ nakkash render examples/launch.json --frames 0-29 --threads 1 --timings --out /tmp/nkm/m.mp4   # run 8, load 20.40
+30 frames written to /tmp/nkm/m.mp4 (H.264, web, 1920x1080, 30 fps, 1 s)
+timings read=0.08ms parse=0.38ms fonts=0.08ms compile=0.28ms evaluate=0.51ms display=0.48ms render=130.83ms encode=505.62ms
+$ nakkash render examples/advanced/kinetic-type.json --frames 0-29 --threads 1 --timings --out /tmp/nkm/m.mp4   # run 9, load 20.40
+30 frames written to /tmp/nkm/m.mp4 (H.264, web, 1920x1080, 30 fps, 1 s)
+timings read=0.08ms parse=0.43ms fonts=0.11ms compile=0.60ms evaluate=4.70ms display=0.54ms render=1218.79ms encode=351.95ms
+$ nakkash render examples/launch.json --frames 0-29 --threads 1 --timings --out /tmp/nkm/m.mp4   # run 9, load 19.16
+30 frames written to /tmp/nkm/m.mp4 (H.264, web, 1920x1080, 30 fps, 1 s)
+timings read=0.04ms parse=0.14ms fonts=0.06ms compile=0.25ms evaluate=0.35ms display=0.33ms render=73.32ms encode=290.44ms

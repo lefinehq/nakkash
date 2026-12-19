@@ -9,8 +9,8 @@ const PH = import.meta.glob<string>("../../assets/icons-ph/*-fill.svg", { query:
 const ph = (n: string) =>
   PH[`../../assets/icons-ph/${n}-fill.svg`].replace("<svg ", '<svg class="ix" aria-hidden="true" ').replace(' fill="currentColor"', "");
 
-// The readout, straight from the ledger ("72 ms"): the digits count up, the unit stays put.
-const [MS, UNIT] = entry("engine.ms").value.split(" ");
+// The readout, straight from the ledger ("1.1 s"): the figure counts up, the unit stays put.
+const [MS, UNIT] = entry("engine.draw").value.split(" ");
 
 /** A container name, with its ledger id when it has a digit in it. */
 const Ext = ({ ext }: { ext: string }) => <span class="en-ce" data-n={ENGINE.extIds[ext] || undefined}>{ext}</span>;
@@ -38,12 +38,12 @@ const Glass = () => (
  *
  * Each card is a square of depth: one soft ice bloom far back, a dim back panel holding something nakkash really drew, and a
  * glossy front panel holding the product's own UI, catching the bloom on its top edge, the back panel faintly reflected in it.
- * - Renders: the codec menu, in front of a frame of `examples/launch.json` (frame 29, the guide's first render).
+ * - Renders: the codec menu, in front of a frame of `examples/advanced/kinetic-type.json` (frame 180), the landing's example.
  * - Imports: `Star.aep`'s layer tree as `nakkash inspect` reads it, in front of the star nakkash draws from it.
- * - Measured: the readout at the ledger's 72 ms, in front of the 30 frames that measurement drew (`launch.json` 0 to 29).
+ * - Measured: the readout at the ledger's draw time, in front of the 30 frames that measurement drew (kinetic-type 0 to 29).
  * The media and the commands that made them are in `site/proof/engine-media.txt`.
  *
- * Everything is in the page as rendered and settled: H.264 picked, the path selected, 72 ms with its 30 frames drawn.
+ * Everything is in the page as rendered and settled: H.264 picked, the path selected, the draw time with its 30 frames drawn.
  * `behaviour/engine.js`, loaded when the cards come into view, runs them (the codec stepping, the selection stepping, the star
  * playing, the frames drawn as the count lands on 72, all paused off screen) and loads `behaviour/engine-light.js`, the light.
  */
@@ -138,7 +138,7 @@ export const Engine = component$(() => {
           </div>
           <div class="en-fp en-fm">
             <Glass />
-            <p class="en-v" data-n="engine.ms">
+            <p class="en-v" data-n="engine.draw">
               {/* --dw holds the final digit count, so the unit never moves while the count runs (CLS 0) */}
               <b class="en-d" style={{ "--dw": MS.length }}>{MS}</b>
               <small>{" " + UNIT}</small>

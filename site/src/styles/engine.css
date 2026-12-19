@@ -119,7 +119,7 @@
 .en-gy .ix { width: 1em; height: 1em; fill: var(--ink-3); transition: fill var(--t-light) var(--ease), filter var(--t-light) var(--ease); }
 .en-tree li.sel .ix { fill: var(--acc); filter: drop-shadow(0 0 4px oklch(.8 .1 235 / .7)); }
 
-/* ---------------------------------------------------------------- measured: 72 ms over the 30 frames it drew */
+/* ---------------------------------------------------------------- measured: the draw time over the 30 frames it drew */
 .en-cm .en-th { --bx: 6.25; --by: 1.5; --bw: 20.85; --bh: 10.72; --fx: 1.75; --fy: 11.5; --fw: 12.5; --lx: .78; --ly: .5; --lr: .32;
   --rf: url(/media/engine/frames.webp); }
 .en-grid { background: var(--bg-2); }

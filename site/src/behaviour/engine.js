@@ -7,10 +7,10 @@
 //   holds it for 3.5 s.
 // - Imports (7.2 s): the selection steps down Star.aep's tree, composition to path, one layer every 1.5 s; the star nakkash drew
 //   from it plays behind at a little over half speed, fades, and starts again with the tree.
-// - Measured (9 s): the digits count up on a critically damped spring and land on the ledger's 72 (the text the page was rendered
-//   with is written back exactly); the 30 frames light in order and the line under the number fills on the same spring. It holds,
+// - Measured (9 s): the digits count up on a critically damped spring and land on the ledger's value (the text the page was rendered
+//   with is written back exactly, in its own decimals); the 30 frames light in order and the line under the number fills on the same spring. It holds,
 //   fades, and counts again.
-// Reduced motion shows everything settled (H.264, the path, 72 ms with its frames drawn) and nothing moves; the star shows its
+// Reduced motion shows everything settled (H.264, the path, the draw time with its frames drawn) and nothing moves; the star shows its
 // first frame. `behaviour/engine-light.js` (the bloom) is loaded the first time the cards are seen.
 
 const RM = matchMedia('(prefers-reduced-motion: reduce)');
@@ -93,14 +93,16 @@ export function wireEngine(root) {
   // ---------------------------------------------------------------- measured
   {
     const card = root.querySelector('.en-cm'), val = card.querySelector('.en-v'), dig = card.querySelector('.en-d');
-    const FINAL = dig.textContent, TO = Number(FINAL), COUNT = 1900, FADE = 7400, BACK = 800;
+    // the figure's own decimals ("1.1"), so every step of the count is written the way the ledger writes the value
+    const FINAL = dig.textContent, TO = Number(FINAL), DP = (FINAL.split('.')[1] || '').length, COUNT = 1900, FADE = 7400, BACK = 800;
+    const ZERO = (0).toFixed(DP);
     const T = timeline(9000);
     let shown = FINAL, pShown = -1;
     // everything is a function of the card's clock, so a count left off screen resumes where it was
     const show = () => {
       const c = T.clock;
       let p, txt;
-      if (c < COUNT) { p = spring(c / COUNT); txt = c / COUNT >= 1 ? FINAL : String(Math.round(p * TO)); }
+      if (c < COUNT) { p = spring(c / COUNT); txt = c / COUNT >= 1 ? FINAL : (p * TO).toFixed(DP); }
       else if (c < FADE) { p = 1; txt = FINAL; }
       else { p = 1 - ease((c - FADE) / BACK); txt = FINAL; }
       if (txt !== shown) dig.textContent = shown = txt;
@@ -110,7 +112,7 @@ export function wireEngine(root) {
     T.at(1, () => { val.style.opacity = ''; });
     T.at(FADE, () => { val.style.opacity = '0'; });
     card.__show = show;
-    if (!RM.matches) { card.style.setProperty('--p', '0'); dig.textContent = shown = '0'; pShown = 0; val.style.transition = 'opacity .3s var(--ease)'; }
+    if (!RM.matches) { card.style.setProperty('--p', '0'); dig.textContent = shown = ZERO; pShown = 0; val.style.transition = 'opacity .3s var(--ease)'; }
     lines.push(T);
   }
 
