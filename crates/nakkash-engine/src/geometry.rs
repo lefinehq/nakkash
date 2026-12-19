@@ -326,6 +326,14 @@ fn layout_of<'g>(graph: &'g SceneGraph, text: &StoredText) -> Result<&'g TextLay
 
 /// Both layouts' lines, side by side.
 fn lines(text: &StoredText, layout: &TextLayout) -> Vec<LineCheck> {
+    if layout.lines.is_empty()
+        && let [line] = text.lines.as_slice()
+        && line.segments.iter().map(|s| s.characters).sum::<usize>() <= 1
+        && line.segments.iter().map(|s| s.width).sum::<f64>() == 0.0
+    {
+        // An empty text stores a single placeholder line for its closing break.
+        return Vec::new();
+    }
     let stored: Vec<LineGeometry> = text
         .lines
         .iter()

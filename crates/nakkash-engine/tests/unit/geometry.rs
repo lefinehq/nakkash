@@ -174,3 +174,44 @@ fn the_written_size_of_a_fitted_text_leaves_its_fit_out() {
     assert!(written_text_size(scene, &at("box"), &mut typesetter).is_err());
     assert!(written_text_size(scene, &at("ghost"), &mut typesetter).is_err());
 }
+
+#[test]
+fn an_empty_text_matches_a_single_empty_stored_line() {
+    let session: Session = r#"{"nakkash":1,"size":"200x200","fps":10,"dur":"1s",
+"layers":[{"id":"empty","text":"","font":"InterVariable 40"}]}"#
+        .parse()
+        .unwrap();
+    let stored_line = |characters: usize, width: f64| nakkash_import::ComposedLine {
+        origin: [0.0, 0.0],
+        baseline: 0.0,
+        segments: vec![nakkash_import::ComposedSegment {
+            origin: [0.0, 0.0],
+            width,
+            characters,
+            glyphs: vec![3],
+            advances: Vec::new(),
+        }],
+    };
+    let text = |lines: Vec<nakkash_import::ComposedLine>| StoredText {
+        layer: nakkash_format::Address::written(None, "empty".parse().unwrap()),
+        lines,
+    };
+    let match_one = session
+        .text_geometry(&[text(vec![stored_line(1, 0.0)])])
+        .unwrap();
+    assert!(match_one.texts[0].lines.is_empty());
+    assert_eq!(match_one.failing().count(), 0);
+
+    let wider = session
+        .text_geometry(&[text(vec![stored_line(1, 5.0)])])
+        .unwrap();
+    assert_eq!(wider.failing().count(), 1);
+    let extra_chars = session
+        .text_geometry(&[text(vec![stored_line(2, 0.0)])])
+        .unwrap();
+    assert_eq!(extra_chars.failing().count(), 1);
+    let two_lines = session
+        .text_geometry(&[text(vec![stored_line(1, 0.0), stored_line(1, 0.0)])])
+        .unwrap();
+    assert_eq!(two_lines.failing().count(), 1);
+}

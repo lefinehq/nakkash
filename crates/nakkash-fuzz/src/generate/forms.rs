@@ -11,7 +11,9 @@
 //! [D103]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D103-bugs-are-shrunk-to-minimal-scenes-by-delta-debugging-and.md
 
 use nakkash_format::shorthand::MATTE_MODES;
-use nakkash_format::text::{ALIGNS, ANCHORS_BY, CAPS, KERNINGS, PAINT_ORDERS, PAINTS_ACROSS};
+use nakkash_format::text::{
+    ALIGNS, ANCHORS_BY, CAPS, KERNINGS, PAINT_ORDERS, PAINTS_ACROSS, SCRIPTS,
+};
 use nakkash_format::{BLEND_MODES, key};
 
 /// How a key's value is written.
@@ -353,7 +355,7 @@ pub fn matte_modes() -> Vec<&'static str> {
 const LANGS: [&str; 6] = ["en", "tr", "de", "pt-BR", "ar", "ja"];
 
 /// The text style keys, in `STYLE_KEYS` order.
-pub const STYLE: [Row; 31] = [
+pub const STYLE: [Row; 32] = [
     draw("font", Form::Font, 0.3),
     draw("italic", Form::Flag, 0.2),
     draw("fill", Form::Colour, 0.4),
@@ -367,6 +369,7 @@ pub const STYLE: [Row; 31] = [
     draw("leading", Form::Leading, 0.2),
     draw("baseline", Form::Number(-30.0, 30.0), 0.1),
     draw("caps", Form::Choice(|| names(&CAPS)), 0.15),
+    draw("script", Form::Choice(|| names(&SCRIPTS)), 0.1),
     draw("faux-bold", Form::Flag, 0.1),
     draw("faux-italic", Form::Flag, 0.1),
     draw("lang", Form::Choice(|| LANGS.to_vec()), 0.1),

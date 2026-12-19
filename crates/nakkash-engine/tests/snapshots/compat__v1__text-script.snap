@@ -1,0 +1,12 @@
+---
+source: crates/nakkash-engine/tests/compat.rs
+expression: meaning
+---
+frame 0: f3c943b2c312674e
+  scripts [1 0 0 1 180 128.28] 180,105 | 0,-23.28 | 1,1 | 0 | 1 | 1
+
+frame 11: f3c943b2c312674e
+  scripts [1 0 0 1 180 128.28] 180,105 | 0,-23.28 | 1,1 | 0 | 1 | 1
+
+frame 23: f3c943b2c312674e
+  scripts [1 0 0 1 180 128.28] 180,105 | 0,-23.28 | 1,1 | 0 | 1 | 1

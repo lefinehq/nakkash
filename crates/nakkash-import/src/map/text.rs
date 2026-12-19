@@ -428,33 +428,39 @@ impl Walk<'_> {
 
     /// Reports the character and paragraph features the scene has no key for.
     fn unsupported_style(&mut self, document: &TextDocument, place: &Place<'_>) {
-        let mut found: Vec<&str> = Vec::new();
-        document
-            .characters
-            .iter()
-            .map(|run| &run.style)
-            .for_each(|style| {
-                if style.baseline_option != BaselineOption::Normal {
-                    found.push("superscript and subscript");
-                }
-                if style.tsume != 0.0 {
-                    found.push("tsume");
-                }
-                if let Kerning::Other(_) = style.kerning {
-                    found.push("a kerning the scene does not have (the font's is kept)");
-                }
-            });
-        document.paragraphs.iter().for_each(|run| {
-            if run.style.leading_type != LeadingType::Roman {
-                found.push("leading measured top to top");
-            }
-        });
-        found.sort_unstable();
-        found.dedup();
-        found
+        unsupported_features(document)
             .into_iter()
             .for_each(|what| self.mapping.unsupported(&place.at, what));
     }
+}
+
+/// The character and paragraph features of `document` that the scene has no
+/// key for, sorted and deduplicated.
+fn unsupported_features(document: &TextDocument) -> Vec<&'static str> {
+    let mut found: Vec<&str> = Vec::new();
+    document
+        .characters
+        .iter()
+        .map(|run| &run.style)
+        .for_each(|style| {
+            if let BaselineOption::Other(_) = style.baseline_option {
+                found.push("a baseline option the scene does not have");
+            }
+            if style.tsume != 0.0 {
+                found.push("tsume");
+            }
+            if let Kerning::Other(_) = style.kerning {
+                found.push("a kerning the scene does not have (the font's is kept)");
+            }
+        });
+    document.paragraphs.iter().for_each(|run| {
+        if run.style.leading_type != LeadingType::Roman {
+            found.push("leading measured top to top");
+        }
+    });
+    found.sort_unstable();
+    found.dedup();
+    found
 }
 
 impl Walk<'_> {
@@ -592,6 +598,12 @@ fn character(style: &CharacterStyle) -> Vec<(&'static str, Json)> {
         Caps::Normal | Caps::Other(_) => "normal",
     };
     keys.push(("caps", json!(caps)));
+    let script = match style.baseline_option {
+        BaselineOption::Superscript => "superscript",
+        BaselineOption::Subscript => "subscript",
+        BaselineOption::Normal | BaselineOption::Other(_) => "normal",
+    };
+    keys.push(("script", json!(script)));
     keys.push(("faux-bold", json!(style.faux_bold)));
     keys.push(("faux-italic", json!(style.faux_italic)));
     keys

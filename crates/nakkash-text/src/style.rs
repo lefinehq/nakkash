@@ -59,6 +59,18 @@ pub enum Fit {
 /// The size of synthesised small capitals when nothing says otherwise.
 pub const SMALL_CAPS_SCALE: f64 = 0.7;
 
+/// The size scale applied to superscript characters.
+pub const SUPERSCRIPT_SCALE: f64 = 0.583;
+
+/// The upward baseline shift of a superscript character, as a fraction of the unscaled font size.
+pub const SUPERSCRIPT_SHIFT: f64 = 0.333;
+
+/// The size scale applied to subscript characters.
+pub const SUBSCRIPT_SCALE: f64 = 0.583;
+
+/// The baseline shift of a subscript character, as a fraction of the unscaled font size.
+pub const SUBSCRIPT_SHIFT: f64 = -0.333;
+
 /// The space faux bold adds after each character, in thousandths of an em,
 /// as tracking does: the thickened glyphs need room. Fitted over the
 /// corpus's stored layouts: 69 faux bold lines from 25 to 218 px in nine
@@ -261,6 +273,8 @@ pub struct CharacterStyle {
     pub baseline_shift: f64,
     /// Capitals.
     pub caps: Caps,
+    /// Baseline script position: normal, superscript or subscript.
+    pub script: Script,
     /// Whether a bold is synthesised: layout adds [`FAUX_BOLD_TRACKING`]
     /// after each character, and the renderer thickens the glyphs.
     pub faux_bold: bool,
@@ -285,6 +299,7 @@ impl CharacterStyle {
             leading: Leading::Auto,
             baseline_shift: 0.0,
             caps: Caps::Normal,
+            script: Script::Normal,
             faux_bold: false,
             faux_italic: false,
             lang: None,
@@ -342,6 +357,38 @@ pub enum Caps {
     All,
     /// Every letter becomes a small capital.
     AllSmall,
+}
+
+/// Baseline script position.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum Script {
+    /// On the baseline at the style's size.
+    #[default]
+    Normal,
+    /// Reduced and shifted up above the baseline.
+    Superscript,
+    /// Reduced and shifted down below the baseline.
+    Subscript,
+}
+
+impl Script {
+    /// Factor applied to the font size and tracking.
+    pub const fn scale(self) -> f64 {
+        match self {
+            Script::Normal => 1.0,
+            Script::Superscript => SUPERSCRIPT_SCALE,
+            Script::Subscript => SUBSCRIPT_SCALE,
+        }
+    }
+
+    /// Upward baseline shift as a fraction of the unscaled font size.
+    pub const fn shift(self) -> f64 {
+        match self {
+            Script::Normal => 0.0,
+            Script::Superscript => SUPERSCRIPT_SHIFT,
+            Script::Subscript => SUBSCRIPT_SHIFT,
+        }
+    }
 }
 
 /// The style of a paragraph.

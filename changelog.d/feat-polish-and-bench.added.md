@@ -1,0 +1,2 @@
+- Text `script` style (`normal`, `superscript`, `subscript`) mapping BaselineOption runs with `0.583` size/tracking scale and `±0.333` em baseline shift ([D216](docs/design/decisions/D216-optical-kerning-soft-minimum-and-text-layout-refinements.md)).
+- Height-matched shifted Log-Sum-Exp optical kerning, multi-run maximum line leading, and empty-text placeholder geometry matching ([D216](docs/design/decisions/D216-optical-kerning-soft-minimum-and-text-layout-refinements.md)).

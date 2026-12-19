@@ -110,3 +110,18 @@ fn an_empty_run_between_two_others_does_not_hide_them() {
     assert_eq!(runs.len(), 1);
     assert_eq!(runs[0]["range"], json!([3, 11]));
 }
+
+#[rstest]
+#[case::normal(BaselineOption::Normal, None)]
+#[case::superscript(BaselineOption::Superscript, Some("superscript"))]
+#[case::subscript(BaselineOption::Subscript, Some("subscript"))]
+fn baseline_option_maps_to_script_when_off_default(
+    #[case] option: BaselineOption,
+    #[case] expected: Option<&str>,
+) {
+    let keys = written(|style| style.baseline_option = option);
+    assert_eq!(value_of(&keys, "script"), expected.map(|v| json!(v)));
+    let mut doc = sample_document();
+    doc.characters[0].style.baseline_option = option;
+    assert!(unsupported_features(&doc).is_empty());
+}

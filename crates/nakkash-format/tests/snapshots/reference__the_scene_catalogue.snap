@@ -11437,6 +11437,12 @@ expression: text
       "on_layer": false
     },
     {
+      "name": "script",
+      "form": "`normal`, `superscript` or `subscript`",
+      "doc": "script position: on the baseline, or reduced and shifted as superscript or subscript",
+      "on_layer": false
+    },
+    {
       "name": "faux-bold",
       "form": "`true` or `false`",
       "doc": "thickens the glyphs, for a face without a bold",
