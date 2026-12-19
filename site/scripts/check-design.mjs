@@ -494,10 +494,10 @@ export function checkDesign({ DIST, pages, problems, repo }) {
   // d2b: the picked subline is two sentences, 23 words (what nakkash is,
   // then that the window is the engine); the cap moved from 15 to 24.
   const leadWords = words(lead.join(" "));
-  // 2026-12-19: Fatih removed the hero's subline; the title render and its
-  // second line ("Watch it render as you type.") carry the first screen and
-  // the meta description keeps the words. A subline stays optional, and
-  // capped when there is one.
+  // 2026-12-19: Fatih removed the hero's subline; the meta description keeps
+  // the words. 2026-12-20: the title's second line ("Watch it render as you
+  // type.") left with the subtitle renders, so the h1 is "Write a scene.". A
+  // subline stays optional, and capped when there is one.
   if (leadWords > 24) problems.push(`landing: the subline has ${leadWords} words; at most 24`);
 
   return `landing ${total} words and ${tool} of tool output (first screen ${first}, h1 ${h1Words} in ${h1Lines.length} lines, subline ${leadWords}), ${traced} numerals traced to the ledger, ${borders} off-token lines, ${inter} Inter, ${mono} mono outside code, ${dots} dots.`;
