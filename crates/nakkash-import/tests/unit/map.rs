@@ -2198,6 +2198,32 @@ mod effects {
         assert_eq!(what, ["highlights brightened before they spread"]);
     }
 
+    /// A compound blur takes its maximum as its blurriness; a map centred
+    /// on the layer and an inverted blur are settings.
+    #[test]
+    fn a_compound_blur_takes_its_maximum_and_its_map_settings() {
+        let import = imported(vec![group(
+            "ADBE Compound Blur",
+            vec![
+                Child::Property(number("ADBE Compound Blur-0002", 40.0)),
+                Child::Property(number("ADBE Compound Blur-0003", 0.0)),
+                Child::Property(number("ADBE Compound Blur-0004", 1.0)),
+            ],
+        )])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"][0];
+        assert_eq!(
+            *fx,
+            json!({"compound-blur":40,"placement":"center","inverted":"on"}),
+            "{fx}"
+        );
+        assert!(
+            import.mapping.unsupported.is_empty(),
+            "{:?}",
+            import.mapping.unsupported
+        );
+    }
+
     /// A mirror's centre is a point of the layer's effect space, a flat
     /// shape layer's composition from its top left (D120); one the project
     /// leaves out is its definition's, the right edge's middle.

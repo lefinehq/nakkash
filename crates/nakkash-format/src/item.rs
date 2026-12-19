@@ -2476,6 +2476,17 @@ pub static LENS_BLUR: Registry = Registry {
     ],
 };
 
+/// The properties of `compound-blur`.
+pub static COMPOUND_BLUR: Registry = Registry {
+    kind: "compound-blur",
+    rows: &[number(
+        "blurriness",
+        20.0,
+        Some((0.0, 4_000.0)),
+        "the most a pixel spreads, in px each way: where the map's level is 1",
+    )],
+};
+
 /// The properties of `bevel`.
 pub static BEVEL: Registry = Registry {
     kind: "bevel",
@@ -3954,7 +3965,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 73] = [
+pub static EFFECTS: [ItemKind; 74] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -5427,6 +5438,35 @@ pub static EFFECTS: [ItemKind; 73] = [
         pivots: None,
         timed: false,
         doc: "spreads each pixel over the shape of a lens's iris, by a map's levels or evenly",
+    },
+    ItemKind {
+        name: "compound-blur",
+        role: Role::Effect,
+        registry: &COMPOUND_BLUR,
+        primary: Primary::Property("blurriness"),
+        settings: &[
+            SettingSpec {
+                name: "placement",
+                choices: &["stretch", "center"],
+                default: "stretch",
+                doc: "how `map`'s box lies on the layer's: stretched over it, or centred on it",
+            },
+            SettingSpec {
+                name: "inverted",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "whether `map`'s luminance is taken from 1, so that dark parts blur most",
+            },
+        ],
+        input: Some(Input {
+            key: "map",
+            reads: Reads::Drawing,
+        }),
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "averages each pixel over a square `blurriness` times the luminance of a map \
+              there each way, evenly without one",
     },
     ItemKind {
         name: "drop-shadow",

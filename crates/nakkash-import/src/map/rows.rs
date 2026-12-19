@@ -730,6 +730,9 @@ const SHIFT_LEVELS: &[(i64, &str)] = &[
 /// A matte's box stretched over the layer's when their sizes differ, or
 /// centred on it.
 const MATTE_LAYS: &[(i64, &str)] = &[(0, "center"), (1, "stretch")];
+/// A blur map's box stretched over the layer's when their sizes differ
+/// (the checkbox on), or centred on it.
+const MAP_STRETCHES: &[(i64, &str)] = &[(1, "stretch"), (0, "center")];
 /// The levels a colour cycle's phase is read from, by the project's codes.
 const PHASE_LEVELS: &[(i64, &str)] = &[
     (1, "intensity"),
@@ -5892,6 +5895,40 @@ pub(super) static KINDS: &[Kind] = &[
             row(
                 "ADBE Force CPU GPU",
                 To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Compound Blur",
+        item: "compound-blur",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Compound Blur-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Compound Blur-0001", To::Input, Number, Absent),
+            row(
+                "ADBE Compound Blur-0002",
+                To::Prop("blurriness"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Compound Blur-0003",
+                To::Setting("placement", MAP_STRETCHES),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Compound Blur-0004",
+                To::Setting("inverted", OFF_ON),
                 Number,
                 Absent,
             ),

@@ -551,6 +551,10 @@ pub const PLANS: &[PlanSpec] = &[
         plan: |values, space| Plan::Lens(lens::lens_blur_plan(values, space)),
     },
     PlanSpec {
+        name: "compound-blur",
+        plan: |values, space| Plan::Lens(lens::compound_blur_plan(values, space)),
+    },
+    PlanSpec {
         name: "bevel",
         plan: |values, space| Plan::Bevel(light::bevel_plan(values, space)),
     },

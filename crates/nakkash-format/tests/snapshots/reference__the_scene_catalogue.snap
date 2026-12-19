@@ -8105,6 +8105,58 @@ expression: text
       "timed": false
     },
     {
+      "name": "compound-blur",
+      "role": "effect",
+      "doc": "averages each pixel over a square `blurriness` times the luminance of a map there each way, evenly without one",
+      "primary": {
+        "property": "blurriness"
+      },
+      "properties": [
+        {
+          "name": "blurriness",
+          "type": "number",
+          "rest": {
+            "value": "20"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            4000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the most a pixel spreads, in px each way: where the map's level is 1"
+        }
+      ],
+      "settings": [
+        {
+          "name": "placement",
+          "choices": [
+            "stretch",
+            "center"
+          ],
+          "default": "stretch",
+          "doc": "how `map`'s box lies on the layer's: stretched over it, or centred on it"
+        },
+        {
+          "name": "inverted",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "whether `map`'s luminance is taken from 1, so that dark parts blur most"
+        }
+      ],
+      "input": {
+        "key": "map",
+        "reads": "drawing"
+      },
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "drop-shadow",
       "role": "effect",
       "doc": "draws the layer's shape as a soft shadow behind it",

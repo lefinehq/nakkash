@@ -519,3 +519,38 @@ fn bevels_match_on_a_large_grid() {
         &space(Affine::IDENTITY),
     );
 }
+
+#[test]
+fn compound_blurs_match_evenly_and_by_a_map() {
+    let pixels = pattern(131, 89, 75);
+    let map = pattern(131, 89, 76);
+    let even = space(Affine::IDENTITY);
+    let mut scaled = space(Affine::translate((6.5, -3.0)) * Affine::scale(1.3));
+    scaled.bounds = Some(nakkash_raster::kurbo::Rect::new(10.0, 5.0, 90.0, 60.0));
+    scaled.input = Some(nakkash_raster::Input::new(
+        map,
+        Some(nakkash_raster::kurbo::Rect::new(0.0, 0.0, 120.0, 70.0)),
+    ));
+    for (name, space) in [("even", &even), ("scaled", &scaled)] {
+        for (blurriness, stretch, inverted) in
+            [(0.4, true, false), (7.5, false, true), (20.0, true, true)]
+        {
+            let effect = Effect::new(
+                "compound-blur",
+                &[
+                    ("blurriness", ParamValue::Number(blurriness)),
+                    ("placement", ParamValue::Choice(u8::from(!stretch))),
+                    ("inverted", ParamValue::Choice(u8::from(inverted))),
+                ],
+            )
+            .expect("a compound blur");
+            effect_matches(
+                "compound-blur",
+                &format!("{name} blurriness {blurriness} stretch {stretch} inverted {inverted}"),
+                &effect,
+                &pixels,
+                space,
+            );
+        }
+    }
+}

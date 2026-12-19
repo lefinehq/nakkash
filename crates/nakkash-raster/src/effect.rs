@@ -3763,6 +3763,38 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "compound-blur",
+        params: &[
+            ParamSpec {
+                name: "blurriness",
+                default: ParamValue::Number(20.0),
+                range: Some((0.0, 4_000.0)),
+                choices: &[],
+                doc: "the most a pixel spreads, in px each way",
+            },
+            ParamSpec {
+                name: "placement",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["stretch", "center"],
+                doc: "how the map's box lies on the layer's",
+            },
+            ParamSpec {
+                name: "inverted",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "whether the map's luminance is taken from 1",
+            },
+        ],
+        doc: "averages each pixel over a square by a map's luminance",
+        reach: compound_blur_reach,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: lens::compound_blur,
+        },
+    },
+    EffectSpec {
         name: "drop-shadow",
         params: &[
             ParamSpec {
@@ -5796,6 +5828,12 @@ fn vector_reach(values: &[ParamValue]) -> Reach {
 /// its widest.
 fn lens_blur_reach(values: &[ParamValue]) -> Reach {
     Reach::Within(number_at(values, 0) * number_at(values, 2).max(1.0) + 1.0)
+}
+
+/// `compound-blur` reads as far as its square's sides, `blurriness` each
+/// way.
+fn compound_blur_reach(values: &[ParamValue]) -> Reach {
+    Reach::Within(number_at(values, 0).max(0.0) + 1.0)
 }
 
 /// `drop-shadow` falls `distance` away and spreads by its softness.
