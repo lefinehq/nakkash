@@ -1,5 +1,4 @@
-//! Strokes whose width changes along their length: After Effects' taper and
-//! wave ([D124]).
+//! Strokes whose width changes along their length: taper and wave ([D124]).
 //!
 //! A tapered stroke is drawn as a fill of its outline, which [`outline`]
 //! builds. Each line the stroke draws (an outline, or each dash of a dashed
@@ -13,7 +12,7 @@
 //! of a parallel outline would cross themselves and leave holes, is only
 //! covered twice.
 //!
-//! [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do.md
+//! [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-along-its-length.md
 
 use std::cell::Cell;
 use std::f64::consts::{PI, TAU};

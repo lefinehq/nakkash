@@ -1,1 +1,2 @@
 - Workspace version bumped to `1.0.0`, README/install/CLI/scene/rendering/compatibility documentation updated for `v1.0.0` (including prebuilt release archives, `nakkash codecs fetch`, and GPU memory/fallback flags), and the `v1.0.0` 198-sample macOS corpus fidelity scoreboard recorded in `docs/research/fidelity/README.md` and `docs/compatibility.md`.
+- Completed the D18 naming and path hygiene audit across public docs, scene catalogue docstrings, decision records (including renaming `D111`, `D117`, `D119`, and `D124`), changelog entries, skills, and crate comments.

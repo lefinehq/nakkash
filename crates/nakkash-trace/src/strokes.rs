@@ -38,7 +38,7 @@
 //!    than [`BLOB_SHARE`] of which no stroke covers is no line at all, and
 //!    is drawn whole as an outline.
 //!
-//! [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do.md
+//! [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-along-its-length.md
 
 use std::collections::BTreeMap;
 

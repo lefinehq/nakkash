@@ -9,6 +9,8 @@
 //!   files of their own, then runs `fix`.
 //! - `decisions next`: the number a new decision takes.
 //! - `decisions list`: every record's number, title and file.
+//! - `d18 check`: checks repository paths and text files for D18 naming
+//!   and machine-specific home-path leaks. CI's hygiene job runs it.
 //! - `changelog check [--base REV] [--head REV] [--waived]`: every fragment
 //!   is well formed and, given a base, the change since it adds a fragment
 //!   if it touches `crates/`. CI's hygiene job runs it on pull requests.
@@ -25,6 +27,7 @@
 //! seconds.
 
 mod changelog;
+mod d18;
 mod decisions;
 mod release;
 
@@ -46,6 +49,7 @@ fn main() -> ExitCode {
             records().map(|(names, _)| println!("D{}", decisions::next(&names)))
         }
         ["decisions", "list"] => decisions_list(),
+        ["d18", "check"] => d18_check(),
         ["changelog", "check", rest @ ..] => changelog_check(rest),
         ["changelog", "assemble", rest @ ..] => changelog_assemble(rest),
         ["release", "targets"] => release_targets(),
@@ -64,6 +68,7 @@ fn main() -> ExitCode {
 }
 
 const USAGE: &str = "usage: cargo xtask decisions check|fix|split|next|list
+       cargo xtask d18 check
        cargo xtask changelog check [--base REV] [--head REV] [--waived]
        cargo xtask changelog assemble [--release VERSION --date YYYY-MM-DD]
        cargo xtask release targets
@@ -246,6 +251,41 @@ fn decisions_list() -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+fn d18_check() -> Result<(), String> {
+    let listed = git(&["ls-files", "--cached", "--others", "--exclude-standard"])?;
+    let mut checked = 0usize;
+    let mut lines = Vec::new();
+    for path in listed.lines() {
+        if d18::is_skipped(path) {
+            continue;
+        }
+        let full = root().join(path);
+        if !full.is_file() {
+            continue;
+        }
+        for finding in d18::check_path(path) {
+            lines.push(d18::format_finding(&finding));
+        }
+        // Binary files are not valid UTF-8 and are skipped for text scanning.
+        let Ok(text) = fs::read_to_string(&full) else {
+            continue;
+        };
+        checked += 1;
+        for finding in d18::check_text(path, &text) {
+            lines.push(d18::format_finding(&finding));
+        }
+    }
+    if lines.is_empty() {
+        println!("{checked} text file(s) checked for D18 naming and path hygiene, 0 problem(s)");
+        return Ok(());
+    }
+    Err(format!(
+        "{}\n{} D18 hygiene problem(s)",
+        lines.join("\n"),
+        lines.len()
+    ))
 }
 
 /// The value after `flag` in `args`, if the flag is there.

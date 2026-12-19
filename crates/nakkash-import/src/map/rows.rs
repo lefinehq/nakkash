@@ -358,7 +358,7 @@ const DASH_ROWS: [Row; 7] = [
 /// The group of a stroke's taper, whose properties are the stroke's own
 /// ([D124]).
 ///
-/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do.md
+/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-along-its-length.md
 pub(super) const TAPER: &str = "ADBE Vector Stroke Taper";
 
 /// The group of a stroke's wave, whose properties are the stroke's own.

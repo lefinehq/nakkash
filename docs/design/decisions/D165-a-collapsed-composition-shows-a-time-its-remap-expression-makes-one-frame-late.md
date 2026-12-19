@@ -1,6 +1,6 @@
 ### D165. A collapsed composition shows a time its remap expression makes one frame late
 
-**Status:** accepted, 2026-12-14. Inferred from the corpus's references, not from After Effects' behaviour as documented or rendered for this purpose: revisit it with a fresh After Effects render (issue #414).
+**Status:** accepted, 2026-12-14. Inferred from the corpus's references, not from the reference renderer's behaviour as documented or rendered for this purpose: revisit it with a fresh reference render (issue #414).
 
 **Context.** The references of m622, m623 and m624, three samples of one template family, show their nested composition one frame of the composition it sits in (1/29.97 s) later than nakkash drew it (issue #414). In each, the layer that shows it collapses its transformations, and its time remap is an expression that builds the time from `time` and three sliders on the same layer, through `linear()` and `framesToTime()`: intro, hold and outro segments. Our import evaluates that expression as its maths says (about t × 1.001 over m623's intro), so the lag is not in our remap, nesting or frame rounding. The measurements are in the issue: the rig samples lag 0.95–1.12 frames (outline ring scale) and 0.82–1.00 frames (moving-pixel correlation); shifting m624's remap one frame later, as f(t − 1/fps), halves the moving-pixel error over its intro (42.2 → 19.3).
 
@@ -37,4 +37,4 @@ No cause is known. What sets the rig apart from every sample without lag is the 
 - A lag for every remap expression that reads `time`: m750 and the logo samples show none.
 - A lag tied to effects on the collapsed layer: m565's layer has effects too.
 
-**Revisit** with an After Effects render of m623's rig composition, frames 0–40, as shipped, then with collapse off, and with the expression replaced by its baked keys. If the fresh render is not late, the references came from another state of the projects and this rule goes; if collapse or the expression alone makes the difference, the rule narrows to it.
+**Revisit** with a fresh reference render of m623's rig composition, frames 0–40, as shipped, then with collapse off, and with the expression replaced by its baked keys. If the fresh render is not late, the references came from another state of the projects and this rule goes; if collapse or the expression alone makes the difference, the rule narrows to it.

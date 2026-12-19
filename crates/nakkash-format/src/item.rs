@@ -553,7 +553,7 @@ pub static STROKE: Registry = Registry {
 /// How far from one end of each line a stroke draws its taper reaches
 /// ([D124]), 0 at rest: no taper.
 ///
-/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do.md
+/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-along-its-length.md
 const fn taper_length(name: &'static str, end: &'static str) -> PropertySpec {
     number(
         name,
@@ -745,7 +745,7 @@ pub static GRADIENT_STROKE: Registry = Registry {
 
 /// What a stroke's taper lengths count ([D124]).
 ///
-/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do.md
+/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-along-its-length.md
 const TAPER_UNITS: SettingSpec = SettingSpec {
     name: "taper-units",
     choices: &["share", "px"],
@@ -818,7 +818,7 @@ pub static FILL_EFFECT: Registry = Registry {
             1.0,
             Some((0.0, 1.0)),
             "how opaque the filled layer stays, 0 to 1: the effect's result, colour and alpha, \
-             is faded by it, as After Effects' Fill fades its layer by its opacity",
+             is faded by it, as an imported fill fades its layer by its opacity",
         ),
     ],
 };
@@ -1083,7 +1083,7 @@ pub static PARTICLES: Registry = Registry {
             1.0 / 24.0,
             Some((0.0, 10.0)),
             "how far back in time a `line` particle reaches along its path, in seconds: \
-             one frame of the composition, as After Effects draws its lines",
+             one frame of the composition, as imported `.aep` line particles draw",
         ),
     ],
 };
@@ -5592,7 +5592,7 @@ pub static EFFECTS: [ItemKind; 73] = [
         outline: None,
         pivots: None,
         timed: false,
-        doc: "chokes the alpha's edge in by a disc `choke` px across, half of it each side, or spreads it out below 0, as After Effects' Simple Choker",
+        doc: "chokes the alpha's edge in by a disc `choke` px across, half of it each side, or spreads it out below 0",
     },
     ItemKind {
         name: "minimax",
@@ -6668,7 +6668,7 @@ pub mod props {
     /// `taper-start-ease`, `taper-end-ease`, `wave-amount`, `wavelength` and
     /// `wave-phase`, in that order.
     ///
-    /// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do.md
+    /// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-along-its-length.md
     pub const STROKE_TAPER: [Prop; 9] = [
         Prop::of(&STROKE, 11),
         Prop::of(&STROKE, 12),

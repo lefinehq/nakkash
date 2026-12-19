@@ -1789,7 +1789,7 @@ mod effects {
         );
     }
 
-    /// After Effects' Fill replaces the layer's colour whatever its opacity,
+    /// An imported Fill replaces the layer's colour whatever its opacity,
     /// and fades the filled layer by it: the opacity is the scene fill's
     /// `layer-opacity`, and its own `opacity`, the mix with the layer's
     /// colour, stays whole.
@@ -2884,7 +2884,7 @@ mod effects {
         );
     }
 
-    /// Keying `Master Hue` in After Effects keys the channel range data:
+    /// Keying `Master Hue` in an `.aep` project keys the channel range data:
     /// each key's master becomes a key of the scene's numbers, and a colour
     /// range's own change is reported with the master kept.
     #[test]
@@ -4361,7 +4361,7 @@ mod dashes {
 
 /// A stroke's taper and wave ([D124]).
 ///
-/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do.md
+/// [D124]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D124-a-stroke-may-taper-and-wave-along-its-length.md
 mod tapers {
     use pretty_assertions::assert_eq;
     use serde_json::{Value as Json, json};

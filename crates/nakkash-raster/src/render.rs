@@ -1212,7 +1212,7 @@ impl<'a> Painter<'a> {
             let density = Density::AtLeast(0.0);
             return self.projected(layer, projection, &steps, opacity, parent, density);
         }
-        // Precise colours draw a layer After Effects draws as pixels, where
+        // Precise colours draw a layer rasterised as pixels, where
         // it lands magnified, on its own px ([D122]).
         let own = (self.floats() && self.open == 0)
             .then(|| projected::own_px(layer, parent))

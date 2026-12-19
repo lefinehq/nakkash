@@ -138,6 +138,8 @@ jobs:
       # point at its file.
       - name: Decision records
         run: cargo xtask decisions check
+      - name: D18 naming and path hygiene
+        run: cargo xtask d18 check
       # A pull request that touches crates/ adds a changelog fragment, unless
       # a commit says `Changelog: none` or it has the `no-changelog` label.
       # In the merge queue and on push only the fragments' form is checked.

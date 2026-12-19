@@ -1,7 +1,7 @@
 //! The directional blur: every pixel the mean of the layer along a stretch
 //! of the straight line through it in one direction, half of the stretch
 //! either side of it, so what the layer drew streaks both ways along that
-//! direction, as After Effects' Directional Blur does ([D155]).
+//! direction ([D155]).
 //!
 //! The lines are parallel, one px apart across the direction, and each is
 //! read once, one px at a time along it ([`crate::line`]): a stretch of

@@ -45,7 +45,7 @@ const ANIMATOR: &str = "ADBE Text Animator";
 /// default, "Before & After") tracks each part half before and half after
 /// it ([D119]).
 ///
-/// [D119]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D119-a-text-animator-tracking-counts-as-after-effects-counts-it.md
+/// [D119]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D119-a-text-animator-tracks-in-pixels-and-around-each-part.md
 const TRACK_TYPE: &str = "ADBE Text Track Type";
 
 /// Whether the text animator written into `out` tracks: its `tracking`
@@ -950,7 +950,7 @@ impl Walk<'_> {
             &place,
         );
         if kind.match_name == ANIMATOR && tracks(&out) {
-            // After Effects tracks in px of the layer, whatever the size.
+            // `.aep` text animators track in px of the layer, whatever the size.
             out.keys.insert("tracking-units".into(), json!("px"));
             if before_and_after(&properties) {
                 out.keys.insert("track".into(), json!("around"));
