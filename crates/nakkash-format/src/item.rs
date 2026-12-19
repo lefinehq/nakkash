@@ -3240,6 +3240,24 @@ pub static EXPOSURE: Registry = Registry {
     ],
 };
 
+/// The properties of the photo filter effect.
+pub static PHOTO_FILTER: Registry = Registry {
+    kind: "photo-filter",
+    rows: &[
+        number(
+            "density",
+            0.25,
+            Some((0.0, 1.0)),
+            "how strongly the filter tints the layer, 0 to 1",
+        ),
+        color(
+            "color",
+            [236.0 / 255.0, 138.0 / 255.0, 0.0, 1.0],
+            "the filter's optical colour",
+        ),
+    ],
+};
+
 /// The properties of the brightness and contrast effect.
 pub static BRIGHTNESS_CONTRAST: Registry = Registry {
     kind: "brightness-contrast",
@@ -4094,7 +4112,7 @@ pub static SHAPES: [ItemKind; 16] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 77] = [
+pub static EFFECTS: [ItemKind; 78] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4368,6 +4386,24 @@ pub static EFFECTS: [ItemKind; 77] = [
         pivots: None,
         timed: false,
         doc: "brightens or darkens the levels and moves them from or towards mid grey",
+    },
+    ItemKind {
+        name: "photo-filter",
+        role: Role::Effect,
+        registry: &PHOTO_FILTER,
+        primary: Primary::Property("density"),
+        settings: &[SettingSpec {
+            name: "preserve-luminosity",
+            choices: &["on", "off"],
+            default: "on",
+            doc: "`on` keeps each pixel's original luminosity after filtering; `off` darkens it by \
+                  the filter's transmission",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "applies an optical colour filter of `color` at `density`, optionally preserving luminosity",
     },
     ItemKind {
         name: "levels",

@@ -941,6 +941,43 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "photo-filter",
+        params: &[
+            ParamSpec {
+                name: "density",
+                default: ParamValue::Number(0.25),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how strongly the filter tints the layer",
+            },
+            ParamSpec {
+                name: "color",
+                default: ParamValue::Color(Color::rgba(
+                    236.0 / 255.0,
+                    138.0 / 255.0,
+                    0.0,
+                    1.0,
+                )),
+                range: None,
+                choices: &[],
+                doc: "the filter's optical colour",
+            },
+            ParamSpec {
+                name: "preserve-luminosity",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["on", "off"],
+                doc: "whether each pixel keeps its original luminosity",
+            },
+        ],
+        doc: "applies an optical colour filter, optionally preserving luminosity",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: colour::photo_filter,
+        },
+    },
+    EffectSpec {
         name: "levels",
         params: &[
             ParamSpec {

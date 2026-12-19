@@ -3399,6 +3399,61 @@ expression: text
       "timed": false
     },
     {
+      "name": "photo-filter",
+      "role": "effect",
+      "doc": "applies an optical colour filter of `color` at `density`, optionally preserving luminosity",
+      "primary": {
+        "property": "density"
+      },
+      "properties": [
+        {
+          "name": "density",
+          "type": "number",
+          "rest": {
+            "value": "0.25"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how strongly the filter tints the layer, 0 to 1"
+        },
+        {
+          "name": "color",
+          "type": "color",
+          "rest": {
+            "value": "#EC8A00"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the filter's optical colour"
+        }
+      ],
+      "settings": [
+        {
+          "name": "preserve-luminosity",
+          "choices": [
+            "on",
+            "off"
+          ],
+          "default": "on",
+          "doc": "`on` keeps each pixel's original luminosity after filtering; `off` darkens it by the filter's transmission"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "levels",
       "role": "effect",
       "doc": "maps the levels from `input-black`–`input-white` to `output-black`–`output-white` through `gamma`, clipped to 0 to 1",

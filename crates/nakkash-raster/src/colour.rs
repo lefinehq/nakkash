@@ -499,6 +499,97 @@ pub(crate) fn brightness_contrast(pixels: &mut Pixels, values: &[ParamValue], sp
     });
 }
 
+/// `photo-filter`: physical optical filter in linear sRGB multiplying by
+/// `1 - density * (1 - filter_linear)` and, when `preserve-luminosity` is `on`,
+/// restoring each pixel's original CIE L*a*b* lightness (`L*`).
+pub(crate) fn photo_filter(pixels: &mut Pixels, values: &[ParamValue], _: &Space) {
+    let density = number(values, 0).clamp(0.0, 1.0);
+    if density <= 0.0 {
+        return;
+    }
+    let filter_lin = rgb(values, 1).map(srgb_to_linear);
+    let preserve = choice(values, 2) == 0;
+    let tint = filter_lin.map(|c| 1.0 - density * (1.0 - c));
+    each(pixels, |[r, g, b, a]| {
+        let src_lin = [srgb_to_linear(r), srgb_to_linear(g), srgb_to_linear(b)];
+        let filtered = [
+            src_lin[0] * tint[0],
+            src_lin[1] * tint[1],
+            src_lin[2] * tint[2],
+        ];
+        let out_lin = if preserve {
+            let l_src = linear_to_lab(src_lin)[0];
+            let [_, la, lb] = linear_to_lab(filtered);
+            lab_to_linear([l_src, la, lb])
+        } else {
+            filtered
+        };
+        [
+            linear_to_srgb(out_lin[0]),
+            linear_to_srgb(out_lin[1]),
+            linear_to_srgb(out_lin[2]),
+            a,
+        ]
+    });
+}
+
+fn srgb_to_linear(c: f32) -> f32 {
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn linear_to_srgb(c: f32) -> f32 {
+    let c = c.clamp(0.0, 1.0);
+    if c <= 0.003_130_8 {
+        12.92 * c
+    } else {
+        1.055 * c.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+fn linear_to_lab([r, g, b]: [f32; 3]) -> [f32; 3] {
+    // D65 sRGB -> CIE XYZ normalized to D65 white point (0.95047, 1.0, 1.08883).
+    let x = (0.412_456_4 * r + 0.357_576_1 * g + 0.180_437_5 * b) / 0.950_47;
+    let y = 0.212_672_9 * r + 0.715_152_2 * g + 0.072_175 * b;
+    let z = (0.019_333_9 * r + 0.119_192 * g + 0.950_304_1 * b) / 1.088_83;
+    let f = |t: f32| {
+        const EPS: f32 = 216.0 / 24389.0;
+        const K: f32 = 24389.0 / 27.0;
+        if t > EPS {
+            t.cbrt()
+        } else {
+            (K * t + 16.0) / 116.0
+        }
+    };
+    let (fx, fy, fz) = (f(x.max(0.0)), f(y.max(0.0)), f(z.max(0.0)));
+    [116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz)]
+}
+
+fn lab_to_linear([l, a, b]: [f32; 3]) -> [f32; 3] {
+    let fy = (l + 16.0) / 116.0;
+    let fx = fy + a / 500.0;
+    let fz = fy - b / 200.0;
+    let inv = |t: f32| {
+        const DELTA: f32 = 6.0 / 29.0;
+        if t > DELTA {
+            t * t * t
+        } else {
+            3.0 * DELTA * DELTA * (t - 4.0 / 29.0)
+        }
+    };
+    let x = inv(fx) * 0.950_47;
+    let y = inv(fy);
+    let z = inv(fz) * 1.088_83;
+    [
+        3.240_454_2 * x - 1.537_138_5 * y - 0.498_531_4 * z,
+        -0.969_266 * x + 1.876_010_8 * y + 0.041_556 * z,
+        0.055_643_4 * x - 0.204_025_9 * y + 1.057_225_2 * z,
+    ]
+}
+
 /// `levels`' plan: each level of the channels maps from `input_black`–
 /// `input_white` to `output_black`–`output_white` through a power of
 /// 1/`gamma`, clipped. An input range of no width is a threshold at

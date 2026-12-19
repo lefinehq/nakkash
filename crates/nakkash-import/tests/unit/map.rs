@@ -7098,3 +7098,92 @@ fn text_line_spacing_maps_to_animator_line_spacing() {
     let animator = &imp.json["layers"][0]["animate"][0];
     assert_eq!(animator["line-spacing"], json!([5, 40]));
 }
+
+#[test]
+fn photo_filter_maps_color_density_and_preserve_luminosity() {
+    use crate::model::{Child, Color, Control, EffectDefinition, Parameter, Stream, Value};
+    use crate::test_support::build::{comp, group, layer, number, project, property};
+
+    let param = |match_name: &str, control: Control| Parameter {
+        match_name: match_name.into(),
+        name: String::new(),
+        invisible: false,
+        animatable: true,
+        control,
+    };
+    let def = EffectDefinition {
+        name: "Photo Filter".into(),
+        parameters: vec![
+            param("ADBE PhotoFilterPS-0000", Control::Layer),
+            param(
+                "ADBE PhotoFilterPS-0001",
+                Control::Popup {
+                    default: 1,
+                    choices: vec!["Warming Filter (85)".into()],
+                },
+            ),
+            param(
+                "ADBE PhotoFilterPS-0002",
+                Control::Color {
+                    default: Color {
+                        r: 236.0 / 255.0,
+                        g: 138.0 / 255.0,
+                        b: 0.0,
+                        a: 0.0,
+                    },
+                },
+            ),
+            param(
+                "ADBE PhotoFilterPS-0003",
+                Control::Slider {
+                    default: 25.0,
+                    min: Some(0.0),
+                    max: Some(100.0),
+                    percent: true,
+                },
+            ),
+            param(
+                "ADBE PhotoFilterPS-0004",
+                Control::Checkbox { default: true },
+            ),
+        ],
+    };
+
+    let mut solid = layer(1, "CC", vec![]);
+    solid.properties.children.push(Child::Group(group(
+        "ADBE Effect Parade",
+        vec![Child::Group(group(
+            "ADBE PhotoFilterPS",
+            vec![
+                Child::Property(property("ADBE PhotoFilterPS-0001", number(4.0))),
+                Child::Property(property(
+                    "ADBE PhotoFilterPS-0002",
+                    Stream::Static(Value::Color(Color {
+                        r: 0.0,
+                        g: 0.5,
+                        b: 1.0,
+                        a: 0.0,
+                    })),
+                )),
+                Child::Property(property("ADBE PhotoFilterPS-0003", number(20.0))),
+                Child::Property(property("ADBE PhotoFilterPS-0004", number(0.0))),
+            ],
+        ))],
+    )));
+    let mut proj = project(vec![(2, "Main", comp(vec![solid], 2.0))]);
+    proj.effects.insert("ADBE PhotoFilterPS".into(), def);
+    let options = Options {
+        plain: true,
+        ..Options::default()
+    };
+    let imp = import(&proj, &options).expect("imports");
+    assert!(
+        imp.mapping.unsupported.is_empty(),
+        "{:?}",
+        imp.mapping.unsupported
+    );
+    let fx = &imp.json["layers"][0]["fx"][0];
+    assert_eq!(fx["photo-filter"], json!(0.2));
+    assert_eq!(fx["color"], json!([0, 0.5, 1, 1]));
+    assert_eq!(fx["preserve-luminosity"], json!("off"));
+}

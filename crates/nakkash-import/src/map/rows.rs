@@ -3267,6 +3267,51 @@ pub(super) static KINDS: &[Kind] = &[
         switch: None,
     },
     Kind {
+        match_name: "ADBE PhotoFilterPS",
+        item: "photo-filter",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE PhotoFilterPS-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE PhotoFilterPS-0001",
+                To::Ignore("filter preset mirrored in its colour"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE PhotoFilterPS-0002",
+                To::Prop("color"),
+                Color,
+                Parameter,
+            ),
+            row(
+                "ADBE PhotoFilterPS-0003",
+                To::Prop("density"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE PhotoFilterPS-0004",
+                To::Setting("preserve-luminosity", ON_OFF),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
         match_name: "ADBE Brightness & Contrast 2",
         item: "brightness-contrast",
         table: &EFFECTS,

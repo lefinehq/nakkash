@@ -586,3 +586,36 @@ fn posterize_plan_rounds_and_holds_its_levels() {
     let effect = Effect::new("posterize", &[]).unwrap();
     assert_eq!(effect.values()[0], Number(7.0));
 }
+
+#[test]
+fn photo_filter_tints_in_linear_light_and_preserves_lab_lightness() {
+    use crate::Color as PixelColor;
+    // Density 0 leaves any pixel unchanged.
+    let warm = ParamValue::Color(PixelColor::rgba(236.0 / 255.0, 138.0 / 255.0, 0.0, 1.0));
+    close(
+        after(
+            photo_filter,
+            &[Number(0.0), warm, Choice(0)],
+            [0.4, 0.5, 0.6, 0.5],
+        ),
+        [0.4, 0.5, 0.6, 0.5],
+    );
+    // With preserve-luminosity off, warm filter darkens blue and green while keeping alpha.
+    let darkened = after(
+        photo_filter,
+        &[Number(0.5), warm, Choice(1)],
+        [0.5, 0.5, 0.5, 0.8],
+    );
+    assert!(darkened[0] > darkened[1] && darkened[1] > darkened[2]);
+    assert!(darkened[0] < 0.5);
+    assert!((darkened[3] - 0.8).abs() < 1e-6);
+
+    // With preserve-luminosity on, red rises above original 0.5 to compensate blue drop.
+    let preserved = after(
+        photo_filter,
+        &[Number(0.5), warm, Choice(0)],
+        [0.5, 0.5, 0.5, 0.8],
+    );
+    assert!(preserved[0] > 0.5 && preserved[2] < 0.5);
+    assert!((preserved[3] - 0.8).abs() < 1e-6);
+}
