@@ -1,4 +1,5 @@
-// Measures the title renders in public/titles/ (R2, picked 2026-12-19: our palette, rendered by nakkash) and writes
+// Measures the title renders in public/titles/ (R2, picked 2026-12-19: our palette, rendered by nakkash; since the
+// black ground its extrusion is graphite, take G1, the others in reports/nakkash-landing/qwik-port/theme/) and writes
 // src/content/titles.json, which <Title> reads to size and place each video box. `pnpm build` runs it with --check,
 // which fails when the JSON no longer matches the PNGs, so a re-render cannot ship with stale boxes.
 //
