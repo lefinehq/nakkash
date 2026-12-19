@@ -7327,6 +7327,86 @@ expression: text
       "timed": false
     },
     {
+      "name": "radial-wipe",
+      "role": "effect",
+      "doc": "hides the layer in a wedge that opens about `center`, from 0 (all shown) to 1 (all hidden)",
+      "primary": {
+        "property": "completion"
+      },
+      "properties": [
+        {
+          "name": "completion",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the wedge has opened, 0 to 1 of a full turn"
+        },
+        {
+          "name": "start-angle",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "where the wedge opens from, in degrees clockwise from up"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the point the wedge turns about, in px of the layer"
+        },
+        {
+          "name": "feather",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            32000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how wide the edges' fade is, in px"
+        }
+      ],
+      "settings": [
+        {
+          "name": "direction",
+          "choices": [
+            "clockwise",
+            "anticlockwise",
+            "both"
+          ],
+          "default": "clockwise",
+          "doc": "which way the wedge opens from `start-angle`: clockwise, anticlockwise, or both ways at once, half as far each"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "fractal-noise",
       "role": "effect",
       "doc": "fills the layer with grey noise in octaves",

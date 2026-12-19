@@ -833,6 +833,8 @@ const WAVE_PINNINGS: &[(i64, &str)] = &[
 ];
 const RAMP_SHAPES: &[(i64, &str)] = &[(1, "linear"), (2, "radial")];
 const OFF_ON: &[(i64, &str)] = &[(0, "off"), (1, "on")];
+// A radial wipe's popup counts from 1.
+const RADIAL_WIPES: &[(i64, &str)] = &[(1, "clockwise"), (2, "anticlockwise"), (3, "both")];
 // Soft edges off; on is reported until soft edges are drawn.
 const BLOCK_EDGES: &[(i64, &str)] = &[(0, "hard")];
 // An extract's invert keeps the levels outside its range.
@@ -5450,6 +5452,57 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "ADBE Linear Wipe-0003",
+                To::Prop("feather"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Radial Wipe",
+        item: "radial-wipe",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Radial Wipe-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Radial Wipe-0001",
+                To::Prop("completion"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Radial Wipe-0002",
+                To::Prop("start-angle"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Radial Wipe-0003",
+                To::Prop("center"),
+                Point,
+                Parameter,
+            ),
+            row(
+                "ADBE Radial Wipe-0004",
+                To::Setting("direction", RADIAL_WIPES),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Radial Wipe-0005",
                 To::Prop("feather"),
                 Number,
                 Parameter,

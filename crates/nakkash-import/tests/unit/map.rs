@@ -814,6 +814,34 @@ mod effects {
         );
     }
 
+    /// A radial wipe takes its completion from percent, its start angle and
+    /// feather as they are, and its popup's way (1 clockwise, 2
+    /// anticlockwise, 3 both) as `direction`; its centre rests in the
+    /// middle of the layer.
+    #[test]
+    fn a_radial_wipe_keeps_its_way_round() {
+        let import = imported(vec![group(
+            "ADBE Radial Wipe",
+            vec![
+                Child::Property(number("ADBE Radial Wipe-0001", 30.0)),
+                Child::Property(number("ADBE Radial Wipe-0002", 45.0)),
+                Child::Property(number("ADBE Radial Wipe-0004", 2.0)),
+                Child::Property(number("ADBE Radial Wipe-0005", 12.0)),
+            ],
+        )])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"][0];
+        assert_eq!(fx["radial-wipe"], 0.3, "{fx}");
+        assert_eq!(fx["start-angle"], 45, "{fx}");
+        assert_eq!(fx["direction"], "anticlockwise", "{fx}");
+        assert_eq!(fx["feather"], 12, "{fx}");
+        assert!(
+            import.mapping.unsupported.is_empty(),
+            "{:?}",
+            import.mapping.unsupported
+        );
+    }
+
     /// A laser is a beam: its length and time as they are, its thickness in
     /// px, and a beam without 3D perspective reported.
     #[test]

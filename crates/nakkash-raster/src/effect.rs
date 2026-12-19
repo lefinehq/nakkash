@@ -3303,6 +3303,52 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "radial-wipe",
+        params: &[
+            ParamSpec {
+                name: "completion",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how far the wedge has opened, 0 to 1 of a full turn",
+            },
+            ParamSpec {
+                name: "start-angle",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "where the wedge opens from, in degrees clockwise from up",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "the point the wedge turns about, in px of the layer's own coordinates",
+            },
+            ParamSpec {
+                name: "feather",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 32_000.0)),
+                choices: &[],
+                doc: "how wide the edges' fade is, in px",
+            },
+            ParamSpec {
+                name: "direction",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["clockwise", "anticlockwise", "both"],
+                doc: "which way the wedge opens",
+            },
+        ],
+        doc: "hides the layer in a wedge that opens about a point",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: generate::radial_wipe,
+        },
+    },
+    EffectSpec {
         name: "fractal-noise",
         params: &[
             ParamSpec {

@@ -682,6 +682,55 @@ fn signed_distance(outline: &[[f32; 2]], [x, y]: [f32; 2]) -> f32 {
     if inside { -distance } else { distance }
 }
 
+/// `radial-wipe`: the layer hidden in a wedge about `center` that opens
+/// from `start-angle` (degrees clockwise from up) as `completion` goes
+/// from 0 to 1, turning `direction`'s way: clockwise, anticlockwise, or
+/// both ways at once, half as far each. The wedge's edges fade over
+/// `feather` px about them (a hard edge still covers a pixel in part);
+/// 0 shows the whole layer and 1 hides it.
+pub(crate) fn radial_wipe(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let completion = number(values, 0);
+    if completion <= 0.0 {
+        return;
+    }
+    let start = number(values, 1);
+    let center = point(values, 2);
+    let feather = number(values, 3);
+    let wedge = completion.min(1.0) * 360.0;
+    let from = match choice(values, 4) {
+        0 => start,
+        1 => start - wedge,
+        _ => start - wedge / 2.0,
+    };
+    each_in_layer(pixels, space.transform.inverse(), |at, under, _| {
+        let shown = match completion >= 1.0 {
+            true => 0.0,
+            false => shown(wedge_distance(at, center, from, wedge), feather),
+        };
+        [under[0], under[1], under[2], shown]
+    });
+}
+
+/// How far `at` lies outside the wedge about `center` that turns `wedge`
+/// degrees clockwise from `from` (degrees clockwise from up), in px:
+/// negative inside. A point's distance to an edge is to the ray from
+/// `center`, so past a right angle it is the distance to `center`.
+fn wedge_distance([x, y]: [f32; 2], [cx, cy]: [f32; 2], from: f32, wedge: f32) -> f32 {
+    let (dx, dy) = (x - cx, y - cy);
+    let radius = dx.hypot(dy);
+    let turn = dx.atan2(-dy).to_degrees();
+    let into = (turn - from).rem_euclid(360.0);
+    let to_ray = |degrees: f32| {
+        let off = (degrees + 180.0).rem_euclid(360.0) - 180.0;
+        radius * off.abs().min(90.0).to_radians().sin()
+    };
+    let nearest = to_ray(into).min(to_ray(into - wedge));
+    match into < wedge {
+        true => -nearest,
+        false => nearest,
+    }
+}
+
 /// The layer's px across one noise cell at a `scale` of 1.
 pub const NOISE_CELL: f32 = 100.0;
 

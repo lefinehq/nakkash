@@ -2257,6 +2257,38 @@ pub static IRIS_WIPE: Registry = Registry {
     ],
 };
 
+/// The properties of `radial-wipe`.
+pub static RADIAL_WIPE: Registry = Registry {
+    kind: "radial-wipe",
+    rows: &[
+        number(
+            "completion",
+            0.0,
+            Some((0.0, 1.0)),
+            "how far the wedge has opened, 0 to 1 of a full turn",
+        ),
+        number(
+            "start-angle",
+            0.0,
+            None,
+            "where the wedge opens from, in degrees clockwise from up",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the point the wedge turns about, in px of the layer",
+        ),
+        number(
+            "feather",
+            0.0,
+            Some((0.0, 32_000.0)),
+            "how wide the edges' fade is, in px",
+        ),
+    ],
+};
+
 /// The properties of fractal noise.
 pub static FRACTAL_NOISE: Registry = Registry {
     kind: "fractal-noise",
@@ -4011,7 +4043,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 76] = [
+pub static EFFECTS: [ItemKind; 77] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -5230,6 +5262,25 @@ pub static EFFECTS: [ItemKind; 76] = [
         pivots: None,
         timed: false,
         doc: "cuts a hole in the layer, a polygon or star around `center`",
+    },
+    ItemKind {
+        name: "radial-wipe",
+        role: Role::Effect,
+        registry: &RADIAL_WIPE,
+        primary: Primary::Property("completion"),
+        settings: &[SettingSpec {
+            name: "direction",
+            choices: &["clockwise", "anticlockwise", "both"],
+            default: "clockwise",
+            doc: "which way the wedge opens from `start-angle`: clockwise, anticlockwise, or \
+                  both ways at once, half as far each",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "hides the layer in a wedge that opens about `center`, from 0 (all shown) to 1 \
+              (all hidden)",
     },
     ItemKind {
         name: "fractal-noise",

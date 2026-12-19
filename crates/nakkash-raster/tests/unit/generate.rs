@@ -403,6 +403,57 @@ fn a_feathered_wipe_takes_its_feather_into_its_travel() {
     assert!((half[4] - 0.3875).abs() < 1e-5, "{half:?}");
 }
 
+/// A 20 by 20 grey layer wiped about its middle, (10, 10), `completion` of
+/// the way from `start` degrees, `direction` (0 clockwise, 1
+/// anticlockwise, 2 both): the alpha at the middle of each quarter, top
+/// right, bottom right, bottom left, top left.
+fn radially_wiped(completion: f32, start: f32, feather: f32, direction: u8) -> [f32; 4] {
+    let mut pixels = solid(20, 20);
+    let values = [
+        Number(completion),
+        Number(start),
+        At([10.0, 10.0]),
+        Number(feather),
+        Choice(direction),
+    ];
+    radial_wipe(&mut pixels, &values, &ONE);
+    [(15, 4), (15, 15), (4, 15), (4, 4)].map(|(x, y)| pixels.get(x, y)[3])
+}
+
+#[test]
+fn a_radial_wipe_opens_from_up_the_way_it_turns() {
+    assert_eq!(radially_wiped(0.0, 0.0, 0.0, 0), [1.0; 4]);
+    assert_eq!(radially_wiped(1.0, 0.0, 0.0, 0), [0.0; 4]);
+    // A quarter turn clockwise from up hides the top right.
+    assert_eq!(radially_wiped(0.25, 0.0, 0.0, 0), [0.0, 1.0, 1.0, 1.0]);
+    // Anticlockwise, the top left.
+    assert_eq!(radially_wiped(0.25, 0.0, 0.0, 1), [1.0, 1.0, 1.0, 0.0]);
+    // Both ways, half as far each: a half turn hides the top half.
+    assert_eq!(radially_wiped(0.5, 0.0, 0.0, 2), [0.0, 1.0, 1.0, 0.0]);
+    // From 90 degrees, a half turn clockwise hides the bottom half.
+    assert_eq!(radially_wiped(0.5, 90.0, 0.0, 0), [1.0, 0.0, 0.0, 1.0]);
+}
+
+#[test]
+fn a_radial_wipe_fades_its_edges_over_its_feather() {
+    // A wedge from up to the right, its edges along the axes; pixel
+    // (15, 4)'s centre, (15.5, 4.5), lies 5.5 px inside both, so a 20 px
+    // fade about the edge shows 0.5 - 5.5 / 20 of it.
+    let mut pixels = solid(20, 20);
+    let values = [
+        Number(0.25),
+        Number(0.0),
+        At([10.0, 10.0]),
+        Number(20.0),
+        Choice(0),
+    ];
+    radial_wipe(&mut pixels, &values, &ONE);
+    let alpha = pixels.get(15, 4)[3];
+    assert!((alpha - (0.5 - 5.5 / 20.0)).abs() < 1e-4, "{alpha}");
+    // Opposite the wedge, every edge is far: all shows.
+    assert_eq!(pixels.get(2, 17)[3], 1.0);
+}
+
 /// A 21 by 21 grey layer with an iris about its middle pixel.
 fn iris(values: &[ParamValue]) -> Pixels {
     let mut pixels = solid(21, 21);
