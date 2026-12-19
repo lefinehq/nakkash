@@ -20,8 +20,9 @@
 }
 .lo-frame { position: relative; height: calc(var(--th) + var(--m) * 2); border-radius: var(--r-win); overflow: hidden; isolation: isolate; }
 .lo-frame::after { content: ''; position: absolute; inset: 0; z-index: 5; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--line), var(--lip); pointer-events: none; }
-/* the frame's light: an ordered dither of the horizon (behaviour/loop.js paints it); before that, and without scripts, the same light as a gradient */
-.lo-bg { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(60% 75% at 52% 102%, rgb(104 160 226 / .9), rgb(44 84 142 / .7) 35%, transparent 75%), radial-gradient(45% 45% at 20% 6%, rgb(20 40 76 / .8), transparent 80%), rgb(10 17 34); }
+/* the frame's light: an ordered dither of the horizon (behaviour/loop.js paints it); before that, and without scripts, the same light as a gradient.
+   Its ground is the surface (--win), graphite where the light does not reach; only the light itself is blue. */
+.lo-bg { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(60% 75% at 52% 102%, rgb(104 160 226 / .9), rgb(44 84 142 / .7) 35%, transparent 75%), radial-gradient(45% 45% at 20% 6%, rgb(14 16 21 / .8), transparent 80%), var(--win); }
 .lo-dither { position: absolute; inset: 0; display: block; width: 100%; height: 100%; image-rendering: pixelated; }
 
 /* the terminal: translucent graphite glass, its top lip, a soft drop */
@@ -35,10 +36,10 @@
 .lo-term.ovf::after { display: block; }
 
 /* the sidebar: the rows share its height; hairlines at 5 %, none under the last; a 5 % seam to the body */
-.lo-side { grid-row: 1 / -1; grid-column: 1; position: relative; min-height: 0; display: flex; flex-direction: column; background: rgb(8 9 13 / .42); box-shadow: inset -1px 0 0 rgb(255 255 255 / .05); }
+.lo-side { grid-row: 1 / -1; grid-column: 1; position: relative; min-height: 0; display: flex; flex-direction: column; background: rgb(6 6 8 / .5); box-shadow: inset -1px 0 0 rgb(255 255 255 / .05); }
 .lo-side > .lo-light { position: absolute; inset: 0; z-index: 0; display: block; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: screen; opacity: .55; }
 /* without WebGPU or WebGL2: the same light as a gradient at the active row */
-.lo-side.gl-flat { background: radial-gradient(150px 44px at var(--gx, 50%) var(--gy, 80%), rgb(30 58 104 / .5), rgb(20 40 76 / .22) 50%, transparent 80%), rgb(8 9 13 / .42); }
+.lo-side.gl-flat { background: radial-gradient(150px 44px at var(--gx, 50%) var(--gy, 80%), var(--lo-3), var(--lo-2) 50%, transparent 80%), rgb(6 6 8 / .5); }
 .lo-tabs { position: relative; z-index: 1; flex: 1; display: flex; flex-direction: column; }
 /* the active row's fill: graphite, no edge; it glides between rows (loop.js) with a motion blur. Its resting place is the render row */
 .lo-hl { position: absolute; left: 0; top: 0; z-index: 0; width: 100%; height: 25%; transform: translateY(300%); pointer-events: none; background: rgb(176 186 206 / .075); clip-path: inset(5px 6px round 9px); }

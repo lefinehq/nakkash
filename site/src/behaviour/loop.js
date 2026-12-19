@@ -41,11 +41,16 @@ function blurFilter() {
   return f.firstChild;
 }
 
-/** The frame's dither: 2 px cells, an 8 x 8 Bayer threshold, eight tones from the panel's deep blue to the horizon rim. */
+/**
+ * The frame's dither: 2 px cells, an 8 x 8 Bayer threshold, eight tones from the panel's ground to the horizon rim.
+ * On the black ground (2026-12-19) the two darkest tones are graphite, the surface's own (--win #0A0A0B and one step
+ * up), so only the light is blue; they were navy (10 17 34, 14 26 52) on the old ground. The upper-left glow is held
+ * to the graphite steps too (0.25, was 0.45), so the frame's top reads as the surface and not as a blue patch.
+ */
 function dither(root, isVisible) {
   const cv = root.querySelector('.lo-dither'), ctx = cv.getContext('2d');
   const B = [0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12, 44, 4, 36, 14, 46, 6, 38, 60, 28, 52, 20, 62, 30, 54, 22, 3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25, 15, 47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21];
-  const P = [[10, 17, 34], [14, 26, 52], [20, 40, 76], [30, 58, 104], [44, 84, 142], [66, 118, 186], [104, 160, 226], [178, 206, 246]];
+  const P = [[10, 10, 11], [14, 16, 21], [18, 28, 48], [28, 52, 94], [44, 84, 142], [66, 118, 186], [104, 160, 226], [178, 206, 246]];
   let last = 0, raf = 0;
   const paint = (now) => {
     const W = Math.ceil(cv.clientWidth / 2), H = Math.ceil(cv.clientHeight / 2);
@@ -55,7 +60,7 @@ function dither(root, isVisible) {
     const cx = W * (0.52 + 0.1 * Math.sin(t * 0.08)), cy = H * (1.02 + 0.04 * Math.cos(t * 0.06)), cx2 = W * (0.2 + 0.1 * Math.cos(t * 0.05)), cy2 = H * (0.06 + 0.05 * Math.sin(t * 0.045));
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const a = Math.hypot(((x - cx) / W) * 0.8, (y - cy) / H), b = Math.hypot((x - cx2) / W, (y - cy2) / H);
-      let v = Math.max(0, 1 - a) ** 1.6 * 1.05 + Math.max(0, 0.45 - b * 1.4) * 0.45 + 0.06;
+      let v = Math.max(0, 1 - a) ** 1.6 * 1.05 + Math.max(0, 0.45 - b * 1.4) * 0.25 + 0.06;
       v = Math.min(0.999, v) * (P.length - 1);
       const i = Math.floor(v), c = P[Math.min(P.length - 1, i + (v - i > (B[(y & 7) * 8 + (x & 7)] + 0.5) / 64 ? 1 : 0))], o = (y * W + x) * 4;
       d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;

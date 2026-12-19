@@ -2,8 +2,8 @@
 // Loaded by behaviour/loop.js the first time the loop is seen.
 //
 // One canvas under the sidebar's rows, screened onto it at 55 %: a soft light at the active command, drawn as the
-// frame's own dither (the same 8 x 8 Bayer threshold, 2 px cells, the panel's tones from black to its third blue),
-// so it adds light and never a ground of its own. The light follows the active command on a critically damped
+// frame's own dither (the same 8 x 8 Bayer threshold, 2 px cells, the panel's tones from black through its graphite
+// step to its third blue, loop.js's P[1..3]), so it adds light and never a ground of its own. The light follows the active command on a critically damped
 // spring (w 15), stretches with its speed, leans 8 % toward the pointer, and breathes 5 % while a command types.
 // Paths: WebGPU, then WebGL2 (the same shader in GLSL) on a fresh canvas, then a CSS gradient. It redraws only when
 // something moved, at most 60 times a second, never off screen or in a hidden tab; reduced motion holds it still.
@@ -18,7 +18,7 @@ struct U{a:vec4f,b:vec4f,c:vec4f};
   var p=array<vec2f,3>(vec2f(-1.,-1.),vec2f(3.,-1.),vec2f(-1.,3.));return vec4f(p[i],0.,1.);}
 fn bay(c:vec2i)->f32{let x=c.x&7;let y=c.y&7;let q=x^y;
   let v=((q&1)<<5u)|((y&1)<<4u)|((q&2)<<2u)|((y&2)<<1u)|((q&4)>>1u)|((y&4)>>2u);return (f32(v)+.5)/64.;}
-fn tone(j:i32)->vec3f{if(j<=0){return vec3f(0.);}if(j==1){return vec3f(14.,26.,52.)/255.;}if(j==2){return vec3f(20.,40.,76.)/255.;}return vec3f(30.,58.,104.)/255.;}
+fn tone(j:i32)->vec3f{if(j<=0){return vec3f(0.);}if(j==1){return vec3f(14.,16.,21.)/255.;}if(j==2){return vec3f(18.,28.,48.)/255.;}return vec3f(28.,52.,94.)/255.;}
 fn field(p:vec2f)->f32{let st=vec2f(1.+min(abs(u.c.x)/1400.,.5),1.+min(abs(u.c.y)/900.,.6));let d=(p-u.b.xy)/(u.b.zw*st);return u.c.z*exp(-dot(d,d));}
 fn dith(v:f32,p:vec2f)->vec3f{let x=clamp(v,0.,.999)*3.;let i=i32(floor(x));let f=x-f32(i);return tone(i+select(0,1,f>bay(vec2i(floor(p/2.)))));}
 @fragment fn fs(@builtin(position) fp:vec4f)->@location(0) vec4f{let p=fp.xy/u.a.z;return vec4f(dith(field(p),p),1.);}
@@ -28,7 +28,7 @@ const GLSL_F = `#version 300 es
 precision highp float;precision highp int;
 uniform vec4 u[3];out vec4 o;
 float bay(ivec2 c){int x=c.x&7,y=c.y&7,q=x^y;int v=((q&1)<<5)|((y&1)<<4)|((q&2)<<2)|((y&2)<<1)|((q&4)>>1)|((y&4)>>2);return (float(v)+.5)/64.;}
-vec3 tone(int j){if(j<=0)return vec3(0.);if(j==1)return vec3(14.,26.,52.)/255.;if(j==2)return vec3(20.,40.,76.)/255.;return vec3(30.,58.,104.)/255.;}
+vec3 tone(int j){if(j<=0)return vec3(0.);if(j==1)return vec3(14.,16.,21.)/255.;if(j==2)return vec3(18.,28.,48.)/255.;return vec3(28.,52.,94.)/255.;}
 float field(vec2 p){vec2 st=vec2(1.+min(abs(u[2].x)/1400.,.5),1.+min(abs(u[2].y)/900.,.6));vec2 d=(p-u[1].xy)/(u[1].zw*st);return u[2].z*exp(-dot(d,d));}
 vec3 dith(float v,vec2 p){float x=clamp(v,0.,.999)*3.;int i=int(floor(x));float f=x-float(i);return tone(i+(f>bay(ivec2(floor(p/2.)))?1:0));}
 void main(){vec2 p=vec2(gl_FragCoord.x,u[0].w-gl_FragCoord.y)/u[0].z;o=vec4(dith(field(p),p),1.);}
