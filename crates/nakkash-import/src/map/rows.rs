@@ -786,6 +786,11 @@ const STROKE_PAINT_STYLES: &[(i64, &str)] = &[
     (3, "reveal"),
 ];
 /// A checkbox whose scene setting lists `on` first.
+/// `CC Light Sweep`'s falloff profiles, in the popup's order.
+const LIGHT_SWEEP_SHAPES: &[(i64, &str)] = &[(1, "linear"), (2, "smooth"), (3, "sharp")];
+/// `CC Light Sweep`'s light reception modes, in the popup's order.
+const LIGHT_SWEEP_RECEPTION: &[(i64, &str)] = &[(1, "add"), (2, "composite"), (3, "cutout")];
+
 const ON_OFF: &[(i64, &str)] = &[(1, "on"), (0, "off")];
 /// Whether a colour cycle runs smoothly between its stops.
 const INTERPOLATIONS: &[(i64, &str)] = &[(1, "on"), (0, "off")];
@@ -3306,6 +3311,60 @@ pub(super) static KINDS: &[Kind] = &[
                 To::Ignore("where the original renders it"),
                 Number,
                 Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "CC Light Sweep",
+        item: "light-sweep",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Light Sweep-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("CC Light Sweep-0001", To::Prop("center"), Point, Parameter),
+            row(
+                "CC Light Sweep-0002",
+                To::Prop("direction"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Light Sweep-0003",
+                To::Setting("shape", LIGHT_SWEEP_SHAPES),
+                Number,
+                Parameter,
+            ),
+            row("CC Light Sweep-0004", To::Prop("width"), Number, Parameter),
+            row(
+                "CC Light Sweep-0005",
+                To::Prop("intensity"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "CC Light Sweep-0006",
+                To::Prop("edge-intensity"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "CC Light Sweep-0007",
+                To::Prop("edge-thickness"),
+                Number,
+                Parameter,
+            ),
+            row("CC Light Sweep-0008", To::Prop("color"), Color, Parameter),
+            row(
+                "CC Light Sweep-0009",
+                To::Setting("reception", LIGHT_SWEEP_RECEPTION),
+                Number,
+                Parameter,
             ),
         ],
         parts: &[],

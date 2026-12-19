@@ -7187,3 +7187,133 @@ fn photo_filter_maps_color_density_and_preserve_luminosity() {
     assert_eq!(fx["color"], json!([0, 0.5, 1, 1]));
     assert_eq!(fx["preserve-luminosity"], json!("off"));
 }
+
+#[test]
+fn light_sweep_maps_beam_and_edge_parameters() {
+    use crate::model::{Child, Color, Control, EffectDefinition, Parameter, Stream, Value};
+    use crate::test_support::build::{comp, group, layer, number, project, property};
+
+    let param = |match_name: &str, control: Control| Parameter {
+        match_name: match_name.into(),
+        name: String::new(),
+        invisible: false,
+        animatable: true,
+        control,
+    };
+    let def = EffectDefinition {
+        name: "CC Light Sweep".into(),
+        parameters: vec![
+            param("CC Light Sweep-0000", Control::Layer),
+            param("CC Light Sweep-0001", Control::Point { default: vec![0.5, 0.25] }),
+            param("CC Light Sweep-0002", Control::Angle { default: -30.0 }),
+            param(
+                "CC Light Sweep-0003",
+                Control::Popup {
+                    default: 3,
+                    choices: vec!["Linear".into(), "Smooth".into(), "Sharp".into()],
+                },
+            ),
+            param(
+                "CC Light Sweep-0004",
+                Control::Slider {
+                    default: 50.0,
+                    min: Some(0.0),
+                    max: Some(4000.0),
+                    percent: false,
+                },
+            ),
+            param(
+                "CC Light Sweep-0005",
+                Control::Slider {
+                    default: 25.0,
+                    min: Some(0.0),
+                    max: Some(500.0),
+                    percent: false,
+                },
+            ),
+            param(
+                "CC Light Sweep-0006",
+                Control::Slider {
+                    default: 50.0,
+                    min: Some(0.0),
+                    max: Some(500.0),
+                    percent: false,
+                },
+            ),
+            param(
+                "CC Light Sweep-0007",
+                Control::Slider {
+                    default: 4.0,
+                    min: Some(0.0),
+                    max: Some(20.0),
+                    percent: false,
+                },
+            ),
+            param(
+                "CC Light Sweep-0008",
+                Control::Color {
+                    default: Color {
+                        r: 1.0,
+                        g: 250.0 / 255.0,
+                        b: 240.0 / 255.0,
+                        a: 1.0,
+                    },
+                },
+            ),
+            param(
+                "CC Light Sweep-0009",
+                Control::Popup {
+                    default: 1,
+                    choices: vec!["Add".into(), "Composite".into(), "Cutout".into()],
+                },
+            ),
+        ],
+    };
+
+    let mut solid = layer(1, "Logo", vec![]);
+    solid.properties.children.push(Child::Group(group(
+        "ADBE Effect Parade",
+        vec![Child::Group(group(
+            "CC Light Sweep",
+            vec![
+                Child::Property(property("CC Light Sweep-0002", number(-45.0))),
+                Child::Property(property("CC Light Sweep-0003", number(2.0))),
+                Child::Property(property("CC Light Sweep-0004", number(90.0))),
+                Child::Property(property("CC Light Sweep-0005", number(40.0))),
+                Child::Property(property("CC Light Sweep-0006", number(60.0))),
+                Child::Property(property("CC Light Sweep-0007", number(8.0))),
+                Child::Property(property(
+                    "CC Light Sweep-0008",
+                    Stream::Static(Value::Color(Color {
+                        r: 1.0,
+                        g: 0.5,
+                        b: 0.0,
+                        a: 1.0,
+                    })),
+                )),
+                Child::Property(property("CC Light Sweep-0009", number(3.0))),
+            ],
+        ))],
+    )));
+    let mut proj = project(vec![(2, "Main", comp(vec![solid], 2.0))]);
+    proj.effects.insert("CC Light Sweep".into(), def);
+    let options = Options {
+        plain: true,
+        ..Options::default()
+    };
+    let imp = import(&proj, &options).expect("imports");
+    assert!(
+        imp.mapping.unsupported.is_empty(),
+        "{:?}",
+        imp.mapping.unsupported
+    );
+    let fx = &imp.json["layers"][0]["fx"][0];
+    assert_eq!(fx["light-sweep"], json!(0.4));
+    assert_eq!(fx["direction"], json!(-45));
+    assert_eq!(fx["shape"], json!("smooth"));
+    assert_eq!(fx["width"], json!(90));
+    assert_eq!(fx["edge-intensity"], json!(0.6));
+    assert_eq!(fx["edge-thickness"], json!(8));
+    assert_eq!(fx["color"], json!([1, 0.5, 0, 1]));
+    assert_eq!(fx["reception"], json!("cutout"));
+}

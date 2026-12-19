@@ -3240,6 +3240,55 @@ pub static EXPOSURE: Registry = Registry {
     ],
 };
 
+/// The properties of the light sweep effect.
+pub static LIGHT_SWEEP: Registry = Registry {
+    kind: "light-sweep",
+    rows: &[
+        number(
+            "intensity",
+            0.25,
+            Some((0.0, 5.0)),
+            "strength of the swept light beam",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &["center-x", "center-y"],
+            false,
+            "a point on the beam's centre line, in layer px",
+        ),
+        number(
+            "direction",
+            -30.0,
+            None,
+            "angle of the beam in degrees clockwise from vertical",
+        ),
+        number(
+            "width",
+            50.0,
+            Some((0.0, 4000.0)),
+            "width of the light beam in layer px",
+        ),
+        number(
+            "edge-intensity",
+            0.5,
+            Some((0.0, 5.0)),
+            "extra brightness added along the layer's alpha edges",
+        ),
+        number(
+            "edge-thickness",
+            4.0,
+            Some((0.0, 20.0)),
+            "thickness of the highlighted edge band in layer px",
+        ),
+        color(
+            "color",
+            [1.0, 250.0 / 255.0, 240.0 / 255.0, 1.0],
+            "colour of the swept light",
+        ),
+    ],
+};
+
 /// The properties of the photo filter effect.
 pub static PHOTO_FILTER: Registry = Registry {
     kind: "photo-filter",
@@ -4112,7 +4161,7 @@ pub static SHAPES: [ItemKind; 16] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 78] = [
+pub static EFFECTS: [ItemKind; 79] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4404,6 +4453,32 @@ pub static EFFECTS: [ItemKind; 78] = [
         pivots: None,
         timed: false,
         doc: "applies an optical colour filter of `color` at `density`, optionally preserving luminosity",
+    },
+    ItemKind {
+        name: "light-sweep",
+        role: Role::Effect,
+        registry: &LIGHT_SWEEP,
+        primary: Primary::Property("intensity"),
+        settings: &[
+            SettingSpec {
+                name: "shape",
+                choices: &["sharp", "smooth", "linear"],
+                default: "sharp",
+                doc: "falloff profile across the beam's width",
+            },
+            SettingSpec {
+                name: "reception",
+                choices: &["add", "composite", "cutout"],
+                default: "add",
+                doc: "`add` adds light onto the layer; `composite` blends it over; `cutout` outputs \
+                      only the swept light",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "sweeps a directional beam of light across the layer and highlights its alpha edges",
     },
     ItemKind {
         name: "levels",

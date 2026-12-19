@@ -3454,6 +3454,144 @@ expression: text
       "timed": false
     },
     {
+      "name": "light-sweep",
+      "role": "effect",
+      "doc": "sweeps a directional beam of light across the layer and highlights its alpha edges",
+      "primary": {
+        "property": "intensity"
+      },
+      "properties": [
+        {
+          "name": "intensity",
+          "type": "number",
+          "rest": {
+            "value": "0.25"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            5.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "strength of the swept light beam"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [
+            "center-x",
+            "center-y"
+          ],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "a point on the beam's centre line, in layer px"
+        },
+        {
+          "name": "direction",
+          "type": "number",
+          "rest": {
+            "value": "-30"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "angle of the beam in degrees clockwise from vertical"
+        },
+        {
+          "name": "width",
+          "type": "number",
+          "rest": {
+            "value": "50"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            4000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "width of the light beam in layer px"
+        },
+        {
+          "name": "edge-intensity",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            5.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "extra brightness added along the layer's alpha edges"
+        },
+        {
+          "name": "edge-thickness",
+          "type": "number",
+          "rest": {
+            "value": "4"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            20.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "thickness of the highlighted edge band in layer px"
+        },
+        {
+          "name": "color",
+          "type": "color",
+          "rest": {
+            "value": "#FFFAF0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "colour of the swept light"
+        }
+      ],
+      "settings": [
+        {
+          "name": "shape",
+          "choices": [
+            "sharp",
+            "smooth",
+            "linear"
+          ],
+          "default": "sharp",
+          "doc": "falloff profile across the beam's width"
+        },
+        {
+          "name": "reception",
+          "choices": [
+            "add",
+            "composite",
+            "cutout"
+          ],
+          "default": "add",
+          "doc": "`add` adds light onto the layer; `composite` blends it over; `cutout` outputs only the swept light"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "levels",
       "role": "effect",
       "doc": "maps the levels from `input-black`–`input-white` to `output-black`–`output-white` through `gamma`, clipped to 0 to 1",

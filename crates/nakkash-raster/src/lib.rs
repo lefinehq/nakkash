@@ -41,6 +41,7 @@ mod identity;
 mod image;
 mod key;
 mod lens;
+mod light_sweep;
 mod light;
 mod line;
 mod list;

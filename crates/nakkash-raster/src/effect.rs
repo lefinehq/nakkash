@@ -29,8 +29,8 @@ use crate::style::Color;
 use crate::total::Total;
 use crate::{
     blur, channel, colour, composite, contour, cycle, directional, distort, echo, emboss, extract,
-    extrude, generate, grain, key, lens, light, mosaic, noise, particles, radial, roughen,
-    starfield, stroke, vector,
+    extrude, generate, grain, key, lens, light, light_sweep, mosaic, noise, particles, radial,
+    roughen, starfield, stroke, vector,
 };
 
 /// The type of one effect parameter.
@@ -975,6 +975,80 @@ pub const EFFECTS: &[EffectSpec] = &[
         apply: Apply::Pixels {
             over: None,
             pixels: colour::photo_filter,
+        },
+    },
+    EffectSpec {
+        name: "light-sweep",
+        params: &[
+            ParamSpec {
+                name: "intensity",
+                default: ParamValue::Number(0.25),
+                range: Some((0.0, 5.0)),
+                choices: &[],
+                doc: "strength of the swept light beam",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "a point on the beam's centre line, in layer px",
+            },
+            ParamSpec {
+                name: "direction",
+                default: ParamValue::Number(-30.0),
+                range: None,
+                choices: &[],
+                doc: "angle of the beam in degrees clockwise from vertical",
+            },
+            ParamSpec {
+                name: "width",
+                default: ParamValue::Number(50.0),
+                range: Some((0.0, 4000.0)),
+                choices: &[],
+                doc: "width of the light beam in layer px",
+            },
+            ParamSpec {
+                name: "edge-intensity",
+                default: ParamValue::Number(0.5),
+                range: Some((0.0, 5.0)),
+                choices: &[],
+                doc: "extra brightness added along the layer's alpha edges",
+            },
+            ParamSpec {
+                name: "edge-thickness",
+                default: ParamValue::Number(4.0),
+                range: Some((0.0, 20.0)),
+                choices: &[],
+                doc: "thickness of the highlighted edge band in layer px",
+            },
+            ParamSpec {
+                name: "color",
+                default: ParamValue::Color(Color::rgba(1.0, 250.0 / 255.0, 240.0 / 255.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "colour of the swept light",
+            },
+            ParamSpec {
+                name: "shape",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["sharp", "smooth", "linear"],
+                doc: "falloff profile across the beam's width",
+            },
+            ParamSpec {
+                name: "reception",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["add", "composite", "cutout"],
+                doc: "how the beam combines with the layer's pixels",
+            },
+        ],
+        doc: "sweeps a directional beam of light across the layer and highlights its alpha edges",
+        reach: stays,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: light_sweep::light_sweep,
         },
     },
     EffectSpec {
