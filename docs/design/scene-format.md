@@ -1,4 +1,4 @@
-Status: Draft · 2026-11-13
+Status: Accepted · 2026-12-19
 
 # Scene format
 
@@ -24,7 +24,7 @@ Here is what each layer does:
 - **`cards`** is five cards in a row, one per label. They fade up one after another, starting at frame 15 and six frames apart.
 - **`bloom`** has no content, only an effect. It adds a soft glow to everything below it.
 
-The syntax shown here is illustrative, and `repeat`, `layout`, `data`, `item` and `fx` are designed but not built yet. What is built today is the canvas, `text`, `rect`, `image` and `video` layers, `fill`, `at`, `in`, `out`, `anim` and `presets`; the sections below say what is still planned.
+The example above illustrates the compact card-grid shorthand (`layout`, `data`, `item` template expansion). All core `v1.0.0` layer types (`text`, `rect`, `shapes`, `svg`, `image`, `video`, `solid`, `comp`, `pivot`, `bone`, `camera`, `light`, `sphere`, `audio`), modifiers, `mask`, `matte`, `fx`, `finish`, `animate`, `slots`, `roles`, `overrides`, `styles`, and `presets` are implemented and documented below and in the generated scene catalogue.
 
 ## The canvas
 

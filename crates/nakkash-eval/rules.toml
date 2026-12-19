@@ -229,6 +229,9 @@ under = "skills/"
 [[ignore]]
 under = "bench/"
 
+[[ignore]]
+under = "notebooks/"
+
 # The tools' own settings, which no build reads: spelling, lints,
 # formatting, licence checks, TOML layout; and the licences.
 [[ignore]]

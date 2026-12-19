@@ -14,12 +14,19 @@
 //!   if it touches `crates/`. CI's hygiene job runs it on pull requests.
 //! - `changelog assemble [--release VERSION --date YYYY-MM-DD]`: moves the
 //!   fragments into `CHANGELOG.md`, the release step.
+//! - `release targets`: lists supported release target triples.
+//! - `release package --version VERSION --target TRIPLE --bin PATH --out DIR`:
+//!   builds a release `.tar.gz` archive and its `.sha256` sidecar.
+//! - `release checksums --dir DIR`: refreshes `.sha256` sidecars and writes
+//!   `SHA256SUMS.txt` for all archives in `DIR`.
+//! - `release verify --dir DIR`: verifies checksums and archive layout.
 //!
 //! It uses the standard library only, so the hygiene job builds it in
 //! seconds.
 
 mod changelog;
 mod decisions;
+mod release;
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -41,6 +48,10 @@ fn main() -> ExitCode {
         ["decisions", "list"] => decisions_list(),
         ["changelog", "check", rest @ ..] => changelog_check(rest),
         ["changelog", "assemble", rest @ ..] => changelog_assemble(rest),
+        ["release", "targets"] => release_targets(),
+        ["release", "package", rest @ ..] => release_package(rest),
+        ["release", "checksums", rest @ ..] => release_checksums(rest),
+        ["release", "verify", rest @ ..] => release_verify(rest),
         _ => Err(USAGE.to_owned()),
     };
     match result {
@@ -54,7 +65,11 @@ fn main() -> ExitCode {
 
 const USAGE: &str = "usage: cargo xtask decisions check|fix|split|next|list
        cargo xtask changelog check [--base REV] [--head REV] [--waived]
-       cargo xtask changelog assemble [--release VERSION --date YYYY-MM-DD]";
+       cargo xtask changelog assemble [--release VERSION --date YYYY-MM-DD]
+       cargo xtask release targets
+       cargo xtask release package --version VERSION --target TRIPLE --bin PATH --out DIR
+       cargo xtask release checksums --dir DIR
+       cargo xtask release verify --dir DIR";
 
 /// The repository's root: two folders above this crate.
 fn root() -> PathBuf {
@@ -339,5 +354,61 @@ fn changelog_assemble(args: &[&str]) -> Result<(), String> {
         changelog::CHANGELOG,
         version.map_or(String::new(), |v| format!(", released as {v}"))
     );
+    Ok(())
+}
+
+fn required_value<'a>(args: &[&'a str], flag: &str) -> Result<&'a str, String> {
+    value(args, flag)?.ok_or_else(|| format!("missing required option {flag}\n{USAGE}"))
+}
+
+fn reject_unknown_flags(args: &[&str], known: &[&str]) -> Result<(), String> {
+    if let Some(a) = args
+        .iter()
+        .find(|a| a.starts_with("--") && !known.contains(a))
+    {
+        return Err(format!("unknown option {a}\n{USAGE}"));
+    }
+    Ok(())
+}
+
+fn release_targets() -> Result<(), String> {
+    for spec in release::TARGETS {
+        println!("{}\t{}\t{}", spec.triple, spec.label, spec.bin_name);
+    }
+    Ok(())
+}
+
+fn release_package(args: &[&str]) -> Result<(), String> {
+    reject_unknown_flags(args, &["--version", "--target", "--bin", "--out"])?;
+    let version = required_value(args, "--version")?;
+    let target = required_value(args, "--target")?;
+    let bin = Path::new(required_value(args, "--bin")?);
+    let out = Path::new(required_value(args, "--out")?);
+    let packaged = release::package_archive(&root(), version, target, bin, out)?;
+    println!(
+        "packaged {} ({} bytes, sha256 {})",
+        packaged.archive, packaged.bytes, packaged.sha256
+    );
+    Ok(())
+}
+
+fn release_checksums(args: &[&str]) -> Result<(), String> {
+    reject_unknown_flags(args, &["--dir"])?;
+    let dir = Path::new(required_value(args, "--dir")?);
+    let rows = release::write_checksums(dir)?;
+    println!(
+        "wrote {} checksum(s) to {}/{}",
+        rows.len(),
+        dir.display(),
+        release::CHECKSUMS_FILE
+    );
+    Ok(())
+}
+
+fn release_verify(args: &[&str]) -> Result<(), String> {
+    reject_unknown_flags(args, &["--dir"])?;
+    let dir = Path::new(required_value(args, "--dir")?);
+    let count = release::verify_dir(dir)?;
+    println!("verified {count} release archive(s) in {}", dir.display());
     Ok(())
 }

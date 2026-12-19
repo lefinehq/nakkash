@@ -49,7 +49,7 @@ The rasteriser sits behind a small interface, so it can be swapped later (see [D
 
 **Compositing** combines the layers: effects, masks, mattes, blend modes and 2.5D depth. In v1 it runs on the CPU, written once in Rust. That gives us one implementation, bit-identical results and the same behaviour on every server. Layers with no effects skip this step entirely.
 
-**GPU acceleration** is opt-in: `nakkash render --gpu` hands the float canvas's work to a GPU through `wgpu` (Metal on macOS, Vulkan or DX12 elsewhere), for faster previews of heavy frames ([D74](decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md)). Paths, glyphs, pictures, spheres and solids are still drawn on the CPU. A frame with work for the GPU keeps its canvas there: layers are laid by every blend mode with their clips, masks and mattes, filter layers mixed, projected layers laid and lit ones shaded ([D162](decisions/D162-lights-shade-a-plane-on-the-gpu-where-its-buffer-is.md)), and every effect with a plan run (the blurs, glows, shadows, colour and channel effects, distortions and generators). The frame comes back once, at the end. An effect without a kernel runs on the CPU, its pixels copied back and forth at its boundary, and the command lists it after the render; a frame with nothing for the GPU is drawn on the CPU. The frames approximate the CPU's: each kernel is held to a measured tolerance against the CPU function it ports, and a whole frame to one 8-bit level. A machine without a hardware GPU says so and draws on the CPU; a software adapter is never used. Every check, `diff`, fidelity measurement and delivered file stays on the CPU.
+**GPU acceleration** is opt-in: `nakkash render --gpu` hands the float canvas's work to a GPU through `wgpu` (Metal on macOS, Vulkan or DX12 elsewhere), for faster previews of heavy frames ([D74](decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md)). Paths, glyphs, pictures, spheres and solids are still drawn on the CPU. A frame with work for the GPU keeps its canvas there: layers are laid by every blend mode with their clips, masks and mattes, filter layers mixed, projected layers laid and lit ones shaded ([D162](decisions/D162-lights-shade-a-plane-on-the-gpu-where-its-buffer-is.md)), and every effect with a plan run (the blurs, glows, shadows, colour and channel effects, distortions and generators). The frame comes back once, at the end. An effect without a kernel runs on the CPU, its pixels copied back and forth at its boundary, and the command lists it after the render; a frame with nothing for the GPU is drawn on the CPU. The frames approximate the CPU's: each kernel is held to a measured tolerance against the CPU function it ports, and a whole frame to one 8-bit level. Device buffers are held within a bounded pool budget ([D181](decisions/D181-gpu-memory-is-held-within-a-device-budget.md)), and any device error redraws the affected frame on the CPU and counts it rather than panicking ([D182](decisions/D182-a-device-error-redraws-the-frame-on-the-cpu.md)). `nakkash fidelity --gpu` measures GPU-drawn frames against a CPU ledger ([D183](decisions/D183-fidelity-gpu-measures-the-frames-the-gpu-draws.md)). A machine without a hardware GPU says so and draws on the CPU; a software adapter is never used. Delivered files stay on the CPU by default.
 
 **Motion blur** blends several in-between moments of the same frame. Because nakkash can compute any moment exactly, this costs no extra work in the engine. It only multiplies the drawing work. A layer whose content and effects stay the same over the shutter (a picture, a `comp` layer, most effect stacks) is drawn once and moved to each moment; any other, particles included, is drawn at each moment ([D57](decisions/D057-motion-blur-samples-a-layer-motion-over-the-shutter.md)).
 
@@ -90,8 +90,9 @@ In a fast renderer, encoding is usually the slowest step.
 | H.264 | macOS | VideoToolbox, built into the OS | `.mp4`, `.mov` | on macOS |
 | HEVC | macOS | VideoToolbox | `.mp4`, `.mov` | |
 | ProRes 4444 with alpha | macOS | VideoToolbox | `.mov` | |
-| AV1 | everywhere | `rav1e`, compiled in | `.mp4` | elsewhere |
-| H.264 | Windows; Linux with a GPU; Linux on CPU | Media Foundation; NVENC or VA-API; Cisco's OpenH264, fetched on request | | *planned* |
+| AV1 | everywhere | `rav1e`, compiled in | `.mp4` | without H.264 |
+| H.264 | Linux on CPU | Cisco OpenH264, fetched by `nakkash codecs fetch` ([D184](decisions/D184-h-264-on-linux-from-a-fetched-library.md)) | `.mp4`, `.mov` | once fetched |
+| H.264 | Windows; Linux with a GPU | Media Foundation; NVENC or VA-API | | *planned* |
 | VP9, AV1 in WebM | everywhere | | `.webm` | *planned* |
 
 **How it is built** ([D46](decisions/D046-video-is-encoded-in-a-crate-of-its-own-behind-one-codec.md), [plan](../plans/2026-11-16-encode.md)):
@@ -165,7 +166,7 @@ nakkash has neither.
 
 ## Install and distribution
 
-- **One binary per platform:** macOS (Apple silicon and Intel), Linux (x64 and arm64) and Windows (x64).
+- **One binary per platform:** `aarch64-apple-darwin` (macOS Apple Silicon) and `x86_64-unknown-linux-gnu` (Linux x86_64) release archives ship in `v1.0.0` via `.github/workflows/release.yml` and `cargo xtask release`, each with `.sha256` sidecars and `SHA256SUMS.txt`. macOS Intel, Linux arm64 and Windows (x64) binaries are planned.
 - **npm:** `npx <package> render scene.json` works without installing a browser or a compiler.
 - **Bindings and crates:** Node bindings with TypeScript types, and Rust crates on crates.io.
 - **WebAssembly:** the parts that do not draw pixels (read, compile, evaluate, check, edit) stay WebAssembly-compatible, so a browser-based editor or preview can reuse them later.

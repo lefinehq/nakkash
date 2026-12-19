@@ -4,7 +4,7 @@ nakkash is an open-source engine for making motion graphics and video. It is des
 
 ## New here
 
-1. [Install](guide/install.md): build the `nakkash` command from source.
+1. [Install](guide/install.md): prebuilt binaries for macOS Apple Silicon and Linux x86_64, or build from source.
 2. [Your first render](guide/first-render.md): check, edit and render a scene in five minutes.
 3. [For agents](guide/for-agents.md): install the agent skill, and the loop, exit codes and output an agent works with.
 4. [Gallery](guide/gallery.md): films rendered from scene files in this repository.
