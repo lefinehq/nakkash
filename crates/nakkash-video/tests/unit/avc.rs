@@ -150,3 +150,47 @@ fn a_sample_is_disposable_when_none_of_its_slices_is_a_reference() {
     // Two-byte lengths.
     assert!(disposable(&[0, 2, 0x01, 0x88], 2));
 }
+
+/// `avcC` of the test clip `name`.
+fn record(name: &str) -> Vec<u8> {
+    let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
+    let track = container::read(&mut File::open(path).unwrap()).unwrap();
+    track
+        .extensions
+        .into_iter()
+        .find(|(kind, _)| kind == b"avcC")
+        .unwrap()
+        .1
+}
+
+#[test]
+fn the_parameter_sets_come_out_sequence_first_whole_and_a_cut_record_is_refused() {
+    let record = record("h264-count.mp4");
+    let sets = parameter_sets(&record).unwrap();
+    let kinds: Vec<u8> = sets.iter().map(|set| set[0] & 31).collect();
+    assert_eq!(kinds, [7, 8]);
+    assert_eq!(
+        Sps::parse(sets[0]).unwrap(),
+        Record::parse(&record).unwrap().sps
+    );
+    // A High profile record ends with four bytes of chroma format and
+    // depths after its sets.
+    assert_eq!(
+        record.len(),
+        6 + 2 + sets[0].len() + 1 + 2 + sets[1].len() + 4
+    );
+    // Cut inside the picture parameter set.
+    let cut = 6 + 2 + sets[0].len() + 1 + 2 + 1;
+    assert!(parameter_sets(&record[..cut]).is_err());
+}
+
+#[test]
+fn only_a_sample_with_an_idr_slice_is_an_instant_start() {
+    // Two-byte lengths: an SEI and an IDR slice; an SEI and a non-IDR
+    // slice (a recovery point); a cut-short unit.
+    let idr = [0, 2, 6, 0, 0, 3, 0x65, 0x88, 0x80];
+    let recovery = [0, 2, 6, 0, 0, 3, 0x41, 0x9a, 0x00];
+    assert!(instant(&idr, 2));
+    assert!(!instant(&recovery, 2));
+    assert!(!instant(&idr[..7], 2));
+}

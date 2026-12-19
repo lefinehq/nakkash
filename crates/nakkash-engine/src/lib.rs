@@ -79,6 +79,7 @@ pub use import::{import, import_scene, is_template, measure_layouts, substitute_
 pub use nakkash_import::export::{Change as ExportChange, Plan as ExportPlan};
 pub use nakkash_raster::drawings_reused;
 pub use nakkash_raster::memory::{MemoryStats, stats as memory_stats};
+pub use nakkash_video::offer_h264_library;
 pub use session::{BAKED_FOLDER, Session, limit_memory, limit_threads, threads};
 
 pub use nakkash_edit::{EditValue, parse_edit};

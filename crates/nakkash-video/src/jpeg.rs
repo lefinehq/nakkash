@@ -7,7 +7,7 @@ use zune_jpeg::zune_core::bytestream::ZCursor;
 use zune_jpeg::zune_core::colorspace::ColorSpace;
 use zune_jpeg::zune_core::options::DecoderOptions;
 
-use crate::{Decoder, Frame, Picture};
+use crate::{Decoder, Frame, Output, Picture};
 
 /// The Photo JPEG decoder; it keeps nothing between frames.
 pub(crate) struct Photo;
@@ -15,8 +15,8 @@ pub(crate) struct Photo;
 impl Decoder for Photo {
     fn reset(&mut self) {}
 
-    fn decode(&mut self, sample: &[u8]) -> Result<Box<dyn Picture>> {
-        Ok(Box::new(Jpeg(sample.to_vec())))
+    fn decode(&mut self, sample: &[u8]) -> Result<Output> {
+        Ok(Output::Own(Box::new(Jpeg(sample.to_vec()))))
     }
 }
 
