@@ -133,23 +133,23 @@ fn mix_channel(kind: u32, b: f32, s: f32) -> f32 {
 }
 
 fn blend_over_custom(kind: u32, below: vec4<f32>, source: vec4<f32>) -> vec4<f32> {
-    let ba = below.a;
-    let sa = source.a;
-    if sa <= 0.0 {
+    let below_alpha = below.a;
+    let source_alpha = source.a;
+    if source_alpha <= 0.0 {
         return below;
     }
     var b = vec3(0.0);
-    if ba > 0.0 {
-        b = clamp(below.rgb / ba, vec3(0.0), vec3(1.0));
+    if below_alpha > 0.0 {
+        b = clamp(below.rgb / below_alpha, vec3(0.0), vec3(1.0));
     }
-    var s = clamp(source.rgb / sa, vec3(0.0), vec3(1.0));
+    var s = clamp(source.rgb / source_alpha, vec3(0.0), vec3(1.0));
     let mixed = vec3(
         mix_channel(kind, b.r, s.r),
         mix_channel(kind, b.g, s.g),
         mix_channel(kind, b.b, s.b),
     );
-    let rgb = source.rgb * (1.0 - ba) + below.rgb * (1.0 - sa) + sa * ba * mixed;
-    return vec4(rgb, sa + ba * (1.0 - sa));
+    let rgb = source.rgb * (1.0 - below_alpha) + below.rgb * (1.0 - source_alpha) + source_alpha * below_alpha * mixed;
+    return vec4(rgb, source_alpha + below_alpha * (1.0 - source_alpha));
 }
 
 // `composite-original`: blends the pre-effect pixels `src` back onto `dst`
