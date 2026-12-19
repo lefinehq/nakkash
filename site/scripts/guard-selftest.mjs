@@ -57,7 +57,38 @@ const plants = [
   {
     what: "a second primary button",
     plant: (d) => edit(d, (h) => h.replace("</h1>", '</h1><a class="btn btn-primary" data-primary href="/">Go</a>')),
-    expect: /2 primary actions/,
+    expect: /primaries lead to 2 places/,
+  },
+  // d2b (2026-12-19): the rules narrowed for the d2b port still catch what they are for.
+  {
+    what: "a primary-styled link without the marker",
+    plant: (d) => edit(d, (h) => h.replace("</h1>", '</h1><a class="btn primary" href="/docs/guide/first-render/">Go</a>')),
+    expect: /primary-styled a without data-primary/,
+  },
+  {
+    what: "a shadow off the one hue",
+    plant: (d) => writeFileSync(join(d, "z.css"), ".c{box-shadow:var(--lip),0 0 12px #ff3b30}"),
+    expect: /off the site's one hue/,
+  },
+  {
+    what: "a ring wider than a hairline",
+    plant: (d) => writeFileSync(join(d, "w.css"), ".c{box-shadow:inset 0 0 0 3px var(--line)}"),
+    expect: /wider than a hairline/,
+  },
+  {
+    what: "an h1 line over seven words",
+    plant: (d) => edit(d, (h) => h.replace("Write a scene.", "Write a scene with far more words than the cap.")),
+    expect: /the h1's lines have/,
+  },
+  {
+    what: "a file count that does not match its files",
+    plant: (d) => {
+      const p = join(d, "numbers.json");
+      const j = JSON.parse(readFileSync(p, "utf8"));
+      j.entries["scenes.count"].files.pop();
+      writeFileSync(p, JSON.stringify(j));
+    },
+    expect: /but lists 15 files/,
   },
   {
     what: "a frame inside a frame",

@@ -8,6 +8,7 @@
 import m04 from "./M04.svg?raw";
 import w22 from "./W22.svg?raw";
 import l12 from "./L12.svg?raw";
+import l17 from "./L17.svg?raw";
 
 const ink = (svg: string, label: string) =>
   svg
@@ -19,3 +20,17 @@ export const WORDMARK = ink(w22, "nakkash");
 /** The mark beside the wordmark on an optical baseline. */
 export const LOCKUP = ink(l12, "nakkash");
 export const MARK = ink(m04, "nakkash");
+
+const vb = (svg: string) => svg.match(/viewBox="([^"]+)"/)![1];
+const paths = (svg: string) => [...svg.matchAll(/ d="([^"]+)"/g)].map((m) => m[1]);
+
+/**
+ * The picked logo (2026-12-19): L17's black mark on the ice-blue key tile,
+ * alone in the nav. The tile's colours come from CSS (`.hf-tile.acc`).
+ */
+export const TILE_D = paths(l17)[0];
+
+/** The footer's lockup: the mark M04 and the wordmark W22, in one colour. */
+export const FOOT_LOCKUP =
+  `<svg class="mark" viewBox="${vb(m04)}" aria-hidden="true"><path fill-rule="evenodd" d="${paths(m04)[0]}"/></svg>` +
+  `<svg class="word" viewBox="${vb(w22)}" aria-hidden="true">${paths(w22).map((d) => `<path d="${d}"/>`).join("")}</svg>`;

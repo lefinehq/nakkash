@@ -92,13 +92,10 @@ export const Search = component$(() => {
 
   return (
     <>
-      <button class="pill pill-glass search-button" type="button" onClick$={open} aria-label="Search the documentation">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="11" cy="11" r="7" />
-          <path d="M20 20l-4-4" />
+      <button class="nv-ib press" type="button" onClick$={open} aria-label="Search the documentation (⌘K)">
+        <svg class="ic" aria-hidden="true">
+          <use href="#i-magnifying-glass" />
         </svg>
-        <span>Search</span>
-        <kbd>⌘K</kbd>
       </button>
       <dialog
         ref={dialog}

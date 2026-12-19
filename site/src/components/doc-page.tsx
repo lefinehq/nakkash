@@ -7,7 +7,7 @@ const ARROW_R = <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strok
 /**
  * A document: where it sits, its title and status, the body, then the
  * pages before and after it; "On this page" on the right follows the
- * scroll (`motion.ts`). A route may put its own block above the body.
+ * scroll (`behaviour/docs.ts`). A route may put its own block above the body.
  */
 export const DocPage = component$((props: { page: Page }) => {
   const page = props.page;

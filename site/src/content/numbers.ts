@@ -21,7 +21,15 @@ export type Entry = {
   source: string;
   /** The text to find in the source when it differs from `value`. */
   quote?: string;
+  /**
+   * For a count of files: the repository paths counted. The guard checks
+   * that every one exists and that `value` is how many there are; `source`
+   * names the module that lists them.
+   */
+  files?: string[];
 };
+
+import { SCENES } from "./scenes";
 
 const PROOF = "site/proof/agent-loop.txt";
 
@@ -46,9 +54,25 @@ export const LOOP: { id: string; kind: "in" | "out" | "fix"; value: string }[] =
   },
 ];
 
-const STATIC: Record<string, Entry> = Object.fromEntries(
-  LOOP.map((l) => [l.id, { value: l.value, source: PROOF }]),
-);
+const GUIDE = "docs/guide/first-render.md";
+const MEASURED = "30 frames of a 1920x1080 scene drawn in 72 ms";
+
+const STATIC: Record<string, Entry> = {
+  ...Object.fromEntries(LOOP.map((l) => [l.id, { value: l.value, source: PROOF }])),
+  // The engine section: the one measurement the first-render guide records.
+  "engine.frames": { value: "30", source: GUIDE, quote: MEASURED },
+  "engine.size": { value: "1920x1080", source: GUIDE, quote: MEASURED },
+  "engine.ms": { value: "72 ms", source: GUIDE, quote: MEASURED },
+  // Codec names with digits in them, as the guide names them.
+  "codec.h264": { value: "H.264", source: GUIDE },
+  "codec.av1": { value: "AV1", source: GUIDE },
+  // The star count in the nav, as `scripts/capture-stars.sh` last read it.
+  // How many scene files the gallery shows: the guard checks each path.
+  "scenes.count": { value: String(SCENES.length), source: "site/src/content/scenes.ts", files: SCENES.map((f) => f.path) },
+  // A scene title with figures in it: "9:16" is that scene's canvas, 1080x1920.
+  "scene.social-916": { value: "Social 9:16", source: "examples/social-916.json", quote: '"size":"1080x1920"' },
+  "github.stars": { value: "25", source: "site/proof/github.json", quote: '"stargazers_count": 25' },
+};
 
 const dynamic = new Map<string, Entry>();
 

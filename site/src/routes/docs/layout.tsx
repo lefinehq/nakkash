@@ -1,4 +1,4 @@
-import { component$, Slot, useSignal } from "@builder.io/qwik";
+import { component$, Slot, useSignal, useVisibleTask$ } from "@builder.io/qwik";
 import { routeLoader$, useLocation } from "@builder.io/qwik-city";
 import { sidebarNav } from "~/content/page";
 
@@ -10,6 +10,15 @@ export default component$(() => {
   const loc = useLocation();
   const open = useSignal(false);
   const here = loc.url.pathname;
+  // Films, code copy and tabs, and "On this page" following the scroll (`behaviour/docs.ts`).
+  // eslint-disable-next-line qwik/no-use-visible-task -- it wires the rendered Markdown's DOM.
+  useVisibleTask$(
+    async () => {
+      const { start } = await import("~/behaviour/docs");
+      start();
+    },
+    { strategy: "document-ready" },
+  );
   return (
     <div class="wrap">
       <div class={["docs", open.value && "nav-open"]}>

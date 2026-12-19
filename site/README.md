@@ -7,6 +7,7 @@ cd site
 pnpm install
 pnpm run dev      # a local server that reads the documents as you edit them
 pnpm run build    # dist/: the pages, the search index, then a check of every link
+pnpm run preview  # serves dist/ on port 4185 with the headers from public/_headers
 ```
 
 ## Where things are
@@ -18,10 +19,12 @@ pnpm run build    # dist/: the pages, the search index, then a check of every li
 | The pages generated from code | `src/content/generated.ts` |
 | `llms.txt`, generated from the skills and the pages | `src/content/llms.ts` |
 | The design rules, tokens and components | `DESIGN.md`, `src/styles/tokens.css`, `src/components/ui/` |
-| Everything that moves | `src/motion.ts` |
-| The landing's words, films and numbers | `src/content/copy.ts`, `src/content/landing.ts`, `src/content/films.ts`, `src/content/numbers.ts` |
+| The behaviour of the home page, gallery and nav | `src/behaviour/` |
+| The home page's words, scenes and numbers | `src/content/site.ts`, `src/content/scenes.ts`, `src/content/numbers.ts` |
 | The agent loop the landing quotes | `proof/agent-loop.txt`, written by `scripts/capture-proof.sh` |
 | The layout and search | `src/components/`, `src/routes/`, `src/global.css` |
+| The live editor's engine (WebAssembly), worker and scenes | `public/engine/` |
+| The star count the nav shows | `proof/github.json`, written by `scripts/capture-stars.sh` |
 | The check of the built pages, and the design guard | `scripts/check-site.mjs`, `scripts/check-design.mjs` |
 
 ## Adding a document

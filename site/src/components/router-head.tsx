@@ -16,8 +16,8 @@ export const RouterHead = component$(() => {
     <>
       <title>{title}</title>
       <meta name="viewport" content="width=device-width, initial-scale=1" />
-      <meta name="color-scheme" content="light" />
-      <meta name="theme-color" content="#ffffff" />
+      <meta name="color-scheme" content="dark" />
+      <meta name="theme-color" content="#03050E" />
       <link rel="canonical" href={url} />
       <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
       <link rel="apple-touch-icon" href="/apple-touch-icon.png" />

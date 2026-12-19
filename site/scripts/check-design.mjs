@@ -1,24 +1,35 @@
-// The design guard, run by `check-site.mjs` on the built site. It fails
-// the build on what direction A (`site/DESIGN.md`) rules out:
+// The design guard, run by `check-site.mjs` on the built site. It was
+// written for direction A (`site/DESIGN.md`); on 2026-12-19 the site moved
+// to the picked d2b look, and the rules d2b legitimately breaks were
+// narrowed, each where it is checked below ("d2b:"). It fails the build on:
 //
 // - a line drawn any way but a hairline token: a CSS border whose value is
 //   not `0`/`none` or `var(--hair…)`, a `border-color` that is not a line
-//   token, an outline outside focus, a box-shadow that is not a token
-//   (`--lift`, `--mark-bar`) or is a ring;
+//   token, an outline outside focus;
+// - a box-shadow layer that leaves the d2b lighting system: a ring wider
+//   than a hairline outside focus, a shadow token that is not one, or a
+//   colour outside the site's one hue (neutral greys, white and black are
+//   in; any other hue is out);
 // - Inter anywhere the site sets type: CSS (`font-family`, `font`,
 //   `@font-face`), inline styles, canvas fonts in scripts, font files;
 // - "·" or "•" anywhere in the built pages' bodies but the repository's
 //   own Markdown (the doc body and the headings taken from it, marked
 //   `data-authored`, where "·" is a multiplication sign);
 // - on the landing: 350 words or more, more than 45 on the first screen
-//   (`data-first-screen`), an h1 outside 3–7 words, a subline over 15;
-//   terminal and tool text (`data-tool`) is real output, counted apart;
-// - a digit on the landing outside a `data-n` element, a `data-n` element
-//   whose text is not its ledger entry, a ledger entry whose source file is
-//   missing or does not hold the value (`/numbers.json`);
+//   (`data-first-screen`), an h1 line (split at `<br>`) outside 2–7 words
+//   or more than two lines, a subline (`p.lead` or `p[data-lead]`) over
+//   24; terminal and tool text (`data-tool`) is real output, counted apart;
+// - a digit on the landing outside a `data-n` element (a key label in
+//   `<kbd>` is a key, not a figure), a `data-n` element whose text is not
+//   its ledger entry, a ledger entry whose source file is missing or does
+//   not hold the value, or, for a count of files, whose files are missing
+//   or whose value is not how many there are (`/numbers.json`);
 // - a frame inside a frame (`data-frame`), a card inside a card;
-// - more than one primary action on a page, a video without a poster or
-//   with `autoplay` (films are played by `src/motion.ts` when seen).
+// - more than one primary action on a page: every element marked
+//   `data-primary` or styled `.primary` outside a tool (`data-tool`) must
+//   lead to the same place; a primary-styled link without `data-primary`
+//   is itself a fault, so the style cannot slip past the marker;
+// - a video without a poster or with `autoplay`.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 
@@ -100,10 +111,88 @@ const COLOR_PROP = /^border(-(top|right|bottom|left|block|inline)(-(start|end))?
 const ALLOWED = /^(0(px|rem|em)?|none|hidden)(\s|$|!)/;
 const HAIR = /^var\(--hair(-[a-z]+)?\)(\s*!important)?$/;
 const LINE_COLOR = /^(var\(--(line|line-d|line-strong|accent)\)|transparent|currentcolor)(\s*!important)?$/;
-const SHADOW = /^(none|var\(--(lift|mark-bar)\))(\s*!important)?$/;
+// d2b: the shadow tokens. `--lip` is the inset light along a control's top.
+const SHADOW_TOKEN = /^var\(--(lift|mark-bar|lip)\)$/;
 const INTER = /(^|[\s,"'(])inter(\s+variable|\s+display)?(["'\s,)]|$)/i;
 
 let inter = 0;
+
+// ------------------------------------------------------------ shadows
+// d2b: direction A allowed two shadow tokens and no rings ("cells have no
+// shadow"). d2b's surfaces are lit instead: a hairline drawn as a 1 px
+// inset ring, the `--lip` along the top, inner light and outer glow in the
+// one hue, a soft black under what floats. So a box-shadow is now read
+// layer by layer, and a layer fails when it is
+// - a ring (no offset, no blur, a spread) wider than 1 px outside focus
+//   unless it is a halo: a faint tint (alpha at most a quarter, 0.255 to
+//   allow for hex rounding of 0x40; `--h-12` is one),
+//   the glow d2b puts around a field being edited or the scrub's thumb;
+//   an opaque wide ring is a line thicker than a hairline;
+// - a lone `var(--…)` that is not a shadow token;
+// - in a colour off the one hue: chroma over 0.035 with a hue outside
+//   215°–270° (OKLCH). Line, hue and accent tokens are in by name.
+
+/** sRGB or OKLCH text to [L, C, H]; null when it cannot be read. */
+function oklch(c) {
+  c = c.trim();
+  let m = c.match(/^oklch\(\s*([\d.]+)(%?)\s+([\d.]+)\s+([\d.]+)/);
+  if (m) return [Number(m[1]) / (m[2] ? 100 : 1), Number(m[3]), Number(m[4])];
+  let rgb;
+  if ((m = c.match(/^#([0-9a-f]{3,8})$/))) {
+    let h = m[1];
+    if (h.length <= 4) h = [...h].map((x) => x + x).join("");
+    rgb = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+  } else if ((m = c.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/))) {
+    rgb = [m[1], m[2], m[3]].map((x) => Number(x) / 255);
+  } else if (/^(white|black|transparent)$/.test(c)) return [0, 0, 0];
+  else return null;
+  const lin = rgb.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  const l = Math.cbrt(0.4122214708 * lin[0] + 0.5363325363 * lin[1] + 0.0514459929 * lin[2]);
+  const mm = Math.cbrt(0.2119034982 * lin[0] + 0.6806995451 * lin[1] + 0.1073969566 * lin[2]);
+  const s = Math.cbrt(0.0883024619 * lin[0] + 0.2817188376 * lin[1] + 0.6299787005 * lin[2]);
+  const L = 0.2104542553 * l + 0.793617785 * mm - 0.0040720468 * s;
+  const a = 1.9779984951 * l - 2.428592205 * mm + 0.4505937099 * s;
+  const b = 0.0259040371 * l + 0.7827717662 * mm - 0.808675766 * s;
+  return [L, Math.hypot(a, b), ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360];
+}
+
+const HUE_TOKEN = /^var\(--(line|line-2|hue|hue-hi|hue-deep|h-\d\d|acc|acc-d|acc-ink|bg|ink|ink-2|ink-3|fill|fill-2|focus)\)$/;
+
+/** A colour's alpha, from `#rrggbbaa`, `/ a` in rgb() or oklch(), or a `--h-NN` token; 1 when opaque or unknown. */
+function alphaOf(c) {
+  if (!c) return 1;
+  let m;
+  if ((m = c.match(/^var\(--h-(\d\d)\)$/))) return Number(m[1]) / 100;
+  if ((m = c.match(/^#[0-9a-f]{6}([0-9a-f]{2})$/i))) return parseInt(m[1], 16) / 255;
+  if ((m = c.match(/^#[0-9a-f]{3}([0-9a-f])$/i))) return parseInt(m[1] + m[1], 16) / 255;
+  if ((m = c.match(/\/\s*([\d.]+)(%?)\s*\)$/))) return Number(m[1]) / (m[2] ? 100 : 1);
+  return 1;
+}
+
+function shadowFault(value, focus) {
+  const v = value.replace(/\s*!important$/, "").trim();
+  if (v === "none") return null;
+  const layers = v.split(/,(?![^(]*\))/).map((x) => x.trim());
+  for (const layer of layers) {
+    if (/^var\(--[\w-]+\)$/.test(layer)) {
+      if (!SHADOW_TOKEN.test(layer)) return `${layer} is not a shadow token`;
+      continue;
+    }
+    const colour = layer.match(/(var\(--[\w-]+\)|#[0-9a-f]{3,8}\b|(?:rgba?|oklch)\([^)]*\)|\b(?:white|black|transparent)\b)/)?.[0];
+    const lengths = layer.replace(colour ?? "", "").replace(/\binset\b/, "").trim().split(/\s+/).filter(Boolean).map((x) => parseFloat(x));
+    const [x = 0, y = 0, blur = 0, spread = 0] = lengths;
+    if (!x && !y && !blur && spread > 1 && !focus && !(alphaOf(colour) <= 0.255)) return `a ${spread}px ring, wider than a hairline, outside focus`;
+    if (!colour) continue;
+    if (colour.startsWith("var(")) {
+      if (!HUE_TOKEN.test(colour)) return `${colour} is not a line, hue or accent token`;
+      continue;
+    }
+    const lch = oklch(colour);
+    if (!lch) return `a colour the guard cannot read (${colour})`;
+    if (lch[1] > 0.035 && (lch[2] < 215 || lch[2] > 270)) return `a colour off the site's one hue (${colour}, hue ${Math.round(lch[2])})`;
+  }
+  return null;
+}
 
 function checkCss(css, where, problems) {
   const clean = css.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -129,9 +218,12 @@ function checkCss(css, where, problems) {
         problems.push(`${where}: an outline outside focus (${selector})`);
         count++;
       }
-      if (prop === "box-shadow" && !focus && !SHADOW.test(value)) {
-        problems.push(`${where}: a shadow that is not a token (${selector} { box-shadow: ${value} }); cells have no shadow`);
-        count++;
+      if (prop === "box-shadow") {
+        const why = shadowFault(value, focus);
+        if (why) {
+          problems.push(`${where}: ${why} (${selector} { box-shadow: ${value} })`);
+          count++;
+        }
       }
       if ((prop === "font-family" || prop === "font") && INTER.test(value)) {
         problems.push(`${where}: Inter in ${selector} { ${prop}: ${value} }; the site is set in Geist`);
@@ -208,7 +300,7 @@ export function checkDesign({ DIST, pages, problems, repo }) {
       const at = chrome.search(/[·•]|&middot;|&bull;|&#183;|&#xb7;|&#8226;|&#x2022;/i);
       problems.push(`${page.route}: ${found.length} "·"/"•" (first near "${chrome.slice(Math.max(0, at - 40), at + 10).replace(/\s+/g, " ")}"); use spacing or words`);
     }
-    let primaries = 0;
+    const targets = new Set();
     walk(page.html, {
       onElement(tag, attrs, stack) {
         if ("data-frame" in attrs && stack.some((e) => "data-frame" in e.attrs)) {
@@ -217,14 +309,23 @@ export function checkDesign({ DIST, pages, problems, repo }) {
         if ("data-card" in attrs && stack.some((e) => "data-card" in e.attrs)) {
           problems.push(`${page.route}: a card inside a card`);
         }
-        if ("data-primary" in attrs) primaries++;
+        // d2b: the same action may be offered more than once (the nav's
+        // "Get started", the hero's and the closing "Your first render"
+        // all lead to the first-render guide); what counts is how many
+        // places the primaries lead to. The live editor's own buttons sit
+        // inside its `data-tool` and are the tool's, not the page's.
+        const styled = /(^|\s)primary(\s|$)/.test(attrs.class ?? "");
+        if (("data-primary" in attrs || styled) && !stack.some((e) => "data-tool" in e.attrs) && !("data-tool" in attrs)) {
+          if (styled && !("data-primary" in attrs)) problems.push(`${page.route}: a primary-styled ${tag} without data-primary`);
+          targets.add(attrs.href ?? `${tag} ${attrs.id ?? attrs.class}`);
+        }
         if (tag === "video") {
           if (!attrs.poster) problems.push(`${page.route}: a video without a poster`);
-          if ("autoplay" in attrs) problems.push(`${page.route}: a video with autoplay; motion.ts plays films when seen`);
+          if ("autoplay" in attrs) problems.push(`${page.route}: a video with autoplay; behaviour/docs.ts plays films when seen`);
         }
       },
     });
-    if (primaries > 1) problems.push(`${page.route}: ${primaries} primary actions; a page has one`);
+    if (targets.size > 1) problems.push(`${page.route}: primaries lead to ${targets.size} places (${[...targets].join(", ")}); a page has one primary action`);
   }
 
   // ------------------------------------------------------------ landing
@@ -241,6 +342,12 @@ export function checkDesign({ DIST, pages, problems, repo }) {
       problems.push(`numbers ledger: ${id} cites ${e.source}, which does not exist`);
       continue;
     }
+    if (e.files) {
+      const missing = e.files.filter((f) => !existsSync(join(REPO, f)));
+      if (missing.length) problems.push(`numbers ledger: ${id} counts files that do not exist: ${missing.join(", ")}`);
+      if (String(e.files.length) !== e.value) problems.push(`numbers ledger: ${id} = "${e.value}" but lists ${e.files.length} files`);
+      continue;
+    }
     const text = readFileSync(src, "utf8");
     const needle = e.quote ?? e.value;
     const escaped = JSON.stringify(needle).slice(1, -1);
@@ -254,9 +361,13 @@ export function checkDesign({ DIST, pages, problems, repo }) {
   let first = 0;
   let tool = 0;
   let traced = 0;
-  const h1 = [];
+  const h1 = [""];
   const lead = [];
   walk(html, {
+    onElement(tag, attrs, stack) {
+      // d2b: the h1 is two short lines; a <br> starts the next one.
+      if (tag === "br" && stack.some((e) => e.tag === "h1")) h1.push("");
+    },
     onText(text, stack) {
       const inBody = stack.some((e) => e.tag === "body");
       if (!inBody) return;
@@ -266,11 +377,11 @@ export function checkDesign({ DIST, pages, problems, repo }) {
         total += n;
         if (stack.some((e) => "data-first-screen" in e.attrs)) first += n;
       }
-      if (stack.some((e) => e.tag === "h1")) h1.push(text);
-      if (stack.some((e) => e.tag === "p" && /\blead\b/.test(e.attrs.class ?? ""))) lead.push(text);
+      if (stack.some((e) => e.tag === "h1")) h1[h1.length - 1] += ` ${text}`;
+      if (stack.some((e) => e.tag === "p" && (/\blead\b/.test(e.attrs.class ?? "") || "data-lead" in e.attrs))) lead.push(text);
       const owner = [...stack].reverse().find((e) => "data-n" in e.attrs);
       if (owner) owner.text += text;
-      else if (/\d/.test(text)) {
+      else if (/\d/.test(text) && !stack.some((e) => e.tag === "kbd")) {
         problems.push(`landing: "${text.trim().slice(0, 60)}" has a digit outside the numbers ledger (data-n)`);
       }
     },
@@ -286,10 +397,19 @@ export function checkDesign({ DIST, pages, problems, repo }) {
   });
   if (total >= 350) problems.push(`landing: ${total} words; the page keeps under 350`);
   if (first > 45) problems.push(`landing: ${first} words on the first screen; at most 45`);
-  const h1Words = words(h1.join(" "));
-  if (h1Words < 3 || h1Words > 7) problems.push(`landing: the h1 has ${h1Words} words; 3 to 7`);
+  // d2b: the picked headline is "Write a scene. / Watch it render as you
+  // type.", nine words in two lines. The cap now holds per line (2 to 7
+  // words, at most two lines) instead of 3 to 7 for the whole h1.
+  const h1Lines = h1.map(words).filter((n) => n > 0);
+  const h1Words = h1Lines.reduce((a, b) => a + b, 0);
+  if (h1Lines.length === 0 || h1Lines.length > 2 || h1Lines.some((n) => n < 2 || n > 7)) {
+    problems.push(`landing: the h1's lines have ${h1Lines.join(" and ") || 0} words; one or two lines of 2 to 7`);
+  }
+  // d2b: the picked subline is two sentences, 23 words (what nakkash is,
+  // then that the window is the engine); the cap moved from 15 to 24.
   const leadWords = words(lead.join(" "));
-  if (leadWords > 15) problems.push(`landing: the subline has ${leadWords} words; at most 15`);
+  if (leadWords === 0) problems.push("landing: no subline (p.lead or p[data-lead]) under the h1");
+  if (leadWords > 24) problems.push(`landing: the subline has ${leadWords} words; at most 24`);
 
-  return `landing ${total} words and ${tool} of tool output (first screen ${first}, h1 ${h1Words}, subline ${leadWords}), ${traced} numerals traced to the ledger, ${borders} off-token lines, ${inter} Inter, ${dots} dots.`;
+  return `landing ${total} words and ${tool} of tool output (first screen ${first}, h1 ${h1Words} in ${h1Lines.length} lines, subline ${leadWords}), ${traced} numerals traced to the ledger, ${borders} off-token lines, ${inter} Inter, ${dots} dots.`;
 }
