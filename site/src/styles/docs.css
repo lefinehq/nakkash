@@ -58,6 +58,9 @@
 
 /* ---------------------------------------------------------------- page */
 .doc {
+  /* d2b's `main` is centred with auto margins; in the docs grid that would size the page to its widest code line */
+  margin: 0;
+  max-width: none;
   min-width: 0;
   padding: 40px clamp(24px, 4vw, 56px) 64px;
 }
@@ -385,7 +388,7 @@
   color: var(--ink-body);
 }
 .shiki span {
-  color: var(--shiki-light);
+  color: var(--shiki-dark);
 }
 pre.shiki.plain:not(.code pre) {
   padding: 14px 16px;
@@ -404,7 +407,7 @@ pre.usage {
   font-size: var(--small);
   background: var(--cream);
 }
-.mark {
+span.mark {
   display: inline-block;
   margin: 0 6px 0 0;
   padding: 1px 6px;

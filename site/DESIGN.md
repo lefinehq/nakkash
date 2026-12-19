@@ -1,38 +1,36 @@
 # Site design system
 
-The rules every page of the site follows, landing and docs alike. The direction is close to VoidZero and Vite: structure drawn with hairlines, not boxes. The build enforces the rules a machine can check (`scripts/check-design.mjs`, run by `pnpm build`, and proved by `scripts/guard-selftest.mjs`, which plants one fault of each kind and fails unless every one is caught); the rest are for review.
+The rules every page of the site follows, home, gallery and docs alike. Since 2026-12-19 the site wears **d2b**, the design picked from the delight previews: a blue-tinted near-black ground, one hue, Geist only, and surfaces lit from inside (the Lué portfolio system). It replaced direction A (hairline cells on white). The build enforces the rules a machine can check (`scripts/check-design.mjs`, run by `pnpm build`, and proved by `scripts/guard-selftest.mjs`, which plants one fault of each kind and fails unless every one is caught); the rest are for review.
 
 ## Rules
 
-1. **One ink, one ground.** White ground; near-black ink `#16171D` for text, which is also the ground of the dark band and the footer. Greys come from the same family. One accent, violet `#6C3BFF`, used for a static highlight, the current item and the focus ring; it never moves on its own.
-2. **Type.** Geist and Geist Mono (SIL Open Font License, `public/fonts/Geist-LICENSE.txt`); no Inter, not even as a fallback. Display is weight 500, pulled tight (-0.05em at 60 px). Everything else is small (12 to 18 px). Small mono labels (`// install`) are the second voice.
-3. **Structure is drawn.** 1 px hairlines cut pages into cells: rails run from the nav down through the hero, then the spec strip, the band and the cells. Cells have no fill and no shadow. A line comes only from a hairline token (`--hair`, `--hair-d`, `--hair-strong`, `--hair-accent`, `--hair-dash`, `--hair-warn`). The one shadow is `--lift`, under a terminal card on a colour field.
-4. **Small radii.** 4 to 8 px. No pills, no blobs, no soft cards, no frame inside a frame, no card inside a card.
-5. **Colour is rationed.** The UI is monochrome. Colour arrives only in the band's textured fields behind product proof.
-6. **One primary.** A page has one filled primary button (the nav's "Get started"); every other action is a line button or a link.
-7. **No dots.** No "·" or "•" separators and no bullet markers (lists use a dash).
-8. **Less text, honest numbers.** The landing stays under 350 words and 45 on the first screen; the h1 is 3 to 7 words, the subline at most 15. Terminal and tool output (`data-tool`) is real output and is counted apart. Every numeral on the landing comes from the numbers ledger (`src/content/numbers.ts`, published as `/numbers.json`), whose entries cite the repository file that holds them. No hype words.
-9. **Proof is real.** The hero replays an agent's recorded session (`proof/hero-session.json`) over nakkash's own renders of that scene; the band's films are the repository's example renders, read from the examples' READMEs (`src/content/media.ts`). No people in media.
-10. **Calm motion.** One clock (`src/motion.ts`): films play only in view, the hero only on screen, reveals rise once. Under `prefers-reduced-motion` nothing plays, and the hero is one still. Posters paint first, so layout never shifts.
+1. **One ground, one hue.** Ground `#03050E`, ink `rgb(238 243 255)` with two softer steps. One hue, blue (OKLCH 250): washes, glows, lit edges. The key is ice blue `oklch(0.9 0.08 235)`: the logo tile, the nav's icon tiles and the primary button, with black text on it. The guard fails a shadow colour off the hue.
+2. **Type.** Geist only (SIL Open Font License, `public/fonts/Geist-LICENSE.txt`): 560 heads, 500 UI, 400 body; seven sizes. No Inter, no mono face; figures are tabular, code is Geist.
+3. **Light, not boxes.** Controls and cards are lit from inside: a 1 px hairline ring (`--line`, `--line-2`), the `--lip` along the top, inner light in the hue. A line thicker than a hairline is a fault unless it is a faint halo (a focus or edit glow). Borders come only from the hairline tokens.
+4. **Radii.** 10 buttons and inputs, 16 tiles and inner frames, 24 cards and windows, pills for labels and chips. No frame inside a frame, no card inside a card.
+5. **One primary action.** Every primary button on a page leads to the same place ("Get started" and "Your first render" both open the first-render guide). The live editor's own buttons belong to the tool (`data-tool`).
+6. **No dots.** No "·" or "•" separators.
+7. **Less text, honest numbers.** The home page stays under 350 words and 45 on the first screen; the h1 is one or two lines of 2 to 7 words, the subline at most 24. Every numeral on it comes from the numbers ledger (`src/content/numbers.ts`, published as `/numbers.json`), whose entries cite the repository file that holds them; a count of files lists the files. Ordinals are list counters, key labels sit in `<kbd>`.
+8. **The engine is the proof.** The hero is nakkash itself, compiled to WebAssembly (`public/engine/`), loaded when the editor comes into view. Gallery cards are plain placeholders until the films land. No people in media.
+9. **Motion.** One curve, `cubic-bezier(.6,.6,0,1)`: 0.3 s light, 0.45 s moves, 1 s reveals; a press scales to 0.97. Under `prefers-reduced-motion` every move becomes a fade and the editor holds one frame.
 
-## Tokens (`src/styles/tokens.css`)
+## Where things are
 
-| Group | Tokens |
+| What | Where |
 |---|---|
-| Ink | `--ink`, `--ink-body`, `--grey`, `--grey-d` (on ink), `--on-d`, `--white`, `--cream`, `--tint` |
-| Accent | `--accent`, `--accent-soft`, `--accent-on-d` |
-| Lines | `--line`, `--line-d`, `--line-strong`, and the hairlines built from them |
-| Terminal | `--term-bg`, `--term-ink`, `--term-note`, `--term-ok`, `--term-err`, `--term-out`, `--term-dim` |
-| Type | `--f`, `--m`, `--display`, `--display-track`, `--h2`, `--h3`, `--lead`, `--body`, `--small`, `--label`, `--tiny` |
-| Radii | `--r-1` (4), `--r-2` (6), `--r-3` (8) |
-| Layout | `--max` (1280), `--pad`, `--nav-h`, `--measure` |
-| Shadow | `--lift`, `--mark-bar` |
-| Motion | `--e`, `--e-out`, `--t-ui` (0.15 s), `--t-reveal` (0.7 s) |
+| Tokens (d2b's, then direction A's names on d2b values for the docs) | `src/styles/tokens.css` |
+| The d2b look, the brand and the nav | `src/styles/site.css`, `src/styles/brand.css` |
+| Docs | `src/styles/base.css`, `src/styles/docs.css` |
+| Nav, footer, editor, cards, titles | `src/components/site/` |
+| Behaviour (nav glide, ⌘K, card → detail, chips, the editor) | `src/behaviour/`, loaded by `useVisibleTask$` |
+| Words, links, scenes | `src/content/site.ts`, `src/content/scenes.ts` |
+
+Titles go through `Title` (`src/components/site/title.tsx`), the seam where a title video rendered by nakkash can replace the text.
 
 ## The brand (`src/brand/`)
 
-Mark M04, favicon F02 (`public/favicon.svg`), app icon M04 on an ink tile (`public/icon.svg`, `public/apple-touch-icon.png`), wordmark W22 and lockup L12. The wordmark is still a choice in progress: `src/brand/index.ts` is the one place to swap it. Flat, one colour, no gradients.
+The logo is the L17 mark in black on the ice-blue key tile, alone in the nav; the footer shows mark M04 with wordmark W22. Favicon F02 (`public/favicon.svg`).
 
 ## Docs
 
-Sections on the left, the page in a 72-character measure, "On this page" on the right following the scroll, search on ⌘K or `/`. Code blocks have a header (file name, or the language: Terminal, JSON, Output) and a copy button; a fence may add `title="…"`, line ranges to highlight `{2,4-5}`, and adjacent fences with `tab="…"` become one block with tabs (the reader's choice is remembered). GitHub's alerts (`> [!NOTE]`) become callouts. A GIF with a film beside it is shown as the film.
+Sections on the left, the page in a 72-character measure, "On this page" on the right following the scroll, search (Pagefind) on ⌘K or `/`. Code blocks have a header and a copy button; a fence may add `title="…"`, line ranges to highlight `{2,4-5}`, and adjacent fences with `tab="…"` become one block with tabs. GitHub's alerts (`> [!NOTE]`) become callouts.

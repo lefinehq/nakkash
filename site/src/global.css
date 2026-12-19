@@ -1,10 +1,11 @@
 /*
- * The site's styles, in order: the tokens (`styles/tokens.css`, the only
- * place a colour, line, size or duration is written), elements and the
- * shared chrome, then the landing and the docs. `site/DESIGN.md` lists
- * the rules.
+ * The site's styles, in order: the tokens (`styles/tokens.css`), the docs'
+ * shared pieces (`styles/base.css`), the d2b look every page wears
+ * (`styles/site.css`), the brand and the nav (`styles/brand.css`), then the
+ * docs. `site/DESIGN.md` lists the rules.
  */
 @import "./styles/tokens.css";
 @import "./styles/base.css";
-@import "./styles/landing.css";
+@import "./styles/site.css";
+@import "./styles/brand.css";
 @import "./styles/docs.css";
