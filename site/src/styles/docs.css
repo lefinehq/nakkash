@@ -245,7 +245,8 @@
 }
 .prose .callout-warning::before,
 .prose .callout-caution::before {
-  color: #b23a20;
+  /* the warning's hue, light enough for text on the black ground (#b23a20 measured 3.5:1 there) */
+  color: var(--term-err);
 }
 
 /* Tables: hairline rows, scroll on small screens. */
