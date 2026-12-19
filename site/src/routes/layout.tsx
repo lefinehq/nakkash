@@ -23,6 +23,9 @@ export default component$(() => {
     async () => {
       const { start } = await import("~/behaviour/core.js");
       start({ films: filmsData(), cmds: home ? cmds(HOME, PLAYER) : cmds([]), palette: !docs });
+      // smooth wheel scrolling (behaviour/smooth.js): wheel only, native scroll position, off for reduced motion
+      const { startSmooth } = await import("~/behaviour/smooth.js");
+      startSmooth();
     },
     { strategy: "document-ready" },
   );
