@@ -345,3 +345,32 @@ fn outline_is_none_for_items_that_are_not_geometry() {
     assert_eq!(draws[0].paint.setting("rule"), "nonzero");
     assert_eq!(draws[0].paint.color(props::FILL_COLOR), [1.0; 4]);
 }
+
+#[test]
+fn a_paint_with_composite_above_draws_over_earlier_paints_in_its_group() {
+    // Default (`below`) puts the later stroke underneath the earlier fill;
+    // `above` puts it on top of earlier paints in the same group.
+    let below = draws_of(r##"{"rect":[10,10]},{"fill":"#FF0000"},{"stroke":"#000000","width":2}"##);
+    assert_eq!(below.len(), 2);
+    assert_eq!(below[0].paint.kind.name, "stroke");
+    assert_eq!(below[1].paint.kind.name, "fill");
+
+    let above = draws_of(
+        r##"{"rect":[10,10]},{"fill":"#FF0000"},{"stroke":"#000000","width":2,"composite":"above"}"##,
+    );
+    assert_eq!(above.len(), 2);
+    assert_eq!(above[0].paint.kind.name, "fill");
+    assert_eq!(above[1].paint.kind.name, "stroke");
+
+    // Inside a nested group, `above` only moves over paints in that same group,
+    // staying below an earlier sibling group.
+    let nested = draws_of(
+        r##"{"group":[{"rect":[10,10]},{"fill":"#00FF00"}]},{"group":[{"rect":[10,10]},{"fill":"#FF0000"},{"stroke":"#000000","width":2,"composite":"above"}]}"##,
+    );
+    assert_eq!(nested.len(), 3);
+    assert_eq!(nested[0].paint.kind.name, "fill");
+    assert_eq!(red(&nested[0]), 1.0);
+    assert_eq!(nested[1].paint.kind.name, "stroke");
+    assert_eq!(nested[2].paint.kind.name, "fill");
+    assert_eq!(red(&nested[2]), 0.0);
+}

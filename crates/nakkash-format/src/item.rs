@@ -766,6 +766,14 @@ const WIDTH_SPACE: SettingSpec = SettingSpec {
           the frame at any scale or distance",
 };
 
+/// Whether a paint draws under or over earlier paints in its group.
+const PAINT_COMPOSITE: SettingSpec = SettingSpec {
+    name: "composite",
+    choices: &["below", "above"],
+    default: "below",
+    doc: "`below` paints under earlier paints in its group; `above` paints over them",
+};
+
 /// What a stroke's wavelength counts.
 const WAVE_UNITS: SettingSpec = SettingSpec {
     name: "wave-units",
@@ -3844,12 +3852,15 @@ pub static SHAPES: [ItemKind; 16] = [
         role: Role::Paint,
         registry: &FILL,
         primary: Primary::Property("color"),
-        settings: &[SettingSpec {
-            name: "rule",
-            choices: &["nonzero", "evenodd"],
-            default: "nonzero",
-            doc: "which areas count as inside where outlines cross",
-        }],
+        settings: &[
+            SettingSpec {
+                name: "rule",
+                choices: &["nonzero", "evenodd"],
+                default: "nonzero",
+                doc: "which areas count as inside where outlines cross",
+            },
+            PAINT_COMPOSITE,
+        ],
         input: None,
         outline: None,
         pivots: None,
@@ -3877,6 +3888,7 @@ pub static SHAPES: [ItemKind; 16] = [
             TAPER_UNITS,
             WAVE_UNITS,
             WIDTH_SPACE,
+            PAINT_COMPOSITE,
         ],
         input: None,
         outline: None,
@@ -3903,6 +3915,7 @@ pub static SHAPES: [ItemKind; 16] = [
                 default: "nonzero",
                 doc: "which areas count as inside where outlines cross",
             },
+            PAINT_COMPOSITE,
         ],
         input: None,
         outline: None,
@@ -3938,6 +3951,7 @@ pub static SHAPES: [ItemKind; 16] = [
             TAPER_UNITS,
             WAVE_UNITS,
             WIDTH_SPACE,
+            PAINT_COMPOSITE,
         ],
         input: None,
         outline: None,

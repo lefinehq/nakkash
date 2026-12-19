@@ -230,6 +230,7 @@ impl Walk {
     /// the group's space to the layer's and `opacity` is the groups' product.
     fn group(&mut self, seen: Seen<'_>, transform: Affine, opacity: f64) -> Vec<(usize, Affine)> {
         debug_assert_eq!(seen.items.len(), seen.nodes.len());
+        let group_start = self.paints.len();
         let items = seen.items;
         // The last repeater copies everything before it, earlier repeaters
         // and their copies included.
@@ -270,12 +271,19 @@ impl Walk {
                     );
                 }
                 // A paint keeps its own items, a gradient's stops.
-                Role::Paint if !above.is_empty() => self.paints.push(Paint {
-                    paint: item.clone(),
-                    covers: above.clone(),
-                    transform,
-                    opacity,
-                }),
+                Role::Paint if !above.is_empty() => {
+                    let paint = Paint {
+                        paint: item.clone(),
+                        covers: above.clone(),
+                        transform,
+                        opacity,
+                    };
+                    if item.setting("composite") == "above" {
+                        self.paints.insert(group_start, paint);
+                    } else {
+                        self.paints.push(paint);
+                    }
+                }
                 Role::Paint
                 | Role::Repeater
                 | Role::Effect

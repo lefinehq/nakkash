@@ -7001,3 +7001,50 @@ fn zigzag_modifier_maps_size_ridges_and_points() {
     assert_eq!(zz["ridges"], json!(7));
     assert_eq!(zz["points"], json!("smooth"));
 }
+
+#[test]
+fn paint_composite_order_maps_below_and_above() {
+    use crate::model::{Child, LayerKind};
+    use crate::test_support::build::{comp, group, layer, number, project, property};
+
+    let mut shape = layer(1, "Shape", vec![]);
+    shape.kind = LayerKind::Shape;
+    shape.properties.children = vec![Child::Group(group(
+        "ADBE Root Vectors Group",
+        vec![
+            Child::Group(group("ADBE Vector Shape - Rect", vec![])),
+            Child::Group(group(
+                "ADBE Vector Graphic - Fill",
+                vec![Child::Property(property(
+                    "ADBE Vector Composite Order",
+                    number(1.0),
+                ))],
+            )),
+            Child::Group(group(
+                "ADBE Vector Graphic - Stroke",
+                vec![Child::Property(property(
+                    "ADBE Vector Composite Order",
+                    number(2.0),
+                ))],
+            )),
+        ],
+    ))];
+    let options = Options {
+        plain: true,
+        ..Options::default()
+    };
+    let imp = import(
+        &project(vec![(2, "Main", comp(vec![shape], 2.0))]),
+        &options,
+    )
+    .expect("imports");
+    assert!(
+        imp.mapping.unsupported.is_empty(),
+        "{:?}",
+        imp.mapping.unsupported
+    );
+    let fill = &imp.json["layers"][0]["shapes"][1];
+    let stroke = &imp.json["layers"][0]["shapes"][2];
+    assert_eq!(fill["composite"], json!("below"));
+    assert_eq!(stroke["composite"], json!("above"));
+}

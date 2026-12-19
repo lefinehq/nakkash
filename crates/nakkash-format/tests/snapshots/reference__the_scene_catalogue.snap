@@ -1012,6 +1012,15 @@ expression: text
           ],
           "default": "nonzero",
           "doc": "which areas count as inside where outlines cross"
+        },
+        {
+          "name": "composite",
+          "choices": [
+            "below",
+            "above"
+          ],
+          "default": "below",
+          "doc": "`below` paints under earlier paints in its group; `above` paints over them"
         }
       ],
       "input": null,
@@ -1369,6 +1378,15 @@ expression: text
           ],
           "default": "layer",
           "doc": "what the width, dash lengths and px taper and wave lengths are measured in: `layer`, the layer's own units, scaled with it and by a camera's distance, or `screen`, px of the frame at any scale or distance"
+        },
+        {
+          "name": "composite",
+          "choices": [
+            "below",
+            "above"
+          ],
+          "default": "below",
+          "doc": "`below` paints under earlier paints in its group; `above` paints over them"
         }
       ],
       "input": null,
@@ -1471,6 +1489,15 @@ expression: text
           ],
           "default": "nonzero",
           "doc": "which areas count as inside where outlines cross"
+        },
+        {
+          "name": "composite",
+          "choices": [
+            "below",
+            "above"
+          ],
+          "default": "below",
+          "doc": "`below` paints under earlier paints in its group; `above` paints over them"
         }
       ],
       "input": null,
@@ -1875,6 +1902,15 @@ expression: text
           ],
           "default": "layer",
           "doc": "what the width, dash lengths and px taper and wave lengths are measured in: `layer`, the layer's own units, scaled with it and by a camera's distance, or `screen`, px of the frame at any scale or distance"
+        },
+        {
+          "name": "composite",
+          "choices": [
+            "below",
+            "above"
+          ],
+          "default": "below",
+          "doc": "`below` paints under earlier paints in its group; `above` paints over them"
         }
       ],
       "input": null,
