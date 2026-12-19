@@ -15,6 +15,27 @@
   font-style: normal;
   font-display: block;
 }
+/*
+ * JetBrains Mono (SIL OFL 1.1, public/fonts/JetBrainsMono-LICENSE.txt), Latin, Regular and SemiBold: only for
+ * code surfaces (a terminal, `pre`, `code`, `[data-tool]`; the guard checks). Until it loads, Menlo or Consolas
+ * stand in, scaled to its metrics so the swap does not move a line.
+ */
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/JetBrainsMono-Regular-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/JetBrainsMono-SemiBold-latin.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face { font-family: "JBM Menlo"; src: local("Menlo"); size-adjust: 99.7%; ascent-override: 102%; descent-override: 30%; line-gap-override: 0%; }
+@font-face { font-family: "JBM Consolas"; src: local("Consolas"); size-adjust: 109.1%; ascent-override: 102%; descent-override: 30%; line-gap-override: 0%; }
 @property --mx { syntax: '<percentage>'; inherits: true; initial-value: 50%; }
 @property --gx { syntax: '<percentage>'; inherits: true; initial-value: 50%; }
 @property --gy { syntax: '<percentage>'; inherits: true; initial-value: 40%; }
@@ -22,8 +43,9 @@
 
 :root {
   color-scheme: dark;
-  /* d2b: one family, Geist; seven sizes; 560 heads, 500 UI, 400 body; no mono, figures are tabular. */
+  /* d2b: one family, Geist; seven sizes; 560 heads, 500 UI, 400 body; figures are tabular. Mono only on code surfaces (--mono). */
   --font: 'Geist', system-ui, sans-serif;
+  --mono: 'JetBrains Mono', 'JBM Menlo', 'JBM Consolas', ui-monospace, monospace;
   --fs-h1: 68px; --fs-h2: 52px; --fs-h3: 28px; --fs-t: 20px; --fs-b: 17px; --fs-ui: 14px; --fs-s: 12px; --w-head: 560;
   /* hue-tinted near-black, one hue */
   --bg: #03050E; --bg-2: #060914; --win: #070B17; --ph: #0A0F1E;
@@ -35,6 +57,8 @@
   --fill: rgb(190 210 255 / .03); --fill-2: rgb(190 210 255 / .06);
   --r-pill: 999px; --r-win: 24px; --r-in: 16px; --r-btn: 10px;
   --ease: cubic-bezier(.6, .6, 0, 1); --t-light: .3s; --t-move: .45s; --t-reveal: 1s; --press: .97;
+  /* the nav's spring (behaviour/nav.js, k 420 c 40; titles.js samples it at c 41, critically damped) as a CSS curve */
+  --spring: linear(0, 0.102, 0.259, 0.43, 0.578, 0.688, 0.778, 0.844, 0.889, 0.923, 0.947, 0.963, 0.975, 0.983, 0.988, 0.992, 0.995, 0.996, 0.997, 0.998, 0.999, 0.999, 0.999, 1, 1); --t-spring: .55s;
   --scrim: rgb(2 3 9 / .74); --focus: rgb(220 232 255 / .85);
   /* the picked key (2026-12-19, B4 ice blue): the logo tile, the nav's icon tiles and "Get started" */
   --acc: oklch(0.9 0.08 235); --acc-d: oklch(0.74 0.1 240); --acc-ink: #05080F;
@@ -67,7 +91,7 @@
   --term-out: var(--ink-2);
   --term-dim: var(--ink-3);
   --f: var(--font);
-  /* no mono face on the site: code is Geist with tabular figures, as in d2b */
+  /* the docs' code stays Geist with tabular figures, as in d2b; JetBrains Mono (--mono) is for the home page's terminal */
   --m: var(--font);
   --display: var(--fs-h1);
   --display-track: -.02em;

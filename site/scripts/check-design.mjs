@@ -12,6 +12,9 @@
 //   in; any other hue is out);
 // - Inter anywhere the site sets type: CSS (`font-family`, `font`,
 //   `@font-face`), inline styles, canvas fonts in scripts, font files;
+// - a mono face outside a code surface: JetBrains Mono (`var(--mono)`, or any
+//   monospace family) set by a rule whose selector does not name a terminal
+//   (`.term`), a `pre`, a `code` or a `[data-tool]`, or by an inline style;
 // - "·" or "•" anywhere in the built pages' bodies but the repository's
 //   own Markdown (the doc body and the headings taken from it, marked
 //   `data-authored`, where "·" is a multiplication sign);
@@ -122,8 +125,16 @@ const LINE_COLOR = /^(var\(--(line|line-d|line-strong|accent)\)|transparent|curr
 // d2b: the shadow tokens. `--lip` is the inset light along a control's top.
 const SHADOW_TOKEN = /^var\(--(lift|mark-bar|lip)\)$/;
 const INTER = /(^|[\s,"'(])inter(\s+variable|\s+display)?(["'\s,)]|$)/i;
+// 2026-12-19: mono is in, on code surfaces only. The loop's terminal sets its
+// commands, its top bar and its output in JetBrains Mono; every other word on
+// the site stays Geist. A rule may set a mono family only when each of its
+// selectors names a code surface: the terminal (`.term`), a `pre`, a `code`
+// or a `[data-tool]`. `@font-face` declares the face and is not a use of it.
+const MONO = /jetbrains mono|var\(--mono\)|(^|[\s,"'(])(ui-)?monospace([\s,"')]|$)/i;
+const CODE_SURFACE = /(^|[\s>+~(,])(pre|code)(?![\w-])|\[data-tool\]|\.term(?![\w-])/;
 
 let inter = 0;
+let mono = 0;
 
 // ------------------------------------------------------------ shadows
 // d2b: direction A allowed two shadow tokens and no rings ("cells have no
@@ -237,6 +248,13 @@ function checkCss(css, where, problems) {
         problems.push(`${where}: Inter in ${selector} { ${prop}: ${value} }; the site is set in Geist`);
         inter++;
       }
+      if ((prop === "font-family" || prop === "font") && MONO.test(value) && !selector.startsWith("@font-face")) {
+        const outside = selector.split(/,(?![^(]*\))/).map((x) => x.trim()).filter((x) => !CODE_SURFACE.test(x));
+        if (outside.length) {
+          problems.push(`${where}: mono outside a code surface (${outside.join(", ")} { ${prop}: ${value} }); mono sets only a terminal, pre, code or [data-tool]`);
+          mono++;
+        }
+      }
     }
   }
   return count;
@@ -252,6 +270,7 @@ function allFiles(dir) {
 export function checkDesign({ DIST, pages, problems, repo }) {
   const REPO = repo ?? join(DIST, "..", "..");
   inter = 0;
+  mono = 0;
   const rel = (f) => relative(DIST, f);
   let borders = 0;
 
@@ -430,5 +449,5 @@ export function checkDesign({ DIST, pages, problems, repo }) {
   // capped when there is one.
   if (leadWords > 24) problems.push(`landing: the subline has ${leadWords} words; at most 24`);
 
-  return `landing ${total} words and ${tool} of tool output (first screen ${first}, h1 ${h1Words} in ${h1Lines.length} lines, subline ${leadWords}), ${traced} numerals traced to the ledger, ${borders} off-token lines, ${inter} Inter, ${dots} dots.`;
+  return `landing ${total} words and ${tool} of tool output (first screen ${first}, h1 ${h1Words} in ${h1Lines.length} lines, subline ${leadWords}), ${traced} numerals traced to the ledger, ${borders} off-token lines, ${inter} Inter, ${mono} mono outside code, ${dots} dots.`;
 }

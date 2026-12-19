@@ -1,12 +1,13 @@
-import { Fragment, component$ } from "@builder.io/qwik";
+import { component$ } from "@builder.io/qwik";
 import type { DocumentHead } from "@builder.io/qwik-city";
 import { Eyebrow, Icon } from "~/components/site/icon";
 import { Title } from "~/components/site/title";
 import { SceneCard, Horizon } from "~/components/site/card";
 import { LiveEditor } from "~/components/site/editor";
+import { Loop } from "~/components/site/loop";
 import { SCENES } from "~/content/scenes";
 import { entry } from "~/content/numbers";
-import { GALLERY, LOOP, SPEC, START } from "~/content/site";
+import { GALLERY, SPEC, START } from "~/content/site";
 
 /** A ledger number, shown as the ledger has it (`content/numbers.ts`). */
 const N = ({ id, tag }: { id: string; tag?: "b" | "span" }) =>
@@ -72,27 +73,7 @@ export default component$(() => (
         <Title level={2} slug="four-commands">Four commands, the same ones an agent runs</Title>
         <p data-tt-in="follow">Write, check, edit, render. Each step answers in numbers.</p>
       </div>
-      <ol class="loop-row" data-tt-in="each">
-        {LOOP.map((s) => (
-          <li key={s.title} class="step" tabIndex={0}>
-            {/* the step's number is the list's own counter (site.css), not a figure in the text */}
-            <span class="n tnum" />
-            <Icon n={s.icon} />
-            <b>{s.title}</b>
-            <p>{s.say}</p>
-            <pre data-tool>
-              {s.lines.map((l, i) => (
-                <Fragment key={l.value}>
-                  {i > 0 && "\n"}
-                  <span class={`ln ln-${l.kind}`} data-n={l.id || undefined}>
-                    {l.value}
-                  </span>
-                </Fragment>
-              ))}
-            </pre>
-          </li>
-        ))}
-      </ol>
+      <Loop />
     </section>
     <section class="sec" id="engine">
       <div class="sec-head">

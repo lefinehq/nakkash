@@ -4,7 +4,7 @@
  * kept in d2b's order so a diff against the preview stays readable.
  */
 /* d2b: d2's playable hero in the Lué portfolio system (lue-portfolio.md, 15 rules) + the 12 interaction rules (study.md).
-   Ground: blue-tinted near-black. One hue (blue 255). One family, Geist (SIL OFL 1.1): 560 heads, 500 UI, 400 body; no mono, figures are tabular.
+   Ground: blue-tinted near-black. One hue (blue 255). One family, Geist (SIL OFL 1.1): 560 heads, 500 UI, 400 body; figures are tabular. JetBrains Mono only on code surfaces (the loop's terminal; loop.css).
    d2c type scale, seven sizes: 68 H1, 52 H2, 28 dialog title, 20 card title, 17 body, 14 UI, 12 labels.
    d2c ground: one continuous surface; every wash is a centred ellipse that reaches zero inside its own box (no seams), plus a grain tile against 8-bit banding.
    Light: one emissive horizon per hero, inset light in controls, top-lit cards, section washes. Hairlines at .08–.10.
@@ -283,17 +283,9 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px 40px; }
 .cap { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 2px 0; }
 .cap b { font-size: var(--fs-b); }
 
-/* ---------- loop + engine: top-lit cards with hairlines ---------- */
-.loop-row { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
-.step, .spec { position: relative; border-radius: var(--r-win); padding: 24px; display: flex; flex-direction: column; gap: 10px;
+/* ---------- engine: top-lit cards with hairlines (the loop's panel is loop.css) ---------- */
+.spec { position: relative; border-radius: var(--r-win); padding: 24px; display: flex; flex-direction: column; gap: 10px;
   background: radial-gradient(80% 45% at 50% 0%, oklch(0.72 0.14 250 / .08), transparent), var(--fill); box-shadow: inset 0 0 0 1px var(--line), var(--lip); transition: box-shadow var(--t-light) var(--ease), background-color var(--t-light) var(--ease); }
-.step:hover { box-shadow: inset 0 0 0 1px var(--line-2), var(--lip), inset 0 18px 40px -24px var(--h-30); }
-.step .n { position: absolute; right: 22px; top: 24px; color: var(--ink-3); font-size: var(--fs-s); }
-/* port: the step numbers are the ordered list's counter, so the page holds no figure outside the numbers ledger */
-.loop-row { counter-reset: step; } .step { counter-increment: step; } .step .n::before { content: counter(step, decimal-leading-zero); }
-.step > .ic { font-size: 20px; color: var(--hue); } .step b { font-size: var(--fs-t); } .step p { margin: 0; }
-.step pre { margin: 8px -24px -24px; padding: 14px 24px 20px; font-size: var(--fs-s); line-height: 1.7; white-space: pre-wrap; word-break: break-all; color: var(--ink-3); box-shadow: inset 0 1px 0 var(--line); }
-.ln-in { color: var(--ink); } .ln-out { color: var(--hue-hi); } .ln-fix { color: oklch(0.82 0.1 70); }
 .spec-row { display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 16px; }
 .spec .k { color: var(--ink-3); font-size: var(--fs-ui); font-weight: 500; } .spec em { font-style: normal; font-size: var(--fs-s); margin-left: 6px; padding: 3px 7px; border-radius: var(--r-pill); background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-2); }
 .spec p { margin: 0; } .pills { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -388,7 +380,7 @@ html.vt-same::view-transition-old(root), html.vt-same::view-transition-new(root)
   .hero { padding-top: 28px; } .hero h1 { line-height: 1.08; }
   .stage-wrap { margin-top: 48px; } .hz { width: 1000px; height: 600px; margin-left: -500px; top: -30px; --hzw: 190px; --hzh: 300px; } .hz-bloom { width: 700px; margin-left: -350px; } .hz-rim { width: 360px; margin-left: -180px; }
   .sec { padding-top: 96px; }
-  .grid3 { grid-template-columns: 1fr; } .grid4 { grid-template-columns: 1fr 1fr; gap: 20px 10px; } .loop-row, .spec-row { grid-template-columns: 1fr; }
+  .grid3 { grid-template-columns: 1fr; } .grid4 { grid-template-columns: 1fr 1fr; gap: 20px 10px; } .spec-row { grid-template-columns: 1fr; }
   .gal-tools { flex-direction: column; align-items: stretch; top: 64px; } .find { width: auto; }
   .detail-card { grid-template-columns: 1fr; } .detail-body { padding: 4px 20px 24px; }
   .hz.small { width: 1000px; height: 700px; margin-left: -500px; bottom: -600px; }

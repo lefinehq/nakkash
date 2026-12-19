@@ -1,11 +1,11 @@
 # Site design system
 
-The rules every page of the site follows, home, gallery and docs alike. Since 2026-12-19 the site wears **d2b**, the design picked from the delight previews: a blue-tinted near-black ground, one hue, Geist only, and surfaces lit from inside (the Lué portfolio system). It replaced direction A (hairline cells on white). The build enforces the rules a machine can check (`scripts/check-design.mjs`, run by `pnpm build`, and proved by `scripts/guard-selftest.mjs`, which plants one fault of each kind and fails unless every one is caught); the rest are for review.
+The rules every page of the site follows, home, gallery and docs alike. Since 2026-12-19 the site wears **d2b**, the design picked from the delight previews: a blue-tinted near-black ground, one hue, Geist for every word (JetBrains Mono only on code surfaces), and surfaces lit from inside (the Lué portfolio system). It replaced direction A (hairline cells on white). The build enforces the rules a machine can check (`scripts/check-design.mjs`, run by `pnpm build`, and proved by `scripts/guard-selftest.mjs`, which plants one fault of each kind and fails unless every one is caught); the rest are for review.
 
 ## Rules
 
 1. **One ground, one hue.** Ground `#03050E`, ink `rgb(238 243 255)` with two softer steps. One hue, blue (OKLCH 250): washes, glows, lit edges. The key is ice blue `oklch(0.9 0.08 235)`: the logo tile, the nav's icon tiles and the primary button, with black text on it. The guard fails a shadow colour off the hue.
-2. **Type.** Geist only (SIL Open Font License, `public/fonts/Geist-LICENSE.txt`): 560 heads, 500 UI, 400 body; seven sizes. No Inter, no mono face; figures are tabular, code is Geist.
+2. **Type.** Geist (SIL Open Font License, `public/fonts/Geist-LICENSE.txt`): 560 heads, 500 UI, 400 body; seven sizes; figures are tabular. No Inter. Mono only on code surfaces: JetBrains Mono (SIL OFL, `public/fonts/JetBrainsMono-LICENSE.txt`, Regular and SemiBold) sets the loop's terminal, a `pre`, a `code` or a `[data-tool]`; the guard fails it anywhere else. The docs' code stays Geist.
 3. **Light, not boxes.** Controls and cards are lit from inside: a 1 px hairline ring (`--line`, `--line-2`), the `--lip` along the top, inner light in the hue. A line thicker than a hairline is a fault unless it is a faint halo (a focus or edit glow). Borders come only from the hairline tokens.
 4. **Radii.** 10 buttons and inputs, 16 tiles and inner frames, 24 cards and windows, pills for labels and chips. No frame inside a frame, no card inside a card.
 5. **One primary action.** Every primary button on a page leads to the same place ("Get started" and "Your first render" both open the first-render guide). The live editor's own buttons belong to the tool (`data-tool`).
@@ -21,8 +21,9 @@ The rules every page of the site follows, home, gallery and docs alike. Since 20
 | Tokens (d2b's, then direction A's names on d2b values for the docs) | `src/styles/tokens.css` |
 | The d2b look, the brand and the nav | `src/styles/site.css`, `src/styles/brand.css` |
 | Docs | `src/styles/base.css`, `src/styles/docs.css` |
-| Nav, footer, editor, cards, titles | `src/components/site/` |
-| Behaviour (nav glide, ⌘K, card → detail, chips, the editor) | `src/behaviour/`, loaded by `useVisibleTask$` |
+| The loop's terminal | `src/styles/loop.css`, `src/components/site/loop.tsx`, `src/behaviour/loop.js` and `loop-light.js` |
+| Nav, footer, editor, cards, titles, the loop | `src/components/site/` |
+| Behaviour (nav glide, ⌘K, card → detail, chips, the editor, the loop) | `src/behaviour/`, loaded by `useVisibleTask$` |
 | Words, links, scenes | `src/content/site.ts`, `src/content/scenes.ts` |
 
 Titles go through `Title` (`src/components/site/title.tsx`), the seam where a title video rendered by nakkash can replace the text.

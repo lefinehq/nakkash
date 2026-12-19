@@ -49,6 +49,17 @@ const plants = [
     plant: (d) => writeFileSync(join(d, "y.css"), "body{font-family:Geist,Inter,sans-serif}"),
     expect: /Inter in body/,
   },
+  // mono (2026-12-19): allowed on code surfaces, a fault anywhere else
+  {
+    what: "mono outside a code surface",
+    plant: (d) => writeFileSync(join(d, "m.css"), ".hero-copy p,.lo-term code{font:400 14px/20px var(--mono)}"),
+    expect: /mono outside a code surface \(\.hero-copy p /,
+  },
+  {
+    what: "mono in an inline style",
+    plant: (d) => edit(d, (h) => h.replace("</h1>", '</h1><p style="font-family:\'JetBrains Mono\',monospace">x</p>')),
+    expect: /style="".*mono outside a code surface/,
+  },
   {
     what: "an unsourced number",
     plant: (d) => edit(d, (h) => h.replace("</h1>", "</h1><p>Renders 120 frames a second</p>")),

@@ -41,13 +41,19 @@ export const MENUS: { id: string; name: string; items: NavItem[] }[] = [
 
 export const STARS = "25";
 
-/** The four commands of the loop; each shows the first two lines of its proof. */
-const lines = (...ids: string[]) => ids.map((id) => PROOF_LOOP.find((l) => l.id === id)!);
-export const LOOP = [
-  { title: "Write", icon: "terminal-window", say: "The agent writes a small scene file: canvas, layers, keys.", lines: [{ id: "", kind: "in" as const, value: "$ cp examples/launch.json launch.json" }] },
-  { title: "Check", icon: "list-checks", say: "The check measures the scene without drawing it and answers in numbers, with the fix.", lines: lines("loop.check", "loop.check.out") },
-  { title: "Edit", icon: "sliders-horizontal", say: "An edit changes one value and is saved only while the scene stays valid.", lines: lines("loop.fix", "loop.fix.out") },
-  { title: "Render", icon: "film-strip", say: "Frames are drawn on every core and encoded in order as they are drawn.", lines: lines("loop.render", "loop.render.out") },
+/**
+ * The loop section (components/site/loop.tsx, picked 2026-12-19 as f3c with per-step docs): four commands, each
+ * with one line of what it does, the page of the docs that covers it, and the first two lines of its proof as the
+ * terminal shows them. `verb` names the command where the full one does not fit (the 390 px chips).
+ */
+type LoopLine = { id: string; kind: "in" | "out" | "fix"; value: string };
+const lines = (...ids: string[]): LoopLine[] => ids.map((id) => PROOF_LOOP.find((l) => l.id === id)!);
+const CLI = "/docs/reference/cli/";
+export const LOOP: { cmd: string; verb: string; say: string; docs: { label: string; href: string }; lines: LoopLine[] }[] = [
+  { cmd: "cp examples/launch.json", verb: "cp", say: "A small scene file: canvas, layers, keys.", docs: { label: "first-render guide", href: START }, lines: [{ id: "", kind: "in", value: "$ cp examples/launch.json launch.json" }] },
+  { cmd: "nakkash check", verb: "check", say: "Measures without drawing, answers with the fix.", docs: { label: "check docs", href: `${CLI}#check` }, lines: lines("loop.check", "loop.check.out") },
+  { cmd: "nakkash edit", verb: "edit", say: "Changes one value, kept only while valid.", docs: { label: "edit docs", href: `${CLI}#edit` }, lines: lines("loop.fix", "loop.fix.out") },
+  { cmd: "nakkash render", verb: "render", say: "Draws on every core, encodes in order.", docs: { label: "render docs", href: `${CLI}#render` }, lines: lines("loop.render", "loop.render.out") },
 ];
 
 /** Codecs and imports; an entry with an id holds a digit and is in the ledger. */
