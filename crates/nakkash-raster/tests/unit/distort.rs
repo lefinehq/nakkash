@@ -1056,3 +1056,56 @@ fn a_layer_without_a_box_meets_the_canvas_it_sits_on_not_the_grid() {
         Rect::new(-43.0, 0.0, 157.0, 50.0)
     );
 }
+
+#[test]
+fn ripple_zero_radius_is_noop_and_positive_radius_displaces_with_time() {
+    assert!(crate::effect::READS_TIME.contains(&"ripple"));
+    let base = Pixels::made(64, 64, |i| {
+        let (x, y) = (i % 64, i / 64);
+        let c = if (x / 8 + y / 8) % 2 == 0 { 0.9 } else { 0.1 };
+        [c, c, c, 1.0]
+    });
+    let space0 = Space {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        time: 0.0,
+        ..Space::default()
+    };
+    let space1 = Space {
+        time: 0.25,
+        ..space0.clone()
+    };
+    // Radius 0 leaves pixels bit-identical.
+    let mut noop = base.clone();
+    ripple(
+        &mut noop,
+        &[
+            ParamValue::Number(0.0),
+            ParamValue::Point([32.0, 32.0]),
+            ParamValue::Number(2.0),
+            ParamValue::Number(12.0),
+            ParamValue::Number(30.0),
+            ParamValue::Number(0.0),
+            ParamValue::Choice(0),
+        ],
+        &space0,
+    );
+    assert_eq!(noop, base);
+
+    for mode in [0u8, 1u8] {
+        let mut a = base.clone();
+        let mut b = base.clone();
+        let vals = [
+            ParamValue::Number(80.0),
+            ParamValue::Point([32.0, 32.0]),
+            ParamValue::Number(2.0),
+            ParamValue::Number(12.0),
+            ParamValue::Number(30.0),
+            ParamValue::Number(0.0),
+            ParamValue::Choice(mode),
+        ];
+        ripple(&mut a, &vals, &space0);
+        ripple(&mut b, &vals, &space1);
+        assert_ne!(a, base, "mode {mode} should displace");
+        assert_ne!(a, b, "mode {mode} should animate over time");
+    }
+}

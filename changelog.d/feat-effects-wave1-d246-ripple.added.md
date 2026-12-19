@@ -1,0 +1,1 @@
+- Add the `ripple` effect displacing pixels with concentric animated waves around a centre point (D246).

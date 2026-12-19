@@ -1994,6 +1994,66 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "ripple",
+        params: &[
+            ParamSpec {
+                name: "radius",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 100.0)),
+                choices: &[],
+                doc: "extent of the ripple as a percentage of the layer's half-diagonal; 0 draws unchanged",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "the centre of the ripples, in px of the layer",
+            },
+            ParamSpec {
+                name: "wave-speed",
+                default: ParamValue::Number(1.0),
+                range: None,
+                choices: &[],
+                doc: "how many wave cycles travel outward each second",
+            },
+            ParamSpec {
+                name: "wave-width",
+                default: ParamValue::Number(20.0),
+                range: Some((0.1, 100.0)),
+                choices: &[],
+                doc: "relative wavelength of the ripples",
+            },
+            ParamSpec {
+                name: "wave-height",
+                default: ParamValue::Number(20.0),
+                range: Some((0.0, 400.0)),
+                choices: &[],
+                doc: "peak-to-trough wave displacement amplitude, in px",
+            },
+            ParamSpec {
+                name: "phase",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "starting wave phase, in degrees",
+            },
+            ParamSpec {
+                name: "conversion",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["asymmetric", "symmetric"],
+                doc: "whether the wave displaces asymmetrically across axes or radially from `center`",
+            },
+        ],
+        doc: "displaces pixels with concentric animated waves radiating from `center`",
+        reach: ripple_reach,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::ripple,
+        },
+    },
+    EffectSpec {
         name: "wave-warp",
         params: &[
             ParamSpec {
@@ -4996,6 +5056,7 @@ pub(crate) const READS_TIME: &[&str] = &[
     "add-noise",
     "starfield",
     "wave-warp",
+    "ripple",
 ];
 
 impl Effect {
@@ -5832,6 +5893,15 @@ fn shift_reach(values: &[ParamValue]) -> Reach {
 /// steeper, so twice that.
 fn turbulent_reach(values: &[ParamValue]) -> Reach {
     Reach::Within(2.0 * (number_at(values, 0) / 100.0 * number_at(values, 1)).abs())
+}
+
+/// `ripple` moves each pixel up to half `wave-height` px plus one px for
+/// bilinear sampling when `radius > 0`.
+fn ripple_reach(values: &[ParamValue]) -> Reach {
+    if number_at(values, 0) <= 0.0 {
+        return Reach::Within(0.0);
+    }
+    Reach::Within((number_at(values, 4).abs() * 0.5).ceil() + 1.0)
 }
 
 /// `wave-warp` moves each pixel up to half its peak-to-trough `height` px,

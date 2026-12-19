@@ -3289,6 +3289,50 @@ pub static LIGHT_SWEEP: Registry = Registry {
     ],
 };
 
+/// The properties of the ripple effect.
+pub static RIPPLE: Registry = Registry {
+    kind: "ripple",
+    rows: &[
+        number(
+            "radius",
+            0.0,
+            Some((0.0, 100.0)),
+            "extent of the ripple as a percentage of the layer's half-diagonal; 0 draws unchanged",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the centre of the ripples, in px of the layer",
+        ),
+        number(
+            "wave-speed",
+            1.0,
+            None,
+            "how many wave cycles travel outward each second",
+        ),
+        number(
+            "wave-width",
+            20.0,
+            Some((0.1, 100.0)),
+            "relative wavelength of the ripples",
+        ),
+        number(
+            "wave-height",
+            20.0,
+            Some((0.0, 400.0)),
+            "peak-to-trough wave displacement amplitude, in px",
+        ),
+        number(
+            "phase",
+            0.0,
+            None,
+            "starting wave phase, in degrees",
+        ),
+    ],
+};
+
 /// The properties of the photo filter effect.
 pub static PHOTO_FILTER: Registry = Registry {
     kind: "photo-filter",
@@ -4161,7 +4205,7 @@ pub static SHAPES: [ItemKind; 16] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 79] = [
+pub static EFFECTS: [ItemKind; 80] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4435,6 +4479,23 @@ pub static EFFECTS: [ItemKind; 79] = [
         pivots: None,
         timed: false,
         doc: "brightens or darkens the levels and moves them from or towards mid grey",
+    },
+    ItemKind {
+        name: "ripple",
+        role: Role::Effect,
+        registry: &RIPPLE,
+        primary: Primary::Property("radius"),
+        settings: &[SettingSpec {
+            name: "conversion",
+            choices: &["asymmetric", "symmetric"],
+            default: "asymmetric",
+            doc: "whether the wave displaces asymmetrically across axes or radially from `center`",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "displaces pixels with concentric animated waves radiating from `center`",
     },
     ItemKind {
         name: "photo-filter",

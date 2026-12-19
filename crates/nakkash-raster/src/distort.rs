@@ -1750,3 +1750,46 @@ pub(crate) fn wave_warp(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
         Some([p[0] - perp[0] * disp, p[1] - perp[1] * disp])
     });
 }
+
+/// `ripple`: displaces pixels with concentric waves radiating from `center`
+/// within `radius` % of the layer's half-diagonal ([D246]).
+///
+/// [D246]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D246-ripple-displaces-pixels-along-concentric-animated-waves.md
+pub(crate) fn ripple(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let radius = number(values, 0);
+    let height = number(values, 4);
+    if radius <= 0.0 || height <= 0.0 {
+        return;
+    }
+    let center = point(values, 1);
+    let speed = number(values, 2);
+    let width = number(values, 3).max(0.1);
+    let phase = number(values, 5).to_radians();
+    let symmetric = choice(values, 6) == 1;
+    let bounds = layer_box(pixels, space);
+    let max_r = (radius / 100.0) * 0.5 * (bounds.width().hypot(bounds.height()) as f32);
+    if max_r <= 0.0 {
+        return;
+    }
+    let wavelength = width * 2.0;
+    let amp = height * 0.5;
+    let time_phase = (space.time as f32) * speed * std::f32::consts::TAU;
+    remap(pixels, space, |p| {
+        let dx = p[0] - center[0];
+        let dy = p[1] - center[1];
+        let dist = dx.hypot(dy);
+        if dist <= 1e-4 || dist >= max_r {
+            return Some(p);
+        }
+        let env = 1.0 - dist / max_r;
+        if symmetric {
+            let wave = (std::f32::consts::TAU * dist / wavelength - time_phase + phase).sin();
+            let d = amp * env * wave;
+            Some([p[0] + dx / dist * d, p[1] + dy / dist * d])
+        } else {
+            let ax = (std::f32::consts::TAU * dx / wavelength - time_phase + phase).sin();
+            let ay = (std::f32::consts::TAU * dy / wavelength - time_phase + phase).sin();
+            Some([p[0] + amp * env * ay, p[1] + amp * env * ax])
+        }
+    });
+}
