@@ -7048,3 +7048,53 @@ fn paint_composite_order_maps_below_and_above() {
     assert_eq!(fill["composite"], json!("below"));
     assert_eq!(stroke["composite"], json!("above"));
 }
+
+#[test]
+fn text_line_spacing_maps_to_animator_line_spacing() {
+    use crate::model::{Child, LayerKind, Stream, Value};
+    use crate::test_support::build::{comp, group, layer, project, property};
+    use crate::test_support::sample_document;
+
+    let mut text = layer(1, "Copy", vec![]);
+    text.kind = LayerKind::Text;
+    let mut doc = sample_document();
+    doc.text = "Line 1\rLine 2".into();
+    text.properties.children = vec![Child::Group(group(
+        "ADBE Text Properties",
+        vec![
+            Child::Property(property(
+                "ADBE Text Document",
+                Stream::Static(Value::Text(Box::new(doc))),
+            )),
+            Child::Group(group(
+                "ADBE Text Animators",
+                vec![Child::Group(group(
+                    "ADBE Text Animator",
+                    vec![Child::Group(group(
+                        "ADBE Text Animator Properties",
+                        vec![Child::Property(property(
+                            "ADBE Text Line Spacing",
+                            Stream::Static(Value::Vector2([5.0, 40.0])),
+                        ))],
+                    ))],
+                ))],
+            )),
+        ],
+    ))];
+    let options = Options {
+        plain: true,
+        ..Options::default()
+    };
+    let imp = import(
+        &project(vec![(2, "Main", comp(vec![text], 2.0))]),
+        &options,
+    )
+    .expect("imports");
+    assert!(
+        imp.mapping.unsupported.is_empty(),
+        "{:?}",
+        imp.mapping.unsupported
+    );
+    let animator = &imp.json["layers"][0]["animate"][0];
+    assert_eq!(animator["line-spacing"], json!([5, 40]));
+}

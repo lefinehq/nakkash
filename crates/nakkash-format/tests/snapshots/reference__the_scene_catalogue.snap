@@ -10913,6 +10913,21 @@ expression: text
           "broadcast": false,
           "spatial": false,
           "doc": "where on its line the space this animator's `tracking` adds is held still, as a fraction of the line's growth: 0 keeps the line's start in place, 0.5 its middle, 1 its end; without it the line keeps its paragraph's alignment"
+        },
+        {
+          "name": "line-spacing",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [
+            "line-spacing-x",
+            "line-spacing-y"
+          ],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "extra offset between successive lines of text, in px: the first line stays in place and each following line shifts cumulatively by its spacing"
         }
       ],
       "settings": [

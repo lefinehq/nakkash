@@ -663,6 +663,7 @@ animator char-value = Number(0.0)
 animator fill-opacity = Number(1.0)
 animator stroke-opacity = Number(1.0)
 animator line-anchor = Number(0.0)
+animator line-spacing = Point([0.0, 0.0])
 animator by = "char"
 animator order = "first"
 animator track = "after"

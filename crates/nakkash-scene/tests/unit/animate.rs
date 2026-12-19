@@ -980,3 +980,17 @@ fn an_animator_without_selectors_chooses_every_part_in_full() {
     let empty_parts = r#""text":"abc","animate":[{"animator":[{"parts":[]}],"opacity":0}]"#;
     assert_eq!(opacities(empty_parts, 0.0), [1.0, 1.0, 1.0]);
 }
+
+#[test]
+fn line_spacing_shifts_subsequent_lines_cumulatively() {
+    let keys = r#""text":"a\nb\nc","animate":[{"animator":[],"line-spacing":[10,40]}]"#;
+    let state = frame(keys, 0.0);
+    let (_, glyphs) = text_of(&state.nodes[0]);
+    assert_eq!(glyphs.len(), 3);
+    let t0 = glyphs[0].transform.translation();
+    let t1 = glyphs[1].transform.translation();
+    let t2 = glyphs[2].transform.translation();
+    assert!((t0.x - 0.0).abs() < 1e-6 && (t0.y - 0.0).abs() < 1e-6);
+    assert!((t1.x - 10.0).abs() < 1e-6 && (t1.y - 40.0).abs() < 1e-6);
+    assert!((t2.x - 20.0).abs() < 1e-6 && (t2.y - 80.0).abs() < 1e-6);
+}

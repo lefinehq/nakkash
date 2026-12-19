@@ -6222,6 +6222,14 @@ pub static ANIMATOR: Registry = Registry {
              fraction of the line's growth: 0 keeps the line's start in place, 0.5 its middle, \
              1 its end; without it the line keeps its paragraph's alignment",
         ),
+        point(
+            "line-spacing",
+            [0.0, 0.0],
+            &["line-spacing-x", "line-spacing-y"],
+            false,
+            "extra offset between successive lines of text, in px: the first line stays in place \
+             and each following line shifts cumulatively by its spacing",
+        ),
     ],
 };
 
@@ -7058,6 +7066,8 @@ pub mod props {
     pub const ANIMATOR_STROKE_OPACITY: Prop = Prop::of(&ANIMATOR, 18);
     /// Where on its line an animator's tracking is held still.
     pub const ANIMATOR_LINE_ANCHOR: Prop = Prop::of(&ANIMATOR, 19);
+    /// Extra offset between successive lines of text, in px.
+    pub const ANIMATOR_LINE_SPACING: Prop = Prop::of(&ANIMATOR, 20);
     /// Where a range selector starts.
     pub const RANGE_START: Prop = Prop::of(&RANGE, 0);
     /// Where a range selector ends.

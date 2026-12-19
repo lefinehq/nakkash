@@ -246,6 +246,8 @@ struct Effect {
     /// from the paragraph's alignment.
     anchored: Tracks,
     anchored_at: Tracks,
+    /// Extra offset between this glyph's line and the line before it, in px.
+    line_spacing: Vec2,
     /// Its run's size, in px: an em, which tracking counts thousandths of
     /// unless its animator counts px.
     size: f64,
@@ -317,6 +319,7 @@ pub(crate) fn glyph_states(
                 tracking: Tracks::default(),
                 anchored: Tracks::default(),
                 anchored_at: Tracks::default(),
+                line_spacing: Vec2::ZERO,
                 size: run.size,
                 // A cluster of several characters, such as a ligature,
                 // shows its first.
@@ -598,6 +601,9 @@ fn apply(item: &ItemState, applies: &[Prop], amounts: Vec2, effect: &mut Effect)
             }
             // Where the line holds the animator's tracking, read with it.
             p if p == props::ANIMATOR_LINE_ANCHOR => {}
+            p if p == props::ANIMATOR_LINE_SPACING => {
+                effect.line_spacing += across(vec(), amounts);
+            }
             // Depth is a single number, chosen as every other value is.
             p if p == props::ANIMATOR_Z => effect.state.depth += item.number(prop) * amount,
             // When each part moves, not what it does.
@@ -699,6 +705,8 @@ fn place(node: &TextNode, parts: &Parts, effects: &mut [Effect], along: Option<&
     let mut tracked = vec![0.0; lines];
     let mut anchored = vec![0.0; lines];
     let mut pulled = vec![0.0; lines];
+    let mut spacing_sum = vec![Vec2::ZERO; lines];
+    let mut spacing_count = vec![0usize; lines];
     let mut shifts = Vec::with_capacity(effects.len());
     let mut at = 0;
     for run in &node.layout.runs {
@@ -713,8 +721,19 @@ fn place(node: &TextNode, parts: &Parts, effects: &mut [Effect], along: Option<&
             anchored[run.line] += before + after;
             let (before, after) = effect.anchored_at.sides(at == first, at == last);
             pulled[run.line] += before + after;
+            spacing_sum[run.line] += effect.line_spacing;
+            spacing_count[run.line] += 1;
             at += 1;
         }
+    }
+    let mut line_offsets = vec![Vec2::ZERO; lines];
+    for l in 1..lines {
+        let gap = if spacing_count[l] > 0 {
+            spacing_sum[l] / (spacing_count[l] as f64)
+        } else {
+            Vec2::ZERO
+        };
+        line_offsets[l] = line_offsets[l - 1] + gap;
     }
     let anchors = anchors(node, parts);
     // Along an outline, each line's extent across and its glyphs, in order.
@@ -751,15 +770,17 @@ fn place(node: &TextNode, parts: &Parts, effects: &mut [Effect], along: Option<&
             let effect = &mut effects[at];
             let pivot = anchors[at].to_vec2() + effect.anchor;
             effect.state.tracked = shifts[at] + realign;
-            let moved = effect.offset.x + shifts[at] + realign;
-            effect.state.transform =
-                Affine::translate(effect.offset + Vec2::new(shifts[at] + realign, 0.0))
-                    * Affine::translate(pivot)
-                    * Affine::rotate(effect.rotate.to_radians())
-                    * slant(effect.skew, effect.skew_axis)
-                    * Affine::scale_non_uniform(effect.scale.x, effect.scale.y)
-                    * Affine::translate(-pivot)
-                    * Affine::translate(Vec2::new(effect.room, 0.0));
+            let line_shift = line_offsets[run.line];
+            let moved = effect.offset.x + shifts[at] + realign + line_shift.x;
+            effect.state.transform = Affine::translate(
+                effect.offset + Vec2::new(shifts[at] + realign, 0.0) + line_shift,
+            )
+                * Affine::translate(pivot)
+                * Affine::rotate(effect.rotate.to_radians())
+                * slant(effect.skew, effect.skew_axis)
+                * Affine::scale_non_uniform(effect.scale.x, effect.scale.y)
+                * Affine::translate(-pivot)
+                * Affine::translate(Vec2::new(effect.room, 0.0));
             if let Some((along, line, perpendicular)) = on_path {
                 let middle = g.x + g.advance / 2.0;
                 let onto = along::onto(along, line, perpendicular, middle, moved, nth[run.line]);

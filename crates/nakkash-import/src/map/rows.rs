@@ -2688,6 +2688,12 @@ pub(super) static KINDS: &[Kind] = &[
                 Absent,
             ),
             row(
+                "ADBE Text Line Spacing",
+                To::Prop("line-spacing"),
+                Point,
+                Absent,
+            ),
+            row(
                 "ADBE Text Track Type",
                 To::OnlyDefaultWith("tracking before and after", "ADBE Text Tracking Amount"),
                 Number,
