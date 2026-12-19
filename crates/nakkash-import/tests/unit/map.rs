@@ -4668,7 +4668,7 @@ fn a_colour_overlay_style_becomes_a_finish_overlay() {
             ..group("solidFill/enabled", values)
         })
     };
-    let outer_glow = Child::Group(group("outerGlow/enabled", vec![]));
+    let bevel = Child::Group(group("bevelEmboss/enabled", vec![]));
     let imported = |styles: Vec<Child>| {
         let mut sample = sample_project();
         for item in &mut sample.items {
@@ -4708,7 +4708,7 @@ fn a_colour_overlay_style_becomes_a_finish_overlay() {
         unsupported.iter().all(|w| !w.contains("solidFill")),
         "{unsupported:?}"
     );
-    let (finishes, unsupported) = imported(vec![style(true, Some(5.0)), outer_glow]);
+    let (finishes, unsupported) = imported(vec![style(true, Some(5.0)), bevel]);
     assert!(finishes.is_empty(), "{finishes:?}");
     assert!(
         unsupported
@@ -4718,7 +4718,143 @@ fn a_colour_overlay_style_becomes_a_finish_overlay() {
     assert!(
         unsupported
             .iter()
-            .any(|w| w == "the layer style `outerGlow`")
+            .any(|w| w == "the layer style `bevelEmboss`")
+    );
+}
+
+/// The inset shadow, the inner and outer glows and the outline styles
+/// become finishes in the group's order, their menus read with each
+/// separator taking a code ([D226]); one switched off, or hidden because it
+/// was never added, emits nothing.
+///
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+#[test]
+fn inset_glow_and_outline_styles_become_finishes() {
+    use crate::model::{Child, Group, Stream, Value};
+    use crate::test_support::build::{group, property};
+    let number =
+        |name: &str, v: f64| Child::Property(property(name, Stream::Static(Value::Number(v))));
+    let grey = |name: &str| {
+        Child::Property(property(
+            name,
+            Stream::Static(Value::Color(crate::model::Color {
+                r: 0.5,
+                g: 0.5,
+                b: 0.5,
+                a: 1.0,
+            })),
+        ))
+    };
+    let style = |name: &str, enabled: bool, hidden: bool, values: Vec<Child>| {
+        Child::Group(Group {
+            enabled,
+            hidden,
+            ..group(name, values)
+        })
+    };
+    let mut sample = sample_project();
+    let styles = vec![
+        style(
+            "innerShadow/enabled",
+            true,
+            false,
+            vec![
+                grey("innerShadow/color"),
+                number("innerShadow/distance", 25.0),
+                number("innerShadow/blur", 25.0),
+                number("innerShadow/chokeMatte", 10.0),
+            ],
+        ),
+        style(
+            "outerGlow/enabled",
+            true,
+            false,
+            vec![
+                number("outerGlow/mode2", 1.0),
+                number("outerGlow/blur", 40.0),
+                number("outerGlow/chokeMatte", 20.0),
+            ],
+        ),
+        style(
+            "innerGlow/enabled",
+            true,
+            false,
+            vec![
+                number("innerGlow/mode2", 5.0),
+                grey("innerGlow/color"),
+                number("innerGlow/blur", 50.0),
+                number("innerGlow/innerGlowSource", 1.0),
+            ],
+        ),
+        style(
+            "frameFX/enabled",
+            true,
+            false,
+            vec![number("frameFX/size", 5.0), number("frameFX/style", 3.0)],
+        ),
+        style(
+            "frameFX/enabled",
+            true,
+            true,
+            vec![number("frameFX/size", 9.0)],
+        ),
+        style(
+            "innerGlow/enabled",
+            false,
+            false,
+            vec![number("innerGlow/blur", 9.0)],
+        ),
+    ];
+    for item in &mut sample.items {
+        if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+            for layer in &mut c.layers {
+                layer
+                    .properties
+                    .children
+                    .push(Child::Group(group("ADBE Layer Styles", styles.clone())));
+            }
+        }
+    }
+    let res = import(&sample, &Options::default()).expect("the sample imports");
+    let finishes = res.json["layers"]
+        .as_array()
+        .expect("layers")
+        .iter()
+        .find_map(|l| l.get("finish"))
+        .and_then(|f| f.as_array())
+        .expect("finish")
+        .clone();
+    let kinds: Vec<&str> = finishes
+        .iter()
+        .map(|f| {
+            ["inset-shadow", "outer-glow", "inner-glow", "outline"]
+                .into_iter()
+                .find(|k| f.get(*k).is_some())
+                .expect("a finish kind")
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        ["inset-shadow", "outer-glow", "inner-glow", "outline"]
+    );
+    assert_eq!(finishes[0]["inset-shadow"], serde_json::json!(25));
+    assert_eq!(finishes[0]["size"], serde_json::json!(25));
+    assert_eq!(finishes[0]["choke"], serde_json::json!(0.1));
+    assert_eq!(finishes[1]["outer-glow"], serde_json::json!(40));
+    assert_eq!(finishes[1]["mode"], serde_json::json!("normal"));
+    assert_eq!(finishes[1]["spread"], serde_json::json!(0.2));
+    assert_eq!(finishes[2]["inner-glow"], serde_json::json!(50));
+    assert_eq!(finishes[2]["mode"], serde_json::json!("multiply"));
+    assert_eq!(finishes[2]["source"], serde_json::json!("center"));
+    assert_eq!(finishes[3]["outline"], serde_json::json!(5));
+    assert_eq!(finishes[3]["position"], serde_json::json!("center"));
+    assert!(
+        res.mapping
+            .unsupported
+            .iter()
+            .all(|u| !u.what.contains("layer style")),
+        "{:?}",
+        res.mapping.unsupported
     );
 }
 

@@ -1,0 +1,622 @@
+{
+  "nakkash": 1,
+  "size": "640x360",
+  "fps": 25,
+  "dur": "1s",
+  "bg": "#1D3557",
+  "layers": [
+    {
+      "id": "plate-inset-shadow",
+      "rect": "120x60 r8",
+      "fill": "#A8DADC",
+      "at": "80 300",
+      "finish": [
+        {
+          "inset-shadow": 4,
+          "opacity": 0.02,
+          "mode": "normal"
+        },
+        {
+          "inset-shadow": 4,
+          "opacity": 0.02,
+          "mode": "multiply"
+        },
+        {
+          "inset-shadow": 4,
+          "opacity": 0.02,
+          "mode": "screen"
+        },
+        {
+          "inset-shadow": 4,
+          "opacity": 0.02,
+          "mode": "overlay"
+        },
+        {
+          "inset-shadow": 4,
+          "opacity": 0.02,
+          "mode": "darken"
+        },
+        {
+          "inset-shadow": 4,
+          "opacity": 0.02,
+          "mode": "lighten"
+        },
+        {
+          "inset-shadow": 4,
+          "opacity": 0.02,
+          "mode": "color-dodge"
+        },
+        {
+          "inset-shadow": 4,
+          "opacity": 0.02,
+          "mode": "color-burn"
+        },
+        {
+          "inset-shadow": 4,
+          "opacity": 0.02,
+          "mode": "hard-light"
+        },
+        {
+          "inset-shadow": 4,
+          "opacity": 0.02,
+          "mode": "soft-light"
+        },
+        {
+          "inset-shadow": 4,
+          "opacity": 0.02,
+          "mode": "difference"
+        },
+        {
+          "inset-shadow": 4,
+          "opacity": 0.02,
+          "mode": "exclusion"
+        },
+        {
+          "inset-shadow": 4,
+          "opacity": 0.02,
+          "mode": "hue"
+        },
+        {
+          "inset-shadow": 4,
+          "opacity": 0.02,
+          "mode": "saturation"
+        },
+        {
+          "inset-shadow": 4,
+          "opacity": 0.02,
+          "mode": "color"
+        },
+        {
+          "inset-shadow": 4,
+          "opacity": 0.02,
+          "mode": "luminosity"
+        },
+        {
+          "inset-shadow": 4,
+          "opacity": 0.02,
+          "mode": "add"
+        },
+        {
+          "inset-shadow": 4,
+          "opacity": 0.02,
+          "mode": "linear-light"
+        },
+        {
+          "inset-shadow": 4,
+          "opacity": 0.02,
+          "mode": "subtract"
+        },
+        {
+          "inset-shadow": 4,
+          "opacity": 0.02,
+          "mode": "stencil-alpha"
+        },
+        {
+          "inset-shadow": 4,
+          "opacity": 0.02,
+          "mode": "stencil-luma"
+        },
+        {
+          "inset-shadow": 4,
+          "opacity": 0.02,
+          "mode": "silhouette-alpha"
+        },
+        {
+          "inset-shadow": 4,
+          "opacity": 0.02,
+          "mode": "silhouette-luma"
+        }
+      ]
+    },
+    {
+      "id": "plate-inner-glow",
+      "rect": "120x60 r8",
+      "fill": "#A8DADC",
+      "at": "230 300",
+      "finish": [
+        {
+          "inner-glow": 4,
+          "opacity": 0.02,
+          "mode": "normal"
+        },
+        {
+          "inner-glow": 4,
+          "opacity": 0.02,
+          "mode": "multiply"
+        },
+        {
+          "inner-glow": 4,
+          "opacity": 0.02,
+          "mode": "screen"
+        },
+        {
+          "inner-glow": 4,
+          "opacity": 0.02,
+          "mode": "overlay"
+        },
+        {
+          "inner-glow": 4,
+          "opacity": 0.02,
+          "mode": "darken"
+        },
+        {
+          "inner-glow": 4,
+          "opacity": 0.02,
+          "mode": "lighten"
+        },
+        {
+          "inner-glow": 4,
+          "opacity": 0.02,
+          "mode": "color-dodge"
+        },
+        {
+          "inner-glow": 4,
+          "opacity": 0.02,
+          "mode": "color-burn"
+        },
+        {
+          "inner-glow": 4,
+          "opacity": 0.02,
+          "mode": "hard-light"
+        },
+        {
+          "inner-glow": 4,
+          "opacity": 0.02,
+          "mode": "soft-light"
+        },
+        {
+          "inner-glow": 4,
+          "opacity": 0.02,
+          "mode": "difference"
+        },
+        {
+          "inner-glow": 4,
+          "opacity": 0.02,
+          "mode": "exclusion"
+        },
+        {
+          "inner-glow": 4,
+          "opacity": 0.02,
+          "mode": "hue"
+        },
+        {
+          "inner-glow": 4,
+          "opacity": 0.02,
+          "mode": "saturation"
+        },
+        {
+          "inner-glow": 4,
+          "opacity": 0.02,
+          "mode": "color"
+        },
+        {
+          "inner-glow": 4,
+          "opacity": 0.02,
+          "mode": "luminosity"
+        },
+        {
+          "inner-glow": 4,
+          "opacity": 0.02,
+          "mode": "add"
+        },
+        {
+          "inner-glow": 4,
+          "opacity": 0.02,
+          "mode": "linear-light"
+        },
+        {
+          "inner-glow": 4,
+          "opacity": 0.02,
+          "mode": "subtract"
+        },
+        {
+          "inner-glow": 4,
+          "opacity": 0.02,
+          "mode": "stencil-alpha"
+        },
+        {
+          "inner-glow": 4,
+          "opacity": 0.02,
+          "mode": "stencil-luma"
+        },
+        {
+          "inner-glow": 4,
+          "opacity": 0.02,
+          "mode": "silhouette-alpha"
+        },
+        {
+          "inner-glow": 4,
+          "opacity": 0.02,
+          "mode": "silhouette-luma"
+        }
+      ]
+    },
+    {
+      "id": "plate-outer-glow",
+      "rect": "120x60 r8",
+      "fill": "#A8DADC",
+      "at": "380 300",
+      "finish": [
+        {
+          "outer-glow": 4,
+          "opacity": 0.02,
+          "mode": "normal"
+        },
+        {
+          "outer-glow": 4,
+          "opacity": 0.02,
+          "mode": "multiply"
+        },
+        {
+          "outer-glow": 4,
+          "opacity": 0.02,
+          "mode": "screen"
+        },
+        {
+          "outer-glow": 4,
+          "opacity": 0.02,
+          "mode": "overlay"
+        },
+        {
+          "outer-glow": 4,
+          "opacity": 0.02,
+          "mode": "darken"
+        },
+        {
+          "outer-glow": 4,
+          "opacity": 0.02,
+          "mode": "lighten"
+        },
+        {
+          "outer-glow": 4,
+          "opacity": 0.02,
+          "mode": "color-dodge"
+        },
+        {
+          "outer-glow": 4,
+          "opacity": 0.02,
+          "mode": "color-burn"
+        },
+        {
+          "outer-glow": 4,
+          "opacity": 0.02,
+          "mode": "hard-light"
+        },
+        {
+          "outer-glow": 4,
+          "opacity": 0.02,
+          "mode": "soft-light"
+        },
+        {
+          "outer-glow": 4,
+          "opacity": 0.02,
+          "mode": "difference"
+        },
+        {
+          "outer-glow": 4,
+          "opacity": 0.02,
+          "mode": "exclusion"
+        },
+        {
+          "outer-glow": 4,
+          "opacity": 0.02,
+          "mode": "hue"
+        },
+        {
+          "outer-glow": 4,
+          "opacity": 0.02,
+          "mode": "saturation"
+        },
+        {
+          "outer-glow": 4,
+          "opacity": 0.02,
+          "mode": "color"
+        },
+        {
+          "outer-glow": 4,
+          "opacity": 0.02,
+          "mode": "luminosity"
+        },
+        {
+          "outer-glow": 4,
+          "opacity": 0.02,
+          "mode": "add"
+        },
+        {
+          "outer-glow": 4,
+          "opacity": 0.02,
+          "mode": "linear-light"
+        },
+        {
+          "outer-glow": 4,
+          "opacity": 0.02,
+          "mode": "subtract"
+        },
+        {
+          "outer-glow": 4,
+          "opacity": 0.02,
+          "mode": "stencil-alpha"
+        },
+        {
+          "outer-glow": 4,
+          "opacity": 0.02,
+          "mode": "stencil-luma"
+        },
+        {
+          "outer-glow": 4,
+          "opacity": 0.02,
+          "mode": "silhouette-alpha"
+        },
+        {
+          "outer-glow": 4,
+          "opacity": 0.02,
+          "mode": "silhouette-luma"
+        }
+      ]
+    },
+    {
+      "id": "plate-outline",
+      "rect": "120x60 r8",
+      "fill": "#A8DADC",
+      "at": "530 300",
+      "finish": [
+        {
+          "outline": 4,
+          "opacity": 0.02,
+          "mode": "normal",
+          "position": "center"
+        },
+        {
+          "outline": 4,
+          "opacity": 0.02,
+          "mode": "multiply",
+          "position": "center"
+        },
+        {
+          "outline": 4,
+          "opacity": 0.02,
+          "mode": "screen",
+          "position": "center"
+        },
+        {
+          "outline": 4,
+          "opacity": 0.02,
+          "mode": "overlay",
+          "position": "center"
+        },
+        {
+          "outline": 4,
+          "opacity": 0.02,
+          "mode": "darken",
+          "position": "center"
+        },
+        {
+          "outline": 4,
+          "opacity": 0.02,
+          "mode": "lighten",
+          "position": "center"
+        },
+        {
+          "outline": 4,
+          "opacity": 0.02,
+          "mode": "color-dodge",
+          "position": "center"
+        },
+        {
+          "outline": 4,
+          "opacity": 0.02,
+          "mode": "color-burn",
+          "position": "center"
+        },
+        {
+          "outline": 4,
+          "opacity": 0.02,
+          "mode": "hard-light",
+          "position": "center"
+        },
+        {
+          "outline": 4,
+          "opacity": 0.02,
+          "mode": "soft-light",
+          "position": "center"
+        },
+        {
+          "outline": 4,
+          "opacity": 0.02,
+          "mode": "difference",
+          "position": "center"
+        },
+        {
+          "outline": 4,
+          "opacity": 0.02,
+          "mode": "exclusion",
+          "position": "center"
+        },
+        {
+          "outline": 4,
+          "opacity": 0.02,
+          "mode": "hue",
+          "position": "center"
+        },
+        {
+          "outline": 4,
+          "opacity": 0.02,
+          "mode": "saturation",
+          "position": "center"
+        },
+        {
+          "outline": 4,
+          "opacity": 0.02,
+          "mode": "color",
+          "position": "center"
+        },
+        {
+          "outline": 4,
+          "opacity": 0.02,
+          "mode": "luminosity",
+          "position": "center"
+        },
+        {
+          "outline": 4,
+          "opacity": 0.02,
+          "mode": "add",
+          "position": "center"
+        },
+        {
+          "outline": 4,
+          "opacity": 0.02,
+          "mode": "linear-light",
+          "position": "center"
+        },
+        {
+          "outline": 4,
+          "opacity": 0.02,
+          "mode": "subtract",
+          "position": "center"
+        },
+        {
+          "outline": 4,
+          "opacity": 0.02,
+          "mode": "stencil-alpha",
+          "position": "center"
+        },
+        {
+          "outline": 4,
+          "opacity": 0.02,
+          "mode": "stencil-luma",
+          "position": "center"
+        },
+        {
+          "outline": 4,
+          "opacity": 0.02,
+          "mode": "silhouette-alpha",
+          "position": "center"
+        },
+        {
+          "outline": 4,
+          "opacity": 0.02,
+          "mode": "silhouette-luma",
+          "position": "center"
+        }
+      ]
+    },
+    {
+      "id": "ground",
+      "rect": "640x360",
+      "fill": "#1D3557",
+      "opacity": 0.9
+    },
+    {
+      "id": "card",
+      "rect": "220x120 r16",
+      "fill": "#F1FAEE",
+      "at": "170 130",
+      "finish": [
+        {
+          "outer-glow": 24,
+          "color": "#A8DADC",
+          "opacity": 0.8,
+          "spread": 0.2,
+          "noise": 0.1,
+          "mode": "screen"
+        },
+        {
+          "inset-shadow": 12,
+          "direction": 135,
+          "size": 18,
+          "choke": 0.25,
+          "color": "#1D3557",
+          "opacity": 0.6,
+          "noise": 0.05,
+          "mode": "multiply",
+          "anim": {
+            "distance": [
+              [
+                0,
+                4
+              ],
+              [
+                20,
+                16
+              ]
+            ]
+          }
+        },
+        {
+          "inner-glow": 20,
+          "source": "edge",
+          "choke": 0.1,
+          "color": "#E63946",
+          "opacity": 0.5,
+          "noise": 0.05,
+          "mode": "screen"
+        },
+        {
+          "outline": 6,
+          "position": "outside",
+          "color": "#E63946",
+          "opacity": 1,
+          "mode": "normal",
+          "anim": {
+            "size": [
+              [
+                0,
+                2
+              ],
+              [
+                20,
+                8
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "badge",
+      "rect": "120x120 r60",
+      "fill": "#457B9D",
+      "at": "470 130",
+      "finish": [
+        {
+          "inner-glow": 30,
+          "source": "center",
+          "color": "#F1FAEE",
+          "opacity": 0.7,
+          "mode": "normal"
+        },
+        {
+          "outline": 4,
+          "position": "inside",
+          "color": "#1D3557"
+        },
+        {
+          "outline": 3,
+          "position": "center",
+          "color": "#F1FAEE",
+          "opacity": 0.5
+        }
+      ]
+    }
+  ]
+}

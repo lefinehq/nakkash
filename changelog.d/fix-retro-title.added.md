@@ -1,0 +1,1 @@
+- Four layer finishes: `outer-glow`, `inset-shadow`, `inner-glow` (from the edge or the centre) and `outline` (outside, inside or centred), drawn where the layer lands; the import maps the matching layer styles instead of reporting them ([D226](docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md)).
