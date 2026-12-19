@@ -52,14 +52,17 @@ fn operate(@builtin(global_invocation_id) gid: vec3<u32>) {
     dst[i] = operate_one(params.op, params.mode, params.width, dst[i], src[i], i);
 }
 
-// `glow`: the spread light times the intensity, each channel at most 1.
+// `glow_bright`: the spread light made `k` times as bright, its colour
+// never past its coverage and its coverage, the blurred alpha, never raised.
 @compute @workgroup_size(256)
 fn light(@builtin(global_invocation_id) gid: vec3<u32>) {
     let i = index(gid);
     if i >= params.count {
         return;
     }
-    dst[i] = min(dst[i] * params.k, vec4(1.0));
+    let p = dst[i];
+    let a = min(p.w * min(params.k, 1.0), 1.0);
+    dst[i] = vec4(min(p.rgb * params.k, vec3(a)), a);
 }
 
 // `BoxCover::at`: one side's overlap with the px, from its centre `at`.

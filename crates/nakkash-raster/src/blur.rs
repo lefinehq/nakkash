@@ -492,7 +492,9 @@ pub(crate) const GLOW_OPERATIONS: &[&str] = &[
 
 /// `glow`'s steps: the light of the layer's bright parts ([`glow_light`]),
 /// or of its opaque ones with `based-on` `alpha` ([`glow_alpha_light`]),
-/// blurred by `radius` as a blurriness, times `intensity`, held to 0 to 1.
+/// blurred by `radius` as a blurriness, made `intensity` times as bright
+/// within its blurred coverage ([`glow_bright`], [D236]), or, with its own
+/// colours, times `intensity` held to 0 to 1.
 /// Each straight colour channel at or past `threshold` gives its own light
 /// and one below gives none ([D123]). With `composite` `with-original` the
 /// light is laid over the layer by `operation`; with `behind-original` the
@@ -503,6 +505,7 @@ pub(crate) const GLOW_OPERATIONS: &[&str] = &[
 /// [D123]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D123-a-glow-holds-each-colour-channel-against-its-threshold.md
 /// [D137]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D137-a-glow-may-light-in-its-own-a-and-b-colours.md
 /// [D140]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D140-a-glow-may-be-based-on-alpha.md
+/// [D236]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D236-a-glow-brighter-than-1-keeps-its-blurred-coverage.md
 pub(crate) fn glow_plan(values: &[ParamValue], space: &Space) -> Glow {
     let (threshold, radius, intensity) = (number(values, 0), number(values, 1), number(values, 2));
     let [x, y] = ways(choice(values, 8));
@@ -584,13 +587,14 @@ pub(crate) fn glow(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
         GlowBase::Alpha => glow_alpha_light(source[i], threshold),
     });
     blur(&mut light, &spread);
-    par::each(light.data_mut(), |_, p| {
-        *p = p.map(|c| (c * intensity).min(1.0));
-    });
-    if let GlowColors::Ramp(ramp) = colors {
-        par::each(light.data_mut(), |_, p| {
-            *p = glow_ramp_light(*p, &ramp, based_on);
-        });
+    match colors {
+        GlowColors::Original => par::each(light.data_mut(), |_, p| {
+            *p = glow_bright(*p, intensity);
+        }),
+        GlowColors::Ramp(ramp) => par::each(light.data_mut(), |_, p| {
+            let bright = p.map(|c| (c * intensity).min(1.0));
+            *p = glow_ramp_light(bright, &ramp, based_on);
+        }),
     }
     match composite {
         GlowComposite::GlowOnly => *pixels = light,
@@ -600,6 +604,25 @@ pub(crate) fn glow(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
         }
         GlowComposite::WithOriginal => operation.pixels(pixels, &light),
     }
+}
+
+/// The spread light `p` of a glow in its original colours, made
+/// `intensity` times as bright ([D236]): each colour channel times the
+/// intensity, but never past the light's coverage, and the coverage, the
+/// blurred alpha, never raised. An intensity under 1 fades colour and
+/// coverage alike; one over 1 brightens the colour inside the blur's
+/// reach up to full, while a faint blurred edge stays as faint as the blur
+/// left it rather than turning opaque.
+///
+/// [D236]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D236-a-glow-brighter-than-1-keeps-its-blurred-coverage.md
+pub(crate) fn glow_bright(p: Pixel, intensity: f32) -> Pixel {
+    let a = (p[3] * intensity.min(1.0)).min(1.0);
+    [
+        (p[0] * intensity).min(a),
+        (p[1] * intensity).min(a),
+        (p[2] * intensity).min(a),
+        a,
+    ]
 }
 
 /// The spread light `p` in the colour `ramp` gives at its level: the

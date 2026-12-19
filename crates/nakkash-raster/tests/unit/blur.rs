@@ -600,6 +600,31 @@ fn a_glow_light_keeps_the_channels_past_the_threshold() {
     assert_eq!(glow_light([0.0, 0.2, 0.0, 0.5], 0.0), [0.0, 0.2, 0.0, 0.5]);
 }
 
+#[test]
+fn a_glow_brighter_than_1_keeps_its_blurred_coverage() {
+    // A faint blurred edge, a tenth covered, at intensity 4: its colour
+    // brightens four times, but it stays a tenth covered rather than
+    // turning 0.4 opaque.
+    let edge = [0.05, 0.02, 0.0, 0.1];
+    let bright = glow_bright(edge, 4.0);
+    assert_eq!(bright[3], 0.1);
+    assert!(
+        (bright[0] - 0.1).abs() < 1e-6,
+        "red held to its coverage: {bright:?}"
+    );
+    assert!(
+        (bright[1] - 0.08).abs() < 1e-6,
+        "green four times: {bright:?}"
+    );
+    // Under 1, colour and coverage fade alike, as before.
+    let faded = glow_bright([0.4, 0.2, 0.0, 0.8], 0.5);
+    for (got, want) in faded.iter().zip([0.2, 0.1, 0.0, 0.4]) {
+        assert!((got - want).abs() < 1e-6, "{faded:?}");
+    }
+    // At 1 the light is as the blur left it.
+    assert_eq!(glow_bright([0.3, 0.6, 0.1, 0.7], 1.0), [0.3, 0.6, 0.1, 0.7]);
+}
+
 /// A grey bar with a white pixel in its middle, glowing by `composite`
 /// and the operation called `operation`.
 fn glow_by(composite: u8, operation: &str) -> Pixels {
