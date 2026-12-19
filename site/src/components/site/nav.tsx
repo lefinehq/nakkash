@@ -1,7 +1,7 @@
 import { Fragment, component$, useVisibleTask$, useSignal } from "@builder.io/qwik";
 import { TILE_D } from "~/brand";
 import { entry } from "~/content/numbers";
-import { MENUS, GITHUB, GALLERY, START, type NavItem } from "~/content/site";
+import { MENUS, GITHUB, START, type NavItem } from "~/content/site";
 
 const STARS = entry("github.stars").value;
 import { Icon } from "./icon";
@@ -35,12 +35,12 @@ const Item = ({ it, k }: { it: NavItem; k: number }) => (
 /**
  * The site nav, as picked on 2026-12-19 (delight/work/nav.mjs): the
  * ice-blue key tile, Product and Resources sharing one gliding glass panel
- * with key-tile icons, Showcase, ⌘K search, the GitHub star count and
+ * with key-tile icons, ⌘K search, the GitHub star count and
  * Get started. Under 760 px a Menu sheet replaces the menus. The markup is
  * rendered here; the glide, keys and the sheet live in `behaviour/nav.js`,
  * loaded once the bar is on screen.
  */
-export const SiteNav = component$((props: { on?: "gallery"; docs?: boolean }) => {
+export const SiteNav = component$((props: { docs?: boolean }) => {
   const bar = useSignal<HTMLElement>();
   // eslint-disable-next-line qwik/no-use-visible-task -- the panel's glide measures the DOM.
   useVisibleTask$(async () => {
@@ -66,9 +66,6 @@ export const SiteNav = component$((props: { on?: "gallery"; docs?: boolean }) =>
               <Icon n="caret-down" />
             </button>
           ))}
-          <a class={props.on === "gallery" ? "nv-l is-on" : "nv-l"} href={GALLERY} aria-current={props.on === "gallery" ? "page" : undefined}>
-            Showcase
-          </a>
         </nav>
         <div class="nv-r">
           {props.docs ? (

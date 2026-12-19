@@ -64,39 +64,6 @@
    "start": 0.733,
    "settle": 1.7
   },
-  "what-you-can-make": {
-   "w": 1166,
-   "h": 514,
-   "ink": [
-    74,
-    78,
-    1089,
-    437
-   ],
-   "glow": [
-    48,
-    48,
-    1119,
-    468
-   ],
-   "lines": [
-    [
-     78,
-     176
-    ],
-    [
-     209,
-     437
-    ]
-   ],
-   "ref": 98,
-   "min": 98,
-   "sparks": true,
-   "codec": "hvc1",
-   "alpha": true,
-   "start": 0.333,
-   "settle": 1.6
-  },
   "four-commands-1": {
    "w": 1202,
    "h": 500,

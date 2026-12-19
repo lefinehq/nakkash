@@ -107,10 +107,11 @@ const plants = [
     plant: (d) => {
       const p = join(d, "numbers.json");
       const j = JSON.parse(readFileSync(p, "utf8"));
-      j.entries["scenes.count"].files.pop();
+      // its own entry: since the showcase left (2026-12-20) no ledger entry counts files
+      j.entries["planted.files"] = { value: "2", source: "examples/README.md", files: ["examples/launch.json"] };
       writeFileSync(p, JSON.stringify(j));
     },
-    expect: /but lists 15 files/,
+    expect: /planted\.files = "2" but lists 1 files/,
   },
   {
     what: "a frame inside a frame",

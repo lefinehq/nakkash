@@ -22,7 +22,7 @@ export default component$(() => {
         />
       </head>
       {/* d2b's body classes: the nav sits left of the bar, and "acc" gives primary buttons the ice-blue key. */}
-      <body class="nav-left acc" data-gallery="/gallery/">
+      <body class="nav-left acc">
         <Sprite />
         <RouterOutlet />
       </body>

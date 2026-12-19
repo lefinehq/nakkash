@@ -34,7 +34,6 @@ export type Entry = {
   files?: string[];
 };
 
-import { SCENES } from "./scenes";
 
 const PROOF = "site/proof/agent-loop.txt";
 
@@ -82,10 +81,6 @@ const STATIC: Record<string, Entry> = {
   "layer.group": { value: "Polystar 1", source: ENGINE_MEDIA, quote: 'ADBE Vector Group "Polystar 1"' },
   "layer.path": { value: "Polystar Path 1", source: ENGINE_MEDIA, quote: 'ADBE Vector Shape - Star "Polystar Path 1"' },
   // The star count in the nav, as `scripts/capture-stars.sh` last read it.
-  // How many scene files the gallery shows: the guard checks each path.
-  "scenes.count": { value: String(SCENES.length), source: "site/src/content/scenes.ts", files: SCENES.map((f) => f.path) },
-  // A scene title with figures in it: "9:16" is that scene's canvas, 1080x1920.
-  "scene.social-916": { value: "Social 9:16", source: "examples/social-916.json", quote: '"size":"1080x1920"' },
   "github.stars": { value: "25", source: "site/proof/github.json", quote: '"stargazers_count": 25' },
 };
 

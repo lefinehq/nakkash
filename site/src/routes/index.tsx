@@ -2,17 +2,11 @@ import { component$ } from "@builder.io/qwik";
 import type { DocumentHead } from "@builder.io/qwik-city";
 import { Eyebrow, Icon } from "~/components/site/icon";
 import { Title } from "~/components/site/title";
-import { SceneCard, Horizon } from "~/components/site/card";
+import { Horizon } from "~/components/site/card";
 import { LiveEditor } from "~/components/site/editor";
 import { Loop } from "~/components/site/loop";
 import { Engine } from "~/components/site/engine";
-import { SCENES } from "~/content/scenes";
-import { entry } from "~/content/numbers";
-import { GALLERY, START } from "~/content/site";
-
-/** A ledger number, shown as the ledger has it (`content/numbers.ts`). */
-const N = ({ id, tag }: { id: string; tag?: "b" | "span" }) =>
-  tag === "b" ? <b data-n={id}>{entry(id).value}</b> : <span data-n={id}>{entry(id).value}</span>;
+import { START } from "~/content/site";
 
 /**
  * The home page, ported from the picked d2b preview (delight/d2b/index.html).
@@ -20,7 +14,10 @@ const N = ({ id, tag }: { id: string; tag?: "b" | "span" }) =>
  * `data-tt-in` enters with its section's title (behaviour/titles.js): "lead"
  * just before the letters, "follow" and the children of "each" as they settle.
  * The hero's lead paragraph was removed on 2026-12-19; the meta description
- * keeps its words.
+ * keeps its words. The showcase ("What you can make", its cards and the
+ * gallery) was removed on 2026-12-20 until new films come; DESIGN.md says
+ * where to restore it from. A new showcase section goes between the hero
+ * and the loop.
  */
 export default component$(() => (
   <main id="content">
@@ -46,26 +43,6 @@ export default component$(() => (
       <div class="stage-wrap" data-tt-in="follow">
         <Horizon />
         <LiveEditor />
-      </div>
-    </section>
-    <section class="sec" id="make">
-      <div class="sec-head">
-        <Eyebrow icon="squares-four" text="Scenes in the repository" tt="lead" />
-        <Title level={2} slug="what-you-can-make">What you can make</Title>
-      </div>
-      <div class="grid3" id="grid" data-tt-in="each">
-        {SCENES.slice(0, 6).map((f) => (
-          <SceneCard key={f.id} f={f} />
-        ))}
-      </div>
-      <div class="sec-more" data-tt-in="follow">
-        <a class="btn ghost press more" href={GALLERY}>
-          {/* one flex item, as d2b's single text run: the button's gap must not open around the number */}
-          <span>
-            All <N id="scenes.count" /> scenes
-          </span>{" "}
-          <Icon n="arrow-right" />
-        </a>
       </div>
     </section>
     <section class="sec" id="loop">
@@ -94,9 +71,6 @@ export default component$(() => (
       <div class="hero-cta center" data-tt-in="each">
         <a class="btn primary press" href={START} data-primary>
           Your first render <Icon n="arrow-right" />
-        </a>
-        <a class="btn ghost press" href={GALLERY}>
-          Browse scenes
         </a>
       </div>
     </section>

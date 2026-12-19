@@ -19,8 +19,8 @@ pnpm run preview  # serves dist/ on port 4185 with the headers from public/_head
 | The pages generated from code | `src/content/generated.ts` |
 | `llms.txt`, generated from the skills and the pages | `src/content/llms.ts` |
 | The design rules, tokens and components | `DESIGN.md`, `src/styles/tokens.css`, `src/components/ui/` |
-| The behaviour of the home page, gallery and nav | `src/behaviour/` |
-| The home page's words, scenes and numbers | `src/content/site.ts`, `src/content/scenes.ts`, `src/content/numbers.ts` |
+| The behaviour of the home page and nav | `src/behaviour/` |
+| The home page's words and numbers | `src/content/site.ts`, `src/content/numbers.ts` |
 | The agent loop the landing quotes | `proof/agent-loop.txt`, written by `scripts/capture-proof.sh` |
 | The layout and search | `src/components/`, `src/routes/`, `src/global.css` |
 | The live editor's engine (WebAssembly), worker and scenes | `public/engine/` |
