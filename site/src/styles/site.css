@@ -313,9 +313,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px 40px; }
 }
 
 /* ---------- showcase (2026-12-20): five films, two across and three under, 16:9; behaviour/showcase.js ---------- */
-.sc { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 32px 20px; }
-.sc-card { grid-column: span 2; display: flex; flex-direction: column; gap: 14px; color: inherit; text-decoration: none; outline: 0; }
-.sc-card.wide { grid-column: span 3; }
+.sc-card { display: flex; flex-direction: column; gap: 14px; color: inherit; text-decoration: none; outline: 0; min-width: 0; }
 .sc-m { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--r-in); background: var(--ph); contain: layout paint;
   box-shadow: inset 0 0 0 1px var(--line), var(--lip); transition: box-shadow var(--t-light) var(--ease); }
 .sc-m video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .8s var(--ease); }
@@ -332,6 +330,8 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px 40px; }
 .sc-cap { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 2px; font-size: var(--fs-ui); }
 .sc-cap b { font-size: var(--fs-b); font-weight: 500; color: var(--ink); }
 .sc-cap span { color: var(--ink-3); }
+.sc-cap b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-card.tall .sc-cap span { display: none; } /* every tall card is a reel: its shape says so, and a narrow card has room for the name only */
 
 .sc-dlg { width: min(1180px, 92vw); max-width: none; max-height: none; margin: auto; padding: 0; border: 0; background: none; color: var(--ink-2); overflow: visible; }
 .sc-dlg::backdrop { background: rgb(0 0 0 / .82); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); opacity: 0; transition: opacity .38s var(--ease); }
@@ -347,17 +347,27 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px 40px; }
 .sc-blurb { max-width: 52ch; padding-top: 3px; }
 .sc-x { width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--r-btn); color: var(--ink); background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line), var(--lip); font-size: 15px; }
 .sc-x:hover { box-shadow: inset 0 0 0 1px var(--line-2), var(--lip), inset 0 -6px 10px var(--h-20); }
-/* the reels: 9:16, four across under the films; the open view puts the info beside the tall film */
-.sc-wrap { display: flex; flex-direction: column; gap: 40px; }
-.sc.sc-reels { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.sc-card.tall { grid-column: span 1; }
+/* the mix (2026-12-20): Koma at full width, then rows of two reels (9:16) and a stack of two films (16:9). A reel is as
+   tall as the stack: with caption C, gaps g (across) and gv (down), and stack width F = 100% - 2g - 2R, the reel
+   width R solves R = 9/16 * (2 * 9/16 * F + C + gv), i.e. R = (0.6328125 * (100% - 2g) + 0.5625 * (C + gv)) / 2.265625 */
+.sc-mix { --g: 20px; --gv: 28px; --cap: 36px; display: flex; flex-direction: column; gap: 44px; }
+.sc-row { --r: calc((0.6328125 * (100% - 2 * var(--g)) + 0.5625 * (var(--cap) + var(--gv))) / 2.265625);
+  display: grid; grid-template-columns: var(--r) minmax(0, 1fr) var(--r); gap: var(--g); align-items: start; }
+.sc-row.flip { grid-template-columns: minmax(0, 1fr) var(--r) var(--r); }
+.sc-stack { display: flex; flex-direction: column; gap: var(--gv); min-width: 0; }
+.sc-cap { height: 22px; line-height: 22px; }
 .sc-card.tall .sc-m { aspect-ratio: 9 / 16; }
+/* phones and small tablets: the films across, the reels in pairs */
+@media (max-width: 760px) {
+  .sc-mix { gap: 28px; }
+  .sc-row, .sc-row.flip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 12px; }
+  .sc-stack { grid-column: 1 / -1; order: -1; gap: 28px; }
+}
 .sc-dlg.is-tall { width: auto; }
 .sc-dlg.is-tall .sc-win { flex-direction: row; align-items: flex-end; gap: 28px; }
 .sc-dlg.is-tall .sc-stage { height: min(86vh, 1100px); aspect-ratio: 9 / 16; max-height: none; flex: none; }
 .sc-dlg.is-tall .sc-info { width: 260px; grid-template-columns: 1fr auto; gap: 14px 16px; }
 .sc-dlg.is-tall .sc-blurb { grid-column: 1 / -1; grid-row: 2; padding: 0; }
-@media (max-width: 900px) { .sc { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sc-card, .sc-card.wide { grid-column: span 1; } .sc:not(.sc-reels) .sc-card:first-child { grid-column: span 2; } .sc.sc-reels { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 560px) { .sc:not(.sc-reels) { grid-template-columns: 1fr; gap: 26px; } .sc:not(.sc-reels) .sc-card:first-child { grid-column: auto; } .sc.sc-reels { gap: 24px 12px; } .sc-info { grid-template-columns: 1fr auto; } .sc-blurb { grid-column: 1 / -1; grid-row: 2; }
+@media (max-width: 560px) { .sc-info { grid-template-columns: 1fr auto; } .sc-blurb { grid-column: 1 / -1; grid-row: 2; }
   .sc-dlg.is-tall .sc-win { flex-direction: column; align-items: stretch; } .sc-dlg.is-tall .sc-stage { height: auto; width: min(100%, calc(72vh * 9 / 16)); margin: 0 auto; } .sc-dlg.is-tall .sc-info { width: auto; } }
 @media (prefers-reduced-motion: reduce) { .sc-m video, .sc-play, .sc-card:active .sc-m, .sc-info { transform: none !important; transition: opacity .3s ease !important; } }
