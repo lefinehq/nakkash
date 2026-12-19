@@ -28,10 +28,10 @@ body.acc .btn.primary:active { transform: translateY(1px); box-shadow: inset 0 1
 .nv-ib, .nv-gh, .nv-menu { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 32px; padding: 0 11px; border: 0; border-radius: 10px; color: var(--ink); font: 500 14px/1 var(--font); background: rgb(255 255 255 / .06); box-shadow: inset 0 0 0 1px var(--line), var(--lip); cursor: pointer; transition: background-color .14s var(--ease); }
 .nv-ib { width: 32px; padding: 0; } .nv-ib .ic, .nv-gh .ic { font-size: 16px; } .nv-ib:hover, .nv-gh:hover, .nv-menu:hover { background: rgb(255 255 255 / .1); }
 .nv-menu { display: none; }
-.nv-stage { position: absolute; top: 58px; left: 0; z-index: 70; pointer-events: none; }
+.nv-stage { position: fixed; top: 58px; left: 0; z-index: 70; pointer-events: none; }
 .nv-pan { position: absolute; top: 0; left: 0; border-radius: 18px; overflow: hidden; opacity: 0; transform-origin: 24px 0; will-change: transform, width, height; contain: layout paint;
-  background: rgb(10 14 28 / .93); -webkit-backdrop-filter: blur(22px) saturate(1.3); backdrop-filter: blur(22px) saturate(1.3);
-  box-shadow: inset 0 0 0 1px rgb(190 210 255 / .1), inset 0 1px 0 rgb(220 232 255 / .1), 0 24px 60px -20px rgb(0 0 0 / .7); }
+  background: linear-gradient(180deg, rgb(22 30 54 / .58), rgb(10 14 30 / .66)); -webkit-backdrop-filter: blur(28px) saturate(1.7) brightness(.82); backdrop-filter: blur(28px) saturate(1.7) brightness(.82);
+  box-shadow: inset 0 0 0 1px rgb(190 210 255 / .12), inset 0 1px 0 rgb(230 240 255 / .14), 0 24px 60px -20px rgb(0 0 0 / .7); }
 .nv-pan.open { opacity: 1; pointer-events: auto; }
 /* pages and items are moved by behaviour/nav.js (springs + Web Animations); CSS only holds the resting states */
 .nv-pg { position: absolute; top: 0; left: 0; padding: 8px; visibility: hidden; }

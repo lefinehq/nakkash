@@ -55,6 +55,10 @@ export function wireNav(bar) {
   bar.__wired = true;
   const pan = bar.querySelector('.nv-pan'), pgs = [...pan.querySelectorAll('.nv-pg')], btns = [...bar.querySelectorAll('[data-menu]')];
   const links = bar.querySelector('.nv-links');
+  // The bar carries view-transition-name, which makes it a backdrop root: a backdrop blur inside it sees nothing of
+  // the page. So the panel lives on <body> and is placed under the bar when it opens.
+  const stage = bar.querySelector('.nv-stage'); document.body.append(stage);
+  const place = () => { const br = bar.getBoundingClientRect(); stage.style.left = `${br.left}px`; stage.style.top = `${br.top + 58}px`; };
   let cur = null, t = null, pinned = false;
   const ix = (id) => btns.findIndex((b) => b.dataset.menu === id);
 
@@ -112,12 +116,16 @@ export function wireNav(bar) {
     const b = btns[ix(id)], pg = pgs.find((p) => p.dataset.pg === id), r = b.getBoundingClientRect(), br = bar.getBoundingClientRect();
     const x = Math.max(0, r.left - br.left - 12), w = pg.scrollWidth, h = pg.scrollHeight;
     const first = !cur;
+    if (first) place();
     if (first || REDUCE) { X.snap(x); W.snap(w); H.snap(h); paintPan(); } else { X.to = x; W.to = w; H.to = h; runPan(); }
     showPage(pg, first ? 0 : Math.sign(ix(id) - ix(cur)));
     if (first) {
       pan.getAnimations().forEach((a) => a.cancel());
       pan.classList.add('open');
-      if (!REDUCE) pan.animate([{ opacity: 0, transform: `translate3d(${x}px,-10px,0) scale(.965)`, filter: 'blur(10px)' }, { opacity: 1, transform: `translate3d(${x}px,0,0) scale(1)`, filter: 'blur(0)' }], { duration: 360, easing: EASE_OUT });
+      if (!REDUCE) {
+        pan.animate([{ opacity: 0, transform: `translate3d(${x}px,-10px,0) scale(.965)` }, { opacity: 1, transform: `translate3d(${x}px,0,0) scale(1)` }], { duration: 360, easing: EASE_OUT });
+        pg.animate([{ filter: 'blur(10px)' }, { filter: 'blur(0)' }], { duration: 320, easing: EASE_OUT });
+      }
     }
     for (const xb of btns) xb.setAttribute('aria-expanded', xb === b);
     cur = id; hlTo(b);
@@ -131,7 +139,10 @@ export function wireNav(bar) {
     hlOff();
     const done = () => { if (cur) return; pan.classList.remove('open'); for (const p of pgs) p.classList.remove('on'); };
     if (REDUCE) done();
-    else pan.animate([{ opacity: 1, transform: `translate3d(${X.v}px,0,0) scale(1)`, filter: 'blur(0)' }, { opacity: 0, transform: `translate3d(${X.v}px,-6px,0) scale(.975)`, filter: 'blur(8px)' }], { duration: 200, easing: 'cubic-bezier(.4, 0, 1, 1)' }).finished.then(done, done);
+    else {
+      pan.querySelector('.nv-pg.on')?.animate([{ filter: 'blur(0)' }, { filter: 'blur(8px)' }], { duration: 200, easing: 'cubic-bezier(.4, 0, 1, 1)' });
+      pan.animate([{ opacity: 1, transform: `translate3d(${X.v}px,0,0) scale(1)` }, { opacity: 0, transform: `translate3d(${X.v}px,-6px,0) scale(.975)` }], { duration: 200, easing: 'cubic-bezier(.4, 0, 1, 1)' }).finished.then(done, done);
+    }
     if (back) b.focus();
   };
   const later = () => { if (!pinned) t = setTimeout(close, 160); };
@@ -167,6 +178,7 @@ export function wireNav(bar) {
   };
   addEventListener('keydown', (e) => { if (e.key === 'Escape') { close(true); if (!sh.hidden) setSheet(false); } });
   addEventListener('pointerdown', (e) => { if (!e.target.closest('.nv-pan,[data-menu]')) close(); });
+  addEventListener('resize', () => { if (cur) place(); });
   mb.addEventListener('click', () => setSheet(sh.hidden));
   sh.addEventListener('click', (e) => { if (e.target.closest('a')) setSheet(false); });
 }
