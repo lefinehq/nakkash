@@ -3289,6 +3289,17 @@ pub static LIGHT_SWEEP: Registry = Registry {
     ],
 };
 
+/// The properties of the scatter effect.
+pub static PIXEL_SCATTER: Registry = Registry {
+    kind: "pixel-scatter",
+    rows: &[number(
+        "amount",
+        0.0,
+        Some((0.0, 1000.0)),
+        "maximum pixel scatter distance in px of the layer; 0 leaves pixels unchanged",
+    )],
+};
+
 /// The properties of the ripple effect.
 pub static RIPPLE: Registry = Registry {
     kind: "ripple",
@@ -4205,7 +4216,7 @@ pub static SHAPES: [ItemKind; 16] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 80] = [
+pub static EFFECTS: [ItemKind; 81] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4479,6 +4490,31 @@ pub static EFFECTS: [ItemKind; 80] = [
         pivots: None,
         timed: false,
         doc: "brightens or darkens the levels and moves them from or towards mid grey",
+    },
+    ItemKind {
+        name: "pixel-scatter",
+        role: Role::Effect,
+        registry: &PIXEL_SCATTER,
+        primary: Primary::Property("amount"),
+        settings: &[
+            SettingSpec {
+                name: "dimensions",
+                choices: &["both", "horizontal", "vertical"],
+                default: "both",
+                doc: "which axes pixels scatter along",
+            },
+            SettingSpec {
+                name: "randomize",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "whether the scatter pattern changes each frame from the layer's time",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "randomly displaces pixels within `amount` px along `dimensions` axes",
     },
     ItemKind {
         name: "ripple",

@@ -1994,6 +1994,38 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "pixel-scatter",
+        params: &[
+            ParamSpec {
+                name: "amount",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1000.0)),
+                choices: &[],
+                doc: "maximum pixel scatter distance in px of the layer; 0 leaves pixels unchanged",
+            },
+            ParamSpec {
+                name: "dimensions",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["both", "horizontal", "vertical"],
+                doc: "which axes pixels scatter along",
+            },
+            ParamSpec {
+                name: "randomize",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "whether the scatter pattern changes each frame from the layer's time",
+            },
+        ],
+        doc: "randomly displaces pixels within `amount` px along `dimensions` axes",
+        reach: scatter_reach,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::scatter,
+        },
+    },
+    EffectSpec {
         name: "ripple",
         params: &[
             ParamSpec {
@@ -5057,6 +5089,7 @@ pub(crate) const READS_TIME: &[&str] = &[
     "starfield",
     "wave-warp",
     "ripple",
+    "pixel-scatter",
 ];
 
 impl Effect {
@@ -5893,6 +5926,15 @@ fn shift_reach(values: &[ParamValue]) -> Reach {
 /// steeper, so twice that.
 fn turbulent_reach(values: &[ParamValue]) -> Reach {
     Reach::Within(2.0 * (number_at(values, 0) / 100.0 * number_at(values, 1)).abs())
+}
+
+/// `scatter` relocates each pixel up to `amount` px plus one px for sampling.
+fn scatter_reach(values: &[ParamValue]) -> Reach {
+    let amount = number_at(values, 0);
+    if amount <= 0.0 {
+        return Reach::Within(0.0);
+    }
+    Reach::Within(amount.abs().ceil() + 1.0)
 }
 
 /// `ripple` moves each pixel up to half `wave-height` px plus one px for

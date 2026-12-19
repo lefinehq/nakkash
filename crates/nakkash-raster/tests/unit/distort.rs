@@ -1109,3 +1109,44 @@ fn ripple_zero_radius_is_noop_and_positive_radius_displaces_with_time() {
         assert_ne!(a, b, "mode {mode} should animate over time");
     }
 }
+
+#[test]
+fn scatter_zero_is_noop_and_positive_amount_scatters_deterministically() {
+    assert!(crate::effect::READS_TIME.contains(&"pixel-scatter"));
+    let base = Pixels::made(48, 48, |i| {
+        let (x, y) = (i % 48, i / 48);
+        let c = if x < 24 && y < 24 { 1.0 } else { 0.0 };
+        [c, c, c, 1.0]
+    });
+    let space0 = Space {
+        bounds: Some(Rect::new(0.0, 0.0, 48.0, 48.0)),
+        time: 0.0,
+        ..Space::default()
+    };
+    let space1 = Space {
+        time: 0.5,
+        ..space0.clone()
+    };
+    let mut noop = base.clone();
+    scatter(
+        &mut noop,
+        &[ParamValue::Number(0.0), ParamValue::Choice(0), ParamValue::Choice(0)],
+        &space0,
+    );
+    assert_eq!(noop, base);
+
+    let mut fixed0 = base.clone();
+    let mut fixed1 = base.clone();
+    let vals_fixed = [ParamValue::Number(10.0), ParamValue::Choice(0), ParamValue::Choice(0)];
+    scatter(&mut fixed0, &vals_fixed, &space0);
+    scatter(&mut fixed1, &vals_fixed, &space1);
+    assert_ne!(fixed0, base);
+    assert_eq!(fixed0, fixed1, "randomize=off must stay fixed across time");
+
+    let mut rand0 = base.clone();
+    let mut rand1 = base.clone();
+    let vals_rand = [ParamValue::Number(10.0), ParamValue::Choice(0), ParamValue::Choice(1)];
+    scatter(&mut rand0, &vals_rand, &space0);
+    scatter(&mut rand1, &vals_rand, &space1);
+    assert_ne!(rand0, rand1, "randomize=on must change with time");
+}

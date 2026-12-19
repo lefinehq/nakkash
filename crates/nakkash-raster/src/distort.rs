@@ -1793,3 +1793,50 @@ pub(crate) fn ripple(pixels: &mut Pixels, values: &[ParamValue], space: &Space) 
         }
     });
 }
+
+/// Deterministic splitmix64 mixer returning a uniform value in `[-1.0, 1.0]`.
+#[inline]
+fn scatter_hash(ix: i32, iy: i32, seed: u64, channel: u64) -> f32 {
+    let mut z = ((ix as u32 as u64) << 32)
+        ^ (iy as u32 as u64)
+        ^ seed.wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ channel.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^= z >> 31;
+    let u = (z >> 40) as f32 / ((1u32 << 24) as f32);
+    u * 2.0 - 1.0
+}
+
+/// `scatter`: deterministically relocates pixels by a pseudo-random offset
+/// within `amount` px along `grain` axes ([D247]).
+///
+/// [D247]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D247-scatter-relocates-pixels-by-a-deterministic-random-offset.md
+pub(crate) fn scatter(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let amount = number(values, 0);
+    if amount <= 0.0 {
+        return;
+    }
+    let grain = choice(values, 1);
+    let randomize = choice(values, 2) == 1;
+    let seed = if randomize {
+        space.time.to_bits()
+    } else {
+        0x5CA7_7E41_u64
+    };
+    remap(pixels, space, |p| {
+        let ix = p[0].floor() as i32;
+        let iy = p[1].floor() as i32;
+        let dx = if grain == 2 {
+            0.0
+        } else {
+            (scatter_hash(ix, iy, seed, 0) * amount).round()
+        };
+        let dy = if grain == 1 {
+            0.0
+        } else {
+            (scatter_hash(ix, iy, seed, 1) * amount).round()
+        };
+        Some([p[0] + dx, p[1] + dy])
+    });
+}

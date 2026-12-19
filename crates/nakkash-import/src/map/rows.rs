@@ -4586,6 +4586,40 @@ pub(super) static KINDS: &[Kind] = &[
         switch: None,
     },
     Kind {
+        match_name: "ADBE Scatter",
+        item: "pixel-scatter",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Scatter-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Scatter-0001", To::Prop("amount"), Number, Parameter),
+            row(
+                "ADBE Scatter-0002",
+                To::Setting("dimensions", &[(1, "both"), (2, "horizontal"), (3, "vertical")]),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Scatter-0003",
+                To::Setting("randomize", &[(0, "off"), (1, "on")]),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
         match_name: "ADBE Ripple",
         item: "ripple",
         table: &EFFECTS,
