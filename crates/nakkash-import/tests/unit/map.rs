@@ -1126,6 +1126,32 @@ mod effects {
         );
     }
 
+    #[test]
+    fn legacy_box_blur_maps_radius_iterations_and_settings() {
+        let import = imported(vec![group(
+            "ADBE Box Blur",
+            vec![
+                Child::Property(number("ADBE Box Blur-0000", 1.0)),
+                Child::Property(number("ADBE Box Blur-0001", 12.0)),
+                Child::Property(number("ADBE Box Blur-0002", 3.0)),
+                Child::Property(number("ADBE Box Blur-0003", 2.0)),
+                Child::Property(number("ADBE Box Blur-0004", 1.0)),
+                Child::Property(number("ADBE Force CPU GPU", 1.0)),
+            ],
+        )])
+        .expect("imports");
+        assert_eq!(
+            import.json["layers"][0]["fx"][0],
+            json!({
+                "box-blur": 12,
+                "iterations": 3,
+                "dimensions": "horizontal",
+                "edges": "repeat"
+            })
+        );
+        assert!(import.mapping.unsupported.is_empty());
+    }
+
     /// A glow in its own A and B colours (D137) carries its colours and
     /// its ramp; an arbitrary map, which the scene has no choice for, is
     /// reported.

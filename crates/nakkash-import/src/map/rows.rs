@@ -5702,6 +5702,46 @@ pub(super) static KINDS: &[Kind] = &[
         switch: None,
     },
     Kind {
+        match_name: "ADBE Box Blur",
+        item: "box-blur",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Box Blur-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Box Blur-0001", To::Prop("radius"), Number, Parameter),
+            row(
+                "ADBE Box Blur-0002",
+                To::Prop("iterations"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Box Blur-0003",
+                To::Setting("dimensions", DIMENSIONS),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Box Blur-0004",
+                To::Setting("edges", EDGES),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
         match_name: "ADBE Box Blur2",
         item: "box-blur",
         table: &EFFECTS,
