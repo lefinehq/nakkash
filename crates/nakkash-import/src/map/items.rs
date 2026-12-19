@@ -6,7 +6,7 @@ use nakkash_format::item::{EFFECT_COMMON, ItemKind, Primary, Role};
 use nakkash_format::property::{Registry, Rest, Target, default_zoom};
 use serde_json::{Map, Value as Json, json};
 
-use super::keys::{Clock, Convert, Written, num, split, track, written};
+use super::keys::{Clock, Convert, Written, num, sized_path, split, track, written};
 use super::report::{ControlReport, Fate};
 use super::rows::{self, Kind, Missing, Part, Policy, Row, To};
 use super::slots::{Held, address};
@@ -521,9 +521,20 @@ impl Walk<'_> {
                 return self.mapping.count(name, Fate::Mapped);
             }
         }
-        let parts = match depth {
-            None => written(&property.value, convert, spatial, place.clock).map(|w| (w, None)),
-            Some(_) => split(
+        let along_path = match (&property.value, convert) {
+            (Stream::Animated(keys), Convert::Sized { .. })
+                if !spatial && depth.is_none() && property.value.is_spatial() =>
+            {
+                sized_path(keys, convert, place.clock, place.frame_rate)
+            }
+            _ => None,
+        };
+        let parts = match (depth, along_path) {
+            (None, Some(path)) => Some((path, None)),
+            (None, None) => {
+                written(&property.value, convert, spatial, place.clock).map(|w| (w, None))
+            }
+            (Some(_), _) => split(
                 &property.value,
                 convert,
                 spatial,
