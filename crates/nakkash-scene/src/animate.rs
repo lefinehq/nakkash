@@ -97,6 +97,13 @@ impl Parts {
 pub struct GlyphState {
     /// From the glyph as laid out to where it is drawn, in the layer's coordinates.
     pub transform: Affine,
+    /// How far the animators' tracking moves it across its line, in px,
+    /// with its line realigned: the share of `transform` that sets the
+    /// line wider or narrower, which its rectangle counts
+    /// ([`crate::NodeState::content_rect`], [D237]). 0 without tracking.
+    ///
+    /// [D237]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D237-animator-tracking-widens-a-texts-rectangle.md
+    pub tracked: f64,
     /// How opaque it is, 0 to 1.
     pub opacity: f64,
     /// Its fill colour, straight RGBA from 0 to 1.
@@ -320,6 +327,7 @@ pub(crate) fn glyph_states(
                 stroke_opacity: 1.0,
                 state: GlyphState {
                     transform: Affine::IDENTITY,
+                    tracked: 0.0,
                     opacity: 1.0,
                     fill: style.fill,
                     stroke: style.stroke,
@@ -742,6 +750,7 @@ fn place(node: &TextNode, parts: &Parts, effects: &mut [Effect], along: Option<&
         for g in &run.glyphs {
             let effect = &mut effects[at];
             let pivot = anchors[at].to_vec2() + effect.anchor;
+            effect.state.tracked = shifts[at] + realign;
             let moved = effect.offset.x + shifts[at] + realign;
             effect.state.transform =
                 Affine::translate(effect.offset + Vec2::new(shifts[at] + realign, 0.0))

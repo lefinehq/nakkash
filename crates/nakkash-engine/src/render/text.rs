@@ -240,6 +240,7 @@ fn blurs([x, y]: [f64; 2]) -> Vec<Effect> {
 fn rest(style: &CharacterStyle) -> GlyphState {
     GlyphState {
         transform: Affine::IDENTITY,
+        tracked: 0.0,
         opacity: 1.0,
         fill: style.fill,
         stroke: style.stroke,
