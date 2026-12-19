@@ -588,7 +588,8 @@ expression: text
           "round-corners",
           "puppet",
           "repeater",
-          "expand"
+          "expand",
+          "zigzag"
         ]
       },
       "properties": [
@@ -2301,6 +2302,58 @@ expression: text
           ],
           "default": "miter",
           "doc": "how the moved sides meet where the outline turns away from them"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "zigzag",
+      "role": "modifier",
+      "doc": "turns each segment of the outlines above it, and of those in the groups above it, into alternating ridges and valleys, for every paint that draws them",
+      "primary": {
+        "property": "size"
+      },
+      "properties": [
+        {
+          "name": "size",
+          "type": "number",
+          "rest": {
+            "value": "10"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far each ridge moves off the outline, in px"
+        },
+        {
+          "name": "ridges",
+          "type": "number",
+          "rest": {
+            "value": "10"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            null
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many ridges sit along each segment of the outline"
+        }
+      ],
+      "settings": [
+        {
+          "name": "points",
+          "choices": [
+            "corner",
+            "smooth"
+          ],
+          "default": "corner",
+          "doc": "`corner` joins ridges with straight lines; `smooth` curves through them"
         }
       ],
       "input": null,

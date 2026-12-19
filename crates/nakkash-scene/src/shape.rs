@@ -27,7 +27,7 @@ use nakkash_format::property::{GROUP, Prop, slant};
 use crate::evaluate::{Moment, items_at, local_transform};
 use crate::graph::ItemNode;
 use crate::state::ItemState;
-use crate::{expand, merge, puppet, repeater, round, trim};
+use crate::{expand, merge, puppet, repeater, round, trim, zigzag};
 
 /// The share of a quarter circle's radius at which a cubic's handles sit so
 /// that it follows the arc: `4/3 (√2 − 1)`.
@@ -87,12 +87,13 @@ pub(crate) struct Reach<'a> {
 type Modify = fn(&ItemState, Reach<'_>);
 
 /// What each modifier kind does, by name; every modifier kind has a row.
-const MODIFIERS: [(&str, Modify); 5] = [
+const MODIFIERS: [(&str, Modify); 6] = [
     ("trim", trim_outlines),
     ("merge", merge::apply),
     ("round-corners", round_outlines),
     ("expand", expand_outlines),
     ("puppet", puppet_outlines),
+    ("zigzag", zigzag_outlines),
 ];
 
 /// Cuts the outlines a trim reaches, each in its own space.
@@ -120,6 +121,13 @@ fn expand_outlines(item: &ItemState, reach: Reach<'_>) {
 /// [D130]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D130-a-puppet-bends-vector-outlines-over-a-mesh-before-they-are.md
 fn puppet_outlines(item: &ItemState, reach: Reach<'_>) {
     puppet::apply(item, reach.above, reach.outlines);
+}
+
+/// Turns the outlines a zigzag reaches into alternating ridges and valleys,
+/// each in its own space.
+fn zigzag_outlines(item: &ItemState, reach: Reach<'_>) {
+    let at: Vec<usize> = reach.above.iter().map(|&(at, _)| at).collect();
+    zigzag::apply(item, &at, reach.outlines);
 }
 
 /// The outline a geometry item draws, in its group's space; `None` for

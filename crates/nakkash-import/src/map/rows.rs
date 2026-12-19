@@ -297,6 +297,7 @@ pub(super) const MASK_MODES: &[(u32, &str)] = &[
 
 const LINE_CAPS: &[(i64, &str)] = &[(1, "butt"), (2, "round"), (3, "square")];
 const LINE_JOINS: &[(i64, &str)] = &[(1, "miter"), (2, "round"), (3, "bevel")];
+const ZIGZAG_POINTS: &[(i64, &str)] = &[(1, "corner"), (2, "smooth")];
 const FILL_RULES: &[(i64, &str)] = &[(1, "nonzero"), (2, "evenodd")];
 const GRADIENT_TYPES: &[(i64, &str)] = &[(1, "linear"), (2, "radial")];
 
@@ -2444,6 +2445,33 @@ pub(super) static KINDS: &[Kind] = &[
             ),
         ],
         parts: &[("ADBE Vector Repeater Transform", Part::Rows)],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Vector Filter - Zigzag",
+        item: "zigzag",
+        table: &SHAPES,
+        rows: &[
+            row(
+                "ADBE Vector Zigzag Size",
+                To::Prop("size"),
+                Number,
+                Missing::Number(10.0),
+            ),
+            row(
+                "ADBE Vector Zigzag Detail",
+                To::Prop("ridges"),
+                Number,
+                Missing::Number(5.0),
+            ),
+            row(
+                "ADBE Vector Zigzag Points",
+                To::Setting("points", ZIGZAG_POINTS),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
         switch: None,
     },
     Kind {

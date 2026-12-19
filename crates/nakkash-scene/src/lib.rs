@@ -36,6 +36,7 @@ mod track;
 mod trim;
 mod walk;
 mod wiggle;
+mod zigzag;
 
 pub use animate::{COUNTS, GlyphParts, GlyphState, Parts};
 pub use audio::{Playing, Route, routes, routes_from};

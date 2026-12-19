@@ -3743,8 +3743,27 @@ pub static EXPAND: Registry = Registry {
     ],
 };
 
+/// The properties of a zigzag modifier.
+pub static ZIGZAG: Registry = Registry {
+    kind: "zigzag",
+    rows: &[
+        number(
+            "size",
+            10.0,
+            None,
+            "how far each ridge moves off the outline, in px",
+        ),
+        number(
+            "ridges",
+            10.0,
+            Some((0.0, f64::INFINITY)),
+            "how many ridges sit along each segment of the outline",
+        ),
+    ],
+};
+
 /// Every kind of shape item.
-pub static SHAPES: [ItemKind; 15] = [
+pub static SHAPES: [ItemKind; 16] = [
     ItemKind {
         name: "group",
         role: Role::Group,
@@ -4039,6 +4058,24 @@ pub static SHAPES: [ItemKind; 15] = [
         timed: false,
         doc: "moves the outlines above it, and those in the groups above it, out by an amount, \
               for every paint that draws them",
+    },
+    ItemKind {
+        name: "zigzag",
+        role: Role::Modifier,
+        registry: &ZIGZAG,
+        primary: Primary::Property("size"),
+        settings: &[SettingSpec {
+            name: "points",
+            choices: &["corner", "smooth"],
+            default: "corner",
+            doc: "`corner` joins ridges with straight lines; `smooth` curves through them",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "turns each segment of the outlines above it, and of those in the groups above it, \
+              into alternating ridges and valleys, for every paint that draws them",
     },
 ];
 
@@ -6752,7 +6789,7 @@ pub mod props {
         ANIMATOR, ECHO, EFFECT_COMMON, ELLIPSE, EXPAND, FILL, FILL_EFFECT, GRADIENT_FILL,
         GRADIENT_STROKE, GROUP, MASK, OVERLAY, PART, PATH, PIN, POSTERIZE_TIME, PUPPET, Prop,
         RANGE, RECT, REPEATER, ROUND_CORNERS, SHADOW, STAR, STARCH, STOP, STROKE, TIME_DISPLACE,
-        TRANSFORM_EFFECT, TRIM, WIGGLY,
+        TRANSFORM_EFFECT, TRIM, WIGGLY, ZIGZAG,
     };
 
     /// How much of a drawing effect's result replaces what came before it.
@@ -6959,6 +6996,10 @@ pub mod props {
     pub const EXPAND_COPIES: Prop = Prop::of(&EXPAND, 2);
     /// How many amounts an expansion's copies move further out.
     pub const EXPAND_COPY_OFFSET: Prop = Prop::of(&EXPAND, 3);
+    /// How far a zigzag's ridges move off the outline, in px.
+    pub const ZIGZAG_SIZE: Prop = Prop::of(&ZIGZAG, 0);
+    /// How many ridges a zigzag places along each segment.
+    pub const ZIGZAG_RIDGES: Prop = Prop::of(&ZIGZAG, 1);
     /// The fill effect's colour.
     pub const FILL_EFFECT_COLOR: Prop = Prop::of(&FILL_EFFECT, 0);
     /// The fill effect's opacity.

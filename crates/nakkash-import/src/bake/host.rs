@@ -1124,6 +1124,11 @@ fn group_rests(match_name: &str) -> Vec<(&'static str, Val)> {
             ("ADBE Vector Repeater Opacity 1", num(100.0)),
             ("ADBE Vector Repeater Opacity 2", num(100.0)),
         ],
+        "ADBE Vector Filter - Zigzag" => vec![
+            ("ADBE Vector Zigzag Size", num(10.0)),
+            ("ADBE Vector Zigzag Detail", num(10.0)),
+            ("ADBE Vector Zigzag Points", num(1.0)),
+        ],
         "ADBE Vector Filter - Offset" => vec![
             ("ADBE Vector Offset Amount", num(10.0)),
             ("ADBE Vector Offset Line Join", num(1.0)),
