@@ -347,6 +347,17 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px 40px; }
 .sc-blurb { max-width: 52ch; padding-top: 3px; }
 .sc-x { width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--r-btn); color: var(--ink); background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line), var(--lip); font-size: 15px; }
 .sc-x:hover { box-shadow: inset 0 0 0 1px var(--line-2), var(--lip), inset 0 -6px 10px var(--h-20); }
-@media (max-width: 900px) { .sc { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sc-card, .sc-card.wide { grid-column: span 1; } .sc-card:first-child { grid-column: span 2; } }
-@media (max-width: 560px) { .sc { grid-template-columns: 1fr; gap: 26px; } .sc-card:first-child { grid-column: auto; } .sc-info { grid-template-columns: 1fr auto; } .sc-blurb { grid-column: 1 / -1; grid-row: 2; } }
+/* the reels: 9:16, four across under the films; the open view puts the info beside the tall film */
+.sc-wrap { display: flex; flex-direction: column; gap: 40px; }
+.sc.sc-reels { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.sc-card.tall { grid-column: span 1; }
+.sc-card.tall .sc-m { aspect-ratio: 9 / 16; }
+.sc-dlg.is-tall { width: auto; }
+.sc-dlg.is-tall .sc-win { flex-direction: row; align-items: flex-end; gap: 28px; }
+.sc-dlg.is-tall .sc-stage { height: min(86vh, 1100px); aspect-ratio: 9 / 16; max-height: none; flex: none; }
+.sc-dlg.is-tall .sc-info { width: 260px; grid-template-columns: 1fr auto; gap: 14px 16px; }
+.sc-dlg.is-tall .sc-blurb { grid-column: 1 / -1; grid-row: 2; padding: 0; }
+@media (max-width: 900px) { .sc { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sc-card, .sc-card.wide { grid-column: span 1; } .sc:not(.sc-reels) .sc-card:first-child { grid-column: span 2; } .sc.sc-reels { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .sc:not(.sc-reels) { grid-template-columns: 1fr; gap: 26px; } .sc:not(.sc-reels) .sc-card:first-child { grid-column: auto; } .sc.sc-reels { gap: 24px 12px; } .sc-info { grid-template-columns: 1fr auto; } .sc-blurb { grid-column: 1 / -1; grid-row: 2; }
+  .sc-dlg.is-tall .sc-win { flex-direction: column; align-items: stretch; } .sc-dlg.is-tall .sc-stage { height: auto; width: min(100%, calc(72vh * 9 / 16)); margin: 0 auto; } .sc-dlg.is-tall .sc-info { width: auto; } }
 @media (prefers-reduced-motion: reduce) { .sc-m video, .sc-play, .sc-card:active .sc-m, .sc-info { transform: none !important; transition: opacity .3s ease !important; } }

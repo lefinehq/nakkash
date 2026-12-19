@@ -16,6 +16,10 @@ export type Film = {
   blurb: string;
   /** the source cut it was encoded from */
   source: string;
+  /** a 9:16 reel (1080x1920): a 540 px card loop and a tall open view */
+  tall?: boolean;
+  /** the open view plays its sound (the reels have voice-over and music) */
+  sound?: boolean;
 };
 
 export const FILMS: Film[] = [
@@ -26,8 +30,21 @@ export const FILMS: Film[] = [
   { id: "forma", title: "Forma", kind: "Design suite", blurb: "One site across three screens, an archive and a poster.", source: "showcase_05_forma_v2.mp4" },
 ];
 
-export const media = (id: string) => ({
-  loop: `/media/showcase/${id}-960.mp4`,
-  full: `/media/showcase/${id}-1080.mp4`,
-  poster: `/media/showcase/${id}.webp`,
+/**
+ * The Wojak reels (2026-12-20, Fatih: "wojaklı reels vari videoları da
+ * showcase'e ekleyelim"): the 15 s cuts in
+ * nakkash-launch-state/media/nakkash-wojak-reels, 9:16 with voice-over and
+ * music. The cards loop muted; the open view plays the sound.
+ */
+export const REELS: Film[] = [
+  { id: "wj-json", title: "Scenes are JSON", kind: "Reel", blurb: "Why an agent edits a scene file instead of a timeline.", source: "01-nakkash-wojak-15s-scenes-are-json.mp4", tall: true, sound: true },
+  { id: "wj-native", title: "Native engine", kind: "Reel", blurb: "One Rust build that renders without a browser.", source: "02-nakkash-wojak-15s-native-engine.mp4", tall: true, sound: true },
+  { id: "wj-check", title: "Auto check", kind: "Reel", blurb: "Every frame checked in numbers before it renders.", source: "03-nakkash-wojak-15s-auto-check.mp4", tall: true, sound: true },
+  { id: "wj-agents", title: "Made for agents", kind: "Reel", blurb: "One scene, many checked variants, made for AI agents.", source: "04-nakkash-wojak-15s-ai-agents.mp4", tall: true, sound: true },
+];
+
+export const media = (f: Film) => ({
+  loop: `/media/showcase/${f.id}-${f.tall ? 540 : 960}.mp4`,
+  full: `/media/showcase/${f.id}-1080.mp4`,
+  poster: `/media/showcase/${f.id}.webp`,
 });

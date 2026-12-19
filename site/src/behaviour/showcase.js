@@ -1,6 +1,7 @@
 // The showcase (components/site/showcase.tsx), 2026-12-20.
 // - A card's loop loads only when the card is half in view, plays while it is, and pauses when it leaves; under
 //   reduced motion or Save-Data nothing loads and the posters stay.
+// - The reels (9:16, tall) open tall, the info beside them, and play their sound.
 // - A click opens the film's 1080p cut in a modal <dialog> that grows out of the card (FLIP on transform and
 //   opacity only) and shrinks back into it; Esc, the scrim and the close button close it. The loops pause meanwhile.
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -61,9 +62,10 @@ export function startShowcase(root, films) {
     dlg.querySelector('#sc-dlg-t').textContent = f.title;
     dlg.querySelector('.sc-kind').textContent = f.kind;
     dlg.querySelector('.sc-blurb').textContent = f.blurb;
+    dlg.classList.toggle('is-tall', !!f.tall);
     big.poster = f.poster;
     big.src = f.full;
-    big.muted = false;
+    big.muted = !f.sound; // the reels carry voice-over and music; the films have no audio track
     document.documentElement.classList.add('is-modal');
     dlg.showModal();
     dlg.classList.add('is-open');
