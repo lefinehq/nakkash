@@ -95,6 +95,27 @@ const plants = [
     plant: (d) => edit(d, (h) => h.replace("</h1>", "</h1><div data-frame><div data-frame>x</div></div>")),
     expect: /a frame inside a frame/,
   },
+  // the title renders (2026-12-19): decoration over a real heading
+  {
+    what: "a title render readers can see",
+    plant: (d) => edit(d, (h) => h.replace(/(data-tt-for="hero"[^>]*?) aria-hidden="true"/, "$1").replace(/aria-hidden="true"([^>]*data-tt-for="hero")/, "$1")),
+    expect: /render for "hero" is not aria-hidden/,
+  },
+  {
+    what: "a title render without its heading",
+    plant: (d) => edit(d, (h) => h.replace(/<h2 data-title="one-rust-build"[^>]*>[\s\S]*?<\/h2>/, "")),
+    expect: /render for "one-rust-build" has no h1 or h2/,
+  },
+  {
+    what: "a subline over 24 words",
+    plant: (d) => edit(d, (h) => h.replace("</h1>", `</h1><p data-lead>${"word ".repeat(25)}</p>`)),
+    expect: /the subline has 25 words/,
+  },
+  {
+    what: "a film without a poster",
+    plant: (d) => edit(d, (h) => h.replace("</h1>", '</h1><video src="/titles/hero-1.webm"></video>')),
+    expect: /a video without a poster/,
+  },
 ];
 
 function edit(d, f) {

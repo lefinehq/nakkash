@@ -11,8 +11,8 @@ export const Icon = (props: { n: string; class?: string }) => (
 export const Sprite = () => <div class="sprite" dangerouslySetInnerHTML={sprite} />;
 
 /** The small pill above a heading: an icon and a few words. */
-export const Eyebrow = (props: { icon: string; text: string; n?: string }) => (
-  <span class="eyebrow">
+export const Eyebrow = (props: { icon: string; text: string; n?: string; tt?: "lead" }) => (
+  <span class="eyebrow" data-tt-in={props.tt}>
     <Icon n={props.icon} />
     <span>{props.text}</span>
   </span>

@@ -19,3 +19,9 @@
   Cache-Control: public, max-age=604800
 /fonts/*
   Cache-Control: public, max-age=604800
+# The title renders (R2, by nakkash): an entrance video per title, VP9 WebM with alpha for Chrome, Edge and Firefox,
+# HEVC MP4 with alpha for Safari, and the final frame as PNG (sparks, reduced motion, no script). Their names carry no
+# hash, so they are cached for a day and revalidated after, like the engine.
+/titles/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+  X-Content-Type-Options: nosniff

@@ -32,6 +32,15 @@ createServer((req, res) => {
   if (!existsSync(file)) { status = 404; file = join(DIST, "404.html"); }
   const headers = { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream", "Content-Length": statSync(file).size };
   for (const r of rules) if (r.re.test(path)) for (const [k, v] of r.set) headers[k] = v;
+  // byte ranges, as Cloudflare serves them: Safari will not play a video from a server that ignores Range
+  const size = headers["Content-Length"], range = status === 200 && /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
+  headers["Accept-Ranges"] = "bytes";
+  if (range && (range[1] || range[2])) {
+    const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2])), end = range[1] && range[2] ? Math.min(size - 1, Number(range[2])) : size - 1;
+    if (start >= size || start > end) return res.writeHead(416, { "Content-Range": `bytes */${size}` }).end();
+    res.writeHead(206, { ...headers, "Content-Length": end - start + 1, "Content-Range": `bytes ${start}-${end}/${size}` });
+    return createReadStream(file, { start, end }).pipe(res);
+  }
   res.writeHead(status, headers);
   createReadStream(file).pipe(res);
 }).listen(PORT, "127.0.0.1", () => console.log(`dist/ on http://127.0.0.1:${PORT}/`));

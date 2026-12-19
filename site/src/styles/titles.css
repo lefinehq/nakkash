@@ -1,0 +1,63 @@
+/*
+ * The title videos (R2, picked 2026-12-19): each h1/h2 on the home page is a render by nakkash, its real heading
+ * kept in the page, visually hidden (`components/site/title.tsx`, `behaviour/titles.js`).
+ *
+ * A render is a padded frame: the letters (the "ink": faces and extrusion) sit about 75 px inside it, the rest is
+ * glow, and during the entrance a bloom reaches the frame's edge. The page places the ink, not the frame:
+ *
+ * - size: one unit `--u` (CSS px per render px) per box. The main render's reference line (the shortest line that
+ *   is not a kicker, `scripts/measure-titles.mjs`) gets the old Geist heading's cap height (0.71 of --fs-h1 or
+ *   --fs-h2), so the type reads at the old size; a kicker line never drops under 9 px. A subtitle render
+ *   ("WATCH IT…", "THE SAME ONES…") takes the main ink's width, as in the picked composition, and never a cap under
+ *   12 px. The column caps every unit: the ink plus its drawn margin is never wider than the slot (`100cqi`).
+ * - place: negative margins cut the frame's padding, so the box's margin box is the ink box. The slot's margins are
+ *   the old headings' ink gaps (eyebrow bottom to cap top, last baseline to the next element), measured on the Geist
+ *   page at every width, so eyebrow, title, paragraph and content keep their rhythm.
+ * - drawn area: a mask limits what the video and the spark canvas may paint to the ink plus `--tt-e`, faded over
+ *   its last `--tt-f`. `--tt-e` is smaller than every gap to a neighbour, so no pixel of a title, its glow, its
+ *   entrance bloom or its sparks lands on the eyebrow, the paragraph or anything else; it is larger than the held
+ *   glow, so the resting title is never cut. Between a main render and its subtitle the margin grows by the gap.
+ *   (The mask's gradients are --tt-mx/--tt-my: --mx/--my are registered elsewhere as <percentage> for the cards.)
+ *
+ * The neighbours enter with the title (2026-12-19, "it should arrive in sync with the entrance"): elements marked
+ * data-tt-in are held hidden while `html.tt-wait` (set in <head> unless reduced motion) until behaviour/titles.js
+ * keys them to the entrance or, if it cannot play, shows them at once (.tt-shown). Opacity only, no layout.
+ */
+.tt {
+  --cap: calc(var(--fs-h2) * .71);
+  --tt-e: 20px; --tt-f: 8px; --tt-line: calc(var(--cap) * .42);
+  container-type: inline-size; align-self: stretch; width: 100%;
+  display: flex; flex-direction: column; align-items: center;
+  margin: 28px 0 24px;
+  /* the main render's unit; read by its subtitle too */
+  --u1: min(max(calc(var(--cap) / var(--m-ref)), calc(9px / var(--m-min))), calc((100cqi - 2 * var(--tt-e)) / var(--m-iw)));
+}
+/* the hero's lead paragraph was removed on 2026-12-19: the CTAs follow the title, a step further than the eyebrow is above it */
+.hero .tt { --cap: calc(var(--fs-h1) * .71); margin: 32px 0 40px; }
+.tt-box {
+  --u: var(--u1);
+  --et: var(--tt-e); --eb: var(--tt-e);
+  position: relative; flex: none;
+  width: calc(var(--w) * var(--u)); height: calc(var(--h) * var(--u));
+  margin: calc(var(--it) * var(--u) * -1) calc((var(--w) - var(--ir)) * var(--u) * -1) calc((var(--h) - var(--ib)) * var(--u) * -1) calc(var(--il) * var(--u) * -1);
+  --tt-mx: linear-gradient(to right, transparent calc(var(--il) * var(--u) - var(--tt-e)), #000 calc(var(--il) * var(--u) - var(--tt-e) + var(--tt-f)), #000 calc(var(--ir) * var(--u) + var(--tt-e) - var(--tt-f)), transparent calc(var(--ir) * var(--u) + var(--tt-e)));
+  --tt-my: linear-gradient(to bottom, transparent calc(var(--it) * var(--u) - var(--et)), #000 calc(var(--it) * var(--u) - var(--et) + var(--tt-f)), #000 calc(var(--ib) * var(--u) + var(--eb) - var(--tt-f)), transparent calc(var(--ib) * var(--u) + var(--eb)));
+  -webkit-mask-image: var(--tt-mx), var(--tt-my); -webkit-mask-composite: source-in;
+  mask-image: var(--tt-mx), var(--tt-my); mask-composite: intersect;
+  pointer-events: none;
+}
+.tt-box.tt-main:not(:last-child) { --eb: calc(var(--tt-e) + var(--tt-line)); }
+.tt-box.tt-sub {
+  --u: min(max(calc(var(--u1) * var(--m-iw) / (var(--ir) - var(--il))), calc(12px / var(--ref))), calc((100cqi - 2 * var(--tt-e)) / (var(--ir) - var(--il))));
+  --et: calc(var(--tt-e) + var(--tt-line));
+  margin-top: calc(var(--tt-line) - var(--it) * var(--u));
+}
+.tt-box > video, .tt-box img, .tt-box > canvas { /* img: the still, appended by script or inside <noscript> */  position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: contain; }
+.tt-box > canvas { z-index: 1; }
+.tt-box.tt-still > video { visibility: hidden; }
+@media (max-width: 760px) {
+  .tt { --tt-e: 16px; --tt-f: 6px; margin: 25px 0 21px; }
+  .hero .tt { margin: 28px 0 32px; }
+}
+/* "each": the element stays, its children enter one by one */
+.tt-wait [data-tt-in]:not([data-tt-in="each"], .tt-shown), .tt-wait [data-tt-in="each"]:not(.tt-shown) > * { opacity: 0; }

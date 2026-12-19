@@ -1,11 +1,12 @@
 /*
  * The site's styles, in order: the tokens (`styles/tokens.css`), the docs'
  * shared pieces (`styles/base.css`), the d2b look every page wears
- * (`styles/site.css`), the brand and the nav (`styles/brand.css`), then the
+ * (`styles/site.css`), the title videos (`styles/titles.css`), the brand and the nav (`styles/brand.css`), then the
  * docs. `site/DESIGN.md` lists the rules.
  */
 @import "./styles/tokens.css";
 @import "./styles/base.css";
 @import "./styles/site.css";
+@import "./styles/titles.css";
 @import "./styles/brand.css";
 @import "./styles/docs.css";

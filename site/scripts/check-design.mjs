@@ -17,8 +17,8 @@
 //   `data-authored`, where "·" is a multiplication sign);
 // - on the landing: 350 words or more, more than 45 on the first screen
 //   (`data-first-screen`), an h1 line (split at `<br>`) outside 2–7 words
-//   or more than two lines, a subline (`p.lead` or `p[data-lead]`) over
-//   24; terminal and tool text (`data-tool`) is real output, counted apart;
+//   or more than two lines, a subline (`p.lead` or `p[data-lead]`, now
+//   optional) over 24; terminal and tool text (`data-tool`) is real output, counted apart;
 // - a digit on the landing outside a `data-n` element (a key label in
 //   `<kbd>` is a key, not a figure), a `data-n` element whose text is not
 //   its ledger entry, a ledger entry whose source file is missing or does
@@ -29,7 +29,15 @@
 //   `data-primary` or styled `.primary` outside a tool (`data-tool`) must
 //   lead to the same place; a primary-styled link without `data-primary`
 //   is itself a fault, so the style cannot slip past the marker;
-// - a video without a poster or with `autoplay`.
+// - a video without a poster or with `autoplay`;
+// - a title shown as a render (an image of text, `data-tt-for`, see
+//   components/site/title.tsx) that is not `aria-hidden`, or whose real
+//   heading (an h1 or h2 with the same `data-title`) is not in the page:
+//   the render is decoration, the heading is what readers and search get.
+//   Its videos are made by behaviour/titles.js, not in the page, so the
+//   poster rule does not reach them: an entrance starts from an empty frame
+//   and has no still to show before it plays (the final frame is the
+//   reduced-motion and no-script stand-in).
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 
@@ -301,8 +309,15 @@ export function checkDesign({ DIST, pages, problems, repo }) {
       problems.push(`${page.route}: ${found.length} "·"/"•" (first near "${chrome.slice(Math.max(0, at - 40), at + 10).replace(/\s+/g, " ")}"); use spacing or words`);
     }
     const targets = new Set();
+    const headings = new Set();
+    const renders = [];
     walk(page.html, {
       onElement(tag, attrs, stack) {
+        if ((tag === "h1" || tag === "h2") && attrs["data-title"]) headings.add(attrs["data-title"]);
+        if ("data-tt-for" in attrs) {
+          renders.push(attrs["data-tt-for"]);
+          if (attrs["aria-hidden"] !== "true") problems.push(`${page.route}: the title render for "${attrs["data-tt-for"]}" is not aria-hidden; it is decoration over a real heading`);
+        }
         if ("data-frame" in attrs && stack.some((e) => "data-frame" in e.attrs)) {
           problems.push(`${page.route}: a frame inside a frame (${tag}.${attrs.class ?? ""})`);
         }
@@ -325,6 +340,7 @@ export function checkDesign({ DIST, pages, problems, repo }) {
         }
       },
     });
+    for (const r of renders) if (!headings.has(r)) problems.push(`${page.route}: the title render for "${r}" has no h1 or h2 with data-title="${r}" in the page`);
     if (targets.size > 1) problems.push(`${page.route}: primaries lead to ${targets.size} places (${[...targets].join(", ")}); a page has one primary action`);
   }
 
@@ -408,7 +424,10 @@ export function checkDesign({ DIST, pages, problems, repo }) {
   // d2b: the picked subline is two sentences, 23 words (what nakkash is,
   // then that the window is the engine); the cap moved from 15 to 24.
   const leadWords = words(lead.join(" "));
-  if (leadWords === 0) problems.push("landing: no subline (p.lead or p[data-lead]) under the h1");
+  // 2026-12-19: Fatih removed the hero's subline; the title render and its
+  // second line ("Watch it render as you type.") carry the first screen and
+  // the meta description keeps the words. A subline stays optional, and
+  // capped when there is one.
   if (leadWords > 24) problems.push(`landing: the subline has ${leadWords} words; at most 24`);
 
   return `landing ${total} words and ${tool} of tool output (first screen ${first}, h1 ${h1Words} in ${h1Lines.length} lines, subline ${leadWords}), ${traced} numerals traced to the ledger, ${borders} off-token lines, ${inter} Inter, ${dots} dots.`;
