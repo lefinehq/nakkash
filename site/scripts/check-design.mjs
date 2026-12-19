@@ -32,6 +32,12 @@
 //   `data-primary` or styled `.primary` outside a tool (`data-tool`) must
 //   lead to the same place; a primary-styled link without `data-primary`
 //   is itself a fault, so the style cannot slip past the marker;
+// - a navy colour outside the tokens (2026-12-19, the black ground): a dark,
+//   blue-tinted colour (OKLCH lightness under 0.32, chroma over 0.015, hue
+//   225°–295°, the old ground #03050E and its surfaces) anywhere but a custom
+//   property of `:root` (src/styles/tokens.css): in a CSS declaration, an
+//   inline style, the `theme-color` meta tag or a script's colour string.
+//   Navy that stays on purpose is a token there, with its reason beside it;
 // - a video without a poster or with `autoplay`;
 // - a title shown as a render (an image of text, `data-tt-for`, see
 //   components/site/title.tsx) that is not `aria-hidden`, or whose real
@@ -136,6 +142,20 @@ const CODE_SURFACE = /(^|[\s>+~(,])(pre|code)(?![\w-])|\[data-tool\]|\.term(?![\
 let inter = 0;
 let mono = 0;
 
+// ---------------------------------------------------------------- navy
+// 2026-12-19: the ground went from navy (#03050E, surfaces #060914 to
+// #0A0F1E, blue hairlines) to black. A navy colour written outside the
+// tokens is the old ground leaking back: a dark (OKLCH L < 0.32), blue-tinted
+// (C > 0.015, hue 225°–295°) colour. Neutral graphite (#0E0F13, C 0.009;
+// the icon tile #16171D, C 0.012) and the lights in the hue (L 0.5 and up)
+// are not navy. The tokens are the custom properties of `:root`.
+const COLOUR = /#[0-9a-f]{3,8}\b|(?:rgba?|oklch)\([^)]*\)/gi;
+function navy(c) {
+  const lch = oklch(c.toLowerCase().replace(/,/g, " "));
+  return !!lch && lch[0] < 0.32 && lch[1] > 0.015 && lch[2] >= 225 && lch[2] <= 295;
+}
+const navyIn = (value) => (value.match(COLOUR) ?? []).filter(navy);
+
 // ------------------------------------------------------------ shadows
 // d2b: direction A allowed two shadow tokens and no rings ("cells have no
 // shadow"). d2b's surfaces are lit instead: a hairline drawn as a 1 px
@@ -224,6 +244,13 @@ function checkCss(css, where, problems) {
       if (i < 0) continue;
       const prop = decl.slice(0, i).trim().toLowerCase();
       const value = decl.slice(i + 1).trim().toLowerCase();
+      // the tokens, and the code highlighter's light-theme colours (`--shiki-light`, for a light page the site never shows)
+      if (!(prop.startsWith("--") && selector === ":root") && prop !== "--shiki-light") {
+        for (const c of navyIn(value)) {
+          problems.push(`${where}: a navy colour outside the tokens (${selector} { ${prop}: ${c} }); the ground is black, use a token from tokens.css`);
+          count++;
+        }
+      }
       if (prop.startsWith("--")) continue;
       if (BORDER_PROP.test(prop) && !ALLOWED.test(value) && !HAIR.test(value) && !focus) {
         problems.push(`${where}: a line outside the hairline tokens (${selector} { ${prop}: ${value} }); use var(--hair…)`);
@@ -282,6 +309,20 @@ export function checkDesign({ DIST, pages, problems, repo }) {
     }
     for (const m of page.html.matchAll(/\sstyle="([^"]*)"/g)) {
       borders += checkCss(`x{${decode(m[1])}}`, `${rel(file)} style=""`, problems);
+    }
+  }
+
+  // --------------------------------------------- navy outside the CSS
+  for (const [file, page] of pages) {
+    for (const m of page.html.matchAll(/<meta[^>]+name="theme-color"[^>]*>/g)) {
+      const c = m[0].match(/content="([^"]*)"/)?.[1] ?? "";
+      if (navy(c)) problems.push(`${rel(file)}: a navy theme-color (${c}); the ground is black`);
+    }
+  }
+  for (const file of allFiles(DIST)) {
+    if (!file.endsWith(".js") || rel(file).startsWith("engine/")) continue;
+    for (const m of readFileSync(file, "utf8").matchAll(/["'`](#[0-9a-f]{6}|rgba?\([\d\s.,/]+\))["'`]/gi)) {
+      if (navy(m[1])) problems.push(`${rel(file)}: a navy colour in a script (${m[1]}); the ground is black, read it from a token`);
     }
   }
 

@@ -122,6 +122,27 @@ const plants = [
     plant: (d) => edit(d, (h) => h.replace("</h1>", `</h1><p data-lead>${"word ".repeat(25)}</p>`)),
     expect: /the subline has 25 words/,
   },
+  // the black ground (2026-12-19): navy lives only in the tokens
+  {
+    what: "a navy colour outside the tokens",
+    plant: (d) => writeFileSync(join(d, "n.css"), ".card{background:#03050E}"),
+    expect: /a navy colour outside the tokens \(\.card \{ background: #03050e \}\)/,
+  },
+  {
+    what: "a navy colour in an inline style",
+    plant: (d) => edit(d, (h) => h.replace("</h1>", '</h1><p style="background:rgb(8 12 26 / .62)">x</p>')),
+    expect: /style="".*a navy colour outside the tokens/,
+  },
+  {
+    what: "a navy colour in a script",
+    plant: (d) => writeFileSync(join(d, "n.js"), "ctx.fillStyle = '#0A0F1E';"),
+    expect: /a navy colour in a script \(#0A0F1E\)/,
+  },
+  {
+    what: "a navy theme-color",
+    plant: (d) => edit(d, (h) => h.replace(/<meta name="theme-color" content="[^"]*"/, '<meta name="theme-color" content="#03050E"')),
+    expect: /a navy theme-color \(#03050E\)/,
+  },
   {
     what: "a film without a poster",
     plant: (d) => edit(d, (h) => h.replace("</h1>", '</h1><video src="/titles/hero-1.webm"></video>')),
