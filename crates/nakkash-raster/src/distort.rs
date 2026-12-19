@@ -1871,3 +1871,27 @@ pub(crate) fn twirl(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
         Some([center[0] + dx * c - dy * s, center[1] + dx * s + dy * c])
     });
 }
+
+/// `scale-wipe`: stretches pixels on the `direction` side of `center` along
+/// `direction` (degrees clockwise from up) by `1 + stretch` ([D249]).
+///
+/// [D249]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D249-scale-wipe-stretches-pixels-across-a-directed-line.md
+pub(crate) fn scale_wipe(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let stretch = number(values, 0);
+    if stretch <= 0.0 {
+        return;
+    }
+    let center = point(values, 1);
+    let rad = number(values, 2).to_radians();
+    // Unit vector pointing along `direction` (clockwise from up).
+    let axis = [rad.sin(), -rad.cos()];
+    let pull = stretch / (1.0 + stretch);
+    remap(pixels, space, |p| {
+        let d = (p[0] - center[0]) * axis[0] + (p[1] - center[1]) * axis[1];
+        if d <= 0.0 {
+            return Some(p);
+        }
+        let shift = d * pull;
+        Some([p[0] - axis[0] * shift, p[1] - axis[1] * shift])
+    });
+}

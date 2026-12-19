@@ -1188,3 +1188,40 @@ fn twirl_zero_angle_is_noop_and_positive_angle_twists_interior_only() {
     // Corner pixel (0, 0) lies outside radius 40% and must stay unchanged.
     assert_eq!(twisted.data()[0], base.data()[0]);
 }
+
+#[test]
+fn scale_wipe_zero_is_noop_and_positive_stretch_leaves_behind_half_unchanged() {
+    let base = Pixels::made(64, 64, |i| {
+        let (x, y) = (i % 64, i / 64);
+        [x as f32 / 63.0, y as f32 / 63.0, 0.5, 1.0]
+    });
+    let space = Space {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        ..Space::default()
+    };
+    let mut noop = base.clone();
+    scale_wipe(
+        &mut noop,
+        &[
+            ParamValue::Number(0.0),
+            ParamValue::Point([32.0, 32.0]),
+            ParamValue::Number(90.0),
+        ],
+        &space,
+    );
+    assert_eq!(noop, base);
+
+    // Direction 90 deg = right (+x): pixels with x <= 32 stay unchanged, x > 32 stretch.
+    let mut wiped = base.clone();
+    scale_wipe(
+        &mut wiped,
+        &[
+            ParamValue::Number(4.0),
+            ParamValue::Point([32.0, 32.0]),
+            ParamValue::Number(90.0),
+        ],
+        &space,
+    );
+    assert_eq!(wiped.data()[32 * 64 + 10], base.data()[32 * 64 + 10]);
+    assert_ne!(wiped.data()[32 * 64 + 55], base.data()[32 * 64 + 55]);
+}

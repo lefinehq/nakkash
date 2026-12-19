@@ -3289,6 +3289,32 @@ pub static LIGHT_SWEEP: Registry = Registry {
     ],
 };
 
+/// The properties of the scale wipe effect.
+pub static SCALE_WIPE: Registry = Registry {
+    kind: "scale-wipe",
+    rows: &[
+        number(
+            "stretch",
+            0.0,
+            Some((0.0, 1000.0)),
+            "how strongly pixels past the wipe line stretch along `direction`; 0 leaves pixels unchanged",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "a point on the wipe line, in px of the layer",
+        ),
+        number(
+            "direction",
+            0.0,
+            None,
+            "direction of the stretch in degrees clockwise from up",
+        ),
+    ],
+};
+
 /// The properties of the twirl effect.
 pub static TWIRL: Registry = Registry {
     kind: "twirl",
@@ -4242,7 +4268,7 @@ pub static SHAPES: [ItemKind; 16] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 82] = [
+pub static EFFECTS: [ItemKind; 83] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4516,6 +4542,18 @@ pub static EFFECTS: [ItemKind; 82] = [
         pivots: None,
         timed: false,
         doc: "brightens or darkens the levels and moves them from or towards mid grey",
+    },
+    ItemKind {
+        name: "scale-wipe",
+        role: Role::Effect,
+        registry: &SCALE_WIPE,
+        primary: Primary::Property("stretch"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "stretches pixels on the `direction` side of `center` along `direction`",
     },
     ItemKind {
         name: "twirl",

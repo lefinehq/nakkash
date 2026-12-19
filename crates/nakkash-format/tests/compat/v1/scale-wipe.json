@@ -1,0 +1,6 @@
+{"nakkash":1,"size":"160x120","fps":10,"dur":"1s","bg":"#111827",
+"layers":[
+{"id":"a","rect":"100x80","fill":"#22D3EE","at":"80 60","fx":[
+  {"scale-wipe":5,"center":[50,40],"direction":90,"anim":{"stretch":"0 -> 10 @0-10f","direction":"0 -> 180 @0-10f"}}
+]}
+]}

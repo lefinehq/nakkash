@@ -1994,6 +1994,38 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "scale-wipe",
+        params: &[
+            ParamSpec {
+                name: "stretch",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1000.0)),
+                choices: &[],
+                doc: "how strongly pixels past the wipe line stretch along `direction`; 0 leaves pixels unchanged",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "a point on the wipe line, in px of the layer",
+            },
+            ParamSpec {
+                name: "direction",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "direction of the stretch in degrees clockwise from up",
+            },
+        ],
+        doc: "stretches pixels on the `direction` side of `center` along `direction`",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::scale_wipe,
+        },
+    },
+    EffectSpec {
         name: "twirl",
         params: &[
             ParamSpec {

@@ -4586,6 +4586,35 @@ pub(super) static KINDS: &[Kind] = &[
         switch: None,
     },
     Kind {
+        match_name: "CC Scale Wipe",
+        item: "scale-wipe",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Scale Wipe-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("CC Scale Wipe-0001", To::Prop("stretch"), Number, Parameter),
+            row("CC Scale Wipe-0002", To::Prop("center"), Point, Parameter),
+            row(
+                "CC Scale Wipe-0003",
+                To::Prop("direction"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
         match_name: "ADBE Twirl",
         item: "twirl",
         table: &EFFECTS,
