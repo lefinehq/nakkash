@@ -1994,6 +1994,38 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "twirl",
+        params: &[
+            ParamSpec {
+                name: "angle",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "twirl rotation at the centre, in degrees; 0 leaves pixels unchanged",
+            },
+            ParamSpec {
+                name: "radius",
+                default: ParamValue::Number(20.0),
+                range: Some((0.0, 100.0)),
+                choices: &[],
+                doc: "twirl extent as a percentage of the layer's half-diagonal",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "the centre of the twirl, in px of the layer",
+            },
+        ],
+        doc: "rotates pixels around `center` by `angle` degrees falling off smoothly to `radius`",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::twirl,
+        },
+    },
+    EffectSpec {
         name: "pixel-scatter",
         params: &[
             ParamSpec {

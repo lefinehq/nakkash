@@ -1840,3 +1840,34 @@ pub(crate) fn scatter(pixels: &mut Pixels, values: &[ParamValue], space: &Space)
         Some([p[0] + dx, p[1] + dy])
     });
 }
+
+/// `twirl`: rotates pixels around `center` by `angle` degrees with quadratic
+/// radial falloff to zero at `radius` % of the layer's half-diagonal ([D248]).
+///
+/// [D248]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D248-twirl-rotates-pixels-around-a-centre-with-radial-falloff.md
+pub(crate) fn twirl(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let angle = number(values, 0);
+    let radius = number(values, 1);
+    if angle == 0.0 || radius <= 0.0 {
+        return;
+    }
+    let center = point(values, 2);
+    let bounds = layer_box(pixels, space);
+    let max_r = (radius / 100.0) * 0.5 * (bounds.width().hypot(bounds.height()) as f32);
+    if max_r <= 0.0 {
+        return;
+    }
+    let angle_rad = angle.to_radians();
+    remap(pixels, space, |p| {
+        let dx = p[0] - center[0];
+        let dy = p[1] - center[1];
+        let dist = dx.hypot(dy);
+        if dist >= max_r {
+            return Some(p);
+        }
+        let t = 1.0 - dist / max_r;
+        let theta = -angle_rad * t * t;
+        let (s, c) = theta.sin_cos();
+        Some([center[0] + dx * c - dy * s, center[1] + dx * s + dy * c])
+    });
+}

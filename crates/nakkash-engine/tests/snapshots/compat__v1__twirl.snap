@@ -1,0 +1,12 @@
+---
+source: crates/nakkash-engine/tests/compat.rs
+expression: meaning
+---
+frame 0: d3c99ea8f6f9c625
+  a [1 0 0 1 30 20] 80,60 | 50,40 | 1,1 | 0 | 1 | 1
+
+frame 4: d3c99ea8f6f9c625
+  a [1 0 0 1 30 20] 80,60 | 50,40 | 1,1 | 0 | 1 | 1
+
+frame 9: fc73f55c96a0c7f5
+  a [1 0 0 1 30 20] 80,60 | 50,40 | 1,1 | 0 | 1 | 1

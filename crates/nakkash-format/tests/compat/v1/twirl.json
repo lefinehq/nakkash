@@ -1,0 +1,6 @@
+{"nakkash":1,"size":"160x120","fps":10,"dur":"1s","bg":"#111827",
+"layers":[
+{"id":"a","rect":"100x80","fill":"#A855F7","at":"80 60","fx":[
+  {"twirl":45,"radius":60,"center":[50,40],"anim":{"angle":"0 -> 90 @0-10f","radius":"20 -> 80 @0-10f"}}
+]}
+]}

@@ -1150,3 +1150,41 @@ fn scatter_zero_is_noop_and_positive_amount_scatters_deterministically() {
     scatter(&mut rand1, &vals_rand, &space1);
     assert_ne!(rand0, rand1, "randomize=on must change with time");
 }
+
+#[test]
+fn twirl_zero_angle_is_noop_and_positive_angle_twists_interior_only() {
+    let base = Pixels::made(64, 64, |i| {
+        let (x, y) = (i % 64, i / 64);
+        let c = if x < 32 { 0.9 } else { 0.1 };
+        [c, if y < 32 { 0.8 } else { 0.2 }, 0.5, 1.0]
+    });
+    let space = Space {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        ..Space::default()
+    };
+    let mut noop = base.clone();
+    twirl(
+        &mut noop,
+        &[
+            ParamValue::Number(0.0),
+            ParamValue::Number(50.0),
+            ParamValue::Point([32.0, 32.0]),
+        ],
+        &space,
+    );
+    assert_eq!(noop, base);
+
+    let mut twisted = base.clone();
+    twirl(
+        &mut twisted,
+        &[
+            ParamValue::Number(90.0),
+            ParamValue::Number(40.0),
+            ParamValue::Point([32.0, 32.0]),
+        ],
+        &space,
+    );
+    assert_ne!(twisted, base);
+    // Corner pixel (0, 0) lies outside radius 40% and must stay unchanged.
+    assert_eq!(twisted.data()[0], base.data()[0]);
+}

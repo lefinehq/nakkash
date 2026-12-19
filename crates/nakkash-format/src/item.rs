@@ -3289,6 +3289,32 @@ pub static LIGHT_SWEEP: Registry = Registry {
     ],
 };
 
+/// The properties of the twirl effect.
+pub static TWIRL: Registry = Registry {
+    kind: "twirl",
+    rows: &[
+        number(
+            "angle",
+            0.0,
+            None,
+            "twirl rotation at the centre, in degrees; 0 leaves pixels unchanged",
+        ),
+        number(
+            "radius",
+            20.0,
+            Some((0.0, 100.0)),
+            "twirl extent as a percentage of the layer's half-diagonal",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the centre of the twirl, in px of the layer",
+        ),
+    ],
+};
+
 /// The properties of the scatter effect.
 pub static PIXEL_SCATTER: Registry = Registry {
     kind: "pixel-scatter",
@@ -4216,7 +4242,7 @@ pub static SHAPES: [ItemKind; 16] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 81] = [
+pub static EFFECTS: [ItemKind; 82] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4490,6 +4516,18 @@ pub static EFFECTS: [ItemKind; 81] = [
         pivots: None,
         timed: false,
         doc: "brightens or darkens the levels and moves them from or towards mid grey",
+    },
+    ItemKind {
+        name: "twirl",
+        role: Role::Effect,
+        registry: &TWIRL,
+        primary: Primary::Property("angle"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "rotates pixels around `center` by `angle` degrees falling off smoothly to `radius`",
     },
     ItemKind {
         name: "pixel-scatter",

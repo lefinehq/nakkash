@@ -4586,6 +4586,30 @@ pub(super) static KINDS: &[Kind] = &[
         switch: None,
     },
     Kind {
+        match_name: "ADBE Twirl",
+        item: "twirl",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Twirl-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Twirl-0001", To::Prop("angle"), Number, Parameter),
+            row("ADBE Twirl-0002", To::Prop("radius"), Number, Parameter),
+            row("ADBE Twirl-0003", To::Prop("center"), Point, Parameter),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
         match_name: "ADBE Scatter",
         item: "pixel-scatter",
         table: &EFFECTS,
