@@ -1803,11 +1803,13 @@ pub(super) static LIGHT_TRANSFORM: [Row; 12] = viewer_transform!(
     "the scale and opacity of a light, which is drawn as nothing",
 );
 
-/// Why the settings of depth of field are ignored.
-const DEPTH_OF_FIELD: &str = "a setting of depth of field, which is reported where it is on";
+/// Why the settings of depth of field are ignored when depth of field is off.
+const DEPTH_OF_FIELD_OFF: &str = "a setting of depth of field, which is off on this camera";
 
-/// A camera's options, in `ADBE Camera Options Group`: its zoom, and depth
-/// of field, which the scene does not draw.
+/// Why the iris shape settings of depth of field are ignored.
+const IRIS_SHAPE: &str = "iris aperture shape, drawn as a Gaussian blur";
+
+/// A camera's options when depth of field is off (`ADBE Camera Options Group`).
 pub(super) static CAMERA_OPTIONS: [Row; 12] = [
     row("ADBE Camera Zoom", To::Prop("zoom"), Number, CameraZoom),
     row(
@@ -1818,61 +1820,102 @@ pub(super) static CAMERA_OPTIONS: [Row; 12] = [
     ),
     row(
         "ADBE Camera Focus Distance",
-        To::Ignore(DEPTH_OF_FIELD),
+        To::Ignore(DEPTH_OF_FIELD_OFF),
         Number,
         Absent,
     ),
     row(
         "ADBE Camera Aperture",
-        To::Ignore(DEPTH_OF_FIELD),
+        To::Ignore(DEPTH_OF_FIELD_OFF),
         Number,
         Absent,
     ),
     row(
         "ADBE Camera Blur Level",
-        To::Ignore(DEPTH_OF_FIELD),
+        To::Ignore(DEPTH_OF_FIELD_OFF),
         Number,
         Absent,
     ),
-    row(
-        "ADBE Iris Shape",
-        To::Ignore(DEPTH_OF_FIELD),
-        Number,
-        Absent,
-    ),
-    row(
-        "ADBE Iris Rotation",
-        To::Ignore(DEPTH_OF_FIELD),
-        Number,
-        Absent,
-    ),
-    row(
-        "ADBE Iris Roundness",
-        To::Ignore(DEPTH_OF_FIELD),
-        Number,
-        Absent,
-    ),
+    row("ADBE Iris Shape", To::Ignore(IRIS_SHAPE), Number, Absent),
+    row("ADBE Iris Rotation", To::Ignore(IRIS_SHAPE), Number, Absent),
+    row("ADBE Iris Roundness", To::Ignore(IRIS_SHAPE), Number, Absent),
     row(
         "ADBE Iris Aspect Ratio",
-        To::Ignore(DEPTH_OF_FIELD),
+        To::Ignore(IRIS_SHAPE),
         Number,
         Absent,
     ),
     row(
         "ADBE Iris Diffraction Fringe",
-        To::Ignore(DEPTH_OF_FIELD),
+        To::Ignore(IRIS_SHAPE),
         Number,
         Absent,
     ),
     row(
         "ADBE Iris Highlight Gain",
-        To::Ignore(DEPTH_OF_FIELD),
+        To::Ignore(IRIS_SHAPE),
         Number,
         Absent,
     ),
     row(
         "ADBE Iris Highlight Threshold",
-        To::Ignore(DEPTH_OF_FIELD),
+        To::Ignore(IRIS_SHAPE),
+        Number,
+        Absent,
+    ),
+];
+
+/// A camera's options when depth of field is on (`ADBE Camera Options Group`).
+pub(super) static CAMERA_OPTIONS_DOF: [Row; 12] = [
+    row("ADBE Camera Zoom", To::Prop("zoom"), Number, CameraZoom),
+    row(
+        "ADBE Camera Depth of Field",
+        To::Ignore("enables camera depth of field"),
+        Number,
+        Absent,
+    ),
+    row(
+        "ADBE Camera Focus Distance",
+        To::Prop("focus-distance"),
+        Number,
+        CameraZoom,
+    ),
+    row(
+        "ADBE Camera Aperture",
+        To::Prop("aperture"),
+        Number,
+        Missing::Number(50.0),
+    ),
+    row(
+        "ADBE Camera Blur Level",
+        To::Prop("blur-level"),
+        Percent,
+        Missing::Number(100.0),
+    ),
+    row("ADBE Iris Shape", To::Ignore(IRIS_SHAPE), Number, Absent),
+    row("ADBE Iris Rotation", To::Ignore(IRIS_SHAPE), Number, Absent),
+    row("ADBE Iris Roundness", To::Ignore(IRIS_SHAPE), Number, Absent),
+    row(
+        "ADBE Iris Aspect Ratio",
+        To::Ignore(IRIS_SHAPE),
+        Number,
+        Absent,
+    ),
+    row(
+        "ADBE Iris Diffraction Fringe",
+        To::Ignore(IRIS_SHAPE),
+        Number,
+        Absent,
+    ),
+    row(
+        "ADBE Iris Highlight Gain",
+        To::Ignore(IRIS_SHAPE),
+        Number,
+        Absent,
+    ),
+    row(
+        "ADBE Iris Highlight Threshold",
+        To::Ignore(IRIS_SHAPE),
         Number,
         Absent,
     ),

@@ -489,13 +489,20 @@ fn view_of(
     camera.map_or_else(
         || View::default_for(comp.width, comp.height),
         |i| {
-            let zoom = values[i][Prop::ZOOM.index()]
-                .as_number()
-                .expect("a number property");
+            let number = |prop: Prop| {
+                values[i][prop.index()]
+                    .as_number()
+                    .expect("a number property")
+            };
+            let zoom = number(Prop::ZOOM);
             let space = world[i]
                 .and_then(|placed| placed.space)
                 .expect("a camera is placed in space");
-            View::camera(space, zoom, comp.width, comp.height)
+            View::camera(space, zoom, comp.width, comp.height).with_dof(space::Dof {
+                focus_distance: number(Prop::FOCUS_DISTANCE),
+                aperture: number(Prop::APERTURE),
+                blur_level: number(Prop::BLUR_LEVEL),
+            })
         },
     )
 }

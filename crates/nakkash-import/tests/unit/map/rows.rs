@@ -161,6 +161,7 @@ fn every_row_targets_a_property_or_setting_the_scene_has() {
         check(rows, &LAYER, None, at);
     }
     check(&CAMERA_OPTIONS, &LAYER, None, "camera options");
+    check(&CAMERA_OPTIONS_DOF, &LAYER, None, "camera options dof");
     check(&LAYER_ROOT, &LAYER, None, "layer");
     check(
         &EFFECT_BUILT_IN_ROWS,

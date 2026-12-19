@@ -13,8 +13,8 @@ use super::items::{Out, Place, Sink};
 use super::keys::{Clock, num};
 use super::report::Fate;
 use super::rows::{
-    CAMERA_AIMED, CAMERA_FREE, CAMERA_OPTIONS, LAYER_ROOT, LIGHT_TRANSFORM, Row, TRANSFORM,
-    TRANSFORM_3D,
+    CAMERA_AIMED, CAMERA_FREE, CAMERA_OPTIONS, CAMERA_OPTIONS_DOF, LAYER_ROOT, LIGHT_TRANSFORM,
+    Row, TRANSFORM, TRANSFORM_3D,
 };
 use super::sources::rename_key;
 use super::{StoredText, Vector, Walk};
@@ -309,7 +309,18 @@ impl<'p> Walk<'p> {
                 .collect();
             self.mapping.count(CAMERA_OPTIONS_GROUP, Fate::Mapped);
             let here = place.inside(CAMERA_OPTIONS_GROUP);
-            self.rows(&options, &CAMERA_OPTIONS, sink, &mut out, &here);
+            let dof_on = options
+                .iter()
+                .find(|p| p.match_name == "ADBE Camera Depth of Field")
+                .is_some_and(|p| {
+                    p.expression.as_ref().is_none_or(|e| !e.enabled)
+                        && matches!(p.value, Stream::Static(Value::Number(v)) if v != 0.0)
+                });
+            let rows = match dof_on {
+                true => &CAMERA_OPTIONS_DOF,
+                false => &CAMERA_OPTIONS,
+            };
+            self.rows(&options, rows, sink, &mut out, &here);
         }
         // Any layer can adjust: its content, a solid's, a shape's or a
         // text's, says where its effects apply to what is below it.

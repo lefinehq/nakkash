@@ -275,7 +275,7 @@ pub fn shear(skew: f64, axis: f64) -> kurbo::Affine {
 /// [D62]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D062-a-layer-may-remap-the-time-of-its-content.md
 /// [D158]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D158-a-layer-may-ride-an-outline-by-arc-length.md
 /// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
-const LAYER_ROWS: [PropertySpec; 34] = transform!(
+const LAYER_ROWS: [PropertySpec; 37] = transform!(
     Rest::At,
     Rest::BoxCentre,
     "the point of the layer that sits at `position` and that it scales and turns about, \
@@ -511,6 +511,29 @@ const LAYER_ROWS: [PropertySpec; 34] = transform!(
               front shows at the edge above; transparent at rest, so the walls carry on the \
               front's colours",
     },
+    PropertySpec {
+        name: "focus-distance",
+        ty: ValueType::Number,
+        rest: Rest::Zoom,
+        components: &[],
+        range: Some((0.0, f64::INFINITY)),
+        broadcast: false,
+        spatial: false,
+        integral: false,
+        doc: "a camera's distance in px at which 3D planes are sharp; by default the default zoom",
+    },
+    number_row(
+        "aperture",
+        0.0,
+        Some((0.0, f64::INFINITY)),
+        "a camera's lens opening in px for depth of field; 0 draws sharp at every depth",
+    ),
+    number_row(
+        "blur-level",
+        1.0,
+        Some((0.0, f64::INFINITY)),
+        "a multiplier on a camera's depth-of-field blur, 1 by default; 0 draws sharp",
+    ),
 );
 
 const GROUP_ROWS: [PropertySpec; 7] = transform!(
@@ -681,6 +704,12 @@ impl Prop {
     pub const BEVEL: Prop = Prop::layer(32);
     /// The colour of a solid's walls and back, over its front's edge.
     pub const SIDE: Prop = Prop::layer(33);
+    /// The distance in front of a camera where 3D planes are sharp, in px.
+    pub const FOCUS_DISTANCE: Prop = Prop::layer(34);
+    /// A camera's lens opening for depth of field, in px; 0 draws sharp.
+    pub const APERTURE: Prop = Prop::layer(35);
+    /// A multiplier on a camera's depth-of-field blur, 1 by default.
+    pub const BLUR_LEVEL: Prop = Prop::layer(36);
 
     /// The rows only a 3D layer or a camera may set or animate.
     pub const DEPTH: [Prop; 6] = [
@@ -694,7 +723,14 @@ impl Prop {
 
     /// The rows only a camera may set or animate, but for its aim
     /// ([`Prop::AIM`]), which a light that aims takes too.
-    pub const CAMERA: [Prop; 3] = [Prop::ZOOM, Prop::TARGET, Prop::TARGET_Z];
+    pub const CAMERA: [Prop; 6] = [
+        Prop::ZOOM,
+        Prop::TARGET,
+        Prop::TARGET_Z,
+        Prop::FOCUS_DISTANCE,
+        Prop::APERTURE,
+        Prop::BLUR_LEVEL,
+    ];
 
     /// The rows of the point a camera or a light looks at.
     pub const AIM: [Prop; 2] = [Prop::TARGET, Prop::TARGET_Z];

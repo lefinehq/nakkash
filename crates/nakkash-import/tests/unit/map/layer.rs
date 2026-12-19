@@ -254,18 +254,27 @@ fn a_camera_left_at_its_defaults_sees_the_plane_at_depth_0_at_full_size() {
 }
 
 #[test]
-fn depth_of_field_is_reported_where_it_is_on() {
+fn depth_of_field_is_mapped_where_it_is_on() {
     let options = |on: f64| {
         vec![
             property("ADBE Camera Depth of Field", number(on)),
             property("ADBE Camera Focus Distance", number(900.0)),
             property("ADBE Camera Aperture", number(25.3)),
+            property("ADBE Camera Blur Level", number(150.0)),
         ]
     };
     let on = imported(vec![camera(AutoOrient::TowardsPoint, vec![], options(1.0))]);
-    assert_eq!(reported(&on), ["depth of field (drawn sharp)"]);
+    assert!(reported(&on).is_empty(), "{:?}", reported(&on));
+    let cam = &on.json["layers"][0];
+    assert_eq!(cam["focus-distance"], json!(900));
+    assert_eq!(cam["aperture"], json!(25.3));
+    assert_eq!(cam["blur-level"], json!(1.5));
+
     let off = imported(vec![camera(AutoOrient::TowardsPoint, vec![], options(0.0))]);
     assert!(reported(&off).is_empty(), "{:?}", reported(&off));
+    let cam_off = &off.json["layers"][0];
+    assert!(cam_off.get("aperture").is_none());
+    assert!(cam_off.get("focus-distance").is_none());
 }
 
 #[test]

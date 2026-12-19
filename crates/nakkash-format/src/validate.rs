@@ -1545,7 +1545,7 @@ fn content(doc: &LayerDoc, context: &Context) -> Result<Content> {
                 aim: doc.values.contains_key(Prop::TARGET.name())
                     || doc.values.contains_key(Prop::TARGET_Z.name())
                     || doc.anim.0.keys().any(|name| {
-                        Target::named(name).is_some_and(|t| Prop::CAMERA[1..].contains(&t.prop))
+                        Target::named(name).is_some_and(|t| Prop::AIM.contains(&t.prop))
                     }),
             })),
             _ => Err(

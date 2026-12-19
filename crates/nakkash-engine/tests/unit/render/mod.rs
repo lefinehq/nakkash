@@ -1950,3 +1950,52 @@ fn a_solid_is_ordered_against_a_plane_and_lit_on_its_walls() {
     let unlit = colours(&slab("#000000", 30, turned, ""), &[(30, 40)]);
     assert_ne!(lit, unlit);
 }
+
+#[test]
+fn camera_depth_of_field_blurs_off_focus_planes_and_keeps_focus_plane_sharp() {
+    let scene = |aperture: f64| {
+        format!(
+            r##"{{"nakkash":1,"size":"160x80","fps":10,"dur":"1s","bg":"#000000","layers":[
+                {{"id":"sharp","rect":"40x40","fill":"#FF0000","3d":true,"at":"40 40","z":0}},
+                {{"id":"blurred","rect":"40x40","fill":"#00FF00","3d":true,"at":"120 40","z":600}},
+                {{"id":"cam","camera":true,"zoom":400,"z":-400,"focus-distance":400,"aperture":{aperture},"blur-level":1.5}}
+            ]}}"##
+        )
+    };
+    let with_dof = session(&scene(200.0))
+        .render_with(0.0, nakkash_raster::RenderOptions::GOLDEN)
+        .unwrap();
+    let without_dof = session(&scene(0.0))
+        .render_with(0.0, nakkash_raster::RenderOptions::GOLDEN)
+        .unwrap();
+    let px = |pixels: &[u8], width: usize, x: usize, y: usize| {
+        let i = 4 * (y * width + x);
+        [pixels[i], pixels[i + 1], pixels[i + 2]]
+    };
+    let w = with_dof.width() as usize;
+    // The red card at z = 0 sits right at focus-distance 400 and stays sharp:
+    // outside its right edge (x = 62) stays black in both renders.
+    assert_eq!(px(with_dof.pixels(), w, 62, 40), [0, 0, 0]);
+    assert_eq!(
+        px(with_dof.pixels(), w, 40, 40),
+        px(without_dof.pixels(), w, 40, 40)
+    );
+    // The green card at z = 600 (depth 1000 vs focus 400) spills green outside
+    // its projected boundary only when depth of field is on.
+    let mut spill_with = 0usize;
+    let mut spill_without = 0usize;
+    for y in 0..80 {
+        for x in 80..160 {
+            if px(without_dof.pixels(), w, x, y)[1] == 0 && px(with_dof.pixels(), w, x, y)[1] > 5 {
+                spill_with += 1;
+            }
+            if px(without_dof.pixels(), w, x, y)[1] > 5 && px(with_dof.pixels(), w, x, y)[1] == 0 {
+                spill_without += 1;
+            }
+        }
+    }
+    assert!(
+        spill_with > 100 && spill_without == 0,
+        "expected out-of-focus blur spill (with={spill_with}, without={spill_without})"
+    );
+}

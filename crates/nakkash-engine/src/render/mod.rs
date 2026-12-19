@@ -36,8 +36,8 @@ use nakkash_format::{Input, Reads, Value};
 use nakkash_raster::kurbo::{Affine, Rect, RoundedRect, Shape};
 use nakkash_raster::{
     BlendMode, Blending, Clip, Color, DrawStyle, EchoSample, Effect, FillRule, Frame, Heard,
-    Homography, ImageDraw, Layer, Matte, MatteMode as RasterMatte, Node, Paint, PathDraw, Picture,
-    Projection, Shared, SolidDraw, SphereDraw, shade, time_displace_steps,
+    Homography, ImageDraw, Layer, Matte, MatteMode as RasterMatte, Node, Paint, ParamValue,
+    PathDraw, Picture, Projection, Shared, SolidDraw, SphereDraw, shade, time_displace_steps,
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -894,7 +894,77 @@ fn layer_at(
         };
         drawn.effects[e] = drawn.effects[e].clone().with_echoes(echoes);
     }
+    if fx_limit.is_none() && !full_opacity {
+        drawn = dof_blur(drawn, node, compiled, seen, collapse)?;
+    }
     Ok(Some(Node::Layer(drawn)))
+}
+
+/// Blurs a 3D layer according to the camera's depth of field ([D244]) when its
+/// centre lies off the focus plane.
+///
+/// [D244]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D244-camera-depth-of-field-blurs-out-of-focus-3d-layers.md
+fn dof_blur(
+    mut drawn: Layer,
+    node: &NodeState,
+    compiled: &GraphNode,
+    seen: Sight<'_>,
+    collapse: bool,
+) -> Result<Layer> {
+    if seen.view.dof.is_none()
+        || compiled.adjust
+        || matches!(node.content, ContentState::Filter)
+        || (collapse && matches!(node.content, ContentState::Comp(..)))
+    {
+        return Ok(drawn);
+    }
+    let Some(world) = node.space else {
+        return Ok(drawn);
+    };
+    let depth = if matches!(node.content, ContentState::Sphere) {
+        let radius = node.number(Prop::RADIUS);
+        nakkash_scene::sphere::Ball::of(seen.view, world, radius).centre.z
+    } else if let Some(extrude) = extruded(node) {
+        nakkash_scene::solid::Slab::of(seen.view, world, node.local_bounds, extrude).depth()
+    } else {
+        seen.view.depth(world, node.local_bounds.center())
+    };
+    let coc = seen.view.coc(depth);
+    // Empirically calibrated on the corpus's depth-of-field cameras (`m595`,
+    // `m604`, `m787`): `0.12` blurriness units (`sigma = 0.036`) per unit of
+    // circle of confusion ([D244]).
+    let blurriness = (coc * 0.12).min(500.0);
+    if blurriness <= 0.1 {
+        return Ok(drawn);
+    }
+    let blur = Effect::new(
+        "gaussian-blur",
+        &[
+            ("blurriness", ParamValue::Number(blurriness as f32)),
+            ("dimensions", ParamValue::Choice(0)),
+            ("edges", ParamValue::Choice(0)),
+        ],
+    )?;
+    let opacity = drawn.opacity;
+    drawn.opacity = 1.0;
+    let group = to_group(node, world, seen.view);
+    if group != Affine::IDENTITY && group.determinant().abs() > 1e-12 {
+        Ok(Layer {
+            transform: group,
+            opacity,
+            effects: vec![blur],
+            ..Layer::new(vec![Node::Layer(Layer {
+                transform: group.inverse(),
+                ..Layer::new(vec![Node::Layer(drawn)])
+            })])
+        })
+    } else {
+        Ok(Layer {
+            opacity,
+            effects: vec![blur],
+            ..Layer::new(vec![Node::Layer(drawn)])
+        })
+    }
 }
 
 /// Attaches each effect's read input layer to `drawn.effects`.

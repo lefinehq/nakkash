@@ -93,6 +93,20 @@ pub fn flatten(matrix: DMat4) -> Affine {
     Affine::new([x[0], x[1], y[0], y[1], w[0], w[1]])
 }
 
+/// A camera's depth of field ([D244]): where planes are sharp, how wide the
+/// lens opens, and how strongly out-of-focus planes blur.
+///
+/// [D244]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D244-camera-depth-of-field-blurs-out-of-focus-3d-layers.md
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Dof {
+    /// The distance in front of the camera where 3D planes are sharp, in px.
+    pub focus_distance: f64,
+    /// The lens opening, in px; 0 draws sharp at every depth.
+    pub aperture: f64,
+    /// A multiplier on the blur (1 is 100 %).
+    pub blur_level: f64,
+}
+
 /// The viewpoint a composition's 3D nodes are seen through.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct View {
@@ -103,6 +117,8 @@ pub struct View {
     pub zoom: f64,
     /// Where the camera's axis meets the canvas, its centre.
     pub centre: DVec2,
+    /// Depth of field, when the camera has a non-zero aperture and blur level.
+    pub dof: Option<Dof>,
 }
 
 impl View {
@@ -116,6 +132,7 @@ impl View {
             matrix: DMat4::from_translation(-centre.extend(-zoom)),
             zoom,
             centre,
+            dof: None,
         }
     }
 
@@ -126,7 +143,34 @@ impl View {
             matrix: world.inverse(),
             zoom,
             centre: DVec2::new(width / 2.0, height / 2.0),
+            dof: None,
         }
+    }
+
+    /// Gives the view depth of field when `dof` has positive aperture and
+    /// blur level.
+    pub fn with_dof(mut self, dof: Dof) -> View {
+        if dof.aperture > 0.0 && dof.blur_level > 0.0 {
+            self.dof = Some(dof);
+        }
+        self
+    }
+
+    /// Circle-of-confusion diameter in screen px at camera-space `depth`,
+    /// or `0.0` when depth of field is off or `depth` is behind the camera.
+    pub fn coc(&self, depth: f64) -> f64 {
+        let Some(dof) = self.dof else {
+            return 0.0;
+        };
+        if !depth.is_finite() || depth <= NEAR || dof.focus_distance <= NEAR {
+            return 0.0;
+        }
+        let diameter = dof.blur_level
+            * dof.aperture
+            * (self.zoom / dof.focus_distance)
+            * (depth - dof.focus_distance).abs()
+            / depth;
+        if diameter.is_finite() { diameter } else { 0.0 }
     }
 
     /// The perspective, from the camera's space to the canvas in
