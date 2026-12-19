@@ -70,9 +70,8 @@ struct Params {
 // number of the triangle each pixel shows, one past its place, or 0.
 @group(0) @binding(5) var<storage, read> mesh: array<u32>;
 
-// `std::f32::consts::TAU` and `SQRT_2`.
+// `std::f32::consts::TAU`.
 const TURN: f32 = 6.2831855;
-const SQRT_2: f32 = 1.4142135;
 
 // The pixel an invocation draws, its column and row, or none past the
 // grid's end; the layer point at its centre, and how far the CPU's
@@ -416,10 +415,10 @@ fn polar_coordinates(@builtin(global_invocation_id) gid: vec3<u32>) {
         let dx = x - middle.x;
         let dy = y - middle.y;
         let angle = wrapped(angle_of(-dx, -dy), TURN);
-        converted = vec2(left + width * angle / TURN, top + SQRT_2 * sqrt(dx * dx + dy * dy));
+        converted = vec2(left + width * angle / TURN, top + 2.0 * sqrt(dx * dx + dy * dy));
     } else {
         let angle = TURN * (x - left) / max(width, 1e-3);
-        let radius = (y - top) / SQRT_2;
+        let radius = (y - top) / 2.0;
         converted = vec2(middle.x - radius * sin(angle), middle.y - radius * cos(angle));
     }
     let source = vec2(x + (converted.x - x) * amount, y + (converted.y - y) * amount);

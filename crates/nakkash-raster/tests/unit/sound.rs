@@ -223,6 +223,36 @@ fn digital_bands_are_columns_of_squares() {
     assert!((8..=16).contains(&column), "{column} px");
 }
 
+#[test]
+fn a_hard_band_is_its_inside_colour_with_an_outside_fringe() {
+    // One loud band 11 px thick, hard edged, red inside and blue outside,
+    // standing on y = 50 at x = 30 as a bar.
+    let mut values = spectrum_values(100.0, 1_000.0, 10.0, 1, 1, 0);
+    values[5] = Number(11.0);
+    values[7] = ParamValue::Color(Color::rgba(1.0, 0.0, 0.0, 1.0));
+    values[8] = ParamValue::Color(Color::rgba(0.0, 0.0, 1.0, 1.0));
+    let mut pixels = Pixels::transparent(100, 100);
+    spectrum(
+        &mut pixels,
+        &values,
+        &space(100.0, 100.0, Some(heard(sine(400.0, 0.5, 4320)))),
+    );
+    // Across its middle, from 4 px left of it to 4 px right, it is the
+    // inside colour: the outside colour does not shade towards the edge.
+    for x in 26..34 {
+        let [r, _, b, a] = pixels.get(x, 40);
+        assert!(r > 0.99 && b < 0.01 && a > 0.99, "x {x}: {r} {b} {a}");
+    }
+    // The pixel its edge halves, 5.5 px out, is half way to the outside
+    // colour (the pixels are premultiplied).
+    let [r, _, b, a] = pixels.get(35, 40);
+    let (r, b) = (r / a, b / a);
+    assert!(
+        (r - 0.5).abs() < 0.05 && (b - 0.5).abs() < 0.05,
+        "edge: {r} {b}"
+    );
+}
+
 /// `path` measured, as an effect follows it.
 fn outline(svg: &str) -> Path {
     Path::Outline(Outline::new(&BezPath::from_svg(svg).unwrap()).unwrap())

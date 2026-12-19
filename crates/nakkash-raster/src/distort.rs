@@ -838,10 +838,10 @@ pub(crate) fn polar_coordinates_plan(values: &[ParamValue]) -> PolarCoordinates 
 
 /// `polar-coordinates`: with `rect-to-polar`, the point at angle φ
 /// counterclockwise from straight up of the box's middle, `r` px from it,
-/// shows the layer's point φ/2π of the way across the box and √2·`r` px
+/// shows the layer's point φ/2π of the way across the box and 2·`r` px
 /// down from its top: rows become rings, the top row the middle, and the
-/// columns run round them from straight up. The radius the box's height
-/// maps to is half the diagonal of a square that tall. `polar-to-rect`
+/// columns run round them from straight up. The bottom row rings the
+/// middle at half the box's height (D235). `polar-to-rect`
 /// is the inverse, rings unrolled into rows. Each pixel goes
 /// `interpolation` of the way from where it is towards where the
 /// conversion takes it, and nothing shows outside the box.
@@ -862,12 +862,12 @@ pub(crate) fn polar_coordinates(pixels: &mut Pixels, values: &[ParamValue], spac
                 let angle = (-dx).atan2(-dy).rem_euclid(turn);
                 [
                     left + width * angle / turn,
-                    top + std::f32::consts::SQRT_2 * dx.hypot(dy),
+                    top + 2.0 * dx.hypot(dy),
                 ]
             }
             true => {
                 let angle = turn * (x - left) / width.max(1e-3);
-                let radius = (y - top) / std::f32::consts::SQRT_2;
+                let radius = (y - top) / 2.0;
                 let (sin, cos) = angle.sin_cos();
                 [middle[0] - radius * sin, middle[1] - radius * cos]
             }

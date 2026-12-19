@@ -78,14 +78,15 @@ fn near(a: [f32; 2], b: [f32; 2]) -> bool {
 #[test]
 fn polar_coordinates_wraps_rows_into_rings_and_back() {
     // Rect to polar: the pixel straight left of the middle, 8 px away,
-    // shows the point a quarter of the way across and 8√2 down.
+    // shows the point a quarter of the way across and twice 8 down, so
+    // the bottom row rings the middle at half the box's height.
     let (mut pixels, space) = ramps();
     polar_coordinates(&mut pixels, &[Number(1.0), Choice(0)], &space);
     let left = read_at(&pixels, 23, 31);
     let r = 8.5f32.hypot(0.5);
     let quarter = (8.5f32).atan2(0.5) / std::f32::consts::TAU;
     assert!(
-        near(left, [64.0 * quarter, std::f32::consts::SQRT_2 * r]),
+        near(left, [64.0 * quarter, 2.0 * r]),
         "{left:?}"
     );
     // Just left of straight below: a little short of half way across.
@@ -93,17 +94,17 @@ fn polar_coordinates_wraps_rows_into_rings_and_back() {
     let r = 0.5f32.hypot(8.5);
     let short = 0.5 - 0.5f32.atan2(8.5) / std::f32::consts::TAU;
     assert!(
-        near(below, [64.0 * short, std::f32::consts::SQRT_2 * r]),
+        near(below, [64.0 * short, 2.0 * r]),
         "{below:?}"
     );
     // Polar to rect: the pixel at column x and row y shows the point at
-    // angle x/64 of a turn and y/√2 px from the middle.
+    // angle x/64 of a turn and y/2 px from the middle.
     let (mut pixels, space) = ramps();
     polar_coordinates(&mut pixels, &[Number(1.0), Choice(1)], &space);
     let at = read_at(&pixels, 16, 20);
     let (angle, radius) = (
         std::f32::consts::TAU * 16.5 / 64.0,
-        20.5 / std::f32::consts::SQRT_2,
+        20.5 / 2.0,
     );
     assert!(
         near(

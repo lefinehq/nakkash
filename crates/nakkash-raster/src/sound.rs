@@ -10,9 +10,9 @@
 //! draws alone. Spectra come from our own radix-2 FFT of the Hann-windowed
 //! window, as amplitudes: a full-scale sine reaches 1, and `height` px.
 //! Bands, dashes, dots and lines are drawn by their distance to each
-//! pixel, faded over `softness` of their half thickness, coloured from
-//! `inside-color` along their middle to `outside-color` at their edges, and
-//! kept to the layer's box.
+//! pixel, faded over `softness` of their half thickness, `inside-color`
+//! up to where their edge starts to fade and turning to `outside-color`
+//! over the fade (D235), and kept to the layer's box.
 
 use std::f64::consts::TAU;
 
@@ -240,6 +240,7 @@ fn pen<'a>(
         f64::from(number(values, at::SOFTNESS)),
         [color(at::INSIDE), color(at::OUTSIDE)],
     )
+    .fringed()
 }
 
 /// How far a band must reach, in px, to draw: below it is the rounding

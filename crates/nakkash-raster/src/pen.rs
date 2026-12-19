@@ -27,6 +27,9 @@ pub(crate) struct Pen<'a> {
     softness: f64,
     inside: [f32; 4],
     outside: [f32; 4],
+    /// Whether the outside colour shows only in the faded edge, the
+    /// inside colour filling the rest: see [`Pen::fringed`].
+    fringe: bool,
 }
 
 impl<'a> Pen<'a> {
@@ -52,7 +55,17 @@ impl<'a> Pen<'a> {
             softness: softness.clamp(0.0, 1.0),
             inside,
             outside,
+            fringe: false,
         }
+    }
+
+    /// The pen with its colours laid as a sound effect lays them: the
+    /// inside colour across the stroke up to where its edge starts to
+    /// fade, turning to the outside colour over the fade, so a hard
+    /// stroke is the inside colour with an outside fringe a pixel wide.
+    pub(crate) fn fringed(mut self) -> Pen<'a> {
+        self.fringe = true;
+        self
     }
 
     /// How far an edge `half` pixels out fades, centred on it: the
@@ -235,8 +248,11 @@ impl<'a> Pen<'a> {
                 if cover <= 0.0 {
                     continue;
                 }
-                let edge = half + fade / 2.0;
-                let color = self.color(distance / edge.max(f64::MIN_POSITIVE), hue);
+                let across = match self.fringe {
+                    true => (distance - (half - fade / 2.0)) / fade,
+                    false => distance / (half + fade / 2.0).max(f64::MIN_POSITIVE),
+                };
+                let color = self.color(across, hue);
                 self.lay(x, y, color, cover as f32);
             }
         }
