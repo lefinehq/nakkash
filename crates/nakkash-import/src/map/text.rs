@@ -23,6 +23,8 @@ const DOCUMENT: &str = "ADBE Text Document";
 const ANIMATORS: &str = "ADBE Text Animators";
 /// The match name of a text layer's options for the whole text.
 const MORE: &str = "ADBE Text More Options";
+/// The match name of a text layer's options for standing along a mask.
+const PATH_OPTIONS: &str = "ADBE Text Path Options";
 
 /// The codes of the project's anchor grouping, by the scene's `anchor-by`.
 const ANCHORS_BY: [(i64, &str); 4] = [(1, "char"), (2, "word"), (3, "line"), (4, "all")];
@@ -54,6 +56,9 @@ impl Walk<'_> {
             }
             Child::Group(more) if more.match_name == MORE => {
                 self.whole_text(more, out, &place.inside(MORE));
+            }
+            Child::Group(path) if path.match_name == PATH_OPTIONS => {
+                self.text_path(path, out, &place.inside(PATH_OPTIONS));
             }
             Child::Group(other) => self.group(other, &place.inside(&other.match_name)),
         });
@@ -135,6 +140,82 @@ impl Walk<'_> {
                         .unsupported(&at.at, format!("an `{key}` the scene does not have"));
                 }
             }
+        }
+        merge_style(out, keys);
+    }
+
+    /// The options in `group`, `ADBE Text Path Options`, as the `path`
+    /// keys of the text level ([D227]): the mask its characters stand
+    /// along, by the id the layer's masks give it, whether they run back
+    /// along it, turn square to it or spread across it, and its margins.
+    /// Options with no mask chosen set nothing.
+    ///
+    /// [D227]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D227-text-may-be-set-along-one-of-its-layer-masks.md
+    fn text_path(&mut self, group: &Group, out: &mut Out, place: &Place<'_>) {
+        let mask = group.properties().find_map(|p| match (&p.value, p.hidden) {
+            (Stream::Static(Value::Mask(id)), false) if p.match_name == "ADBE Text Path" => {
+                Some(*id)
+            }
+            _ => None,
+        });
+        let Some(mask) = mask else {
+            return self
+                .mapping
+                .ignore(PATH_OPTIONS, "no mask chosen, so straight lines");
+        };
+        let Some(id) = self.mask_ids.get(&mask).cloned() else {
+            self.mapping.count(PATH_OPTIONS, Fate::Unsupported);
+            return self.mapping.unsupported(
+                &place.at,
+                "text on a path naming a mask its layer does not have",
+            );
+        };
+        self.mapping.count(PATH_OPTIONS, Fate::Mapped);
+        let mut keys = Map::new();
+        keys.insert("path".into(), json!(id));
+        let mut margins = [0.0; 2];
+        for child in &group.children {
+            let Child::Property(property) = child else {
+                if let Child::Group(other) = child {
+                    self.group(other, &place.inside(&other.match_name));
+                }
+                continue;
+            };
+            if property.hidden || property.match_name == "ADBE Text Path" {
+                continue;
+            }
+            let at = place.inside(&property.match_name);
+            let name = property.match_name.as_str();
+            let number = match self.still(property, &at) {
+                Some(Value::Number(n)) => n,
+                _ => {
+                    self.unknown_property(property, &at);
+                    continue;
+                }
+            };
+            let flag = |key: &'static str| (key, json!(number >= 0.5));
+            let (key, json) = match name {
+                "ADBE Text Reverse Path" => flag("path-reverse"),
+                "ADBE Text Perpendicular To Path" => flag("path-perpendicular"),
+                "ADBE Text Force Align Path" => flag("path-force-align"),
+                "ADBE Text First Margin" | "ADBE Text Last Margin" => {
+                    margins[usize::from(name == "ADBE Text Last Margin")] = number;
+                    self.mapping.count(name, Fate::Mapped);
+                    continue;
+                }
+                _ => {
+                    self.unknown_property(property, &at);
+                    continue;
+                }
+            };
+            self.mapping.count(name, Fate::Mapped);
+            if !is_default(key, &json) {
+                keys.insert(key.to_owned(), json);
+            }
+        }
+        let margins = json!([num(margins[0]), num(margins[1])]);
+        if !is_default("path-margins", &margins) {
+            keys.insert("path-margins".into(), margins);
         }
         merge_style(out, keys);
     }

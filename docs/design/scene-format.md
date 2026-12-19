@@ -1032,6 +1032,11 @@ The layer's box is the box its lines cover, which for point text starts above an
 | `auto-leading` | paragraph | a number, at least 0 |
 | `anchor-by` | text | `char`, `word`, `line` or `all` |
 | `anchor-align` | text | `[x, y]`, fractions, e.g. `[0, -0.3]` |
+| `path` | text | the id of one of the layer's masks, e.g. `"arc"` |
+| `path-reverse` | text | `true` or `false` |
+| `path-perpendicular` | text | `true` or `false` |
+| `path-force-align` | text | `true` or `false` |
+| `path-margins` | text | `[first, last]` in px, e.g. `[20, 0]` |
 | `paint-across` | text | `each`, `fills-over` or `strokes-over` |
 
 `horizontal-scale` sets the characters wider (above 1) or narrower than the font draws them: each advance, the tracking after it and the glyph scale across by it, so a line of `horizontal-scale` 0.93 is 93 % as long. `vertical-scale` draws the glyphs taller or shorter, up from their baseline; a line's ascent grows with its tallest glyphs, while the spacing from one baseline to the next stays.
@@ -1041,6 +1046,8 @@ The layer's box is the box its lines cover, which for point text starts above an
 `kerning` `font` (the default) spaces each pair of characters by the font's kerning, `none` advances each character by its own width, and `optical` spaces each pair by the two glyphs' shapes, leaving the font's pairs out ([D176](decisions/D176-optical-kerning-from-glyph-profiles.md)): the white space between them is measured in 32 bands from the baseline to the capital height, each band capped at 0.2 em, and a band where either glyph has no ink counts as the pair's widest; the pair then moves four tenths of the way from the mean of those gaps toward nine tenths of the face's own gap between two `o`s (0.12 em when the face has no `o`). A character that draws nothing but advances, such as a space, is white across its advance; one with neither ink nor advance, or a character the face lacks, keeps the pair's own advance.
 
 `paint-across` stacks fills and strokes across characters. With `each`, the default, every character draws its two paints in its own `paint` order over the characters before it, so a wide stroke can cover a neighbour's fill. `fills-over` draws every stroke and then every fill, so no stroke covers a fill; `strokes-over` draws every fill and then every stroke.
+
+`path` sets the text along the outline of one of its layer's masks, named by its `id`, instead of on straight lines ([D227](decisions/D227-text-may-be-set-along-one-of-its-layer-masks.md)). The mask still cuts by its `mode`, so a guide is usually `"mode": "none"`. Each character's middle goes as far along the outline, by arc length, as it is along its line from the line's alignment point; that point goes to the first margin (left), the last (right) or halfway between them (centred), the margins being `path-margins` px in from the outline's start and end. The baseline lies on the outline, each character turned square to it, or upright with `path-perpendicular` `false`. Past the ends of an open outline the characters go on straight; round a closed one they wrap. `path-reverse` runs the text from the outline's end back to its start, on its other side, and `path-force-align` spreads the characters so the first starts at the first margin and the last ends at the last. An animator's move across slides a character along the outline and its move down lifts it off it. The outline animates with its mask.
 
 `lang` says what language the words are in. Capitals follow it: with `caps` `all`, Turkish and Azerbaijani (`tr`, `az`) keep the dot on i, so `ücretsiz` is set `ÜCRETSİZ`, where the default makes `ÜCRETSIZ`. The shaper also uses the font's local forms for the language, such as the Turkish forms that keep `fi` apart. Without it, text is cased and shaped as no particular language.
 

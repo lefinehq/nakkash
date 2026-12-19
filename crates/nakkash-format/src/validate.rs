@@ -1300,9 +1300,26 @@ fn pivots(layers: &[Layer]) -> Result<()> {
     Ok(())
 }
 
-/// Every mask an effect follows (its outline) is one of its own layer's.
+/// Every mask an effect follows (its outline), and the mask a text stands
+/// along (its `path`), is one of its own layer's.
 fn outlines(layers: &[Layer]) -> Result<()> {
     for layer in layers {
+        if let Content::Text(text) = &layer.content
+            && let Some(id) = text.whole.path.mask.as_deref()
+        {
+            let ids: Vec<&str> = layer.mask.iter().filter_map(|m| m.id.as_deref()).collect();
+            if !ids.contains(&id) {
+                let unknown = Diagnostic::unknown("mask id", id, &ids);
+                let unknown = match ids.is_empty() {
+                    true => unknown.expected("the id of one of the layer's own masks"),
+                    false => unknown,
+                };
+                return Err(unknown
+                    .at("path")
+                    .under("style")
+                    .under(Place::of_layer(&layer.id)));
+            }
+        }
         for (i, item) in layer.fx.iter().enumerate() {
             let (Some(id), Some(key)) = (item.outline.as_deref(), item.kind.outline) else {
                 continue;

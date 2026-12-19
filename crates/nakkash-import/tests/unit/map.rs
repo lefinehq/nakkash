@@ -4072,6 +4072,148 @@ fn a_range_in_index_units_takes_its_index_rows() {
 }
 
 #[test]
+fn text_path_options_name_the_mask_and_become_style_keys() {
+    use crate::model::{
+        Child, Group, Interpolation, Keyframe, MaskSettings, Path, Stream, Value, Vertex,
+    };
+    use crate::test_support::build::{group, number, property};
+    let arc = Path {
+        closed: false,
+        vertices: [[0.0, 0.0], [50.0, -20.0], [100.0, 0.0]]
+            .map(|point| Vertex {
+                point,
+                in_tangent: [0.0, 0.0],
+                out_tangent: [0.0, 0.0],
+            })
+            .to_vec(),
+    };
+    let masks = Child::Group(group(
+        "ADBE Mask Parade",
+        vec![Child::Group(Group {
+            name: Some("Arc".into()),
+            mask: Some(MaskSettings {
+                inverted: false,
+                motion_blur: 0,
+                linear_falloff: false,
+                mode: 0,
+                id: 7,
+            }),
+            ..group(
+                "ADBE Mask Atom",
+                vec![Child::Property(property(
+                    "ADBE Mask Shape",
+                    Stream::Static(Value::Path(arc)),
+                ))],
+            )
+        })],
+    ));
+    let key = |time: f64, n: f64| Keyframe {
+        time,
+        value: Value::Number(n),
+        in_interpolation: Interpolation::Linear,
+        out_interpolation: Interpolation::Linear,
+        in_ease: Vec::new(),
+        out_ease: Vec::new(),
+        spatial: None,
+        continuous: false,
+        auto_bezier: false,
+        roving: false,
+    };
+    let imported = |mask: u32| {
+        let mut sample = sample_project();
+        let options = Child::Group(group(
+            "ADBE Text Path Options",
+            vec![
+                Child::Property(property(
+                    "ADBE Text Path",
+                    Stream::Static(Value::Mask(mask)),
+                )),
+                Child::Property(property("ADBE Text Reverse Path", number(1.0))),
+                Child::Property(property("ADBE Text Perpendicular To Path", number(0.0))),
+                Child::Property(property("ADBE Text Force Align Path", number(0.0))),
+                Child::Property(property("ADBE Text First Margin", number(12.0))),
+                Child::Property(property(
+                    "ADBE Text Last Margin",
+                    Stream::Animated(vec![key(0.0, 4.0), key(1.0, 40.0)]),
+                )),
+            ],
+        ));
+        for item in &mut sample.items {
+            if let crate::model::ItemKind::Composition(c) = &mut item.kind {
+                for layer in &mut c.layers {
+                    let mut text = false;
+                    for child in &mut layer.properties.children {
+                        if let Child::Group(Group {
+                            match_name,
+                            children,
+                            ..
+                        }) = child
+                            && match_name == "ADBE Text Properties"
+                        {
+                            children.push(options.clone());
+                            text = true;
+                        }
+                    }
+                    if text {
+                        layer.properties.children.push(masks.clone());
+                    }
+                }
+            }
+        }
+        import(&sample, &Options::default()).expect("the sample imports")
+    };
+    let on_arc = imported(7);
+    let title = scene_layer(&on_arc, "title");
+    assert_eq!(title["mask"][0]["id"], "arc", "{title}");
+    let path: serde_json::Map<String, serde_json::Value> = title["style"]
+        .as_object()
+        .expect("a style")
+        .iter()
+        .filter(|(key, _)| key.starts_with("path"))
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect();
+    assert_eq!(
+        serde_json::Value::Object(path),
+        serde_json::json!({
+            "path": "arc",
+            "path-reverse": true,
+            "path-perpendicular": false,
+            "path-margins": [12, 4]
+        }),
+    );
+    let reported: Vec<&str> = on_arc
+        .mapping
+        .unsupported
+        .iter()
+        .map(|f| f.at.as_str())
+        .collect();
+    assert!(
+        reported
+            .iter()
+            .all(|at| !at.contains("Path Options") || at.contains("ADBE Text Last Margin")),
+        "{reported:?}"
+    );
+    assert!(
+        reported
+            .iter()
+            .any(|at| at.contains("ADBE Text Last Margin")),
+        "an animated margin is reported: {reported:?}"
+    );
+    // A mask the layer does not have is reported, and the text stays straight.
+    let astray = imported(99);
+    assert!(scene_layer(&astray, "title")["style"].get("path").is_none());
+    assert!(
+        astray
+            .mapping
+            .unsupported
+            .iter()
+            .any(|f| f.at.contains("ADBE Text Path Options")),
+        "{:?}",
+        astray.mapping.unsupported
+    );
+}
+
+#[test]
 fn the_whole_text_options_become_style_keys_and_blending_is_reported() {
     use crate::model::{Child, Group};
     use crate::test_support::build::{group, number, point, property};

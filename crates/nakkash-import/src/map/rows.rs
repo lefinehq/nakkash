@@ -6877,7 +6877,7 @@ pub(super) static KINDS: &[Kind] = &[
 ];
 
 /// The policy for groups that are not items, by match name.
-pub(super) static POLICIES: [(&str, Policy); 28] = [
+pub(super) static POLICIES: [(&str, Policy); 27] = [
     ("ADBE Root Vectors Group", Policy::Through),
     ("ADBE Effect Parade", Policy::Through),
     ("ADBE Text Animators", Policy::Through),
@@ -6916,10 +6916,6 @@ pub(super) static POLICIES: [(&str, Policy); 28] = [
     (
         "ADBE Effect Built In Params",
         Policy::OnlyEmpty("an effect's compositing options"),
-    ),
-    (
-        "ADBE Text Path Options",
-        Policy::OnlyEmpty("text on a path"),
     ),
     ("ADBE Slider Control", Policy::Control),
     ("ADBE Angle Control", Policy::Control),

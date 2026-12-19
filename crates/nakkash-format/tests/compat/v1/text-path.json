@@ -1,0 +1,10 @@
+{"nakkash":1,"size":"480x320","fps":24,"dur":"1s","bg":"#FFFFFF",
+"layers":[
+{"id":"arc","at":"240 150","text":"photo shooting","font":"Inter Variable 28 700","fill":"#1E3A5F",
+ "style":{"align":"center","tracking":200,"path":"bend","path-margins":[0,0]},
+ "mask":[{"id":"bend","mask":"M-180,-20 C-120,30 120,30 180,-20","mode":"none"}],
+ "animate":[{"animator":[{"range":"char","anim":{"offset":"-1 -> 1 @0-24f"}}],"position":[0,-12],"rotate":10}]},
+{"id":"ring","at":"240 250","text":"round and round","font":"Inter Variable 20 600","fill":"#E4572E",
+ "style":{"path":"loop","path-reverse":true,"path-perpendicular":false,"path-force-align":true,"path-margins":[10,20]},
+ "mask":[{"id":"loop","mask":"M-120,0 C-120,-40 120,-40 120,0 C120,40 -120,40 -120,0 Z","mode":"none","anim":{"path":[[0,"M-120,0 C-120,-40 120,-40 120,0 C120,40 -120,40 -120,0 Z"],["1s","M-140,0 C-140,-30 140,-30 140,0 C140,30 -140,30 -140,0 Z"]]}}]}
+]}

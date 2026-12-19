@@ -79,7 +79,7 @@ impl TextContent {
             frame: self.frame,
             fit: self.fit,
             animators: self.animators.clone(),
-            whole: self.whole,
+            whole: self.whole.clone(),
             keys: Vec::new(),
         }
     }
@@ -225,9 +225,9 @@ impl Default for ParagraphStyle {
 }
 
 /// What a text sets once for all its characters: the anchor each part
-/// scales and turns about, and how fills and strokes stack across
-/// characters.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// scales and turns about, how fills and strokes stack across characters,
+/// and the outline it is set along, if any.
+#[derive(Debug, Clone, PartialEq)]
 pub struct WholeStyle {
     /// Whose anchor each character takes: its own, its word's, its line's
     /// or the whole text's.
@@ -239,6 +239,10 @@ pub struct WholeStyle {
     pub anchor_align: [f64; 2],
     /// How fills and strokes stack across characters.
     pub paint_across: PaintAcross,
+    /// The outline its characters stand along, if it is set on one ([D227]).
+    ///
+    /// [D227]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D227-text-may-be-set-along-one-of-its-layer-masks.md
+    pub path: TextPath,
 }
 
 impl Default for WholeStyle {
@@ -247,6 +251,44 @@ impl Default for WholeStyle {
             anchor_by: AnchorBy::Char,
             anchor_align: [0.0, 0.0],
             paint_across: PaintAcross::Each,
+            path: TextPath::default(),
+        }
+    }
+}
+
+/// How a text stands along one of its layer's masks ([D227]): each
+/// character's middle at the point of the outline as far along it, by arc
+/// length, as the character is along its line, its baseline on the outline.
+///
+/// [D227]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D227-text-may-be-set-along-one-of-its-layer-masks.md
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextPath {
+    /// The id of the layer's mask whose outline the text stands along;
+    /// `None` sets it on straight lines.
+    pub mask: Option<String>,
+    /// Whether it runs from the outline's end back to its start, standing
+    /// on the other side of it.
+    pub reverse: bool,
+    /// Whether each character turns to stand square to the outline where
+    /// it stands; else it stays upright.
+    pub perpendicular: bool,
+    /// Whether the characters spread so that the first starts at the first
+    /// margin and the last ends at the last, whatever the alignment.
+    pub force_align: bool,
+    /// How far from the outline's start the line begins and from its end
+    /// it ends, in px: aligned left a line starts at the first, right it
+    /// ends at the last, centred it centres between them.
+    pub margins: [f64; 2],
+}
+
+impl Default for TextPath {
+    fn default() -> TextPath {
+        TextPath {
+            mask: None,
+            reverse: false,
+            perpendicular: true,
+            force_align: false,
+            margins: [0.0, 0.0],
         }
     }
 }
@@ -533,7 +575,7 @@ fn flag(written: &Json) -> Result<bool> {
 }
 
 /// Every style key: characters, then paragraphs, then the whole text.
-pub static STYLE_KEYS: [StyleKey; 26] = [
+pub static STYLE_KEYS: [StyleKey; 31] = [
     StyleKey {
         name: "font",
         form: "`<family or PostScript name> <size> [<weight>]`, e.g. `Lato-Black 55`",
@@ -791,6 +833,67 @@ pub static STYLE_KEYS: [StyleKey; 26] = [
                     .expected("two finite numbers"));
             }
             s.anchor_align = [x, y];
+            Ok(())
+        }),
+    },
+    StyleKey {
+        name: "path",
+        form: "the id of one of the layer's masks, e.g. `\"arc\"`",
+        doc: "sets the characters along that mask's outline instead of on straight lines: each character's middle as far along the outline as it is along its line, its baseline on the outline",
+        on_layer: false,
+        set: Setter::Text(|s, j| {
+            match j.as_str() {
+                Some(id) if !id.is_empty() => s.path.mask = Some(id.to_owned()),
+                _ => {
+                    return Err(Diagnostic::new(Kind::Invalid, "not a mask id")
+                        .expected("the id of one of the layer's masks"));
+                }
+            }
+            Ok(())
+        }),
+    },
+    StyleKey {
+        name: "path-reverse",
+        form: "`true` or `false`",
+        doc: "runs `path` text from the outline's end back to its start, on the other side of it",
+        on_layer: false,
+        set: Setter::Text(|s, j| {
+            s.path.reverse = flag(j)?;
+            Ok(())
+        }),
+    },
+    StyleKey {
+        name: "path-perpendicular",
+        form: "`true` or `false`",
+        doc: "turns each character of `path` text square to the outline where it stands; `false` keeps them upright; `true` by default",
+        on_layer: false,
+        set: Setter::Text(|s, j| {
+            s.path.perpendicular = flag(j)?;
+            Ok(())
+        }),
+    },
+    StyleKey {
+        name: "path-force-align",
+        form: "`true` or `false`",
+        doc: "spreads `path` text so that its first character starts at the first margin and its last ends at the last",
+        on_layer: false,
+        set: Setter::Text(|s, j| {
+            s.path.force_align = flag(j)?;
+            Ok(())
+        }),
+    },
+    StyleKey {
+        name: "path-margins",
+        form: "`[first, last]` in px, e.g. `[20, 0]`",
+        doc: "how far from the outline's start `path` text begins and from its end it ends: aligned left a line starts at the first, right it ends at the last, centred it centres between them",
+        on_layer: false,
+        set: Setter::Text(|s, j| {
+            let [Number(first), Number(last)]: [Number; 2] = crate::de::from_value(j)?;
+            if !(first.is_finite() && last.is_finite()) {
+                return Err(Diagnostic::new(Kind::Invalid, "a margin is not finite")
+                    .expected("two finite numbers of px"));
+            }
+            s.path.margins = [first, last];
             Ok(())
         }),
     },

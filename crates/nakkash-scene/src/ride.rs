@@ -52,6 +52,12 @@ impl Ride {
     }
 }
 
+/// The outline of mask `node` at `local`, a moment of its layer's own
+/// clock, in that layer's coordinates: its path as written.
+pub(crate) fn mask_outline(node: &ItemNode, local: Moment) -> BezPath {
+    bezier(state(node, local).path(MASK_PATH))
+}
+
 /// One item's own values at `local`, without its items.
 fn state(node: &ItemNode, local: Moment) -> ItemState {
     ItemState {
@@ -108,7 +114,7 @@ pub fn point_along(path: &BezPath, progress: f64) -> Option<(Point, Vec2)> {
 }
 
 /// Whether `path` is one subpath that closes, or ends where it starts.
-fn closed(path: &BezPath) -> bool {
+pub(crate) fn closed(path: &BezPath) -> bool {
     let elements = path.elements();
     let starts = elements
         .iter()
@@ -126,7 +132,7 @@ fn closed(path: &BezPath) -> bool {
 
 /// The unit way `segment` runs at `t`: its derivative, or where that
 /// vanishes (a cubic whose handle sits on its end) the chord about `t`.
-fn way(segment: PathSeg, t: f64) -> Vec2 {
+pub(crate) fn way(segment: PathSeg, t: f64) -> Vec2 {
     use kurbo::ParamCurveDeriv;
     let deriv = match segment {
         PathSeg::Line(line) => line.p1 - line.p0,

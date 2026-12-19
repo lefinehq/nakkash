@@ -12,7 +12,7 @@ use super::Walk;
 use super::ids::Ids;
 use super::items::Place;
 use super::keys::svg;
-use super::layer::{EFFECTS, MASKS};
+use super::layer::{EFFECTS, MASKS, TEXT};
 use super::rows::MASK_MODES;
 use crate::model::{Child, Group, Layer, MaskSettings, Path, Stream, Value, Vertex};
 
@@ -48,17 +48,22 @@ fn needs_first_mask(layer: &Layer) -> bool {
         })
 }
 
-/// The masks of `layer` its effects follow, each with its scene id, made
-/// from its name, by the id the project gives it ([`MaskSettings::id`]).
-/// A path parameter that names a mask the layer does not have is reported
-/// where its effect is mapped.
+/// The masks of `layer` its effects follow or its text stands along
+/// ([D227]), each with its scene id, made from its name, by the id the
+/// project gives it ([`MaskSettings::id`]). A path parameter that names a
+/// mask the layer does not have is reported where its effect or text is
+/// mapped.
+///
+/// [D227]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D227-text-may-be-set-along-one-of-its-layer-masks.md
 pub(super) fn followed(layer: &Layer) -> HashMap<u32, String> {
     let mut followed: HashSet<u32> = layer
         .properties
         .children
         .iter()
         .filter_map(|child| match child {
-            Child::Group(group) if group.match_name == EFFECTS => Some(group),
+            Child::Group(group) if group.match_name == EFFECTS || group.match_name == TEXT => {
+                Some(group)
+            }
             _ => None,
         })
         .flat_map(Group::properties)

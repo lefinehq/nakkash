@@ -11265,6 +11265,36 @@ expression: text
       "on_layer": false
     },
     {
+      "name": "path",
+      "form": "the id of one of the layer's masks, e.g. `\"arc\"`",
+      "doc": "sets the characters along that mask's outline instead of on straight lines: each character's middle as far along the outline as it is along its line, its baseline on the outline",
+      "on_layer": false
+    },
+    {
+      "name": "path-reverse",
+      "form": "`true` or `false`",
+      "doc": "runs `path` text from the outline's end back to its start, on the other side of it",
+      "on_layer": false
+    },
+    {
+      "name": "path-perpendicular",
+      "form": "`true` or `false`",
+      "doc": "turns each character of `path` text square to the outline where it stands; `false` keeps them upright; `true` by default",
+      "on_layer": false
+    },
+    {
+      "name": "path-force-align",
+      "form": "`true` or `false`",
+      "doc": "spreads `path` text so that its first character starts at the first margin and its last ends at the last",
+      "on_layer": false
+    },
+    {
+      "name": "path-margins",
+      "form": "`[first, last]` in px, e.g. `[20, 0]`",
+      "doc": "how far from the outline's start `path` text begins and from its end it ends: aligned left a line starts at the first, right it ends at the last, centred it centres between them",
+      "on_layer": false
+    },
+    {
       "name": "paint-across",
       "form": "`each`, `fills-over` or `strokes-over`",
       "doc": "how fills and strokes stack across characters: each character in its own `paint` order, every fill over every stroke, or every stroke over every fill; each by default",

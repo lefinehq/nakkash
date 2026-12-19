@@ -92,6 +92,12 @@ pub enum NodeContent {
         keys: Vec<TextKeyNode>,
         /// Its animators, in order; hidden ones are left out.
         animators: Vec<ItemNode>,
+        /// The mask of its layer whose outline it stands along, if its
+        /// `path` names one ([D227]), kept even when hidden, since a guide
+        /// need not cut.
+        ///
+        /// [D227]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D227-text-may-be-set-along-one-of-its-layer-masks.md
+        path: Option<Box<ItemNode>>,
     },
     /// A rectangle the size of the node's box.
     Rect(RectShape),

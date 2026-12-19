@@ -2,6 +2,7 @@
 //! and frames, then [`evaluate`] it at any frame without drawing, and
 //! [`walk`] every node of the frame at any depth.
 
+mod along;
 mod animate;
 mod audio;
 mod boolean;

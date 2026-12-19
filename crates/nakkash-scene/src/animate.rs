@@ -17,6 +17,7 @@ use std::collections::HashMap;
 use nakkash_format::Curve;
 use nakkash_format::text::Caps;
 
+use crate::along::{self, Along};
 use crate::characters::{self, Changed};
 use crate::curve::Ease;
 use crate::random::SplitMix64;
@@ -285,10 +286,11 @@ impl Tracks {
 }
 
 /// Every glyph of `node`, in the layout's run order, under `animators`.
-pub fn glyph_states(
+pub(crate) fn glyph_states(
     node: &TextNode,
     parts: &Parts,
     animators: &[AnimatorState],
+    along: Option<&Along>,
 ) -> Vec<GlyphState> {
     let mut effects: Vec<Effect> = node
         .layout
@@ -346,7 +348,7 @@ pub fn glyph_states(
         }
     }
     swap(node, &mut effects);
-    place(node, parts, &mut effects);
+    place(node, parts, &mut effects, along);
     effects
         .into_iter()
         .map(|e| {
@@ -663,8 +665,14 @@ fn swap(node: &TextNode, effects: &mut [Effect]) {
 /// ends), and the line keeps its alignment over the whole growth but the
 /// share of animators with a `line-anchor`, which each hold still at their
 /// anchor's fraction of it; and each glyph scales, slants and turns about
-/// its anchor ([`anchors`]), in that order.
-fn place(node: &TextNode, parts: &Parts, effects: &mut [Effect]) {
+/// its anchor ([`anchors`]), in that order. Text set along an outline
+/// ([D227]) then goes onto it: each glyph's middle, as far along its line
+/// as all that moved it, to the point as far along the outline
+/// ([`crate::along`]), so a move across slides it along the outline and a
+/// move down lifts it off it.
+///
+/// [D227]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D227-text-may-be-set-along-one-of-its-layer-masks.md
+fn place(node: &TextNode, parts: &Parts, effects: &mut [Effect], along: Option<&Along>) {
     // Each line's first and last glyph: tracking around a glyph goes only
     // towards its neighbours on the line.
     let mut ends: Vec<Option<(usize, usize)>> = vec![None; node.layout.lines.len()];
@@ -701,6 +709,20 @@ fn place(node: &TextNode, parts: &Parts, effects: &mut [Effect]) {
         }
     }
     let anchors = anchors(node, parts);
+    // Along an outline, each line's extent across and its glyphs, in order.
+    let mut extents: Vec<Option<(f64, f64)>> = vec![None; lines];
+    let mut counts = vec![0; lines];
+    for run in &node.layout.runs {
+        for g in &run.glyphs {
+            let extent = &mut extents[run.line];
+            *extent = Some(extent.map_or((g.x, g.x + g.advance), |(lo, hi)| {
+                (lo.min(g.x), hi.max(g.x + g.advance))
+            }));
+        }
+        counts[run.line] += run.glyphs.len();
+    }
+    let frame = node.content.frame.map(|f| (f.x0, f.x1));
+    let mut nth = vec![0; lines];
     let mut at = 0;
     for run in &node.layout.runs {
         let line = &node.layout.lines[run.line];
@@ -711,9 +733,16 @@ fn place(node: &TextNode, parts: &Parts, effects: &mut [Effect]) {
             _ => 0.0,
         };
         let realign = -(tracked[run.line] - anchored[run.line]) * held - pulled[run.line];
-        for _ in &run.glyphs {
+        let on_path = along.map(|along| {
+            let extent = extents[run.line].expect("a run's line has its glyphs");
+            let path = &node.content.whole.path;
+            let line = along::line_on_path(along, path, align, extent, counts[run.line], frame);
+            (along, line, path.perpendicular)
+        });
+        for g in &run.glyphs {
             let effect = &mut effects[at];
             let pivot = anchors[at].to_vec2() + effect.anchor;
+            let moved = effect.offset.x + shifts[at] + realign;
             effect.state.transform =
                 Affine::translate(effect.offset + Vec2::new(shifts[at] + realign, 0.0))
                     * Affine::translate(pivot)
@@ -722,6 +751,12 @@ fn place(node: &TextNode, parts: &Parts, effects: &mut [Effect]) {
                     * Affine::scale_non_uniform(effect.scale.x, effect.scale.y)
                     * Affine::translate(-pivot)
                     * Affine::translate(Vec2::new(effect.room, 0.0));
+            if let Some((along, line, perpendicular)) = on_path {
+                let middle = g.x + g.advance / 2.0;
+                let onto = along::onto(along, line, perpendicular, middle, moved, nth[run.line]);
+                effect.state.transform = onto * effect.state.transform;
+            }
+            nth[run.line] += 1;
             at += 1;
         }
     }
@@ -735,7 +770,7 @@ fn place(node: &TextNode, parts: &Parts, effects: &mut [Effect]) {
 /// from its glyphs' first start to their last end, and down by fractions
 /// of the size of the part's first glyph.
 pub fn anchors(node: &TextNode, parts: &Parts) -> Vec<Point> {
-    let whole = node.content.whole;
+    let whole = &node.content.whole;
     let glyphs: Vec<(&nakkash_text::Glyph, f64)> = node
         .layout
         .runs

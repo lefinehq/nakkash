@@ -96,7 +96,7 @@ fn matte_layer(layer: &Layer, composition: &Composition) -> Option<u32> {
 /// The match names of the root groups a layer's content comes from.
 const TRANSFORM_GROUP: &str = "ADBE Transform Group";
 const VECTORS: &str = "ADBE Root Vectors Group";
-const TEXT: &str = "ADBE Text Properties";
+pub(super) const TEXT: &str = "ADBE Text Properties";
 pub(super) const EFFECTS: &str = "ADBE Effect Parade";
 pub(super) const MASKS: &str = "ADBE Mask Parade";
 const STYLES: &str = "ADBE Layer Styles";

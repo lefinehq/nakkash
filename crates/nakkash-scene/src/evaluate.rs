@@ -361,14 +361,23 @@ fn node_state(at: At<'_>, i: usize, values: Vec<Value>, world: Placed, need: Nee
             text,
             keys,
             animators,
+            path,
         } => {
             // Animators count the parts of the words shown now.
             // Keyed words change by jumps: a moment shows the
             // anchor's.
             let text = crate::text::shown(text, keys, local.anchor);
+            // Text set along a mask stands where its outline is now
+            // ([D227]); one of no length sets it on straight lines.
+            //
+            // [D227]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D227-text-may-be-set-along-one-of-its-layer-masks.md
+            let along = path.as_ref().and_then(|mask| {
+                let outline = crate::ride::mask_outline(mask, local);
+                crate::along::Along::new(&outline, text.content.whole.path.reverse)
+            });
             ContentState::Text {
                 text: text.clone(),
-                glyphs: match animators.is_empty() {
+                glyphs: match animators.is_empty() && along.is_none() {
                     true => Vec::new(),
                     false => {
                         let animators: Vec<AnimatorState> = animators
@@ -381,7 +390,7 @@ fn node_state(at: At<'_>, i: usize, values: Vec<Value>, world: Placed, need: Nee
                                 time: local.frame / fps,
                             })
                             .collect();
-                        animate::glyph_states(text, &text.parts, &animators)
+                        animate::glyph_states(text, &text.parts, &animators, along.as_ref())
                     }
                 },
             }
