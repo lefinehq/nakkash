@@ -1,94 +1,93 @@
-// The title videos, ported from delight/title-ab/rt.js (R2, picked 2026-12-19). <Title> (components/site/title.tsx)
-// renders a box per render; this module, loaded when a title first comes into view, finds every box on the page.
+// The page titles (T3 + the live sparks, picked 2026-12-20: "t3 ama elektrik loopu olmalı", the loop being the sparks
+// the site already had). <Title> (components/site/title.tsx) renders a box per render; this module, loaded when a
+// title first comes into view, finds every box on the page. Before 2026-12-20 each title entered as a video (R2);
+// playing those videos held the whole page at 30 Hz, so the title is now its render's final frame (the PNG), entered
+// by the Web Animations API on the site's own clock. The videos stay in public/titles/ for now, unused.
 //
-// - Nothing loads until a box nears the viewport: the <video> is made then, with its sources (metadata first).
-// - A box plays once when 40 % of it is in view, then holds its last frame; a box that leaves mid-play pauses and
-//   resumes when it comes back. A subtitle (data-after) starts when its main render has finished.
+// - The PNGs load when a title nears the viewport (25 % ahead) and are decoded before anything moves.
+// - The entrance, once 40 % of the title is in view (title-fit take t3, "depth settle"): the head (eyebrow and
+//   title, the hero's copy) arrives as one piece, from scale 1.04 and an 8 px blur to rest, on the nav's spring;
+//   then one ice sweep runs inside the glyphs, left to right, the main render first and its subtitle after. The
+//   rest of the section's neighbours (data-tt-in "follow" and the children of "each") rise as the head lands,
+//   60 ms apart.
 // - Boxes with data-sparks then keep live sparks crawling along the letters' outlines, drawn on a canvas over the
-//   held title. Off-screen or in a hidden tab no spark starts, and the canvas stops once the last one has died out.
-// - prefers-reduced-motion: reduce (or a file that will not play): the final-frame PNG, no video, no sparks.
-// The box's mask (styles/titles.css) bounds what the video and the canvas can paint; the sparks are also clipped
-// to the render's held glow, so they never draw where the title itself does not.
-// - The neighbours enter with the title (2026-12-19): in each section, what is marked data-tt-in is held hidden
-//   (styles/titles.css, html.tt-wait) until the main render starts playing, then keyed to its timeline, measured
-//   on the video (content/titles.json: `start`, the letters appear; `settle`, they have landed): "lead" (the
-//   eyebrow) rises just before the letters, "follow" and the children of "each" (the CTAs, the editor, the cards,
-//   the steps) rise as the letters settle, 60 ms apart. Opacity, a few px of rise and a blur that clears, on the
-//   nav's spring (critically damped, no bounce). If the render cannot play (still, error, or not started 1.2 s
-//   after the section is on screen) everything shows at once.
-// - A subtitle (data-after) starts so its letters land as the main render's settle, not after it has ended.
+//   title. Off screen or in a hidden tab no spark starts, and the canvas stops once the last one has died out.
+// - prefers-reduced-motion: reduce (or a PNG that will not decode): the settled title, nothing moves, no sparks.
+//   A section on screen whose title has not entered 1.6 s later shows everything at once.
+// The box's mask (styles/titles.css) bounds what the title, its sweep and the canvas can paint; the sparks are also
+// clipped to the render's held glow.
 // window.__tt reads a box's state and sparks, and starts or stops new sparks, for checks.
 import { spring } from './core.js';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-const S = new Map();
-const G = new Map(); // .tt slot -> { els, state: 'wait' | 'run' | 'shown', timer }
+const S = new Map(); // .tt-box -> { state: 'idle' | 'loading' | 'ready' | 'in' | 'sparking' | 'spark-paused' | 'still', ratio, img, ready, sp }
+const G = new Map(); // .tt slot -> { boxes, els, state: 'wait' | 'run' | 'shown', timer, ratio }
 let near, view, gio;
 const SPR = spring(420, 41); // the nav panel's spring (behaviour/nav.js: k 420, c 40), damped to critical
+const T = Math.max(SPR.ms, 550); // one duration for the head and its neighbours (--t-spring, .55 s)
+try { CSS.registerProperty({ name: '--tt-p', syntax: '<length>', inherits: false, initialValue: '0px' }); } catch {}
 
-// ---- the neighbours: one group per title, the [data-tt-in] elements of its section
-const groupOf = (b) => G.get(b.closest('.tt'));
-const showAll = (g) => { if (!g || g.state !== 'wait') return; g.state = 'shown'; for (const el of g.els) el.classList.add('tt-shown'); };
+const url = (b, ext) => `/titles/${b.dataset.tt}.${ext}`;
+// the final-frame PNG; resolves once decoded, so the entrance never starts on an empty box
+const png = (b) => {
+  const s = S.get(b);
+  if (!s.img) { s.img = Object.assign(new Image(), { alt: '', decoding: 'async', src: url(b, 'png') }); s.ready = s.img.decode().then(() => true, () => false); }
+  return s.ready;
+};
+const put = (b) => { const s = S.get(b); if (!s.img.isConnected) b.prepend(s.img); b.classList.add('tt-still'); };
+
+// ---- the neighbours
+const showAll = (g) => {
+  if (!g || g.state === 'shown') return;
+  g.state = 'shown'; clearTimeout(g.timer);
+  for (const el of g.els) el.classList.add('tt-shown');
+  for (const b of g.boxes) { const s = S.get(b); if (s.state !== 'still') png(b).then(() => { put(b); if (s.state !== 'still' && 'sparks' in b.dataset && !s.sp) startSparks(b); }); }
+};
 const rise = (el, delay, dy, blur) => el.animate(
   [{ opacity: 0, transform: `translateY(${dy}px)`, filter: `blur(${blur}px)` }, { opacity: 1, transform: 'none', filter: 'blur(0)' }],
-  { duration: Math.max(SPR.ms, 420), delay, easing: SPR.ease, fill: 'backwards' });
-const choreo = (b) => {
-  const g = groupOf(b);
-  if (!g || g.state !== 'wait') return;
+  { duration: T, delay, easing: SPR.ease, fill: 'backwards' });
+// geometry of a box's ink in CSS px (content/titles.json through the box's custom properties)
+const ink = (b) => {
+  const st = getComputedStyle(b), k = b.getBoundingClientRect().width / +st.getPropertyValue('--w');
+  return { L: +st.getPropertyValue('--il') * k, R: +st.getPropertyValue('--ir') * k };
+};
+
+const enter = (g) => {
+  if (g.state !== 'wait') return;
   g.state = 'run'; clearTimeout(g.timer);
-  const t = S.get(b).v.currentTime, at = (s) => Math.max(0, (s - t) * 1000);
-  const lead = at(+b.dataset.start - 0.2), land = at(+b.dataset.settle - 0.45);
+  const t0 = 80, slot = g.boxes[0].closest('.tt');
+  const head = slot.closest('.sec-head, .hero-copy') ?? slot.parentElement;
+  head.animate([{ opacity: 0, transform: 'scale(1.04)', filter: 'blur(8px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }], { duration: T, delay: t0, easing: SPR.ease, fill: 'backwards' });
+  g.boxes.forEach((b, j) => {
+    const s = S.get(b), { L, R } = ink(b), soft = Math.max(36, (R - L) * 0.14), d = t0 + T * 0.7 + j * T * 0.3;
+    put(b); s.state = 'in';
+    const trail = document.createElement('i');
+    trail.className = 'tt-trail';
+    trail.style.cssText = `--tt-src:url("${url(b, 'png')}");--tt-s:${soft}px;--tt-t:${soft * 2.6}px`;
+    b.append(trail);
+    trail.animate([{ '--tt-p': `${L}px` }, { '--tt-p': `${R + soft * 2.6}px` }], { duration: T * 1.4, delay: d, easing: SPR.ease, fill: 'both' });
+    trail.animate([{ opacity: 0 }, { opacity: 0.8, offset: 0.15 }, { opacity: 0.8, offset: 0.7 }, { opacity: 0 }], { duration: T * 1.4, delay: d, easing: 'linear', fill: 'both' })
+      .finished.then(() => { trail.remove(); if (s.state === 'in') { if ('sparks' in b.dataset) startSparks(b); else s.state = 'done'; } }, () => {});
+  });
   let i = 0;
   for (const el of g.els) {
-    if (el.dataset.ttIn === 'lead') rise(el, lead, 6, 4);
-    else for (const c of el.dataset.ttIn === 'each' ? el.children : [el]) rise(c, land + Math.min(i++, 6) * 60, 12, 6);
+    if (!head.contains(el) || el.dataset.ttIn === 'each') for (const c of el.dataset.ttIn === 'each' ? el.children : [el]) rise(c, t0 + T * 0.6 + Math.min(i++, 6) * 60, 12, 6);
     el.classList.add('tt-shown');
   }
 };
-
-// Source choice, done here and not by <source> order:
-// - Chrome, Edge and Firefox play VP9 WebM with its alpha channel. Chrome on macOS also plays HEVC MP4 but drops
-//   the HEVC alpha, so with the MP4 first Chrome would paint an opaque box.
-// - Safari plays HEVC with alpha (hvc1). Recent Safari also answers "probably" for VP9 WebM yet ignores its alpha,
-//   so every WebKit-only browser (Safari, and every browser on iOS) gets the MP4.
-// The chosen file is the first <source>; the other stays second, so a decode error falls through.
-const ua = navigator.userAgent;
-const webkitOnly = /AppleWebKit\//.test(ua) && !/(Chrome|Chromium|Edg|OPR)\//.test(ua);
-export const pick = (v, mp4Type) => {
-  const vp9 = v.canPlayType('video/webm; codecs="vp09.00.10.08"'), mp4 = v.canPlayType(mp4Type);
-  if (vp9 && !webkitOnly) return 'webm';
-  if (mp4) return 'mp4';
-  return vp9 ? 'webm' : 'mp4';
+// a group enters once its PNGs are decoded and its main box is 40 % in view
+const tryEnter = (g) => {
+  if (g.state !== 'wait' || g.ratio < 0.4) return;
+  if (g.boxes.every((b) => S.get(b).state === 'ready')) enter(g);
 };
-const url = (b, ext) => `/titles/${b.dataset.tt}.${ext}`;
-
-const arm = (b, preload = 'metadata') => {
-  const s = S.get(b);
-  if (s.state !== 'idle') return;
-  s.state = 'armed';
-  const v = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload, disablePictureInPicture: true, tabIndex: -1 });
-  v.setAttribute('aria-hidden', 'true');
-  v.setAttribute('disableremoteplayback', '');
-  const types = { webm: 'video/webm; codecs="vp9"', mp4: b.dataset.mp4Type }, first = pick(v, types.mp4);
-  b.dataset.src = first;
-  for (const k of first === 'webm' ? ['webm', 'mp4'] : ['mp4', 'webm']) v.append(Object.assign(document.createElement('source'), { src: url(b, k), type: types[k] }));
-  v.addEventListener('ended', () => done(b));
-  if (b.classList.contains('tt-main')) {
-    v.addEventListener('playing', () => { choreo(b); cue(b); });
-    v.addEventListener('timeupdate', () => cue(b));
+const load = (g) => {
+  for (const b of g.boxes) {
+    const s = S.get(b);
+    if (s.state !== 'idle') continue;
+    s.state = 'loading';
+    png(b).then((ok) => { if (s.state !== 'loading') return; if (!ok) { still(b); showAll(g); return; } s.state = 'ready'; tryEnter(g); });
   }
-  v.addEventListener('error', () => still(b), true); // the last <source> failing fires on the <source>; capture it
-  b.prepend(v);
-  s.v = v;
 };
-
-// the final-frame PNG; resolves once decoded, so a swap never flashes empty
-const png = (b) => {
-  const s = S.get(b);
-  if (!s.img) { s.img = Object.assign(new Image(), { alt: '', decoding: 'async', src: url(b, 'png') }); s.ready = s.img.decode().catch(() => {}); }
-  return s.ready;
-};
-const showPng = (b) => png(b).then(() => { const s = S.get(b); if (!s.img.isConnected) b.append(s.img); b.classList.add('tt-still'); });
 
 // ---- live sparks: after the entrance, small sparks crawl along the letters' outlines, drawn each frame on a canvas
 // over the held title, so they never repeat and nothing is left on screen: every frame is cleared first and a spark
@@ -239,7 +238,7 @@ const sparksGo = (b, on) => {
 };
 const startSparks = (b) => {
   const s = S.get(b);
-  s.state = s.ratio < 0.4 ? 'spark-paused' : 'sparking';
+  s.state = s.ratio > 0 ? 'sparking' : 'spark-paused';
   png(b).then(() => {
     if (!s.state.startsWith('spark')) return;
     let ol; try { ol = outline(s.img); } catch { return; }
@@ -253,92 +252,42 @@ const startSparks = (b) => {
   });
 };
 
-// reduced motion (or a file that will not play): the PNG, no video, no download
+// reduced motion (or a PNG that will not decode): the settled title, no animation, no sparks
 const still = (b) => {
   const s = S.get(b);
   if (s.state === 'still') return;
   s.state = 'still';
-  showAll(groupOf(b));
-  if (s.v) { s.v.pause(); s.v.replaceChildren(); s.v.removeAttribute('src'); s.v.load(); } // drops the resource and any decoder
+  const g = G.get(b.closest('.tt')); if (g) showAll(g);
   if (s.sp) { cancelAnimationFrame(s.sp.raf); s.sp.canvas.remove(); s.sp = null; }
-  // a lazy <img> right away: the box was empty until now, so there is nothing to flash, and an off-screen still is
-  // not fetched or decoded until it nears the viewport
-  if (!s.img) { s.img = Object.assign(new Image(), { alt: '', loading: 'lazy', decoding: 'async', src: url(b, 'png') }); s.ready = Promise.resolve(); }
-  if (!s.img.isConnected) b.append(s.img);
-  b.classList.add('tt-still');
+  b.querySelector('.tt-trail')?.remove();
+  // a lazy <img>: an off-screen still is not fetched or decoded until it nears the viewport
+  if (!s.img) { s.img = Object.assign(new Image(), { alt: '', loading: 'lazy', decoding: 'async', src: url(b, 'png') }); s.ready = Promise.resolve(true); }
+  put(b);
 };
-
-const byTt = (slug) => [...S.keys()].find((b) => b.dataset.tt === slug);
-// a subtitle may start once its main render is far enough in that the subtitle's letters land as the main settles
-const lag = (sub, main) => +main.dataset.settle - +sub.dataset.start;
-const canStart = (b) => {
-  const a = b.dataset.after && byTt(b.dataset.after);
-  if (!a) return true;
-  const m = S.get(a);
-  return ['done', 'still', 'sparking', 'spark-paused'].includes(m.state) || (m.state === 'playing' && m.v.currentTime >= lag(b, a) - 0.02);
-};
-// on the main render's clock: start the subtitles that are due, and wake again when the next one is
-const cue = (main) => {
-  const m = S.get(main);
-  for (const [n, t] of S) {
-    if (n.dataset.after !== main.dataset.tt || t.state !== 'armed' && t.state !== 'idle' && t.state !== 'paused') continue;
-    if (t.ratio >= 0.4 && canStart(n)) play(n);
-    else if (m.state === 'playing') { clearTimeout(t.cue); t.cue = setTimeout(() => cue(main), Math.max(0, (lag(n, main) - m.v.currentTime) * 1000)); }
-  }
-};
-const play = (b) => {
-  const s = S.get(b);
-  if (s.state === 'spark-paused') { s.state = 'sparking'; sparksGo(b, true); return; }
-  if (s.state === 'idle') arm(b, 'auto');
-  if ((s.state !== 'armed' && s.state !== 'paused') || !canStart(b)) return;
-  s.state = 'playing';
-  if ('sparks' in b.dataset) png(b); // the sparks trace the final frame: fetch it now, so it is decoded at the end
-  s.v.play().catch(() => { if (s.state === 'playing') still(b); }); // autoplay refused (e.g. iOS Low Power Mode): the still
-};
-const pause = (b) => {
-  const s = S.get(b);
-  if (s.state === 'playing') { s.v.pause(); s.state = 'paused'; }
-  else if (s.state === 'sparking') { s.state = 'spark-paused'; sparksGo(b, false); }
-};
-// after `ended` the video keeps its last frame painted (no loop, no seek back). If the engine shows nothing then
-// (no frame data, no size), the PNG of the same frame takes its place.
-const done = (b) => {
-  const s = S.get(b);
-  if (s.state !== 'playing') return;
-  s.state = 'done';
-  if (s.v.readyState < 2 || !s.v.videoWidth) showPng(b);
-  if ('sparks' in b.dataset) startSparks(b);
-  for (const [n, t] of S) if (n.dataset.after === b.dataset.tt && t.ratio >= 0.4) play(n);
-};
-// Safari repaints a restored (bfcache) or long-hidden page's videos from their first frame, an empty title:
-// finished titles switch to their PNG then, which is the same final frame
-const holdAll = () => { for (const [b, s] of S) if (['done', 'sparking', 'spark-paused'].includes(s.state)) showPng(b); };
 
 /** Finds the title boxes on the page not yet wired and starts watching them; safe to call once per <Title>. */
 export function wireTitles() {
   const fresh = [...document.querySelectorAll('.tt-box')].filter((b) => !S.has(b));
   if (!fresh.length) return;
   if (!near) {
-    addEventListener('pageshow', (e) => { if (e.persisted) holdAll(); });
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') holdAll();
-      for (const [b, s] of S) if (s.state === 'sparking') sparksGo(b, true);
-    });
+    document.addEventListener('visibilitychange', () => { for (const [b, s] of S) if (s.state === 'sparking') sparksGo(b, true); });
     reduced.addEventListener('change', (e) => { if (e.matches) for (const b of S.keys()) still(b); });
-    // near: fetch metadata a little ahead of the viewport; view: play at 40 %, pause when fully out
-    near = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { arm(e.target); near.unobserve(e.target); } }, { rootMargin: '25% 0px' });
+    // near: load the PNGs a little ahead of the viewport; view: enter at 40 %, sparks only while on screen
+    near = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { const g = G.get(e.target); if (g) load(g); near.unobserve(e.target); } }, { rootMargin: '25% 0px' });
     view = new IntersectionObserver((es) => {
       for (const e of es) {
-        const b = e.target;
-        S.get(b).ratio = e.isIntersecting ? e.intersectionRatio : 0;
-        if (e.intersectionRatio >= 0.4) play(b); else if (!e.isIntersecting) pause(b);
+        const b = e.target, s = S.get(b), g = G.get(b.closest('.tt'));
+        s.ratio = e.isIntersecting ? e.intersectionRatio : 0;
+        if (g && b === g.boxes[0]) { g.ratio = s.ratio; tryEnter(g); }
+        if (s.state === 'sparking' && !e.isIntersecting) { s.state = 'spark-paused'; sparksGo(b, false); }
+        else if (s.state === 'spark-paused' && e.isIntersecting) { s.state = 'sparking'; sparksGo(b, true); }
       }
     }, { threshold: [0, 0.4] });
-    // the failsafe: a section on screen whose render has not started in 1.2 s shows its neighbours at once
+    // the failsafe: a section on screen whose title has not entered in 1.6 s shows everything at once
     gio = new IntersectionObserver((es) => {
       for (const e of es) {
         const g = G.get(e.target.closest('.tt')) ?? [...G.values()].find((x) => x.els.includes(e.target));
-        if (e.isIntersecting && g && g.state === 'wait' && !g.timer) g.timer = setTimeout(() => showAll(g), 1200);
+        if (e.isIntersecting && g && g.state === 'wait' && !g.timer) g.timer = setTimeout(() => showAll(g), 1600);
       }
     });
     window.__tt = {
@@ -349,16 +298,15 @@ export function wireTitles() {
     };
   }
   document.documentElement.classList.add('tt-on');
+  for (const b of fresh) S.set(b, { state: 'idle', ratio: 0, img: null, ready: null, sp: null });
   for (const slot of document.querySelectorAll('.tt')) {
     if (G.has(slot)) continue;
     const els = [...(slot.closest('section') ?? slot.parentElement).querySelectorAll('[data-tt-in]')];
-    G.set(slot, { els, state: 'wait', timer: 0 });
-    if (reduced.matches) { showAll(G.get(slot)); continue; }
+    const g = { boxes: [...slot.querySelectorAll('.tt-box')], els, state: 'wait', timer: 0, ratio: 0 };
+    G.set(slot, g);
+    if (reduced.matches) { for (const b of g.boxes) still(b); showAll(g); continue; }
+    near.observe(slot);
     gio.observe(slot); for (const el of els) gio.observe(el);
-  }
-  for (const b of fresh) {
-    S.set(b, { state: 'idle', ratio: 0, v: null, img: null });
-    if (reduced.matches) { still(b); continue; }
-    near.observe(b); view.observe(b);
+    for (const b of g.boxes) view.observe(b);
   }
 }

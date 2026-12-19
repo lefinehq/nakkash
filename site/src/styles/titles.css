@@ -61,3 +61,12 @@
 }
 /* "each": the element stays, its children enter one by one */
 .tt-wait [data-tt-in]:not([data-tt-in="each"], .tt-shown), .tt-wait [data-tt-in="each"]:not(.tt-shown) > * { opacity: 0; }
+/* the entrance's ice sweep (2026-12-20, title-fit t3): an ice layer drawn only inside the glyphs (the PNG's alpha),
+   lit in a soft band that travels left to right (--tt-p, animated by behaviour/titles.js) */
+.tt-box > .tt-trail {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0; background: var(--acc); mix-blend-mode: plus-lighter;
+  -webkit-mask: var(--tt-src) center / contain no-repeat, linear-gradient(90deg, transparent calc(var(--tt-p) - var(--tt-t)), #000 calc(var(--tt-p) - var(--tt-s) * .4), transparent var(--tt-p));
+  -webkit-mask-composite: source-in;
+  mask: var(--tt-src) center / contain no-repeat, linear-gradient(90deg, transparent calc(var(--tt-p) - var(--tt-t)), #000 calc(var(--tt-p) - var(--tt-s) * .4), transparent var(--tt-p));
+  mask-composite: intersect;
+}

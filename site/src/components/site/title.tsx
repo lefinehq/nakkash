@@ -21,7 +21,8 @@ const box = (r: Render) => vars({ "--w": r.w, "--h": r.h, "--il": r.ink[0], "--i
  * aria-hidden slot shows the render: a box per video, sized and placed by
  * `styles/titles.css` from the measurements in `content/titles.json`, so it
  * holds its size before anything loads. `behaviour/titles.js`, loaded when a
- * title first comes into view, plays each entrance once and keeps the sparks
+ * title first comes into view, enters each title once from its final-frame
+ * PNG (T3, 2026-12-20; the videos are no longer played) and keeps the sparks
  * alive. Without a render (the gallery's title) it is the Geist heading.
  */
 export const Title = component$((props: { level: 1 | 2; slug: string }) => {

@@ -26,7 +26,7 @@ The rules every page of the site follows, home and docs alike. Since 2026-12-19 
 | Behaviour (nav glide, ⌘K, the editor, the loop) | `src/behaviour/`, loaded by `useVisibleTask$` |
 | Words, links | `src/content/site.ts` |
 
-Titles go through `Title` (`src/components/site/title.tsx`), the seam where a title video rendered by nakkash can replace the text.
+Titles go through `Title` (`src/components/site/title.tsx`): the heading stays in the page, visually hidden, and a render by nakkash shows it. Since 2026-12-20 (Fatih picked title-fit t3 with the live sparks) a title enters from its final-frame PNG, not its video: the head arrives as one piece from slight depth, one ice sweep runs inside the glyphs, then the sparks crawl along the outlines (`behaviour/titles.js`). Playing the videos held the page at 30 Hz. The sections have no subline under their titles.
 
 ## The showcase (2026-12-20)
 
