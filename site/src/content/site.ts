@@ -10,6 +10,8 @@ export const GITHUB = site.repo;
 export const CHANGELOG = `${site.repo}/blob/${site.branch}/CHANGELOG.md`;
 /** Where "Get started" and "Your first render" lead: one action, one page. */
 export const START = "/docs/guide/first-render/";
+/** The showcase films, a section of the home page. */
+export const SHOWCASE = "/#make";
 
 /** A nav item: Phosphor fill icon, title, line under it (may hold a ledger number), link. */
 export type NavItem = { icon: string; title: string; say: string; n?: { id: string; before?: string; after?: string }; href: string };
@@ -20,7 +22,7 @@ export const MENUS: { id: string; name: string; items: NavItem[] }[] = [
     name: "Product",
     items: [
       { icon: "play-circle", title: "Live editor", say: "Edit a scene in this tab", href: "/#player" },
-      { icon: "film-strip", title: "First render", say: "One command, one file, a film", href: START },
+      { icon: "film-strip", title: "Showcase", say: "Films made with nakkash", href: SHOWCASE },
       { icon: "repeat", title: "Agent loop", say: "Check, edit, render", href: "/#loop" },
       { icon: "cpu", title: "Engine", say: "One Rust build", href: "/#engine" },
     ],
@@ -101,7 +103,7 @@ export const EDITOR_SCENES: [string, string][] = [
 
 /** The command palette's entries (⌘K); the page adds its own sections. */
 export type Cmd = { group: string; label: string; icon?: string; hint?: string; href?: string; copy?: string; event?: string };
-const PAGES: [string, string, string][] = [["Home", "/", "house"], ["Docs", "/docs/", "book-open"]];
+const PAGES: [string, string, string][] = [["Home", "/", "house"], ["Showcase", SHOWCASE, "film-strip"], ["Docs", "/docs/", "book-open"]];
 export const cmds = (sections: [string, string, string][], extra: Cmd[] = []): Cmd[] => [
   ...PAGES.map(([label, href, icon]) => ({ group: "Pages", label, href, icon })),
   ...sections.map(([label, href, icon]) => ({ group: "On this page", label, href, icon })),

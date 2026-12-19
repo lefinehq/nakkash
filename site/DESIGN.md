@@ -28,11 +28,16 @@ The rules every page of the site follows, home and docs alike. Since 2026-12-19 
 
 Titles go through `Title` (`src/components/site/title.tsx`), the seam where a title video rendered by nakkash can replace the text.
 
-## The showcase (removed 2026-12-20)
+## The showcase (2026-12-20)
 
-The first showcase was taken off the site on 2026-12-20, to be replaced by new films. Gone: the home page's "What you can make" section (eyebrow, title render `public/titles/what-you-can-make.*` and its `titles.json` entry, six scene cards, the "All N scenes" button), the end section's "Browse scenes" button, the `/gallery/` route with its chips and filter (`src/routes/gallery/`, `src/behaviour/gallery.js`), the scene list (`src/content/scenes.ts`), `SceneCard` (`card.tsx` keeps `Horizon`), the nav's Showcase link and the Product panel's Scenes item (its place is now First render, so both panels keep four items), the ⌘K Films results and the card-to-detail view in `src/behaviour/core.js` (`filmsData`, `openFilm`, chips, `filterTo`), their styles in `site.css` (cards, gallery, chips, detail, their view transitions), and the ledger entries `scenes.count` and `scene.social-916`. The guard self-test now plants its own file-count entry. The docs pages that show the examples' films (`src/content/media.ts`, `public/media/made/`) were not touched.
+Five finished films made with nakkash sit between the hero and the loop ("What you can make", `#make`): Velo, Solis, Lumen, Koma and Forma, the latest cut of each in `nakkash-launch-state/media/showcases` (`velo_v6`, `solis_v6`, `lumen_v10`, `koma_v6`, `forma_v2`). Their brands are made up for the films. The list is `src/content/showcase.ts`, the cards `components/site/showcase.tsx`, the behaviour `behaviour/showcase.js`, the styles the showcase block at the end of `site.css`.
 
-To restore any of it, take the files from commit `45d2c1f0`, the last one with the showcase: `git show 45d2c1f0 --stat` lists them, `git checkout 45d2c1f0 -- site/src/routes/gallery` brings a path back. A new showcase section goes on the home page between the hero and the loop; add its anchor to `HOME` in `src/routes/layout.tsx`, a page to `PAGES` in `src/content/site.ts`, and a link back to `MENUS` or the nav bar. The `--wash-gal` token is still in `tokens.css` for a gallery page.
+- Layout: two cards across, three under them, all 16:9; one column under 560 px.
+- Media per film in `public/media/showcase/`: `<id>-960.mp4` (the card loop, H.264 CRF 27, no audio, faststart), `<id>-1080.mp4` (the open view, CRF 21) and `<id>.webp` (the poster, a chosen frame). Re-encode from the source with the same settings when a film gets a new cut.
+- A card's loop loads only when half of it is in view and pauses when it leaves; nothing loads under reduced motion or Save-Data. A click opens the 1080p cut in a modal `<dialog>` that grows out of the card and shrinks back into it.
+- The captions carry no figures, so nothing needs the ledger; a film name with a digit would need a ledger entry whose source is in the repository.
+
+The first showcase (placeholder cards for the repository's example scenes, the `/gallery/` route with chips and filter, `scenes.ts`, `SceneCard`, the card-to-detail view in `core.js`, the ledger entries `scenes.count` and `scene.social-916`) was removed on 2026-12-20; commit `45d2c1f0` is the last one with it. The docs pages that show the examples' films (`src/content/media.ts`, `public/media/made/`) were not touched.
 
 ## The brand (`src/brand/`)
 

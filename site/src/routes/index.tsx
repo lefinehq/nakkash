@@ -6,6 +6,7 @@ import { Horizon } from "~/components/site/card";
 import { LiveEditor } from "~/components/site/editor";
 import { Loop } from "~/components/site/loop";
 import { Engine } from "~/components/site/engine";
+import { Showcase } from "~/components/site/showcase";
 import { START } from "~/content/site";
 
 /**
@@ -14,10 +15,9 @@ import { START } from "~/content/site";
  * `data-tt-in` enters with its section's title (behaviour/titles.js): "lead"
  * just before the letters, "follow" and the children of "each" as they settle.
  * The hero's lead paragraph was removed on 2026-12-19; the meta description
- * keeps its words. The showcase ("What you can make", its cards and the
- * gallery) was removed on 2026-12-20 until new films come; DESIGN.md says
- * where to restore it from. A new showcase section goes between the hero
- * and the loop.
+ * keeps its words. The old showcase (placeholder cards and the gallery)
+ * was removed on 2026-12-20; the same day five finished films took its
+ * place between the hero and the loop (components/site/showcase.tsx).
  */
 export default component$(() => (
   <main id="content">
@@ -44,6 +44,13 @@ export default component$(() => (
         <Horizon />
         <LiveEditor />
       </div>
+    </section>
+    <section class="sec" id="make">
+      <div class="sec-head">
+        <Eyebrow icon="film-strip" text="Made with nakkash" tt="lead" />
+        <Title level={2} slug="what-you-can-make">What you can make</Title>
+      </div>
+      <Showcase />
     </section>
     <section class="sec" id="loop">
       <div class="sec-head">

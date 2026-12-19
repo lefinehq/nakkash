@@ -5,7 +5,7 @@ import { SiteFooter } from "~/components/site/footer";
 import { cmds, type Cmd } from "~/content/site";
 
 /** The palette's "On this page" entries and the editor's commands, on the home page. */
-const HOME: [string, string, string][] = [["Player", "#player", "play-circle"], ["The loop", "#loop", "repeat"], ["Engine", "#engine", "cpu"]];
+const HOME: [string, string, string][] = [["Player", "#player", "play-circle"], ["What you can make", "#make", "film-strip"], ["The loop", "#loop", "repeat"], ["Engine", "#engine", "cpu"]];
 const PLAYER: Cmd[] = [
   { group: "Player", label: "Vary the scene", event: "vary", icon: "shuffle", hint: "V" },
   { group: "Player", label: "Play or pause", event: "toggleplay", icon: "play", hint: "space" },
