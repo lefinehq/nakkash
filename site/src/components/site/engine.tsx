@@ -128,7 +128,7 @@ export const Engine = component$(() => {
       <article class="en-c en-cm" data-kind="2">
         <div class="en-th" data-tool>
           <Light />
-          <div class="en-bk en-grid" aria-hidden="true">
+          <div class="en-bk en-sheet" data-free aria-hidden="true">
             <div class="en-cells">
               {Array.from({ length: 30 }, (_, k) => (
                 // one sprite of the 30 frames, 6 across and 5 down (public/media/engine/frames.webp)
@@ -139,8 +139,8 @@ export const Engine = component$(() => {
           <div class="en-fp en-fm">
             <Glass />
             <p class="en-v" data-n="engine.draw">
-              {/* --dw holds the final digit count, so the unit never moves while the count runs (CLS 0) */}
-              <b class="en-d" style={{ "--dw": MS.length }}>{MS}</b>
+              {/* behaviour/engine.js holds the figure at its final width while it counts, so the unit never moves (CLS 0) */}
+              <b class="en-d">{MS}</b>
               <small>{" " + UNIT}</small>
             </p>
             <i class="en-pb" aria-hidden="true" />

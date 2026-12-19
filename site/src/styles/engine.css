@@ -75,7 +75,8 @@
 /* ---------------------------------------------------------------- renders: the codec menu over a rendered frame */
 .en-cr .en-th { --bx: 7.25; --by: 1.75; --bw: 19; --bh: 10.6875; --fx: 1.75; --fy: 7; --fw: 13.5; --lx: .74; --ly: .53; --lr: .32;
   --rf: url(/media/engine/frame.webp); }
-.en-pv { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* the frame a little larger than its panel and lifted, so its three words clear the front panel */
+.en-pv { position: absolute; left: 2%; top: -14%; width: 118%; height: 118%; object-fit: cover; }
 /* the encode, under the frame: fills each time a codec is picked */
 .en-bp { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: 2px; transform-origin: 0 50%;
   background: linear-gradient(90deg, var(--acc-d), var(--acc)); box-shadow: 0 0 8px oklch(.8 .1 235 / .7); }
@@ -120,22 +121,26 @@
 .en-tree li.sel .ix { fill: var(--acc); filter: drop-shadow(0 0 4px oklch(.8 .1 235 / .7)); }
 
 /* ---------------------------------------------------------------- measured: the draw time over the 30 frames it drew */
-.en-cm .en-th { --bx: 6.25; --by: 1.5; --bw: 20.85; --bh: 10.72; --fx: 1.75; --fy: 11.5; --fw: 12.5; --lx: .78; --ly: .5; --lr: .32;
+.en-cm .en-th { --bx: .25; --by: -1.25; --bw: 26.5; --bh: 13; --fx: 1.75; --fy: 12.75; --fw: 13.25; --lx: .6; --ly: .4; --lr: .34;
   --rf: url(/media/engine/frames.webp); }
-.en-grid { background: var(--bg-2); }
-/* the 30 frames, one sprite: dense and dim, fading into depth toward the far corner; frame i is drawn once --p * 30 passes it */
-.en-cells { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(6, 3.1em); gap: .25em; padding: .5em; align-content: start;
-  -webkit-mask-image: linear-gradient(215deg, rgb(0 0 0 / .35), #000 55%); mask-image: linear-gradient(215deg, rgb(0 0 0 / .35), #000 55%); }
+/* the 30 frames as a contact sheet lying back into the light: near rows sharp, far rows fading into the dark */
+.en-sheet { height: auto; overflow: visible; background: none; box-shadow: none; opacity: 1; filter: none;
+  transform-origin: 50% 100%; transform: perspective(36em) rotateX(38deg) rotateZ(-9deg);
+  -webkit-mask-image: linear-gradient(180deg, transparent, rgb(0 0 0 / .5) 30%, #000 70%); mask-image: linear-gradient(180deg, transparent, rgb(0 0 0 / .5) 30%, #000 70%); }
+.en-sheet::after { display: none; }
+.en-cells { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .35em; }
+/* frame i is drawn once --p * 30 passes it; the frame being drawn carries the ice ring */
 .en-cells i { --k: clamp(0, var(--p) * 30 - var(--i), 1); --hot: clamp(0, 1 - max(var(--p) * 30 - var(--i) - .5, var(--i) + .5 - var(--p) * 30) / 1.6, 1);
-  aspect-ratio: 16 / 9; border-radius: .25em; background: url(/media/engine/frames.webp) 0 0 / 600% 500% no-repeat; opacity: calc(.3 + .7 * var(--k));
-  box-shadow: 0 0 0 1px rgb(191 227 255 / calc(.06 + .08 * var(--k))), 0 0 0 1px oklch(.9 .08 235 / calc(var(--hot) * .85)), 0 0 12px oklch(.8 .1 235 / calc(var(--hot) * .5)); }
-.en-cm .en-rf::before { background-size: calc(var(--bw) * 1em) calc(var(--bh) * 1em); }
-.en-fm { padding: 1em 1.125em 1.125em; }
-.en-v { margin: 0; display: flex; align-items: baseline; gap: .16em; white-space: nowrap; color: var(--ink); line-height: 1; }
-.en-d { min-width: calc(var(--dw, 2) * .6em); text-align: end; font-size: 3.75em; font-weight: var(--w-head); letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
-.en-v small { font-size: 1.35em; font-weight: 500; color: var(--ink-2); letter-spacing: -.01em; }
+  aspect-ratio: 16 / 9; border-radius: .3em; background: url(/media/engine/frames.webp) 0 0 / 600% 500% no-repeat; opacity: calc(.22 + .78 * var(--k));
+  box-shadow: 0 0 0 1px rgb(191 227 255 / calc(.08 + .1 * var(--k))), 0 0 0 1px oklch(.9 .08 235 / calc(var(--hot) * .9)), 0 0 16px oklch(.8 .1 235 / calc(var(--hot) * .55)),
+    0 6px 14px -4px rgb(0 0 0 / .7); }
+.en-cm .en-rf::before { left: 0; width: 100%; height: 100%; background-size: 100% auto; }
+.en-fm { padding: 1.05em 1.25em 1.25em; }
+.en-v { margin: 0; display: flex; align-items: baseline; gap: .14em; white-space: nowrap; color: var(--ink); line-height: 1; }
+.en-d { display: inline-block; text-align: end; font-size: 4.25em; font-weight: var(--w-head); letter-spacing: -.02em; }
+.en-v small { font-size: 1.6em; font-weight: 400; color: var(--ink-2); letter-spacing: -.01em; }
 /* the progress line under the number: it fills as the count lands */
-.en-pb { position: relative; display: block; height: 3px; margin-top: .9em; border-radius: 2px; background: rgb(255 255 255 / .08); overflow: hidden; }
+.en-pb { position: relative; display: block; height: 3px; margin-top: 1em; border-radius: 2px; background: rgb(255 255 255 / .08); overflow: hidden; }
 .en-pb::after { content: ""; position: absolute; inset: 0; transform-origin: 0 50%; scale: var(--p) 1; border-radius: inherit;
   background: linear-gradient(90deg, var(--acc-d), var(--acc)); box-shadow: 0 0 8px oklch(.8 .1 235 / .8); }
 

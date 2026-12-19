@@ -103,7 +103,8 @@ export async function wireEngineLight(root) {
       const cs = getComputedStyle(l.th), b = l.th.getBoundingClientRect(), H = b.height || 1;
       const box = (e) => { const r = e.getBoundingClientRect(); return [(r.left - b.left) / H, (r.top - b.top) / H, r.width / H, r.height / H]; };
       const lx = parseFloat(cs.getPropertyValue('--lx')) || 0.6, ly = parseFloat(cs.getPropertyValue('--ly')) || 0.35, lr = parseFloat(cs.getPropertyValue('--lr')) || 0.34;
-      l.u.set(box(l.bk), 4); l.u.set(box(l.fp), 8); l.u[12] = lx; l.u[13] = ly; l.u[14] = lr;
+      // a back plane that is not a flat panel (the Measured sheet, tilted) has no silhouette to wrap: its box goes off the thumb
+      l.u.set(l.bk.hasAttribute('data-free') ? [-9, -9, 0.01, 0.01] : box(l.bk), 4); l.u.set(box(l.fp), 8); l.u[12] = lx; l.u[13] = ly; l.u[14] = lr;
       const f = l.fp.getBoundingClientRect(), rx = ((lx * b.width + b.left - f.left) / (f.width || 1)) * 100;
       l.fp.style.setProperty('--rx', `${Math.max(12, Math.min(88, rx)).toFixed(1)}%`);
     }

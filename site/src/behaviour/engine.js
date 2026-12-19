@@ -112,6 +112,9 @@ export function wireEngine(root) {
     T.at(1, () => { val.style.opacity = ''; });
     T.at(FADE, () => { val.style.opacity = '0'; });
     card.__show = show;
+    // the figure keeps its final width (in its own em, so it follows the card's size) while it counts: the unit never moves
+    const w = dig.getBoundingClientRect().width, fs = parseFloat(getComputedStyle(dig).fontSize);
+    if (w && fs) dig.style.minWidth = `${(w / fs).toFixed(3)}em`;
     if (!RM.matches) { card.style.setProperty('--p', '0'); dig.textContent = shown = ZERO; pShown = 0; val.style.transition = 'opacity .3s var(--ease)'; }
     lines.push(T);
   }
