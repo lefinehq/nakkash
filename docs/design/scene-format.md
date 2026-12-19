@@ -847,7 +847,7 @@ A value is written in its property's type: `0.5`, `[540, 960]` or `"#FFE000"`. A
 "anim":{"position":[{"t":0,"v":[540,1800],"curve":"ease-out","path":[[0,-200],[-120,0]]},{"t":"1s","v":[540,960]}]}
 ```
 
-`path` holds two offsets: the handle leaving this key, from its value, and the handle arriving at the next key, from that key's value. Without it the path is straight. A point that moves in space takes one curve, which times the whole move along the path; a point that does not (`scale`) can take one curve per component, `["ease-out","linear"]`.
+`path` holds two offsets: the handle leaving this key, from its value, and the handle arriving at the next key, from that key's value. Without it the path is straight. Between two keys at the same point the handles bend nothing: the point holds there, whatever the curve ([D233](decisions/D233-a-point-keyed-twice-at-one-place-holds-there.md)). A point that moves in space takes one curve, which times the whole move along the path; a point that does not (`scale`) can take one curve per component, `["ease-out","linear"]`.
 
 A text layer's words take a key list too, of held words (see **Keyed words** under Text). A bare time is frames; a string such as `"1s"` carries its unit. A key may fall before the layer's own zero (`-6` or `"-0.2s"`). Keys go in time order. The curve on a key leads to the next key. The last key's curve is unused. Before its first key a property holds the first value, and after its last key the last value.
 

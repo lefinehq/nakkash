@@ -318,6 +318,58 @@ fn a_path_span_of_no_length_stays_put_and_covers_its_progress() {
     assert_eq!(still.sample(0.4), (Point::new(5.0, 5.0), 0.4));
 }
 
+/// Two keys at one point with handles that would bend a loop, timed by a
+/// speed that leaves and arrives at 129 px/s (a held position between two
+/// moves, as m820 keeps its title): the span holds at the point (D233).
+#[rstest]
+#[case(0.1)]
+#[case(0.5)]
+#[case(0.9)]
+fn a_path_span_between_keys_at_one_point_holds_there(#[case] progress: f64) {
+    let speed = Curve::Speed {
+        out_speed: 129.228293,
+        out_reach: 0.313402,
+        in_speed: 129.228293,
+        in_reach: 0.967801,
+    };
+    let at = Point::new(535.9, 470.4);
+    let held = PathSpan::new(
+        at,
+        at,
+        [Vec2::new(0.0, 79.37597), Vec2::new(0.0, -0.884685)],
+        speed,
+        5.0,
+    );
+    assert_eq!(held.sample(progress), (at, progress));
+}
+
+#[test]
+fn a_track_holds_between_spatial_keys_at_one_point() {
+    let speed = Curve::Speed {
+        out_speed: 129.0,
+        out_reach: 0.3,
+        in_speed: 129.0,
+        in_reach: 0.9,
+    };
+    let bent = |frame, value| KeySpec {
+        path: Some([[0.0, 79.0], [0.0, -1.0]]),
+        ..key(frame, value, speed)
+    };
+    let t = Track::new(
+        ValueType::Point,
+        vec![
+            bent(0.0, p(10.0, 20.0)),
+            bent(100.0, p(10.0, 20.0)),
+            KeySpec::linear(110.0, p(10.0, 90.0)),
+        ],
+        25.0,
+        true,
+    );
+    for frame in [10.0, 50.0, 90.0, 100.0] {
+        assert_eq!(t.sample(frame), p(10.0, 20.0), "frame {frame}");
+    }
+}
+
 /// A rate held, then cut to 0: the running total stops where the cut is,
 /// and does not fall back.
 #[rstest]
