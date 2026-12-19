@@ -34,6 +34,16 @@ if (base.length) {
 }
 
 const plants = [
+  // 2026-12-19: a derived ledger value (the Engine readout's "2.4 ms a frame, on average") must be the quotient it names
+  {
+    what: "a derived number that is not its quotient",
+    plant: (d) => {
+      const f = join(d, "numbers.json"), j = JSON.parse(readFileSync(f, "utf8"));
+      j.entries["engine.per-frame"].derive = "engine.ms / engine.size";
+      writeFileSync(f, JSON.stringify(j));
+    },
+    expect: /engine\.per-frame = .* but engine\.ms \/ engine\.size is/,
+  },
   {
     what: "a border outside the hairline tokens",
     plant: (d) => writeFileSync(join(d, "x.css"), ".cell{border:1px solid #ddd}"),

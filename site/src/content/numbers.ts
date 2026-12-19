@@ -22,6 +22,11 @@ export type Entry = {
   /** The text to find in the source when it differs from `value`. */
   quote?: string;
   /**
+   * For a value worked out from other entries, the sum: `"<id> / <id>"` divides the first entry's number by the second's. The
+   * guard computes it and checks the value's number; `source` and `quote` still cite where the inputs come from.
+   */
+  derive?: string;
+  /**
    * For a count of files: the repository paths counted. The guard checks
    * that every one exists and that `value` is how many there are; `source`
    * names the module that lists them.
@@ -66,6 +71,10 @@ const STATIC: Record<string, Entry> = {
   // Codec names with digits in them, as the guide names them.
   "codec.h264": { value: "H.264", source: GUIDE },
   "codec.av1": { value: "AV1", source: GUIDE },
+  // The container H.264, HEVC and AV1 write, as the rendering design's codec table names it.
+  "container.mp4": { value: ".mp4", source: "docs/design/rendering.md", quote: "`.mp4`" },
+  // Under the readout's filmstrip: the measurement per frame, 72 ms / 30 frames, an average (the ledger has no per-frame timings).
+  "engine.per-frame": { value: "2.4 ms a frame, on average", source: GUIDE, quote: MEASURED, derive: "engine.ms / engine.frames" },
   // The star count in the nav, as `scripts/capture-stars.sh` last read it.
   // How many scene files the gallery shows: the guard checks each path.
   "scenes.count": { value: String(SCENES.length), source: "site/src/content/scenes.ts", files: SCENES.map((f) => f.path) },

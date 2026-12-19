@@ -5,9 +5,10 @@ import { Title } from "~/components/site/title";
 import { SceneCard, Horizon } from "~/components/site/card";
 import { LiveEditor } from "~/components/site/editor";
 import { Loop } from "~/components/site/loop";
+import { Engine } from "~/components/site/engine";
 import { SCENES } from "~/content/scenes";
 import { entry } from "~/content/numbers";
-import { GALLERY, SPEC, START } from "~/content/site";
+import { GALLERY, START } from "~/content/site";
 
 /** A ledger number, shown as the ledger has it (`content/numbers.ts`). */
 const N = ({ id, tag }: { id: string; tag?: "b" | "span" }) =>
@@ -81,32 +82,7 @@ export default component$(() => (
         <Title level={2} slug="one-rust-build">One Rust build</Title>
         <p data-tt-in="follow">No runtime to install. The same engine runs natively and in this tab.</p>
       </div>
-      <div class="spec-row" data-tt-in="each">
-        <div class="spec">
-          <span class="k">Renders</span>
-          <div class="pills">
-            {SPEC.renders.map(([id, s]) => (id ? <span key={s} class="tag" data-n={id}>{s}</span> : <span key={s} class="tag">{s}</span>))}
-          </div>
-        </div>
-        <div class="spec">
-          <span class="k">
-            Imports <em>Beta</em>
-          </span>
-          <div class="pills">
-            {SPEC.imports.map((s) => (
-              <span key={s} class="tag">
-                {s}
-              </span>
-            ))}
-          </div>
-        </div>
-        <div class="spec">
-          <span class="k">Measured</span>
-          <p>
-            <N id="engine.frames" /> frames of <N id="engine.size" /> in <N id="engine.ms" tag="b" /> natively on one thread.
-          </p>
-        </div>
-      </div>
+      <Engine />
     </section>
     <section class="sec end">
       <Horizon small />

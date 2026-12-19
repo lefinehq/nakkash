@@ -424,6 +424,16 @@ export function checkDesign({ DIST, pages, problems, repo }) {
       if (String(e.files.length) !== e.value) problems.push(`numbers ledger: ${id} = "${e.value}" but lists ${e.files.length} files`);
       continue;
     }
+    // a derived value (2026-12-19, the Engine readout's "2.4 ms a frame, on average"): its number must be the quotient of the
+    // two entries it names, to the value's own decimals; the inputs keep their own checks
+    if (e.derive) {
+      const [a, b] = e.derive.split("/").map((x) => entries[x.trim()]);
+      const num = (v) => Number(String(v).match(/[\d.]+/)?.[0]);
+      const shown = String(e.value).match(/[\d.]+/)?.[0] ?? "";
+      const places = (shown.split(".")[1] ?? "").length;
+      if (!a || !b) problems.push(`numbers ledger: ${id} derives from an entry that does not exist (${e.derive})`);
+      else if ((num(a.value) / num(b.value)).toFixed(places) !== shown) problems.push(`numbers ledger: ${id} = "${e.value}" but ${e.derive} is ${num(a.value) / num(b.value)}`);
+    }
     const text = readFileSync(src, "utf8");
     const needle = e.quote ?? e.value;
     const escaped = JSON.stringify(needle).slice(1, -1);

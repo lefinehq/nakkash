@@ -34,13 +34,8 @@ vec3 dith(float v,vec2 p){float x=clamp(v,0.,.999)*3.;int i=int(floor(x));float 
 void main(){vec2 p=vec2(gl_FragCoord.x,u[0].w-gl_FragCoord.y)/u[0].z;o=vec4(dith(field(p),p),1.);}
 `;
 
-let devP = null;
-const device = () => devP || (devP = (async () => {
-  if (!navigator.gpu) throw new Error('no navigator.gpu');
-  const a = await navigator.gpu.requestAdapter();
-  if (!a) throw new Error('no adapter');
-  return a.requestDevice();
-})());
+import { gpuDevice } from './gpu.js';
+const device = gpuDevice; // shared with behaviour/engine-light.js
 
 const spring = (o, k, kv, to, w, dt) => { for (let i = 0, n = Math.max(1, Math.ceil((dt * w) / 0.25)), h = dt / n; i < n; i++) { o[kv] += (w * w * (to - o[k]) - 2 * w * o[kv]) * h; o[k] += o[kv] * h; } };
 

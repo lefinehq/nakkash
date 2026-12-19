@@ -57,9 +57,37 @@ export const LOOP: { cmd: string; verb: string; say: string; docs: { label: stri
 ];
 
 /** Codecs and imports; an entry with an id holds a digit and is in the ledger. */
-export const SPEC = {
-  renders: [["codec.h264", "H.264"], ["", "HEVC"], ["", "ProRes"], ["codec.av1", "AV1"], ["", "PNG"]] as [string, string][],
-  imports: [".aep", ".mogrt", ".ai", ".pdf", ".eps"],
+/**
+ * The Engine section's cards (picked 2026-12-19: E4 after Remotion's "What makes Remotion good?", with p2's live thumbs, g5's
+ * glass and scanlines, m-a's filmstrip and w1's light; reports/nakkash-landing/delight/engine-ab). Facts that are not numbers come
+ * from the docs, cited per line; every numeral on the cards is a numbers-ledger entry.
+ */
+export const ENGINE = {
+  /** Each codec, the container it writes (docs/design/rendering.md, "Codec | Where | From | Container"; PNG frames go to a folder:
+   * docs/guide/install.md) and a note from the same table (shown as the item's title). */
+  renders: [
+    { id: "codec.h264", name: "H.264", ext: ".mp4", note: "The default on macOS, from the system's encoder" },
+    { id: "", name: "HEVC", ext: ".mp4", note: "From the system's encoder on macOS" },
+    { id: "", name: "ProRes", ext: ".mov", note: "ProRes 4444 with alpha, on macOS" },
+    { id: "codec.av1", name: "AV1", ext: ".mp4", note: "Compiled in; the default on Linux" },
+    { id: "", name: "PNG", ext: "folder", note: "A folder of frames, with no encoding step" },
+  ],
+  /** The ledger entry for a container whose name has a digit. */
+  extIds: { ".mp4": "container.mp4" } as Record<string, string>,
+  /** What imports, each with its Phosphor fill glyph (docs/compatibility.md; the list is in beta there). */
+  imports: [[".aep", "stack"], [".mogrt", "package"], [".ai", "pen-nib"], [".pdf", "file-pdf"], [".eps", "vector-two"]] as [string, string][],
+  captions: {
+    /** docs/guide/getting-started.md: "the frames are encoded in order as they are drawn, with nothing else installed" */
+    renders: "Encoded as the frames are drawn, with nothing else installed.",
+    /** docs/guide/getting-started.md (".aep projects and .mogrt templates") and docs/compatibility.md (vector footage "drawn by
+     * nakkash's own renderer") */
+    imports: "After Effects projects and templates become scenes; vector artwork is drawn natively.",
+    /** the readout's three numbers are the guide's one measurement (numbers ledger engine.*) */
+    measured: "As measured in the first-render guide.",
+  },
+  /** "2.4 ms a frame, on average" under the filmstrip: derived, 72 ms / 30 frames (ledger engine.per-frame). Fatih has not decided
+   * whether it stays; this is the one switch. */
+  showAverage: true,
 };
 
 /** The live editor's scenes: the four it can load from `/engine/scenes/`. */
