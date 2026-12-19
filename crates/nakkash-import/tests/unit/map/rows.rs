@@ -114,7 +114,11 @@ fn check(
             "{at}: `{}` writes stops, which its kind does not hold",
             row.match_name
         ),
-        To::Ignore(_) | To::OnlyDefault(_) | To::OnlyDefaultWith(..) => {}
+        To::Ignore(_)
+        | To::OnlyDefault(_)
+        | To::OnlyDefaultWith(..)
+        | To::OnlyAt(..)
+        | To::DrawnOnlyAt(..) => {}
     });
 }
 

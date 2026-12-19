@@ -2224,6 +2224,125 @@ mod effects {
         );
     }
 
+    /// CC Page Turn's definition as a project keeps it: its Classic UI and
+    /// Front Page are not the menus' defaults.
+    fn page_turn_definition() -> EffectDefinition {
+        let popup = |default, choices: &[&str]| Control::Popup {
+            default,
+            choices: choices.iter().map(|c| (*c).into()).collect(),
+        };
+        EffectDefinition {
+            name: "CC Page Turn".into(),
+            parameters: vec![
+                parameter("CC Page Turn-0000", Control::Layer),
+                parameter(
+                    "CC Page Turn-0008",
+                    popup(
+                        6,
+                        &[
+                            "Classic UI",
+                            "(-",
+                            "Top Left Corner",
+                            "Top Right Corner",
+                            "Bottom Left Corner",
+                            "Bottom Right Corner",
+                        ],
+                    ),
+                ),
+                parameter(
+                    "CC Page Turn-0001",
+                    Control::Point {
+                        default: vec![0.75, 0.5],
+                    },
+                ),
+                parameter("CC Page Turn-0002", Control::Angle { default: -60.0 }),
+                parameter("CC Page Turn-0003", slider(50.0, 4.0, 1_000.0)),
+                parameter("CC Page Turn-0004", Control::Angle { default: -60.0 }),
+                parameter(
+                    "CC Page Turn-0007",
+                    popup(1, &["Front & Back Page", "Back Page", "Front Page"]),
+                ),
+                parameter("CC Page Turn-0005", Control::Layer),
+                parameter("CC Page Turn-0009", slider(85.0, 0.0, 100.0)),
+            ],
+        }
+    }
+
+    /// A page turned by its Classic UI to its front page is a page-turn:
+    /// the fold position a point of the layer in px, its direction and
+    /// radius as they are (D230).
+    #[test]
+    fn a_classic_page_turn_drawing_its_front_is_a_page_turn() {
+        let import = defined(
+            vec![group(
+                "CC Page Turn",
+                vec![
+                    Child::Property(number("CC Page Turn-0008", 1.0)),
+                    Child::Property(property(
+                        "CC Page Turn-0001",
+                        Stream::Static(Value::Vector2([0.25, 0.5])),
+                    )),
+                    Child::Property(number("CC Page Turn-0002", -15.0)),
+                    Child::Property(number("CC Page Turn-0003", 180.0)),
+                    Child::Property(number("CC Page Turn-0007", 3.0)),
+                ],
+            )],
+            vec![("CC Page Turn", page_turn_definition())],
+        )
+        .expect("imports");
+        assert_eq!(
+            import.json["layers"][0]["fx"],
+            json!([{"page-turn":[50,50],"direction":-15,"radius":180}])
+        );
+        assert!(
+            import.mapping.unsupported.is_empty(),
+            "{:?}",
+            import.mapping.unsupported
+        );
+    }
+
+    /// The page turn draws only the front of a page its Classic UI turns.
+    /// A page a corner turns is another drawing, left out whole; a render
+    /// with the back still draws the front. The menus' defaults are those.
+    #[test]
+    fn a_page_turn_by_a_corner_or_with_its_back_is_unsupported() {
+        let import = defined(
+            vec![
+                group(
+                    "CC Page Turn",
+                    vec![
+                        Child::Property(number("CC Page Turn-0008", 6.0)),
+                        Child::Property(number("CC Page Turn-0007", 3.0)),
+                    ],
+                ),
+                group(
+                    "CC Page Turn",
+                    vec![
+                        Child::Property(number("CC Page Turn-0008", 1.0)),
+                        Child::Property(number("CC Page Turn-0007", 1.0)),
+                    ],
+                ),
+                group("CC Page Turn", vec![]),
+            ],
+            vec![("CC Page Turn", page_turn_definition())],
+        )
+        .expect("imports");
+        let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
+        assert_eq!(
+            what,
+            [
+                "a page turned by one of its corners (drawn as nothing)",
+                "the back of a turned page (drawn as nothing)",
+            ],
+        );
+        assert_eq!(import.mapping.unsupported.len(), 3);
+        // Only the Classic UI turn with its back is drawn, its front.
+        assert_eq!(
+            import.json["layers"][0]["fx"],
+            json!([{"page-turn":[150,50],"direction":-60}])
+        );
+    }
+
     /// A mirror's centre is a point of the layer's effect space, a flat
     /// shape layer's composition from its top left (D120); one the project
     /// leaves out is its definition's, the right edge's middle.

@@ -1,0 +1,1 @@
+- A `page-turn` effect turns a layer as a page rolled up off a fold line round a cylinder and draws its front: the flat part, and the curl's front quarter squeezed towards its rim; imported projects' page turns drawing their front page map to it ([D230](docs/design/decisions/D230-a-turned-page-shows-its-flat-part-and-the-front-of-its-curl.md)).

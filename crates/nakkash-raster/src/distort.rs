@@ -685,6 +685,67 @@ pub(crate) fn spherize(pixels: &mut Pixels, values: &[ParamValue], space: &Space
     remap(pixels, space, |at| Some(plan.source(at)));
 }
 
+/// `page-turn`'s plan: the layer as a page lifted off a line and rolled
+/// round a cylinder of `radius`, seen from the front (D230).
+///
+/// [D230]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D230-a-turned-page-shows-its-flat-part-and-the-front-of-its-curl.md
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PageTurn {
+    /// A point of the fold line, in px of the layer.
+    pub position: [f32; 2],
+    /// The unit direction the page turns towards, across the fold line:
+    /// the side it points to lies flat, the other side curls.
+    pub towards: [f32; 2],
+    /// The radius of the cylinder the page rolls round, in px of the layer.
+    pub radius: f32,
+}
+
+impl PageTurn {
+    /// The point of the layer that shows at `at`, or `None` where the
+    /// front of the page does not show. On the flat side of the fold line
+    /// the page shows as it is. Past the line it rolls up round the
+    /// cylinder: a point `s` past the line shows the page `radius ×
+    /// asin(s / radius)` past it, the arc the page has gone round to rise
+    /// over that point, so the curl's front quarter squeezes the page
+    /// towards its rim. Beyond `radius` the page faces away and shows
+    /// nothing of its front.
+    pub fn source(&self, at: [f32; 2]) -> Option<[f32; 2]> {
+        let [dx, dy] = [at[0] - self.position[0], at[1] - self.position[1]];
+        // How far `at` lies past the fold line, on the curling side.
+        let past = -(dx * self.towards[0] + dy * self.towards[1]);
+        if past <= 0.0 {
+            return Some(at);
+        }
+        if past > self.radius {
+            return None;
+        }
+        let arc = self.radius * (past / self.radius).asin();
+        let along = arc - past;
+        Some([
+            at[0] - along * self.towards[0],
+            at[1] - along * self.towards[1],
+        ])
+    }
+}
+
+/// [`PageTurn`] from `page-turn`'s values. The direction is in degrees
+/// clockwise from up.
+pub(crate) fn page_turn_plan(values: &[ParamValue]) -> PageTurn {
+    let (sin, cos) = number(values, 1).to_radians().sin_cos();
+    PageTurn {
+        position: point(values, 0),
+        towards: [sin, -cos],
+        radius: number(values, 2).max(0.0),
+    }
+}
+
+/// `page-turn`: the front of the layer turned as a page, see
+/// [`PageTurn::source`].
+pub(crate) fn page_turn(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let plan = page_turn_plan(values);
+    remap(pixels, space, |at| plan.source(at));
+}
+
 /// `lens`' plan: the disc of `radius` about `center` seen as a ball the
 /// layer is wrapped round: its middle drawn at the layer's own size, more
 /// and more of the layer gathered towards its rim (`convergence` above 0),

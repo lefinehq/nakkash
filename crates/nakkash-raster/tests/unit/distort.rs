@@ -157,6 +157,84 @@ fn mirror_reflects_one_side_of_the_line_onto_the_other() {
 }
 
 #[test]
+fn a_turned_page_keeps_its_flat_side_and_squeezes_the_front_of_its_curl() {
+    // Turning left (270°): the fold line is upright through x = 10, the
+    // page left of it lies flat and the page right of it curls.
+    let plan = page_turn_plan(&[At([10.0, 0.0]), Number(270.0), Number(4.0)]);
+    let near = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).abs() < 1e-4 && (a[1] - b[1]).abs() < 1e-4;
+    for at in [[0.0, 3.0], [9.5, -2.0], [10.0, 7.0]] {
+        assert!(near(plan.source(at).unwrap(), at), "{at:?}");
+    }
+    // Half the radius past the line shows the arc to it, r·asin ½ = r·π/6.
+    let half = plan.source([12.0, 5.0]).unwrap();
+    assert!(
+        near(half, [10.0 + 4.0 * std::f32::consts::FRAC_PI_6, 5.0]),
+        "{half:?}"
+    );
+    // At the radius the page shows a quarter turn round, r·π/2 past the
+    // line; beyond it the page faces away and nothing of its front shows.
+    let rim = plan.source([14.0, 0.0]).unwrap();
+    assert!(
+        near(rim, [10.0 + 4.0 * std::f32::consts::FRAC_PI_2, 0.0]),
+        "{rim:?}"
+    );
+    assert_eq!(plan.source([14.01, 0.0]), None);
+    // Past the line the page only gathers towards the rim: every point
+    // shows one further along the page than the last.
+    let along: Vec<f32> = (1..=40)
+        .map(|i| plan.source([10.0 + i as f32 * 0.1, 0.0]).unwrap()[0])
+        .collect();
+    assert!(along.windows(2).all(|w| w[1] > w[0]));
+    // With no radius the curling side is gone.
+    let flat = page_turn_plan(&[At([10.0, 0.0]), Number(270.0), Number(0.0)]);
+    assert_eq!(flat.source([10.5, 0.0]), None);
+    assert_eq!(flat.source([9.5, 0.0]), Some([9.5, 0.0]));
+}
+
+#[test]
+fn a_page_turned_upwards_draws_its_top_and_the_front_of_its_curl() {
+    // Turning up (0°) about a line across the second row of a 1 px wide
+    // column: the first row lies flat, the second curls with a radius of
+    // 1 px, and the third and fourth face away.
+    let mut pixels = Pixels::transparent(1, 4);
+    let colours = [
+        [1.0, 0.0, 0.0, 1.0],
+        [0.0, 1.0, 0.0, 1.0],
+        [0.0, 0.0, 1.0, 1.0],
+        [1.0; 4],
+    ];
+    pixels.data_mut().copy_from_slice(&colours);
+    let space = Space {
+        transform: Affine::IDENTITY,
+        bounds: Some(Rect::new(0.0, 0.0, 1.0, 4.0)),
+        frame: None,
+        input: None,
+        time: 0.0,
+        sound: None,
+        outline: None,
+        totals: Vec::new(),
+        original: None,
+    };
+    page_turn(
+        &mut pixels,
+        &[At([0.5, 1.0]), Number(0.0), Number(1.0)],
+        &space,
+    );
+    assert_eq!(pixels.get(0, 0), colours[0]);
+    // The second row's middle, half a radius past the line, shows the
+    // page π/6 past it, a little into the third row, read between them.
+    let into = std::f32::consts::FRAC_PI_6 - 0.5;
+    let second = pixels.get(0, 1);
+    let mixed = [0.0, 1.0 - into, into, 1.0];
+    assert!(
+        second.iter().zip(mixed).all(|(a, b)| (a - b).abs() < 1e-4),
+        "{second:?}"
+    );
+    assert_eq!(pixels.get(0, 2), [0.0; 4]);
+    assert_eq!(pixels.get(0, 3), [0.0; 4]);
+}
+
+#[test]
 fn spherize_source_share_keeps_the_middle_and_the_rim_and_swells_between() {
     assert_eq!(Spherize::source_share(0.0), 0.0);
     assert!((Spherize::source_share(1.0) - 1.0).abs() < 1e-6);

@@ -53,6 +53,17 @@ pub(super) enum To {
     /// it only says how that property applies. Otherwise it is reported as
     /// unsupported, for the reason given first.
     OnlyDefaultWith(&'static str, &'static str),
+    /// Nowhere, which is right only while the project's menu holds the code
+    /// given, whether it stores it or leaves the menu at its default; any
+    /// other code is reported as unsupported, for this reason. It names the
+    /// one choice of a menu the item draws, where the menu's default is
+    /// another.
+    OnlyAt(i64, &'static str),
+    /// Nowhere, and the item is drawn only while the project's menu holds
+    /// the code given, stored or left at its default: at any other code the
+    /// item draws something else, so it is left out whole and reported as
+    /// unsupported, for this reason.
+    DrawnOnlyAt(i64, &'static str),
 }
 
 /// Why a hue/saturation effect's master sliders are not read: they show
@@ -4509,6 +4520,68 @@ pub(super) static KINDS: &[Kind] = &[
                 Parameter,
             ),
             row("CC Lens-0003", To::Prop("convergence"), Percent, Parameter),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    // CC Page Turn, as its Classic UI sets it: the fold line through Fold
+    // Position across Fold Direction, the curl's radius in px of the layer,
+    // and only the front of the page drawn (D230).
+    Kind {
+        match_name: "CC Page Turn",
+        item: "page-turn",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Page Turn-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Page Turn-0008",
+                To::DrawnOnlyAt(1, "a page turned by one of its corners (drawn as nothing)"),
+                Number,
+                Parameter,
+            ),
+            row("CC Page Turn-0001", To::Prop("position"), Point, Parameter),
+            row(
+                "CC Page Turn-0002",
+                To::Prop("direction"),
+                Number,
+                Parameter,
+            ),
+            row("CC Page Turn-0003", To::Prop("radius"), Number, Parameter),
+            row(
+                "CC Page Turn-0004",
+                To::Ignore("the light on the curl, which the scene leaves unlit"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Page Turn-0007",
+                To::OnlyAt(3, "the back of a turned page (drawn as nothing)"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Page Turn-0005",
+                To::Ignore("the back of the page, which only its front is drawn without"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Page Turn-0009",
+                To::Ignore("the back of the page, which only its front is drawn without"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Page Turn-0006",
+                To::Ignore("the back of the page, which only its front is drawn without"),
+                Color,
+                Absent,
+            ),
         ],
         parts: &[],
         switch: None,

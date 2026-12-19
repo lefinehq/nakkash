@@ -283,6 +283,16 @@ impl Walk<'_> {
                     }
                 }
             }
+            To::DrawnOnlyAt(..) => self
+                .mapping
+                .ignore(name, "at the one choice the scene draws"),
+            To::OnlyAt(code, why) => {
+                let value = match &property.value {
+                    Stream::Static(value) => Some(value),
+                    Stream::Animated(keys) => one_value(keys),
+                };
+                self.only_at(row, value, code, why, place);
+            }
             To::Prop(target) => {
                 let deep = has_depth(&property.value);
                 // Written only off 0, so the many animators that never
@@ -755,6 +765,10 @@ impl Walk<'_> {
             To::Setting(..) | To::Settings(..) => {
                 return self.put_default_setting(row, sink, out, place);
             }
+            To::OnlyAt(code, why) => {
+                let value = default_value(row, place);
+                return self.only_at(row, value.as_ref(), code, why, place);
+            }
             _ => return,
         };
         let Some(value) = default_value(row, place) else {
@@ -792,6 +806,61 @@ impl Walk<'_> {
             .is_none_or(|target| rest_json(target).is_none_or(|rest| rest != json));
         if differs {
             out.keys.insert(target.into(), json);
+        }
+    }
+
+    /// Why `group` draws something other than its kind, if a menu of the
+    /// kind's that it is drawn only at holds another code
+    /// ([`To::DrawnOnlyAt`]).
+    fn drawn_otherwise(
+        &self,
+        kind: &'static Kind,
+        group: &Group,
+        place: &Place<'_>,
+    ) -> Option<&'static str> {
+        let place = Place {
+            effect: self.project.effects.get(kind.match_name).or(place.effect),
+            ..place.clone()
+        };
+        kind.rows.iter().find_map(|row| {
+            let To::DrawnOnlyAt(code, why) = row.to else {
+                return None;
+            };
+            let stored = group.children.iter().find_map(|child| match child {
+                Child::Property(p) if p.match_name == row.match_name => Some(p),
+                _ => None,
+            });
+            let value = match stored.map(|p| &p.value) {
+                Some(Stream::Static(value)) => Some(value.clone()),
+                Some(Stream::Animated(keys)) => one_value(keys).cloned(),
+                None => default_value(row, &place),
+            };
+            match value {
+                Some(Value::Number(n)) if n.round() as i64 == code => None,
+                _ => Some(why),
+            }
+        })
+    }
+
+    /// A menu that is right only at `code` ([`To::OnlyAt`]): ignored while
+    /// `value` is that code, else unsupported for `why`.
+    fn only_at(
+        &mut self,
+        row: &Row,
+        value: Option<&Value>,
+        code: i64,
+        why: &'static str,
+        place: &Place<'_>,
+    ) {
+        match value {
+            Some(Value::Number(n)) if n.round() as i64 == code => {
+                self.mapping
+                    .ignore(row.match_name, "at the one choice the scene draws");
+            }
+            _ => {
+                self.mapping.count(row.match_name, Fate::Unsupported);
+                self.mapping.unsupported(&place.at, why);
+            }
         }
     }
 
@@ -888,6 +957,11 @@ impl Walk<'_> {
     /// The item of `kind` from `group`, after the items of the steps its
     /// effect takes first, if the scene writes it as several.
     fn item(&mut self, kind: &'static Kind, group: &Group, place: &Place<'_>) -> Vec<Json> {
+        if let Some(why) = self.drawn_otherwise(kind, group, place) {
+            self.mapping.count(kind.match_name, Fate::Unsupported);
+            self.mapping.unsupported(&place.at, why);
+            return Vec::new();
+        }
         self.mapping.count(kind.match_name, Fate::Mapped);
         let scene_kind = kind.scene_kind();
         let sink = Sink {

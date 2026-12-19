@@ -1444,6 +1444,33 @@ pub static SPHERIZE: Registry = Registry {
     ],
 };
 
+/// The properties of `page-turn`.
+pub static PAGE_TURN: Registry = Registry {
+    kind: "page-turn",
+    rows: &[
+        point(
+            "position",
+            [0.0, 0.0],
+            &[],
+            false,
+            "a point of the fold line, in px of the layer",
+        ),
+        number(
+            "direction",
+            0.0,
+            None,
+            "which way the page turns, in degrees clockwise from up: the side of the \
+                fold line it points to lies flat, the other side curls",
+        ),
+        number(
+            "radius",
+            50.0,
+            Some((0.0, 32_000.0)),
+            "the radius of the cylinder the page rolls round, in px of the layer",
+        ),
+    ],
+};
+
 /// The properties of `mirror`.
 pub static MIRROR: Registry = Registry {
     kind: "mirror",
@@ -3965,7 +3992,7 @@ pub static SHAPES: [ItemKind; 15] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 74] = [
+pub static EFFECTS: [ItemKind; 75] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4711,6 +4738,20 @@ pub static EFFECTS: [ItemKind; 74] = [
         timed: false,
         doc: "wraps a disc of the layer onto a sphere seen from the front: its middle swells, \
               its rim is squeezed",
+    },
+    ItemKind {
+        name: "page-turn",
+        role: Role::Effect,
+        registry: &PAGE_TURN,
+        primary: Primary::Property("position"),
+        settings: &[],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "turns the layer as a page rolled up off a line through `position` round a \
+              cylinder of `radius`, and draws its front: the flat part, and the curl's \
+              quarter that still faces the front, squeezed towards its rim",
     },
     ItemKind {
         name: "lens",

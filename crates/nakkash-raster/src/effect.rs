@@ -2008,6 +2008,38 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "page-turn",
+        params: &[
+            ParamSpec {
+                name: "position",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "a point of the fold line, in px of the layer",
+            },
+            ParamSpec {
+                name: "direction",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "which way the page turns, in degrees clockwise from up",
+            },
+            ParamSpec {
+                name: "radius",
+                default: ParamValue::Number(50.0),
+                range: Some((0.0, 32_000.0)),
+                choices: &[],
+                doc: "the radius of the curl, in px of the layer",
+            },
+        ],
+        doc: "turns the layer as a page rolled up off a line, and draws its front",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::page_turn,
+        },
+    },
+    EffectSpec {
         name: "lens",
         params: &[
             ParamSpec {

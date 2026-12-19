@@ -5036,6 +5036,60 @@ expression: text
       "timed": false
     },
     {
+      "name": "page-turn",
+      "role": "effect",
+      "doc": "turns the layer as a page rolled up off a line through `position` round a cylinder of `radius`, and draws its front: the flat part, and the curl's quarter that still faces the front, squeezed towards its rim",
+      "primary": {
+        "property": "position"
+      },
+      "properties": [
+        {
+          "name": "position",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "a point of the fold line, in px of the layer"
+        },
+        {
+          "name": "direction",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "which way the page turns, in degrees clockwise from up: the side of the fold line it points to lies flat, the other side curls"
+        },
+        {
+          "name": "radius",
+          "type": "number",
+          "rest": {
+            "value": "50"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            32000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the radius of the cylinder the page rolls round, in px of the layer"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "lens",
       "role": "effect",
       "doc": "draws a disc of the layer as seen through a round lens that swells or squeezes its middle, and nothing around it",
