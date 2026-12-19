@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "relation": {
+      "name": "quality"
+    }
+  },
+  "frames": [
+    0
+  ],
+  "signature": "relation quality",
+  "note": "found by the fuzz loop in case 364: a composition of text under text blending overlay drawn `fast` is 3 to 4 levels from `precise` on a few edge px; fixed by D226 (the fast pipeline rounds each product of two 8-bit values to the nearest level, where it rounded every one up)",
+  "reduction": {
+    "tests": 78,
+    "cached": 52,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 0,
+    "rounds": 3,
+    "before": {
+      "nodes": 30,
+      "fields": 51,
+      "bytes": 1689
+    },
+    "after": {
+      "nodes": 4,
+      "fields": 2,
+      "bytes": 197
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 5.038465245
+  }
+}

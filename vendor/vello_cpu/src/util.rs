@@ -5,7 +5,7 @@ use crate::peniko::ImageQuality;
 use vello_common::encode::EncodedImage;
 use vello_common::fearless_simd::{f32x4, prelude::*, u8x32};
 use vello_common::math::FloatExt;
-use vello_common::util::{narrow, normalized_mul_u8};
+use vello_common::util::{Div255Ext, narrow, widen};
 
 pub(crate) mod scalar {
     /// Perform an approximate division by 255.
@@ -28,6 +28,10 @@ pub(crate) mod scalar {
     /// - Within the allowed range for `val`, rounding errors do not appear for values divisible by 255, i.e. any call `div_255(val * 255)` will always yield `val`.
     /// - If there is a discrepancy, this division will always yield a value 1 higher than the original.
     /// - This holds for values of `val` up to and including `65279`. You should not call this function with higher values.
+    #[allow(
+        dead_code,
+        reason = "the fast pipeline rounds through `div_255_round` (D226); kept with its tests"
+    )]
     #[inline(always)]
     pub(crate) const fn div_255(val: u16) -> u16 {
         debug_assert!(
@@ -35,6 +39,16 @@ pub(crate) mod scalar {
             "the properties of `div_255` do not hold for values of `65280` or greater"
         );
         (val + 255) >> 8
+    }
+
+    /// Changed for nakkash (D226): division by 255 rounded to the nearest
+    /// whole value, `round(val / 255)`,
+    /// for values up to `65152`: the scalar form of
+    /// [`Div255RoundExt`](super::Div255RoundExt).
+    #[inline(always)]
+    pub(crate) const fn div_255_round(val: u16) -> u16 {
+        let v = val + 128;
+        (v + (v >> 8)) >> 8
     }
 
     /// Perform an exact division by 255.
@@ -54,7 +68,7 @@ pub(crate) mod scalar {
 
     #[cfg(test)]
     mod tests {
-        use crate::util::scalar::{div_255, div_255_exact};
+        use crate::util::scalar::{div_255, div_255_exact, div_255_round};
 
         #[test]
         fn div_255_properties() {
@@ -82,7 +96,54 @@ pub(crate) mod scalar {
                 assert_eq!(div_255_exact(i), i / 255);
             }
         }
+
+        #[test]
+        fn div_255_round_rounds_to_the_nearest_value() {
+            for i in 0_u16..=65152 {
+                assert_eq!(u32::from(div_255_round(i)), (u32::from(i) * 2 + 255) / 510);
+            }
+        }
     }
+}
+
+/// Changed for nakkash (D226): division by 255 rounded to the nearest whole
+/// value, for values up to `65152`: `round(v / 255)`, exactly. The fast pipeline's every product of
+/// two 8-bit values is brought back to 8 bits through this, so each step is
+/// off by at most half a level, as a float pipeline rounded once would be,
+/// where [`Div255Ext::div_255`] is off by up to a whole level, always up,
+/// and the steps of a layer drawn through several of them add up.
+pub(crate) trait Div255RoundExt {
+    fn div_255_round(self) -> Self;
+}
+
+impl<T> Div255RoundExt for T
+where
+    T: Div255Ext
+        + Copy
+        + core::ops::Add<Output = T>
+        + core::ops::Add<u16, Output = T>
+        + core::ops::Shr<u32, Output = T>,
+{
+    #[inline(always)]
+    fn div_255_round(self) -> Self {
+        let v = self + 128_u16;
+        (v + (v >> 8_u32)) >> 8_u32
+    }
+}
+
+/// Changed for nakkash (D226): the product of two vectors of 8-bit values
+/// over 255, widened, rounded to the nearest whole value ([`Div255RoundExt`]).
+#[inline(always)]
+pub(crate) fn normalized_mul_u8<S, V>(a: V, b: V) -> <V::Widened as SimdCombine<S>>::Combined
+where
+    S: Simd,
+    V: SimdWiden<S>,
+    V::Widened: SimdCombine<S>,
+    <V::Widened as SimdCombine<S>>::Combined: Div255RoundExt,
+{
+    let a = widen(a);
+    let b = widen(b);
+    (a * b).div_255_round()
 }
 
 pub(crate) trait NormalizedMulExt {

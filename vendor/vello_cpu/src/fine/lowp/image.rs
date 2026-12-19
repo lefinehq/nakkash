@@ -4,12 +4,16 @@
 use crate::fine::PosExt;
 use crate::fine::common::image::{ImagePainterData, extend_mode, sample};
 use crate::fine::macros::u8x16_painter;
+// Changed for nakkash (D226): each product of two 8-bit values is brought
+// back to 8 bits rounded to the nearest level (`div_255_round`,
+// `crate::util::normalized_mul_u8`), where it was rounded up.
+use crate::util::Div255RoundExt;
 use fearless_simd_macros::simd;
 use vello_common::encode::EncodedImage;
 use vello_common::fearless_simd::{f32x4, prelude::*, u8x16, u16x16};
 use vello_common::pixmap::Pixmap;
 use vello_common::simd::element_wise_splat;
-use vello_common::util::{Div255Ext, f32_to_u8, narrow, widen};
+use vello_common::util::{f32_to_u8, narrow, widen};
 
 /// A faster bilinear image renderer for the u8 pipeline.
 #[derive(Debug)]
@@ -98,9 +102,9 @@ impl<S: Simd> Iterator for BilinearImagePainter<'_, S> {
         let p01 = widen(sample(self.simd, &self.data, x_pos1, y_pos2));
         let p11 = widen(sample(self.simd, &self.data, x_pos2, y_pos2));
 
-        let ip1 = (p00 * fx_inv + p10 * fx).div_255();
-        let ip2 = (p01 * fx_inv + p11 * fx).div_255();
-        let res = narrow((ip1 * fy_inv + ip2 * fy).div_255());
+        let ip1 = (p00 * fx_inv + p10 * fx).div_255_round();
+        let ip2 = (p01 * fx_inv + p11 * fx).div_255_round();
+        let res = narrow((ip1 * fy_inv + ip2 * fy).div_255_round());
 
         self.data.cur_pos += self.data.image.x_advance;
 
@@ -228,9 +232,9 @@ impl<S: Simd> Iterator for PlainBilinearImagePainter<'_, S> {
         let p11 = widen(sample(self.simd, &self.data, x_pos2, self.y_pos2));
 
         // Bilinear interpolation
-        let ip1 = (p00 * fx_inv + p10 * fx).div_255();
-        let ip2 = (p01 * fx_inv + p11 * fx).div_255();
-        let res = narrow((ip1 * self.fy_inv + ip2 * self.fy).div_255());
+        let ip1 = (p00 * fx_inv + p10 * fx).div_255_round();
+        let ip2 = (p01 * fx_inv + p11 * fx).div_255_round();
+        let res = narrow((ip1 * self.fy_inv + ip2 * self.fy).div_255_round());
 
         self.cur_x_pos += self.advance;
 
