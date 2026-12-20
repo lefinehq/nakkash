@@ -3289,6 +3289,72 @@ pub static LIGHT_SWEEP: Registry = Registry {
     ],
 };
 
+/// The properties of `sphere-map`.
+pub static SPHERE_MAP: Registry = Registry {
+    kind: "sphere-map",
+    rows: &[
+        number(
+            "radius",
+            200.0,
+            Some((0.0, 10_000.0)),
+            "radius of the projected sphere in px",
+        ),
+        point(
+            "offset",
+            [0.0, 0.0],
+            &[],
+            false,
+            "centre of the projected sphere in px of the layer",
+        ),
+        number("rotation-x", 0.0, None, "sphere X rotation in degrees"),
+        number("rotation-y", 0.0, None, "sphere Y rotation in degrees"),
+        number("rotation-z", 0.0, None, "sphere Z rotation in degrees"),
+        number(
+            "light-intensity",
+            1.0,
+            Some((0.0, 100.0)),
+            "directional light intensity multiplier",
+        ),
+        color(
+            "light-color",
+            [1.0, 1.0, 1.0, 1.0],
+            "colour of the directional sphere light",
+        ),
+        number(
+            "light-height",
+            45.0,
+            Some((-90.0, 90.0)),
+            "elevation angle of the light above the horizon, in degrees",
+        ),
+        number(
+            "light-direction",
+            -45.0,
+            None,
+            "azimuth angle of the light in degrees",
+        ),
+        number("ambient", 0.2, Some((0.0, 10.0)), "ambient shading share"),
+        number("diffuse", 0.8, Some((0.0, 10.0)), "diffuse shading share"),
+        number(
+            "specular",
+            0.4,
+            Some((0.0, 10.0)),
+            "specular highlight strength",
+        ),
+        number(
+            "roughness",
+            0.05,
+            Some((0.0, 1.0)),
+            "surface roughness controlling specular spread, 0 to 1",
+        ),
+        number(
+            "metal",
+            0.5,
+            Some((0.0, 1.0)),
+            "how strongly specular reflections tint towards the surface colour, 0 to 1",
+        ),
+    ],
+};
+
 /// The properties of `shape-warp`.
 pub static SHAPE_WARP: Registry = Registry {
     kind: "shape-warp",
@@ -4910,7 +4976,7 @@ pub static SHAPES: [ItemKind; 18] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 100] = [
+pub static EFFECTS: [ItemKind; 101] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -5184,6 +5250,23 @@ pub static EFFECTS: [ItemKind; 100] = [
         pivots: None,
         timed: false,
         doc: "brightens or darkens the levels and moves them from or towards mid grey",
+    },
+    ItemKind {
+        name: "sphere-map",
+        role: Role::Effect,
+        registry: &SPHERE_MAP,
+        primary: Primary::Property("radius"),
+        settings: &[SettingSpec {
+            name: "render",
+            choices: &["full", "outside", "inside"],
+            default: "full",
+            doc: "which hemisphere of the sphere to render",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "wraps the layer equirectangularly onto a lit, rotatable 3D sphere",
     },
     ItemKind {
         name: "shape-warp",

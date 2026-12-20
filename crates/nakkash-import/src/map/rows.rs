@@ -959,6 +959,7 @@ const LENS_FIELDS: &[(i64, &str)] = &[(1, "horizontal"), (2, "vertical"), (3, "d
 const LENS_GROWTHS: &[(i64, &str)] = &[(1, "off"), (2, "2x"), (3, "4x")];
 const GRID_SIZES: &[(i64, &str)] = &[(1, "corner"), (2, "width"), (3, "width-height")];
 const GRID_DRAWS: &[(i64, &str)] = &[(0, "lines"), (1, "cells")];
+const SPHERE_RENDER: &[(i64, &str)] = &[(1, "full"), (2, "outside"), (3, "inside")];
 const WARP_STYLES: &[(i64, &str)] = &[
     (1, "arc"),
     (2, "arc-lower"),
@@ -6689,6 +6690,43 @@ pub(super) static KINDS: &[Kind] = &[
             on: checked,
             off_rows: &TURBULENT_NOISE_APART,
         }),
+    },
+    Kind {
+        match_name: "CC Sphere",
+        item: "sphere-map",
+        table: &EFFECTS,
+        rows: &[
+            row("CC Sphere-0000", To::Ignore("the layer the effect reads, its own"), Number, Absent),
+            row("CC Sphere-0001", To::Ignore("a group of parameters"), Number, Absent),
+            row("CC Sphere-0002", To::Prop("rotation-x"), Number, Parameter),
+            row("CC Sphere-0003", To::Prop("rotation-y"), Number, Parameter),
+            row("CC Sphere-0004", To::Prop("rotation-z"), Number, Parameter),
+            row("CC Sphere-0026", To::Ignore("rotation order"), Number, Absent),
+            row("CC Sphere-0005", To::Ignore("a group of parameters"), Number, Absent),
+            row("CC Sphere-0006", To::Prop("radius"), Number, Parameter),
+            row("CC Sphere-0007", To::Prop("offset"), Point, SourceCentre),
+            row("CC Sphere-0008", To::Setting("render", SPHERE_RENDER), Number, Absent),
+            row("CC Sphere-0009", To::Ignore("a group of parameters"), Number, Absent),
+            row("CC Sphere-0010", To::Prop("light-intensity"), Percent, Parameter),
+            row("CC Sphere-0011", To::Prop("light-color"), Color, Parameter),
+            row("CC Sphere-0012", To::Prop("light-height"), Number, Parameter),
+            row("CC Sphere-0013", To::Prop("light-direction"), Number, Parameter),
+            row("CC Sphere-0014", To::Ignore("a group of parameters"), Number, Absent),
+            row("CC Sphere-0015", To::Ignore("a group of parameters"), Number, Absent),
+            row("CC Sphere-0016", To::Prop("ambient"), Percent, Parameter),
+            row("CC Sphere-0017", To::Prop("diffuse"), Percent, Parameter),
+            row("CC Sphere-0018", To::Prop("specular"), Percent, Parameter),
+            row("CC Sphere-0019", To::Prop("roughness"), Number, Parameter),
+            row("CC Sphere-0020", To::Prop("metal"), Percent, Parameter),
+            row("CC Sphere-0021", To::Ignore("reflective share"), Number, Absent),
+            row("CC Sphere-0022", To::Ignore("reflection map layer"), Number, Absent),
+            row("CC Sphere-0023", To::Ignore("internal shadows"), Number, Absent),
+            row("CC Sphere-0024", To::Ignore("transparency falloff"), Number, Absent),
+            row("CC Sphere-0025", To::Ignore("a group of parameters"), Number, Absent),
+            row("ADBE Force CPU GPU", To::Ignore("where the original renders it"), Number, Absent),
+        ],
+        parts: &[],
+        switch: None,
     },
     Kind {
         match_name: "ADBE WRPMESH",

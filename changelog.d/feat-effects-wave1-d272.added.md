@@ -1,0 +1,1 @@
+- Add `sphere-map` effect projecting a layer equirectangularly onto a lit, rotatable 3D sphere (D272).

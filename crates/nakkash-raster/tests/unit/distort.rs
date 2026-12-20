@@ -1267,3 +1267,49 @@ fn tiler_repeats_layer_at_half_scale() {
     // At scale 0.5 about (0, 0), quadrant (32..48, 32..48) wraps into (0..32, 0..32) red!
     assert!(tiled.data()[38 * 64 + 38][0] > 0.9);
 }
+
+#[test]
+fn sphere_map_projects_inside_radius_and_clears_outside() {
+    let base = Pixels::made(64, 64, |i| {
+        let (x, y) = (i % 64, i / 64);
+        [x as f32 / 63.0, y as f32 / 63.0, 0.8, 1.0]
+    });
+    let space = Space {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        ..Space::default()
+    };
+    let mut cleared = base.clone();
+    let zero_vals = [
+        ParamValue::Number(0.0),
+        ParamValue::Point([32.0, 32.0]),
+        ParamValue::Number(0.0),
+        ParamValue::Number(0.0),
+        ParamValue::Number(0.0),
+        ParamValue::Number(1.0),
+        ParamValue::Color(crate::Color::WHITE),
+        ParamValue::Number(45.0),
+        ParamValue::Number(0.0),
+        ParamValue::Number(0.2),
+        ParamValue::Number(0.8),
+        ParamValue::Number(0.0),
+        ParamValue::Number(0.5),
+        ParamValue::Number(0.5),
+        ParamValue::Choice(0),
+    ];
+    sphere_map(&mut cleared, &zero_vals, &space);
+    assert!(cleared.data().iter().all(|p| p[3] == 0.0));
+
+    let mut lit = base.clone();
+    let mut vals = zero_vals;
+    vals[0] = ParamValue::Number(20.0);
+    sphere_map(&mut lit, &vals, &space);
+    // Corner (0, 0) lies outside radius 20 and becomes transparent; centre (32, 32) is opaque and lit.
+    assert_eq!(lit.data()[0][3], 0.0);
+    assert!(lit.data()[32 * 64 + 32][3] > 0.99);
+    assert!(lit.data()[32 * 64 + 32][2] > 0.1);
+
+    let mut rotated = base.clone();
+    vals[3] = ParamValue::Number(90.0);
+    sphere_map(&mut rotated, &vals, &space);
+    assert_ne!(rotated, lit);
+}

@@ -2395,3 +2395,110 @@ pub(crate) fn shape_warp(pixels: &mut Pixels, values: &[ParamValue], space: &Spa
         Some([cx + ox * hw, cy + oy * hh])
     });
 }
+
+/// `sphere-map`: projects the layer equirectangularly onto a 3D sphere of
+/// `radius` centred at `offset`, rotated by `(rotation-x, rotation-y,
+/// rotation-z)` and shaded with Blinn-Phong lighting.
+pub(crate) fn sphere_map(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let radius = number(values, 0);
+    if radius <= 1e-3 {
+        pixels.data_mut().fill([0.0; 4]);
+        return;
+    }
+    let offset = point(values, 1);
+    let rx = number(values, 2).to_radians();
+    let ry = number(values, 3).to_radians();
+    let rz = number(values, 4).to_radians();
+    let light_intensity = number(values, 5).max(0.0);
+    let light_color = crate::colour::rgb(values, 6);
+    let light_elev = number(values, 7).clamp(-90.0, 90.0).to_radians();
+    let light_dir = number(values, 8).to_radians();
+    let ambient = number(values, 9).max(0.0);
+    let diffuse = number(values, 10).max(0.0);
+    let specular = number(values, 11).max(0.0);
+    let roughness = number(values, 12).clamp(0.005, 1.0);
+    let metal = number(values, 13).clamp(0.0, 1.0);
+    let render_mode = choice(values, 14);
+
+    let Some(bounds) = space.bounds else {
+        return;
+    };
+    let w = (bounds.x1 - bounds.x0) as f32;
+    let h = (bounds.y1 - bounds.y0) as f32;
+    if w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    let x0 = bounds.x0 as f32;
+    let y0 = bounds.y0 as f32;
+    let to: Affine = space.transform;
+    let back = to.inverse();
+    if !back.as_coeffs().iter().all(|c| c.is_finite()) {
+        return;
+    }
+
+    let (sx_r, cx_r) = (-rx).sin_cos();
+    let (sy_r, cy_r) = (-ry).sin_cos();
+    let (sz_r, cz_r) = (-rz).sin_cos();
+
+    let (sin_e, cos_e) = light_elev.sin_cos();
+    let (sin_d, cos_d) = light_dir.sin_cos();
+    let lx = cos_e * sin_d;
+    let ly = -cos_e * cos_d;
+    let lz = sin_e.max(0.05);
+    let hx = lx;
+    let hy = ly;
+    let hz = lz + 1.0;
+    let hlen = (hx * hx + hy * hy + hz * hz).sqrt().max(1e-6);
+    let half_vec = [hx / hlen, hy / hlen, hz / hlen];
+    let shininess = (2.0 / (roughness * roughness)).clamp(2.0, 256.0);
+
+    let source = pixels.clone();
+    let width = usize::from(source.width());
+    let drawn = Pixels::made(source.width(), source.height(), |i| {
+        let px = i % width;
+        let py = i / width;
+        let at = back * Point::new(px as f64 + 0.5, py as f64 + 0.5);
+        let nx = (at.x as f32 - offset[0]) / radius;
+        let ny = (at.y as f32 - offset[1]) / radius;
+        let r2 = nx * nx + ny * ny;
+        if r2 >= 1.0 {
+            return [0.0; 4];
+        }
+        let nz_front = (1.0 - r2).sqrt();
+        let nz = if render_mode == 2 { -nz_front } else { nz_front };
+        // Inverse Euler Z -> Y -> X rotation to map sphere point to texture space
+        let (x1, y1, z1) = (nx * cz_r - ny * sz_r, nx * sz_r + ny * cz_r, nz);
+        let (x2, y2, z2) = (x1 * cy_r + z1 * sy_r, y1, -x1 * sy_r + z1 * cy_r);
+        let (tx, ty, tz) = (x2, y2 * cx_r - z2 * sx_r, y2 * sx_r + z2 * cx_r);
+
+        let u = (tx.atan2(tz) / std::f32::consts::TAU + 0.5).rem_euclid(1.0);
+        let v = (ty.clamp(-1.0, 1.0).asin() / std::f32::consts::PI + 0.5).clamp(0.0, 1.0);
+        let there = to * Point::new(f64::from(x0 + u * w), f64::from(y0 + v * h));
+        let sampled = source.sample_repeating(there.x, there.y);
+        let a = sampled[3];
+        if a <= 1e-6 {
+            return [0.0; 4];
+        }
+        let inv_a = 1.0 / a;
+        let base = [
+            (sampled[0] * inv_a).clamp(0.0, 1.0),
+            (sampled[1] * inv_a).clamp(0.0, 1.0),
+            (sampled[2] * inv_a).clamp(0.0, 1.0),
+        ];
+        let shade_nz = nz_front;
+        let ndotl = (nx * lx + ny * ly + shade_nz * lz).max(0.0);
+        let ndoth = (nx * half_vec[0] + ny * half_vec[1] + shade_nz * half_vec[2]).max(0.0);
+        let spec = ndoth.powf(shininess) * specular * light_intensity;
+        let diff = (ambient + diffuse * ndotl * light_intensity).max(0.0);
+        let mut out = [0.0f32; 4];
+        for c in 0..3 {
+            let spec_tint = 1.0 - metal + metal * base[c];
+            let lit = (base[c] * diff * light_color[c] + spec * spec_tint * light_color[c])
+                .clamp(0.0, 1.0);
+            out[c] = lit * a;
+        }
+        out[3] = a;
+        out
+    });
+    *pixels = drawn;
+}

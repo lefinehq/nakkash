@@ -3603,6 +3603,227 @@ expression: text
       "timed": false
     },
     {
+      "name": "sphere-map",
+      "role": "effect",
+      "doc": "wraps the layer equirectangularly onto a lit, rotatable 3D sphere",
+      "primary": {
+        "property": "radius"
+      },
+      "properties": [
+        {
+          "name": "radius",
+          "type": "number",
+          "rest": {
+            "value": "200"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "radius of the projected sphere in px"
+        },
+        {
+          "name": "offset",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "centre of the projected sphere in px of the layer"
+        },
+        {
+          "name": "rotation-x",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "sphere X rotation in degrees"
+        },
+        {
+          "name": "rotation-y",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "sphere Y rotation in degrees"
+        },
+        {
+          "name": "rotation-z",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "sphere Z rotation in degrees"
+        },
+        {
+          "name": "light-intensity",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "directional light intensity multiplier"
+        },
+        {
+          "name": "light-color",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFFF"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "colour of the directional sphere light"
+        },
+        {
+          "name": "light-height",
+          "type": "number",
+          "rest": {
+            "value": "45"
+          },
+          "components": [],
+          "range": [
+            -90.0,
+            90.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "elevation angle of the light above the horizon, in degrees"
+        },
+        {
+          "name": "light-direction",
+          "type": "number",
+          "rest": {
+            "value": "-45"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "azimuth angle of the light in degrees"
+        },
+        {
+          "name": "ambient",
+          "type": "number",
+          "rest": {
+            "value": "0.2"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "ambient shading share"
+        },
+        {
+          "name": "diffuse",
+          "type": "number",
+          "rest": {
+            "value": "0.8"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "diffuse shading share"
+        },
+        {
+          "name": "specular",
+          "type": "number",
+          "rest": {
+            "value": "0.4"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "specular highlight strength"
+        },
+        {
+          "name": "roughness",
+          "type": "number",
+          "rest": {
+            "value": "0.05"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "surface roughness controlling specular spread, 0 to 1"
+        },
+        {
+          "name": "metal",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how strongly specular reflections tint towards the surface colour, 0 to 1"
+        }
+      ],
+      "settings": [
+        {
+          "name": "render",
+          "choices": [
+            "full",
+            "outside",
+            "inside"
+          ],
+          "default": "full",
+          "doc": "which hemisphere of the sphere to render"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "shape-warp",
       "role": "effect",
       "doc": "deforms a layer with parametric arc, arch, bulge, flag, wave, fisheye, or twist envelopes",
