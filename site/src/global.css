@@ -13,3 +13,5 @@
 @import "./styles/light.css";
 @import "./styles/brand.css";
 @import "./styles/docs.css";
+/* trial, 2026-12-20 (REMOVE once Fatih picks): the docs' VoidZero terminal takes, ?dx=1|2|3 */
+@import "./styles/docs-dx.css";

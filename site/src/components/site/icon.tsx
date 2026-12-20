@@ -2,7 +2,7 @@ import sprite from "~/assets/icons.svg?raw";
 
 // Phosphor 2.1.1 fill glyphs (MIT, ~/assets/icons-ph/LICENSE-phosphor.txt), as the nav and the Engine cards inline them.
 const PH = import.meta.glob<string>("../../assets/icons-ph/*-fill.svg", { query: "?raw", import: "default", eager: true });
-const fill = (n: string) => PH[`../../assets/icons-ph/${n}-fill.svg`]?.replace("<svg ", '<svg class="ix" aria-hidden="true" ').replace(' fill="currentColor"', "");
+export const fill = (n: string) => PH[`../../assets/icons-ph/${n}-fill.svg`]?.replace("<svg ", '<svg class="ix" aria-hidden="true" ').replace(' fill="currentColor"', "");
 
 /** A Phosphor icon from the inline sprite (`~/assets/icons.svg`), sized by font-size. */
 export const Icon = (props: { n: string; class?: string }) => (

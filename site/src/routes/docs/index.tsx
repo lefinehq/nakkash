@@ -24,7 +24,10 @@ export default component$(() => {
       <section class="doc-home" aria-label="Sections" data-pagefind-ignore>
         {sections.value.map((s) => (
           <div class="doc-home-cell" key={s.label}>
-            <p class="label">// {s.label}</p>
+            <p class="label">
+              <span class="dg-sl">{"// "}</span>
+              {s.label}
+            </p>
             <h2>{s.title}</h2>
             <ul>
               {s.items.map((i) => (

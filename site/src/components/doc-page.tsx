@@ -1,5 +1,9 @@
 import { component$, Slot } from "@builder.io/qwik";
 import type { Page } from "~/content/page";
+import { fill } from "~/components/site/icon";
+
+/** The docs trial's (?dx=1|2) eyebrow glyph per section, on the landing's ice key tile; hidden without a take. */
+const GROUP_ICON: Record<string, string> = { guide: "book-open", reference: "terminal-window", design: "bezier-curve", plans: "list-checks" };
 
 const ARROW_L = <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg>;
 const ARROW_R = <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg>;
@@ -18,8 +22,10 @@ export const DocPage = component$((props: { page: Page }) => {
         <article {...(page.search ? { "data-pagefind-body": "" } : {})}>
           <header class="doc-header">
             {page.group && (
-              <p class="label" data-pagefind-ignore>
-                // {page.group.toLowerCase()}
+              <p class="label doc-group" data-pagefind-ignore>
+                <span class="dg-sl">{"// "}</span>
+                <span class="eb-t" aria-hidden="true" dangerouslySetInnerHTML={fill(GROUP_ICON[page.group.toLowerCase()] ?? "stack")} />
+                <span class="dg-t">{page.group.toLowerCase()}</span>
               </p>
             )}
             <h1 data-pagefind-meta="title" data-authored>
@@ -33,7 +39,7 @@ export const DocPage = component$((props: { page: Page }) => {
             )}
           </header>
           {toc.length > 2 && (
-            <details class="toc-inline" data-pagefind-ignore>
+            <details class="toc-inline" id="toc-local" data-pagefind-ignore>
               <summary>On this page</summary>
               <TocList toc={toc} />
             </details>

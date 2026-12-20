@@ -16,11 +16,13 @@ export default component$(() => {
     async () => {
       const { start } = await import("~/behaviour/docs");
       start();
+      // the docs trial's takes (?dx=1|2|3, REMOVE with it): panels, the running terminal, the local bar
+      if (document.documentElement.dataset.dx) (await import("~/behaviour/docs-dx")).startDx(document.documentElement.dataset.dx);
     },
     { strategy: "document-ready" },
   );
   return (
-    <div class="wrap">
+    <div class="wrap docs-wrap">
       <div class={["docs", open.value && "nav-open"]}>
         <button
           class="nav-toggle"
@@ -33,6 +35,14 @@ export default component$(() => {
             <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" />
           </svg>
           {open.value ? "Close" : "Menu"}
+        </button>
+        {/* Trial (?dx=1|2|3, REMOVE with it): VitePress's local bar puts "On this page" on the Menu bar's right; it
+            opens the page's own list (behaviour/docs-dx.ts). Hidden without a take. */}
+        <button class="nav-toc" type="button" aria-expanded="false" aria-controls="toc-local">
+          On this page
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path d="M6 3.5 10.5 8 6 12.5" />
+          </svg>
         </button>
         <nav id="sidebar" class="sidebar" aria-label="Documentation">
           {nav.value.map((group) => (

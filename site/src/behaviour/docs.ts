@@ -78,7 +78,7 @@ function films() {
   }
 }
 
-const CHECK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 8.5l3 3 7-7"/></svg>';
+const CHECK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 8.5l3 3 7-7"/></svg><span class="code-copy-t">Copied</span>';
 
 /** Copy buttons on code blocks; tabs over code; "On this page" follows. */
 function docs() {

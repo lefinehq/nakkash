@@ -65,11 +65,37 @@ export function fenceInfo(info: string) {
   return { lang, title, tab, lines };
 }
 
-/** Highlighted code, one `.line` span per line, marked lines `.hl`. */
+/**
+ * How each line of a terminal session reads, for the docs' terminal treatment (presentation only: the text is
+ * untouched, a class per line says what it is). A shell fence is all commands: each line is a command (`cmd`), the
+ * line after one ending in a backslash continues it (`cont`), `#` starts a comment (`cmt`). A plain fence is a session only
+ * when a line starts with the prompt the author typed (`$ `): those lines are commands (`own`: the `$` is theirs),
+ * the rest output (`out`). Anything else is not a session (`null`).
+ */
+export function sessionLines(text: string, lang: string): string[] | null {
+  const name = ALIASES[lang] ?? lang;
+  const lines = text.split("\n");
+  const shell = name === "sh";
+  if (!shell && !((name === "text" || name === "") && lines.some((l) => l.startsWith("$ ")))) return null;
+  let cont = false;
+  return lines.map((l) => {
+    let kind: string;
+    if (!l.trim()) kind = "blank";
+    else if (cont) kind = "cont";
+    else if (shell) kind = l.trimStart().startsWith("#") ? "cmt" : "cmd";
+    else kind = l.startsWith("$ ") ? "cmd own" : "out";
+    cont = (kind === "cmd" || kind === "cmd own" || kind === "cont") && /\\\s*$/.test(l);
+    return kind;
+  });
+}
+
+/** Highlighted code, one `.line` span per line, marked lines `.hl`, session lines classed by `sessionLines`. */
 export function highlight(code: string, lang: string, marked = new Set<number>()): string {
   const name = ALIASES[lang] ?? lang;
   const known = (LANGS as readonly string[]).includes(name);
   const text = code.replace(/\n$/, "");
+  const kinds = sessionLines(text, lang);
+  const ln = (i: number) => (kinds ? kinds[i].split(" ").map((k) => `ln-${k}`) : []);
   if (highlighter && known) {
     return highlighter.codeToHtml(text, {
       lang: name,
@@ -79,6 +105,7 @@ export function highlight(code: string, lang: string, marked = new Set<number>()
         {
           line(node, line) {
             if (marked.has(line)) this.addClassToHast(node, "hl");
+            for (const c of ln(line - 1)) this.addClassToHast(node, c);
           },
         },
       ],
@@ -86,14 +113,27 @@ export function highlight(code: string, lang: string, marked = new Set<number>()
   }
   const lines = text
     .split("\n")
-    .map((l, i) => `<span class="line${marked.has(i + 1) ? " hl" : ""}">${escapeHtml(l)}</span>`)
+    .map((l, i) => {
+      const cls = ["line", ...(marked.has(i + 1) ? ["hl"] : []), ...ln(i)].join(" ");
+      // the author's own prompt gets its own span, so a terminal can colour it; the line's text stays the same
+      const body = kinds?.[i] === "cmd own" ? `<span class="pr">$ </span>${escapeHtml(l.slice(2))}` : escapeHtml(l);
+      return `<span class="${cls}">${body}</span>`;
+    })
     .join("\n");
   return `<pre class="shiki plain"><code>${lines}</code></pre>`;
 }
 
 const COPY =
   '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 3.5v-.5A1.5 1.5 0 0 0 9 1.5H3A1.5 1.5 0 0 0 1.5 3v6A1.5 1.5 0 0 0 3 10.5h.5"/></svg>';
-const copyButton = `<button type="button" class="code-copy" data-copy aria-label="Copy the code">${COPY}</button>`;
+// the word beside the icon shows only in the docs trial's takes that carry it (?dx=1, styles/docs-dx.css)
+const copyButton = `<button type="button" class="code-copy" data-copy aria-label="Copy the code">${COPY}<span class="code-copy-t">Copy</span></button>`;
+
+/**
+ * The docs trial's (?dx) frame around a terminal: `.code-bg` is the colour panel a take may set the terminal on
+ * (its light is painted into it later, absolutely placed, so nothing moves), `.code-term` the terminal itself. With
+ * no trial both lay out as nothing (`display: none` and `display: contents`, styles/docs.css), so the block is as it was.
+ */
+const BG = '<span class="code-bg" aria-hidden="true"></span>';
 
 /** A code block: a header with its file name or language and a copy button. */
 export function codeBlock(code: string, info: string): string {
@@ -101,7 +141,8 @@ export function codeBlock(code: string, info: string): string {
   const name = ALIASES[f.lang] ?? f.lang;
   const label = f.title ?? LABELS[name] ?? name.toUpperCase();
   const kind = f.title ? "file" : name === "sh" ? "terminal" : name === "text" ? "output" : "code";
-  return `<figure class="code code-${kind}" data-lang="${escapeHtml(name)}"><figcaption><span class="code-label">${escapeHtml(label)}</span>${copyButton}</figcaption>${highlight(code, f.lang, f.lines)}</figure>`;
+  const session = sessionLines(code.replace(/\n$/, ""), f.lang) ? " data-session" : "";
+  return `<figure class="code code-${kind}" data-lang="${escapeHtml(name)}"${session}>${BG}<div class="code-term term"><figcaption><span class="code-label">${escapeHtml(label)}</span>${copyButton}</figcaption>${highlight(code, f.lang, f.lines)}</div></figure>`;
 }
 
 let tabGroup = 0;
@@ -120,7 +161,8 @@ export function tabbedBlock(fences: { code: string; info: string }[]): string {
       return `<div class="code-panel" role="tabpanel" id="panel-${g}-${i}" aria-labelledby="tab-${g}-${i}"${i ? " hidden" : ""}>${highlight(x.code, f.lang, f.lines)}</div>`;
     })
     .join("");
-  return `<figure class="code code-tabs" data-tabs><figcaption><span role="tablist" class="code-tablist">${head}</span>${copyButton}</figcaption>${panels}</figure>`;
+  const session = fences.every((x) => sessionLines(x.code.replace(/\n$/, ""), fenceInfo(x.info).lang)) ? " data-session" : "";
+  return `<figure class="code code-tabs" data-tabs${session}>${BG}<div class="code-term term"><figcaption><span role="tablist" class="code-tablist">${head}</span>${copyButton}</figcaption>${panels}</div></figure>`;
 }
 
 export const md: Markdown = new MarkdownIt({
