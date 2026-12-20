@@ -110,23 +110,8 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px 40px; }
 .hero p { margin: 0 0 28px; max-width: 56ch; text-wrap: balance; }
 .hero-cta { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 
-/* the emissive horizon: a dark planet with a white-hot rim blooming into the hue; it spills onto the window's top edge */
+/* the stage; its light is the edge light on its top edge (styles/light.css) */
 .stage-wrap { position: relative; margin-top: 64px; isolation: isolate; }
-/* drawn with gradients only (no blurred shadows, no animated mask): it rasterises once on its own layer; the hot spot
-   that follows the pointer is a separate composited layer moved by transform */
-/* d2d: the mask used to sit on .hz and is clipped to .hz's box, so the bloom and rim above its top edge were cut on a
-   straight line (a 125-level step at 1440). Now only the planet disc is masked (inside its own box, where the disc
-   is transparent above the rim anyway); bloom and rim are free ellipses. No big will-change layer, no own grain (the page grain covers it). */
-.hz { position: absolute; z-index: -1; left: 50%; top: -50px; width: 2100px; height: 1000px; margin-left: -1050px; pointer-events: none;
-  --hzm: radial-gradient(var(--hzw, 640px) var(--hzh, 420px) at 50% 0%, #000 22%, rgb(0 0 0 / .62) 48%, rgb(0 0 0 / .25) 72%, rgb(0 0 0 / .06) 90%, transparent); }
-.hz > div { position: absolute; }
-.hz-body { inset: 0; -webkit-mask: var(--hzm); mask: var(--hzm); background: radial-gradient(closest-side, var(--bg) 0 91.6%, oklch(0.6 0.16 258 / .22) 94.6%, oklch(0.8 0.12 245 / .75) 95.25%, #fff 95.45%, oklch(0.86 0.09 240 / .9) 95.75%, oklch(0.72 0.15 250 / .4) 96.8%, oklch(0.62 0.17 258 / .12) 98.4%, transparent 100%); }
-/* d2d: bloom and rim fall off as (1 - r^2)^2 in ten stops: no slope kink inside (kinks read as lines, Mach bands), zero slope at the edge */
-/* on the black ground (2026-12-19) the bloom is shorter (300 px, was 360) and falls as (1 - r^2)^3 from .40 (was ^2 from .42):
-   the same light at the rim, but it no longer lifts the black around the buttons into a blue fog patch */
-.hz-bloom { left: 50%; top: -110px; width: 1400px; height: 300px; margin-left: -700px; background: radial-gradient(50% 50% at 50% 50%, oklch(0.7 0.155 254 / 0.400) 0%, oklch(0.7 0.155 254 / 0.388) 10%, oklch(0.7 0.155 254 / 0.354) 20%, oklch(0.7 0.155 254 / 0.301) 30%, oklch(0.7 0.155 254 / 0.237) 40%, oklch(0.7 0.155 254 / 0.169) 50%, oklch(0.7 0.155 254 / 0.105) 60%, oklch(0.7 0.155 254 / 0.053) 70%, oklch(0.7 0.155 254 / 0.019) 80%, oklch(0.7 0.155 254 / 0.003) 90%, transparent 100%); animation: breathe 10s var(--ease) infinite alternate; will-change: opacity; }
-.hz-rim { left: 50%; top: -38px; width: 640px; height: 90px; margin-left: -320px; background: radial-gradient(50% 50% at 50% 50%, rgb(228 238 255 / 0.550) 0%, rgb(228 238 255 / 0.539) 10%, rgb(228 238 255 / 0.507) 20%, rgb(228 238 255 / 0.455) 30%, rgb(228 238 255 / 0.388) 40%, rgb(228 238 255 / 0.309) 50%, rgb(228 238 255 / 0.225) 60%, rgb(228 238 255 / 0.143) 70%, rgb(228 238 255 / 0.071) 80%, rgb(228 238 255 / 0.020) 90%, transparent 100%); transform: translateX(var(--dx, 0px)); transition: transform 1.2s var(--ease); will-change: transform; }
-@keyframes breathe { from { opacity: .72 } to { opacity: 1 } }
 /* ---------- the editor (d2d): one stage, the text edited where it is, quiet controls on the stage.
    A (d2b): a floating bar over the stage's foot. B (d2e): everything on the stage itself. ---------- */
 .win { position: relative; padding: 10px; border-radius: var(--r-win); background: var(--win); text-align: left; box-shadow: inset 0 0 0 1px var(--line), var(--lip); }
@@ -300,7 +285,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px 40px; }
   main { padding: 0 14px 40px; }
   :root { --fs-h1: 44px; --fs-h2: 34px; --fs-b: 16px; }
   .hero { padding-top: 28px; } .hero h1 { line-height: 1.08; }
-  .stage-wrap { margin-top: 48px; } .hz { width: 1000px; height: 600px; margin-left: -500px; top: -30px; --hzw: 190px; --hzh: 300px; } .hz-bloom { width: 700px; margin-left: -350px; } .hz-rim { width: 360px; margin-left: -180px; }
+  .stage-wrap { margin-top: 48px; }
   .sec { padding-top: 96px; }
   .hero::before, .sec::before { width: 760px; }
 }
@@ -310,7 +295,6 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px 40px; }
   @view-transition { navigation: none; }
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
   .press, .press:active, .hoverpill, .tile canvas, .tile:hover canvas, .ed .q, .ed .peek, .menu { transform: none !important; transition: opacity .3s ease, background-color .3s ease, color .3s ease, box-shadow .3s ease !important; }
-  .hz-bloom { animation: none !important; opacity: .85; } .hz-rim { transition: none; transform: none !important; }
   .reveal { transform: none !important; }
 }
 
