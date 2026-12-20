@@ -6470,6 +6470,146 @@ pub static SHADOW: Registry = Registry {
     ],
 };
 
+/// The colour a glow finish lays by default, the original styles' pale
+/// yellow (255, 255, 190).
+const GLOW_COLOR: [f64; 4] = [1.0, 1.0, 190.0 / 255.0, 1.0];
+
+/// The properties of an outline finish ([D226]): a band of `size` px along
+/// the layer's edge where it lands, outside, inside or centred on it.
+///
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+pub static OUTLINE: Registry = Registry {
+    kind: "outline",
+    rows: &[
+        number(
+            "size",
+            3.0,
+            Some((0.0, 4_000.0)),
+            "how wide the band is, in px where the layer lands",
+        ),
+        color("color", [1.0, 0.0, 0.0, 1.0], "the band's colour"),
+        opacity("the band's opacity, 0 to 1"),
+    ],
+};
+
+/// The properties of an inset shadow ([D226]): the layer's outside, moved
+/// `distance` px towards `direction`, choked and blurred, laid on the layer's
+/// own pixels where it lands.
+///
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+pub static INSET_SHADOW: Registry = Registry {
+    kind: "inset-shadow",
+    rows: &[
+        color("color", [0.0, 0.0, 0.0, 1.0], "the shadow's colour"),
+        number(
+            "opacity",
+            0.75,
+            Some((0.0, 1.0)),
+            "the shadow's opacity, 0 to 1",
+        ),
+        number(
+            "direction",
+            150.0,
+            None,
+            "where the shadow falls, in degrees clockwise from up",
+        ),
+        number(
+            "distance",
+            5.0,
+            Some((0.0, 4_000.0)),
+            "how far the shadow falls inside the layer, in px where the layer lands",
+        ),
+        number(
+            "size",
+            5.0,
+            Some((0.0, 4_000.0)),
+            "how far the shadow's edge blurs, in px where the layer lands",
+        ),
+        number(
+            "choke",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much of `size` grows the shadow's outline before it blurs, 0 to 1",
+        ),
+        number(
+            "noise",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much the shadow's opacity jitters, 0 to 1, by a fixed pattern",
+        ),
+    ],
+};
+
+/// The properties of an inner glow ([D226]): a soft band from the layer's
+/// edge inwards, or from its middle outwards, laid on its own pixels.
+///
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+pub static INNER_GLOW: Registry = Registry {
+    kind: "inner-glow",
+    rows: &[
+        number(
+            "size",
+            5.0,
+            Some((0.0, 4_000.0)),
+            "how far the glow reaches into the layer, in px where the layer lands",
+        ),
+        color("color", GLOW_COLOR, "the glow's colour"),
+        number(
+            "opacity",
+            0.75,
+            Some((0.0, 1.0)),
+            "the glow's opacity, 0 to 1",
+        ),
+        number(
+            "choke",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much of `size` the glow holds at full strength before it fades, 0 to 1",
+        ),
+        number(
+            "noise",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much the glow's opacity jitters, 0 to 1, by a fixed pattern",
+        ),
+    ],
+};
+
+/// The properties of an outer glow ([D226]): the layer's outline, spread and
+/// blurred, laid under it where it lands.
+///
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+pub static OUTER_GLOW: Registry = Registry {
+    kind: "outer-glow",
+    rows: &[
+        number(
+            "size",
+            5.0,
+            Some((0.0, 4_000.0)),
+            "how far the glow reaches out of the layer, in px where the layer lands",
+        ),
+        color("color", GLOW_COLOR, "the glow's colour"),
+        number(
+            "opacity",
+            0.75,
+            Some((0.0, 1.0)),
+            "the glow's opacity, 0 to 1",
+        ),
+        number(
+            "spread",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much of `size` grows the glow's outline before it blurs, 0 to 1",
+        ),
+        number(
+            "noise",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much the glow's opacity jitters, 0 to 1, by a fixed pattern",
+        ),
+    ],
+};
+
 /// A finish's `mode`: one of the layer blend modes, [`crate::BLEND_MODES`],
 /// from `default`.
 const fn finish_mode(default: &'static str, doc: &'static str) -> SettingSpec {
@@ -6500,7 +6640,7 @@ pub static EFFECT_COMMON: Registry = Registry {
 /// whether it lies under its layer or over it.
 ///
 /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
-pub static FINISH: [ItemKind; 2] = [
+pub static FINISH: [ItemKind; 6] = [
     ItemKind {
         name: "overlay",
         role: Role::Over,
@@ -6541,6 +6681,87 @@ pub static FINISH: [ItemKind; 2] = [
         doc: "casts the layer's outline, as it lands, under the layer: moved, blurred, \
               coloured and laid by its own mode",
     },
+    ItemKind {
+        name: "outer-glow",
+        role: Role::Under,
+        registry: &OUTER_GLOW,
+        primary: Primary::Property("size"),
+        settings: &[finish_mode(
+            "screen",
+            "how the glow lays on what is below the layer, one of the layer blend modes",
+        )],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "spreads and blurs the layer's outline, as it lands, under the layer, \
+              coloured and laid by its own mode",
+    },
+    ItemKind {
+        name: "inset-shadow",
+        role: Role::Over,
+        registry: &INSET_SHADOW,
+        primary: Primary::Property("distance"),
+        settings: &[finish_mode(
+            "multiply",
+            "how the shadow lays on the layer's pixels, one of the layer blend modes",
+        )],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "lays the layer's outside, moved, choked and blurred, on the layer's pixels \
+              where it lands, keeping its alpha",
+    },
+    ItemKind {
+        name: "inner-glow",
+        role: Role::Over,
+        registry: &INNER_GLOW,
+        primary: Primary::Property("size"),
+        settings: &[
+            finish_mode(
+                "screen",
+                "how the glow lays on the layer's pixels, one of the layer blend modes",
+            ),
+            SettingSpec {
+                name: "source",
+                choices: &["edge", "center"],
+                default: "edge",
+                doc: "`edge` glows from the layer's edge inwards, `center` from its middle \
+                      out to the edge",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "lays a soft band of colour along the inside of the layer's edge, or out from \
+              its middle, on its pixels where it lands, keeping its alpha",
+    },
+    ItemKind {
+        name: "outline",
+        role: Role::Over,
+        registry: &OUTLINE,
+        primary: Primary::Property("size"),
+        settings: &[
+            finish_mode(
+                "normal",
+                "how the band lays on the layer, one of the layer blend modes",
+            ),
+            SettingSpec {
+                name: "position",
+                choices: &["outside", "inside", "center"],
+                default: "outside",
+                doc: "where the band lies: outside the layer's edge, inside it, or centred on it",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "draws a band of colour along the layer's edge where it lands, on top of \
+              the layer and its other finishes",
+    },
 ];
 
 /// The shape item kind called `name`, if there is one.
@@ -6567,9 +6788,9 @@ pub fn finish_kind(name: &str) -> Option<&'static ItemKind> {
 pub mod props {
     use super::{
         ANIMATOR, ECHO, EFFECT_COMMON, ELLIPSE, EXPAND, FILL, FILL_EFFECT, GRADIENT_FILL,
-        GRADIENT_STROKE, GROUP, MASK, OVERLAY, PART, PATH, PIN, POSTERIZE_TIME, PUPPET, Prop,
-        RANGE, RECT, REPEATER, ROUND_CORNERS, SHADOW, STAR, STARCH, STOP, STROKE, TRANSFORM_EFFECT,
-        TRIM, WIGGLY,
+        GRADIENT_STROKE, GROUP, INNER_GLOW, INSET_SHADOW, MASK, OUTER_GLOW, OUTLINE, OVERLAY, PART,
+        PATH, PIN, POSTERIZE_TIME, PUPPET, Prop, RANGE, RECT, REPEATER, ROUND_CORNERS, SHADOW,
+        STAR, STARCH, STOP, STROKE, TRANSFORM_EFFECT, TRIM, WIGGLY,
     };
 
     /// How much of a drawing effect's result replaces what came before it.
@@ -6873,6 +7094,46 @@ pub mod props {
     pub const SHADOW_SPREAD: Prop = Prop::of(&SHADOW, 5);
     /// How much a shadow's opacity jitters.
     pub const SHADOW_NOISE: Prop = Prop::of(&SHADOW, 6);
+    /// How wide an outline is, in px where its layer lands.
+    pub const OUTLINE_SIZE: Prop = Prop::of(&OUTLINE, 0);
+    /// An outline's colour.
+    pub const OUTLINE_COLOR: Prop = Prop::of(&OUTLINE, 1);
+    /// An outline's opacity.
+    pub const OUTLINE_OPACITY: Prop = Prop::of(&OUTLINE, 2);
+    /// An inset shadow's colour.
+    pub const INSET_SHADOW_COLOR: Prop = Prop::of(&INSET_SHADOW, 0);
+    /// An inset shadow's opacity.
+    pub const INSET_SHADOW_OPACITY: Prop = Prop::of(&INSET_SHADOW, 1);
+    /// Where an inset shadow falls, in degrees clockwise from up.
+    pub const INSET_SHADOW_DIRECTION: Prop = Prop::of(&INSET_SHADOW, 2);
+    /// How far an inset shadow falls, in px where its layer lands.
+    pub const INSET_SHADOW_DISTANCE: Prop = Prop::of(&INSET_SHADOW, 3);
+    /// How far an inset shadow's edge blurs, in px where its layer lands.
+    pub const INSET_SHADOW_SIZE: Prop = Prop::of(&INSET_SHADOW, 4);
+    /// How much of its size grows an inset shadow's outline before it blurs.
+    pub const INSET_SHADOW_CHOKE: Prop = Prop::of(&INSET_SHADOW, 5);
+    /// How much an inset shadow's opacity jitters.
+    pub const INSET_SHADOW_NOISE: Prop = Prop::of(&INSET_SHADOW, 6);
+    /// How far an inner glow reaches, in px where its layer lands.
+    pub const INNER_GLOW_SIZE: Prop = Prop::of(&INNER_GLOW, 0);
+    /// An inner glow's colour.
+    pub const INNER_GLOW_COLOR: Prop = Prop::of(&INNER_GLOW, 1);
+    /// An inner glow's opacity.
+    pub const INNER_GLOW_OPACITY: Prop = Prop::of(&INNER_GLOW, 2);
+    /// How much of its size an inner glow holds at full strength.
+    pub const INNER_GLOW_CHOKE: Prop = Prop::of(&INNER_GLOW, 3);
+    /// How much an inner glow's opacity jitters.
+    pub const INNER_GLOW_NOISE: Prop = Prop::of(&INNER_GLOW, 4);
+    /// How far an outer glow reaches, in px where its layer lands.
+    pub const OUTER_GLOW_SIZE: Prop = Prop::of(&OUTER_GLOW, 0);
+    /// An outer glow's colour.
+    pub const OUTER_GLOW_COLOR: Prop = Prop::of(&OUTER_GLOW, 1);
+    /// An outer glow's opacity.
+    pub const OUTER_GLOW_OPACITY: Prop = Prop::of(&OUTER_GLOW, 2);
+    /// How much of its size grows an outer glow's outline before it blurs.
+    pub const OUTER_GLOW_SPREAD: Prop = Prop::of(&OUTER_GLOW, 3);
+    /// How much an outer glow's opacity jitters.
+    pub const OUTER_GLOW_NOISE: Prop = Prop::of(&OUTER_GLOW, 4);
 }
 
 #[cfg(test)]

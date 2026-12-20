@@ -9,7 +9,8 @@
 use nakkash_format::{Diagnostic, Kind, Result, Value};
 use nakkash_raster::kurbo::Affine;
 use nakkash_raster::{
-    BlendMode, Curve, Effect, Finish, ParamValue, ShadowFinish, Total, TotalPiece,
+    BlendMode, Curve, Effect, Finish, InsetFinish, InsetSource, OutlineFinish, OutlinePosition,
+    ParamValue, ShadowFinish, Total, TotalPiece,
 };
 use nakkash_scene::pin::{CORNER_PIN, Corner, Pin};
 use nakkash_scene::{Integral, ItemState, NodeState};
@@ -105,35 +106,97 @@ fn overlay(item: &ItemState) -> Result<Option<Effect>> {
     Ok(Some(fill))
 }
 
-/// The rasteriser finishes for `node`'s `finish` list (`shadow` items, in
-/// list order).
+/// The rasteriser finishes for `node`'s `finish` list, in list order: each
+/// `shadow` ([D171]), and each `outer-glow`, `inset-shadow`, `inner-glow` and
+/// `outline` ([D226]). An outer glow is a shadow that falls nowhere and is
+/// not knocked out. A colour `overlay` is drawn as the layer's last effect
+/// instead ([`effects_up_to`]).
 ///
 /// # Errors
 /// A diagnostic at `finish[i].mode` if the blend mode is not recognised by the
 /// rasteriser.
+///
+/// [D171]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D171-layer-finish-shadows-render-where-the-layer-lands.md
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
 pub(super) fn finishes(node: &NodeState) -> Result<Vec<Finish>> {
     use nakkash_format::item::props::{
-        SHADOW_COLOR, SHADOW_DIRECTION, SHADOW_DISTANCE, SHADOW_NOISE, SHADOW_OPACITY, SHADOW_SIZE,
-        SHADOW_SPREAD,
+        INNER_GLOW_CHOKE, INNER_GLOW_COLOR, INNER_GLOW_NOISE, INNER_GLOW_OPACITY, INNER_GLOW_SIZE,
+        INSET_SHADOW_CHOKE, INSET_SHADOW_COLOR, INSET_SHADOW_DIRECTION, INSET_SHADOW_DISTANCE,
+        INSET_SHADOW_NOISE, INSET_SHADOW_OPACITY, INSET_SHADOW_SIZE, OUTER_GLOW_COLOR,
+        OUTER_GLOW_NOISE, OUTER_GLOW_OPACITY, OUTER_GLOW_SIZE, OUTER_GLOW_SPREAD, OUTLINE_COLOR,
+        OUTLINE_OPACITY, OUTLINE_SIZE, SHADOW_COLOR, SHADOW_DIRECTION, SHADOW_DISTANCE,
+        SHADOW_NOISE, SHADOW_OPACITY, SHADOW_SIZE, SHADOW_SPREAD,
     };
+    let share = |item: &ItemState, prop| item.number(prop).clamp(0.0, 1.0) as f32;
+    let length = |item: &ItemState, prop| item.number(prop).max(0.0) as f32;
     let mut out = Vec::new();
     for (i, item) in node.finish.iter().enumerate() {
-        if item.kind.name != "shadow" {
+        if item.kind.name == "overlay" {
             continue;
         }
         let mode = BlendMode::named(item.setting("mode"))
             .map_err(|e| e.at("mode").under(format!("finish[{i}]")))?;
-        out.push(Finish::Shadow(ShadowFinish {
-            color: color(item.color(SHADOW_COLOR)),
-            opacity: item.number(SHADOW_OPACITY).clamp(0.0, 1.0) as f32,
-            direction: item.number(SHADOW_DIRECTION) as f32,
-            distance: item.number(SHADOW_DISTANCE).max(0.0) as f32,
-            size: item.number(SHADOW_SIZE).max(0.0) as f32,
-            spread: item.number(SHADOW_SPREAD).clamp(0.0, 1.0) as f32,
-            noise: item.number(SHADOW_NOISE).clamp(0.0, 1.0) as f32,
-            mode,
-            knockout: item.setting("knockout") != "off",
-        }));
+        let finish = match item.kind.name {
+            "shadow" => Finish::Shadow(ShadowFinish {
+                color: color(item.color(SHADOW_COLOR)),
+                opacity: share(item, SHADOW_OPACITY),
+                direction: item.number(SHADOW_DIRECTION) as f32,
+                distance: length(item, SHADOW_DISTANCE),
+                size: length(item, SHADOW_SIZE),
+                spread: share(item, SHADOW_SPREAD),
+                noise: share(item, SHADOW_NOISE),
+                mode,
+                knockout: item.setting("knockout") != "off",
+            }),
+            "outer-glow" => Finish::Shadow(ShadowFinish {
+                color: color(item.color(OUTER_GLOW_COLOR)),
+                opacity: share(item, OUTER_GLOW_OPACITY),
+                direction: 0.0,
+                distance: 0.0,
+                size: length(item, OUTER_GLOW_SIZE),
+                spread: share(item, OUTER_GLOW_SPREAD),
+                noise: share(item, OUTER_GLOW_NOISE),
+                mode,
+                knockout: false,
+            }),
+            "inset-shadow" => Finish::Inset(InsetFinish {
+                source: InsetSource::Moved {
+                    direction: item.number(INSET_SHADOW_DIRECTION) as f32,
+                    distance: length(item, INSET_SHADOW_DISTANCE),
+                },
+                color: color(item.color(INSET_SHADOW_COLOR)),
+                opacity: share(item, INSET_SHADOW_OPACITY),
+                size: length(item, INSET_SHADOW_SIZE),
+                choke: share(item, INSET_SHADOW_CHOKE),
+                noise: share(item, INSET_SHADOW_NOISE),
+                mode,
+            }),
+            "inner-glow" => Finish::Inset(InsetFinish {
+                source: match item.setting("source") {
+                    "center" => InsetSource::Center,
+                    _ => InsetSource::Edge,
+                },
+                color: color(item.color(INNER_GLOW_COLOR)),
+                opacity: share(item, INNER_GLOW_OPACITY),
+                size: length(item, INNER_GLOW_SIZE),
+                choke: share(item, INNER_GLOW_CHOKE),
+                noise: share(item, INNER_GLOW_NOISE),
+                mode,
+            }),
+            "outline" => Finish::Outline(OutlineFinish {
+                color: color(item.color(OUTLINE_COLOR)),
+                opacity: share(item, OUTLINE_OPACITY),
+                size: length(item, OUTLINE_SIZE),
+                position: match item.setting("position") {
+                    "inside" => OutlinePosition::Inside,
+                    "center" => OutlinePosition::Center,
+                    _ => OutlinePosition::Outside,
+                },
+                mode,
+            }),
+            _ => continue,
+        };
+        out.push(finish);
     }
     Ok(out)
 }

@@ -72,7 +72,7 @@ This writes `frame-00000.png` to `frame-00029.png` into `my-film/frames`, the fi
 nakkash render my-film/launch.json --out my-film/launch.mp4
 ```
 
-The frames are drawn on every core and encoded in order as they are drawn. On macOS the file is H.264; on Linux it is H.264 once you run `nakkash codecs fetch` ([D184](../design/decisions/D184-h-264-on-linux-from-a-fetched-library.md)), and built-in AV1 otherwise ([Install](install.md#what-each-platform-encodes)). `--video-quality draft` makes a quick file to check timing.
+The frames are drawn on every core and encoded in order as they are drawn. On macOS the file is H.264; on Linux it is H.264 once you run `nakkash codecs fetch` ([D184](../design/decisions/D184-h-264-on-linux-from-a-fetched-library.md)), and built-in AV1 otherwise ([Install](install.md#what-each-platform-encodes)). `--video-quality draft` makes a quick file to check timing, and `--video-size 3MB` a file that fits a size, such as a page's or a post's limit: the line `render` prints gives the size it wrote.
 
 For a small scene, encoding takes far longer than drawing when the file is AV1. AV1 is encoded in software, so it dominates a render on few cores; H.264, HEVC and ProRes use the system's encoder on macOS (and fetched OpenH264 handles H.264 on Linux) and cost little. *Measured* on one thread, 30 frames of a 1920x1080 scene drawn in 72 ms: AV1 took 17.7 s to encode at `--video-quality web` (the default) and 9.1 s at `draft`, H.264 0.27 s. For drafts:
 

@@ -71,12 +71,12 @@ An edit that touches what the scene's `locks` hold is refused, and the scene is 
 
 ### Batches of variants
 
-`nakkash batch variants.json` makes every variant of one master ([D52](decisions/D052-a-batch-makes-every-variant-from-one-master.md)). The file names the master and an output folder, relative to itself, and lists the variants, each an `id`, its `edits` and optional `render` settings (`codec`, `quality`, `frames`, as `nakkash render` takes them):
+`nakkash batch variants.json` makes every variant of one master ([D52](decisions/D052-a-batch-makes-every-variant-from-one-master.md)). The file names the master and an output folder, relative to itself, and lists the variants, each an `id`, its `edits` and optional `render` settings (`codec`, `quality`, `bitrate`, `size`, `frames`, as `nakkash render` takes them; the report gives each video's `bytes`):
 
 ```json
 {"master":"launch.json","out":"out","variants":[
   {"id":"de-sale","edits":["@headline text=\"Sommerschluss\"","@accent=#2A9D8F"]},
-  {"id":"fr-sale","edits":["@headline text=\"Fin de l'été\""],"render":{"codec":"hevc"}}]}
+  {"id":"fr-sale","edits":["@headline text=\"Fin de l'été\""],"render":{"codec":"hevc","size":"3MB"}}]}
 ```
 
 Each variant starts from the master. Its edits are applied in order, through the locks, then the scene is checked, rules and pixel gates, against the master's own report, which is computed once ([D78](decisions/D078-generated-variants-move-along-measured-axes-and-pass-when.md)): what the master already has, measured as bad or worse, is counted as `KNOWN`, not held against the variant, as `check --baseline` does. A refused edit or an error the master does not have is reported and the variant is not rendered; the others render, one at a time, to `out/<id>.mp4` (`.mov` for a codec that keeps alpha), with the variant's scene beside it as `out/<id>.json`. A variant cannot edit `roles` or `locks`. The report is one line per variant and a count; `--json` gives each variant's outcome as data, and `--check` applies and checks without writing anything. The command exits 1 when any variant is refused or fails its check.

@@ -23,6 +23,7 @@ use openh264::encoder::{
 };
 use openh264::formats::YUVSlices;
 
+use crate::rate::RateControl;
 use crate::video::{DecoderConfig, Frame, Packet, VideoEncoder, VideoQuality, VideoSpec};
 
 /// A keyframe at least this often, in frames, so a player can seek.
@@ -169,6 +170,53 @@ fn settings(quality: VideoQuality) -> (u8, Complexity) {
     }
 }
 
+/// The coarsest quantizer H.264 has.
+const MAX_QP: u8 = 51;
+
+/// The library's rate control for one encode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct LibraryRate {
+    /// Whether the library aims at `bitrate`, in its bitrate mode, rather
+    /// than keeping to the quantizers in its quality mode.
+    pub(crate) aims: bool,
+    /// Bits a second.
+    pub(crate) bitrate: u32,
+    /// The finest and the coarsest quantizer a frame may take.
+    pub(crate) qp: (u8, u8),
+}
+
+/// The library's rate control for a quality's quantizer `qp` as `rate`
+/// asks ([D208]): with no ceiling, every frame at `qp` under a rate no
+/// frame reaches; with a ceiling, its quality mode with the ceiling as its
+/// target and `qp` as the finest quantizer; with a bitrate, its bitrate
+/// mode, again never finer than `qp`. Either way frames the quality
+/// already keeps whole spend no more, and those it cannot are held to the
+/// rate. The library cannot plan over a video's length, so a known frame
+/// count changes nothing.
+///
+/// [D208]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D208-a-video-aims-at-its-quality-under-a-bitrate-ceiling.md
+pub(crate) fn rate_control(qp: u8, rate: RateControl) -> LibraryRate {
+    match rate {
+        RateControl::Quality { ceiling: None } => LibraryRate {
+            aims: false,
+            bitrate: UNREACHED_BITRATE,
+            qp: (qp, qp),
+        },
+        RateControl::Quality {
+            ceiling: Some(bitrate),
+        } => LibraryRate {
+            aims: false,
+            bitrate: bitrate.bits().min(UNREACHED_BITRATE),
+            qp: (qp, MAX_QP),
+        },
+        RateControl::Average { bitrate, .. } => LibraryRate {
+            aims: true,
+            bitrate: bitrate.bits().min(UNREACHED_BITRATE),
+            qp: (qp, MAX_QP),
+        },
+    }
+}
+
 /// An H.264 encoder on the loaded library: one slice on one thread, so the
 /// same frames give the same bytes on any machine of a platform.
 pub(crate) struct LoadedH264 {
@@ -182,9 +230,14 @@ pub(crate) struct LoadedH264 {
 }
 
 impl LoadedH264 {
-    /// An encoder of `spec`-sized frames at `quality` on the library at
-    /// `library`.
-    pub(crate) fn new(spec: VideoSpec, quality: VideoQuality, library: &Path) -> Result<Self> {
+    /// An encoder of `spec`-sized frames at `quality`, spending bits as
+    /// `rate` says, on the library at `library`.
+    pub(crate) fn new(
+        spec: VideoSpec,
+        quality: VideoQuality,
+        rate: RateControl,
+        library: &Path,
+    ) -> Result<Self> {
         if !spec.width.is_multiple_of(2) || !spec.height.is_multiple_of(2) {
             return Err(Diagnostic::new(
                 Kind::Invalid,
@@ -200,14 +253,18 @@ impl LoadedH264 {
             .expected(format!("a library fetched by `{FETCH_COMMAND}`"))
         })?;
         let (qp, complexity) = settings(quality);
+        // Without a bitrate, the quality mode with a rate no frame reaches
+        // and one quantizer allowed: every frame at `qp`. The mode without
+        // rate control ignores the quantizer asked for.
+        let rate = rate_control(qp, rate);
         let config = EncoderConfig::new()
             .usage_type(UsageType::CameraVideoRealTime)
-            // The quality mode with a rate no frame reaches and one quantizer
-            // allowed: every frame at `qp`. The mode without rate control
-            // ignores the quantizer asked for.
-            .rate_control_mode(RateControlMode::Quality)
-            .bitrate(BitRate::from_bps(UNREACHED_BITRATE))
-            .qp(QpRange::new(qp, qp))
+            .rate_control_mode(match rate.aims {
+                true => RateControlMode::Bitrate,
+                false => RateControlMode::Quality,
+            })
+            .bitrate(BitRate::from_bps(rate.bitrate))
+            .qp(QpRange::new(rate.qp.0, rate.qp.1))
             .complexity(complexity)
             .skip_frames(false)
             .max_frame_rate(FrameRate::from_hz(spec.fps as f32))

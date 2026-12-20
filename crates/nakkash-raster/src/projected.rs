@@ -358,6 +358,10 @@ fn after_finishes(placed: Extent, finishes: &[Finish]) -> Extent {
             let reach = f64::from(spread_r.ceil() + blur_r);
             drawn.union(placed.moved(Affine::translate(offset)).inflate(reach))
         }
+        Finish::Outline(outline) => drawn.union(placed.inflate(f64::from(
+            crate::finish::outline_reach(outline).ceil() + 1.0,
+        ))),
+        Finish::Inset(_) => drawn,
     })
 }
 

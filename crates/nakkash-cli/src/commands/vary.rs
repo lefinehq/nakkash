@@ -352,7 +352,7 @@ fn render(session: &Session, dir: &Path) -> Result<String> {
         session.frames()?,
         options,
         &file,
-        Encoding::named(None, None)?,
+        Encoding::named(None, None, None, None)?,
     )?;
     Ok(written.out.display().to_string())
 }

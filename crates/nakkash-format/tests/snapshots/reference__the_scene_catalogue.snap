@@ -10287,6 +10287,506 @@ expression: text
       "outline": null,
       "pivots": null,
       "timed": false
+    },
+    {
+      "name": "outer-glow",
+      "role": "under",
+      "doc": "spreads and blurs the layer's outline, as it lands, under the layer, coloured and laid by its own mode",
+      "primary": {
+        "property": "size"
+      },
+      "properties": [
+        {
+          "name": "size",
+          "type": "number",
+          "rest": {
+            "value": "5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            4000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the glow reaches out of the layer, in px where the layer lands"
+        },
+        {
+          "name": "color",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFBE"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the glow's colour"
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "rest": {
+            "value": "0.75"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the glow's opacity, 0 to 1"
+        },
+        {
+          "name": "spread",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much of `size` grows the glow's outline before it blurs, 0 to 1"
+        },
+        {
+          "name": "noise",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much the glow's opacity jitters, 0 to 1, by a fixed pattern"
+        }
+      ],
+      "settings": [
+        {
+          "name": "mode",
+          "choices": [
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten",
+            "color-dodge",
+            "color-burn",
+            "hard-light",
+            "soft-light",
+            "difference",
+            "exclusion",
+            "hue",
+            "saturation",
+            "color",
+            "luminosity",
+            "add",
+            "linear-light",
+            "subtract",
+            "stencil-alpha",
+            "stencil-luma",
+            "silhouette-alpha",
+            "silhouette-luma"
+          ],
+          "default": "screen",
+          "doc": "how the glow lays on what is below the layer, one of the layer blend modes"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "inset-shadow",
+      "role": "over",
+      "doc": "lays the layer's outside, moved, choked and blurred, on the layer's pixels where it lands, keeping its alpha",
+      "primary": {
+        "property": "distance"
+      },
+      "properties": [
+        {
+          "name": "color",
+          "type": "color",
+          "rest": {
+            "value": "#000000"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the shadow's colour"
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "rest": {
+            "value": "0.75"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the shadow's opacity, 0 to 1"
+        },
+        {
+          "name": "direction",
+          "type": "number",
+          "rest": {
+            "value": "150"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "where the shadow falls, in degrees clockwise from up"
+        },
+        {
+          "name": "distance",
+          "type": "number",
+          "rest": {
+            "value": "5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            4000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the shadow falls inside the layer, in px where the layer lands"
+        },
+        {
+          "name": "size",
+          "type": "number",
+          "rest": {
+            "value": "5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            4000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the shadow's edge blurs, in px where the layer lands"
+        },
+        {
+          "name": "choke",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much of `size` grows the shadow's outline before it blurs, 0 to 1"
+        },
+        {
+          "name": "noise",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much the shadow's opacity jitters, 0 to 1, by a fixed pattern"
+        }
+      ],
+      "settings": [
+        {
+          "name": "mode",
+          "choices": [
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten",
+            "color-dodge",
+            "color-burn",
+            "hard-light",
+            "soft-light",
+            "difference",
+            "exclusion",
+            "hue",
+            "saturation",
+            "color",
+            "luminosity",
+            "add",
+            "linear-light",
+            "subtract",
+            "stencil-alpha",
+            "stencil-luma",
+            "silhouette-alpha",
+            "silhouette-luma"
+          ],
+          "default": "multiply",
+          "doc": "how the shadow lays on the layer's pixels, one of the layer blend modes"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "inner-glow",
+      "role": "over",
+      "doc": "lays a soft band of colour along the inside of the layer's edge, or out from its middle, on its pixels where it lands, keeping its alpha",
+      "primary": {
+        "property": "size"
+      },
+      "properties": [
+        {
+          "name": "size",
+          "type": "number",
+          "rest": {
+            "value": "5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            4000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the glow reaches into the layer, in px where the layer lands"
+        },
+        {
+          "name": "color",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFBE"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the glow's colour"
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "rest": {
+            "value": "0.75"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the glow's opacity, 0 to 1"
+        },
+        {
+          "name": "choke",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much of `size` the glow holds at full strength before it fades, 0 to 1"
+        },
+        {
+          "name": "noise",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much the glow's opacity jitters, 0 to 1, by a fixed pattern"
+        }
+      ],
+      "settings": [
+        {
+          "name": "mode",
+          "choices": [
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten",
+            "color-dodge",
+            "color-burn",
+            "hard-light",
+            "soft-light",
+            "difference",
+            "exclusion",
+            "hue",
+            "saturation",
+            "color",
+            "luminosity",
+            "add",
+            "linear-light",
+            "subtract",
+            "stencil-alpha",
+            "stencil-luma",
+            "silhouette-alpha",
+            "silhouette-luma"
+          ],
+          "default": "screen",
+          "doc": "how the glow lays on the layer's pixels, one of the layer blend modes"
+        },
+        {
+          "name": "source",
+          "choices": [
+            "edge",
+            "center"
+          ],
+          "default": "edge",
+          "doc": "`edge` glows from the layer's edge inwards, `center` from its middle out to the edge"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "outline",
+      "role": "over",
+      "doc": "draws a band of colour along the layer's edge where it lands, on top of the layer and its other finishes",
+      "primary": {
+        "property": "size"
+      },
+      "properties": [
+        {
+          "name": "size",
+          "type": "number",
+          "rest": {
+            "value": "3"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            4000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how wide the band is, in px where the layer lands"
+        },
+        {
+          "name": "color",
+          "type": "color",
+          "rest": {
+            "value": "#FF0000"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the band's colour"
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the band's opacity, 0 to 1"
+        }
+      ],
+      "settings": [
+        {
+          "name": "mode",
+          "choices": [
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten",
+            "color-dodge",
+            "color-burn",
+            "hard-light",
+            "soft-light",
+            "difference",
+            "exclusion",
+            "hue",
+            "saturation",
+            "color",
+            "luminosity",
+            "add",
+            "linear-light",
+            "subtract",
+            "stencil-alpha",
+            "stencil-luma",
+            "silhouette-alpha",
+            "silhouette-luma"
+          ],
+          "default": "normal",
+          "doc": "how the band lays on the layer, one of the layer blend modes"
+        },
+        {
+          "name": "position",
+          "choices": [
+            "outside",
+            "inside",
+            "center"
+          ],
+          "default": "outside",
+          "doc": "where the band lies: outside the layer's edge, inside it, or centred on it"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
     }
   ],
   "animators": [

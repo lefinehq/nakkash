@@ -35,8 +35,8 @@ use vello_cpu::kurbo::{Affine, BezPath, PathEl, Point, Rect};
 use crate::echo::EchoSample;
 use crate::homography::Homography;
 use crate::list::{
-    Clip, Finish, GlyphDraw, ImageDraw, Layer, LayerMask, Matte, Node, PathDraw, Projection,
-    ShadowFinish,
+    Clip, Finish, GlyphDraw, ImageDraw, InsetFinish, InsetSource, Layer, LayerMask, Matte, Node,
+    OutlineFinish, PathDraw, Projection, ShadowFinish,
 };
 use crate::style::{Color, DrawStyle, Gradient, GradientShape, Paint, StrokeStyle};
 
@@ -605,6 +605,49 @@ impl Identities {
                 h.f32(*noise);
                 h.plain(mode);
                 h.bool(*knockout);
+            }
+            Finish::Inset(InsetFinish {
+                source,
+                color,
+                opacity,
+                size,
+                choke,
+                noise,
+                mode,
+            }) => {
+                h.u8(1);
+                match source {
+                    InsetSource::Moved {
+                        direction,
+                        distance,
+                    } => {
+                        h.u8(0);
+                        h.f32(*direction);
+                        h.f32(*distance);
+                    }
+                    InsetSource::Edge => h.u8(1),
+                    InsetSource::Center => h.u8(2),
+                }
+                h.color(*color);
+                h.f32(*opacity);
+                h.f32(*size);
+                h.f32(*choke);
+                h.f32(*noise);
+                h.plain(mode);
+            }
+            Finish::Outline(OutlineFinish {
+                color,
+                opacity,
+                size,
+                position,
+                mode,
+            }) => {
+                h.u8(2);
+                h.color(*color);
+                h.f32(*opacity);
+                h.f32(*size);
+                h.plain(position);
+                h.plain(mode);
             }
         });
         h.id_of(children);
