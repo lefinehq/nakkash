@@ -459,6 +459,7 @@ fn chosen(
                 "min" => a.min(v),
                 "max" => a.max(v),
                 "difference" => (*a - v).abs(),
+                "replace" => v,
                 mode => unreachable!("no mode `{mode}`"),
             };
         }

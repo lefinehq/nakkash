@@ -1152,7 +1152,7 @@ Above, every line starts 75 px low and invisible. As `offset` moves the range of
 |---|---|---|---|
 | `range` | `by` | `start`, `end`, `offset`, `amount`, `smooth`, `ease-high`, `ease-low`, `seed` | `shape`: `square`, `ramp-up`, `ramp-down`, `triangle`, `round`, `smooth`; `mode`: `add`, `subtract`, `intersect`, `min`, `max`, `difference`; `units`: `fraction`, `index`; `order`: `first`, `random` |
 | `wiggly` | `by` | `max`, `min`, `wiggles`, `correlation`, `time-phase`, `space-phase`, `seed` | `mode`: `add`, `subtract`, `intersect`, `min`, `max`, `difference`; `lock`: `apart`, `together` |
-| `parts` | its items | | `by`: `char`, `char-no-space`, `word`, `line`; `mode`: `add`, `subtract`, `intersect`, `min`, `max`, `difference` |
+| `parts` | its items | | `by`: `char`, `char-no-space`, `word`, `line`; `mode`: `add`, `subtract`, `intersect`, `min`, `max`, `difference`, `replace` |
 
 | Part | Key holds | Properties | Settings |
 |---|---|---|---|

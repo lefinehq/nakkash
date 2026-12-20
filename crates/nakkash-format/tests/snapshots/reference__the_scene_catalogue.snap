@@ -15874,10 +15874,11 @@ expression: text
             "intersect",
             "min",
             "max",
-            "difference"
+            "difference",
+            "replace"
           ],
           "default": "add",
-          "doc": "how it combines with the selectors before it"
+          "doc": "how it combines with the selectors before it (`replace` overwrites them)"
         }
       ],
       "input": null,

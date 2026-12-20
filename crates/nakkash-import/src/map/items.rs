@@ -1058,8 +1058,11 @@ impl Walk<'_> {
             self.mapping.count(&amount.match_name, Fate::Mapped);
             let here = place.inside(&amount.match_name);
             // One that cannot be baked keeps no parts, and chooses nothing.
-            if let Some((by, parts)) = self.part_items(amount, &here) {
+            if let Some((by, replaces_prior, parts)) = self.part_items(amount, &here) {
                 out.keys.insert("by".into(), json!(by));
+                if replaces_prior {
+                    out.keys.insert("mode".into(), json!("replace"));
+                }
                 sub_items = parts;
             }
         }
