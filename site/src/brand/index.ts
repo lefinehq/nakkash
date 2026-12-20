@@ -31,7 +31,7 @@ const paths = (svg: string) => [...svg.matchAll(/ d="([^"]+)"/g)].map((m) => m[1
  */
 export const TILE_D = paths(l17)[0];
 
-/** The footer's lockup: the mark M04 and the wordmark W22, in one colour. */
+/** The footer's lockup: L17's black mark on the ice-blue key tile beside the wordmark W22. */
 export const FOOT_LOCKUP =
-  `<svg class="mark" viewBox="${vb(m04)}" aria-hidden="true"><path fill-rule="evenodd" d="${paths(m04)[0]}"/></svg>` +
+  `<svg class="hf-tile acc" viewBox="0 0 64 64" aria-hidden="true"><rect class="tb" width="64" height="64" rx="16"/><path class="tg" d="${TILE_D}"/></svg>` +
   `<svg class="word" viewBox="${vb(w22)}" aria-hidden="true">${paths(w22).map((d) => `<path d="${d}"/>`).join("")}</svg>`;

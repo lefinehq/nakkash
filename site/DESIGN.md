@@ -79,7 +79,7 @@ How it is built:
 
 ## The brand (`src/brand/`)
 
-The logo is the L17 mark in black on the ice-blue key tile, alone in the nav; the footer shows mark M04 with wordmark W22. Favicon F02 (`public/favicon.svg`).
+The logo is the L17 mark in black on the ice-blue key tile, alone in the nav; the footer pairs the same L17 key tile with wordmark W22. Favicon F02 (`public/favicon.svg`).
 
 ## Docs
 

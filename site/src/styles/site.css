@@ -78,12 +78,14 @@ img, svg { display: block; }
    end light (z-index 1), so its top hairline is never under the light. */
 .foot { position: relative; z-index: 1; box-shadow: inset 0 1px 0 var(--line); }
 .ft { position: relative; max-width: 1200px; margin: 0 auto; padding: 0 24px; display: grid; }
-.ft .lockup { display: inline-flex; align-items: center; color: var(--ink-3); gap: 12px; transition: color var(--t-light) var(--ease); }
-.ft .lockup .mark { height: 30px; color: inherit; }
-.ft .lockup .word { height: 20px; }
-.ft .lockup svg { fill: currentColor; }
-.ft-logo { justify-self: start; }
+.ft .lockup { display: inline-flex; align-items: center; color: var(--ink-2); gap: 11px; transition: color var(--t-light) var(--ease); }
+.ft .lockup .hf-tile.acc { width: 30px; height: 30px; border-radius: 9px; flex: none; }
+.ft .lockup .word { height: 18px; width: auto; fill: currentColor; transform: translateY(-1px); }
+.ft-logo { justify-self: start; border-radius: 10px; }
 .ft-logo:hover .lockup { color: var(--ink); }
+.ft-logo:hover .hf-tile { transform: scale(1.06) rotate(-4deg); }
+.ft-logo:active .hf-tile { transform: scale(.96); }
+.ft-logo:focus-visible { outline: 2px solid var(--acc); outline-offset: 4px; }
 .ft-say { margin: 0; font-size: var(--fs-ui); line-height: 20px; color: var(--ink-3); }
 .ft-h { margin: 0; font-size: var(--fs-ui); line-height: 20px; font-weight: 600; color: var(--ink); }
 .ft-col ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
