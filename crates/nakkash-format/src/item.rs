@@ -3289,6 +3289,84 @@ pub static LIGHT_SWEEP: Registry = Registry {
     ],
 };
 
+/// The properties of `glass`.
+pub static GLASS: Registry = Registry {
+    kind: "glass",
+    rows: &[
+        number(
+            "height",
+            20.0,
+            Some((-1000.0, 1000.0)),
+            "bump surface height multiplier",
+        ),
+        number(
+            "softness",
+            20.0,
+            Some((0.0, 500.0)),
+            "Gaussian smoothing radius on the bump height map, in px",
+        ),
+        number(
+            "displacement",
+            100.0,
+            Some((-1000.0, 1000.0)),
+            "refractive displacement strength along surface normals",
+        ),
+        number(
+            "light-intensity",
+            1.0,
+            Some((0.0, 100.0)),
+            "directional light intensity multiplier",
+        ),
+        color(
+            "light-color",
+            [1.0, 1.0, 1.0, 1.0],
+            "colour of the directional glass light",
+        ),
+        number(
+            "light-height",
+            45.0,
+            Some((-90.0, 90.0)),
+            "elevation angle of the light above the surface, in degrees",
+        ),
+        number(
+            "light-direction",
+            -45.0,
+            None,
+            "azimuth angle of the light in degrees",
+        ),
+        number(
+            "ambient",
+            0.2,
+            Some((0.0, 10.0)),
+            "ambient shading share",
+        ),
+        number(
+            "diffuse",
+            0.8,
+            Some((0.0, 10.0)),
+            "diffuse shading share",
+        ),
+        number(
+            "specular",
+            0.4,
+            Some((0.0, 10.0)),
+            "specular highlight strength",
+        ),
+        number(
+            "roughness",
+            0.05,
+            Some((0.0, 1.0)),
+            "surface roughness controlling specular spread, 0 to 1",
+        ),
+        number(
+            "metal",
+            0.5,
+            Some((0.0, 1.0)),
+            "how strongly specular reflections tint towards the surface colour, 0 to 1",
+        ),
+    ],
+};
+
 /// The properties of `image-wipe`.
 pub static IMAGE_WIPE: Registry = Registry {
     kind: "image-wipe",
@@ -4758,7 +4836,7 @@ pub static SHAPES: [ItemKind; 18] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 97] = [
+pub static EFFECTS: [ItemKind; 98] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -5032,6 +5110,23 @@ pub static EFFECTS: [ItemKind; 97] = [
         pivots: None,
         timed: false,
         doc: "brightens or darkens the levels and moves them from or towards mid grey",
+    },
+    ItemKind {
+        name: "glass",
+        role: Role::Effect,
+        registry: &GLASS,
+        primary: Primary::Property("height"),
+        settings: &[SettingSpec {
+            name: "property",
+            choices: &["alpha", "red", "green", "blue", "luminance", "lightness"],
+            default: "alpha",
+            doc: "which channel supplies the glass bump height map",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "refracts and shades a layer through a smoothed height-map glass surface",
     },
     ItemKind {
         name: "image-wipe",

@@ -959,6 +959,14 @@ const LENS_FIELDS: &[(i64, &str)] = &[(1, "horizontal"), (2, "vertical"), (3, "d
 const LENS_GROWTHS: &[(i64, &str)] = &[(1, "off"), (2, "2x"), (3, "4x")];
 const GRID_SIZES: &[(i64, &str)] = &[(1, "corner"), (2, "width"), (3, "width-height")];
 const GRID_DRAWS: &[(i64, &str)] = &[(0, "lines"), (1, "cells")];
+const GLASS_PROPS: &[(i64, &str)] = &[
+    (1, "red"),
+    (2, "green"),
+    (3, "blue"),
+    (4, "alpha"),
+    (5, "luminance"),
+    (6, "lightness"),
+];
 const IMAGE_WIPE_PROPS: &[(i64, &str)] = &[
     (1, "red"),
     (2, "green"),
@@ -6650,6 +6658,130 @@ pub(super) static KINDS: &[Kind] = &[
             on: checked,
             off_rows: &TURBULENT_NOISE_APART,
         }),
+    },
+    Kind {
+        match_name: "CC Glass",
+        item: "glass",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Glass-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Glass-0001",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Glass-0002",
+                To::Ignore("the bump map layer, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Glass-0003",
+                To::Setting("property", GLASS_PROPS),
+                Number,
+                Absent,
+            ),
+            row("CC Glass-0004", To::Prop("softness"), Number, Parameter),
+            row("CC Glass-0005", To::Prop("height"), Number, Parameter),
+            row(
+                "CC Glass-0006",
+                To::Prop("displacement"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Glass-0007",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Glass-0008",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Glass-0023",
+                To::Ignore("light source selection"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Glass-0009",
+                To::Prop("light-intensity"),
+                Percent,
+                Parameter,
+            ),
+            row("CC Glass-0010", To::Prop("light-color"), Color, Parameter),
+            row(
+                "CC Glass-0011",
+                To::Ignore("light type"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Glass-0012",
+                To::Prop("light-height"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Glass-0013",
+                To::Ignore("point light position"),
+                Point,
+                Absent,
+            ),
+            row(
+                "CC Glass-0014",
+                To::Prop("light-direction"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Glass-0015",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Glass-0016",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row("CC Glass-0017", To::Prop("ambient"), Percent, Parameter),
+            row("CC Glass-0018", To::Prop("diffuse"), Percent, Parameter),
+            row("CC Glass-0019", To::Prop("specular"), Percent, Parameter),
+            row(
+                "CC Glass-0020",
+                To::Prop("roughness"),
+                Number,
+                Parameter,
+            ),
+            row("CC Glass-0021", To::Prop("metal"), Percent, Parameter),
+            row(
+                "CC Glass-0022",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
     },
     Kind {
         match_name: "CC Image Wipe",

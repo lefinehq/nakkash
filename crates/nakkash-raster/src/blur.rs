@@ -495,6 +495,124 @@ pub(crate) fn image_wipe(pixels: &mut Pixels, values: &[ParamValue], space: &Spa
     }
 }
 
+/// `glass`: blurs a bump height channel by `softness`, computes central-
+/// difference surface normals scaled by `height`, refracts samples by
+/// `displacement`, and applies Blinn-Phong lighting.
+pub(crate) fn glass(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let height_val = number(values, 0);
+    let softness = number(values, 1).max(0.0);
+    let displacement = number(values, 2);
+    let light_intensity = number(values, 3).max(0.0);
+    let light_color = rgb(values, 4);
+    let light_elev = number(values, 5).clamp(-90.0, 90.0).to_radians();
+    let light_dir = number(values, 6).to_radians();
+    let ambient = number(values, 7).max(0.0);
+    let diffuse = number(values, 8).max(0.0);
+    let specular = number(values, 9).max(0.0);
+    let roughness = number(values, 10).clamp(0.005, 1.0);
+    let metal = number(values, 11).clamp(0.0, 1.0);
+    let prop = choice(values, 12);
+
+    let (w, h) = (usize::from(pixels.width()), usize::from(pixels.height()));
+    if w == 0 || h == 0 {
+        return;
+    }
+    let source = pixels.clone();
+    let mut map = pixels.clone();
+    if softness > 0.0 {
+        let [sx, sy] = scales(space);
+        let sigma = softness * 0.35 * SIGMA_PER_BLURRINESS;
+        blur(&mut map, &Blur::gaussian([sigma * sx, sigma * sy], Edges::Repeat));
+    }
+    let heights: Vec<f32> = map
+        .data()
+        .iter()
+        .map(|p| {
+            let a = p[3].clamp(0.0, 1.0);
+            let (r, g, b) = if a > 1e-5 {
+                ((p[0] / a).clamp(0.0, 1.0), (p[1] / a).clamp(0.0, 1.0), (p[2] / a).clamp(0.0, 1.0))
+            } else {
+                (0.0, 0.0, 0.0)
+            };
+            match prop {
+                // red
+                1 => r,
+                // green
+                2 => g,
+                // blue
+                3 => b,
+                // luminance
+                4 => 0.299 * r + 0.587 * g + 0.114 * b,
+                // lightness
+                5 => 0.5 * (r.max(g).max(b) + r.min(g).min(b)),
+                // alpha (default)
+                _ => a,
+            }
+        })
+        .collect();
+
+    // Unit light direction vector
+    let (sin_e, cos_e) = light_elev.sin_cos();
+    let (sin_d, cos_d) = light_dir.sin_cos();
+    let lx = cos_e * sin_d;
+    let ly = -cos_e * cos_d;
+    let lz = sin_e.max(0.05);
+    // Halfway vector between L and view V=(0,0,1)
+    let hx = lx;
+    let hy = ly;
+    let hz = lz + 1.0;
+    let hlen = (hx * hx + hy * hy + hz * hz).sqrt().max(1e-6);
+    let half_vec = [hx / hlen, hy / hlen, hz / hlen];
+    let shininess = (2.0 / (roughness * roughness)).clamp(2.0, 256.0);
+
+    let grad_scale = height_val * 0.25;
+    let disp_scale = displacement * 0.25;
+    let at_h = |x: usize, y: usize| heights[y * w + x];
+
+    let drawn = Pixels::made(source.width(), source.height(), |i| {
+        let x = i % w;
+        let y = i / w;
+        let xl = x.saturating_sub(1);
+        let xr = (x + 1).min(w - 1);
+        let yu = y.saturating_sub(1);
+        let yd = (y + 1).min(h - 1);
+        let gx = (at_h(xr, y) - at_h(xl, y)) * grad_scale;
+        let gy = (at_h(x, yd) - at_h(x, yu)) * grad_scale;
+        let inv_n = 1.0 / (gx * gx + gy * gy + 1.0).sqrt();
+        let nx = -gx * inv_n;
+        let ny = -gy * inv_n;
+        let nz = inv_n;
+
+        let sx = (x as f64 + 0.5 + f64::from(nx * disp_scale)).clamp(0.5, w as f64 - 0.5);
+        let sy = (y as f64 + 0.5 + f64::from(ny * disp_scale)).clamp(0.5, h as f64 - 0.5);
+        let refracted = source.sample(sx, sy);
+        let a = source.data()[i][3];
+        if a <= 1e-6 {
+            return [0.0; 4];
+        }
+        let ra = refracted[3].max(1e-5);
+        let base = [
+            (refracted[0] / ra).clamp(0.0, 1.0),
+            (refracted[1] / ra).clamp(0.0, 1.0),
+            (refracted[2] / ra).clamp(0.0, 1.0),
+        ];
+        let ndotl = (nx * lx + ny * ly + nz * lz).max(0.0);
+        let ndoth = (nx * half_vec[0] + ny * half_vec[1] + nz * half_vec[2]).max(0.0);
+        let spec = ndoth.powf(shininess) * specular * light_intensity;
+        let diff = (ambient + diffuse * ndotl * light_intensity).max(0.0);
+        let mut out = [0.0f32; 4];
+        for c in 0..3 {
+            let spec_tint = 1.0 - metal + metal * base[c];
+            let lit = (base[c] * diff * light_color[c] + spec * spec_tint * light_color[c])
+                .clamp(0.0, 1.0);
+            out[c] = lit * a;
+        }
+        out[3] = a;
+        out
+    });
+    *pixels = drawn;
+}
+
 /// `box-blur`'s passes: `iterations` box passes of `radius`, in the
 /// layer's px.
 pub(crate) fn box_blur_plan(values: &[ParamValue], space: &Space) -> Blur {
