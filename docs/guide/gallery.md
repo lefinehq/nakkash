@@ -6,14 +6,17 @@ Every film on this page is rendered by nakkash from a scene file in the reposito
 
 ## Showcase films
 
-Long films in several acts, each act a composition, with something meaningful moving at every moment.
+Flagship motion films rendered natively by nakkash.
 
 | | | |
 |:---:|:---:|:---:|
-| [![Product launch](../media/showcase/product-launch.gif)](../../examples/showcase/README.md#product-launch) | [![Brand identity system](../media/showcase/brand-system.gif)](../../examples/showcase/README.md#brand-identity-system) | [![Data story](../media/showcase/data-story.gif)](../../examples/showcase/README.md#data-story) |
-| [Product launch](../../examples/showcase/README.md#product-launch) | [Brand identity system](../../examples/showcase/README.md#brand-identity-system) | [Data story](../../examples/showcase/README.md#data-story) |
-| [![4K launch film](../media/showcase/launch-film-4k.gif)](../../examples/showcase/README.md#4k-launch-film) | [![4K comparison reel](../media/showcase/comparison-race-4k.gif)](../../examples/showcase/README.md#4k-side-by-side-comparison-reel) | [![Vertical comparison reel](../media/showcase/comparison-split-vertical.gif)](../../examples/showcase/README.md#vertical-side-by-side-comparison-reel) |
-| [4K launch film](../../examples/showcase/README.md#4k-launch-film) | [4K comparison reel](../../examples/showcase/README.md#4k-side-by-side-comparison-reel) | [Vertical comparison reel](../../examples/showcase/README.md#vertical-side-by-side-comparison-reel) |
+| ![Velo](../media/showcase/velo.gif) | ![Koma](../media/showcase/koma.gif) | ![Forma](../media/showcase/forma.gif) |
+| Velo | Koma | Forma |
+
+| | |
+|:---:|:---:|
+| ![Solis](../media/showcase/solis.gif) | ![Lumen](../media/showcase/lumen.gif) |
+| Solis | Lumen |
 
 ## Advanced examples
 
