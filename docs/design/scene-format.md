@@ -1,4 +1,4 @@
-Status: Accepted · 2026-12-19
+Status: Accepted · 2026-12-20
 
 # Scene format
 
@@ -8,23 +8,22 @@ A nakkash scene is a small JSON file that describes a video: its size, length an
 
 ```json
 {"nakkash":1,"size":"1080p","fps":30,"dur":"5s","bg":"#0B0D12",
-"assets":{"inter":"font:Inter","logo":"./logo.svg"},
 "layers":[
-{"id":"title","text":"Launch Week","font":"Inter Variable 96 700","at":"center 260","in":"fade-up 12f"},
-{"id":"accent","rect":"240x8 r4","at":"center 340","fill":"#3B82F6 -> #8B5CF6 0-5s"},
-{"id":"cards","repeat":5,"layout":"row gap 40","at":"center 700","data":{"label":["Speed","Scale","Search","Sync","Secure"]},"item":{"rect":"300x400 r24","fill":"#fff","shadow":"0 12 32 #0003","text":"{label}"},"in":"fade-up 60px 12f ease-out @15f stagger 6f"},
-{"id":"bloom","fx":["glow 20 0.6"]}
+{"id":"title","text":"Launch Week","font":"Inter Variable 96 700","fill":"#F1F5FF","at":"center 260","in":"fade-up 40px 12f out-cubic"},
+{"id":"accent","at":"center 340","shapes":[{"rect":[240,8],"round":4},{"fill":"#3B82F6","anim":{"color":"#3B82F6 -> #8B5CF6 @0-5s in-out-sine"}}]},
+{"id":"cards","at":"center 700","shapes":[{"group":[{"rect":[300,400],"round":24},{"fill":"#FFFFFF"}],"position":[-680,0],"anim":{"opacity":"0 -> 1 @15f-27f out-cubic"}},{"repeater":5,"position":[340,0],"stagger":6}]},
+{"id":"bloom","fx":[{"glow":20,"intensity":0.6}]}
 ]}
 ```
 
 Here is what each layer does:
 
-- **`title`** is a text layer. It fades up into place over 12 frames.
-- **`accent`** is a thin bar whose colour shifts from blue to violet across the whole clip.
-- **`cards`** is five cards in a row, one per label. They fade up one after another, starting at frame 15 and six frames apart.
+- **`title`** is a text layer. It fades up 40 px into place over 12 frames.
+- **`accent`** is a shape: a thin rounded bar whose fill colour shifts from blue to violet across the whole clip.
+- **`cards`** is one card repeated five times in a row by a `repeater`. Each copy fades in over 12 frames, the first at frame 15 and each next one 6 frames later (`stagger`).
 - **`bloom`** has no content, only an effect. It adds a soft glow to everything below it.
 
-The example above illustrates the compact card-grid shorthand (`layout`, `data`, `item` template expansion). All core `v1.0.0` layer types (`text`, `rect`, `shapes`, `svg`, `image`, `video`, `solid`, `comp`, `pivot`, `bone`, `camera`, `light`, `sphere`, `audio`), modifiers, `mask`, `matte`, `fx`, `finish`, `animate`, `slots`, `roles`, `overrides`, `styles`, and `presets` are implemented and documented below and in the generated scene catalogue.
+`nakkash check` passes it with `OK 14`. Every key is listed with its values in the scene catalogue, which the documentation site generates from the parser's own tables.
 
 ## The canvas
 
@@ -54,10 +53,8 @@ Every layer has an `id`: lowercase letters, digits, `-` and `_`, starting with a
 | `text` | Text, with full shaping for any script |
 | `rect` | A rectangle the size of its box, with an optional corner radius (`"300x100 r12"`) |
 | `shapes` | Shape items: groups, rectangles, ellipses, stars and polygons, and free paths, drawn by fills and strokes (see [Shapes](#shapes-masks-effects-and-compositions)) |
-| `svg` | An SVG file as shapes |
 | `image` | A PNG or JPEG file, or vector footage (PDF, an `.ai` file that is PDF inside, or EPS), stretched over the layer's `box` (see [Images](#images)) |
 | `video` | A video clip played in the layer's own time and stretched over its `box` (see [Videos](#videos)) |
-| `solid` | A flat colour |
 | `comp` | A composition from `comps`, drawn in the layer's box at the layer's own time; `overrides` changes its layers and its slot values for this layer alone, and `collapse` draws them straight into the canvas the layer sits in |
 | `pivot` | An invisible layer (`"pivot":true`) that only carries a position, rotation and scale. Other layers can use it as a parent. |
 | `bone` | A pivot with a length (`"bone":"180"`), which two-bone IK can turn (see [Bones and IK](#bones-and-ik)) |
@@ -68,7 +65,7 @@ Every layer has an `id`: lowercase letters, digits, `-` and `_`, starting with a
 | `bevel-shape` | The profile of a solid's bevel: `"round"` (a quarter circle, the default) or `"flat"` (one band at 45°); needs `bevel` (see [Solids](#solids)) |
 | `audio` | A sound file played in the layer's own time; it draws nothing (see [Audio](#audio)) |
 
-3D models come in phase 2. See [Features](features.md).
+There is no layer kind for a flat colour: it is a `rect` the size of the canvas, or the scene's `bg`. An SVG file is not read; a picture comes in as an `image` (PNG, JPEG or vector footage). 3D models (glTF) are not built; lights, spheres and extruded solids are (see [Lights](#lights), [Spheres](#spheres) and [Solids](#solids)).
 
 Every layer can also have:
 
@@ -424,7 +421,7 @@ An `expand` moves every side of an outline `amount` px to its left, which is out
 - **Filter layers.** On a filter or adjusting layer, the masks say where its effects apply. A filter layer's own coordinates have their origin where its anchor is: the composition's centre, unless it is moved.
 
 ```json
-{"id":"photo","image":"photo.jpg","mask":[{"mask":"M0,0 L800,0 L800,600 L0,600 Z","feather":40},{"mask":"M300,200 C400,200 400,400 300,400 Z","mode":"subtract"}]}
+{"id":"photo","image":"photo.jpg","box":[800,600],"mask":[{"mask":"M0,0 L800,0 L800,600 L0,600 Z","feather":40},{"mask":"M300,200 C400,200 400,400 300,400 Z","mode":"subtract"}]}
 ```
 
 **Effects.** `fx` is a list in the same item form, applied in order to what the layer draws:
@@ -1011,17 +1008,13 @@ A start is a number, `"+d"` (the resting value plus the behaviour's distance) or
 
 If `in` or `out` already animates a property, `anim` may not also animate it: the file is rejected, naming the property and the preset. There are two ways out. For `in`, move the entrance into `anim`: set `in=none` and write the preset as `anim` tracks, one per property it sets; the error message gives that edit for the layer, computed from the preset, the layer's `at` and the scene size (custom curves are shown to two decimals). Or define a scene preset under `presets` that leaves the property out. For example `"in":"fade 10f"` with `"anim":{"opacity":"0 -> 1 @0-12f"}` is an error; `anim` on `rotate` is fine.
 
-## Repeats and data
+## Repeats
 
-`repeat` makes several copies of an `item`, and `data` fills in what differs between them. The five cards above are one layer, not five.
-
-The copies get numbered ids starting at 1: `cards.1` to `cards.5`, also reachable as `card1` to `card5`.
+A `repeater` shape item draws the items listed before it again, as copies, each moved by its `position` and, with a `stagger`, later in time ([D67](decisions/D067-a-repeater-copies-the-items-above-it-as-groups.md), [D108](decisions/D108-a-repeater-copies-may-take-turns-in-time.md); see [Shapes](#shapes-masks-effects-and-compositions)). The five cards above are one layer, not five. A track repeats its own keys with `repeat` ([D149](decisions/D149-a-track-may-repeat-its-keys-lap-after-lap.md); see [Animation](#animation-at-three-levels-of-detail)). There is no `repeat` layer key, no `data` key that fills copies from rows, and no addresses for single copies: a variant per row of data is made by [`nakkash batch`](edits-and-checks.md#batches-of-variants) or `nakkash vary --axis rows=<file>`.
 
 ## Layout
 
-A layer or group can lay out its children in rows, columns or grids, for example `row gap 40`, `col`, `grid 3 gap 24` or `align center`.
-
-Layout is resolved before anything moves. Every animation is therefore relative to where its element sits in the layout.
+Layers are placed by `at` (or `position`) and their parents; there is no `layout` key. Rows, columns and grids (`row gap 40`, `grid 3 gap 24`) are designed but not built yet.
 
 ## Text
 
@@ -1179,15 +1172,12 @@ A text layer's `in` can move the parts of the text instead of the whole layer, o
 
 ## Modifiers
 
-Modifiers add motion that would otherwise need keyframes or code:
+Modifiers add motion that would otherwise need keyframes or code. Two are built:
 
-- **`jitter freq amp seed`:** a repeatable random shake.
-- **`loop`:** repeats an animation.
-- **`link title.y *0.5 +20`:** follows another value.
-- **`follow`:** trails another layer.
+- **`repeat`** on a track plays its keys again, lap after lap: `cycle`, `ping-pong` or `continue` ([D149](decisions/D149-a-track-may-repeat-its-keys-lap-after-lap.md)).
 - **`@level`:** follows a sound's level (see property tracks).
 
-Modifiers are declarative and repeatable, so checks and repeatability keep working. nakkash does not run arbitrary scripts inside scenes (see [D10](decisions/D010-modifiers-instead-of-scripts.md)).
+`jitter` (a repeatable random shake), `link` (one value following another) and `follow` (a layer trailing another) are designed but not built yet ([D10](decisions/D010-modifiers-instead-of-scripts.md)). Modifiers are declarative and repeatable, so checks and repeatability keep working. nakkash does not run arbitrary scripts inside scenes.
 
 ## Fonts and assets
 
@@ -1234,7 +1224,7 @@ promo/comps/hook.json    {"size":"1080x1920","dur":"1.2s","layers":[…]}
 
 ## Validation
 
-- **JSON Schema.** A schema is generated from the engine's own types and published, so editors and agents can validate scenes.
+- **The catalogue.** Every scene, layer and item key, with its values, is listed in the scene catalogue, generated from the format's own tables and published on the documentation site. No JSON Schema is published yet; `nakkash check` is the validator.
 - **Errors you can act on.** When a short string does not parse, the error shows what the full, expanded form should look like.
 
 ## Versions
