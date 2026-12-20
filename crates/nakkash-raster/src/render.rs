@@ -800,19 +800,70 @@ impl<'a> Painter<'a> {
                 }
                 Ok(kept.map(Kept::Held))
             }
+            // Each outline is drawn, grown and feathered only on the window
+            // round its box that can change the frame, so a layer cut by
+            // hundreds of small masks costs what their boxes cover, not a
+            // frame each ([D227]).
             None => {
                 let mut kept = vec![const_kept; usize::from(width) * usize::from(height)];
-                for (mask, step, pad) in active {
-                    let drawn = draw(mask, pad);
-                    let mask = crate::mask::MaskCoverage {
-                        drawn: bytes_of(&drawn),
-                        step,
-                    };
-                    crate::mask::combine_padded_on_cpu(&mut kept, &mask, width, height, pad);
+                for (mask, step, _) in active {
+                    let reach = crate::mask::reach(&step).min(room);
+                    let window = crate::mask::outline_window(mask, transform, reach, width, height);
+                    match window {
+                        Some(at @ [left, top, ww, wh]) => {
+                            let drawn =
+                                self.draw_window(mask, transform, left, top, ww as u16, wh as u16);
+                            let coverage = crate::mask::MaskCoverage {
+                                drawn: bytes_of(&drawn),
+                                step,
+                            };
+                            crate::mask::combine_window_on_cpu(
+                                &mut kept,
+                                Some((&coverage, at)),
+                                &step,
+                                width,
+                                height,
+                            );
+                        }
+                        None => crate::mask::combine_window_on_cpu(
+                            &mut kept, None, &step, width, height,
+                        ),
+                    }
                 }
                 Ok(Some(Kept::Values(kept)))
             }
         }
+    }
+
+    /// `mask`'s outline, in coordinates `transform` maps to the frame,
+    /// filled in white on a canvas of `width × height` px whose corner is
+    /// at `(left, top)` in frame px ([D227]).
+    ///
+    /// [D227]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D227-masks-are-drawn-on-the-window-round-their-box.md
+    fn draw_window(
+        &self,
+        mask: &LayerMask,
+        transform: Affine,
+        left: i32,
+        top: i32,
+        width: u16,
+        height: u16,
+    ) -> Pixmap {
+        let mut painter = Painter::new(
+            width,
+            height,
+            self.options,
+            self.level,
+            Arc::clone(&self.reads),
+            self.accel,
+        );
+        painter
+            .ctx
+            .set_transform(Affine::translate((-f64::from(left), -f64::from(top))) * transform);
+        painter.ctx.set_paint(Color::WHITE.to_vello());
+        painter.ctx.set_fill_rule(vello_cpu::peniko::Fill::NonZero);
+        painter.ctx.fill_path(&mask.path);
+        painter.rendered()
     }
 
     /// How much of each pixel of the grid lies inside `clip`, drawn in
@@ -1365,6 +1416,9 @@ impl<'a> Painter<'a> {
         let body_parent = Affine::translate((f64::from(left), f64::from(top))) * parent;
         sub.layer(&body, body_parent)?;
         let landed = sub.finish()?.into_pixels(self.accel)?;
+        // Inset shades and outlines change the body itself, so the shadows
+        // under it are cast from the body as it shows ([D226]).
+        let landed = crate::finish::style_body(landed, &layer.finishes, body_parent);
 
         let out_crop = [left, top, self.width, self.height];
         let amount = Amount::constant(opacity);
@@ -1377,6 +1431,7 @@ impl<'a> Painter<'a> {
                         self.lay_on_canvas(&Surface::Cpu(shadow_pixels), shadow.mode, &amount)?;
                     }
                 }
+                Finish::Inset(_) | Finish::Outline(_) => {}
             }
         }
         let body_pixels = crate::finish::crop_pixels(landed, out_crop);
@@ -1408,6 +1463,14 @@ impl<'a> Painter<'a> {
                         h - offset.y + ry,
                     );
                     needed = needed.union(source);
+                }
+                Finish::Inset(_) | Finish::Outline(_) => {
+                    let [sx, sy] = [
+                        parent.as_coeffs()[0].hypot(parent.as_coeffs()[1]),
+                        parent.as_coeffs()[2].hypot(parent.as_coeffs()[3]),
+                    ];
+                    let reach = f64::from(crate::finish::body_reach(finish));
+                    needed = needed.union(canvas.inflate(reach * sx, reach * sy));
                 }
             }
         }

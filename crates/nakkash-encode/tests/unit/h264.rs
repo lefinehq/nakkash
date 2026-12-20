@@ -5,6 +5,9 @@ use rstest::rstest;
 
 use super::*;
 use crate::colour::to_planes;
+use crate::rate::Bitrate;
+
+const QUALITY: RateControl = RateControl::Quality { ceiling: None };
 
 #[test]
 fn every_pin_parses_and_names_one_platform() {
@@ -57,7 +60,7 @@ fn an_odd_size_is_refused_before_the_library_is_loaded() {
         height: 32,
         fps: 30.0,
     };
-    let err = LoadedH264::new(spec, VideoQuality::Web, Path::new("/nowhere"))
+    let err = LoadedH264::new(spec, VideoQuality::Web, QUALITY, Path::new("/nowhere"))
         .err()
         .unwrap();
     assert!(err.message.contains("33x32"), "{}", err.message);
@@ -70,7 +73,7 @@ fn a_library_that_is_not_pinned_does_not_load() {
         height: 32,
         fps: 30.0,
     };
-    let err = LoadedH264::new(spec, VideoQuality::Web, Path::new("/nowhere"))
+    let err = LoadedH264::new(spec, VideoQuality::Web, QUALITY, Path::new("/nowhere"))
         .err()
         .unwrap();
     assert!(err.message.contains("does not load"), "{}", err.message);
@@ -95,7 +98,7 @@ fn encode(library: &Path, count: u32) -> (Vec<Packet>, DecoderConfig) {
         height: h,
         fps: 30.0,
     };
-    let mut encoder = LoadedH264::new(spec, VideoQuality::Web, library).unwrap();
+    let mut encoder = LoadedH264::new(spec, VideoQuality::Web, QUALITY, library).unwrap();
     let mut packets = Vec::new();
     for frame in 0..count {
         let mut rgba = [20, 20, 60, 255].repeat((w * h) as usize);
@@ -132,4 +135,99 @@ fn the_kept_library_encodes_the_same_bytes_twice() {
     };
     assert_eq!(record[0], 1);
     assert_eq!(encode(&library, 12), (packets, config));
+}
+
+#[test]
+fn without_a_ceiling_every_frame_takes_the_qualitys_quantizer() {
+    assert_eq!(
+        rate_control(22, QUALITY),
+        LibraryRate {
+            aims: false,
+            bitrate: UNREACHED_BITRATE,
+            qp: (22, 22),
+        }
+    );
+}
+
+#[rstest]
+#[case::ceiling(RateControl::Quality { ceiling: Some(Bitrate::new(2_000_000).unwrap()) }, false)]
+#[case::average(
+    RateControl::Average { bitrate: Bitrate::new(2_000_000).unwrap(), frames: Some(90) },
+    true
+)]
+fn a_rate_is_held_but_never_finer_than_the_quality(#[case] rate: RateControl, #[case] aims: bool) {
+    assert_eq!(
+        rate_control(22, rate),
+        LibraryRate {
+            aims,
+            bitrate: 2_000_000,
+            qp: (22, MAX_QP),
+        }
+    );
+}
+
+/// The bytes of `count` frames of noise, which no quantizer keeps small,
+/// encoded at `quality` as `rate` says.
+fn noise_bytes(library: &Path, quality: VideoQuality, rate: RateControl, count: u32) -> u64 {
+    let (w, h) = (160u32, 96u32);
+    let spec = VideoSpec {
+        width: w,
+        height: h,
+        fps: 30.0,
+    };
+    let mut encoder = LoadedH264::new(spec, quality, rate, library).unwrap();
+    let mut seed = 0x9e37_79b9_u32;
+    let mut bytes = 0;
+    for _ in 0..count {
+        let rgba: Vec<u8> = (0..w * h * 4)
+            .map(|i| {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                if i % 4 == 3 { 255 } else { (seed >> 24) as u8 }
+            })
+            .collect();
+        for packet in encoder
+            .encode(&Frame::Yuv420(to_planes(&rgba, w, h)))
+            .unwrap()
+        {
+            bytes += packet.data.len() as u64;
+        }
+    }
+    bytes
+}
+
+#[test]
+fn the_kept_library_holds_noise_near_a_ceiling_or_a_bitrate() {
+    let Some(library) = kept_library() else {
+        eprintln!("skipped: no H.264 library kept under NAKKASH_CACHE");
+        return;
+    };
+    let (count, target) = (90, 1_000_000u64);
+    let free = noise_bytes(&library, VideoQuality::Web, QUALITY, count);
+    let aimed = noise_bytes(
+        &library,
+        VideoQuality::Web,
+        RateControl::Average {
+            bitrate: Bitrate::new(target).unwrap(),
+            frames: Some(u64::from(count)),
+        },
+        count,
+    );
+    let held = noise_bytes(
+        &library,
+        VideoQuality::Web,
+        RateControl::Quality {
+            ceiling: Some(Bitrate::new(target).unwrap()),
+        },
+        count,
+    );
+    for bytes in [aimed, held] {
+        let rate = bytes as f64 * 8.0 * 30.0 / f64::from(count);
+        assert!(bytes * 2 < free, "{bytes} bytes held, {free} free");
+        assert!(
+            (rate / target as f64 - 1.0).abs() < 0.25,
+            "{rate:.0} bit/s against {target}"
+        );
+    }
 }

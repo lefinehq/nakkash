@@ -1,0 +1,1 @@
+- A layer's masks are drawn and combined only on the window round each outline's box, so a layer cut by hundreds of small masks renders several times faster with the same pixels to within 2/255 ([D227](docs/design/decisions/D227-masks-are-drawn-on-the-window-round-their-box.md)).

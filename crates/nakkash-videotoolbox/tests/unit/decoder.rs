@@ -39,6 +39,7 @@ fn packets(codec: Codec, count: usize) -> (Vec<crate::Packet>, Vec<u8>) {
         fps: 30.0,
         quality: 0.9,
         keyframe_interval: 5,
+        average_bitrate: None,
     })
     .unwrap();
     let chroma = WIDTH.div_ceil(2) * HEIGHT.div_ceil(2);
