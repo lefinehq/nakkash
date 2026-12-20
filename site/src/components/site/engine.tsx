@@ -41,9 +41,9 @@ const Glass = () => (
  *
  * Each card is a square of depth: one soft ice bloom far back, a dim back panel holding something nakkash really drew, and a
  * glossy front panel holding the product's own UI, catching the bloom on its top edge, the back panel faintly reflected in it.
- * - Renders: the codec menu, in front of a frame of `examples/launch.json` (frame 90), the landing's example.
+ * - Renders: the codec menu, in front of frame 24 of `examples/showcase/velo.json` (wireframe-to-render scan beam).
  * - Imports: `Star.aep`'s layer tree as `nakkash inspect` reads it, in front of the star nakkash draws from it.
- * - Measured: the readout at the ledger's draw time, in front of the 30 frames that measurement drew (launch.json 0 to 29).
+ * - Measured: the readout at the ledger's draw time, in front of the 30 frames that measurement drew (`site/proof/measured.json` 0 to 29).
  * The media and the commands that made them are in `site/proof/engine-media.txt`.
  *
  * Everything is in the page as rendered and settled: H.264 picked, the path selected, the draw time with its 30 frames drawn.

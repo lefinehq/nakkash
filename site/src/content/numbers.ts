@@ -62,17 +62,17 @@ export const LOOP: { id: string; kind: "in" | "out" | "fix"; value: string }[] =
 
 const GUIDE = "docs/guide/first-render.md";
 const MEASURE = "site/proof/engine-measure.txt";
-const MEASURED = "launch 30 frames at 1920x1080 on one thread drawn in 161 ms";
+const MEASURED = "measured 30 frames at 1920x1080 on one thread drawn in 162 ms";
 const ENGINE_MEDIA = "site/proof/engine-media.txt";
 
 const STATIC: Record<string, Entry> = {
   ...Object.fromEntries(LOOP.map((l) => [l.id, { value: l.value, source: PROOF }])),
-  // The engine section's measurement: 30 frames of examples/launch.json at 1920x1080 drawn on one thread, the `render` step of
-  // `--timings`, the fastest of eleven runs (site/proof/engine-measure.txt has every run, the median and the spread). The
-  // first-render guide quotes the same number. A number never pairs with frames of another scene.
+  // The engine section's measurement: 30 frames of site/proof/measured.json at 1920x1080 drawn on one thread, the `render`
+  // step of `--timings`, the fastest of five runs (site/proof/engine-measure.txt has every run, the median and the spread).
+  // A number never pairs with frames of another scene.
   "engine.frames": { value: "30", source: MEASURE, quote: MEASURED },
   "engine.size": { value: "1920x1080", source: MEASURE, quote: MEASURED },
-  "engine.draw": { value: "161 ms", source: MEASURE, quote: MEASURED },
+  "engine.draw": { value: "162 ms", source: MEASURE, quote: MEASURED },
   // Codec names with digits in them, as the guide names them.
   "codec.h264": { value: "H.264", source: GUIDE },
   "codec.av1": { value: "AV1", source: GUIDE },

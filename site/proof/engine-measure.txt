@@ -1,4 +1,28 @@
-# The Engine card's measurement and the first-render guide's (2026-12-20): how long nakkash takes to draw 30 frames of
+# The Engine card's measurement (2026-12-20): how long nakkash takes to draw 30 frames of site/proof/measured.json at
+# 1920x1080 on one thread (the 6x5 contact sheet shown on the Measured card). The `render` step of `--timings`, drawing only,
+# with `--threads 1`, frames 0 to 29, the fastest of five runs.
+# Machine: Apple M4 Max (10 performance cores). Binary: release build of nakkash.
+#
+# draw (measured.json): fastest 161.57 ms, median 162.63 ms, slowest 164.38 ms over 5 runs
+# Shown on the landing as the fastest, rounded: measured 30 frames at 1920x1080 on one thread drawn in 162 ms
+#
+$ nakkash render site/proof/measured.json --frames 0-29 --threads 1 --timings --out /tmp/nkm/m.mp4   # run 1
+30 frames written to /tmp/nkm/m.mp4 (H.264, web, 1920x1080, 30 fps, 1 s)
+timings read=0.05ms parse=0.20ms fonts=0.05ms compile=0.05ms evaluate=1.97ms display=0.54ms render=164.38ms encode=244.13ms
+$ nakkash render site/proof/measured.json --frames 0-29 --threads 1 --timings --out /tmp/nkm/m.mp4   # run 2
+30 frames written to /tmp/nkm/m.mp4 (H.264, web, 1920x1080, 30 fps, 1 s)
+timings read=0.04ms parse=0.20ms fonts=0.05ms compile=0.05ms evaluate=1.78ms display=0.51ms render=162.63ms encode=239.18ms
+$ nakkash render site/proof/measured.json --frames 0-29 --threads 1 --timings --out /tmp/nkm/m.mp4   # run 3
+30 frames written to /tmp/nkm/m.mp4 (H.264, web, 1920x1080, 30 fps, 1 s)
+timings read=0.05ms parse=0.30ms fonts=0.05ms compile=0.06ms evaluate=1.75ms display=0.48ms render=161.74ms encode=240.90ms
+$ nakkash render site/proof/measured.json --frames 0-29 --threads 1 --timings --out /tmp/nkm/m.mp4   # run 4
+30 frames written to /tmp/nkm/m.mp4 (H.264, web, 1920x1080, 30 fps, 1 s)
+timings read=0.05ms parse=0.20ms fonts=0.05ms compile=0.05ms evaluate=1.82ms display=0.49ms render=163.93ms encode=240.95ms
+$ nakkash render site/proof/measured.json --frames 0-29 --threads 1 --timings --out /tmp/nkm/m.mp4   # run 5
+30 frames written to /tmp/nkm/m.mp4 (H.264, web, 1920x1080, 30 fps, 1 s)
+timings read=0.05ms parse=0.20ms fonts=0.05ms compile=0.05ms evaluate=1.94ms display=0.52ms render=161.57ms encode=238.74ms
+
+# The first-render guide's measurement (2026-12-20): how long nakkash takes to draw 30 frames of
 # examples/launch.json at 1920x1080 on one thread. The `render` step of `--timings`, drawing only (the `encode` step is printed
 # apart), with `--threads 1`, frames 0 to 29 as in the guide's step 5, the fastest of the runs, the way the repository measures
 # frame times (docs/research/2026-11-18-gpu-backend.md).
