@@ -2205,7 +2205,7 @@ pub const EFFECTS: &[EffectSpec] = &[
             },
         ],
         doc: "randomly displaces pixels within `amount` px along `dimensions` axes",
-        reach: scatter_reach,
+        reach: in_box,
         apply: Apply::Pixels {
             over: None,
             pixels: distort::scatter,
@@ -6112,15 +6112,6 @@ fn shift_reach(values: &[ParamValue]) -> Reach {
 /// steeper, so twice that.
 fn turbulent_reach(values: &[ParamValue]) -> Reach {
     Reach::Within(2.0 * (number_at(values, 0) / 100.0 * number_at(values, 1)).abs())
-}
-
-/// `scatter` relocates each pixel up to `amount` px plus one px for sampling.
-fn scatter_reach(values: &[ParamValue]) -> Reach {
-    let amount = number_at(values, 0);
-    if amount <= 0.0 {
-        return Reach::Within(0.0);
-    }
-    Reach::Within(amount.abs().ceil() + 1.0)
 }
 
 /// `ripple` moves each pixel up to half `wave-height` px plus one px for

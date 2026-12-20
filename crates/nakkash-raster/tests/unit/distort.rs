@@ -1149,6 +1149,8 @@ fn scatter_zero_is_noop_and_positive_amount_scatters_deterministically() {
     scatter(&mut rand0, &vals_rand, &space0);
     scatter(&mut rand1, &vals_rand, &space1);
     assert_ne!(rand0, rand1, "randomize=on must change with time");
+    // Edge pixels stay opaque (clamped inside the layer box, never pulling transparent outside).
+    assert!(fixed0.data().iter().all(|p| p[3] > 0.99));
 }
 
 #[test]

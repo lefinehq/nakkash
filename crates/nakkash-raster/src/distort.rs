@@ -1824,6 +1824,9 @@ pub(crate) fn scatter(pixels: &mut Pixels, values: &[ParamValue], space: &Space)
     } else {
         0x5CA7_7E41_u64
     };
+    let bounds = layer_box(pixels, space);
+    let (x_lo, x_hi) = (bounds.x0 as f32 + 0.5, (bounds.x1 as f32 - 0.5).max(bounds.x0 as f32 + 0.5));
+    let (y_lo, y_hi) = (bounds.y0 as f32 + 0.5, (bounds.y1 as f32 - 0.5).max(bounds.y0 as f32 + 0.5));
     remap(pixels, space, |p| {
         let ix = p[0].floor() as i32;
         let iy = p[1].floor() as i32;
@@ -1837,7 +1840,7 @@ pub(crate) fn scatter(pixels: &mut Pixels, values: &[ParamValue], space: &Space)
         } else {
             (scatter_hash(ix, iy, seed, 1) * amount).round()
         };
-        Some([p[0] + dx, p[1] + dy])
+        Some([(p[0] + dx).clamp(x_lo, x_hi), (p[1] + dy).clamp(y_lo, y_hi)])
     });
 }
 
