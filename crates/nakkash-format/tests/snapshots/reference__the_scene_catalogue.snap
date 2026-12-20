@@ -3971,6 +3971,635 @@ expression: text
       "timed": true
     },
     {
+      "name": "particle-world",
+      "role": "effect",
+      "doc": "emits 3D particles from an ellipsoidal producer and projects them through a virtual camera",
+      "primary": {
+        "property": "rate"
+      },
+      "properties": [
+        {
+          "name": "rate",
+          "type": "number",
+          "rest": {
+            "value": "50"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many particles are born a second; its running total drives births"
+        },
+        {
+          "name": "longevity",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            3000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how long each particle lives, in seconds"
+        },
+        {
+          "name": "position-x",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "horizontal emitter centre in world units (fraction of layer width)"
+        },
+        {
+          "name": "position-y",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "vertical emitter centre in world units (fraction of layer width)"
+        },
+        {
+          "name": "position-z",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "depth of the emitter centre in world units"
+        },
+        {
+          "name": "radius-x",
+          "type": "number",
+          "rest": {
+            "value": "0.2"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "horizontal half-axis of the 3D emitter ellipsoid, in world units"
+        },
+        {
+          "name": "radius-y",
+          "type": "number",
+          "rest": {
+            "value": "0.2"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "vertical half-axis of the 3D emitter ellipsoid, in world units"
+        },
+        {
+          "name": "radius-z",
+          "type": "number",
+          "rest": {
+            "value": "0.2"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "depth half-axis of the 3D emitter ellipsoid, in world units"
+        },
+        {
+          "name": "velocity",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            -100.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "initial particle speed in world units per second"
+        },
+        {
+          "name": "gravity",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            -100.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "acceleration magnitude along the gravity vector, in world units per second squared"
+        },
+        {
+          "name": "gravity-x",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -10.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "horizontal component of the gravity direction vector"
+        },
+        {
+          "name": "gravity-y",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            -10.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "vertical component of the gravity direction vector"
+        },
+        {
+          "name": "gravity-z",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -10.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "depth component of the gravity direction vector"
+        },
+        {
+          "name": "resistance",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "velocity damping factor per second"
+        },
+        {
+          "name": "extra",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            -100.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "secondary physics parameter (spread, swirl, or turbulence)"
+        },
+        {
+          "name": "extra-angle",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "secondary physics angle in degrees"
+        },
+        {
+          "name": "axis-x",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -10.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "horizontal component of the directional emission axis"
+        },
+        {
+          "name": "axis-y",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            -10.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "vertical component of the directional emission axis"
+        },
+        {
+          "name": "axis-z",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -10.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "depth component of the directional emission axis"
+        },
+        {
+          "name": "birth-size",
+          "type": "number",
+          "rest": {
+            "value": "0.25"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "particle diameter at birth, in world units"
+        },
+        {
+          "name": "death-size",
+          "type": "number",
+          "rest": {
+            "value": "0.25"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "particle diameter at death, in world units"
+        },
+        {
+          "name": "size-variation",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "random per-particle size variation, 0 to 1"
+        },
+        {
+          "name": "max-opacity",
+          "type": "number",
+          "rest": {
+            "value": "0.75"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "peak particle opacity, 0 to 1"
+        },
+        {
+          "name": "birth-color",
+          "type": "color",
+          "rest": {
+            "value": "#FFFF00"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "particle colour at birth"
+        },
+        {
+          "name": "death-color",
+          "type": "color",
+          "rest": {
+            "value": "#FF0000"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "particle colour at death"
+        },
+        {
+          "name": "custom-birth-color",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFFF"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "custom colour map stop at birth (0 %)"
+        },
+        {
+          "name": "custom-25-color",
+          "type": "color",
+          "rest": {
+            "value": "#FFFF00"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "custom colour map stop at 25 % life"
+        },
+        {
+          "name": "custom-50-color",
+          "type": "color",
+          "rest": {
+            "value": "1,0.5,0,1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "custom colour map stop at 50 % life"
+        },
+        {
+          "name": "custom-75-color",
+          "type": "color",
+          "rest": {
+            "value": "#FF0000"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "custom colour map stop at 75 % life"
+        },
+        {
+          "name": "custom-death-color",
+          "type": "color",
+          "rest": {
+            "value": "#000000"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "custom colour map stop at death (100 %)"
+        },
+        {
+          "name": "rotation-speed",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "particle tumbling rotation speed, in degrees per second"
+        },
+        {
+          "name": "initial-rotation",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "initial random rotation spread at birth, in degrees"
+        },
+        {
+          "name": "camera-distance",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.05,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "distance from the virtual camera to the world origin"
+        },
+        {
+          "name": "camera-rotation-x",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "virtual camera pitch angle in degrees"
+        },
+        {
+          "name": "camera-rotation-y",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "virtual camera yaw angle in degrees"
+        },
+        {
+          "name": "camera-rotation-z",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "virtual camera roll angle in degrees"
+        },
+        {
+          "name": "camera-fov",
+          "type": "number",
+          "rest": {
+            "value": "45"
+          },
+          "components": [],
+          "range": [
+            5.0,
+            170.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "virtual camera horizontal field of view, in degrees"
+        },
+        {
+          "name": "seed",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1000000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "random seed controlling particle trajectories and sizes"
+        }
+      ],
+      "settings": [
+        {
+          "name": "animation",
+          "choices": [
+            "explosive",
+            "direction-axis",
+            "twirl",
+            "twirly",
+            "vortex",
+            "fire",
+            "jet-sideways",
+            "cone-axis",
+            "viscous",
+            "fractal-explosive",
+            "fractal-omni"
+          ],
+          "default": "explosive",
+          "doc": "3D motion pattern governing emitted particles"
+        },
+        {
+          "name": "shape",
+          "choices": [
+            "line",
+            "star",
+            "cube",
+            "sphere",
+            "faded-sphere",
+            "bubble",
+            "lens",
+            "tri-polygon",
+            "quad-polygon",
+            "textured-quad"
+          ],
+          "default": "line",
+          "doc": "geometric or textured form of each particle"
+        },
+        {
+          "name": "color-map",
+          "choices": [
+            "birth-to-death",
+            "custom",
+            "origin-constant"
+          ],
+          "default": "birth-to-death",
+          "doc": "how each particle's colour evolves across its lifetime"
+        },
+        {
+          "name": "opacity-map",
+          "choices": [
+            "fade-in-out",
+            "constant",
+            "fade-out-sharp",
+            "fade-out",
+            "fade-in"
+          ],
+          "default": "fade-in-out",
+          "doc": "how each particle's opacity evolves across its lifetime"
+        },
+        {
+          "name": "transfer",
+          "choices": [
+            "over",
+            "screen",
+            "add"
+          ],
+          "default": "over",
+          "doc": "how overlapping particles blend together"
+        }
+      ],
+      "input": {
+        "key": "texture",
+        "reads": "drawing"
+      },
+      "outline": null,
+      "pivots": null,
+      "timed": true
+    },
+    {
       "name": "shape-warp",
       "role": "effect",
       "doc": "deforms a layer with parametric arc, arch, bulge, flag, wave, fisheye, or twist envelopes",

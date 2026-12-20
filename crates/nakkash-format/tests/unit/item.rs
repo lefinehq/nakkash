@@ -44,7 +44,10 @@ fn particles_and_the_starfield_are_the_effects_that_run_on_with_time() {
         .filter(|kind| kind.timed)
         .map(|kind| kind.name)
         .collect();
-    assert_eq!(timed, ["pixel-polly", "particles", "starfield"]);
+    assert_eq!(
+        timed,
+        ["pixel-polly", "particle-world", "particles", "starfield"]
+    );
 }
 
 #[test]
@@ -122,7 +125,7 @@ fn only_number_rows_have_a_running_total() {
         .inspect(|(kind, row)| assert_eq!(row.ty, ValueType::Number, "{}.{}", kind.name, row.name))
         .map(|(kind, row)| format!("{}.{}", kind.name, row.name))
         .collect();
-    assert_eq!(integral, ["particles.rate"]);
+    assert_eq!(integral, ["particle-world.rate", "particles.rate"]);
     assert!(crate::property::PROPERTIES.iter().all(|row| !row.integral));
 }
 

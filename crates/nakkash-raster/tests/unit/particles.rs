@@ -315,3 +315,38 @@ fn a_star_turns_with_its_layer() {
     assert!(star.get(35, 35)[3] > 0.1, "{:?}", star.get(35, 35));
     assert_eq!(star.get(37, 32)[3], 0.0);
 }
+
+#[test]
+fn particle_world_emits_3d_particles_and_advances_deterministically() {
+    use crate::effect::Effect;
+    let spec = crate::effect::EFFECTS
+        .iter()
+        .find(|e| e.name == "particle-world")
+        .expect("particle-world spec");
+    let defaults: Vec<ParamValue> = spec.params.iter().map(|p| p.default).collect();
+    let mut vals = defaults.clone();
+    // shape = faded-sphere (4), rate = 60, birth-size = 0.4, max-opacity = 1.0, opacity-map = constant (1)
+    vals[0] = ParamValue::Number(60.0);
+    vals[19] = ParamValue::Number(0.4);
+    vals[22] = ParamValue::Number(1.0);
+    vals[39] = ParamValue::Choice(4);
+    vals[41] = ParamValue::Choice(1);
+
+    let run = |time: f64| {
+        let mut pixels = Pixels::transparent(64, 64);
+        let space = Space {
+            bounds: Some(vello_cpu::kurbo::Rect::new(0.0, 0.0, 64.0, 64.0)),
+            time,
+            ..Space::default()
+        };
+        particle_world(&mut pixels, &vals, &space);
+        pixels
+    };
+    let t0 = run(0.3);
+    let t1 = run(0.6);
+    let _ = Effect::new("particle-world", &[]).expect("valid default effect");
+    assert!(t0.data().iter().any(|p| p[3] > 0.1), "t0 should draw particles");
+    assert!(t1.data().iter().any(|p| p[3] > 0.1), "t1 should draw particles");
+    assert_ne!(t0, t1);
+    assert_eq!(t1, run(0.6));
+}

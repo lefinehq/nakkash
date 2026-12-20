@@ -3412,6 +3412,235 @@ pub static PIXEL_POLLY: Registry = Registry {
     ],
 };
 
+/// The properties of `particle-world`: a 3D particle system projected through
+/// a virtual camera, drawn in place of what the layer drew.
+pub static PARTICLE_WORLD: Registry = Registry {
+    kind: "particle-world",
+    rows: &[
+        integrated(number(
+            "rate",
+            50.0,
+            Some((0.0, 100_000.0)),
+            "how many particles are born a second; its running total drives births",
+        )),
+        number(
+            "longevity",
+            1.0,
+            Some((0.0, 3_000.0)),
+            "how long each particle lives, in seconds",
+        ),
+        number(
+            "position-x",
+            0.0,
+            None,
+            "horizontal emitter centre in world units (fraction of layer width)",
+        ),
+        number(
+            "position-y",
+            0.0,
+            None,
+            "vertical emitter centre in world units (fraction of layer width)",
+        ),
+        number(
+            "position-z",
+            0.0,
+            None,
+            "depth of the emitter centre in world units",
+        ),
+        number(
+            "radius-x",
+            0.2,
+            Some((0.0, 100.0)),
+            "horizontal half-axis of the 3D emitter ellipsoid, in world units",
+        ),
+        number(
+            "radius-y",
+            0.2,
+            Some((0.0, 100.0)),
+            "vertical half-axis of the 3D emitter ellipsoid, in world units",
+        ),
+        number(
+            "radius-z",
+            0.2,
+            Some((0.0, 100.0)),
+            "depth half-axis of the 3D emitter ellipsoid, in world units",
+        ),
+        number(
+            "velocity",
+            1.0,
+            Some((-100.0, 100.0)),
+            "initial particle speed in world units per second",
+        ),
+        number(
+            "gravity",
+            0.5,
+            Some((-100.0, 100.0)),
+            "acceleration magnitude along the gravity vector, in world units per second squared",
+        ),
+        number(
+            "gravity-x",
+            0.0,
+            Some((-10.0, 10.0)),
+            "horizontal component of the gravity direction vector",
+        ),
+        number(
+            "gravity-y",
+            1.0,
+            Some((-10.0, 10.0)),
+            "vertical component of the gravity direction vector",
+        ),
+        number(
+            "gravity-z",
+            0.0,
+            Some((-10.0, 10.0)),
+            "depth component of the gravity direction vector",
+        ),
+        number(
+            "resistance",
+            0.0,
+            Some((0.0, 100.0)),
+            "velocity damping factor per second",
+        ),
+        number(
+            "extra",
+            1.0,
+            Some((-100.0, 100.0)),
+            "secondary physics parameter (spread, swirl, or turbulence)",
+        ),
+        number(
+            "extra-angle",
+            0.0,
+            None,
+            "secondary physics angle in degrees",
+        ),
+        number(
+            "axis-x",
+            0.0,
+            Some((-10.0, 10.0)),
+            "horizontal component of the directional emission axis",
+        ),
+        number(
+            "axis-y",
+            1.0,
+            Some((-10.0, 10.0)),
+            "vertical component of the directional emission axis",
+        ),
+        number(
+            "axis-z",
+            0.0,
+            Some((-10.0, 10.0)),
+            "depth component of the directional emission axis",
+        ),
+        number(
+            "birth-size",
+            0.25,
+            Some((0.0, 100.0)),
+            "particle diameter at birth, in world units",
+        ),
+        number(
+            "death-size",
+            0.25,
+            Some((0.0, 100.0)),
+            "particle diameter at death, in world units",
+        ),
+        number(
+            "size-variation",
+            0.5,
+            Some((0.0, 1.0)),
+            "random per-particle size variation, 0 to 1",
+        ),
+        number(
+            "max-opacity",
+            0.75,
+            Some((0.0, 1.0)),
+            "peak particle opacity, 0 to 1",
+        ),
+        color(
+            "birth-color",
+            [1.0, 1.0, 0.0, 1.0],
+            "particle colour at birth",
+        ),
+        color(
+            "death-color",
+            [1.0, 0.0, 0.0, 1.0],
+            "particle colour at death",
+        ),
+        color(
+            "custom-birth-color",
+            [1.0, 1.0, 1.0, 1.0],
+            "custom colour map stop at birth (0 %)",
+        ),
+        color(
+            "custom-25-color",
+            [1.0, 1.0, 0.0, 1.0],
+            "custom colour map stop at 25 % life",
+        ),
+        color(
+            "custom-50-color",
+            [1.0, 0.5, 0.0, 1.0],
+            "custom colour map stop at 50 % life",
+        ),
+        color(
+            "custom-75-color",
+            [1.0, 0.0, 0.0, 1.0],
+            "custom colour map stop at 75 % life",
+        ),
+        color(
+            "custom-death-color",
+            [0.0, 0.0, 0.0, 1.0],
+            "custom colour map stop at death (100 %)",
+        ),
+        number(
+            "rotation-speed",
+            0.0,
+            None,
+            "particle tumbling rotation speed, in degrees per second",
+        ),
+        number(
+            "initial-rotation",
+            0.0,
+            None,
+            "initial random rotation spread at birth, in degrees",
+        ),
+        number(
+            "camera-distance",
+            1.0,
+            Some((0.05, 100.0)),
+            "distance from the virtual camera to the world origin",
+        ),
+        number(
+            "camera-rotation-x",
+            0.0,
+            None,
+            "virtual camera pitch angle in degrees",
+        ),
+        number(
+            "camera-rotation-y",
+            0.0,
+            None,
+            "virtual camera yaw angle in degrees",
+        ),
+        number(
+            "camera-rotation-z",
+            0.0,
+            None,
+            "virtual camera roll angle in degrees",
+        ),
+        number(
+            "camera-fov",
+            45.0,
+            Some((5.0, 170.0)),
+            "virtual camera horizontal field of view, in degrees",
+        ),
+        number(
+            "seed",
+            0.0,
+            Some((0.0, 1_000_000.0)),
+            "random seed controlling particle trajectories and sizes",
+        ),
+    ],
+};
+
 /// The properties of `shape-warp`.
 pub static SHAPE_WARP: Registry = Registry {
     kind: "shape-warp",
@@ -5033,7 +5262,7 @@ pub static SHAPES: [ItemKind; 18] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 102] = [
+pub static EFFECTS: [ItemKind; 103] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -5341,6 +5570,81 @@ pub static EFFECTS: [ItemKind; 102] = [
         pivots: None,
         timed: true,
         doc: "shatters the layer into flying polygonal or square grid shards over time",
+    },
+    ItemKind {
+        name: "particle-world",
+        role: Role::Effect,
+        registry: &PARTICLE_WORLD,
+        primary: Primary::Property("rate"),
+        settings: &[
+            SettingSpec {
+                name: "animation",
+                choices: &[
+                    "explosive",
+                    "direction-axis",
+                    "twirl",
+                    "twirly",
+                    "vortex",
+                    "fire",
+                    "jet-sideways",
+                    "cone-axis",
+                    "viscous",
+                    "fractal-explosive",
+                    "fractal-omni",
+                ],
+                default: "explosive",
+                doc: "3D motion pattern governing emitted particles",
+            },
+            SettingSpec {
+                name: "shape",
+                choices: &[
+                    "line",
+                    "star",
+                    "cube",
+                    "sphere",
+                    "faded-sphere",
+                    "bubble",
+                    "lens",
+                    "tri-polygon",
+                    "quad-polygon",
+                    "textured-quad",
+                ],
+                default: "line",
+                doc: "geometric or textured form of each particle",
+            },
+            SettingSpec {
+                name: "color-map",
+                choices: &["birth-to-death", "custom", "origin-constant"],
+                default: "birth-to-death",
+                doc: "how each particle's colour evolves across its lifetime",
+            },
+            SettingSpec {
+                name: "opacity-map",
+                choices: &[
+                    "fade-in-out",
+                    "constant",
+                    "fade-out-sharp",
+                    "fade-out",
+                    "fade-in",
+                ],
+                default: "fade-in-out",
+                doc: "how each particle's opacity evolves across its lifetime",
+            },
+            SettingSpec {
+                name: "transfer",
+                choices: &["over", "screen", "add"],
+                default: "over",
+                doc: "how overlapping particles blend together",
+            },
+        ],
+        input: Some(Input {
+            key: "texture",
+            reads: Reads::Drawing,
+        }),
+        outline: None,
+        pivots: None,
+        timed: true,
+        doc: "emits 3D particles from an ellipsoidal producer and projects them through a virtual camera",
     },
     ItemKind {
         name: "shape-warp",

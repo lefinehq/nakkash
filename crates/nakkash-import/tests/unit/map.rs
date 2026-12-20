@@ -660,7 +660,6 @@ mod effects {
     }
 
     #[rstest::rstest]
-    #[case::particle_world("CC Particle World")]
     #[case::particular("tc Particular")]
     fn an_effect_drawing_in_place_of_its_layer_leaves_it_drawing_nothing(#[case] effect: &str) {
         let import = imported(vec![transform(vec![]), group(effect, vec![])]).expect("imports");
