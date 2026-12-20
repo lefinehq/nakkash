@@ -93,13 +93,13 @@ nakkash render examples/advanced/<scene>.json --out <scene>.mp4
 
 [`screen-pin.json`](screen-pin.json), 6 s. A phone drifts in the hand, turning a little in perspective, and the app on its screen follows it exactly while its rows come in, beside a headline.
 
-- **`corner-pin` on tracked corners:** `phone-tl`, `-tr`, `-br` and `-bl` are corner pivots with a linear key every third frame, parented to a `footage` layer, as `nakkash ml track scene.json footage.tracks[phone] --to phone --corners` writes them from a clip; here they stand in for a tracked phone, so the scene needs no media. `{"corner-pin":[0,0],"pivots":"phone"}` lays each comp's box onto them, the phone's body and the app alike, so the screen's bezel, drawn inside the app's box, stays where the body has it in every frame. With footage, only the app would be pinned.
+- **`corner-pin` on tracked corners:** `phone-tl`, `-tr`, `-br` and `-bl` are corner pivots with a linear key every third frame, parented to a `footage` layer, as `nakkash ml track scene.json footage.tracks[phone] --to phone --corners` writes them from a clip (in a build with `--features ml`); here they stand in for a tracked phone, so the scene needs no media. `{"corner-pin":[0,0],"pivots":"phone"}` lays each comp's box onto them, the phone's body and the app alike, so the screen's bezel, drawn inside the app's box, stays where the body has it in every frame. With footage, only the app would be pinned.
 - **Sharp pinned text:** the 13–18 px text of the app is drawn at twice the size it lands and laid with the pin's box filter, so it neither aliases nor blurs as the phone turns.
 - **Effects after the pin:** the body's `drop-shadow` follows the corner pin, so it falls from the pinned outline.
 - **Motion blur** (`mblur`) lays each pin through its corners at each moment of the shutter.
 - **Inside the app:** each message is a `row` composition whose slots (`$who`, `$what`, `$when`, `$tone`) its instance sets through `overrides`; the rows `fade-up` 4 frames apart and the button pops, at the app's own labels (`rows`, `cta`), so they play in the pinned app's time.
 
-To pin onto real footage instead, give the video layer a `tracks` entry with the phone's `corners` on its first frame, run `nakkash ml bake` and `nakkash ml track scene.json <video>.tracks[phone] --to phone --corners`, and keep only the `ui` layer.
+To pin onto real footage instead, give the video layer a `tracks` entry with the phone's `corners` on its first frame, run `nakkash ml bake` and `nakkash ml track scene.json <video>.tracks[phone] --to phone --corners` (in a build with `--features ml`, see [Install](../../docs/guide/install.md#optional-learned-models)), and keep only the `ui` layer.
 
 ## Programmable variants
 
@@ -125,7 +125,7 @@ vertical-teal   6 edits  check OK  out/vertical-teal.mp4  0.4 s
 4 rendered, 0 refused, 0 failed their check
 ```
 
-Each variant is checked before it renders, so a headline too long for the square cut is reported (`check failed: E offscreen headline …`) and that variant is not rendered. The batch runs the scene's rules but not yet the pixel gates, `contrast` and `flash`, so run `nakkash check` on a variant's `out/<id>.json` for those. Edits that touch a lock are refused:
+Each variant is checked before it renders, so a headline too long for the square cut is reported (`check failed: E offscreen headline …`) and that variant is not rendered. The batch runs the whole check, rules and pixel gates (`contrast`, `flash`), on each variant against the master's. Edits that touch a lock are refused:
 
 ```text
 $ nakkash edit master.json '@mark scale=1.4'

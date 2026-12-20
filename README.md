@@ -2,7 +2,7 @@
 
 **An open-source, AI-native engine for programmable motion graphics and video.**
 
-Describe a video as a small scene file. nakkash checks it, edits it and renders it, with no browser and nothing else to install.
+Describe a video as a small scene file. nakkash checks it, edits it and renders it, with no browser and no runtime to install (on Linux, `nakkash codecs fetch` once adds fast H.264).
 
 ![A scene file, the render command, and the video nakkash made from it](docs/media/demo.gif)
 

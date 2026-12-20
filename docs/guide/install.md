@@ -57,7 +57,7 @@ sudo apt install build-essential
 sudo dnf install gcc
 ```
 
-Nothing else is needed at run time: the AV1 encoder is compiled in, fonts are read by nakkash itself, and the family `Inter Variable` ships built in.
+Nothing else is needed at run time: the AV1 encoder is compiled in, fonts are read by nakkash itself, and the family `Inter Variable` ships built in. On Linux, `nakkash codecs fetch` once adds H.264, 25–50 times faster to encode than AV1 ([D184](../design/decisions/D184-h-264-on-linux-from-a-fetched-library.md)).
 
 ## Build
 
