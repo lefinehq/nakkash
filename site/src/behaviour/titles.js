@@ -27,7 +27,8 @@ const SPR = spring(420, 41); // the nav panel's spring (behaviour/nav.js: k 420,
 const T = Math.max(SPR.ms, 550); // one duration for the head and its neighbours (--t-spring, .55 s)
 try { CSS.registerProperty({ name: '--tt-p', syntax: '<length>', inherits: false, initialValue: '0px' }); } catch {}
 
-const url = (b, ext) => `/titles/${b.dataset.tt}.${ext}`;
+// the final-frame PNG's URL, versioned (content/asset.ts via components/site/title.tsx); the videos by name
+const url = (b, ext) => (ext === 'png' && b.dataset.src) || `/titles/${b.dataset.tt}.${ext}`;
 // the final-frame PNG; resolves once decoded, so the entrance never starts on an empty box
 const png = (b) => {
   const s = S.get(b);

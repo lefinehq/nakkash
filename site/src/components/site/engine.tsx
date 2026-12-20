@@ -1,4 +1,5 @@
 import { component$, useSignal, useVisibleTask$ } from "@builder.io/qwik";
+import { asset } from "~/content/asset";
 import { Icon } from "./icon";
 import { ENGINE } from "~/content/site";
 import { entry } from "~/content/numbers";
@@ -13,6 +14,8 @@ const ph = (n: string) =>
 const [MS, UNIT] = entry("engine.draw").value.split(" ");
 
 /** A container name, with its ledger id when it has a digit in it. */
+/** A card's reflected image (--rf in styles/engine.css), versioned like every file under public/media/ (content/asset.ts). */
+const rf = (path: string) => ({ "--rf": `url(${asset(path)})` });
 const Ext = ({ ext }: { ext: string }) => <span class="en-ce" data-n={ENGINE.extIds[ext] || undefined}>{ext}</span>;
 
 /** The light behind a card's panels, drawn per pixel by `behaviour/engine-light.js` (the CSS bloom stands in until it draws). */
@@ -60,10 +63,10 @@ export const Engine = component$(() => {
   return (
     <div class="en" data-tt-in="each" ref={root}>
       <article class="en-c en-cr" data-kind="0">
-        <div class="en-th" data-tool>
+        <div class="en-th" data-tool style={rf("/media/engine/frame.webp")}>
           <Light />
           <div class="en-bk">
-            <img class="en-pv" src="/media/engine/frame.webp" width={960} height={540} alt="" loading="lazy" decoding="async" />
+            <img class="en-pv" src={asset("/media/engine/frame.webp")} width={960} height={540} alt="" loading="lazy" decoding="async" />
             <i class="en-bp" aria-hidden="true" />
           </div>
           <div class="en-fp en-fr">
@@ -96,10 +99,10 @@ export const Engine = component$(() => {
         </div>
       </article>
       <article class="en-c en-ci" data-kind="1">
-        <div class="en-th" data-tool>
+        <div class="en-th" data-tool style={rf("/media/engine/star.webp")}>
           <Light />
           <div class="en-bk">
-            <video class="en-sv" src="/media/engine/star.mp4" poster="/media/engine/star.webp" width={800} height={800} muted playsInline preload="none" aria-label="Star.aep as nakkash draws it" />
+            <video class="en-sv" src={asset("/media/engine/star.mp4")} poster={asset("/media/engine/star.webp")} width={800} height={800} muted playsInline preload="none" aria-label="Star.aep as nakkash draws it" />
           </div>
           <div class="en-fp en-fi">
             <Glass />
@@ -126,7 +129,7 @@ export const Engine = component$(() => {
         </div>
       </article>
       <article class="en-c en-cm" data-kind="2">
-        <div class="en-th" data-tool>
+        <div class="en-th" data-tool style={rf("/media/engine/frames.webp")}>
           <Light />
           <div class="en-bk en-sheet" data-free aria-hidden="true">
             <div class="en-cells">

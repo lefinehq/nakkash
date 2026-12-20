@@ -1,3 +1,4 @@
+import { asset } from "./asset";
 /**
  * The showcase films on the home page (2026-12-20): the latest cut of each
  * of the five films in nakkash-launch-state/media/showcases, rendered by
@@ -44,7 +45,7 @@ export const REELS: Film[] = [
 ];
 
 export const media = (f: Film) => ({
-  loop: `/media/showcase/${f.id}-${f.tall ? 540 : 960}.mp4`,
-  full: `/media/showcase/${f.id}-1080.mp4`,
-  poster: `/media/showcase/${f.id}.webp`,
+  loop: asset(`/media/showcase/${f.id}-${f.tall ? 540 : 960}.mp4`),
+  full: asset(`/media/showcase/${f.id}-1080.mp4`),
+  poster: asset(`/media/showcase/${f.id}.webp`),
 });

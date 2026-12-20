@@ -1,4 +1,5 @@
 import { Slot, component$, useSignal, useVisibleTask$ } from "@builder.io/qwik";
+import { asset } from "~/content/asset";
 import data from "~/content/titles.json";
 
 type Render = { w: number; h: number; ink: number[]; ref: number; min: number; after?: string; sparks: boolean; codec: string; alpha: boolean; start: number; settle: number };
@@ -56,6 +57,7 @@ export const Title = component$((props: { level: 1 | 2; slug: string }) => {
               key={k}
               class={i ? "tt-box tt-sub" : "tt-box tt-main"}
               data-tt={k}
+              data-src={asset(`/titles/${k}.png`)}
               data-after={r.after}
               data-sparks={r.sparks ? "" : undefined}
               data-mp4-type={`video/mp4; codecs="${r.codec}"`}
@@ -65,7 +67,7 @@ export const Title = component$((props: { level: 1 | 2; slug: string }) => {
               style={box(r)}
             >
               <noscript>
-                <img src={`/titles/${k}.png`} alt="" width={r.w} height={r.h} />
+                <img src={asset(`/titles/${k}.png`)} alt="" width={r.w} height={r.h} />
               </noscript>
             </div>
           );

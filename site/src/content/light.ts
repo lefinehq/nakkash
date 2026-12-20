@@ -1,3 +1,4 @@
+import { asset } from "./asset";
 /**
  * The light at the end of the home page (Fatih's pick, 2026-12-20: "burdaki cta güzel, bunu geliştirerek devam edelim",
  * reports/nakkash-landing/delight/lue-assets-ab/t2d): the T2d "end" render, a beam rising out of a planet horizon
@@ -8,12 +9,12 @@
  */
 export const LIGHT = {
   /** the poster: the LCP-safe still, WebP with a JPEG fallback, drawn at half its pixel size (2x screens) */
-  poster: "/media/light/end.webp",
-  fallback: "/media/light/end.jpg",
+  poster: asset("/media/light/end.webp"),
+  fallback: asset("/media/light/end.jpg"),
   /** a 6 s loop at 1440 x 550, loaded near view after the page has loaded, paused off screen; none under reduced motion */
   video: [
-    ["/media/light/end-loop.webm", "video/webm"],
-    ["/media/light/end-loop.mp4", "video/mp4"],
+    [asset("/media/light/end-loop.webm"), "video/webm"],
+    [asset("/media/light/end-loop.mp4"), "video/mp4"],
   ] as [string, string][],
   /** the poster's size in pixels */
   w: 2880,
@@ -56,11 +57,11 @@ export type EdgeSpot = {
 };
 
 const r = (n: string, w: number, h: number, edge: number): EdgeRender => ({
-  poster: `/media/light/${n}.webp`,
-  fallback: `/media/light/${n}.jpg`,
+  poster: asset(`/media/light/${n}.webp`),
+  fallback: asset(`/media/light/${n}.jpg`),
   video: [
-    [`/media/light/${n}-loop.webm`, "video/webm"],
-    [`/media/light/${n}-loop.mp4`, "video/mp4"],
+    [asset(`/media/light/${n}-loop.webm`), "video/webm"],
+    [asset(`/media/light/${n}-loop.mp4`), "video/mp4"],
   ],
   w,
   h,

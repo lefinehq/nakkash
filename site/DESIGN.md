@@ -72,3 +72,7 @@ The logo is the L17 mark in black on the ice-blue key tile, alone in the nav; th
 ## Docs
 
 Sections on the left, the page in a 72-character measure, "On this page" on the right following the scroll, search (Pagefind) on ⌘K or `/`. Code blocks have a header and a copy button; a fence may add `title="…"`, line ranges to highlight `{2,4-5}`, and adjacent fences with `tab="…"` become one block with tabs. GitHub's alerts (`> [!NOTE]`) become callouts.
+
+## Asset versions
+
+Files under `public/titles/` and `public/media/` keep their names and are cached for a day (`public/_headers`), so a re-render under the same name would show the old file for up to a day (it did, 2026-12-20: the left-aligned closing title). The page asks for them through `asset()` (`src/content/asset.ts`), which appends `?v=` and a hash of the file's content from `src/content/asset-versions.json`; `scripts/asset-versions.mjs` writes that map first in `pnpm build` and `pnpm dev` (generated, not committed). Use `asset()` for every such path, in TSX, in content files, and for CSS images through a custom property set inline (the Engine cards' `--rf`). The title PNG's versioned URL reaches `behaviour/titles.js` as the box's `data-src`.

@@ -73,8 +73,7 @@
   box-shadow: inset 0 0 0 1px rgb(191 227 255 / .1), inset 0 .75px 0 rgb(255 255 255 / .2), inset 0 -7px 12px oklch(.74 .1 240 / .18), 0 0 18px oklch(.74 .1 240 / .1); }
 
 /* ---------------------------------------------------------------- renders: the codec menu over a rendered frame */
-.en-cr .en-th { --bx: 7.25; --by: 1.75; --bw: 19; --bh: 10.6875; --fx: 1.75; --fy: 7; --fw: 13.5; --lx: .74; --ly: .53; --lr: .32;
-  --rf: url(/media/engine/frame.webp); }
+.en-cr .en-th { --bx: 7.25; --by: 1.75; --bw: 19; --bh: 10.6875; --fx: 1.75; --fy: 7; --fw: 13.5; --lx: .74; --ly: .53; --lr: .32; }
 /* the frame a little larger than its panel, lifted and moved left, so its title clears the front panel */
 .en-pv { position: absolute; left: -10%; top: -30%; width: 110%; height: 110%; object-fit: cover; }
 /* the encode, under the frame: fills each time a codec is picked */
@@ -96,8 +95,7 @@
 .en-menu li.sel, .en-menu li:hover { color: var(--ink); }
 
 /* ---------------------------------------------------------------- imports: Star.aep's layer tree over the star it draws */
-.en-ci .en-th { --bx: 7.25; --by: 1.75; --bw: 19; --bh: 12; --fx: 1.75; --fy: 7.75; --fw: 14.25; --lx: .76; --ly: .58; --lr: .32;
-  --rf: url(/media/engine/star.webp); }
+.en-ci .en-th { --bx: 7.25; --by: 1.75; --bw: 19; --bh: 12; --fx: 1.75; --fy: 7.75; --fw: 14.25; --lx: .76; --ly: .58; --lr: .32; }
 .en-ci .en-bk { background: #000; }
 .en-ci .en-rf::before { background-position: 3em -3em; background-size: 18em 18em; }
 .en-sv { position: absolute; left: 3em; top: -3em; width: 18em; height: 18em; transition: opacity .5s var(--ease); }
@@ -121,15 +119,14 @@
 .en-tree li.sel .ix { fill: var(--acc); filter: drop-shadow(0 0 4px oklch(.8 .1 235 / .7)); }
 
 /* ---------------------------------------------------------------- measured: the draw time over the 30 frames it drew */
-.en-cm .en-th { --bx: 1.75; --by: 2; --bw: 19.5; --bh: 10; --fx: 1.75; --fy: 12.75; --fw: 13.25; --lx: .6; --ly: .4; --lr: .34;
-  --rf: url(/media/engine/frames.webp); }
+.en-cm .en-th { --bx: 1.75; --by: 2; --bw: 19.5; --bh: 10; --fx: 1.75; --fy: 12.75; --fw: 13.25; --lx: .6; --ly: .4; --lr: .34; }
 /* the 30 frames as a flat contact sheet, face on, inside the card's margins (Fatih 2026-12-20: not isometric) */
 .en-sheet { height: auto; overflow: visible; background: none; box-shadow: none; opacity: 1; filter: none; }
 .en-sheet::after { display: none; }
 .en-cells { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .35em; }
 /* frame i is drawn once --p * 30 passes it; the frame being drawn carries the ice ring */
 .en-cells i { --k: clamp(0, var(--p) * 30 - var(--i), 1); --hot: clamp(0, 1 - max(var(--p) * 30 - var(--i) - .5, var(--i) + .5 - var(--p) * 30) / 1.6, 1);
-  aspect-ratio: 16 / 9; border-radius: .3em; background: url(/media/engine/frames.webp) 0 0 / 600% 500% no-repeat; opacity: calc(.22 + .78 * var(--k));
+  aspect-ratio: 16 / 9; border-radius: .3em; background: var(--rf) 0 0 / 600% 500% no-repeat; opacity: calc(.22 + .78 * var(--k));
   box-shadow: 0 0 0 1px rgb(191 227 255 / calc(.08 + .1 * var(--k))), 0 0 0 1px oklch(.9 .08 235 / calc(var(--hot) * .9)), 0 0 16px oklch(.8 .1 235 / calc(var(--hot) * .55)),
     0 6px 14px -4px rgb(0 0 0 / .7); }
 .en-cm .en-rf::before { left: 0; width: 100%; height: 100%; background-size: 100% auto; }
