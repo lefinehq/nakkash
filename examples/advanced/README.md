@@ -154,7 +154,7 @@ error: `Georgia` is not one of the scene's typefaces, which are locked by `typef
 
 [`ink-lines.json`](ink-lines.json), 5 s. A stem, four leaves, a ring and two underlines drawn as if by a brush.
 
-- **Tapered strokes** ([D124](../../docs/design/decisions/D124-a-stroke-may-taper-and-wave-as-after-effects-strokes-do.md)): each line narrows to a point or a nib at its ends, with a rounded or pointed ramp, and a growing `trim` draws the line as it tapers.
+- **Tapered strokes** ([D124](../../docs/design/decisions/D124-a-stroke-may-taper-and-wave-along-its-length.md)): each line narrows to a point or a nib at its ends, with a rounded or pointed ramp, and a growing `trim` draws the line as it tapers.
 - **A wave** of nine `cycles` swells the orange underline; its `wave-phase` runs the swells along it.
 - **Tapered dashes:** each dash of the stitched line tapers along its own length, and the dash offset moves them.
 - **A closed ring** tapers from its first point around back to it, so it opens and closes on a hairline.

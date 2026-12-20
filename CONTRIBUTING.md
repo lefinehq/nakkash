@@ -46,7 +46,7 @@ Both are written one file per change, so two pull requests never edit the same l
 - The fragment holds the entries as they will read in `CHANGELOG.md`: list items, links relative to the repository's root. See [changelog.d/README.md](changelog.d/README.md).
 - A pull request that touches `crates/` must add one. When it changes nothing a user sees (a refactor, tests, CI), put the trailer `Changelog: none` on its own line in a commit message, or the label `no-changelog` on the pull request (then re-run the hygiene job). `cargo xtask changelog check --base origin/development` runs the check CI runs.
 
-**At a release** a maintainer runs `cargo xtask changelog assemble --release <version> --date <YYYY-MM-DD>`: it moves every fragment into `[Unreleased]`, at the top of its section and newest first, turns that section into the release, opens a new `[Unreleased]` and deletes the fragments. Without `--release` it moves the fragments only. Review the diff and commit it as `chore(release): <version>`.
+**At a release** a maintainer runs `cargo xtask changelog assemble --release <version> --date <YYYY-MM-DD>`: it moves every fragment into `[Unreleased]`, at the top of its section and newest first, turns that section into the release, opens a new `[Unreleased]` and deletes the fragments. Without `--release` it moves the fragments only. Review the diff, bump `[workspace.package].version` in `Cargo.toml` (refresh `Cargo.lock`), and commit as `chore(release): <version>`. Tagging `v<version>` runs `.github/workflows/release.yml`, which builds, smoke-tests, packages and checksums release archives with `cargo xtask release package`, `checksums` and `verify`, and publishes them to GitHub Releases.
 
 ## Where tests live
 

@@ -439,8 +439,8 @@ fn a_still_remap_holds_one_moment_and_one_past_the_end_shows_nothing() {
     }
 }
 
-/// A remap to the card's very end, 2 s, draws the card at its end, as
-/// After Effects does: a layer whose span runs past the end shows there,
+/// A remap to the card's very end, 2 s, draws the card at its end:
+/// a layer whose span runs past the end shows there,
 /// one that ends there and one without a span (which lasts as long as its
 /// composition) do not. Its own time cannot reach the end: an unremapped
 /// card shows nothing once its layer's time is 2 s.

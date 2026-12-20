@@ -1,0 +1,8035 @@
+{
+  "nakkash": 1,
+  "size": "1920x1080",
+  "fps": 24,
+  "dur": "302f",
+  "bg": "#000000",
+  "shutter": "180 -90 8",
+  "fonts": [
+    "assets/fonts/cinematic"
+  ],
+  "comps": {
+    "bl_deploy_prism": {
+      "size": "1920x1080",
+      "dur": "20f",
+      "layers": [
+        {
+          "id": "deploy_prism-000",
+          "image": "assets/velo/blender/seq_deploy_prism/f_0001.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "0f-1f"
+        },
+        {
+          "id": "deploy_prism-001",
+          "image": "assets/velo/blender/seq_deploy_prism/f_0002.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "1f-2f"
+        },
+        {
+          "id": "deploy_prism-002",
+          "image": "assets/velo/blender/seq_deploy_prism/f_0004.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "2f-3f"
+        },
+        {
+          "id": "deploy_prism-003",
+          "image": "assets/velo/blender/seq_deploy_prism/f_0005.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "3f-4f"
+        },
+        {
+          "id": "deploy_prism-004",
+          "image": "assets/velo/blender/seq_deploy_prism/f_0007.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "4f-5f"
+        },
+        {
+          "id": "deploy_prism-005",
+          "image": "assets/velo/blender/seq_deploy_prism/f_0008.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "5f-6f"
+        },
+        {
+          "id": "deploy_prism-006",
+          "image": "assets/velo/blender/seq_deploy_prism/f_0010.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "6f-7f"
+        },
+        {
+          "id": "deploy_prism-007",
+          "image": "assets/velo/blender/seq_deploy_prism/f_0011.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "7f-8f"
+        },
+        {
+          "id": "deploy_prism-008",
+          "image": "assets/velo/blender/seq_deploy_prism/f_0012.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "8f-9f"
+        },
+        {
+          "id": "deploy_prism-009",
+          "image": "assets/velo/blender/seq_deploy_prism/f_0014.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "9f-10f"
+        },
+        {
+          "id": "deploy_prism-010",
+          "image": "assets/velo/blender/seq_deploy_prism/f_0015.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "10f-11f"
+        },
+        {
+          "id": "deploy_prism-011",
+          "image": "assets/velo/blender/seq_deploy_prism/f_0017.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "11f-12f"
+        },
+        {
+          "id": "deploy_prism-012",
+          "image": "assets/velo/blender/seq_deploy_prism/f_0018.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "12f-13f"
+        },
+        {
+          "id": "deploy_prism-013",
+          "image": "assets/velo/blender/seq_deploy_prism/f_0019.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "13f-14f"
+        },
+        {
+          "id": "deploy_prism-014",
+          "image": "assets/velo/blender/seq_deploy_prism/f_0021.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "14f-15f"
+        },
+        {
+          "id": "deploy_prism-015",
+          "image": "assets/velo/blender/seq_deploy_prism/f_0022.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "15f-16f"
+        },
+        {
+          "id": "deploy_prism-016",
+          "image": "assets/velo/blender/seq_deploy_prism/f_0024.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "16f-17f"
+        },
+        {
+          "id": "deploy_prism-017",
+          "image": "assets/velo/blender/seq_deploy_prism/f_0025.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "17f-18f"
+        },
+        {
+          "id": "deploy_prism-018",
+          "image": "assets/velo/blender/seq_deploy_prism/f_0027.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "18f-19f"
+        },
+        {
+          "id": "deploy_prism-019",
+          "image": "assets/velo/blender/seq_deploy_prism/f_0028.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "19f-20f"
+        }
+      ]
+    },
+    "bl_glass_sweep_h": {
+      "size": "1920x1080",
+      "dur": "19f",
+      "layers": [
+        {
+          "id": "glass_sweep_h-000",
+          "image": "assets/velo/blender/seq_glass_sweep_h/f_0001.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "0f-1f"
+        },
+        {
+          "id": "glass_sweep_h-001",
+          "image": "assets/velo/blender/seq_glass_sweep_h/f_0002.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "1f-2f"
+        },
+        {
+          "id": "glass_sweep_h-002",
+          "image": "assets/velo/blender/seq_glass_sweep_h/f_0004.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "2f-3f"
+        },
+        {
+          "id": "glass_sweep_h-003",
+          "image": "assets/velo/blender/seq_glass_sweep_h/f_0005.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "3f-4f"
+        },
+        {
+          "id": "glass_sweep_h-004",
+          "image": "assets/velo/blender/seq_glass_sweep_h/f_0007.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "4f-5f"
+        },
+        {
+          "id": "glass_sweep_h-005",
+          "image": "assets/velo/blender/seq_glass_sweep_h/f_0008.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "5f-6f"
+        },
+        {
+          "id": "glass_sweep_h-006",
+          "image": "assets/velo/blender/seq_glass_sweep_h/f_0009.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "6f-7f"
+        },
+        {
+          "id": "glass_sweep_h-007",
+          "image": "assets/velo/blender/seq_glass_sweep_h/f_0011.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "7f-8f"
+        },
+        {
+          "id": "glass_sweep_h-008",
+          "image": "assets/velo/blender/seq_glass_sweep_h/f_0012.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "8f-9f"
+        },
+        {
+          "id": "glass_sweep_h-009",
+          "image": "assets/velo/blender/seq_glass_sweep_h/f_0013.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "9f-10f"
+        },
+        {
+          "id": "glass_sweep_h-010",
+          "image": "assets/velo/blender/seq_glass_sweep_h/f_0015.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "10f-11f"
+        },
+        {
+          "id": "glass_sweep_h-011",
+          "image": "assets/velo/blender/seq_glass_sweep_h/f_0016.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "11f-12f"
+        },
+        {
+          "id": "glass_sweep_h-012",
+          "image": "assets/velo/blender/seq_glass_sweep_h/f_0018.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "12f-13f"
+        },
+        {
+          "id": "glass_sweep_h-013",
+          "image": "assets/velo/blender/seq_glass_sweep_h/f_0019.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "13f-14f"
+        },
+        {
+          "id": "glass_sweep_h-014",
+          "image": "assets/velo/blender/seq_glass_sweep_h/f_0020.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "14f-15f"
+        },
+        {
+          "id": "glass_sweep_h-015",
+          "image": "assets/velo/blender/seq_glass_sweep_h/f_0022.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "15f-16f"
+        },
+        {
+          "id": "glass_sweep_h-016",
+          "image": "assets/velo/blender/seq_glass_sweep_h/f_0023.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "16f-17f"
+        },
+        {
+          "id": "glass_sweep_h-017",
+          "image": "assets/velo/blender/seq_glass_sweep_h/f_0025.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "17f-18f"
+        },
+        {
+          "id": "glass_sweep_h-018",
+          "image": "assets/velo/blender/seq_glass_sweep_h/f_0026.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "18f-19f"
+        }
+      ]
+    },
+    "bl_glass_sweep_d": {
+      "size": "1920x1080",
+      "dur": "19f",
+      "layers": [
+        {
+          "id": "glass_sweep_d-000",
+          "image": "assets/velo/blender/seq_glass_sweep_d/f_0001.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "0f-1f"
+        },
+        {
+          "id": "glass_sweep_d-001",
+          "image": "assets/velo/blender/seq_glass_sweep_d/f_0002.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "1f-2f"
+        },
+        {
+          "id": "glass_sweep_d-002",
+          "image": "assets/velo/blender/seq_glass_sweep_d/f_0004.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "2f-3f"
+        },
+        {
+          "id": "glass_sweep_d-003",
+          "image": "assets/velo/blender/seq_glass_sweep_d/f_0005.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "3f-4f"
+        },
+        {
+          "id": "glass_sweep_d-004",
+          "image": "assets/velo/blender/seq_glass_sweep_d/f_0006.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "4f-5f"
+        },
+        {
+          "id": "glass_sweep_d-005",
+          "image": "assets/velo/blender/seq_glass_sweep_d/f_0007.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "5f-6f"
+        },
+        {
+          "id": "glass_sweep_d-006",
+          "image": "assets/velo/blender/seq_glass_sweep_d/f_0009.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "6f-7f"
+        },
+        {
+          "id": "glass_sweep_d-007",
+          "image": "assets/velo/blender/seq_glass_sweep_d/f_0010.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "7f-8f"
+        },
+        {
+          "id": "glass_sweep_d-008",
+          "image": "assets/velo/blender/seq_glass_sweep_d/f_0011.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "8f-9f"
+        },
+        {
+          "id": "glass_sweep_d-009",
+          "image": "assets/velo/blender/seq_glass_sweep_d/f_0013.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "9f-10f"
+        },
+        {
+          "id": "glass_sweep_d-010",
+          "image": "assets/velo/blender/seq_glass_sweep_d/f_0014.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "10f-11f"
+        },
+        {
+          "id": "glass_sweep_d-011",
+          "image": "assets/velo/blender/seq_glass_sweep_d/f_0015.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "11f-12f"
+        },
+        {
+          "id": "glass_sweep_d-012",
+          "image": "assets/velo/blender/seq_glass_sweep_d/f_0016.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "12f-13f"
+        },
+        {
+          "id": "glass_sweep_d-013",
+          "image": "assets/velo/blender/seq_glass_sweep_d/f_0018.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "13f-14f"
+        },
+        {
+          "id": "glass_sweep_d-014",
+          "image": "assets/velo/blender/seq_glass_sweep_d/f_0019.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "14f-15f"
+        },
+        {
+          "id": "glass_sweep_d-015",
+          "image": "assets/velo/blender/seq_glass_sweep_d/f_0020.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "15f-16f"
+        },
+        {
+          "id": "glass_sweep_d-016",
+          "image": "assets/velo/blender/seq_glass_sweep_d/f_0021.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "16f-17f"
+        },
+        {
+          "id": "glass_sweep_d-017",
+          "image": "assets/velo/blender/seq_glass_sweep_d/f_0023.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "17f-18f"
+        },
+        {
+          "id": "glass_sweep_d-018",
+          "image": "assets/velo/blender/seq_glass_sweep_d/f_0024.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "18f-19f"
+        }
+      ]
+    },
+    "bl_glass_icons": {
+      "size": "1920x1080",
+      "dur": "24f",
+      "layers": [
+        {
+          "id": "glass_icons-000",
+          "image": "assets/velo/blender/seq_glass_icons/f_0001.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "0f-1f"
+        },
+        {
+          "id": "glass_icons-001",
+          "image": "assets/velo/blender/seq_glass_icons/f_0002.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "1f-2f"
+        },
+        {
+          "id": "glass_icons-002",
+          "image": "assets/velo/blender/seq_glass_icons/f_0003.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "2f-3f"
+        },
+        {
+          "id": "glass_icons-003",
+          "image": "assets/velo/blender/seq_glass_icons/f_0005.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "3f-4f"
+        },
+        {
+          "id": "glass_icons-004",
+          "image": "assets/velo/blender/seq_glass_icons/f_0006.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "4f-5f"
+        },
+        {
+          "id": "glass_icons-005",
+          "image": "assets/velo/blender/seq_glass_icons/f_0007.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "5f-6f"
+        },
+        {
+          "id": "glass_icons-006",
+          "image": "assets/velo/blender/seq_glass_icons/f_0008.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "6f-7f"
+        },
+        {
+          "id": "glass_icons-007",
+          "image": "assets/velo/blender/seq_glass_icons/f_0009.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "7f-8f"
+        },
+        {
+          "id": "glass_icons-008",
+          "image": "assets/velo/blender/seq_glass_icons/f_0010.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "8f-9f"
+        },
+        {
+          "id": "glass_icons-009",
+          "image": "assets/velo/blender/seq_glass_icons/f_0012.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "9f-10f"
+        },
+        {
+          "id": "glass_icons-010",
+          "image": "assets/velo/blender/seq_glass_icons/f_0013.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "10f-11f"
+        },
+        {
+          "id": "glass_icons-011",
+          "image": "assets/velo/blender/seq_glass_icons/f_0014.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "11f-12f"
+        },
+        {
+          "id": "glass_icons-012",
+          "image": "assets/velo/blender/seq_glass_icons/f_0015.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "12f-13f"
+        },
+        {
+          "id": "glass_icons-013",
+          "image": "assets/velo/blender/seq_glass_icons/f_0016.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "13f-14f"
+        },
+        {
+          "id": "glass_icons-014",
+          "image": "assets/velo/blender/seq_glass_icons/f_0017.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "14f-15f"
+        },
+        {
+          "id": "glass_icons-015",
+          "image": "assets/velo/blender/seq_glass_icons/f_0019.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "15f-16f"
+        },
+        {
+          "id": "glass_icons-016",
+          "image": "assets/velo/blender/seq_glass_icons/f_0020.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "16f-17f"
+        },
+        {
+          "id": "glass_icons-017",
+          "image": "assets/velo/blender/seq_glass_icons/f_0021.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "17f-18f"
+        },
+        {
+          "id": "glass_icons-018",
+          "image": "assets/velo/blender/seq_glass_icons/f_0022.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "18f-19f"
+        },
+        {
+          "id": "glass_icons-019",
+          "image": "assets/velo/blender/seq_glass_icons/f_0023.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "19f-20f"
+        },
+        {
+          "id": "glass_icons-020",
+          "image": "assets/velo/blender/seq_glass_icons/f_0024.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "20f-21f"
+        },
+        {
+          "id": "glass_icons-021",
+          "image": "assets/velo/blender/seq_glass_icons/f_0026.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "21f-22f"
+        },
+        {
+          "id": "glass_icons-022",
+          "image": "assets/velo/blender/seq_glass_icons/f_0027.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "22f-23f"
+        },
+        {
+          "id": "glass_icons-023",
+          "image": "assets/velo/blender/seq_glass_icons/f_0028.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "23f-24f"
+        }
+      ]
+    },
+    "bl_monolith_spin": {
+      "size": "1920x1080",
+      "dur": "26f",
+      "layers": [
+        {
+          "id": "monolith_spin-000",
+          "image": "assets/velo/blender/seq_monolith_spin/f_0001.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "0f-1f"
+        },
+        {
+          "id": "monolith_spin-001",
+          "image": "assets/velo/blender/seq_monolith_spin/f_0002.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "1f-2f"
+        },
+        {
+          "id": "monolith_spin-002",
+          "image": "assets/velo/blender/seq_monolith_spin/f_0003.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "2f-3f"
+        },
+        {
+          "id": "monolith_spin-003",
+          "image": "assets/velo/blender/seq_monolith_spin/f_0004.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "3f-4f"
+        },
+        {
+          "id": "monolith_spin-004",
+          "image": "assets/velo/blender/seq_monolith_spin/f_0005.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "4f-5f"
+        },
+        {
+          "id": "monolith_spin-005",
+          "image": "assets/velo/blender/seq_monolith_spin/f_0006.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "5f-6f"
+        },
+        {
+          "id": "monolith_spin-006",
+          "image": "assets/velo/blender/seq_monolith_spin/f_0007.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "6f-7f"
+        },
+        {
+          "id": "monolith_spin-007",
+          "image": "assets/velo/blender/seq_monolith_spin/f_0008.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "7f-8f"
+        },
+        {
+          "id": "monolith_spin-008",
+          "image": "assets/velo/blender/seq_monolith_spin/f_0009.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "8f-9f"
+        },
+        {
+          "id": "monolith_spin-009",
+          "image": "assets/velo/blender/seq_monolith_spin/f_0010.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "9f-10f"
+        },
+        {
+          "id": "monolith_spin-010",
+          "image": "assets/velo/blender/seq_monolith_spin/f_0011.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "10f-11f"
+        },
+        {
+          "id": "monolith_spin-011",
+          "image": "assets/velo/blender/seq_monolith_spin/f_0012.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "11f-12f"
+        },
+        {
+          "id": "monolith_spin-012",
+          "image": "assets/velo/blender/seq_monolith_spin/f_0013.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "12f-13f"
+        },
+        {
+          "id": "monolith_spin-013",
+          "image": "assets/velo/blender/seq_monolith_spin/f_0014.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "13f-14f"
+        },
+        {
+          "id": "monolith_spin-014",
+          "image": "assets/velo/blender/seq_monolith_spin/f_0015.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "14f-15f"
+        },
+        {
+          "id": "monolith_spin-015",
+          "image": "assets/velo/blender/seq_monolith_spin/f_0016.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "15f-16f"
+        },
+        {
+          "id": "monolith_spin-016",
+          "image": "assets/velo/blender/seq_monolith_spin/f_0017.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "16f-17f"
+        },
+        {
+          "id": "monolith_spin-017",
+          "image": "assets/velo/blender/seq_monolith_spin/f_0018.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "17f-18f"
+        },
+        {
+          "id": "monolith_spin-018",
+          "image": "assets/velo/blender/seq_monolith_spin/f_0019.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "18f-19f"
+        },
+        {
+          "id": "monolith_spin-019",
+          "image": "assets/velo/blender/seq_monolith_spin/f_0020.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "19f-20f"
+        },
+        {
+          "id": "monolith_spin-020",
+          "image": "assets/velo/blender/seq_monolith_spin/f_0021.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "20f-21f"
+        },
+        {
+          "id": "monolith_spin-021",
+          "image": "assets/velo/blender/seq_monolith_spin/f_0022.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "21f-22f"
+        },
+        {
+          "id": "monolith_spin-022",
+          "image": "assets/velo/blender/seq_monolith_spin/f_0023.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "22f-23f"
+        },
+        {
+          "id": "monolith_spin-023",
+          "image": "assets/velo/blender/seq_monolith_spin/f_0024.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "23f-24f"
+        },
+        {
+          "id": "monolith_spin-024",
+          "image": "assets/velo/blender/seq_monolith_spin/f_0025.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "24f-25f"
+        },
+        {
+          "id": "monolith_spin-025",
+          "image": "assets/velo/blender/seq_monolith_spin/f_0026.png",
+          "box": [
+            1920,
+            1080
+          ],
+          "at": "center center",
+          "span": "25f-26f"
+        }
+      ]
+    },
+    "b1a_rim_raw": {
+      "size": "1920x1080",
+      "dur": "22f",
+      "layers": [
+        {
+          "id": "r1",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "blend": "add",
+          "opacity": 0.28,
+          "shapes": [
+            {
+              "path": "M482.0,1050.0 L482.0,234.0 C482.0,222.0 492.0,212.0 504.0,212.0 L1596.0,212.0"
+            },
+            {
+              "stroke": "#2A64D8",
+              "width": 24.0,
+              "cap": "round",
+              "join": "round"
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 120.0
+            }
+          ]
+        },
+        {
+          "id": "r2",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "blend": "add",
+          "opacity": 0.5,
+          "shapes": [
+            {
+              "path": "M482.0,1050.0 L482.0,234.0 C482.0,222.0 492.0,212.0 504.0,212.0 L1596.0,212.0"
+            },
+            {
+              "stroke": "#8AB8FF",
+              "width": 10.0,
+              "cap": "round",
+              "join": "round"
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 36.0
+            }
+          ]
+        },
+        {
+          "id": "r3",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "blend": "add",
+          "opacity": 0.24,
+          "shapes": [
+            {
+              "path": "M484.0,1050.0 L484.0,235.0 C484.0,223.5 493.5,214.0 505.0,214.0 L1596.0,214.0"
+            },
+            {
+              "stroke": "#FFE6CF",
+              "width": 4.5,
+              "cap": "round",
+              "join": "round"
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 14.0
+            }
+          ]
+        },
+        {
+          "id": "r4",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "blend": "add",
+          "opacity": 0.85,
+          "shapes": [
+            {
+              "path": "M482.0,1050.0 L482.0,234.0 C482.0,222.0 492.0,212.0 504.0,212.0 L1596.0,212.0"
+            },
+            {
+              "stroke": "#EBF3FF",
+              "width": 3.0,
+              "cap": "round",
+              "join": "round"
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 6.5
+            }
+          ]
+        },
+        {
+          "id": "r5",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "blend": "add",
+          "opacity": 1.0,
+          "shapes": [
+            {
+              "path": "M482.0,1050.0 L482.0,234.0 C482.0,222.0 492.0,212.0 504.0,212.0 L1596.0,212.0"
+            },
+            {
+              "stroke": "#FFFFFF",
+              "width": 1.35,
+              "cap": "round",
+              "join": "round"
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 0.7
+            }
+          ]
+        }
+      ]
+    },
+    "b1a_unit": {
+      "size": "1920x1080",
+      "dur": "22f",
+      "layers": [
+        {
+          "id": "b1a-spot",
+          "hidden": true,
+          "anim": {
+            "x": [
+              [
+                0,
+                500.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                8,
+                710.0,
+                "in-out-sine"
+              ],
+              [
+                18,
+                1010.0
+              ]
+            ],
+            "y": [
+              [
+                0,
+                620.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                8,
+                360.0,
+                "in-out-sine"
+              ],
+              [
+                18,
+                440.0
+              ]
+            ],
+            "scale": [
+              [
+                0,
+                0.38,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                12,
+                1.3
+              ]
+            ]
+          },
+          "position": [
+            710.0,
+            360.0
+          ],
+          "shapes": [
+            {
+              "ellipse": [
+                960.0,
+                760.0
+              ]
+            },
+            {
+              "fill": "#FFFFFF"
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 135.0
+            }
+          ]
+        },
+        {
+          "id": "b1a-ui",
+          "image": "assets/velo/ui_v4/ui_topleft.png",
+          "box": [
+            1140,
+            860
+          ],
+          "matte": "b1a-spot",
+          "at": "1050 640"
+        },
+        {
+          "id": "b1a-row-pulse",
+          "at": "646 724",
+          "blend": "add",
+          "anim": {
+            "x": [
+              [
+                5,
+                540.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                15,
+                760.0
+              ]
+            ],
+            "opacity": [
+              [
+                5,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                9,
+                0.24,
+                "in-quad"
+              ],
+              [
+                15,
+                0.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "rect": [
+                90.0,
+                30.0
+              ],
+              "round": 9.0
+            },
+            {
+              "gradient-fill": [
+                {
+                  "stop": "#FFFFFF00",
+                  "offset": 0.0
+                },
+                {
+                  "stop": "#FFFFFF",
+                  "offset": 0.5
+                },
+                {
+                  "stop": "#FFFFFF00",
+                  "offset": 1.0
+                }
+              ],
+              "start": [
+                -45.0,
+                0
+              ],
+              "end": [
+                45.0,
+                0
+              ]
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 6.0
+            }
+          ]
+        },
+        {
+          "id": "b1a-rim-matte",
+          "hidden": true,
+          "anim": {
+            "x": [
+              [
+                0,
+                482.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                7,
+                535.0,
+                "in-out-sine"
+              ],
+              [
+                18,
+                1040.0
+              ]
+            ],
+            "y": [
+              [
+                0,
+                760.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                7,
+                230.0,
+                "in-out-sine"
+              ],
+              [
+                18,
+                212.0
+              ]
+            ],
+            "scale-x": [
+              [
+                0,
+                0.55,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                9,
+                1.32,
+                "in-out-sine"
+              ],
+              [
+                18,
+                1.62
+              ]
+            ],
+            "scale-y": [
+              [
+                0,
+                1.1,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                9,
+                0.95,
+                "in-out-sine"
+              ],
+              [
+                18,
+                0.72
+              ]
+            ]
+          },
+          "position": [
+            535.0,
+            230.0
+          ],
+          "shapes": [
+            {
+              "ellipse": [
+                640.0,
+                520.0
+              ]
+            },
+            {
+              "fill": "#FFFFFF"
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 145.0
+            }
+          ]
+        },
+        {
+          "id": "b1a-rim-comp",
+          "comp": "b1a_rim_raw",
+          "matte": "b1a-rim-matte",
+          "blend": "add",
+          "anim": {
+            "opacity": [
+              [
+                0,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                2,
+                1.0,
+                "hold"
+              ],
+              [
+                16,
+                0.92,
+                "in-quad"
+              ],
+              [
+                21,
+                0.55
+              ]
+            ]
+          }
+        },
+        {
+          "id": "b1a-kiss-h",
+          "at": "488 218",
+          "blend": "add",
+          "anim": {
+            "x": [
+              [
+                2,
+                482.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                8,
+                492.0,
+                "in-out-sine"
+              ],
+              [
+                18,
+                880.0
+              ]
+            ],
+            "y": [
+              [
+                2,
+                340.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                8,
+                214.0,
+                "in-out-sine"
+              ],
+              [
+                18,
+                212.0
+              ]
+            ],
+            "scale-x": [
+              [
+                2,
+                0.25,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                8,
+                1.28,
+                "in-out-sine"
+              ],
+              [
+                17,
+                0.8
+              ]
+            ],
+            "opacity": [
+              [
+                1,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                8,
+                0.72,
+                "in-out-sine"
+              ],
+              [
+                17,
+                0.25,
+                "in-quad"
+              ],
+              [
+                21,
+                0.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "ellipse": [
+                340.0,
+                3.0
+              ]
+            },
+            {
+              "gradient-fill": [
+                {
+                  "stop": "#FFFFFF",
+                  "offset": 0.0
+                },
+                {
+                  "stop": "#EBF3FF",
+                  "offset": 0.28
+                },
+                {
+                  "stop": "#00000000",
+                  "offset": 1.0
+                }
+              ],
+              "type": "radial",
+              "start": [
+                0,
+                0
+              ],
+              "end": [
+                170.0,
+                0
+              ]
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 2.5
+            }
+          ]
+        }
+      ]
+    },
+    "b1b_seam_raw": {
+      "size": "1920x1080",
+      "dur": "46f",
+      "layers": [
+        {
+          "id": "s1",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "blend": "add",
+          "opacity": 0.3,
+          "shapes": [
+            {
+              "path": "M960.0,190.0 L960.0,890.0"
+            },
+            {
+              "stroke": "#2A64D8",
+              "width": 22.0,
+              "cap": "round"
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 110.0
+            }
+          ]
+        },
+        {
+          "id": "s2",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "blend": "add",
+          "opacity": 0.54,
+          "shapes": [
+            {
+              "path": "M960.0,190.0 L960.0,890.0"
+            },
+            {
+              "stroke": "#8AB8FF",
+              "width": 9.0,
+              "cap": "round"
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 34.0
+            }
+          ]
+        },
+        {
+          "id": "s3",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "blend": "add",
+          "opacity": 0.85,
+          "shapes": [
+            {
+              "path": "M960.0,190.0 L960.0,890.0"
+            },
+            {
+              "stroke": "#EBF3FF",
+              "width": 3.5,
+              "cap": "round"
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 8.0
+            }
+          ]
+        },
+        {
+          "id": "s4",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            0,
+            0
+          ],
+          "blend": "add",
+          "opacity": 1.0,
+          "shapes": [
+            {
+              "path": "M960.0,190.0 L960.0,890.0"
+            },
+            {
+              "stroke": "#FFFFFF",
+              "width": 1.5,
+              "cap": "round"
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 0.9
+            }
+          ]
+        }
+      ]
+    },
+    "b1b_ui_live": {
+      "size": "1920x1080",
+      "dur": "25f",
+      "layers": [
+        {
+          "id": "wp-out",
+          "image": "assets/velo/ui_v4/ui_wipe_outline.png",
+          "box": [
+            1240,
+            700
+          ],
+          "at": "center center"
+        },
+        {
+          "id": "wp-matte",
+          "hidden": true,
+          "anchor": [
+            -960.0,
+            0
+          ],
+          "position": [
+            960.0,
+            540.0
+          ],
+          "anim": {
+            "x": [
+              [
+                0,
+                540.0,
+                "cubic(.22,1,.36,1)"
+              ],
+              [
+                8,
+                1310.0,
+                "in-out-sine"
+              ],
+              [
+                16,
+                960.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "rect": [
+                1920.0,
+                1080.0
+              ]
+            },
+            {
+              "fill": "#FFFFFF"
+            }
+          ]
+        },
+        {
+          "id": "wp-live",
+          "image": "assets/velo/ui_v4/ui_wipe_live.png",
+          "box": [
+            1240,
+            700
+          ],
+          "matte": "wp-matte",
+          "at": "center center"
+        },
+        {
+          "id": "wp-div-glow",
+          "position": [
+            960.0,
+            540.0
+          ],
+          "blend": "add",
+          "mblur": true,
+          "anim": {
+            "x": [
+              [
+                0,
+                540.0,
+                "cubic(.22,1,.36,1)"
+              ],
+              [
+                8,
+                1310.0,
+                "in-out-sine"
+              ],
+              [
+                16,
+                960.0
+              ]
+            ],
+            "opacity": [
+              [
+                0,
+                0.85,
+                "hold"
+              ],
+              [
+                16,
+                0.95,
+                "in-quad"
+              ],
+              [
+                20,
+                0.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "rect": [
+                36.0,
+                700.0
+              ]
+            },
+            {
+              "gradient-fill": [
+                {
+                  "stop": "#8AB8FF00",
+                  "offset": 0.0
+                },
+                {
+                  "stop": "#8AB8FF",
+                  "offset": 0.5
+                },
+                {
+                  "stop": "#8AB8FF00",
+                  "offset": 1.0
+                }
+              ],
+              "start": [
+                -18.0,
+                0
+              ],
+              "end": [
+                18.0,
+                0
+              ]
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 24.0
+            }
+          ]
+        },
+        {
+          "id": "wp-div-line",
+          "position": [
+            960.0,
+            540.0
+          ],
+          "blend": "add",
+          "mblur": true,
+          "anim": {
+            "x": [
+              [
+                0,
+                540.0,
+                "cubic(.22,1,.36,1)"
+              ],
+              [
+                8,
+                1310.0,
+                "in-out-sine"
+              ],
+              [
+                16,
+                960.0
+              ]
+            ],
+            "opacity": [
+              [
+                0,
+                1.0,
+                "hold"
+              ],
+              [
+                16,
+                1.0,
+                "in-quad"
+              ],
+              [
+                19,
+                0.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "rect": [
+                2.5,
+                698.0
+              ]
+            },
+            {
+              "fill": "#FFFFFF"
+            }
+          ],
+          "fx": [
+            {
+              "glow": 14.0,
+              "threshold": 0.2,
+              "intensity": 1.1,
+              "colors": "a-and-b",
+              "color-a": "#FFFFFF",
+              "color-b": "#8AB8FF"
+            }
+          ]
+        },
+        {
+          "id": "wp-knob",
+          "position": [
+            960.0,
+            540.0
+          ],
+          "mblur": true,
+          "anim": {
+            "x": [
+              [
+                0,
+                540.0,
+                "cubic(.22,1,.36,1)"
+              ],
+              [
+                8,
+                1310.0,
+                "in-out-sine"
+              ],
+              [
+                16,
+                960.0
+              ]
+            ],
+            "scale": [
+              [
+                0,
+                0.85,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                4,
+                1.0,
+                "hold"
+              ],
+              [
+                15,
+                1.0,
+                "in-quad"
+              ],
+              [
+                18,
+                0.0
+              ]
+            ],
+            "opacity": [
+              [
+                0,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                2,
+                1.0,
+                "hold"
+              ],
+              [
+                15,
+                1.0,
+                "in-quad"
+              ],
+              [
+                18,
+                0.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "group": [
+                {
+                  "ellipse": [
+                    42.0,
+                    42.0
+                  ]
+                },
+                {
+                  "fill": "#F4F5F7"
+                }
+              ]
+            },
+            {
+              "group": [
+                {
+                  "path": "M-5.0,-5.0 L-10.0,0 L-5.0,5.0"
+                },
+                {
+                  "stroke": "#141413",
+                  "width": 2.1,
+                  "cap": "round",
+                  "join": "round"
+                }
+              ]
+            },
+            {
+              "group": [
+                {
+                  "path": "M5.0,-5.0 L10.0,0 L5.0,5.0"
+                },
+                {
+                  "stroke": "#141413",
+                  "width": 2.1,
+                  "cap": "round",
+                  "join": "round"
+                }
+              ]
+            }
+          ],
+          "finish": [
+            {
+              "shadow": 8.0,
+              "direction": 180,
+              "size": 24.0,
+              "color": "#000000",
+              "opacity": 0.65,
+              "mode": "normal"
+            }
+          ]
+        },
+        {
+          "id": "wp-curs",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            968.0,
+            548.0
+          ],
+          "mblur": true,
+          "anim": {
+            "x": [
+              [
+                0,
+                548.0,
+                "cubic(.22,1,.36,1)"
+              ],
+              [
+                8,
+                1318.0,
+                "in-out-sine"
+              ],
+              [
+                16,
+                968.0
+              ]
+            ],
+            "y": [
+              [
+                0,
+                552.0,
+                "in-out-sine"
+              ],
+              [
+                8,
+                548.0,
+                "in-out-sine"
+              ],
+              [
+                16,
+                548.0
+              ]
+            ],
+            "opacity": [
+              [
+                0,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                2,
+                1.0,
+                "hold"
+              ],
+              [
+                15,
+                1.0,
+                "in-quad"
+              ],
+              [
+                18,
+                0.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "group": [
+                {
+                  "path": "M0,0 L4.20,21.00 L9.97,14.70 L17.85,13.65 L0,0 Z"
+                },
+                {
+                  "fill": "#FFFFFF"
+                },
+                {
+                  "stroke": "#141413",
+                  "width": 1.3650000000000002,
+                  "join": "round"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "b1d_ui_live": {
+      "size": "1920x1080",
+      "dur": "22f",
+      "layers": [
+        {
+          "id": "tr-img",
+          "image": "assets/velo/ui_v4/ui_topright.png",
+          "box": [
+            560,
+            820
+          ],
+          "at": "1000 620"
+        },
+        {
+          "id": "tr-ripple",
+          "at": "1201 255",
+          "blend": "add",
+          "span": "2f-14f",
+          "anim": {
+            "scale": [
+              [
+                2,
+                0.35,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                13,
+                2.35
+              ]
+            ],
+            "opacity": [
+              [
+                2,
+                0.85,
+                "out-cubic"
+              ],
+              [
+                13,
+                0.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "ellipse": [
+                110.0,
+                110.0
+              ]
+            },
+            {
+              "stroke": "#EBF3FF",
+              "width": 2.5
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 6.0
+            }
+          ]
+        },
+        {
+          "id": "tr-slider-glow",
+          "at": "1118 935",
+          "blend": "add",
+          "span": "4f-20f",
+          "anim": {
+            "x": [
+              [
+                5,
+                1062.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                16,
+                1142.0
+              ]
+            ],
+            "opacity": [
+              [
+                4,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                7,
+                0.82,
+                "hold"
+              ],
+              [
+                17,
+                0.82,
+                "in-quad"
+              ],
+              [
+                20,
+                0.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "ellipse": [
+                28.0,
+                28.0
+              ]
+            },
+            {
+              "gradient-fill": [
+                {
+                  "stop": "#FFFFFF",
+                  "offset": 0.0
+                },
+                {
+                  "stop": "#8AB8FF",
+                  "offset": 0.45
+                },
+                {
+                  "stop": "#00000000",
+                  "offset": 1.0
+                }
+              ],
+              "type": "radial",
+              "start": [
+                0,
+                0
+              ],
+              "end": [
+                14.0,
+                0
+              ]
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 4.0
+            }
+          ]
+        }
+      ]
+    },
+    "b2_prompt_unit": {
+      "size": "1920x1080",
+      "dur": "24f",
+      "layers": [
+        {
+          "id": "b2-pbox",
+          "image": "assets/velo/ui_v4/ui_prompt_shell.png",
+          "box": [
+            680,
+            200
+          ],
+          "at": "center center",
+          "finish": [
+            {
+              "shadow": 30.0,
+              "direction": 180,
+              "size": 64.0,
+              "color": "#000000",
+              "opacity": 0.85,
+              "mode": "normal"
+            }
+          ]
+        },
+        {
+          "id": "b2-pbox-glint",
+          "blend": "add",
+          "span": "1f-11f",
+          "anim": {
+            "x": [
+              [
+                1,
+                670.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                10,
+                1240.0
+              ]
+            ],
+            "y": [
+              [
+                1,
+                442.0
+              ]
+            ],
+            "opacity": [
+              [
+                1,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                4,
+                0.8,
+                "in-quad"
+              ],
+              [
+                10,
+                0.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "ellipse": [
+                260.0,
+                2.6
+              ]
+            },
+            {
+              "gradient-fill": [
+                {
+                  "stop": "#FFFFFF",
+                  "offset": 0.0
+                },
+                {
+                  "stop": "#EBF3FF",
+                  "offset": 0.35
+                },
+                {
+                  "stop": "#00000000",
+                  "offset": 1.0
+                }
+              ],
+              "type": "radial",
+              "start": [
+                0,
+                0
+              ],
+              "end": [
+                130.0,
+                0
+              ]
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 2.0
+            }
+          ]
+        },
+        {
+          "id": "b2-pt1-glow-wide",
+          "text": "Apply this gallery scale and spacing",
+          "font": "Geist 21 500",
+          "fill": "#2EE0AE",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            648.0,
+            526.0
+          ],
+          "blend": "add",
+          "animate": [
+            {
+              "animator": [
+                {
+                  "range": "char"
+                }
+              ],
+              "by": "char",
+              "order": "first",
+              "stagger": 0.16,
+              "anim": {
+                "opacity": [
+                  [
+                    2.0,
+                    0.0,
+                    "out-cubic"
+                  ],
+                  [
+                    3.1,
+                    0.85,
+                    "in-out-sine"
+                  ],
+                  [
+                    5.2,
+                    0.42,
+                    "in-out-sine"
+                  ],
+                  [
+                    7.6,
+                    0.1,
+                    "out-cubic"
+                  ],
+                  [
+                    10.0,
+                    0.0
+                  ]
+                ],
+                "fill": [
+                  [
+                    2.0,
+                    "#A0FFE4",
+                    "out-cubic"
+                  ],
+                  [
+                    3.1,
+                    "#2EE0AE",
+                    "in-out-sine"
+                  ],
+                  [
+                    5.2,
+                    "#128C6C",
+                    "in-out-sine"
+                  ],
+                  [
+                    10.0,
+                    "#04241C"
+                  ]
+                ]
+              }
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 14.0
+            }
+          ]
+        },
+        {
+          "id": "b2-pt1-glow-core",
+          "text": "Apply this gallery scale and spacing",
+          "font": "Geist 21 500",
+          "fill": "#58F5C8",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            648.0,
+            526.0
+          ],
+          "blend": "add",
+          "animate": [
+            {
+              "animator": [
+                {
+                  "range": "char"
+                }
+              ],
+              "by": "char",
+              "order": "first",
+              "stagger": 0.16,
+              "anim": {
+                "opacity": [
+                  [
+                    2.0,
+                    0.0,
+                    "out-cubic"
+                  ],
+                  [
+                    3.1,
+                    1.0,
+                    "in-out-sine"
+                  ],
+                  [
+                    5.2,
+                    0.52,
+                    "in-out-sine"
+                  ],
+                  [
+                    7.6,
+                    0.12,
+                    "out-cubic"
+                  ],
+                  [
+                    10.0,
+                    0.0
+                  ]
+                ],
+                "fill": [
+                  [
+                    2.0,
+                    "#F0FFFA",
+                    "out-cubic"
+                  ],
+                  [
+                    3.1,
+                    "#58F5C8",
+                    "in-out-sine"
+                  ],
+                  [
+                    5.2,
+                    "#1AB88E",
+                    "in-out-sine"
+                  ],
+                  [
+                    10.0,
+                    "#063026"
+                  ]
+                ]
+              }
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 4.5
+            }
+          ]
+        },
+        {
+          "id": "b2-pt1",
+          "text": "Apply this gallery scale and spacing",
+          "font": "Geist 21 500",
+          "fill": "#FFFFFF",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            648.0,
+            526.0
+          ],
+          "animate": [
+            {
+              "animator": [
+                {
+                  "range": "char"
+                }
+              ],
+              "by": "char",
+              "order": "first",
+              "stagger": 0.16,
+              "anim": {
+                "opacity": [
+                  [
+                    2.0,
+                    0.0,
+                    "out-cubic"
+                  ],
+                  [
+                    3.1,
+                    1.0
+                  ]
+                ],
+                "y": [
+                  [
+                    2.0,
+                    3.5,
+                    "cubic(.16,1,.3,1)"
+                  ],
+                  [
+                    5.2,
+                    0
+                  ]
+                ],
+                "blur": [
+                  [
+                    2.0,
+                    [
+                      4.5,
+                      4.5
+                    ],
+                    "out-cubic"
+                  ],
+                  [
+                    5.2,
+                    [
+                      0,
+                      0
+                    ]
+                  ]
+                ],
+                "fill": [
+                  [
+                    2.0,
+                    "#EBFFF8",
+                    "out-cubic"
+                  ],
+                  [
+                    3.1,
+                    "#4FF0C2",
+                    "in-out-sine"
+                  ],
+                  [
+                    5.2,
+                    "#1AA882",
+                    "in-out-sine"
+                  ],
+                  [
+                    7.6,
+                    "#B8DCD3",
+                    "in-out-sine"
+                  ],
+                  [
+                    10.0,
+                    "#FFFFFF"
+                  ]
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "b2-pt2-glow-wide",
+          "text": "across desktop, tablet, and mobile.",
+          "font": "Geist 21 500",
+          "fill": "#2EE0AE",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            648.0,
+            556.0
+          ],
+          "blend": "add",
+          "animate": [
+            {
+              "animator": [
+                {
+                  "range": "char"
+                }
+              ],
+              "by": "char",
+              "order": "first",
+              "stagger": 0.16,
+              "anim": {
+                "opacity": [
+                  [
+                    6.5,
+                    0.0,
+                    "out-cubic"
+                  ],
+                  [
+                    7.6,
+                    0.85,
+                    "in-out-sine"
+                  ],
+                  [
+                    9.7,
+                    0.42,
+                    "in-out-sine"
+                  ],
+                  [
+                    12.1,
+                    0.1,
+                    "out-cubic"
+                  ],
+                  [
+                    14.5,
+                    0.0
+                  ]
+                ],
+                "fill": [
+                  [
+                    6.5,
+                    "#A0FFE4",
+                    "out-cubic"
+                  ],
+                  [
+                    7.6,
+                    "#2EE0AE",
+                    "in-out-sine"
+                  ],
+                  [
+                    9.7,
+                    "#128C6C",
+                    "in-out-sine"
+                  ],
+                  [
+                    14.5,
+                    "#04241C"
+                  ]
+                ]
+              }
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 14.0
+            }
+          ]
+        },
+        {
+          "id": "b2-pt2-glow-core",
+          "text": "across desktop, tablet, and mobile.",
+          "font": "Geist 21 500",
+          "fill": "#58F5C8",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            648.0,
+            556.0
+          ],
+          "blend": "add",
+          "animate": [
+            {
+              "animator": [
+                {
+                  "range": "char"
+                }
+              ],
+              "by": "char",
+              "order": "first",
+              "stagger": 0.16,
+              "anim": {
+                "opacity": [
+                  [
+                    6.5,
+                    0.0,
+                    "out-cubic"
+                  ],
+                  [
+                    7.6,
+                    1.0,
+                    "in-out-sine"
+                  ],
+                  [
+                    9.7,
+                    0.52,
+                    "in-out-sine"
+                  ],
+                  [
+                    12.1,
+                    0.12,
+                    "out-cubic"
+                  ],
+                  [
+                    14.5,
+                    0.0
+                  ]
+                ],
+                "fill": [
+                  [
+                    6.5,
+                    "#F0FFFA",
+                    "out-cubic"
+                  ],
+                  [
+                    7.6,
+                    "#58F5C8",
+                    "in-out-sine"
+                  ],
+                  [
+                    9.7,
+                    "#1AB88E",
+                    "in-out-sine"
+                  ],
+                  [
+                    14.5,
+                    "#063026"
+                  ]
+                ]
+              }
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 4.5
+            }
+          ]
+        },
+        {
+          "id": "b2-pt2",
+          "text": "across desktop, tablet, and mobile.",
+          "font": "Geist 21 500",
+          "fill": "#B8BCC6",
+          "anchor": [
+            0,
+            0
+          ],
+          "position": [
+            648.0,
+            556.0
+          ],
+          "animate": [
+            {
+              "animator": [
+                {
+                  "range": "char"
+                }
+              ],
+              "by": "char",
+              "order": "first",
+              "stagger": 0.16,
+              "anim": {
+                "opacity": [
+                  [
+                    6.5,
+                    0.0,
+                    "out-cubic"
+                  ],
+                  [
+                    7.6,
+                    1.0
+                  ]
+                ],
+                "y": [
+                  [
+                    6.5,
+                    3.5,
+                    "cubic(.16,1,.3,1)"
+                  ],
+                  [
+                    9.7,
+                    0
+                  ]
+                ],
+                "blur": [
+                  [
+                    6.5,
+                    [
+                      4.5,
+                      4.5
+                    ],
+                    "out-cubic"
+                  ],
+                  [
+                    9.7,
+                    [
+                      0,
+                      0
+                    ]
+                  ]
+                ],
+                "fill": [
+                  [
+                    6.5,
+                    "#EBFFF8",
+                    "out-cubic"
+                  ],
+                  [
+                    7.6,
+                    "#4FF0C2",
+                    "in-out-sine"
+                  ],
+                  [
+                    9.7,
+                    "#1AA882",
+                    "in-out-sine"
+                  ],
+                  [
+                    12.1,
+                    "#B8DCD3",
+                    "in-out-sine"
+                  ],
+                  [
+                    14.5,
+                    "#B8BCC6"
+                  ]
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "b2-caret",
+          "at": "986 550",
+          "span": "12f-20f",
+          "anim": {
+            "opacity": [
+              [
+                12,
+                1.0,
+                "hold"
+              ],
+              [
+                14,
+                0.0,
+                "hold"
+              ],
+              [
+                16,
+                1.0,
+                "hold"
+              ],
+              [
+                18,
+                0.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "rect": [
+                2.0,
+                22.0
+              ],
+              "round": 1.0
+            },
+            {
+              "fill": "#FFFFFF"
+            }
+          ]
+        },
+        {
+          "id": "b2-send-ring",
+          "at": "1260 606",
+          "blend": "add",
+          "span": "16f-24f",
+          "anim": {
+            "scale": [
+              [
+                16,
+                0.85,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                23,
+                2.45
+              ]
+            ],
+            "opacity": [
+              [
+                16,
+                0.9,
+                "out-cubic"
+              ],
+              [
+                23,
+                0.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "ellipse": [
+                36.0,
+                36.0
+              ]
+            },
+            {
+              "stroke": "#FFFFFF",
+              "width": 2.0
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 2.5
+            }
+          ]
+        },
+        {
+          "id": "b2-send",
+          "at": "1260 606",
+          "anim": {
+            "scale": [
+              [
+                15,
+                1.0,
+                "out-cubic"
+              ],
+              [
+                17,
+                0.78,
+                "out-back(1.8)"
+              ],
+              [
+                20,
+                1.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "ellipse": [
+                34.0,
+                34.0
+              ]
+            },
+            {
+              "fill": "#F4F5F7"
+            }
+          ]
+        },
+        {
+          "id": "b2-senda",
+          "at": "1260 606",
+          "anim": {
+            "scale": [
+              [
+                15,
+                1.0,
+                "out-cubic"
+              ],
+              [
+                17,
+                0.78,
+                "out-back(1.8)"
+              ],
+              [
+                20,
+                1.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "group": [
+                {
+                  "path": "M0,7.0 L0,-7.0"
+                },
+                {
+                  "stroke": "#141413",
+                  "width": 2.2,
+                  "cap": "round"
+                }
+              ]
+            },
+            {
+              "group": [
+                {
+                  "path": "M-5.0,-2.0 L0,-7.0 L5.0,-2.0"
+                },
+                {
+                  "stroke": "#141413",
+                  "width": 2.2,
+                  "cap": "round",
+                  "join": "round"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "b2-curs",
+          "anchor": [
+            0,
+            0
+          ],
+          "span": "10f-24f",
+          "mblur": true,
+          "anim": {
+            "x": [
+              [
+                10,
+                1140.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                16,
+                1262.0
+              ]
+            ],
+            "y": [
+              [
+                10,
+                650.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                16,
+                608.0
+              ]
+            ],
+            "scale": [
+              [
+                15,
+                1.0,
+                "out-cubic"
+              ],
+              [
+                17,
+                0.84,
+                "out-cubic"
+              ],
+              [
+                19,
+                1.0
+              ]
+            ],
+            "opacity": [
+              [
+                10,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                12,
+                1.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "group": [
+                {
+                  "path": "M0,0 L4.20,21.00 L9.97,14.70 L17.85,13.65 L0,0 Z"
+                },
+                {
+                  "fill": "#FFFFFF"
+                },
+                {
+                  "stroke": "#141413",
+                  "width": 1.3650000000000002,
+                  "join": "round"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "b3b_interior": {
+      "size": "1920x1080",
+      "dur": "26f",
+      "layers": [
+        {
+          "id": "bi-hero",
+          "comp": "bl_monolith_spin",
+          "at": "center center",
+          "mblur": true,
+          "anim": {
+            "scale": [
+              [
+                0,
+                1.16,
+                "linear"
+              ],
+              [
+                26,
+                1.32
+              ]
+            ],
+            "y": [
+              [
+                0,
+                505.0,
+                "linear"
+              ],
+              [
+                26,
+                575.0
+              ]
+            ]
+          }
+        },
+        {
+          "id": "bi-dim",
+          "rect": "1920x1080",
+          "fill": "#030508",
+          "at": "center center",
+          "opacity": 0.44
+        },
+        {
+          "id": "bi-txt-b",
+          "text": "Meridian Pavilion",
+          "font": "Geist 146 400",
+          "fill": "#8AB8FF",
+          "at": "center center",
+          "style": {
+            "align": "center",
+            "tracking": -36
+          },
+          "blend": "add",
+          "opacity": 0.42,
+          "mblur": true,
+          "anim": {
+            "x": [
+              [
+                0,
+                948.0,
+                "linear"
+              ],
+              [
+                26,
+                955.0
+              ]
+            ],
+            "y": [
+              [
+                0,
+                604.0,
+                "cubic(.22,1,.36,1)"
+              ],
+              [
+                8,
+                550.0,
+                "linear"
+              ],
+              [
+                20,
+                522.0,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                26,
+                500.0
+              ]
+            ],
+            "scale": [
+              [
+                0,
+                0.88,
+                "cubic(.22,1,.36,1)"
+              ],
+              [
+                8,
+                0.99,
+                "linear"
+              ],
+              [
+                19,
+                1.07,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                26,
+                1.28
+              ]
+            ]
+          },
+          "fx": [
+            {
+              "gaussian-blur": 3.2
+            }
+          ]
+        },
+        {
+          "id": "bi-txt-r",
+          "text": "Meridian Pavilion",
+          "font": "Geist 146 400",
+          "fill": "#E8B896",
+          "at": "center center",
+          "style": {
+            "align": "center",
+            "tracking": -36
+          },
+          "blend": "add",
+          "opacity": 0.36,
+          "mblur": true,
+          "anim": {
+            "x": [
+              [
+                0,
+                972.0,
+                "linear"
+              ],
+              [
+                26,
+                965.0
+              ]
+            ],
+            "y": [
+              [
+                0,
+                604.0,
+                "cubic(.22,1,.36,1)"
+              ],
+              [
+                8,
+                550.0,
+                "linear"
+              ],
+              [
+                20,
+                522.0,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                26,
+                500.0
+              ]
+            ],
+            "scale": [
+              [
+                0,
+                0.88,
+                "cubic(.22,1,.36,1)"
+              ],
+              [
+                8,
+                0.99,
+                "linear"
+              ],
+              [
+                19,
+                1.07,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                26,
+                1.28
+              ]
+            ]
+          },
+          "fx": [
+            {
+              "gaussian-blur": 3.2
+            }
+          ]
+        },
+        {
+          "id": "bi-txt-c",
+          "text": "Meridian Pavilion",
+          "font": "Geist 146 400",
+          "fill": "#FFFFFF",
+          "at": "center center",
+          "style": {
+            "align": "center",
+            "tracking": -36
+          },
+          "mblur": true,
+          "anim": {
+            "y": [
+              [
+                0,
+                604.0,
+                "cubic(.22,1,.36,1)"
+              ],
+              [
+                8,
+                550.0,
+                "linear"
+              ],
+              [
+                20,
+                522.0,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                26,
+                500.0
+              ]
+            ],
+            "scale": [
+              [
+                0,
+                0.88,
+                "cubic(.22,1,.36,1)"
+              ],
+              [
+                8,
+                0.99,
+                "linear"
+              ],
+              [
+                19,
+                1.07,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                26,
+                1.28
+              ]
+            ]
+          },
+          "finish": [
+            {
+              "shadow": 8.0,
+              "direction": 180,
+              "size": 32.0,
+              "color": "#000000",
+              "opacity": 0.65,
+              "mode": "normal"
+            }
+          ]
+        },
+        {
+          "id": "bi-sheen",
+          "blend": "add",
+          "rotate": 24,
+          "mblur": true,
+          "anim": {
+            "x": [
+              [
+                2,
+                140.0,
+                "cubic(.22,1,.36,1)"
+              ],
+              [
+                21,
+                1840.0
+              ]
+            ],
+            "y": [
+              [
+                2,
+                540.0
+              ]
+            ],
+            "opacity": [
+              [
+                2,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                8,
+                0.34,
+                "in-out-sine"
+              ],
+              [
+                18,
+                0.24,
+                "in-quad"
+              ],
+              [
+                22,
+                0.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "rect": [
+                210.0,
+                720.0
+              ]
+            },
+            {
+              "gradient-fill": [
+                {
+                  "stop": "#FFFFFF00",
+                  "offset": 0.0
+                },
+                {
+                  "stop": "#EBF3FF",
+                  "offset": 0.45
+                },
+                {
+                  "stop": "#FFFFFF",
+                  "offset": 0.52
+                },
+                {
+                  "stop": "#FFFFFF00",
+                  "offset": 1.0
+                }
+              ],
+              "start": [
+                -105.0,
+                0
+              ],
+              "end": [
+                105.0,
+                0
+              ]
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 16.0
+            }
+          ]
+        },
+        {
+          "id": "bi-distort",
+          "adjust": true,
+          "rect": "1920x1080",
+          "fill": "#FFFFFF",
+          "at": "center center",
+          "fx": [
+            {
+              "lens-distortion": 24,
+              "center": [
+                960.0,
+                540.0
+              ],
+              "distortion": "remove",
+              "field": "diagonal",
+              "grow": "2x"
+            }
+          ]
+        }
+      ]
+    },
+    "b3b_unit": {
+      "size": "1920x1080",
+      "dur": "26f",
+      "layers": [
+        {
+          "id": "b3b-bg",
+          "comp": "bl_monolith_spin",
+          "at": "center center",
+          "opacity": 0.34,
+          "anim": {
+            "scale": [
+              [
+                0,
+                1.08,
+                "in-out-sine"
+              ],
+              [
+                26,
+                1.02
+              ]
+            ],
+            "y": [
+              [
+                0,
+                560.0,
+                "in-out-sine"
+              ],
+              [
+                26,
+                520.0
+              ]
+            ]
+          },
+          "fx": [
+            {
+              "gaussian-blur": 16.0
+            }
+          ]
+        },
+        {
+          "id": "b3b-vig",
+          "rect": "1920x1080",
+          "fill": "#000000",
+          "at": "center center",
+          "opacity": 0.65,
+          "fx": [
+            {
+              "ramp": 0,
+              "shape": "radial",
+              "start": [
+                960.0,
+                540.0
+              ],
+              "start-color": "#00000000",
+              "end": [
+                1920.0,
+                1080.0
+              ],
+              "end-color": "#000000"
+            }
+          ]
+        },
+        {
+          "id": "b3b-g1",
+          "text": "Kunsthalle Zurich · Autumn 2026",
+          "font": "Geist 20 400",
+          "fill": "#C4C8D2",
+          "at": "center 374",
+          "style": {
+            "align": "center",
+            "tracking": 35
+          },
+          "opacity": 0.34,
+          "anim": {
+            "y": [
+              [
+                0,
+                390.0,
+                "in-out-sine"
+              ],
+              [
+                26,
+                362.0
+              ]
+            ]
+          },
+          "fx": [
+            {
+              "gaussian-blur": 3.5
+            }
+          ]
+        },
+        {
+          "id": "b3b-g2",
+          "text": "Meridian Pavilion",
+          "font": "Geist 130 400",
+          "fill": "#FFFFFF",
+          "at": "center center",
+          "style": {
+            "align": "center",
+            "tracking": -34
+          },
+          "opacity": 0.22,
+          "anim": {
+            "y": [
+              [
+                0,
+                528.0,
+                "in-out-sine"
+              ],
+              [
+                26,
+                552.0
+              ]
+            ]
+          },
+          "fx": [
+            {
+              "gaussian-blur": 7.0
+            }
+          ]
+        },
+        {
+          "id": "b3b-lens-matte",
+          "hidden": true,
+          "at": "center center",
+          "anim": {
+            "y": [
+              [
+                0,
+                660.0,
+                "cubic(.22,1,.36,1)"
+              ],
+              [
+                8,
+                552.0,
+                "linear"
+              ],
+              [
+                20,
+                518.0,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                26,
+                486.0
+              ]
+            ],
+            "scale-x": [
+              [
+                0,
+                0.86,
+                "cubic(.22,1,.36,1)"
+              ],
+              [
+                7,
+                0.99,
+                "linear"
+              ],
+              [
+                19,
+                1.05,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                26,
+                1.48
+              ]
+            ],
+            "scale-y": [
+              [
+                0,
+                0.16,
+                "cubic(.22,1,.36,1)"
+              ],
+              [
+                7,
+                0.96,
+                "linear"
+              ],
+              [
+                19,
+                1.08,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                26,
+                3.1
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "rect": [
+                1620.0,
+                234.0
+              ],
+              "round": 28.0
+            },
+            {
+              "fill": "#FFFFFF"
+            }
+          ]
+        },
+        {
+          "id": "b3b-refracted",
+          "comp": "b3b_interior",
+          "matte": "b3b-lens-matte",
+          "at": "center center"
+        },
+        {
+          "id": "b3b-bevel-glow",
+          "at": "center center",
+          "blend": "add",
+          "opacity": 0.48,
+          "anim": {
+            "y": [
+              [
+                0,
+                660.0,
+                "cubic(.22,1,.36,1)"
+              ],
+              [
+                8,
+                552.0,
+                "linear"
+              ],
+              [
+                20,
+                518.0,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                26,
+                486.0
+              ]
+            ],
+            "scale-x": [
+              [
+                0,
+                0.86,
+                "cubic(.22,1,.36,1)"
+              ],
+              [
+                7,
+                0.99,
+                "linear"
+              ],
+              [
+                19,
+                1.05,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                26,
+                1.48
+              ]
+            ],
+            "scale-y": [
+              [
+                0,
+                0.16,
+                "cubic(.22,1,.36,1)"
+              ],
+              [
+                7,
+                0.96,
+                "linear"
+              ],
+              [
+                19,
+                1.08,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                26,
+                3.1
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "rect": [
+                1620.0,
+                234.0
+              ],
+              "round": 28.0
+            },
+            {
+              "stroke": "#8AB8FF",
+              "width": 5.0
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 22.0
+            }
+          ]
+        },
+        {
+          "id": "b3b-bevel-edge",
+          "at": "center center",
+          "blend": "add",
+          "anim": {
+            "y": [
+              [
+                0,
+                660.0,
+                "cubic(.22,1,.36,1)"
+              ],
+              [
+                8,
+                552.0,
+                "linear"
+              ],
+              [
+                20,
+                518.0,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                26,
+                486.0
+              ]
+            ],
+            "scale-x": [
+              [
+                0,
+                0.86,
+                "cubic(.22,1,.36,1)"
+              ],
+              [
+                7,
+                0.99,
+                "linear"
+              ],
+              [
+                19,
+                1.05,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                26,
+                1.48
+              ]
+            ],
+            "scale-y": [
+              [
+                0,
+                0.16,
+                "cubic(.22,1,.36,1)"
+              ],
+              [
+                7,
+                0.96,
+                "linear"
+              ],
+              [
+                19,
+                1.08,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                26,
+                3.1
+              ]
+            ],
+            "opacity": [
+              [
+                0,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                3,
+                0.85,
+                "hold"
+              ],
+              [
+                20,
+                0.85,
+                "in-quad"
+              ],
+              [
+                25,
+                0.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "group": [
+                {
+                  "rect": [
+                    1620.0,
+                    234.0
+                  ],
+                  "round": 28.0
+                },
+                {
+                  "stroke": "#FFFFFF55",
+                  "width": 1.5
+                }
+              ]
+            },
+            {
+              "group": [
+                {
+                  "path": "M-780.0,-116.0 L780.0,-116.0"
+                },
+                {
+                  "stroke": "#FFFFFF",
+                  "width": 1.6,
+                  "cap": "round"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "b3b-top-glint",
+          "blend": "add",
+          "mblur": true,
+          "anim": {
+            "x": [
+              [
+                2,
+                340.0,
+                "linear"
+              ],
+              [
+                22,
+                1620.0
+              ]
+            ],
+            "y": [
+              [
+                0,
+                641.0,
+                "cubic(.22,1,.36,1)"
+              ],
+              [
+                8,
+                439.0,
+                "linear"
+              ],
+              [
+                20,
+                391.0,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                26,
+                124.0
+              ]
+            ],
+            "opacity": [
+              [
+                2,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                6,
+                0.9,
+                "linear"
+              ],
+              [
+                18,
+                0.78,
+                "in-quad"
+              ],
+              [
+                23,
+                0.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "ellipse": [
+                360.0,
+                3.5
+              ]
+            },
+            {
+              "gradient-fill": [
+                {
+                  "stop": "#FFFFFF",
+                  "offset": 0.0
+                },
+                {
+                  "stop": "#EBF3FF",
+                  "offset": 0.35
+                },
+                {
+                  "stop": "#00000000",
+                  "offset": 1.0
+                }
+              ],
+              "type": "radial",
+              "start": [
+                0,
+                0
+              ],
+              "end": [
+                180.0,
+                0
+              ]
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 2.5
+            }
+          ]
+        }
+      ]
+    },
+    "b1": {
+      "size": "1920x1080",
+      "dur": "78f",
+      "layers": [
+        {
+          "id": "b1-cam",
+          "camera": true,
+          "position": [
+            960.0,
+            540.0
+          ],
+          "z": -1500.0,
+          "zoom": 1500.0,
+          "target": [
+            960.0,
+            540.0
+          ]
+        },
+        {
+          "id": "b1a-locked",
+          "comp": "b1a_unit",
+          "at": "center center",
+          "span": "0f-22f",
+          "mblur": true,
+          "anim": {
+            "scale": [
+              [
+                0,
+                1.07,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                14,
+                1.0,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                22,
+                2.9
+              ]
+            ],
+            "x": [
+              [
+                0,
+                976.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                14,
+                960.0,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                22,
+                790.0
+              ]
+            ],
+            "y": [
+              [
+                0,
+                540.0,
+                "hold"
+              ],
+              [
+                14,
+                540.0,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                22,
+                410.0
+              ]
+            ],
+            "opacity": [
+              [
+                0,
+                0.38,
+                "out-cubic"
+              ],
+              [
+                3,
+                1.0,
+                "hold"
+              ],
+              [
+                18,
+                1.0,
+                "in-quad"
+              ],
+              [
+                22,
+                0.0
+              ]
+            ]
+          }
+        },
+        {
+          "id": "b1b-spot",
+          "hidden": true,
+          "span": "19f-44f",
+          "at": "center center",
+          "anim": {
+            "scale": [
+              [
+                19,
+                0.65,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                27,
+                1.48,
+                "hold"
+              ],
+              [
+                35,
+                1.48,
+                "cubic(.76,0,.24,1)"
+              ],
+              [
+                44,
+                0.16
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "ellipse": [
+                1420.0,
+                960.0
+              ]
+            },
+            {
+              "fill": "#FFFFFF"
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 120.0
+            }
+          ]
+        },
+        {
+          "id": "b1b-ui",
+          "comp": "b1b_ui_live",
+          "matte": "b1b-spot",
+          "3d": true,
+          "at": "center center",
+          "span": "19f-44f",
+          "offset": "19f",
+          "mblur": true,
+          "anim": {
+            "scale-x": [
+              [
+                0,
+                1.95,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                7,
+                1.0,
+                "hold"
+              ],
+              [
+                16,
+                1.0,
+                "cubic(.76,0,.24,1)"
+              ],
+              [
+                25,
+                0.012
+              ]
+            ],
+            "scale-y": [
+              [
+                0,
+                1.95,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                7,
+                1.0,
+                "hold"
+              ],
+              [
+                16,
+                1.0,
+                "cubic(.76,0,.24,1)"
+              ],
+              [
+                25,
+                0.4
+              ]
+            ],
+            "opacity": [
+              [
+                0,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                3,
+                1.0,
+                "hold"
+              ],
+              [
+                22,
+                1.0,
+                "in-quad"
+              ],
+              [
+                25,
+                0.0
+              ]
+            ]
+          }
+        },
+        {
+          "id": "b1b-seam-matte",
+          "hidden": true,
+          "span": "33f-45f",
+          "at": "center center",
+          "anim": {
+            "scale-y": [
+              [
+                33,
+                1.05,
+                "hold"
+              ],
+              [
+                35,
+                1.05,
+                "cubic(.76,0,.24,1)"
+              ],
+              [
+                45,
+                0.36
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "ellipse": [
+                420.0,
+                680.0
+              ]
+            },
+            {
+              "fill": "#FFFFFF"
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 95.0
+            }
+          ]
+        },
+        {
+          "id": "b1b-seam",
+          "comp": "b1b_seam_raw",
+          "matte": "b1b-seam-matte",
+          "blend": "add",
+          "at": "center center",
+          "span": "33f-45f",
+          "anim": {
+            "scale-y": [
+              [
+                33,
+                1.02,
+                "hold"
+              ],
+              [
+                35,
+                1.02,
+                "cubic(.76,0,.24,1)"
+              ],
+              [
+                45,
+                0.38
+              ]
+            ],
+            "opacity": [
+              [
+                33,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                36,
+                1.0,
+                "hold"
+              ],
+              [
+                41,
+                1.0,
+                "in-quad"
+              ],
+              [
+                45,
+                0.0
+              ]
+            ]
+          }
+        },
+        {
+          "id": "b1c-bl",
+          "comp": "bl_deploy_prism",
+          "blend": "add",
+          "at": "center center",
+          "span": "40f-60f",
+          "offset": "40f",
+          "mblur": true,
+          "anim": {
+            "scale": [
+              [
+                0,
+                0.94,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                10,
+                1.04,
+                "cubic(.72,0,.28,1)"
+              ],
+              [
+                20,
+                0.16
+              ]
+            ],
+            "x": [
+              [
+                0,
+                960.0,
+                "hold"
+              ],
+              [
+                12,
+                960.0,
+                "cubic(.72,0,.28,1)"
+              ],
+              [
+                20,
+                1201.0
+              ]
+            ],
+            "y": [
+              [
+                0,
+                540.0,
+                "hold"
+              ],
+              [
+                12,
+                540.0,
+                "cubic(.72,0,.28,1)"
+              ],
+              [
+                20,
+                255.0
+              ]
+            ],
+            "opacity": [
+              [
+                0,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                2,
+                1.0,
+                "hold"
+              ],
+              [
+                17,
+                1.0,
+                "in-quad"
+              ],
+              [
+                20,
+                0.0
+              ]
+            ]
+          }
+        },
+        {
+          "id": "b1c-txt",
+          "text": "Deploy",
+          "font": "Geist 122 600",
+          "fill": "#FFFFFF",
+          "3d": true,
+          "at": "center center",
+          "style": {
+            "align": "center",
+            "tracking": -24
+          },
+          "span": "41f-60f",
+          "mblur": true,
+          "anim": {
+            "rotate-y": [
+              [
+                41,
+                -84,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                49,
+                -4,
+                "in-out-sine"
+              ],
+              [
+                52,
+                0
+              ]
+            ],
+            "scale": [
+              [
+                41,
+                0.94,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                51,
+                1.02,
+                "cubic(.72,0,.28,1)"
+              ],
+              [
+                60,
+                0.14
+              ]
+            ],
+            "x": [
+              [
+                41,
+                960.0,
+                "hold"
+              ],
+              [
+                52,
+                960.0,
+                "cubic(.72,0,.28,1)"
+              ],
+              [
+                60,
+                1201.0
+              ]
+            ],
+            "y": [
+              [
+                41,
+                540.0,
+                "hold"
+              ],
+              [
+                52,
+                540.0,
+                "cubic(.72,0,.28,1)"
+              ],
+              [
+                60,
+                255.0
+              ]
+            ],
+            "opacity": [
+              [
+                41,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                44,
+                1.0,
+                "hold"
+              ],
+              [
+                57,
+                1.0,
+                "in-quad"
+              ],
+              [
+                60,
+                0.0
+              ]
+            ]
+          },
+          "fx": [
+            {
+              "glow": 22.0,
+              "threshold": 0.28,
+              "intensity": 0.85,
+              "colors": "a-and-b",
+              "color-a": "#FFFFFF",
+              "color-b": "#8AB8FF"
+            }
+          ]
+        },
+        {
+          "id": "b1d-spot",
+          "hidden": true,
+          "span": "56f-78f",
+          "at": "1180 300",
+          "anim": {
+            "scale": [
+              [
+                56,
+                0.3,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                70,
+                1.6
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "ellipse": [
+                920.0,
+                920.0
+              ]
+            },
+            {
+              "fill": "#FFFFFF"
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 120.0
+            }
+          ]
+        },
+        {
+          "id": "b1d-ui",
+          "comp": "b1d_ui_live",
+          "matte": "b1d-spot",
+          "at": "center center",
+          "span": "56f-78f",
+          "offset": "56f",
+          "mblur": true,
+          "anim": {
+            "scale": [
+              [
+                0,
+                1.08,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                8,
+                1.0,
+                "hold"
+              ],
+              [
+                14,
+                1.0,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                22,
+                2.2
+              ]
+            ],
+            "opacity": [
+              [
+                0,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                3,
+                1.0,
+                "hold"
+              ],
+              [
+                18,
+                1.0,
+                "in-quad"
+              ],
+              [
+                22,
+                0.0
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    "b2": {
+      "size": "1920x1080",
+      "dur": "66f",
+      "layers": [
+        {
+          "id": "b2-cam",
+          "camera": true,
+          "position": [
+            960.0,
+            540.0
+          ],
+          "z": -1500.0,
+          "zoom": 1500.0,
+          "target": [
+            960.0,
+            540.0
+          ],
+          "anim": {
+            "z": [
+              [
+                0,
+                -1000.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                11,
+                -1160.0,
+                "hold"
+              ],
+              [
+                41,
+                -1160.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                55,
+                -1680.0,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                66,
+                -920.0
+              ]
+            ]
+          }
+        },
+        {
+          "id": "b2-piv",
+          "pivot": true,
+          "3d": true,
+          "at": "center center",
+          "anim": {
+            "opacity": [
+              [
+                0,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                3,
+                1.0,
+                "hold"
+              ],
+              [
+                62,
+                1.0,
+                "in-quad"
+              ],
+              [
+                66,
+                0.0
+              ]
+            ]
+          }
+        },
+        {
+          "id": "b2-da",
+          "parent": "b2-piv",
+          "image": "assets/velo/ui_v4/ui_nord_desk_a.png",
+          "box": [
+            860,
+            820
+          ],
+          "3d": true,
+          "position": [
+            0,
+            0
+          ],
+          "span": "0f-11f",
+          "mblur": true,
+          "anim": {
+            "scale": [
+              [
+                0,
+                1.34,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                8,
+                1.0
+              ]
+            ]
+          }
+        },
+        {
+          "id": "b2-ds1",
+          "parent": "b2-piv",
+          "image": "assets/velo/ui_v4/ui_nord_desk_s1.png",
+          "box": [
+            860,
+            820
+          ],
+          "3d": true,
+          "position": [
+            0,
+            0
+          ],
+          "span": "9f-20f",
+          "mblur": true,
+          "anim": {
+            "scale": [
+              [
+                9,
+                0.992,
+                "out-back(1.8)"
+              ],
+              [
+                12,
+                1.0
+              ]
+            ],
+            "opacity": [
+              [
+                9,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                10,
+                1.0
+              ]
+            ]
+          }
+        },
+        {
+          "id": "b2-db",
+          "parent": "b2-piv",
+          "image": "assets/velo/ui_v4/ui_nord_desk_b.png",
+          "box": [
+            860,
+            820
+          ],
+          "3d": true,
+          "position": [
+            0,
+            0
+          ],
+          "span": "18f-44f",
+          "mblur": true,
+          "anim": {
+            "scale": [
+              [
+                18,
+                0.992,
+                "out-back(1.8)"
+              ],
+              [
+                21,
+                1.0
+              ]
+            ],
+            "opacity": [
+              [
+                18,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                19,
+                1.0
+              ]
+            ]
+          }
+        },
+        {
+          "id": "b2-dc",
+          "parent": "b2-piv",
+          "image": "assets/velo/ui_v4/ui_nord_desk_c.png",
+          "box": [
+            860,
+            820
+          ],
+          "3d": true,
+          "position": [
+            0,
+            0
+          ],
+          "span": "42f-66f",
+          "mblur": true,
+          "anim": {
+            "x": [
+              [
+                42,
+                0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                53,
+                -376.0
+              ]
+            ]
+          }
+        },
+        {
+          "id": "b2-tab",
+          "parent": "b2-piv",
+          "image": "assets/velo/ui_v4/ui_nord_tab.png",
+          "box": [
+            420,
+            820
+          ],
+          "3d": true,
+          "position": [
+            292.0,
+            0
+          ],
+          "span": "44f-66f",
+          "mblur": true,
+          "anim": {
+            "x": [
+              [
+                44,
+                110.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                55,
+                292.0
+              ]
+            ],
+            "rotate-y": [
+              [
+                44,
+                16,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                55,
+                0
+              ]
+            ],
+            "opacity": [
+              [
+                44,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                47,
+                1.0
+              ]
+            ]
+          }
+        },
+        {
+          "id": "b2-mob",
+          "parent": "b2-piv",
+          "image": "assets/velo/ui_v4/ui_nord_mob.png",
+          "box": [
+            264,
+            820
+          ],
+          "3d": true,
+          "position": [
+            662.0,
+            0
+          ],
+          "span": "46f-66f",
+          "mblur": true,
+          "anim": {
+            "x": [
+              [
+                46,
+                460.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                57,
+                662.0
+              ]
+            ],
+            "rotate-y": [
+              [
+                46,
+                22,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                57,
+                0
+              ]
+            ],
+            "opacity": [
+              [
+                46,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                49,
+                1.0
+              ]
+            ]
+          }
+        },
+        {
+          "id": "b2-c1-ring",
+          "parent": "b2-piv",
+          "3d": true,
+          "position": [
+            -210.0,
+            -200.0
+          ],
+          "z": -2.0,
+          "span": "8f-15f",
+          "anim": {
+            "scale": [
+              [
+                8,
+                0.35,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                14,
+                1.85
+              ]
+            ],
+            "opacity": [
+              [
+                8,
+                0.75,
+                "out-cubic"
+              ],
+              [
+                14,
+                0.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "ellipse": [
+                36.0,
+                36.0
+              ]
+            },
+            {
+              "stroke": "#141413",
+              "width": 2.0
+            }
+          ]
+        },
+        {
+          "id": "b2-c1a",
+          "parent": "b2-piv",
+          "3d": true,
+          "z": -4.0,
+          "anchor": [
+            0,
+            0
+          ],
+          "span": "1f-24f",
+          "mblur": true,
+          "anim": {
+            "x": [
+              [
+                1,
+                -310.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                8,
+                -210.0,
+                "hold"
+              ],
+              [
+                15,
+                -210.0,
+                "in-out-sine"
+              ],
+              [
+                23,
+                -260.0
+              ]
+            ],
+            "y": [
+              [
+                1,
+                -40.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                8,
+                -200.0,
+                "hold"
+              ],
+              [
+                15,
+                -200.0,
+                "in-out-sine"
+              ],
+              [
+                23,
+                -160.0
+              ]
+            ],
+            "scale": [
+              [
+                8,
+                1.0,
+                "out-cubic"
+              ],
+              [
+                9,
+                0.74,
+                "out-back(1.6)"
+              ],
+              [
+                12,
+                1.0
+              ]
+            ],
+            "opacity": [
+              [
+                1,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                3,
+                1.0,
+                "hold"
+              ],
+              [
+                21,
+                1.0,
+                "in-quad"
+              ],
+              [
+                24,
+                0.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "group": [
+                {
+                  "path": "M0,0 L3.28,16.40 L7.79,11.48 L13.94,10.66 L0,0 Z"
+                },
+                {
+                  "fill": "#141413"
+                },
+                {
+                  "stroke": "#FFFFFF",
+                  "width": 1.066,
+                  "join": "round"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "b2-c1b",
+          "parent": "b2-piv",
+          "3d": true,
+          "z": -4.0,
+          "span": "1f-24f",
+          "anim": {
+            "x": [
+              [
+                1,
+                -270.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                8,
+                -170.0,
+                "hold"
+              ],
+              [
+                15,
+                -170.0,
+                "in-out-sine"
+              ],
+              [
+                23,
+                -220.0
+              ]
+            ],
+            "y": [
+              [
+                1,
+                -18.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                8,
+                -178.0,
+                "hold"
+              ],
+              [
+                15,
+                -178.0,
+                "in-out-sine"
+              ],
+              [
+                23,
+                -138.0
+              ]
+            ],
+            "opacity": [
+              [
+                1,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                3,
+                1.0,
+                "hold"
+              ],
+              [
+                21,
+                1.0,
+                "in-quad"
+              ],
+              [
+                24,
+                0.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "rect": [
+                54.0,
+                21.0
+              ],
+              "round": 999.0
+            },
+            {
+              "fill": "#141413"
+            }
+          ]
+        },
+        {
+          "id": "b2-c1t",
+          "parent": "b2-piv",
+          "3d": true,
+          "z": -4.0,
+          "text": "Sora",
+          "font": "Geist 10 600",
+          "fill": "#FFFFFF",
+          "style": {
+            "align": "center"
+          },
+          "span": "1f-24f",
+          "anim": {
+            "x": [
+              [
+                1,
+                -270.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                8,
+                -170.0,
+                "hold"
+              ],
+              [
+                15,
+                -170.0,
+                "in-out-sine"
+              ],
+              [
+                23,
+                -220.0
+              ]
+            ],
+            "y": [
+              [
+                1,
+                -18.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                8,
+                -178.0,
+                "hold"
+              ],
+              [
+                15,
+                -178.0,
+                "in-out-sine"
+              ],
+              [
+                23,
+                -138.0
+              ]
+            ],
+            "opacity": [
+              [
+                1,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                3,
+                1.0,
+                "hold"
+              ],
+              [
+                21,
+                1.0,
+                "in-quad"
+              ],
+              [
+                24,
+                0.0
+              ]
+            ]
+          }
+        },
+        {
+          "id": "b2-c2-ring",
+          "parent": "b2-piv",
+          "3d": true,
+          "position": [
+            350.0,
+            -220.0
+          ],
+          "z": -2.0,
+          "span": "17f-24f",
+          "blend": "add",
+          "anim": {
+            "scale": [
+              [
+                17,
+                0.35,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                23,
+                1.95
+              ]
+            ],
+            "opacity": [
+              [
+                17,
+                0.85,
+                "out-cubic"
+              ],
+              [
+                23,
+                0.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "ellipse": [
+                36.0,
+                36.0
+              ]
+            },
+            {
+              "stroke": "#FFFFFF",
+              "width": 2.0
+            }
+          ]
+        },
+        {
+          "id": "b2-c2a",
+          "parent": "b2-piv",
+          "3d": true,
+          "z": -4.0,
+          "anchor": [
+            0,
+            0
+          ],
+          "span": "9f-25f",
+          "mblur": true,
+          "anim": {
+            "x": [
+              [
+                9,
+                260.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                17,
+                350.0,
+                "hold"
+              ],
+              [
+                21,
+                350.0,
+                "in-out-sine"
+              ],
+              [
+                25,
+                386.0
+              ]
+            ],
+            "y": [
+              [
+                9,
+                40.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                17,
+                -220.0,
+                "hold"
+              ],
+              [
+                21,
+                -220.0,
+                "in-out-sine"
+              ],
+              [
+                25,
+                -244.0
+              ]
+            ],
+            "scale": [
+              [
+                17,
+                1.0,
+                "out-cubic"
+              ],
+              [
+                18,
+                0.74,
+                "out-back(1.6)"
+              ],
+              [
+                21,
+                1.0
+              ]
+            ],
+            "opacity": [
+              [
+                9,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                11,
+                1.0,
+                "hold"
+              ],
+              [
+                22,
+                1.0,
+                "in-quad"
+              ],
+              [
+                25,
+                0.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "group": [
+                {
+                  "path": "M0,0 L3.28,16.40 L7.79,11.48 L13.94,10.66 L0,0 Z"
+                },
+                {
+                  "fill": "#262830"
+                },
+                {
+                  "stroke": "#FFFFFF",
+                  "width": 1.066,
+                  "join": "round"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "b2-c2b",
+          "parent": "b2-piv",
+          "3d": true,
+          "z": -4.0,
+          "span": "9f-25f",
+          "anim": {
+            "x": [
+              [
+                9,
+                300.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                17,
+                390.0,
+                "hold"
+              ],
+              [
+                21,
+                390.0,
+                "in-out-sine"
+              ],
+              [
+                25,
+                426.0
+              ]
+            ],
+            "y": [
+              [
+                9,
+                62.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                17,
+                -198.0,
+                "hold"
+              ],
+              [
+                21,
+                -198.0,
+                "in-out-sine"
+              ],
+              [
+                25,
+                -222.0
+              ]
+            ],
+            "opacity": [
+              [
+                9,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                11,
+                1.0,
+                "hold"
+              ],
+              [
+                22,
+                1.0,
+                "in-quad"
+              ],
+              [
+                25,
+                0.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "rect": [
+                58.0,
+                21.0
+              ],
+              "round": 999.0
+            },
+            {
+              "fill": "#262830"
+            }
+          ]
+        },
+        {
+          "id": "b2-c2t",
+          "parent": "b2-piv",
+          "3d": true,
+          "z": -4.0,
+          "text": "Kaito",
+          "font": "Geist 10 600",
+          "fill": "#FFFFFF",
+          "style": {
+            "align": "center"
+          },
+          "span": "9f-25f",
+          "anim": {
+            "x": [
+              [
+                9,
+                300.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                17,
+                390.0,
+                "hold"
+              ],
+              [
+                21,
+                390.0,
+                "in-out-sine"
+              ],
+              [
+                25,
+                426.0
+              ]
+            ],
+            "y": [
+              [
+                9,
+                62.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                17,
+                -198.0,
+                "hold"
+              ],
+              [
+                21,
+                -198.0,
+                "in-out-sine"
+              ],
+              [
+                25,
+                -222.0
+              ]
+            ],
+            "opacity": [
+              [
+                9,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                11,
+                1.0,
+                "hold"
+              ],
+              [
+                22,
+                1.0,
+                "in-quad"
+              ],
+              [
+                25,
+                0.0
+              ]
+            ]
+          }
+        },
+        {
+          "id": "b2-dof",
+          "adjust": true,
+          "rect": "1920x1080",
+          "fill": "#FFFFFF",
+          "at": "center center",
+          "span": "20f-45f",
+          "fx": [
+            {
+              "gaussian-blur": 0,
+              "anim": {
+                "blurriness": [
+                  [
+                    20,
+                    0,
+                    "cubic(.16,1,.3,1)"
+                  ],
+                  [
+                    25,
+                    22.0,
+                    "hold"
+                  ],
+                  [
+                    39,
+                    22.0,
+                    "in-quad"
+                  ],
+                  [
+                    45,
+                    0
+                  ]
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "b2-prompt-unit",
+          "comp": "b2_prompt_unit",
+          "at": "center center",
+          "span": "21f-45f",
+          "offset": "21f",
+          "mblur": true,
+          "anim": {
+            "y": [
+              [
+                0,
+                616.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                6,
+                540.0,
+                "hold"
+              ],
+              [
+                18,
+                540.0,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                24,
+                484.0
+              ]
+            ],
+            "scale": [
+              [
+                0,
+                0.78,
+                "out-back(1.16)"
+              ],
+              [
+                6,
+                1.0,
+                "hold"
+              ],
+              [
+                18,
+                1.0,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                24,
+                0.82
+              ]
+            ],
+            "opacity": [
+              [
+                0,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                5,
+                1.0,
+                "hold"
+              ],
+              [
+                18,
+                1.0,
+                "in-quad"
+              ],
+              [
+                24,
+                0.0
+              ]
+            ]
+          },
+          "fx": [
+            {
+              "gaussian-blur": 0,
+              "anim": {
+                "blurriness": [
+                  [
+                    0,
+                    16.0,
+                    "out-cubic"
+                  ],
+                  [
+                    5,
+                    0,
+                    "hold"
+                  ],
+                  [
+                    18,
+                    0,
+                    "in-quad"
+                  ],
+                  [
+                    24,
+                    18.0
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "b3": {
+      "size": "1920x1080",
+      "dur": "50f",
+      "layers": [
+        {
+          "id": "b3-wall-piv",
+          "pivot": true,
+          "at": "center center",
+          "span": "0f-28f",
+          "anim": {
+            "scale": [
+              [
+                0,
+                1.24,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                9,
+                1.02,
+                "in-out-sine"
+              ],
+              [
+                21,
+                1.0,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                28,
+                1.42
+              ]
+            ],
+            "opacity": [
+              [
+                0,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                3,
+                1.0,
+                "hold"
+              ],
+              [
+                24,
+                1.0,
+                "in-quad"
+              ],
+              [
+                28,
+                0.0
+              ]
+            ]
+          }
+        },
+        {
+          "id": "b3-col-l",
+          "parent": "b3-wall-piv",
+          "image": "assets/velo/ui_v4/col_left.png",
+          "box": [
+            540,
+            2320
+          ],
+          "position": [
+            -636.0,
+            0.0
+          ],
+          "span": "0f-28f",
+          "mblur": true,
+          "anim": {
+            "y": [
+              [
+                0,
+                560.0,
+                "cubic(.22,1,.36,1)"
+              ],
+              [
+                14,
+                60.0,
+                "in-out-sine"
+              ],
+              [
+                28,
+                -380.0
+              ]
+            ]
+          }
+        },
+        {
+          "id": "b3-col-m",
+          "parent": "b3-wall-piv",
+          "image": "assets/velo/ui_v4/col_mid.png",
+          "box": [
+            680,
+            2400
+          ],
+          "position": [
+            0.0,
+            0.0
+          ],
+          "span": "0f-28f",
+          "mblur": true,
+          "anim": {
+            "y": [
+              [
+                0,
+                -460.0,
+                "cubic(.22,1,.36,1)"
+              ],
+              [
+                14,
+                80.0,
+                "in-out-sine"
+              ],
+              [
+                28,
+                520.0
+              ]
+            ]
+          }
+        },
+        {
+          "id": "b3-col-r",
+          "parent": "b3-wall-piv",
+          "image": "assets/velo/ui_v4/col_right.png",
+          "box": [
+            540,
+            2320
+          ],
+          "position": [
+            636.0,
+            0.0
+          ],
+          "span": "0f-28f",
+          "mblur": true,
+          "anim": {
+            "y": [
+              [
+                0,
+                680.0,
+                "cubic(.22,1,.36,1)"
+              ],
+              [
+                14,
+                -110.0,
+                "in-out-sine"
+              ],
+              [
+                28,
+                -580.0
+              ]
+            ]
+          }
+        },
+        {
+          "id": "b3-wall-vig",
+          "rect": "1920x1080",
+          "fill": "#000000",
+          "at": "center center",
+          "span": "0f-28f",
+          "anim": {
+            "opacity": [
+              [
+                0,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                3,
+                0.58,
+                "hold"
+              ],
+              [
+                24,
+                0.58,
+                "in-quad"
+              ],
+              [
+                28,
+                0.0
+              ]
+            ]
+          },
+          "fx": [
+            {
+              "ramp": 0,
+              "shape": "radial",
+              "start": [
+                960.0,
+                540.0
+              ],
+              "start-color": "#00000000",
+              "end": [
+                1920.0,
+                1080.0
+              ],
+              "end-color": "#000000"
+            }
+          ]
+        },
+        {
+          "id": "b3b-unit",
+          "comp": "b3b_unit",
+          "at": "center center",
+          "span": "24f-50f",
+          "offset": "24f",
+          "anim": {
+            "opacity": [
+              [
+                0,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                3,
+                1.0,
+                "hold"
+              ],
+              [
+                22,
+                1.0,
+                "in-quad"
+              ],
+              [
+                26,
+                0.0
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    "b4": {
+      "size": "1920x1080",
+      "dur": "36f",
+      "layers": [
+        {
+          "id": "b4-piv",
+          "pivot": true,
+          "at": "center center",
+          "anim": {
+            "scale": [
+              [
+                0,
+                1.24,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                10,
+                1.01,
+                "in-out-sine"
+              ],
+              [
+                28,
+                0.99,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                36,
+                1.16
+              ]
+            ],
+            "opacity": [
+              [
+                0,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                4,
+                1.0,
+                "hold"
+              ],
+              [
+                31,
+                1.0,
+                "in-quad"
+              ],
+              [
+                36,
+                0.0
+              ]
+            ]
+          }
+        },
+        {
+          "id": "b4-row1",
+          "parent": "b4-piv",
+          "image": "assets/velo/ui_v4/b4_row1.png",
+          "box": [
+            3312,
+            316
+          ],
+          "position": [
+            0.0,
+            -362.0
+          ],
+          "opacity": 0.84,
+          "mblur": true,
+          "anim": {
+            "x": [
+              [
+                0,
+                520.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                10,
+                48.0,
+                "linear"
+              ],
+              [
+                27,
+                -64.0,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                36,
+                -520.0
+              ]
+            ]
+          }
+        },
+        {
+          "id": "b4-row2",
+          "parent": "b4-piv",
+          "image": "assets/velo/ui_v4/b4_row2.png",
+          "box": [
+            3612,
+            364
+          ],
+          "position": [
+            0.0,
+            0.0
+          ],
+          "opacity": 1.0,
+          "mblur": true,
+          "anim": {
+            "x": [
+              [
+                0,
+                -620.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                10,
+                -48.0,
+                "linear"
+              ],
+              [
+                27,
+                84.0,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                36,
+                540.0
+              ]
+            ]
+          },
+          "finish": [
+            {
+              "shadow": 24.0,
+              "direction": 180,
+              "size": 56.0,
+              "color": "#000000",
+              "opacity": 0.72,
+              "mode": "normal"
+            }
+          ]
+        },
+        {
+          "id": "b4-row3",
+          "parent": "b4-piv",
+          "image": "assets/velo/ui_v4/b4_row3.png",
+          "box": [
+            3312,
+            316
+          ],
+          "position": [
+            0.0,
+            362.0
+          ],
+          "opacity": 0.84,
+          "mblur": true,
+          "anim": {
+            "x": [
+              [
+                0,
+                560.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                10,
+                76.0,
+                "linear"
+              ],
+              [
+                27,
+                -42.0,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                36,
+                -480.0
+              ]
+            ]
+          }
+        },
+        {
+          "id": "b4-vig-v",
+          "rect": "1920x1080",
+          "fill": "#000000",
+          "at": "center center",
+          "anim": {
+            "opacity": [
+              [
+                0,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                4,
+                0.56,
+                "hold"
+              ],
+              [
+                31,
+                0.56,
+                "in-quad"
+              ],
+              [
+                36,
+                0.0
+              ]
+            ]
+          },
+          "fx": [
+            {
+              "ramp": 0,
+              "shape": "radial",
+              "start": [
+                960.0,
+                540.0
+              ],
+              "start-color": "#00000000",
+              "end": [
+                1920.0,
+                1080.0
+              ],
+              "end-color": "#000000"
+            }
+          ]
+        },
+        {
+          "id": "b4-glint",
+          "blend": "add",
+          "mblur": true,
+          "span": "5f-30f",
+          "anim": {
+            "x": [
+              [
+                5,
+                280.0,
+                "cubic(.22,1,.36,1)"
+              ],
+              [
+                29,
+                1660.0
+              ]
+            ],
+            "y": [
+              [
+                5,
+                358.0
+              ]
+            ],
+            "opacity": [
+              [
+                5,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                11,
+                0.65,
+                "in-out-sine"
+              ],
+              [
+                23,
+                0.45,
+                "in-quad"
+              ],
+              [
+                30,
+                0.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "ellipse": [
+                420.0,
+                3.0
+              ]
+            },
+            {
+              "gradient-fill": [
+                {
+                  "stop": "#FFFFFF",
+                  "offset": 0.0
+                },
+                {
+                  "stop": "#EBF3FF",
+                  "offset": 0.35
+                },
+                {
+                  "stop": "#00000000",
+                  "offset": 1.0
+                }
+              ],
+              "type": "radial",
+              "start": [
+                0,
+                0
+              ],
+              "end": [
+                210.0,
+                0
+              ]
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 2.5
+            }
+          ]
+        },
+        {
+          "id": "b4-exit-blur",
+          "adjust": true,
+          "rect": "1920x1080",
+          "fill": "#FFFFFF",
+          "at": "center center",
+          "span": "28f-36f",
+          "fx": [
+            {
+              "gaussian-blur": 0,
+              "anim": {
+                "blurriness": [
+                  [
+                    28,
+                    0,
+                    "in-quad"
+                  ],
+                  [
+                    36,
+                    20.0
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "b5": {
+      "size": "1920x1080",
+      "dur": "64f",
+      "layers": [
+        {
+          "id": "b5-bh",
+          "comp": "bl_glass_sweep_h",
+          "blend": "add",
+          "at": "center center",
+          "span": "0f-19f",
+          "anim": {
+            "opacity": [
+              [
+                0,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                2,
+                0.88,
+                "hold"
+              ],
+              [
+                15,
+                0.88,
+                "in-quad"
+              ],
+              [
+                19,
+                0.0
+              ]
+            ]
+          }
+        },
+        {
+          "id": "b5-t1-bloom",
+          "text": "Welcome to a whole new Velo",
+          "font": "Geist 44 500",
+          "fill": "#70F5CE",
+          "at": "center center",
+          "style": {
+            "align": "center",
+            "tracking": -16
+          },
+          "span": "1f-16f",
+          "blend": "add",
+          "anim": {
+            "scale": [
+              [
+                1.0,
+                0.96,
+                "linear"
+              ],
+              [
+                16,
+                1.04
+              ]
+            ]
+          },
+          "animate": [
+            {
+              "animator": [
+                {
+                  "range": "word"
+                }
+              ],
+              "by": "word",
+              "order": "first",
+              "stagger": 1.1,
+              "anim": {
+                "opacity": [
+                  [
+                    1.0,
+                    0.0,
+                    "out-cubic"
+                  ],
+                  [
+                    3.5,
+                    0.62,
+                    "in-out-sine"
+                  ],
+                  [
+                    7.5,
+                    0.16
+                  ]
+                ],
+                "y": [
+                  [
+                    1.0,
+                    14.0,
+                    "cubic(.16,1,.3,1)"
+                  ],
+                  [
+                    5.5,
+                    0
+                  ]
+                ],
+                "fill": [
+                  [
+                    1.0,
+                    "#A8FFE4",
+                    "out-cubic"
+                  ],
+                  [
+                    4.0,
+                    "#4FF0C2",
+                    "in-out-sine"
+                  ],
+                  [
+                    8.0,
+                    "#C4DCF0"
+                  ]
+                ]
+              }
+            },
+            {
+              "animator": [
+                {
+                  "range": "word"
+                }
+              ],
+              "by": "word",
+              "order": "first",
+              "stagger": 0.45,
+              "anim": {
+                "opacity": [
+                  [
+                    10.5,
+                    1.0,
+                    "in-quad"
+                  ],
+                  [
+                    13.3,
+                    0.0
+                  ]
+                ],
+                "y": [
+                  [
+                    10.5,
+                    0,
+                    "in-quad"
+                  ],
+                  [
+                    13.3,
+                    -12.0
+                  ]
+                ]
+              }
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 10.0
+            }
+          ]
+        },
+        {
+          "id": "b5-t1",
+          "text": "Welcome to a whole new Velo",
+          "font": "Geist 44 500",
+          "fill": "#FFFFFF",
+          "at": "center center",
+          "style": {
+            "align": "center",
+            "tracking": -16
+          },
+          "span": "1f-16f",
+          "anim": {
+            "scale": [
+              [
+                1.0,
+                0.96,
+                "linear"
+              ],
+              [
+                16,
+                1.04
+              ]
+            ]
+          },
+          "animate": [
+            {
+              "animator": [
+                {
+                  "range": "word"
+                }
+              ],
+              "by": "word",
+              "order": "first",
+              "stagger": 1.1,
+              "anim": {
+                "opacity": [
+                  [
+                    1.0,
+                    0.0,
+                    "out-cubic"
+                  ],
+                  [
+                    4.4,
+                    1.0
+                  ]
+                ],
+                "y": [
+                  [
+                    1.0,
+                    14.0,
+                    "cubic(.16,1,.3,1)"
+                  ],
+                  [
+                    5.0,
+                    0
+                  ]
+                ],
+                "blur": [
+                  [
+                    1.0,
+                    [
+                      12.0,
+                      12.0
+                    ],
+                    "out-cubic"
+                  ],
+                  [
+                    5.0,
+                    [
+                      0,
+                      0
+                    ]
+                  ]
+                ],
+                "fill": [
+                  [
+                    1.0,
+                    "#9EF8DC",
+                    "out-cubic"
+                  ],
+                  [
+                    4.2,
+                    "#FFFFFF"
+                  ]
+                ]
+              }
+            },
+            {
+              "animator": [
+                {
+                  "range": "word"
+                }
+              ],
+              "by": "word",
+              "order": "first",
+              "stagger": 0.45,
+              "anim": {
+                "opacity": [
+                  [
+                    10.5,
+                    1.0,
+                    "in-quad"
+                  ],
+                  [
+                    13.3,
+                    0.0
+                  ]
+                ],
+                "y": [
+                  [
+                    10.5,
+                    0,
+                    "in-quad"
+                  ],
+                  [
+                    13.3,
+                    -12.0
+                  ]
+                ],
+                "blur": [
+                  [
+                    10.5,
+                    [
+                      0,
+                      0
+                    ],
+                    "in-quad"
+                  ],
+                  [
+                    13.3,
+                    [
+                      12.0,
+                      12.0
+                    ]
+                  ]
+                ]
+              }
+            }
+          ],
+          "finish": [
+            {
+              "shadow": 4.0,
+              "direction": 180,
+              "size": 24.0,
+              "color": "#000000",
+              "opacity": 0.92,
+              "mode": "normal"
+            }
+          ]
+        },
+        {
+          "id": "b5-bh-fg",
+          "comp": "bl_glass_sweep_h",
+          "blend": "add",
+          "at": "center center",
+          "span": "0f-19f",
+          "anim": {
+            "opacity": [
+              [
+                0,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                3,
+                0.24,
+                "hold"
+              ],
+              [
+                15,
+                0.24,
+                "in-quad"
+              ],
+              [
+                19,
+                0.0
+              ]
+            ]
+          }
+        },
+        {
+          "id": "b5-bd1",
+          "comp": "bl_glass_sweep_d",
+          "blend": "add",
+          "at": "center center",
+          "span": "14f-34f",
+          "offset": "14f",
+          "anim": {
+            "opacity": [
+              [
+                0,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                3,
+                0.88,
+                "hold"
+              ],
+              [
+                16,
+                0.88,
+                "in-quad"
+              ],
+              [
+                20,
+                0.0
+              ]
+            ]
+          }
+        },
+        {
+          "id": "b5-t2-bloom",
+          "text": "Design with precision",
+          "font": "Geist 46 500",
+          "fill": "#70F5CE",
+          "at": "center center",
+          "style": {
+            "align": "center",
+            "tracking": -16
+          },
+          "span": "16f-30f",
+          "blend": "add",
+          "anim": {
+            "scale": [
+              [
+                16.0,
+                0.96,
+                "linear"
+              ],
+              [
+                30,
+                1.04
+              ]
+            ]
+          },
+          "animate": [
+            {
+              "animator": [
+                {
+                  "range": "word"
+                }
+              ],
+              "by": "word",
+              "order": "first",
+              "stagger": 1.8,
+              "anim": {
+                "opacity": [
+                  [
+                    16.0,
+                    0.0,
+                    "out-cubic"
+                  ],
+                  [
+                    18.5,
+                    0.62,
+                    "in-out-sine"
+                  ],
+                  [
+                    22.5,
+                    0.16
+                  ]
+                ],
+                "y": [
+                  [
+                    16.0,
+                    14.0,
+                    "cubic(.16,1,.3,1)"
+                  ],
+                  [
+                    20.5,
+                    0
+                  ]
+                ],
+                "fill": [
+                  [
+                    16.0,
+                    "#A8FFE4",
+                    "out-cubic"
+                  ],
+                  [
+                    19.0,
+                    "#4FF0C2",
+                    "in-out-sine"
+                  ],
+                  [
+                    23.0,
+                    "#C4DCF0"
+                  ]
+                ]
+              }
+            },
+            {
+              "animator": [
+                {
+                  "range": "word"
+                }
+              ],
+              "by": "word",
+              "order": "first",
+              "stagger": 0.6,
+              "anim": {
+                "opacity": [
+                  [
+                    25.0,
+                    1.0,
+                    "in-quad"
+                  ],
+                  [
+                    27.8,
+                    0.0
+                  ]
+                ],
+                "y": [
+                  [
+                    25.0,
+                    0,
+                    "in-quad"
+                  ],
+                  [
+                    27.8,
+                    -12.0
+                  ]
+                ]
+              }
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 10.0
+            }
+          ]
+        },
+        {
+          "id": "b5-t2",
+          "text": "Design with precision",
+          "font": "Geist 46 500",
+          "fill": "#FFFFFF",
+          "at": "center center",
+          "style": {
+            "align": "center",
+            "tracking": -16
+          },
+          "span": "16f-30f",
+          "anim": {
+            "scale": [
+              [
+                16.0,
+                0.96,
+                "linear"
+              ],
+              [
+                30,
+                1.04
+              ]
+            ]
+          },
+          "animate": [
+            {
+              "animator": [
+                {
+                  "range": "word"
+                }
+              ],
+              "by": "word",
+              "order": "first",
+              "stagger": 1.8,
+              "anim": {
+                "opacity": [
+                  [
+                    16.0,
+                    0.0,
+                    "out-cubic"
+                  ],
+                  [
+                    19.4,
+                    1.0
+                  ]
+                ],
+                "y": [
+                  [
+                    16.0,
+                    14.0,
+                    "cubic(.16,1,.3,1)"
+                  ],
+                  [
+                    20.0,
+                    0
+                  ]
+                ],
+                "blur": [
+                  [
+                    16.0,
+                    [
+                      12.0,
+                      12.0
+                    ],
+                    "out-cubic"
+                  ],
+                  [
+                    20.0,
+                    [
+                      0,
+                      0
+                    ]
+                  ]
+                ],
+                "fill": [
+                  [
+                    16.0,
+                    "#9EF8DC",
+                    "out-cubic"
+                  ],
+                  [
+                    19.2,
+                    "#FFFFFF"
+                  ]
+                ]
+              }
+            },
+            {
+              "animator": [
+                {
+                  "range": "word"
+                }
+              ],
+              "by": "word",
+              "order": "first",
+              "stagger": 0.6,
+              "anim": {
+                "opacity": [
+                  [
+                    25.0,
+                    1.0,
+                    "in-quad"
+                  ],
+                  [
+                    27.8,
+                    0.0
+                  ]
+                ],
+                "y": [
+                  [
+                    25.0,
+                    0,
+                    "in-quad"
+                  ],
+                  [
+                    27.8,
+                    -12.0
+                  ]
+                ],
+                "blur": [
+                  [
+                    25.0,
+                    [
+                      0,
+                      0
+                    ],
+                    "in-quad"
+                  ],
+                  [
+                    27.8,
+                    [
+                      12.0,
+                      12.0
+                    ]
+                  ]
+                ]
+              }
+            }
+          ],
+          "finish": [
+            {
+              "shadow": 4.0,
+              "direction": 180,
+              "size": 24.0,
+              "color": "#000000",
+              "opacity": 0.92,
+              "mode": "normal"
+            }
+          ]
+        },
+        {
+          "id": "b5-bd1-fg",
+          "comp": "bl_glass_sweep_d",
+          "blend": "add",
+          "at": "center center",
+          "span": "14f-34f",
+          "offset": "14f",
+          "anim": {
+            "opacity": [
+              [
+                0,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                3,
+                0.24,
+                "hold"
+              ],
+              [
+                16,
+                0.24,
+                "in-quad"
+              ],
+              [
+                20,
+                0.0
+              ]
+            ]
+          }
+        },
+        {
+          "id": "b5-bd2",
+          "comp": "bl_glass_sweep_d",
+          "blend": "add",
+          "at": "center center",
+          "scale": [
+            -1.0,
+            1.0
+          ],
+          "span": "28f-47f",
+          "offset": "28f",
+          "anim": {
+            "opacity": [
+              [
+                0,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                3,
+                0.88,
+                "hold"
+              ],
+              [
+                15,
+                0.88,
+                "in-quad"
+              ],
+              [
+                19,
+                0.0
+              ]
+            ]
+          }
+        },
+        {
+          "id": "b5-t3-bloom",
+          "text": "Shape every frame",
+          "font": "Geist 46 500",
+          "fill": "#70F5CE",
+          "at": "center center",
+          "style": {
+            "align": "center",
+            "tracking": -16
+          },
+          "span": "30f-43f",
+          "blend": "add",
+          "anim": {
+            "scale": [
+              [
+                30.0,
+                0.96,
+                "linear"
+              ],
+              [
+                43,
+                1.04
+              ]
+            ]
+          },
+          "animate": [
+            {
+              "animator": [
+                {
+                  "range": "word"
+                }
+              ],
+              "by": "word",
+              "order": "first",
+              "stagger": 1.8,
+              "anim": {
+                "opacity": [
+                  [
+                    30.0,
+                    0.0,
+                    "out-cubic"
+                  ],
+                  [
+                    32.5,
+                    0.62,
+                    "in-out-sine"
+                  ],
+                  [
+                    36.5,
+                    0.16
+                  ]
+                ],
+                "y": [
+                  [
+                    30.0,
+                    14.0,
+                    "cubic(.16,1,.3,1)"
+                  ],
+                  [
+                    34.5,
+                    0
+                  ]
+                ],
+                "fill": [
+                  [
+                    30.0,
+                    "#A8FFE4",
+                    "out-cubic"
+                  ],
+                  [
+                    33.0,
+                    "#4FF0C2",
+                    "in-out-sine"
+                  ],
+                  [
+                    37.0,
+                    "#C4DCF0"
+                  ]
+                ]
+              }
+            },
+            {
+              "animator": [
+                {
+                  "range": "word"
+                }
+              ],
+              "by": "word",
+              "order": "first",
+              "stagger": 0.6,
+              "anim": {
+                "opacity": [
+                  [
+                    38.5,
+                    1.0,
+                    "in-quad"
+                  ],
+                  [
+                    41.3,
+                    0.0
+                  ]
+                ],
+                "y": [
+                  [
+                    38.5,
+                    0,
+                    "in-quad"
+                  ],
+                  [
+                    41.3,
+                    -12.0
+                  ]
+                ]
+              }
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 10.0
+            }
+          ]
+        },
+        {
+          "id": "b5-t3",
+          "text": "Shape every frame",
+          "font": "Geist 46 500",
+          "fill": "#FFFFFF",
+          "at": "center center",
+          "style": {
+            "align": "center",
+            "tracking": -16
+          },
+          "span": "30f-43f",
+          "anim": {
+            "scale": [
+              [
+                30.0,
+                0.96,
+                "linear"
+              ],
+              [
+                43,
+                1.04
+              ]
+            ]
+          },
+          "animate": [
+            {
+              "animator": [
+                {
+                  "range": "word"
+                }
+              ],
+              "by": "word",
+              "order": "first",
+              "stagger": 1.8,
+              "anim": {
+                "opacity": [
+                  [
+                    30.0,
+                    0.0,
+                    "out-cubic"
+                  ],
+                  [
+                    33.4,
+                    1.0
+                  ]
+                ],
+                "y": [
+                  [
+                    30.0,
+                    14.0,
+                    "cubic(.16,1,.3,1)"
+                  ],
+                  [
+                    34.0,
+                    0
+                  ]
+                ],
+                "blur": [
+                  [
+                    30.0,
+                    [
+                      12.0,
+                      12.0
+                    ],
+                    "out-cubic"
+                  ],
+                  [
+                    34.0,
+                    [
+                      0,
+                      0
+                    ]
+                  ]
+                ],
+                "fill": [
+                  [
+                    30.0,
+                    "#9EF8DC",
+                    "out-cubic"
+                  ],
+                  [
+                    33.2,
+                    "#FFFFFF"
+                  ]
+                ]
+              }
+            },
+            {
+              "animator": [
+                {
+                  "range": "word"
+                }
+              ],
+              "by": "word",
+              "order": "first",
+              "stagger": 0.6,
+              "anim": {
+                "opacity": [
+                  [
+                    38.5,
+                    1.0,
+                    "in-quad"
+                  ],
+                  [
+                    41.3,
+                    0.0
+                  ]
+                ],
+                "y": [
+                  [
+                    38.5,
+                    0,
+                    "in-quad"
+                  ],
+                  [
+                    41.3,
+                    -12.0
+                  ]
+                ],
+                "blur": [
+                  [
+                    38.5,
+                    [
+                      0,
+                      0
+                    ],
+                    "in-quad"
+                  ],
+                  [
+                    41.3,
+                    [
+                      12.0,
+                      12.0
+                    ]
+                  ]
+                ]
+              }
+            }
+          ],
+          "finish": [
+            {
+              "shadow": 4.0,
+              "direction": 180,
+              "size": 24.0,
+              "color": "#000000",
+              "opacity": 0.92,
+              "mode": "normal"
+            }
+          ]
+        },
+        {
+          "id": "b5-bd2-fg",
+          "comp": "bl_glass_sweep_d",
+          "blend": "add",
+          "at": "center center",
+          "scale": [
+            -1.0,
+            1.0
+          ],
+          "span": "28f-47f",
+          "offset": "28f",
+          "anim": {
+            "opacity": [
+              [
+                0,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                3,
+                0.24,
+                "hold"
+              ],
+              [
+                15,
+                0.24,
+                "in-quad"
+              ],
+              [
+                19,
+                0.0
+              ]
+            ]
+          }
+        },
+        {
+          "id": "b5-bi",
+          "comp": "bl_glass_icons",
+          "blend": "add",
+          "at": "center center",
+          "span": "40f-64f",
+          "offset": "40f",
+          "mblur": true,
+          "anim": {
+            "scale-x": [
+              [
+                0,
+                1.0,
+                "hold"
+              ],
+              [
+                16,
+                1.0,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                22,
+                1.18
+              ]
+            ],
+            "scale-y": [
+              [
+                0,
+                1.0,
+                "hold"
+              ],
+              [
+                16,
+                1.0,
+                "cubic(.65,0,1,1)"
+              ],
+              [
+                22,
+                0.03
+              ]
+            ],
+            "opacity": [
+              [
+                0,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                3,
+                1.0,
+                "hold"
+              ],
+              [
+                20,
+                1.0,
+                "in-quad"
+              ],
+              [
+                24,
+                0.0
+              ]
+            ]
+          }
+        },
+        {
+          "id": "b5-t4-bloom",
+          "text": "Velo 1.0",
+          "font": "Geist 36 500",
+          "fill": "#70F5CE",
+          "at": "center center",
+          "style": {
+            "align": "center",
+            "tracking": -16
+          },
+          "span": "43f-55f",
+          "blend": "add",
+          "anim": {
+            "scale": [
+              [
+                43.0,
+                0.96,
+                "linear"
+              ],
+              [
+                55,
+                1.04
+              ]
+            ]
+          },
+          "animate": [
+            {
+              "animator": [
+                {
+                  "range": "word"
+                }
+              ],
+              "by": "word",
+              "order": "first",
+              "stagger": 1.2,
+              "anim": {
+                "opacity": [
+                  [
+                    43.0,
+                    0.0,
+                    "out-cubic"
+                  ],
+                  [
+                    45.5,
+                    0.62,
+                    "in-out-sine"
+                  ],
+                  [
+                    49.5,
+                    0.16
+                  ]
+                ],
+                "y": [
+                  [
+                    43.0,
+                    14.0,
+                    "cubic(.16,1,.3,1)"
+                  ],
+                  [
+                    47.5,
+                    0
+                  ]
+                ],
+                "fill": [
+                  [
+                    43.0,
+                    "#A8FFE4",
+                    "out-cubic"
+                  ],
+                  [
+                    46.0,
+                    "#4FF0C2",
+                    "in-out-sine"
+                  ],
+                  [
+                    50.0,
+                    "#C4DCF0"
+                  ]
+                ]
+              }
+            },
+            {
+              "animator": [
+                {
+                  "range": "word"
+                }
+              ],
+              "by": "word",
+              "order": "first",
+              "stagger": 0.5,
+              "anim": {
+                "opacity": [
+                  [
+                    51.0,
+                    1.0,
+                    "in-quad"
+                  ],
+                  [
+                    53.8,
+                    0.0
+                  ]
+                ],
+                "y": [
+                  [
+                    51.0,
+                    0,
+                    "in-quad"
+                  ],
+                  [
+                    53.8,
+                    -12.0
+                  ]
+                ]
+              }
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 10.0
+            }
+          ]
+        },
+        {
+          "id": "b5-t4",
+          "text": "Velo 1.0",
+          "font": "Geist 36 500",
+          "fill": "#FFFFFF",
+          "at": "center center",
+          "style": {
+            "align": "center",
+            "tracking": -16
+          },
+          "span": "43f-55f",
+          "anim": {
+            "scale": [
+              [
+                43.0,
+                0.96,
+                "linear"
+              ],
+              [
+                55,
+                1.04
+              ]
+            ]
+          },
+          "animate": [
+            {
+              "animator": [
+                {
+                  "range": "word"
+                }
+              ],
+              "by": "word",
+              "order": "first",
+              "stagger": 1.2,
+              "anim": {
+                "opacity": [
+                  [
+                    43.0,
+                    0.0,
+                    "out-cubic"
+                  ],
+                  [
+                    46.4,
+                    1.0
+                  ]
+                ],
+                "y": [
+                  [
+                    43.0,
+                    14.0,
+                    "cubic(.16,1,.3,1)"
+                  ],
+                  [
+                    47.0,
+                    0
+                  ]
+                ],
+                "blur": [
+                  [
+                    43.0,
+                    [
+                      12.0,
+                      12.0
+                    ],
+                    "out-cubic"
+                  ],
+                  [
+                    47.0,
+                    [
+                      0,
+                      0
+                    ]
+                  ]
+                ],
+                "fill": [
+                  [
+                    43.0,
+                    "#9EF8DC",
+                    "out-cubic"
+                  ],
+                  [
+                    46.2,
+                    "#FFFFFF"
+                  ]
+                ]
+              }
+            },
+            {
+              "animator": [
+                {
+                  "range": "word"
+                }
+              ],
+              "by": "word",
+              "order": "first",
+              "stagger": 0.5,
+              "anim": {
+                "opacity": [
+                  [
+                    51.0,
+                    1.0,
+                    "in-quad"
+                  ],
+                  [
+                    53.8,
+                    0.0
+                  ]
+                ],
+                "y": [
+                  [
+                    51.0,
+                    0,
+                    "in-quad"
+                  ],
+                  [
+                    53.8,
+                    -12.0
+                  ]
+                ],
+                "blur": [
+                  [
+                    51.0,
+                    [
+                      0,
+                      0
+                    ],
+                    "in-quad"
+                  ],
+                  [
+                    53.8,
+                    [
+                      12.0,
+                      12.0
+                    ]
+                  ]
+                ]
+              }
+            }
+          ],
+          "finish": [
+            {
+              "shadow": 4.0,
+              "direction": 180,
+              "size": 24.0,
+              "color": "#000000",
+              "opacity": 0.92,
+              "mode": "normal"
+            }
+          ]
+        },
+        {
+          "id": "b5-fl",
+          "at": "center center",
+          "span": "57f-64f",
+          "blend": "add",
+          "anim": {
+            "scale-x": [
+              [
+                57,
+                2.2,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                64,
+                0.06
+              ]
+            ],
+            "opacity": [
+              [
+                57,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                60,
+                1.0,
+                "in-quad"
+              ],
+              [
+                64,
+                0.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "rect": [
+                960.0,
+                12.0
+              ],
+              "round": 6.0
+            },
+            {
+              "fill": "#FFFFFF"
+            }
+          ],
+          "fx": [
+            {
+              "glow": 52.0,
+              "threshold": 0.06,
+              "intensity": 2.6,
+              "colors": "a-and-b",
+              "color-a": "#FFFFFF",
+              "color-b": "#58F5C8"
+            }
+          ]
+        }
+      ]
+    },
+    "b6": {
+      "size": "1920x1080",
+      "dur": "28f",
+      "layers": [
+        {
+          "id": "b6-halo",
+          "at": "center center",
+          "blend": "add",
+          "anim": {
+            "opacity": [
+              [
+                0,
+                0.78,
+                "out-cubic"
+              ],
+              [
+                12,
+                0.14,
+                "in-out-sine"
+              ],
+              [
+                28,
+                0.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "ellipse": [
+                380.0,
+                380.0
+              ]
+            },
+            {
+              "gradient-fill": [
+                {
+                  "stop": "#FFFFFF",
+                  "offset": 0.0
+                },
+                {
+                  "stop": "#58F5C8",
+                  "offset": 0.36
+                },
+                {
+                  "stop": "#00000000",
+                  "offset": 1.0
+                }
+              ],
+              "type": "radial",
+              "start": [
+                0,
+                0
+              ],
+              "end": [
+                190.0,
+                0
+              ]
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 52.0
+            }
+          ]
+        },
+        {
+          "id": "b6-mark",
+          "at": "center center",
+          "anim": {
+            "scale": [
+              [
+                0,
+                1.32,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                9,
+                1.0
+              ]
+            ],
+            "opacity": [
+              [
+                0,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                3,
+                1.0,
+                "hold"
+              ],
+              [
+                20,
+                1.0,
+                "in-out-sine"
+              ],
+              [
+                28,
+                0.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "group": [
+                {
+                  "path": "M-36.00,-39.00 L36.00,-39.00 L6.00,3.00 L-36.00,-39.00 Z"
+                },
+                {
+                  "fill": "#FFFFFF"
+                }
+              ]
+            },
+            {
+              "group": [
+                {
+                  "path": "M-30.00,6.00 L21.00,6.00 L0,42.00 L-30.00,6.00 Z"
+                },
+                {
+                  "fill": "#7E838E"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "b6-mark-matte",
+          "hidden": true,
+          "at": "center center",
+          "anim": {
+            "scale": [
+              [
+                0,
+                1.32,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                9,
+                1.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "group": [
+                {
+                  "path": "M-36.00,-39.00 L36.00,-39.00 L6.00,3.00 L-36.00,-39.00 Z"
+                },
+                {
+                  "fill": "#FFFFFF"
+                }
+              ]
+            },
+            {
+              "group": [
+                {
+                  "path": "M-30.00,6.00 L21.00,6.00 L0,42.00 L-30.00,6.00 Z"
+                },
+                {
+                  "fill": "#FFFFFF"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "b6-sheen",
+          "matte": "b6-mark-matte",
+          "blend": "add",
+          "rotate": 28,
+          "span": "5f-17f",
+          "anim": {
+            "x": [
+              [
+                5,
+                890.0,
+                "cubic(.16,1,.3,1)"
+              ],
+              [
+                16,
+                1030.0
+              ]
+            ],
+            "y": [
+              [
+                5,
+                540.0
+              ]
+            ],
+            "opacity": [
+              [
+                5,
+                0.0,
+                "out-cubic"
+              ],
+              [
+                9,
+                0.92,
+                "in-quad"
+              ],
+              [
+                16,
+                0.0
+              ]
+            ]
+          },
+          "shapes": [
+            {
+              "rect": [
+                26.0,
+                140.0
+              ]
+            },
+            {
+              "gradient-fill": [
+                {
+                  "stop": "#FFFFFF00",
+                  "offset": 0.0
+                },
+                {
+                  "stop": "#FFFFFF",
+                  "offset": 0.5
+                },
+                {
+                  "stop": "#FFFFFF00",
+                  "offset": 1.0
+                }
+              ],
+              "start": [
+                -13.0,
+                0
+              ],
+              "end": [
+                13.0,
+                0
+              ]
+            }
+          ],
+          "fx": [
+            {
+              "gaussian-blur": 5.0
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "layers": [
+    {
+      "id": "root-bg",
+      "rect": "1920x1080",
+      "fill": "#000000",
+      "at": "center center"
+    },
+    {
+      "id": "b1",
+      "comp": "b1",
+      "span": "0f-78f"
+    },
+    {
+      "id": "b2",
+      "comp": "b2",
+      "span": "74f-140f",
+      "offset": "74f"
+    },
+    {
+      "id": "b3",
+      "comp": "b3",
+      "span": "136f-186f",
+      "offset": "136f"
+    },
+    {
+      "id": "b4",
+      "comp": "b4",
+      "span": "182f-218f",
+      "offset": "182f"
+    },
+    {
+      "id": "b5",
+      "comp": "b5",
+      "span": "214f-278f",
+      "offset": "214f",
+      "blend": "add"
+    },
+    {
+      "id": "b6",
+      "comp": "b6",
+      "span": "274f-302f",
+      "offset": "274f",
+      "blend": "add"
+    },
+    {
+      "id": "grain",
+      "adjust": true,
+      "rect": "1920x1080",
+      "fill": "#FFFFFF",
+      "at": "center center",
+      "fx": [
+        {
+          "grain": 0.011,
+          "size": 1.1,
+          "softness": 0.5,
+          "chroma": 0.05,
+          "shadows": 0.6,
+          "highlights": 0.2,
+          "rate": 24,
+          "seed": 56
+        }
+      ]
+    }
+  ]
+}

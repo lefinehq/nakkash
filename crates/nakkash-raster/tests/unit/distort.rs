@@ -402,8 +402,8 @@ fn a_displacement_map_moves_pixels_by_its_levels() {
 fn a_map_centred_on_a_wider_layer_moves_only_what_it_reaches() {
     let (mut pixels, mut space) = stripes();
     // A map 2 px wide, all red, centred on the 4 px layer: it reaches
-    // x 1 to 3. As m820's wide noise on its tall glitch layers, After
-    // Effects moves nothing outside it, where the map has no colour.
+    // x 1 to 3. As m820's wide noise on its tall glitch layers, the
+    // reference moves nothing outside it, where the map has no colour.
     let mut map = Pixels::transparent(8, 1);
     map.data_mut()[..2].fill([1.0, 0.5, 0.0, 1.0]);
     space.input = Some(Input::new(map, Some(Rect::new(0.0, 0.0, 2.0, 1.0))));
@@ -630,7 +630,7 @@ fn round_lens_share_at_full_convergence_wraps_a_ball_by_arc_length() {
 
 #[test]
 fn round_lens_keeps_the_middle_at_the_layers_size_whatever_its_convergence() {
-    // After Effects' lens at Size 500 over the Gradient Backgrounds
+    // The `.aep` lens at Size 500 over the Gradient Backgrounds
     // element leaves the frame as it was (D156): near its centre a lens
     // draws the layer at its own size, so a large lens barely moves it.
     let small = 1e-3;
@@ -760,7 +760,7 @@ fn round_lens_plan_reads_its_radius_in_px_whatever_the_grid() {
 
 #[test]
 fn a_size_500_lens_leaves_no_clear_px_in_a_layer_that_fills_the_frame() {
-    // After Effects' Size 500 on a 3,840 px wide layer: a radius of 9,600
+    // Size 500 on a 3,840 px wide `.aep` layer: a radius of 9,600
     // px, its centre low and off to the side, over an opaque layer that
     // fills the 96 by 54 grid seen at a fortieth of its size. The lens
     // gathers the layer from up to some px past the grid; it reads the

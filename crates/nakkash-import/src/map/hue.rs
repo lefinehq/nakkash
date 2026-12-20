@@ -11,7 +11,7 @@
 //!
 //! The `Master Hue`, `Master Saturation` and `Master Lightness` sliders
 //! beside it only show the channel the panel's `Channel Control` picks, and
-//! the projects After Effects saves leave them out: keying `Master Hue`
+//! saved `.aep` projects leave them out: keying `Master Hue`
 //! keys this data. The data is what the effect draws with, so it is what
 //! the scene's `hue`, `saturation` and `lightness` come from.
 

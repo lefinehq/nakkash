@@ -132,7 +132,7 @@ pub struct Layer {
     ///
     /// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
     pub shared: Option<Shared>,
-    /// Whether After Effects draws it as pixels: its children on a grid of
+    /// Whether the layer is drawn as pixels: its children on a grid of
     /// one px per unit of its own coordinates, which is then resampled to
     /// where it lands, as an uncollapsed composition is (collapse
     /// transformations off). Where it lands magnified, it is drawn so, and

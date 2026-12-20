@@ -1446,7 +1446,7 @@ fn glyph_travel(from: &NodeMoment, to: &NodeMoment) -> f64 {
 /// The space a collapsed flat shape or text layer's effects run in (D120):
 /// the canvas it sits in, scaled about where the layer's anchor lands there
 /// by the geometric mean of the layer's own scale, never below 1, as
-/// `√|sx·sy|`. After Effects runs such a layer's effects after its
+/// `√|sx·sy|`. `.aep` projects run such a layer's effects after its
 /// transform, yet its lengths (a shadow's distance and softness, a glow's
 /// radius) grow with the layer's own magnification and do not shrink with
 /// it; neither its parents' scale nor its rotation moves them. Points stay
@@ -1590,7 +1590,7 @@ fn drawing_up_to(
                 Ok(children)
             })?;
             shared = Some(instance);
-            // After Effects draws an uncollapsed composition as pixels on
+            // An uncollapsed composition is drawn as pixels on
             // its own grid, then resamples them where it lands ([D122]).
             rasterized = true;
             children

@@ -254,7 +254,7 @@ fn fine_dashes(item: &Map<String, Value>) -> bool {
 /// [`ON_THE_GRID`] or dashes finer than [`LEAST_DASH_REPEAT`]. The instance
 /// collapses its composition, so its outlines are drawn at twice their
 /// size: an uncollapsed one, magnified, is drawn as its own px and
-/// resampled, as After Effects draws it ([D122]), which is not the same
+/// resampled ([D122]), which is not the same
 /// drawing at a finer grid.
 ///
 /// [D122]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D122-an-uncollapsed-composition-is-drawn-on-its-own-px-and.md
