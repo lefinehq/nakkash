@@ -135,8 +135,7 @@ export const DocsGallery = component$(() => {
       </figure>
 
       <p class="dg-copy">
-        For minimal self-contained scenes that need no external assets, see{" "}
-        <a href="/docs/examples/">Basic examples</a>. The previews on this page are cut down for the web; each render writes the full film at the scene's native resolution and frame rate.
+        The previews on this page are cut down for the web; each render writes the full film at the scene's native resolution and frame rate.
       </p>
     </div>
   );

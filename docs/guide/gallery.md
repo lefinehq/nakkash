@@ -34,4 +34,4 @@ Fetch and verify the showcase asset pack once, then render any film natively wit
 nakkash render examples/showcase/velo.json --out velo.mp4
 ```
 
-For minimal self-contained scenes that need no external assets, see [Examples](../../examples/README.md). The previews on this page are cut down for the web; each render writes the full film at the scene's native resolution and frame rate.
+The previews on this page are cut down for the web; each render writes the full film at the scene's native resolution and frame rate.

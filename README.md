@@ -36,8 +36,6 @@ Every frame below is rendered natively by nakkash.
 | [![Scenes are JSON](docs/media/showcase/wj-json.gif)](docs/guide/gallery.md#short-reels) | [![Native engine](docs/media/showcase/wj-native.gif)](docs/guide/gallery.md#short-reels) | [![Auto check](docs/media/showcase/wj-check.gif)](docs/guide/gallery.md#short-reels) | [![Made for agents](docs/media/showcase/wj-agents.gif)](docs/guide/gallery.md#short-reels) |
 | [Scenes are JSON](docs/guide/gallery.md#short-reels) | [Native engine](docs/guide/gallery.md#short-reels) | [Auto check](docs/guide/gallery.md#short-reels) | [Made for agents](docs/guide/gallery.md#short-reels) |
 
-More: [showcase](examples/showcase/README.md) · [gallery](docs/guide/gallery.md) · [advanced examples](examples/advanced/README.md) · [examples](examples/README.md)
-
 ## Try it
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/lefinehq/nakkash/blob/main/notebooks/nakkash_colab.ipynb)

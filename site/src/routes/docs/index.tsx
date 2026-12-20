@@ -13,7 +13,7 @@ export const useSections = routeLoader$(async () => {
     { label: "start", title: "Start", items: pick(["/docs/guide/install/", "/docs/guide/first-render/", "/docs/guide/getting-started/"]) },
     { label: "agents", title: "Hand it to an agent", items: pick(["/docs/guide/for-agents/", "/docs/guide/from-scratch/", "/docs/guide/fill-a-template/"]) },
     { label: "reference", title: "Look it up", items: pick(["/docs/reference/cli/", "/docs/design/scene-format/", "/docs/reference/scene-catalogue/", "/docs/compatibility/"]) },
-    { label: "films", title: "See what it makes", items: pick(["/docs/guide/gallery/", "/docs/examples/showcase/", "/docs/examples/advanced/"]) },
+    { label: "films", title: "See what it makes", items: pick(["/docs/guide/gallery/", "/docs/examples/showcase/"]) },
   ].filter((s) => s.items.length);
 });
 
