@@ -56,7 +56,7 @@ export const sidebar: Group[] = [
   {
     title: "Guide",
     entries: [
-      "docs/README.md",
+      { path: "docs/README.md", title: "Overview" },
       "docs/guide/install.md",
       "docs/guide/first-render.md",
       "docs/guide/getting-started.md",

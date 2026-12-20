@@ -75,7 +75,8 @@ How it is built:
 - **Kept inside the column** (Fatih: "köşelere kadar gitmesin effectler"). The light is gone within 24 px of the element's side edges, which are the column's edges beside the seams' rails, then eases in over 20 % of the element's width. Nothing reaches the rails, the page's edges or the lit edge's corners.
 - **Files.** Paths and measured edges are in `content/light.ts` (`EDGE`). The markup is `components/site/edge-light.tsx`, the CSS `styles/light.css` and the media `public/media/light/`.
 - **Loading.** The hero poster is preloaded; it is the page's largest paint. `behaviour/edge-light.js` makes the 8 s loops after load, plays them only while seen, uses the narrow renders at 700 px and under, and leaves only the posters under reduced motion.
-- **Engine.** Its T2d light was left out on Fatih's review ("3 karta uygun değil") and is being redesigned. The Engine section is as before.
+- **Engine.** Its T2d light was left out on Fatih's review ("3 karta uygun değil") and its two replacements, t2e1 and t2e2, were dropped too (2026-12-20: "ikisi de iyi değil"). The Engine cards keep their own bloom (`behaviour/engine-light.js`).
+- **Drawn live** (since 2026-12-20, Fatih: "web gpu olanı yapalım"). `behaviour/gpu-light.js` draws the hero, Loop and end lights per pixel in a canvas over their posters, WebGPU first, then WebGL2, from the renders' own light fields (`behaviour/gpu-light-src.js`). The posters stay the first paint; the canvas fades in after load. Where neither GPU path draws, under reduced motion or Save-Data, the posters and video loops above are the light. `?gl=0` shows the media path, `?gl=webgpu|webgl` forces one path.
 
 ## The brand (`src/brand/`)
 

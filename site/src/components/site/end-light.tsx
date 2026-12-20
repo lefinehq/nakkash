@@ -8,7 +8,7 @@ import { LIGHT } from "~/content/light";
  *
  * The page carries the poster only, lazy, at the render's half size. `behaviour/end-light.js` makes the 6 s loop once
  * the page has loaded and the light is near the screen, plays it while seen and fades it in over the poster once it
- * plays; under reduced motion it never makes it, and the poster stays. On trial (`?gl=…`) `behaviour/gpu-light.js` draws it
+ * plays; under reduced motion it never makes it, and the poster stays. By default `behaviour/gpu-light.js` draws it
  * live in a canvas over the poster instead, the button's answer included.
  */
 export const EndLight = component$(() => {
@@ -22,7 +22,7 @@ export const EndLight = component$(() => {
       const { wireEndLight } = await import("~/behaviour/end-light.js");
       wireEndLight(box, LIGHT);
     };
-    // on trial (`?gl=…`, root.tsx): the light drawn live, the media path only where no GPU path draws
+    // the light drawn live (root.tsx sets `data-gl` unless `?gl=0`), the media path only where no GPU path draws
     if (document.documentElement.dataset.gl) {
       const { wireGpuLight } = await import("~/behaviour/gpu-light.js");
       wireGpuLight(box, { kind: "end" }, media);

@@ -1,12 +1,12 @@
-// The page's lights drawn live (Fatih, 2026-12-20: "webgpu olarak render edemez miyiz"): the hero's and the Loop's edge lights,
-// the end light and, on trial, the Engine cards' lights, each a canvas in the box its poster fills, drawn per pixel by the
+// The page's lights drawn live (Fatih, 2026-12-20: "webgpu olarak render edemez miyiz", then "web gpu olanı yapalım"): the
+// hero's and the Loop's edge lights and the end light, each a canvas in the box its poster fills, drawn per pixel by the
 // shaders in behaviour/gpu-light-src.js (the renders' own light fields, ported from their numpy sources).
 //
-// On trial only: the page draws these when the address carries `?gl=…` (root.tsx sets `data-gl` from it before the first paint);
-// without it the page keeps its posters and video loops (behaviour/edge-light.js, end-light.js). Tokens in `gl`, joined by `+`:
+// The default: root.tsx sets `data-gl` before the first paint, `1` unless the address carries `?gl=…`. `?gl=0` keeps the
+// posters and video loops (behaviour/edge-light.js, end-light.js), the path for every reader without a GPU path. Tokens:
 //   1        the lights live, WebGPU first, then WebGL2
 //   webgpu   WebGPU only;  webgl  WebGL2 only (both also force behaviour/engine-light.js, which reads the same parameter)
-//   e1, e2   also the Engine cards' light, take t2e1 (three eclipses) or t2e2 (one horizon traced card by card)
+// (The Engine cards' takes t2e1 and t2e2, `?gl=e1|e2`, were dropped on Fatih's review, 2026-12-20: "ikisi de iyi değil".)
 //
 // - One GPU device for every light (behaviour/gpu.js, shared with the Loop's and the Engine's own lights) and one render loop.
 //   Under WebGL2 each canvas has its own context (WebGL cannot share one across canvases), still on the one loop.
@@ -23,13 +23,11 @@ import { source, GL_VERT, NU, NP } from './gpu-light-src.js';
 
 const TOK = (document.documentElement.dataset.gl || '').split(/\s+/);
 const FORCE = TOK.includes('webgl') ? 'webgl' : TOK.includes('webgpu') ? 'webgpu' : '';
-const ENGINE = TOK.includes('e1') ? 'en1' : TOK.includes('e2') ? 'en2' : '';
 
 // ---- the renders' constants (reports/nakkash-landing/lue-assets/src). Design px: the CSS px the render was drawn for.
 const POST = {
   hero: { top: 0.55, edge: 0.1, expo: 1.2, whiten: 0.7, hot0: 0.8, bloom: [0.24, 0.36, 0.5, 0.6, 0.6, 0.45], haze: 0.08, rays: 0.55 },
   loop: { top: 0.32, edge: 0.1, expo: 1.1, whiten: 0.55, hot0: 0.85, bloom: [0.25, 0.36, 0.5, 0.58, 0.55, 0.42], haze: 0.05, rays: 0 },
-  en: { top: 0.5, edge: 0.002, expo: 1.1, whiten: 0.6, hot0: 0.82, bloom: [0.22, 0.3, 0.36, 0.3, 0.12, 0], haze: 0, rays: 0 },
   end: { top: 0.3, edge: 0.08, expo: 0.9, whiten: 0.5, hot0: 0.85, bloom: [0.26, 0.38, 0.5, 0.55, 0.45, 0.32], haze: 0.03, rays: 0.25 },
 };
 // t2c_hero / t2d_light VARIANTS: the element's design width, the render's height above and below the edge, the hero's arcs (as a
@@ -38,8 +36,6 @@ const EDGE_V = {
   hero: { wide: { Ew: 1152, above: 420, below: 60, a: [0.09, 0.3, 0.5], kf: 1, step: 4 }, narrow: { Ew: 362, above: 200, below: 40, a: [0.19, 0.48, 0.8], kf: 0.4, step: 2 } },
   loop: { wide: { Ew: 1152, above: 360, below: 40, pw: 250, ph: 145, kf: 1, Sp: 0.5 }, narrow: { Ew: 362, above: 200, below: 30, pw: 120, ph: 78, kf: 0.4, Sp: 0.3 } },
 };
-// t2e_light GEOM: a card's design width, the light's height over and under its top edge, the inner pads (t2e2, 8 px into a gap)
-const EN_V = { en1: { wide: { above: 96, below: 2 }, narrow: { above: 26, below: 2 } }, en2: { wide: { above: 64, below: 18 }, narrow: { above: 26, below: 18 } } };
 const SIG = [24, 60, 150, 340];
 const HARM = [[3, 0.5, 3.92759, 1], [7, 0.35, 4.87378, -1], [13, 0.3, 1.886, 1], [29, 0.22, 0.03308, 1], [61, 0.16, 5.00813, -1], [127, 0.1, 1.90401, -1]];
 
@@ -65,7 +61,6 @@ export function wireGpuLight(el, cfg, fallback) {
   whenArmed().then(start).then((ok) => {
     if (!ok) { el.__gl.path = 'media'; fallback?.(); return; }
     add(el, c);
-    if (!M.engineWired && ENGINE) { M.engineWired = true; wireEngine(); }
   });
 }
 
@@ -224,20 +219,6 @@ function add(el, cfg) {
   }).catch((e) => { console.info(`gpu-light: ${cfg.kind} not drawn (${e.message || e})`); L.dead = true; cv.remove(); el.__gl.path = 'error'; cfg.fallback?.(); });
 }
 
-/** The Engine cards' light, on trial: a box above each card (styles/light.css, `.el-en`), its canvas drawn like the others. */
-function wireEngine() {
-  const cards = [...document.querySelectorAll('#engine .en-c')];
-  if (cards.length !== 3) return;
-  document.documentElement.dataset.en = ENGINE;
-  cards.forEach((card, k) => {
-    const box = document.createElement('div');
-    box.className = `el-en el-en${k + 1}`; box.setAttribute('aria-hidden', 'true');
-    card.prepend(box);
-    box.__gl = { kind: ENGINE, path: '', frames: 0, firstMs: 0 };
-    add(box, { kind: ENGINE, k, narrow: '(max-width: 860px)', lit: card.querySelector('.en-th') });
-  });
-}
-
 /** The end's answer to its button (styles/site.css): hover or keyboard focus lights it over --t-light with --ease. */
 function wireFlare(el) {
   const F = { v: 0, from: 0, to: 0, t0: 0, dur: 300 };
@@ -277,15 +258,6 @@ function measure(L) {
     r = radius(L.lit, 24) * q;
     if (L.kind === 'hero') { u.set([...V.a, V.below], 12); u.set([V.kf, V.step], 16); }
     else { u.set([V.above, V.below, V.pw, V.ph], 12); u.set([V.kf, V.Sp], 16); }
-  } else if (L.kind === 'en1' || L.kind === 'en2') {
-    // stacked, every card shows the one phone render, drawn as the middle card (t2e_light.jobs)
-    const k = narrow ? 1 : L.cfg.k, V = EN_V[L.kind][narrow ? 'narrow' : 'wide'], cw = narrow ? 362 : 368;
-    const pl = L.kind === 'en2' && !narrow && k > 0 ? 8 : 0, pr = L.kind === 'en2' && !narrow && k < 2 ? 8 : 0;
-    const span = cw + pl + pr;
-    x0 = (pl / span) * bw; ye = (V.above / (V.above + V.below)) * bh; q = span / bw; Ew = cw; Wd = span; Hd = V.above + V.below;
-    r = radius(L.lit, 16) * q;
-    u.set([k, narrow ? 1 : 0, V.above, pl], 12); u[16] = pr;
-    P = { ...POST.en, top: narrow ? 0.4 : 0.5 };
   } else {
     q = 1440 / bw; Ew = 1440; Wd = 1440; Hd = 550;
     // the dome the box's mask cuts (site.css, --fo wide each side): pixels outside it are not drawn
