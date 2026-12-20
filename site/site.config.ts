@@ -23,6 +23,13 @@ export const site = {
   repo: "https://github.com/lefinehq/nakkash",
   /** The branch the site is built from, and the one source links point at. */
   branch: "development",
+  /** Default Open Graph / Twitter share card image (1200x630 PNG under `public/`). */
+  ogImage: "/og.png",
+  ogImageAlt: "nakkash — Open-source motion graphics engine in Rust. Small scene files, native renders.",
+  author: {
+    name: "Lefine",
+    url: "https://lefine.ai",
+  },
 };
 
 /** A generated page, keyed by its route under `/docs/`. */
@@ -65,9 +72,6 @@ export const sidebar: Group[] = [
       "docs/guide/fill-a-template.md",
       "docs/guide/trace.md",
       "docs/guide/gallery.md",
-      // Its heading is "Examples", as the gallery's films are too.
-      { path: "examples/README.md", title: "Basic examples" },
-      "examples/advanced/README.md",
       "examples/showcase/README.md",
       "docs/guide/faq.md",
       "docs/guide/troubleshooting.md",
@@ -151,7 +155,5 @@ export const records: Record<string, { owner: string; marker: string }> = {
  * example READMEs, which hold the examples' descriptions.
  */
 export const extraPages = [
-  "examples/README.md",
-  "examples/advanced/README.md",
   "examples/showcase/README.md",
 ];

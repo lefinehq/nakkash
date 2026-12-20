@@ -8,7 +8,7 @@
   },
   "packageManager": "pnpm@10.15.0",
   "scripts": {
-    "build": "node scripts/github-stars.mjs && node scripts/asset-versions.mjs && node scripts/measure-titles.mjs --check && qwik build && pnpm run search && pnpm run check && pnpm run guard",
+    "build": "node scripts/github-stars.mjs && node scripts/asset-versions.mjs && node scripts/measure-titles.mjs --check && qwik build && node scripts/enhance-sitemap.mjs && pnpm run search && pnpm run check && pnpm run guard",
     "build.client": "vite build",
     "build.server": "vite build -c adapters/static/vite.config.ts",
     "build.types": "tsc --incremental --noEmit",
