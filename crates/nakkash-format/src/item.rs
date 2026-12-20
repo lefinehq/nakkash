@@ -6133,7 +6133,7 @@ pub static EFFECTS: [ItemKind; 110] = [
             },
             SettingSpec {
                 name: "proportional",
-                choices: &["on", "off"],
+                choices: &["off", "on"],
                 default: "off",
                 doc: "whether bend deflection scales with the distance between `base` and `top` over 100 px",
             },

@@ -1453,31 +1453,31 @@ fn marilyn_shift(amount: f32, base_y: f32, top_y: f32, proportional: u8, y: i64)
 fn a_marilyn_bender_lifts_the_middle_of_its_spine_ten_px_a_unit_and_rests_at_its_ends() {
     // Spine from y 60 up to y 10: row 35 (its middle at 35.5) is the most
     // bent, sin²(π · 0.49) of 0.5 · 10 px.
-    let middle = marilyn_shift(0.5, 60.0, 10.0, 1, 35);
+    let middle = marilyn_shift(0.5, 60.0, 10.0, 0, 35);
     assert!(
         (middle - 5.0 * (std::f32::consts::PI * 0.49).sin().powi(2)).abs() < 1e-3,
         "{middle}"
     );
     // A quarter of the way up (row 47, its middle at 47.5) the row moves
     // half as far: sin²(π/4) = 1/2.
-    let quarter = marilyn_shift(0.5, 60.0, 10.0, 1, 47);
+    let quarter = marilyn_shift(0.5, 60.0, 10.0, 0, 47);
     assert!((quarter - 2.5).abs() < 1e-3, "{quarter}");
     // Next to either end and past them the rows stay where they are.
-    assert!(marilyn_shift(0.5, 60.0, 10.0, 1, 59).abs() < 0.05);
-    assert!(marilyn_shift(0.5, 60.0, 10.0, 1, 62).abs() < 1e-4);
-    assert!(marilyn_shift(0.5, 60.0, 10.0, 1, 5).abs() < 1e-4);
+    assert!(marilyn_shift(0.5, 60.0, 10.0, 0, 59).abs() < 0.05);
+    assert!(marilyn_shift(0.5, 60.0, 10.0, 0, 62).abs() < 1e-4);
+    assert!(marilyn_shift(0.5, 60.0, 10.0, 0, 5).abs() < 1e-4);
 }
 
 #[test]
 fn a_bender_moves_as_far_on_a_short_spine_unless_it_is_proportional() {
     // A spine 20 px long bends its middle as far as one 50 px long.
-    let short = marilyn_shift(0.5, 45.0, 25.0, 1, 35);
+    let short = marilyn_shift(0.5, 45.0, 25.0, 0, 35);
     assert!(
         (short - 5.0 * (std::f32::consts::PI * 0.475).sin().powi(2)).abs() < 1e-3,
         "{short}"
     );
     // Proportional, it scales by the spine's length over 100 px.
-    let scaled = marilyn_shift(0.5, 45.0, 25.0, 0, 35);
+    let scaled = marilyn_shift(0.5, 45.0, 25.0, 1, 35);
     assert!((scaled - short * 0.2).abs() < 1e-3, "{scaled}");
 }
 

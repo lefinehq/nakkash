@@ -1999,7 +1999,7 @@ pub(crate) fn bender(pixels: &mut Pixels, values: &[ParamValue], space: &Space) 
     let top = point(values, 1);
     let base = point(values, 2);
     let curve = choice(values, 3);
-    let proportional = choice(values, 4) == 0;
+    let proportional = choice(values, 4) == 1;
     let vx = top[0] - base[0];
     let vy = top[1] - base[1];
     let len = vx.hypot(vy);
