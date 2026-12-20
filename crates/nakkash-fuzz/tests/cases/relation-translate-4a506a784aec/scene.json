@@ -1,0 +1,4 @@
+{"nakkash":1,"size":"260x212","dur":"3f",
+"layers":[
+{"id":"l3","text":"Привет","out":"fade-right out-in-cubic","span":"0-4f","fx":[{"simple-choker":-29},{"extrude":1}]}
+]}

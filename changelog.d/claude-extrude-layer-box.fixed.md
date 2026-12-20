@@ -1,0 +1,1 @@
+- `extrude` on a layer without a box of its own, such as text, now looks at the canvas the layer sits on, so text cut by the frame's edge no longer tilts its solid as it moves or sits in a composition ([D305](docs/design/decisions/D305-extrude-looks-at-the-layer-s-box-or-its-canvas-not-its-ink.md)).

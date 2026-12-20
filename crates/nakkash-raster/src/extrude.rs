@@ -10,6 +10,7 @@ use nakkash_format::property::default_zoom;
 use vello_cpu::kurbo::{Affine, Point, Rect, Vec2};
 
 use crate::colour::{choice, number, rgb};
+use crate::distort::layer_box;
 use crate::effect::{Growth, ParamValue, Reach, Space};
 use crate::light::{self, FAR};
 use crate::par;
@@ -792,9 +793,10 @@ pub(crate) fn extrude(pixels: &mut Pixels, values: &[ParamValue], space: &Space)
     };
     let from_grid = space.transform.inverse();
     let ink_layer = from_grid.transform_rect_bbox(ink);
-    let box_width = space
-        .bounds
-        .map(|b| b.width().abs())
+    // The camera looks at the layer's box, or the canvas it sits on when it
+    // has none (D305): never at its ink, which the grid it is drawn on cuts.
+    let layer = layer_box(pixels, space);
+    let box_width = Some(layer.width().abs())
         .filter(|&bw| bw > 0.0 && bw.is_finite())
         .unwrap_or_else(|| ink_layer.width().abs().max(1.0));
     let params = Params::from_values(values, box_width);
@@ -805,10 +807,7 @@ pub(crate) fn extrude(pixels: &mut Pixels, values: &[ParamValue], space: &Space)
     let Some(crop) = SdfCrop::build(pixels, ink) else {
         return;
     };
-    let center_pt = space
-        .bounds
-        .map(|b| b.center())
-        .unwrap_or_else(|| ink_layer.center());
+    let center_pt = layer.center();
     let center = [center_pt.x, center_pt.y];
     let eye_local = params.eye_local();
     let [a, b, c, d, _, _] = space.transform.as_coeffs();
