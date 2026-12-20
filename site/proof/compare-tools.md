@@ -54,7 +54,9 @@ This row replaced ".aep import" on 2026-12-20 (Fatih). What that row said, for t
 | HyperFrames | Yes | `docs/packages/cli.mdx`: `hyperframes lint` ("No browser, so it is fast") and `hyperframes check` (the browser gate: runtime errors, layout, contrast, motion, audio; `--json`; exit non-zero on errors, `--strict` on warnings). Findings carry a fix. It is as thorough as ours or more; the difference is that it loads the page in Chrome. |
 | Remotion | Code lint | The template made by `create-video` runs ESLint (`@remotion/eslint-config-flat`) and `tsc` (`npm run lint`). No check of the frames themselves in its docs; an agent renders stills to look (`npx remotion still`). |
 
-### Visual editor
+### Visual editor (not on the page)
+
+Taken off the table on Fatih's review (2026-12-21: "visual editor maddesini çıkart"). Kept here as read.
 
 | | Cell | Source |
 |---|---|---|

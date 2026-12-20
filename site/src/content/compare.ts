@@ -50,8 +50,6 @@ export const ROWS: { id: string; label: Label; cells: [Cell, Cell, Cell] }[] = [
   // a check of the video itself before rendering, with fixes: `nakkash check`, `hyperframes lint` and `check`; Remotion's
   // template lints the code (ESLint, TypeScript), which does not look at the frames
   { id: "check", label: w("Pre-render check"), cells: [Y, Y, t("Code lint")] },
-  // a visual editor: HyperFrames Studio and Remotion Studio; nakkash has none yet (planned, docs/design/scope.md)
-  { id: "editor", label: w("Visual editor"), cells: [N, Y, Y] },
   // commercial use by a company: MIT or Apache-2.0; Apache-2.0; the Remotion License's free tier ends above three people
   { id: "licence", label: w("Free for companies"), cells: [Y, Y, t("Up to 3 people", "cmp.rm.free")] },
   // the measured row: the same 10 s 1080p30 scene rendered to H.264, the median of five runs
