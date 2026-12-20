@@ -516,15 +516,21 @@ main.home::before { content: ''; position: absolute; z-index: 0; inset: 0; point
 :root .end .hero-cta { margin-top: 24px; }
 :root .end-light { position: absolute; z-index: 0; top: auto; bottom: 0; left: auto; right: calc(-1 * (var(--lw) / 2 - 340px)); margin: 0;
   width: var(--lw); height: calc(var(--lw) * var(--lr) * var(--hz)); overflow: hidden;
-  -webkit-mask: linear-gradient(90deg, transparent 6%, #000 34%, #000 94%, transparent), linear-gradient(transparent, #000 22%); -webkit-mask-composite: source-in;
-  mask: linear-gradient(90deg, transparent 6%, #000 34%, #000 94%, transparent), linear-gradient(transparent, #000 22%); mask-composite: intersect; }
+  /* kept inside the column (Fatih: "köşelere kadar gitmesin"): a dome on the horizon, --fo wide each side of the beam (the
+     distance to the column's right edge), full out to --fi of it, so neither the glow nor the horizon reaches the rails or
+     the corners, and the light ends as a glow, not as a box */
+  --fi: 45%; --fo: 340px;
+  -webkit-mask: radial-gradient(var(--fo) 100% at 50% 100%, #000 var(--fi), transparent), linear-gradient(transparent, #000 22%); -webkit-mask-composite: source-in;
+  mask: radial-gradient(var(--fo) 100% at 50% 100%, #000 var(--fi), transparent), linear-gradient(transparent, #000 22%); mask-composite: intersect; }
 :root .end-light :is(img, video) { position: absolute; left: 0; top: 0; width: 100%; height: auto; aspect-ratio: 1 / var(--lr); }
 :root .end-light::after { --hy: 100%; }
-@media (max-width: 1100px) { :root .end { --lw: 1240px; } :root .end-light { right: calc(-1 * (var(--lw) / 2 - 200px)); } }
+@media (max-width: 1100px) { :root .end { --lw: 1240px; } :root .end-light { right: calc(-1 * (var(--lw) / 2 - 200px)); --fi: 45%; --fo: 200px; } }
 @media (max-width: 760px) { :root .end { padding-bottom: 136px; } }
 /* on phones: under the button, centred; the band holds the beam from the footer's edge up to the button's row */
 @media (max-width: 700px) {
   :root .end { --lw: 840px; padding-bottom: calc(var(--lw) * var(--lr) * var(--hz) - 8px); }
   :root .end-light { right: auto; left: calc(50% - var(--lw) / 2);
-    -webkit-mask: linear-gradient(transparent, #000 14%); mask: linear-gradient(transparent, #000 14%); }
+    --fi: 50%; --fo: calc(50vw - 14px);
+    -webkit-mask: radial-gradient(var(--fo) 100% at 50% 100%, #000 var(--fi), transparent), linear-gradient(transparent, #000 14%); -webkit-mask-composite: source-in;
+    mask: radial-gradient(var(--fo) 100% at 50% 100%, #000 var(--fi), transparent), linear-gradient(transparent, #000 14%); mask-composite: intersect; }
 }
