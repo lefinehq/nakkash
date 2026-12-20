@@ -8,6 +8,7 @@ import { Loop } from "~/components/site/loop";
 import { Engine } from "~/components/site/engine";
 import { Showcase } from "~/components/site/showcase";
 import { START } from "~/content/site";
+import { TILE_D } from "~/brand";
 
 /**
  * The home page, ported from the picked d2b preview (delight/d2b/index.html).
@@ -68,8 +69,16 @@ export default component$(() => (
       </div>
       <Engine />
     </section>
+    {/* The closing call. Trial, 2026-12-20 (removed once Fatih picks): ?cf=1|2|3 (root.tsx) picks Tailwind's ruled rows,
+        Zed's tile over a grid or Resend's large centred title, with the footer of the same take (components/site/footer.tsx,
+        the trial block at the end of styles/site.css). The horizon, the grid and the tile are each shown by one take. */}
     <section class="sec end" id="start">
       <Horizon small />
+      <div class="end-grid" aria-hidden="true" />
+      <svg class="end-tile" viewBox="0 0 64 64" aria-hidden="true">
+        <rect class="tb" width="64" height="64" rx="16" />
+        <path class="tg" d={TILE_D} />
+      </svg>
       <div class="sec-head">
         <Eyebrow icon="terminal-window" text="Start" tt="lead" />
         <Title level={2} slug="render-your-first-scene">Render your first scene</Title>

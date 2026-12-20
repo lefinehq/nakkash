@@ -74,16 +74,22 @@ img, svg { display: block; }
 .lockup .word { height: 15px; width: auto; }
 .logo:hover .mark { color: var(--ink); transform: translateX(-1px) rotate(-4deg); }
 .logo:focus-visible { outline: 2px solid var(--hue); outline-offset: 4px; }
-.foot { position: relative; padding: 56px 0 64px; box-shadow: inset 0 1px 0 var(--line); }
-.foot-in { max-width: 1200px; margin: 0 auto; padding: 0 24px; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
-.foot .lockup { color: var(--ink-3); gap: 12px; transition: color var(--t-light) var(--ease); }
-.foot .lockup .mark { height: 30px; color: inherit; }
-.foot .lockup .word { height: 20px; }
-.foot a:hover .lockup { color: var(--ink); }
-.foot-nav { display: flex; gap: 24px; font-size: var(--fs-s); }
-.foot-nav a { color: var(--ink-3); transition: color var(--t-light) var(--ease); }
-.foot-nav a:hover { color: var(--ink); }
-@media (max-width: 560px) { .foot-in { flex-direction: column; align-items: flex-start; } }
+/* the footer (components/site/footer.tsx): one markup, placed by the cf trial at the end of this file */
+.foot { position: relative; box-shadow: inset 0 1px 0 var(--line); }
+.ft { position: relative; max-width: 1200px; margin: 0 auto; padding: 0 24px; display: grid; }
+.ft .lockup { display: inline-flex; align-items: center; color: var(--ink-3); gap: 12px; transition: color var(--t-light) var(--ease); }
+.ft .lockup .mark { height: 30px; color: inherit; }
+.ft .lockup .word { height: 20px; }
+.ft .lockup svg { fill: currentColor; }
+.ft-logo { justify-self: start; }
+.ft-logo:hover .lockup { color: var(--ink); }
+.ft-say { margin: 0; font-size: var(--fs-ui); line-height: 20px; color: var(--ink-3); }
+.ft-h { margin: 0; font-size: var(--fs-ui); line-height: 20px; font-weight: 600; color: var(--ink); }
+.ft-col ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.ft-col a { font-size: var(--fs-ui); color: var(--ink-2); transition: color var(--t-light) var(--ease), text-decoration-color var(--t-light) var(--ease); }
+.ft-col a:hover { color: var(--ink); }
+.ft-mark { display: none; }
+.ft-mark svg { display: block; width: 100%; height: auto; }
 .navgroup { position: relative; display: flex; gap: 2px; padding: 3px; border-radius: var(--r-pill); background: var(--glass-nav); box-shadow: inset 0 0 0 1px var(--line), var(--lip); }
 .navgroup a { position: relative; z-index: 1; height: 30px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: var(--r-pill); font-size: var(--fs-ui); font-weight: 500; color: var(--ink-2); transition: color var(--t-light) var(--ease); }
 .navgroup a:hover, .navgroup a.is-on { color: var(--ink); }
@@ -400,3 +406,130 @@ main.home::before { content: ''; position: absolute; z-index: 0; inset: 0; point
 .home .sec::after { content: ''; position: absolute; z-index: 0; pointer-events: none; top: 58px; height: 24px; left: 50%; width: 100vw; transform: translateX(-50%);
   background: repeating-linear-gradient(315deg, rgb(255 255 255 / .06) 0 1px, transparent 1px 7px); box-shadow: inset 0 1px var(--line), inset 0 -1px var(--line); }
 @media (max-width: 760px) { main.home::before { display: none; } .home .sec::after { top: 36px; } }
+/* ---------- trial 2026-12-20 (removed once Fatih picks): the closing call and the footer, ?cf=1|2|3 (root.tsx sets
+   data-cf, default 1). Each take is ported from a reference site's end of page (reports/nakkash-landing/cta-footer/refs,
+   measured at 1440): its rows, column grid, type sizes and spacing, on our tokens and seams.
+     1 Tailwind (tailwindcss.com): the section head on full-bleed ruled rows, left; the footer's link columns between
+       hatched gutters inside the seam rails, then a ruled base row (3 x 432 px columns, 32 px gutters, 14/28 type, 40 px rows).
+     2 Zed (zed.dev): the app icon over the seam band and a square grid behind a centred head; the footer a ruled grid in
+       the column frame (brand cell 2 of 6, link cells, 24/16 padding, 14/20 underlined links, 12 px steps), closed by a
+       giant outlined wordmark on hatching, cut by the page's end.
+     3 Resend (resend.com): a large centred title and one button; the giant wordmark faint and cut by the footer's top
+       hairline, a soft light under the cut; the footer 144 px padded, the brand left, 154 px link columns, 32 px gaps.
+   Lines are hairline tokens; the hatching is the seams' own. ---------- */
+.end-grid, .end-tile { display: none; }
+[data-cf] .end .hz { display: none; }
+.ft { --hatch: repeating-linear-gradient(315deg, rgb(255 255 255 / .06) 0 1px, transparent 1px 7px); }
+/* rails: the seams' side gutters continue through the footer (takes 1 and 2), on every page */
+[data-cf="1"] .ft::before, [data-cf="2"] .ft::before { content: ''; position: absolute; z-index: 0; inset: 0; pointer-events: none;
+  background: var(--hatch) 0 0 / 24px 100% no-repeat, var(--hatch) 100% 0 / 24px 100% no-repeat;
+  box-shadow: inset 1px 0 var(--line), inset -1px 0 var(--line), inset 25px 0 0 -24px var(--line), inset -25px 0 0 -24px var(--line); }
+.ft > * { position: relative; z-index: 1; }
+
+/* 1 Tailwind: the head on ruled rows */
+[data-cf="1"] .end { padding-bottom: 160px; }
+[data-cf="1"] .end .sec-head { align-items: flex-start; text-align: left; max-width: none; margin: 0; padding-left: 8px; }
+[data-cf="1"] .end .hero-cta.center { justify-content: flex-start; padding-left: 8px; }
+[data-cf="1"] .end .tt { align-items: flex-start; margin: 0; padding: 22px 0; }
+[data-cf="1"] .end .sec-head > p { margin: 0; padding: 14px 0; }
+[data-cf="1"] .end .sec-head > :not(.sr), [data-cf="1"] .end .hero-cta { position: relative; }
+[data-cf="1"] .end .sec-head > :not(.sr)::after, [data-cf="1"] .end .hero-cta::after, [data-cf="1"] .end .eyebrow::before {
+  content: ''; position: absolute; left: -100vw; width: 300vw; bottom: 0; height: 1px; box-shadow: inset 0 -1px 0 var(--line); pointer-events: none; }
+[data-cf="1"] .end .eyebrow::before { bottom: auto; top: 0; box-shadow: inset 0 1px 0 var(--line); }
+[data-cf="1"] .end .hero-cta { margin-top: 56px; }
+[data-cf="1"] .end .hero-cta::before { content: ''; position: absolute; left: -100vw; width: 300vw; top: 0; height: 1px; box-shadow: inset 0 1px 0 var(--line); pointer-events: none; }
+/* 1 Tailwind: the footer */
+[data-cf="1"] .ft { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 24px; }
+[data-cf="1"] .ft-col { grid-row: 1; padding: 40px 8px; }
+[data-cf="1"] .ft-col + .ft-col::before { content: ''; position: absolute; top: 0; bottom: 0; left: -24px; width: 24px; background: var(--hatch);
+  box-shadow: inset 1px 0 var(--line), inset -1px 0 var(--line); }
+[data-cf="1"] .ft-h { line-height: 28px; }
+[data-cf="1"] .ft-col ul { margin-top: 16px; gap: 16px; }
+[data-cf="1"] .ft-col li { line-height: 28px; }
+[data-cf="1"] .ft-col a { color: var(--ink); }
+[data-cf="1"] .ft-col a:hover { color: var(--acc); }
+[data-cf="1"] .ft-logo { grid-row: 2; grid-column: 1; align-self: center; padding: 42px 8px; }
+[data-cf="1"] .ft-logo::before { content: ''; position: absolute; left: -100vw; width: 300vw; top: 0; height: 1px; box-shadow: inset 0 1px 0 var(--line); pointer-events: none; }
+[data-cf="1"] .ft-say { grid-row: 2; grid-column: 2 / 4; align-self: center; justify-self: end; padding: 0 8px; }
+
+/* 2 Zed: the tile over the band, a grid behind the head */
+[data-cf="2"] .end { padding-top: 172px; padding-bottom: 120px; }
+[data-cf="2"] .end-grid { display: block; position: absolute; z-index: -1; left: 0; right: 0; top: 82px; bottom: 0; pointer-events: none;
+  background: linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 24px 24px;
+  -webkit-mask-image: radial-gradient(60% 75% at 50% 30%, #000, rgb(0 0 0 / .35) 55%, transparent); mask-image: radial-gradient(60% 75% at 50% 30%, #000, rgb(0 0 0 / .35) 55%, transparent); }
+[data-cf="2"] .end-tile { display: block; position: absolute; z-index: 2; left: 50%; top: 70px; width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 24px; rotate: -6deg;
+  box-shadow: inset 0 2px 0 rgb(255 255 255 / .4), inset 0 -5px 0 var(--acc-d), 0 2px 0 rgb(0 0 0 / .5), 0 24px 48px -20px var(--acc); }
+[data-cf="2"] .end-tile .tb { fill: var(--acc); } [data-cf="2"] .end-tile .tg { fill: var(--acc-ink); }
+/* 2 Zed: the footer */
+[data-cf="2"] .ft { grid-template-columns: 2fr 1fr 1fr 1fr; grid-template-rows: auto 1fr auto; }
+[data-cf="2"] .ft-logo { grid-area: 1 / 1; padding: 24px 16px 0; }
+[data-cf="2"] .ft-say { grid-area: 2 / 1; align-self: start; padding: 49px 16px 32px; font-size: var(--fs-s); line-height: 16px; }
+[data-cf="2"] .ft-say::before { content: ''; position: absolute; left: 16px; top: 24px; width: 80px; height: 1px; box-shadow: inset 0 1px 0 var(--line-2); }
+[data-cf="2"] .ft-col { grid-row: 1 / 3; padding: 24px 16px 32px; box-shadow: inset 1px 0 0 var(--line); }
+[data-cf="2"] .ft-h { font-weight: 500; font-size: 15px; }
+[data-cf="2"] .ft-col ul { margin-top: 14px; gap: 12px; }
+[data-cf="2"] .ft-col a { text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 4px; text-decoration-thickness: 1px; }
+[data-cf="2"] .ft-col a:hover { text-decoration-color: var(--ink-3); }
+[data-cf="2"] .ft-mark { display: block; grid-area: 3 / 1 / 4 / -1; overflow: hidden; padding: 32px 16px 0; background: var(--hatch); box-shadow: inset 0 1px 0 var(--line); }
+/* the wordmark's box is 5.232 times as wide as tall; the page's end cuts its lower 28 % */
+[data-cf="2"] .ft-mark svg { margin-bottom: calc(-100% / 5.232 * .28); fill: var(--bg); stroke: var(--line-2); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+[data-cf="2"] .ft-mark path { vector-effect: non-scaling-stroke; }
+
+/* 3 Resend: a large centred title and the button */
+[data-cf="3"] .end { padding-bottom: 120px; }
+[data-cf="3"] .end .eyebrow { display: none; }
+[data-cf="3"] .end .tt { --cap: calc(var(--fs-h1) * .71 * 1.15); margin-top: 0; }
+[data-cf="3"] .end .hero-cta { margin-top: 32px; }
+/* 3 Resend: the wordmark cut by the footer's top hairline, the light under the cut, the columns */
+/* the seams' rails fade out above the wordmark instead of stopping on nothing */
+[data-cf="3"] main.home::before { -webkit-mask-image: linear-gradient(transparent, #000 160px, #000 calc(100% - 320px), transparent); mask-image: linear-gradient(transparent, #000 160px, #000 calc(100% - 320px), transparent); }
+[data-cf="3"] .foot { box-shadow: none; --mw: min(1152px, 100vw - 48px); --cut: calc(var(--mw) / 5.232 * .7); }
+[data-cf="3"] .foot::before { content: ''; position: absolute; z-index: 1; left: 0; right: 0; top: var(--cut); height: 1px; box-shadow: inset 0 1px 0 var(--line-2); pointer-events: none; }
+[data-cf="3"] .foot::after { content: ''; position: absolute; z-index: 0; left: 50%; top: var(--cut); width: min(1100px, 100vw); height: 220px; translate: -50% 0; pointer-events: none;
+  background: radial-gradient(50% 100% at 50% 0%, oklch(0.86 0.08 245 / .1), oklch(0.72 0.14 250 / .05) 45%, oklch(0.72 0.14 250 / .015) 75%, transparent); }
+[data-cf="3"] .ft { grid-template-columns: minmax(0, 1fr) repeat(3, 154px); column-gap: 32px; grid-template-rows: auto auto 1fr; padding-bottom: 144px; }
+[data-cf="3"] .ft-mark { display: block; grid-area: 1 / 1 / 2 / -1; height: var(--cut); overflow: hidden; }
+[data-cf="3"] .ft-mark svg { fill: rgb(255 255 255 / .055); }
+[data-cf="3"] .ft-logo { grid-area: 2 / 1; margin-top: 144px; }
+[data-cf="3"] .ft-logo .lockup { width: 34px; height: 34px; justify-content: center; border-radius: var(--r-pill); background: var(--fill); box-shadow: inset 0 0 0 1px var(--line), var(--lip); }
+[data-cf="3"] .ft-logo .lockup .mark { height: 18px; } [data-cf="3"] .ft-logo .lockup .word { display: none; }
+[data-cf="3"] .ft-say { grid-area: 3 / 1; padding-top: 24px; font-size: var(--fs-s); line-height: 16px; max-width: 240px; }
+[data-cf="3"] .ft-col { grid-row: 2 / 4; margin-top: 144px; }
+[data-cf="3"] .ft-col ul { margin-top: 20px; gap: 16px; }
+[data-cf="3"] .ft-col li { line-height: 24px; }
+
+/* the takes at 1024 and 390 */
+@media (max-width: 1100px) {
+  [data-cf="3"] .ft { grid-template-columns: minmax(0, 1fr) repeat(3, 136px); }
+}
+@media (max-width: 760px) {
+  [data-cf="1"] .ft::before, [data-cf="2"] .ft::before { display: none; }
+  .ft { padding: 0 14px; }
+  [data-cf="1"] .end .sec-head, [data-cf="1"] .end .hero-cta.center { padding-left: 0; }
+  [data-cf="1"] .end .tt { padding: 16px 0; }
+  [data-cf="1"] .end { padding-bottom: 96px; }
+  [data-cf="1"] .ft { column-gap: 20px; }
+  [data-cf="1"] .ft-col { padding: 32px 0; }
+  [data-cf="1"] .ft-col + .ft-col::before { left: -20px; width: 20px; }
+  [data-cf="1"] .ft-col ul { gap: 12px; }
+  [data-cf="1"] .ft-logo { grid-row: 2; grid-column: 1 / -1; padding: 32px 0 12px; }
+  [data-cf="1"] .ft-say { grid-row: 3; grid-column: 1 / -1; justify-self: start; padding: 0 0 40px; }
+  [data-cf="2"] .end { padding-top: 140px; padding-bottom: 88px; }
+  [data-cf="2"] .end-tile { top: 48px; width: 72px; height: 72px; margin: -36px 0 0 -36px; border-radius: 18px; }
+  [data-cf="2"] .end-grid { top: 60px; }
+  [data-cf="2"] .ft { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto auto auto; }
+  [data-cf="2"] .ft-logo { grid-area: 1 / 1 / 2 / -1; padding: 24px 0 0; }
+  [data-cf="2"] .ft-say { grid-area: 2 / 1 / 3 / -1; padding: 41px 0 24px; }
+  [data-cf="2"] .ft-say::before { left: 0; top: 20px; }
+  [data-cf="2"] .ft-col { grid-row: 3; padding: 20px 12px 28px; box-shadow: inset 1px 0 0 var(--line), inset 0 1px 0 var(--line); }
+  [data-cf="2"] .ft-col:first-of-type { padding-left: 0; box-shadow: inset 0 1px 0 var(--line); }
+  [data-cf="2"] .ft-col:first-of-type::before { content: ''; position: absolute; left: -14px; width: 100vw; top: 0; height: 1px; box-shadow: inset 0 1px 0 var(--line); }
+  [data-cf="2"] .ft-mark { grid-area: 4 / 1 / 5 / -1; margin: 0 -14px; padding: 24px 14px 0; }
+  [data-cf="2"] .ft-h { font-size: var(--fs-ui); }
+  [data-cf="3"] .end { padding-bottom: 88px; }
+  [data-cf="3"] .foot { --mw: calc(100vw - 28px); }
+  [data-cf="3"] .ft { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 16px; padding-bottom: 72px; }
+  [data-cf="3"] .ft-logo { grid-area: 2 / 1 / 3 / -1; margin-top: 64px; }
+  [data-cf="3"] .ft-say { grid-area: 3 / 1 / 4 / -1; padding: 16px 0 40px; }
+  [data-cf="3"] .ft-col { grid-row: 4; margin-top: 0; }
+}
