@@ -227,6 +227,56 @@ pub(crate) fn tritone(pixels: &mut Pixels, values: &[ParamValue], space: &Space)
     });
 }
 
+/// `toner`: maps pixel luminance across 2 (`duotone`), 3 (`tritone`), or 5
+/// (`pentone`) tonal colour stops, or fills with `midtones` (`solid`), then
+/// blends back with the original colour by `blend`.
+pub(crate) fn toner(pixels: &mut Pixels, values: &[ParamValue], _: &Space) {
+    let shadows = rgb(values, 0);
+    let darktones = rgb(values, 1);
+    let midtones = rgb(values, 2);
+    let brights = rgb(values, 3);
+    let highlights = rgb(values, 4);
+    let blend = number(values, 5).clamp(0.0, 1.0);
+    let mode = choice(values, 6);
+    let lerp3 = |a: [f32; 3], b: [f32; 3], t: f32| -> [f32; 3] {
+        [
+            a[0] + (b[0] - a[0]) * t,
+            a[1] + (b[1] - a[1]) * t,
+            a[2] + (b[2] - a[2]) * t,
+        ]
+    };
+    each(pixels, |[r, g, b, a]| {
+        let luma = (r * LUMA[0] + g * LUMA[1] + b * LUMA[2]).clamp(0.0, 1.0);
+        let toned = match mode {
+            // duotone
+            1 => lerp3(shadows, highlights, luma),
+            // pentone
+            2 => {
+                let stops = [shadows, darktones, midtones, brights, highlights];
+                let scaled = luma * 4.0;
+                let i = (scaled.floor() as usize).min(3);
+                lerp3(stops[i], stops[i + 1], scaled - i as f32)
+            }
+            // solid
+            3 => midtones,
+            // tritone (default)
+            _ => {
+                if luma < 0.5 {
+                    lerp3(shadows, midtones, luma * 2.0)
+                } else {
+                    lerp3(midtones, highlights, luma * 2.0 - 1.0)
+                }
+            }
+        };
+        [
+            toned[0] + (r - toned[0]) * blend,
+            toned[1] + (g - toned[1]) * blend,
+            toned[2] + (b - toned[2]) * blend,
+            a,
+        ]
+    });
+}
+
 /// Added to a level times the bands before it is cut to its band, so a
 /// level on a band's lower edge that rounding left a hair short of it,
 /// such as 8-bit 102 at 255 levels, still falls in it.

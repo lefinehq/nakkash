@@ -959,6 +959,12 @@ const LENS_FIELDS: &[(i64, &str)] = &[(1, "horizontal"), (2, "vertical"), (3, "d
 const LENS_GROWTHS: &[(i64, &str)] = &[(1, "off"), (2, "2x"), (3, "4x")];
 const GRID_SIZES: &[(i64, &str)] = &[(1, "corner"), (2, "width"), (3, "width-height")];
 const GRID_DRAWS: &[(i64, &str)] = &[(0, "lines"), (1, "cells")];
+const TONER_TONES: &[(i64, &str)] = &[
+    (1, "duotone"),
+    (2, "tritone"),
+    (3, "pentone"),
+    (5, "solid"),
+];
 const FRACTALS: &[(i64, &str)] = &[
     (1, "basic"),
     (3, "turbulent-smooth"),
@@ -6508,6 +6514,39 @@ pub(super) static KINDS: &[Kind] = &[
             on: checked,
             off_rows: &TURBULENT_NOISE_APART,
         }),
+    },
+    Kind {
+        match_name: "CC Toner",
+        item: "toner",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Toner-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("CC Toner-0001", To::Prop("highlights"), Color, Parameter),
+            row("CC Toner-0002", To::Prop("midtones"), Color, Parameter),
+            row("CC Toner-0003", To::Prop("shadows"), Color, Parameter),
+            row("CC Toner-0004", To::Prop("blend"), Percent, Parameter),
+            row(
+                "CC Toner-0005",
+                To::Setting("tones", TONER_TONES),
+                Number,
+                Absent,
+            ),
+            row("CC Toner-0006", To::Prop("brights"), Color, Parameter),
+            row("CC Toner-0007", To::Prop("darktones"), Color, Parameter),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
     },
     Kind {
         match_name: "CC Tiler",

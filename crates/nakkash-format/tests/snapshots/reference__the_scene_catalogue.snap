@@ -3444,6 +3444,123 @@ expression: text
       "timed": false
     },
     {
+      "name": "toner",
+      "role": "effect",
+      "doc": "maps luminance across 2, 3, or 5 tonal colour stops (or a solid tone), blended with the original",
+      "primary": {
+        "property": "midtones"
+      },
+      "properties": [
+        {
+          "name": "shadows",
+          "type": "color",
+          "rest": {
+            "value": "#000000"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the colour black maps to"
+        },
+        {
+          "name": "darktones",
+          "type": "color",
+          "rest": {
+            "value": "0.25,0.2,0.04,1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the colour dark grey (25% luma) maps to in `pentone`"
+        },
+        {
+          "name": "midtones",
+          "type": "color",
+          "rest": {
+            "value": "0.5,0.39,0.27,1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the colour mid grey maps to"
+        },
+        {
+          "name": "brights",
+          "type": "color",
+          "rest": {
+            "value": "0.75,0.67,0.47,1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the colour bright grey (75% luma) maps to in `pentone`"
+        },
+        {
+          "name": "highlights",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFFF"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the colour white maps to"
+        },
+        {
+          "name": "blend",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much of the original colour stays, 0 to 1"
+        }
+      ],
+      "settings": [
+        {
+          "name": "tones",
+          "choices": [
+            "tritone",
+            "duotone",
+            "pentone",
+            "solid"
+          ],
+          "default": "tritone",
+          "doc": "how many tonal stops luminance maps across (`tritone`: 3, `duotone`: 2, `pentone`: 5, `solid`: flat `midtones`)"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "tiler",
       "role": "effect",
       "doc": "scales the layer about `center` by `scale` and tiles it seamlessly across its bounds",

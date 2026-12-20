@@ -3289,6 +3289,40 @@ pub static LIGHT_SWEEP: Registry = Registry {
     ],
 };
 
+/// The properties of `toner`.
+pub static TONER: Registry = Registry {
+    kind: "toner",
+    rows: &[
+        color("shadows", [0.0, 0.0, 0.0, 1.0], "the colour black maps to"),
+        color(
+            "darktones",
+            [0.250_98, 0.196_078, 0.039_216, 1.0],
+            "the colour dark grey (25% luma) maps to in `pentone`",
+        ),
+        color(
+            "midtones",
+            [0.501_961, 0.392_157, 0.274_51, 1.0],
+            "the colour mid grey maps to",
+        ),
+        color(
+            "brights",
+            [0.752_941, 0.666_667, 0.470_588, 1.0],
+            "the colour bright grey (75% luma) maps to in `pentone`",
+        ),
+        color(
+            "highlights",
+            [1.0, 1.0, 1.0, 1.0],
+            "the colour white maps to",
+        ),
+        number(
+            "blend",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much of the original colour stays, 0 to 1",
+        ),
+    ],
+};
+
 /// The properties of the tiler effect.
 pub static TILER: Registry = Registry {
     kind: "tiler",
@@ -4378,7 +4412,7 @@ pub static SHAPES: [ItemKind; 16] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 88] = [
+pub static EFFECTS: [ItemKind; 89] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4652,6 +4686,23 @@ pub static EFFECTS: [ItemKind; 88] = [
         pivots: None,
         timed: false,
         doc: "brightens or darkens the levels and moves them from or towards mid grey",
+    },
+    ItemKind {
+        name: "toner",
+        role: Role::Effect,
+        registry: &TONER,
+        primary: Primary::Property("midtones"),
+        settings: &[SettingSpec {
+            name: "tones",
+            choices: &["tritone", "duotone", "pentone", "solid"],
+            default: "tritone",
+            doc: "how many tonal stops luminance maps across (`tritone`: 3, `duotone`: 2, `pentone`: 5, `solid`: flat `midtones`)",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "maps luminance across 2, 3, or 5 tonal colour stops (or a solid tone), blended with the original",
     },
     ItemKind {
         name: "tiler",

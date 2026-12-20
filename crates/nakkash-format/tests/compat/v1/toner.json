@@ -1,0 +1,8 @@
+{"nakkash":1,"size":"200x200","fps":30,"dur":"1s","bg":"#101420","layers":[
+{"id":"a","rect":"80x80","fill":"#808080","at":"100 100","fx":[
+  {"toner":"#4080FF","shadows":"#000020","highlights":"#FFFFFF","tones":"tritone","blend":0.1},
+  {"toner":"#FF8040","tones":"duotone"},
+  {"toner":"#806446","darktones":"#201008","brights":"#E0C090","tones":"pentone"},
+  {"toner":"#30B060","tones":"solid"}
+]}
+]}

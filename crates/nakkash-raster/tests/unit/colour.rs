@@ -653,3 +653,24 @@ fn broadcast_colors_leaves_neutral_unchanged_and_clamps_saturated_yellow() {
     );
     assert_eq!(keyed[3], 0.0);
 }
+
+#[test]
+fn toner_maps_duotone_tritone_pentone_and_solid() {
+    use ParamValue::{Choice, Color as PColor, Number};
+    let s = PColor(Color::rgba(0.0, 0.0, 0.0, 1.0));
+    let d = PColor(Color::rgba(0.2, 0.0, 0.0, 1.0));
+    let m = PColor(Color::rgba(0.0, 0.5, 0.0, 1.0));
+    let b = PColor(Color::rgba(0.0, 0.0, 0.8, 1.0));
+    let h = PColor(Color::rgba(1.0, 1.0, 1.0, 1.0));
+    // Mid grey (luma 0.5) hits midtones in tritone (0) and pentone (2) and solid (3).
+    let mid = [0.5, 0.5, 0.5, 1.0];
+    let tri = after(toner, &[s, d, m, b, h, Number(0.0), Choice(0)], mid);
+    assert!((tri[1] - 0.5).abs() < 1e-3 && tri[0] < 1e-3);
+    // Quarter grey (luma 0.25) hits darktones in pentone (2).
+    let qtr = [0.25, 0.25, 0.25, 1.0];
+    let pen = after(toner, &[s, d, m, b, h, Number(0.0), Choice(2)], qtr);
+    assert!((pen[0] - 0.2).abs() < 1e-3 && pen[1] < 1e-3);
+    // Solid (3) returns midtones regardless of input luminance.
+    let sol = after(toner, &[s, d, m, b, h, Number(0.0), Choice(3)], [1.0, 1.0, 1.0, 1.0]);
+    assert!((sol[1] - 0.5).abs() < 1e-3);
+}

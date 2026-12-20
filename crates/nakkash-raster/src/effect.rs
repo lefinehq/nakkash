@@ -3897,6 +3897,66 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "toner",
+        params: &[
+            ParamSpec {
+                name: "shadows",
+                default: ParamValue::Color(Color::rgba(0.0, 0.0, 0.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the colour black maps to",
+            },
+            ParamSpec {
+                name: "darktones",
+                default: ParamValue::Color(Color::rgba(0.250_98, 0.196_078, 0.039_216, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the colour dark grey (25% luma) maps to in `pentone`",
+            },
+            ParamSpec {
+                name: "midtones",
+                default: ParamValue::Color(Color::rgba(0.501_961, 0.392_157, 0.274_51, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the colour mid grey maps to",
+            },
+            ParamSpec {
+                name: "brights",
+                default: ParamValue::Color(Color::rgba(0.752_941, 0.666_667, 0.470_588, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the colour bright grey (75% luma) maps to in `pentone`",
+            },
+            ParamSpec {
+                name: "highlights",
+                default: ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+                range: None,
+                choices: &[],
+                doc: "the colour white maps to",
+            },
+            ParamSpec {
+                name: "blend",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how much of the original colour stays, 0 to 1",
+            },
+            ParamSpec {
+                name: "tones",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["tritone", "duotone", "pentone", "solid"],
+                doc: "how many tonal stops luminance maps across",
+            },
+        ],
+        doc: "maps luminance across 2, 3, or 5 tonal colour stops (or a solid tone), blended with the original",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: colour::toner,
+        },
+    },
+    EffectSpec {
         name: "tiler",
         params: &[
             ParamSpec {
