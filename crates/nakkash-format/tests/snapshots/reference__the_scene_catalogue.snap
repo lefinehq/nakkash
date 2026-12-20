@@ -3824,6 +3824,153 @@ expression: text
       "timed": false
     },
     {
+      "name": "pixel-polly",
+      "role": "effect",
+      "doc": "shatters the layer into flying polygonal or square grid shards over time",
+      "primary": {
+        "property": "force"
+      },
+      "properties": [
+        {
+          "name": "force",
+          "type": "number",
+          "rest": {
+            "value": "100"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "outward explosion force applied to shards"
+        },
+        {
+          "name": "gravity",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            -10.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "vertical acceleration pulling shards downwards"
+        },
+        {
+          "name": "spinning",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "angular velocity of tumbling shards, in degrees per second"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [
+            "x",
+            "y"
+          ],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "origin of the outward explosion force, in px of the layer"
+        },
+        {
+          "name": "direction-randomness",
+          "type": "number",
+          "rest": {
+            "value": "0.2"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "random angular scatter added to shard launch directions, 0 to 1"
+        },
+        {
+          "name": "speed-randomness",
+          "type": "number",
+          "rest": {
+            "value": "0.2"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "random speed spread applied to shards, 0 to 1"
+        },
+        {
+          "name": "grid-spacing",
+          "type": "number",
+          "rest": {
+            "value": "20"
+          },
+          "components": [],
+          "range": [
+            4.0,
+            200.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "size of each grid cell before shattering, in px"
+        },
+        {
+          "name": "start-time",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -600.0,
+            600.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "layer time in seconds when the shatter begins"
+        }
+      ],
+      "settings": [
+        {
+          "name": "object",
+          "choices": [
+            "textured-polygons",
+            "textured-squares",
+            "polygons",
+            "squares"
+          ],
+          "default": "textured-polygons",
+          "doc": "whether shards are triangles or squares and whether they carry texture"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": true
+    },
+    {
       "name": "shape-warp",
       "role": "effect",
       "doc": "deforms a layer with parametric arc, arch, bulge, flag, wave, fisheye, or twist envelopes",
@@ -9018,6 +9165,15 @@ expression: text
           ],
           "default": "off",
           "doc": "whether the layer's own drawing stays under the beam"
+        },
+        {
+          "name": "perspective",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "whether beam motion and thickness follow 3D perspective foreshortening"
         }
       ],
       "input": null,

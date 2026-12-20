@@ -3355,6 +3355,63 @@ pub static SPHERE_MAP: Registry = Registry {
     ],
 };
 
+/// The properties of `pixel-polly`: shatters the layer into flying grid shards
+/// from `start-time` onward.
+pub static PIXEL_POLLY: Registry = Registry {
+    kind: "pixel-polly",
+    rows: &[
+        number(
+            "force",
+            100.0,
+            Some((0.0, 1_000.0)),
+            "outward explosion force applied to shards",
+        ),
+        number(
+            "gravity",
+            1.0,
+            Some((-10.0, 10.0)),
+            "vertical acceleration pulling shards downwards",
+        ),
+        number(
+            "spinning",
+            0.0,
+            Some((0.0, 1_000.0)),
+            "angular velocity of tumbling shards, in degrees per second",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &["x", "y"],
+            false,
+            "origin of the outward explosion force, in px of the layer",
+        ),
+        number(
+            "direction-randomness",
+            0.2,
+            Some((0.0, 1.0)),
+            "random angular scatter added to shard launch directions, 0 to 1",
+        ),
+        number(
+            "speed-randomness",
+            0.2,
+            Some((0.0, 1.0)),
+            "random speed spread applied to shards, 0 to 1",
+        ),
+        number(
+            "grid-spacing",
+            20.0,
+            Some((4.0, 200.0)),
+            "size of each grid cell before shattering, in px",
+        ),
+        number(
+            "start-time",
+            0.0,
+            Some((-600.0, 600.0)),
+            "layer time in seconds when the shatter begins",
+        ),
+    ],
+};
+
 /// The properties of `shape-warp`.
 pub static SHAPE_WARP: Registry = Registry {
     kind: "shape-warp",
@@ -4976,7 +5033,7 @@ pub static SHAPES: [ItemKind; 18] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 101] = [
+pub static EFFECTS: [ItemKind; 102] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -5267,6 +5324,23 @@ pub static EFFECTS: [ItemKind; 101] = [
         pivots: None,
         timed: false,
         doc: "wraps the layer equirectangularly onto a lit, rotatable 3D sphere",
+    },
+    ItemKind {
+        name: "pixel-polly",
+        role: Role::Effect,
+        registry: &PIXEL_POLLY,
+        primary: Primary::Property("force"),
+        settings: &[SettingSpec {
+            name: "object",
+            choices: &["textured-polygons", "textured-squares", "polygons", "squares"],
+            default: "textured-polygons",
+            doc: "whether shards are triangles or squares and whether they carry texture",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: true,
+        doc: "shatters the layer into flying polygonal or square grid shards over time",
     },
     ItemKind {
         name: "shape-warp",
@@ -6571,12 +6645,20 @@ pub static EFFECTS: [ItemKind; 101] = [
         role: Role::Effect,
         registry: &BEAM,
         primary: Primary::Property("time"),
-        settings: &[SettingSpec {
-            name: "composite",
-            choices: &["off", "on"],
-            default: "off",
-            doc: "whether the layer's own drawing stays under the beam",
-        }],
+        settings: &[
+            SettingSpec {
+                name: "composite",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "whether the layer's own drawing stays under the beam",
+            },
+            SettingSpec {
+                name: "perspective",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "whether beam motion and thickness follow 3D perspective foreshortening",
+            },
+        ],
         input: None,
         outline: None,
         pivots: None,

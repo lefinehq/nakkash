@@ -44,7 +44,7 @@ fn particles_and_the_starfield_are_the_effects_that_run_on_with_time() {
         .filter(|kind| kind.timed)
         .map(|kind| kind.name)
         .collect();
-    assert_eq!(timed, ["particles", "starfield"]);
+    assert_eq!(timed, ["pixel-polly", "particles", "starfield"]);
 }
 
 #[test]

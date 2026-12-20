@@ -1337,3 +1337,39 @@ fn shape_warp_bulge_pinches_corners_inward_inside_layer_box() {
     assert_eq!(bulged.data()[0][3], 0.0);
     assert!(bulged.data()[32][3] > 0.99);
 }
+
+#[test]
+fn pixel_polly_passes_through_before_start_time_and_scatters_after() {
+    let base = Pixels::made(64, 64, |_| [0.3, 0.6, 0.9, 1.0]);
+    let vals = [
+        ParamValue::Number(80.0),
+        ParamValue::Number(1.0),
+        ParamValue::Number(90.0),
+        ParamValue::Point([32.0, 32.0]),
+        ParamValue::Number(0.2),
+        ParamValue::Number(0.2),
+        ParamValue::Number(16.0),
+        ParamValue::Number(0.5),
+        ParamValue::Choice(0),
+    ];
+    let before = Space {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        time: 0.4,
+        ..Space::default()
+    };
+    let mut intact = base.clone();
+    pixel_polly(&mut intact, &vals, &before);
+    assert_eq!(intact, base);
+
+    let after = Space {
+        time: 0.55,
+        ..before
+    };
+    let mut shattered = base.clone();
+    pixel_polly(&mut shattered, &vals, &after);
+    assert_ne!(shattered, base);
+    // Some pixels opened up between flying shards, while shards remain visible.
+    let transparent = shattered.data().iter().filter(|p| p[3] == 0.0).count();
+    let opaque = shattered.data().iter().filter(|p| p[3] > 0.5).count();
+    assert!(transparent > 100 && opaque > 100, "t={transparent} o={opaque}");
+}

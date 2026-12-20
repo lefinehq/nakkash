@@ -1299,13 +1299,36 @@ pub(crate) fn beam_plan(values: &[ParamValue], space: &Space) -> Beam {
     let (length, time) = (number(values, 2), number(values, 3));
     let front = (time * (1.0 + length)).clamp(0.0, 1.0);
     let back = (time * (1.0 + length) - length).clamp(0.0, 1.0);
+    let (from, to) = (number(values, 4), number(values, 5));
+    let perspective = choice(values, 10) == 1 && from > 0.0 && to > 0.0 && (from - to).abs() > 1e-4;
     let along = |k: f32| {
-        let k = f64::from(k);
-        let at = |i: usize| f64::from(start[i]) + (f64::from(end[i]) - f64::from(start[i])) * k;
+        let u = if perspective {
+            let denom = (1.0 - k) * to + k * from;
+            if denom.abs() > 1e-6 {
+                (k * from / denom).clamp(0.0, 1.0)
+            } else {
+                k
+            }
+        } else {
+            k
+        };
+        let u = f64::from(u);
+        let at = |i: usize| f64::from(start[i]) + (f64::from(end[i]) - f64::from(start[i])) * u;
         Point::new(at(0), at(1))
     };
-    let (from, to) = (number(values, 4), number(values, 5));
-    let thickness = |k: f32| f64::from(from + (to - from) * k);
+    let thickness = |k: f32| {
+        let w = if perspective {
+            let denom = (1.0 - k) * to + k * from;
+            if denom.abs() > 1e-6 {
+                (from * to) / denom
+            } else {
+                from + (to - from) * k
+            }
+        } else {
+            from + (to - from) * k
+        };
+        f64::from(w)
+    };
     let color = |i: usize| {
         let [r, g, b] = rgb(values, i);
         [r, g, b, alpha(values, i)]

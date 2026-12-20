@@ -3183,6 +3183,13 @@ pub const EFFECTS: &[EffectSpec] = &[
                 choices: &["off", "on"],
                 doc: "whether the layer's own drawing stays under the beam",
             },
+            ParamSpec {
+                name: "perspective",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "whether beam motion and thickness follow 3D perspective foreshortening",
+            },
         ],
         doc: "draws a beam travelling along a line, in place of the layer",
         reach: in_box,
@@ -4010,6 +4017,80 @@ pub const EFFECTS: &[EffectSpec] = &[
         apply: Apply::Pixels {
             over: None,
             pixels: distort::sphere_map,
+        },
+    },
+    EffectSpec {
+        name: "pixel-polly",
+        params: &[
+            ParamSpec {
+                name: "force",
+                default: ParamValue::Number(100.0),
+                range: Some((0.0, 1_000.0)),
+                choices: &[],
+                doc: "outward explosion force applied to shards",
+            },
+            ParamSpec {
+                name: "gravity",
+                default: ParamValue::Number(1.0),
+                range: Some((-10.0, 10.0)),
+                choices: &[],
+                doc: "vertical acceleration pulling shards downwards",
+            },
+            ParamSpec {
+                name: "spinning",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1_000.0)),
+                choices: &[],
+                doc: "angular velocity of tumbling shards, in degrees per second",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "origin of the outward explosion force, in px of the layer",
+            },
+            ParamSpec {
+                name: "direction-randomness",
+                default: ParamValue::Number(0.2),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "random angular scatter added to shard launch directions, 0 to 1",
+            },
+            ParamSpec {
+                name: "speed-randomness",
+                default: ParamValue::Number(0.2),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "random speed spread applied to shards, 0 to 1",
+            },
+            ParamSpec {
+                name: "grid-spacing",
+                default: ParamValue::Number(20.0),
+                range: Some((4.0, 200.0)),
+                choices: &[],
+                doc: "size of each grid cell before shattering, in px",
+            },
+            ParamSpec {
+                name: "start-time",
+                default: ParamValue::Number(0.0),
+                range: Some((-600.0, 600.0)),
+                choices: &[],
+                doc: "layer time in seconds when the shatter begins",
+            },
+            ParamSpec {
+                name: "object",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["textured-polygons", "textured-squares", "polygons", "squares"],
+                doc: "whether shards are triangles or squares and whether they carry texture",
+            },
+        ],
+        doc: "shatters the layer into flying polygonal or square grid shards over time",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::pixel_polly,
         },
     },
     EffectSpec {
@@ -6231,6 +6312,7 @@ pub(crate) const READS_TIME: &[&str] = &[
     "wave-warp",
     "ripple",
     "pixel-scatter",
+    "pixel-polly",
 ];
 
 impl Effect {

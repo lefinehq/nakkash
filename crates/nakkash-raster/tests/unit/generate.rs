@@ -596,6 +596,7 @@ fn beam_at(length: f32, time: f32, composite: u8) -> Pixels {
         color(1.0, 1.0, 1.0),
         color(1.0, 1.0, 1.0),
         Choice(composite),
+        Choice(0),
     ];
     let mut pixels = solid(20, 5);
     beam(&mut pixels, &values, &ONE);
@@ -662,11 +663,39 @@ fn a_beam_caps_its_ends_round_by_half_its_thickness() {
         color(1.0, 1.0, 1.0),
         color(1.0, 1.0, 1.0),
         Choice(0),
+        Choice(0),
     ];
     let mut pixels = solid(20, 5);
     beam(&mut pixels, &wide, &ONE);
     close(pixels.get(0, 2), [1.0; 4]);
     close(pixels.get(19, 2), [1.0; 4]);
+}
+
+#[test]
+fn beam_perspective_interpolates_projectively_when_thicknesses_differ() {
+    let make = |persp: u8| {
+        let vals = [
+            At([0.0, 10.0]),
+            At([100.0, 10.0]),
+            Number(0.5),
+            Number(0.333_333_34), // front = 0.5, back = 0.0
+            Number(40.0),
+            Number(4.0),
+            Number(0.0),
+            color(1.0, 1.0, 1.0),
+            color(1.0, 1.0, 1.0),
+            Choice(0),
+            Choice(persp),
+        ];
+        beam_plan(&vals, &ONE).stroke.expect("stroke")
+    };
+    let linear = make(0);
+    let persp = make(1);
+    // Linear midpoint is x=50, thickness=22; projective midpoint moves far forward (x≈90.9) and thins (w≈7.27).
+    assert!((linear.to.x - 50.0).abs() < 1e-3);
+    assert!((linear.thickness[1] - 22.0).abs() < 1e-3);
+    assert!(persp.to.x > 85.0, "persp.to.x={}", persp.to.x);
+    assert!(persp.thickness[1] < 10.0, "persp.w={}", persp.thickness[1]);
 }
 
 /// The index of `name` in `modes`, as a choice.

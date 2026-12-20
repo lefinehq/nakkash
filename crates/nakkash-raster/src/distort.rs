@@ -2507,3 +2507,188 @@ pub(crate) fn sphere_map(pixels: &mut Pixels, values: &[ParamValue], space: &Spa
     });
     *pixels = drawn;
 }
+
+/// Deterministic 0..1 hash for a pixel-polly shard.
+fn polly_hash(cx: i32, cy: i32, sub: u32, salt: u32) -> f32 {
+    let mut h = (cx as u32).wrapping_mul(0x9E37_79B9)
+        ^ (cy as u32).wrapping_mul(0x85EB_CA6B)
+        ^ sub.wrapping_mul(0xC2B2_AE35)
+        ^ salt.wrapping_mul(0x27D4_EB2D);
+    h ^= h >> 16;
+    h = h.wrapping_mul(0x7FEB_352D);
+    h ^= h >> 15;
+    h = h.wrapping_mul(0x846C_A68B);
+    h ^= h >> 16;
+    (h >> 8) as f32 / ((1u32 << 24) as f32)
+}
+
+/// `pixel-polly`: shatters the layer into polygonal or square grid shards
+/// propelled outward from `center` under `force`, `gravity`, and `spinning`
+/// starting at `start-time`.
+pub(crate) fn pixel_polly(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let force = number(values, 0);
+    let gravity = number(values, 1);
+    let spinning = number(values, 2);
+    let center = point(values, 3);
+    let dir_rand = number(values, 4).clamp(0.0, 1.0);
+    let spd_rand = number(values, 5).clamp(0.0, 1.0);
+    let spacing = number(values, 6).clamp(4.0, 200.0) as f64;
+    let start_time = number(values, 7) as f64;
+    let object = choice(values, 8);
+    let t = (space.time - start_time) as f32;
+    if t <= 0.0 {
+        return;
+    }
+
+    let bounds = layer_box(pixels, space);
+    if bounds.width() <= 0.0 || bounds.height() <= 0.0 {
+        return;
+    }
+
+    let textured = object == 0 || object == 1;
+    let triangles = object == 0 || object == 2;
+    let cols = (bounds.width() / spacing).ceil().clamp(1.0, 256.0) as usize;
+    let rows = (bounds.height() / spacing).ceil().clamp(1.0, 256.0) as usize;
+    let cell_w = bounds.width() / cols as f64;
+    let cell_h = bounds.height() / rows as f64;
+
+    let src = pixels.clone();
+    let (w, h) = (usize::from(pixels.width()), usize::from(pixels.height()));
+    let mut out = vec![[0.0_f32; 4]; w * h];
+    let to_grid = |x: f64, y: f64| -> [f64; 2] {
+        let p = space.transform * Point::new(x, y);
+        [p.x, p.y]
+    };
+
+    let mut draw_tri = |src_pts: [[f64; 2]; 3], dst_pts: [[f64; 2]; 3], flat: Option<[f32; 4]>| {
+        let g0 = to_grid(dst_pts[0][0], dst_pts[0][1]);
+        let g1 = to_grid(dst_pts[1][0], dst_pts[1][1]);
+        let g2 = to_grid(dst_pts[2][0], dst_pts[2][1]);
+        let area = (g1[0] - g0[0]) * (g2[1] - g0[1]) - (g2[0] - g0[0]) * (g1[1] - g0[1]);
+        if area.abs() < 1e-4 {
+            return;
+        }
+        let inv_area = 1.0 / area;
+        let min_x = g0[0].min(g1[0]).min(g2[0]).floor().max(0.0) as usize;
+        let max_x = g0[0].max(g1[0]).max(g2[0]).ceil().min(w as f64) as usize;
+        let min_y = g0[1].min(g1[1]).min(g2[1]).floor().max(0.0) as usize;
+        let max_y = g0[1].max(g1[1]).max(g2[1]).ceil().min(h as f64) as usize;
+        if min_x >= max_x || min_y >= max_y {
+            return;
+        }
+        for py in min_y..max_y {
+            let cy = py as f64 + 0.5;
+            for px in min_x..max_x {
+                let cx = px as f64 + 0.5;
+                let w0 = ((g1[0] - cx) * (g2[1] - cy) - (g2[0] - cx) * (g1[1] - cy)) * inv_area;
+                let w1 = ((g2[0] - cx) * (g0[1] - cy) - (g0[0] - cx) * (g2[1] - cy)) * inv_area;
+                let w2 = 1.0 - w0 - w1;
+                if w0 < -1e-4 || w1 < -1e-4 || w2 < -1e-4 {
+                    continue;
+                }
+                let sample = match flat {
+                    Some(c) => c,
+                    None => {
+                        let sx = src_pts[0][0] * w0 + src_pts[1][0] * w1 + src_pts[2][0] * w2;
+                        let sy = src_pts[0][1] * w0 + src_pts[1][1] * w1 + src_pts[2][1] * w2;
+                        let sp = space.transform * Point::new(sx, sy);
+                        src.sample(sp.x, sp.y)
+                    }
+                };
+                if sample[3] <= 0.0 {
+                    continue;
+                }
+                let dst = &mut out[py * w + px];
+                let inv_a = 1.0 - sample[3].clamp(0.0, 1.0);
+                for c in 0..4 {
+                    dst[c] = sample[c] + dst[c] * inv_a;
+                }
+            }
+        }
+    };
+
+    let move_shard = |pts: &[[f64; 2]], gx: i32, gy: i32, sub: u32| -> Vec<[f64; 2]> {
+        let n = pts.len() as f64;
+        let cx = pts.iter().map(|p| p[0]).sum::<f64>() / n;
+        let cy = pts.iter().map(|p| p[1]).sum::<f64>() / n;
+        let dx = cx - f64::from(center[0]);
+        let dy = cy - f64::from(center[1]);
+        let r_dir = polly_hash(gx, gy, sub, 1) * 2.0 - 1.0;
+        let r_spd = polly_hash(gx, gy, sub, 2) * 2.0 - 1.0;
+        let r_spin = polly_hash(gx, gy, sub, 3) * 2.0 - 1.0;
+        let r_tilt = polly_hash(gx, gy, sub, 4) * 2.0 - 1.0;
+        let base_ang = if dx.abs() + dy.abs() > 1e-4 {
+            dy.atan2(dx)
+        } else {
+            f64::from(polly_hash(gx, gy, sub, 5) * std::f32::consts::TAU)
+        };
+        let ang = base_ang + f64::from(r_dir * dir_rand * std::f32::consts::PI);
+        let speed = f64::from(force * 3.0 * (1.0 + r_spd * spd_rand).max(0.0));
+        let shift_x = ang.cos() * speed * f64::from(t);
+        let shift_y = ang.sin() * speed * f64::from(t)
+            + 0.5 * f64::from(gravity * 500.0) * f64::from(t) * f64::from(t);
+        let rot = f64::from(r_spin * spinning.to_radians() * t);
+        let tilt = f64::from((r_tilt * spinning.to_radians() * t * 0.7).cos());
+        let (sin_r, cos_r) = rot.sin_cos();
+        pts.iter()
+            .map(|p| {
+                let lx = p[0] - cx;
+                let ly = (p[1] - cy) * tilt;
+                let rx = lx * cos_r - ly * sin_r;
+                let ry = lx * sin_r + ly * cos_r;
+                [cx + shift_x + rx, cy + shift_y + ry]
+            })
+            .collect()
+    };
+
+    for gy in 0..rows {
+        let y0 = bounds.y0 + gy as f64 * cell_h;
+        let y1 = y0 + cell_h;
+        for gx in 0..cols {
+            let x0 = bounds.x0 + gx as f64 * cell_w;
+            let x1 = x0 + cell_w;
+            // Fast empty-cell skip: check centre and corners.
+            let mid = space.transform * Point::new(0.5 * (x0 + x1), 0.5 * (y0 + y1));
+            let c0 = space.transform * Point::new(x0 + 0.5, y0 + 0.5);
+            let c1 = space.transform * Point::new(x1 - 0.5, y1 - 0.5);
+            let mid_px = src.sample(mid.x, mid.y);
+            if mid_px[3] <= 0.001
+                && src.sample(c0.x, c0.y)[3] <= 0.001
+                && src.sample(c1.x, c1.y)[3] <= 0.001
+            {
+                continue;
+            }
+            let p00 = [x0, y0];
+            let p10 = [x1, y0];
+            let p11 = [x1, y1];
+            let p01 = [x0, y1];
+            if triangles {
+                let tris = if (gx + gy) % 2 == 0 {
+                    [[p00, p10, p11], [p00, p11, p01]]
+                } else {
+                    [[p00, p10, p01], [p10, p11, p01]]
+                };
+                for (sub, tri) in tris.into_iter().enumerate() {
+                    let moved = move_shard(&tri, gx as i32, gy as i32, sub as u32);
+                    let flat = if textured {
+                        None
+                    } else {
+                        let tx = (tri[0][0] + tri[1][0] + tri[2][0]) / 3.0;
+                        let ty = (tri[0][1] + tri[1][1] + tri[2][1]) / 3.0;
+                        let sp = space.transform * Point::new(tx, ty);
+                        Some(src.sample(sp.x, sp.y))
+                    };
+                    draw_tri(tri, [moved[0], moved[1], moved[2]], flat);
+                }
+            } else {
+                let quad = [p00, p10, p11, p01];
+                let moved = move_shard(&quad, gx as i32, gy as i32, 0);
+                let flat = (!textured).then_some(mid_px);
+                draw_tri([p00, p10, p11], [moved[0], moved[1], moved[2]], flat);
+                draw_tri([p00, p11, p01], [moved[0], moved[2], moved[3]], flat);
+            }
+        }
+    }
+
+    pixels.data_mut().copy_from_slice(&out);
+}
