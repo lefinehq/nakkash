@@ -38,6 +38,7 @@ fn through(library: &Path, name: &str) -> Clip {
 }
 
 /// Every H.264 test clip.
+#[cfg(target_os = "macos")]
 const CLIPS: &[&str] = &[
     "bframes.mp4",
     "h264-box-wins.mp4",
