@@ -7,7 +7,7 @@ import type { Page } from "~/content/page";
  * and after it, and beside the body "On this page", following the scroll (`behaviour/docs.ts`). A route may put its
  * own block above the body. Below 1180 px the list folds into the body's top; on phones it opens from the bar.
  */
-export const DocPage = component$((props: { page: Page }) => {
+export const DocPage = component$((props: { page: Page; hideProse?: boolean }) => {
   const page = props.page;
   const toc = page.toc.filter((h) => h.level <= 3);
   return (
@@ -37,10 +37,14 @@ export const DocPage = component$((props: { page: Page }) => {
             </details>
           )}
           <Slot />
-          {/* The body is the repository's Markdown; the end marker tells the
-              site check where authored text stops and chrome resumes. */}
-          <div class="prose" data-prose dangerouslySetInnerHTML={page.html} />
-          <template data-prose-end />
+          {!props.hideProse && (
+            <>
+              {/* The body is the repository's Markdown; the end marker tells the
+                  site check where authored text stops and chrome resumes. */}
+              <div class="prose" data-prose dangerouslySetInnerHTML={page.html} />
+              <template data-prose-end />
+            </>
+          )}
           <footer class="doc-footer" data-pagefind-ignore>
             <nav class="pager" aria-label="Previous and next">
               {page.prev ? (

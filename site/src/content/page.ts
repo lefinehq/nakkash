@@ -34,13 +34,22 @@ export async function pageAt(route: string): Promise<Page | undefined> {
   const group = navGroup?.title;
   // The status line shows only where the group asks for it.
   const status = navGroup?.status ?? false;
+  const isGallery = doc.route === "/docs/guide/gallery/";
   const page: Page = {
     route: doc.route,
     title: doc.title,
     status: status ? doc.status : undefined,
     date: status ? doc.date : undefined,
-    description: doc.description,
-    toc: doc.toc,
+    description: isGallery
+      ? "Five flagship motion films and four vertical reels rendered natively by nakkash."
+      : doc.description,
+    toc: isGallery
+      ? [
+          { level: 2, id: "showcase-films", text: "Showcase films" },
+          { level: 2, id: "short-reels", text: "Short reels" },
+          { level: 2, id: "render-one-yourself", text: "Render one yourself" },
+        ]
+      : doc.toc,
     html: filmsForGifs(doc.html),
     editUrl: doc.editUrl,
     sourceUrl: doc.sourceUrl,

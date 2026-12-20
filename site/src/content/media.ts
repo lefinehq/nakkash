@@ -16,6 +16,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
+import { asset } from "./asset";
 import { REPO_ROOT, routeOf } from "./repo";
 import { site } from "../../site.config";
 
@@ -41,6 +42,7 @@ const SOURCES = [
 ];
 
 const FALLBACK = "site/public/media/made";
+const SHOWCASE_MEDIA = "site/public/media/showcase";
 
 /** Width and height of a JPEG, PNG or GIF, read from its header. */
 export function imageSize(path: string): [number, number] | undefined {
@@ -84,9 +86,13 @@ function filmFor(dir: string, name: string): Pick<Film, "poster" | "mp4" | "webm
     const [w, h] = size(base + poster);
     return { poster: at + poster, mp4: `${at}.mp4`, webm: have(`${base}.webm`) ? `${at}.webm` : undefined, w, h };
   }
+  if (have(`${SHOWCASE_MEDIA}/${name}-960.mp4`) && have(`${SHOWCASE_MEDIA}/${name}.webp`)) {
+    const [w, h] = size(`${SHOWCASE_MEDIA}/${name}.webp`);
+    return { poster: asset(`/media/showcase/${name}.webp`), mp4: asset(`/media/showcase/${name}-960.mp4`), w, h };
+  }
   if (have(`${FALLBACK}/${name}.mp4`) && have(`${FALLBACK}/${name}.jpg`)) {
     const [w, h] = size(`${FALLBACK}/${name}.jpg`);
-    return { poster: `/media/made/${name}.jpg`, mp4: `/media/made/${name}.mp4`, w, h };
+    return { poster: asset(`/media/made/${name}.jpg`), mp4: asset(`/media/made/${name}.mp4`), w, h };
   }
   if (have(`${base}.gif`)) {
     const [w, h] = size(`${base}.gif`);
