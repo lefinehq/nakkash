@@ -709,47 +709,53 @@ const CC_OPACITY_MAPS: &[(i64, &str)] = &[
     (5, "fade-in-out"),
 ];
 const CC_WORLD_RATE: f64 = 12.0;
+/// The particle world's animations by the project's codes: its menu read
+/// in order, each separator taking a code. `Fractal Uni` (14) is not
+/// established, so it is reported.
 const CC_WORLD_ANIMATIONS: &[(i64, &str)] = &[
     (1, "explosive"),
     (2, "direction-axis"),
-    (3, "twirl"),
-    (4, "twirly"),
-    (5, "vortex"),
-    (6, "fire"),
-    (7, "jet-sideways"),
-    (8, "cone-axis"),
-    (9, "viscous"),
-    (10, "fractal-explosive"),
-    (11, "fractal-omni"),
+    (3, "cone-axis"),
+    (5, "viscous"),
+    (6, "twirl"),
+    (7, "twirly"),
+    (8, "vortex"),
+    (9, "fire"),
+    (11, "jet-sideways"),
+    (13, "fractal-omni"),
 ];
+/// The particle world's particle types by the project's codes, its menu
+/// read in order, each separator taking a code: the flat polygons as the
+/// polygon they show, the lenses as one lens and the textured shapes as a
+/// textured quad. `Darken&Faded Sphere` (6) and `Textured TriPolygon` (13)
+/// are not established, so they are reported.
 const CC_WORLD_SHAPES: &[(i64, &str)] = &[
     (1, "line"),
     (2, "star"),
-    (3, "cube"),
     (4, "sphere"),
     (5, "faded-sphere"),
-    (6, "faded-sphere"),
     (7, "bubble"),
-    (8, "lens"),
-    (9, "lens"),
-    (10, "lens"),
+    (9, "tri-polygon"),
+    (10, "quad-polygon"),
     (11, "tri-polygon"),
     (12, "quad-polygon"),
-    (13, "quad-polygon"),
-    (14, "tri-polygon"),
-    (15, "cube"),
+    (14, "textured-quad"),
+    (15, "tri-polygon"),
     (16, "cube"),
+    (18, "lens"),
+    (19, "lens"),
+    (20, "lens"),
+    (21, "lens"),
+    (22, "lens"),
+    (24, "textured-quad"),
     (25, "textured-quad"),
     (26, "textured-quad"),
-    (27, "textured-quad"),
 ];
-const CC_WORLD_COLOR_MAPS: &[(i64, &str)] = &[
-    (1, "custom"),
-    (2, "birth-to-death"),
-    (3, "origin-constant"),
-    (4, "birth-to-death"),
-    (5, "birth-to-death"),
-];
+/// The particle world's colour maps by the project's codes. `Origin to
+/// Death` (3) and `Birth to Origin` (4) are not established, so they are
+/// reported.
+const CC_WORLD_COLOR_MAPS: &[(i64, &str)] =
+    &[(1, "custom"), (2, "birth-to-death"), (5, "origin-constant")];
 const CC_TRANSFERS: &[(i64, &str)] = &[(1, "over"), (2, "screen"), (3, "add")];
 const MAP_LEVELS: &[(i64, &str)] = &[
     (1, "red"),

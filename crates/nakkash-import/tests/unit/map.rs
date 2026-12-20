@@ -2078,6 +2078,70 @@ mod effects {
         assert_eq!(what, ["a `mode` the scene does not have"]);
     }
 
+    /// The particle world reads its animation, particle type and colour
+    /// map by its own menus, separators counted: a project's textured disc
+    /// is 25, past the 22 entries the type's menu has without them.
+    #[test]
+    fn a_particle_world_reads_its_menus_with_their_separators() {
+        let one = |animation: f64, shape: f64, colors: f64| {
+            group(
+                "CC Particle World",
+                vec![
+                    Child::Property(number("CC Particle World-0004", 2.0)),
+                    Child::Property(number("CC Particle World-0015", animation)),
+                    Child::Property(number("CC Particle World-0023", shape)),
+                    Child::Property(number("CC Particle World-0028", colors)),
+                ],
+            )
+        };
+        let import = imported(vec![
+            one(3.0, 5.0, 5.0),
+            one(11.0, 25.0, 1.0),
+            one(7.0, 12.0, 2.0),
+            one(13.0, 15.0, 2.0),
+            // A separator of each menu, then entries not established.
+            one(4.0, 3.0, 3.0),
+            one(14.0, 6.0, 4.0),
+        ])
+        .expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        let settings = |i: usize| {
+            ["animation", "shape", "color-map"].map(|key| fx[i][key].as_str().unwrap_or("-"))
+        };
+        assert_eq!(
+            settings(0),
+            ["cone-axis", "faded-sphere", "origin-constant"],
+            "{fx}"
+        );
+        assert_eq!(
+            settings(1),
+            ["jet-sideways", "textured-quad", "custom"],
+            "{fx}"
+        );
+        assert_eq!(
+            settings(2),
+            ["twirly", "quad-polygon", "birth-to-death"],
+            "{fx}"
+        );
+        assert_eq!(
+            settings(3),
+            ["fractal-omni", "tri-polygon", "birth-to-death"],
+            "{fx}"
+        );
+        assert_eq!(settings(4), ["-", "-", "-"], "{fx}");
+        assert_eq!(settings(5), ["-", "-", "-"], "{fx}");
+        let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
+        assert_eq!(
+            what,
+            [
+                "a `animation` the scene does not have",
+                "a `color-map` the scene does not have",
+                "a `shape` the scene does not have",
+            ],
+            "{fx}"
+        );
+    }
+
     /// Each generator reads its blending mode by its own menu: fractal
     /// noise has no colour mode, and the grid's third is a stencil.
     #[test]
