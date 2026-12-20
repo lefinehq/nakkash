@@ -50,7 +50,7 @@ Five finished films made with nakkash sit between the hero and the loop ("What y
 - The four Wojak reels (2026-12-20): the 15 s cuts in `nakkash-launch-state/media/nakkash-wojak-reels`, 9:16. Their card loop is `<id>-540.mp4` (no audio); `<id>-1080.mp4` keeps the voice-over and music (AAC 128k) and the open view plays it with sound, tall, the info beside it. `REELS` in `showcase.ts`.
 - The captions carry no figures, so nothing needs the ledger; a film name with a digit would need a ledger entry whose source is in the repository.
 
-The first showcase (placeholder cards for the repository's example scenes, the `/gallery/` route with chips and filter, `scenes.ts`, `SceneCard`, the card-to-detail view in `core.js`, the ledger entries `scenes.count` and `scene.social-916`) was removed on 2026-12-20; commit `45d2c1f0` is the last one with it. The docs pages that show the examples' films (`src/content/media.ts`, `public/media/made/`) were not touched.
+The first showcase (placeholder cards for the repository's example scenes, the `/gallery/` route with chips and filter, `scenes.ts`, `SceneCard`, the card-to-detail view in `core.js`, the ledger entries `scenes.count` and `scene.social-916`) was removed on 2026-12-20; commit `45d2c1f0` is the last one with it. The legacy preview media (`public/media/made/`, `docs/media/examples/`) was removed the same day, and `/docs/guide/gallery/` now renders the five flagship films and four vertical reels (`components/docs/gallery.tsx`).
 
 ## The end of the home page (2026-12-20)
 

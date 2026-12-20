@@ -78,7 +78,7 @@ export const DocsGallery = component$(() => {
         </h2>
         <p class="dg-copy">
           Five flagship motion films rendered natively by nakkash. See{" "}
-          <a href="/docs/examples/showcase/">Showcase sequences</a> for scene files and local rendering.
+          <a href="/docs/examples/showcase/">Flagship showcases</a> for scene files and local rendering.
         </p>
 
         <div class="dg-films">

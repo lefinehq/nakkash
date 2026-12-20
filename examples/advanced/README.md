@@ -22,8 +22,6 @@ nakkash render examples/advanced/<scene>.json --out <scene>.mp4
 
 ## Kinetic typography
 
-![Kinetic typography](../../docs/media/examples/kinetic-type.gif)
-
 [`kinetic-type.json`](kinetic-type.json), 10 s. A short manifesto about letters: "Every letter has a job", then ENTER, HOLD and LEAVE each doing what the word says, then "Motion is meaning." filling in from its outline.
 
 - **Text animators** with `range` selectors by `char`, `char-no-space` and `word`. An entrance and an exit on the same text are two animators, so each starts from rest.
@@ -35,8 +33,6 @@ nakkash render examples/advanced/<scene>.json --out <scene>.mp4
 - A trim-path underline and a radial `ramp` backdrop.
 
 ## Shape design
-
-![Shape design](../../docs/media/examples/shape-mark.gif)
 
 [`shape-mark.json`](shape-mark.json), 7 s. A mark builds itself: a ring draws on, 24 ticks count in around it, a crescent is cut from a disc, a rounded triangle turns into place, and a ripple spreads out once. Then the wordmark is wiped in and the tagline is revealed.
 
@@ -72,9 +68,7 @@ nakkash render examples/advanced/<scene>.json --out <scene>.mp4
 
 ## Camera and depth
 
-![Camera and depth](../../docs/media/examples/camera-depth.gif)
-
-[`camera-depth.json`](camera-depth.json), 8 s (the GIF shows the first 5 s). Dusk over four ridges. The camera moves in and across while it keeps looking at one point, so each ridge slides past the others at its own speed.
+[`camera-depth.json`](camera-depth.json), 8 s. Dusk over four ridges. The camera moves in and across while it keeps looking at one point, so each ridge slides past the others at its own speed.
 
 - **`3d` layers** at depths from 300 to 3200 px, with the near ridges drawn in front of the far ones.
 - **A `camera`** whose `position` and `z` move over the whole clip with `in-out-sine`. It keeps looking at a fixed `target`, which turns it gently, and it rolls slightly through `orient`.
@@ -84,8 +78,6 @@ nakkash render examples/advanced/<scene>.json --out <scene>.mp4
 - The ridges are smooth curves: no join between two curves turns.
 
 ## Product and UI reveal
-
-![Product and UI reveal](../../docs/media/examples/ui-reveal.gif)
 
 [`ui-reveal.json`](ui-reveal.json), 8 s. A weekly-summary card comes into focus beside its headline. A bar chart grows and its rows slide in, a sheen crosses the card, and two call-outs pop out at its corners. Later the chart moves on to new numbers.
 
@@ -110,8 +102,6 @@ nakkash render examples/advanced/<scene>.json --out <scene>.mp4
 To pin onto real footage instead, give the video layer a `tracks` entry with the phone's `corners` on its first frame, run `nakkash ml bake` and `nakkash ml track scene.json <video>.tracks[phone] --to phone --corners`, and keep only the `ui` layer.
 
 ## Programmable variants
-
-![Four variants of one master](../../docs/media/examples/variants.gif)
 
 [`variants/master.json`](variants/master.json) and [`variants/batch.json`](variants/batch.json), 6 s each. One master announcement, and a batch that makes four variants from it: the original, new copy and colours, a square cut and a 9:16 cut.
 

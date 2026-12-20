@@ -1,16 +1,7 @@
 /**
- * The films the site shows besides the hero, read at build time from the
- * repository itself, so a new showcase appears on the site the day it
- * merges, with no change here:
- *
- * - the entries are the `## ` sections of `examples/showcase/README.md`
- *   and `examples/advanced/README.md`, in their order: each section's
- *   first image names the film (`docs/media/<dir>/<name>.gif`), its
- *   first link to a `.json` file or folder names the scene;
- * - a film plays from `docs/media/<dir>/<name>.mp4` (and `.webm`) when the
- *   repository has one, with the poster beside it (`.jpg`, `.webp` or
- *   `.png`); else from the H.264 copy in `site/public/media/made/`; else
- *   the GIF is shown as an image.
+ * Resolves showcase GIFs embedded in `examples/showcase/README.md` to their
+ * lighter H.264 960p loops and WebP posters in `site/public/media/showcase/`
+ * at build time (`page.ts`), while GitHub keeps rendering the GIF.
  *
  * Server-side only.
  */
@@ -28,7 +19,7 @@ export type Film = {
   sceneUrl: string;
   /** The docs page that describes it, with its anchor. */
   page: string;
-  group: "showcase" | "advanced";
+  group: "showcase";
   poster: string;
   mp4?: string;
   webm?: string;
@@ -36,15 +27,10 @@ export type Film = {
   h: number;
 };
 
-const SOURCES = [
-  { readme: "examples/showcase/README.md", group: "showcase" as const },
-  { readme: "examples/advanced/README.md", group: "advanced" as const },
-];
-
-const FALLBACK = "site/public/media/made";
+const SOURCES = [{ readme: "examples/showcase/README.md", group: "showcase" as const }];
 const SHOWCASE_MEDIA = "site/public/media/showcase";
 
-/** Width and height of a JPEG, PNG or GIF, read from its header. */
+/** Width and height of a JPEG, PNG, GIF or WebP, read from its header. */
 export function imageSize(path: string): [number, number] | undefined {
   const b = readFileSync(path);
   if (b[0] === 0x89 && b[1] === 0x50) return [b.readUInt32BE(16), b.readUInt32BE(20)];
@@ -90,10 +76,6 @@ function filmFor(dir: string, name: string): Pick<Film, "poster" | "mp4" | "webm
     const [w, h] = size(`${SHOWCASE_MEDIA}/${name}.webp`);
     return { poster: asset(`/media/showcase/${name}.webp`), mp4: asset(`/media/showcase/${name}-960.mp4`), w, h };
   }
-  if (have(`${FALLBACK}/${name}.mp4`) && have(`${FALLBACK}/${name}.jpg`)) {
-    const [w, h] = size(`${FALLBACK}/${name}.jpg`);
-    return { poster: asset(`/media/made/${name}.jpg`), mp4: asset(`/media/made/${name}.mp4`), w, h };
-  }
   if (have(`${base}.gif`)) {
     const [w, h] = size(`${base}.gif`);
     return { poster: `${at}.gif`, w, h };
@@ -103,7 +85,7 @@ function filmFor(dir: string, name: string): Pick<Film, "poster" | "mp4" | "webm
 
 let cache: Film[] | undefined;
 
-/** Every film the examples' READMEs show, showcase first. */
+/** Every flagship showcase film listed in `examples/showcase/README.md`. */
 export function gallery(): Film[] {
   if (cache) return cache;
   const out: Film[] = [];
@@ -135,26 +117,4 @@ export function gallery(): Film[] {
   }
   cache = out;
   return out;
-}
-
-/** The first film whose name holds one of the words, not taken yet. */
-export function pick(films: Film[], words: string[], taken: Set<string>): Film | undefined {
-  for (const w of words) {
-    const f = films.find((x) => !taken.has(x.id) && (x.id.includes(w) || x.title.toLowerCase().includes(w)));
-    if (f) {
-      taken.add(f.id);
-      return f;
-    }
-  }
-  return undefined;
-}
-
-/** The first short layer line of a repository scene file, if it has one. */
-export function sceneLine(scene: string): string | undefined {
-  const path = join(REPO_ROOT, scene);
-  if (!scene.endsWith(".json") || !existsSync(path)) return undefined;
-  return readFileSync(path, "utf8")
-    .split("\n")
-    .map((l) => l.trim().replace(/,$/, ""))
-    .find((l) => l.startsWith('{"id"') && l.length <= 96 && !/[·•]/.test(l));
 }
