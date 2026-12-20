@@ -139,10 +139,10 @@ pub(super) struct Out {
     pub lines: Option<Vec<ComposedLine>>,
     /// Where it holds values the project stores, for an export.
     pub marks: Marks,
-    /// The keys of items of the same kind that go before it, each a step of
+    /// The items of the same kind that go before it, each a step of
     /// one effect the scene writes as several, such as a levels effect's
     /// channels before its RGB levels.
-    pub before: Vec<Map<String, Json>>,
+    pub before: Vec<Out>,
 }
 
 impl Out {
@@ -266,7 +266,13 @@ impl Walk<'_> {
             To::Setting(..) | To::Settings(..) => baked.and_then(held_number),
             _ => None,
         };
-        if baked.is_some() && held.is_none() && !matches!(row.to, To::Prop(_) | To::Split(..)) {
+        if baked.is_some()
+            && held.is_none()
+            && !matches!(
+                row.to,
+                To::Prop(_) | To::Split(..) | To::ChannelLevel(..)
+            )
+        {
             self.mapping.unsupported(
                 &place.at,
                 "an expression on a property the scene does not animate (its value is kept)",
@@ -443,13 +449,36 @@ impl Walk<'_> {
                 // Each channel first, then RGB, as the effect applies them.
                 for (channel, set) in levels::CHANNELS[1..].iter().zip(&channels) {
                     if *set != levels::IDENTITY {
-                        let mut keys = set_keys(set);
-                        keys.insert("channel".into(), json!(channel));
-                        out.before.push(keys);
+                        let mut step = Out {
+                            keys: set_keys(set),
+                            ..Default::default()
+                        };
+                        step.keys.insert("channel".into(), json!(channel));
+                        out.before.push(step);
                     }
                 }
                 out.keys.extend(set_keys(&rgb));
                 self.mapping.count(name, Fate::Mapped);
+            }
+            To::ChannelLevel(channel, target) => {
+                let mut step = Out::default();
+                self.put_value(row, (property, baked), (target, None), sink, &mut step, place);
+                if !step.keys.is_empty() || !step.anim.is_empty() {
+                    let entry = if let Some(existing) = out
+                        .before
+                        .iter_mut()
+                        .find(|b| b.keys.get("channel") == Some(&json!(channel)))
+                    {
+                        existing
+                    } else {
+                        let mut created = Out::default();
+                        created.keys.insert("channel".into(), json!(channel));
+                        out.before.push(created);
+                        out.before.last_mut().expect("just pushed channel step")
+                    };
+                    entry.keys.extend(step.keys);
+                    entry.anim.extend(step.anim);
+                }
             }
             To::HueSaturation => self.put_hue_saturation(name, property, sink, out, place),
             To::Stops => self.put_stops(name, property, sink, out, place),
@@ -1101,6 +1130,7 @@ impl Walk<'_> {
         let steps = before.into_iter().map(|mut step| {
             let primary = match scene_kind.primary {
                 Primary::Property(name) => step
+                    .keys
                     .remove(name)
                     .or_else(|| sink.registry.target(name).and_then(rest_json))
                     .unwrap_or(Json::Null),
@@ -1108,7 +1138,7 @@ impl Walk<'_> {
             };
             let mut keys = Map::new();
             keys.insert(kind.item.into(), primary);
-            keys.extend(step);
+            keys.extend(step.finish());
             keys
         });
         let mut items: Vec<_> = steps.chain([keys]).collect();

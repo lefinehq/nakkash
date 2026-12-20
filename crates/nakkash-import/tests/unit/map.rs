@@ -3446,6 +3446,62 @@ mod effects {
         );
     }
 
+    #[test]
+    fn pro_levels_maps_histogram_and_individual_channel_controls() {
+        use crate::map::levels::IDENTITY;
+        use crate::{Interpolation, Keyframe};
+        let key = |time: f64, n: f64| Keyframe {
+            time,
+            value: Value::Number(n),
+            in_interpolation: Interpolation::Linear,
+            out_interpolation: Interpolation::Linear,
+            in_ease: Vec::new(),
+            out_ease: Vec::new(),
+            spatial: None,
+            continuous: false,
+            auto_bezier: false,
+            roving: false,
+        };
+        let data = crate::map::levels::tests::data(0, [IDENTITY; 5]);
+        let effect = group(
+            "ADBE Pro Levels2",
+            vec![
+                Child::Property(property(
+                    "ADBE Pro Levels2-0002",
+                    Stream::Static(Value::Data(data)),
+                )),
+                Child::Property(property(
+                    "ADBE Pro Levels2-0008",
+                    Stream::Static(Value::Number(0.51)),
+                )),
+                Child::Property(property(
+                    "ADBE Pro Levels2-0011",
+                    Stream::Static(Value::Number(0.1)),
+                )),
+                Child::Property(property(
+                    "ADBE Pro Levels2-0036",
+                    Stream::Animated(vec![key(0.0, 0.2), key(1.0, 0.9)]),
+                )),
+            ],
+        );
+        let import = imported(vec![effect]).expect("imports");
+        assert!(
+            import.mapping.unsupported.is_empty(),
+            "{:?}",
+            import.mapping.unsupported
+        );
+        assert_eq!(
+            import.json["layers"][0]["fx"][0],
+            json!({"levels":1,"input-black":0.1,"channel":"red"})
+        );
+        assert_eq!(import.json["layers"][0]["fx"][1]["channel"], json!("alpha"));
+        assert!(import.json["layers"][0]["fx"][1]["anim"]["output-white"].is_array());
+        assert_eq!(
+            import.json["layers"][0]["fx"][2],
+            json!({"levels":1,"output-white":0.51})
+        );
+    }
+
     /// A 200 by 100 comp holding a 300 by 200 adjustment solid with the
     /// effect groups `effects`, imported.
     fn adjusting(effects: Vec<Group>) -> Import {

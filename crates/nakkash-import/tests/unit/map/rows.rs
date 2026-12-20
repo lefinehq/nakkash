@@ -84,6 +84,20 @@ fn check(
                 );
             });
         }
+        To::ChannelLevel(channel, target) => {
+            assert!(
+                registry.target(target).is_some(),
+                "{at}: `{}` writes the channel level `{target}`, which `{}` lacks",
+                row.match_name,
+                registry.kind
+            );
+            let channels = kind.and_then(|kind| kind.setting("channel"));
+            assert!(
+                channels.is_some_and(|setting| setting.choices.contains(&channel)),
+                "{at}: `{}` writes the channel `{channel}`, which is no `channel`",
+                row.match_name
+            );
+        }
         To::Input => assert!(
             kind.is_some_and(|kind| kind.input.is_some()),
             "{at}: `{}` names a layer, which its kind does not read",
