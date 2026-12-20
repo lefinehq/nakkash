@@ -1,0 +1,1 @@
+- `add-noise` spreads its amount across both sides, half up and half down, so a 7 % noise moves levels by at most 3.5 % either way, as the reference renders measure through their encoder; noisy samples draw closer to them (m559's content error 0.0214 → 0.0135) ([D198](docs/design/decisions/D198-noise-spreads-its-amount-across-both-sides.md)).

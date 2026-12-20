@@ -32,9 +32,11 @@ use std::hash::Hash;
 use siphasher::sip128::{Hasher128, SipHasher13};
 use vello_cpu::kurbo::{Affine, BezPath, PathEl, Point, Rect};
 
+use crate::echo::EchoSample;
 use crate::homography::Homography;
 use crate::list::{
-    Clip, GlyphDraw, ImageDraw, Layer, LayerMask, Matte, Node, PathDraw, Projection,
+    Clip, Finish, GlyphDraw, ImageDraw, InsetFinish, InsetSource, Layer, LayerMask, Matte, Node,
+    OutlineFinish, PathDraw, Projection, ShadowFinish,
 };
 use crate::style::{Color, DrawStyle, Gradient, GradientShape, Paint, StrokeStyle};
 
@@ -508,6 +510,7 @@ impl Identities {
             clip,
             masks,
             effects,
+            finishes,
             children,
             isolate,
             matte,
@@ -527,6 +530,19 @@ impl Identities {
         let inputs: Vec<Option<Id>> = effects
             .iter()
             .map(|effect| effect.input().map(|input| self.node(input)))
+            .collect();
+        let echo_ids: Vec<Vec<Option<Id>>> = effects
+            .iter()
+            .map(|effect| {
+                effect
+                    .echoes()
+                    .iter()
+                    .map(|sample| match sample {
+                        EchoSample::Node(node) => Some(self.node(node)),
+                        EchoSample::Empty | EchoSample::Current => None,
+                    })
+                    .collect()
+            })
             .collect();
         let matte = matte
             .as_ref()
@@ -564,9 +580,76 @@ impl Identities {
             h.f32(*expand);
         });
         h.u64(effects.len() as u64);
-        for (effect, input) in effects.iter().zip(&inputs) {
-            effect.ident(&mut h, *input);
+        for ((effect, input), echoes) in effects.iter().zip(&inputs).zip(&echo_ids) {
+            effect.ident(&mut h, *input, echoes);
         }
+        h.all(finishes, |h, finish| match finish {
+            Finish::Shadow(ShadowFinish {
+                color,
+                opacity,
+                direction,
+                distance,
+                size,
+                spread,
+                noise,
+                mode,
+                knockout,
+            }) => {
+                h.u8(0);
+                h.color(*color);
+                h.f32(*opacity);
+                h.f32(*direction);
+                h.f32(*distance);
+                h.f32(*size);
+                h.f32(*spread);
+                h.f32(*noise);
+                h.plain(mode);
+                h.bool(*knockout);
+            }
+            Finish::Inset(InsetFinish {
+                source,
+                color,
+                opacity,
+                size,
+                choke,
+                noise,
+                mode,
+            }) => {
+                h.u8(1);
+                match source {
+                    InsetSource::Moved {
+                        direction,
+                        distance,
+                    } => {
+                        h.u8(0);
+                        h.f32(*direction);
+                        h.f32(*distance);
+                    }
+                    InsetSource::Edge => h.u8(1),
+                    InsetSource::Center => h.u8(2),
+                }
+                h.color(*color);
+                h.f32(*opacity);
+                h.f32(*size);
+                h.f32(*choke);
+                h.f32(*noise);
+                h.plain(mode);
+            }
+            Finish::Outline(OutlineFinish {
+                color,
+                opacity,
+                size,
+                position,
+                mode,
+            }) => {
+                h.u8(2);
+                h.color(*color);
+                h.f32(*opacity);
+                h.f32(*size);
+                h.plain(position);
+                h.plain(mode);
+            }
+        });
         h.id_of(children);
         h.bool(*isolate);
         h.option(matte.as_ref(), |h, (source, mode)| {

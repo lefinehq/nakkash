@@ -28,8 +28,12 @@ mod crossing;
 mod cycle;
 mod directional;
 mod distort;
+mod echo;
 mod effect;
+mod emboss;
 mod extract;
+mod extrude;
+mod finish;
 mod generate;
 mod grain;
 mod homography;
@@ -63,12 +67,13 @@ mod solid;
 mod sound;
 mod sphere;
 mod starfield;
+mod stroke;
 mod style;
 pub mod taper;
 mod total;
 mod vector;
 
-pub use accel::{Accelerator, Amount, Resident, Share, Tally, Texels, project_on_cpu};
+pub use accel::{Accelerator, Amount, DeviceHeld, Resident, Share, Tally, Texels, project_on_cpu};
 pub use blend::{BLEND_MODES, BlendMode, BlendSpec};
 pub use blur::Edges;
 pub use blur::{FindEdges, Minimax, MinimaxChannel, MinimaxOperation, Sharpen};
@@ -87,14 +92,18 @@ pub use distort::{
     Tiling, Turbulence, TurbulentDisplace, WARP_PIECES, WarpMesh, WavePinning, WaveShape, WaveWarp,
     Wrap, distortion_box,
 };
+pub use echo::EchoSample;
 pub use effect::{
     Apply, Curve, Drawing, EFFECTS, Effect, EffectContext, EffectSpec, Growth, Input, Move,
     ParamSpec, ParamType, ParamValue, Reach, Space,
 };
+pub use emboss::Emboss;
 pub use extract::{EXTRACT_LEVELS, Extract};
+pub use finish::SIGMA_PER_SHADOW_SIZE;
 pub use generate::{
     BLOCK_SEED, Beam, BeamStroke, BlockDissolve, FourColor, Fractal, FractalNoise, GridLines,
-    IrisWipe, LinearWipe, NOISE_CELL, NoiseKind, Overflow, Ramp, VenetianBlinds,
+    IrisWipe, LinearWipe, NOISE_CELL, NoiseKind, Overflow, RAMP_SCATTER_DIVISOR, RAMP_SCATTER_SEED,
+    Ramp, VenetianBlinds,
 };
 pub use homography::Homography;
 pub use identity::{frame_identity, reused as drawings_reused, verify_hit};
@@ -103,8 +112,9 @@ pub use key::{ColorKey, Match, SOFTNESS_REACH};
 pub use lens::{IRIS_ROWS, Iris, LensBlur, LensMap, Level as LensLevel, Row as IrisRow};
 pub use light::Bevel;
 pub use list::{
-    Blending, Clip, Frame, Glyph, GlyphDraw, ImageDraw, Layer, LayerMask, MaskMode, Matte,
-    MatteMode, Node, PathDraw, Projection, Shared,
+    Blending, Clip, Finish, Frame, Glyph, GlyphDraw, ImageDraw, InsetFinish, InsetSource, Layer,
+    LayerMask, MaskMode, Matte, MatteMode, Node, OutlineFinish, OutlinePosition, PathDraw,
+    Projection, ShadowFinish, Shared,
 };
 pub use mask::{MaskCoverage, MaskStep, SIGMA_PER_FEATHER, combine_on_cpu};
 pub use mosaic::{BlockColor, Cells, MOST_BLOCKS, Mosaic, OUTSIDE};
@@ -117,16 +127,17 @@ pub use plan::{
 };
 pub use projected::{Filter, Landing};
 pub use radial::{
-    Fade as RadialFade, RadialBlur, RadialKind, Rays, Ring, Rings, Stretch as RadialStretch,
+    FAST_RADIAL_STEP, Fade as RadialFade, FastRadialMode, RadialBlur, RadialKind, Rays, Ring,
+    Rings, Stretch as RadialStretch,
 };
 pub use render::{Quality, RenderOptions, Simd, render, render_on, render_with, simd_level};
-pub use roughen::{RoughenEdgeType, RoughenEdges};
+pub use roughen::{RoughenEdge, RoughenEdges};
 pub use solid::{PROFILES, Profile, SolidDraw, profile_index};
 pub use sound::{Heard, level};
 pub use sphere::SphereDraw;
 pub use style::{
-    CAPS, Cap, Color, Dashes, DrawStyle, FILL_RULES, FillRule, Gradient, GradientShape, JOINS,
-    Join, Paint, Stop, StrokeStyle, WIDTH_SPACES, WidthSpace,
+    CAPS, Cap, Color, Dashes, DrawStyle, FILL_RULES, FINEST_DASH_PERIOD, FillRule, Gradient,
+    GradientShape, JOINS, Join, Paint, Stop, StrokeStyle, WIDTH_SPACES, WidthSpace,
 };
 pub use taper::{TAPER_UNITS, Taper, TaperEnd, TaperUnits, WAVE_UNITS, Wave, WaveUnits};
 pub use total::{Total, TotalPiece};

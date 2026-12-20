@@ -346,7 +346,10 @@ enum Command {
         /// Write nothing: print each frame's SHA-256, of its RGBA bytes as
         /// a PNG would hold them, one line a frame in frame order. For
         /// comparing renders bit for bit without wearing a disk.
-        #[arg(long, conflicts_with_all = ["out", "codec", "video_quality"])]
+        #[arg(
+            long,
+            conflicts_with_all = ["out", "codec", "video_quality", "video_bitrate", "video_size"]
+        )]
         digest: bool,
         /// How colours are computed: `precise` for delivered frames, `fast`
         /// for previews.
@@ -357,8 +360,9 @@ enum Command {
         /// such frame by up to a level.
         #[arg(long)]
         dither: bool,
-        /// The codec of a video file; the first this build has of H.264 and
-        /// AV1 when not given.
+        /// The codec of a video file; when not given, H.264 where this
+        /// machine encodes it (the system's encoder, or the library `nakkash
+        /// codecs fetch` keeps), else AV1.
         #[arg(long, value_parser = PossibleValuesParser::new(<Codec as VariantNames>::VARIANTS))]
         codec: Option<String>,
         /// What a video file is for: `draft` to check timing, `web` to
@@ -368,6 +372,18 @@ enum Command {
             value_parser = PossibleValuesParser::new(<VideoQuality as VariantNames>::VARIANTS)
         )]
         video_quality: Option<String>,
+        /// Aim a video file's frames at this many bits a second on average,
+        /// `2.5M` or `800k`, instead of the quality's constant quality; the
+        /// quality then sets how hard the encoder works and the finest it
+        /// encodes. Without it, each quality holds noise such as film grain
+        /// under a ceiling of its own (D208).
+        #[arg(long, value_name = "RATE", conflicts_with = "video_size")]
+        video_bitrate: Option<String>,
+        /// Aim a video file at this size, `3MB` or `800KB`, sound and
+        /// container included: the bitrate that fills it over the frames
+        /// drawn, as `--video-bitrate` takes it (D208).
+        #[arg(long, value_name = "SIZE")]
+        video_size: Option<String>,
         /// Hand compositing and the heaviest effects to the GPU, for a
         /// faster preview that approximates the CPU's frames (D74). A
         /// machine without a hardware GPU says so and draws on the CPU.
@@ -451,6 +467,16 @@ enum Command {
         /// The ledger and the printed lines do not change.
         #[arg(long, value_name = "FILE")]
         report: Option<PathBuf>,
+        /// Draw each sample's frames on a GPU opened for it alone, its masks
+        /// on the CPU (D183): the ledger notes, per sample, how many frames
+        /// the GPU drew and how many were drawn again on the CPU after a
+        /// device error. A content error more than one 8-bit level from the
+        /// ledger's, either way, fails the run; compare with the CPU ledger
+        /// of the same commit. Refused with `--record`, `--reuse` and
+        /// `--report`, which hold the CPU's frames (D94); a sample with no GPU
+        /// is not measured.
+        #[arg(long, conflicts_with_all = ["record", "reuse", "report"])]
+        gpu: bool,
         /// Prepare each sample into `DIR/<id>/` instead of measuring it:
         /// import it and build its lists, draw nothing and open no
         /// reference frame, and write `scene.json` and `sample.json` as a
@@ -460,7 +486,7 @@ enum Command {
         #[arg(
             long,
             value_name = "DIR",
-            conflicts_with_all = ["ledger", "work", "images", "record", "reuse", "report"]
+            conflicts_with_all = ["ledger", "work", "images", "record", "reuse", "report", "gpu"]
         )]
         prepare: Option<PathBuf>,
     },
@@ -618,6 +644,12 @@ enum Command {
         #[command(subcommand)]
         command: FontsCommand,
     },
+    /// Codec libraries: fetch the H.264 library where the system has no
+    /// encoder of its own, and list what is kept (D184).
+    Codecs {
+        #[command(subcommand)]
+        command: commands::codecs::CodecsCommand,
+    },
     /// Learned models: fetch and check them, then preview and bake what a
     /// scene asks of them (D80).
     #[cfg(feature = "ml")]
@@ -698,7 +730,7 @@ impl Command {
             Command::Ml { command } => command.file(),
             Command::Skill { command } => return command.file(),
             Command::Fuzz { command } => return command.file(),
-            Command::Probe => return None,
+            Command::Probe | Command::Codecs { .. } => return None,
         })
     }
 }
@@ -829,20 +861,27 @@ fn main() -> ExitCode {
             dither,
             codec,
             video_quality,
+            video_bitrate,
+            video_size,
             gpu,
             digest,
-        } => commands::render::Encoding::named(codec.as_deref(), video_quality.as_deref())
-            .and_then(|encoding| {
-                commands::render::run(
-                    &scene,
-                    frames.or(frame.map(commands::render::Frames::one)),
-                    out.as_deref().filter(|_| !digest),
-                    quality.into(),
-                    dither,
-                    encoding,
-                    commands::render::Backend::from_flag(gpu),
-                )
-            }),
+        } => commands::render::Encoding::named(
+            codec.as_deref(),
+            video_quality.as_deref(),
+            video_bitrate.as_deref(),
+            video_size.as_deref(),
+        )
+        .and_then(|encoding| {
+            commands::render::run(
+                &scene,
+                frames.or(frame.map(commands::render::Frames::one)),
+                out.as_deref().filter(|_| !digest),
+                quality.into(),
+                dither,
+                encoding,
+                commands::render::Backend::from_flag(gpu),
+            )
+        }),
         Command::Diff {
             scene,
             reference,
@@ -881,6 +920,7 @@ fn main() -> ExitCode {
             record_cap,
             reuse,
             report,
+            gpu,
             prepare: None,
         } => commands::fidelity::run(&commands::fidelity::Args {
             manifest: &manifest,
@@ -892,6 +932,7 @@ fn main() -> ExitCode {
             record: record.as_deref().zip(record_cap),
             reuse: reuse.as_deref(),
             report: report.as_deref(),
+            gpu,
         }),
         Command::Frames {
             sample,
@@ -981,6 +1022,7 @@ fn main() -> ExitCode {
         ),
         Command::Probe => commands::probe::run(),
         Command::Skill { command } => command.run(),
+        Command::Codecs { command } => command.run(),
         Command::Trace(args) => commands::trace::run(&args),
         Command::Fuzz { command } => command.run(cli.stats),
         #[cfg(feature = "ml")]

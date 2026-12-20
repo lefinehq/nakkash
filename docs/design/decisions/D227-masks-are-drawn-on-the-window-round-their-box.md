@@ -1,0 +1,11 @@
+### D227. Masks are drawn on the window round their box
+
+**Status:** accepted, 2026-12-19.
+
+**Context.** The CPU path of a layer's masks ([D55](D055-masks-are-items-that-cut-a-layer-content-before-its-effects.md)) drew each mask's outline on a canvas of the whole frame (widened by its reach where the outline left the frame), grew and feathered it there, and combined it with the masks before it at every pixel of the frame. Animated trace artwork cuts a layer with hundreds of small masks: one energy element of a title template holds 397 on each of three layers. Each cost a frame-sized raster, clear, growth, feather and combine, so one frame of that template took 33 s at 1920 by 1080, about half of it in masks, mostly on one thread.
+
+**Decision.** Each mask is drawn, grown and feathered on its window only: its outline's box where it lands, widened by its reach (growth plus feather) and 2 px of antialiased rim, cut to the frame widened by the same reach, past which no outline changes the frame. Inside the window it combines with what is kept as before. Outside it the mask covers nothing (or, inverted, its opacity), which each mode combines with what is kept without drawing a pixel: add, subtract, lighten, difference and none leave it as it is, intersect and darken zero it. A mask with no window covers none of the frame. The accelerator's path, which holds frame-sized masks, is unchanged.
+
+**Why.** It is the same mask: outside the window its coverage is zero on the frame-sized canvas too, and inside it the growth and the feather read the same pixels, since the window reaches as far past the outline as they do. A frame cut by many small masks then costs what their boxes cover.
+
+**What is verified.** A unit test combines every mode, inverted or not, plain, grown and feathered, for a mask inside, across and past the frame, both ways, and finds them equal to 1e-5. Rendering the template's three mask-heavy compositions before and after: at most 2 of 255 apart on at most 108 of 2 073 600 pixels (an outline rasterised a whole number of px away rounds its edge coordinates differently), and 3.6 to 5.4 times faster (5.32 s to 1.20 s for five frames of the heaviest). The compatibility corpus's frame hashes do not move. The whole template's frame 40 went from 309 s to 37 s at 4096 by 2304, and from 33 s to 19 s at 1920 by 1080.

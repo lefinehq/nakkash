@@ -260,3 +260,56 @@ fn what_is_resident_beside_the_grids_leaves_them_less_room() {
     assert_eq!((memory::stats().outside, memory::stats().rise), (0, 0));
     memory::set_budget(memory::DEFAULT_BUDGET);
 }
+
+/// A layer whose effect reaches far past a small canvas widens the grid it
+/// is drawn on only round what it reads where the layer draws, not by the
+/// whole reach on every side. Found by the scene fuzzer (2026-12-15,
+/// `stopped by its memory limit`): a 20 px rectangle with a drop shadow of
+/// softness 29297, drawn at a quarter of a 116 × 182 canvas as the check's
+/// gates draw it, made eight float grids of some 20 000 px a side, 55 GiB
+/// in all. Tilted first, the layer was taken to draw anywhere once tilted,
+/// as its pin had no box of its own, though the pin lays the box the
+/// layer draws.
+#[rstest]
+fn a_far_reaching_shadow_widens_the_grid_only_where_the_layer_draws(
+    #[values(false, true)] tilted: bool,
+) {
+    let _turn = turn();
+    memory::reset_peaks();
+    let shadow = effect(
+        "drop-shadow",
+        &[
+            ("distance", ParamValue::Number(1488.0)),
+            ("softness", ParamValue::Number(29297.0)),
+        ],
+    );
+    let tilt = tilted.then(|| {
+        effect(
+            "swivel-tilt",
+            &[
+                ("swivel", ParamValue::Number(-2.0)),
+                ("tilt", ParamValue::Number(-5.0)),
+            ],
+        )
+    });
+    let rect = Node::Path(PathDraw {
+        path: Rect::new(0.0, 0.0, 20.0, 20.0).to_path(0.1),
+        paint: Paint::Solid(Color::rgba(1.0, 0.0, 0.0, 1.0)),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let frame = Frame {
+        nodes: vec![Node::Layer(Layer {
+            transform: Affine::scale(0.25),
+            children: vec![Node::Layer(Layer {
+                transform: Affine::translate((36.0, 29.0)),
+                effects: tilt.into_iter().chain([shadow]).collect(),
+                ..Layer::new(vec![rect])
+            })],
+            ..Layer::new(Vec::new())
+        })],
+        ..Frame::default()
+    };
+    render_with(&frame, 29, 46, RenderOptions::default()).expect("drawn");
+    let stats = memory::stats();
+    assert!(stats.peak_working < 64 << 20, "{stats:?}");
+}

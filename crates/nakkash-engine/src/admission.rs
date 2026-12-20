@@ -50,6 +50,15 @@
 //!   today (its rows fill buffers the frame's thread made), not a rule the
 //!   count can hold, and the reading of what is resident covers the rest.
 //!
+//! **The accelerator's memory.** When the frames draw with an accelerator
+//! that counts what it holds in its own memory ([`Accelerator::held`]), a
+//! frame also starts beside others only while what they hold there fits
+//! its budget ([D181]), planned the same way: a frame's cost there is the
+//! most its thread held at once ([`Accelerator::frame_peak`]), with a
+//! quarter more, and what the accelerator keeps for reuse is let go
+//! before a frame waits. A frame that alone holds more than the budget
+//! is still drawn, by itself: frames go one at a time, never dropped.
+//!
 //! **One frame loop at a time.** Each loop plans against the whole budget.
 //! Two loops in one process at once (a library caller's, or tests) each
 //! hold the budget alone, so together they may hold twice it; and a pool
@@ -59,6 +68,7 @@
 //!
 //! [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
 //! [D97]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D097-big-blocks-are-kept-in-one-store-inside-the-budget-and-the.md
+//! [D181]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D181-gpu-memory-is-held-within-a-device-budget.md
 
 use std::any::Any;
 use std::panic::{self, AssertUnwindSafe};
@@ -67,7 +77,7 @@ use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use nakkash_format::Diagnostic;
-use nakkash_raster::memory;
+use nakkash_raster::{Accelerator, memory};
 
 /// A frame that failed: the key failures are ordered by, the lowest
 /// reported (a frame's index or number), and why.
@@ -86,6 +96,9 @@ const WAIT: Duration = Duration::from_millis(5);
 /// dispatcher, so what a frame logs and times reaches the caller's
 /// subscriber from whichever thread draws it.
 ///
+/// With `device`, the accelerator the frames draw with, frames are also
+/// admitted within its memory budget (see the module).
+///
 /// On a thread of the pool already, or without one, this thread takes
 /// every frame.
 ///
@@ -98,6 +111,7 @@ const WAIT: Duration = Duration::from_millis(5);
 /// is resumed on the caller's thread.
 pub(crate) fn frames_admitted<T: Send>(
     n: usize,
+    device: Option<&dyn Accelerator>,
     work: impl Fn(usize) -> Result<T, Failure> + Sync,
 ) -> Result<Vec<T>, Failure> {
     let answers: Vec<Mutex<Option<T>>> = (0..n).map(|_| Mutex::new(None)).collect();
@@ -116,6 +130,10 @@ pub(crate) fn frames_admitted<T: Send>(
     // let go first, so it does not count them.
     memory::settle();
     let base = nakkash_machine::resident().unwrap_or(0);
+    // What the accelerator held in use before any frame.
+    let device_base = device
+        .and_then(Accelerator::held)
+        .map_or(0, |held| held.held - held.idle);
     let worker = || {
         let mut waited = false;
         while !stop.load(Ordering::Relaxed) {
@@ -123,7 +141,10 @@ pub(crate) fn frames_admitted<T: Send>(
             // fits the memory budget; else once they end, so frames go one
             // at a time, each on every thread, with the same pixels (D90).
             let beside = drawing.load(Ordering::Acquire);
-            if beside > 0 && !room_for(beside, base, costs.most()) {
+            if beside > 0
+                && !(room_for(beside, base, costs.most())
+                    && device_room(device, beside, device_base, costs.device()))
+            {
                 if !waited {
                     memory::note_held_back();
                     waited = true;
@@ -157,6 +178,9 @@ pub(crate) fn frames_admitted<T: Send>(
             // block store's clock ticks.
             memory::frame_start();
             nakkash_machine::held::start();
+            if let Some(device) = device {
+                device.frame_start();
+            }
             // A panic is caught here so the frame's place is given up and
             // the loop stops: else the threads waiting for it to end would
             // wait forever, and the pool would never hand the panic back.
@@ -164,6 +188,7 @@ pub(crate) fn frames_admitted<T: Send>(
             if done.is_ok() {
                 // Noted before the frame's place is given up, so a frame
                 // that starts in its place is admitted on its cost too.
+                costs.note_device(device.map_or(0, Accelerator::frame_peak));
                 costs.note(frame_cost(
                     memory::frame_peak(),
                     nakkash_machine::held::peak(),
@@ -270,6 +295,9 @@ pub(crate) struct Costs {
     working: AtomicU64,
     /// The most a frame that ended kept, in bytes.
     kept: AtomicU64,
+    /// The most a frame that ended held in the accelerator's memory at
+    /// once, in bytes.
+    device: AtomicU64,
 }
 
 impl Costs {
@@ -278,6 +306,20 @@ impl Costs {
         self.working.fetch_max(cost.working, Ordering::AcqRel);
         self.kept.fetch_max(cost.kept, Ordering::AcqRel);
         self.known.store(true, Ordering::Release);
+    }
+
+    /// Notes what a frame held in the accelerator's memory at once, before
+    /// [`Costs::note`] notes that it ended.
+    pub(crate) fn note_device(&self, bytes: u64) {
+        self.device.fetch_max(bytes, Ordering::AcqRel);
+    }
+
+    /// The most a frame that ended held in the accelerator's memory;
+    /// `None` before any ended.
+    pub(crate) fn device(&self) -> Option<u64> {
+        self.known
+            .load(Ordering::Acquire)
+            .then(|| self.device.load(Ordering::Acquire))
     }
 
     /// The most a frame that ended cost; `None` before any ended.
@@ -315,6 +357,27 @@ fn room_for(beside: usize, base: u64, per_frame: Option<FrameCost>) -> bool {
         })
 }
 
+/// Whether a frame may start beside `beside` frames being drawn as far as
+/// `device`'s memory goes: planned as [`room_for`] plans the process's, its
+/// budget, `base` what it held in use before the frames, a frame's cost the
+/// most a frame held there (`per_frame`), and what it keeps for reuse let
+/// go before the frame waits. Always, without an accelerator or one that
+/// does not count its memory.
+fn device_room(
+    device: Option<&dyn Accelerator>,
+    beside: usize,
+    base: u64,
+    per_frame: Option<u64>,
+) -> bool {
+    let Some((device, held)) = device.and_then(|d| d.held().map(|held| (d, held))) else {
+        return true;
+    };
+    Admission::on_device(held, base, beside as u64, per_frame).admits(|keep| {
+        device.trim(keep);
+        device.held().map_or(0, |held| held.held)
+    })
+}
+
 /// What decides whether a frame may start beside others ([`room_for`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Admission {
@@ -335,6 +398,28 @@ pub(crate) struct Admission {
 }
 
 impl Admission {
+    /// The admission of a frame beside `beside` others in an accelerator's
+    /// memory, which holds `held` now and held `base` in use before the
+    /// frames; a frame held at most `per_frame` there, `None` while none
+    /// has ended. What it keeps for reuse is what it can let go at once,
+    /// as the block store's kept blocks are; frames keep no drawings there.
+    pub(crate) fn on_device(
+        held: nakkash_raster::DeviceHeld,
+        base: u64,
+        beside: u64,
+        per_frame: Option<u64>,
+    ) -> Admission {
+        Admission {
+            budget: held.budget,
+            base,
+            per_frame: per_frame.map(|working| FrameCost { working, kept: 0 }),
+            beside,
+            resident: held.held,
+            kept: held.idle,
+            drawings: 0,
+        }
+    }
+
     /// Whether the new frame may start. When it could, were the kept
     /// blocks not resident, `trim` lets them go down to the room the frame
     /// leaves and reads what is resident after; the frame starts if that

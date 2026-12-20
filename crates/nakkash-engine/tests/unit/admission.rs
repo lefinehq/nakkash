@@ -212,7 +212,7 @@ fn the_cost_of_a_frame_is_the_most_any_frame_cost() {
 fn every_index_is_worked_once_and_answered_in_order() {
     let _turn = machine_turn();
     let worked = Mutex::new(Vec::new());
-    let answers = frames_admitted(40, |i| {
+    let answers = frames_admitted(40, None, |i| {
         worked.lock().unwrap().push(i);
         Ok(i * 2)
     })
@@ -221,7 +221,7 @@ fn every_index_is_worked_once_and_answered_in_order() {
     let mut worked = worked.into_inner().unwrap();
     worked.sort_unstable();
     assert_eq!(worked, (0..40).collect::<Vec<_>>());
-    assert_eq!(frames_admitted(0, Ok).unwrap(), Vec::<usize>::new());
+    assert_eq!(frames_admitted(0, None, Ok).unwrap(), Vec::<usize>::new());
 }
 
 /// The failure reported is the one of the lowest key, whatever order the
@@ -230,7 +230,7 @@ fn every_index_is_worked_once_and_answered_in_order() {
 fn the_failure_of_the_lowest_key_is_reported_and_stops_the_rest() {
     let _turn = machine_turn();
     let started = AtomicUsize::new(0);
-    let failed = frames_admitted(200, |i| {
+    let failed = frames_admitted(200, None, |i| {
         started.fetch_add(1, Ordering::SeqCst);
         match i {
             7 | 3 | 150 => Err((
@@ -272,7 +272,7 @@ fn the_caller_s_subscriber_sees_every_frame() {
     let seen = Seen::default();
     let count = seen.clone();
     with_subscriber(tracing_subscriber::registry().with(seen), || {
-        frames_admitted(12, |i| {
+        frames_admitted(12, None, |i| {
             let _span = tracing::info_span!("frame_event", i).entered();
             Ok(())
         })
@@ -293,7 +293,7 @@ fn a_frame_that_panics_reaches_the_caller_promptly(#[case] panics: usize) {
     let (done, finished) = std::sync::mpsc::channel();
     let caller = std::thread::spawn(move || {
         let run = std::panic::catch_unwind(|| {
-            frames_admitted(16, |i| {
+            frames_admitted(16, None, |i| {
                 assert_ne!(i, panics, "frame {i} panics");
                 std::thread::sleep(std::time::Duration::from_millis(2));
                 Ok(i)
@@ -306,4 +306,71 @@ fn a_frame_that_panics_reaches_the_caller_promptly(#[case] panics: usize) {
         .expect("the loop ended within 20 s instead of waiting forever");
     assert!(panicked, "the frame's panic reached the caller");
     caller.join().expect("the caller's thread ended");
+}
+
+/// In an accelerator's memory a frame is planned as in the process's: a
+/// 1 GiB budget, 200 MiB in use before the frames, frames that held 80 MiB
+/// (100 with the quarter more); what it keeps for reuse is let go before
+/// a frame waits, and frames keep no drawings there.
+#[rstest]
+#[case::room(1, 300 * MIB, 0, true)]
+#[case::planned_past_the_budget(8, 300 * MIB, 0, false)]
+#[case::held_past_the_budget(1, 1000 * MIB, 0, false)]
+#[case::idle_let_go(1, 1000 * MIB, 700 * MIB, true)]
+fn a_frame_is_admitted_within_the_accelerators_budget(
+    #[case] beside: u64,
+    #[case] held: u64,
+    #[case] idle: u64,
+    #[case] starts: bool,
+) {
+    let device = nakkash_raster::DeviceHeld {
+        held,
+        idle,
+        peak: held,
+        budget: 1024 * MIB,
+    };
+    let planned = Admission::on_device(device, 200 * MIB, beside, Some(80 * MIB));
+    assert_eq!(
+        planned,
+        Admission {
+            per_frame: Some(works(80 * MIB)),
+            resident: held,
+            kept: idle,
+            ..admission(beside, held, idle)
+        }
+    );
+    // Letting the idle buffers go down to `keep` leaves `held - idle` and
+    // what is kept.
+    let mut kept_after = None;
+    let started = planned.admits(|keep| {
+        kept_after = Some(keep);
+        held - idle + keep.min(idle)
+    });
+    assert_eq!(started, starts);
+    if starts && idle > 0 {
+        assert!(kept_after.is_some_and(|keep| held - idle + keep + 100 * MIB <= 1024 * MIB));
+    }
+}
+
+/// While no frame has ended, frames start one at a time on the
+/// accelerator's side too.
+#[test]
+fn an_unknown_frame_cost_on_the_device_admits_nothing() {
+    let device = nakkash_raster::DeviceHeld {
+        budget: 1024 * MIB,
+        ..Default::default()
+    };
+    assert!(!Admission::on_device(device, 0, 1, None).admits(|_| 0));
+}
+
+/// A frame's device cost is known once a frame ended, and is the most any
+/// frame held there.
+#[test]
+fn the_device_cost_is_the_most_a_frame_held_once_one_ended() {
+    let costs = Costs::default();
+    costs.note_device(30);
+    assert_eq!(costs.device(), None, "known once a frame ended");
+    costs.note(works(1));
+    costs.note_device(10);
+    assert_eq!(costs.device(), Some(30));
 }

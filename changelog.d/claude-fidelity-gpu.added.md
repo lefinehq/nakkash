@@ -1,0 +1,1 @@
+- `nakkash fidelity --gpu` draws each sample's compared frames on a GPU opened for it alone, masks on the CPU, records per sample in the ledger how many frames the GPU drew and how many were drawn again on the CPU, prints device-memory peaks and times, and holds content errors to the CPU ledger within one 8-bit level; refused with `--record`, `--reuse` and `--report` (D183).

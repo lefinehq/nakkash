@@ -77,6 +77,11 @@ pub struct Layer {
     pub masks: Vec<LayerMask>,
     /// Effects run on its drawn content, in order.
     pub effects: Vec<Effect>,
+    /// Finishes laid where the layer lands, after its masks, effects and
+    /// transform ([D99]).
+    ///
+    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
+    pub finishes: Vec<Finish>,
     /// Its nodes, back to front.
     pub children: Vec<Node>,
     /// Draw it in a buffer of its own even when nothing else asks for one,
@@ -274,6 +279,131 @@ pub struct Matte {
     pub mode: MatteMode,
 }
 
+/// A finish laid where a layer lands, after its masks, effects and transform
+/// ([D99]).
+///
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
+#[derive(Debug, Clone, PartialEq)]
+pub enum Finish {
+    /// A drop shadow cast from the layer's landed alpha. An outer glow is one
+    /// that falls nowhere and does not knock out ([D226]).
+    ///
+    /// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+    Shadow(ShadowFinish),
+    /// A shade laid on the layer's own pixels from its edge: an inset shadow
+    /// or an inner glow ([D226]).
+    ///
+    /// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+    Inset(InsetFinish),
+    /// A band of colour along the layer's edge ([D226]).
+    ///
+    /// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+    Outline(OutlineFinish),
+}
+
+/// Where an inset finish's shade comes from ([D226]).
+///
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum InsetSource {
+    /// The layer's outside, moved `distance` px towards `direction`
+    /// (degrees clockwise from up): an inset shadow.
+    Moved {
+        /// Where the shade falls, in degrees clockwise from up.
+        direction: f32,
+        /// How far the outside moves in, in composition px where the layer lands.
+        distance: f32,
+    },
+    /// The layer's edge, shading inwards: an inner glow from the edge.
+    Edge,
+    /// The layer's middle, shading out to the edge: an inner glow from the centre.
+    Center,
+}
+
+/// A shade laid on a layer's own pixels where it lands, keeping its alpha
+/// ([D226]): the coverage `source` gives, choked by `size * choke`, blurred
+/// by the rest of `size`, jittered by `noise`, and laid in `color` by `mode`.
+///
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct InsetFinish {
+    /// Where the shade comes from.
+    pub source: InsetSource,
+    /// The shade's colour.
+    pub color: Color,
+    /// The shade's opacity, 0 to 1.
+    pub opacity: f32,
+    /// How far the shade reaches, in composition px where the layer lands.
+    pub size: f32,
+    /// Share of `size` held at full strength before the shade fades, 0 to 1.
+    pub choke: f32,
+    /// Fixed-pattern opacity jitter, 0 to 1.
+    pub noise: f32,
+    /// How the shade lays on the layer's colours.
+    pub mode: BlendMode,
+}
+
+/// Where an outline lies against its layer's edge ([D226]).
+///
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum OutlinePosition {
+    /// The band lies outside the edge.
+    Outside,
+    /// The band lies inside the edge.
+    Inside,
+    /// The band is centred on the edge.
+    Center,
+}
+
+/// A band of `size` composition px along a layer's landed edge, laid on
+/// the layer by `mode` ([D226]).
+///
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OutlineFinish {
+    /// The band's colour.
+    pub color: Color,
+    /// The band's opacity, 0 to 1.
+    pub opacity: f32,
+    /// How wide the band is, in composition px where the layer lands.
+    pub size: f32,
+    /// Where the band lies against the edge.
+    pub position: OutlinePosition,
+    /// How the band lays on the layer.
+    pub mode: BlendMode,
+}
+
+/// A drop shadow finish ([D99], [D171]): the layer's landed alpha moved
+/// `distance` px towards `direction`, dilated by `size * spread`, blurred by
+/// `size * (1 - spread)`, jittered by `noise`, and laid under the layer by
+/// `mode` (knocked out by the layer's pre-opacity alpha when `knockout` is
+/// set).
+///
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
+/// [D171]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D171-layer-finish-shadows-render-where-the-layer-lands.md
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ShadowFinish {
+    /// The shadow's colour.
+    pub color: Color,
+    /// The shadow's opacity, 0 to 1.
+    pub opacity: f32,
+    /// Where the shadow falls, in degrees clockwise from up.
+    pub direction: f32,
+    /// How far the shadow falls, in composition px where the layer lands.
+    pub distance: f32,
+    /// How far the shadow's edge reaches, in composition px where the layer lands.
+    pub size: f32,
+    /// Share of `size` that expands the shadow's outline before blurring, 0 to 1.
+    pub spread: f32,
+    /// Fixed-pattern opacity jitter, 0 to 1.
+    pub noise: f32,
+    /// How the shadow lays on what is below the layer.
+    pub mode: BlendMode,
+    /// Whether the layer's pre-opacity alpha cuts the shadow under the layer.
+    pub knockout: bool,
+}
+
 /// How a matte's drawing is read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MatteMode {
@@ -299,6 +429,7 @@ impl Layer {
             clip: None,
             masks: Vec::new(),
             effects: Vec::new(),
+            finishes: Vec::new(),
             children,
             isolate: false,
             matte: None,
@@ -321,6 +452,7 @@ impl Layer {
             || self.blend != BlendMode::Normal
             || self.clip.is_some()
             || !self.effects.is_empty()
+            || !self.finishes.is_empty()
             || !self.masks.is_empty()
             || !self.motion.is_empty()
             || self.shutter
@@ -349,9 +481,25 @@ impl Layer {
     /// cut to its own clip before those effects run. A grown outline
     /// becomes the grown box around it.
     ///
+    /// A layer with motion-blur moves of a drawing made once
+    /// ([`Layer::motion`]) shows within none: its content is cut to its own
+    /// clip before it is moved, and each move takes that cut drawing, edge
+    /// and all, to where the move puts it. A clip at the frame's place
+    /// would cut away the blur its edges trail past it.
+    ///
     /// [`Reach::Grows`]: crate::Reach::Grows
     pub fn shown_clip(&self) -> Option<Clip> {
+        if !self.motion.is_empty() {
+            return None;
+        }
         self.clip_after(&self.effects)
+    }
+
+    /// Whether its content is cut to its own clip before its effects run
+    /// and its drawing is moved: when an effect draws beyond its box, or it
+    /// has motion-blur moves ([`Layer::shown_clip`]).
+    pub(crate) fn cut_to_clip_first(&self) -> bool {
+        self.effects_grow() || !self.motion.is_empty()
     }
 
     /// The region it shows within once `effects`, the first of its own,

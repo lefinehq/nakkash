@@ -1,0 +1,1 @@
+- A composition or effected layer with motion blur now trails its edges past its own clip, and brings in what lies past the frame's edge as it moves. Before, a fast slide showed a hard edge on the side it leaves and a dark band at the frame's edge it moves away from ([D206](docs/design/decisions/D206-a-drawing-moved-for-motion-blur-trails-past-its-clip-and-the-canvas.md)).

@@ -4,7 +4,9 @@
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use nakkash_expr::{Dialect, Engine, Failure, Limits, NodeId, Program, STACK_SIZE, Shape, Val};
+use nakkash_expr::{
+    Dialect, Engine, Failure, Host, Limits, Missing, NodeId, Program, STACK_SIZE, Shape, Val,
+};
 
 use super::host::{Baked, ProjectHost, Target};
 use super::{Bake, Bakes, Layouts, MAX_DEPTH, Sampled, Samples, UNMEASURED, address, dialect};
@@ -137,8 +139,9 @@ struct Baker {
     dialect: Dialect,
     /// Each expression's source, by node.
     sources: HashMap<NodeId, String>,
-    /// Each expression compiled, or why it did not compile.
-    programs: HashMap<NodeId, Result<Program, String>>,
+    /// Each expression compiled (with whether it is empty/comment-only), or
+    /// why it did not compile.
+    programs: HashMap<NodeId, Result<(Program, bool), String>>,
     /// The legacy forms repaired in each, by node.
     repairs: HashMap<NodeId, Vec<String>>,
     /// The evaluations under way, by node and time, to find cycles.
@@ -154,12 +157,27 @@ impl Baker {
     /// waits for a rectangle not measured yet.
     fn target(&mut self, target: &Target<'_>) -> (Bake, bool) {
         let source = self.sources.get(&target.node).cloned().unwrap_or_default();
+        if let Ok((_, true)) = self.program(target.node) {
+            self.host
+                .baked
+                .borrow_mut()
+                .insert(target.node, Baked::Empty);
+            let bake = Bake {
+                source,
+                dialect: self.dialect,
+                repairs: self.repairs.get(&target.node).cloned().unwrap_or_default(),
+                empty: true,
+                outcome: Err(String::new()),
+            };
+            return (bake, false);
+        }
         let outcome = self.samples(target);
         let waits = matches!(outcome, Err(Stop::Unmeasured));
         let bake = Bake {
             source,
             dialect: self.dialect,
             repairs: self.repairs.get(&target.node).cloned().unwrap_or_default(),
+            empty: false,
             outcome: outcome.map_err(Stop::why),
         };
         (bake, waits)
@@ -280,8 +298,13 @@ impl Baker {
                 }
             }
             Some(Baked::Constant(value)) => return Ok(value.clone()),
+            Some(Baked::Empty) => return self.own_value(node, time),
             Some(Baked::Failed(why)) => return Err(Stop::Failed(why.clone())),
             None => {}
+        }
+        if let Ok((_, true)) = self.program(node) {
+            self.host.baked.borrow_mut().insert(node, Baked::Empty);
+            return self.own_value(node, time);
         }
         if depth > MAX_DEPTH {
             return Err(Stop::Failed(format!(
@@ -318,10 +341,25 @@ impl Baker {
         }
     }
 
+    /// `node`'s own value at `time`, bypassing its empty expression.
+    fn own_value(&self, node: NodeId, time: f64) -> Result<Val, Stop> {
+        self.host
+            .value_at(node, time, true)
+            .map_err(|why| match why {
+                Missing::Unmeasured => Stop::Unmeasured,
+                Missing::Unknown(what) => {
+                    Stop::Failed(format!("it reads {what}, which the import cannot know"))
+                }
+                Missing::Pending(_) => {
+                    Stop::Failed("it waited on a value no read asked for".into())
+                }
+            })
+    }
+
     /// Runs `node`'s expression at `time` until nothing it reads waits:
     /// its value, and whether it gives that value at every time.
     fn run(&mut self, node: NodeId, time: f64, depth: usize) -> Result<(Val, bool), Stop> {
-        let program = self.program(node).map_err(Stop::Failed)?;
+        let (program, _) = self.program(node).map_err(Stop::Failed)?;
         for _ in 0..MAX_WAITS {
             self.host.demand.set(None);
             let outer = self.host.running.replace(Some(node));
@@ -367,7 +405,7 @@ impl Baker {
     }
 
     /// `node`'s expression, compiled the first time it is needed.
-    fn program(&mut self, node: NodeId) -> Result<Program, String> {
+    fn program(&mut self, node: NodeId) -> Result<(Program, bool), String> {
         if let Some(compiled) = self.programs.get(&node) {
             return compiled.clone();
         }
@@ -377,7 +415,7 @@ impl Baker {
                 if !compiled.repairs.is_empty() {
                     self.repairs.insert(node, compiled.repairs);
                 }
-                Ok(compiled.program)
+                Ok((compiled.program, compiled.empty))
             }
             Err(error) => Err(error.message),
         };

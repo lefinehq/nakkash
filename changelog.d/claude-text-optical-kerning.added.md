@@ -1,0 +1,1 @@
+- Text takes `kerning: optical`, which spaces each pair of characters by the glyphs' shapes instead of the font's kerning pairs; the import maps the original's optical kerning to it ([D176](docs/design/decisions/D176-optical-kerning-from-glyph-profiles.md)).

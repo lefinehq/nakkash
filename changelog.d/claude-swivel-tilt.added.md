@@ -1,0 +1,1 @@
+- A new effect `swivel-tilt` turns the layer's box in depth by `swivel` and `tilt` and lays it where the default camera sees it; the import maps the original's Basic 3D effect to it at its default distance (D177).

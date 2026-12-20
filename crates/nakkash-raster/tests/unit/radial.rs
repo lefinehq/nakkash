@@ -400,3 +400,135 @@ fn a_zoomed_ramp_keeps_its_ends_as_measured() {
         );
     }
 }
+
+fn fast_values(amount: f32, centre: [f32; 2], mode: u8) -> [ParamValue; 3] {
+    [
+        ParamValue::Number(amount),
+        ParamValue::Point(centre),
+        ParamValue::Choice(mode),
+    ]
+}
+
+#[test]
+fn radial_fast_blur_zero_amount_is_identity() {
+    let source = smooth(61, 47);
+    let mut pixels = source.clone();
+    radial_fast_blur(&mut pixels, &fast_values(0.0, [30.5, 23.5], 0), &ONE);
+    assert_eq!(pixels.data(), source.data());
+}
+
+#[test]
+fn radial_fast_blur_uniform_layer_is_fixed_point_across_modes() {
+    for pixel in [[0.6f32, 0.3, 0.8, 1.0], [0.3, 0.15, 0.4, 0.5]] {
+        let source = Pixels::made(41, 31, |_| pixel);
+        for mode in 0..3u8 {
+            let mut out = source.clone();
+            radial_fast_blur(&mut out, &fast_values(72.0, [20.5, 15.5], mode), &ONE);
+            let (mean, most) = difference(&out, &source);
+            assert!(
+                mean < 1e-5 && most < 1e-4,
+                "mode {mode} pixel {pixel:?}: mean {mean}, most {most}"
+            );
+        }
+    }
+}
+
+#[test]
+fn radial_fast_blur_decays_exponentially_outward_and_scales_with_layer() {
+    let make_strip = |w: u16| {
+        let mut p = Pixels::transparent(w, 9);
+        // Bright 1-px vertical bar at x = 20 (or 40 when scaled).
+        for y in 0..9usize {
+            p.data_mut()[y * usize::from(w) + 20] = [1.0; 4];
+        }
+        p
+    };
+    // Brightest mode carries the peak outward by (amount / 100)^(dr / 10) and leaves inside clear.
+    let mut bright = make_strip(80);
+    radial_fast_blur(&mut bright, &fast_values(50.0, [0.5, 4.5], 1), &ONE);
+    assert!(bright.get(15, 4)[0] < 1e-5, "inward streak leaked");
+    assert!((bright.get(20, 4)[0] - 1.0).abs() < 1e-4);
+    assert!(
+        (bright.get(30, 4)[0] - 0.5).abs() < 0.03,
+        "{:?}",
+        bright.get(30, 4)
+    );
+    assert!(
+        (bright.get(40, 4)[0] - 0.25).abs() < 0.03,
+        "{:?}",
+        bright.get(40, 4)
+    );
+
+    // Standard mode blurs outward and remains strictly below Brightest at the source bar.
+    let mut standard = make_strip(80);
+    radial_fast_blur(&mut standard, &fast_values(50.0, [0.5, 4.5], 0), &ONE);
+    assert!(standard.get(15, 4)[0] < 1e-5);
+    assert!(standard.get(20, 4)[0] < bright.get(20, 4)[0]);
+    let ratio = standard.get(40, 4)[0] / standard.get(30, 4)[0];
+    assert!((ratio - 0.5).abs() < 0.03, "decay ratio {ratio}");
+
+    // Scaling the layer by 2x doubles the screen-pixel decay length.
+    let mut scaled = Pixels::transparent(160, 17);
+    for y in 0..17usize {
+        for x in 40..42 {
+            scaled.data_mut()[y * 160 + x] = [1.0; 4];
+        }
+    }
+    let two_x = Space {
+        transform: Affine::scale(2.0),
+        ..ONE
+    };
+    radial_fast_blur(&mut scaled, &fast_values(50.0, [0.25, 4.25], 1), &two_x);
+    // At x = 61 (~20 screen px = 10 layer px beyond the bar end x=41), intensity halves once.
+    assert!(
+        (scaled.get(61, 8)[0] - 0.5).abs() < 0.04,
+        "2x scale at +20px: {:?}",
+        scaled.get(61, 8)
+    );
+}
+
+#[test]
+fn radial_fast_blur_darkest_is_dual_and_keeps_premultiplied_invariant() {
+    // On opaque white background with a black spot, darkest mirrors brightest on black+white.
+    let mut white_bg = Pixels::made(64, 9, |_| [1.0; 4]);
+    let mut black_bg = Pixels::made(64, 9, |_| [0.0, 0.0, 0.0, 1.0]);
+    for y in 0..9usize {
+        white_bg.data_mut()[y * 64 + 16] = [0.0, 0.0, 0.0, 1.0];
+        black_bg.data_mut()[y * 64 + 16] = [1.0, 1.0, 1.0, 1.0];
+    }
+    radial_fast_blur(&mut white_bg, &fast_values(70.0, [0.5, 4.5], 2), &ONE);
+    radial_fast_blur(&mut black_bg, &fast_values(70.0, [0.5, 4.5], 1), &ONE);
+    for x in 0..64 {
+        let d = white_bg.get(x, 4);
+        let b = black_bg.get(x, 4);
+        assert!((d[3] - 1.0).abs() < 1e-5);
+        assert!((d[0] - (1.0 - b[0])).abs() < 1e-4, "x={x}: {d:?} vs {b:?}");
+    }
+
+    // Over transparent, all three modes preserve 0 <= rgb <= a <= 1 and outside center works cleanly.
+    let mut spot = Pixels::transparent(40, 25);
+    spot.data_mut()[12 * 40 + 10] = [0.1, 0.2, 0.4, 0.8];
+    for mode in 0..3u8 {
+        for centre in [[5.5, 12.5], [-15.0, 12.5]] {
+            let mut out = spot.clone();
+            radial_fast_blur(&mut out, &fast_values(80.0, centre, mode), &ONE);
+            for p in out.data() {
+                assert!(p[3] >= -1e-6 && p[3] <= 1.0 + 1e-6, "alpha {p:?}");
+                for c in 0..3 {
+                    assert!(
+                        p[c] >= -1e-6 && p[c] <= p[3] + 1e-5,
+                        "mode {mode} premul {p:?}"
+                    );
+                }
+            }
+        }
+    }
+    // In darkest mode over transparent, the dark spot's alpha streaks outward as black shadow.
+    let mut dark_alpha = spot;
+    radial_fast_blur(&mut dark_alpha, &fast_values(70.0, [0.5, 12.5], 2), &ONE);
+    assert!(
+        dark_alpha.get(20, 12)[3] > 0.2,
+        "{:?}",
+        dark_alpha.get(20, 12)
+    );
+}

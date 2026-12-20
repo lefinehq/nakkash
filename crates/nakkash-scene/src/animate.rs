@@ -231,9 +231,13 @@ struct Effect {
     skew_axis: f64,
     /// The tracking it adds after itself, before itself, and on each side
     /// of itself where it has a neighbour on its line, in px.
-    tracking: f64,
-    tracking_before: f64,
-    tracking_around: f64,
+    tracking: Tracks,
+    /// Of that, the tracking of animators with a `line-anchor`, and the
+    /// same tracking each times its animator's anchor: the share of the
+    /// line's growth those animators hold still where they say, apart
+    /// from the paragraph's alignment.
+    anchored: Tracks,
+    anchored_at: Tracks,
     /// Its run's size, in px: an em, which tracking counts thousandths of
     /// unless its animator counts px.
     size: f64,
@@ -243,7 +247,41 @@ struct Effect {
     changed: Option<Changed>,
     /// How far its changed glyph sits into its old glyph's room, in px.
     room: f64,
+    /// How opaque its fill and its stroke are, apart from each other and
+    /// from their colours: an animator's `fill` or `stroke` colour turns
+    /// the colour but leaves these, which scale the colours' own alpha
+    /// once every animator has applied.
+    fill_opacity: f64,
+    stroke_opacity: f64,
     state: GlyphState,
+}
+
+/// Tracking a glyph adds after itself, before itself, and on each side of
+/// itself where it has a neighbour on its line, in px.
+#[derive(Clone, Copy, Debug, Default)]
+struct Tracks {
+    after: f64,
+    before: f64,
+    around: f64,
+}
+
+impl Tracks {
+    /// Adds `tracking` where an animator's `track` puts it; around a glyph
+    /// half goes to each side.
+    fn add(&mut self, track: &str, tracking: f64) {
+        match track {
+            "around" => self.around += tracking / 2.0,
+            "before" => self.before += tracking,
+            _ => self.after += tracking,
+        }
+    }
+
+    /// The space this puts before the glyph and after it on its line, the
+    /// glyph its line's `first` or `last`: none goes beyond the line's ends.
+    fn sides(self, first: bool, last: bool) -> (f64, f64) {
+        let around = |end: bool| if end { 0.0 } else { self.around };
+        (self.before + around(first), self.after + around(last))
+    }
 }
 
 /// Every glyph of `node`, in the layout's run order, under `animators`.
@@ -267,15 +305,17 @@ pub fn glyph_states(
                 rotate: 0.0,
                 skew: 0.0,
                 skew_axis: 0.0,
-                tracking: 0.0,
-                tracking_before: 0.0,
-                tracking_around: 0.0,
+                tracking: Tracks::default(),
+                anchored: Tracks::default(),
+                anchored_at: Tracks::default(),
                 size: run.size,
                 // A cluster of several characters, such as a ligature,
                 // shows its first.
                 source: text[g.cluster.start..].chars().next().unwrap_or(' '),
                 changed: None,
                 room: 0.0,
+                fill_opacity: 1.0,
+                stroke_opacity: 1.0,
                 state: GlyphState {
                     transform: Affine::IDENTITY,
                     opacity: 1.0,
@@ -307,7 +347,15 @@ pub fn glyph_states(
     }
     swap(node, &mut effects);
     place(node, parts, &mut effects);
-    effects.into_iter().map(|e| e.state).collect()
+    effects
+        .into_iter()
+        .map(|e| {
+            let mut state = e.state;
+            state.fill[3] *= e.fill_opacity;
+            state.stroke[3] *= e.stroke_opacity;
+            state
+        })
+        .collect()
 }
 
 /// What a selector reads to choose one part.
@@ -352,7 +400,7 @@ fn chosen(
     shuffles: &mut Shuffles,
 ) -> Vec2 {
     let Some(first) = selectors.first() else {
-        return Vec2::ZERO;
+        return Vec2::new(1.0, 1.0);
     };
     // Modes that remove from or narrow a choice start from everything chosen.
     let start = match first.setting("mode") {
@@ -500,6 +548,16 @@ fn apply(item: &ItemState, applies: &[Prop], amounts: Vec2, effect: &mut Effect)
                 effect.state.opacity =
                     (effect.state.opacity * toward(1.0, item.number(prop), amount)).clamp(0.0, 1.0);
             }
+            // Each ink fades as the part's opacity does, apart from the other.
+            p if p == props::ANIMATOR_FILL_OPACITY => {
+                effect.fill_opacity =
+                    (effect.fill_opacity * toward(1.0, item.number(prop), amount)).clamp(0.0, 1.0);
+            }
+            p if p == props::ANIMATOR_STROKE_OPACITY => {
+                effect.stroke_opacity = (effect.stroke_opacity
+                    * toward(1.0, item.number(prop), amount))
+                .clamp(0.0, 1.0);
+            }
             p if p == props::ANIMATOR_FILL => {
                 effect.state.fill = mix(effect.state.fill, item.color(prop))
             }
@@ -520,12 +578,16 @@ fn apply(item: &ItemState, applies: &[Prop], amounts: Vec2, effect: &mut Effect)
                     _ => effect.size / 1000.0,
                 };
                 let tracking = item.number(prop) * amount * unit;
-                match item.setting("track") {
-                    "around" => effect.tracking_around += tracking / 2.0,
-                    "before" => effect.tracking_before += tracking,
-                    _ => effect.tracking += tracking,
+                let track = item.setting("track");
+                effect.tracking.add(track, tracking);
+                if applies.contains(&props::ANIMATOR_LINE_ANCHOR) {
+                    let at = item.number(props::ANIMATOR_LINE_ANCHOR);
+                    effect.anchored.add(track, tracking);
+                    effect.anchored_at.add(track, tracking * at);
                 }
             }
+            // Where the line holds the animator's tracking, read with it.
+            p if p == props::ANIMATOR_LINE_ANCHOR => {}
             // Depth is a single number, chosen as every other value is.
             p if p == props::ANIMATOR_Z => effect.state.depth += item.number(prop) * amount,
             // When each part moves, not what it does.
@@ -584,7 +646,7 @@ fn swap(node: &TextNode, effects: &mut [Effect]) {
             let (old, new) = (font.advance(g.id), id.map_or(0.0, |id| font.advance(id)));
             match characters::room(changed.align) {
                 Some(fraction) => effect.room = fraction * (old - new),
-                None => effect.tracking += new - old,
+                None => effect.tracking.after += new - old,
             }
             match id {
                 Some(id) => effect.state.glyph = Some(id),
@@ -598,9 +660,10 @@ fn swap(node: &TextNode, effects: &mut [Effect]) {
 /// after a glyph shifts the glyphs after it on its line, tracking before
 /// it shifts the glyph itself and those after it, tracking around it goes
 /// half towards each neighbour it has on its line (none beyond the line's
-/// ends), and the line keeps its alignment over the whole,
-/// and each glyph scales, slants and turns about its anchor ([`anchors`]),
-/// in that order.
+/// ends), and the line keeps its alignment over the whole growth but the
+/// share of animators with a `line-anchor`, which each hold still at their
+/// anchor's fraction of it; and each glyph scales, slants and turns about
+/// its anchor ([`anchors`]), in that order.
 fn place(node: &TextNode, parts: &Parts, effects: &mut [Effect]) {
     // Each line's first and last glyph: tracking around a glyph goes only
     // towards its neighbours on the line.
@@ -614,27 +677,26 @@ fn place(node: &TextNode, parts: &Parts, effects: &mut [Effect]) {
         }
     }
     // Each glyph's shift from the tracking before it on its line, its own
-    // before it included, and each line's total.
-    let mut tracked = vec![0.0; node.layout.lines.len()];
+    // before it included, and each line's total; and of that total, the
+    // anchored animators' share and how far their anchors pull the line back.
+    let lines = node.layout.lines.len();
+    let mut tracked = vec![0.0; lines];
+    let mut anchored = vec![0.0; lines];
+    let mut pulled = vec![0.0; lines];
     let mut shifts = Vec::with_capacity(effects.len());
     let mut at = 0;
     for run in &node.layout.runs {
         let (first, last) = ends[run.line].expect("a run's line has its glyphs");
         for _ in &run.glyphs {
             let effect = &effects[at];
-            let around_before = if at == first {
-                0.0
-            } else {
-                effect.tracking_around
-            };
-            let around_after = if at == last {
-                0.0
-            } else {
-                effect.tracking_around
-            };
-            tracked[run.line] += effect.tracking_before + around_before;
+            let (before, after) = effect.tracking.sides(at == first, at == last);
+            tracked[run.line] += before;
             shifts.push(tracked[run.line]);
-            tracked[run.line] += effect.tracking + around_after;
+            tracked[run.line] += after;
+            let (before, after) = effect.anchored.sides(at == first, at == last);
+            anchored[run.line] += before + after;
+            let (before, after) = effect.anchored_at.sides(at == first, at == last);
+            pulled[run.line] += before + after;
             at += 1;
         }
     }
@@ -643,12 +705,12 @@ fn place(node: &TextNode, parts: &Parts, effects: &mut [Effect]) {
     for run in &node.layout.runs {
         let line = &node.layout.lines[run.line];
         let align = node.content.paragraphs[line.paragraph].align;
-        let total = tracked[run.line];
-        let realign = match align {
-            Align::Center | Align::JustifyCenter => -total / 2.0,
-            Align::Right | Align::JustifyRight => -total,
+        let held = match align {
+            Align::Center | Align::JustifyCenter => 0.5,
+            Align::Right | Align::JustifyRight => 1.0,
             _ => 0.0,
         };
+        let realign = -(tracked[run.line] - anchored[run.line]) * held - pulled[run.line];
         for _ in &run.glyphs {
             let effect = &mut effects[at];
             let pivot = anchors[at].to_vec2() + effect.anchor;

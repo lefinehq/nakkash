@@ -284,6 +284,18 @@ fn colours_and_stroke_width_blend_toward_the_animator() {
 }
 
 #[test]
+fn fill_and_stroke_opacity_fade_each_ink_apart_and_outlast_a_later_colour() {
+    // Half chosen, a fill opacity of 0 fades the fill to half; a later
+    // animator's opaque colour turns the colour but not that fade.
+    let keys = r##""text":"a","fill":"#000000","style":{"stroke":"#000000","stroke-width":2},"animate":[{"animator":[{"range":"char","amount":0.5}],"fill-opacity":0,"stroke-opacity":0.5},{"animator":[],"fill":"#FFFFFF"}]"##;
+    let state = frame(keys, 0.0);
+    let (_, glyphs) = text_of(&state.nodes[0]);
+    assert_eq!(glyphs[0].fill, [1.0, 1.0, 1.0, 0.5]);
+    assert_eq!(glyphs[0].stroke, [0.0, 0.0, 0.0, 0.75]);
+    assert_eq!(glyphs[0].opacity, 1.0);
+}
+
+#[test]
 fn blur_adds_up_scaled_by_the_choice_each_way() {
     let keys = r#""text":"ab","animate":[{"animator":[{"range":"char","amount":0.5}],"blur":[10,4]},{"animator":[{"range":"char","start":0.5}],"blur":2}]"#;
     let state = frame(keys, 0.0);
@@ -362,6 +374,31 @@ fn tracking_goes_after_around_or_before_each_glyph_as_the_animator_says() {
     assert_eq!(shift("before", "center"), [-5.0, 5.0, 15.0]);
     assert_eq!(shift("after", "left"), [0.0, 10.0, 20.0]);
     assert_eq!(shift("after", "center"), [-15.0, -5.0, 5.0]);
+}
+
+#[test]
+fn a_line_anchor_holds_its_animators_tracking_where_it_says() {
+    let shift = |anchored: &str, other: &str| {
+        let keys = format!(
+            r#""text":"abc","font":"Inter Variable 100","style":{{"align":"center"}},"animate":[{{"animator":[{{"range":"char"}}],"track":"around","tracking":100{anchored}}}{other}]"#
+        );
+        let state = frame(&keys, 0.0);
+        let (_, glyphs) = text_of(&state.nodes[0]);
+        glyphs
+            .iter()
+            .map(|g| g.transform.translation().x)
+            .collect::<Vec<_>>()
+    };
+    // 20 px of growth on a centred line: without an anchor it keeps its
+    // middle; held at 0 its start stays, at 0.25 a quarter goes back.
+    assert_eq!(shift("", ""), [-10.0, 0.0, 10.0]);
+    assert_eq!(shift(r#","line-anchor":0"#, ""), [0.0, 10.0, 20.0]);
+    assert_eq!(shift(r#","line-anchor":0.25"#, ""), [-5.0, 5.0, 15.0]);
+    assert_eq!(shift(r#","line-anchor":1"#, ""), [-20.0, -10.0, 0.0]);
+    // A second animator without one keeps the paragraph's middle for its
+    // own 20 px only.
+    let other = r#",{"animator":[{"range":"char"}],"track":"around","tracking":100}"#;
+    assert_eq!(shift(r#","line-anchor":0"#, other), [-10.0, 10.0, 30.0]);
 }
 
 #[test]
@@ -924,4 +961,22 @@ fn a_random_range_of_seed_minus_zero_is_seed_zero() {
         )
     };
     assert_eq!(opacities(&keys("-0"), 0.0), opacities(&keys("0"), 0.0));
+}
+
+#[test]
+fn an_animator_without_selectors_chooses_every_part_in_full() {
+    let keys = r##""text":"abc","animate":[{"animator":[],"fill":"#FF0000","opacity":0.25,"position":[10,0]}]"##;
+    let state = frame(keys, 0.0);
+    let (_, glyphs) = text_of(&state.nodes[0]);
+    assert_eq!(glyphs.len(), 3);
+    for glyph in glyphs {
+        assert!((glyph.opacity - 0.25).abs() < 1e-6);
+        assert_eq!(glyph.fill, [1.0, 0.0, 0.0, 1.0]);
+        assert!((glyph.transform.translation().x - 10.0).abs() < 1e-6);
+    }
+
+    // An empty `parts` selector (e.g. an unbaked expression selector) still
+    // selects nothing.
+    let empty_parts = r#""text":"abc","animate":[{"animator":[{"parts":[]}],"opacity":0}]"#;
+    assert_eq!(opacities(empty_parts, 0.0), [1.0, 1.0, 1.0]);
 }

@@ -1,0 +1,10 @@
+# Tests that measure the rate of the system's video encoders run one at a
+# time: with several sessions at once, the encoders run far over the rate
+# they are aimed at (D208).
+[test-groups]
+system-encoder-rate = { max-threads = 1 }
+
+[[profile.default.overrides]]
+platform = 'cfg(target_os = "macos")'
+filter = 'package(nakkash-encode) & (test(/^toolbox::/) | test(/^video::tests::(a_smaller_size|the_quality_ceiling)/))'
+test-group = 'system-encoder-rate'

@@ -798,6 +798,70 @@ fn render_takes_a_codec_and_a_video_quality_and_times_the_encoding() {
     assert!(timings.contains("encode"), "{timings}");
 }
 
+#[test]
+fn render_aims_a_video_at_a_size_and_says_what_it_wrote() {
+    let (dir, scene) = small_scene("render-video-size");
+    let file = dir.join("sized.mp4");
+    let path = file.to_str().expect("utf-8 path");
+    let run = nakkash(&[
+        "render",
+        &scene,
+        "--frames",
+        "0-5",
+        "--out",
+        path,
+        "--codec",
+        "av1",
+        "--video-size",
+        "40KB",
+    ]);
+    assert_eq!(run.status.code(), Some(0), "{}", stderr(&run));
+    let line = stdout(&run);
+    assert!(line.contains("(AV1, web at "), "{line}");
+    assert!(line.contains(" of 40 KB)"), "{line}");
+    let bytes = fs::metadata(&file).expect("the video").len();
+    assert!(bytes <= 40_000, "{bytes}");
+}
+
+#[rstest]
+#[case::bitrate(&["--video-bitrate", "fast"], "is not a bitrate")]
+#[case::size(&["--video-size", "3 MB"], "is not a file size")]
+#[case::small(&["--video-size", "1KB"], "at least 50 kbit/s")]
+fn render_refuses_a_bitrate_or_size_it_cannot_take(#[case] extra: &[&str], #[case] why: &str) {
+    let (dir, scene) = small_scene(&format!("render-rate-{}", extra[0].len() + extra[1].len()));
+    let file = dir.join("a.mp4");
+    let args = [
+        "render",
+        &scene,
+        "--out",
+        file.to_str().expect("utf-8 path"),
+        "--codec",
+        "av1",
+    ];
+    let run = nakkash(&[&args[..], extra].concat());
+    assert_ne!(run.status.code(), Some(0), "{}", stderr(&run));
+    assert!(stderr(&run).contains(why), "{}", stderr(&run));
+    assert!(!file.exists());
+}
+
+#[test]
+fn render_takes_a_bitrate_or_a_size_not_both() {
+    let (dir, scene) = small_scene("render-rate-both");
+    let file = dir.join("a.mp4");
+    let run = nakkash(&[
+        "render",
+        &scene,
+        "--out",
+        file.to_str().expect("utf-8 path"),
+        "--video-bitrate",
+        "1M",
+        "--video-size",
+        "1MB",
+    ]);
+    assert_eq!(run.status.code(), Some(2), "{}", stderr(&run));
+    assert!(stderr(&run).contains("--video-size"), "{}", stderr(&run));
+}
+
 #[rstest]
 #[case::codec(&["--codec", "h265"], "h265")]
 #[case::quality(&["--video-quality", "best"], "best")]

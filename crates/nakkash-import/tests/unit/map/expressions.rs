@@ -448,3 +448,47 @@ fn a_path_an_expression_creates_is_keyed() {
         "from the card's place to 1.9 s on: {written}"
     );
 }
+
+#[test]
+fn comment_only_expressions_keep_their_own_values_and_report_nothing_unsupported() {
+    use crate::test_support::sample_document;
+    let doc_import = text_layer(
+        Stream::Static(Value::Text(Box::new(sample_document()))),
+        Some("//mainRule:MC,duplicate:false,changeScale:AsActiveComp"),
+    );
+    let resolved = nakkash_format::slots::resolved(&doc_import.json).expect("it resolves");
+    assert_eq!(resolved["layers"][0]["text"], json!(sample_document().text));
+    assert!(
+        doc_import.mapping.unsupported.is_empty(),
+        "{:?}",
+        doc_import.mapping.unsupported
+    );
+    assert!(
+        doc_import.mapping.expressions.is_empty(),
+        "{:?}",
+        doc_import.mapping.expressions
+    );
+    assert_eq!(
+        doc_import
+            .mapping
+            .ignored
+            .get("a comment-only or empty expression (its own value is kept)"),
+        Some(&1)
+    );
+
+    let prop_import = imported(vec![expressed(
+        "ADBE Rotate Z",
+        number(45.0),
+        "  // disabled by comment\n",
+    )]);
+    assert_eq!(title(&prop_import)["rotate"], json!(45));
+    assert!(prop_import.mapping.unsupported.is_empty());
+    assert!(prop_import.mapping.expressions.is_empty());
+    assert_eq!(
+        prop_import
+            .mapping
+            .ignored
+            .get("a comment-only or empty expression (its own value is kept)"),
+        Some(&1)
+    );
+}

@@ -283,7 +283,7 @@ impl Session {
         // Each input is taken by the one call of its index.
         let inputs: Vec<Mutex<Option<I>>> =
             inputs.into_iter().map(|i| Mutex::new(Some(i))).collect();
-        crate::admission::frames_admitted(inputs.len(), |i| {
+        crate::admission::frames_admitted(inputs.len(), self.accelerator(), |i| {
             let input = (inputs[i].lock().unwrap_or_else(PoisonError::into_inner))
                 .take()
                 .expect("each frame's input is taken once, by its own call");
@@ -432,9 +432,16 @@ impl Session {
     }
 
     /// Our frame drawn from `list` as the reference draws it, and how long
-    /// it took, in milliseconds; counted as a frame drawn.
+    /// it took, in milliseconds; counted as a frame drawn. A session given
+    /// an accelerator draws it there instead, as `fidelity --gpu` measures
+    /// the GPU ([D183]); the masks stay on the CPU.
+    ///
+    /// [D183]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D183-fidelity-gpu-measures-the-frames-the-gpu-draws.md
     fn draw_list(&self, list: &Frame) -> Result<(Image, f64)> {
-        let drawn = timed(|| self.draw_reference(list, RenderOptions::default()))?;
+        let drawn = match self.accelerator() {
+            Some(_) => timed(|| self.draw(list, RenderOptions::default()))?,
+            None => timed(|| self.draw_reference(list, RenderOptions::default()))?,
+        };
         DRAWN.fetch_add(1, Ordering::Relaxed);
         Ok(drawn)
     }

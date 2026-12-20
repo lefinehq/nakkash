@@ -21,7 +21,7 @@
 //!
 //! [D128]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D128-a-stroke-width-may-be-measured-on-the-screen.md
 
-use vello_cpu::kurbo::{self, Affine, BezPath, PathEl, Point};
+use vello_cpu::kurbo::{self, Affine, BezPath, PathEl, Point, Rect};
 
 use crate::homography::Homography;
 use crate::style::StrokeStyle;
@@ -99,14 +99,17 @@ pub(crate) enum Laid {
 /// What a stroke of `style` along `path` draws on a painter whose screen
 /// is `screen`, the path in units `transform` maps to the painter's px;
 /// `None` when it draws nothing, as on a grid the frame sees edge-on.
+/// `window` is the painter's px: what of a tapered outline lies outside
+/// them is not sampled (D194).
 pub(crate) fn lay(
     path: &BezPath,
     style: &StrokeStyle,
     transform: Affine,
     screen: &Screen,
+    window: Rect,
 ) -> Option<Laid> {
     match screen.affine() {
-        Some(to_frame) => affine(path, style, transform, to_frame),
+        Some(to_frame) => affine(path, style, transform, to_frame, window),
         None => projected(path, style, transform, screen),
     }
 }
@@ -118,6 +121,7 @@ fn affine(
     style: &StrokeStyle,
     transform: Affine,
     to_frame: Affine,
+    window: Rect,
 ) -> Option<Laid> {
     let det = to_frame.determinant();
     if det == 0.0 || !det.is_finite() {
@@ -133,7 +137,16 @@ fn affine(
             leaf,
         },
         Some(shape) => Laid::Fill {
-            outline: taper::outline(&path, style, shape, taper::tolerance(back)),
+            outline: taper::outline_in(
+                &path,
+                style,
+                shape,
+                taper::tolerance(back),
+                taper::View {
+                    transform: back,
+                    window,
+                },
+            ),
             transform: back,
             leaf,
         },

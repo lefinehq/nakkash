@@ -649,6 +649,10 @@ const CC_SPEED: f64 = 800.0;
 const CC_GRAVITY: f64 = 250.0;
 const CC_RESISTANCE: f64 = 0.138;
 const CC_SIZE: f64 = 100.0;
+// Legacy Gaussian Blur (`ADBE Gaussian Blur`) blurs at ~0.4 px sigma per
+// unit of blurriness versus 0.3 px for `ADBE Gaussian Blur 2` and
+// `ADBE Fast Blur` (`SIGMA_PER_BLURRINESS = 0.3`).
+const LEGACY_GAUSSIAN_BLUR: f64 = 4.0 / 3.0;
 const CC_ANIMATIONS: &[(i64, &str)] = &[
     (1, "explosive"),
     (2, "explosive"),
@@ -756,6 +760,11 @@ const CYCLE_MODIFIES: &[(i64, &str)] = &[
     (13, "hue-saturation"),
     (14, "none"),
 ];
+/// Whether an `ADBE Stroke` effect strokes only the selected mask or all masks.
+const STROKE_MASKS: &[(i64, &str)] = &[(0, "selected"), (1, "all")];
+/// How `ADBE Stroke` paints its strokes relative to the layer pixels.
+const STROKE_PAINT_STYLES: &[(i64, &str)] =
+    &[(1, "on-original"), (2, "on-transparent"), (3, "reveal")];
 /// A checkbox whose scene setting lists `on` first.
 const ON_OFF: &[(i64, &str)] = &[(1, "on"), (0, "off")];
 /// Whether a colour cycle runs smoothly between its stops.
@@ -957,7 +966,7 @@ const MINIMAX_CHANNELS: &[(i64, &str)] = &[
     (5, "blue"),
     (6, "alpha"),
 ];
-const ROUGHEN_EDGE_TYPES: &[(i64, &str)] = &[
+const ROUGHEN_EDGES_MODES: &[(i64, &str)] = &[
     (1, "roughen"),
     (2, "roughen-color"),
     (3, "cut"),
@@ -966,6 +975,15 @@ const ROUGHEN_EDGE_TYPES: &[(i64, &str)] = &[
     (6, "rusty-color"),
     (7, "photocopy"),
     (8, "photocopy-color"),
+];
+const ECHO_OPERATORS: &[(i64, &str)] = &[
+    (1, "add"),
+    (2, "maximum"),
+    (3, "minimum"),
+    (4, "screen"),
+    (5, "in-back"),
+    (6, "in-front"),
+    (7, "blend"),
 ];
 /// How a radial blur's samples along a streak, its quality, change what it
 /// draws: not at all, as the scene sees it.
@@ -1219,6 +1237,28 @@ const CHANNELS: &[(i64, &str)] = &[
     (4, "blue"),
     (5, "alpha"),
 ];
+const SHATTER_FACE_MODES: &[(i64, &str)] = &[
+    (1, "color"),
+    (2, "layer"),
+    (3, "tinted"),
+    (4, "color-opacity"),
+    (5, "layer-opacity"),
+    (6, "tinted-opacity"),
+];
+const SHATTER_ORDERS: &[(i64, &str)] = &[
+    (1, "xyz"),
+    (2, "xzy"),
+    (3, "yxz"),
+    (4, "yzx"),
+    (5, "zxy"),
+    (6, "zyx"),
+    (7, "pos-xyz"),
+    (8, "pos-xzy"),
+    (9, "pos-yxz"),
+    (10, "pos-yzx"),
+    (11, "pos-zxy"),
+    (12, "pos-zyx"),
+];
 const SHAPES_OF_RANGE: &[(i64, &str)] = &[
     (1, "square"),
     (2, "ramp-up"),
@@ -1229,7 +1269,8 @@ const SHAPES_OF_RANGE: &[(i64, &str)] = &[
 ];
 
 use Convert::{
-    Angles, Color, FromRest, Level, Number, OfWidth, Path, Percent, Point, PointPercent, Times,
+    Angles, Color, FromRest, Level, LightAngle, Number, OfWidth, Path, Percent, Point,
+    PointPercent, Times,
 };
 use Missing::{Absent, CameraPosition, CameraZoom, CompCentre, Parameter, SourceCentre};
 
@@ -1854,6 +1895,159 @@ pub(super) const OVERLAY_STYLE: &str = "solidFill/enabled";
 /// only when the file leaves it out (normal).
 pub(super) const OVERLAY_STYLE_MODE: &str = "solidFill/mode2";
 
+/// The match name of a drop shadow layer style, which becomes a `shadow` finish.
+pub(super) const SHADOW_STYLE: &str = "dropShadow/enabled";
+
+/// Layer-style shadow blend mode codes verified against decoded `.aep`
+/// instances (`1` = Normal; omitted = Multiply, matching `SHADOW`'s default).
+const SHADOW_STYLE_MODES: &[(i64, &str)] = &[(1, "normal")];
+
+/// Layer-style knockout (`layerConceals`) codes.
+const SHADOW_KNOCKOUT: &[(i64, &str)] = &[(0, "off"), (1, "on")];
+
+/// Common rows of `dropShadow/enabled` shared between global and local lighting
+/// angle modes.
+macro_rules! shadow_style_rows {
+    ($angle:expr) => {
+        &[
+            row(
+                "dropShadow/mode2",
+                To::Setting("mode", SHADOW_STYLE_MODES),
+                Number,
+                Absent,
+            ),
+            row("dropShadow/color", To::Prop("color"), Color, Absent),
+            row("dropShadow/opacity", To::Prop("opacity"), Percent, Absent),
+            row(
+                "dropShadow/useGlobalAngle",
+                To::Ignore("global light angle uses the scene default (150° shadow direction)"),
+                Number,
+                Absent,
+            ),
+            $angle,
+            row("dropShadow/distance", To::Prop("distance"), Number, Absent),
+            row("dropShadow/chokeMatte", To::Prop("spread"), Percent, Absent),
+            row("dropShadow/blur", To::Prop("size"), Number, Absent),
+            row("dropShadow/noise", To::Prop("noise"), Percent, Absent),
+            row(
+                "dropShadow/layerConceals",
+                To::Setting("knockout", SHADOW_KNOCKOUT),
+                Number,
+                Absent,
+            ),
+        ]
+    };
+}
+
+/// Drop shadow rows when `dropShadow/useGlobalAngle` is checked: ignores any
+/// local angle and keeps the default global angle (`150°` shadow direction).
+const SHADOW_STYLE_GLOBAL: &[Row] = shadow_style_rows!(row(
+    "dropShadow/localLightingAngle",
+    To::Ignore("overridden by global lighting angle"),
+    LightAngle,
+    Absent,
+));
+
+/// Drop shadow rows when `dropShadow/useGlobalAngle` is off or omitted: maps
+/// `dropShadow/localLightingAngle` to `direction` (`270 - angle`).
+const SHADOW_STYLE_LOCAL: &[Row] = shadow_style_rows!(row(
+    "dropShadow/localLightingAngle",
+    To::Prop("direction"),
+    LightAngle,
+    Absent,
+));
+
+/// The match names of the other layer styles that become finishes ([D226]).
+///
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+pub(super) const STYLE_FINISHES: &[&str] = &[
+    "innerShadow/enabled",
+    "outerGlow/enabled",
+    "innerGlow/enabled",
+    "frameFX/enabled",
+];
+
+/// The blend modes of a layer style by the project's codes: the style's
+/// menu read in order, each separator taking a code, as the generators'
+/// menus are read ([D226]). `1` (normal) is measured in D171 and `5`
+/// (multiply) in D226; the rest follow the menu. Modes the scene has no
+/// name for (dissolve, the linear and vivid burns and lights, pin light,
+/// hard mix, divide, darker and lighter colour) are reported.
+///
+/// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+const STYLE_MODES: &[(i64, &str)] = &[
+    (1, "normal"),
+    (4, "darken"),
+    (5, "multiply"),
+    (6, "color-burn"),
+    (10, "lighten"),
+    (11, "screen"),
+    (12, "color-dodge"),
+    (13, "add"),
+    (16, "overlay"),
+    (17, "soft-light"),
+    (18, "hard-light"),
+    (20, "linear-light"),
+    (24, "difference"),
+    (25, "exclusion"),
+    (26, "subtract"),
+    (29, "hue"),
+    (30, "saturation"),
+    (31, "color"),
+    (32, "luminosity"),
+];
+
+/// Where an inner glow starts, by the project's codes: its menu, centre
+/// then edge.
+const GLOW_SOURCES: &[(i64, &str)] = &[(1, "center"), (2, "edge")];
+
+/// Where an outline lies, by the project's codes: its menu, outside,
+/// inside, centre.
+const OUTLINE_POSITIONS: &[(i64, &str)] = &[(1, "outside"), (2, "inside"), (3, "center")];
+
+/// Common rows of an inset shadow, the angle row given.
+macro_rules! inset_style_rows {
+    ($angle:expr) => {
+        &[
+            row(
+                "innerShadow/mode2",
+                To::Setting("mode", STYLE_MODES),
+                Number,
+                Absent,
+            ),
+            row("innerShadow/color", To::Prop("color"), Color, Absent),
+            row("innerShadow/opacity", To::Prop("opacity"), Percent, Absent),
+            row(
+                "innerShadow/useGlobalAngle",
+                To::Ignore("global light angle uses the scene default (150° shadow direction)"),
+                Number,
+                Absent,
+            ),
+            $angle,
+            row("innerShadow/distance", To::Prop("distance"), Number, Absent),
+            row("innerShadow/chokeMatte", To::Prop("choke"), Percent, Absent),
+            row("innerShadow/blur", To::Prop("size"), Number, Absent),
+            row("innerShadow/noise", To::Prop("noise"), Percent, Absent),
+        ]
+    };
+}
+
+/// Inset shadow rows when the style follows the global light angle.
+const INSET_STYLE_GLOBAL: &[Row] = inset_style_rows!(row(
+    "innerShadow/localLightingAngle",
+    To::Ignore("overridden by global lighting angle"),
+    LightAngle,
+    Absent,
+));
+
+/// Inset shadow rows when the style keeps its own angle.
+const INSET_STYLE_LOCAL: &[Row] = inset_style_rows!(row(
+    "innerShadow/localLightingAngle",
+    To::Prop("direction"),
+    LightAngle,
+    Absent,
+));
+
 /// The groups that become scene items, by match name.
 pub(super) static KINDS: &[Kind] = &[
     // A colour overlay, the layer style, as a finish laid where the layer
@@ -1868,6 +2062,108 @@ pub(super) static KINDS: &[Kind] = &[
         rows: &[
             row("solidFill/color", To::Prop("color"), Color, Absent),
             row("solidFill/opacity", To::Prop("opacity"), Percent, Absent),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    // A drop shadow layer style becomes a `shadow` finish laid where the
+    // layer lands (D99, D171).
+    Kind {
+        match_name: SHADOW_STYLE,
+        item: "shadow",
+        table: &FINISH,
+        rows: SHADOW_STYLE_GLOBAL,
+        parts: &[],
+        switch: Some(Switch {
+            match_name: "dropShadow/useGlobalAngle",
+            missing: 0.0,
+            on: checked,
+            off_rows: SHADOW_STYLE_LOCAL,
+        }),
+    },
+    // The other layer styles a finish draws ([D226]): an inset shadow, an
+    // outer and an inner glow, and an outline. Their colours, sizes and
+    // shares map as the drop shadow's do; a glow's gradient, technique and
+    // range are left to the report.
+    Kind {
+        match_name: "innerShadow/enabled",
+        item: "inset-shadow",
+        table: &FINISH,
+        rows: INSET_STYLE_GLOBAL,
+        parts: &[],
+        switch: Some(Switch {
+            match_name: "innerShadow/useGlobalAngle",
+            missing: 0.0,
+            on: checked,
+            off_rows: INSET_STYLE_LOCAL,
+        }),
+    },
+    Kind {
+        match_name: "outerGlow/enabled",
+        item: "outer-glow",
+        table: &FINISH,
+        rows: &[
+            row(
+                "outerGlow/mode2",
+                To::Setting("mode", STYLE_MODES),
+                Number,
+                Absent,
+            ),
+            row("outerGlow/color", To::Prop("color"), Color, Absent),
+            row("outerGlow/opacity", To::Prop("opacity"), Percent, Absent),
+            row("outerGlow/noise", To::Prop("noise"), Percent, Absent),
+            row("outerGlow/chokeMatte", To::Prop("spread"), Percent, Absent),
+            row("outerGlow/blur", To::Prop("size"), Number, Absent),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "innerGlow/enabled",
+        item: "inner-glow",
+        table: &FINISH,
+        rows: &[
+            row(
+                "innerGlow/mode2",
+                To::Setting("mode", STYLE_MODES),
+                Number,
+                Absent,
+            ),
+            row("innerGlow/color", To::Prop("color"), Color, Absent),
+            row("innerGlow/opacity", To::Prop("opacity"), Percent, Absent),
+            row("innerGlow/noise", To::Prop("noise"), Percent, Absent),
+            row(
+                "innerGlow/innerGlowSource",
+                To::Setting("source", GLOW_SOURCES),
+                Number,
+                Absent,
+            ),
+            row("innerGlow/chokeMatte", To::Prop("choke"), Percent, Absent),
+            row("innerGlow/blur", To::Prop("size"), Number, Absent),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "frameFX/enabled",
+        item: "outline",
+        table: &FINISH,
+        rows: &[
+            row(
+                "frameFX/mode2",
+                To::Setting("mode", STYLE_MODES),
+                Number,
+                Absent,
+            ),
+            row("frameFX/color", To::Prop("color"), Color, Absent),
+            row("frameFX/size", To::Prop("size"), Number, Absent),
+            row("frameFX/opacity", To::Prop("opacity"), Percent, Absent),
+            row(
+                "frameFX/style",
+                To::Setting("position", OUTLINE_POSITIONS),
+                Number,
+                Absent,
+            ),
         ],
         parts: &[],
         switch: None,
@@ -2494,7 +2790,19 @@ pub(super) static KINDS: &[Kind] = &[
             row("ADBE Text Blur", To::Prop("blur"), Point, Absent),
             row("ADBE Text Opacity", To::Prop("opacity"), Percent, Absent),
             row("ADBE Text Fill Color", To::Prop("fill"), Color, Absent),
+            row(
+                "ADBE Text Fill Opacity",
+                To::Prop("fill-opacity"),
+                Percent,
+                Absent,
+            ),
             row("ADBE Text Stroke Color", To::Prop("stroke"), Color, Absent),
+            row(
+                "ADBE Text Stroke Opacity",
+                To::Prop("stroke-opacity"),
+                Percent,
+                Absent,
+            ),
             row(
                 "ADBE Text Stroke Width",
                 To::Prop("stroke-width"),
@@ -2505,6 +2813,12 @@ pub(super) static KINDS: &[Kind] = &[
                 "ADBE Text Tracking Amount",
                 To::Prop("tracking"),
                 Number,
+                Absent,
+            ),
+            row(
+                "ADBE Text Line Anchor",
+                To::Prop("line-anchor"),
+                Percent,
                 Absent,
             ),
             row(
@@ -2820,6 +3134,47 @@ pub(super) static KINDS: &[Kind] = &[
                 "ADBE HUE SATURATION-0010",
                 To::Prop("colorize-lightness"),
                 Percent,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    // Color Balance (HLS): legacy master Hue/Lightness/Saturation sliders
+    // mapped to `hue-saturation` (D207).
+    Kind {
+        match_name: "ADBE Color Balance (HLS)",
+        item: "hue-saturation",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Color Balance (HLS)-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Color Balance (HLS)-0001",
+                To::Prop("hue"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Color Balance (HLS)-0002",
+                To::Prop("lightness"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Color Balance (HLS)-0003",
+                To::Prop("saturation"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
                 Absent,
             ),
         ],
@@ -4481,6 +4836,78 @@ pub(super) static KINDS: &[Kind] = &[
     // lower left before the lower right.
     //
     // [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
+    // CC Slant ([D178]): the layer's box leant sideways over its bottom
+    // edge, the top moving right by the slant as a share of the height.
+    //
+    // [D178]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D178-slant-shears-the-box-above-its-floor.md
+    Kind {
+        match_name: "CC Slant",
+        item: "slant",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Slant-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("CC Slant-0001", To::Prop("lean"), Percent, Parameter),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    // Basic 3D ([D177]): the layer's box turned by its swivel, then its
+    // tilt, seen from the default camera. Its distance to the image moves
+    // the plane along the view, read only at its rest.
+    //
+    // [D177]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D177-swivel-tilt-turns-the-layer-plane-before-a-default-camera.md
+    Kind {
+        match_name: "ADBE Basic 3D",
+        item: "swivel-tilt",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Basic 3D-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Basic 3D-0001", To::Prop("swivel"), Number, Parameter),
+            row("ADBE Basic 3D-0002", To::Prop("tilt"), Number, Parameter),
+            row(
+                "ADBE Basic 3D-0003",
+                To::OnlyDefault("a distance to the image other than the default camera's"),
+                Number,
+                Missing::Number(0.0),
+            ),
+            row(
+                "ADBE Basic 3D-0004",
+                To::OnlyDefault("a specular highlight"),
+                Number,
+                Missing::Number(0.0),
+            ),
+            row(
+                "ADBE Basic 3D-0005",
+                To::Ignore("a wireframe drawn only in draft previews"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
     Kind {
         match_name: "ADBE Corner Pin",
         item: "corner-pin",
@@ -4578,12 +5005,7 @@ pub(super) static KINDS: &[Kind] = &[
                 Number,
                 Absent,
             ),
-            row(
-                "ADBE Ramp-0006",
-                To::OnlyDefault("ramp scatter, a dither of the gradient"),
-                Number,
-                Parameter,
-            ),
+            row("ADBE Ramp-0006", To::Prop("scatter"), Number, Parameter),
             row("ADBE Ramp-0007", To::Prop("blend"), Number, Parameter),
             row(
                 "ADBE Ramp-0008",
@@ -5254,6 +5676,45 @@ pub(super) static KINDS: &[Kind] = &[
         switch: None,
     },
     Kind {
+        match_name: "ADBE Gaussian Blur",
+        item: "gaussian-blur",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Gaussian Blur-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Gaussian Blur-0001",
+                To::Prop("blurriness"),
+                Times(LEGACY_GAUSSIAN_BLUR),
+                Parameter,
+            ),
+            row(
+                "ADBE Gaussian Blur-0002",
+                To::Setting("dimensions", DIMENSIONS),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Gaussian Blur-0003",
+                To::Setting("edges", EDGES),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
         match_name: "ADBE Box Blur2",
         item: "box-blur",
         table: &EFFECTS,
@@ -5346,6 +5807,45 @@ pub(super) static KINDS: &[Kind] = &[
             on: not_scratch,
             off_rows: &CC_RADIAL_SCRATCH,
         }),
+    },
+    Kind {
+        match_name: "CC Radial Fast Blur",
+        item: "radial-fast-blur",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Radial Fast Blur-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Radial Fast Blur-0001",
+                To::Prop("center"),
+                Point,
+                Parameter,
+            ),
+            row(
+                "CC Radial Fast Blur-0002",
+                To::Prop("amount"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "CC Radial Fast Blur-0003",
+                To::Setting("mode", RADIAL_FAST_MODES),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
     },
     Kind {
         match_name: "CC Vector Blur",
@@ -5727,6 +6227,78 @@ pub(super) static KINDS: &[Kind] = &[
         switch: None,
     },
     Kind {
+        match_name: "ADBE Emboss",
+        item: "emboss",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Emboss-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Emboss-0001", To::Prop("direction"), Number, Parameter),
+            row("ADBE Emboss-0002", To::Prop("relief"), Number, Parameter),
+            row("ADBE Emboss-0003", To::Prop("contrast"), Percent, Parameter),
+            row("ADBE Emboss-0004", To::Prop("blend"), Percent, Parameter),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Stroke",
+        item: "path-stroke",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Stroke-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Stroke-0001", To::Outline, Number, Absent),
+            row(
+                "ADBE Stroke-0010",
+                To::Setting("masks", STROKE_MASKS),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Stroke-0011",
+                To::Setting("sequential", ON_OFF),
+                Number,
+                Parameter,
+            ),
+            row("ADBE Stroke-0002", To::Prop("color"), Color, Parameter),
+            row("ADBE Stroke-0003", To::Prop("size"), Number, Parameter),
+            row("ADBE Stroke-0004", To::Prop("hardness"), Number, Parameter),
+            row("ADBE Stroke-0005", To::Prop("opacity"), Number, Parameter),
+            row("ADBE Stroke-0008", To::Prop("start"), Percent, Parameter),
+            row("ADBE Stroke-0009", To::Prop("end"), Percent, Parameter),
+            row("ADBE Stroke-0006", To::Prop("spacing"), Percent, Parameter),
+            row(
+                "ADBE Stroke-0007",
+                To::Setting("paint", STROKE_PAINT_STYLES),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
         match_name: "ADBE Simple Choker",
         item: "simple-choker",
         table: &EFFECTS,
@@ -5818,13 +6390,13 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "ADBE Roughen Edges-0001",
-                To::Setting("edge-type", ROUGHEN_EDGE_TYPES),
+                To::Setting("edge", ROUGHEN_EDGES_MODES),
                 Number,
                 Parameter,
             ),
             row(
                 "ADBE Roughen Edges-0010",
-                To::Prop("edge-color"),
+                To::Prop("color"),
                 Color,
                 Parameter,
             ),
@@ -5849,13 +6421,13 @@ pub(super) static KINDS: &[Kind] = &[
             row(
                 "ADBE Roughen Edges-0005",
                 To::Prop("scale"),
-                Number,
+                Percent,
                 Parameter,
             ),
             row(
                 "ADBE Roughen Edges-0006",
                 To::Prop("stretch"),
-                Number,
+                Percent,
                 Parameter,
             ),
             row(
@@ -5906,6 +6478,490 @@ pub(super) static KINDS: &[Kind] = &[
                 Number,
                 Absent,
             ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "ADBE Echo",
+        item: "echo",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Echo-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row("ADBE Echo-0001", To::Prop("time"), Number, Parameter),
+            row("ADBE Echo-0002", To::Prop("count"), Number, Parameter),
+            row("ADBE Echo-0003", To::Prop("intensity"), Number, Parameter),
+            row("ADBE Echo-0004", To::Prop("decay"), Number, Parameter),
+            row(
+                "ADBE Echo-0005",
+                To::Setting("operator", ECHO_OPERATORS),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
+        match_name: "APC Shatter",
+        item: "extrude",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "APC Shatter-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            // UI group start/end markers.
+            row(
+                "APC Shatter-0007",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0023",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0025",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0035",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0037",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0047",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0049",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0057",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0059",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0077",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0079",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0097",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0146",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0117",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0148",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0133",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0150",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0149",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0152",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0159",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            // View, Render, Shape/Gradient/Forces/Physics/Texture layers/Light Type
+            // are validated or resolved in `items::shatter_post`.
+            row(
+                "APC Shatter-0002",
+                To::Ignore("shatter render view"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0004",
+                To::Ignore("shatter render parts"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0006",
+                To::Ignore("shatter pattern (inactive when unshattered)"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0008",
+                To::Ignore("custom shatter map layer"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0144",
+                To::Ignore("shatter shape option (inactive when unshattered)"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0010",
+                To::Ignore("shatter repetitions (inactive when unshattered)"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0012",
+                To::Ignore("shatter pattern direction (inactive when unshattered)"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0014",
+                To::Ignore("shatter pattern origin (inactive when unshattered)"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0016",
+                To::Prop("depth"),
+                OfWidth(0.05),
+                Parameter,
+            ),
+            row(
+                "APC Shatter-0018",
+                To::Ignore("shatter threshold"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0020",
+                To::Ignore("shatter gradient layer"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0022",
+                To::Ignore("shatter gradient invert"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0024",
+                To::Ignore("shatter force position"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0026",
+                To::Ignore("shatter force depth"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0028",
+                To::Ignore("shatter force radius"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0030",
+                To::Ignore("shatter force strength"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0032",
+                To::Ignore("shatter force position"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0034",
+                To::Ignore("shatter force depth"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0036",
+                To::Ignore("shatter force radius"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0038",
+                To::Ignore("shatter force strength"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0040",
+                To::Ignore("shatter physics (inactive when unshattered)"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0042",
+                To::Ignore("shatter physics (inactive when unshattered)"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0044",
+                To::Ignore("shatter physics (inactive when unshattered)"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0046",
+                To::Ignore("shatter physics (inactive when unshattered)"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0048",
+                To::Ignore("shatter physics (inactive when unshattered)"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0050",
+                To::Ignore("shatter physics (inactive when unshattered)"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0052",
+                To::Ignore("shatter physics (inactive when unshattered)"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0054",
+                To::Ignore("shatter physics (inactive when unshattered)"),
+                Number,
+                Absent,
+            ),
+            row("APC Shatter-0056", To::Prop("side"), Color, Parameter),
+            row("APC Shatter-0058", To::Prop("opacity"), Number, Parameter),
+            row(
+                "APC Shatter-0060",
+                To::Setting("front", SHATTER_FACE_MODES),
+                Number,
+                Parameter,
+            ),
+            row(
+                "APC Shatter-0062",
+                To::Ignore("shatter front texture layer"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0064",
+                To::Setting("side-mode", SHATTER_FACE_MODES),
+                Number,
+                Parameter,
+            ),
+            row(
+                "APC Shatter-0066",
+                To::Ignore("shatter side texture layer"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0068",
+                To::Setting("back", SHATTER_FACE_MODES),
+                Number,
+                Parameter,
+            ),
+            row(
+                "APC Shatter-0070",
+                To::Ignore("shatter back texture layer"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0072",
+                To::OnlyDefault("a shatter camera system other than Camera Position"),
+                Number,
+                Parameter,
+            ),
+            row("APC Shatter-0074", To::Prop("rotate-x"), Number, Parameter),
+            row("APC Shatter-0076", To::Prop("rotate-y"), Number, Parameter),
+            row("APC Shatter-0078", To::Prop("rotate-z"), Number, Parameter),
+            row(
+                "APC Shatter-0080",
+                To::Prop("camera-offset"),
+                FromRest,
+                Parameter,
+            ),
+            row(
+                "APC Shatter-0082",
+                To::Prop("distance"),
+                OfWidth(1.0),
+                Parameter,
+            ),
+            row(
+                "APC Shatter-0084",
+                To::Prop("zoom"),
+                OfWidth(1.0 / 35.0),
+                Parameter,
+            ),
+            row(
+                "APC Shatter-0086",
+                To::Setting("order", SHATTER_ORDERS),
+                Number,
+                Parameter,
+            ),
+            row(
+                "APC Shatter-0088",
+                To::Ignore("camera corner pins (unused in Camera Position mode)"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0090",
+                To::Ignore("camera corner pins (unused in Camera Position mode)"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0092",
+                To::Ignore("camera corner pins (unused in Camera Position mode)"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0094",
+                To::Ignore("camera corner pins (unused in Camera Position mode)"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0096",
+                To::Ignore("camera corner pins (unused in Camera Position mode)"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0098",
+                To::Ignore("camera corner pins (unused in Camera Position mode)"),
+                Number,
+                Absent,
+            ),
+            row(
+                "APC Shatter-0100",
+                To::Prop("light-intensity"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "APC Shatter-0102",
+                To::Prop("light-color"),
+                Color,
+                Parameter,
+            ),
+            row(
+                "APC Shatter-0104",
+                To::Prop("light-offset"),
+                FromRest,
+                Parameter,
+            ),
+            row(
+                "APC Shatter-0106",
+                To::Prop("light-depth"),
+                OfWidth(1.0),
+                Parameter,
+            ),
+            row(
+                "APC Shatter-0108",
+                To::Ignore("shatter light type"),
+                Number,
+                Absent,
+            ),
+            row("APC Shatter-0110", To::Prop("ambient"), Number, Parameter),
+            row("APC Shatter-0112", To::Prop("diffuse"), Number, Parameter),
+            row("APC Shatter-0114", To::Prop("specular"), Number, Parameter),
+            row("APC Shatter-0116", To::Prop("shininess"), Number, Parameter),
             row(
                 "ADBE Force CPU GPU",
                 To::Ignore("where the original renders it"),
@@ -6341,6 +7397,9 @@ pub(super) fn policy(match_name: &str) -> Option<Policy> {
         .find(|(name, _)| *name == match_name)
         .map(|(_, policy)| *policy)
 }
+
+/// The modes of CC Radial Fast Blur.
+const RADIAL_FAST_MODES: &[(i64, &str)] = &[(1, "standard"), (2, "brightest"), (3, "darkest")];
 
 /// The spin/zoom radial blur's types: a spin of Amount degrees round the
 /// centre, or a zoom over Amount percent of each pixel's distance from

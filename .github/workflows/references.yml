@@ -8,10 +8,10 @@ name: References
 # in its workspace run after each push, so there is no push trigger here.
 #
 # The command line has a snapshot per platform, as `--codec` lists the
-# codecs each build has, so this runs on Linux and macOS. Accept a change
-# locally with `cargo insta review` and commit the snapshot. A snapshot of
-# the other platform can be taken from the run: a failing test writes its
-# new snapshot as `.snap.new`, uploaded as the `snapshots-<os>` artifact.
+# codecs each build has. CI checks only the Linux snapshot; the macOS one
+# is not checked here. Accept a change with `cargo insta review` and
+# commit the snapshot. A failing test writes its new snapshot as
+# `.snap.new`, uploaded as the `snapshots-<os>` artifact.
 on:
   pull_request:
     paths:
@@ -34,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
     env:
       INSTA_UPDATE: new

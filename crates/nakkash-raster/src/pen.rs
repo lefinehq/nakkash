@@ -102,11 +102,10 @@ impl<'a> Pen<'a> {
     }
 
     /// A stroke from `from` to `to` whose thickness runs from `thickness[0]`
-    /// px of the layer at `from` to `thickness[1]` at `to`, ending flat at
-    /// both.
+    /// px of the layer at `from` to `thickness[1]` at `to`, with round ends.
     pub(crate) fn beam(&mut self, from: Point, to: Point, thickness: [f64; 2]) {
         let halves = thickness.map(|t| t * self.scale / 2.0);
-        self.tapered(from, to, halves, true, 0.0);
+        self.tapered(from, to, halves, false, 0.0);
     }
 
     /// A trail along `points`, in the layer's coordinates, with round

@@ -1,0 +1,27 @@
+### D184. H.264 on Linux from a fetched library
+
+**Status:** accepted, 2026-12-16.
+
+**Context.** Off macOS the only encoder was AV1 through `rav1e` without its assembly ([D46](D046-video-is-encoded-in-a-crate-of-its-own-behind-one-codec.md)). Drawing is not what a render costs there, encoding is: the 5 s 1080p title card of the comparison suite draws in 0.65 s and encodes in 13.3 s on the development Mac (`render --timings`), and on a cloud Linux VM (8 logical cores, 2.0 GHz Xeon) the whole render took 91 s against 8–10 s for the two other tools measured, with about 100 CPU-seconds per second of video. [D13](D013-codec-licence-policy.md) allows H.264 from the operating system or a GPU, or from Cisco's OpenH264 downloaded on first use; Linux has no system encoder.
+
+**Decision.**
+
+- `--codec h264` exists on every platform. On macOS it stays the system's encoder. Elsewhere it is Cisco's OpenH264 2.6.0 library, which Cisco builds, distributes and pays the format's patent royalties for, loaded at run time through the `openh264` binding (BSD-2-Clause) with only its `libloading` feature: none of the library's source is compiled into nakkash and nakkash never ships the library.
+- **The library is pinned and fetched like a model** ([D82](D082-a-model-lock-and-a-content-addressed-model-store.md)): `nakkash-encode` pins, per platform (Linux x86_64 and aarch64; macOS arm64 so the encoder is tested there), the archive's URL on Cisco's own server with its SHA-256 and size and the library's SHA-256 and size. `nakkash codecs fetch` downloads the archive, checks it, unpacks it (bzip2, pure Rust) and keeps the library in the codec store, `codecs/files/<sha256>` of the nakkash cache, printing Cisco's notice. It is the only codec command that reaches the network; a render only reads the store, with the hash checked, so renders stay offline ([D14](D014-no-network-while-rendering.md)). `nakkash codecs list` says what is kept and the default codec.
+- **The default codec** is H.264 where the machine encodes it: always on macOS, elsewhere when the store keeps the library. Without it a render encodes AV1 as before and prints one note naming `nakkash codecs fetch`. `--codec av1` still chooses AV1.
+- **Settings.** One slice on one thread (the same frames give the same bytes on any machine of a platform), the library's real-time camera mode (its non-real-time modes refuse these settings), a fixed quantizer per quality through the quality rate mode with a rate no frame reaches (the mode without rate control ignores the quantizer asked for), a keyframe at least every 240 frames, no skipped frames, BT.709 limited range in the stream's VUI. Quantizers: draft 34, web 22, master 10 (the library goes no lower). Frames of an odd width or height are refused with `--codec av1` as the way out.
+- **Container.** The library writes Annex B units; each frame's units are written length-prefixed and its first sequence and picture parameter sets go into the `avcC` record of the MP4 (ISO/IEC 14496-15), in the muxer of D46.
+
+**Why.** Measured on the title card, 1920x1080, 150 frames, on the development Mac (arm64), PSNR of the decoded file against the drawn frames, both as BT.709 limited 4:2:0:
+
+| Quality | AV1 size | AV1 PSNR-Y | AV1 render | H.264 size | H.264 PSNR-Y | H.264 render |
+|---|---:|---:|---:|---:|---:|---:|
+| draft | 49 KiB | 43.70 dB | 14.9 s | 174 KiB | 43.57 dB | 0.5 s |
+| web | 78 KiB | 52.70 dB | 13.8 s | 329 KiB | 53.67 dB | 0.5 s |
+| master | 154 KiB | 61.02 dB | 27.1 s | 582 KiB | 59.35 dB | 0.5 s |
+
+The encoder runs at about 430 frames a second of 1080p on one core of the Mac, 25–50 times faster than AV1 at the same quality for draft and web. The price is size: the library writes only the constrained baseline profile, so a file is 3.5–4 times the AV1 file. Master gives up 1.7 dB; `--codec av1` keeps master's closeness. The other candidates fail on the rules or the numbers: any other software H.264 or HEVC encoder is GPL or patent-encumbered when shipped (D13); a GPU encoder exists only on machines with that GPU, so it cannot be the Linux default; `rav1e` with its assembly and its fastest preset is still several times slower than this at a lower quality.
+
+**What is verified and what is derived.** Verified by tests: every pin parses and names one platform; start codes are taken off, the parameter sets kept apart and the other units length-prefixed; the `avcC` record's layout; an odd size and a library that does not load are refused; an archive unpacks to its file and is read no further than one byte past its pin; bytes of another hash are refused; with the library kept (the test machine's cache, never downloaded by a test), twelve frames give twelve packets, a keyframe first, and the same bytes twice. Measured by hand: the table above, and an MP4 written through this path that an independent decoder reads as H.264 constrained baseline, BT.709, tv range, 150 frames. The Linux speed is measured by the comparison suite on Colab and recorded with the commit that lands this.
+
+**Consequences.** A Linux render is as fast to encode as on the Mac once `nakkash codecs fetch` has run once; the release package and the notebook demo run it at install time. Files are larger than AV1's at the same quality. **Not now:** Windows (Cisco publishes a DLL; nothing else is in place there), a GPU encoder where one is present, odd frame sizes for H.264 (padding with a cropping rectangle), a higher profile (the library has none to give).

@@ -703,6 +703,53 @@ fn an_effect_that_grows_the_box_grows_the_clip_with_it() {
 }
 
 #[test]
+fn motion_tile_shows_its_tiles_past_the_clip_over_its_output() {
+    // A composition's 2 by 2 canvas, white on its left column, clipped to
+    // the canvas as an uncollapsed composition is, and tiled 3 times as
+    // wide and as high about its middle.
+    let tiled = Layer {
+        clip: Some(Clip::Rect(Rect::new(3.0, 3.0, 5.0, 5.0))),
+        bounds: Some(Rect::new(3.0, 3.0, 5.0, 5.0)),
+        effects: vec![
+            Effect::new(
+                "motion-tile",
+                &[
+                    ("center", ParamValue::Point([4.0, 4.0])),
+                    ("output-width", ParamValue::Number(3.0)),
+                    ("output-height", ParamValue::Number(3.0)),
+                ],
+            )
+            .unwrap(),
+        ],
+        ..Layer::new(vec![Node::Path(PathDraw {
+            path: Rect::new(3.0, 3.0, 4.0, 5.0).to_path(0.1),
+            paint: Paint::Solid(Color::WHITE),
+            style: DrawStyle::Fill(FillRule::NonZero),
+        })])
+    };
+    let image = render_with(
+        &Frame {
+            nodes: vec![Node::Layer(tiled)],
+            ..Frame::default()
+        },
+        8,
+        8,
+        RenderOptions::GOLDEN,
+    )
+    .unwrap();
+    // Every tile's left column is white, from 1 to 7 each way.
+    for (x, y) in [(1, 1), (3, 4), (5, 6), (5, 1)] {
+        assert_eq!(image.pixel(x, y), Some([255, 255, 255, 255]), "{x},{y}");
+    }
+    for (x, y) in [(2, 1), (4, 4), (6, 6)] {
+        assert_eq!(image.pixel(x, y), Some([0, 0, 0, 0]), "{x},{y}");
+    }
+    // Past the output nothing shows.
+    assert_eq!(image.pixel(7, 4), Some([0, 0, 0, 0]));
+    assert_eq!(image.pixel(0, 4), Some([0, 0, 0, 0]));
+}
+
+#[test]
 fn a_glow_or_blur_spreads_past_the_clip_and_a_colour_effect_does_not() {
     // A white 8 px square in a 16 px canvas, its layer's box and clip the
     // square itself, as a nested composition's is, under one effect.
@@ -1256,6 +1303,46 @@ fn a_blur_past_the_frame_is_not_cut_at_its_edge() {
     }
 }
 
+/// A shadow that falls back onto the frame from far off it, and spreads
+/// far past it, is the same moved with its frame: the grid it is worked on
+/// is cut to what the shadow reads where the layer draws, never short of
+/// it.
+#[test]
+fn a_far_shadow_on_a_grid_cut_to_where_it_draws_is_the_same_moved() {
+    let frame = |x: f64, y: f64| Frame {
+        nodes: vec![Node::Layer(Layer {
+            transform: Affine::translate((x, y)),
+            effects: vec![
+                Effect::new(
+                    "drop-shadow",
+                    &[
+                        ("distance", ParamValue::Number(40.0)),
+                        ("direction", ParamValue::Number(90.0)),
+                        ("softness", ParamValue::Number(40.0)),
+                        ("opacity", ParamValue::Number(1.0)),
+                    ],
+                )
+                .unwrap(),
+            ],
+            ..Layer::new(vec![cover_rect(20.0, 20.0, Color::WHITE)])
+        })],
+        ..Frame::default()
+    };
+    // The square lies left of the frame; its shadow falls 40 px right,
+    // into it, and its softness reaches far past the frame every way.
+    let shown = render_with(&frame(-30.0, 20.0), 50, 40, RenderOptions::GOLDEN).unwrap();
+    let wider = render_with(&frame(-27.0, 25.0), 53, 45, RenderOptions::GOLDEN).unwrap();
+    assert!(
+        (0..40).any(|y| shown.pixel(15, y).is_some_and(|p| p[3] > 0)),
+        "the shadow shows"
+    );
+    for y in 0..40 {
+        for x in 0..50 {
+            assert_eq!(shown.pixel(x, y), wider.pixel(x + 3, y + 5), "({x}, {y})");
+        }
+    }
+}
+
 /// A `width` by `height` rectangle at the origin in `color`.
 fn cover_rect(width: f64, height: f64, color: Color) -> Node {
     Node::Path(PathDraw {
@@ -1523,4 +1610,74 @@ fn composite_works_on_adjustment_and_pinned_layers() {
     let rendered = render_with(&pinned, 8, 8, RenderOptions::GOLDEN).unwrap();
     assert_eq!(rendered.pixel(2, 4).unwrap(), [255, 0, 0, 255]);
     assert_eq!(rendered.pixel(6, 4).unwrap(), [0, 0, 255, 255]);
+}
+
+#[test]
+fn repeat_tile_grows_tight_ink_bounds_for_unbounded_layers() {
+    let red = Color::rgba(1.0, 0.0, 0.0, 1.0);
+    let blue = Color::rgba(0.0, 0.0, 1.0, 1.0);
+    // 4x4 drawn square at [6..10, 6..10] on an unbounded layer (`bounds: None`),
+    // padded 2 px each way by `repeat-tile: none` into [4..12, 4..12].
+    let square = Node::Path(PathDraw {
+        path: Rect::new(6.0, 6.0, 10.0, 10.0).to_path(0.1),
+        paint: Paint::Solid(red),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let expand = Effect::new(
+        "repeat-tile",
+        &[
+            ("tiling", ParamValue::Choice(3)),
+            ("right", ParamValue::Number(2.0)),
+            ("left", ParamValue::Number(2.0)),
+            ("down", ParamValue::Number(2.0)),
+            ("up", ParamValue::Number(2.0)),
+        ],
+    )
+    .unwrap();
+    let beam = Effect::new(
+        "beam",
+        &[
+            ("start", ParamValue::Point([0.0, 8.0])),
+            ("end", ParamValue::Point([16.0, 8.0])),
+            ("length", ParamValue::Number(0.5)),
+            ("time", ParamValue::Number(0.5)),
+            ("start-thickness", ParamValue::Number(100.0)),
+            ("end-thickness", ParamValue::Number(100.0)),
+            ("softness", ParamValue::Number(0.0)),
+            ("inside-color", ParamValue::Color(blue)),
+            ("outside-color", ParamValue::Color(blue)),
+        ],
+    )
+    .unwrap();
+    let in_front = Effect::new("composite-original", &[]).unwrap();
+
+    let callout = Frame {
+        nodes: vec![Node::Layer(Layer {
+            effects: vec![expand.clone(), beam.clone(), in_front.clone()],
+            ..Layer::new(vec![square.clone()])
+        })],
+        ..Frame::default()
+    };
+    let rendered = render_with(&callout, 16, 16, RenderOptions::GOLDEN).unwrap();
+    // Original red square stays on top at (8, 8).
+    assert_eq!(rendered.pixel(8, 8).unwrap(), [255, 0, 0, 255]);
+    // Expanded 2 px margin around [6..10, 6..10] is filled with blue.
+    assert_eq!(rendered.pixel(4, 4).unwrap(), [0, 0, 255, 255]);
+    assert_eq!(rendered.pixel(11, 11).unwrap(), [0, 0, 255, 255]);
+    // Outside [4..12, 4..12] remains transparent.
+    assert_eq!(rendered.pixel(3, 8).unwrap(), [0, 0, 0, 0]);
+    assert_eq!(rendered.pixel(12, 8).unwrap(), [0, 0, 0, 0]);
+    assert_eq!(rendered.pixel(8, 3).unwrap(), [0, 0, 0, 0]);
+    assert_eq!(rendered.pixel(8, 12).unwrap(), [0, 0, 0, 0]);
+
+    // An empty unbounded layer (no visible ink) does not grow a ghost box.
+    let empty = Frame {
+        nodes: vec![Node::Layer(Layer {
+            effects: vec![expand, beam, in_front],
+            ..Layer::new(vec![])
+        })],
+        ..Frame::default()
+    };
+    let empty_rendered = render_with(&empty, 16, 16, RenderOptions::GOLDEN).unwrap();
+    assert_eq!(empty_rendered.pixel(8, 8).unwrap(), [0, 0, 0, 0]);
 }

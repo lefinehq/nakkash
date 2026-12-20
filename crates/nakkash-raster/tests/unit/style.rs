@@ -146,3 +146,115 @@ fn a_linear_gradient_is_drawn_along_its_line() {
     let [r, _, b, _] = image.pixel(9, 1).unwrap();
     assert!(r < 35 && b > 220, "{r} {b}");
 }
+
+fn dashed(width: f64, cap: Cap, pattern: Vec<f64>) -> StrokeStyle {
+    StrokeStyle {
+        cap,
+        dashes: Some(Dashes {
+            offset: 0.0,
+            pattern,
+        }),
+        ..StrokeStyle::new(width)
+    }
+}
+
+#[test]
+fn a_dash_pattern_covers_its_dashes_and_what_its_caps_close() {
+    assert_eq!(StrokeStyle::new(2.0).dash_cover(), 1.0);
+    // Butt caps: the dashes alone, a quarter of the line.
+    let butt = dashed(1.0, Cap::Butt, vec![1.0, 3.0]).dash_cover();
+    assert!((butt - 0.25).abs() < 1e-9, "{butt}");
+    // Square caps close half a width of each gap from either side.
+    let square = dashed(1.0, Cap::Square, vec![1.0, 3.0]).dash_cover();
+    assert!((square - 0.5).abs() < 1e-9, "{square}");
+    // Round caps close a half chord: on average π/4 of the radius.
+    let round = dashed(1.0, Cap::Round, vec![1.0, 3.0]).dash_cover();
+    let expected = (1.0 + 2.0 * 0.5 * std::f64::consts::FRAC_PI_4) / 4.0;
+    assert!((round - expected).abs() < 1e-3, "{round} {expected}");
+    // Dashes of no length with butt caps draw nothing; round dots wider
+    // than their gaps close the line.
+    assert_eq!(dashed(4.0, Cap::Butt, vec![0.0, 0.01]).dash_cover(), 0.0);
+    let dots = dashed(4.0, Cap::Round, vec![0.0, 0.01]).dash_cover();
+    assert!(dots > 0.99, "{dots}");
+    // An odd pattern repeats with dashes and gaps swapped.
+    let odd = dashed(1.0, Cap::Butt, vec![1.0]).dash_cover();
+    assert!((odd - 0.5).abs() < 1e-9, "{odd}");
+}
+
+#[test]
+fn a_tapered_dash_covers_the_width_it_keeps() {
+    // Each dash narrows to nothing over its whole length from its start: on
+    // average half as wide.
+    let style = StrokeStyle {
+        taper: Some(Taper {
+            start: crate::taper::TaperEnd {
+                length: 1.0,
+                width: 0.0,
+                ease: 0.0,
+            },
+            ..Taper::default()
+        }),
+        ..dashed(1.0, Cap::Butt, vec![1.0, 1.0])
+    };
+    let cover = style.dash_cover();
+    assert!((cover - 0.25).abs() < 0.02, "{cover}");
+}
+
+#[test]
+fn only_a_pattern_finer_than_a_px_is_seen_solid() {
+    let style = dashed(2.0, Cap::Round, vec![0.004, 0.006]);
+    let (solid, cover) = style.seen_solid(1.0).expect("0.01 px repeats");
+    assert_eq!(
+        solid,
+        StrokeStyle {
+            cap: Cap::Round,
+            ..StrokeStyle::new(2.0)
+        }
+    );
+    assert!(cover > 0.99);
+    // Scaled up 300 times it repeats every 3 px: drawn dash by dash.
+    assert_eq!(style.seen_solid(300.0), None);
+    assert_eq!(StrokeStyle::new(2.0).seen_solid(1.0), None);
+}
+
+/// A stroke along a zigzag `rows` lines down a 64 px square.
+fn zigzag(rows: usize) -> kurbo::BezPath {
+    let mut path = kurbo::BezPath::new();
+    path.move_to((4.0, 4.0));
+    for row in 0..rows {
+        let y = 4.0 + 56.0 * row as f64 / (rows - 1) as f64;
+        path.line_to((if row % 2 == 0 { 60.0 } else { 4.0 }, y));
+    }
+    path
+}
+
+#[test]
+fn a_dash_pattern_finer_than_a_px_draws_the_share_of_its_solid_stroke() {
+    use crate::{Frame, Node, PathDraw, RenderOptions, render_with};
+    // About 3000 px of line: 300 000 dashes at 0.01 px, which the
+    // rasteriser would cut one by one (fuzz finding `70890c59239d`).
+    let path = zigzag(57);
+    let draw = |paint: Paint, stroke: StrokeStyle| {
+        let frame = Frame {
+            nodes: vec![Node::Path(PathDraw {
+                path: path.clone(),
+                paint,
+                style: DrawStyle::Stroke(stroke),
+            })],
+            ..Frame::default()
+        };
+        render_with(&frame, 64, 64, RenderOptions::GOLDEN).unwrap()
+    };
+    let red = Color::rgba(1.0, 0.0, 0.0, 1.0);
+    let fine = draw(
+        Paint::Solid(red),
+        dashed(0.5, Cap::Butt, vec![0.0025, 0.0075]),
+    );
+    let solid = draw(Paint::Solid(red.with_opacity(0.25)), StrokeStyle::new(0.5));
+    assert_eq!(fine.pixel(30, 4), solid.pixel(30, 4));
+    assert!(fine.pixel(30, 4).unwrap()[3] > 0);
+    assert_eq!(fine.pixels(), solid.pixels());
+    // Dashes of no length with butt caps draw nothing.
+    let none = draw(Paint::Solid(red), dashed(0.5, Cap::Butt, vec![0.0, 0.01]));
+    assert!(none.pixels().iter().all(|&byte| byte == 0));
+}

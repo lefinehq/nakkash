@@ -22,6 +22,11 @@ use rstest::rstest;
 #[derive(Default)]
 struct Mirror {
     counts: Mutex<Tally>,
+    /// Whether every copy back reports an error and comes back empty, as
+    /// work a device lost would ([D182]).
+    ///
+    /// [D182]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D182-a-device-error-redraws-the-frame-on-the-cpu.md
+    failing: bool,
 }
 
 fn pixels(held: &Resident) -> &Pixels {
@@ -96,7 +101,19 @@ impl Accelerator for Mirror {
 
     fn download(&self, held: &Resident) -> Result<Pixels> {
         self.count(|t| t.downloads.0 += 1);
+        if self.failing {
+            self.count(|t| t.faults += 1);
+            return Ok(Pixels::transparent(held.width(), held.height()));
+        }
         Ok(pixels(held).clone())
+    }
+
+    fn faults(&self) -> u64 {
+        self.counts.lock().unwrap().faults
+    }
+
+    fn redrawn(&self) {
+        self.count(|t| t.redrawn += 1);
     }
 
     fn lay(
@@ -308,4 +325,40 @@ fn a_mirror_of_the_cpu_draws_every_frame_as_the_cpu_does(#[case] options: Render
             "{name}: no effect was handed over"
         );
     }
+}
+
+#[test]
+fn a_frame_the_accelerator_reported_an_error_for_is_drawn_again_on_the_cpu() {
+    let mut redrawn = 0;
+    for (name, frame) in scenes() {
+        let failing = Mirror {
+            failing: true,
+            ..Mirror::default()
+        };
+        let reference = render_with(&frame, 96, 72, RenderOptions::GOLDEN).expect("drawn");
+        let handed =
+            render_on(&frame, 96, 72, RenderOptions::GOLDEN, Some(&failing)).expect("drawn");
+        let tally = failing.tally();
+        if tally.downloads.0 == 0 {
+            // Nothing came back from it, so nothing was lost.
+            assert!(reference == handed, "{name}: the frame differs");
+            continue;
+        }
+        assert!(
+            reference == handed,
+            "{name}: the empty copies back were kept"
+        );
+        assert_eq!(tally.redrawn, 1, "{name}: drawn again once, and counted");
+        redrawn += 1;
+    }
+    assert!(redrawn > 0, "no frame came back from the accelerator");
+}
+
+#[test]
+fn a_frame_without_an_error_is_not_drawn_again() {
+    let mirror = Mirror::default();
+    for (_, frame) in scenes() {
+        render_on(&frame, 96, 72, RenderOptions::GOLDEN, Some(&mirror)).expect("drawn");
+    }
+    assert_eq!(mirror.tally().redrawn, 0);
 }

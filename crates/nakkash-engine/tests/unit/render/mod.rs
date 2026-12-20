@@ -1340,6 +1340,33 @@ fn a_blurred_particles_layer_is_drawn_at_each_moment(#[case] more: &str) {
     );
 }
 
+/// How many moments the shutter of a still text layer "ab" takes at frame
+/// 5, with `keys` after its id, whose animator applies `moves` by an
+/// amount keyed from 1 to 0 over the first second.
+fn text_moments(keys: &str, moves: &str) -> usize {
+    let frame = list(
+        &scene(&format!(
+            r##"{{"id":"t",{keys}"text":"ab","font":"Inter Variable 20","fill":"#FFFFFF","mblur":true,
+              "animate":[{{"animator":[{{"range":"char","anim":{{"amount":"1 -> 0 @0-1s"}}}}],{moves}}}]}}"##
+        )),
+        5.0,
+    );
+    only_layer(&frame).children.len()
+}
+
+/// Animators move a text's glyphs while its layer's box stands still, so
+/// the glyphs' own travel sets how many moments the shutter takes: on a 3D
+/// layer, glyphs an animator flies at the camera grow about the point in
+/// line with it and sweep across the frame, which takes more than the
+/// setting's 16 moments, while glyphs it leaves in place take the setting.
+#[test]
+fn glyphs_an_animator_moves_in_depth_take_moments_by_their_own_travel() {
+    let keys = r#""3d":true,"at":"20 50","#;
+    assert_eq!(text_moments(keys, r#""z":0"#), 16);
+    let flying = text_moments(keys, r#""z":-300"#);
+    assert!(flying > 16, "{flying} moments");
+}
+
 /// The lit pixels of `scene` at frame 2, and the brightest red.
 fn lit(scene: &str) -> (usize, u8) {
     let image = session(scene).render(2.0).expect("a frame");

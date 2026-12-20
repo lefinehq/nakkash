@@ -19,13 +19,16 @@ use crate::pixels::Pixels;
 
 /// Far beyond any grid: the squared distance of a pixel with no outline
 /// near it.
-const FAR: f64 = 1e20;
+pub(crate) const FAR: f64 = 1e20;
 
 /// The squared distance of each sample of `f` to the nearest point at
 /// which `f` is 0, along one line of the grid, where `f` is 0 or [`FAR`]:
 /// the lower envelope of the parabolas rooted at each sample.
-fn line(f: &[f64], out: &mut [f64]) {
+pub(crate) fn edt_1d(f: &[f64], out: &mut [f64]) {
     let n = f.len();
+    if n == 0 {
+        return;
+    }
     let mut roots = vec![0usize; n];
     let mut bounds = vec![0.0f64; n + 1];
     let mut k = 0;
@@ -55,28 +58,37 @@ fn line(f: &[f64], out: &mut [f64]) {
     }
 }
 
-/// How far, in pixels of the grid, each pixel lies inside the outline
-/// where alpha crosses one half; 0 outside it.
-fn depth(pixels: &Pixels) -> Vec<f64> {
-    let (width, height) = (usize::from(pixels.width()), usize::from(pixels.height()));
-    let inside: Vec<bool> = pixels.data().iter().map(|p| p[3] >= 0.5).collect();
-    let mut squared: Vec<f64> = inside.iter().map(|&i| if i { FAR } else { 0.0 }).collect();
+/// Exact two-dimensional squared Euclidean distance transform over a
+/// `width` × `height` grid initialized to `0.0` at seeds and [`FAR`] elsewhere.
+pub(crate) fn edt_2d(width: usize, height: usize, squared: &mut [f64]) {
+    if width == 0 || height == 0 {
+        return;
+    }
     let mut column = vec![0.0; height];
     let mut done = vec![0.0; height];
     for x in 0..width {
         for y in 0..height {
             column[y] = squared[y * width + x];
         }
-        line(&column, &mut done);
+        edt_1d(&column, &mut done);
         for y in 0..height {
             squared[y * width + x] = done[y];
         }
     }
     let mut row = vec![0.0; width];
     for y in 0..height {
-        line(&squared[y * width..(y + 1) * width], &mut row);
+        edt_1d(&squared[y * width..(y + 1) * width], &mut row);
         squared[y * width..(y + 1) * width].copy_from_slice(&row);
     }
+}
+
+/// How far, in pixels of the grid, each pixel lies inside the outline
+/// where alpha crosses one half; 0 outside it.
+fn depth(pixels: &Pixels) -> Vec<f64> {
+    let (width, height) = (usize::from(pixels.width()), usize::from(pixels.height()));
+    let inside: Vec<bool> = pixels.data().iter().map(|p| p[3] >= 0.5).collect();
+    let mut squared: Vec<f64> = inside.iter().map(|&i| if i { FAR } else { 0.0 }).collect();
+    edt_2d(width, height, &mut squared);
     // Half a pixel less: the outline runs between the last pixel inside
     // and the first outside.
     squared

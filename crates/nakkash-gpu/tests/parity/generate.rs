@@ -365,24 +365,27 @@ fn ramps_match_by_shape_and_blend() {
     let pixels = holed(pattern(161, 107, 60));
     for shape in 0..2u8 {
         for blend in [0.0f32, 0.4, 1.0] {
-            for end in [[150.0f32, 90.0], [12.0, 30.0]] {
-                let effect = generator(
-                    "ramp",
-                    &[
-                        ("start", ParamValue::Point([12.0, 30.0])),
-                        ("start-color", colour(0.1, 0.9, 0.2, 0.7)),
-                        ("end", ParamValue::Point(end)),
-                        ("end-color", colour(0.8, 0.3, 1.0, 0.2)),
-                        ("blend", ParamValue::Number(blend)),
-                        ("shape", ParamValue::Choice(shape)),
-                    ],
-                );
-                matches_everywhere(
-                    "ramp",
-                    &format!("shape {shape} blend {blend} end {end:?}"),
-                    &effect,
-                    &pixels,
-                );
+            for scatter in [0.0f32, 200.0] {
+                for end in [[150.0f32, 90.0], [12.0, 30.0]] {
+                    let effect = generator(
+                        "ramp",
+                        &[
+                            ("start", ParamValue::Point([12.0, 30.0])),
+                            ("start-color", colour(0.1, 0.9, 0.2, 0.7)),
+                            ("end", ParamValue::Point(end)),
+                            ("end-color", colour(0.8, 0.3, 1.0, 0.2)),
+                            ("blend", ParamValue::Number(blend)),
+                            ("scatter", ParamValue::Number(scatter)),
+                            ("shape", ParamValue::Choice(shape)),
+                        ],
+                    );
+                    matches_everywhere(
+                        "ramp",
+                        &format!("shape {shape} blend {blend} scatter {scatter} end {end:?}"),
+                        &effect,
+                        &pixels,
+                    );
+                }
             }
         }
     }
@@ -663,6 +666,7 @@ fn generators_match_on_a_4k_grid() {
                 &[
                     ("start", ParamValue::Point([100.0, 3000.0])),
                     ("end", ParamValue::Point([3700.0, 200.0])),
+                    ("scatter", ParamValue::Number(120.0)),
                 ],
             ),
         ),
