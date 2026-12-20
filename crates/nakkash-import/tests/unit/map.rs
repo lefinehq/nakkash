@@ -710,7 +710,10 @@ mod effects {
     #[case::line(Some(1.0), Some("line"))]
     #[case::star(Some(2.0), Some("star"))]
     #[case::shaded_sphere(Some(4.0), Some("disc"))]
-    #[case::textured(Some(11.0), None)]
+    #[case::motion_polygon(Some(9.0), Some("motion-polygon"))]
+    #[case::tri_polygon(Some(10.0), Some("tri-polygon"))]
+    #[case::quad_polygon(Some(11.0), Some("quad-polygon"))]
+    #[case::textured(Some(15.0), None)]
     fn a_particle_type_becomes_a_shape(#[case] code: Option<f64>, #[case] shape: Option<&str>) {
         let rows = code
             .map(|code| Child::Property(number("CC Particle Systems II-0018", code)))

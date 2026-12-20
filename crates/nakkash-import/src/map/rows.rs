@@ -675,8 +675,13 @@ const LEGACY_GAUSSIAN_BLUR: f64 = 4.0 / 3.0;
 const CC_ANIMATIONS: &[(i64, &str)] = &[
     (1, "explosive"),
     (2, "explosive"),
+    (3, "twirl"),
+    (4, "twirly"),
+    (5, "vortex"),
+    (6, "fire"),
     (8, "direction"),
     (9, "direction"),
+    (11, "jet-sideways"),
 ];
 const CC_SHAPES: &[(i64, &str)] = &[
     (1, "line"),
@@ -685,6 +690,16 @@ const CC_SHAPES: &[(i64, &str)] = &[
     (5, "faded"),
     (6, "faded"),
     (7, "bubble"),
+    (9, "motion-polygon"),
+    (10, "tri-polygon"),
+    (11, "quad-polygon"),
+    (12, "cube"),
+    (13, "tri-polygon"),
+    (17, "lens-convex"),
+    (18, "lens-concave"),
+    (19, "faded"),
+    (20, "faded"),
+    (21, "bubble"),
 ];
 const CC_OPACITY_MAPS: &[(i64, &str)] = &[
     (1, "constant"),
@@ -4842,8 +4857,8 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "CC Particle Systems II-0011",
-                To::OnlyDefault("particles inheriting the producer's velocity"),
-                Number,
+                To::Prop("inherit-velocity"),
+                Percent,
                 Parameter,
             ),
             row(

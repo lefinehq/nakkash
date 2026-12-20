@@ -1093,6 +1093,12 @@ pub static PARTICLES: Registry = Registry {
             "how far back in time a `line` particle reaches along its path, in seconds: \
              one frame of the composition, as After Effects draws its lines",
         ),
+        number(
+            "inherit-velocity",
+            0.0,
+            Some((-100.0, 100.0)),
+            "share of the producer's velocity inherited by newly born particles",
+        ),
     ],
 };
 
@@ -6226,17 +6232,37 @@ pub static EFFECTS: [ItemKind; 103] = [
         settings: &[
             SettingSpec {
                 name: "animation",
-                choices: &["explosive", "direction"],
+                choices: &[
+                    "explosive",
+                    "direction",
+                    "twirl",
+                    "twirly",
+                    "vortex",
+                    "fire",
+                    "jet-sideways",
+                ],
                 default: "explosive",
-                doc: "how particles leave: every way, or towards `direction`",
+                doc: "how particles leave: every way, towards `direction`, spiralling (`twirl`, \
+                      `twirly`, `vortex`), rising (`fire`), or perpendicular (`jet-sideways`)",
             },
             SettingSpec {
                 name: "shape",
-                choices: &["faded", "disc", "bubble", "line", "star"],
+                choices: &[
+                    "faded",
+                    "disc",
+                    "bubble",
+                    "line",
+                    "star",
+                    "motion-polygon",
+                    "tri-polygon",
+                    "quad-polygon",
+                    "cube",
+                    "lens-convex",
+                    "lens-concave",
+                ],
                 default: "faded",
-                doc: "what a particle looks like: a soft dot, a solid one, a ring, a streak \
-                      `streak` seconds of its path long whatever its size, or a star of four \
-                      rays reaching twice its size",
+                doc: "what a particle looks like: soft/solid/ring/lens dot, streak, star, or \
+                      tumbling polygon",
             },
             SettingSpec {
                 name: "opacity-map",

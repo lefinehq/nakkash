@@ -1262,19 +1262,47 @@ pub const EFFECTS: &[EffectSpec] = &[
                 doc: "how far back in time a `line` particle reaches along its path, in seconds",
             },
             ParamSpec {
+                name: "inherit-velocity",
+                default: ParamValue::Number(0.0),
+                range: Some((-100.0, 100.0)),
+                choices: &[],
+                doc: "share of the producer's velocity inherited by newly born particles",
+            },
+            ParamSpec {
                 name: "animation",
                 default: ParamValue::Choice(0),
                 range: None,
-                choices: &["explosive", "direction"],
-                doc: "how particles leave: every way, or towards `direction`",
+                choices: &[
+                    "explosive",
+                    "direction",
+                    "twirl",
+                    "twirly",
+                    "vortex",
+                    "fire",
+                    "jet-sideways",
+                ],
+                doc: "how particles leave: every way, towards `direction`, spiralling (`twirl`, \
+                      `twirly`, `vortex`), rising (`fire`), or perpendicular (`jet-sideways`)",
             },
             ParamSpec {
                 name: "shape",
                 default: ParamValue::Choice(0),
                 range: None,
-                choices: &["faded", "disc", "bubble", "line", "star"],
-                doc: "what a particle looks like: a soft dot, a solid one, a ring, a streak \
-                      along its path, or a four-rayed star",
+                choices: &[
+                    "faded",
+                    "disc",
+                    "bubble",
+                    "line",
+                    "star",
+                    "motion-polygon",
+                    "tri-polygon",
+                    "quad-polygon",
+                    "cube",
+                    "lens-convex",
+                    "lens-concave",
+                ],
+                doc: "what a particle looks like: soft/solid/ring/lens dot, streak, star, or \
+                      tumbling polygon",
             },
             ParamSpec {
                 name: "opacity-map",

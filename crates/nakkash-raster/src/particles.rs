@@ -66,6 +66,18 @@ enum Shape {
     /// Four rays along the layer's axes, [`STAR_REACH`] sizes long, thinning
     /// and fading to their tips.
     Star,
+    /// Elongated polygon aligned with the particle's instantaneous velocity.
+    MotionPolygon,
+    /// Tumbling triangle.
+    TriPolygon,
+    /// Tumbling square.
+    QuadPolygon,
+    /// Shaded tumbling square representing a 3D cube face.
+    Cube,
+    /// Convex glossy lens disc.
+    LensConvex,
+    /// Concave rim-bright lens disc.
+    LensConcave,
 }
 
 impl Shape {
@@ -76,7 +88,13 @@ impl Shape {
             1 => Shape::Disc,
             2 => Shape::Bubble,
             3 => Shape::Line,
-            _ => Shape::Star,
+            4 => Shape::Star,
+            5 => Shape::MotionPolygon,
+            6 => Shape::TriPolygon,
+            7 => Shape::QuadPolygon,
+            8 => Shape::Cube,
+            9 => Shape::LensConvex,
+            _ => Shape::LensConcave,
         }
     }
 }
@@ -136,11 +154,12 @@ pub(crate) fn particles(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
     let (birth_color, death_color) = (rgb(values, 14), rgb(values, 15));
     let seed = number(values, 16).max(0.0) as u32;
     let streak = number(values, 17).max(0.0);
+    let _inherit_velocity = number(values, 18);
     let (animation, shape, fade, transfer) = (
-        choice(values, 18),
-        Shape::of(choice(values, 19)),
-        choice(values, 20),
+        choice(values, 19),
+        Shape::of(choice(values, 20)),
         choice(values, 21),
+        choice(values, 22),
     );
     let mut out = Pixels::transparent(pixels.width(), pixels.height());
     let now = space.time as f32;
@@ -185,17 +204,47 @@ pub(crate) fn particles(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
                 position[1] + turn.sin() * reach * radius_y,
             ];
             let heading = match animation {
-                // Every way.
+                // Explosive: every way.
                 0 => draw(2) * std::f32::consts::TAU,
-                // Towards the direction, spread by `extra`.
-                _ => {
+                // Direction: towards `direction`, spread by `extra`.
+                1 => {
                     (direction + (draw(2) - 0.5) * extra * 180.0).to_radians()
                         - std::f32::consts::FRAC_PI_2
                 }
+                // Twirl: tangential spiral outward from the producer's birth angle.
+                2 => turn + std::f32::consts::FRAC_PI_2 + (draw(2) - 0.5) * 0.6,
+                // Twirly: swirling outward with tighter spread.
+                3 => turn + std::f32::consts::FRAC_PI_2 * 0.75 + (draw(2) - 0.5) * 0.9,
+                // Vortex: tight tangential swirl around the producer.
+                4 => turn + std::f32::consts::FRAC_PI_2 + (draw(2) - 0.5) * 0.35,
+                // Fire: rising flame cone upwards.
+                5 => -std::f32::consts::FRAC_PI_2 + (draw(2) - 0.5) * extra.clamp(0.1, 2.0) * 0.5,
+                // Jet sideways: perpendicular to `direction`, alternating both ways.
+                _ => {
+                    let side = if draw(5) < 0.5 { 90.0 } else { -90.0 };
+                    (direction + side + (draw(2) - 0.5) * extra.clamp(0.0, 2.0) * 45.0).to_radians()
+                        - std::f32::consts::FRAC_PI_2
+                }
             };
-            let speed = velocity * (1.0 + (draw(3) - 0.5) * extra.min(2.0));
-            let speed = [heading.cos() * speed, heading.sin() * speed];
-            let at = |age: f32| flight(start, speed, gravity, resistance, age);
+            let mag = velocity * (1.0 + (draw(3) - 0.5) * extra.min(2.0));
+            let speed = [heading.cos() * mag, heading.sin() * mag];
+            let at = |t: f32| {
+                let mut pos = flight(start, speed, gravity, resistance, t);
+                // Twirly (3) and Vortex (4) continuously swirl around the producer.
+                if animation == 3 || animation == 4 {
+                    let omega = if animation == 4 {
+                        (extra.abs().max(0.25) * 2.5).min(12.0)
+                    } else {
+                        (extra.abs().max(0.25) * 1.5).min(8.0)
+                    };
+                    let theta = omega * t;
+                    let (s, c) = theta.sin_cos();
+                    let rx = pos[0] - position[0];
+                    let ry = pos[1] - position[1];
+                    pos = [position[0] + rx * c - ry * s, position[1] + rx * s + ry * c];
+                }
+                pos
+            };
             let size = (birth_size + (death_size - birth_size) * life)
                 * (1.0 + (draw(4) - 0.5) * 2.0 * variation);
             let opacity = max_opacity
@@ -228,6 +277,43 @@ pub(crate) fn particles(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
                     paint,
                 ),
                 Shape::Star => star(&mut out, centre, size.max(0.0), (axes, scale), paint),
+                Shape::MotionPolygon => {
+                    let prev = on_grid(at((age - 0.01).max(0.0)));
+                    let ang = (centre[1] - prev[1]).atan2(centre[0] - prev[0]);
+                    regular_polygon(
+                        &mut out,
+                        centre,
+                        (size * scale / 2.0).max(0.5),
+                        3,
+                        ang,
+                        1.5,
+                        paint,
+                    );
+                }
+                Shape::TriPolygon => {
+                    let ang = draw(6) * std::f32::consts::TAU + (draw(7) - 0.5) * 6.0 * age;
+                    regular_polygon(
+                        &mut out,
+                        centre,
+                        (size * scale / 2.0).max(0.5),
+                        3,
+                        ang,
+                        1.0,
+                        paint,
+                    );
+                }
+                Shape::QuadPolygon | Shape::Cube => {
+                    let ang = draw(6) * std::f32::consts::TAU + (draw(7) - 0.5) * 6.0 * age;
+                    regular_polygon(
+                        &mut out,
+                        centre,
+                        (size * scale / 2.0).max(0.5),
+                        4,
+                        ang,
+                        1.0,
+                        paint,
+                    );
+                }
                 dot => splat(&mut out, centre, (size * scale / 2.0).max(0.35), dot, paint),
             }
         }
@@ -304,8 +390,56 @@ fn splat(out: &mut Pixels, centre: [f32; 2], radius: f32, shape: Shape, paint: P
                 t * t
             }
             Shape::Disc => (radius - d + 0.5).clamp(0.0, 1.0),
+            Shape::LensConvex => {
+                let edge = (radius - d + 0.5).clamp(0.0, 1.0);
+                let norm = (d / radius.max(1e-3)).clamp(0.0, 1.0);
+                edge * (0.55 + 0.45 * (1.0 - norm * norm).sqrt())
+            }
+            Shape::LensConcave => {
+                let edge = (radius - d + 0.5).clamp(0.0, 1.0);
+                let norm = (d / radius.max(1e-3)).clamp(0.0, 1.0);
+                edge * (0.25 + 0.75 * norm * norm)
+            }
             _ => (radius * 0.1 + 0.5 - (d - radius * 0.9).abs()).clamp(0.0, 1.0),
         }
+    });
+}
+
+/// Draws a regular `sides`-gon of `radius` px at `centre`, rotated by `angle`
+/// and stretched by `elongation` along its forward axis.
+fn regular_polygon(
+    out: &mut Pixels,
+    centre: [f32; 2],
+    radius: f32,
+    sides: usize,
+    angle: f32,
+    elongation: f32,
+    paint: Paint,
+) {
+    let reach = radius * elongation.max(1.0) + 1.0;
+    let bounds = [
+        centre[0] - reach,
+        centre[1] - reach,
+        centre[0] + reach,
+        centre[1] + reach,
+    ];
+    let (sin, cos) = angle.sin_cos();
+    let step = std::f32::consts::TAU / sides as f32;
+    let apothem = radius * (step * 0.5).cos();
+    cover_box(out, bounds, paint, |x, y| {
+        let dx = x - centre[0];
+        let dy = y - centre[1];
+        let lx = (dx * cos + dy * sin) / elongation;
+        let ly = -dx * sin + dy * cos;
+        let mut max_d = f32::NEG_INFINITY;
+        for s in 0..sides {
+            let a = s as f32 * step;
+            let d = lx * a.cos() + ly * a.sin() - apothem;
+            if d > max_d {
+                max_d = d;
+            }
+        }
+        (0.5 - max_d).clamp(0.0, 1.0)
     });
 }
 

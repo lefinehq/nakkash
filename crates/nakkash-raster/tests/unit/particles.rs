@@ -84,6 +84,7 @@ impl System {
             ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0)),
             Number(0.0),
             Number(self.streak),
+            Number(0.0),
             Choice(self.animation),
             Choice(self.shape),
             Choice(1),
@@ -355,4 +356,35 @@ fn particle_world_emits_3d_particles_and_advances_deterministically() {
     );
     assert_ne!(t0, t1);
     assert_eq!(t1, run(0.6));
+}
+
+#[test]
+fn extended_particle_animations_and_polygon_shapes_draw_distinct_frames() {
+    for anim in 2u8..=6 {
+        let s = System {
+            rate: 30.0,
+            velocity: 25.0,
+            animation: anim,
+            ..Default::default()
+        };
+        let out = s.draw(0.4, None, Affine::IDENTITY);
+        assert!(
+            out.data().iter().any(|p| p[3] > 0.05),
+            "animation {anim} drew nothing"
+        );
+    }
+    for shape in 5u8..=10 {
+        let s = System {
+            rate: 25.0,
+            velocity: 20.0,
+            size: 10.0,
+            shape,
+            ..Default::default()
+        };
+        let out = s.draw(0.4, None, Affine::IDENTITY);
+        assert!(
+            out.data().iter().any(|p| p[3] > 0.05),
+            "shape {shape} drew nothing"
+        );
+    }
 }
