@@ -1,0 +1,1 @@
+- Add `card-wipe` effect (`APC CardWipeCam`) flipping a grid of cards away in sequence (D270).

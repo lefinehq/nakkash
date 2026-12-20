@@ -1,0 +1,13 @@
+{"nakkash":1,"size":"200x200","fps":30,"dur":"1s","bg":"#101420","layers":[
+{"id":"a","rect":"120x120","fill":"#3B82F6","at":"100 100","fx":[
+  {"card-wipe":0.4,"width":0.25,"rows":6,"columns":6,"card-scale":1,"randomness":0.2,"seed":1,"flip-axis":"x","flip-direction":"positive","order":"left-to-right"},
+  {"card-wipe":0.1,"flip-axis":"y","flip-direction":"negative","order":"right-to-left"},
+  {"card-wipe":0.1,"flip-axis":"random","flip-direction":"random","order":"top-to-bottom"},
+  {"card-wipe":0.1,"order":"bottom-to-top"},
+  {"card-wipe":0.1,"order":"top-left-to-bottom-right"},
+  {"card-wipe":0.1,"order":"top-right-to-bottom-left"},
+  {"card-wipe":0.1,"order":"bottom-left-to-top-right"},
+  {"card-wipe":0.1,"order":"bottom-right-to-top-left"},
+  {"card-wipe":0.1,"order":"gradient"}
+]}
+]}

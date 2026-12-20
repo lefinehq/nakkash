@@ -3603,6 +3603,163 @@ expression: text
       "timed": false
     },
     {
+      "name": "card-wipe",
+      "role": "effect",
+      "doc": "splits the layer into a grid of cards that flip away in sequence",
+      "primary": {
+        "property": "completion"
+      },
+      "properties": [
+        {
+          "name": "completion",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "overall card flip transition progress, 0 to 1"
+        },
+        {
+          "name": "width",
+          "type": "number",
+          "rest": {
+            "value": "0.2"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "share of the transition duration over which each card flips, 0 to 1"
+        },
+        {
+          "name": "rows",
+          "type": "number",
+          "rest": {
+            "value": "10"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            200.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "number of horizontal card rows"
+        },
+        {
+          "name": "columns",
+          "type": "number",
+          "rest": {
+            "value": "10"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            200.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "number of vertical card columns"
+        },
+        {
+          "name": "card-scale",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "scale factor applied to each card about its centre"
+        },
+        {
+          "name": "randomness",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "timing randomness across cards, 0 to 1"
+        },
+        {
+          "name": "seed",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "random seed for per-card timing and flip choices"
+        }
+      ],
+      "settings": [
+        {
+          "name": "flip-axis",
+          "choices": [
+            "x",
+            "y",
+            "random"
+          ],
+          "default": "x",
+          "doc": "axis about which each card flips"
+        },
+        {
+          "name": "flip-direction",
+          "choices": [
+            "positive",
+            "negative",
+            "random"
+          ],
+          "default": "positive",
+          "doc": "direction of card rotation"
+        },
+        {
+          "name": "order",
+          "choices": [
+            "left-to-right",
+            "right-to-left",
+            "top-to-bottom",
+            "bottom-to-top",
+            "top-left-to-bottom-right",
+            "top-right-to-bottom-left",
+            "bottom-left-to-top-right",
+            "bottom-right-to-top-left",
+            "gradient"
+          ],
+          "default": "left-to-right",
+          "doc": "order in which cards begin flipping across the grid"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "glass",
       "role": "effect",
       "doc": "refracts and shades a layer through a smoothed height-map glass surface",

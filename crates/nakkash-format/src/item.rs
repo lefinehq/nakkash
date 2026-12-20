@@ -3289,6 +3289,55 @@ pub static LIGHT_SWEEP: Registry = Registry {
     ],
 };
 
+/// The properties of `card-wipe`.
+pub static CARD_WIPE: Registry = Registry {
+    kind: "card-wipe",
+    rows: &[
+        number(
+            "completion",
+            0.0,
+            Some((0.0, 1.0)),
+            "overall card flip transition progress, 0 to 1",
+        ),
+        number(
+            "width",
+            0.2,
+            Some((0.0, 1.0)),
+            "share of the transition duration over which each card flips, 0 to 1",
+        ),
+        number(
+            "rows",
+            10.0,
+            Some((0.0, 200.0)),
+            "number of horizontal card rows",
+        ),
+        number(
+            "columns",
+            10.0,
+            Some((0.0, 200.0)),
+            "number of vertical card columns",
+        ),
+        number(
+            "card-scale",
+            1.0,
+            Some((0.0, 10.0)),
+            "scale factor applied to each card about its centre",
+        ),
+        number(
+            "randomness",
+            0.0,
+            Some((0.0, 1.0)),
+            "timing randomness across cards, 0 to 1",
+        ),
+        number(
+            "seed",
+            0.0,
+            Some((0.0, 100_000.0)),
+            "random seed for per-card timing and flip choices",
+        ),
+    ],
+};
+
 /// The properties of `glass`.
 pub static GLASS: Registry = Registry {
     kind: "glass",
@@ -4836,7 +4885,7 @@ pub static SHAPES: [ItemKind; 18] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 98] = [
+pub static EFFECTS: [ItemKind; 99] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -5110,6 +5159,47 @@ pub static EFFECTS: [ItemKind; 98] = [
         pivots: None,
         timed: false,
         doc: "brightens or darkens the levels and moves them from or towards mid grey",
+    },
+    ItemKind {
+        name: "card-wipe",
+        role: Role::Effect,
+        registry: &CARD_WIPE,
+        primary: Primary::Property("completion"),
+        settings: &[
+            SettingSpec {
+                name: "flip-axis",
+                choices: &["x", "y", "random"],
+                default: "x",
+                doc: "axis about which each card flips",
+            },
+            SettingSpec {
+                name: "flip-direction",
+                choices: &["positive", "negative", "random"],
+                default: "positive",
+                doc: "direction of card rotation",
+            },
+            SettingSpec {
+                name: "order",
+                choices: &[
+                    "left-to-right",
+                    "right-to-left",
+                    "top-to-bottom",
+                    "bottom-to-top",
+                    "top-left-to-bottom-right",
+                    "top-right-to-bottom-left",
+                    "bottom-left-to-top-right",
+                    "bottom-right-to-top-left",
+                    "gradient",
+                ],
+                default: "left-to-right",
+                doc: "order in which cards begin flipping across the grid",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "splits the layer into a grid of cards that flip away in sequence",
     },
     ItemKind {
         name: "glass",

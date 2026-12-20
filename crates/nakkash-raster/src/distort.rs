@@ -2173,3 +2173,114 @@ pub(crate) fn stereo_3d(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
     });
     *pixels = drawn;
 }
+
+/// `card-wipe`: splits the layer into a `rows × columns` grid of cards that
+/// foreshorten and flip away progressively as `completion` runs from 0 to 1.
+pub(crate) fn card_wipe(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let completion = number(values, 0).clamp(0.0, 1.0);
+    if completion <= 0.0 {
+        return;
+    }
+    if completion >= 1.0 {
+        pixels.data_mut().fill([0.0; 4]);
+        return;
+    }
+    let width_frac = number(values, 1).clamp(0.01, 1.0);
+    let nrows = number(values, 2).round().clamp(1.0, 200.0) as usize;
+    let ncols = number(values, 3).round().clamp(1.0, 200.0) as usize;
+    let card_scale = number(values, 4).clamp(0.01, 10.0);
+    let randomness = number(values, 5).clamp(0.0, 1.0);
+    let seed = number(values, 6).max(0.0) as u32;
+    let flip_axis = choice(values, 7);
+    let order = choice(values, 9);
+
+    let Some(bounds) = space.bounds else {
+        return;
+    };
+    let w = (bounds.x1 - bounds.x0) as f32;
+    let h = (bounds.y1 - bounds.y0) as f32;
+    if w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    let x0 = bounds.x0 as f32;
+    let y0 = bounds.y0 as f32;
+    let cw = w / ncols as f32;
+    let ch = h / nrows as f32;
+
+    let card_hash = |r: usize, c: usize, salt: u32| -> f32 {
+        let mut h = (r as u32).wrapping_mul(0x9E37_79B9)
+            ^ (c as u32).wrapping_mul(0x85EB_CA6B)
+            ^ seed.wrapping_add(salt).wrapping_mul(0xC2B2_AE35);
+        h ^= h >> 16;
+        h = h.wrapping_mul(0x2C1B_3C6D);
+        h ^= h >> 15;
+        h = h.wrapping_mul(0x297A_2D39);
+        ((h ^ (h >> 15)) >> 8) as f32 * (1.0 / 16_777_216.0)
+    };
+
+    remap(pixels, space, |p| {
+        let nx = (p[0] - x0) / w;
+        let ny = (p[1] - y0) / h;
+        if !(0.0..1.0).contains(&nx) || !(0.0..1.0).contains(&ny) {
+            return None;
+        }
+        let col = ((nx * ncols as f32).floor() as usize).min(ncols - 1);
+        let row = ((ny * nrows as f32).floor() as usize).min(nrows - 1);
+        let u_ord = if ncols > 1 {
+            col as f32 / (ncols - 1) as f32
+        } else {
+            0.5
+        };
+        let v_ord = if nrows > 1 {
+            row as f32 / (nrows - 1) as f32
+        } else {
+            0.5
+        };
+        let ord = match order {
+            // right-to-left
+            1 => 1.0 - u_ord,
+            // top-to-bottom
+            2 => v_ord,
+            // bottom-to-top
+            3 => 1.0 - v_ord,
+            // top-left-to-bottom-right
+            4 => 0.5 * (u_ord + v_ord),
+            // top-right-to-bottom-left
+            5 => 0.5 * ((1.0 - u_ord) + v_ord),
+            // bottom-left-to-top-right
+            6 => 0.5 * (u_ord + (1.0 - v_ord)),
+            // bottom-right-to-top-left
+            7 => 0.5 * ((1.0 - u_ord) + (1.0 - v_ord)),
+            // left-to-right / gradient fallback
+            _ => u_ord,
+        };
+        let rand_t = card_hash(row, col, 1);
+        let trigger = ord * (1.0 - randomness) + rand_t * randomness;
+        let start = trigger * (1.0 - width_frac);
+        let progress = ((completion - start) / width_frac).clamp(0.0, 1.0);
+        if progress >= 0.5 {
+            return None;
+        }
+        let cx = x0 + (col as f32 + 0.5) * cw;
+        let cy = y0 + (row as f32 + 0.5) * ch;
+        let mut lx = (p[0] - cx) / cw;
+        let mut ly = (p[1] - cy) / ch;
+        let cos_a = (std::f32::consts::PI * progress).cos().max(1e-4);
+        let axis_y = match flip_axis {
+            0 => false,
+            1 => true,
+            _ => card_hash(row, col, 7) >= 0.5,
+        };
+        if axis_y {
+            lx /= cos_a * card_scale;
+            ly /= card_scale;
+        } else {
+            lx /= card_scale;
+            ly /= cos_a * card_scale;
+        }
+        if lx.abs() > 0.5 || ly.abs() > 0.5 {
+            return None;
+        }
+        Some([cx + lx * cw, cy + ly * ch])
+    });
+}
