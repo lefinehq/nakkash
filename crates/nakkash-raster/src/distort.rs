@@ -2067,3 +2067,109 @@ pub(crate) fn hex_tile(pixels: &mut Pixels, values: &[ParamValue], space: &Space
         Some([center[0] + rx, center[1] + ry])
     });
 }
+
+/// `stereo-3d`: combines horizontally and vertically offset left and right
+/// views in anaglyph, difference, interlaced, side-by-side, or over-under
+/// stereoscopic modes.
+pub(crate) fn stereo_3d(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let convergence = number(values, 0);
+    let vertical = number(values, 1);
+    let balance = number(values, 2).clamp(0.0, 1.0);
+    let view = choice(values, 3);
+    let swap = choice(values, 4) == 1;
+    let Some(bounds) = space.bounds else {
+        return;
+    };
+    let w = (bounds.x1 - bounds.x0) as f32;
+    let h = (bounds.y1 - bounds.y0) as f32;
+    if w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    let to: Affine = space.transform;
+    let back = to.inverse();
+    if !back.as_coeffs().iter().all(|c| c.is_finite()) {
+        return;
+    }
+    let sign = if swap { -1.0 } else { 1.0 };
+    let dx = sign * convergence * w;
+    let dy = sign * vertical * h;
+    if dx.abs() <= 1e-4 && dy.abs() <= 1e-4 && view == 8 {
+        return;
+    }
+    let source = pixels.clone();
+    let width = usize::from(source.width());
+    let sample_at = |x: f32, y: f32| -> [f32; 4] {
+        let there = to * Point::new(f64::from(x), f64::from(y));
+        source.sample(there.x, there.y)
+    };
+    let luma = |p: [f32; 4]| 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2];
+    let x0 = bounds.x0 as f32;
+    let y0 = bounds.y0 as f32;
+    let drawn = Pixels::made(source.width(), source.height(), |i| {
+        let px = i % width;
+        let py = i / width;
+        let at = back * Point::new(px as f64 + 0.5, py as f64 + 0.5);
+        let (x, y) = (at.x as f32, at.y as f32);
+        let l = sample_at(x - dx * 0.5, y);
+        let r = sample_at(x + dx * 0.5, y + dy);
+        let a = l[3].max(r[3]);
+        match view {
+            // stereo-pair (side by side)
+            0 => {
+                let u = (x - x0) / w;
+                if u < 0.5 {
+                    sample_at(x0 + u * 2.0 * w - dx * 0.5, y)
+                } else {
+                    sample_at(x0 + (u - 0.5) * 2.0 * w + dx * 0.5, y + dy)
+                }
+            }
+            // over-under
+            1 => {
+                let v = (y - y0) / h;
+                if v < 0.5 {
+                    sample_at(x - dx * 0.5, y0 + v * 2.0 * h)
+                } else {
+                    sample_at(x + dx * 0.5, y0 + (v - 0.5) * 2.0 * h + dy)
+                }
+            }
+            // interlace
+            2 => {
+                if py & 1 == 0 {
+                    l
+                } else {
+                    r
+                }
+            }
+            // difference
+            3 => [
+                (l[0] - r[0]).abs(),
+                (l[1] - r[1]).abs(),
+                (l[2] - r[2]).abs(),
+                a,
+            ],
+            // red-green / balanced-red-green
+            4 | 6 => {
+                let lr = luma(l);
+                let rg = luma(r);
+                let damp = if view == 6 { 1.0 - 0.35 * balance } else { 1.0 };
+                [lr * damp, rg * damp, 0.0, a]
+            }
+            // red-blue / balanced-red-blue
+            5 | 7 => {
+                let lr = luma(l);
+                let rb = luma(r);
+                let damp = if view == 7 { 1.0 - 0.35 * balance } else { 1.0 };
+                [lr * damp, 0.0, rb * damp, a]
+            }
+            // balanced-colored-red-blue (code 12)
+            _ => {
+                let damp = 1.0 - 0.25 * balance;
+                let out_r = (l[0] * damp + luma(l) * (1.0 - damp)).clamp(0.0, a);
+                let out_g = r[1].clamp(0.0, a);
+                let out_b = r[2].clamp(0.0, a);
+                [out_r, out_g, out_b, a]
+            }
+        }
+    });
+    *pixels = drawn;
+}

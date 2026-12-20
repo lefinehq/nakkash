@@ -1,0 +1,13 @@
+{"nakkash":1,"size":"200x200","fps":30,"dur":"1s","bg":"#101420","layers":[
+{"id":"a","rect":"120x120","fill":"#3B82F6","at":"100 100","fx":[
+  {"stereo-3d":0.05,"vertical":0.02,"balance":0.3,"view":"balanced-colored-red-blue","swap":"off"},
+  {"stereo-3d":0.03,"view":"stereo-pair","swap":"on"},
+  {"stereo-3d":0.02,"view":"over-under"},
+  {"stereo-3d":0.02,"view":"interlace"},
+  {"stereo-3d":0.02,"view":"difference"},
+  {"stereo-3d":0.02,"view":"red-green"},
+  {"stereo-3d":0.02,"view":"red-blue"},
+  {"stereo-3d":0.02,"view":"balanced-red-green"},
+  {"stereo-3d":0.02,"view":"balanced-red-blue"}
+]}
+]}

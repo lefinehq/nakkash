@@ -3897,6 +3897,62 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "stereo-3d",
+        params: &[
+            ParamSpec {
+                name: "convergence",
+                default: ParamValue::Number(0.0),
+                range: Some((-10.0, 10.0)),
+                choices: &[],
+                doc: "horizontal shift between left and right views as a fraction of layer width",
+            },
+            ParamSpec {
+                name: "vertical",
+                default: ParamValue::Number(0.0),
+                range: Some((-10.0, 10.0)),
+                choices: &[],
+                doc: "vertical shift between left and right views as a fraction of layer height",
+            },
+            ParamSpec {
+                name: "balance",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "crosstalk reduction balance in balanced anaglyph views, 0 to 1",
+            },
+            ParamSpec {
+                name: "view",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &[
+                    "stereo-pair",
+                    "over-under",
+                    "interlace",
+                    "difference",
+                    "red-green",
+                    "red-blue",
+                    "balanced-red-green",
+                    "balanced-red-blue",
+                    "balanced-colored-red-blue",
+                ],
+                doc: "how left and right views combine into the output image",
+            },
+            ParamSpec {
+                name: "swap",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "whether the left and right views are swapped",
+            },
+        ],
+        doc: "combines shifted left and right stereoscopic views as anaglyph, difference, interlaced, or split views",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::stereo_3d,
+        },
+    },
+    EffectSpec {
         name: "hex-tile",
         params: &[
             ParamSpec {

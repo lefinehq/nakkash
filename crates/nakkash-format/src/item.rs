@@ -3289,6 +3289,31 @@ pub static LIGHT_SWEEP: Registry = Registry {
     ],
 };
 
+/// The properties of `stereo-3d`.
+pub static STEREO_3D: Registry = Registry {
+    kind: "stereo-3d",
+    rows: &[
+        number(
+            "convergence",
+            0.0,
+            Some((-10.0, 10.0)),
+            "horizontal shift between left and right views as a fraction of layer width",
+        ),
+        number(
+            "vertical",
+            0.0,
+            Some((-10.0, 10.0)),
+            "vertical shift between left and right views as a fraction of layer height",
+        ),
+        number(
+            "balance",
+            0.0,
+            Some((0.0, 1.0)),
+            "crosstalk reduction balance in balanced anaglyph views, 0 to 1",
+        ),
+    ],
+};
+
 /// The properties of `hex-tile`.
 pub static HEX_TILE: Registry = Registry {
     kind: "hex-tile",
@@ -4590,7 +4615,7 @@ pub static SHAPES: [ItemKind; 16] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 94] = [
+pub static EFFECTS: [ItemKind; 95] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4864,6 +4889,41 @@ pub static EFFECTS: [ItemKind; 94] = [
         pivots: None,
         timed: false,
         doc: "brightens or darkens the levels and moves them from or towards mid grey",
+    },
+    ItemKind {
+        name: "stereo-3d",
+        role: Role::Effect,
+        registry: &STEREO_3D,
+        primary: Primary::Property("convergence"),
+        settings: &[
+            SettingSpec {
+                name: "view",
+                choices: &[
+                    "stereo-pair",
+                    "over-under",
+                    "interlace",
+                    "difference",
+                    "red-green",
+                    "red-blue",
+                    "balanced-red-green",
+                    "balanced-red-blue",
+                    "balanced-colored-red-blue",
+                ],
+                default: "stereo-pair",
+                doc: "how left and right views combine into the output image",
+            },
+            SettingSpec {
+                name: "swap",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "whether the left and right views are swapped",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "combines shifted left and right stereoscopic views as anaglyph, difference, interlaced, or split views",
     },
     ItemKind {
         name: "hex-tile",

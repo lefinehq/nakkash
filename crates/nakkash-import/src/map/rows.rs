@@ -959,6 +959,17 @@ const LENS_FIELDS: &[(i64, &str)] = &[(1, "horizontal"), (2, "vertical"), (3, "d
 const LENS_GROWTHS: &[(i64, &str)] = &[(1, "off"), (2, "2x"), (3, "4x")];
 const GRID_SIZES: &[(i64, &str)] = &[(1, "corner"), (2, "width"), (3, "width-height")];
 const GRID_DRAWS: &[(i64, &str)] = &[(0, "lines"), (1, "cells")];
+const STEREO_VIEWS: &[(i64, &str)] = &[
+    (1, "stereo-pair"),
+    (2, "over-under"),
+    (3, "interlace"),
+    (4, "difference"),
+    (6, "red-green"),
+    (7, "red-blue"),
+    (9, "balanced-red-green"),
+    (10, "balanced-red-blue"),
+    (12, "balanced-colored-red-blue"),
+];
 const HEX_RENDER: &[(i64, &str)] = &[
     (1, "tile"),
     (2, "fold-aligned"),
@@ -6545,6 +6556,75 @@ pub(super) static KINDS: &[Kind] = &[
             on: checked,
             off_rows: &TURBULENT_NOISE_APART,
         }),
+    },
+    Kind {
+        match_name: "ADBE 3D Glasses2",
+        item: "stereo-3d",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE 3D Glasses2-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE 3D Glasses2-0001",
+                To::Ignore("the left view layer, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE 3D Glasses2-0002",
+                To::Ignore("the right view layer, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE 3D Glasses2-0003",
+                To::Prop("convergence"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE 3D Glasses2-0004",
+                To::Setting("swap", ON_OFF),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE 3D Glasses2-0005",
+                To::Setting("view", STEREO_VIEWS),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE 3D Glasses2-0006",
+                To::Prop("balance"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE 3D Glasses2-0007",
+                To::Prop("vertical"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE 3D Glasses2-0008",
+                To::Ignore("convergence offset units"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
     },
     Kind {
         match_name: "CS HexTile",

@@ -3444,6 +3444,92 @@ expression: text
       "timed": false
     },
     {
+      "name": "stereo-3d",
+      "role": "effect",
+      "doc": "combines shifted left and right stereoscopic views as anaglyph, difference, interlaced, or split views",
+      "primary": {
+        "property": "convergence"
+      },
+      "properties": [
+        {
+          "name": "convergence",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -10.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "horizontal shift between left and right views as a fraction of layer width"
+        },
+        {
+          "name": "vertical",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -10.0,
+            10.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "vertical shift between left and right views as a fraction of layer height"
+        },
+        {
+          "name": "balance",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "crosstalk reduction balance in balanced anaglyph views, 0 to 1"
+        }
+      ],
+      "settings": [
+        {
+          "name": "view",
+          "choices": [
+            "stereo-pair",
+            "over-under",
+            "interlace",
+            "difference",
+            "red-green",
+            "red-blue",
+            "balanced-red-green",
+            "balanced-red-blue",
+            "balanced-colored-red-blue"
+          ],
+          "default": "stereo-pair",
+          "doc": "how left and right views combine into the output image"
+        },
+        {
+          "name": "swap",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "whether the left and right views are swapped"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "hex-tile",
       "role": "effect",
       "doc": "tiles or folds the layer across a regular hexagonal lattice about `center`",
