@@ -62,6 +62,7 @@ const FRACTAL_TURBULENT_SMOOTH: u32 = 1u;
 const FRACTAL_TURBULENT_SHARP: u32 = 3u;
 const FRACTAL_SMEARY: u32 = 4u;
 const FRACTAL_SWIRLY: u32 = 5u;
+const FRACTAL_ROCKY: u32 = 6u;
 const KIND_SPLINE: u32 = 0u;
 const KIND_SOFT_LINEAR: u32 = 1u;
 const KIND_BLOCK: u32 = 3u;
@@ -204,7 +205,10 @@ fn level(i: u32, px: u32, py: u32) -> f32 {
         // The last octave weighs by the fraction of complexity left.
         let share = min(params.complexity - f32(octave), 1.0);
         var n = value_noise(vec3(p, params.evolution), params.seed + octave, params.kind);
-        if turbulent {
+        if params.fractal == FRACTAL_ROCKY {
+            let r = 1.0 - abs(2.0 * n - 1.0);
+            n = r * r;
+        } else if turbulent {
             n = abs(2.0 * n - 1.0);
         }
         sum += product(product(n, weight), share);

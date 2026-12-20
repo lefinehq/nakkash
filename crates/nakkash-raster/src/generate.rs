@@ -750,6 +750,8 @@ pub enum Fractal {
     Smeary,
     /// Each octave curled by the level of those before it.
     Swirly,
+    /// Each octave ridged into sharp crags (`(1 - |2n - 1|)^2`).
+    Rocky,
 }
 
 /// How value noise blends between lattice values, by `noise`'s choices.
@@ -849,7 +851,8 @@ pub(crate) fn fractal_noise_plan(values: &[ParamValue], space: &Space) -> Fracta
             2 => Fractal::TurbulentBasic,
             3 => Fractal::TurbulentSharp,
             4 => Fractal::Smeary,
-            _ => Fractal::Swirly,
+            5 => Fractal::Swirly,
+            _ => Fractal::Rocky,
         },
         kind: match choice(values, 16) {
             0 => NoiseKind::Spline,
@@ -913,7 +916,14 @@ impl FractalNoise {
                 self.seed.wrapping_add(octave),
                 self.kind as usize,
             );
-            let n = if turbulent { (2.0 * n - 1.0).abs() } else { n };
+            let n = if self.fractal == Fractal::Rocky {
+                let r = 1.0 - (2.0 * n - 1.0).abs();
+                r * r
+            } else if turbulent {
+                (2.0 * n - 1.0).abs()
+            } else {
+                n
+            };
             sum += n * weight * share;
             total += weight * share;
             weight *= self.influence;

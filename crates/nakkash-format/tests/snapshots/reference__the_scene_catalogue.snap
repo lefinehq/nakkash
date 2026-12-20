@@ -565,6 +565,51 @@ expression: text
       "broadcast": false,
       "spatial": false,
       "doc": "the colour of a solid's walls and back, laid by its alpha over the colour its front shows at the edge above; transparent at rest, so the walls carry on the front's colours"
+    },
+    {
+      "name": "focus-distance",
+      "type": "number",
+      "rest": {
+        "rule": "zoom"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "a camera's distance in px at which 3D planes are sharp; by default the default zoom"
+    },
+    {
+      "name": "aperture",
+      "type": "number",
+      "rest": {
+        "value": "0"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "a camera's lens opening in px for depth of field; 0 draws sharp at every depth"
+    },
+    {
+      "name": "blur-level",
+      "type": "number",
+      "rest": {
+        "value": "1"
+      },
+      "components": [],
+      "range": [
+        0.0,
+        null
+      ],
+      "broadcast": false,
+      "spatial": false,
+      "doc": "a multiplier on a camera's depth-of-field blur, 1 by default; 0 draws sharp"
     }
   ],
   "shapes": [
@@ -3391,6 +3436,462 @@ expression: text
           ],
           "default": "off",
           "doc": "`off` bends the levels by curves that keep black and white; `on` moves them along a straight line, clipped"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "light-burst",
+      "role": "effect",
+      "doc": "casts volumetric radial light rays outward from `center`",
+      "primary": {
+        "property": "intensity"
+      },
+      "properties": [
+        {
+          "name": "intensity",
+          "type": "number",
+          "rest": {
+            "value": "100"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            30000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "brightness of the volumetric light rays in percent; 0 leaves the layer unchanged"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the source point the light rays radiate from, in px of the layer"
+        },
+        {
+          "name": "ray-length",
+          "type": "number",
+          "rest": {
+            "value": "50"
+          },
+          "components": [],
+          "range": [
+            -1000.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "length of the light rays radiating from `center`"
+        },
+        {
+          "name": "color",
+          "type": "color",
+          "rest": {
+            "value": "#FFFFFF"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "tint colour applied to the rays when `colorize` is `on`"
+        }
+      ],
+      "settings": [
+        {
+          "name": "burst",
+          "choices": [
+            "straight",
+            "fade",
+            "center"
+          ],
+          "default": "fade",
+          "doc": "weighting profile along each light ray"
+        },
+        {
+          "name": "halo",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "adds a soft inner halo around `center`"
+        },
+        {
+          "name": "colorize",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "tints the light rays by `color`"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "broadcast-colors",
+      "role": "effect",
+      "doc": "constrains pixel colours to stay within NTSC or PAL composite broadcast signal limits",
+      "primary": {
+        "property": "max-amplitude"
+      },
+      "properties": [
+        {
+          "name": "max-amplitude",
+          "type": "number",
+          "rest": {
+            "value": "110"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            120.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "maximum composite broadcast signal amplitude in IRE (0 to 120)"
+        }
+      ],
+      "settings": [
+        {
+          "name": "locale",
+          "choices": [
+            "ntsc",
+            "pal"
+          ],
+          "default": "ntsc",
+          "doc": "broadcast standard defining pedestal and signal scaling"
+        },
+        {
+          "name": "action",
+          "choices": [
+            "reduce-luminance",
+            "reduce-saturation",
+            "key-out-unsafe",
+            "key-out-safe"
+          ],
+          "default": "reduce-luminance",
+          "doc": "how pixels exceeding `max-amplitude` IRE are brought within broadcast limits"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "median",
+      "role": "effect",
+      "doc": "replaces each pixel's colour with the median of its square `radius` neighbourhood",
+      "primary": {
+        "property": "radius"
+      },
+      "properties": [
+        {
+          "name": "radius",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            500.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "half-width of the square neighbourhood in px of the layer; 0 leaves pixels unchanged"
+        }
+      ],
+      "settings": [
+        {
+          "name": "alpha",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "whether the median filter also replaces the alpha channel"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "scale-wipe",
+      "role": "effect",
+      "doc": "stretches pixels on the `direction` side of `center` along `direction`",
+      "primary": {
+        "property": "stretch"
+      },
+      "properties": [
+        {
+          "name": "stretch",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how strongly pixels past the wipe line stretch along `direction`; 0 leaves pixels unchanged"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "a point on the wipe line, in px of the layer"
+        },
+        {
+          "name": "direction",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "direction of the stretch in degrees clockwise from up"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "twirl",
+      "role": "effect",
+      "doc": "rotates pixels around `center` by `angle` degrees falling off smoothly to `radius`",
+      "primary": {
+        "property": "angle"
+      },
+      "properties": [
+        {
+          "name": "angle",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "twirl rotation at the centre, in degrees; 0 leaves pixels unchanged"
+        },
+        {
+          "name": "radius",
+          "type": "number",
+          "rest": {
+            "value": "20"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "twirl extent as a percentage of the layer's half-diagonal"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the centre of the twirl, in px of the layer"
+        }
+      ],
+      "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "pixel-scatter",
+      "role": "effect",
+      "doc": "randomly displaces pixels within `amount` px along `dimensions` axes",
+      "primary": {
+        "property": "amount"
+      },
+      "properties": [
+        {
+          "name": "amount",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "maximum pixel scatter distance in px of the layer; 0 leaves pixels unchanged"
+        }
+      ],
+      "settings": [
+        {
+          "name": "dimensions",
+          "choices": [
+            "both",
+            "horizontal",
+            "vertical"
+          ],
+          "default": "both",
+          "doc": "which axes pixels scatter along"
+        },
+        {
+          "name": "randomize",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "whether the scatter pattern changes each frame from the layer's time"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "ripple",
+      "role": "effect",
+      "doc": "displaces pixels with concentric animated waves radiating from `center`",
+      "primary": {
+        "property": "radius"
+      },
+      "properties": [
+        {
+          "name": "radius",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "extent of the ripple as a percentage of the layer's half-diagonal; 0 draws unchanged"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the centre of the ripples, in px of the layer"
+        },
+        {
+          "name": "wave-speed",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many wave cycles travel outward each second"
+        },
+        {
+          "name": "wave-width",
+          "type": "number",
+          "rest": {
+            "value": "20"
+          },
+          "components": [],
+          "range": [
+            0.1,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "relative wavelength of the ripples"
+        },
+        {
+          "name": "wave-height",
+          "type": "number",
+          "rest": {
+            "value": "20"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            400.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "peak-to-trough wave displacement amplitude, in px"
+        },
+        {
+          "name": "phase",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "starting wave phase, in degrees"
+        }
+      ],
+      "settings": [
+        {
+          "name": "conversion",
+          "choices": [
+            "asymmetric",
+            "symmetric"
+          ],
+          "default": "asymmetric",
+          "doc": "whether the wave displaces asymmetrically across axes or radially from `center`"
         }
       ],
       "input": null,
@@ -7916,10 +8417,11 @@ expression: text
             "turbulent-basic",
             "turbulent-sharp",
             "smeary",
-            "swirly"
+            "swirly",
+            "rocky"
           ],
           "default": "basic",
-          "doc": "how octaves sum: as they are, folded about mid grey, or each moved by the octaves before it (`smeary` across, `swirly` turning)"
+          "doc": "how octaves sum: as they are, folded about mid grey, ridged (`rocky`), or each moved by the octaves before it (`smeary` across, `swirly` turning)"
         },
         {
           "name": "noise",

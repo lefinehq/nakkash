@@ -966,6 +966,7 @@ const FRACTALS: &[(i64, &str)] = &[
     (5, "turbulent-sharp"),
     (12, "smeary"),
     (13, "swirly"),
+    (14, "rocky"),
 ];
 const NOISES: &[(i64, &str)] = &[
     (1, "block"),
@@ -1587,6 +1588,214 @@ static FRACTAL_NOISE_APART: [Row; 33] = fractal_noise_rows!(
     ),
     row(
         "ADBE Fractal Noise-0012",
+        To::Prop("scale-height"),
+        Percent,
+        Parameter,
+    )
+);
+
+macro_rules! turbulent_noise_rows {
+    ($($scale:expr),+) => {
+        [
+            row(
+                "ADBE AIF Perlin Noise 3D-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0001",
+                To::Setting("fractal", FRACTALS),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0002",
+                To::Setting("noise", NOISES),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0003",
+                To::Setting("polarity", INVERTED),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0004",
+                To::Prop("contrast"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0005",
+                To::Prop("brightness"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0006",
+                To::Setting("overflow", OVERFLOWS),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0007",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0008",
+                To::Prop("rotation"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0009",
+                To::Ignore("whether the scale is uniform, which decides where it goes"),
+                Number,
+                Absent,
+            ),
+            $($scale,)+
+            row(
+                "ADBE AIF Perlin Noise 3D-0013",
+                To::Prop("offset"),
+                Point,
+                Parameter,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0027",
+                To::OnlyDefault("a perspective offset"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0014",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0015",
+                To::Prop("complexity"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0016",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0017",
+                To::Prop("sub-influence"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0018",
+                To::Prop("sub-scaling"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0019",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0020",
+                To::Prop("evolution"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0021",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0022",
+                To::Ignore("turbulence evolution factor"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0023",
+                To::Prop("seed"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0024",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0025",
+                To::Prop("opacity"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE AIF Perlin Noise 3D-0026",
+                To::Setting("mode", NOISE_MODES),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ]
+    };
+}
+
+/// Turbulent noise with a uniform scale.
+static TURBULENT_NOISE_UNIFORM: [Row; 29] = turbulent_noise_rows!(
+    row(
+        "ADBE AIF Perlin Noise 3D-0010",
+        To::Prop("scale"),
+        Percent,
+        Parameter,
+    ),
+    row(
+        "ADBE AIF Perlin Noise 3D-0011",
+        To::Ignore("the width of a uniform scale"),
+        Number,
+        Absent,
+    ),
+    row(
+        "ADBE AIF Perlin Noise 3D-0012",
+        To::Ignore("the height of a uniform scale"),
+        Number,
+        Absent,
+    )
+);
+
+/// Turbulent noise with a width and height apart.
+static TURBULENT_NOISE_APART: [Row; 29] = turbulent_noise_rows!(
+    row(
+        "ADBE AIF Perlin Noise 3D-0010",
+        To::Ignore("the scale of a scale apart on each axis"),
+        Number,
+        Absent,
+    ),
+    row(
+        "ADBE AIF Perlin Noise 3D-0011",
+        To::Prop("scale-width"),
+        Percent,
+        Parameter,
+    ),
+    row(
+        "ADBE AIF Perlin Noise 3D-0012",
         To::Prop("scale-height"),
         Percent,
         Parameter,
@@ -6285,6 +6494,19 @@ pub(super) static KINDS: &[Kind] = &[
             missing: 1.0,
             on: checked,
             off_rows: &FRACTAL_NOISE_APART,
+        }),
+    },
+    Kind {
+        match_name: "ADBE AIF Perlin Noise 3D",
+        item: "fractal-noise",
+        table: &EFFECTS,
+        rows: &TURBULENT_NOISE_UNIFORM,
+        parts: &[],
+        switch: Some(Switch {
+            match_name: "ADBE AIF Perlin Noise 3D-0009",
+            missing: 1.0,
+            on: checked,
+            off_rows: &TURBULENT_NOISE_APART,
         }),
     },
     Kind {

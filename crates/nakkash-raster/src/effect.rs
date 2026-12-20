@@ -3856,6 +3856,7 @@ pub const EFFECTS: &[EffectSpec] = &[
                     "turbulent-sharp",
                     "smeary",
                     "swirly",
+                    "rocky",
                 ],
                 doc: "how octaves sum",
             },

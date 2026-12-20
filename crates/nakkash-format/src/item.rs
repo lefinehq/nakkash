@@ -5763,9 +5763,10 @@ pub static EFFECTS: [ItemKind; 86] = [
                     "turbulent-sharp",
                     "smeary",
                     "swirly",
+                    "rocky",
                 ],
                 default: "basic",
-                doc: "how octaves sum: as they are, folded about mid grey, or each moved by the octaves before it (`smeary` across, `swirly` turning)",
+                doc: "how octaves sum: as they are, folded about mid grey, ridged (`rocky`), or each moved by the octaves before it (`smeary` across, `swirly` turning)",
             },
             SettingSpec {
                 name: "noise",
