@@ -37,6 +37,7 @@ mod trim;
 mod twist;
 mod walk;
 mod wiggle;
+mod wiggle_paths;
 mod zigzag;
 
 pub use animate::{COUNTS, GlyphParts, GlyphState, Parts};

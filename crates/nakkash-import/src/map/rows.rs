@@ -2757,6 +2757,63 @@ pub(super) static KINDS: &[Kind] = &[
         switch: None,
     },
     Kind {
+        match_name: "ADBE Vector Filter - Roughen",
+        item: "wiggle-paths",
+        table: &SHAPES,
+        rows: &[
+            row(
+                "ADBE Vector Roughen Size",
+                To::Prop("size"),
+                Number,
+                Missing::Number(10.0),
+            ),
+            row(
+                "ADBE Vector Roughen Detail",
+                To::Prop("detail"),
+                Number,
+                Missing::Number(10.0),
+            ),
+            row(
+                "ADBE Vector Roughen Points",
+                To::Setting("points", ZIGZAG_POINTS),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Vector Temporal Freq",
+                To::Prop("wiggles"),
+                Number,
+                Missing::Number(2.0),
+            ),
+            row(
+                "ADBE Vector Correlation",
+                To::Prop("correlation"),
+                Percent,
+                Missing::Number(50.0),
+            ),
+            row(
+                "ADBE Vector Temporal Phase",
+                To::Prop("temporal-phase"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Vector Spatial Phase",
+                To::Prop("spatial-phase"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Vector Random Seed",
+                To::Prop("seed"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
         match_name: "ADBE Vector Filter - Twist",
         item: "twist",
         table: &SHAPES,

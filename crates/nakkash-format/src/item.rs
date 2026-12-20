@@ -4291,6 +4291,55 @@ pub static ZIGZAG: Registry = Registry {
     ],
 };
 
+/// The properties of a wiggle-paths modifier.
+pub static WIGGLE_PATHS: Registry = Registry {
+    kind: "wiggle-paths",
+    rows: &[
+        number(
+            "size",
+            10.0,
+            None,
+            "how far each vertex may move from the outline, in px",
+        ),
+        number(
+            "detail",
+            10.0,
+            Some((0.0, 1000.0)),
+            "how many wiggled vertices are placed along each segment",
+        ),
+        number(
+            "wiggles",
+            2.0,
+            Some((0.0, 1000.0)),
+            "how many wiggles occur per second",
+        ),
+        number(
+            "correlation",
+            0.5,
+            Some((0.0, 1.0)),
+            "how closely neighbouring vertices move together, 0 to 1",
+        ),
+        number(
+            "temporal-phase",
+            0.0,
+            None,
+            "starting phase of the temporal wiggle, in degrees",
+        ),
+        number(
+            "spatial-phase",
+            0.0,
+            None,
+            "spatial phase shift along the outline, in degrees",
+        ),
+        number(
+            "seed",
+            0.0,
+            None,
+            "picks another wiggle pattern",
+        ),
+    ],
+};
+
 /// The properties of a twist modifier.
 pub static TWIST: Registry = Registry {
     kind: "twist",
@@ -4312,7 +4361,7 @@ pub static TWIST: Registry = Registry {
 };
 
 /// Every kind of shape item.
-pub static SHAPES: [ItemKind; 17] = [
+pub static SHAPES: [ItemKind; 18] = [
     ItemKind {
         name: "group",
         role: Role::Group,
@@ -4644,6 +4693,23 @@ pub static SHAPES: [ItemKind; 17] = [
         timed: false,
         doc: "rotates each point of the outlines above it about `center` proportionally to its \
               distance from `center`, for every paint that draws them",
+    },
+    ItemKind {
+        name: "wiggle-paths",
+        role: Role::Modifier,
+        registry: &WIGGLE_PATHS,
+        primary: Primary::Property("size"),
+        settings: &[SettingSpec {
+            name: "points",
+            choices: &["corner", "smooth"],
+            default: "corner",
+            doc: "`corner` joins displaced vertices with straight lines; `smooth` curves through them",
+        }],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "subdivides and displaces outline vertices smoothly over time",
     },
 ];
 
@@ -7762,7 +7828,7 @@ pub mod props {
         ANIMATOR, ECHO, EFFECT_COMMON, ELLIPSE, EXPAND, FILL, FILL_EFFECT, GRADIENT_FILL,
         GRADIENT_STROKE, GROUP, MASK, OVERLAY, PART, PATH, PIN, POSTERIZE_TIME, PUPPET, Prop,
         RANGE, RECT, REPEATER, ROUND_CORNERS, SHADOW, STAR, STARCH, STOP, STROKE, TIME_DISPLACE,
-        TRANSFORM_EFFECT, TRIM, TWIST, WIGGLY, ZIGZAG,
+        TRANSFORM_EFFECT, TRIM, TWIST, WIGGLE_PATHS, WIGGLY, ZIGZAG,
     };
 
     /// How much of a drawing effect's result replaces what came before it.
@@ -7977,6 +8043,20 @@ pub mod props {
     pub const TWIST_ANGLE: Prop = Prop::of(&TWIST, 0);
     /// Where a twist is centred.
     pub const TWIST_CENTER: Prop = Prop::of(&TWIST, 1);
+    /// How far a wiggle-paths modifier displaces vertices, in px.
+    pub const WIGGLE_PATHS_SIZE: Prop = Prop::of(&WIGGLE_PATHS, 0);
+    /// How many subdivisions a wiggle-paths modifier places per segment.
+    pub const WIGGLE_PATHS_DETAIL: Prop = Prop::of(&WIGGLE_PATHS, 1);
+    /// How many wiggles per second a wiggle-paths modifier runs.
+    pub const WIGGLE_PATHS_WIGGLES: Prop = Prop::of(&WIGGLE_PATHS, 2);
+    /// How closely neighbouring vertices move together, 0 to 1.
+    pub const WIGGLE_PATHS_CORRELATION: Prop = Prop::of(&WIGGLE_PATHS, 3);
+    /// Temporal phase of a wiggle-paths modifier, in degrees.
+    pub const WIGGLE_PATHS_TEMPORAL_PHASE: Prop = Prop::of(&WIGGLE_PATHS, 4);
+    /// Spatial phase of a wiggle-paths modifier, in degrees.
+    pub const WIGGLE_PATHS_SPATIAL_PHASE: Prop = Prop::of(&WIGGLE_PATHS, 5);
+    /// Random seed of a wiggle-paths modifier.
+    pub const WIGGLE_PATHS_SEED: Prop = Prop::of(&WIGGLE_PATHS, 6);
     /// The fill effect's colour.
     pub const FILL_EFFECT_COLOR: Prop = Prop::of(&FILL_EFFECT, 0);
     /// The fill effect's opacity.

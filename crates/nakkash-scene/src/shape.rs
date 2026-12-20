@@ -27,7 +27,7 @@ use nakkash_format::property::{GROUP, Prop, slant};
 use crate::evaluate::{Moment, items_at, local_transform};
 use crate::graph::ItemNode;
 use crate::state::ItemState;
-use crate::{expand, merge, puppet, repeater, round, trim, twist, zigzag};
+use crate::{expand, merge, puppet, repeater, round, trim, twist, wiggle_paths, zigzag};
 
 /// The share of a quarter circle's radius at which a cubic's handles sit so
 /// that it follows the arc: `4/3 (√2 − 1)`.
@@ -81,13 +81,15 @@ pub(crate) struct Reach<'a> {
     /// Every outline of the layer so far, each in the space of the group it
     /// sits in. A modifier may add outlines.
     pub(crate) outlines: &'a mut Vec<BezPath>,
+    /// The layer's local time, in seconds.
+    pub(crate) time: f64,
 }
 
 /// Changes the outlines a modifier reaches.
 type Modify = fn(&ItemState, Reach<'_>);
 
 /// What each modifier kind does, by name; every modifier kind has a row.
-const MODIFIERS: [(&str, Modify); 7] = [
+const MODIFIERS: [(&str, Modify); 8] = [
     ("trim", trim_outlines),
     ("merge", merge::apply),
     ("round-corners", round_outlines),
@@ -95,6 +97,7 @@ const MODIFIERS: [(&str, Modify); 7] = [
     ("puppet", puppet_outlines),
     ("zigzag", zigzag_outlines),
     ("twist", twist_outlines),
+    ("wiggle-paths", wiggle_paths_outlines),
 ];
 
 /// Cuts the outlines a trim reaches, each in its own space.
@@ -137,6 +140,12 @@ fn twist_outlines(item: &ItemState, reach: Reach<'_>) {
     twist::apply(item, &at, reach.outlines);
 }
 
+/// Wiggles the outlines a wiggle-paths modifier reaches at the layer's time.
+fn wiggle_paths_outlines(item: &ItemState, reach: Reach<'_>) {
+    let at: Vec<usize> = reach.above.iter().map(|&(at, _)| at).collect();
+    wiggle_paths::apply(item, &at, reach.time, reach.outlines);
+}
+
 /// The outline a geometry item draws, in its group's space; `None` for
 /// any other item.
 ///
@@ -155,12 +164,13 @@ pub fn outline(item: &ItemState) -> Option<BezPath> {
 
 /// Every draw of `items` at the moment `local` of their layer's own clock,
 /// back to front.
-pub(crate) fn draws(items: &[ItemNode], local: Moment) -> Vec<ShapeDraw> {
+pub(crate) fn draws(items: &[ItemNode], local: Moment, fps: f64) -> Vec<ShapeDraw> {
     let mut walk = Walk::default();
     let seen = Seen {
         items: &items_at(items, local),
         nodes: items,
         moment: local,
+        fps,
     };
     walk.group(seen, Affine::IDENTITY, 1.0);
     // Paints draw the outlines as every modifier left them, so they are
@@ -205,6 +215,8 @@ struct Seen<'a> {
     nodes: &'a [ItemNode],
     /// When the values are of, on the layer's own clock.
     moment: Moment,
+    /// Composition frame rate, for converting `moment` to seconds.
+    fps: f64,
 }
 
 impl<'a> Seen<'a> {
@@ -214,6 +226,7 @@ impl<'a> Seen<'a> {
             items: &self.items[..at],
             nodes: &self.nodes[..at],
             moment: self.moment,
+            fps: self.fps,
         }
     }
 }
@@ -260,6 +273,7 @@ impl Walk {
                         items: &item.items,
                         nodes: &node.items,
                         moment: seen.moment,
+                        fps: seen.fps,
                     };
                     let inner = self.group(inner, transform * own, opacity * own_opacity);
                     above.extend(inner.into_iter().map(|(at, into)| (at, own * into)));
@@ -274,6 +288,7 @@ impl Walk {
                         Reach {
                             above: &mut above,
                             outlines: &mut self.outlines,
+                            time: seen.moment.frame / seen.fps,
                         },
                     );
                 }

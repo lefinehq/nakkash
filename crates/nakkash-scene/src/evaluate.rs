@@ -396,7 +396,7 @@ fn node_state(at: At<'_>, i: usize, values: Vec<Value>, world: Placed, need: Nee
             }
         }
         NodeContent::Rect(r) => ContentState::Rect(*r),
-        NodeContent::Shapes(items) => ContentState::Shapes(shape::draws(items, local)),
+        NodeContent::Shapes(items) => ContentState::Shapes(shape::draws(items, local, fps)),
         NodeContent::Comp(index) => {
             let inner_comp = &graph.comps[*index];
             // The node's own time, in seconds, is the composition's.

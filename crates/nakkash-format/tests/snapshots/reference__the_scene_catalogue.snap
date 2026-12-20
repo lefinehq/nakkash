@@ -635,7 +635,8 @@ expression: text
           "repeater",
           "expand",
           "zigzag",
-          "twist"
+          "twist",
+          "wiggle-paths"
         ]
       },
       "properties": [
@@ -2477,6 +2478,124 @@ expression: text
         }
       ],
       "settings": [],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
+      "name": "wiggle-paths",
+      "role": "modifier",
+      "doc": "subdivides and displaces outline vertices smoothly over time",
+      "primary": {
+        "property": "size"
+      },
+      "properties": [
+        {
+          "name": "size",
+          "type": "number",
+          "rest": {
+            "value": "10"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far each vertex may move from the outline, in px"
+        },
+        {
+          "name": "detail",
+          "type": "number",
+          "rest": {
+            "value": "10"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many wiggled vertices are placed along each segment"
+        },
+        {
+          "name": "wiggles",
+          "type": "number",
+          "rest": {
+            "value": "2"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how many wiggles occur per second"
+        },
+        {
+          "name": "correlation",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how closely neighbouring vertices move together, 0 to 1"
+        },
+        {
+          "name": "temporal-phase",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "starting phase of the temporal wiggle, in degrees"
+        },
+        {
+          "name": "spatial-phase",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "spatial phase shift along the outline, in degrees"
+        },
+        {
+          "name": "seed",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "picks another wiggle pattern"
+        }
+      ],
+      "settings": [
+        {
+          "name": "points",
+          "choices": [
+            "corner",
+            "smooth"
+          ],
+          "default": "corner",
+          "doc": "`corner` joins displaced vertices with straight lines; `smooth` curves through them"
+        }
+      ],
       "input": null,
       "outline": null,
       "pivots": null,
