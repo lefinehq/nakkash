@@ -1,13 +1,16 @@
 // The edge lights' loops (components/site/edge-light.tsx, content/light.ts EDGE). The end light's pattern
 // (behaviour/end-light.js), which is la.js's from the picked t2d page (reports/nakkash-landing/delight/lue-assets-ab/la):
 // - Nothing is made before the page has loaded, an idle moment and 1.5 s, so the posters stay the lights' paint and the
-//   editor's wasm goes first. One timer arms every light on the page.
+//   hero's film goes first. One timer arms every light on the page.
 // - Then a light's loop is made when it comes within 150 px of the screen, plays while it is there and the tab is shown,
 //   and pauses otherwise. It fades in over the poster once it plays (`.on`, styles/light.css), so a slow or failed load
 //   changes nothing.
 // - The narrow loop is picked under the spot's breakpoint (the same one the poster's `<source media>` uses), and the
 //   loop is remade when the width crosses it, so the loop never shows the other render's geometry.
 // - Under reduced motion it is never made, and is removed if the reader turns reduced motion on; the poster stays.
+// - The hero's light holds its poster while the hero's film plays (`hero-film`, behaviour/player.js): Chrome drops the page to
+//   30 Hz while that film and this loop play together (measured 2026-12-20: scroll p95 32.8 ms against 8.5 ms), and keeps its
+//   full rate with either alone. The loop pauses and fades out, and comes back when the film stops.
 // `el.__edge` reports what happened (for the checks in reports/nakkash-landing/lue-assets/port).
 import { reduced } from './core.js';
 
@@ -21,10 +24,12 @@ export function wireEdgeLight(el, S) {
   if (el.__edge) return;
   const st = (el.__edge = { armed: false, loaded: 0, playing: false, paused: 0, src: '' });
   const narrow = matchMedia(S.narrow.media);
-  let v = null, near = false;
+  const hero = el.classList.contains('el-hero');
+  let v = null, near = false, film = false;
+  st.film = 0;
   const drop = () => { if (v) { v.pause(); v.remove(); v = null; st.playing = false; } };
   const make = () => {
-    if (v || reduced.matches) return;
+    if (v || reduced.matches || film) return;
     const R = narrow.matches ? S.narrow : S.wide;
     v = document.createElement('video');
     v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto'; v.poster = R.poster;
@@ -37,10 +42,16 @@ export function wireEdgeLight(el, S) {
   };
   const sync = () => {
     if (!v) return;
-    if (near && !document.hidden && !reduced.matches) v.play().catch(() => {});
+    v.classList.toggle('held', film);
+    if (near && !document.hidden && !reduced.matches && !film) v.play().catch(() => {});
     else if (!v.paused) { v.pause(); st.paused++; }
   };
   document.addEventListener('visibilitychange', sync);
+  if (hero) document.addEventListener('hero-film', (e) => {
+    film = !!e.detail?.playing; if (film) st.film++;
+    if (!film && near && st.armed) make();
+    sync();
+  });
   reduced.addEventListener('change', () => { if (reduced.matches) drop(); else if (near && st.armed) { make(); sync(); } });
   narrow.addEventListener('change', () => { if (!v) return; drop(); if (near) { make(); sync(); } });
   whenArmed().then(() => {

@@ -79,7 +79,7 @@ const r = (n: string, w: number, h: number, edge: number): EdgeRender => ({
  * To swap a render, copy its files into public/media/light/ and change the names and the measured edges here.
  */
 export const EDGE: Record<"hero" | "loop", EdgeSpot> = {
-  /** T2c: the live editor (#player, 24 px corners) is the eclipsing body; drawn for a 1152 px editor (362 px narrow) */
+  /** T2c: the hero's film window (#player, 24 px corners) is the eclipsing body; drawn for a 1152 px window (362 px narrow) */
   hero: {
     wide: r("hero", 2880, 960, 0.875),
     narrow: { ...r("hero-m", 905, 480, 400 / 480), media: "(max-width: 700px)" },

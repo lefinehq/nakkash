@@ -8,16 +8,25 @@ import { LIGHT } from "~/content/light";
  *
  * The page carries the poster only, lazy, at the render's half size. `behaviour/end-light.js` makes the 6 s loop once
  * the page has loaded and the light is near the screen, plays it while seen and fades it in over the poster once it
- * plays; under reduced motion it never makes it, and the poster stays.
+ * plays; under reduced motion it never makes it, and the poster stays. On trial (`?gl=…`) `behaviour/gpu-light.js` draws it
+ * live in a canvas over the poster instead, the button's answer included.
  */
 export const EndLight = component$(() => {
   const el = useSignal<HTMLElement>();
   // On document ready, not on sight: the module waits for the page's load itself, then loads the loop 150 px before it is seen.
   // eslint-disable-next-line qwik/no-use-visible-task -- the loop is made, played and paused from the DOM.
   useVisibleTask$(async () => {
-    if (!el.value) return;
-    const { wireEndLight } = await import("~/behaviour/end-light.js");
-    wireEndLight(el.value, LIGHT);
+    const box = el.value;
+    if (!box) return;
+    const media = async () => {
+      const { wireEndLight } = await import("~/behaviour/end-light.js");
+      wireEndLight(box, LIGHT);
+    };
+    // on trial (`?gl=…`, root.tsx): the light drawn live, the media path only where no GPU path draws
+    if (document.documentElement.dataset.gl) {
+      const { wireGpuLight } = await import("~/behaviour/gpu-light.js");
+      wireGpuLight(box, { kind: "end" }, media);
+    } else await media();
   }, { strategy: "document-ready" });
   return (
     <div class="end-light" aria-hidden="true" ref={el}>

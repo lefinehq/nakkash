@@ -1,7 +1,7 @@
 // The end light's loop (components/site/end-light.tsx, content/light.ts). Ported from the Lué asset round's la.js
 // (reports/nakkash-landing/delight/lue-assets-ab/la/la.js), which the picked t2d page ran:
 // - The loop is made only after the page has loaded, an idle moment and 1.5 s, so the poster stays the light's paint and
-//   the editor's wasm goes first.
+//   the hero's film goes first.
 // - Then it loads when the light comes within 150 px of the screen, plays while it is there and the tab is shown, and
 //   pauses otherwise. It fades in over the poster once it plays (`.on`, styles/site.css), so a slow or failed load
 //   changes nothing.

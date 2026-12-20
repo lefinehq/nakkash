@@ -3,7 +3,7 @@ import { EDGE } from "~/content/light";
 
 /**
  * An edge light: a T2c/T2d render that lights the top edge of a page element as an eclipse (content/light.ts, EDGE).
- * It sits inside the element it lights (or, for the hero, inside the editor's wrap): pinned by its bottom to the
+ * It sits inside the element it lights (or, for the hero, inside the film window's wrap): pinned by its bottom to the
  * element's top edge and moved down by the render's below-the-edge share, 125 % of the element's width, so the drawn
  * edge stays on the real one at every width. The element paints over it (styles/light.css). Decoration: hidden from
  * assistive technology, no pointer.
@@ -11,16 +11,25 @@ import { EDGE } from "~/content/light";
  * The page carries the posters only (the narrow one by `<source media>`). `behaviour/edge-light.js` makes the 8 s loop
  * after the page has loaded, once the light is near the screen, plays it while seen and fades it in over the poster;
  * it picks the narrow loop under the same breakpoint and swaps it when the width crosses it. Under reduced motion it is
- * never made, and the poster stays.
+ * never made, and the poster stays. On trial (`?gl=…`) `behaviour/gpu-light.js` draws the light live in a canvas over the
+ * poster instead, from the render's own light field.
  */
 export const EdgeLight = component$(({ spot, first }: { spot: keyof typeof EDGE; first?: boolean }) => {
   const el = useSignal<HTMLElement>();
   const S = EDGE[spot];
   // eslint-disable-next-line qwik/no-use-visible-task -- the loop is made, played and paused from the DOM.
   useVisibleTask$(async () => {
-    if (!el.value) return;
-    const { wireEdgeLight } = await import("~/behaviour/edge-light.js");
-    wireEdgeLight(el.value, EDGE[spot]);
+    const box = el.value;
+    if (!box) return;
+    const media = async () => {
+      const { wireEdgeLight } = await import("~/behaviour/edge-light.js");
+      wireEdgeLight(box, EDGE[spot]);
+    };
+    // on trial (`?gl=…`, root.tsx): the light drawn live, the media path only where no GPU path draws
+    if (document.documentElement.dataset.gl) {
+      const { wireGpuLight } = await import("~/behaviour/gpu-light.js");
+      wireGpuLight(box, { kind: spot, spec: EDGE[spot] }, media);
+    } else await media();
   }, { strategy: "document-ready" });
   const style = {
     "--ar": `${S.wide.w} / ${S.wide.h}`,

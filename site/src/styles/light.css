@@ -1,7 +1,7 @@
 /*
  * The edge lights (components/site/edge-light.tsx, content/light.ts EDGE, behaviour/edge-light.js), ported from the
  * Lué asset round's picked t2d page (reports/nakkash-landing/delight/lue-assets-ab/t2d, its la/la.css; Fatih's go
- * 2026-12-20). Two renders light the top edge of a page element as an eclipse: the live editor (hero, T2c) and the Loop
+ * 2026-12-20). Two renders light the top edge of a page element as an eclipse: the hero's film window (T2c) and the Loop
  * card (T2d). The Engine's T2d light was left out on Fatih's review (being redesigned). The end light lives in site.css.
  *
  * Each light lives inside the element whose top edge it lights, is 125 % of that element's width (so it scales with
@@ -28,10 +28,12 @@
 .el img, .el video { display: block; width: 100%; height: 100%; object-fit: cover; }
 .el video { position: absolute; inset: 0; opacity: 0; transition: opacity 1s cubic-bezier(.6, .6, 0, 1); }
 .el video.on { opacity: 1; }
+/* the hero's loop holds its poster while the hero's film plays (behaviour/edge-light.js) */
+.el video.on.held { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .el video { display: none; } }
 
-/* ---- hero (T2c): no object above the editor; its top edge is the eclipsing body. The gap above it grows only by what
-   the light needs (64 -> 140 px; phones 48 -> 90). The copy and the editor paint over the light. */
+/* ---- hero (T2c): no object above the film window; its top edge is the eclipsing body. The gap above it grows only by what
+   the light needs (64 -> 140 px; phones 48 -> 90). The copy and the window paint over the light. */
 .home .stage-wrap { margin-top: 140px; }
 .home .hero-copy { position: relative; z-index: 2; }
 .home #player { z-index: 1; }
@@ -49,4 +51,36 @@
   .home .stage-wrap { margin-top: 90px; }
   .home #loop .sec-head { margin-bottom: 96px; }
   .el { aspect-ratio: var(--ar-n); translate: 0 calc((1 - var(--edge-n)) * 100%); }
+}
+
+/* ---- the lights drawn live (behaviour/gpu-light.js), on trial behind `?gl=…` (root.tsx sets `data-gl` from it). The canvas
+   fills the poster's box (the end's: the render down to its horizon) and fades in over it once its first frame is on screen;
+   the box's masks and screen blending apply to it as they do to the poster. The end's answer to its button is drawn in the
+   shader then, so the CSS layer over the poster steps aside. */
+.gl-light { position: absolute; inset: 0; display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 1s cubic-bezier(.6, .6, 0, 1); }
+.gl-light.on { opacity: 1; }
+:root .end-light .gl-light { left: 0; top: 0; width: 100%; height: 100%; aspect-ratio: auto; }
+:root .end-light.gl::after { display: none; }
+@media (prefers-reduced-motion: reduce) { .gl-light { display: none; } }
+
+/* ---- the Engine cards' light, on trial (`?gl=e1` or `?gl=e2`; Fatih is choosing between the Lué round's t2e1 and t2e2,
+   reports/nakkash-landing/delight/lue-assets-ab/t2e1, t2e2). A box above each card's thumb, as wide as the card (t2e2: 8 px
+   into each inner gap for the rim round the inner corners), pinned by its bottom to the thumb's top edge; the thumb paints over
+   it. The heads make room (48 -> 100 / 72 px, stacked 64), set before the first paint so nothing moves. The section steps out
+   of its stacking context so the light screens onto the page itself, as the end does. */
+:is([data-gl~="e1"], [data-gl~="e2"]) main.home > #engine { z-index: auto; }
+:is([data-gl~="e1"], [data-gl~="e2"]) #engine .en-c { position: relative; }
+[data-gl~="e1"] #engine .sec-head { margin-bottom: 100px; }
+[data-gl~="e2"] #engine .sec-head { margin-bottom: 72px; }
+.el-en { position: absolute; z-index: 0; bottom: 100%; left: 0; width: 100%; pointer-events: none; user-select: none; mix-blend-mode: screen; }
+[data-gl~="e1"] .el-en { aspect-ratio: 368 / 98; translate: 0 2.0408%; }
+[data-gl~="e2"] .el-en { aspect-ratio: 376 / 82; translate: 0 21.9512%; }
+[data-gl~="e2"] .el-en1 { width: 102.1739%; }
+[data-gl~="e2"] .el-en2 { left: -2.1739%; width: 104.3478%; aspect-ratio: 384 / 82; }
+[data-gl~="e2"] .el-en3 { left: -2.1739%; width: 102.1739%; }
+@media (max-width: 860px) {
+  :is([data-gl~="e1"], [data-gl~="e2"]) #engine .sec-head { margin-bottom: 64px; }
+  :is([data-gl~="e1"], [data-gl~="e2"]) .el-en { left: 0; width: 100%; }
+  [data-gl~="e1"] .el-en { aspect-ratio: 362 / 28; translate: 0 7.1429%; }
+  [data-gl~="e2"] .el-en { aspect-ratio: 362 / 44; translate: 0 40.9091%; }
 }
