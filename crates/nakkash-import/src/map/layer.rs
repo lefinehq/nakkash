@@ -20,7 +20,7 @@ use super::sources::rename_key;
 use super::{StoredText, Vector, Walk};
 use crate::model::{
     AutoOrient, BlendMode, Child, Composition, Footage, Group, Item, ItemKind, Layer, LayerKind,
-    Property, Source, Stream, TrackMatte, Value,
+    LightType, Property, Source, Stream, TrackMatte, Value,
 };
 use nakkash_format::shorthand::MatteMode;
 
@@ -272,6 +272,7 @@ impl<'p> Walk<'p> {
                         }
                         AUDIO_GROUP if hears => self.levels(group, composition, &mut out, &here),
                         CAMERA_OPTIONS_GROUP if layer.kind == LayerKind::Camera => {}
+                        super::light::LIGHT_OPTIONS_GROUP if layer.kind == LayerKind::Light => {}
                         EFFECTS => {
                             self.mapping.count(EFFECTS, Fate::Mapped);
                             let effects = self.items(group, &here);
@@ -322,6 +323,9 @@ impl<'p> Walk<'p> {
             };
             self.rows(&options, rows, sink, &mut out, &here);
         }
+        if layer.kind == LayerKind::Light {
+            self.light_options(layer, sink, &mut out, &place);
+        }
         // Any layer can adjust: its content, a solid's, a shape's or a
         // text's, says where its effects apply to what is below it.
         if layer.switches.adjustment
@@ -336,7 +340,7 @@ impl<'p> Walk<'p> {
         }
         // A finish lands on what its layer draws: a null, a camera, a sound
         // or an adjustment layer draws nothing of its own for it.
-        let draws_nothing = ["pivot", "camera", AUDIO, "adjust"]
+        let draws_nothing = ["pivot", "camera", "light", AUDIO, "adjust"]
             .iter()
             .any(|key| out.keys.contains_key(*key));
         if draws_nothing && out.keys.remove("finish").is_some() {
@@ -431,7 +435,13 @@ impl<'p> Walk<'p> {
                 out.keys.insert("camera".into(), json!(true));
                 self.mapping.count("layer: camera", Fate::Mapped);
             }
-            LayerKind::Light => pivot(self, out, Some("lights")),
+            LayerKind::Light => {
+                out.keys.insert(
+                    "light".into(),
+                    json!(super::light::kind_name(layer.light_type)),
+                );
+                self.mapping.count("layer: light", Fate::Mapped);
+            }
             other => pivot(self, out, Some(&format!("{other} layers"))),
         }
     }
@@ -757,10 +767,7 @@ impl<'p> Walk<'p> {
         }
         // A camera is always 3D, and a light is drawn as nothing in space.
         match layer.kind {
-            LayerKind::Camera => {}
-            LayerKind::Light => {
-                out.keys.insert("3d".into(), json!(true));
-            }
+            LayerKind::Camera | LayerKind::Light => {}
             _ if switches.three_d => {
                 out.keys.insert("3d".into(), json!(true));
             }
@@ -790,7 +797,11 @@ impl<'p> Walk<'p> {
         // A layer's switch blurs it only where its composition's is on. It
         // blurs the layer alone, so a pivot, whose blur blurs what it
         // carries, does not take it.
-        if switches.motion_blur && composition.motion_blur.on && !out.keys.contains_key("pivot") {
+        if switches.motion_blur
+            && composition.motion_blur.on
+            && !out.keys.contains_key("pivot")
+            && !out.keys.contains_key("light")
+        {
             out.keys.insert("mblur".into(), json!(true));
         }
         match blend(layer.blend_mode) {
@@ -884,6 +895,15 @@ fn transform_rows(layer: &Layer) -> &'static [Row] {
     match layer.kind {
         LayerKind::Camera if layer.switches.orient == AutoOrient::TowardsPoint => &CAMERA_AIMED,
         LayerKind::Camera => &CAMERA_FREE,
+        LayerKind::Light
+            if layer.switches.orient == AutoOrient::TowardsPoint
+                && matches!(
+                    layer.light_type,
+                    Some(LightType::Spot | LightType::Parallel)
+                ) =>
+        {
+            &CAMERA_AIMED
+        }
         LayerKind::Light => &LIGHT_TRANSFORM,
         _ if layer.switches.three_d => &TRANSFORM_3D,
         _ => &TRANSFORM,

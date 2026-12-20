@@ -305,6 +305,9 @@ pub(crate) struct Ldta {
     pub kind: u8,
     /// The parent layer's id; 0 for none.
     pub parent: u32,
+    /// The light type code (`0` parallel, `1` spot, `2` point, `3` ambient) when
+    /// `kind == LayerKind::Light`; `0` on other layers.
+    pub light_type: u32,
     /// The track matte layer's id, in the 164-byte form; 0 for none.
     #[br(seek_before = at(0xA0), try)]
     pub matte_layer: Option<u32>,

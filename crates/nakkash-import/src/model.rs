@@ -355,6 +355,9 @@ pub struct Layer {
     pub name: String,
     /// What sort of layer it is.
     pub kind: LayerKind,
+    /// What kind of light this layer is (`ldta` 0x88), present only when `kind == LayerKind::Light`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub light_type: Option<LightType>,
     /// The id of the item it shows, if any.
     pub source: Option<u32>,
     /// The id of its parent layer, if any.
@@ -820,6 +823,20 @@ coded! {
         Model = 5,
         /// A parametric mesh.
         Mesh = 7,
+    }
+}
+
+coded! {
+    /// What sort of light a light layer is (`ldta` 0x88).
+    pub enum LightType: u32 {
+        /// Parallel (directional) light.
+        Parallel = 0,
+        /// Spot light.
+        Spot = 1,
+        /// Point light.
+        Point = 2,
+        /// Ambient light.
+        Ambient = 3,
     }
 }
 

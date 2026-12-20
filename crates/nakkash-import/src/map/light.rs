@@ -1,0 +1,172 @@
+//! Light layer mapping ([D276]): maps project `LayerKind::Light` layers and
+//! their `ADBE Light Options Group` properties onto D159 scene light layers
+//! (`ambient`, `directional`, `point`, `spot`).
+
+use serde_json::json;
+
+use super::Walk;
+use super::items::{Out, Place, Sink};
+use super::keys::Convert;
+use super::report::Fate;
+use super::rows::{Missing, Row, To, row};
+use crate::model::{Child, Group, Layer, LightType, Property, Stream, Value};
+
+/// The match name of a light layer's options group.
+pub(super) const LIGHT_OPTIONS_GROUP: &str = "ADBE Light Options Group";
+
+const SHADOW_MAP: &str = "light shadow maps are not yet rendered";
+const FALLOFF_START: &str = "falloff start radius; falloff scales against distance";
+const UNUSED_LIGHT_OPTION: &str = "a light option that does not apply to this kind of light";
+
+/// Common rows for ambient and directional lights (color and intensity only).
+static BASIC_LIGHT_OPTIONS: [Row; 9] = [
+    row("ADBE Light Intensity", To::Prop("intensity"), Convert::Percent, Missing::Absent),
+    row("ADBE Light Color", To::Prop("color"), Convert::Color, Missing::Absent),
+    row("ADBE Light Cone Angle", To::Ignore(UNUSED_LIGHT_OPTION), Convert::Number, Missing::Absent),
+    row("ADBE Light Cone Feather 2", To::Ignore(UNUSED_LIGHT_OPTION), Convert::Number, Missing::Absent),
+    row("ADBE Light Falloff Type", To::Ignore(UNUSED_LIGHT_OPTION), Convert::Number, Missing::Absent),
+    row("ADBE Light Falloff Start", To::Ignore(UNUSED_LIGHT_OPTION), Convert::Number, Missing::Absent),
+    row("ADBE Light Falloff Distance", To::Ignore(UNUSED_LIGHT_OPTION), Convert::Number, Missing::Absent),
+    row("ADBE Casts Shadows", To::Ignore(SHADOW_MAP), Convert::Number, Missing::Absent),
+    row("ADBE Light Shadow Darkness", To::Ignore(SHADOW_MAP), Convert::Number, Missing::Absent),
+];
+
+/// Rows for point lights (color, intensity, falloff distance -> radius).
+static POINT_LIGHT_OPTIONS: [Row; 10] = [
+    row("ADBE Light Intensity", To::Prop("intensity"), Convert::Percent, Missing::Absent),
+    row("ADBE Light Color", To::Prop("color"), Convert::Color, Missing::Absent),
+    row("ADBE Light Cone Angle", To::Ignore(UNUSED_LIGHT_OPTION), Convert::Number, Missing::Absent),
+    row("ADBE Light Cone Feather 2", To::Ignore(UNUSED_LIGHT_OPTION), Convert::Number, Missing::Absent),
+    row("ADBE Light Falloff Type", To::Ignore("handled as light falloff setting"), Convert::Number, Missing::Absent),
+    row("ADBE Light Falloff Start", To::Ignore(FALLOFF_START), Convert::Number, Missing::Absent),
+    row("ADBE Light Falloff Distance", To::Prop("radius"), Convert::Number, Missing::Absent),
+    row("ADBE Casts Shadows", To::Ignore(SHADOW_MAP), Convert::Number, Missing::Absent),
+    row("ADBE Light Shadow Darkness", To::Ignore(SHADOW_MAP), Convert::Number, Missing::Absent),
+    row("ADBE Light Shadow Diffusion", To::Ignore(SHADOW_MAP), Convert::Number, Missing::Absent),
+];
+
+/// Rows for spot lights (color, intensity, cone, falloff distance -> radius).
+static SPOT_LIGHT_OPTIONS: [Row; 10] = [
+    row("ADBE Light Intensity", To::Prop("intensity"), Convert::Percent, Missing::Absent),
+    row("ADBE Light Color", To::Prop("color"), Convert::Color, Missing::Absent),
+    row("ADBE Light Cone Angle", To::Prop("cone"), Convert::Number, Missing::Absent),
+    row("ADBE Light Cone Feather 2", To::Ignore("converted from percent of half-cone"), Convert::Number, Missing::Absent),
+    row("ADBE Light Falloff Type", To::Ignore("handled as light falloff setting"), Convert::Number, Missing::Absent),
+    row("ADBE Light Falloff Start", To::Ignore(FALLOFF_START), Convert::Number, Missing::Absent),
+    row("ADBE Light Falloff Distance", To::Prop("radius"), Convert::Number, Missing::Absent),
+    row("ADBE Casts Shadows", To::Ignore(SHADOW_MAP), Convert::Number, Missing::Absent),
+    row("ADBE Light Shadow Darkness", To::Ignore(SHADOW_MAP), Convert::Number, Missing::Absent),
+    row("ADBE Light Shadow Diffusion", To::Ignore(SHADOW_MAP), Convert::Number, Missing::Absent),
+];
+
+/// Scene `light` kind name for a decoded [`LightType`].
+pub(super) fn kind_name(light_type: Option<LightType>) -> &'static str {
+    match light_type {
+        Some(LightType::Parallel) => "directional",
+        Some(LightType::Spot) => "spot",
+        Some(LightType::Ambient) => "ambient",
+        Some(LightType::Point | LightType::Other(_)) | None => "point",
+    }
+}
+
+/// Static numeric value of `match_name` in `props`, if statically stored.
+fn static_number(props: &[&Property], match_name: &str) -> Option<f64> {
+    props.iter().find_map(|p| {
+        if p.match_name != match_name {
+            return None;
+        }
+        match &p.value {
+            Stream::Static(Value::Number(n)) => Some(*n),
+            _ => None,
+        }
+    })
+}
+
+impl<'p> Walk<'p> {
+    /// Maps a light layer's `ADBE Light Options Group` onto its D159 light
+    /// properties and falloff setting.
+    pub(super) fn light_options(
+        &mut self,
+        layer: &'p Layer,
+        sink: Sink,
+        out: &mut Out,
+        place: &Place<'_>,
+    ) {
+        let options: Vec<&Property> = layer
+            .properties
+            .children
+            .iter()
+            .filter_map(|child| match child {
+                Child::Group(group) if group.match_name == LIGHT_OPTIONS_GROUP => Some(group),
+                _ => None,
+            })
+            .flat_map(Group::properties)
+            .collect();
+        self.mapping.count(LIGHT_OPTIONS_GROUP, Fate::Mapped);
+        let here = place.inside(LIGHT_OPTIONS_GROUP);
+        let kind = layer.light_type.unwrap_or(LightType::Point);
+        let rows: &[Row] = match kind {
+            LightType::Ambient | LightType::Parallel => &BASIC_LIGHT_OPTIONS,
+            LightType::Point | LightType::Other(_) => &POINT_LIGHT_OPTIONS,
+            LightType::Spot => &SPOT_LIGHT_OPTIONS,
+        };
+        // Handle `ADBE Light Shadow Diffusion` on basic lights without warning.
+        let filtered: Vec<&Property> = options
+            .iter()
+            .copied()
+            .filter(|p| {
+                !(matches!(kind, LightType::Ambient | LightType::Parallel)
+                    && p.match_name == "ADBE Light Shadow Diffusion")
+            })
+            .collect();
+        self.rows(&filtered, rows, sink, out, &here);
+
+        // Clamp intensity >= 0, cone in 0..=180, radius >= 1 (D159 schema bounds).
+        if let Some(v) = out.keys.get("intensity").and_then(|v| v.as_f64())
+            && v < 0.0
+        {
+            out.keys.insert("intensity".into(), json!(0.0));
+        }
+        if let Some(v) = out.keys.get("cone").and_then(|v| v.as_f64()) {
+            let clamped = v.clamp(0.0, 180.0);
+            if (clamped - v).abs() > 0.0 {
+                out.keys.insert("cone".into(), json!(clamped));
+            }
+        }
+        if let Some(v) = out.keys.get("radius").and_then(|v| v.as_f64())
+            && v < 1.0
+        {
+            out.keys.insert("radius".into(), json!(1.0));
+        }
+
+        // Falloff type for point and spot lights (`1` none, `2` smooth, `3` inverse-square).
+        if matches!(kind, LightType::Point | LightType::Spot | LightType::Other(_))
+            && let Some(code) = static_number(&options, "ADBE Light Falloff Type")
+        {
+            match code.round() as i64 {
+                2 => {
+                    out.keys.insert("falloff".into(), json!("smooth"));
+                }
+                3 => {
+                    out.keys.insert("falloff".into(), json!("inverse-square"));
+                }
+                _ => {}
+            }
+        }
+
+        // Spot cone feather: stored as 0..=100 percent of the half-cone angle;
+        // scene `cone-feather` is in degrees inside the cone edge (D159).
+        if kind == LightType::Spot
+            && let Some(pct) = static_number(&options, "ADBE Light Cone Feather 2")
+        {
+            let cone_deg = static_number(&options, "ADBE Light Cone Angle")
+                .unwrap_or(90.0)
+                .clamp(0.0, 180.0);
+            let feather_deg = ((pct / 100.0).clamp(0.0, 1.0) * cone_deg * 0.5).clamp(0.0, 180.0);
+            if feather_deg > 0.0 {
+                out.keys
+                    .insert("cone-feather".into(), super::keys::num(feather_deg));
+            }
+        }
+    }
+}
