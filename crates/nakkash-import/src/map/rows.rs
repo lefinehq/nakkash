@@ -6510,6 +6510,63 @@ pub(super) static KINDS: &[Kind] = &[
         }),
     },
     Kind {
+        match_name: "ADBE Channel Blur",
+        item: "channel-blur",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Channel Blur-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Channel Blur-0001",
+                To::Prop("red"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Channel Blur-0002",
+                To::Prop("green"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Channel Blur-0003",
+                To::Prop("blue"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Channel Blur-0004",
+                To::Prop("alpha"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Channel Blur-0005",
+                To::Setting("edges", EDGES),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Channel Blur-0006",
+                To::Setting("dimensions", DIMENSIONS),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
+    },
+    Kind {
         match_name: "ADBE Gaussian Blur 2",
         item: "gaussian-blur",
         table: &EFFECTS,

@@ -3289,6 +3289,37 @@ pub static LIGHT_SWEEP: Registry = Registry {
     ],
 };
 
+/// The properties of the channel blur effect.
+pub static CHANNEL_BLUR: Registry = Registry {
+    kind: "channel-blur",
+    rows: &[
+        number(
+            "red",
+            0.0,
+            Some((0.0, 30_000.0)),
+            "how far the red channel blurs, in px",
+        ),
+        number(
+            "green",
+            0.0,
+            Some((0.0, 30_000.0)),
+            "how far the green channel blurs, in px",
+        ),
+        number(
+            "blue",
+            0.0,
+            Some((0.0, 30_000.0)),
+            "how far the blue channel blurs, in px",
+        ),
+        number(
+            "alpha",
+            0.0,
+            Some((0.0, 30_000.0)),
+            "how far the alpha channel blurs, in px",
+        ),
+    ],
+};
+
 /// The properties of the light burst effect.
 pub static LIGHT_BURST: Registry = Registry {
     kind: "light-burst",
@@ -4321,7 +4352,7 @@ pub static SHAPES: [ItemKind; 16] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 86] = [
+pub static EFFECTS: [ItemKind; 87] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4595,6 +4626,31 @@ pub static EFFECTS: [ItemKind; 86] = [
         pivots: None,
         timed: false,
         doc: "brightens or darkens the levels and moves them from or towards mid grey",
+    },
+    ItemKind {
+        name: "channel-blur",
+        role: Role::Effect,
+        registry: &CHANNEL_BLUR,
+        primary: Primary::Property("red"),
+        settings: &[
+            SettingSpec {
+                name: "edges",
+                choices: &["transparent", "repeat"],
+                default: "transparent",
+                doc: "what lies beyond the edges",
+            },
+            SettingSpec {
+                name: "dimensions",
+                choices: &["both", "horizontal", "vertical"],
+                default: "both",
+                doc: "which way each channel blurs",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "blurs each colour and alpha channel independently with a Gaussian",
     },
     ItemKind {
         name: "light-burst",

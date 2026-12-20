@@ -291,6 +291,53 @@ pub(crate) fn gaussian_blur(pixels: &mut Pixels, values: &[ParamValue], space: &
     blur(pixels, &gaussian_blur_plan(values, space));
 }
 
+/// `channel-blur`: blurs each RGBA channel independently with a Gaussian
+/// whose standard deviation is [`SIGMA_PER_BLURRINESS`] of that channel's
+/// blurriness in the layer's px.
+pub(crate) fn channel_blur(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let blurriness = [
+        number(values, 0),
+        number(values, 1),
+        number(values, 2),
+        number(values, 3),
+    ];
+    if blurriness.iter().all(|&b| b <= 0.0) {
+        return;
+    }
+    let edges = Edges::from_choice(choice(values, 4));
+    let [x, y] = ways(choice(values, 5));
+    let [sx, sy] = scales(space);
+    let make_blur = |b: f32| {
+        let s = b * SIGMA_PER_BLURRINESS;
+        Blur::gaussian([if x { s * sx } else { 0.0 }, if y { s * sy } else { 0.0 }], edges)
+    };
+    if blurriness[0] == blurriness[1]
+        && blurriness[1] == blurriness[2]
+        && blurriness[2] == blurriness[3]
+    {
+        blur(pixels, &make_blur(blurriness[0]));
+        return;
+    }
+    let original = pixels.clone();
+    let mut done = [false; 4];
+    for c in 0..4 {
+        if done[c] || blurriness[c] <= 0.0 {
+            continue;
+        }
+        let target = blurriness[c];
+        let mut work = original.clone();
+        blur(&mut work, &make_blur(target));
+        for ch in c..4 {
+            if !done[ch] && blurriness[ch] == target {
+                for (dst, src) in pixels.data_mut().iter_mut().zip(work.data()) {
+                    dst[ch] = src[ch];
+                }
+                done[ch] = true;
+            }
+        }
+    }
+}
+
 /// `box-blur`'s passes: `iterations` box passes of `radius`, in the
 /// layer's px.
 pub(crate) fn box_blur_plan(values: &[ParamValue], space: &Space) -> Blur {

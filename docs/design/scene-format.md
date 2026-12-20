@@ -441,6 +441,7 @@ An `expand` moves every side of an outline `amount` px to its left, which is out
 | `color-cycle` | `phase-from` | `red`, `green`, `blue`, `alpha`, `shift`, `repetitions`, `blend` | `add-from`: `intensity`, `red`, `green`, `blue`, `hue`, `lightness`, `saturation`, `value`, `alpha`, `zero`; `add-mode`: `wrap`, `clamp`, `average`, `screen`; `modify`: `all`, `red`, `green`, `blue`, `red-green`, `green-blue`, `red-blue`, `hue`, `lightness`, `saturation`, `hue-lightness`, `lightness-saturation`, `hue-saturation`, `none`; `interpolate`: `on`, `off`; `modify-alpha`: `on`, `off` |
 | `exposure` | `exposure` | `exposure`, `offset`, `gamma` | `space`: `linear`, `gamma` |
 | `brightness-contrast` | `brightness` | `brightness`, `contrast` | `legacy`: `off`, `on` |
+| `channel-blur` | `red` | `red`, `green`, `blue`, `alpha` | `edges`: `transparent`, `repeat`; `dimensions`: `both`, `horizontal`, `vertical` |
 | `light-burst` | `intensity` | `intensity`, `center`, `ray-length`, `color` | `burst`: `straight`, `fade`, `center`; `halo`: `off`, `on`; `colorize`: `off`, `on` |
 | `broadcast-colors` | `max-amplitude` | `max-amplitude` | `locale`: `ntsc`, `pal`; `action`: `reduce-luminance`, `reduce-saturation`, `key-out-unsafe`, `key-out-safe` |
 | `median` | `radius` | `radius` | `alpha`: `off`, `on` |

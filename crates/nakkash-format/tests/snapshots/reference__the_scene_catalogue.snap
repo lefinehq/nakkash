@@ -3444,6 +3444,101 @@ expression: text
       "timed": false
     },
     {
+      "name": "channel-blur",
+      "role": "effect",
+      "doc": "blurs each colour and alpha channel independently with a Gaussian",
+      "primary": {
+        "property": "red"
+      },
+      "properties": [
+        {
+          "name": "red",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            30000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the red channel blurs, in px"
+        },
+        {
+          "name": "green",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            30000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the green channel blurs, in px"
+        },
+        {
+          "name": "blue",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            30000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the blue channel blurs, in px"
+        },
+        {
+          "name": "alpha",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            30000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the alpha channel blurs, in px"
+        }
+      ],
+      "settings": [
+        {
+          "name": "edges",
+          "choices": [
+            "transparent",
+            "repeat"
+          ],
+          "default": "transparent",
+          "doc": "what lies beyond the edges"
+        },
+        {
+          "name": "dimensions",
+          "choices": [
+            "both",
+            "horizontal",
+            "vertical"
+          ],
+          "default": "both",
+          "doc": "which way each channel blurs"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "light-burst",
       "role": "effect",
       "doc": "casts volumetric radial light rays outward from `center`",

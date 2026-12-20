@@ -1515,3 +1515,34 @@ fn median_removes_isolated_spike_and_respects_alpha_toggle() {
     median(&mut filt_a, &[ParamValue::Number(1.0), ParamValue::Choice(1)], &ONE);
     assert!((filt_a.data()[4 * 9 + 4][3] - 1.0).abs() < 0.01);
 }
+
+#[test]
+fn channel_blur_blurs_channels_independently() {
+    let img = Pixels::made(11, 11, |i| {
+        if i == 5 * 11 + 5 {
+            [1.0, 0.8, 0.6, 1.0]
+        } else {
+            [0.0, 0.0, 0.0, 1.0]
+        }
+    });
+    let mut red_only = img.clone();
+    channel_blur(
+        &mut red_only,
+        &[
+            ParamValue::Number(10.0),
+            ParamValue::Number(0.0),
+            ParamValue::Number(0.0),
+            ParamValue::Number(0.0),
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
+        ],
+        &ONE,
+    );
+    let center = red_only.data()[5 * 11 + 5];
+    let neighbor = red_only.data()[5 * 11 + 6];
+    assert!(center[0] < 0.9 && neighbor[0] > 0.01, "red should blur");
+    assert_eq!(center[1], 0.8);
+    assert_eq!(neighbor[1], 0.0);
+    assert_eq!(center[2], 0.6);
+    assert_eq!(center[3], 1.0);
+}

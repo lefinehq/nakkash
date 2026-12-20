@@ -3897,6 +3897,59 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "channel-blur",
+        params: &[
+            ParamSpec {
+                name: "red",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 30_000.0)),
+                choices: &[],
+                doc: "how far the red channel blurs, in px",
+            },
+            ParamSpec {
+                name: "green",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 30_000.0)),
+                choices: &[],
+                doc: "how far the green channel blurs, in px",
+            },
+            ParamSpec {
+                name: "blue",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 30_000.0)),
+                choices: &[],
+                doc: "how far the blue channel blurs, in px",
+            },
+            ParamSpec {
+                name: "alpha",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 30_000.0)),
+                choices: &[],
+                doc: "how far the alpha channel blurs, in px",
+            },
+            ParamSpec {
+                name: "edges",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["transparent", "repeat"],
+                doc: "what lies beyond the edges",
+            },
+            ParamSpec {
+                name: "dimensions",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["both", "horizontal", "vertical"],
+                doc: "which way each channel blurs",
+            },
+        ],
+        doc: "blurs each colour and alpha channel independently with a Gaussian",
+        reach: channel_blur_reach,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: blur::channel_blur,
+        },
+    },
+    EffectSpec {
         name: "gaussian-blur",
         params: &[
             ParamSpec {
@@ -5702,6 +5755,7 @@ impl Effect {
         let spills = match self.spec.name {
             "glow" | "drop-shadow" | "directional-blur" => true,
             "gaussian-blur" => transparent(2),
+            "channel-blur" => transparent(4),
             "box-blur" => transparent(3),
             _ => false,
         };
@@ -6336,6 +6390,14 @@ fn gaussian_reach(values: &[ParamValue]) -> Reach {
     Reach::Within(gaussian_span(
         number_at(values, 0) * blur::SIGMA_PER_BLURRINESS,
     ))
+}
+
+/// `channel-blur` spreads by the widest channel's Gaussian.
+fn channel_blur_reach(values: &[ParamValue]) -> Reach {
+    let widest = (0..4)
+        .map(|i| number_at(values, i))
+        .fold(0.0f32, f32::max);
+    Reach::Within(gaussian_span(widest * blur::SIGMA_PER_BLURRINESS))
 }
 
 /// `box-blur` spreads by its radius and the pixel beyond it, once per
