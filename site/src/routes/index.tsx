@@ -6,10 +6,13 @@ import { LiveEditor } from "~/components/site/editor";
 import { Loop } from "~/components/site/loop";
 import { Engine } from "~/components/site/engine";
 import { Showcase } from "~/components/site/showcase";
-import { START } from "~/content/site";
+import { GITHUB, START } from "~/content/site";
+import { entry } from "~/content/numbers";
 import { EndLight } from "~/components/site/end-light";
 import { EdgeLight } from "~/components/site/edge-light";
 import { LIGHT, EDGE } from "~/content/light";
+
+const STARS = entry("github.stars").value;
 
 /**
  * The home page, ported from the picked d2b preview (delight/d2b/index.html).
@@ -77,13 +80,19 @@ export default component$(() => (
         its height over its width (content/light.ts) reach the CSS as --hz and --lr. */}
     <section class="sec end" id="start" style={{ "--hz": String(LIGHT.horizon), "--lr": String(LIGHT.h / LIGHT.w) }}>
       <div class="sec-head">
-        <Eyebrow icon="terminal-window" text="Start" tt="lead" />
         <Title level={2} slug="render-your-first-scene">Render your first scene</Title>
         <p data-tt-in="follow">One command, one file, a film.</p>
       </div>
       <div class="hero-cta center" data-tt-in="each">
         <a class="btn primary press" href={START} data-primary>
           Your first render <Icon n="arrow-right" />
+        </a>
+        {/* the second action: the repository, with its star count from the numbers ledger (as the nav's) */}
+        <a class="btn ghost press end-star" href={GITHUB} aria-label={`Star nakkash on GitHub, ${STARS} stars`}>
+          <Icon n="github-logo" /> Star on GitHub
+          <span class="tnum" data-n="github.stars">
+            {STARS}
+          </span>
         </a>
       </div>
       <EndLight />

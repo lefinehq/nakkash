@@ -408,6 +408,10 @@ main.home::before { content: ''; position: absolute; z-index: 0; inset: 0; point
 .home .end .sec-head > :not(.sr)::after, .home .end .hero-cta::after, .home .end .eyebrow::before {
   content: ''; position: absolute; left: -100vw; width: 300vw; bottom: 0; height: 1px; box-shadow: inset 0 -1px 0 var(--line); pointer-events: none; }
 .home .end .eyebrow::before { bottom: auto; top: 0; box-shadow: inset 0 1px 0 var(--line); }
+/* no eyebrow (Fatih 2026-12-20): the head's top rule sits on the title's box */
+.home .end .tt::before { content: ''; position: absolute; left: -100vw; width: 300vw; top: 0; height: 1px; box-shadow: inset 0 1px 0 var(--line); pointer-events: none; }
+/* the star button: the count after the words, quieter, as the nav's */
+.end-star .tnum { margin-left: 2px; color: var(--ink-3); }
 .home .end .hero-cta { margin-top: 56px; }
 .home .end .hero-cta::before { content: ''; position: absolute; left: -100vw; width: 300vw; top: 0; height: 1px; box-shadow: inset 0 1px 0 var(--line); pointer-events: none; }
 /* the footer */
@@ -466,7 +470,7 @@ main.home::before { content: ''; position: absolute; z-index: 0; inset: 0; point
    the section; so 100vw in the row is the section's left edge, and --r0/--r1 (the fade, measured from that edge) follow
    the light's place: its beam is 340 px left of the column's right edge at 1101 px and up, 200 px under that. */
 :root .end { --sw: min(1152px, 100vw - 48px); --r0: calc(var(--sw) - 780px); --r1: calc(var(--sw) - 580px); }
-:root .end .sec-head > :not(.sr)::after, :root .end .eyebrow::before,
+:root .end .sec-head > :not(.sr)::after, :root .end .eyebrow::before, :root .end .tt::before,
 :root .end .hero-cta::after, :root .end .hero-cta::before {
   -webkit-mask: linear-gradient(90deg, #000 calc(100vw + var(--r0)), transparent calc(100vw + var(--r1))); mask: linear-gradient(90deg, #000 calc(100vw + var(--r0)), transparent calc(100vw + var(--r1))); }
 @media (max-width: 1100px) { :root .end { --r0: calc(var(--sw) - 580px); --r1: calc(var(--sw) - 400px); } }
