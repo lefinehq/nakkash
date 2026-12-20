@@ -178,6 +178,10 @@ nakkash's head is the site's own L17 key tile beside the wordmark W22 (`src/bran
 - **Remotion.** `remotion-dev/brand` has no licence file and publishes no usage rules; <https://www.remotion.dev/brand> showed no terms when read. The repository offers white versions for dark backgrounds, which are used unchanged. The lockup PNG has wide transparent margins; the page frames it to its ink with an SVG `viewBox` (`61 141 920 217`, the box of every pixel above alpha 8) and leaves the file as published. Remotion's licence (`LICENSE.md`) is about the software and does not cover its marks.
 - **Sizes.** Neither project states a minimum size. The heads balance the three wordmarks by x-height (`styles/compare.css`, "the logos in the column heads"): nakkash's tile is 15 px (13 px on phones) and the others follow from it: HyperFrames' lockup is 0.92 of that tall, Remotion's framed lockup 1.12.
 
+## Peak memory (on the page)
+
+Since 2026-12-21 the table's "Peak memory" row (Fatih: "önerini uygula", in place of "Renders in") shows the summed footprint over the 10 s 1080p render, the same scene as the render-time row, median of five (see "Candidate rows" above for the method): nakkash 195 MiB, HyperFrames 2.6 GiB, Remotion 1.6 GiB. The page rounds 2,688 MiB and 1,662 MiB to one decimal in GiB (divided by 1,024: 2.625 and 1.623).
+
 ## Measuring install size
 
 What the "Install size" row counts: the disk taken by each tool once installed for the benchmark above, on the same Mac.

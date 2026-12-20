@@ -32,11 +32,19 @@ export const METHOD = "https://github.com/lefinehq/nakkash/blob/development/site
 /** What the install sizes count (Node, and FFmpeg for HyperFrames, are not counted), on the repository. */
 export const SIZES = "https://github.com/lefinehq/nakkash/blob/development/site/proof/compare-tools.md#measuring-install-size";
 
+/** How the peak memory was measured, on the repository. */
+export const MEMORY = "https://github.com/lefinehq/nakkash/blob/development/site/proof/compare-tools.md#peak-memory-on-the-page";
+
 export const ROWS: { id: string; label: Label; cells: [Cell, Cell, Cell] }[] = [
   // what an agent writes: a JSON scene; an HTML page (CSS, JS, GSAP or another seekable runtime); React components
   { id: "write", label: w("You write"), cells: [t("JSON"), t("HTML"), t("React")] },
-  // what draws the frames: nakkash's own renderer, in Rust, on the CPU; both others capture each frame in headless Chrome
-  { id: "draw", label: w("Renders in"), cells: [t("Rust"), t("Chrome"), t("Chrome")] },
+  // peak memory of the same 10 s 1080p render as the last row: the summed physical footprint of the whole process tree, the median
+  // of five (site/proof/compare-tools.md, "Peak memory (on the page)"); the browser tools' Chrome processes are counted
+  {
+    id: "memory",
+    label: { parts: [{ text: "Peak memory" }], href: MEMORY },
+    cells: [t("195 MiB", "cmp.mem.nakkash"), t("2.6 GiB", "cmp.mem.hyperframes"), t("1.6 GiB", "cmp.mem.remotion")],
+  },
   // what must be on the machine before the first render (both browser tools download their Chrome themselves)
   { id: "install", label: w("To install"), cells: [t("One binary"), t("Node, FFmpeg"), t("Node")] },
   // what the install weighs on disk, as measured (site/proof/compare-tools.md, "Measuring install size"): the nakkash binary; the
