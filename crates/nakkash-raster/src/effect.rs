@@ -952,12 +952,7 @@ pub const EFFECTS: &[EffectSpec] = &[
             },
             ParamSpec {
                 name: "color",
-                default: ParamValue::Color(Color::rgba(
-                    236.0 / 255.0,
-                    138.0 / 255.0,
-                    0.0,
-                    1.0,
-                )),
+                default: ParamValue::Color(Color::rgba(236.0 / 255.0, 138.0 / 255.0, 0.0, 1.0)),
                 range: None,
                 choices: &[],
                 doc: "the filter's optical colour",
@@ -2884,18 +2879,8 @@ pub const EFFECTS: &[EffectSpec] = &[
                 default: ParamValue::Choice(0),
                 range: None,
                 choices: &[
-                    "xyz",
-                    "xzy",
-                    "yxz",
-                    "yzx",
-                    "zxy",
-                    "zyx",
-                    "pos-xyz",
-                    "pos-xzy",
-                    "pos-yxz",
-                    "pos-yzx",
-                    "pos-zxy",
-                    "pos-zyx",
+                    "xyz", "xzy", "yxz", "yzx", "zxy", "zyx", "pos-xyz", "pos-xzy", "pos-yxz",
+                    "pos-yzx", "pos-zxy", "pos-zyx",
                 ],
                 doc: "the order in which the three rotation axes and the camera offset apply",
             },
@@ -4082,7 +4067,12 @@ pub const EFFECTS: &[EffectSpec] = &[
                 name: "object",
                 default: ParamValue::Choice(0),
                 range: None,
-                choices: &["textured-polygons", "textured-squares", "polygons", "squares"],
+                choices: &[
+                    "textured-polygons",
+                    "textured-squares",
+                    "polygons",
+                    "squares",
+                ],
                 doc: "whether shards are triangles or squares and whether they carry texture",
             },
         ],
@@ -7719,9 +7709,7 @@ fn gaussian_reach(values: &[ParamValue]) -> Reach {
 
 /// `channel-blur` spreads by the widest channel's Gaussian.
 fn channel_blur_reach(values: &[ParamValue]) -> Reach {
-    let widest = (0..4)
-        .map(|i| number_at(values, i))
-        .fold(0.0f32, f32::max);
+    let widest = (0..4).map(|i| number_at(values, i)).fold(0.0f32, f32::max);
     Reach::Within(gaussian_span(widest * blur::SIGMA_PER_BLURRINESS))
 }
 
@@ -7730,7 +7718,9 @@ fn matte_choker_reach(values: &[ParamValue]) -> Reach {
     let iters = number_at(values, 6).round().clamp(0.0, 5.0);
     let s1 = number_at(values, 0).max(0.0);
     let s2 = number_at(values, 3).max(0.0);
-    Reach::Within(gaussian_span((s1 + s2) * iters * blur::SIGMA_PER_BLURRINESS))
+    Reach::Within(gaussian_span(
+        (s1 + s2) * iters * blur::SIGMA_PER_BLURRINESS,
+    ))
 }
 
 /// `box-blur` spreads by its radius and the pixel beyond it, once per

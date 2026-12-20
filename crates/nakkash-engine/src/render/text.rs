@@ -172,7 +172,13 @@ fn in_depth(glyphs: &[GlyphState], (view, world): (&View, glam::DMat4)) -> Vec<G
                 last = Some((glyph.depth, map));
                 map
             } else {
-                view.in_glyph_3d(world, glyph.depth, glyph.pivot, glyph.rotate_x, glyph.rotate_y)
+                view.in_glyph_3d(
+                    world,
+                    glyph.depth,
+                    glyph.pivot,
+                    glyph.rotate_x,
+                    glyph.rotate_y,
+                )
             };
             match map {
                 Some(map) => GlyphState {

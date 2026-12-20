@@ -85,27 +85,18 @@ fn polar_coordinates_wraps_rows_into_rings_and_back() {
     let left = read_at(&pixels, 23, 31);
     let r = 8.5f32.hypot(0.5);
     let quarter = (8.5f32).atan2(0.5) / std::f32::consts::TAU;
-    assert!(
-        near(left, [64.0 * quarter, 2.0 * r]),
-        "{left:?}"
-    );
+    assert!(near(left, [64.0 * quarter, 2.0 * r]), "{left:?}");
     // Just left of straight below: a little short of half way across.
     let below = read_at(&pixels, 31, 40);
     let r = 0.5f32.hypot(8.5);
     let short = 0.5 - 0.5f32.atan2(8.5) / std::f32::consts::TAU;
-    assert!(
-        near(below, [64.0 * short, 2.0 * r]),
-        "{below:?}"
-    );
+    assert!(near(below, [64.0 * short, 2.0 * r]), "{below:?}");
     // Polar to rect: the pixel at column x and row y shows the point at
     // angle x/64 of a turn and y/2 px from the middle.
     let (mut pixels, space) = ramps();
     polar_coordinates(&mut pixels, &[Number(1.0), Choice(1)], &space);
     let at = read_at(&pixels, 16, 20);
-    let (angle, radius) = (
-        std::f32::consts::TAU * 16.5 / 64.0,
-        20.5 / 2.0,
-    );
+    let (angle, radius) = (std::f32::consts::TAU * 16.5 / 64.0, 20.5 / 2.0);
     assert!(
         near(
             at,
@@ -987,10 +978,22 @@ fn wave_warp_pinning_keeps_pinned_edges_fixed() {
     assert_eq!(WavePinning::Right.weight([100.0, 50.0], bounds, 20.0), 0.0);
     assert_eq!(WavePinning::Top.weight([50.0, 0.0], bounds, 20.0), 0.0);
     assert_eq!(WavePinning::Bottom.weight([50.0, 100.0], bounds, 20.0), 0.0);
-    assert_eq!(WavePinning::LeftRight.weight([50.0, 0.0], bounds, 20.0), 1.0);
-    assert_eq!(WavePinning::LeftRight.weight([0.0, 50.0], bounds, 20.0), 0.0);
-    assert_eq!(WavePinning::TopBottom.weight([0.0, 50.0], bounds, 20.0), 1.0);
-    assert_eq!(WavePinning::TopBottom.weight([50.0, 0.0], bounds, 20.0), 0.0);
+    assert_eq!(
+        WavePinning::LeftRight.weight([50.0, 0.0], bounds, 20.0),
+        1.0
+    );
+    assert_eq!(
+        WavePinning::LeftRight.weight([0.0, 50.0], bounds, 20.0),
+        0.0
+    );
+    assert_eq!(
+        WavePinning::TopBottom.weight([0.0, 50.0], bounds, 20.0),
+        1.0
+    );
+    assert_eq!(
+        WavePinning::TopBottom.weight([50.0, 0.0], bounds, 20.0),
+        0.0
+    );
 }
 
 #[test]
@@ -1130,14 +1133,22 @@ fn scatter_zero_is_noop_and_positive_amount_scatters_deterministically() {
     let mut noop = base.clone();
     scatter(
         &mut noop,
-        &[ParamValue::Number(0.0), ParamValue::Choice(0), ParamValue::Choice(0)],
+        &[
+            ParamValue::Number(0.0),
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
+        ],
         &space0,
     );
     assert_eq!(noop, base);
 
     let mut fixed0 = base.clone();
     let mut fixed1 = base.clone();
-    let vals_fixed = [ParamValue::Number(10.0), ParamValue::Choice(0), ParamValue::Choice(0)];
+    let vals_fixed = [
+        ParamValue::Number(10.0),
+        ParamValue::Choice(0),
+        ParamValue::Choice(0),
+    ];
     scatter(&mut fixed0, &vals_fixed, &space0);
     scatter(&mut fixed1, &vals_fixed, &space1);
     assert_ne!(fixed0, base);
@@ -1145,7 +1156,11 @@ fn scatter_zero_is_noop_and_positive_amount_scatters_deterministically() {
 
     let mut rand0 = base.clone();
     let mut rand1 = base.clone();
-    let vals_rand = [ParamValue::Number(10.0), ParamValue::Choice(0), ParamValue::Choice(1)];
+    let vals_rand = [
+        ParamValue::Number(10.0),
+        ParamValue::Choice(0),
+        ParamValue::Choice(1),
+    ];
     scatter(&mut rand0, &vals_rand, &space0);
     scatter(&mut rand1, &vals_rand, &space1);
     assert_ne!(rand0, rand1, "randomize=on must change with time");
@@ -1371,5 +1386,8 @@ fn pixel_polly_passes_through_before_start_time_and_scatters_after() {
     // Some pixels opened up between flying shards, while shards remain visible.
     let transparent = shattered.data().iter().filter(|p| p[3] == 0.0).count();
     let opaque = shattered.data().iter().filter(|p| p[3] > 0.5).count();
-    assert!(transparent > 100 && opaque > 100, "t={transparent} o={opaque}");
+    assert!(
+        transparent > 100 && opaque > 100,
+        "t={transparent} o={opaque}"
+    );
 }

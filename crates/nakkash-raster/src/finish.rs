@@ -11,10 +11,10 @@ use crate::blend::BlendMode;
 use crate::blur::{Edges, blur, gaussian_radius};
 use crate::generate::lattice;
 use crate::list::{BevelFinish, BevelStyle, GradientOverlayFinish, GradientStyle, ShadowFinish};
-use crate::style::Stop;
 use crate::par;
 use crate::pixels::Pixels;
 use crate::plan::Blur;
+use crate::style::Stop;
 
 /// Standard deviation of a shadow finish's Gaussian blur per unit of
 /// un-spread `size` ([D171]), measured across corpus drop-shadow references
@@ -125,7 +125,13 @@ fn window_rows_max_transparent(plane: &[f32], width: usize, half: usize) -> Vec<
 
 /// Elliptical dilation of `plane` (`width × height`) with integer semi-axes
 /// `(rx, ry)`, treating out-of-bounds pixels as `0.0`.
-fn ellipse_dilate_int(plane: &[f32], width: usize, height: usize, rx: usize, ry: usize) -> Vec<f32> {
+fn ellipse_dilate_int(
+    plane: &[f32],
+    width: usize,
+    height: usize,
+    rx: usize,
+    ry: usize,
+) -> Vec<f32> {
     if (rx == 0 && ry == 0) || width == 0 || height == 0 {
         return plane.to_vec();
     }
@@ -301,7 +307,10 @@ pub(crate) fn render_shadow(
         }
         if noise > 0.0 {
             let at = parent_inv * Point::new(ox as f64 + 0.5, oy as f64 + 0.5);
-            let draw = lattice([at.x.floor() as i32, at.y.floor() as i32, 0], SHADOW_NOISE_SEED);
+            let draw = lattice(
+                [at.x.floor() as i32, at.y.floor() as i32, 0],
+                SHADOW_NOISE_SEED,
+            );
             a = (a * (1.0 + noise * (2.0 * draw - 1.0))).clamp(0.0, 1.0);
         }
         a *= opacity;
@@ -404,7 +413,12 @@ fn edt_1d(f: &[f32], out: &mut [f32], v: &mut [usize], z: &mut [f32]) {
 
 /// Exact 2D Euclidean distance to the nearest `false` cell in `mask`
 /// (`width × height`). Out-of-bounds cells are treated as `outside_value`.
-fn euclidean_distance_2d(mask: &[bool], width: usize, height: usize, outside_false: bool) -> Vec<f32> {
+fn euclidean_distance_2d(
+    mask: &[bool],
+    width: usize,
+    height: usize,
+    outside_false: bool,
+) -> Vec<f32> {
     const INF: f32 = 1e12;
     let mut tmp = vec![0.0_f32; width * height];
     // Horizontal pass (rows)
@@ -562,16 +576,12 @@ pub(crate) fn apply_bevel_emboss(
 
     let shading = |sx: usize, sy: usize| -> (f32, f32) {
         let (x, y) = (sx as isize, sy as isize);
-        let gx = (sample_h(x + 1, y - 1)
-            + 2.0 * sample_h(x + 1, y)
-            + sample_h(x + 1, y + 1)
+        let gx = (sample_h(x + 1, y - 1) + 2.0 * sample_h(x + 1, y) + sample_h(x + 1, y + 1)
             - sample_h(x - 1, y - 1)
             - 2.0 * sample_h(x - 1, y)
             - sample_h(x - 1, y + 1))
             * 0.125;
-        let gy = (sample_h(x - 1, y + 1)
-            + 2.0 * sample_h(x, y + 1)
-            + sample_h(x + 1, y + 1)
+        let gy = (sample_h(x - 1, y + 1) + 2.0 * sample_h(x, y + 1) + sample_h(x + 1, y + 1)
             - sample_h(x - 1, y - 1)
             - 2.0 * sample_h(x, y - 1)
             - sample_h(x + 1, y - 1))

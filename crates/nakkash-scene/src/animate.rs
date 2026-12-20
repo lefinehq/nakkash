@@ -789,8 +789,7 @@ fn place(node: &TextNode, parts: &Parts, effects: &mut [Effect], along: Option<&
             let moved = effect.offset.x + shifts[at] + realign + line_shift.x;
             effect.state.transform = Affine::translate(
                 effect.offset + Vec2::new(shifts[at] + realign, 0.0) + line_shift,
-            )
-                * Affine::translate(pivot)
+            ) * Affine::translate(pivot)
                 * Affine::rotate(effect.rotate.to_radians())
                 * slant(effect.skew, effect.skew_axis)
                 * Affine::scale_non_uniform(effect.scale.x, effect.scale.y)

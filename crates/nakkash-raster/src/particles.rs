@@ -384,7 +384,13 @@ fn star(
 }
 
 /// 3D ballistic motion under `pull` and linear drag `resistance`.
-fn flight_3d(start: [f32; 3], speed: [f32; 3], pull: [f32; 3], resistance: f32, age: f32) -> [f32; 3] {
+fn flight_3d(
+    start: [f32; 3],
+    speed: [f32; 3],
+    pull: [f32; 3],
+    resistance: f32,
+    age: f32,
+) -> [f32; 3] {
     if resistance > 1e-4 {
         let k = resistance;
         let slow = (1.0 - (-k * age).exp()) / k;
@@ -749,7 +755,12 @@ pub(crate) fn particle_world(pixels: &mut Pixels, values: &[ParamValue], space: 
 
     for p in live {
         match shape {
-            0 => streak_line(&mut out, [p.prev, p.centre], LINE_WIDTH * grid_scale, p.paint),
+            0 => streak_line(
+                &mut out,
+                [p.prev, p.centre],
+                LINE_WIDTH * grid_scale,
+                p.paint,
+            ),
             1 => star(
                 &mut out,
                 p.centre,
@@ -764,7 +775,15 @@ pub(crate) fn particle_world(pixels: &mut Pixels, values: &[ParamValue], space: 
             7 => polygon_splat(&mut out, p.centre, p.radius_px, p.angle, p.tilt, 3, p.paint),
             _ => {
                 if let Some(tex) = tex_input {
-                    textured_quad_splat(&mut out, p.centre, p.radius_px, p.angle, p.tilt, tex, p.paint);
+                    textured_quad_splat(
+                        &mut out,
+                        p.centre,
+                        p.radius_px,
+                        p.angle,
+                        p.tilt,
+                        tex,
+                        p.paint,
+                    );
                 }
             }
         }

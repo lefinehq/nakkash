@@ -860,10 +860,7 @@ pub(crate) fn polar_coordinates(pixels: &mut Pixels, values: &[ParamValue], spac
             false => {
                 let (dx, dy) = (x - middle[0], y - middle[1]);
                 let angle = (-dx).atan2(-dy).rem_euclid(turn);
-                [
-                    left + width * angle / turn,
-                    top + 2.0 * dx.hypot(dy),
-                ]
+                [left + width * angle / turn, top + 2.0 * dx.hypot(dy)]
             }
             true => {
                 let angle = turn * (x - left) / width.max(1e-3);
@@ -1825,8 +1822,14 @@ pub(crate) fn scatter(pixels: &mut Pixels, values: &[ParamValue], space: &Space)
         0x5CA7_7E41_u64
     };
     let bounds = layer_box(pixels, space);
-    let (x_lo, x_hi) = (bounds.x0 as f32 + 0.5, (bounds.x1 as f32 - 0.5).max(bounds.x0 as f32 + 0.5));
-    let (y_lo, y_hi) = (bounds.y0 as f32 + 0.5, (bounds.y1 as f32 - 0.5).max(bounds.y0 as f32 + 0.5));
+    let (x_lo, x_hi) = (
+        bounds.x0 as f32 + 0.5,
+        (bounds.x1 as f32 - 0.5).max(bounds.x0 as f32 + 0.5),
+    );
+    let (y_lo, y_hi) = (
+        bounds.y0 as f32 + 0.5,
+        (bounds.y1 as f32 - 0.5).max(bounds.y0 as f32 + 0.5),
+    );
     remap(pixels, space, |p| {
         let ix = p[0].floor() as i32;
         let iy = p[1].floor() as i32;
@@ -2470,7 +2473,11 @@ pub(crate) fn sphere_map(pixels: &mut Pixels, values: &[ParamValue], space: &Spa
             return [0.0; 4];
         }
         let nz_front = (1.0 - r2).sqrt();
-        let nz = if render_mode == 2 { -nz_front } else { nz_front };
+        let nz = if render_mode == 2 {
+            -nz_front
+        } else {
+            nz_front
+        };
         // Inverse Euler Z -> Y -> X rotation to map sphere point to texture space
         let (x1, y1, z1) = (nx * cz_r - ny * sz_r, nx * sz_r + ny * cz_r, nz);
         let (x2, y2, z2) = (x1 * cy_r + z1 * sy_r, y1, -x1 * sy_r + z1 * cy_r);

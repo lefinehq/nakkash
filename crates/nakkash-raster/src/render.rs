@@ -1416,8 +1416,7 @@ impl<'a> Painter<'a> {
             if let Finish::Shadow(shadow) = finish
                 && (shadow.opacity > 0.0 || shadow.mode.keeps_below())
             {
-                let shadow_pixels =
-                    crate::finish::render_shadow(&landed, shadow, parent, out_crop);
+                let shadow_pixels = crate::finish::render_shadow(&landed, shadow, parent, out_crop);
                 self.lay_on_canvas(&Surface::Cpu(shadow_pixels), shadow.mode, &amount)?;
             }
         }
@@ -1655,7 +1654,9 @@ impl<'a> Painter<'a> {
             let held = match projected::extent_of(layer, &effects[..k]) {
                 Extent::Nothing => continue,
                 Extent::Everywhere => need,
-                Extent::Box(b) => need.intersect(transform.transform_rect_bbox(b).inflate(2.0, 2.0)),
+                Extent::Box(b) => {
+                    need.intersect(transform.transform_rect_bbox(b).inflate(2.0, 2.0))
+                }
             };
             if held.width() >= 0.0 && held.height() >= 0.0 {
                 grid = Some(grid.map_or(held, |g| g.union(held)));

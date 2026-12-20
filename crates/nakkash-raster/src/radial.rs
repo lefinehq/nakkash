@@ -660,7 +660,8 @@ pub(crate) fn light_burst(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
     }
     let [cx, cy] = match values[1] {
         ParamValue::Point(p) => {
-            let q = space.transform * vello_cpu::kurbo::Point::new(f64::from(p[0]), f64::from(p[1]));
+            let q =
+                space.transform * vello_cpu::kurbo::Point::new(f64::from(p[0]), f64::from(p[1]));
             [q.x as f32, q.y as f32]
         }
         _ => [pixels.width() as f32 * 0.5, pixels.height() as f32 * 0.5],

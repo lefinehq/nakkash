@@ -345,8 +345,14 @@ fn particle_world_emits_3d_particles_and_advances_deterministically() {
     let t0 = run(0.3);
     let t1 = run(0.6);
     let _ = Effect::new("particle-world", &[]).expect("valid default effect");
-    assert!(t0.data().iter().any(|p| p[3] > 0.1), "t0 should draw particles");
-    assert!(t1.data().iter().any(|p| p[3] > 0.1), "t1 should draw particles");
+    assert!(
+        t0.data().iter().any(|p| p[3] > 0.1),
+        "t0 should draw particles"
+    );
+    assert!(
+        t1.data().iter().any(|p| p[3] > 0.1),
+        "t1 should draw particles"
+    );
     assert_ne!(t0, t1);
     assert_eq!(t1, run(0.6));
 }

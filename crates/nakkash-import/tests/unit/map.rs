@@ -842,7 +842,7 @@ mod effects {
     }
 
     /// A laser is a beam: its length and time as they are, its thickness in
-    /// px, and a beam without 3D perspective reported.
+    /// px, and its 3D perspective flag mapped onto `perspective`.
     #[test]
     fn a_laser_is_a_beam() {
         let import = imported(vec![group(
@@ -862,10 +862,21 @@ mod effects {
         assert_eq!(fx["start-thickness"], 10.0, "{fx}");
         assert_eq!(fx["composite"], "on", "{fx}");
         assert!(import.json["layers"][0].get("pivot").is_none());
-        let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
         assert!(
-            what.contains(&"a beam drawn flat, without 3D perspective"),
-            "{what:?}"
+            import.mapping.unsupported.is_empty(),
+            "{:?}",
+            import.mapping.unsupported
+        );
+
+        let persp = imported(vec![group(
+            "ADBE Laser",
+            vec![Child::Property(number("ADBE Laser-0010", 1.0))],
+        )])
+        .expect("imports");
+        assert_eq!(
+            persp.json["layers"][0]["fx"][0]["perspective"], "on",
+            "{}",
+            persp.json["layers"][0]["fx"][0]
         );
     }
 
@@ -1555,10 +1566,7 @@ mod effects {
                         Child::Property(number("ADBE Force CPU GPU", 1.0)),
                         Child::Group(group(
                             "ADBE Effect Built In Params",
-                            vec![Child::Property(number(
-                                "ADBE Effect Mask Opacity",
-                                75.0,
-                            ))],
+                            vec![Child::Property(number("ADBE Effect Mask Opacity", 75.0))],
                         )),
                     ],
                 ),
@@ -1836,7 +1844,11 @@ mod effects {
         assert_eq!(fx[0]["phase"], 694.0, "{fx}");
         assert_eq!(fx[0]["shape"], "square", "{fx}");
         assert_eq!(fx[0]["pinning"], "all", "{fx}");
-        assert!(import.mapping.by_what().is_empty(), "{:?}", import.mapping.by_what());
+        assert!(
+            import.mapping.by_what().is_empty(),
+            "{:?}",
+            import.mapping.by_what()
+        );
     }
 
     fn cc_radial_blur() -> EffectDefinition {
@@ -3300,14 +3312,8 @@ mod effects {
                     "ADBE Color Balance (HLS)-0001",
                     Control::Angle { default: 0.0 },
                 ),
-                parameter(
-                    "ADBE Color Balance (HLS)-0002",
-                    slider(0.0, -100.0, 100.0),
-                ),
-                parameter(
-                    "ADBE Color Balance (HLS)-0003",
-                    slider(0.0, -100.0, 100.0),
-                ),
+                parameter("ADBE Color Balance (HLS)-0002", slider(0.0, -100.0, 100.0)),
+                parameter("ADBE Color Balance (HLS)-0003", slider(0.0, -100.0, 100.0)),
             ],
         };
         let import = defined(
@@ -3321,10 +3327,7 @@ mod effects {
                         Child::Property(number("ADBE Force CPU GPU", 1.0)),
                         Child::Group(group(
                             "ADBE Effect Built In Params",
-                            vec![Child::Property(number(
-                                "ADBE Effect Mask Opacity",
-                                75.0,
-                            ))],
+                            vec![Child::Property(number("ADBE Effect Mask Opacity", 75.0))],
                         )),
                     ],
                 ),
@@ -4775,7 +4778,12 @@ fn a_stretched_layer_remaps_a_composition_with_protected_regions() {
         .as_array()
         .expect("it remaps")
         .iter()
-        .map(|k| (k["t"].as_str().unwrap().to_owned(), k["v"].as_f64().unwrap()))
+        .map(|k| {
+            (
+                k["t"].as_str().unwrap().to_owned(),
+                k["v"].as_f64().unwrap(),
+            )
+        })
         .collect();
     // In the layer's own time, which the stretch runs at two thirds.
     let expected = [
@@ -5470,7 +5478,10 @@ fn a_drop_shadow_style_becomes_a_finish_shadow() {
         shadow_group(
             true,
             vec![
-                Child::Property(property("dropShadow/mode2", Stream::Static(Value::Number(1.0)))),
+                Child::Property(property(
+                    "dropShadow/mode2",
+                    Stream::Static(Value::Number(1.0)),
+                )),
                 Child::Property(property(
                     "dropShadow/color",
                     Stream::Static(Value::Color(crate::model::Color {
@@ -5522,7 +5533,10 @@ fn a_drop_shadow_style_becomes_a_finish_shadow() {
     );
     let finishes = finishes_of(&res);
     assert_eq!(finishes.len(), 1, "{finishes:?}");
-    assert_eq!(res.json["slots"]["accent"]["color"], serde_json::json!([0.125, 0.5, 0.25, 1]));
+    assert_eq!(
+        res.json["slots"]["accent"]["color"],
+        serde_json::json!([0.125, 0.5, 0.25, 1])
+    );
     assert_eq!(
         finishes[0],
         serde_json::json!({
@@ -5751,7 +5765,9 @@ fn cc_composite_maps_modes_opacity_rgb_only_and_mix() {
             )));
         }
     }
-    sample.effects.insert("CC Composite".into(), definition.clone());
+    sample
+        .effects
+        .insert("CC Composite".into(), definition.clone());
     let plain = Options {
         plain: true,
         ..Options::default()
@@ -5802,10 +5818,7 @@ fn cc_composite_maps_modes_opacity_rgb_only_and_mix() {
                             Child::Property(number("CC Composite-0003", 0.0)),
                             Child::Group(group(
                                 "ADBE Effect Built In Params",
-                                vec![Child::Property(number(
-                                    "ADBE Effect Mask Opacity",
-                                    60.0,
-                                ))],
+                                vec![Child::Property(number("ADBE Effect Mask Opacity", 60.0))],
                             )),
                         ],
                     ))],
@@ -5815,7 +5828,11 @@ fn cc_composite_maps_modes_opacity_rgb_only_and_mix() {
         s.effects.insert("CC Composite".into(), definition.clone());
         let imp = import(&s, &Options::default()).expect("imports");
         let fx = &imp.json["layers"][1]["fx"][0];
-        assert_eq!(fx["composite-original"], serde_json::json!(mode_name), "code {code}");
+        assert_eq!(
+            fx["composite-original"],
+            serde_json::json!(mode_name),
+            "code {code}"
+        );
         assert_eq!(fx["rgb-only"], serde_json::json!("off"));
         assert_eq!(fx["opacity"], serde_json::json!(0.5));
         assert_eq!(fx["mix"], serde_json::json!(0.6));
@@ -5844,7 +5861,9 @@ fn cc_composite_maps_modes_opacity_rgb_only_and_mix() {
             )));
         }
     }
-    anim_sample.effects.insert("CC Composite".into(), definition.clone());
+    anim_sample
+        .effects
+        .insert("CC Composite".into(), definition.clone());
     let anim_imp = import(&anim_sample, &Options::default()).expect("imports");
     let anim_fx = &anim_imp.json["layers"][1]["fx"][0];
     assert!(anim_fx["anim"]["opacity"].is_array(), "{anim_fx:?}");
@@ -5969,7 +5988,9 @@ fn maps_adbe_minimax_parameters_and_defaults() {
             )));
         }
     }
-    sample.effects.insert("ADBE Minimax".into(), definition.clone());
+    sample
+        .effects
+        .insert("ADBE Minimax".into(), definition.clone());
     let plain = Options {
         plain: true,
         ..Options::default()
@@ -6025,10 +6046,7 @@ fn maps_adbe_minimax_parameters_and_defaults() {
                             Child::Property(number("ADBE Minimax-0005", edge_code)),
                             Child::Group(group(
                                 "ADBE Effect Built In Params",
-                                vec![Child::Property(number(
-                                    "ADBE Effect Mask Opacity",
-                                    40.0,
-                                ))],
+                                vec![Child::Property(number("ADBE Effect Mask Opacity", 40.0))],
                             )),
                         ],
                     ))],
@@ -6069,7 +6087,9 @@ fn maps_adbe_minimax_parameters_and_defaults() {
             )));
         }
     }
-    anim_sample.effects.insert("ADBE Minimax".into(), definition);
+    anim_sample
+        .effects
+        .insert("ADBE Minimax".into(), definition);
     let anim_imp = import(&anim_sample, &Options::default()).expect("imports");
     let anim_fx = &anim_imp.json["layers"][1]["fx"][0];
     assert!(anim_fx["anim"]["radius"].is_array(), "{anim_fx:?}");
@@ -6359,10 +6379,7 @@ fn echo_maps_parameters_and_operators() {
         name: "Echo".into(),
         parameters: vec![
             parameter("ADBE Echo-0000", Control::Layer),
-            parameter(
-                "ADBE Echo-0001",
-                slider(-1.0 / 30.0, -30_000.0, 30_000.0),
-            ),
+            parameter("ADBE Echo-0001", slider(-1.0 / 30.0, -30_000.0, 30_000.0)),
             parameter("ADBE Echo-0002", slider(1.0, 0.0, 30_000.0)),
             parameter("ADBE Echo-0003", slider(1.0, 0.0, 1.0)),
             parameter("ADBE Echo-0004", slider(1.0, 0.0, 100.0)),
@@ -6400,12 +6417,18 @@ fn echo_maps_parameters_and_operators() {
             )));
         }
     }
-    def_sample.effects.insert("ADBE Echo".into(), definition.clone());
+    def_sample
+        .effects
+        .insert("ADBE Echo".into(), definition.clone());
     let def_imp = import(&def_sample, &plain).expect("imports");
     let def_fx = &def_imp.json["layers"][1]["fx"][0];
     assert_eq!(def_fx, &serde_json::json!({"echo": 1}));
     assert!(
-        def_imp.mapping.unsupported.iter().all(|u| !u.at.contains("ADBE Echo")),
+        def_imp
+            .mapping
+            .unsupported
+            .iter()
+            .all(|u| !u.at.contains("ADBE Echo")),
         "{:?}",
         def_imp.mapping.unsupported
     );
@@ -7062,7 +7085,8 @@ fn apc_shatter_maps_extrusion_camera_and_lighting_and_reports_active_shatter() {
             )));
         }
     }
-    pure.effects.insert("APC Shatter".into(), definition.clone());
+    pure.effects
+        .insert("APC Shatter".into(), definition.clone());
     let imp1 = import(&pure, &plain).expect("imports");
     let fx = &imp1.json["layers"][1]["fx"][0];
     // sample_project comp width is 1920; 0.45 * 0.05 * 1920 = 43.2.
@@ -7132,10 +7156,22 @@ fn apc_shatter_maps_extrusion_camera_and_lighting_and_reports_active_shatter() {
         .iter()
         .map(|u| u.what.as_str())
         .collect();
-    assert!(whats.contains(&"a shatter preview view (drawn rendered)"), "{whats:?}");
-    assert!(whats.contains(&"a separate shatter texture layer"), "{whats:?}");
-    assert!(whats.contains(&"shatter physics forces (drawn unshattered)"), "{whats:?}");
-    assert!(whats.contains(&"a shatter effect linked to a composition light"), "{whats:?}");
+    assert!(
+        whats.contains(&"a shatter preview view (drawn rendered)"),
+        "{whats:?}"
+    );
+    assert!(
+        whats.contains(&"a separate shatter texture layer"),
+        "{whats:?}"
+    );
+    assert!(
+        whats.contains(&"shatter physics forces (drawn unshattered)"),
+        "{whats:?}"
+    );
+    assert!(
+        whats.contains(&"a shatter effect linked to a composition light"),
+        "{whats:?}"
+    );
 }
 
 #[test]
@@ -7263,11 +7299,8 @@ fn text_line_spacing_maps_to_animator_line_spacing() {
         plain: true,
         ..Options::default()
     };
-    let imp = import(
-        &project(vec![(2, "Main", comp(vec![text], 2.0))]),
-        &options,
-    )
-    .expect("imports");
+    let imp =
+        import(&project(vec![(2, "Main", comp(vec![text], 2.0))]), &options).expect("imports");
     assert!(
         imp.mapping.unsupported.is_empty(),
         "{:?}",
@@ -7382,7 +7415,12 @@ fn light_sweep_maps_beam_and_edge_parameters() {
         name: "CC Light Sweep".into(),
         parameters: vec![
             param("CC Light Sweep-0000", Control::Layer),
-            param("CC Light Sweep-0001", Control::Point { default: vec![0.5, 0.25] }),
+            param(
+                "CC Light Sweep-0001",
+                Control::Point {
+                    default: vec![0.5, 0.25],
+                },
+            ),
             param("CC Light Sweep-0002", Control::Angle { default: -30.0 }),
             param(
                 "CC Light Sweep-0003",

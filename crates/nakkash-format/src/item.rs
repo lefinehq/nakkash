@@ -3760,18 +3760,8 @@ pub static GLASS: Registry = Registry {
             None,
             "azimuth angle of the light in degrees",
         ),
-        number(
-            "ambient",
-            0.2,
-            Some((0.0, 10.0)),
-            "ambient shading share",
-        ),
-        number(
-            "diffuse",
-            0.8,
-            Some((0.0, 10.0)),
-            "diffuse shading share",
-        ),
+        number("ambient", 0.2, Some((0.0, 10.0)), "ambient shading share"),
+        number("diffuse", 0.8, Some((0.0, 10.0)), "diffuse shading share"),
         number(
             "specular",
             0.4,
@@ -4282,12 +4272,7 @@ pub static RIPPLE: Registry = Registry {
             Some((0.0, 400.0)),
             "peak-to-trough wave displacement amplitude, in px",
         ),
-        number(
-            "phase",
-            0.0,
-            None,
-            "starting wave phase, in degrees",
-        ),
+        number("phase", 0.0, None, "starting wave phase, in degrees"),
     ],
 };
 
@@ -4879,12 +4864,7 @@ pub static WIGGLE_PATHS: Registry = Registry {
             None,
             "spatial phase shift along the outline, in degrees",
         ),
-        number(
-            "seed",
-            0.0,
-            None,
-            "picks another wiggle pattern",
-        ),
+        number("seed", 0.0, None, "picks another wiggle pattern"),
     ],
 };
 
@@ -5561,7 +5541,12 @@ pub static EFFECTS: [ItemKind; 103] = [
         primary: Primary::Property("force"),
         settings: &[SettingSpec {
             name: "object",
-            choices: &["textured-polygons", "textured-squares", "polygons", "squares"],
+            choices: &[
+                "textured-polygons",
+                "textured-squares",
+                "polygons",
+                "squares",
+            ],
             default: "textured-polygons",
             doc: "whether shards are triangles or squares and whether they carry texture",
         }],
@@ -6860,18 +6845,8 @@ pub static EFFECTS: [ItemKind; 103] = [
             SettingSpec {
                 name: "order",
                 choices: &[
-                    "xyz",
-                    "xzy",
-                    "yxz",
-                    "yzx",
-                    "zxy",
-                    "zyx",
-                    "pos-xyz",
-                    "pos-xzy",
-                    "pos-yxz",
-                    "pos-yzx",
-                    "pos-zxy",
-                    "pos-zyx",
+                    "xyz", "xzy", "yxz", "yzx", "zxy", "zyx", "pos-xyz", "pos-xzy", "pos-yxz",
+                    "pos-yzx", "pos-zxy", "pos-zyx",
                 ],
                 default: "xyz",
                 doc: "the order in which the three rotation axes and the camera offset apply",

@@ -298,10 +298,16 @@ fn knockout_and_blend_modes_follow_layer_opacity_and_backdrop() {
     let blended = render_with(&frame, 80, 80, RenderOptions::GOLDEN).expect("renders");
     // Layer area [20..50] uses Screen (never darker than 0.8 green):
     let inside = pixel_at(&blended, 30, 30);
-    assert!(inside[1] > 210 && inside[0] > 100, "layer screen: {inside:?}");
+    assert!(
+        inside[1] > 210 && inside[0] > 100,
+        "layer screen: {inside:?}"
+    );
     // Shadow area [50..65] uses Multiply with black at 0.5 -> half of 0.8 green:
     let shadow_px = pixel_at(&blended, 58, 30);
-    assert!(shadow_px[1] < 120 && shadow_px[0] == 0, "shadow multiply: {shadow_px:?}");
+    assert!(
+        shadow_px[1] < 120 && shadow_px[0] == 0,
+        "shadow multiply: {shadow_px:?}"
+    );
 }
 
 #[test]
@@ -361,7 +367,9 @@ fn fast_quality_inside_clipped_parent_and_3d_projection_render_shadows() {
         Rect::new(20.0, 20.0, 40.0, 40.0),
         Color::rgba(0.0, 0.0, 1.0, 1.0),
     )]);
-    projected.projection = Some(Projection::new(Homography::from(Affine::translate((5.0, 0.0)))));
+    projected.projection = Some(Projection::new(Homography::from(Affine::translate((
+        5.0, 0.0,
+    )))));
     projected.finishes = vec![Finish::Shadow(ShadowFinish {
         direction: 90.0,
         distance: 10.0,

@@ -41,8 +41,8 @@ mod identity;
 mod image;
 mod key;
 mod lens;
-mod light_sweep;
 mod light;
+mod light_sweep;
 mod line;
 mod list;
 mod mask;
@@ -87,25 +87,25 @@ pub use colour::{
 pub use composite::{BoxCover, OPERATIONS, Operation, OperationSpec, SolidComposite};
 pub use cycle::ColorCycle;
 pub use directional::{DirectionalBlur, Parallels};
-pub use echo::{EchoSample, TIME_DISPLACE_MOST_STEPS, time_displace_steps};
-pub use emboss::Emboss;
 pub use distort::{
     BezierWarp, DisplacementMap, Distortion, Lay, LensDistortion, LensField, MapLevel, Mirror,
     MotionTile, Pinning, PolarCoordinates, RepeatTile, RoundLens, Spherize, TURBULENCE_Y_SEED,
-    Tiling, Turbulence, TurbulentDisplace, WARP_PIECES, WarpMesh, WavePinning, WaveShape,
-    WaveWarp, Wrap, distortion_box,
+    Tiling, Turbulence, TurbulentDisplace, WARP_PIECES, WarpMesh, WavePinning, WaveShape, WaveWarp,
+    Wrap, distortion_box,
 };
+pub use echo::{EchoSample, TIME_DISPLACE_MOST_STEPS, time_displace_steps};
 pub use effect::{
     Apply, Curve, Drawing, EFFECTS, Effect, EffectContext, EffectSpec, Growth, Input, Move,
     ParamSpec, ParamType, ParamValue, Reach, Space,
 };
+pub use emboss::Emboss;
 pub use extract::{EXTRACT_LEVELS, Extract};
+pub use finish::SIGMA_PER_SHADOW_SIZE;
 pub use generate::{
     BLOCK_SEED, Beam, BeamStroke, BlockDissolve, FourColor, Fractal, FractalNoise, GridLines,
     IrisWipe, LinearWipe, NOISE_CELL, NoiseKind, Overflow, RAMP_SCATTER_DIVISOR, RAMP_SCATTER_SEED,
     Ramp, VenetianBlinds,
 };
-pub use finish::SIGMA_PER_SHADOW_SIZE;
 pub use homography::Homography;
 pub use identity::{frame_identity, node_identity, reused as drawings_reused, verify_hit};
 pub use image::Image;
@@ -113,9 +113,9 @@ pub use key::{ColorKey, Match, SOFTNESS_REACH};
 pub use lens::{IRIS_ROWS, Iris, LensBlur, LensMap, Level as LensLevel, Row as IrisRow};
 pub use light::Bevel;
 pub use list::{
-    Blending, Clip, Finish, Frame, Glyph, GlyphDraw, ImageDraw, Layer, LayerMask, MaskMode, Matte,
-    BevelFinish, BevelStyle, GradientOverlayFinish, GradientStyle, MatteMode, Node, PathDraw,
-    Projection, ShadowFinish, Shared,
+    BevelFinish, BevelStyle, Blending, Clip, Finish, Frame, Glyph, GlyphDraw,
+    GradientOverlayFinish, GradientStyle, ImageDraw, Layer, LayerMask, MaskMode, Matte, MatteMode,
+    Node, PathDraw, Projection, ShadowFinish, Shared,
 };
 pub use mask::{MaskCoverage, MaskStep, SIGMA_PER_FEATHER, combine_on_cpu};
 pub use mosaic::{BlockColor, Cells, MOST_BLOCKS, Mosaic, OUTSIDE};
@@ -131,8 +131,8 @@ pub use radial::{
     FAST_RADIAL_STEP, Fade as RadialFade, FastRadialMode, RadialBlur, RadialKind, Rays, Ring,
     Rings, Stretch as RadialStretch,
 };
-pub use roughen::{RoughenEdge, RoughenEdges};
 pub use render::{Quality, RenderOptions, Simd, render, render_on, render_with, simd_level};
+pub use roughen::{RoughenEdge, RoughenEdges};
 pub use solid::{PROFILES, Profile, SolidDraw, profile_index};
 pub use sound::{Heard, level};
 pub use sphere::SphereDraw;

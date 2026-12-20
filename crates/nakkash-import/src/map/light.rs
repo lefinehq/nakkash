@@ -20,43 +20,188 @@ const UNUSED_LIGHT_OPTION: &str = "a light option that does not apply to this ki
 
 /// Common rows for ambient and directional lights (color and intensity only).
 static BASIC_LIGHT_OPTIONS: [Row; 9] = [
-    row("ADBE Light Intensity", To::Prop("intensity"), Convert::Percent, Missing::Absent),
-    row("ADBE Light Color", To::Prop("color"), Convert::Color, Missing::Absent),
-    row("ADBE Light Cone Angle", To::Ignore(UNUSED_LIGHT_OPTION), Convert::Number, Missing::Absent),
-    row("ADBE Light Cone Feather 2", To::Ignore(UNUSED_LIGHT_OPTION), Convert::Number, Missing::Absent),
-    row("ADBE Light Falloff Type", To::Ignore(UNUSED_LIGHT_OPTION), Convert::Number, Missing::Absent),
-    row("ADBE Light Falloff Start", To::Ignore(UNUSED_LIGHT_OPTION), Convert::Number, Missing::Absent),
-    row("ADBE Light Falloff Distance", To::Ignore(UNUSED_LIGHT_OPTION), Convert::Number, Missing::Absent),
-    row("ADBE Casts Shadows", To::Ignore(SHADOW_MAP), Convert::Number, Missing::Absent),
-    row("ADBE Light Shadow Darkness", To::Ignore(SHADOW_MAP), Convert::Number, Missing::Absent),
+    row(
+        "ADBE Light Intensity",
+        To::Prop("intensity"),
+        Convert::Percent,
+        Missing::Absent,
+    ),
+    row(
+        "ADBE Light Color",
+        To::Prop("color"),
+        Convert::Color,
+        Missing::Absent,
+    ),
+    row(
+        "ADBE Light Cone Angle",
+        To::Ignore(UNUSED_LIGHT_OPTION),
+        Convert::Number,
+        Missing::Absent,
+    ),
+    row(
+        "ADBE Light Cone Feather 2",
+        To::Ignore(UNUSED_LIGHT_OPTION),
+        Convert::Number,
+        Missing::Absent,
+    ),
+    row(
+        "ADBE Light Falloff Type",
+        To::Ignore(UNUSED_LIGHT_OPTION),
+        Convert::Number,
+        Missing::Absent,
+    ),
+    row(
+        "ADBE Light Falloff Start",
+        To::Ignore(UNUSED_LIGHT_OPTION),
+        Convert::Number,
+        Missing::Absent,
+    ),
+    row(
+        "ADBE Light Falloff Distance",
+        To::Ignore(UNUSED_LIGHT_OPTION),
+        Convert::Number,
+        Missing::Absent,
+    ),
+    row(
+        "ADBE Casts Shadows",
+        To::Ignore(SHADOW_MAP),
+        Convert::Number,
+        Missing::Absent,
+    ),
+    row(
+        "ADBE Light Shadow Darkness",
+        To::Ignore(SHADOW_MAP),
+        Convert::Number,
+        Missing::Absent,
+    ),
 ];
 
 /// Rows for point lights (color, intensity, falloff distance -> radius).
 static POINT_LIGHT_OPTIONS: [Row; 10] = [
-    row("ADBE Light Intensity", To::Prop("intensity"), Convert::Percent, Missing::Absent),
-    row("ADBE Light Color", To::Prop("color"), Convert::Color, Missing::Absent),
-    row("ADBE Light Cone Angle", To::Ignore(UNUSED_LIGHT_OPTION), Convert::Number, Missing::Absent),
-    row("ADBE Light Cone Feather 2", To::Ignore(UNUSED_LIGHT_OPTION), Convert::Number, Missing::Absent),
-    row("ADBE Light Falloff Type", To::Ignore("handled as light falloff setting"), Convert::Number, Missing::Absent),
-    row("ADBE Light Falloff Start", To::Ignore(FALLOFF_START), Convert::Number, Missing::Absent),
-    row("ADBE Light Falloff Distance", To::Prop("radius"), Convert::Number, Missing::Absent),
-    row("ADBE Casts Shadows", To::Ignore(SHADOW_MAP), Convert::Number, Missing::Absent),
-    row("ADBE Light Shadow Darkness", To::Ignore(SHADOW_MAP), Convert::Number, Missing::Absent),
-    row("ADBE Light Shadow Diffusion", To::Ignore(SHADOW_MAP), Convert::Number, Missing::Absent),
+    row(
+        "ADBE Light Intensity",
+        To::Prop("intensity"),
+        Convert::Percent,
+        Missing::Absent,
+    ),
+    row(
+        "ADBE Light Color",
+        To::Prop("color"),
+        Convert::Color,
+        Missing::Absent,
+    ),
+    row(
+        "ADBE Light Cone Angle",
+        To::Ignore(UNUSED_LIGHT_OPTION),
+        Convert::Number,
+        Missing::Absent,
+    ),
+    row(
+        "ADBE Light Cone Feather 2",
+        To::Ignore(UNUSED_LIGHT_OPTION),
+        Convert::Number,
+        Missing::Absent,
+    ),
+    row(
+        "ADBE Light Falloff Type",
+        To::Ignore("handled as light falloff setting"),
+        Convert::Number,
+        Missing::Absent,
+    ),
+    row(
+        "ADBE Light Falloff Start",
+        To::Ignore(FALLOFF_START),
+        Convert::Number,
+        Missing::Absent,
+    ),
+    row(
+        "ADBE Light Falloff Distance",
+        To::Prop("radius"),
+        Convert::Number,
+        Missing::Absent,
+    ),
+    row(
+        "ADBE Casts Shadows",
+        To::Ignore(SHADOW_MAP),
+        Convert::Number,
+        Missing::Absent,
+    ),
+    row(
+        "ADBE Light Shadow Darkness",
+        To::Ignore(SHADOW_MAP),
+        Convert::Number,
+        Missing::Absent,
+    ),
+    row(
+        "ADBE Light Shadow Diffusion",
+        To::Ignore(SHADOW_MAP),
+        Convert::Number,
+        Missing::Absent,
+    ),
 ];
 
 /// Rows for spot lights (color, intensity, cone, falloff distance -> radius).
 static SPOT_LIGHT_OPTIONS: [Row; 10] = [
-    row("ADBE Light Intensity", To::Prop("intensity"), Convert::Percent, Missing::Absent),
-    row("ADBE Light Color", To::Prop("color"), Convert::Color, Missing::Absent),
-    row("ADBE Light Cone Angle", To::Prop("cone"), Convert::Number, Missing::Absent),
-    row("ADBE Light Cone Feather 2", To::Ignore("converted from percent of half-cone"), Convert::Number, Missing::Absent),
-    row("ADBE Light Falloff Type", To::Ignore("handled as light falloff setting"), Convert::Number, Missing::Absent),
-    row("ADBE Light Falloff Start", To::Ignore(FALLOFF_START), Convert::Number, Missing::Absent),
-    row("ADBE Light Falloff Distance", To::Prop("radius"), Convert::Number, Missing::Absent),
-    row("ADBE Casts Shadows", To::Ignore(SHADOW_MAP), Convert::Number, Missing::Absent),
-    row("ADBE Light Shadow Darkness", To::Ignore(SHADOW_MAP), Convert::Number, Missing::Absent),
-    row("ADBE Light Shadow Diffusion", To::Ignore(SHADOW_MAP), Convert::Number, Missing::Absent),
+    row(
+        "ADBE Light Intensity",
+        To::Prop("intensity"),
+        Convert::Percent,
+        Missing::Absent,
+    ),
+    row(
+        "ADBE Light Color",
+        To::Prop("color"),
+        Convert::Color,
+        Missing::Absent,
+    ),
+    row(
+        "ADBE Light Cone Angle",
+        To::Prop("cone"),
+        Convert::Number,
+        Missing::Absent,
+    ),
+    row(
+        "ADBE Light Cone Feather 2",
+        To::Ignore("converted from percent of half-cone"),
+        Convert::Number,
+        Missing::Absent,
+    ),
+    row(
+        "ADBE Light Falloff Type",
+        To::Ignore("handled as light falloff setting"),
+        Convert::Number,
+        Missing::Absent,
+    ),
+    row(
+        "ADBE Light Falloff Start",
+        To::Ignore(FALLOFF_START),
+        Convert::Number,
+        Missing::Absent,
+    ),
+    row(
+        "ADBE Light Falloff Distance",
+        To::Prop("radius"),
+        Convert::Number,
+        Missing::Absent,
+    ),
+    row(
+        "ADBE Casts Shadows",
+        To::Ignore(SHADOW_MAP),
+        Convert::Number,
+        Missing::Absent,
+    ),
+    row(
+        "ADBE Light Shadow Darkness",
+        To::Ignore(SHADOW_MAP),
+        Convert::Number,
+        Missing::Absent,
+    ),
+    row(
+        "ADBE Light Shadow Diffusion",
+        To::Ignore(SHADOW_MAP),
+        Convert::Number,
+        Missing::Absent,
+    ),
 ];
 
 /// Scene `light` kind name for a decoded [`LightType`].
@@ -155,8 +300,10 @@ impl<'p> Walk<'p> {
         }
 
         // Falloff type for point and spot lights (`1` none, `2` smooth, `3` inverse-square).
-        if matches!(kind, LightType::Point | LightType::Spot | LightType::Other(_))
-            && let Some(code) = static_number(&options, "ADBE Light Falloff Type")
+        if matches!(
+            kind,
+            LightType::Point | LightType::Spot | LightType::Other(_)
+        ) && let Some(code) = static_number(&options, "ADBE Light Falloff Type")
         {
             match code.round() as i64 {
                 2 => {
