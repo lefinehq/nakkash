@@ -729,20 +729,50 @@ impl PageTurn {
 }
 
 /// [`PageTurn`] from `page-turn`'s values. The direction is in degrees
-/// clockwise from up.
-pub(crate) fn page_turn_plan(values: &[ParamValue]) -> PageTurn {
-    let (sin, cos) = number(values, 1).to_radians().sin_cos();
-    PageTurn {
-        position: point(values, 0),
-        towards: [sin, -cos],
-        radius: number(values, 2).max(0.0),
+/// clockwise from up (`classic`), or derived from the selected corner of
+/// `bounds` pulled towards `position`.
+pub(crate) fn page_turn_plan(values: &[ParamValue], bounds: Option<Rect>) -> Option<PageTurn> {
+    let pos = point(values, 0);
+    let radius = number(values, 2).max(0.0);
+    let controls = values.get(3).map_or(0, |v| match *v {
+        ParamValue::Choice(c) => c,
+        _ => 0,
+    });
+    if controls == 0 {
+        let (sin, cos) = number(values, 1).to_radians().sin_cos();
+        return Some(PageTurn {
+            position: pos,
+            towards: [sin, -cos],
+            radius,
+        });
     }
+    let b = bounds?;
+    let corner = match controls {
+        1 => [b.x0 as f32, b.y0 as f32],
+        2 => [b.x1 as f32, b.y0 as f32],
+        3 => [b.x0 as f32, b.y1 as f32],
+        _ => [b.x1 as f32, b.y1 as f32],
+    };
+    let dx = pos[0] - corner[0];
+    let dy = pos[1] - corner[1];
+    let dist = dx.hypot(dy);
+    if dist < 1e-6 {
+        return None;
+    }
+    Some(PageTurn {
+        position: [(corner[0] + pos[0]) * 0.5, (corner[1] + pos[1]) * 0.5],
+        towards: [dx / dist, dy / dist],
+        radius,
+    })
 }
 
 /// `page-turn`: the front of the layer turned as a page, see
 /// [`PageTurn::source`].
 pub(crate) fn page_turn(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
-    let plan = page_turn_plan(values);
+    let bounds = layer_box(pixels, space);
+    let Some(plan) = page_turn_plan(values, Some(bounds)) else {
+        return;
+    };
     remap(pixels, space, |at| plan.source(at));
 }
 

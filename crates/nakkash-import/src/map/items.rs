@@ -268,7 +268,10 @@ impl Walk<'_> {
         };
         if baked.is_some()
             && held.is_none()
-            && !matches!(row.to, To::Prop(_) | To::Split(..) | To::ChannelLevel(..))
+            && !matches!(
+                row.to,
+                To::Ignore(_) | To::Prop(_) | To::Split(..) | To::ChannelLevel(..)
+            )
         {
             self.mapping.unsupported(
                 &place.at,

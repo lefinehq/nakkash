@@ -431,7 +431,7 @@ An `expand` moves every side of an outline `amount` px to its left, which is out
 
 | Effect | Key holds | Properties | Settings |
 |---|---|---|---|
-| `fill` | `color` | `color`, `opacity`, `layer-opacity` | `inverted`: `off`, `on` |
+| `fill` | `color` | `color`, `opacity`, `layer-opacity` | `inverted`: `off`, `on`; `masks`: `off`, `all` |
 | `solid-composite` | `color` | `source-opacity`, `color`, `opacity` | `mode`: `normal`, `add`, `multiply`, `screen`, `overlay`, `soft-light`, `hard-light`, `color-dodge`, `color-burn`, `darken`, `lighten`, `difference`, `exclusion`, `hue`, `saturation`, `color`, `luminosity` |
 | `composite-original` | `mode` | `opacity` | `rgb-only`: `on`, `off` |
 | `transform` | `scale` | `position`, `anchor`, `scale`, `rotate`, `opacity`, `skew`, `skew-axis` | |
@@ -475,15 +475,15 @@ An `expand` moves every side of an outline `amount` px to its left, which is out
 | `displacement-map` | `horizontal` | `horizontal`, `vertical` | `horizontal-from`: `red`, `green`, `blue`, `alpha`, `luminance`, `hue`, `lightness`, `saturation`, `full`, `half`, `off`; `vertical-from`: `green`, `red`, `blue`, `alpha`, `luminance`, `hue`, `lightness`, `saturation`, `full`, `half`, `off`; `behaviour`: `center`, `stretch`, `tile`; `edges`: `clear`, `wrap` |
 | `set-matte` | `channel` | | `inverted`: `off`, `on`; `behaviour`: `stretch`, `center`; `composite`: `on`, `off`; `premultiply`: `on`, `off` |
 | `shift-channels` | `alpha-from` | | `red-from`: `red`, `alpha`, `green`, `blue`, `luminance`, `hue`, `lightness`, `saturation`, `full`, `off`; `green-from`: `green`, `alpha`, `red`, `blue`, `luminance`, `hue`, `lightness`, `saturation`, `full`, `off`; `blue-from`: `blue`, `alpha`, `red`, `green`, `luminance`, `hue`, `lightness`, `saturation`, `full`, `off` |
-| `audio-spectrum` | `height` | `start`, `end`, `height`, `duration`, `offset`, `thickness`, `softness`, `inside-color`, `outside-color`, `from`, `to`, `bands`, `hue` | `display`: `digital`, `lines`, `dots`; `side`: `both`, `a`, `b`; `path`: `line`, `circle`; `average`: `off`, `on`; `symmetry`: `on`, `off`; `composite`: `off`, `on` |
+| `audio-spectrum` | `height` | `start`, `end`, `height`, `duration`, `offset`, `thickness`, `softness`, `inside-color`, `outside-color`, `from`, `to`, `bands`, `hue` | `display`: `digital`, `lines`, `dots`; `side`: `both`, `a`, `b`; `path`: `line`, `circle`; `average`: `off`, `on`; `symmetry`: `on`, `off`; `composite`: `off`, `on`; `blend-overlapping`: `off`, `on` |
 | `audio-waveform` | `height` | `start`, `end`, `height`, `duration`, `offset`, `thickness`, `softness`, `inside-color`, `outside-color`, `samples` | `display`: `digital`, `lines`, `dots`; `channel`: `mono`, `left`, `right`; `path`: `line`, `circle`; `composite`: `off`, `on` |
 | `motion-tile` | `tile-width` | `center`, `tile-width`, `tile-height`, `output-width`, `output-height`, `phase` | `edges`: `repeat`, `mirror`; `shift`: `vertical`, `horizontal` |
 | `wrap` | `to` | `to`, `blend` | |
-| `turbulent-displace` | `amount` | `amount`, `size`, `offset`, `complexity`, `evolution`, `seed` | `displacement`: `turbulent`, `turbulent-smoother`, `bulge`, `bulge-smoother`, `twist`, `twist-smoother`, `horizontal`, `vertical`, `cross`; `pinning`: `all`, `left-right`, `top-bottom`, `none` |
+| `turbulent-displace` | `amount` | `amount`, `size`, `offset`, `complexity`, `evolution`, `seed` | `displacement`: `turbulent`, `turbulent-smoother`, `bulge`, `bulge-smoother`, `twist`, `twist-smoother`, `horizontal`, `vertical`, `cross`; `pinning`: `all`, `left-right`, `top-bottom`, `none`; `resize`: `off`, `on` |
 | `wave-warp` | `height` | `height`, `width`, `direction`, `speed`, `phase` | `shape`: `sine`, `square`, `triangle`, `sawtooth`, `circle`, `semicircle`, `unpinned`, `noise`, `smooth-noise`; `pinning`: `none`, `all`, `left`, `right`, `top`, `bottom`, `left-right`, `top-bottom` |
 | `mirror` | `center` | `center`, `angle` | |
 | `spherize` | `radius` | `radius`, `center` | |
-| `page-turn` | `position` | `position`, `direction`, `radius` | |
+| `page-turn` | `position` | `position`, `direction`, `radius` | `controls`: `classic`, `top-left`, `top-right`, `bottom-left`, `bottom-right` |
 | `lens` | `radius` | `radius`, `center`, `convergence` | |
 | `polar-coordinates` | `interpolation` | `interpolation` | `conversion`: `rect-to-polar`, `polar-to-rect` |
 | `lens-distortion` | `field-of-view` | `field-of-view`, `center` | `distortion`: `add`, `remove`; `field`: `horizontal`, `vertical`, `diagonal`; `grow`: `off`, `2x`, `4x` |

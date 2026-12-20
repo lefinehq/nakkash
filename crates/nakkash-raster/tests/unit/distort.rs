@@ -152,7 +152,7 @@ fn mirror_reflects_one_side_of_the_line_onto_the_other() {
 fn a_turned_page_keeps_its_flat_side_and_squeezes_the_front_of_its_curl() {
     // Turning left (270°): the fold line is upright through x = 10, the
     // page left of it lies flat and the page right of it curls.
-    let plan = page_turn_plan(&[At([10.0, 0.0]), Number(270.0), Number(4.0)]);
+    let plan = page_turn_plan(&[At([10.0, 0.0]), Number(270.0), Number(4.0)], None).unwrap();
     let near = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).abs() < 1e-4 && (a[1] - b[1]).abs() < 1e-4;
     for at in [[0.0, 3.0], [9.5, -2.0], [10.0, 7.0]] {
         assert!(near(plan.source(at).unwrap(), at), "{at:?}");
@@ -178,9 +178,20 @@ fn a_turned_page_keeps_its_flat_side_and_squeezes_the_front_of_its_curl() {
         .collect();
     assert!(along.windows(2).all(|w| w[1] > w[0]));
     // With no radius the curling side is gone.
-    let flat = page_turn_plan(&[At([10.0, 0.0]), Number(270.0), Number(0.0)]);
+    let flat = page_turn_plan(&[At([10.0, 0.0]), Number(270.0), Number(0.0)], None).unwrap();
     assert_eq!(flat.source([10.5, 0.0]), None);
     assert_eq!(flat.source([9.5, 0.0]), Some([9.5, 0.0]));
+
+    // Corner controls pull the chosen corner towards `position`, with the fold
+    // line bisecting the corner and `position`.
+    let corner_plan = page_turn_plan(
+        &[At([60.0, 60.0]), Number(0.0), Number(10.0), Choice(4)],
+        Some(Rect::new(0.0, 0.0, 100.0, 100.0)),
+    )
+    .unwrap();
+    assert!(near(corner_plan.position, [80.0, 80.0]), "{corner_plan:?}");
+    assert!(corner_plan.source([10.0, 10.0]).is_some());
+    assert_eq!(corner_plan.source([99.0, 99.0]), None);
 }
 
 #[test]

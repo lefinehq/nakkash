@@ -30,6 +30,9 @@ pub(crate) struct Pen<'a> {
     /// Whether the outside colour shows only in the faded edge, the
     /// inside colour filling the rest: see [`Pen::fringed`].
     fringe: bool,
+    /// Whether overlapping strokes screen-blend their colours instead of
+    /// painting source-over.
+    blend: bool,
 }
 
 impl<'a> Pen<'a> {
@@ -56,7 +59,14 @@ impl<'a> Pen<'a> {
             inside,
             outside,
             fringe: false,
+            blend: false,
         }
+    }
+
+    /// Screen-blend overlapping strokes instead of painting source-over.
+    pub(crate) fn blended(mut self, blend: bool) -> Pen<'a> {
+        self.blend = blend;
+        self
     }
 
     /// The pen with its colours laid as a sound effect lays them: the
@@ -101,10 +111,18 @@ impl<'a> Pen<'a> {
             return;
         }
         let pixel = &mut self.pixels.data_mut()[(y * width + x) as usize];
-        for c in 0..3 {
-            pixel[c] = color[c] * a + pixel[c] * (1.0 - a);
+        if self.blend {
+            for c in 0..3 {
+                let src = color[c] * a;
+                pixel[c] = (pixel[c] + src - pixel[c] * src).min(1.0);
+            }
+            pixel[3] = (a + pixel[3] * (1.0 - a)).min(1.0);
+        } else {
+            for c in 0..3 {
+                pixel[c] = color[c] * a + pixel[c] * (1.0 - a);
+            }
+            pixel[3] = a + pixel[3] * (1.0 - a);
         }
-        pixel[3] = a + pixel[3] * (1.0 - a);
     }
 
     /// A stroke from `from` to `to`, both in the layer's coordinates, with

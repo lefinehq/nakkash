@@ -565,6 +565,15 @@ impl Effect {
     /// [`PLANS`].
     pub fn plan(&self, space: &Space) -> Option<Plan> {
         let name = self.spec().name;
+        if name == "fill"
+            && matches!(self.values().get(4), Some(ParamValue::Choice(1)))
+            && space
+                .outline
+                .as_deref()
+                .is_some_and(|p| !p.elements().is_empty())
+        {
+            return None;
+        }
         PLANS
             .iter()
             .find(|row| row.name == name)

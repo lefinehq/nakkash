@@ -409,6 +409,14 @@ pub const EFFECTS: &[EffectSpec] = &[
                 doc: "whether the colour fills where the content is not, inside the layer's box, \
                       with the content's transparency as its alpha",
             },
+            ParamSpec {
+                name: "masks",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "all"],
+                doc: "whether the colour fills the union of all masks on the layer instead of the \
+                      layer's own alpha",
+            },
         ],
         doc: "recolours the content with one colour, keeping its alpha; inverted, fills the \
               rest of the layer's box and clears the content",
@@ -1485,6 +1493,13 @@ pub const EFFECTS: &[EffectSpec] = &[
                 choices: &["off", "on"],
                 doc: "whether the layer's own drawing stays under the bands",
             },
+            ParamSpec {
+                name: "blend-overlapping",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "whether overlapping bands screen-blend their colours instead of painting over",
+            },
         ],
         doc: "draws the spectrum of another layer's sound at the layer's time",
         reach: in_box,
@@ -1980,6 +1995,13 @@ pub const EFFECTS: &[EffectSpec] = &[
                 choices: &["all", "left-right", "top-bottom", "none"],
                 doc: "which edges of the layer's box stay put",
             },
+            ParamSpec {
+                name: "resize",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "whether displaced pixels may extend past the layer's original box",
+            },
         ],
         doc: "moves each pixel by a smooth noise",
         reach: turbulent_reach,
@@ -2418,6 +2440,20 @@ pub const EFFECTS: &[EffectSpec] = &[
                 range: Some((0.0, 32_000.0)),
                 choices: &[],
                 doc: "the radius of the curl, in px of the layer",
+            },
+            ParamSpec {
+                name: "controls",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &[
+                    "classic",
+                    "top-left",
+                    "top-right",
+                    "bottom-left",
+                    "bottom-right",
+                ],
+                doc: "whether the fold follows `direction` (`classic`) or pulls from one corner of \
+                      the layer's box towards `position`",
             },
         ],
         doc: "turns the layer as a page rolled up off a line, and draws its front",
@@ -7029,6 +7065,9 @@ impl Effect {
         if self.mix == 0.0 {
             return false;
         }
+        if self.spec.name == "fill" && matches!(self.values.get(4), Some(ParamValue::Choice(1))) {
+            return true;
+        }
         self.mix < 1.0
             || matches!(
                 self.spec.apply,
@@ -7314,6 +7353,7 @@ fn fill(ctx: &mut EffectContext<'_>, values: &[ParamValue]) {
         ParamValue::Number(opacity),
         ParamValue::Number(layer_opacity),
         ParamValue::Choice(invert),
+        ParamValue::Choice(_masks),
     ] = values
     else {
         unreachable!("`Effect::new` checks the fill parameters");
@@ -7332,6 +7372,8 @@ fn fill(ctx: &mut EffectContext<'_>, values: &[ParamValue]) {
 /// The `fill` effect on pixels: the colour, at its alpha times `opacity`,
 /// laid "source-atop" each pixel, or "xor" each pixel of the layer's box
 /// when inverted, as [`fill`] paints it; see [`Fill`](crate::colour::Fill).
+/// When `masks` is `all` and the layer carries masks in `space.outline`, fills
+/// inside (or outside, when `inverted`) the union of those masks instead.
 fn fill_pixels(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let crate::colour::Fill {
         rgb,
@@ -7340,7 +7382,44 @@ fn fill_pixels(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
         inverted,
         inside,
     } = crate::colour::fill_plan(values, space);
+    let all_masks = matches!(values.get(4), Some(ParamValue::Choice(1)));
     let width = usize::from(pixels.width());
+    if all_masks
+        && let Some(outline) = space.outline.as_deref()
+        && !outline.elements().is_empty()
+    {
+        let mut ctx = vello_cpu::RenderContext::new(pixels.width(), pixels.height());
+        let mut resources = vello_cpu::Resources::new();
+        ctx.set_transform(space.transform);
+        ctx.set_paint(Color::WHITE.to_vello());
+        ctx.fill_path(outline);
+        ctx.flush();
+        let mut pixmap = vello_cpu::Pixmap::new(pixels.width(), pixels.height());
+        ctx.render_with(
+            &mut pixmap,
+            &mut resources,
+            vello_cpu::RasterizerSettings::default(),
+        );
+        let mask_pixels = pixmap.data();
+        for (i, pixel) in pixels.data_mut().iter_mut().enumerate() {
+            let m = f32::from(mask_pixels[i].a) / 255.0;
+            let cov = if !inverted {
+                m
+            } else if inside.is_none_or(|inside| inside.contains(i % width, i / width)) {
+                1.0 - m
+            } else {
+                0.0
+            };
+            for c in 0..3 {
+                pixel[c] = rgb[c] * share * cov + pixel[c] * (1.0 - share);
+            }
+            pixel[3] = share * cov + pixel[3] * (1.0 - share);
+            if fade < 1.0 {
+                *pixel = pixel.map(|c| c * fade);
+            }
+        }
+        return;
+    }
     for (i, pixel) in pixels.data_mut().iter_mut().enumerate() {
         if !inverted {
             let alpha = pixel[3];

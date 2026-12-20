@@ -115,6 +115,7 @@ pub(crate) fn fill_plan(values: &[ParamValue], space: &Space) -> Fill {
         ParamValue::Number(opacity),
         ParamValue::Number(layer_opacity),
         ParamValue::Choice(invert),
+        ..,
     ] = values
     else {
         unreachable!("`Effect::new` checks the fill parameters");
@@ -1065,7 +1066,11 @@ pub(crate) fn broadcast_colors(pixels: &mut Pixels, values: &[ParamValue], _spac
         if action == 1 {
             // reduce-saturation: shrink chroma vector to fit within [min_ire, limit].
             let max_c = (limit - y_ire).min(y_ire - min_ire).max(0.0);
-            let scale = if c_ire > 1e-6 { (max_c / c_ire).min(1.0) } else { 1.0 };
+            let scale = if c_ire > 1e-6 {
+                (max_c / c_ire).min(1.0)
+            } else {
+                1.0
+            };
             u *= scale;
             v *= scale;
         } else {

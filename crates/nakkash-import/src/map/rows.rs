@@ -67,6 +67,7 @@ pub(super) enum To {
     /// the code given, stored or left at its default: at any other code the
     /// item draws something else, so it is left out whole and reported as
     /// unsupported, for this reason.
+    #[allow(dead_code)]
     DrawnOnlyAt(i64, &'static str),
 }
 
@@ -881,6 +882,14 @@ const WAVE_PINNINGS: &[(i64, &str)] = &[
     (8, "top-bottom"),
 ];
 const RAMP_SHAPES: &[(i64, &str)] = &[(1, "linear"), (2, "radial")];
+const FILL_MASKS: &[(i64, &str)] = &[(0, "off"), (1, "all")];
+const PAGE_TURN_CONTROLS: &[(i64, &str)] = &[
+    (1, "classic"),
+    (3, "top-left"),
+    (4, "top-right"),
+    (5, "bottom-left"),
+    (6, "bottom-right"),
+];
 const OFF_ON: &[(i64, &str)] = &[(0, "off"), (1, "on")];
 // A radial wipe's popup counts from 1.
 const RADIAL_WIPES: &[(i64, &str)] = &[(1, "clockwise"), (2, "anticlockwise"), (3, "both")];
@@ -3269,7 +3278,7 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "ADBE Fill-0007",
-                To::OnlyDefault("filling inside all masks"),
+                To::Setting("masks", FILL_MASKS),
                 Number,
                 Parameter,
             ),
@@ -5916,7 +5925,7 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "ADBE AudSpect-0016",
-                To::OnlyDefault("blending where bands overlap"),
+                To::Setting("blend-overlapping", OFF_ON),
                 Number,
                 Missing::Number(0.0),
             ),
@@ -6129,7 +6138,7 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "ADBE Turbulent Displace-0013",
-                To::OnlyDefault("a layer resized to fit what it displaces"),
+                To::Setting("resize", OFF_ON),
                 Number,
                 Parameter,
             ),
@@ -6563,7 +6572,7 @@ pub(super) static KINDS: &[Kind] = &[
             ),
             row(
                 "CC Page Turn-0008",
-                To::DrawnOnlyAt(1, "a page turned by one of its corners (drawn as nothing)"),
+                To::Setting("controls", PAGE_TURN_CONTROLS),
                 Number,
                 Parameter,
             ),
@@ -10536,7 +10545,7 @@ pub(super) static KINDS: &[Kind] = &[
 ];
 
 /// The policy for groups that are not items, by match name.
-pub(super) static POLICIES: [(&str, Policy); 26] = [
+pub(super) static POLICIES: [(&str, Policy); 29] = [
     ("ADBE Root Vectors Group", Policy::Through),
     ("ADBE Effect Parade", Policy::Through),
     ("ADBE Text Animators", Policy::Through),
@@ -10582,6 +10591,9 @@ pub(super) static POLICIES: [(&str, Policy); 26] = [
     ("ADBE Color Control", Policy::Control),
     ("ADBE Point Control", Policy::Control),
     ("ADBE Point3D Control", Policy::Control),
+    ("ADBE CM TransCard", Policy::Control),
+    ("ADBE CM TransFade", Policy::Control),
+    ("ADBE CM TransDissolve", Policy::Control),
     ("ADBE Layer Control", Policy::Control),
     // A waveform and particles, each mapped once a project shows its
     // parameters.

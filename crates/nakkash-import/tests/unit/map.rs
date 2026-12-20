@@ -2357,7 +2357,7 @@ mod effects {
         .expect("imports");
         assert_eq!(
             import.json["layers"][0]["fx"],
-            json!([{"page-turn":[50,50],"direction":-15,"radius":180}])
+            json!([{"page-turn":[50,50],"controls":"classic","direction":-15,"radius":180}])
         );
         assert!(
             import.mapping.unsupported.is_empty(),
@@ -2366,11 +2366,10 @@ mod effects {
         );
     }
 
-    /// The page turn draws only the front of a page its Classic UI turns.
-    /// A page a corner turns is another drawing, left out whole; a render
-    /// with the back still draws the front. The menus' defaults are those.
+    /// Corner page-turn controls map to `controls`; a render with the back
+    /// still draws the front and reports the back as unsupported.
     #[test]
-    fn a_page_turn_by_a_corner_or_with_its_back_is_unsupported() {
+    fn a_page_turn_by_a_corner_maps_and_its_back_is_unsupported() {
         let import = defined(
             vec![
                 group(
@@ -2393,18 +2392,41 @@ mod effects {
         )
         .expect("imports");
         let what: Vec<&str> = import.mapping.by_what().into_keys().collect();
-        assert_eq!(
-            what,
-            [
-                "a page turned by one of its corners (drawn as nothing)",
-                "the back of a turned page (drawn as nothing)",
-            ],
-        );
-        assert_eq!(import.mapping.unsupported.len(), 3);
-        // Only the Classic UI turn with its back is drawn, its front.
+        assert_eq!(what, ["the back of a turned page (drawn as nothing)"]);
+        assert_eq!(import.mapping.unsupported.len(), 2);
         assert_eq!(
             import.json["layers"][0]["fx"],
-            json!([{"page-turn":[150,50],"direction":-60}])
+            json!([
+                {"page-turn":[150,50],"controls":"bottom-right","direction":-60},
+                {"page-turn":[150,50],"controls":"classic","direction":-60},
+                {"page-turn":[150,50],"controls":"bottom-right","direction":-60},
+            ])
+        );
+    }
+
+    /// Transition preset control effects draw nothing and emit no unsupported
+    /// diagnostics.
+    #[test]
+    fn transition_preset_controls_are_ignored_cleanly() {
+        let import = imported(vec![
+            group(
+                "ADBE CM TransCard",
+                vec![Child::Property(number("ADBE CM TransCard-0001", 50.0))],
+            ),
+            group(
+                "ADBE CM TransFade",
+                vec![Child::Property(number("ADBE CM TransFade-0001", 25.0))],
+            ),
+            group(
+                "ADBE CM TransDissolve",
+                vec![Child::Property(number("ADBE CM TransDissolve-0001", 75.0))],
+            ),
+        ])
+        .expect("imports");
+        assert!(
+            import.mapping.unsupported.is_empty(),
+            "{:?}",
+            import.mapping.unsupported
         );
     }
 

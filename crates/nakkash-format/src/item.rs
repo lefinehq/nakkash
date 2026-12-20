@@ -5248,14 +5248,23 @@ pub static EFFECTS: [ItemKind; 103] = [
         role: Role::Effect,
         registry: &FILL_EFFECT,
         primary: Primary::Property("color"),
-        settings: &[SettingSpec {
-            name: "inverted",
-            choices: &["off", "on"],
-            default: "off",
-            doc: "`on` fills where the layer does not draw instead, inside its box: the colour \
-                  takes the layer's transparency as its coverage, and what the layer drew is \
-                  cleared",
-        }],
+        settings: &[
+            SettingSpec {
+                name: "inverted",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "`on` fills where the layer does not draw instead, inside its box: the colour \
+                      takes the layer's transparency as its coverage, and what the layer drew is \
+                      cleared",
+            },
+            SettingSpec {
+                name: "masks",
+                choices: &["off", "all"],
+                default: "off",
+                doc: "`all` fills the union of every mask on the layer instead of the layer's own \
+                      alpha",
+            },
+        ],
         input: None,
         outline: None,
         pivots: None,
@@ -6466,6 +6475,12 @@ pub static EFFECTS: [ItemKind; 103] = [
                 default: "off",
                 doc: "whether the layer's own drawing stays under the bands",
             },
+            SettingSpec {
+                name: "blend-overlapping",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "whether overlapping bands screen-blend their colours instead of painting over",
+            },
         ],
         input: Some(Input {
             key: "audio",
@@ -6587,6 +6602,12 @@ pub static EFFECTS: [ItemKind; 103] = [
                 default: "all",
                 doc: "which edges of the layer's box stay put",
             },
+            SettingSpec {
+                name: "resize",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "whether displaced pixels may extend past the layer's original box",
+            },
         ],
         input: None,
         outline: None,
@@ -6668,7 +6689,19 @@ pub static EFFECTS: [ItemKind; 103] = [
         role: Role::Effect,
         registry: &PAGE_TURN,
         primary: Primary::Property("position"),
-        settings: &[],
+        settings: &[SettingSpec {
+            name: "controls",
+            choices: &[
+                "classic",
+                "top-left",
+                "top-right",
+                "bottom-left",
+                "bottom-right",
+            ],
+            default: "classic",
+            doc: "whether the fold follows `direction` (`classic`) or pulls a corner of the \
+                  layer's box towards `position`",
+        }],
         input: None,
         outline: None,
         pivots: None,
