@@ -1829,9 +1829,9 @@ pub(crate) fn ripple(pixels: &mut Pixels, values: &[ParamValue], space: &Space) 
 
 /// Deterministic splitmix64 mixer returning a uniform value in `[-1.0, 1.0]`.
 #[inline]
-fn scatter_hash(ix: i32, iy: i32, seed: u64, channel: u64) -> f32 {
-    let mut z = ((ix as u32 as u64) << 32)
-        ^ (iy as u32 as u64)
+fn scatter_hash(x0: i32, y0: i32, seed: u64, channel: u64) -> f32 {
+    let mut z = ((x0 as u32 as u64) << 32)
+        ^ (y0 as u32 as u64)
         ^ seed.wrapping_mul(0x9E37_79B9_7F4A_7C15)
         ^ channel.wrapping_mul(0xBF58_476D_1CE4_E5B9);
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -1867,17 +1867,17 @@ pub(crate) fn scatter(pixels: &mut Pixels, values: &[ParamValue], space: &Space)
         (bounds.y1 as f32 - 0.5).max(bounds.y0 as f32 + 0.5),
     );
     remap(pixels, space, |p| {
-        let ix = p[0].floor() as i32;
-        let iy = p[1].floor() as i32;
+        let x0 = p[0].floor() as i32;
+        let y0 = p[1].floor() as i32;
         let dx = if grain == 2 {
             0.0
         } else {
-            (scatter_hash(ix, iy, seed, 0) * amount).round()
+            (scatter_hash(x0, y0, seed, 0) * amount).round()
         };
         let dy = if grain == 1 {
             0.0
         } else {
-            (scatter_hash(ix, iy, seed, 1) * amount).round()
+            (scatter_hash(x0, y0, seed, 1) * amount).round()
         };
         Some([(p[0] + dx).clamp(x_lo, x_hi), (p[1] + dy).clamp(y_lo, y_hi)])
     });

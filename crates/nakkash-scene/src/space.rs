@@ -234,8 +234,10 @@ impl View {
 
     /// The first-order affine projection onto the layer's plane of a glyph
     /// translated by `depth` along local Z and rotated about `center` by
-    /// `rotate_x` and `rotate_y` degrees ([D275]). Matches [`Self::in_depth`]
+    /// `rotate_x` and `rotate_y` degrees ([D276]). Matches [`Self::in_depth`]
     /// identically when both angles are 0.
+    ///
+    /// [D276]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D276-text-animator-rotate-x-and-rotate-y-turn-glyphs-in-3d.md
     pub fn in_glyph_3d(
         &self,
         world: DMat4,
@@ -277,7 +279,9 @@ impl View {
     }
 
     /// Orthographic 2D projection of a per-character 3D rotation about
-    /// `center` on a flat text layer ([D275]).
+    /// `center` on a flat text layer ([D276]).
+    ///
+    /// [D276]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D276-text-animator-rotate-x-and-rotate-y-turn-glyphs-in-3d.md
     pub fn flat_glyph_3d(center: Point, rotate_x: f64, rotate_y: f64) -> Affine {
         let g3d = DMat4::from_translation(DVec3::new(center.x, center.y, 0.0))
             * DMat4::from_rotation_x(rotate_x.to_radians())

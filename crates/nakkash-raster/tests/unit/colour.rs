@@ -671,6 +671,10 @@ fn toner_maps_duotone_tritone_pentone_and_solid() {
     let pen = after(toner, &[s, d, m, b, h, Number(0.0), Choice(2)], qtr);
     assert!((pen[0] - 0.2).abs() < 1e-3 && pen[1] < 1e-3);
     // Solid (3) returns midtones regardless of input luminance.
-    let sol = after(toner, &[s, d, m, b, h, Number(0.0), Choice(3)], [1.0, 1.0, 1.0, 1.0]);
+    let sol = after(
+        toner,
+        &[s, d, m, b, h, Number(0.0), Choice(3)],
+        [1.0, 1.0, 1.0, 1.0],
+    );
     assert!((sol[1] - 0.5).abs() < 1e-3);
 }

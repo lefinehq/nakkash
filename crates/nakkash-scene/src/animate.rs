@@ -119,9 +119,13 @@ pub struct GlyphState {
     /// its own, parallel to the layer's, this far along the layer's own z.
     /// 0 keeps it in the layer's plane, and a flat layer has no depth.
     pub depth: f64,
-    /// Per-character pitch about the glyph's anchor x axis, in degrees ([D275]).
+    /// Per-character pitch about the glyph's anchor x axis, in degrees ([D276]).
+    ///
+    /// [D276]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D276-text-animator-rotate-x-and-rotate-y-turn-glyphs-in-3d.md
     pub rotate_x: f64,
-    /// Per-character yaw about the glyph's anchor y axis, in degrees ([D275]).
+    /// Per-character yaw about the glyph's anchor y axis, in degrees ([D276]).
+    ///
+    /// [D276]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D276-text-animator-rotate-x-and-rotate-y-turn-glyphs-in-3d.md
     pub rotate_y: f64,
     /// The glyph's 3D rotation anchor in layer coordinates after 2D placement.
     pub pivot: Point,

@@ -49,7 +49,7 @@ const FRAME_LEAD: f64 = 0.45;
 
 /// The scene time a reference frame at `time` seconds shows, for a scene of
 /// `fps` frames a second: the start of the scene frame at or before
-/// `time` plus [`FRAME_LEAD`] of a frame.
+/// `time` plus `FRAME_LEAD` of a frame.
 ///
 /// A composition is drawn at its own frame rate; a render at another rate
 /// shows, at each of its frames, one of the composition's frames (D192). A

@@ -323,8 +323,8 @@ const MOST_NESTING: usize = 64;
 /// Every root layer moved into a composition shown at twice its size on a
 /// canvas twice the size; none when the scene draws something of
 /// [`ON_THE_GRID`], dashes finer than [`LEAST_DASH_REPEAT`] or an extrusion
-/// a point light shades ([`point_lit_extrude`]), and none when its camera
-/// draws a 3D layer ([`drawn_in_depth`]). The instance
+/// a point light shades (`point_lit_extrude`), and none when its camera
+/// draws a 3D layer (`drawn_in_depth`). The instance
 /// collapses its composition, so its outlines are drawn at twice their
 /// size: an uncollapsed one, magnified, is drawn as its own px and
 /// resampled, as After Effects draws it ([D122]), which is not the same

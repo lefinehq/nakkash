@@ -967,15 +967,15 @@ pub(crate) fn cell_pattern(pixels: &mut Pixels, values: &[ParamValue], space: &S
     each_in_layer(pixels, back, |p, under, at| {
         let u = (p[0] - offset[0]) / size;
         let v = (p[1] - offset[1]) / size;
-        let ix = u.floor() as i32;
-        let iy = v.floor() as i32;
+        let x0 = u.floor() as i32;
+        let y0 = v.floor() as i32;
         let mut f1 = f32::MAX;
         let mut f2 = f32::MAX;
         let mut shade = 0.5f32;
         for dy in -1..=1 {
             for dx in -1..=1 {
-                let cx = ix + dx;
-                let cy = iy + dy;
+                let cx = x0 + dx;
+                let cy = y0 + dy;
                 let phase = hash_f32(cx, cy, seed ^ 0x11) * std::f32::consts::TAU;
                 let amp_x = hash_f32(cx, cy, seed ^ 0x22) * 0.5 * disperse;
                 let amp_y = hash_f32(cx, cy, seed ^ 0x33) * 0.5 * disperse;

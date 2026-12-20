@@ -928,7 +928,9 @@ fn dof_blur(
     };
     let depth = if matches!(node.content, ContentState::Sphere) {
         let radius = node.number(Prop::RADIUS);
-        nakkash_scene::sphere::Ball::of(seen.view, world, radius).centre.z
+        nakkash_scene::sphere::Ball::of(seen.view, world, radius)
+            .centre
+            .z
     } else if let Some(extrude) = extruded(node) {
         nakkash_scene::solid::Slab::of(seen.view, world, node.local_bounds, extrude).depth()
     } else {

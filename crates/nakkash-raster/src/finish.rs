@@ -591,23 +591,23 @@ fn blend_preserving_alpha(
     sa: f32,
     mode: BlendMode,
 ) -> [f32; 4] {
-    let ba = below[3].clamp(0.0, 1.0);
+    let below_a = below[3].clamp(0.0, 1.0);
     let sa = sa.clamp(0.0, 1.0);
-    if ba <= 0.0 || sa <= 0.0 {
+    if below_a <= 0.0 || sa <= 0.0 {
         return below;
     }
     let straight_below = [
-        (below[0] / ba).clamp(0.0, 1.0),
-        (below[1] / ba).clamp(0.0, 1.0),
-        (below[2] / ba).clamp(0.0, 1.0),
+        (below[0] / below_a).clamp(0.0, 1.0),
+        (below[1] / below_a).clamp(0.0, 1.0),
+        (below[2] / below_a).clamp(0.0, 1.0),
         1.0,
     ];
     let mixed = mode.lay(straight_below, [sr * sa, sg * sa, sb * sa, sa]);
     [
-        mixed[0].clamp(0.0, 1.0) * ba,
-        mixed[1].clamp(0.0, 1.0) * ba,
-        mixed[2].clamp(0.0, 1.0) * ba,
-        ba,
+        mixed[0].clamp(0.0, 1.0) * below_a,
+        mixed[1].clamp(0.0, 1.0) * below_a,
+        mixed[2].clamp(0.0, 1.0) * below_a,
+        below_a,
     ]
 }
 

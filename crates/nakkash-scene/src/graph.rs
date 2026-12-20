@@ -190,7 +190,7 @@ impl Timing {
     };
 
     /// How close to a whole frame a time reckoned in frames (a held step,
-    /// [`crate::clock`]) counts as on it, in frames: far below any time
+    /// `crate::clock`) counts as on it, in frames: far below any time
     /// meant between frames, far above the noise of frames times a rate.
     /// A time in seconds has its own, [`Time::ON_FRAME_SECONDS`].
     pub const ON_FRAME: f64 = 1e-6;

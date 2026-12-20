@@ -32,7 +32,10 @@ fn warp(p: Point, center: Point, rad_per_px: f64) -> Point {
         return p;
     }
     let (sin, cos) = (r * rad_per_px).sin_cos();
-    Point::new(center.x + dx * cos - dy * sin, center.y + dx * sin + dy * cos)
+    Point::new(
+        center.x + dx * cos - dy * sin,
+        center.y + dx * sin + dy * cos,
+    )
 }
 
 /// Twists every segment of `path` around `center`, subdividing segments into
@@ -116,6 +119,9 @@ mod tests {
         let PathEl::CurveTo(_, _, end) = els.last().copied().unwrap() else {
             panic!("expected curve_to");
         };
-        assert!(end.x.abs() < 1e-6 && (end.y - 100.0).abs() < 1e-6, "{end:?}");
+        assert!(
+            end.x.abs() < 1e-6 && (end.y - 100.0).abs() < 1e-6,
+            "{end:?}"
+        );
     }
 }

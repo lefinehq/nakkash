@@ -250,7 +250,7 @@ pub enum Apply {
     Echo,
     /// Draws each pixel from one of the time-offset samples supplied by the
     /// renderer ([`Effect::with_echoes`]), the one a map's luminance there
-    /// picks ([`echo::time_steps`]).
+    /// picks (`echo::time_steps`).
     TimeDisplace,
 }
 
