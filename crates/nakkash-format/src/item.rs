@@ -4089,14 +4089,14 @@ pub static STEREO_3D: Registry = Registry {
         number(
             "convergence",
             0.0,
-            Some((-10.0, 10.0)),
-            "horizontal shift between left and right views as a fraction of layer width",
+            Some((-10000.0, 10000.0)),
+            "horizontal shift per eye between left and right views, in pixels or as a fraction of layer width",
         ),
         number(
             "vertical",
             0.0,
-            Some((-10.0, 10.0)),
-            "vertical shift between left and right views as a fraction of layer height",
+            Some((-10000.0, 10000.0)),
+            "vertical shift between left and right views, in pixels or as a fraction of layer height",
         ),
         number(
             "balance",
@@ -6086,6 +6086,12 @@ pub static EFFECTS: [ItemKind; 110] = [
                 choices: &["off", "on"],
                 default: "off",
                 doc: "whether the left and right views are swapped",
+            },
+            SettingSpec {
+                name: "units",
+                choices: &["pixels", "percent"],
+                default: "pixels",
+                doc: "whether `convergence` and `vertical` are measured in pixels or as a fraction of layer dimensions",
             },
         ],
         input: None,

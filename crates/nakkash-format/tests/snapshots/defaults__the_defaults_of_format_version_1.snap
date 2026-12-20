@@ -339,6 +339,7 @@ stereo-3d vertical = Number(0.0)
 stereo-3d balance = Number(0.0)
 stereo-3d view = "stereo-pair"
 stereo-3d swap = "off"
+stereo-3d units = "pixels"
 hex-tile radius = Number(100.0)
 hex-tile center = Point([0.0, 0.0])
 hex-tile rotation = Number(0.0)

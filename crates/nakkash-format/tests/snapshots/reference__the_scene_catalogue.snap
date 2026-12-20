@@ -5290,12 +5290,12 @@ expression: text
           },
           "components": [],
           "range": [
-            -10.0,
-            10.0
+            -10000.0,
+            10000.0
           ],
           "broadcast": false,
           "spatial": false,
-          "doc": "horizontal shift between left and right views as a fraction of layer width"
+          "doc": "horizontal shift per eye between left and right views, in pixels or as a fraction of layer width"
         },
         {
           "name": "vertical",
@@ -5305,12 +5305,12 @@ expression: text
           },
           "components": [],
           "range": [
-            -10.0,
-            10.0
+            -10000.0,
+            10000.0
           ],
           "broadcast": false,
           "spatial": false,
-          "doc": "vertical shift between left and right views as a fraction of layer height"
+          "doc": "vertical shift between left and right views, in pixels or as a fraction of layer height"
         },
         {
           "name": "balance",
@@ -5353,6 +5353,15 @@ expression: text
           ],
           "default": "off",
           "doc": "whether the left and right views are swapped"
+        },
+        {
+          "name": "units",
+          "choices": [
+            "pixels",
+            "percent"
+          ],
+          "default": "pixels",
+          "doc": "whether `convergence` and `vertical` are measured in pixels or as a fraction of layer dimensions"
         }
       ],
       "input": null,

@@ -2923,6 +2923,45 @@ mod effects {
         assert!(shape["fx"][1].get("map").is_none(), "{shape}");
     }
 
+    #[test]
+    fn stereo_3d_imports_convergence_and_vertical_according_to_units() {
+        let stereo = |units: Option<f64>| {
+            let mut children = vec![
+                Child::Property(number("ADBE 3D Glasses2-0003", 19.0)),
+                Child::Property(number("ADBE 3D Glasses2-0007", 25.0)),
+                Child::Property(number("ADBE 3D Glasses2-0005", 12.0)),
+            ];
+            if let Some(code) = units {
+                children.push(Child::Property(number("ADBE 3D Glasses2-0008", code)));
+            }
+            group("ADBE 3D Glasses2", children)
+        };
+        let mut shape = layer(1, "Shape", vec![]);
+        shape.kind = LayerKind::Shape;
+        shape.properties.children = vec![Child::Group(group(
+            "ADBE Effect Parade",
+            vec![
+                Child::Group(stereo(None)),
+                Child::Group(stereo(Some(1.0))),
+                Child::Group(stereo(Some(2.0))),
+            ],
+        ))];
+        let project = project(vec![(2, "Main", comp(vec![shape], 2.0))]);
+        let import = import(&project, &Options::default()).expect("imports");
+        let fx = &import.json["layers"][0]["fx"];
+        // Omitted -> default ("pixels", omitted); explicit 1 -> "pixels"; 2 -> "percent" (scaled by 0.01).
+        assert_eq!(fx[0]["stereo-3d"], 19, "{fx}");
+        assert_eq!(fx[0]["vertical"], 25, "{fx}");
+        assert!(fx[0].get("units").is_none(), "{fx}");
+        assert_eq!(fx[1]["stereo-3d"], 19, "{fx}");
+        assert_eq!(fx[1]["vertical"], 25, "{fx}");
+        assert_eq!(fx[1]["units"], "pixels", "{fx}");
+        // 2 -> percent (scaled by 0.01).
+        assert_eq!(fx[2]["stereo-3d"], 0.19, "{fx}");
+        assert_eq!(fx[2]["vertical"], 0.25, "{fx}");
+        assert_eq!(fx[2]["units"], "percent", "{fx}");
+    }
+
     /// A matte names its layer and keeps the project's choices; one taken
     /// from the layer itself names none, and reads the layer before its
     /// effects.

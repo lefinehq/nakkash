@@ -451,7 +451,7 @@ An `expand` moves every side of an outline `amount` px to its left, which is out
 | `glass` | `height` | `height`, `softness`, `displacement`, `light-intensity`, `light-color`, `light-height`, `light-direction`, `ambient`, `diffuse`, `specular`, `roughness`, `metal` | `property`: `alpha`, `red`, `green`, `blue`, `luminance`, `lightness` |
 | `image-wipe` | `completion` | `completion`, `softness`, `blur` | `auto-softness`: `off`, `on`; `property`: `luminance`, `red`, `green`, `blue`, `alpha`, `lightness`, `hue`, `saturation`; `polarity`: `normal`, `inverted` |
 | `color-threshold` | `level` | `level`, `blend` | `channel`: `luminance`, `rgb`, `saturation`, `alpha`; `polarity`: `normal`, `inverted` |
-| `stereo-3d` | `convergence` | `convergence`, `vertical`, `balance` | `view`: `stereo-pair`, `over-under`, `interlace`, `difference`, `red-green`, `red-blue`, `balanced-red-green`, `balanced-red-blue`, `balanced-colored-red-blue`; `swap`: `off`, `on` |
+| `stereo-3d` | `convergence` | `convergence`, `vertical`, `balance` | `view`: `stereo-pair`, `over-under`, `interlace`, `difference`, `red-green`, `red-blue`, `balanced-red-green`, `balanced-red-blue`, `balanced-colored-red-blue`; `swap`: `off`, `on`; `units`: `pixels`, `percent` |
 | `hex-tile` | `radius` | `radius`, `center`, `rotation`, `smearing` | `render`: `tile`, `fold-aligned`, `fold-seamlessly`; `lock-center`: `off`, `on` |
 | `bender` | `amount` | `amount`, `top`, `base` | `curve`: `bend`, `marilyn`, `sharp`, `boxer`; `proportional`: `on`, `off` |
 | `lens-flare` | `brightness` | `brightness`, `center`, `blend` | `optic`: `zoom-50-300`, `prime-35`, `prime-105` |

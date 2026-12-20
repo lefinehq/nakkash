@@ -648,10 +648,14 @@ fn turbulent_displace(@builtin(global_invocation_id) gid: vec3<u32>) {
     dst[p.i] = read_by(p, offset);
 }
 
-// `Level::of` the map's straight colour, for a level 0 to 7 of
-// `MapLevel`; 8 to 10 are the constants. v3: the luma's weights.
+// `Level::of` the map's straight colour, fading towards neutral 0.5 as alpha
+// drops; alpha (3) and constants (8 to 10) are read directly. v3: the luma's
+// weights.
 fn level(which: u32, pixel: vec4<f32>) -> f32 {
     switch which {
+        case 3u: {
+            return clamp(pixel.a, 0.0, 1.0);
+        }
         case 8u: {
             return 1.0;
         }
@@ -683,9 +687,6 @@ fn level(which: u32, pixel: vec4<f32>) -> f32 {
         case 2u: {
             l = b;
         }
-        case 3u: {
-            l = pixel.a;
-        }
         case 4u: {
             l = r * params.v3.x + g * params.v3.y + b * params.v3.z;
         }
@@ -714,7 +715,8 @@ fn level(which: u32, pixel: vec4<f32>) -> f32 {
             }
         }
     }
-    return clamp(l, 0.0, 1.0);
+    let raw = clamp(l, 0.0, 1.0);
+    return 0.5 + (raw - 0.5) * clamp(pixel.a, 0.0, 1.0);
 }
 
 // `displacement_map`. v0: the most each way, the map's offset in grid px

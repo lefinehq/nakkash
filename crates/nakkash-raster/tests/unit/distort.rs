@@ -1535,3 +1535,148 @@ fn card_wipe_camera_distance_scales_and_yaw_foreshortens_in_perspective() {
         "expected left height ({left_h}) > right height ({right_h}) under negative camera Y yaw"
     );
 }
+
+#[test]
+fn stereo_3d_pixel_and_percent_units_swap_sign_and_anaglyph_alpha() {
+    // White vertical stripe at x = 30..34 on a transparent 64x64 canvas.
+    let stripe = Pixels::made(64, 64, |i| {
+        let x = i % 64;
+        if (30..34).contains(&x) {
+            [1.0, 1.0, 1.0, 1.0]
+        } else {
+            [0.0; 4]
+        }
+    });
+    let space = Space {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        ..Space::default()
+    };
+
+    // Pixel units, convergence = 4, swap = on: left/red samples x - 4 (shifts +4 px right),
+    // right/cyan samples x + 4 (shifts -4 px left), total separation 8 px.
+    let mut swapped = stripe.clone();
+    stereo_3d(
+        &mut swapped,
+        &[
+            Number(4.0),
+            Number(0.0),
+            Number(0.0),
+            Choice(8), // balanced-colored-red-blue
+            Choice(1), // swap = on
+            Choice(0), // units = pixels
+        ],
+        &space,
+    );
+    // At x = 27 (cyan only: l transparent, r opaque white): alpha is 0.5 and cyan is clamped to 0.5.
+    assert_eq!(swapped.get(27, 32), [0.0, 0.5, 0.5, 0.5]);
+    // At x = 35 (red only: l opaque white, r transparent): alpha is 0.5 and red is clamped to 0.5.
+    assert_eq!(swapped.get(35, 32), [0.5, 0.0, 0.0, 0.5]);
+
+    // Pixel units, swap = off, vertical = 6: horizontal direction flips (red left, cyan right),
+    // and right/cyan samples y + 6 (shifted -6 px up relative to red).
+    let box_px = Pixels::made(64, 64, |i| {
+        let (x, y) = (i % 64, i / 64);
+        if (28..36).contains(&x) && (28..36).contains(&y) {
+            [1.0, 1.0, 1.0, 1.0]
+        } else {
+            [0.0; 4]
+        }
+    });
+    let mut unswapped = box_px.clone();
+    stereo_3d(
+        &mut unswapped,
+        &[
+            Number(4.0),
+            Number(6.0),
+            Number(0.0),
+            Choice(8),
+            Choice(0), // swap = off
+            Choice(0), // units = pixels
+        ],
+        &space,
+    );
+    // Left eye samples x + 4 (red shifted -4 px left -> visible at x = 24..32, y = 28..36).
+    assert_eq!(unswapped.get(25, 32), [0.5, 0.0, 0.0, 0.5]);
+    // Right eye samples (x - 4, y + 6) (cyan shifted +4 px right, -6 px up -> visible at x = 32..40, y = 22..30).
+    assert_eq!(unswapped.get(37, 25), [0.0, 0.5, 0.5, 0.5]);
+    // Outside both eyes remains transparent.
+    assert_eq!(unswapped.get(37, 34), [0.0; 4]);
+
+    // Percent units: convergence = 0.0625 on width 64 equals 4.0 px per eye (8 px separation).
+    let mut pct = stripe.clone();
+    stereo_3d(
+        &mut pct,
+        &[
+            Number(0.0625),
+            Number(0.0),
+            Number(0.0),
+            Choice(8),
+            Choice(1), // swap = on
+            Choice(1), // units = percent
+        ],
+        &space,
+    );
+    assert_eq!(pct, swapped);
+}
+
+#[test]
+fn displacement_map_blends_colour_levels_toward_neutral_by_alpha() {
+    // Transparent map inside the layer box: colour channels yield neutral 0.5 (no shift),
+    // while alpha yields 0.0 (-most shift).
+    let (mut red_px, mut space) = stripes();
+    let clear = Pixels::transparent(8, 1);
+    space.input = Some(Input::new(clear.clone(), Some(Rect::new(0.0, 0.0, 4.0, 1.0))));
+    let before = red_px.clone();
+    displacement_map(
+        &mut red_px,
+        &[
+            Number(1.0),
+            Number(1.0),
+            Choice(0), // red
+            Choice(4), // luminance
+            Choice(0), // center
+            Choice(0), // clear (no wrap so outside the 4 px box stays untouched)
+        ],
+        &space,
+    );
+    assert_eq!(red_px, before);
+
+    let mut alpha_px = before.clone();
+    displacement_map(
+        &mut alpha_px,
+        &[
+            Number(1.0),
+            Number(0.0),
+            Choice(3), // alpha
+            Choice(3), // alpha
+            Choice(0), // center
+            Choice(1), // wrap
+        ],
+        &space,
+    );
+    // Alpha 0 -> shift -1 px (pixel 0 reads wrapped pixel 3 white).
+    assert_eq!(alpha_px.get(0, 0), [1.0; 4]);
+
+    // Half-alpha straight red (premultiplied [0.5, 0, 0, 0.5]) gives level 0.5 + (1 - 0.5) * 0.5 = 0.75,
+    // which shifts by +0.5 * most = +1.0 px when most = 2.0.
+    let (mut half_px, mut half_space) = stripes();
+    let mut half_map = Pixels::transparent(8, 1);
+    half_map.data_mut().fill([0.5, 0.0, 0.0, 0.5]);
+    half_space.input = Some(Input::new(half_map, Some(Rect::new(0.0, 0.0, 4.0, 1.0))));
+    displacement_map(
+        &mut half_px,
+        &[
+            Number(2.0),
+            Number(0.0),
+            Choice(0), // red
+            Choice(10), // off
+            Choice(0), // center
+            Choice(1), // wrap
+        ],
+        &half_space,
+    );
+    // Each pixel reads one pixel to its right.
+    assert_eq!(half_px.get(0, 0), [0.0, 1.0, 0.0, 1.0]);
+    assert_eq!(half_px.get(2, 0), [1.0; 4]);
+    assert_eq!(half_px.get(3, 0), [1.0, 0.0, 0.0, 1.0]);
+}
