@@ -78,16 +78,20 @@ img, svg { display: block; }
    end light (z-index 1), so its top hairline is never under the light. */
 .foot { position: relative; z-index: 1; box-shadow: inset 0 1px 0 var(--line); }
 .ft { position: relative; max-width: 1200px; margin: 0 auto; padding: 0 24px; display: grid; }
-.ft .lockup { display: inline-flex; align-items: center; color: var(--ink-2); gap: 11px; transition: color var(--t-light) var(--ease); }
-.ft .lockup .hf-tile.acc { width: 30px; height: 30px; border-radius: 9px; flex: none; }
-.ft .lockup .word { height: 18px; width: auto; fill: currentColor; transform: translateY(-1px); }
+/* the footer's lockup, quiet (Fatih 2026-12-20: "logo çok göz alıyor, küçültelim, sadeleştirelim"): the L17 mark alone,
+   without its ice tile, in the footer's grey beside the wordmark, smaller; it lights to ink on hover */
+.ft .lockup { display: inline-flex; align-items: center; color: var(--ink-3); gap: 7px; transition: color var(--t-light) var(--ease); }
+.ft .lockup .hf-tile.acc { width: 30px; height: 30px; margin: -4px -6px -4px -6px; flex: none; border-radius: 0; box-shadow: none; transition: transform var(--t-light) var(--ease); }
+.ft .lockup .hf-tile.acc .tb { fill: none; } .ft .lockup .hf-tile.acc .tg { fill: currentColor; }
+.ft .lockup .word { height: 14px; width: auto; fill: currentColor; }
 .ft-logo { justify-self: start; border-radius: 10px; }
 .ft-logo:hover .lockup { color: var(--ink); }
 .ft-logo:hover .hf-tile { transform: scale(1.06) rotate(-4deg); }
 .ft-logo:active .hf-tile { transform: scale(.96); }
 .ft-logo:focus-visible { outline: 2px solid var(--acc); outline-offset: 4px; }
 .ft-say { margin: 0; font-size: var(--fs-ui); line-height: 20px; color: var(--ink-3); }
-.ft-h { margin: 0; font-size: var(--fs-ui); line-height: 20px; font-weight: 600; color: var(--ink); }
+/* column titles quieter than their links (Fatih 2026-12-20): grey titles over ink links, medium weight */
+.ft-h { margin: 0; font-size: var(--fs-ui); line-height: 20px; font-weight: 500; color: var(--ink-3); }
 .ft-col ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .ft-col a { font-size: var(--fs-ui); color: var(--ink-2); transition: color var(--t-light) var(--ease), text-decoration-color var(--t-light) var(--ease); }
 .ft-col a:hover { color: var(--ink); }
