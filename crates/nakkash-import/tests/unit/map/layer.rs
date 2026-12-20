@@ -9,7 +9,9 @@ use crate::model::{
     AutoOrient, Child, Composition, Ease, Interpolation, Keyframe, Layer, LayerKind, Renderer,
     Spatial, Stream, Value,
 };
-use crate::test_support::build::{comp, group, layer, number, project, property, transform};
+use crate::test_support::build::{
+    comp, expressed, group, layer, number, project, property, transform,
+};
 
 /// `layers` imported as the scene of a 200 by 100 composition at 10 fps.
 fn imported_comp(main: Composition) -> Import {
@@ -252,24 +254,47 @@ fn a_camera_left_at_its_defaults_sees_the_plane_at_depth_0_at_full_size() {
 }
 
 #[test]
-fn depth_of_field_is_reported_where_it_is_on() {
+fn depth_of_field_is_mapped_where_it_is_on() {
     let options = |on: f64| {
         vec![
             property("ADBE Camera Depth of Field", number(on)),
             property("ADBE Camera Focus Distance", number(900.0)),
             property("ADBE Camera Aperture", number(25.3)),
+            property("ADBE Camera Blur Level", number(150.0)),
         ]
     };
     let on = imported(vec![camera(AutoOrient::TowardsPoint, vec![], options(1.0))]);
-    assert_eq!(reported(&on), ["depth of field (drawn sharp)"]);
+    assert!(reported(&on).is_empty(), "{:?}", reported(&on));
+    let cam = &on.json["layers"][0];
+    assert_eq!(cam["focus-distance"], json!(900));
+    assert_eq!(cam["aperture"], json!(25.3));
+    assert_eq!(cam["blur-level"], json!(1.5));
+
     let off = imported(vec![camera(AutoOrient::TowardsPoint, vec![], options(0.0))]);
     assert!(reported(&off).is_empty(), "{:?}", reported(&off));
+    let cam_off = &off.json["layers"][0];
+    assert!(cam_off.get("aperture").is_none());
+    assert!(cam_off.get("focus-distance").is_none());
 }
 
 #[test]
-fn a_light_stays_reported_and_turning_by_itself_is_reported() {
-    let mut light = layer(1, "Light", vec![]);
+fn a_light_maps_to_a_scene_light_and_turning_by_itself_is_carried() {
+    let mut light = layer(
+        1,
+        "Light",
+        vec![Child::Group(group(
+            "ADBE Light Options Group",
+            vec![
+                Child::Property(property("ADBE Light Intensity", number(150.0))),
+                Child::Property(property("ADBE Light Cone Angle", number(60.0))),
+                Child::Property(property("ADBE Light Cone Feather 2", number(50.0))),
+                Child::Property(property("ADBE Light Falloff Type", number(2.0))),
+                Child::Property(property("ADBE Light Falloff Distance", number(800.0))),
+            ],
+        ))],
+    );
     light.kind = LayerKind::Light;
+    light.light_type = Some(crate::model::LightType::Spot);
     light.switches.three_d = true;
     light.switches.orient = AutoOrient::TowardsPoint;
     let mut along = layer(2, "Arrow", vec![]);
@@ -277,17 +302,33 @@ fn a_light_stays_reported_and_turning_by_itself_is_reported() {
     let mut facing = spatial_layer(true, vec![]);
     facing.id = 3;
     facing.switches.orient = AutoOrient::TowardsCamera;
-    let import = imported(vec![light, along, facing]);
-    let mut found = reported(&import);
-    found.sort_unstable();
-    assert_eq!(
-        found,
-        [
-            "lights (drawn as nothing)",
-            "turning along the motion path (drawn as it is turned)",
-            "turning to face the camera (drawn as it is turned)",
-        ]
-    );
+    let mut flat = spatial_layer(false, vec![]);
+    flat.id = 4;
+    flat.switches.orient = AutoOrient::TowardsCamera;
+    let import = imported(vec![light, along, facing, flat]);
+    assert!(reported(&import).is_empty(), "{:?}", reported(&import));
+    let imported_light = import.json["layers"]
+        .as_array()
+        .expect("layers")
+        .iter()
+        .find(|l| l.get("light").is_some())
+        .expect("imported light layer");
+    assert_eq!(imported_light["light"], json!("spot"));
+    assert_eq!(imported_light["intensity"], json!(1.5));
+    assert_eq!(imported_light["cone"], json!(60));
+    assert_eq!(imported_light["cone-feather"], json!(15));
+    assert_eq!(imported_light["falloff"], json!("smooth"));
+    assert_eq!(imported_light["radius"], json!(800));
+    // The flat layer facing the camera takes nothing: the original ignores
+    // the setting there.
+    let mut orients: Vec<&Json> = import.json["layers"]
+        .as_array()
+        .expect("layers")
+        .iter()
+        .filter_map(|layer| layer.get("auto-orient"))
+        .collect();
+    orients.sort_by_key(|v| v.to_string());
+    assert_eq!(orients, [&json!("camera"), &json!("path")]);
 }
 
 #[test]
@@ -356,4 +397,144 @@ fn time_remapping_becomes_remap_on_a_composition_layer_alone() {
             .iter()
             .any(|what| what.contains("time remapping"))
     );
+}
+
+#[test]
+fn a_collapsed_composition_shows_a_time_its_remap_expression_makes_one_frame_late() {
+    // D165: Main (10 fps) shows Inner through three layers whose remap
+    // expressions run Inner at twice the speed for a second. The one that
+    // collapses Inner and makes its time from `time` alone is a frame late;
+    // the one that reads its own value, and the one that does not
+    // collapse, are not.
+    let keys = Stream::Animated(vec![
+        linear(0.0, Value::Number(0.0)),
+        linear(1.0, Value::Number(2.0)),
+    ]);
+    let remapped = |id, name, collapse, source: &str| {
+        let mut out = Layer {
+            source: Some(9),
+            ..layer(
+                id,
+                name,
+                vec![Child::Property(expressed(
+                    "ADBE Time Remapping",
+                    keys.clone(),
+                    source,
+                ))],
+            )
+        };
+        out.switches.collapse = collapse;
+        out
+    };
+    let made = "linear(time, 0, 1, 0, 2)";
+    let main = comp(
+        vec![
+            remapped(1, "Made", true, made),
+            remapped(2, "Own", true, "value"),
+            remapped(3, "Flat", false, made),
+        ],
+        2.0,
+    );
+    let import = import(
+        &project(vec![(1, "Main", main), (9, "Inner", comp(Vec::new(), 4.0))]),
+        &Options::default(),
+    )
+    .expect("it imports");
+    // The remap at `t`, from the layer's linear keys.
+    let at = |id: &str, t: f64| {
+        let layer = import.json["layers"]
+            .as_array()
+            .and_then(|layers| layers.iter().find(|l| l["id"] == id))
+            .expect("the layer");
+        let keys: Vec<(f64, f64)> = layer["anim"]["remap"]
+            .as_array()
+            .expect("remap keys")
+            .iter()
+            .map(|k| {
+                let time = k["t"].as_str().and_then(|t| t.strip_suffix('s'));
+                (
+                    time.and_then(|t| t.parse().ok()).expect("a time"),
+                    k["v"].as_f64().expect("a value"),
+                )
+            })
+            .collect();
+        let after = keys.iter().position(|k| k.0 > t).unwrap_or(keys.len());
+        match (after.checked_sub(1).map(|i| keys[i]), keys.get(after)) {
+            (Some(a), Some(b)) => a.1 + (b.1 - a.1) * (t - a.0) / (b.0 - a.0),
+            (Some(a), None) => a.1,
+            (None, b) => b.expect("a key").1,
+        }
+    };
+    let round = |v: f64| (v * 1e6).round() / 1e6;
+    let shown = |id: &str| [0.0, 0.1, 0.5, 1.1].map(|t| round(at(id, t)));
+    assert_eq!(shown("made"), [0.0, 0.0, 0.8, 2.0]);
+    assert_eq!(shown("own"), [0.0, 0.2, 1.0, 2.0]);
+    assert_eq!(shown("flat"), [0.0, 0.2, 1.0, 2.0]);
+}
+
+/// Whether each layer of `import`'s scene is hidden, by its id, in id
+/// order.
+fn hidden(import: &Import) -> Vec<(String, bool)> {
+    let mut layers: Vec<(String, bool)> = import.json["layers"]
+        .as_array()
+        .expect("layers")
+        .iter()
+        .map(|layer| {
+            let id = layer["id"].as_str().expect("an id").to_owned();
+            (id, layer.get("hidden") == Some(&json!(true)))
+        })
+        .collect();
+    layers.sort();
+    layers
+}
+
+/// Layers named `names`, numbered from 1, soloed where `solo` says.
+fn layers_soloed(names: &[(&str, bool)]) -> Vec<Layer> {
+    names
+        .iter()
+        .zip(1..)
+        .map(|(&(name, solo), id)| {
+            let mut l = layer(id, name, vec![]);
+            l.switches.solo = solo;
+            l
+        })
+        .collect()
+}
+
+#[test]
+fn a_solo_leaves_the_other_layers_out() {
+    let import = imported(layers_soloed(&[("A", true), ("B", false), ("C", true)]));
+    assert_eq!(
+        hidden(&import),
+        [("a".into(), false), ("b".into(), true), ("c".into(), false)]
+    );
+    assert!(!reported(&import).iter().any(|what| what.contains("solo")));
+}
+
+#[test]
+fn without_a_solo_every_layer_draws() {
+    let import = imported(layers_soloed(&[("A", false), ("B", false)]));
+    assert_eq!(hidden(&import), [("a".into(), false), ("b".into(), false)]);
+}
+
+#[test]
+fn a_soloed_light_leaves_the_layers_that_draw_as_they_are() {
+    let mut layers = layers_soloed(&[("Light", true), ("Card", false)]);
+    layers[0].kind = LayerKind::Light;
+    layers[0].switches.three_d = true;
+    let card = &layers[1];
+    let composition = comp(layers.clone(), 2.0);
+    assert!(!crate::map::layer::soloed_out(card, &composition));
+    assert!(crate::map::layer::soloed_out(
+        card,
+        &comp(layers_soloed(&[("A", true), ("Card", false)]), 2.0)
+    ));
+}
+
+#[test]
+fn a_soloed_layer_with_its_video_off_stays_hidden() {
+    let mut layers = layers_soloed(&[("A", true), ("B", false)]);
+    layers[0].switches.enabled = false;
+    let import = imported(layers);
+    assert_eq!(hidden(&import), [("a".into(), true), ("b".into(), true)]);
 }

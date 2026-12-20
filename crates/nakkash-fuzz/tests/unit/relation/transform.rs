@@ -1,0 +1,195 @@
+use nakkash_format::Document;
+use pretty_assertions::assert_eq;
+use serde_json::{Value, json};
+
+use super::*;
+
+fn simple() -> Value {
+    json!({"nakkash": 1, "size": "64x48", "fps": 10, "dur": "6f", "bg": "#202020", "layers": [
+        {"id": "a", "rect": "20x10", "fill": "#FF8000", "at": "20 20"},
+        {"id": "b", "text": "Hi", "font": "Inter Variable 12", "fill": "#FFFFFF", "at": "48 36", "parent": "a"}
+    ]})
+}
+
+fn valid(scene: &Value) {
+    if let Err(e) = Document::from_value(scene.clone()) {
+        panic!("{e}\n{scene}");
+    }
+}
+
+#[test]
+fn precomp_moves_every_root_layer_into_one_composition_of_the_canvas() {
+    let other = precomp(&simple()).unwrap();
+    valid(&other.scene);
+    assert_eq!(other.view, View::Same);
+    assert_eq!(other.scene["layers"], json!([{"id": RUN, "comp": RUN}]));
+    let comp = &other.scene["comps"][RUN];
+    assert_eq!(comp["size"], json!("64x48"));
+    assert_eq!(comp["fps"], json!(10));
+    assert_eq!(comp["layers"], simple()["layers"]);
+}
+
+#[test]
+fn a_layer_that_reads_what_is_below_it_keeps_the_run_in_place() {
+    for (key, value) in [
+        ("blend", json!("multiply")),
+        ("adjust", json!(true)),
+        ("3d", json!(true)),
+    ] {
+        let mut scene = simple();
+        scene["layers"][0][key] = value;
+        assert!(precomp(&scene).is_none(), "{key}");
+        assert!(translate(&scene).is_none(), "{key}");
+    }
+    let mut camera = simple();
+    camera["layers"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id": "c", "camera": true}));
+    assert!(supersample(&camera).is_none());
+}
+
+#[test]
+fn translate_shows_the_run_moved_by_its_shift() {
+    let other = translate(&simple()).unwrap();
+    valid(&other.scene);
+    assert_eq!(other.scene["layers"][0]["position"], json!([35.0, 26.0]));
+    assert_eq!(
+        other.view,
+        View::Shift {
+            dx: SHIFT.0,
+            dy: SHIFT.1,
+            margin: MARGIN
+        }
+    );
+}
+
+#[test]
+fn supersample_doubles_the_canvas_and_the_instance() {
+    let other = supersample(&simple()).unwrap();
+    valid(&other.scene);
+    assert_eq!(other.scene["size"], json!("128x96"));
+    assert_eq!(other.scene["layers"][0]["scale"], json!([2, 2]));
+    assert_eq!(other.view, View::Half);
+}
+
+#[rstest::rstest]
+// The first campaign's three cases (D103): an effect that reads the grid,
+// in a layer and in a composition, and a pattern that repeats in 1 px.
+#[case::a_bevel(json!({"nakkash":1,"size":"18x143","dur":"11f","layers":[{"id":"l0","shapes":[{"group":[{"star":1}]},{"stroke":"#FFFFFF"}],"fx":[{"bevel":1}]}]}), false)]
+#[case::polar_coordinates_in_a_composition(json!({"nakkash":1,"size":"62x29","dur":"1f","comps":{"c0":{"size":"108x82","dur":"8f","layers":[{"id":"l0","text":"Ö"}]},"w0":{"size":"124x58","dur":"9f","layers":[{"id":"l2","comp":"c0","fx":[{"polar-coordinates":0.1}]}]}},"layers":[{"id":"l2","comp":"w0"}]}), false)]
+#[case::a_1_px_dash_pattern(json!({"nakkash":1,"size":"94x80","dur":"1f","layers":[{"id":"l0","shapes":[{"path":"M85.33,17.08 L54.55,57.34 L67.13,78.58 Z"},{"stroke":"#FFFFFF","gap-2":1,"cap":"square"}]}]}), false)]
+#[case::an_animated_dash_pattern(json!({"nakkash":1,"size":"94x80","dur":"2f","layers":[{"id":"l0","shapes":[{"rect":[40,40]},{"stroke":"#FFFFFF","dash":6,"anim":{"gap":[[0,1],[1,8]]}}]}]}), false)]
+// An extrusion a point light shades (repro 1235e9b7089f), and a sphere a 2D collapsed instance hands to the
+// root's camera (repro 1c757d2f4d40 is the same sphere in the root).
+#[case::a_point_lit_extrusion(json!({"nakkash":1,"dur":"1f","comps":{"w0":{"size":"144x254","dur":"2f","layers":[{"id":"l0","text":"AVAWAY Away","fill":"#875B58","fx":[{"extrude":14494,"ambient":0,"light-intensity":88,"light-offset":[-0.24,0.16],"light-type":"point"}]}]}},"layers":[{"id":"l0","comp":"w0"}]}), false)]
+#[case::a_sphere_under_a_collapsed_instance(json!({"nakkash":1,"size":"64x97","dur":"1f","comps":{"c":{"size":"64x97","dur":"1f","layers":[{"id":"l3","sphere":100}]}},"layers":[{"id":"i","comp":"c","collapse":true}]}), false)]
+// A pattern of 2 px or more, a solid stroke, and effects that do not read
+// the grid are compared; so are an extrusion a distant light shades and a
+// sphere an uncollapsed composition draws through its own camera.
+#[case::a_2_px_dash_pattern(json!({"nakkash":1,"size":"94x80","dur":"1f","layers":[{"id":"l0","shapes":[{"rect":[40,40]},{"stroke":"#FFFFFF","gap-2":2,"cap":"square"}]}]}), true)]
+#[case::a_solid_stroke(json!({"nakkash":1,"size":"94x80","dur":"1f","layers":[{"id":"l0","shapes":[{"rect":[40,40]},{"stroke":"#FFFFFF"}]}]}), true)]
+#[case::a_blur(json!({"nakkash":1,"size":"94x80","dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"gaussian-blur":4}]}]}), true)]
+#[case::a_distantly_lit_extrusion(json!({"nakkash":1,"size":"94x80","dur":"1f","layers":[{"id":"l0","text":"Hi","fx":[{"extrude":300,"light-intensity":1,"light-type":"distant"}]}]}), true)]
+#[case::a_sphere_in_an_uncollapsed_composition(json!({"nakkash":1,"size":"64x97","dur":"1f","comps":{"c":{"size":"64x97","dur":"1f","layers":[{"id":"l3","sphere":100}]}},"layers":[{"id":"i","comp":"c"}]}), true)]
+fn supersample_leaves_out_what_draws_on_the_grid(#[case] scene: Value, #[case] compared: bool) {
+    valid(&scene);
+    assert_eq!(supersample(&scene).is_some(), compared);
+}
+
+#[rstest::rstest]
+// Repro afc00c36bd54: rays of 24464 % over text, 9 levels from `precise`.
+#[case::rays_of_24464_percent(json!({"nakkash":1,"dur":"11f","layers":[{"id":"l1","text":"Ab","fill":"#A1B3CB","fx":[{"light-burst":24464}],"collapse":true}]}), false)]
+#[case::rays_animated_past_it(json!({"nakkash":1,"dur":"2f","layers":[{"id":"l1","text":"Ab","fx":[{"light-burst":100,"anim":{"intensity":[[0,100],[1,9000]]}}]}]}), false)]
+// Within the most gain: drawn `fast` and compared.
+#[case::rays_of_2000_percent(json!({"nakkash":1,"dur":"1f","layers":[{"id":"l1","text":"Ab","fx":[{"light-burst":2000}]}]}), true)]
+#[case::a_blur(json!({"nakkash":1,"size":"94x80","dur":"1f","layers":[{"id":"l0","rect":"40x40","fx":[{"gaussian-blur":400}]}]}), true)]
+fn fast_leaves_out_an_effect_past_its_most_gain(#[case] scene: Value, #[case] compared: bool) {
+    valid(&scene);
+    assert_eq!(fast(&scene).is_some(), compared);
+}
+
+#[test]
+fn remap_identity_maps_the_layer_s_time_to_itself() {
+    let other = remap_identity(&simple()).unwrap();
+    valid(&other.scene);
+    assert_eq!(
+        other.scene["layers"][0]["anim"]["remap"],
+        json!([[0, 0, "linear"], [6, 0.6]])
+    );
+}
+
+#[test]
+fn rest_explicit_writes_the_first_free_rest_as_a_value_or_a_one_key_track() {
+    let other = rest_explicit(&simple()).unwrap();
+    valid(&other.scene);
+    assert_eq!(other.scene["layers"][0]["opacity"], json!(1.0));
+    let mut tracked = simple();
+    tracked["layers"][0]["anim"] = json!({"opacity": [[0, 0], [5, 1]]});
+    let other = rest_explicit(&tracked).unwrap();
+    valid(&other.scene);
+    assert_eq!(
+        other.scene["layers"][0]["anim"]["rotate"],
+        json!([[0, 0.0]])
+    );
+}
+
+#[test]
+fn still_blur_blurs_the_first_layer_nothing_moves() {
+    let mut scene = simple();
+    scene["layers"][0]["anim"] = json!({"rotate": [[0, 0], [5, 90]]});
+    // `a` turns, and `b` is carried by it; nothing is still.
+    assert!(still_blur(&scene).is_none());
+    let other = still_blur(&simple()).unwrap();
+    valid(&other.scene);
+    assert_eq!(other.scene["layers"][0]["mblur"], json!(true));
+}
+
+#[test]
+fn an_instance_s_slot_values_are_written_into_a_copy_of_its_composition() {
+    let scene = json!({"nakkash": 1, "dur": "1f", "comps": {"c": {"size": "10x10", "dur": "1f", "bg": "$g",
+        "slots": {"g": {"color": "#FF0000"}}, "layers": []}},
+        "layers": [{"id": "a", "comp": "c", "overrides": {"$g": "#0000FF"}}]});
+    let other = override_inline(&scene).unwrap();
+    valid(&other.scene);
+    assert_eq!(
+        other.scene["comps"]["c-inlined"]["slots"]["g"]["color"],
+        json!("#0000FF")
+    );
+    assert_eq!(
+        other.scene["layers"][0],
+        json!({"id": "a", "comp": "c-inlined"})
+    );
+    assert!(override_inline(&simple()).is_none());
+}
+
+#[test]
+fn roundtrip_reads_back_a_scene_the_format_takes() {
+    let other = roundtrip(&simple()).unwrap();
+    valid(&other.scene);
+}
+
+#[test]
+fn neighbours_that_name_each_other_do_not_trade() {
+    // `b` is parented to `a`.
+    assert!(neighbours(&simple()).is_none());
+    let mut free = simple();
+    free["layers"][1].as_object_mut().unwrap().remove("parent");
+    assert_eq!(neighbours(&free), Some((0, "a".to_owned(), "b".to_owned())));
+    let traded = reorder_at(&free, 0).unwrap();
+    assert_eq!(traded.scene["layers"][0]["id"], json!("b"));
+}
+
+#[test]
+fn an_edit_halves_a_written_number_or_sets_opacity_and_its_inverse_undoes_it() {
+    assert_eq!(
+        edit_lines(&simple()),
+        Some(("a opacity=0.5".to_owned(), "a opacity=none".to_owned()))
+    );
+    let mut written = simple();
+    written["layers"][0]["rotate"] = json!(30);
+    assert_eq!(
+        edit_lines(&written),
+        Some(("a rotate=15".to_owned(), "a rotate=30".to_owned()))
+    );
+}

@@ -108,6 +108,27 @@ fn mirrors_match() {
 }
 
 #[test]
+fn spherizes_match() {
+    for (center, radius) in [
+        ([200.0, 150.0], 0.0),
+        ([200.0, 150.0], 90.0),
+        ([173.0, 121.0], 37.5),
+        ([60.0, 40.0], 140.0),
+        ([-50.0, 400.0], 300.0),
+    ] {
+        matches(
+            "spherize",
+            "spherize",
+            &format!("{center:?} {radius}"),
+            &[
+                ("radius", ParamValue::Number(radius)),
+                ("center", ParamValue::Point(center)),
+            ],
+        );
+    }
+}
+
+#[test]
 fn polar_coordinates_match() {
     for amount in [0.0, 0.37, 1.0] {
         for conversion in 0..2 {
@@ -333,8 +354,8 @@ fn displacement_maps_read_their_own_pixels_as_on_the_cpu() {
 #[test]
 fn displacement_maps_read_another_layer_as_on_the_cpu() {
     let pixels = pattern(183, 119, 51);
-    // A map of its own size, and one larger that the layer reads part of,
-    // each with transparent areas and opaque.
+    // A map of its own size, one larger that the layer reads part of,
+    // each with transparent areas and opaque, and one smaller.
     let maps = [
         (pattern(183, 119, 77), None, false),
         (opaque(183, 119, 79), None, true),
@@ -346,6 +367,13 @@ fn displacement_maps_read_another_layer_as_on_the_cpu() {
         (
             opaque(211, 140, 80),
             Some(Rect::new(-31.0, 12.5, 452.0, 288.0)),
+            true,
+        ),
+        // One smaller than the layer: centred, it leaves a margin it does
+        // not reach, where nothing moves.
+        (
+            opaque(183, 119, 81),
+            Some(Rect::new(20.25, 30.5, 96.0, 71.0)),
             true,
         ),
     ];
@@ -449,7 +477,7 @@ fn distortions_hold_where_points_are_as_far_out_as_on_a_4k_frame() {
     far.bounds = Some(Rect::new(3080.5, 1640.25, 3290.0, 1771.5));
     let pixels = pattern(229, 143, 61);
     let point = |x: f32, y: f32| ParamValue::Point([3100.0 + x, 1650.0 + y]);
-    let cases: [(&str, Vec<(&str, ParamValue)>); 9] = [
+    let cases: [(&str, Vec<(&str, ParamValue)>); 10] = [
         (
             "motion-tile",
             vec![
@@ -458,6 +486,13 @@ fn distortions_hold_where_points_are_as_far_out_as_on_a_4k_frame() {
             ],
         ),
         ("wrap", vec![("to", point(61.0, 23.0))]),
+        (
+            "spherize",
+            vec![
+                ("radius", ParamValue::Number(70.0)),
+                ("center", point(90.0, 60.0)),
+            ],
+        ),
         (
             "mirror",
             vec![

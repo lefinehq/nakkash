@@ -5,7 +5,7 @@
 
 use nakkash_format::{Diagnostic, Kind, Result};
 
-use crate::{Decoder, Frame, Picture};
+use crate::{Decoder, Frame, Output};
 
 /// Decodes one clip's frames in order, keeping the last frame each one
 /// changes.
@@ -58,16 +58,16 @@ impl Decoder for Animation {
         self.pixels = opaque_black(self.width * self.height);
     }
 
-    fn decode(&mut self, sample: &[u8]) -> Result<Box<dyn Picture>> {
+    fn decode(&mut self, sample: &[u8]) -> Result<Output> {
         // Under 8 bytes, a frame changes nothing.
         if sample.len() >= 8 {
             self.apply(sample)?;
         }
-        Ok(Box::new(Frame {
+        Ok(Output::Own(Box::new(Frame {
             width: self.width as u32,
             height: self.height as u32,
             pixels: self.pixels.clone(),
-        }))
+        })))
     }
 }
 

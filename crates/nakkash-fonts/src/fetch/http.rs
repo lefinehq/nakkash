@@ -228,7 +228,7 @@ impl Http {
     }
 
     /// Where the answer to `method` on `url` is kept.
-    fn kept(&self, method: &str, url: &str) -> std::path::PathBuf {
+    pub(crate) fn kept(&self, method: &str, url: &str) -> std::path::PathBuf {
         let key = Sha256::of(format!("{method} {url}").as_bytes());
         self.cache.root().join("http").join(key.to_string())
     }

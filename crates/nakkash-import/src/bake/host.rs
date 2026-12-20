@@ -22,7 +22,7 @@
 //!   the time asked for is kept for the bake to evaluate first.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use nakkash_expr::{Host, Missing, NodeId, NodeKind, Select, Val};
 
@@ -42,6 +42,8 @@ enum Node {
     Comp(Comp),
     /// A layer.
     Layer(LayerInfo),
+    /// A footage item.
+    Footage(FootageInfo),
     /// A property group.
     Group,
     /// A property.
@@ -49,6 +51,9 @@ enum Node {
     /// An effect parameter the project leaves at its default, on a layer of
     /// the size given.
     Default(Box<Parameter>, [f64; 2]),
+    /// A layer's transform property the project leaves out at its rest,
+    /// with its value as an expression reads it.
+    Rest(Val),
 }
 
 /// What an expression reads of a comp.
@@ -76,9 +81,20 @@ struct LayerInfo {
     start_time: f64,
     stretch: f64,
     parent: Option<u32>,
+    source_item: Option<u32>,
     size: [f64; 2],
     /// Its source's size, if it has a composition or footage as one.
     source: Option<[f64; 2]>,
+}
+
+/// What an expression reads of a footage item.
+#[derive(Debug, Clone)]
+struct FootageInfo {
+    width: f64,
+    height: f64,
+    duration: f64,
+    frame_rate: f64,
+    pixel_aspect: f64,
 }
 
 /// One node with where it sits.
@@ -100,6 +116,23 @@ struct Entry {
     /// fewer than the project keeps: two of a 2D layer's anchor point,
     /// position and scale.
     components: Option<usize>,
+    /// What seeds its expression's random numbers ([`Host::seed`]): its
+    /// place among the nodes counted for seeds. Aids ([`Origin::Aid`]) are
+    /// not counted and hold none.
+    seed: Option<u32>,
+}
+
+/// Whether a node is counted for random seeds (D199).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Origin {
+    /// A comp, layer, group or property, and the rests of a layer's
+    /// transform and an effect's parameters: counted in the order they are
+    /// added, so each expression's seed is its place among them.
+    Counted,
+    /// Added only so that expressions can read it: footage sources and the
+    /// rests of omitted markers, vector, mask and repeater properties. It
+    /// holds no expression, and adding it changes no other node's seed.
+    Aid,
 }
 
 /// How many of an expression's units make one of the project's, per
@@ -114,6 +147,9 @@ pub(super) enum Baked {
     /// What its expression gives at every time: it read nothing that
     /// changes with time.
     Constant(Val),
+    /// An empty or comment-only expression: reads return the property's
+    /// own value under the expression.
+    Empty,
     /// It could not be evaluated, with why.
     Failed(String),
 }
@@ -158,10 +194,19 @@ pub(super) struct ProjectHost {
     entries: Vec<Entry>,
     /// The layer node of each layer id, per comp item id.
     layers: HashMap<(u32, u32), NodeId>,
+    /// The comp or footage node of each project item id.
+    sources: HashMap<u32, NodeId>,
+    /// How many nodes are counted for random seeds so far.
+    seeds: u32,
     /// The values of the properties with expressions, as baked so far.
     pub(super) baked: RefCell<HashMap<NodeId, Baked>>,
     /// The last value asked for that is not baked yet, and when.
     pub(super) demand: Cell<Option<(NodeId, f64)>>,
+    /// The property whose expression is running, innermost first.
+    pub(super) running: Cell<Option<NodeId>>,
+    /// The properties whose expressions read their own keys or the value
+    /// under them (`value`, `valueAtTime`, `key`, `numKeys`) in any run.
+    pub(super) own_reads: RefCell<HashSet<NodeId>>,
     /// The rectangles measured so far.
     layouts: Layouts,
     /// The rectangles read that [`ProjectHost::layouts`] lacks, in order.
@@ -199,16 +244,42 @@ impl ProjectHost {
                     index: 1,
                     unit: [1.0; 3],
                     components: None,
+                    seed: Some(0),
                 }],
+                seeds: 1,
                 layers: HashMap::new(),
+                sources: HashMap::new(),
                 baked: RefCell::new(HashMap::new()),
                 demand: Cell::new(None),
+                running: Cell::new(None),
+                own_reads: RefCell::new(HashSet::new()),
                 layouts: layouts.clone(),
                 asks: RefCell::new(Vec::new()),
                 asked: RefCell::new(BTreeSet::new()),
             },
             targets: Vec::new(),
         };
+        for item in &project.items {
+            let ItemKind::Footage(footage) = &item.kind else {
+                continue;
+            };
+            let info = FootageInfo {
+                width: f64::from(footage.width),
+                height: f64::from(footage.height),
+                duration: footage.duration,
+                frame_rate: footage.frame_rate,
+                pixel_aspect: footage.pixel_aspect,
+            };
+            let id = build.host.add_detached(
+                PROJECT,
+                Node::Footage(info),
+                "",
+                item.name.clone(),
+                1,
+                Origin::Aid,
+            );
+            build.host.sources.insert(item.id, id);
+        }
         let comps = project.items.iter().filter_map(|item| match &item.kind {
             ItemKind::Composition(comp) => Some((item, comp)),
             _ => None,
@@ -227,6 +298,7 @@ impl ProjectHost {
             let id = build
                 .host
                 .add(PROJECT, Node::Comp(info), "", item.name.clone(), n + 1);
+            build.host.sources.insert(item.id, id);
             for (i, layer) in comp.layers.iter().enumerate() {
                 let source = source_size(project, layer);
                 let size = source.unwrap_or([f64::from(comp.width), f64::from(comp.height)]);
@@ -239,6 +311,7 @@ impl ProjectHost {
                     start_time: layer.start_time,
                     stretch: layer.stretch,
                     parent: layer.parent,
+                    source_item: layer.source,
                     size,
                     source,
                 };
@@ -259,9 +332,50 @@ impl ProjectHost {
                         content: false,
                     },
                 );
+                let has_marker = layer.properties.children.iter().any(
+                    |child| matches!(child, Child::Property(p) if p.match_name == "ADBE Marker"),
+                );
+                if !has_marker {
+                    let index = build.host.entries[layer_id as usize].children.len() + 1;
+                    build.host.add_aid(
+                        layer_id,
+                        Node::Rest(Val::Marker(Box::default())),
+                        "ADBE Marker",
+                        "Marker".into(),
+                        index,
+                    );
+                }
             }
         }
         (build.host, build.targets)
+    }
+
+    fn add_detached(
+        &mut self,
+        up: NodeId,
+        node: Node,
+        match_name: &str,
+        name: String,
+        index: usize,
+        origin: Origin,
+    ) -> NodeId {
+        let id = NodeId::try_from(self.entries.len()).expect("fewer than 2^32 nodes");
+        let seed = (origin == Origin::Counted).then(|| {
+            self.seeds += 1;
+            self.seeds - 1
+        });
+        self.entries.push(Entry {
+            seed,
+            node,
+            up: Some(up),
+            children: Vec::new(),
+            match_name: match_name.to_owned(),
+            unit: [unit(match_name); 3],
+            components: None,
+            name,
+            index,
+        });
+        id
     }
 
     fn add(
@@ -272,17 +386,31 @@ impl ProjectHost {
         name: String,
         index: usize,
     ) -> NodeId {
-        let id = NodeId::try_from(self.entries.len()).expect("fewer than 2^32 nodes");
-        self.entries.push(Entry {
-            node,
-            up: Some(up),
-            children: Vec::new(),
-            match_name: match_name.to_owned(),
-            unit: [unit(match_name); 3],
-            components: None,
-            name,
-            index,
-        });
+        self.add_under(up, node, match_name, name, index, Origin::Counted)
+    }
+
+    /// Adds an aid ([`Origin::Aid`]) under `up`.
+    fn add_aid(
+        &mut self,
+        up: NodeId,
+        node: Node,
+        match_name: &str,
+        name: String,
+        index: usize,
+    ) -> NodeId {
+        self.add_under(up, node, match_name, name, index, Origin::Aid)
+    }
+
+    fn add_under(
+        &mut self,
+        up: NodeId,
+        node: Node,
+        match_name: &str,
+        name: String,
+        index: usize,
+        origin: Origin,
+    ) -> NodeId {
+        let id = self.add_detached(up, node, match_name, name, index, origin);
         self.entries[up as usize].children.push(id);
         id
     }
@@ -369,6 +497,126 @@ impl<'p> Build<'p> {
                 }
             }
         }
+        let on_layer = matches!(
+            self.host.entries[up as usize]
+                .up
+                .map(|u| &self.host.entries[u as usize].node),
+            Some(Node::Layer(_))
+        );
+        if group.match_name == "ADBE Transform Group" && on_layer {
+            self.transform_at_rest(up, group, index, at);
+        } else {
+            self.group_at_rest(up, group, index);
+        }
+    }
+
+    /// Adds under a vector or mask group the properties `group` leaves out
+    /// at their rest, plus an omitted transform group when a vector group
+    /// or repeater leaves it out altogether.
+    fn group_at_rest(&mut self, up: NodeId, group: &Group, index: usize) {
+        self.add_missing_rests(up, &group.match_name, Some(group), index);
+        let nested = match group.match_name.as_str() {
+            "ADBE Vector Group" => Some("ADBE Vector Transform Group"),
+            "ADBE Vector Filter - Repeater" => Some("ADBE Vector Repeater Transform"),
+            _ => None,
+        };
+        if let Some(sub_match) = nested
+            && !group
+                .children
+                .iter()
+                .any(|c| matches!(c, Child::Group(g) if g.match_name == sub_match))
+        {
+            let sub_index = self.host.entries[up as usize].children.len() + 1;
+            let name = display_name(sub_match).unwrap_or(sub_match).to_owned();
+            let sub_id = self
+                .host
+                .add_aid(up, Node::Group, sub_match, name, sub_index);
+            self.add_missing_rests(sub_id, sub_match, None, 0);
+        }
+    }
+
+    fn add_missing_rests(
+        &mut self,
+        up: NodeId,
+        match_name: &str,
+        group: Option<&Group>,
+        mut index: usize,
+    ) {
+        for (prop_match, value) in group_rests(match_name) {
+            let present = group.is_some_and(|g| {
+                g.children
+                    .iter()
+                    .any(|c| matches!(c, Child::Property(p) if p.match_name == *prop_match))
+            });
+            if present {
+                continue;
+            }
+            index += 1;
+            let name = display_name(prop_match).unwrap_or(prop_match).to_owned();
+            self.host
+                .add_aid(up, Node::Rest(value), prop_match, name, index);
+        }
+    }
+
+    /// Adds under a layer's transform `up` the properties `group` leaves
+    /// out at their rest, each holding the value the map writes for it
+    /// ([`crate::map`]): `transform.anchorPoint` and the rest read the
+    /// layer's own transform whether the project stores it or not.
+    fn transform_at_rest(&mut self, up: NodeId, group: &Group, mut index: usize, at: At<'p>) {
+        let three_d = !planar(at.layer, "ADBE Position");
+        let depth = |v: [f64; 2], z: f64| match three_d {
+            true => Val::Vector(vec![v[0], v[1], z]),
+            false => Val::Vector(v.to_vec()),
+        };
+        // A null's anchor rests at its top-left corner; a layer with a
+        // source, at the source's centre.
+        let anchor = match at.source {
+            Some([width, height]) if !at.layer.switches.null => [width / 2.0, height / 2.0],
+            _ => [0.0, 0.0],
+        };
+        let centre = [
+            f64::from(at.comp.width) / 2.0,
+            f64::from(at.comp.height) / 2.0,
+        ];
+        let mut rests = vec![
+            ("ADBE Anchor Point", depth(anchor, 0.0)),
+            ("ADBE Position", depth(centre, 0.0)),
+            ("ADBE Scale", depth([100.0, 100.0], 100.0)),
+            ("ADBE Rotate Z", Val::Number(0.0)),
+            ("ADBE Opacity", Val::Number(100.0)),
+        ];
+        if three_d {
+            rests.extend([
+                ("ADBE Orientation", Val::Vector(vec![0.0; 3])),
+                ("ADBE Rotate X", Val::Number(0.0)),
+                ("ADBE Rotate Y", Val::Number(0.0)),
+            ]);
+        }
+        let stored = |match_name: &str| {
+            group
+                .children
+                .iter()
+                .any(|c| matches!(c, Child::Property(p) if p.match_name == match_name))
+        };
+        for (match_name, value) in rests {
+            if stored(match_name) {
+                continue;
+            }
+            index += 1;
+            let name = display_name(match_name).unwrap_or(match_name).to_owned();
+            // Only the position itself says whether it is separated: parts
+            // stored beside a position the project leaves out are not read,
+            // and the layer rests at its composition's centre, as the map
+            // places it (D273). That rest is added for reading alone, so it
+            // is an aid and moves no seed (D199).
+            if match_name == "ADBE Position" && stored("ADBE Position_0") {
+                self.host
+                    .add_aid(up, Node::Rest(value), match_name, name, index);
+            } else {
+                self.host
+                    .add(up, Node::Rest(value), match_name, name, index);
+            }
+        }
     }
 
     fn property(
@@ -431,6 +679,25 @@ fn source_size(project: &Project, layer: &Layer) -> Option<[f64; 2]> {
 }
 
 impl ProjectHost {
+    /// Whether `property` holds one value at every time under any expression.
+    fn own_constant(&self, node: NodeId, property: &Property) -> bool {
+        if property.separated && property.match_name == "ADBE Position" {
+            self.parts(node)
+                .iter()
+                .all(|&part| self.constant(part, false))
+        } else {
+            matches!(property.value, Stream::Static(_))
+        }
+    }
+
+    /// Notes a read of `node`'s keys, which counts as its own when its
+    /// expression is the one running.
+    fn read_keys(&self, node: NodeId) {
+        if self.running.get() == Some(node) {
+            self.own_reads.borrow_mut().insert(node);
+        }
+    }
+
     /// How many of an expression's units make one of the project's in each
     /// component of `node`'s value.
     pub(super) fn unit(&self, node: NodeId) -> Unit {
@@ -531,13 +798,25 @@ impl ProjectHost {
     }
 }
 
-/// How many of an expression's units make one of the project's: a layer's
-/// scale and opacity are percent to an expression and fractions in the file.
+/// The properties whose units differ between an expression and the file:
+/// how many of an expression's units make one of the project's. A layer's
+/// scale and opacity and a mask's opacity are percent to an expression and
+/// fractions in the file; Glow Threshold is percent to an expression, as
+/// the original shows it, and 0 to 255 in the file (D157).
+const EXPRESSION_UNITS: &[(&str, f64)] = &[
+    ("ADBE Scale", 100.0),
+    ("ADBE Opacity", 100.0),
+    ("ADBE Mask Opacity", 100.0),
+    ("ADBE Glo2-0002", 100.0 / 255.0),
+];
+
+/// How many of an expression's units make one of the project's
+/// ([`EXPRESSION_UNITS`]); 1 for every other property.
 fn unit(match_name: &str) -> f64 {
-    match match_name {
-        "ADBE Scale" | "ADBE Opacity" => 100.0,
-        _ => 1.0,
-    }
+    EXPRESSION_UNITS
+        .iter()
+        .find(|(name, _)| *name == match_name)
+        .map_or(1.0, |(_, unit)| *unit)
 }
 
 /// A project value as an expression reads it, each component scaled by
@@ -626,6 +905,13 @@ fn display_name(match_name: &str) -> Option<&'static str> {
         "ADBE Vector Skew Axis" => "Skew Axis",
         "ADBE Vector Fill Color" | "ADBE Vector Stroke Color" => "Color",
         "ADBE Vector Stroke Width" => "Stroke Width",
+        "ADBE Vector Stroke Line Cap" => "Line Cap",
+        "ADBE Vector Stroke Line Join" => "Line Join",
+        "ADBE Vector Stroke Miter Limit" => "Miter Limit",
+        "ADBE Vector Grad Start Pt" => "Start Point",
+        "ADBE Vector Grad End Pt" => "End Point",
+        "ADBE Vector Grad HiLite Length" => "Highlight Length",
+        "ADBE Vector Grad HiLite Angle" => "Highlight Angle",
         "ADBE Vector Rect Size" | "ADBE Vector Ellipse Size" => "Size",
         "ADBE Vector Rect Position"
         | "ADBE Vector Ellipse Position"
@@ -720,6 +1006,19 @@ fn attribute_match_names(name: &str) -> Option<&'static [&'static str]> {
         "skewAxis" => &["ADBE Vector Skew Axis"],
         "color" => &["ADBE Vector Fill Color", "ADBE Vector Stroke Color"],
         "strokeWidth" => &["ADBE Vector Stroke Width"],
+        "lineCap" => &["ADBE Vector Stroke Line Cap"],
+        "lineJoin" => &[
+            "ADBE Vector Stroke Line Join",
+            "ADBE Vector Offset Line Join",
+        ],
+        "miterLimit" => &[
+            "ADBE Vector Stroke Miter Limit",
+            "ADBE Vector Offset Miter Limit",
+        ],
+        "startPoint" => &["ADBE Vector Grad Start Pt"],
+        "endPoint" => &["ADBE Vector Grad End Pt"],
+        "highlightLength" => &["ADBE Vector Grad HiLite Length"],
+        "highlightAngle" => &["ADBE Vector Grad HiLite Angle"],
         "size" => &["ADBE Vector Rect Size", "ADBE Vector Ellipse Size"],
         "roundness" => &["ADBE Vector Rect Roundness"],
         "type" => &["ADBE Vector Star Type"],
@@ -733,10 +1032,9 @@ fn attribute_match_names(name: &str) -> Option<&'static [&'static str]> {
         "end" => &["ADBE Vector Trim End"],
         "offset" => &["ADBE Vector Trim Offset", "ADBE Vector Repeater Offset"],
         "amount" => &["ADBE Vector Offset Amount"],
-        "lineJoin" => &["ADBE Vector Offset Line Join"],
-        "miterLimit" => &["ADBE Vector Offset Miter Limit"],
         "radius" => &["ADBE Vector RoundCorner Radius"],
         "copies" => &["ADBE Vector Repeater Copies", "ADBE Vector Offset Copies"],
+        "composite" => &["ADBE Vector Repeater Order"],
         "startOpacity" => &["ADBE Vector Repeater Opacity 1"],
         "endOpacity" => &["ADBE Vector Repeater Opacity 2"],
         "copyOffset" => &["ADBE Vector Offset Copy Offset"],
@@ -748,9 +1046,119 @@ fn attribute_match_names(name: &str) -> Option<&'static [&'static str]> {
     })
 }
 
+/// Default rest values (in expression units) for omitted properties of vector
+/// and mask groups.
+fn group_rests(match_name: &str) -> Vec<(&'static str, Val)> {
+    let num = Val::Number;
+    let vec2 = |x, y| Val::Vector(vec![x, y]);
+    let color = |r, g, b, a| Val::Vector(vec![r, g, b, a]);
+    match match_name {
+        "ADBE Vector Transform Group" => vec![
+            ("ADBE Vector Anchor", vec2(0.0, 0.0)),
+            ("ADBE Vector Position", vec2(0.0, 0.0)),
+            ("ADBE Vector Scale", vec2(100.0, 100.0)),
+            ("ADBE Vector Skew", num(0.0)),
+            ("ADBE Vector Skew Axis", num(0.0)),
+            ("ADBE Vector Rotation", num(0.0)),
+            ("ADBE Vector Group Opacity", num(100.0)),
+        ],
+        "ADBE Vector Shape - Rect" => vec![
+            ("ADBE Vector Rect Size", vec2(100.0, 100.0)),
+            ("ADBE Vector Rect Position", vec2(0.0, 0.0)),
+            ("ADBE Vector Rect Roundness", num(0.0)),
+        ],
+        "ADBE Vector Shape - Ellipse" => vec![
+            ("ADBE Vector Ellipse Size", vec2(100.0, 100.0)),
+            ("ADBE Vector Ellipse Position", vec2(0.0, 0.0)),
+        ],
+        "ADBE Vector Shape - Star" => vec![
+            ("ADBE Vector Star Type", num(1.0)),
+            ("ADBE Vector Star Points", num(5.0)),
+            ("ADBE Vector Star Position", vec2(0.0, 0.0)),
+            ("ADBE Vector Star Rotation", num(0.0)),
+            ("ADBE Vector Star Inner Radius", num(50.0)),
+            ("ADBE Vector Star Outer Radius", num(100.0)),
+            ("ADBE Vector Star Inner Roundess", num(0.0)),
+            ("ADBE Vector Star Outer Roundess", num(0.0)),
+        ],
+        "ADBE Vector Graphic - Fill" => vec![
+            ("ADBE Vector Fill Color", color(1.0, 0.0, 0.0, 1.0)),
+            ("ADBE Vector Fill Opacity", num(100.0)),
+        ],
+        "ADBE Vector Graphic - Stroke" => vec![
+            ("ADBE Vector Stroke Color", color(1.0, 1.0, 1.0, 1.0)),
+            ("ADBE Vector Stroke Opacity", num(100.0)),
+            ("ADBE Vector Stroke Width", num(2.0)),
+            ("ADBE Vector Stroke Line Cap", num(1.0)),
+            ("ADBE Vector Stroke Line Join", num(1.0)),
+            ("ADBE Vector Stroke Miter Limit", num(4.0)),
+        ],
+        "ADBE Vector Graphic - G-Fill" => vec![
+            ("ADBE Vector Grad Start Pt", vec2(0.0, 0.0)),
+            ("ADBE Vector Grad End Pt", vec2(100.0, 0.0)),
+            ("ADBE Vector Grad HiLite Length", num(0.0)),
+            ("ADBE Vector Grad HiLite Angle", num(0.0)),
+            ("ADBE Vector Fill Opacity", num(100.0)),
+        ],
+        "ADBE Vector Graphic - G-Stroke" => vec![
+            ("ADBE Vector Grad Start Pt", vec2(0.0, 0.0)),
+            ("ADBE Vector Grad End Pt", vec2(100.0, 0.0)),
+            ("ADBE Vector Grad HiLite Length", num(0.0)),
+            ("ADBE Vector Grad HiLite Angle", num(0.0)),
+            ("ADBE Vector Stroke Opacity", num(100.0)),
+            ("ADBE Vector Stroke Width", num(2.0)),
+            ("ADBE Vector Stroke Line Cap", num(1.0)),
+            ("ADBE Vector Stroke Line Join", num(1.0)),
+            ("ADBE Vector Stroke Miter Limit", num(4.0)),
+        ],
+        "ADBE Vector Filter - Trim" => vec![
+            ("ADBE Vector Trim Start", num(0.0)),
+            ("ADBE Vector Trim End", num(100.0)),
+            ("ADBE Vector Trim Offset", num(0.0)),
+        ],
+        "ADBE Vector Filter - RC" => vec![("ADBE Vector RoundCorner Radius", num(10.0))],
+        "ADBE Vector Filter - Repeater" => vec![
+            ("ADBE Vector Repeater Copies", num(3.0)),
+            ("ADBE Vector Repeater Offset", num(0.0)),
+            ("ADBE Vector Repeater Order", num(1.0)),
+        ],
+        "ADBE Vector Repeater Transform" => vec![
+            ("ADBE Vector Repeater Anchor", vec2(0.0, 0.0)),
+            ("ADBE Vector Repeater Position", vec2(0.0, 0.0)),
+            ("ADBE Vector Repeater Scale", vec2(100.0, 100.0)),
+            ("ADBE Vector Repeater Rotation", num(0.0)),
+            ("ADBE Vector Repeater Opacity 1", num(100.0)),
+            ("ADBE Vector Repeater Opacity 2", num(100.0)),
+        ],
+        "ADBE Vector Filter - Zigzag" => vec![
+            ("ADBE Vector Zigzag Size", num(10.0)),
+            ("ADBE Vector Zigzag Detail", num(10.0)),
+            ("ADBE Vector Zigzag Points", num(1.0)),
+        ],
+        "ADBE Vector Filter - Offset" => vec![
+            ("ADBE Vector Offset Amount", num(10.0)),
+            ("ADBE Vector Offset Line Join", num(1.0)),
+            ("ADBE Vector Offset Miter Limit", num(4.0)),
+            ("ADBE Vector Offset Copies", num(1.0)),
+            ("ADBE Vector Offset Copy Offset", num(0.0)),
+        ],
+        "ADBE Mask Atom" => vec![
+            ("ADBE Mask Feather", vec2(0.0, 0.0)),
+            ("ADBE Mask Opacity", num(100.0)),
+            ("ADBE Mask Offset", num(0.0)),
+        ],
+        _ => Vec::new(),
+    }
+}
+
 impl Host for ProjectHost {
     fn project(&self) -> NodeId {
         PROJECT
+    }
+
+    fn seed(&self, node: NodeId) -> u64 {
+        let seed = self.entries.get(node as usize).and_then(|e| e.seed);
+        u64::from(seed.unwrap_or(node))
     }
 
     fn kind(&self, node: NodeId) -> NodeKind {
@@ -758,8 +1166,8 @@ impl Host for ProjectHost {
             Some(Node::Project) | None => NodeKind::Project,
             Some(Node::Comp(_)) => NodeKind::Comp,
             Some(Node::Layer(_)) => NodeKind::Layer,
-            Some(Node::Group) => NodeKind::Group,
-            Some(Node::Property(_) | Node::Default(..)) => NodeKind::Property,
+            Some(Node::Group | Node::Footage(_)) => NodeKind::Group,
+            Some(Node::Property(_) | Node::Default(..) | Node::Rest(_)) => NodeKind::Property,
         }
     }
 
@@ -787,11 +1195,14 @@ impl Host for ProjectHost {
         let Node::Layer(layer) = &self.entries.get(node as usize)?.node else {
             return None;
         };
-        let Node::Comp(comp) = &self.entries[self.comp_of(node)? as usize].node else {
-            return None;
-        };
         match name {
-            "parent" => self.layers.get(&(comp.item, layer.parent?)).copied(),
+            "parent" => {
+                let Node::Comp(comp) = &self.entries[self.comp_of(node)? as usize].node else {
+                    return None;
+                };
+                self.layers.get(&(comp.item, layer.parent?)).copied()
+            }
+            "source" => self.sources.get(&layer.source_item?).copied(),
             _ => None,
         }
     }
@@ -805,7 +1216,22 @@ impl Host for ProjectHost {
         let number = |n: f64| Some(Val::Number(n));
         match (&entry.node, name) {
             (Node::Project, _) => None,
-            (Node::Comp(_) | Node::Layer(_), "name") => Some(Val::Text(entry.name.clone())),
+            (Node::Comp(_) | Node::Layer(_) | Node::Footage(_), "name") => {
+                Some(Val::Text(entry.name.clone()))
+            }
+            (Node::Footage(footage), _) => match name {
+                "width" => number(footage.width),
+                "height" => number(footage.height),
+                "duration" => number(footage.duration),
+                "pixelAspect" => number(footage.pixel_aspect),
+                "frameRate" => number(footage.frame_rate),
+                "frameDuration" => number(if footage.frame_rate > 0.0 {
+                    1.0 / footage.frame_rate
+                } else {
+                    0.0
+                }),
+                _ => None,
+            },
             (Node::Comp(comp), _) => match name {
                 "width" => number(comp.width),
                 "height" => number(comp.height),
@@ -848,6 +1274,9 @@ impl Host for ProjectHost {
             .ok_or_else(|| Missing::Unknown("a node the project does not have".into()))?;
         match &entry.node {
             Node::Property(property) => {
+                if own {
+                    self.own_reads.borrow_mut().insert(node);
+                }
                 let expression = property.expression.as_ref().is_some_and(|e| e.enabled);
                 if !own && expression {
                     match self.baked.borrow().get(&node) {
@@ -857,6 +1286,7 @@ impl Host for ProjectHost {
                             }
                         }
                         Some(Baked::Constant(value)) => return Ok(value.clone()),
+                        Some(Baked::Empty) => return self.own_value(node, property, time),
                         // The bake says why it failed.
                         Some(Baked::Failed(_)) | None => {}
                     }
@@ -866,6 +1296,7 @@ impl Host for ProjectHost {
                 self.own_value(node, property, time)
             }
             Node::Default(parameter, size) => default_val(parameter, *size),
+            Node::Rest(value) => Ok(value.clone()),
             _ => Err(Missing::Unknown(
                 "the value of something that is not a property".into(),
             )),
@@ -877,16 +1308,16 @@ impl Host for ProjectHost {
             Some(Node::Property(property)) => {
                 let expression = property.expression.as_ref().is_some_and(|e| e.enabled);
                 if !own && expression {
-                    matches!(self.baked.borrow().get(&node), Some(Baked::Constant(_)))
-                } else if property.separated && property.match_name == "ADBE Position" {
-                    self.parts(node)
-                        .iter()
-                        .all(|&part| self.constant(part, false))
+                    match self.baked.borrow().get(&node) {
+                        Some(Baked::Constant(_)) => true,
+                        Some(Baked::Empty) => self.own_constant(node, property),
+                        _ => false,
+                    }
                 } else {
-                    matches!(property.value, Stream::Static(_))
+                    self.own_constant(node, property)
                 }
             }
-            Some(Node::Default(..)) => true,
+            Some(Node::Default(..) | Node::Rest(_)) => true,
             _ => false,
         }
     }
@@ -932,6 +1363,7 @@ impl Host for ProjectHost {
     }
 
     fn key_count(&self, node: NodeId) -> usize {
+        self.read_keys(node);
         match self.entries.get(node as usize).map(|e| &e.node) {
             Some(Node::Property(property)) => match &property.value {
                 Stream::Animated(keys) => keys.len(),
@@ -942,6 +1374,7 @@ impl Host for ProjectHost {
     }
 
     fn key(&self, node: NodeId, n: usize) -> Option<(f64, Val)> {
+        self.read_keys(node);
         let Some(Node::Property(property)) = self.entries.get(node as usize).map(|e| &e.node)
         else {
             return None;

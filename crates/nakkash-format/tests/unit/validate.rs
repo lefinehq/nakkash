@@ -680,14 +680,18 @@ fn overrides_set_keys_over_the_inner_layer_of_one_instance() {
     };
     // A layer without overrides draws the composition every such layer shares.
     assert_eq!(drawn(first).instance, None);
-    let inner = drawn(second).instance.as_ref().expect("an instance");
+    let inner = &drawn(second).instance.as_ref().expect("an instance").layers;
     assert_eq!(words(&inner[1]), "Sale");
     assert_eq!(inner[0].fill, [1.0, 0.0, 0.0, 1.0]);
     // The composition itself does not change.
     assert_eq!(words(&d.scene().comps[0].layers[1]), "Shared");
     // Deeper addresses go on as the inner `comp` layer's own overrides.
-    let label = &drawn(deep).instance.as_ref().expect("an instance")[0];
-    let title = &drawn(label).instance.as_ref().expect("an inner instance")[1];
+    let label = &drawn(deep).instance.as_ref().expect("an instance").layers[0];
+    let title = &drawn(label)
+        .instance
+        .as_ref()
+        .expect("an inner instance")
+        .layers[1];
     assert_eq!(words(title), "Deep");
 }
 
@@ -896,4 +900,344 @@ fn compositions_keep_their_own_shutter_and_layers_ask_for_motion_blur() {
 /// A scene of one rect layer with `keys` at the top level.
 fn scene_with(keys: &str) -> String {
     format!(r#"{{"nakkash":1,"dur":"1s",{keys},"layers":[{{"id":"a","rect":"1x1"}}]}}"#)
+}
+
+/// A closed key whose closing point rounds off its start, and one that
+/// ends on its start: read alone, the first keeps a vertex the second
+/// joins to its first.
+const ROUNDED: &str = r#"[[0,"M10,0 C20,0 20,10 10,10 C0,10 0,0.1 10,0.1 Z"],[9,"M240,0 C480,0 480,240 240,240 C0,240 0,0 240,0 Z"]]"#;
+
+/// The vertex count of each key of the one path track of the scene's
+/// first layer: its first mask's, or its first shape's.
+fn key_counts(json: &str) -> Vec<usize> {
+    let d = doc(json);
+    let layer = &d.scene().root.layers[0];
+    let item = match &layer.content {
+        Content::Shapes(items) => &items[0],
+        _ => &layer.mask[0],
+    };
+    item.anim[0]
+        .keys
+        .iter()
+        .map(|key| key.value.set().unwrap().as_path().unwrap().len())
+        .collect()
+}
+
+#[rstest::rstest]
+// The finding's repro, `path-rounding.json`.
+#[case::mask(format!(
+    r##"{{"nakkash":1,"size":"400x400","fps":30,"dur":"10f","bg":"#FFFFFF","layers":[{{"id":"r","rect":"400x400","fill":"#000000","anchor":[0,0],"position":[0,0],"mask":[{{"mask":"M10,0 C20,0 20,10 10,10 C0,10 0,0.1 10,0.1 Z","anim":{{"path":{ROUNDED}}}}}]}}]}}"##
+), [3, 2])]
+#[case::shape(scene(&format!(
+    r#"{{"id":"s","shapes":[{{"path":"M10,0 L20,0 Z","anim":{{"path":{ROUNDED}}}}}]}}"#
+)), [3, 2])]
+#[case::two_vertices_apart(
+    scene(r#"{"id":"s","shapes":[{"path":"M0,0 L10,0 Z","anim":{"path":[[0,"M0,0 L10,0 Z"],[9,"M0,0 L10,0 L10,10 L0,10 Z"]]}}]}"#),
+    [2, 4]
+)]
+#[case::open_and_closed(
+    scene(r#"{"id":"s","shapes":[{"path":"M0,0 L10,0 Z","anim":{"path":[[0,"M0,0 L10,0"],[9,"M0,0 L10,0 L10,10 Z"]]}}]}"#),
+    [2, 3]
+)]
+fn path_keys_of_different_vertex_counts_and_closures_are_kept_as_written(
+    #[case] json: String,
+    #[case] counts: [usize; 2],
+) {
+    assert_eq!(key_counts(&json), counts);
+}
+
+#[rstest::rstest]
+#[case::to_none(r#"[[0,"M0,0 L10,0 Z"],[9,""]]"#, "s.shapes[0].anim.path[1]")]
+#[case::from_none(r#"[[0,""],[5,""],[9,"M0,0 L10,0"]]"#, "s.shapes[0].anim.path[2]")]
+fn path_keys_with_and_without_vertices_are_refused(#[case] keys: &str, #[case] place: &str) {
+    let json = scene(&format!(
+        r#"{{"id":"s","shapes":[{{"path":"M0,0 L10,0 Z","anim":{{"path":{keys}}}}}]}}"#
+    ));
+    assert_eq!(fails(&json), at(Kind::Invalid, place));
+}
+
+/// A value of the written form of each key of [`crate::ONLY_ON`].
+fn only_on_value(key: &str) -> &'static str {
+    match key {
+        "fill" => r##""#FFFFFF""##,
+        "overrides" => r#"{"t":{"opacity":0.5}}"#,
+        "crop" => "[0,0,10,10]",
+        "fit" => r#""shrink""#,
+        "box" => "[100,50]",
+        "cutout" => r#"{"prompts":[{"frame":0,"box":[0,0,10,10]}]}"#,
+        "tracks" => r#"[{"id":"a","corners":[[0,0],[1,0],[1,1],[0,1]]}]"#,
+        "font" => r#""Inter 20""#,
+        "style" => r#"{"tracking":20}"#,
+        "runs" | "paragraphs" | "animate" => "[]",
+        "ik" => r#""goal""#,
+        "falloff" => r#""smooth""#,
+        _ => "true",
+    }
+}
+
+#[test]
+fn a_key_only_some_contents_take_is_refused_on_any_other() {
+    for only in crate::ONLY_ON {
+        assert!(crate::LAYER_KEYS.contains(&only.key), "{}", only.key);
+        assert!(
+            only.contents
+                .iter()
+                .all(|c| crate::CONTENT_KEYS.contains(c)),
+            "{}",
+            only.key
+        );
+        let json = format!(
+            r#"{{"nakkash":1,"dur":"1s","layers":[{{"id":"p","pivot":true,"{}":{}}}]}}"#,
+            only.key,
+            only_on_value(only.key)
+        );
+        let e = err(&json);
+        assert_eq!(e.kind, Kind::Conflict, "{}: {e}", only.key);
+        assert!(
+            e.message
+                .contains(&format!("`{}` only applies to", only.key)),
+            "{e}"
+        );
+    }
+}
+
+#[test]
+fn a_filter_layer_is_held_only_to_the_rows_that_say_so() {
+    for only in crate::ONLY_ON {
+        let json = format!(
+            r#"{{"nakkash":1,"dur":"1s","layers":[{{"id":"f","fx":[{{"gaussian-blur":4}}],"{}":{}}}]}}"#,
+            only.key,
+            only_on_value(only.key)
+        );
+        let refused = parse_document(&json)
+            .err()
+            .is_some_and(|e| e.message.contains("only applies to"));
+        assert_eq!(refused, only.on_filter, "{}", only.key);
+    }
+}
+
+#[test]
+fn a_played_row_is_refused_on_every_content_but_its_own() {
+    use crate::property::Prop;
+    // A layer of each content that needs no file, and audio, whose file
+    // validation does not open.
+    let layers = [
+        ("text", r#""text":"Hi""#),
+        ("rect", r#""rect":"10x10""#),
+        ("shapes", r#""shapes":[{"rect":[4,4]}]"#),
+        ("comp", r#""comp":"c""#),
+        ("pivot", r#""pivot":true"#),
+        ("camera", r#""camera":true"#),
+        ("audio", r#""audio":"a.wav""#),
+    ];
+    for (prop, contents) in Prop::PLAYED {
+        for (content, written) in layers {
+            let json = format!(
+                r#"{{"nakkash":1,"dur":"1s","comps":{{"c":{{"size":"10x10","dur":"1s","layers":[]}}}},"layers":[{{"id":"l",{written},"{}":1}}]}}"#,
+                prop.name()
+            );
+            let refused = parse_document(&json).err().is_some_and(|e| {
+                e.message
+                    .contains(&format!("`{}` only applies to", prop.name()))
+            });
+            assert_eq!(
+                refused,
+                !contents.contains(&content),
+                "{} on {content}",
+                prop.name()
+            );
+        }
+    }
+}
+
+#[test]
+fn collapse_applies_to_comp_shapes_and_text_layers_alone() {
+    // A collapsed composition draws into its canvas (D54); a collapsed
+    // shape or text layer runs its effects there (D120). Other contents
+    // have no drawing of their own to collapse.
+    let layers = [
+        ("comp", r#""comp":"c""#, true),
+        ("shapes", r#""shapes":[{"rect":[4,4]}]"#, true),
+        ("text", r#""text":"Hi""#, true),
+        ("rect", r#""rect":"10x10""#, false),
+        ("pivot", r#""pivot":true"#, false),
+    ];
+    for (content, written, takes) in layers {
+        let json = format!(
+            r#"{{"nakkash":1,"dur":"1s","comps":{{"c":{{"size":"10x10","dur":"1s","layers":[]}}}},"layers":[{{"id":"l",{written},"collapse":true}}]}}"#
+        );
+        match takes {
+            true => assert!(doc(&json).scene().root.layers[0].collapse, "{content}"),
+            false => assert!(
+                err(&json)
+                    .message
+                    .contains("`collapse` only applies to `comp` or `shapes` or `text` layers"),
+                "{content}"
+            ),
+        }
+    }
+}
+
+/// A layer's `auto-orient` ([D129]): `off` when left out, `path` on any
+/// layer, `camera` on a plane in 3D space.
+#[rstest::rstest]
+#[case::left_out("", crate::AutoOrient::Off)]
+#[case::path_on_a_flat_layer(r#","auto-orient":"path""#, crate::AutoOrient::Path)]
+#[case::camera_on_a_3d_layer(r#","3d":true,"auto-orient":"camera""#, crate::AutoOrient::Camera)]
+fn a_layer_reads_how_it_turns_by_itself(#[case] keys: &str, #[case] want: crate::AutoOrient) {
+    let scene = crate::parse_document(&format!(
+        r#"{{"nakkash":1,"dur":"1s","layers":[{{"id":"a","rect":"1x1"{keys}}}]}}"#
+    ))
+    .unwrap();
+    assert_eq!(scene.scene().root.layers[0].auto_orient, want);
+}
+
+#[rstest::rstest]
+#[case::unknown(r#""rect":"1x1","auto-orient":"spin""#, Kind::UnknownName)]
+#[case::camera_on_a_flat_layer(r#""rect":"1x1","auto-orient":"camera""#, Kind::Conflict)]
+#[case::camera_on_a_camera(r#""camera":true,"auto-orient":"camera""#, Kind::Conflict)]
+#[case::path_on_an_aimed_camera(
+    r#""camera":true,"target":[0,0],"auto-orient":"path""#,
+    Kind::Conflict
+)]
+fn a_turn_the_layer_cannot_take_is_refused(#[case] keys: &str, #[case] kind: Kind) {
+    let error = crate::parse_document(&format!(
+        r#"{{"nakkash":1,"dur":"1s","layers":[{{"id":"a",{keys}}}]}}"#
+    ))
+    .unwrap_err();
+    assert_eq!(error.kind, kind);
+    assert_eq!(
+        error.path.as_ref().map(ToString::to_string).as_deref(),
+        Some("a.auto-orient")
+    );
+    assert!(error.expected.is_some());
+}
+
+#[test]
+fn a_camera_may_turn_along_its_path() {
+    let scene = crate::parse_document(
+        r#"{"nakkash":1,"dur":"1s","layers":[{"id":"cam","camera":true,"auto-orient":"path"}]}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        scene.scene().root.layers[0].auto_orient,
+        crate::AutoOrient::Path
+    );
+}
+
+/// A layer's `check` ([D132]): none when left out, else the rules it
+/// names, in rule order, each once.
+#[rstest::rstest]
+#[case::left_out("", &[])]
+#[case::empty(r#","check":{}"#, &[])]
+#[case::two(
+    r#","check":{"contrast":"intended","offscreen":"intended"}"#,
+    &[crate::CheckRule::Offscreen, crate::CheckRule::Contrast]
+)]
+#[case::text_hold(r#","check":{"text_hold":"intended"}"#, &[crate::CheckRule::TextHold])]
+fn a_layer_reads_what_it_breaks_on_purpose(#[case] keys: &str, #[case] want: &[crate::CheckRule]) {
+    let scene = crate::parse_document(&format!(
+        r#"{{"nakkash":1,"dur":"1s","layers":[{{"id":"a","rect":"1x1"{keys}}}]}}"#
+    ))
+    .unwrap();
+    assert_eq!(scene.scene().root.layers[0].intended, want);
+}
+
+#[rstest::rstest]
+#[case::not_an_object(r#"["offscreen"]"#, Kind::WrongType, "a.check")]
+#[case::unknown_rule(r#"{"offscren":"intended"}"#, Kind::UnknownName, "a.check.offscren")]
+#[case::a_scene_rule(r#"{"crowd":"intended"}"#, Kind::UnknownName, "a.check.crowd")]
+#[case::not_intended(r#"{"offscreen":true}"#, Kind::UnknownName, "a.check.offscreen")]
+fn a_check_the_layer_cannot_hold_is_refused(
+    #[case] check: &str,
+    #[case] kind: Kind,
+    #[case] path: &str,
+) {
+    let error = crate::parse_document(&format!(
+        r#"{{"nakkash":1,"dur":"1s","layers":[{{"id":"a","rect":"1x1","check":{check}}}]}}"#
+    ))
+    .unwrap_err();
+    assert_eq!(error.kind, kind);
+    assert_eq!(
+        error.path.as_ref().map(ToString::to_string).as_deref(),
+        Some(path)
+    );
+    assert!(error.expected.is_some());
+}
+
+/// Cameras for the tests of `seen-by` and `hidden-from` ([D133]), then
+/// the layer under test.
+fn shot(keys: &str) -> String {
+    format!(
+        r#"{{"nakkash":1,"dur":"1s","layers":[
+            {{"id":"top","camera":true}},{{"id":"side","camera":true}},{{"id":"box","rect":"1x1"}},
+            {{"id":"a",{keys}}}]}}"#
+    )
+}
+
+#[rstest::rstest]
+#[case::left_out(r#""rect":"1x1""#, crate::Cameras::All)]
+#[case::seen_by(r#""rect":"1x1","seen-by":["side","top"]"#, crate::Cameras::Only(vec!["side".into(), "top".into()]))]
+#[case::hidden_from(r#""text":"a","hidden-from":["top"]"#, crate::Cameras::Except(vec!["top".into()]))]
+fn a_layer_reads_the_cameras_it_is_seen_through(#[case] keys: &str, #[case] want: crate::Cameras) {
+    let scene = crate::parse_document(&shot(keys)).unwrap();
+    assert_eq!(scene.scene().root.layers[3].cameras, want);
+}
+
+#[rstest::rstest]
+#[case::not_a_list(r#""rect":"1x1","seen-by":"top""#, Kind::WrongType, "a.seen-by")]
+#[case::empty(r#""rect":"1x1","seen-by":[]"#, Kind::WrongType, "a.seen-by")]
+#[case::twice(
+    r#""rect":"1x1","hidden-from":["top","top"]"#,
+    Kind::Invalid,
+    "a.hidden-from"
+)]
+#[case::both(
+    r#""rect":"1x1","seen-by":["top"],"hidden-from":["side"]"#,
+    Kind::Conflict,
+    "a.hidden-from"
+)]
+#[case::unknown(r#""rect":"1x1","seen-by":["front"]"#, Kind::UnknownName, "a.seen-by")]
+#[case::not_a_camera(r#""rect":"1x1","seen-by":["box"]"#, Kind::Invalid, "a.seen-by")]
+#[case::on_a_camera(
+    r#""camera":true,"hidden-from":["top"]"#,
+    Kind::Conflict,
+    "a.hidden-from"
+)]
+fn cameras_the_layer_cannot_be_seen_through_are_refused(
+    #[case] keys: &str,
+    #[case] kind: Kind,
+    #[case] path: &str,
+) {
+    let error = crate::parse_document(&shot(keys)).unwrap_err();
+    assert_eq!(error.kind, kind, "{error:?}");
+    assert_eq!(
+        error.path.as_ref().map(ToString::to_string).as_deref(),
+        Some(path)
+    );
+    assert!(error.expected.is_some());
+}
+
+#[test]
+fn camera_depth_of_field_rows_are_camera_only_and_do_not_enable_aim() {
+    let ok = r#"{"nakkash":1,"size":"100x100","fps":10,"dur":"1s","layers":[
+        {"id":"cam","camera":true,"focus-distance":800,"aperture":50,"blur-level":1.2,
+         "anim":{"focus-distance":"800 -> 1200 @0-10f","aperture":"50 -> 100 @0-10f","blur-level":"1.2 -> 1.5 @0-10f"}}
+    ]}"#;
+    let doc = crate::parse_document(ok).unwrap();
+    let crate::Content::Camera(cam) = &doc.scene().root.layers[0].content else {
+        panic!("expected camera");
+    };
+    assert!(
+        !cam.aim,
+        "animating depth-of-field rows must not turn on camera aim"
+    );
+
+    for prop in ["focus-distance", "aperture", "blur-level"] {
+        let bad = format!(
+            r#"{{"nakkash":1,"size":"100x100","fps":10,"dur":"1s","layers":[{{"id":"a","rect":"10x10","3d":true,"{prop}":10}}]}}"#
+        );
+        let err = crate::parse_document(&bad).unwrap_err();
+        assert_eq!(err.kind, Kind::Invalid, "{prop}: {err:?}");
+    }
 }

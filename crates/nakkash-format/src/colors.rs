@@ -1,18 +1,18 @@
 //! Where a scene's JSON holds colours ([D77]): every value the format reads
 //! as a colour, found by the kinds of its layers' keys and items, so an
 //! import can bind each to a palette slot and a listing can count those
-//! that no slot holds.
+//! that no slot holds. A layer's finish holds colours as its effects do.
 //!
 //! A place is listed whether it holds a colour or a reference to a slot.
 //! A colour that cannot show is marked: the fill of an adjustment layer,
 //! the fill of a layer an effect paints over, and the scene's `bg` under a
 //! bottom layer that covers the canvas.
 //!
-//! [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary
+//! [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
 
 use serde_json::Value as Json;
 
-use crate::item::{ANIMATORS, EFFECTS, ItemKind, Primary, SHAPES};
+use crate::item::{ANIMATORS, EFFECTS, FINISH, ItemKind, Primary, SHAPES};
 use crate::{Step, ValueType};
 
 /// A keyed colour with more keys than this was written frame by frame, as
@@ -78,6 +78,14 @@ pub fn places(scene: &Json) -> Vec<ColorPlace> {
             steps.extend([key("layers"), Step::Index(index)]);
             let background = prefix.is_empty() && index == 0 && covered;
             layer_places(scene, layer, &steps, background, &mut found);
+        }
+    }
+    // A style's keys are the keys of every layer that inherits it (D91), so
+    // its colours are places too, once each.
+    if let Some(styles) = scene["styles"].as_object() {
+        for (name, style) in styles {
+            let steps = vec![key("styles"), key(name)];
+            layer_places(scene, style, &steps, false, &mut found);
         }
     }
     found
@@ -153,8 +161,8 @@ fn bottom_covers_canvas(scene: &Json) -> bool {
 }
 
 /// The colour places of one layer at `steps`: its fill and keyed fill, its
-/// text style and runs, and the colour properties of its effects, shapes
-/// and animators, key by key, and of what its `overrides` set.
+/// text style and runs, and the colour properties of its effects, finish,
+/// shapes and animators, key by key, and of what its `overrides` set.
 fn layer_places(
     scene: &Json,
     layer: &Json,
@@ -214,19 +222,19 @@ fn layer_places(
             }
         }
     }
-    for (key, kinds) in [
-        ("fx", &EFFECTS[..]),
-        ("shapes", &SHAPES[..]),
-        ("animate", &ANIMATORS[..]),
+    // Effects and finishes show where the layer draws, even where an
+    // effect paints over its content; shapes and animators are content.
+    for (key, kinds, shown) in [
+        ("fx", &EFFECTS[..], drawn),
+        ("finish", &FINISH[..], drawn),
+        ("shapes", &SHAPES[..], content),
+        ("animate", &ANIMATORS[..], content),
     ] {
         if let Some(items) = keys.get(key).and_then(Json::as_array) {
             let flags = Flags {
                 text: text && key == "animate",
                 background: false,
-                shown: match key {
-                    "fx" => drawn,
-                    _ => content,
-                },
+                shown,
             };
             for (i, item) in items.iter().enumerate() {
                 let mut s = under(&[key]);

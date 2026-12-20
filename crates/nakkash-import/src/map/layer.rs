@@ -13,13 +13,14 @@ use super::items::{Out, Place, Sink};
 use super::keys::{Clock, num};
 use super::report::Fate;
 use super::rows::{
-    CAMERA_AIMED, CAMERA_FREE, CAMERA_OPTIONS, LAYER_ROOT, LIGHT_TRANSFORM, Row, TRANSFORM,
-    TRANSFORM_3D,
+    CAMERA_AIMED, CAMERA_FREE, CAMERA_OPTIONS, CAMERA_OPTIONS_DOF, LAYER_ROOT, LIGHT_TRANSFORM,
+    Row, TRANSFORM, TRANSFORM_3D,
 };
+use super::sources::rename_key;
 use super::{StoredText, Vector, Walk};
 use crate::model::{
     AutoOrient, BlendMode, Child, Composition, Footage, Group, Item, ItemKind, Layer, LayerKind,
-    Property, Source, Stream, TrackMatte, Value,
+    LightType, Property, Source, Stream, TrackMatte, Value,
 };
 use nakkash_format::shorthand::MatteMode;
 
@@ -61,6 +62,28 @@ pub(super) fn is_dropped(layer: &Layer, composition: &Composition) -> bool {
         })
 }
 
+/// Whether `layer` is soloed out: another layer of its kind in
+/// `composition` is soloed and it is not. A solo leaves the other layers of
+/// its kind out of what the composition draws, in its final output too, so
+/// such a layer draws nothing; as with its video switch off, a layer that
+/// mattes or carries another still does.
+pub(super) fn soloed_out(layer: &Layer, composition: &Composition) -> bool {
+    !layer.switches.solo
+        && composition
+            .layers
+            .iter()
+            .any(|other| other.switches.solo && solo_kind(other.kind) == solo_kind(layer.kind))
+}
+
+/// The kind of layer a solo leaves out the others of: lights and cameras
+/// are each a kind of their own, and every layer that draws is one kind.
+fn solo_kind(kind: LayerKind) -> LayerKind {
+    match kind {
+        LayerKind::Light | LayerKind::Camera => kind,
+        _ => LayerKind::Av,
+    }
+}
+
 /// The id of `layer`'s matte layer: the one its file names, or in files
 /// that name none, the layer just above it.
 fn matte_layer(layer: &Layer, composition: &Composition) -> Option<u32> {
@@ -73,9 +96,10 @@ fn matte_layer(layer: &Layer, composition: &Composition) -> Option<u32> {
 /// The match names of the root groups a layer's content comes from.
 const TRANSFORM_GROUP: &str = "ADBE Transform Group";
 const VECTORS: &str = "ADBE Root Vectors Group";
-const TEXT: &str = "ADBE Text Properties";
+pub(super) const TEXT: &str = "ADBE Text Properties";
 pub(super) const EFFECTS: &str = "ADBE Effect Parade";
 pub(super) const MASKS: &str = "ADBE Mask Parade";
+const STYLES: &str = "ADBE Layer Styles";
 const AUDIO_GROUP: &str = "ADBE Audio Group";
 const AUDIO_LEVELS: &str = "ADBE Audio Levels";
 /// A layer's time remapping.
@@ -103,6 +127,12 @@ impl<'p> Walk<'p> {
         let half = |w: f64, h: f64| [w / 2.0, h / 2.0];
         let collapsed =
             layer.kind == LayerKind::Av && layer.switches.collapse && !layer.switches.adjustment;
+        // Shape and flat text layers are continuously rasterised: a flat one
+        // runs its effects after its transform, with their points in the px
+        // of the composition it sits in (D120, D172).
+        let continuous = matches!(layer.kind, LayerKind::Shape | LayerKind::Text)
+            && !layer.switches.three_d
+            && !layer.switches.adjustment;
         let place = Place {
             at: format!("{comp_name}/{}", layer.name),
             clock: Clock {
@@ -111,6 +141,7 @@ impl<'p> Walk<'p> {
             },
             comp_size: [f64::from(composition.width), f64::from(composition.height)],
             frame_rate: composition.frame_rate,
+            collapsed,
             // A null's anchor rests at its top-left corner, not its centre,
             // so the children it moves keep their place; the anchor of a
             // layer with a source is kept in fractions of it.
@@ -135,6 +166,7 @@ impl<'p> Walk<'p> {
                 _ => [1.0, 1.0],
             },
             origin: match (source, layer.kind) {
+                _ if continuous => [0.0, 0.0],
                 (None, LayerKind::Shape | LayerKind::Text) => {
                     half(f64::from(composition.width), f64::from(composition.height))
                 }
@@ -186,6 +218,10 @@ impl<'p> Walk<'p> {
         let mut root = Vec::new();
         // The masks its effects follow get ids before either is written.
         let outer = std::mem::replace(&mut self.mask_ids, super::masks::followed(layer));
+        let outer_first = std::mem::replace(
+            &mut self.first_mask_id,
+            super::masks::first_id(layer, &self.mask_ids),
+        );
         layer
             .properties
             .children
@@ -218,6 +254,13 @@ impl<'p> Walk<'p> {
                                 out.keys.insert("mask".into(), Json::Array(masks));
                             }
                         }
+                        // Hidden, it is a group the layer does not apply.
+                        STYLES if !group.hidden => {
+                            let finish = self.styles(group, &here);
+                            if !finish.is_empty() {
+                                out.keys.insert("finish".into(), Json::Array(finish));
+                            }
+                        }
                         EFFECTS if plays => {
                             if !group.children.is_empty() {
                                 self.mapping.count(EFFECTS, Fate::Unsupported);
@@ -229,6 +272,7 @@ impl<'p> Walk<'p> {
                         }
                         AUDIO_GROUP if hears => self.levels(group, composition, &mut out, &here),
                         CAMERA_OPTIONS_GROUP if layer.kind == LayerKind::Camera => {}
+                        super::light::LIGHT_OPTIONS_GROUP if layer.kind == LayerKind::Light => {}
                         EFFECTS => {
                             self.mapping.count(EFFECTS, Fate::Mapped);
                             let effects = self.items(group, &here);
@@ -241,6 +285,7 @@ impl<'p> Walk<'p> {
                 }
             });
         self.mask_ids = outer;
+        self.first_mask_id = outer_first;
         self.rows(&root, &LAYER_ROOT, sink, &mut out, &place);
         // Only a composition or a clip plays in time; a still, a solid or a
         // null shows the same whatever time it is remapped to.
@@ -265,7 +310,21 @@ impl<'p> Walk<'p> {
                 .collect();
             self.mapping.count(CAMERA_OPTIONS_GROUP, Fate::Mapped);
             let here = place.inside(CAMERA_OPTIONS_GROUP);
-            self.rows(&options, &CAMERA_OPTIONS, sink, &mut out, &here);
+            let dof_on = options
+                .iter()
+                .find(|p| p.match_name == "ADBE Camera Depth of Field")
+                .is_some_and(|p| {
+                    p.expression.as_ref().is_none_or(|e| !e.enabled)
+                        && matches!(p.value, Stream::Static(Value::Number(v)) if v != 0.0)
+                });
+            let rows = match dof_on {
+                true => &CAMERA_OPTIONS_DOF,
+                false => &CAMERA_OPTIONS,
+            };
+            self.rows(&options, rows, sink, &mut out, &here);
+        }
+        if layer.kind == LayerKind::Light {
+            self.light_options(layer, sink, &mut out, &place);
         }
         // Any layer can adjust: its content, a solid's, a shape's or a
         // text's, says where its effects apply to what is below it.
@@ -275,10 +334,39 @@ impl<'p> Walk<'p> {
         {
             out.keys.insert("adjust".into(), json!(true));
             self.mapping.count("layer: adjustment", Fate::Mapped);
+            if let Some(effects) = out.keys.get_mut("fx") {
+                fills_mix_where_they_adjust(effects);
+            }
+        }
+        // A finish lands on what its layer draws: a null, a camera, a sound
+        // or an adjustment layer draws nothing of its own for it.
+        let draws_nothing = ["pivot", "camera", "light", AUDIO, "adjust"]
+            .iter()
+            .any(|key| out.keys.contains_key(*key));
+        if draws_nothing && out.keys.remove("finish").is_some() {
+            self.mapping
+                .ignore(STYLES, "a finish on a layer that draws nothing of its own");
+        }
+        // In compositions with enabled lights, imported 3D layers default to
+        // 50 % diffuse reflectance (whereas the scene format defaults to 100 %).
+        if layer.switches.three_d
+            && !draws_nothing
+            && composition
+                .layers
+                .iter()
+                .any(|l| l.kind == LayerKind::Light && l.switches.enabled)
+        {
+            self.material_options(layer, sink, &mut out, &place);
+        }
+        if continuous
+            && out.keys.contains_key("fx")
+            && (out.keys.contains_key("shapes") || out.keys.contains_key("text"))
+        {
+            out.keys.insert("collapse".into(), json!(true));
         }
         self.switches(layer, composition, ids, &mut out, &place);
         self.audio_switch(layer, source, plays, &mut out);
-        self.timing(layer, composition, &mut out);
+        self.timing(layer, composition, source, &mut out, &place);
         if let Some(lines) = out.lines.take() {
             let id = ids[&layer.id].parse().expect("the import writes valid ids");
             self.texts.push(StoredText {
@@ -356,7 +444,13 @@ impl<'p> Walk<'p> {
                 out.keys.insert("camera".into(), json!(true));
                 self.mapping.count("layer: camera", Fate::Mapped);
             }
-            LayerKind::Light => pivot(self, out, Some("lights")),
+            LayerKind::Light => {
+                out.keys.insert(
+                    "light".into(),
+                    json!(super::light::kind_name(layer.light_type)),
+                );
+                self.mapping.count("layer: light", Fate::Mapped);
+            }
             other => pivot(self, out, Some(&format!("{other} layers"))),
         }
     }
@@ -466,7 +560,7 @@ impl<'p> Walk<'p> {
     /// until a variant gives its slot a file ([D77]); reported as drawn as
     /// nothing.
     ///
-    /// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary
+    /// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
     fn no_file(
         &mut self,
         (item, footage): (&Item, &Footage),
@@ -514,7 +608,7 @@ impl<'p> Walk<'p> {
     /// output's resolution, and a report of what it holds that cannot be
     /// drawn.
     ///
-    /// [D70]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d70-vector-footage-is-drawn-from-its-outlines
+    /// [D70]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D070-vector-footage-is-drawn-from-its-outlines.md
     fn vector(
         &mut self,
         footage: &Footage,
@@ -582,7 +676,9 @@ impl<'p> Walk<'p> {
                 let (Some(first), Some(last)) = (keys.first(), keys.last()) else {
                     return;
                 };
-                let step = 1.0 / composition.frame_rate.max(1.0);
+                // Along the layer's own time, which runs from its last key
+                // to its first in the composition's on a reversed layer.
+                let step = (1.0 / composition.frame_rate.max(1.0)).copysign(last.time - first.time);
                 let count = ((last.time - first.time) / step).ceil().max(0.0) as usize;
                 let times = (0..count)
                     .map(|k| first.time + k as f64 * step)
@@ -665,7 +761,7 @@ impl<'p> Walk<'p> {
         place: &Place<'_>,
     ) {
         let switches = layer.switches;
-        if !switches.enabled || switches.guide {
+        if !switches.enabled || switches.guide || soloed_out(layer, composition) {
             out.keys.insert("hidden".into(), json!(true));
         }
         let mut unsupported = |what: String| self.mapping.unsupported(&place.at, what);
@@ -680,23 +776,24 @@ impl<'p> Walk<'p> {
         }
         // A camera is always 3D, and a light is drawn as nothing in space.
         match layer.kind {
-            LayerKind::Camera => {}
-            LayerKind::Light => {
-                out.keys.insert("3d".into(), json!(true));
-            }
+            LayerKind::Camera | LayerKind::Light => {}
             _ if switches.three_d => {
                 out.keys.insert("3d".into(), json!(true));
             }
             _ => {}
         }
+        // How it turns by itself ([D129]); a camera's turn towards its
+        // point of interest is its `target`, among its transform's rows.
+        //
+        // [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the.md
         match (switches.orient, layer.kind) {
             (AutoOrient::Off, _)
             | (AutoOrient::TowardsPoint, LayerKind::Camera | LayerKind::Light) => {}
             (AutoOrient::AlongPath, _) => {
-                unsupported("turning along the motion path (drawn as it is turned)".into());
+                out.keys.insert("auto-orient".into(), json!("path"));
             }
-            (AutoOrient::TowardsCamera, _) if switches.three_d => {
-                unsupported("turning to face the camera (drawn as it is turned)".into());
+            (AutoOrient::TowardsCamera, kind) if switches.three_d && kind != LayerKind::Camera => {
+                out.keys.insert("auto-orient".into(), json!("camera"));
             }
             (AutoOrient::CharactersTowardCamera, _) if switches.three_d => {
                 unsupported(
@@ -709,11 +806,12 @@ impl<'p> Walk<'p> {
         // A layer's switch blurs it only where its composition's is on. It
         // blurs the layer alone, so a pivot, whose blur blurs what it
         // carries, does not take it.
-        if switches.motion_blur && composition.motion_blur.on && !out.keys.contains_key("pivot") {
+        if switches.motion_blur
+            && composition.motion_blur.on
+            && !out.keys.contains_key("pivot")
+            && !out.keys.contains_key("light")
+        {
             out.keys.insert("mblur".into(), json!(true));
-        }
-        if switches.solo {
-            unsupported("solo layers".into());
         }
         match blend(layer.blend_mode) {
             Some("normal") => {}
@@ -742,19 +840,28 @@ impl<'p> Walk<'p> {
         }
     }
 
-    /// When the layer shows, where its own time starts and how fast it runs.
-    fn timing(&mut self, layer: &Layer, composition: &Composition, out: &mut Out) {
-        // A layer that runs backwards keeps its in point after its out
-        // point: it shows between the two all the same.
-        let (first, last) = match layer.in_point <= layer.out_point {
-            true => (layer.in_point, layer.out_point),
-            false => (layer.out_point, layer.in_point),
-        };
+    /// When the layer shows, where its own time starts and how fast it runs,
+    /// and, on a stretched composition layer, the time it shows of a
+    /// composition with protected regions ([D223]).
+    ///
+    /// [D223]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D223-a-stretched-composition-plays-its-protected-regions-at.md
+    fn timing(
+        &mut self,
+        layer: &Layer,
+        composition: &Composition,
+        source: Option<&Item>,
+        out: &mut Out,
+        place: &Place<'_>,
+    ) {
+        let (first, last) = layer.shown();
         let start = first.max(0.0);
         let end = last;
         if end <= start {
             out.keys.insert("hidden".into(), json!(true));
-        } else if start > 0.0 || end < composition.duration {
+        } else if start > 0.0 || end != composition.duration {
+            // A span past the composition's end is kept: a remap may
+            // show the composition at its end, where such a layer still
+            // shows and one that ends there does not.
             out.keys.insert(
                 "span".into(),
                 json!(format!("{}s-{}s", num(start), num(end))),
@@ -769,6 +876,24 @@ impl<'p> Walk<'p> {
         if layer.stretch != 1.0 {
             out.keys.insert("stretch".into(), num(layer.stretch));
         }
+        // A layer that remaps its time itself shows the time it remaps to.
+        let remapped = out.keys.contains_key("remap") || out.anim.contains_key("remap");
+        let protected = match source.map(|item| &item.kind) {
+            Some(ItemKind::Composition(inner)) if !remapped => inner.protected_time(layer.stretch),
+            _ => None,
+        };
+        if let Some(knots) = protected {
+            let keys = knots
+                .iter()
+                .map(|&[elapsed, shown]| {
+                    json!({
+                        "t": place.clock.time(layer.start_time + elapsed),
+                        "v": num(shown),
+                    })
+                })
+                .collect();
+            out.anim.insert("remap".into(), Json::Array(keys));
+        }
     }
 }
 
@@ -779,6 +904,15 @@ fn transform_rows(layer: &Layer) -> &'static [Row] {
     match layer.kind {
         LayerKind::Camera if layer.switches.orient == AutoOrient::TowardsPoint => &CAMERA_AIMED,
         LayerKind::Camera => &CAMERA_FREE,
+        LayerKind::Light
+            if layer.switches.orient == AutoOrient::TowardsPoint
+                && matches!(
+                    layer.light_type,
+                    Some(LightType::Spot | LightType::Parallel)
+                ) =>
+        {
+            &CAMERA_AIMED
+        }
         LayerKind::Light => &LIGHT_TRANSFORM,
         _ if layer.switches.three_d => &TRANSFORM_3D,
         _ => &TRANSFORM,
@@ -829,7 +963,29 @@ pub(super) fn effects(layer: &Layer) -> impl Iterator<Item = &Group> {
         })
 }
 
-/// Whether `layer` has an effect, switched on, that the scene draws.
+/// On an adjustment layer, an imported Fill mixes its colour into what
+/// is below by its opacity, where on any other layer it fades the layer
+/// (`layer-opacity`): the import wrote the opacity to `layer-opacity`, and
+/// this moves it, keys and tracks, to the fill's `opacity`.
+///
+/// Measured: m614's adjustment layer with a white Fill keyed 50 % to 0 %
+/// shows the reference frame as the mix, where fading leaves its composition half
+/// transparent; m567's and m636's Fill on text and shapes fade.
+fn fills_mix_where_they_adjust(effects: &mut Json) {
+    let fills = effects
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+        .filter_map(Json::as_object_mut)
+        .filter(|effect| effect.keys().next().is_some_and(|name| name == "fill"));
+    for fill in fills {
+        rename_key(fill, "layer-opacity", "opacity");
+        if let Some(Json::Object(tracks)) = fill.get_mut("anim") {
+            rename_key(tracks, "layer-opacity", "opacity");
+        }
+    }
+}
+
 /// Whether `layer` is an adjustment layer none of whose effects the scene
 /// draws, so it changes nothing and draws nothing of its own.
 fn adjusts_nothing(layer: &Layer) -> bool {
@@ -875,6 +1031,12 @@ fn blend(mode: BlendMode) -> Option<&'static str> {
         BlendMode::Saturation => "saturation",
         BlendMode::Color => "color",
         BlendMode::Luminosity => "luminosity",
+        BlendMode::LinearLight => "linear-light",
+        BlendMode::Subtract => "subtract",
+        BlendMode::StencilAlpha => "stencil-alpha",
+        BlendMode::StencilLuma => "stencil-luma",
+        BlendMode::SilhouetteAlpha => "silhouette-alpha",
+        BlendMode::SilhouetteLuma => "silhouette-luma",
         _ => return None,
     })
 }

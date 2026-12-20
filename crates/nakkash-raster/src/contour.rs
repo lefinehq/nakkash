@@ -48,16 +48,20 @@ struct Crossing {
 /// The contours where `level` (one value per pixel, `width` by `height`,
 /// row by row) crosses `threshold`, at pixel centres, inside wound
 /// clockwise on the grid (so the outside is on the left going along),
-/// each simplified to within `tolerance` px. Samples past the grid count
-/// as 0 and below the threshold, so every contour closes.
+/// each simplified to within `tolerance` px. Only the samples `held` keeps
+/// (given their column and row) are read: the others, and those past the
+/// grid, count as 0 and below the threshold, so every contour closes.
 pub(crate) fn trace(
     level: &[f32],
     width: usize,
     height: usize,
     threshold: f32,
     tolerance: f64,
+    held: impl Fn(usize, usize) -> bool,
 ) -> Vec<Contour> {
-    let on_grid = |x: i64, y: i64| x >= 0 && y >= 0 && x < width as i64 && y < height as i64;
+    let on_grid = |x: i64, y: i64| {
+        x >= 0 && y >= 0 && x < width as i64 && y < height as i64 && held(x as usize, y as usize)
+    };
     let at = |x: i64, y: i64| -> f32 {
         match on_grid(x, y) {
             true => level[y as usize * width + x as usize],
@@ -330,12 +334,18 @@ pub(crate) fn contour_strokes(pixels: &mut Pixels, values: &[ParamValue], space:
                 gaussian(&mut field, [blur; 2], Edges::Repeat);
             }
             let level: Vec<f32> = field.data().iter().map(|p| p[0]).collect();
+            // The level is the layer's only within its box: past it, as
+            // past the grid, nothing is drawn, even where the grid it runs
+            // on goes on (the canvas's, for a layer inside it), so a
+            // threshold of 0 follows the box rather than the grid.
+            let held = in_box(pixels, space);
             trace(
                 &level,
                 width,
                 height,
                 threshold,
                 f64::from(number(values, 2)) * scale,
+                |x, y| held[y * width + x],
             )
         }
     };
@@ -441,6 +451,24 @@ fn outlined(outline: &BezPath, space: &Space) -> Vec<Contour> {
     });
     contours.retain(|c| c.points.len() > 1);
     contours
+}
+
+/// Whether the centre of each px of `pixels`, row by row, lies in the
+/// layer's box ([`layer_box`]), seen through its transform.
+fn in_box(pixels: &Pixels, space: &Space) -> Vec<bool> {
+    let bounds = layer_box(pixels, space);
+    let back = space.transform.inverse();
+    let (width, height) = (usize::from(pixels.width()), usize::from(pixels.height()));
+    let mut held = Vec::with_capacity(width * height);
+    for y in 0..height {
+        for x in 0..width {
+            let at = back * Point::new(x as f64 + 0.5, y as f64 + 0.5);
+            held.push(
+                at.x >= bounds.x0 && at.x < bounds.x1 && at.y >= bounds.y0 && at.y < bounds.y1,
+            );
+        }
+    }
+    held
 }
 
 /// What `input` drew, moved so the middle of its box lies on the middle of

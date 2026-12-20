@@ -26,7 +26,22 @@ fn a_plain_layer_only_moves_its_children() {
     effects: vec![Effect::new("fill", &[("color", ParamValue::Color(Color::WHITE))]).unwrap()],
     ..Layer::new(Vec::new())
 })]
+#[case::finish(Layer {
+    finishes: vec![Finish::Shadow(ShadowFinish {
+        color: Color::BLACK,
+        opacity: 0.75,
+        direction: 150.0,
+        distance: 5.0,
+        size: 5.0,
+        spread: 0.0,
+        noise: 0.0,
+        mode: BlendMode::Multiply,
+        knockout: true,
+    })],
+    ..Layer::new(Vec::new())
+})]
 #[case::flag(Layer { isolate: true, ..Layer::new(Vec::new()) })]
+#[case::shutter(Layer { shutter: true, ..Layer::new(Vec::new()) })]
 fn opacity_blending_clips_effects_and_the_flag_each_isolate(#[case] layer: Layer) {
     assert!(layer.is_isolated(), "{layer:?}");
 }

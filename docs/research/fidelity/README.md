@@ -1,11 +1,11 @@
-Status: Living · 2026-11-17
+Status: Living · 2026-12-19
 
 # Fidelity ledger
 
-`ledger.json` holds the latest numbers of every local sample: what its import could not support, how its text lies against the layout the project stored, and how its frames compare with its reference render, over all frames and from when it has settled. Samples are known by id only; the projects, references and fonts stay local (see the [hardening plan](../../plans/2026-11-14-hardening.md#h2-fidelity-ledger)).
+`ledger.json` holds the recorded numbers of every local sample: what its import could not support, how its text lies against the layout the project stored, and how its frames compare with its reference render, over all frames and from when it has settled. Samples are known by id only; the projects, references and fonts stay local (see the [hardening plan](../../plans/2026-11-14-hardening.md#h2-fidelity-ledger)).
 
 ```text
-motion fidelity samples/manifest.json --ledger docs/research/fidelity/ledger.json
+nakkash fidelity samples/manifest.json --ledger docs/research/fidelity/ledger.json
 ```
 
 prints each sample's numbers and what moved since the ledger, and exits 1 when a number got worse. A pull request that changes fidelity runs it with `--write` and commits the ledger, so its review shows the change as numbers. Moves under 0.0001 are noise and do not count.
@@ -20,34 +20,32 @@ The manifest is a JSON file, with paths relative to it:
 ]}
 ```
 
-- `fonts` lists font folders, files or locks. A lock (`motion import --fetch-fonts` writes one) needs its files in the font cache. A font the project names by another name of a face given here is that face ([D61](../../design/decisions.md#d61-a-font-is-found-by-the-names-its-face-gives-itself)) and is not counted. A font not given is set in a substitute ([D40](../../design/decisions.md#d40-missing-fonts-are-substituted-at-import)), and each use counts as unsupported, so the gap stays measured.
+- `fonts` lists font folders, files or locks. A lock (`motion import --fetch-fonts` writes one) needs its files in the font cache. A font the project names by another name of a face given here is that face ([D61](../../design/decisions/D061-a-font-is-found-by-the-names-its-face-gives-itself.md)) and is not counted. A font not given is set in a substitute ([D40](../../design/decisions/D040-missing-fonts-are-substituted-at-import.md)), and each use counts as unsupported, so the gap stays measured.
 - `reference` is a folder of PNG frames. Decode an untagged HD video as BT.709 limited range ([why](../2026-11-14-fidelity-first-sample.md#reading-a-reference-correctly)). Take exact frames of the video: every k-th one (`select=not(mod(n\,k))`), with `fps` the video's rate over k, such as 23.976/12. ffmpeg's `fps` filter keeps the last frame of each slot, so at 2 a second from 25 its frame for 0.5 s shows 0.74 s; on the local corpus, references taken that way made every entrance fail.
 - `ignore` leaves out layers the reference fills with footage we do not have.
 - `settled` is when the entrance is over, so the layout's own error is not hidden by the motion's.
 - `comp` picks the composition, `start` the scene time of the first reference frame.
-- `floor` names the sample's floor file: the codec floor of each reference frame, by file name, `{"frames":{"f0001.png":0.0128},"errors":{"f0001.png":0.0021}}` ([D69](../../design/decisions.md#d69-a-reference-frame-passes-over-its-codec-floor)). Other keys of the file record how it was measured and are not read. Floors that miss a reference frame, or name one the reference lacks, were measured for other frames, and the sample is not measured. See [Codec floors](#codec-floors).
+- `floor` names the sample's floor file: the codec floor of each reference frame, by file name, `{"frames":{"f0001.png":0.0128},"errors":{"f0001.png":0.0021}}` ([D69](../../design/decisions/D069-a-reference-frame-passes-over-its-codec-floor.md)). Other keys of the file record how it was measured and are not read. Floors that miss a reference frame, or name one the reference lacks, were measured for other frames, and the sample is not measured. See [Codec floors](#codec-floors).
 - `bg` is the background the reference shows where nothing covers it, when it is not the project's, as a scene's `bg` takes a colour, such as `"#000000"`. Some references show the composition's background colour, others pure black, and no project data tells them apart (versions, bit depth, renderer, nesting and render queues all overlap), so it is a property of how the reference was rendered, and it stays in the measurement: the sample's imported scene is measured over that colour, while the import and the engine do not change. `motion fidelity` says so under the sample and in the score, and the ledger records the colour (`bg`); comparing with a ledger measured over another background names the sample, since its numbers moved with the background, not with how motion draws.
 - `excluded` says why a sample cannot pass however well motion draws it, such as a reference rendered from other footage than the project names. It is still measured, so a change to it shows in the ledger, but it is left out of the score.
 
 ## The score
 
-A sample passes when every compared frame passes the fidelity limit of [Quality](../../design/quality.md#fidelity): no more than 1% of its content past 0.016 per channel (`DiffOptions::PASSING`, `Error::passes`), over the frame's codec floor when the sample gives one: its failing share at most its floor plus 1% and its mean content error at most its error floor plus 0.004 (`Error::passes_over`, `Floor`, `Rule::Floor`, [D69](../../design/decisions.md#d69-a-reference-frame-passes-over-its-codec-floor)). The score is printed under that rule first and under the strict rule, 1% whatever the floor, second (`Rule::Strict`). Each window counts its frames passing strictly (`frames_passing`) and over their floors (`frames_passing_floor`), both higher-is-better in the ledger, records its mean floor and mean error floor (`floor`, `error_floor`, not compared: it is what the reference allows, not how well motion draws), and counts its empty ones (`frames_empty`): frames where the scene draws nothing and the reference is its background. Those pass without showing anything, so a window passes only when one of its frames has content, and a window with no frame never does. Means can fall a long way without a sample passing, so `motion fidelity` ends with the score, sample by sample (`Scoreboard`, `Verdict`):
+A sample passes when every compared frame passes the fidelity limit of [Quality](../../design/quality.md#fidelity): no more than 1% of its content past 0.016 per channel (`DiffOptions::PASSING`, `Error::passes`), over the frame's codec floor when the sample gives one: its failing share at most its floor plus 1% and its mean content error at most its error floor plus 0.004 (`Error::passes_over`, `Floor`, `Rule::Floor`, [D69](../../design/decisions/D069-a-reference-frame-passes-over-its-codec-floor.md)). The score is printed under that rule first and under the strict rule, 1% whatever the floor, second (`Rule::Strict`). Each window counts its frames passing strictly (`frames_passing`) and over their floors (`frames_passing_floor`), both higher-is-better in the ledger, records its mean floor and mean error floor (`floor`, `error_floor`, not compared: it is what the reference allows, not how well motion draws), and counts its empty ones (`frames_empty`): frames where the scene draws nothing and the reference is its background. Those pass without showing anything, so a window passes only when one of its frames has content, and a window with no frame never does. Means can fall a long way without a sample passing, so `motion fidelity` ends with the score, sample by sample (`Scoreboard`, `Verdict`):
 
 ```text
-score: 8 of 140 pass every frame, 4 more once settled, 449 of 2161 frames pass, over the codec floor (140 with a floor, 58 excluded, 0 not yet scored)
-strict: 1 of 140 pass every frame, 1 more once settled, 240 of 2161 frames pass
-  pass (8): m560 m562 m571 m573 m650 m759 m768 m783
-  pass once settled (4): m572 m575 m740 m752
-  fail with nothing unsupported (13): m737 m739 m757 m758 m777 …
-  fail with one gap (19):
-    footage in a format it cannot read (drawn as nothing) (3): m772 m788 m837
-    text anchor grouping and render order (2): m570 m748
+score: 9 of 135 pass every frame, 7 more once settled, 511 of 2092 frames pass, over the codec floor (135 with a floor, 63 excluded, 0 not yet scored)
+strict: 1 of 135 pass every frame, 2 more once settled, 283 of 2092 frames pass
+  pass (9): m560 m562 m571 m573 m649 m650 m759 m768 m783
+  pass once settled (7): m561 m563 m564 m572 m575 m740 m749
+  fail with nothing unsupported (64): m543 m551 m552 m556 m557 m558 m559 m565 m567 m570 …
+  fail with one gap (16):
+    missing fonts, substituted (`BebasNeueBold → BebasNeue-Regular`) (2): m752 m805
     …
-  fail with more gaps: 96
-  excluded m547: the reference lays the design over stock footage; …
+  fail with more gaps: 39
 ```
 
-That is the local corpus of 198 samples on 2026-11-16, with codec floors measured by the same build.
+That is the local 198-sample corpus measured on macOS Apple Silicon for `v1.0.0` (2026-12-19), with codec floors measured per frame. On Colab Linux L4 (`feat/effects-wave1` commit `e671cd28`, with OpenH264 decoding via D225), 112 samples are scored (29 samples referencing macOS-only system fonts are not measured on Linux, and 57 are excluded): `4` pass every frame, `4` more once settled, `363` of `1723` frames pass over the codec floor (strict: `1 + 1`, `222` of `1723` frames). Note: `ledger.json` in this folder still holds the initial 4-sample snapshot until the updated `v1.0.0` ledger JSON is copied in.
 
 - **score** counts under the floor rule, **strict** under 1% whatever the floor; the lists below them are the floor rule's.
 - **pass**: every frame passes. **pass once settled**: every frame from `settled` passes, but not all of the entrance.
@@ -56,7 +54,7 @@ That is the local corpus of 198 samples on 2026-11-16, with codec floors measure
 
 ## Codec floors
 
-The local corpus's references are frames of x264 encodes (CRF 23; x264 writes its settings into each stream). A render identical to the original's still fails some of their pixels, more where a frame is detailed or moving, so under the strict rule a sample drawn right can fail on the encode alone. The floor of a reference frame is that share, measured on our own render ([D69](../../design/decisions.md#d69-a-reference-frame-passes-over-its-codec-floor)):
+The local corpus's references are frames of x264 encodes (CRF 23; x264 writes its settings into each stream). A render identical to the original's still fails some of their pixels, more where a frame is detailed or moving, so under the strict rule a sample drawn right can fail on the encode alone. The floor of a reference frame is that share, measured on our own render ([D69](../../design/decisions/D069-a-reference-frame-passes-over-its-codec-floor.md)):
 
 1. draw the scene `motion fidelity` measures, at every frame of the preview the references were taken from, each preview frame showing the nearest scene frame;
 2. encode those frames with the preview's own x264 settings, read from its stream, at its size and frame rate, as BT.709 limited range;
@@ -73,7 +71,7 @@ The tooling lives with the corpus, outside the repository: motion reads floors a
 
 ## The windows
 
-Each frame's error is measured over three sets of pixels ([D42](../../design/decisions.md#d42-fidelity-is-headlined-over-the-reference-content)):
+Each frame's error is measured over three sets of pixels ([D42](../../design/decisions/D042-fidelity-is-headlined-over-the-reference-content.md)):
 
 - **`content`**, the headline: where the scene draws, and where the reference differs from the scene's background by more than the tolerance (0.016 per channel). Content the scene fails to draw is measured here, and fails. Where an ignored layer draws and nothing else does, the reference is left out, as the layer is.
 - **`drawn`**: where the scene draws in that frame. Low `drawn` with high `content` means content is missing, not misdrawn.

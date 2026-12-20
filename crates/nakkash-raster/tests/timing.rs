@@ -249,11 +249,13 @@ fn effect_ms(effect: &Effect, pixels: &Pixels, threads: usize, runs: usize) -> (
     let space = Space {
         transform: Affine::IDENTITY,
         bounds: None,
+        frame: None,
         input: None,
         time: 0.5,
         sound: None,
         outline: None,
         totals: Vec::new(),
+        original: None,
     };
     pool.install(|| {
         let mut drawn = pixels.clone();

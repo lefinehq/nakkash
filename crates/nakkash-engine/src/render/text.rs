@@ -20,6 +20,17 @@
 //! Glyphs next to each other in a run whose states are equal, such as the
 //! glyphs of a line that an animator moves by line, are drawn as one run.
 //!
+//! # Depth
+//!
+//! On a 3D layer, a glyph an animator moves in depth (per-character 3D) is
+//! a plane of its own, parallel to the layer's. It is drawn into the
+//! layer's own coordinates where the camera sees it through the layer's
+//! plane ([`View::in_depth`]): scaled about the point of the plane in line
+//! with the camera, larger as it comes nearer. The layer's masks and
+//! effects then apply to it as to any glyph, and the layer is laid through
+//! the camera as before. A glyph the layer's plane cannot show, at or
+//! beyond the camera, is not drawn.
+//!
 //! # Faux bold and faux italic
 //!
 //! The scene format describes both as drawing effects on a face that lacks
@@ -37,8 +48,8 @@
 //!   thickening stroke are drawn into one buffer at full strength that
 //!   takes the colour's alpha, so their overlap is not painted twice.
 //! - **Faux italic** slants every glyph about its own origin on the baseline
-//!   by [`ITALIC_SLANT_DEGREES`], the angle FreeType's synthetic oblique
-//!   uses: tops lean right, the baseline stays put.
+//!   by [`ITALIC_SLANT_DEGREES`], 10.5°, the slant measured on the corpus
+//!   references (D196): tops lean right, the baseline stays put.
 
 use nakkash_format::text::{CharacterStyle, PaintAcross, PaintOrder};
 use nakkash_raster::kurbo::Affine;
@@ -46,13 +57,14 @@ use nakkash_raster::{
     Color, DrawStyle, Effect, FillRule, Glyph, GlyphDraw, Layer, Node, Paint, ParamValue,
     StrokeStyle,
 };
+use nakkash_scene::space::View;
 use nakkash_scene::{GlyphState, TextNode};
 use nakkash_text::GlyphRun;
 
 use super::{color, moved, opaque_enough};
 
 /// How far faux italic slants glyphs from upright, in degrees.
-pub(crate) const ITALIC_SLANT_DEGREES: f64 = 12.0;
+pub(crate) const ITALIC_SLANT_DEGREES: f64 = 10.5;
 
 /// The width of the stroke that thickens glyphs of `size` px for faux bold:
 /// 1/24 of the size at 9 px and below, 1/32 at 36 px and above, and linear
@@ -83,7 +95,48 @@ fn glyph_shape(run: &GlyphRun, style: &CharacterStyle) -> Option<Affine> {
 
 /// Every glyph run of `text`, back to front. `glyphs` holds one state per
 /// glyph in the layout's run order, or none when no animator moves them.
-pub(super) fn draws(text: &TextNode, glyphs: &[GlyphState]) -> Vec<Node> {
+/// `space` is the view and the matrix of a 3D layer, which place the glyphs
+/// moved in depth; `None` on a flat layer, which has no depth.
+pub(super) fn draws(
+    text: &TextNode,
+    glyphs: &[GlyphState],
+    space: Option<(&View, glam::DMat4)>,
+) -> Vec<Node> {
+    let placed;
+    let glyphs = match space {
+        Some(space)
+            if glyphs
+                .iter()
+                .any(|g| g.depth != 0.0 || g.rotate_x != 0.0 || g.rotate_y != 0.0) =>
+        {
+            placed = in_depth(glyphs, space);
+            &placed
+        }
+        None if glyphs
+            .iter()
+            .any(|g| g.rotate_x != 0.0 || g.rotate_y != 0.0) =>
+        {
+            placed = glyphs
+                .iter()
+                .map(|glyph| {
+                    if glyph.rotate_x == 0.0 && glyph.rotate_y == 0.0 {
+                        glyph.clone()
+                    } else {
+                        let map = View::flat_glyph_3d(glyph.pivot, glyph.rotate_x, glyph.rotate_y);
+                        GlyphState {
+                            transform: map * glyph.transform,
+                            rotate_x: 0.0,
+                            rotate_y: 0.0,
+                            pivot: nakkash_raster::kurbo::Point::ZERO,
+                            ..glyph.clone()
+                        }
+                    }
+                })
+                .collect();
+            &placed
+        }
+        _ => glyphs,
+    };
     match text.content.whole.paint_across {
         PaintAcross::Each => pass(text, glyphs, None),
         PaintAcross::FillsOver => [
@@ -97,6 +150,51 @@ pub(super) fn draws(text: &TextNode, glyphs: &[GlyphState]) -> Vec<Node> {
         ]
         .concat(),
     }
+}
+
+/// `glyphs` with each one moved in depth placed in its 3D layer's own
+/// coordinates where the camera of `view` sees it ([`View::in_depth`]),
+/// and hidden where the layer's plane cannot show it. Glyphs at one depth
+/// share one map, so a line or a word moved alike still draws as one run.
+fn in_depth(glyphs: &[GlyphState], (view, world): (&View, glam::DMat4)) -> Vec<GlyphState> {
+    let mut last: Option<(f64, Option<Affine>)> = None;
+    glyphs
+        .iter()
+        .map(|glyph| {
+            if glyph.depth == 0.0 && glyph.rotate_x == 0.0 && glyph.rotate_y == 0.0 {
+                return glyph.clone();
+            }
+            let map = if glyph.rotate_x == 0.0 && glyph.rotate_y == 0.0 {
+                let map = match last {
+                    Some((depth, map)) if depth == glyph.depth => map,
+                    _ => view.in_depth(world, glyph.depth),
+                };
+                last = Some((glyph.depth, map));
+                map
+            } else {
+                view.in_glyph_3d(
+                    world,
+                    glyph.depth,
+                    glyph.pivot,
+                    glyph.rotate_x,
+                    glyph.rotate_y,
+                )
+            };
+            match map {
+                Some(map) => GlyphState {
+                    transform: map * glyph.transform,
+                    rotate_x: 0.0,
+                    rotate_y: 0.0,
+                    pivot: nakkash_raster::kurbo::Point::ZERO,
+                    ..glyph.clone()
+                },
+                None => GlyphState {
+                    opacity: 0.0,
+                    ..glyph.clone()
+                },
+            }
+        })
+        .collect()
 }
 
 /// One of a glyph's two paints.
@@ -134,8 +232,20 @@ fn pass(text: &TextNode, glyphs: &[GlyphState], only: Option<Paints>) -> Vec<Nod
         first += run.glyphs.len();
         let mut at = 0;
         for same in states.chunk_by(|a, b| a == b) {
-            face.draw(&run.glyphs[at..at + same.len()], &same[0], &mut out);
+            let laid = &run.glyphs[at..at + same.len()];
             at += same.len();
+            match same[0].glyph {
+                // A changed character draws its own glyph where the laid
+                // out one was; its state places it in the room.
+                Some(id) => {
+                    let swapped: Vec<nakkash_text::Glyph> = laid
+                        .iter()
+                        .map(|g| nakkash_text::Glyph { id, ..g.clone() })
+                        .collect();
+                    face.draw(&swapped, &same[0], &mut out);
+                }
+                None => face.draw(laid, &same[0], &mut out),
+            }
         }
     }
     out
@@ -171,11 +281,17 @@ fn blurs([x, y]: [f64; 2]) -> Vec<Effect> {
 fn rest(style: &CharacterStyle) -> GlyphState {
     GlyphState {
         transform: Affine::IDENTITY,
+        tracked: 0.0,
         opacity: 1.0,
         fill: style.fill,
         stroke: style.stroke,
         stroke_width: style.stroke_width,
         blur: [0.0, 0.0],
+        depth: 0.0,
+        rotate_x: 0.0,
+        rotate_y: 0.0,
+        pivot: nakkash_raster::kurbo::Point::ZERO,
+        glyph: None,
     }
 }
 

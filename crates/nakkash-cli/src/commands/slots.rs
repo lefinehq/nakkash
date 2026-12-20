@@ -3,8 +3,8 @@
 //! slot holds (`--coverage`); and whether every slot changes the frame
 //! (`--verify`, [D77]).
 //!
-//! [D44]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d44-slots-are-named-values-that-layers-follow
-//! [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary
+//! [D44]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D044-slots-are-named-values-that-layers-follow.md
+//! [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -46,7 +46,7 @@ pub fn run(path: &Path, args: &Args) -> Result<ExitCode> {
         let verified = verify(&session, args)?;
         print(&verified, args.json, |v| v.to_string())?;
         if args.mark {
-            let marked = mark(path, &session, &verified)?;
+            let marked = mark(&session, &verified)?;
             if !args.json {
                 println!("{marked} slots marked unseen in {}", path.display());
             }
@@ -461,15 +461,18 @@ fn declarations(raw: &Json) -> Vec<&serde_json::Map<String, Json>> {
         .collect()
 }
 
-/// Marks each slot of the scene at `path` that `verified` found changes
+/// Marks each slot of the session's scene that `verified` found changes
 /// nothing `"seen": false`, writing a shorthand declaration out typed, and
 /// clears the mark of each it saw change the render; slots it did not try
-/// keep theirs. Says how many are marked.
+/// keep theirs. Saves the scene as an edit is saved, over its file's text
+/// ([D105]). Says how many are marked.
+///
+/// [D105]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D105-an-edit-writes-over-the-text-it-read.md
 ///
 /// # Errors
-/// An I/O diagnostic when the scene cannot be written, or the format's
-/// when the marked scene does not validate, a bug.
-fn mark(path: &Path, session: &Session, verified: &Verification) -> Result<usize> {
+/// As [`Session::save`], or the format's when the marked scene does not
+/// validate, a bug.
+fn mark(session: &Session, verified: &Verification) -> Result<usize> {
     let mut raw = session.document().raw().clone();
     let mut marked = 0;
     for slot in &verified.slots {
@@ -501,9 +504,9 @@ fn mark(path: &Path, session: &Session, verified: &Verification) -> Result<usize
             }
         }
     }
-    let written = nakkash_engine::write_document(&raw);
-    written.parse::<Session>()?;
-    fs::write(path, written).map_err(|e| Diagnostic::io("write", path, &e))?;
+    let mut saved = session.variant();
+    saved.replace(raw)?;
+    saved.save()?;
     Ok(marked)
 }
 
@@ -764,7 +767,7 @@ fn together(session: &Session, edits: &[String], candidates: &[u32]) -> Option<S
 /// The value an edit gives `listed` to change it, written as an edit
 /// writes it: longer words, the colour's hue turned half round (a neutral
 /// made light or dark), a number moved (a share halved), a test picture, the
-/// clip given.
+/// clip given, a choice's next word.
 fn changed(listed: &Listed, picture: &Path, clip: Option<&Path>) -> Option<String> {
     let value = &listed.slot.value;
     let quoted = |text: &str| {
@@ -824,6 +827,15 @@ fn changed(listed: &Listed, picture: &Path, clip: Option<&Path>) -> Option<Strin
         }
         SlotType::Image => quoted(&picture.display().to_string()),
         SlotType::Video => quoted(&clip?.display().to_string()),
+        // The next of its words, the first after the last.
+        SlotType::Choice => {
+            let values = &listed.slot.contract.values;
+            let at = values
+                .iter()
+                .position(|v| Some(v.as_str()) == value.as_str());
+            let next = values.get(at.map_or(0, |i| (i + 1) % values.len()))?;
+            quoted(next)
+        }
     })
 }
 

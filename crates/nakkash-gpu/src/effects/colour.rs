@@ -5,8 +5,9 @@
 
 use nakkash_raster::kurbo::Affine;
 use nakkash_raster::{
-    BlackWhite, BoxTest, ColorCycle, Curve, Curves, Exposure, Fill, FindEdges, HueSaturation,
-    Invert, Level, Levels, Plan, Reading, SetMatte, Sharpen, ShiftChannels, Space, Tint,
+    BlackWhite, BoxTest, BrightnessContrast, ColorCycle, ColorKey, Curve, Curves, Exposure,
+    Extract, Fill, FindEdges, HueSaturation, Invert, Level, Levels, Match, Plan, Reading,
+    SOFTNESS_REACH, SetMatte, Sharpen, ShiftChannels, Space, Tint, Tritone,
 };
 
 use crate::Gpu;
@@ -32,6 +33,7 @@ fn family(plan: &Plan) -> bool {
             | Plan::SetMatte(_)
             | Plan::FindEdges(_)
             | Plan::Tint(_)
+            | Plan::Tritone(_)
             | Plan::Fill(_)
             | Plan::ShiftChannels(_)
             | Plan::Sharpen(_)
@@ -39,8 +41,11 @@ fn family(plan: &Plan) -> bool {
             | Plan::Levels(_)
             | Plan::HueSaturation(_)
             | Plan::Exposure(_)
+            | Plan::BrightnessContrast(_)
             | Plan::BlackWhite(_)
             | Plan::ColorCycle(_)
+            | Plan::Extract(_)
+            | Plan::ColorKey(_)
     )
 }
 
@@ -73,17 +78,21 @@ pub(super) fn run(gpu: &Gpu, batch: &mut Batch<'_>, grid: &mut Grid, plan: &Plan
     match plan {
         Plan::Curves(curves) => gpu.curves(batch, grid, curves),
         Plan::Tint(tint) => gpu.tint(batch, grid, tint),
+        Plan::Tritone(tritone) => gpu.tritone(batch, grid, tritone),
         Plan::HueSaturation(hue) => gpu.hue_saturation(batch, grid, hue),
         Plan::Exposure(exposure) => gpu.exposure(batch, grid, exposure),
+        Plan::BrightnessContrast(bc) => gpu.brightness_contrast(batch, grid, bc),
         Plan::Levels(levels) => gpu.levels(batch, grid, levels),
         Plan::Invert(invert) => gpu.invert(batch, grid, invert),
         Plan::BlackWhite(black_white) => gpu.black_white(batch, grid, black_white),
         Plan::Fill(fill) => gpu.fill(batch, grid, fill),
+        Plan::ColorKey(key) => gpu.color_key(batch, grid, key),
         Plan::SetMatte(matte) => gpu.set_matte(batch, grid, matte, space),
         Plan::ShiftChannels(shift) => gpu.shift_channels(batch, grid, shift),
         Plan::ColorCycle(cycle) => gpu.color_cycle(batch, grid, cycle, space),
         Plan::Sharpen(sharpen) => gpu.sharpen(batch, grid, sharpen),
         Plan::FindEdges(edges) => gpu.find_edges(batch, grid, edges),
+        Plan::Extract(extract) => gpu.extract(batch, grid, extract),
         _ => unreachable!("`family` names every plan of the family"),
     }
 }
@@ -183,6 +192,7 @@ struct ChannelParams {
     place: [f32; 4],
     shift: [f32; 4],
     cycle: [f32; 4],
+    range: [f32; 4],
 }
 
 impl ChannelParams {
@@ -199,7 +209,11 @@ impl ChannelParams {
         {
             params = params.u32(*value);
         }
-        params.vec4(self.place).vec4(self.shift).vec4(self.cycle)
+        params
+            .vec4(self.place)
+            .vec4(self.shift)
+            .vec4(self.cycle)
+            .vec4(self.range)
     }
 }
 
@@ -313,6 +327,54 @@ impl Gpu {
         );
     }
 
+    /// Records `key` on `grid`.
+    pub(crate) fn color_key(&self, batch: &mut Batch<'_>, grid: &Grid, key: &ColorKey) {
+        let [r, g, b] = key.color;
+        let matching = match key.matching {
+            Match::Rgb => 0,
+            Match::Hue => 1,
+            Match::Chroma => 2,
+        };
+        self.colour_pass(
+            batch,
+            "color_key",
+            grid,
+            None,
+            [0, matching, 0],
+            [
+                [
+                    key.tolerance,
+                    SOFTNESS_REACH * key.softness,
+                    f32::from(u8::from(key.keep)),
+                    0.0,
+                ],
+                [0.0; 4],
+                [r, g, b, 0.0],
+                [0.0; 4],
+            ],
+        );
+    }
+
+    /// Records `tritone` on `grid`.
+    pub(crate) fn tritone(&self, batch: &mut Batch<'_>, grid: &Grid, tritone: &Tritone) {
+        let [sr, sg, sb] = tritone.shadows;
+        let [mr, mg, mb] = tritone.midtones;
+        let [hr, hg, hb] = tritone.highlights;
+        self.colour_pass(
+            batch,
+            "tritone",
+            grid,
+            None,
+            [0; 3],
+            [
+                [tritone.blend, 0.0, 0.0, 0.0],
+                [mr, mg, mb, 0.0],
+                [sr, sg, sb, 0.0],
+                [hr, hg, hb, 0.0],
+            ],
+        );
+    }
+
     /// Records `hue` on `grid`.
     pub(crate) fn hue_saturation(&self, batch: &mut Batch<'_>, grid: &Grid, hue: &HueSaturation) {
         let (colorize, numbers) = match *hue {
@@ -353,6 +415,46 @@ impl Gpu {
                 [0.0; 4],
                 [0.0; 4],
             ],
+        );
+    }
+
+    /// Records `brightness-contrast` on `grid`. The kernel's choice is the
+    /// plan's branch: curves with no brightness (0), brightening (1) or
+    /// darkening (2), a legacy line (3) or a legacy threshold (4).
+    pub(crate) fn brightness_contrast(
+        &self,
+        batch: &mut Batch<'_>,
+        grid: &Grid,
+        plan: &BrightnessContrast,
+    ) {
+        let (choice, numbers, more) = match *plan {
+            BrightnessContrast::Curved {
+                contrast,
+                power,
+                shape,
+                darken,
+            } => {
+                let choice = match (power == 1.0, darken) {
+                    (true, _) => 0,
+                    (false, false) => 1,
+                    (false, true) => 2,
+                };
+                // The powers the CPU raises to, worked out as it does.
+                let more = [1.0 / power, 1.0 / shape, 0.0, 0.0];
+                (choice, [contrast, power, shape, 0.0], more)
+            }
+            BrightnessContrast::Legacy { offset, slope } => match slope.is_finite() {
+                true => (3, [offset, slope, 0.0, 0.0], [0.0; 4]),
+                false => (4, [offset, 0.0, 0.0, 0.0], [0.0; 4]),
+            },
+        };
+        self.colour_pass(
+            batch,
+            "brightness_contrast",
+            grid,
+            None,
+            [0, choice, 0],
+            [numbers, more, [0.0; 4], [0.0; 4]],
         );
     }
 
@@ -432,7 +534,7 @@ impl Gpu {
             inside.as_ref(),
             [0, u32::from(fill.inverted), u32::from(inside.is_some())],
             [
-                [fill.share, 0.0, 0.0, 0.0],
+                [fill.share, fill.fade, 0.0, 0.0],
                 [0.0; 4],
                 [r, g, b, 0.0],
                 [0.0; 4],
@@ -471,9 +573,10 @@ impl Gpu {
         } else {
             Affine::translate(matte_box.center() - target.center())
         };
+        let origin = space.input.as_ref().map_or([0.0, 0.0], |i| i.origin);
         // From a px's column and row to the matte's point sampled at its
         // centre, half a px back as `Pixels::sample` starts, in f64.
-        let place = Affine::translate((-0.5, -0.5))
+        let place = Affine::translate((-0.5 - origin[0], -0.5 - origin[1]))
             * matte.area.transform
             * lay
             * test.back
@@ -527,6 +630,29 @@ impl Gpu {
                 ChannelParams {
                     levels: [alpha, red, green, blue],
                     flags: u32::from(fills) << 2,
+                    ..ChannelParams::default()
+                }
+                .after(p)
+            },
+        );
+    }
+
+    /// Records `extract` on `grid`.
+    pub(crate) fn extract(&self, batch: &mut Batch<'_>, grid: &Grid, extract: &Extract) {
+        let [low, high] = extract.range;
+        let [below, above] = extract.softness;
+        self.colour_kernel(
+            batch,
+            &self.kernels.channel,
+            "extract",
+            grid,
+            grid.buffer(),
+            &[None, None],
+            |p| {
+                ChannelParams {
+                    levels: [level_number(extract.level), 0, 0, 0],
+                    flags: u32::from(extract.inverted),
+                    range: [low, high, below, above],
                     ..ChannelParams::default()
                 }
                 .after(p)

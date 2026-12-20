@@ -1,9 +1,10 @@
 //! [`Engine`]: compiles expressions once and runs them at any time, over a
 //! [`Host`], deterministically. The JavaScript engine stays inside ([D37]).
 //!
-//! [D37]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d37-engines-stay-behind-our-own-types
+//! [D37]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D037-engines-stay-behind-our-own-types.md
 
 use std::cell::{Cell, RefCell};
+use std::path::Path;
 use std::rc::Rc;
 
 use boa_engine::JsObject;
@@ -15,9 +16,9 @@ use boa_engine::{
 use nakkash_format::{Diagnostic, Kind, Result};
 
 use crate::Dialect;
-use crate::host::{Host, Marker, Missing, NodeId, NodeKind, Select, Val};
+use crate::host::{Host, Marker, Missing, NodeId, NodeKind, Select, Shape, Val};
 use crate::noise;
-use crate::rewrite::rewrite;
+use crate::rewrite::{callee_at, rewrite};
 
 /// The language functions that need no host.
 const LIBRARY: &str = include_str!("library.js");
@@ -44,6 +45,26 @@ Object.defineProperty(globalThis, 'time', {
   configurable: false
 });
 ";
+
+/// The path an expression's script runs under, so that a place the engine
+/// reports in an expression reads `expression:<line>:<column>` and is told
+/// apart from a place in the prelude.
+const EXPRESSION: &str = "expression";
+
+/// What every expression runs inside, so that a throw leaves it from its
+/// own frame (D228). The engine leaves the values of the calls a throw
+/// unwinds through on its stack when the throw reaches the script without
+/// a handler; once that stack is full, every later run on the engine fails.
+/// A throw from the script's own frame clears it. The error thrown again is
+/// the one caught, with its trace.
+const GUARD_OPEN: &str = "try {";
+/// The end of [`GUARD_OPEN`]'s block, on a line of its own so that a
+/// comment on the expression's last line does not swallow it.
+const GUARD_CLOSE: &str = "\n} catch ($thrown) { throw $thrown; }";
+
+/// What the engine says when a call finds no function, without naming what
+/// was called.
+const NOT_CALLABLE: &str = "not a callable function";
 
 /// The marker of a compiled, encoded script, which cannot be read.
 const ENCODED: &str = "@JSXBIN@";
@@ -78,6 +99,8 @@ pub struct Compiled {
     pub program: Program,
     /// The legacy forms repaired before it compiled.
     pub repairs: Vec<String>,
+    /// Whether the parsed script has no statements (empty or comments only).
+    pub empty: bool,
 }
 
 /// What one run gives.
@@ -112,6 +135,9 @@ pub enum Failure {
 struct State {
     host: Rc<dyn Host>,
     this: Cell<NodeId>,
+    /// What seeds the running expression's random numbers and noise:
+    /// [`Host::seed`] of [`State::this`].
+    seed: Cell<u64>,
     missing: RefCell<Option<Missing>>,
     approximate: Cell<bool>,
     random: Cell<u64>,
@@ -130,8 +156,15 @@ struct State {
 /// stack of [`STACK_SIZE`].
 pub struct Engine {
     context: Context,
-    programs: Vec<Script>,
+    programs: Vec<Loaded>,
     reset: Script,
+}
+
+/// A compiled expression with the rewritten source it was compiled from,
+/// which the places in its errors refer to.
+struct Loaded {
+    script: Script,
+    source: String,
 }
 
 impl std::fmt::Debug for Engine {
@@ -189,7 +222,73 @@ fn to_js(value: Val, ctx: &mut Context) -> JsValue {
         Val::Vector(v) => JsArray::from_iter(v.into_iter().map(JsValue::from), ctx).into(),
         Val::Text(t) => JsString::from(t.as_str()).into(),
         Val::Marker(marker) => marker_js(&marker, ctx),
+        Val::Path(shape) => path_js(&shape, ctx),
     }
+}
+
+/// A path as the object `createPath` gives: its points and tangents as
+/// arrays of pairs, and whether it is closed.
+fn path_js(shape: &Shape, ctx: &mut Context) -> JsValue {
+    let pairs = |pairs: &[[f64; 2]], ctx: &mut Context| -> JsValue {
+        let items: Vec<JsValue> = pairs
+            .iter()
+            .map(|p| JsArray::from_iter(p.iter().map(|&n| JsValue::from(n)), ctx).into())
+            .collect();
+        JsArray::from_iter(items, ctx).into()
+    };
+    let fields = [
+        ("points", pairs(&shape.points, ctx)),
+        ("inTangents", pairs(&shape.in_tangents, ctx)),
+        ("outTangents", pairs(&shape.out_tangents, ctx)),
+        ("closed", shape.closed.into()),
+        ("$path", true.into()),
+    ];
+    let object = JsObject::with_object_proto(ctx.intrinsics());
+    for (name, value) in fields {
+        object
+            .set(JsString::from(name), value, false, ctx)
+            .expect("a plain object takes any key");
+    }
+    object.into()
+}
+
+/// The path `object` holds, when it is one `createPath` gave: `None` for
+/// any other object.
+fn path_from_js(object: &JsObject, ctx: &mut Context) -> std::result::Result<Option<Val>, String> {
+    let get = |name: &str, ctx: &mut Context| {
+        object
+            .get(JsString::from(name), ctx)
+            .map_err(|e| e.to_string())
+    };
+    if !get("$path", ctx)?.to_boolean() {
+        return Ok(None);
+    }
+    let mut pairs = |name: &str| -> std::result::Result<Vec<[f64; 2]>, String> {
+        let list = get(name, ctx)?;
+        let Some(list) = list
+            .as_object()
+            .and_then(|o| JsArray::from_object(o.clone()).ok())
+        else {
+            return Err(format!("its path's `{name}` is not a list"));
+        };
+        let length = list.length(ctx).map_err(|e| e.to_string())?;
+        (0..length)
+            .map(|i| {
+                let pair = list.get(i, ctx).map_err(|e| e.to_string())?;
+                match from_js(&pair, ctx)? {
+                    Val::Vector(v) if v.len() >= 2 => Ok([v[0], v[1]]),
+                    _ => Err(format!("its path's `{name}` holds something not a point")),
+                }
+            })
+            .collect()
+    };
+    let shape = Shape {
+        points: pairs("points")?,
+        in_tangents: pairs("inTangents")?,
+        out_tangents: pairs("outTangents")?,
+        closed: get("closed", ctx)?.to_boolean(),
+    };
+    Ok(Some(Val::Path(Box::new(shape))))
 }
 
 /// A marker as the object a marker key spreads over itself: its fields
@@ -235,6 +334,9 @@ fn from_js(value: &JsValue, ctx: &mut Context) -> std::result::Result<Val, Strin
                 out.push(n);
             }
             return Ok(Val::Vector(out));
+        }
+        if let Some(path) = path_from_js(&object, ctx)? {
+            return Ok(path);
         }
         let primitive = value
             .to_primitive(ctx, boa_engine::value::PreferredType::Number)
@@ -419,12 +521,17 @@ fn natives() -> Vec<(&'static str, usize, NativeFunction)> {
                 let x = number(a, 3, ctx)?;
                 let st = state(ctx);
                 st.approximate.set(true);
-                let seed = noise::mix(&[
-                    n.to_bits(),
-                    dim.to_bits(),
-                    octave.to_bits(),
-                    u64::from(st.this.get()),
-                ]);
+                // The property whose value it moves, by its seed, mixed as
+                // a number as its id was before seeds (D199).
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    clippy::cast_precision_loss,
+                    reason = "node ids and seeds are below 2^32"
+                )]
+                let n = st.host.seed(n as NodeId) as f64;
+                let seed =
+                    noise::mix(&[n.to_bits(), dim.to_bits(), octave.to_bits(), st.seed.get()]);
                 Ok(noise::gradient(seed, x).into())
             }),
         ),
@@ -440,6 +547,14 @@ fn natives() -> Vec<(&'static str, usize, NativeFunction)> {
                 let (next, value) = noise::next(st.random.get());
                 st.random.set(next);
                 Ok(value.into())
+            }),
+        ),
+        (
+            "__unknown",
+            1,
+            NativeFunction::from_fn_ptr(|_, a, ctx| {
+                let what = arg(a, 0).to_string(ctx)?.to_std_string_escaped();
+                Err(missing(ctx, Missing::Unknown(what)))
             }),
         ),
         (
@@ -471,7 +586,7 @@ fn natives() -> Vec<(&'static str, usize, NativeFunction)> {
                 st.timeless.set(timeless);
                 let time = if timeless { 0.0 } else { st.time.get() };
                 st.random.set(noise::mix(&[
-                    u64::from(st.this.get()),
+                    st.seed.get(),
                     offset.to_bits(),
                     time.to_bits(),
                 ]));
@@ -479,6 +594,53 @@ fn natives() -> Vec<(&'static str, usize, NativeFunction)> {
             }),
         ),
     ]
+}
+
+/// `String.prototype` methods that both of the original's engines have and
+/// the embedded one lacks: those of the language's Annex B, which the
+/// embedded engine leaves out ([`substr`]).
+fn strings() -> Vec<(&'static str, usize, NativeFunction)> {
+    vec![("substr", 2, NativeFunction::from_fn_ptr(substr))]
+}
+
+/// `String.prototype.substr(start, length)`, as ECMA-262 Annex B.2.2.1
+/// gives it: the `length` code units of the string from `start`. A negative
+/// `start` counts from the end; a start past either end stops there; a
+/// `length` left out or undefined runs to the end, and any other is
+/// clamped between 0 and the string's length. Numbers become integers as
+/// `ToIntegerOrInfinity` makes them: NaN is 0, a fraction is cut toward 0.
+///
+/// # Errors
+/// A `TypeError` on `null` or `undefined`, and whatever converting the
+/// string or a number throws.
+fn substr(this: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<JsValue> {
+    let text = this.require_object_coercible()?.to_string(ctx)?;
+    #[expect(clippy::cast_precision_loss, reason = "string lengths far below 2^52")]
+    let size = text.len() as f64;
+    let start = integer_or_infinity(&arg(args, 0), ctx)?;
+    let start = match start < 0.0 {
+        true => (size + start).max(0.0),
+        false => start.min(size),
+    };
+    let length = match arg(args, 1) {
+        length if length.is_undefined() => size,
+        length => integer_or_infinity(&length, ctx)?.clamp(0.0, size),
+    };
+    let end = (start + length).min(size);
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "whole numbers between 0 and the string's length"
+    )]
+    let range = start as usize..end as usize;
+    Ok(text.get(range).unwrap_or_default().into())
+}
+
+/// ECMA-262's `ToIntegerOrInfinity`: `value` as a number, NaN as 0, cut
+/// toward 0, infinities kept.
+fn integer_or_infinity(value: &JsValue, ctx: &mut Context) -> JsResult<f64> {
+    let n = value.to_number(ctx)?;
+    Ok(if n.is_nan() { 0.0 } else { n.trunc() })
 }
 
 /// `Math` functions that are not exact in IEEE arithmetic, on `libm`, so a
@@ -557,6 +719,7 @@ impl Engine {
         context.insert_data(State {
             host,
             this: Cell::new(0),
+            seed: Cell::new(0),
             missing: RefCell::new(None),
             approximate: Cell::new(false),
             random: Cell::new(0),
@@ -586,6 +749,23 @@ impl Engine {
                 .length(length)
                 .build();
             math.set(JsString::from(name), f, false, &mut context)
+                .map_err(failed)?;
+        }
+        // Built-in methods, as the language's own are: writable,
+        // configurable and not enumerated.
+        let string = context.intrinsics().constructors().string().prototype();
+        for (name, length, function) in strings() {
+            let f = boa_engine::object::FunctionObjectBuilder::new(context.realm(), function)
+                .name(JsString::from(name))
+                .length(length)
+                .build();
+            let method = boa_engine::property::PropertyDescriptor::builder()
+                .value(f)
+                .writable(true)
+                .enumerable(false)
+                .configurable(true);
+            string
+                .define_property_or_throw(JsString::from(name), method, &mut context)
                 .map_err(failed)?;
         }
         let mut prelude = String::from(TIME);
@@ -621,21 +801,32 @@ impl Engine {
             ));
         }
         let rewritten = rewrite(source, dialect)?;
-        let script = Script::parse(
-            Source::from_bytes(&rewritten.source),
-            None,
-            &mut self.context,
-        )
-        .map_err(|e| {
-            Diagnostic::new(
-                Kind::Syntax,
-                format!("the expression does not compile: {e}"),
+        let parse = |source: &str, context: &mut Context| {
+            Script::parse(
+                Source::from_bytes(source).with_path(Path::new(EXPRESSION)),
+                None,
+                context,
             )
-        })?;
-        self.programs.push(script);
+            .map_err(|e| {
+                Diagnostic::new(
+                    Kind::Syntax,
+                    format!("the expression does not compile: {e}"),
+                )
+            })
+        };
+        // The expression alone first: its syntax errors keep their places,
+        // and a source that would close the guard's block early is refused.
+        parse(&rewritten.source, &mut self.context)?;
+        let guarded = format!("{GUARD_OPEN}{}{GUARD_CLOSE}", rewritten.source);
+        let script = parse(&guarded, &mut self.context)?;
+        self.programs.push(Loaded {
+            script,
+            source: guarded,
+        });
         Ok(Compiled {
             program: Program(self.programs.len() - 1),
             repairs: rewritten.repairs,
+            empty: rewritten.empty,
         })
     }
 
@@ -661,19 +852,21 @@ impl Engine {
     ) -> std::result::Result<Run, Failure> {
         let st = state(&self.context);
         st.this.set(this);
+        let seed = st.host.seed(this);
+        st.seed.set(seed);
         st.time.set(time);
         st.approximate.set(false);
         st.missing.replace(None);
         st.timeless.set(false);
         st.varies.set(false);
-        st.random
-            .set(noise::mix(&[u64::from(this), 0, time.to_bits()]));
+        st.random.set(noise::mix(&[seed, 0, time.to_bits()]));
         let global = self.context.global_object();
         let set = global.set(js_string!("time"), time, false, &mut self.context);
-        let result = set.and_then(|_| self.programs[program.0].evaluate(&mut self.context));
+        let loaded = &self.programs[program.0];
+        let result = set.and_then(|_| loaded.script.evaluate(&mut self.context));
         let value = match &result {
             Ok(value) => from_js(value, &mut self.context),
-            Err(error) => Err(error.to_string()),
+            Err(error) => Err(unguarded(&name_callee(error.to_string(), &loaded.source))),
         };
         let _ = self.reset.evaluate(&mut self.context);
         let st = state(&self.context);
@@ -692,6 +885,57 @@ impl Engine {
                 constant,
             })
             .map_err(Failure::Error)
+    }
+}
+
+/// `message` with each place on the expression's first line moved back
+/// over [`GUARD_OPEN`], so that it is the place in the expression's source.
+fn unguarded(message: &str) -> String {
+    let marker = format!("{EXPRESSION}:1:");
+    let mut out = String::with_capacity(message.len());
+    let mut rest = message;
+    while let Some(at) = rest.find(&marker) {
+        let (head, tail) = rest.split_at(at + marker.len());
+        out.push_str(head);
+        let digits = tail.bytes().take_while(u8::is_ascii_digit).count();
+        match tail[..digits].parse::<usize>() {
+            Ok(column) if column > GUARD_OPEN.len() => {
+                out.push_str(&(column - GUARD_OPEN.len()).to_string());
+            }
+            _ => out.push_str(&tail[..digits]),
+        }
+        rest = &tail[digits..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// `message` with the callee named, when it says a call in the expression
+/// found no function (`thisLayer.toComp` is not a callable function). The
+/// engine gives only places: the innermost frame's, first in the trace,
+/// is where the call's arguments open in the rewritten `source`, so the
+/// callee is read from there.
+fn name_callee(message: String, source: &str) -> String {
+    let Some(at) = message.find(NOT_CALLABLE) else {
+        return message;
+    };
+    let rest = &message[at + NOT_CALLABLE.len()..];
+    let innermost = rest.split_once("\n").map_or(rest, |(_, trace)| trace);
+    // Only a place in the expression itself: one in the prelude is a call
+    // the prelude makes, which the expression's source does not show.
+    let place = innermost
+        .split_once(" (")
+        .and_then(|(_, place)| place.strip_prefix(EXPRESSION)?.strip_prefix(':'));
+    let mut numbers = place
+        .into_iter()
+        .flat_map(|place| place.split([':', ')']))
+        .map(str::parse::<u32>);
+    let (Some(Ok(line)), Some(Ok(column))) = (numbers.next(), numbers.next()) else {
+        return message;
+    };
+    match callee_at(source, line, column) {
+        Some(callee) => format!("{}`{callee}` is {}", &message[..at], &message[at..]),
+        None => message,
     }
 }
 

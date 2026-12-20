@@ -1,0 +1,24 @@
+### D235. Rect-to-polar rings the bottom row at half the box's height, and a spectrum shows its outside colour only at its fringe
+
+**Status:** accepted, 2026-12-19.
+
+**Context.** m799 draws its sound as a ring: an `audio-spectrum` of 217 bands along the middle row of a 1920×1080 layer (side `b`, 25 px thick, hard edged, `#F3556F` inside and `#383B76` outside), cut into upright stripes by `venetian-blinds` and wrapped round the box's middle by `polar-coordinates` at an interpolation of 0.806. The layer is 3D under a camera that ends 903 px out at a zoom of 1280, so it shows 1.42 × 0.979 = 1.39 times its size. Two things were wrong in the scene's ring. It was about 1.4 times as wide as the reference's ring at every frame: the camera's dolly scales both alike, and the logo inside the ring matches. And it read as dark blue where the reference reads pink with a thin dark edge.
+
+`polar-coordinates` took the point `r` px from the middle to the row √2·`r` below the top, so the bottom row ringed the middle at the half-diagonal of a square as tall as the box. No sample had measured it, and m799 is the only one in the corpus that uses the effect.
+
+The spectrum's pen coloured each band from `inside-color` along its middle to `outside-color` at its edges, over the whole half thickness. Bands 7 px apart and 25 px thick overlap, and each later band covers most of the one before with its outer half, so most of the ring was near the outside colour.
+
+**Decision.**
+- `rect-to-polar` shows, at `r` px from the box's middle, the row 2·`r` below its top: the bottom row rings the middle at half the box's height. `polar-to-rect` is its inverse, row `y` at `y`/2 from the middle. The CPU (`nakkash-raster` `polar_coordinates`) and the GPU kernel change alike. The interpolation still moves each pixel that share of the way to where the conversion takes it.
+- `audio-spectrum` and `audio-waveform` lay the inside colour across the whole stroke up to where its edge starts to fade, and turn to the outside colour over the fade. A hard stroke is then the inside colour with an outside fringe a pixel wide. `softness` widens the fringe as it widens the fade. `Pen::fringed` selects this; `beam` keeps the gradient over the whole half thickness, which nothing here measures.
+
+**Why.** The ring's base is the spectrum's line, row 540. With an interpolation `a` = 0.806, a pixel at angle φ from straight up reads row 540 where (540 − `r`·cos φ)(1 − `a`) + `a`·`k`·`r` = 540, so the base lies at `r` = 540·`a` / (`a`·`k` − (1 − `a`)·cos φ). The ring therefore stands taller above the middle than below it. Measured on the reference's frame 20 (9.5 s) about the comp's middle, the base is 414 px out straight up and 331 px straight down. With `k` = 2 the formula, scaled by 1.39, gives 426 and 336. With √2 it gives 638 and 454, which is what the scene drew. In the reference, each stripe of the ring is `#F3556F` across its width, with a dark edge about a pixel wide and dark tips. That is the inside colour with an outside fringe, not a blend across the band.
+
+**What is verified and what is derived.** Measured on m799: the ring's radius above and below its middle, and its colour. Verified by unit tests in `nakkash-raster`: `polar_coordinates_wraps_rows_into_rings_and_back` (now 2·`r` and `y`/2) and `a_hard_band_is_its_inside_colour_with_an_outside_fringe`. The engine's `audio-along`, `audio-fx` and `effects` compat snapshots are renewed. Derived:
+- That the radius follows the box's height when the box is not 1920×1080. m799 cannot tell height from the smaller side, because its box is wider than tall.
+- `polar-to-rect`, taken as the exact inverse.
+- The fringe's width under `softness` above 0. m799 and every other spectrum in the corpus are hard edged.
+
+**Consequences.** Against a ledger copy (`ledger/verify-claude-d235-targeted.txt`), m799's all-frames content error goes 0.0116 → 0.0087 (settled 0.0122 → 0.0086), and its frames over the floor go from 2 to 4 of 20. The polar change alone gives 0.0098. Every other sample that holds a spectrum (m550, m786, m812, and the excluded m548, m549, m611, m612, m621) is unchanged. In each of them the inside and outside colours are the same, or a later effect recolours the bands.
+
+Still open: `digital` draws a band as a column of squares a thickness apart. The references that show digital bands draw them solid: m812's at a thickness of 6, m799's ring, and m550's (its blocks come from its own venetian blinds and minimax, not from the spectrum). Solid bars match those references' look but make m799 (0.0087 → 0.0101) and m812 (0.0363 → 0.0371) worse. Our bars reach further than the reference's (m812's run 170–220 px out where the reference's run 195–220), and drawing every pixel of a bar that is too long costs more than drawing half of it. The bar length has to be measured before the bars are made solid.

@@ -12,6 +12,10 @@ publish.workspace = true
 nakkash-format = { path = "../nakkash-format" }
 # Photo JPEG frames; the same decoder pictures use.
 zune-jpeg = "0.5"
+# H.264 off macOS on Cisco's library, loaded at run time from the path the
+# caller offers: only the binding's run-time loading, none of the library's
+# source (D13, D184, D225).
+openh264 = { version = "0.9", default-features = false, features = ["libloading"] }
 
 # H.264 through the system's decoder (D13, D60).
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -19,9 +23,8 @@ nakkash-videotoolbox = { path = "../nakkash-videotoolbox" }
 
 [dev-dependencies]
 rstest.workspace = true
-
-# What nakkash's own encoder writes, read back.
-[target.'cfg(target_os = "macos")'.dev-dependencies]
+# What nakkash's own encoder writes, read back; where the H.264 library is
+# kept.
 nakkash-encode = { path = "../nakkash-encode" }
 
 [lints]

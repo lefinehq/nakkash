@@ -1,0 +1,5 @@
+---
+source: crates/nakkash-eval/src/confine/../../tests/unit/confine/text.rs
+expression: "format!(\"{line}: {}\", refused.reason)"
+---
+1: the region holds an impl `Window`, which is not a kind of item a region may hold

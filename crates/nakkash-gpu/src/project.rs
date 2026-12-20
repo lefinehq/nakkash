@@ -2,7 +2,7 @@
 //! copies made on the GPU, then laid onto a grid through each of its
 //! landings, as `projected.rs` lays them on the CPU.
 //!
-//! [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d58-25d-layers-are-planes-projected-through-a-camera
+//! [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
 
 use nakkash_format::Result;
 use nakkash_raster::kurbo::Point;
@@ -50,6 +50,7 @@ impl Gpu {
             Texels::Bytes { width, height, .. } => (true, (width, height)),
             Texels::Floats(pixels) => (false, (pixels.width(), pixels.height())),
             Texels::Held(held) => (false, (held.width(), held.height())),
+            Texels::Levels(held) => (true, (held.width(), held.height())),
         };
         let sizes = chain_sizes(bw, bh);
         let mut offsets = Vec::with_capacity(sizes.len());
@@ -82,6 +83,21 @@ impl Gpu {
                     chain.buffer(),
                     0,
                     Some(grid_bytes(bw, bh)),
+                );
+            }
+            // Back to the bytes the levels were widened from, at the
+            // chain's start.
+            Texels::Levels(held) => {
+                let count = grid(held).count();
+                let (groups, row) = pixel_groups(count);
+                self.kernels.pack.dispatch(
+                    &self.device,
+                    batch.encoder(),
+                    "pack_levels",
+                    &Params::new().u32(count).u32(row),
+                    chain.buffer(),
+                    &[grid(held).buffer()],
+                    groups,
                 );
             }
         }

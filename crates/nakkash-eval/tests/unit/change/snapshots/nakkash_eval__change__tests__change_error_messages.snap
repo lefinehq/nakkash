@@ -1,0 +1,6 @@
+---
+source: crates/nakkash-eval/src/change/../../tests/unit/change/mod.rs
+expression: "lines.join(\"\\n\")"
+---
+<tree>: git cannot list its files: <git>; expected a git checkout whose files git lists
+<tree>: git lists the folder `inner`, a submodule; expected a tree without submodules, whose every file is its own

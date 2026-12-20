@@ -10,7 +10,7 @@
 //! `cargo test -p nakkash-gpu --test parity -- --nocapture` prints each
 //! measured difference.
 //!
-//! [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d74-an-opt-in-gpu-path-approximates-the-cpu-reference
+//! [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
 
 use std::sync::{Arc, OnceLock};
 
@@ -23,7 +23,9 @@ mod distort;
 mod effects;
 mod frames;
 mod generate;
+mod lights;
 mod masks;
+mod mosaic;
 mod pins;
 mod planes;
 
@@ -49,6 +51,12 @@ const TOLERANCES: &[(&str, f32)] = &[
     ("drop-shadow", 1e-4),
     ("chain", 5e-5),
     ("plane", 1e-4),
+    // Lights on a plane (D162): single precision from the eye, the CPU's
+    // double; measured 1.1e-6, at a soft band's edge.
+    ("lights", 5e-6),
+    // The same rounded to whole 8-bit levels: a channel within a float's
+    // rounding of half a level takes the other side, one level off.
+    ("lights-levels", 4e-3),
     // A corner pin's box filter: a probe's count and its copy are whole
     // numbers chosen from a float, so a px on the edge of a choice reads
     // a neighbouring grid of probes.
@@ -58,6 +66,7 @@ const TOLERANCES: &[(&str, f32)] = &[
     // differ by a last bit or two of their result.
     ("curves", 1e-6),
     ("tint", 1e-6),
+    ("tritone", 1e-6),
     ("hue-saturation", 1e-6),
     ("invert", 1e-6),
     ("levels", 1e-6),
@@ -65,11 +74,20 @@ const TOLERANCES: &[(&str, f32)] = &[
     // send the other way.
     ("levels-threshold", 1e-6),
     ("black-white", 1e-6),
+    // A hard end is a threshold at a half step, which a level a last bit
+    // off sends the other way; the random levels stay off it.
+    ("extract", 1e-6),
+    // The distance's square root and the square of its share round in
+    // their last bits: measured 9.5e-7.
+    ("color-key", 2e-6),
     ("fill", 1e-6),
     ("sharpen", 1e-6),
     ("find-edges", 1e-6),
     // Powers are the GPU's own, less exact than the CPU's.
     ("exposure", 1e-5),
+    // The curves' powers too; the legacy threshold sends a level a bit
+    // off mid grey the other way.
+    ("brightness-contrast", 1e-5),
     ("shift-channels", 1e-6),
     // A hue jumps from 1 back to 0 at red, so a bit there would be a jump.
     ("shift-channels-hue", 1e-6),
@@ -85,6 +103,9 @@ const TOLERANCES: &[(&str, f32)] = &[
     ("motion-tile", 2e-4),
     ("wrap", 5e-5),
     ("mirror", 1e-4),
+    // asin rises ever more steeply towards the rim, where the last bits
+    // of the share it reads move the point most: measured 2.4e-4.
+    ("spherize", 5e-4),
     ("polar-coordinates", 1e-4),
     ("lens-distortion", 3e-4),
     ("repeat-tile", 5e-5),
@@ -117,6 +138,7 @@ const TOLERANCES: &[(&str, f32)] = &[
     // The edges, hard ones too, fall where the CPU's do: measured 1.2e-7,
     // the wipes and the iris alike.
     ("venetian-blinds", 1e-6),
+    ("block-dissolve", 1e-6),
     ("linear-wipe", 1e-6),
     ("iris-wipe", 1e-6),
     // The pen works in 64 bits, the kernel in 32 from a pixel near the
@@ -144,9 +166,17 @@ const TOLERANCES: &[(&str, f32)] = &[
     // level, worked out in 32-bit floats here and 64 there, moves a radius
     // by its rounding.
     ("lens-blur", 2e-5),
+    // The compound blur is the lens blur's spread over a square, read
+    // through its map's luminance.
+    ("compound-blur", 2e-5),
     // The bevel's distances are whole numbers, found exactly; its slopes
     // and light differ by a float's rounding.
     ("bevel", 5e-6),
+    // The host finds each pixel's block as the CPU does, so the blocks'
+    // edges are the CPU's; a block's middle is the CPU's own pixel, and a
+    // mean differs by the rounding of a sum in 32 bits, not 64.
+    ("mosaic", 0.0),
+    ("mosaic-mean", 2e-6),
 ];
 
 pub(crate) fn tolerance(name: &str) -> f32 {
@@ -246,11 +276,13 @@ pub(crate) fn space(transform: Affine) -> Space {
     Space {
         transform,
         bounds: Some(Rect::new(0.0, 0.0, 400.0, 300.0)),
+        frame: None,
         input: None,
         time: 0.0,
         sound: None,
         outline: None,
         totals: Vec::new(),
+        original: None,
     }
 }
 
@@ -273,12 +305,14 @@ pub(crate) fn effect_matches(
     if let Some(Input {
         drawn: Drawing::Cpu(input),
         bounds,
+        origin,
     }) = &space.input
     {
         let reading = Space {
             input: Some(Input {
                 drawn: Drawing::Held(Arc::new(gpu.upload(input).expect("uploaded"))),
                 bounds: *bounds,
+                origin: *origin,
             }),
             ..space.clone()
         };

@@ -9,17 +9,22 @@ use std::sync::Arc;
 use kurbo::Rect;
 use nakkash_format::Place;
 use nakkash_format::anim::{AnimTrack, Easing};
+use nakkash_format::item::{Role, props::EFFECT_MIX};
 use nakkash_format::preset::{PresetSpec, Start, parts_animator};
 use nakkash_format::property::{Prop, Rest, Target};
+use nakkash_format::repeat::Repeat;
 use nakkash_format::shorthand::{Axis, Behaviour, MatteMode};
 use nakkash_format::units::Color;
-use nakkash_format::{Comp, Content, Item, Layer, Result, Scene, Value, ValueType};
+use nakkash_format::{Cameras, Comp, Content, Item, Layer, Result, Scene, Value, ValueType};
 use nakkash_text::Typesetter;
 
 use tracing::{debug_span, field};
 
-use crate::graph::{CompGraph, ItemNode, Node, NodeContent, PropertyTrack, SceneGraph, Timing};
+use crate::graph::{
+    CompGraph, ItemNode, Node, NodeContent, PropertyTrack, SceneGraph, Seen, Timing,
+};
 use crate::level::{Ear, Levels};
+use crate::ride::Ride;
 use crate::text;
 use crate::track::{KeySpec, Track};
 
@@ -68,11 +73,11 @@ pub fn compile_with(
         .iter()
         .map(|comp| {
             build
-                .comp_graph(comp, &comp.layers)
+                .comp_graph(comp)
                 .map_err(|e| e.under(nakkash_format::key::comp_path(&comp.id)))
         })
         .collect::<Result<Vec<CompGraph>>>()?;
-    let root = build.comp_graph(&scene.root, &scene.root.layers)?;
+    let root = build.comp_graph(&scene.root)?;
     comps.append(&mut build.instances);
     // Counting walks every track, so skip it when nobody listens.
     if !span.is_disabled() {
@@ -101,9 +106,9 @@ struct Build<'a> {
 }
 
 impl Build<'_> {
-    /// One composition, the scene's root, one under `comps` or one a `comp`
-    /// layer overrides, drawn with `layers`, with paths relative to it.
-    fn comp_graph(&mut self, comp: &Comp, layers: &[Layer]) -> Result<CompGraph> {
+    /// One composition, the scene's root, one under `comps` or the instance
+    /// a `comp` layer with overrides draws, with paths relative to it.
+    fn comp_graph(&mut self, comp: &Comp) -> Result<CompGraph> {
         let canvas = Rect::new(
             0.0,
             0.0,
@@ -119,11 +124,12 @@ impl Build<'_> {
             background: rgba(comp.background),
             shutter: comp.shutter,
             nodes: self.nodes(
-                layers,
+                &comp.layers,
                 (canvas, comp.duration.to_frames(comp.fps)),
                 comp.fps,
                 &comp.id,
             )?,
+            chains: crate::rig::chains(&comp.layers),
         })
     }
 
@@ -161,6 +167,13 @@ impl Build<'_> {
             })
             .collect();
         assert_no_cycle(&parents);
+        // Validation has checked that each ride names an outline of this
+        // list and never leads back to its rider.
+        let rides: Vec<Option<Ride>> = layers
+            .iter()
+            .map(|layer| ride(layer, layers, fps, ear))
+            .collect();
+        assert_rides_end(&parents, &rides);
         // Validation has checked that each matte names a layer of this list.
         let mattes: Vec<Option<(usize, MatteMode)>> = layers
             .iter()
@@ -170,6 +183,23 @@ impl Build<'_> {
                 Some((index, matte.mode))
             })
             .collect();
+        // Validation has checked that each camera a layer is seen through
+        // or hidden from is a camera of this list.
+        let seen: Vec<Seen> = layers
+            .iter()
+            .map(|layer| {
+                let index = |ids: &[String]| {
+                    ids.iter()
+                        .filter_map(|id| layers.iter().position(|l| &l.id == id))
+                        .collect()
+                };
+                match &layer.cameras {
+                    Cameras::All => Seen::Always,
+                    Cameras::Only(ids) => Seen::Only(index(ids)),
+                    Cameras::Except(ids) => Seen::Except(index(ids)),
+                }
+            })
+            .collect();
         // Validation has checked that each input names a layer of this list.
         let inputs: Vec<Vec<Option<usize>>> = layers
             .iter()
@@ -177,7 +207,7 @@ impl Build<'_> {
                 layer
                     .fx
                     .iter()
-                    .filter(|item| !item.hidden)
+                    .filter(|item| drawn(item))
                     .map(|item| {
                         let id = item.input.as_deref()?;
                         layers.iter().position(|l| l.id == id)
@@ -194,7 +224,7 @@ impl Build<'_> {
                 layer
                     .fx
                     .iter()
-                    .filter(|item| !item.hidden)
+                    .filter(|item| drawn(item))
                     .map(|item| {
                         let id = item.outline.as_deref()?;
                         shown.iter().position(|m| m.id.as_deref() == Some(id))
@@ -210,7 +240,7 @@ impl Build<'_> {
                 layer
                     .fx
                     .iter()
-                    .filter(|item| !item.hidden)
+                    .filter(|item| drawn(item))
                     .map(|item| {
                         let ids = item.pivots.as_ref()?.ids();
                         let index = |id: &String| layers.iter().position(|l| &l.id == id);
@@ -224,12 +254,13 @@ impl Build<'_> {
                     .collect()
             })
             .collect();
-        // A pivot draws nothing, so its motion blur blurs every layer it
-        // carries, at any depth ([D57]).
+        // A pivot or a bone draws nothing, so its motion blur blurs every
+        // layer it carries, at any depth ([D57]).
         //
-        // [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d57-motion-blur-samples-a-layers-motion-over-the-shutter
-        let blurs_what_it_carries =
-            |p: usize| layers[p].mblur && matches!(contents[p], NodeContent::Pivot);
+        // [D57]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D057-motion-blur-samples-a-layer-motion-over-the-shutter.md
+        let blurs_what_it_carries = |p: usize| {
+            layers[p].mblur && matches!(contents[p], NodeContent::Pivot | NodeContent::Bone(_))
+        };
         let mblur: Vec<bool> = (0..layers.len())
             .map(|i| {
                 layers[i].mblur
@@ -244,8 +275,10 @@ impl Build<'_> {
                 // `at` resolves in the parent's box, or on the canvas without a parent.
                 let extent = parents[i].map_or(canvas, |p| boxes[p]);
                 Node {
+                    along: rides[i].clone(),
                     mblur: mblur[i],
                     matte: mattes[i],
+                    seen: seen[i].clone(),
                     inputs: inputs[i].clone(),
                     outlines: outlines[i].clone(),
                     pivots: pivots[i].clone(),
@@ -282,10 +315,13 @@ impl Build<'_> {
             }
             NodeContent::Image(image) => image.frame,
             NodeContent::Video(video) => video.frame,
+            NodeContent::Sphere { radius } => Rect::new(-radius, -radius, *radius, *radius),
             NodeContent::Shapes(_)
             | NodeContent::Audio(_)
             | NodeContent::Pivot
+            | NodeContent::Bone(_)
             | NodeContent::Camera { .. }
+            | NodeContent::Light(_)
             | NodeContent::Filter => Rect::ZERO,
         }
     }
@@ -298,18 +334,28 @@ impl Build<'_> {
         ear: Ear<'_>,
     ) -> Result<NodeContent> {
         Ok(match &layer.content {
-            Content::Text(content) => NodeContent::Text {
-                text: text::set(content, self.typesetter)?,
-                animators: entrance(layer, self.scene)
-                    .and_then(|(behaviour, spec)| parts_animator(spec, behaviour, fps, canvas))
-                    .iter()
-                    .chain(&content.animators)
-                    .filter(|item| !item.hidden)
-                    .map(|item| item_node(item, fps, ear))
-                    .collect(),
-            },
+            Content::Text(content) => {
+                let (text, keys) = text::set_keyed(content, self.typesetter, fps)?;
+                NodeContent::Text {
+                    text,
+                    keys,
+                    animators: entrance(layer, self.scene)
+                        .and_then(|(behaviour, spec)| parts_animator(spec, behaviour, fps, canvas))
+                        .iter()
+                        .chain(&content.animators)
+                        .filter(|item| !item.hidden)
+                        .map(|item| item_node(item, fps, ear))
+                        .collect(),
+                    // Validation has checked that `path` names one of the
+                    // layer's masks.
+                    path: content.whole.path.mask.as_deref().and_then(|id| {
+                        let mask = layer.mask.iter().find(|m| m.id.as_deref() == Some(id))?;
+                        Some(Box::new(item_node(mask, fps, ear)))
+                    }),
+                }
+            }
             Content::Rect(r) => NodeContent::Rect(*r),
-            Content::Shapes(items) => NodeContent::Shapes(item_nodes(items, fps, ear)),
+            Content::Shapes(items) => NodeContent::Shapes(item_nodes(items, fps, ear, shown)),
             Content::Comp(comp) => {
                 let shared = self
                     .scene
@@ -319,8 +365,8 @@ impl Build<'_> {
                     .expect("validation checks every comp exists");
                 match &comp.instance {
                     None => NodeContent::Comp(shared),
-                    Some(layers) => {
-                        let graph = self.comp_graph(&self.scene.comps[shared], layers)?;
+                    Some(instance) => {
+                        let graph = self.comp_graph(instance)?;
                         self.instances.push(graph);
                         NodeContent::Comp(self.scene.comps.len() + self.instances.len() - 1)
                     }
@@ -330,19 +376,124 @@ impl Build<'_> {
             Content::Video(video) => NodeContent::Video(Arc::new(video.clone())),
             Content::Audio(audio) => NodeContent::Audio(Arc::new(audio.clone())),
             Content::Pivot => NodeContent::Pivot,
+            Content::Bone(bone) => NodeContent::Bone(*bone),
             Content::Camera(camera) => NodeContent::Camera { aim: camera.aim },
+            Content::Light(light) => NodeContent::Light(*light),
+            Content::Sphere => NodeContent::Sphere {
+                radius: layer
+                    .value(Prop::RADIUS)
+                    .and_then(|r| r.as_number())
+                    .expect("validation gives a sphere its radius"),
+            },
             Content::Filter => NodeContent::Filter,
         })
     }
 }
 
 /// The items that are not hidden, compiled.
-fn item_nodes(items: &[Item], fps: f64, ear: Ear<'_>) -> Vec<ItemNode> {
+fn item_nodes(
+    items: &[Item],
+    fps: f64,
+    ear: Ear<'_>,
+    keep: impl Fn(&Item) -> bool,
+) -> Vec<ItemNode> {
     items
         .iter()
-        .filter(|item| !item.hidden)
+        .filter(|item| keep(item))
         .map(|item| item_node(item, fps, ear))
         .collect()
+}
+
+/// Whether an item is shown.
+fn shown(item: &Item) -> bool {
+    !item.hidden
+}
+
+/// Whether an effect is drawn: shown, and not one that holds its layer's
+/// time ([`Role::Clock`]), which the layer's evaluation reads instead.
+fn drawn(item: &Item) -> bool {
+    !item.hidden && item.kind.role != Role::Clock
+}
+
+/// The outline `layer` rides, compiled, if it rides one ([D158]): a shape
+/// item of the ridden layer that draws an outline, at any depth, with the
+/// groups around it, or else one of its masks; hidden ones too, since a
+/// guide need not draw.
+///
+/// [D158]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D158-a-layer-may-ride-an-outline-by-arc-length.md
+fn ride<'e>(
+    layer: &Layer,
+    layers: &[Layer],
+    fps: f64,
+    ear: impl Fn(&Layer) -> Ear<'e>,
+) -> Option<Ride> {
+    /// The item called `id` that draws an outline, and the groups around it.
+    fn find<'a>(items: &'a [Item], id: &str, groups: &mut Vec<&'a Item>) -> Option<&'a Item> {
+        for item in items {
+            if item.id.as_deref() == Some(id) && item.kind.role == Role::Geometry {
+                return Some(item);
+            }
+            if item.kind.items().is_some() {
+                groups.push(item);
+                if let Some(found) = find(&item.items, id, groups) {
+                    return Some(found);
+                }
+                groups.pop();
+            }
+        }
+        None
+    }
+    let along = layer.along.as_ref()?;
+    let node = layers.iter().position(|l| l.id == along.layer)?;
+    let ridden = &layers[node];
+    let ear = ear(ridden);
+    let shapes: &[Item] = match &ridden.content {
+        Content::Shapes(items) => items,
+        _ => &[],
+    };
+    let mut groups = Vec::new();
+    let (item, mask) = match find(shapes, &along.item, &mut groups) {
+        Some(item) => (item, false),
+        None => (
+            ridden
+                .mask
+                .iter()
+                .find(|m| m.id.as_deref() == Some(along.item.as_str()))?,
+            true,
+        ),
+    };
+    Some(Ride {
+        node,
+        groups: groups
+            .into_iter()
+            .map(|group| ItemNode {
+                items: Vec::new(),
+                ..item_node(group, fps, ear)
+            })
+            .collect(),
+        item: item_node(item, fps, ear),
+        mask,
+    })
+}
+
+/// Panics when following parents and rides leads back to a node, which
+/// validation rules out; a scene built in code might not.
+fn assert_rides_end(parents: &[Option<usize>], rides: &[Option<Ride>]) {
+    let next = |k: usize| {
+        parents[k]
+            .into_iter()
+            .chain(rides[k].as_ref().map(|r| r.node))
+    };
+    for start in 0..parents.len() {
+        let mut seen = vec![false; parents.len()];
+        let mut stack: Vec<usize> = next(start).collect();
+        while let Some(k) = stack.pop() {
+            assert!(k != start, "a ride leads back to its rider");
+            if !std::mem::replace(&mut seen[k], true) {
+                stack.extend(next(k));
+            }
+        }
+    }
 }
 
 /// One item: a track per row of its kind's registry, from its rest and `anim`.
@@ -358,6 +509,7 @@ fn item_node(item: &Item, fps: f64, ear: Ear<'_>) -> ItemNode {
                 fps,
                 ear,
             ),
+            repeat: track.repeat,
         })
         .collect();
     let tracks: Vec<PropertyTrack> = item
@@ -379,9 +531,11 @@ fn item_node(item: &Item, fps: f64, ear: Ear<'_>) -> ItemNode {
         kind: item.kind,
         id: item.id.clone(),
         tracks,
+        mix: (item.kind.role == Role::Effect)
+            .then(|| property_track(EFFECT_MIX, item.rest(EFFECT_MIX), &written, fps)),
         integrals,
         settings: item.settings.clone(),
-        items: item_nodes(&item.items, fps, ear),
+        items: item_nodes(&item.items, fps, ear, shown),
         written: item
             .kind
             .registry
@@ -474,8 +628,12 @@ fn node(
             follows_at(layer, &moves, Axis::X),
             follows_at(layer, &moves, Axis::Y),
         ),
-        mask: item_nodes(&layer.mask, fps, ear),
-        fx: item_nodes(&layer.fx, fps, ear),
+        mask: item_nodes(&layer.mask, fps, ear, shown),
+        fx: item_nodes(&layer.fx, fps, ear, drawn),
+        clock: item_nodes(&layer.fx, fps, ear, |item| {
+            !item.hidden && item.kind.role == Role::Clock
+        }),
+        finish: item_nodes(&layer.finish, fps, ear, shown),
         hidden: layer.hidden,
         adjust: layer.adjust,
         collapse: layer.collapse,
@@ -483,6 +641,10 @@ fn node(
         blend: layer.blend,
         mblur: layer.mblur,
         three_d: layer.three_d,
+        auto_orient: layer.auto_orient,
+        along: None,
+        bevel_shape: layer.bevel_shape,
+        seen: Seen::Always,
         inputs: Vec::new(),
         outlines: Vec::new(),
         pivots: Vec::new(),
@@ -532,6 +694,8 @@ impl Moves<'_> {
 struct Written {
     target: Target,
     keys: Vec<KeySpec>,
+    /// How the keys go on past their ends, when they do not hold.
+    repeat: Option<Repeat>,
 }
 
 /// The tracks of `layer`, one per property in registry order: rest, then
@@ -551,6 +715,7 @@ fn tracks(
             written.push(Written {
                 target,
                 keys: entrance_keys(behaviour, from, rest, (fps, moves.canvas)),
+                repeat: None,
             });
         }
     }
@@ -562,7 +727,11 @@ fn tracks(
             let keys = exit_keys(exit, to, rest, (fps, moves.canvas));
             match written.iter_mut().find(|w| w.target == target) {
                 Some(w) => w.keys.extend(keys),
-                None => written.push(Written { target, keys }),
+                None => written.push(Written {
+                    target,
+                    keys,
+                    repeat: None,
+                }),
             }
         }
     }
@@ -575,6 +744,7 @@ fn tracks(
         written.push(Written {
             target: track.target,
             keys: anim_keys(track, &rest, fps, ear),
+            repeat: track.repeat,
         });
     }
     Prop::all()
@@ -593,19 +763,25 @@ fn property_track(prop: Prop, rest: Value, written: &[Written], fps: f64) -> Pro
     let whole = mine.iter().find(|w| w.target.component.is_none());
     if mine.iter().all(|w| w.target.component.is_none()) {
         return PropertyTrack::Whole(match whole {
-            Some(w) => Track::new(spec.ty, w.keys.clone(), fps, spec.spatial),
+            Some(w) => Track::new(spec.ty, w.keys.clone(), fps, spec.spatial).repeating(w.repeat),
             None => Track::constant(rest),
         });
     }
     let components = (0..spec.components.len()).map(|i| {
-        let keys = match mine.iter().find(|w| w.target.component == Some(i)) {
-            Some(w) => w.keys.clone(),
+        let (keys, repeat) = match mine.iter().find(|w| w.target.component == Some(i)) {
+            Some(w) => (w.keys.clone(), w.repeat),
             None => match whole {
-                Some(w) => w.keys.iter().map(|k| component_key(k, i)).collect(),
-                None => vec![KeySpec::linear(0.0, Value::Number(rest.components()[i]))],
+                Some(w) => (
+                    w.keys.iter().map(|k| component_key(k, i)).collect(),
+                    w.repeat,
+                ),
+                None => (
+                    vec![KeySpec::linear(0.0, Value::Number(rest.components()[i]))],
+                    None,
+                ),
             },
         };
-        Track::new(ValueType::Number, keys, fps, false)
+        Track::new(ValueType::Number, keys, fps, false).repeating(repeat)
     });
     PropertyTrack::Split(components.collect())
 }

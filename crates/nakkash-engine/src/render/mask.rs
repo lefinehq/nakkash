@@ -1,27 +1,37 @@
 //! A layer's `mask` as the rasteriser's masks ([D55]): each mask's outline,
 //! mode, side and values at this frame.
 //!
-//! [D55]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d55-masks-are-items-that-cut-a-layers-content-before-its-effects
+//! [D55]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D055-masks-are-items-that-cut-a-layer-content-before-its-effects.md
 
 use nakkash_format::item::props::{MASK_EXPAND, MASK_FEATHER, MASK_OPACITY, MASK_PATH};
 use nakkash_raster::kurbo::BezPath;
 use nakkash_raster::{LayerMask, MaskMode};
-use nakkash_scene::{ItemState, bezier};
+use nakkash_scene::{ItemState, bezier, grow_outward};
 
 /// The rasteriser's masks for `masks`, in order.
 pub(super) fn masks(masks: &[ItemState]) -> Vec<LayerMask> {
     masks.iter().map(mask).collect()
 }
 
-/// One mask. Its outline closes, as a filled outline does.
+/// One mask. Its outline closes, as a filled outline does. A growth moves
+/// the outline itself out by the same distance everywhere, its corners
+/// rounded ([D204]); a shrink is left to the rasteriser.
+///
+/// [D204]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D204-a-mask-grows-by-the-same-distance-everywhere.md
 fn mask(item: &ItemState) -> LayerMask {
+    let outline = bezier(item.path(MASK_PATH));
+    let expand = item.number(MASK_EXPAND);
+    let (path, expand) = match expand > 0.0 {
+        true => (grow_outward(&outline, expand), 0.0),
+        false => (outline, expand),
+    };
     LayerMask {
-        path: bezier(item.path(MASK_PATH)),
+        path,
         mode: mode(item.setting("mode")),
         inverted: item.setting("keep") == "outside",
         opacity: item.number(MASK_OPACITY) as f32,
         feather: item.point(MASK_FEATHER).map(|f| f as f32),
-        expand: item.number(MASK_EXPAND) as f32,
+        expand: expand as f32,
     }
 }
 

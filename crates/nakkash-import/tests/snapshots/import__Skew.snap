@@ -2,15 +2,14 @@
 source: crates/nakkash-import/tests/import.rs
 expression: "format!(\"{scene}\\n{}\", import.mapping)"
 ---
-{"nakkash":1,"size":"200x200","fps":29.970001,"dur":"$duration","bg":"$background","slots":{"background":{"color":[0,0,0,1],"label":"black #000000","role":"background"},"accent":{"color":[1,0,0,1],"label":"red #FF0000","role":"accent"},"duration":{"number":2.035369,"label":"Duration in seconds","role":"duration"}},
+{"nakkash":1,"size":"200x200","fps":29.970001,"dur":"$duration","bg":"$background","slots":{"background":{"color":[0,0,0,1],"label":"black #000000","role":"background","uid":"color:#000000FF"},"accent":{"color":[1,0,0,1],"label":"red #FF0000","role":"accent","uid":"color:#FF0000FF"},"duration":{"number":2.035369,"label":"Duration in seconds","role":"duration","uid":"duration"}},
 "layers":[
-{"id":"shape-layer-1","shapes":[{"group":[{"rect":[50,50]},{"rect":[50,50],"position":[98,0]},{"rect":[50,50],"position":[98,97]},{"fill":"$accent"}],"position":[-47.550781,-73.523438]}],"anchor":[0,0],"position":[100,100]}
+{"id":"shape-layer-1","shapes":[{"group":[{"rect":[50,50]},{"rect":[50,50],"position":[98,0]},{"rect":[50,50],"position":[98,97]},{"fill":"$accent"}],"position":[-47.550781,-73.523438],"skew":45}],"anchor":[0,0],"position":[100,100]}
 ]}
 
 imported `Comp 1`
-  13 mapped, 10 defaulted, 11 ignored, 1 unsupported, over 30 match names
+  14 mapped, 10 defaulted, 11 ignored, 0 unsupported, over 30 match names
   ignored, drawing nothing:
     it does not apply to the layer as it is (3D-only, or the unused half of a position) (11)
-  slots to vary: 0 text, 2 colour, 0 media, 1 timing
-  unsupported:
-    skew (1): Comp 1/Shape Layer 1/ADBE Root Vectors Group/ADBE Vector Group/ADBE Vector Skew
+  slots to vary: 0 text, 2 colour, 0 media, 0 placeholder, 1 timing
+  unsupported: none

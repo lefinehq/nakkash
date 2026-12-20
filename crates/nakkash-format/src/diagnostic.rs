@@ -26,8 +26,10 @@ use winnow::prelude::*;
 use crate::address::{Address, Id, Step};
 use crate::grammar::Parsed;
 
-/// What sort of problem a [`Diagnostic`] reports.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// What sort of problem a [`Diagnostic`] reports. Written by its name, such
+/// as `"Invalid"`, where a file keeps the kind of a failure, as a fidelity
+/// report does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Kind {
     /// A shorthand string or an edit line that cannot be parsed.
     Syntax,
@@ -123,6 +125,14 @@ impl Diagnostic {
             Kind::Io,
             format!("cannot {action} `{}`: {err}", path.display()),
         )
+    }
+
+    /// A [`Kind::Invalid`] diagnostic at the file at `path`, which is not
+    /// what it should be: ``{path}: {message}``. The one way to say so, so
+    /// every reader of a file names it alike; add the accepted form with
+    /// [`expected`](Diagnostic::expected).
+    pub fn invalid_file(path: &Path, message: impl Into<String>) -> Self {
+        Self::new(Kind::Invalid, message).at(Place::other(path.display().to_string()))
     }
 
     /// Sets the place of the offending input, replacing any place already set.

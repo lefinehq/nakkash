@@ -11,9 +11,11 @@
 
 use nakkash_raster::kurbo::{Affine, Point};
 use nakkash_raster::{
-    Beam, FourColor, Fractal, FractalNoise, GridLines, IrisWipe, LinearWipe, NOISE_CELL, NoiseKind,
-    Operation, Plan, Ramp, VenetianBlinds,
+    BLOCK_SEED, Beam, BlockDissolve, FourColor, Fractal, FractalNoise, GridLines, IrisWipe,
+    LinearWipe, NOISE_CELL, NoiseKind, Operation, Plan, RAMP_SCATTER_DIVISOR, RAMP_SCATTER_SEED,
+    Ramp, VenetianBlinds,
 };
+use rayon::prelude::*;
 
 use crate::Gpu;
 use crate::effects::operation_row;
@@ -47,13 +49,16 @@ pub(crate) fn runs(plan: &Plan) -> Option<bool> {
         // Swirly noise turns each octave by the sine and cosine of the
         // level so far, which the GPU approximates: swirly block noise
         // stays on the CPU.
-        Plan::FractalNoise(noise) => {
-            Some(noise.kind != NoiseKind::Block || noise.fractal != Fractal::Swirly)
-        }
+        Plan::FractalNoise(noise) => Some(
+            !noise.center_subscale
+                && (noise.fractal as u32) <= (Fractal::Rocky as u32)
+                && (noise.kind != NoiseKind::Block || noise.fractal != Fractal::Swirly),
+        ),
         Plan::Ramp(_)
         | Plan::FourColor(_)
         | Plan::Grid(_)
         | Plan::VenetianBlinds(_)
+        | Plan::BlockDissolve(_)
         | Plan::LinearWipe(_)
         | Plan::IrisWipe(_)
         | Plan::Beam(_) => Some(true),
@@ -70,6 +75,7 @@ pub(crate) fn run(gpu: &Gpu, batch: &mut Batch<'_>, grid: &Grid, plan: &Plan) ->
         Plan::FourColor(four) => gpu.four_color(batch, grid, four),
         Plan::Grid(lines) => gpu.grid_lines(batch, grid, lines),
         Plan::VenetianBlinds(blinds) => gpu.venetian_blinds(batch, grid, blinds),
+        Plan::BlockDissolve(dissolve) => gpu.block_dissolve(batch, grid, dissolve),
         Plan::LinearWipe(wipe) => gpu.linear_wipe(batch, grid, wipe),
         Plan::IrisWipe(iris) => gpu.iris_wipe(batch, grid, iris),
         Plan::Beam(beam) => gpu.beam(batch, grid, beam),
@@ -120,8 +126,18 @@ fn rgba([r, g, b]: [f32; 3], a: f32) -> [f32; 4] {
 }
 
 /// `f`'s values at every pixel of a grid `width` by `height`, `N` a
-/// pixel, row by row, worked out on every core: the CPU's share of a
-/// kernel that needs the CPU's own 64-bit steps at every pixel.
+/// pixel, row by row: the CPU's share of a kernel that needs the CPU's own
+/// 64-bit steps at every pixel.
+///
+/// The rows are cut into at most [`nakkash_machine::threads`] runs, the
+/// process's cap ([D90]), and the runs are worked on the thread pool of the
+/// caller: a render's, whose threads are that cap, when the engine draws
+/// the frame. Fewer runs than the cap never take more threads than there
+/// are runs, so a frame drawn beside others shares the render's threads
+/// instead of starting its own. Each value is `f` at its own pixel, so the
+/// values are the same however the rows are cut.
+///
+/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
 fn per_pixel<const N: usize>(
     width: u16,
     height: u16,
@@ -132,20 +148,17 @@ fn per_pixel<const N: usize>(
     if values.is_empty() {
         return values;
     }
-    let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-    let rows = h.div_ceil(threads);
-    std::thread::scope(|scope| {
-        for (chunk, part) in values.chunks_mut(N * w * rows).enumerate() {
-            let f = &f;
-            scope.spawn(move || {
-                for (k, value) in part.chunks_exact_mut(N).enumerate() {
-                    let i = chunk * rows * w + k;
-                    let (x, y) = ((i % w) as u16, (i / w) as u16);
-                    value.copy_from_slice(&f(x, y));
-                }
-            });
-        }
-    });
+    let rows = h.div_ceil(nakkash_machine::threads());
+    values
+        .par_chunks_mut(N * w * rows)
+        .enumerate()
+        .for_each(|(run, part)| {
+            for (k, value) in part.chunks_exact_mut(N).enumerate() {
+                let i = run * rows * w + k;
+                let (x, y) = ((i % w) as u16, (i / w) as u16);
+                value.copy_from_slice(&f(x, y));
+            }
+        });
     values
 }
 
@@ -265,9 +278,11 @@ impl Gpu {
         );
     }
 
-    /// Records `ramp` on `grid`.
+    /// Records `ramp` on `grid`. When `scatter` is above zero, each layer
+    /// pixel's cell floor jumps at integer boundaries, so a turned layer gives
+    /// every point.
     pub(crate) fn ramp(&self, batch: &mut Batch<'_>, grid: &Grid, ramp: &Ramp) {
-        let (lines, points) = layer(ramp.back, grid.width, grid.height, false);
+        let (lines, points) = layer(ramp.back, grid.width, grid.height, ramp.scatter > 0.0);
         let [sx, sy] = ramp.start;
         let [dx, dy] = ramp.direction;
         let mut colours = [[0.0; 4]; 4];
@@ -282,7 +297,13 @@ impl Gpu {
                 flag: ramp.radial,
                 spots: [[sx, sy, dx, dy], [0.0; 4]],
                 colours,
-                k: [ramp.length2, ramp.blend, 0.0, 0.0],
+                k: [
+                    ramp.length2,
+                    ramp.blend,
+                    ramp.scatter / RAMP_SCATTER_DIVISOR,
+                    0.0,
+                ],
+                k2: [f32::from_bits(RAMP_SCATTER_SEED), 0.0, 0.0, 0.0],
                 ..Generator::default()
             },
         );
@@ -302,7 +323,7 @@ impl Gpu {
                 points,
                 spots: [[a[0], a[1], b[0], b[1]], [c[0], c[1], d[0], d[1]]],
                 colours: four.colors.map(|c| rgba(c, 1.0)),
-                k: [four.power, four.opacity, 0.0, 0.0],
+                k: [four.power, four.opacity, four.soft * four.soft, 0.0],
                 ..Generator::default()
             },
         );
@@ -342,7 +363,8 @@ impl Gpu {
         blinds: &VenetianBlinds,
     ) {
         let (lines, points) = layer(blinds.back, grid.width, grid.height, true);
-        let [sin, cos] = blinds.turn;
+        let [cos, sin] = blinds.across;
+        let [cx, cy] = blinds.centre(grid.width, grid.height);
         self.generator(
             batch,
             grid,
@@ -350,8 +372,35 @@ impl Gpu {
             &lines,
             Generator {
                 points,
-                k: [blinds.completion, sin, cos, blinds.width],
-                k2: [blinds.feather, 0.0, 0.0, 0.0],
+                k: [blinds.completion, cos, sin, blinds.width],
+                k2: [blinds.feather, cx, cy, 0.0],
+                ..Generator::default()
+            },
+        );
+    }
+
+    /// Records `dissolve` on `grid`.
+    pub(crate) fn block_dissolve(
+        &self,
+        batch: &mut Batch<'_>,
+        grid: &Grid,
+        dissolve: &BlockDissolve,
+    ) {
+        let (lines, points) = layer(dissolve.back, grid.width, grid.height, true);
+        self.generator(
+            batch,
+            grid,
+            "block_dissolve",
+            &lines,
+            Generator {
+                points,
+                k: [
+                    dissolve.completion,
+                    dissolve.block[0],
+                    dissolve.block[1],
+                    0.0,
+                ],
+                k2: [f32::from_bits(BLOCK_SEED), 0.0, 0.0, 0.0],
                 ..Generator::default()
             },
         );
@@ -501,3 +550,7 @@ fn beam_box(beam: &Beam, width: u16, height: u16) -> (Vec<f32>, u32) {
     }));
     (flags, 1)
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/effects/generate.rs"]
+mod tests;

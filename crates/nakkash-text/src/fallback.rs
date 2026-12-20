@@ -3,7 +3,7 @@
 //! cases at the same slant and the nearest weight. Only an import asks for
 //! one; a scene that names a font the set lacks is still an error.
 //!
-//! [D40]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d40-missing-fonts-are-substituted-at-import
+//! [D40]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D040-missing-fonts-are-substituted-at-import.md
 
 use crate::font::{Face, Slant, name_key};
 use crate::set::FontSet;

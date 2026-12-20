@@ -1,0 +1,1 @@
+- A glow spreads its light as a Gaussian of 0.4 px per unit of radius, four thirds as far as a blur of that blurriness, which matches the reference renders of imported glows ([D193](docs/design/decisions/D193-a-glow-spreads-four-thirds-as-far-as-a-blur.md)).

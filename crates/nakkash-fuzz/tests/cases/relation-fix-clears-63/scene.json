@@ -1,0 +1,9 @@
+{"nakkash":1,"size":"17x153","dur":"4f",
+"comps":{
+"c0":{"size":"236x284","dur":"7f",
+"layers":[
+{"id":"l1","text":"1234 brown çağ"}
+]}},
+"layers":[
+{"id":"l1","comp":"c0"}
+]}

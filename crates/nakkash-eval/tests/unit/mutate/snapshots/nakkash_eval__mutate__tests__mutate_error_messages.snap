@@ -1,0 +1,7 @@
+---
+source: crates/nakkash-eval/src/mutate/../../tests/unit/mutate/mod.rs
+expression: "lines.join(\"\\n\")"
+---
+src/lib.rs: the edit of bytes 1..3 does not fit the text; expected edits of the file's own text, none overlapping
+src/lib.rs: the edit of bytes 2..9 does not fit the text; expected edits of the file's own text, none overlapping
+src/lib.rs:1:4: the file does not read as Rust: cannot parse string into token stream; expected Rust the compiler reads

@@ -9,11 +9,13 @@ use crate::effect::Input;
 const ONE: Space = Space {
     transform: Affine::IDENTITY,
     bounds: None,
+    frame: None,
     input: None,
     time: 0.0,
     sound: None,
     outline: None,
     totals: Vec::new(),
+    original: None,
 };
 
 /// A `width` by `height` grid, transparent but for one opaque white pixel.
@@ -154,4 +156,89 @@ fn a_blur_map_sets_the_radius_pixel_by_pixel() {
     assert!((pixels.get(10, 10)[3] - 1.0).abs() < 1e-4);
     assert!(pixels.get(11, 10)[3] < 1e-6);
     assert!(pixels.get(45, 10)[3] < 0.1 && pixels.get(48, 10)[3] > 1e-3);
+}
+
+/// The values of `compound-blur`, in the order of its parameters.
+fn compound(blurriness: f32, placement: u8, inverted: u8) -> [ParamValue; 3] {
+    [
+        ParamValue::Number(blurriness),
+        ParamValue::Choice(placement),
+        ParamValue::Choice(inverted),
+    ]
+}
+
+/// Without a map a compound blur spreads one lit pixel evenly over the
+/// upright square reaching `blurriness` px each way from its middle, its
+/// sides falling halfway across the pixels there: as much light as
+/// before, alike inside, half on the sides, a quarter at the corners, and
+/// none past them.
+#[test]
+fn a_compound_blur_spreads_over_an_upright_square() {
+    let mut pixels = impulse(41, 41, 20, 20);
+    compound_blur(&mut pixels, &compound(6.0, 0, 0), &ONE);
+    let inside = pixels.get(20, 20)[3];
+    assert!((inside - 1.0 / 144.0).abs() < 1e-4, "{inside}");
+    for (x, y) in [(15, 20), (25, 20), (20, 15), (20, 25), (15, 15), (25, 25)] {
+        assert!((pixels.get(x, y)[3] - inside).abs() < 1e-4, "({x}, {y})");
+    }
+    for (x, y) in [(14, 20), (26, 20), (20, 14), (20, 26)] {
+        assert!(
+            (pixels.get(x, y)[3] - inside / 2.0).abs() < 1e-4,
+            "({x}, {y})"
+        );
+    }
+    assert!((pixels.get(14, 14)[3] - inside / 4.0).abs() < 1e-4);
+    for (x, y) in [(13, 20), (27, 20), (20, 13), (13, 13), (27, 27)] {
+        assert!(pixels.get(x, y)[3] < 1e-5, "({x}, {y})");
+    }
+    let total: f32 = pixels.data().iter().map(|p| p[3]).sum();
+    assert!((total - 1.0).abs() < 1e-3, "{total}");
+}
+
+/// With a map, a pixel spreads by `blurriness` times the map's luminance
+/// there: dark stays sharp, bright spreads; `inverted` swaps them.
+#[rstest]
+#[case(0, false)]
+#[case(1, true)]
+fn a_compound_blur_spreads_by_the_luminance_of_its_map(
+    #[case] inverted: u8,
+    #[case] left_spreads: bool,
+) {
+    let mut map = Pixels::transparent(60, 20);
+    for (i, p) in map.data_mut().iter_mut().enumerate() {
+        let level = if i % 60 < 30 { 0.0 } else { 1.0 };
+        *p = [level, level, level, 1.0];
+    }
+    let mut pixels = Pixels::transparent(60, 20);
+    pixels.data_mut()[10 * 60 + 10] = [1.0; 4];
+    pixels.data_mut()[10 * 60 + 45] = [1.0; 4];
+    let space = Space {
+        input: Some(Input::new(map, Some(Rect::new(0.0, 0.0, 60.0, 20.0)))),
+        bounds: Some(Rect::new(0.0, 0.0, 60.0, 20.0)),
+        ..ONE
+    };
+    compound_blur(&mut pixels, &compound(4.0, 0, inverted), &space);
+    let (spread, sharp) = if left_spreads { (10, 45) } else { (45, 10) };
+    assert!((pixels.get(sharp, 10)[3] - 1.0).abs() < 1e-4);
+    assert!(pixels.get(sharp + 1, 10)[3] < 1e-6);
+    assert!(pixels.get(spread, 10)[3] < 0.1);
+    assert!(pixels.get(spread + 3, 10)[3] > 1e-3);
+}
+
+/// Its plan is the lens blur's spread: an upright square whose corners
+/// lie `blurriness` times the square root of 2 out, read through the map's
+/// luminance with nothing in focus, nothing beyond the edges.
+#[test]
+fn a_compound_blur_plans_as_a_square_lens_spread() {
+    let plan = compound_blur_plan(&compound(10.0, 1, 1), &ONE);
+    assert!((plan.radius - 10.0 * std::f64::consts::SQRT_2).abs() < 1e-9);
+    assert!(!plan.repeat && plan.map.is_none());
+    let mut rows = Vec::new();
+    plan.iris.rows(plan.radius, &mut rows);
+    let first = rows.first().expect("rows");
+    let middle = rows.iter().find(|r| r.dy == 0).expect("the middle row");
+    assert_eq!(first.dy, -10);
+    assert!((first.share - 0.5).abs() < 1e-6);
+    assert!((middle.left + 10.0).abs() < 0.05 && (middle.right - 10.0).abs() < 0.05);
+    assert!((first.left - middle.left).abs() < 0.05 && (first.right - middle.right).abs() < 0.05);
 }

@@ -5,7 +5,7 @@
 //! Space is in px with X to the right, Y down and Z away from the viewer, so
 //! a turn about Z is clockwise on screen, as `rotate` is on a flat layer.
 //!
-//! [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d58-25d-layers-are-planes-projected-through-a-camera
+//! [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
 
 use std::cmp::Ordering;
 
@@ -38,6 +38,18 @@ pub fn angles(turn: DQuat) -> [f64; 3] {
 /// # Panics
 /// If `values` does not follow the registry's types.
 pub fn local_matrix(values: &[Value]) -> DMat4 {
+    oriented_matrix(values, None)
+}
+
+/// A 3D node's own matrix from its values, as [`local_matrix`], turned by
+/// `turn` before its orientation and rotations when it turns by itself
+/// ([D129]): towards the camera, or along its path.
+///
+/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the.md
+///
+/// # Panics
+/// If `values` does not follow the registry's types.
+pub fn oriented_matrix(values: &[Value], turn: Option<DMat4>) -> DMat4 {
     let number = |prop: Prop| values[prop.index()].as_number().expect("a number property");
     let point = |prop: Prop| values[prop.index()].as_point().expect("a point property");
     let [x, y] = point(Prop::POSITION);
@@ -46,7 +58,14 @@ pub fn local_matrix(values: &[Value]) -> DMat4 {
     let orient = values[Prop::ORIENT.index()]
         .as_orientation()
         .expect("an orientation property");
-    DMat4::from_translation(DVec3::new(x, y, number(Prop::Z)))
+    let moved = DMat4::from_translation(DVec3::new(x, y, number(Prop::Z)));
+    // Only a turning node multiplies by its turn, so every other matrix
+    // keeps its bits.
+    let moved = match turn {
+        Some(turn) => moved * turn,
+        None => moved,
+    };
+    moved
         * DMat4::from_quat(orientation(orient))
         * DMat4::from_rotation_x(number(Prop::ROTATE_X).to_radians())
         * DMat4::from_rotation_y(number(Prop::ROTATE_Y).to_radians())
@@ -74,6 +93,20 @@ pub fn flatten(matrix: DMat4) -> Affine {
     Affine::new([x[0], x[1], y[0], y[1], w[0], w[1]])
 }
 
+/// A camera's depth of field ([D244]): where planes are sharp, how wide the
+/// lens opens, and how strongly out-of-focus planes blur.
+///
+/// [D244]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D244-camera-depth-of-field-blurs-out-of-focus-3d-layers.md
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Dof {
+    /// The distance in front of the camera where 3D planes are sharp, in px.
+    pub focus_distance: f64,
+    /// The lens opening, in px; 0 draws sharp at every depth.
+    pub aperture: f64,
+    /// A multiplier on the blur (1 is 100 %).
+    pub blur_level: f64,
+}
+
 /// The viewpoint a composition's 3D nodes are seen through.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct View {
@@ -84,6 +117,8 @@ pub struct View {
     pub zoom: f64,
     /// Where the camera's axis meets the canvas, its centre.
     pub centre: DVec2,
+    /// Depth of field, when the camera has a non-zero aperture and blur level.
+    pub dof: Option<Dof>,
 }
 
 impl View {
@@ -97,6 +132,7 @@ impl View {
             matrix: DMat4::from_translation(-centre.extend(-zoom)),
             zoom,
             centre,
+            dof: None,
         }
     }
 
@@ -107,7 +143,34 @@ impl View {
             matrix: world.inverse(),
             zoom,
             centre: DVec2::new(width / 2.0, height / 2.0),
+            dof: None,
         }
+    }
+
+    /// Gives the view depth of field when `dof` has positive aperture and
+    /// blur level.
+    pub fn with_dof(mut self, dof: Dof) -> View {
+        if dof.aperture > 0.0 && dof.blur_level > 0.0 {
+            self.dof = Some(dof);
+        }
+        self
+    }
+
+    /// Circle-of-confusion diameter in screen px at camera-space `depth`,
+    /// or `0.0` when depth of field is off or `depth` is behind the camera.
+    pub fn coc(&self, depth: f64) -> f64 {
+        let Some(dof) = self.dof else {
+            return 0.0;
+        };
+        if !depth.is_finite() || depth <= NEAR || dof.focus_distance <= NEAR {
+            return 0.0;
+        }
+        let diameter = dof.blur_level
+            * dof.aperture
+            * (self.zoom / dof.focus_distance)
+            * (depth - dof.focus_distance).abs()
+            / depth;
+        if diameter.is_finite() { diameter } else { 0.0 }
     }
 
     /// The perspective, from the camera's space to the canvas in
@@ -131,6 +194,100 @@ impl View {
         // plane's own depth is 0, so its column drops out.
         let rows = |c: DVec4| c.truncate();
         DMat3::from_cols(rows(m.x_axis), rows(m.y_axis), rows(m.w_axis))
+    }
+
+    /// Where a part of a node whose matrix is `world`, moved `depth` px
+    /// along the node's own Z, shows on the node's plane: the map from the
+    /// part's coordinates to the node's own, so that the node's
+    /// [`plane`](View::plane) lays the part where the camera sees it. This
+    /// is how a glyph of a per-character 3D text layer is drawn.
+    ///
+    /// The part's plane is parallel to the node's, so the camera's rays
+    /// carry one onto the other by a scale about the camera, the ratio of
+    /// the two planes' distances from it: the map is a scale about the
+    /// point of the node's plane in line with the camera, and nearer parts
+    /// grow. Made of the two planes' projective matrices, its perspective
+    /// terms are rounding, and are dropped.
+    ///
+    /// `None` where the node's plane cannot show the part: the camera lies
+    /// between the two planes or on the part's, or the node's plane is
+    /// seen edge-on.
+    pub fn in_depth(&self, world: DMat4, depth: f64) -> Option<Affine> {
+        let node = self.plane(world);
+        let part = self.plane(world * DMat4::from_translation(DVec3::new(0.0, 0.0, depth)));
+        let m = node.inverse() * part;
+        let w = m.z_axis.z;
+        let map = Affine::new([
+            m.x_axis.x / w,
+            m.x_axis.y / w,
+            m.y_axis.x / w,
+            m.y_axis.y / w,
+            m.z_axis.x / w,
+            m.z_axis.y / w,
+        ]);
+        // The scale is the same both ways; below 0 the part is beyond the
+        // camera, seen from the node's side.
+        let [a, _, _, d, _, _] = map.as_coeffs();
+        let scale = (a + d) / 2.0;
+        (map.is_finite() && scale > 0.0).then_some(map)
+    }
+
+    /// The first-order affine projection onto the layer's plane of a glyph
+    /// translated by `depth` along local Z and rotated about `center` by
+    /// `rotate_x` and `rotate_y` degrees ([D276]). Matches [`Self::in_depth`]
+    /// identically when both angles are 0.
+    ///
+    /// [D276]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D276-text-animator-rotate-x-and-rotate-y-turn-glyphs-in-3d.md
+    pub fn in_glyph_3d(
+        &self,
+        world: DMat4,
+        depth: f64,
+        center: Point,
+        rotate_x: f64,
+        rotate_y: f64,
+    ) -> Option<Affine> {
+        if rotate_x == 0.0 && rotate_y == 0.0 {
+            return self.in_depth(world, depth);
+        }
+        let cam_z = (self.matrix * world)
+            .transform_point3(DVec3::new(center.x, center.y, depth))
+            .z;
+        if cam_z <= NEAR {
+            return None;
+        }
+        let g3d = DMat4::from_translation(DVec3::new(center.x, center.y, depth))
+            * DMat4::from_rotation_x(rotate_x.to_radians())
+            * DMat4::from_rotation_y(rotate_y.to_radians())
+            * DMat4::from_translation(DVec3::new(-center.x, -center.y, 0.0));
+        let h = self.plane(world).inverse() * self.plane(world * g3d);
+        let v = h * DVec3::new(center.x, center.y, 1.0);
+        if !v.is_finite() || v.z.abs() <= 1e-12 {
+            return None;
+        }
+        let inv_z = 1.0 / v.z;
+        let inv_z2 = inv_z * inv_z;
+        let px = v.x * inv_z;
+        let py = v.y * inv_z;
+        let dx_du = (h.x_axis.x * v.z - v.x * h.x_axis.z) * inv_z2;
+        let dy_du = (h.x_axis.y * v.z - v.y * h.x_axis.z) * inv_z2;
+        let dx_dv = (h.y_axis.x * v.z - v.x * h.y_axis.z) * inv_z2;
+        let dy_dv = (h.y_axis.y * v.z - v.y * h.y_axis.z) * inv_z2;
+        let tx = px - dx_du * center.x - dx_dv * center.y;
+        let ty = py - dy_du * center.x - dy_dv * center.y;
+        let map = Affine::new([dx_du, dy_du, dx_dv, dy_dv, tx, ty]);
+        map.is_finite().then_some(map)
+    }
+
+    /// Orthographic 2D projection of a per-character 3D rotation about
+    /// `center` on a flat text layer ([D276]).
+    ///
+    /// [D276]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D276-text-animator-rotate-x-and-rotate-y-turn-glyphs-in-3d.md
+    pub fn flat_glyph_3d(center: Point, rotate_x: f64, rotate_y: f64) -> Affine {
+        let g3d = DMat4::from_translation(DVec3::new(center.x, center.y, 0.0))
+            * DMat4::from_rotation_x(rotate_x.to_radians())
+            * DMat4::from_rotation_y(rotate_y.to_radians())
+            * DMat4::from_translation(DVec3::new(-center.x, -center.y, 0.0));
+        flatten(g3d)
     }
 
     /// The depth in front of the camera of `point` on the plane of a node
@@ -255,6 +412,23 @@ pub fn camera_matrix(values: &[Value], aims: bool) -> DMat4 {
         true => aim(at, DVec3::new(tx, ty, number(Prop::TARGET_Z))).unwrap_or(DMat4::IDENTITY),
         false => DMat4::IDENTITY,
     };
+    camera_turned(values, turn)
+}
+
+/// A camera's own matrix from its values, turned by `turn` before its
+/// orientation and rotations: towards its target ([`camera_matrix`]), or
+/// along its path ([D129]).
+///
+/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the.md
+///
+/// # Panics
+/// If `values` does not follow the registry's types.
+pub fn camera_turned(values: &[Value], turn: DMat4) -> DMat4 {
+    let number = |prop: Prop| values[prop.index()].as_number().expect("a number property");
+    let [x, y] = values[Prop::POSITION.index()]
+        .as_point()
+        .expect("a point property");
+    let at = DVec3::new(x, y, number(Prop::Z));
     let orient = values[Prop::ORIENT.index()]
         .as_orientation()
         .expect("an orientation property");

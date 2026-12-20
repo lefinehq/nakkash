@@ -7,7 +7,7 @@
 //! read once along every line, one px apart, and the running sums of what
 //! it read, and of what it read times where, give the mean over any
 //! stretch of the line, flat or fading, in the same time whatever the
-//! stretch's length. A stretch of a ray reaching from a pixel at the edge
+//! stretch's length ([`crate::line`], which the directional blur shares). A stretch of a ray reaching from a pixel at the edge
 //! of a 4K frame to the centre costs what one of a few px does.
 //!
 //! The lines are rays one px apart where they are farthest from the
@@ -15,13 +15,21 @@
 //! the mean along the two lines either side of it, mixed by how near it
 //! lies to each, so what is read between them is read as a bilinear sample
 //! is.
+//!
+//! What lies beyond the grid is nothing, or its edge pixels repeated
+//! ([`Edges`]). Repeated, a line is read as far as any stretch on it
+//! reaches, inside the grid or not: a ray from as near the centre as a
+//! stretch ends to as far out as one ends, and a ring all the way round.
 
 use std::f64::consts::TAU;
 
 use vello_cpu::kurbo::{Point, Rect, Vec2};
 
+use crate::blur::Edges;
 use crate::colour::{choice, number};
 use crate::effect::{ParamValue, Space};
+pub use crate::line::{Fade, Stretch};
+use crate::line::{Line, Pair, centre_of, ends, sample, sorted};
 use crate::pixels::{Pixel, Pixels};
 
 /// The point in `values[i]`.
@@ -29,187 +37,6 @@ fn point(values: &[ParamValue], i: usize) -> [f32; 2] {
     match values[i] {
         ParamValue::Point(p) => p,
         _ => unreachable!("`Effect::new` checks the parameter types"),
-    }
-}
-
-/// Which way the stretch a pixel takes its mean over lies.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Stretch {
-    /// From the pixel back by this much: towards the centre (a zoom) or
-    /// clockwise (a spin) when positive, so what is drawn streaks out
-    /// from the centre or counterclockwise; the other way when negative.
-    Behind(f64),
-    /// This much in all, half of it either side of the pixel.
-    Across(f64),
-}
-
-/// How the pixels of a stretch weigh in its mean.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Fade {
-    /// All alike.
-    Flat,
-    /// From all at the pixel to none at the stretch's far ends, straight.
-    Linear,
-}
-
-/// Samples of the layer along one line, one px apart, with their running
-/// sums.
-///
-/// Sample `k` stands for the cell from `first + k - 0.5` to
-/// `first + k + 0.5` of the line's coordinate, in which the layer is taken
-/// as that sample all through: beyond the samples it is transparent. A
-/// ring repeats every `period` of its coordinate, its samples lying within
-/// one period from where it starts.
-#[derive(Debug, Default)]
-struct Line {
-    /// The coordinate of the first sample.
-    first: f64,
-    /// The samples.
-    samples: Vec<Pixel>,
-    /// The sum of the samples before each, and of them all at the end.
-    sums: Vec<[f64; 4]>,
-    /// The sum of each sample before each times its coordinate, and of
-    /// them all at the end.
-    moments: Vec<[f64; 4]>,
-    /// For a ring, how far along it its samples repeat.
-    period: Option<f64>,
-}
-
-impl Line {
-    /// Fills the line with `count` samples from `first` on, sample `k`
-    /// read at `at(first + k)`, and repeating every `period`, if set.
-    fn read(&mut self, first: f64, count: usize, period: Option<f64>, at: impl Fn(f64) -> Pixel) {
-        self.first = first;
-        self.period = period;
-        self.samples.clear();
-        self.samples
-            .extend((0..count).map(|k| at(first + k as f64)));
-        self.sums.clear();
-        self.moments.clear();
-        let (mut sum, mut moment) = ([0.0f64; 4], [0.0f64; 4]);
-        for (k, sample) in self.samples.iter().enumerate() {
-            self.sums.push(sum);
-            self.moments.push(moment);
-            let u = first + k as f64;
-            for c in 0..4 {
-                sum[c] += f64::from(sample[c]);
-                moment[c] += f64::from(sample[c]) * u;
-            }
-        }
-        self.sums.push(sum);
-        self.moments.push(moment);
-    }
-
-    /// The integrals of the layer, and of it times the coordinate, from
-    /// where the samples start (or where the period holding `u` starts)
-    /// to `u`.
-    fn integrals(&self, u: f64) -> ([f64; 4], [f64; 4]) {
-        let start = self.first - 0.5;
-        let Some(period) = self.period else {
-            return self.within(u - start);
-        };
-        // A whole period holds `sum` and `moment` about its own start;
-        // period q holds the same, shifted by q periods.
-        let q = ((u - start) / period).floor();
-        let (local, local_moment) = self.within(u - start - q * period);
-        let (sum, moment) = (
-            self.sums[self.samples.len()],
-            self.moments[self.samples.len()],
-        );
-        let shift = q * period;
-        let mut out = ([0.0; 4], [0.0; 4]);
-        for c in 0..4 {
-            out.0[c] = q * sum[c] + local[c];
-            out.1[c] = q * moment[c]
-                + period * sum[c] * q * (q - 1.0) / 2.0
-                + local_moment[c]
-                + shift * local[c];
-        }
-        out
-    }
-
-    /// The integrals from the start of the samples to `offset` past it.
-    fn within(&self, offset: f64) -> ([f64; 4], [f64; 4]) {
-        let n = self.samples.len();
-        if offset <= 0.0 || n == 0 {
-            return ([0.0; 4], [0.0; 4]);
-        }
-        let k = offset.floor() as usize;
-        if k >= n {
-            return (self.sums[n], self.moments[n]);
-        }
-        // Part of cell k, from its start to `offset`.
-        let (part, low) = (offset - k as f64, self.first + k as f64 - 0.5);
-        let high = low + part;
-        let (mut sum, mut moment) = (self.sums[k], self.moments[k]);
-        for c in 0..4 {
-            let x = f64::from(self.samples[k][c]);
-            sum[c] += x * part;
-            moment[c] += x * (high * high - low * low) / 2.0;
-        }
-        (sum, moment)
-    }
-
-    /// The layer at `u`, between the two samples either side.
-    fn at(&self, u: f64) -> [f64; 4] {
-        let n = self.samples.len();
-        let mut offset = u - self.first;
-        if let Some(period) = self.period {
-            offset = (offset + 0.5).rem_euclid(period) - 0.5;
-        }
-        let k = offset.floor();
-        let t = offset - k;
-        let get = |k: f64| -> [f64; 4] {
-            match k >= 0.0 && (k as usize) < n {
-                true => self.samples[k as usize].map(f64::from),
-                false => [0.0; 4],
-            }
-        };
-        let (a, b) = (get(k), get(k + 1.0));
-        std::array::from_fn(|c| a[c] + (b[c] - a[c]) * t)
-    }
-
-    /// The weighted sum of the layer from `near` to `far` and the sum of
-    /// the weights: all alike, or falling straight from 1 at `near` to 0
-    /// at `far`.
-    fn stretch(&self, near: f64, far: f64, fade: Fade) -> ([f64; 4], f64) {
-        let length = (far - near).abs();
-        let (low, high) = (near.min(far), near.max(far));
-        let ((sum_low, moment_low), (sum_high, moment_high)) =
-            (self.integrals(low), self.integrals(high));
-        let sum: [f64; 4] = std::array::from_fn(|c| sum_high[c] - sum_low[c]);
-        match fade {
-            Fade::Flat => (sum, length),
-            Fade::Linear => {
-                // w(u) = (u - far) / (near - far), straight in u.
-                let span = near - far;
-                let out =
-                    std::array::from_fn(|c| (moment_high[c] - moment_low[c] - far * sum[c]) / span);
-                (out, length / 2.0)
-            }
-        }
-    }
-
-    /// The mean of the layer over the stretches from `near` to each of
-    /// `fars`, by `fade`: the layer at `near` itself when they have no
-    /// length.
-    fn mean(&self, near: f64, fars: &[f64], fade: Fade) -> [f64; 4] {
-        let (mut sum, mut weight) = ([0.0; 4], 0.0);
-        for &far in fars {
-            if (far - near).abs() < 1e-6 {
-                continue;
-            }
-            let (s, w) = self.stretch(near, far, fade);
-            for c in 0..4 {
-                sum[c] += s[c];
-            }
-            weight += w;
-        }
-        // Below a hundredth of a px the stretch is the point itself.
-        if weight < 1e-2 {
-            return self.at(near);
-        }
-        sum.map(|s| s / weight)
     }
 }
 
@@ -306,18 +133,34 @@ pub struct Rays {
 
 impl Rays {
     /// The rays from `view`: one px apart where the grid is farthest from
-    /// the centre, a ray every 1/far radians.
-    fn of(view: &View) -> Rays {
+    /// the centre, a ray every 1/far radians. Each reads from the nearest
+    /// pixel's distance to the farthest's, and with `edges` repeated as
+    /// far either way as `stretch` reaches from them.
+    fn of(view: &View, stretch: Stretch, edges: Edges) -> Rays {
         let rays = ((view.width * view.far).ceil() as usize).max(1);
-        let first = view.near.floor();
+        let (inward, outward) = match edges {
+            Edges::Transparent => (0.0, 0.0),
+            Edges::Repeat => reach(stretch),
+        };
+        let first = (view.near * (1.0 - inward).max(0.0)).floor();
+        let last = view.far * (1.0 + outward);
         Rays {
             from: view.from,
             step: view.width / rays as f64,
             count: rays,
             first,
-            samples: (view.far.ceil() - first) as usize + 2,
+            samples: (last.ceil() - first) as usize + 2,
             whole: view.whole(),
         }
+    }
+}
+
+/// How far a zoom's `stretch` reaches from a pixel towards the centre and
+/// away from it, as shares of the pixel's distance from the centre.
+fn reach(stretch: Stretch) -> (f64, f64) {
+    match stretch {
+        Stretch::Behind(s) => (s.max(0.0), (-s).max(0.0)),
+        Stretch::Across(s) => (s.abs() / 2.0, s.abs() / 2.0),
     }
 }
 
@@ -338,6 +181,9 @@ pub struct Rings {
     pub width: f64,
     /// Whether the grid spans a whole turn about the centre.
     pub whole: bool,
+    /// Whether what lies beyond the grid is its edge pixels repeated, so
+    /// that every ring is read all the way round.
+    pub repeat: bool,
 }
 
 /// One ring of [`Rings`]: its coordinate is the angle in samples, sample
@@ -359,8 +205,9 @@ pub struct Ring {
 
 impl Rings {
     /// The rings from `view`, one px apart from the nearest pixel's
-    /// distance to the farthest's.
-    fn of(view: &View) -> Rings {
+    /// distance to the farthest's, beyond the grid nothing or its `edges`
+    /// repeated.
+    fn of(view: &View, edges: Edges) -> Rings {
         let inner = view.near.floor() as usize;
         Rings {
             inner,
@@ -368,6 +215,7 @@ impl Rings {
             from: view.from,
             width: view.width,
             whole: view.whole(),
+            repeat: edges == Edges::Repeat,
         }
     }
 
@@ -380,7 +228,7 @@ impl Rings {
     pub fn ring(&self, k: usize) -> Ring {
         let n = self.round(k);
         let step = TAU / n as f64;
-        let (first, samples) = match self.whole {
+        let (first, samples) = match self.whole || self.repeat {
             true => (0.0, n),
             false => (
                 (self.from / step).floor(),
@@ -403,83 +251,12 @@ fn angle(v: Vec2) -> f64 {
     (-v.y).atan2(v.x)
 }
 
-/// The grid's pixels in the order of their buckets, `keys[i]` for pixel
-/// `i`, each below `buckets`: every pixel index, those of bucket 0 first,
-/// and where each bucket starts in it.
-fn sorted(keys: &[u32], buckets: usize) -> (Vec<u32>, Vec<usize>) {
-    let mut starts = vec![0usize; buckets + 1];
-    for &k in keys {
-        starts[k as usize + 1] += 1;
-    }
-    for b in 0..buckets {
-        starts[b + 1] += starts[b];
-    }
-    let mut next = starts.clone();
-    let mut order = vec![0u32; keys.len()];
-    for (i, &k) in keys.iter().enumerate() {
-        order[next[k as usize]] = i as u32;
-        next[k as usize] += 1;
-    }
-    (order, starts)
-}
-
-/// Two neighbouring lines, `j` and `j + 1`, read as they are needed and
-/// read once each while the lines are visited in order.
-struct Pair {
-    /// Line `j`, and which line it holds.
-    this: (Line, Option<usize>),
-    /// Line `j + 1`, and which line it holds.
-    next: (Line, Option<usize>),
-}
-
-impl Pair {
-    fn new() -> Pair {
-        Pair {
-            this: (Line::default(), None),
-            next: (Line::default(), None),
-        }
-    }
-
-    /// Lines `j` and `j + 1`, read by `read` unless already held.
-    fn at(&mut self, j: usize, read: impl Fn(&mut Line, usize)) -> (&Line, &Line) {
-        if self.next.1 == Some(j) {
-            std::mem::swap(&mut self.this, &mut self.next);
-        }
-        if self.this.1 != Some(j) {
-            read(&mut self.this.0, j);
-            self.this.1 = Some(j);
-        }
-        if self.next.1 != Some(j + 1) {
-            read(&mut self.next.0, j + 1);
-            self.next.1 = Some(j + 1);
-        }
-        (&self.this.0, &self.next.0)
-    }
-}
-
-/// The centre of pixel `i` of a grid `width` wide.
-fn centre_of(i: usize, width: usize) -> Point {
-    Point::new((i % width) as f64 + 0.5, (i / width) as f64 + 0.5)
-}
-
-/// The far ends of the stretch of a line from `near`, `extent` long in
-/// the line's own coordinate.
-fn ends(near: f64, stretch: Stretch, extent: f64, fars: &mut Vec<f64>) {
-    fars.clear();
-    match stretch {
-        Stretch::Behind(_) => fars.push(near - extent),
-        Stretch::Across(_) => {
-            fars.push(near - extent / 2.0);
-            fars.push(near + extent / 2.0);
-        }
-    }
-}
-
 /// A zoom: every pixel the mean of its ray from `centre` over `stretch`,
-/// a share of its distance from the centre, ending at the centre. Rays
-/// are one px apart where the grid is farthest from the centre and are
-/// read one px at a time.
-pub(crate) fn zoom(pixels: &mut Pixels, centre: Point, stretch: Stretch, fade: Fade) {
+/// a share of its distance from the centre, ending at the centre, with
+/// nothing or the edge pixels beyond the grid (`edges`). Rays are one px
+/// apart where the grid is farthest from the centre and are read one px
+/// at a time.
+pub(crate) fn zoom(pixels: &mut Pixels, centre: Point, stretch: Stretch, fade: Fade, edges: Edges) {
     let (width, height) = (usize::from(pixels.width()), usize::from(pixels.height()));
     let share = match stretch {
         Stretch::Behind(s) | Stretch::Across(s) => s,
@@ -494,7 +271,7 @@ pub(crate) fn zoom(pixels: &mut Pixels, centre: Point, stretch: Stretch, fade: F
         first,
         samples: count,
         ..
-    } = Rays::of(&view);
+    } = Rays::of(&view, stretch, edges);
     let along = |i: usize| (view.unwind(angle(centre_of(i, width) - centre)) - view.from) / step;
     let keys: Vec<u32> = (0..width * height)
         .map(|i| (along(i).floor().max(0.0) as usize).min(rays - 1) as u32)
@@ -505,7 +282,7 @@ pub(crate) fn zoom(pixels: &mut Pixels, centre: Point, stretch: Stretch, fade: F
         let a = view.from + j as f64 * step;
         let (dx, dy) = (a.cos(), -a.sin());
         line.read(first, count, None, |r| {
-            source.sample(centre.x + dx * r, centre.y + dy * r)
+            sample(&source, edges, centre.x + dx * r, centre.y + dy * r)
         });
     };
     let mut pair = Pair::new();
@@ -533,9 +310,10 @@ pub(crate) fn zoom(pixels: &mut Pixels, centre: Point, stretch: Stretch, fade: F
 }
 
 /// A spin: every pixel the mean of its ring about `centre` over
-/// `stretch`, an angle in radians. Rings are one px apart and read one px
-/// at a time along them.
-pub(crate) fn spin(pixels: &mut Pixels, centre: Point, stretch: Stretch, fade: Fade) {
+/// `stretch`, an angle in radians, with nothing or the edge pixels beyond
+/// the grid (`edges`). Rings are one px apart and read one px at a time
+/// along them.
+pub(crate) fn spin(pixels: &mut Pixels, centre: Point, stretch: Stretch, fade: Fade, edges: Edges) {
     let (width, height) = (usize::from(pixels.width()), usize::from(pixels.height()));
     let turn = match stretch {
         Stretch::Behind(s) | Stretch::Across(s) => s,
@@ -544,7 +322,7 @@ pub(crate) fn spin(pixels: &mut Pixels, centre: Point, stretch: Stretch, fade: F
         return;
     }
     let view = View::of(width as f64, height as f64, centre);
-    let geometry = Rings::of(&view);
+    let geometry = Rings::of(&view, edges);
     let Rings {
         inner,
         count: rings,
@@ -567,7 +345,12 @@ pub(crate) fn spin(pixels: &mut Pixels, centre: Point, stretch: Stretch, fade: F
         } = geometry.ring(k);
         line.read(first, count, Some(n as f64), |u| {
             let a = u * step;
-            source.sample(centre.x + radius * a.cos(), centre.y - radius * a.sin())
+            sample(
+                &source,
+                edges,
+                centre.x + radius * a.cos(),
+                centre.y - radius * a.sin(),
+            )
         });
     };
     let mut pair = Pair::new();
@@ -606,8 +389,9 @@ pub enum RadialKind {
 
 /// `radial-blur`'s plan: every pixel the mean of the layer along a
 /// stretch of its ray out from `centre` (a zoom) or its ring round it (a
-/// spin), as `stretch` and `fade` say. A zoom's stretch is a share of
-/// each pixel's distance from the centre, a spin's an angle in radians.
+/// spin), as `stretch` and `fade` say, with nothing or the edge pixels
+/// beyond the grid (`edges`). A zoom's stretch is a share of each pixel's
+/// distance from the centre, a spin's an angle in radians.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RadialBlur {
     /// The centre, in px of the grid.
@@ -618,17 +402,23 @@ pub struct RadialBlur {
     pub stretch: Stretch,
     /// How the pixels of a stretch weigh in its mean.
     pub fade: Fade,
+    /// What lies beyond the grid: nothing, or its edge pixels repeated.
+    pub edges: Edges,
 }
 
 impl RadialBlur {
     /// The rays a zoom reads on a `width` by `height` grid.
     pub fn rays(&self, width: usize, height: usize) -> Rays {
-        Rays::of(&View::of(width as f64, height as f64, self.centre))
+        let view = View::of(width as f64, height as f64, self.centre);
+        Rays::of(&view, self.stretch, self.edges)
     }
 
     /// The rings a spin reads on a `width` by `height` grid.
     pub fn rings(&self, width: usize, height: usize) -> Rings {
-        Rings::of(&View::of(width as f64, height as f64, self.centre))
+        Rings::of(
+            &View::of(width as f64, height as f64, self.centre),
+            self.edges,
+        )
     }
 
     /// Whether it changes nothing: a stretch of no length.
@@ -646,7 +436,8 @@ impl RadialBlur {
 /// the centre or clockwise, so the layer streaks outwards or
 /// counterclockwise (the other way for a negative amount); `across` takes
 /// it half each way. `fade` `linear` weighs the pixels of a stretch from
-/// all at the pixel to none at its end.
+/// all at the pixel to none at its end. `edges` `repeat` reads the edge
+/// pixels beyond the grid, where `transparent` reads nothing.
 pub(crate) fn radial_blur_plan(values: &[ParamValue], space: &Space) -> RadialBlur {
     let amount = f64::from(number(values, 0));
     let [x, y] = point(values, 1);
@@ -667,11 +458,16 @@ pub(crate) fn radial_blur_plan(values: &[ParamValue], space: &Space) -> RadialBl
         0 => RadialKind::Zoom,
         _ => RadialKind::Spin,
     };
+    let edges = match choice(values, 5) {
+        0 => Edges::Transparent,
+        _ => Edges::Repeat,
+    };
     RadialBlur {
         centre,
         kind,
         stretch,
         fade,
+        edges,
     }
 }
 
@@ -683,11 +479,275 @@ pub(crate) fn radial_blur(pixels: &mut Pixels, values: &[ParamValue], space: &Sp
         kind,
         stretch,
         fade,
+        edges,
     } = radial_blur_plan(values, space);
     match kind {
-        RadialKind::Zoom => zoom(pixels, centre, stretch, fade),
-        RadialKind::Spin => spin(pixels, centre, stretch, fade),
+        RadialKind::Zoom => zoom(pixels, centre, stretch, fade, edges),
+        RadialKind::Spin => spin(pixels, centre, stretch, fade, edges),
     }
+}
+
+/// Layer pixels along a ray over which a fast radial blur's carry falls by
+/// `amount / 100`.
+pub const FAST_RADIAL_STEP: f64 = 10.0;
+
+/// How `radial-fast-blur` combines pixels outward along each ray.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FastRadialMode {
+    /// Exponential moving average along each ray.
+    Standard,
+    /// Decayed channelwise maximum along each ray, keeping sharp highlights.
+    Brightest,
+    /// Decayed darkness absorption (`alpha - rgb`) along each ray.
+    Darkest,
+}
+
+/// Two neighbouring rays kept ready while scanning pixels by angular bucket.
+struct RayPair {
+    this: (Vec<Pixel>, Option<usize>),
+    next: (Vec<Pixel>, Option<usize>),
+}
+
+impl RayPair {
+    fn new() -> Self {
+        Self {
+            this: (Vec::new(), None),
+            next: (Vec::new(), None),
+        }
+    }
+
+    fn at(&mut self, j: usize, read: impl Fn(&mut Vec<Pixel>, usize)) -> (&[Pixel], &[Pixel]) {
+        if self.next.1 == Some(j) {
+            std::mem::swap(&mut self.this, &mut self.next);
+        }
+        if self.this.1 != Some(j) {
+            read(&mut self.this.0, j);
+            self.this.1 = Some(j);
+        }
+        if self.next.1 != Some(j + 1) {
+            read(&mut self.next.0, j + 1);
+            self.next.1 = Some(j + 1);
+        }
+        (&self.this.0, &self.next.0)
+    }
+}
+
+/// `radial-fast-blur`: carries pixels outward along rays from `center` with
+/// exponential decay `amount / 100` per [`FAST_RADIAL_STEP`] layer px,
+/// combined by `mode`.
+pub(crate) fn radial_fast_blur(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let amount = f64::from(number(values, 0));
+    let [cx, cy] = point(values, 1);
+    let mode = match choice(values, 2) {
+        1 => FastRadialMode::Brightest,
+        2 => FastRadialMode::Darkest,
+        _ => FastRadialMode::Standard,
+    };
+    let (width, height) = (usize::from(pixels.width()), usize::from(pixels.height()));
+    if width == 0 || height == 0 || !amount.is_finite() || amount <= 1e-6 {
+        return;
+    }
+    let centre = space.transform * Point::new(f64::from(cx), f64::from(cy));
+    let back = space.transform.inverse();
+    let [ia, ib, ic, id, _, _] = back.as_coeffs();
+    if !centre.x.is_finite()
+        || !centre.y.is_finite()
+        || !ia.is_finite()
+        || !ib.is_finite()
+        || !ic.is_finite()
+        || !id.is_finite()
+    {
+        return;
+    }
+    let view = View::of(width as f64, height as f64, centre);
+    if !view.far.is_finite() || !view.near.is_finite() {
+        return;
+    }
+    let rays = ((view.width * view.far).ceil() as usize).max(1);
+    let step = view.width / rays as f64;
+    let first = view.near.floor();
+    let samples = ((view.far.ceil() - first) as usize + 2).max(2);
+    let share = (amount / 100.0).clamp(0.0, 1.0);
+    let along = |i: usize| (view.unwind(angle(centre_of(i, width) - centre)) - view.from) / step;
+    let keys: Vec<u32> = (0..width * height)
+        .map(|i| (along(i).floor().max(0.0) as usize).min(rays - 1) as u32)
+        .collect();
+    let (order, starts) = sorted(&keys, rays);
+    let source = pixels.clone();
+    let read = |buf: &mut Vec<Pixel>, j: usize| {
+        let a = view.from + j as f64 * step;
+        let (dx, dy) = (a.cos(), -a.sin());
+        let step_layer = (ia * dx + ic * dy).hypot(ib * dx + id * dy);
+        let alpha = if share >= 1.0 {
+            1.0
+        } else if !step_layer.is_finite() || step_layer <= 0.0 {
+            0.0
+        } else {
+            share.powf(step_layer / FAST_RADIAL_STEP)
+        };
+        buf.clear();
+        buf.reserve(samples);
+        let mut prev = [0.0f64; 4];
+        let mut dark_prev = [0.0f64; 3];
+        for k in 0..samples {
+            let r = first + k as f64;
+            let x = source
+                .sample_repeating(centre.x + dx * r, centre.y + dy * r)
+                .map(f64::from);
+            let y = if k == 0 {
+                // Keep uniform layers flat across the ray start.
+                if mode == FastRadialMode::Darkest {
+                    dark_prev = std::array::from_fn(|c| (x[3] - x[c]).max(0.0));
+                }
+                x
+            } else {
+                match mode {
+                    FastRadialMode::Standard => {
+                        std::array::from_fn(|c| (1.0 - alpha) * x[c] + alpha * prev[c])
+                    }
+                    FastRadialMode::Brightest => std::array::from_fn(|c| x[c].max(alpha * prev[c])),
+                    FastRadialMode::Darkest => {
+                        let y_a = x[3].max(alpha * prev[3]);
+                        let mut out = [0.0f64; 4];
+                        out[3] = y_a;
+                        for c in 0..3 {
+                            let d_in = (x[3] - x[c]).max(0.0);
+                            let d_out = d_in.max(alpha * dark_prev[c]);
+                            dark_prev[c] = d_out;
+                            out[c] = (y_a - d_out).clamp(0.0, y_a);
+                        }
+                        out
+                    }
+                }
+            };
+            prev = y;
+            buf.push(y.map(|v| v as f32));
+        }
+    };
+    let mut pair = RayPair::new();
+    let out = pixels.data_mut();
+    for j in 0..rays {
+        let range = starts[j]..starts[j + 1];
+        if range.is_empty() {
+            continue;
+        }
+        let (this, next) = pair.at(j, read);
+        for &i in &order[range] {
+            let i = i as usize;
+            let r = centre_of(i, width).distance(centre);
+            let t = (along(i) - j as f64).clamp(0.0, 1.0) as f32;
+            let pos = (r - first).max(0.0);
+            let k0 = (pos.floor() as usize).min(samples - 2);
+            let rf = (pos - k0 as f64).clamp(0.0, 1.0) as f32;
+            let a: [f32; 4] =
+                std::array::from_fn(|c| this[k0][c] + (this[k0 + 1][c] - this[k0][c]) * rf);
+            let b: [f32; 4] =
+                std::array::from_fn(|c| next[k0][c] + (next[k0 + 1][c] - next[k0][c]) * rf);
+            out[i] = std::array::from_fn(|c| a[c] + (b[c] - a[c]) * t);
+        }
+    }
+}
+
+/// `light-burst`: casts volumetric radial light rays outward from `center`
+/// (`CC Light Burst 2.5`, [D252]).
+///
+/// [D252]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D252-light-burst-casts-volumetric-radial-light-rays.md
+pub(crate) fn light_burst(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let intensity = crate::colour::number(values, 0) / 100.0;
+    let ray_len = crate::colour::number(values, 2) / 100.0;
+    if intensity <= 0.0 || ray_len == 0.0 || pixels.width() == 0 || pixels.height() == 0 {
+        return;
+    }
+    let [cx, cy] = match values[1] {
+        ParamValue::Point(p) => {
+            let q =
+                space.transform * vello_cpu::kurbo::Point::new(f64::from(p[0]), f64::from(p[1]));
+            [q.x as f32, q.y as f32]
+        }
+        _ => [pixels.width() as f32 * 0.5, pixels.height() as f32 * 0.5],
+    };
+    let tint = crate::colour::rgb(values, 3);
+    let burst = crate::colour::choice(values, 4);
+    let halo = crate::colour::choice(values, 5) == 1;
+    let colorize = crate::colour::choice(values, 6) == 1;
+
+    let src = pixels.clone();
+    let (w, h) = (src.width() as usize, src.height() as usize);
+    let data = src.data();
+    let sample = |x: f32, y: f32| -> [f32; 4] {
+        let x0 = x.floor() as isize;
+        let y0 = y.floor() as isize;
+        if x0 < -1 || y0 < -1 || x0 >= w as isize || y0 >= h as isize {
+            return [0.0; 4];
+        }
+        let fx = x - x0 as f32;
+        let fy = y - y0 as f32;
+        let get = |px: isize, py: isize| -> [f32; 4] {
+            if px >= 0 && py >= 0 && px < w as isize && py < h as isize {
+                data[py as usize * w + px as usize]
+            } else {
+                [0.0; 4]
+            }
+        };
+        let p00 = get(x0, y0);
+        let p10 = get(x0 + 1, y0);
+        let p01 = get(x0, y0 + 1);
+        let p11 = get(x0 + 1, y0 + 1);
+        std::array::from_fn(|c| {
+            let a = p00[c] + (p10[c] - p00[c]) * fx;
+            let b = p01[c] + (p11[c] - p01[c]) * fx;
+            a + (b - a) * fy
+        })
+    };
+
+    const STEPS: usize = 32;
+    let span = ray_len.clamp(-2.0, 2.0);
+    let max_dim = (w.max(h) as f32).max(1.0);
+    crate::par::each(pixels.data_mut(), |i, dst| {
+        let (x, y) = (i % w, i / w);
+        let px = x as f32 + 0.5;
+        let py = y as f32 + 0.5;
+        let dx = px - cx;
+        let dy = py - cy;
+        let mut acc = [0.0f32; 4];
+        let mut wsum = 0.0f32;
+        for s in 0..STEPS {
+            let t = (s as f32 + 0.5) / STEPS as f32;
+            let (u, wt) = match burst {
+                // straight: uniform along ray toward center
+                1 => (1.0 - t * span, 1.0),
+                // center: symmetric both ways
+                2 => (1.0 + (t - 0.5) * span, 1.0 - (t - 0.5).abs() * 2.0),
+                // fade (default): decays toward center
+                _ => (1.0 - t * span, 1.0 - t),
+            };
+            let sp = sample(cx + dx * u - 0.5, cy + dy * u - 0.5);
+            for c in 0..4 {
+                acc[c] += sp[c] * wt;
+            }
+            wsum += wt;
+        }
+        if wsum > 0.0 {
+            let inv = intensity / wsum;
+            let halo_boost = if halo {
+                1.0 + 0.35 * (-(dx.hypot(dy) / (max_dim * 0.25)).powi(2)).exp()
+            } else {
+                1.0
+            };
+            let scale = inv * halo_boost;
+            let ray_a = (acc[3] * scale).clamp(0.0, 1.0);
+            let out_a = (dst[3] + ray_a * (1.0 - dst[3])).clamp(0.0, 1.0);
+            for c in 0..3 {
+                let ray_c = if colorize {
+                    acc[3] * tint[c] * scale
+                } else {
+                    acc[c] * scale
+                };
+                dst[c] = (dst[c] + ray_c).clamp(0.0, out_a);
+            }
+            dst[3] = out_a;
+        }
+    });
 }
 
 #[cfg(test)]

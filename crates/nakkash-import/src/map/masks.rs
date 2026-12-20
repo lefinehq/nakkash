@@ -2,7 +2,7 @@
 //! ([D55]): its mode and the side it keeps, and what the scene cannot draw
 //! of it yet, reported.
 //!
-//! [D55]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d55-masks-are-items-that-cut-a-layers-content-before-its-effects
+//! [D55]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D055-masks-are-items-that-cut-a-layer-content-before-its-effects.md
 
 use std::collections::{HashMap, HashSet};
 
@@ -12,21 +12,58 @@ use super::Walk;
 use super::ids::Ids;
 use super::items::Place;
 use super::keys::svg;
-use super::layer::{EFFECTS, MASKS};
+use super::layer::{EFFECTS, MASKS, TEXT};
 use super::rows::MASK_MODES;
 use crate::model::{Child, Group, Layer, MaskSettings, Path, Stream, Value, Vertex};
 
-/// The masks of `layer` its effects follow, each with its scene id, made
-/// from its name, by the id the project gives it ([`MaskSettings::id`]).
-/// A path parameter that names a mask the layer does not have is reported
-/// where its effect is mapped.
-pub(super) fn followed(layer: &Layer) -> HashMap<u32, String> {
-    let followed: HashSet<u32> = layer
+/// Whether `layer` holds an `ADBE Stroke` that leaves `ADBE Stroke-0001` out
+/// and does not set `All Masks`, so it defaults to the layer's first mask.
+fn needs_first_mask(layer: &Layer) -> bool {
+    layer
         .properties
         .children
         .iter()
         .filter_map(|child| match child {
             Child::Group(group) if group.match_name == EFFECTS => Some(group),
+            _ => None,
+        })
+        .flat_map(|parade| &parade.children)
+        .filter_map(|child| match child {
+            Child::Group(effect) if effect.match_name == "ADBE Stroke" => Some(effect),
+            _ => None,
+        })
+        .any(|effect| {
+            let mut has_path = false;
+            let mut all_masks = false;
+            for p in effect.properties() {
+                if p.match_name == "ADBE Stroke-0001" {
+                    has_path = true;
+                } else if p.match_name == "ADBE Stroke-0010"
+                    && matches!(p.value, Stream::Static(Value::Number(n)) if n >= 0.5)
+                {
+                    all_masks = true;
+                }
+            }
+            !has_path && !all_masks
+        })
+}
+
+/// The masks of `layer` its effects follow or its text stands along
+/// ([D302]), each with its scene id, made from its name, by the id the
+/// project gives it ([`MaskSettings::id`]). A path parameter that names a
+/// mask the layer does not have is reported where its effect or text is
+/// mapped.
+///
+/// [D302]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D302-text-may-be-set-along-one-of-its-layer-masks.md
+pub(super) fn followed(layer: &Layer) -> HashMap<u32, String> {
+    let mut followed: HashSet<u32> = layer
+        .properties
+        .children
+        .iter()
+        .filter_map(|child| match child {
+            Child::Group(group) if group.match_name == EFFECTS || group.match_name == TEXT => {
+                Some(group)
+            }
             _ => None,
         })
         .flat_map(Group::properties)
@@ -35,6 +72,11 @@ pub(super) fn followed(layer: &Layer) -> HashMap<u32, String> {
             _ => None,
         })
         .collect();
+    if needs_first_mask(layer)
+        && let Some(first_id) = first_project_mask_id(layer)
+    {
+        followed.insert(first_id);
+    }
     let mut ids = Ids::default();
     layer
         .properties
@@ -52,6 +94,28 @@ pub(super) fn followed(layer: &Layer) -> HashMap<u32, String> {
         .filter(|(id, _)| followed.contains(id))
         .map(|(id, name)| (id, ids.give(name.unwrap_or_default(), "mask")))
         .collect()
+}
+
+/// The project id of `layer`'s first mask, if it has one.
+fn first_project_mask_id(layer: &Layer) -> Option<u32> {
+    layer
+        .properties
+        .children
+        .iter()
+        .filter_map(|child| match child {
+            Child::Group(group) if group.match_name == MASKS => Some(group),
+            _ => None,
+        })
+        .flat_map(|parade| &parade.children)
+        .find_map(|child| match child {
+            Child::Group(mask) => mask.mask.map(|m| m.id),
+            Child::Property(_) => None,
+        })
+}
+
+/// The scene id assigned to `layer`'s first mask, when `followed` mapped it.
+pub(super) fn first_id(layer: &Layer, mask_ids: &HashMap<u32, String>) -> Option<String> {
+    first_project_mask_id(layer).and_then(|id| mask_ids.get(&id).cloned())
 }
 
 impl Walk<'_> {

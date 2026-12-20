@@ -1,0 +1,1 @@
+- Add `color-threshold` effect (`CC Threshold`) binarizing luminance, RGB, saturation, or alpha (D267).

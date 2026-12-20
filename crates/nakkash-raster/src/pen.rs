@@ -27,6 +27,12 @@ pub(crate) struct Pen<'a> {
     softness: f64,
     inside: [f32; 4],
     outside: [f32; 4],
+    /// Whether the outside colour shows only in the faded edge, the
+    /// inside colour filling the rest: see [`Pen::fringed`].
+    fringe: bool,
+    /// Whether overlapping strokes screen-blend their colours instead of
+    /// painting source-over.
+    blend: bool,
 }
 
 impl<'a> Pen<'a> {
@@ -52,7 +58,24 @@ impl<'a> Pen<'a> {
             softness: softness.clamp(0.0, 1.0),
             inside,
             outside,
+            fringe: false,
+            blend: false,
         }
+    }
+
+    /// Screen-blend overlapping strokes instead of painting source-over.
+    pub(crate) fn blended(mut self, blend: bool) -> Pen<'a> {
+        self.blend = blend;
+        self
+    }
+
+    /// The pen with its colours laid as a sound effect lays them: the
+    /// inside colour across the stroke up to where its edge starts to
+    /// fade, turning to the outside colour over the fade, so a hard
+    /// stroke is the inside colour with an outside fringe a pixel wide.
+    pub(crate) fn fringed(mut self) -> Pen<'a> {
+        self.fringe = true;
+        self
     }
 
     /// How far an edge `half` pixels out fades, centred on it: the
@@ -88,10 +111,18 @@ impl<'a> Pen<'a> {
             return;
         }
         let pixel = &mut self.pixels.data_mut()[(y * width + x) as usize];
-        for c in 0..3 {
-            pixel[c] = color[c] * a + pixel[c] * (1.0 - a);
+        if self.blend {
+            for c in 0..3 {
+                let src = color[c] * a;
+                pixel[c] = (pixel[c] + src - pixel[c] * src).min(1.0);
+            }
+            pixel[3] = (a + pixel[3] * (1.0 - a)).min(1.0);
+        } else {
+            for c in 0..3 {
+                pixel[c] = color[c] * a + pixel[c] * (1.0 - a);
+            }
+            pixel[3] = a + pixel[3] * (1.0 - a);
         }
-        pixel[3] = a + pixel[3] * (1.0 - a);
     }
 
     /// A stroke from `from` to `to`, both in the layer's coordinates, with
@@ -102,11 +133,10 @@ impl<'a> Pen<'a> {
     }
 
     /// A stroke from `from` to `to` whose thickness runs from `thickness[0]`
-    /// px of the layer at `from` to `thickness[1]` at `to`, ending flat at
-    /// both.
+    /// px of the layer at `from` to `thickness[1]` at `to`, with round ends.
     pub(crate) fn beam(&mut self, from: Point, to: Point, thickness: [f64; 2]) {
         let halves = thickness.map(|t| t * self.scale / 2.0);
-        self.tapered(from, to, halves, true, 0.0);
+        self.tapered(from, to, halves, false, 0.0);
     }
 
     /// A trail along `points`, in the layer's coordinates, with round
@@ -236,8 +266,11 @@ impl<'a> Pen<'a> {
                 if cover <= 0.0 {
                     continue;
                 }
-                let edge = half + fade / 2.0;
-                let color = self.color(distance / edge.max(f64::MIN_POSITIVE), hue);
+                let across = match self.fringe {
+                    true => (distance - (half - fade / 2.0)) / fade,
+                    false => distance / (half + fade / 2.0).max(f64::MIN_POSITIVE),
+                };
+                let color = self.color(across, hue);
                 self.lay(x, y, color, cover as f32);
             }
         }

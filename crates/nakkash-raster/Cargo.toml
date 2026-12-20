@@ -20,6 +20,12 @@ vello_cpu = { version = "0.4", default-features = false, features = [
 ] }
 png = "0.18"
 rayon.workspace = true
+# 128-bit identities of what display-list nodes draw (D90), keyed by the
+# one content hash.
+siphasher = "1"
+nakkash-hash = { path = "../nakkash-hash" }
+# Grids written whole in parallel into the block they are made in.
+nakkash-fill = { path = "../nakkash-fill" }
 # The per-effect timing log (`nakkash::effect`, at debug level).
 tracing.workspace = true
 # JPEG pictures; PNG ones go through `png` (D37: both stay private).
@@ -30,10 +36,14 @@ skrifa.workspace = true
 # scalar path that golden images are drawn with.
 fearless_simd = { version = "1.2", features = ["force_support_fallback"] }
 [dev-dependencies]
+# The allocator and its block store, which the tests draw on as the
+# engine's programs do; never a dependency of the crate itself.
+nakkash-machine = { path = "../nakkash-machine" }
 proptest.workspace = true
 rstest.workspace = true
 
-# `fearless_simd` is named only to turn on its portable fallback.
+# `fearless_simd` is named to turn on its portable fallback; only tests call
+# it, to force each instruction set in turn.
 [package.metadata.cargo-machete]
 ignored = ["fearless_simd"]
 

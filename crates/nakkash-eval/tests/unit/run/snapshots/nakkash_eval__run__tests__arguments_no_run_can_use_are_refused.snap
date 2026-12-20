@@ -1,0 +1,8 @@
+---
+source: crates/nakkash-eval/src/run/../../tests/unit/run/mod.rs
+assertion_line: 109
+expression: "messages.join(\"\\n\")"
+---
+the audit rate is a share from 0 to 1
+`--check-threads` is a first-difference run's: a ledger run draws once
+the job limits are positive numbers

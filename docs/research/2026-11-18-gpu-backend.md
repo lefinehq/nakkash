@@ -2,7 +2,7 @@ Status: Draft · 2026-11-18
 
 # The opt-in GPU path: how close, and how fast
 
-`nakkash render --gpu` hands the float canvas's work to a GPU ([D74](../design/decisions.md#d74-an-opt-in-gpu-path-approximates-the-cpu-reference)). This note holds the measurements behind D74: how far each kernel lands from the CPU function it ports, how far whole frames land, and what the GPU saves. The one thing to remember: the kernels agree with the CPU to about 1e-6 and are 14 to 16 times faster on a 4K grid, but a frame gains only as much as its time spent in those kernels, and on real templates most of the time is in effects that have no kernel yet.
+`nakkash render --gpu` hands the float canvas's work to a GPU ([D74](../design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md)). This note holds the measurements behind D74: how far each kernel lands from the CPU function it ports, how far whole frames land, and what the GPU saves. The one thing to remember: the kernels agree with the CPU to about 1e-6 and are 14 to 16 times faster on a 4K grid, but a frame gains only as much as its time spent in those kernels, and on real templates most of the time is in effects that have no kernel yet.
 
 All numbers are *measured* on an M4 Max through Metal, with a release build, on a machine shared with other work (load average between 30 and 200 over the day). Frame times are the `render` step of `--timings` on one thread, the fastest of three runs.
 

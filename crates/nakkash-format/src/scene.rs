@@ -10,7 +10,7 @@ use crate::item::Item;
 use crate::parse::scene_from_value;
 use crate::preset::{PresetSpec, lookup, names};
 use crate::property::Prop;
-use crate::shorthand::{Behaviour, Matte, Position, RectShape, Shutter};
+use crate::shorthand::{Along, Behaviour, Bone, Ik, Matte, Position, RectShape, Shutter};
 use crate::slots::Slot;
 use crate::text::TextContent;
 use crate::units::{Color, Size, Time, TimeSpan};
@@ -34,11 +34,11 @@ pub struct Scene {
     pub comps: Vec<Comp>,
     /// What its layers and slots do ([D50]).
     ///
-    /// [D50]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d50-roles-name-what-a-masters-layers-do
+    /// [D50]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D050-roles-name-what-a-master-layers-do.md
     pub roles: Vec<crate::roles::Role>,
     /// What a variant may not change ([D51]).
     ///
-    /// [D51]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d51-locks-are-refused-in-the-edit
+    /// [D51]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D051-locks-are-refused-in-the-edit.md
     pub locks: Vec<crate::Lock>,
 }
 
@@ -107,16 +107,23 @@ impl Scene {
         }
     }
 
-    /// The layers a `comp` layer draws: its own instance when it overrides
-    /// any, else its composition's. `None` for any other layer.
-    pub fn drawn<'a>(&'a self, layer: &'a Layer) -> Option<&'a [Layer]> {
+    /// The composition a `comp` layer draws: its own instance when it
+    /// overrides any, else the one every such layer shares. `None` for any
+    /// other layer.
+    pub fn drawn_comp<'a>(&'a self, layer: &'a Layer) -> Option<&'a Comp> {
         let Content::Comp(comp) = &layer.content else {
             return None;
         };
         match &comp.instance {
-            Some(layers) => Some(layers),
-            None => self.comp(&comp.id).map(|c| c.layers.as_slice()),
+            Some(instance) => Some(instance),
+            None => self.comp(&comp.id),
         }
+    }
+
+    /// The layers a `comp` layer draws, those of [`Scene::drawn_comp`].
+    /// `None` for any other layer.
+    pub fn drawn<'a>(&'a self, layer: &'a Layer) -> Option<&'a [Layer]> {
+        self.drawn_comp(layer).map(|c| c.layers.as_slice())
     }
 
     /// The address of every layer at any depth, in paint order: each layer,
@@ -165,6 +172,12 @@ pub struct Layer {
     /// The layer it moves with: its position, rotation and scale apply on top
     /// of the parent's.
     pub parent: Option<String>,
+    /// On a bone whose parent is a bone, the target the two reach for: it
+    /// sets both bones' `rotate`, and their `scale-x` when it stretches
+    /// ([D127]).
+    ///
+    /// [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D127-bones-and-two-bone-ik-are-solved-before-layers-are-placed.md
+    pub ik: Option<Ik>,
     /// When it shows, on its composition's timeline; always when `None`.
     pub span: Option<TimeSpan>,
     /// Where its own time 0 falls on its composition's timeline. Its keys and
@@ -177,6 +190,13 @@ pub struct Layer {
     pub mask: Vec<Item>,
     /// Effects on what it draws, applied in order.
     pub fx: Vec<Item>,
+    /// What is laid where it lands, after its masks, effects and transform
+    /// ([D99]): each item of a [`Role::Under`](crate::item::Role::Under)
+    /// kind under it, of a [`Role::Over`](crate::item::Role::Over) kind on
+    /// its pixels, in order. Empty, it changes nothing.
+    ///
+    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
+    pub finish: Vec<Item>,
     /// Its effects apply to what is below it in its composition instead,
     /// where it draws (everywhere for a filter layer, which draws nothing),
     /// and it does not draw itself.
@@ -184,7 +204,10 @@ pub struct Layer {
     /// A `comp` layer whose composition's layers draw straight into the
     /// canvas it sits in, under its transform: not clipped to the
     /// composition's canvas, without its background, and with its effects
-    /// run over the canvas it sits in, in that canvas's coordinates.
+    /// run over the canvas it sits in, in that canvas's coordinates. On a
+    /// flat `shapes` or `text` layer, its effects run after its transform,
+    /// their points in px of the canvas it sits in and their lengths scaled
+    /// by its own magnification, never below 1 (D120).
     pub collapse: bool,
     /// Left out of the frame, yet kept in the scene; its children still move with it.
     pub hidden: bool,
@@ -198,12 +221,141 @@ pub struct Layer {
     /// It is a plane in its composition's 3D space, seen through the
     /// composition's camera ([D58]); a camera always is.
     ///
-    /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d58-25d-layers-are-planes-projected-through-a-camera
+    /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
     pub three_d: bool,
+    /// How it turns by itself ([D129]): along its motion, or to face the
+    /// camera.
+    ///
+    /// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the.md
+    pub auto_orient: AutoOrient,
+    /// The outline it rides ([D158]): an item of another layer of its list,
+    /// which places its anchor by arc length at `along-progress`, its own
+    /// position and depth then adding to that point.
+    ///
+    /// [D158]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D158-a-layer-may-ride-an-outline-by-arc-length.md
+    pub along: Option<Along>,
+    /// The profile of its bevel when it is a solid ([D161]): a row of
+    /// [`BEVEL_SHAPES`](crate::solid::BEVEL_SHAPES), the first unless it
+    /// says otherwise.
+    ///
+    /// [D161]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D161-a-3d-layer-may-be-extruded-into-a-lit-solid.md
+    pub bevel_shape: &'static crate::solid::BevelShape,
+    /// The check rules it breaks on purpose ([D132]), in [`CheckRule`]
+    /// order, each once: `check` reports none of their findings on it or
+    /// on the layers inside it.
+    ///
+    /// [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D132-check-measures-what-can-show-tells-copies-once-and-skips.md
+    pub intended: Vec<CheckRule>,
+    /// The cameras of its list it is seen through ([D133]): all of them
+    /// unless it names some.
+    ///
+    /// [D133]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D133-a-layer-may-be-seen-through-some-cameras-only.md
+    pub cameras: Cameras,
+}
+
+/// The cameras a layer is seen through ([D133]), named by the ids of
+/// camera layers of its own list. While its composition is seen through
+/// a camera it is not seen through, the layer is not drawn, as outside
+/// its span; it still moves its children, and its sound plays on.
+///
+/// [D133]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D133-a-layer-may-be-seen-through-some-cameras-only.md
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Cameras {
+    /// Every camera, and the default view of a composition with none
+    /// showing.
+    #[default]
+    All,
+    /// These cameras alone (`seen-by`): a shot's own props.
+    Only(Vec<String>),
+    /// Every camera but these, and the default view (`hidden-from`): a
+    /// ceiling the top view looks through.
+    Except(Vec<String>),
+}
+
+impl Cameras {
+    /// The camera ids it names, none for [`Cameras::All`].
+    pub fn named(&self) -> &[String] {
+        match self {
+            Cameras::All => &[],
+            Cameras::Only(ids) | Cameras::Except(ids) => ids,
+        }
+    }
+}
+
+/// A check rule a layer may say it breaks on purpose ([D132]), named as
+/// the check report prints the rule: a prop meant to bleed past the frame
+/// is `offscreen` on purpose. The rules of the whole scene (`crowd`,
+/// `flash`) and a corner pin that makes no quad (`pin`), which draws
+/// nothing whatever was meant, cannot be.
+///
+/// [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D132-check-measures-what-can-show-tells-copies-once-and-skips.md
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    PartialOrd,
+    Ord,
+    strum::EnumString,
+    strum::Display,
+    strum::VariantNames,
+    strum::VariantArray,
+)]
+#[strum(serialize_all = "snake_case")]
+pub enum CheckRule {
+    /// The layer leaves the canvas.
+    Offscreen,
+    /// The layer leaves the title-safe area.
+    Unsafe,
+    /// The layer moves farther in one frame than the eye follows smoothly.
+    Judder,
+    /// The text is read for less time than it takes to read.
+    TextHold,
+    /// A move runs at one speed from start to end.
+    Easing,
+    /// The text stands out too little from what is behind it.
+    Contrast,
+    /// The text's glyphs run into another text's.
+    Overlap,
+}
+
+/// The one word a rule in a layer's `check` is set to ([D132]).
+///
+/// [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D132-check-measures-what-can-show-tells-copies-once-and-skips.md
+pub const INTENDED: &str = "intended";
+
+/// How a layer turns by itself ([D129]), on top of its own rotation and
+/// orientation.
+///
+/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the.md
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    Default,
+    strum::EnumString,
+    strum::Display,
+    strum::VariantNames,
+)]
+#[strum(serialize_all = "lowercase")]
+pub enum AutoOrient {
+    /// It does not.
+    #[default]
+    Off,
+    /// It turns along its motion path: a flat layer's X axis, and a 3D
+    /// layer's or a camera's Z axis, point the way it moves.
+    Path,
+    /// A 3D layer turns to face the composition's camera.
+    Camera,
 }
 
 /// The blend modes a layer takes, `normal` first, which is the default.
-pub const BLEND_MODES: [&str; 17] = [
+pub const BLEND_MODES: [&str; 23] = [
     "normal",
     "multiply",
     "screen",
@@ -221,6 +373,12 @@ pub const BLEND_MODES: [&str; 17] = [
     "color",
     "luminosity",
     "add",
+    "linear-light",
+    "subtract",
+    "stencil-alpha",
+    "stencil-luma",
+    "silhouette-alpha",
+    "silhouette-luma",
 ];
 
 impl Layer {
@@ -236,10 +394,20 @@ impl Layer {
     /// registry's rest, with `at` resolved in `extent` for a box of `own`.
     ///
     /// A camera that sets no depth rests at minus its zoom, so it sees a
-    /// plane at depth 0 at 100 %.
+    /// plane at depth 0 at 100 %. A layer that rides an outline (`along`)
+    /// rests on it: its position and depth add to the outline's point, so
+    /// they rest at 0.
     pub fn rest(&self, prop: Prop, extent: kurbo::Rect, own: kurbo::Rect) -> Value {
         if let Some(value) = self.value(prop) {
             return value;
+        }
+        if self.along.is_some() {
+            if prop == Prop::POSITION {
+                return Value::Point([0.0, 0.0]);
+            }
+            if prop == Prop::Z {
+                return Value::Number(0.0);
+            }
         }
         match (&prop.spec().rest, &self.content) {
             (crate::property::Rest::Depth, Content::Camera(_)) => {
@@ -271,8 +439,22 @@ pub enum Content {
     Audio(AudioContent),
     /// Nothing: a point that other layers move with.
     Pivot,
+    /// Nothing: a pivot that runs for a length along its own X axis, which
+    /// an `ik` turns ([D127]).
+    ///
+    /// [D127]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D127-bones-and-two-bone-ik-are-solved-before-layers-are-placed.md
+    Bone(Bone),
     /// Nothing: the viewpoint of its composition's 3D layers.
     Camera(CameraContent),
+    /// Nothing: a light that shades its composition's 3D layers ([D159]).
+    ///
+    /// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
+    Light(LightContent),
+    /// A sphere round the layer's origin, of the radius its `radius` row
+    /// gives, seen through the camera and lit by the lights ([D160]).
+    ///
+    /// [D160]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D160-a-sphere-is-a-3d-layer-drawn-exactly-per-px.md
+    Sphere,
     /// Nothing of its own: its effects apply to what is below it in its
     /// composition, mixed in by its opacity and matte.
     Filter,
@@ -286,16 +468,35 @@ pub struct CameraContent {
     pub aim: bool,
 }
 
+/// A light ([D159]): its kind, how it fades, and where it shines.
+///
+/// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LightContent {
+    /// The kind of light, a row of [`LIGHT_KINDS`](crate::light::LIGHT_KINDS).
+    pub kind: &'static crate::light::LightKind,
+    /// How it fades with distance, a row of
+    /// [`FALLOFFS`](crate::light::FALLOFFS); `none` for a kind that does
+    /// not fade.
+    pub falloff: &'static crate::light::Falloff,
+    /// It turns to shine towards its `target`, which the layer sets or
+    /// animates, as a two-node camera looks. Otherwise it shines along its
+    /// own depth axis.
+    pub aim: bool,
+}
+
 /// What a `comp` layer draws: a composition, as it is or with the layer's
 /// `overrides` set over its layers.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CompContent {
     /// The composition's id under `comps`.
     pub id: String,
-    /// The composition's layers with the layer's overrides set over them,
-    /// validated as any composition's layers are; `None` when it writes
-    /// none, and draws the composition every such layer shares.
-    pub instance: Option<Vec<Layer>>,
+    /// The composition as this layer draws it, when it writes `overrides`:
+    /// read again with the slot values they give, so its `bg`, its `dur`
+    /// and its layers' values follow them, and with their layer keys set
+    /// over its layers, validated as any composition is. `None` when it
+    /// writes none, and draws the composition every such layer shares.
+    pub instance: Option<Box<Comp>>,
 }
 
 /// An image layer's picture and where it goes.
@@ -340,7 +541,7 @@ pub struct VideoContent {
     /// one: each frame's alpha is multiplied by the baked alpha of the same
     /// clip frame ([D85]).
     ///
-    /// [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d85-baked-results-enter-the-scene-as-requests-on-video-layers
+    /// [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D085-baked-results-enter-the-scene-as-requests-on-video-layers.md
     pub cutout: Option<Cutout>,
     /// The tracks of objects in the clip the layer asks for. A render never
     /// reads them; `nakkash ml track` writes them as keys.
@@ -470,7 +671,7 @@ impl Document {
     /// The old names the JSON still uses, each read as its new name
     /// ([D73]), for the caller to report.
     ///
-    /// [D73]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d73-the-project-is-named-nakkash
+    /// [D73]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D073-the-project-is-named-nakkash.md
     pub fn deprecations(&self) -> Vec<crate::Deprecation> {
         crate::deprecated::in_scene(&self.raw)
     }
@@ -483,7 +684,7 @@ impl Document {
     /// Every slot of the scene, its own first and then each composition's,
     /// with the place of each value that follows it ([D44]).
     ///
-    /// [D44]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d44-slots-are-named-values-that-layers-follow
+    /// [D44]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D044-slots-are-named-values-that-layers-follow.md
     pub fn slots(&self) -> Vec<crate::Listed> {
         crate::slots::listed(&self.raw)
     }

@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "open",
+  "predicate": {
+    "relation": {
+      "name": "supersample"
+    }
+  },
+  "frames": [
+    7
+  ],
+  "signature": "relation supersample",
+  "reduction": {
+    "tests": 58,
+    "cached": 28,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 10,
+    "rounds": 3,
+    "before": {
+      "nodes": 7,
+      "fields": 21,
+      "bytes": 579
+    },
+    "after": {
+      "nodes": 2,
+      "fields": 2,
+      "bytes": 117
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 263.778960084
+  },
+  "note": "found by calibration (seed 102): a text with dense zero-size particles drawn twice the size and averaged differs past the rule's mean and share; particles may be sized in px of the canvas rather than of the layer"
+}

@@ -1,39 +1,53 @@
 name: CI
 
-# Pull requests run only the quick jobs (fmt, deny, hygiene) and merge into
-# `development` after the contributor's local checks. The full Linux and macOS
-# builds, tests and coverage run on each push to `development` and `main`, and
-# `main` moves to a `development` commit only after they passed on it.
+# Full CI runs on pushes to `development` (default branch) and `main`, and in
+# the merge queue (`merge_group`). Pull requests skip these jobs so required
+# checks do not run twice before and inside the merge queue; `development`
+# takes changes only through the merge queue, which runs every job on the
+# combined queue commit before merging. Coverage runs on push and manual
+# dispatch.
 on:
   push:
-    branches: [main, development]
+    branches: [development, main]
   pull_request:
+  merge_group:
   workflow_dispatch:
 
+# One run per branch at a time. A push waits for the run before it to finish
+# rather than cancelling it: with cancelling, merges that land closer together
+# than a run's hour left `development` with no finished run at all. GitHub
+# keeps only the newest waiting run, so a burst of merges costs one more run.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref == 'refs/heads/development' }}
+  cancel-in-progress: false
 
 jobs:
+  # Linux only, in the merge queue and on push to the default branch / main.
   check:
+    name: check (ubuntu-latest)
     if: github.event_name != 'pull_request'
-    strategy:
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       # Since rustup 1.28 `rustup show` no longer installs anything; this
       # installs the toolchain pinned in rust-toolchain.toml.
       - name: Install toolchain
         run: rustup toolchain install
+      # Pull requests and queued changes start from the last push's build.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: check
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       # The learned-model commands are behind the CLI's `ml` feature (D80),
       # which the workspace build leaves off.
       - run: cargo clippy --locked -p nakkash-cli --features ml --all-targets -- -D warnings
       - uses: taiki-e/install-action@cargo-nextest
-      - run: cargo nextest run --locked --workspace
+      # The shipped examples run in the `examples` job, beside this one: run
+      # here too, they took a third of this job's test time.
+      - run: cargo nextest run --locked --workspace -E "$FILTER"
+        env:
+          FILTER: not (package(nakkash-cli) & binary(examples))
       # nextest does not run doctests.
       - run: cargo test --locked --workspace --doc
       - name: Docs build without warnings
@@ -48,7 +62,7 @@ jobs:
   # inference runtime and the models, and its gates run where they are
   # (D81, D86).
   coverage:
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -56,11 +70,14 @@ jobs:
         run: rustup toolchain install
       - run: rustup component add llvm-tools-preview
       - uses: taiki-e/install-action@cargo-llvm-cov
-      - run: cargo llvm-cov --workspace --locked --exclude-from-report nakkash-gpu --exclude-from-report nakkash-onnx --fail-under-lines 85
+      # Under nextest, as `check` runs them: each test is its own process,
+      # so no test sees tracing state another test's thread is changing.
+      - uses: taiki-e/install-action@cargo-nextest
+      - run: cargo llvm-cov nextest --workspace --locked --exclude-from-report nakkash-gpu --exclude-from-report nakkash-onnx --fail-under-lines 85
 
-  # Formatting, the one part of `check` that is quick enough for pull requests.
+  # Formatting in the merge queue (on push, `check` runs cargo fmt too).
   fmt:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'merge_group'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -68,8 +85,28 @@ jobs:
         run: rustup toolchain install
       - run: cargo fmt --all -- --check
 
+  # Every shipped example passes `nakkash check`, its pixel gates included
+  # (D107), on pull requests too, so no change breaks an example unseen. The
+  # crates that draw a frame are optimised in debug builds (Cargo.toml).
+  # On Linux only this job runs them; `check` leaves them out there. The
+  # cache is shared by every run of this job, so a pull request starts from
+  # the build of the last push.
+  examples:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: examples
+      - uses: taiki-e/install-action@cargo-nextest
+      - run: cargo nextest run --locked -p nakkash-cli --test examples
+
   # Licences, advisories, bans and sources, as configured in deny.toml.
   deny:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -77,12 +114,45 @@ jobs:
 
   # Spelling, TOML formatting and unused dependencies.
   hygiene:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The changelog check reads a pull request's commits and where it
+          # left its base: the whole history, without old commits' files.
+          fetch-depth: 0
+          filter: blob:none
       - uses: crate-ci/typos@v1
       - uses: taiki-e/install-action@v2
         with:
           tool: taplo-cli,cargo-machete
       - run: taplo fmt --check
-      - run: cargo machete
+      # Our crates only: the owned rasteriser crate in vendor/ keeps its own manifest.
+      - run: cargo machete crates
+      - name: Install toolchain
+        run: rustup toolchain install
+      # One file per decision record, so two changes that add one touch no
+      # common line. Two written side by side can claim the same number; the
+      # merge queue runs this on them combined, so the second one is sent
+      # back to take the next free number. Every link to a decision must
+      # point at its file.
+      - name: Decision records
+        run: cargo xtask decisions check
+      - name: D18 naming and path hygiene
+        run: cargo xtask d18 check
+      # A pull request that touches crates/ adds a changelog fragment, unless
+      # a commit says `Changelog: none` or it has the `no-changelog` label.
+      # In the merge queue and on push only the fragments' form is checked.
+      - name: Changelog fragments
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          WAIVED: ${{ contains(github.event.pull_request.labels.*.name, 'no-changelog') && '--waived' || '' }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            cargo xtask changelog check --base "$BASE" --head "$HEAD" $WAIVED
+          else
+            cargo xtask changelog check
+          fi

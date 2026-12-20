@@ -12,7 +12,8 @@ struct Params {
     // covers: a dispatch is two-dimensional past 65535 workgroups.
     count: u32,
     row: u32,
-    // A blend mode's row, for `lay`.
+    // A blend mode's row, for `lay`; what a glow's light comes from, for
+    // `glow_threshold`.
     mode: u32,
     // Whether `amount` holds one value a pixel; else `k` is the amount.
     per_pixel: u32,
@@ -21,7 +22,7 @@ struct Params {
     threshold: f32,
     intensity: f32,
     opacity: f32,
-    // The glow's luma weights, or the shadow's colour.
+    // The shadow's colour.
     colour: vec4<f32>,
 }
 
@@ -52,11 +53,9 @@ fn lay(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     let s = src[i];
     let a = clamp(s.a, 0.0, 1.0);
-    if a <= 0.0 {
-        return;
-    }
     let k = amount_at(i);
-    if k <= 0.0 {
+    // A stencil or silhouette changes every px, also where nothing is laid.
+    if (a <= 0.0 || k <= 0.0) && !keeps_below(params.mode) {
         return;
     }
     let within = vec4(clamp(s.rgb, vec3(0.0), vec3(a)) * k, a * k);
@@ -95,8 +94,10 @@ fn scale(@builtin(global_invocation_id) gid: vec3<u32>) {
     dst[i] = dst[i] * params.k;
 }
 
-// `glow`: a pixel whose unpremultiplied luma is below the threshold gives
-// no light.
+// `glow`: `glow_light` of `nakkash-raster`. Each channel whose straight
+// value is below the threshold gives no light, and a pixel with no channel
+// past it none at all. With `mode` 1, `glow_alpha_light`: a pixel whose
+// alpha is at or past the threshold gives the whole of itself.
 @compute @workgroup_size(256)
 fn glow_threshold(@builtin(global_invocation_id) gid: vec3<u32>) {
     let i = index(gid);
@@ -104,13 +105,23 @@ fn glow_threshold(@builtin(global_invocation_id) gid: vec3<u32>) {
         return;
     }
     let p = dst[i];
-    var luma = 0.0;
-    if p.a > 0.0 {
-        luma = (p.r * params.colour.r + p.g * params.colour.g + p.b * params.colour.b) / p.a;
-    }
-    if luma < params.threshold {
+    if p.a <= 0.0 {
         dst[i] = vec4(0.0);
+        return;
     }
+    if params.mode == 1u {
+        if p.a < params.threshold {
+            dst[i] = vec4(0.0);
+        }
+        return;
+    }
+    // Tested as a product, as on the CPU: division may be off by an ulp.
+    let lit = p.rgb >= vec3(params.threshold * p.a);
+    if !any(lit) {
+        dst[i] = vec4(0.0);
+        return;
+    }
+    dst[i] = vec4(select(vec3(0.0), p.rgb, lit), p.a);
 }
 
 // `drop-shadow`: the alpha times the opacity, in the shadow's colour.

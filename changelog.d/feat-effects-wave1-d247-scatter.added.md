@@ -1,0 +1,1 @@
+- Add the `pixel-scatter` effect deterministically scattering pixels within `amount` px along horizontal, vertical, or both axes (D247).

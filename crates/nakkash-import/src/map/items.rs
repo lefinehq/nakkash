@@ -2,24 +2,84 @@
 //! where its row says, each item group becomes a scene item of its kind,
 //! and every other group follows its policy.
 
-use nakkash_format::item::{ItemKind, Primary};
+use nakkash_format::item::{EFFECT_COMMON, ItemKind, Primary, Role};
 use nakkash_format::property::{Registry, Rest, Target, default_zoom};
 use serde_json::{Map, Value as Json, json};
 
-use super::keys::{Clock, Convert, Written, num, split, track, written};
+use super::keys::{Clock, Convert, Written, num, sized_path, split, track, written};
 use super::report::{ControlReport, Fate};
 use super::rows::{self, Kind, Missing, Part, Policy, Row, To};
 use super::slots::{Held, address};
 use super::sources::{Marks, Writable};
-use super::{Walk, curves, cycle, levels};
-use crate::bake::Bake;
+use super::{Walk, curves, cycle, hue, levels};
+use crate::bake::{Bake, Sampled};
 use crate::model::{
-    Child, ComposedLine, Control, EffectDefinition, Group, Keyframe, Property, Stream, Value,
+    Child, ComposedLine, Control, EffectDefinition, Group, Keyframe, LayerKind, Property, Stream,
+    Value,
 };
 
 /// Why a hidden property or group is ignored.
 const NOT_APPLYING: &str =
     "it does not apply to the layer as it is (3D-only, or the unused half of a position)";
+
+/// A text animator's position, whose depth the scene keeps as the
+/// animator's `z` (per-character 3D). The project shows it (it is not
+/// hidden) only when the layer's per-character 3D is on, where a depth off
+/// 0 brings the parts towards the camera or away from it.
+const PART_DEPTH: (&str, &str) = ("ADBE Text Position 3D", "z");
+
+/// The 3D properties of text animators whose depth the scene drops: an
+/// animator anchors its parts in the plane. Shown, as [`PART_DEPTH`] is,
+/// only under per-character 3D.
+const FLAT_DEPTH: [&str; 1] = ["ADBE Text Anchor Point 3D"];
+
+/// What the report says of a [`FLAT_DEPTH`] property whose depth is off 0,
+/// and of a [`PART_DEPTH`] off 0 on a layer that is not 3D.
+const PER_CHARACTER_DEPTH: &str =
+    "per-character 3D: a text animator's depth, which the scene drops (drawn in the plane)";
+
+/// A text animator's match name.
+const ANIMATOR: &str = "ADBE Text Animator";
+
+/// The match name of a text animator's track type, whose value 1 (its
+/// default, "Before & After") tracks each part half before and half after
+/// it ([D119]).
+///
+/// [D119]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D119-a-text-animator-tracks-in-pixels-and-around-each-part.md
+const TRACK_TYPE: &str = "ADBE Text Track Type";
+
+/// Whether the text animator written into `out` tracks: its `tracking`
+/// rests or moves there.
+fn tracks(out: &Out) -> bool {
+    out.keys.contains_key("tracking") || out.anim.contains_key("tracking")
+}
+
+/// Whether a text animator of `properties` tracks around each part: its
+/// track type is "Before & After", left out, set so, or keyed so at every
+/// key. Its letters then sit as far from the letters on either side, and a
+/// centred line keeps its middle (m570). The other types are reported as
+/// the scene's default, `after`.
+fn before_and_after(properties: &[&Property]) -> bool {
+    properties
+        .iter()
+        .find(|p| p.match_name == TRACK_TYPE)
+        .is_none_or(|p| {
+            let one = |value: &Value| matches!(value, Value::Number(n) if *n == 1.0);
+            match &p.value {
+                Stream::Static(value) => one(value),
+                Stream::Animated(keys) => keys.iter().all(|key| one(&key.value)),
+            }
+        })
+}
+
+/// Whether a three-component value, or any key of one, has a depth off 0.
+fn has_depth(stream: &Stream) -> bool {
+    let deep = |value: &Value| matches!(value, Value::Vector3([_, _, z]) if *z != 0.0);
+    match stream {
+        Stream::Static(value) => deep(value),
+        Stream::Animated(keys) => keys.iter().any(|key| deep(&key.value)),
+    }
+}
 
 /// Where a group sits, for its defaults and its findings.
 #[derive(Debug, Clone)]
@@ -33,6 +93,8 @@ pub(super) struct Place<'p> {
     /// The frame rate of the layer's composition, at which what the scene
     /// cannot key exactly is keyed at every frame.
     pub frame_rate: f64,
+    /// Whether the layer collapses its composition's transformations.
+    pub collapsed: bool,
     /// Where the layer's anchor point rests when the project leaves it out,
     /// in the project's units ([`Place::source_unit`]): the middle of its
     /// source, the top-left corner of a null's, or the origin.
@@ -43,7 +105,9 @@ pub(super) struct Place<'p> {
     /// Where the layer's own origin sits in the box of `size` its effects'
     /// points are measured in: the top left for a layer with a source, the
     /// middle for a shape or text layer, whose content is drawn about its
-    /// origin in a box the size of its composition.
+    /// origin in a box the size of its composition. A flat shape layer
+    /// runs its effects after its transform (D120), so their points are
+    /// measured from its composition's top left.
     pub origin: [f64; 2],
     /// What one unit of the geometry the project stores in the layer's own
     /// space spans, in px: its source's size, as the project keeps a
@@ -75,10 +139,10 @@ pub(super) struct Out {
     pub lines: Option<Vec<ComposedLine>>,
     /// Where it holds values the project stores, for an export.
     pub marks: Marks,
-    /// The keys of items of the same kind that go before it, each a step of
+    /// The items of the same kind that go before it, each a step of
     /// one effect the scene writes as several, such as a levels effect's
     /// channels before its RGB levels.
-    pub before: Vec<Map<String, Json>>,
+    pub before: Vec<Out>,
 }
 
 impl Out {
@@ -197,7 +261,18 @@ impl Walk<'_> {
             return self.mapping.ignore(name, NOT_APPLYING);
         }
         let baked = self.evaluated(property, place);
-        if baked.is_some() && !matches!(row.to, To::Prop(_) | To::Split(..)) {
+        // A setting its expression holds at one value takes that value.
+        let held = match row.to {
+            To::Setting(..) | To::Settings(..) => baked.and_then(held_number),
+            _ => None,
+        };
+        if baked.is_some()
+            && held.is_none()
+            && !matches!(
+                row.to,
+                To::Ignore(_) | To::Prop(_) | To::Split(..) | To::ChannelLevel(..)
+            )
+        {
             self.mapping.unsupported(
                 &place.at,
                 "an expression on a property the scene does not animate (its value is kept)",
@@ -214,8 +289,29 @@ impl Walk<'_> {
                     }
                 }
             }
+            To::DrawnOnlyAt(..) => self
+                .mapping
+                .ignore(name, "at the one choice the scene draws"),
+            To::OnlyAt(code, why) => {
+                let value = match &property.value {
+                    Stream::Static(value) => Some(value),
+                    Stream::Animated(keys) => one_value(keys),
+                };
+                self.only_at(row, value, code, why, place);
+            }
             To::Prop(target) => {
-                self.put_value(row, (property, baked), (target, None), sink, out, place);
+                let deep = has_depth(&property.value);
+                // Written only off 0, so the many animators that never
+                // leave the plane keep the scene they had.
+                let three_d = self
+                    .writing
+                    .is_some_and(|(_, layer)| layer.switches.three_d);
+                let depth = (name == PART_DEPTH.0 && deep && three_d).then_some(PART_DEPTH.1);
+                let flat = (FLAT_DEPTH.contains(&name) || name == PART_DEPTH.0) && depth.is_none();
+                if flat && deep {
+                    self.mapping.unsupported(&place.at, PER_CHARACTER_DEPTH);
+                }
+                self.put_value(row, (property, baked), (target, depth), sink, out, place);
             }
             To::Split(point, depth) => {
                 self.put_value(
@@ -353,16 +449,50 @@ impl Walk<'_> {
                 // Each channel first, then RGB, as the effect applies them.
                 for (channel, set) in levels::CHANNELS[1..].iter().zip(&channels) {
                     if *set != levels::IDENTITY {
-                        let mut keys = set_keys(set);
-                        keys.insert("channel".into(), json!(channel));
-                        out.before.push(keys);
+                        let mut step = Out {
+                            keys: set_keys(set),
+                            ..Default::default()
+                        };
+                        step.keys.insert("channel".into(), json!(channel));
+                        out.before.push(step);
                     }
                 }
                 out.keys.extend(set_keys(&rgb));
                 self.mapping.count(name, Fate::Mapped);
             }
+            To::ChannelLevel(channel, target) => {
+                let mut step = Out::default();
+                self.put_value(
+                    row,
+                    (property, baked),
+                    (target, None),
+                    sink,
+                    &mut step,
+                    place,
+                );
+                if !step.keys.is_empty() || !step.anim.is_empty() {
+                    let entry = if let Some(existing) = out
+                        .before
+                        .iter_mut()
+                        .find(|b| b.keys.get("channel") == Some(&json!(channel)))
+                    {
+                        existing
+                    } else {
+                        let mut created = Out::default();
+                        created.keys.insert("channel".into(), json!(channel));
+                        out.before.push(created);
+                        out.before.last_mut().expect("just pushed channel step")
+                    };
+                    entry.keys.extend(step.keys);
+                    entry.anim.extend(step.anim);
+                }
+            }
+            To::HueSaturation => self.put_hue_saturation(name, property, sink, out, place),
+            To::Stops => self.put_stops(name, property, sink, out, place),
             To::Setting(..) | To::Settings(..) => {
+                let held = held.map(Value::Number);
                 let first = match &property.value {
+                    _ if held.is_some() => held.as_ref(),
                     Stream::Static(value) => Some(value),
                     // Keys that all hold one value hold it all the time.
                     Stream::Animated(keys) if one_value(keys).is_some() => one_value(keys),
@@ -427,9 +557,20 @@ impl Walk<'_> {
                 return self.mapping.count(name, Fate::Mapped);
             }
         }
-        let parts = match depth {
-            None => written(&property.value, convert, spatial, place.clock).map(|w| (w, None)),
-            Some(_) => split(
+        let along_path = match (&property.value, convert) {
+            (Stream::Animated(keys), Convert::Sized { .. })
+                if !spatial && depth.is_none() && property.value.is_spatial() =>
+            {
+                sized_path(keys, convert, place.clock, place.frame_rate)
+            }
+            _ => None,
+        };
+        let parts = match (depth, along_path) {
+            (None, Some(path)) => Some((path, None)),
+            (None, None) => {
+                written(&property.value, convert, spatial, place.clock).map(|w| (w, None))
+            }
+            (Some(_), _) => split(
                 &property.value,
                 convert,
                 spatial,
@@ -589,6 +730,67 @@ impl Walk<'_> {
         self.mapping.count(name, fate);
     }
 
+    /// Writes a hue/saturation effect's master hue, saturation and
+    /// lightness from the data its channel ranges parameter keeps (see
+    /// [`hue`]), keyed where the data is keyed. A colour range's own
+    /// change is reported: the scene's effect has only the master.
+    fn put_hue_saturation(
+        &mut self,
+        name: &str,
+        property: &Property,
+        sink: Sink,
+        out: &mut Out,
+        place: &Place<'_>,
+    ) {
+        let read: Option<Vec<hue::Channels>> = match &property.value {
+            Stream::Static(value) => hue::read_value(value).map(|read| vec![read]),
+            Stream::Animated(keys) => keys.iter().map(|key| hue::read_value(&key.value)).collect(),
+        };
+        let Some(read) = read.filter(|read| !read.is_empty()) else {
+            self.mapping.count(name, Fate::Unsupported);
+            return self.mapping.unsupported(
+                &place.at,
+                "hue and saturation kept in a layout the import does not read",
+            );
+        };
+        for (i, row) in hue::MASTER.iter().enumerate() {
+            // At 0 all the time the number changes nothing: the effect's rest.
+            if read.iter().all(|channels| channels.master[i] == 0.0) {
+                continue;
+            }
+            let value = match &property.value {
+                Stream::Static(_) => Stream::Static(Value::Number(read[0].master[i])),
+                Stream::Animated(keys) => Stream::Animated(
+                    keys.iter()
+                        .zip(&read)
+                        .map(|(key, channels)| Keyframe {
+                            value: Value::Number(channels.master[i]),
+                            ..key.clone()
+                        })
+                        .collect(),
+                ),
+            };
+            let master = Property {
+                match_name: row.match_name.to_owned(),
+                value,
+                ..property.clone()
+            };
+            if let To::Prop(target) = row.to {
+                self.put_value(row, (&master, None), (target, None), sink, out, place);
+            }
+        }
+        match read.iter().any(|channels| channels.ranges_change) {
+            false => self.mapping.count(name, Fate::Mapped),
+            true => {
+                self.mapping.count(name, Fate::Unsupported);
+                self.mapping.unsupported(
+                    &place.at,
+                    "a hue, saturation or lightness change of one colour range (the master's is kept)",
+                );
+            }
+        }
+    }
+
     /// Reports curves data laid out in a way the import does not read; the
     /// effect is written straight, so it changes nothing.
     fn unread_curves(&mut self, name: &str, out: &mut Out, place: &Place<'_>) {
@@ -609,6 +811,10 @@ impl Walk<'_> {
             To::Split(point, depth) => (point, Some(depth)),
             To::Setting(..) | To::Settings(..) => {
                 return self.put_default_setting(row, sink, out, place);
+            }
+            To::OnlyAt(code, why) => {
+                let value = default_value(row, place);
+                return self.only_at(row, value.as_ref(), code, why, place);
             }
             _ => return,
         };
@@ -647,6 +853,61 @@ impl Walk<'_> {
             .is_none_or(|target| rest_json(target).is_none_or(|rest| rest != json));
         if differs {
             out.keys.insert(target.into(), json);
+        }
+    }
+
+    /// Why `group` draws something other than its kind, if a menu of the
+    /// kind's that it is drawn only at holds another code
+    /// ([`To::DrawnOnlyAt`]).
+    fn drawn_otherwise(
+        &self,
+        kind: &'static Kind,
+        group: &Group,
+        place: &Place<'_>,
+    ) -> Option<&'static str> {
+        let place = Place {
+            effect: self.project.effects.get(kind.match_name).or(place.effect),
+            ..place.clone()
+        };
+        kind.rows.iter().find_map(|row| {
+            let To::DrawnOnlyAt(code, why) = row.to else {
+                return None;
+            };
+            let stored = group.children.iter().find_map(|child| match child {
+                Child::Property(p) if p.match_name == row.match_name => Some(p),
+                _ => None,
+            });
+            let value = match stored.map(|p| &p.value) {
+                Some(Stream::Static(value)) => Some(value.clone()),
+                Some(Stream::Animated(keys)) => one_value(keys).cloned(),
+                None => default_value(row, &place),
+            };
+            match value {
+                Some(Value::Number(n)) if n.round() as i64 == code => None,
+                _ => Some(why),
+            }
+        })
+    }
+
+    /// A menu that is right only at `code` ([`To::OnlyAt`]): ignored while
+    /// `value` is that code, else unsupported for `why`.
+    fn only_at(
+        &mut self,
+        row: &Row,
+        value: Option<&Value>,
+        code: i64,
+        why: &'static str,
+        place: &Place<'_>,
+    ) {
+        match value {
+            Some(Value::Number(n)) if n.round() as i64 == code => {
+                self.mapping
+                    .ignore(row.match_name, "at the one choice the scene draws");
+            }
+            _ => {
+                self.mapping.count(row.match_name, Fate::Unsupported);
+                self.mapping.unsupported(&place.at, why);
+            }
         }
     }
 
@@ -743,6 +1004,11 @@ impl Walk<'_> {
     /// The item of `kind` from `group`, after the items of the steps its
     /// effect takes first, if the scene writes it as several.
     fn item(&mut self, kind: &'static Kind, group: &Group, place: &Place<'_>) -> Vec<Json> {
+        if let Some(why) = self.drawn_otherwise(kind, group, place) {
+            self.mapping.count(kind.match_name, Fate::Unsupported);
+            self.mapping.unsupported(&place.at, why);
+            return Vec::new();
+        }
         self.mapping.count(kind.match_name, Fate::Mapped);
         let scene_kind = kind.scene_kind();
         let sink = Sink {
@@ -775,6 +1041,11 @@ impl Walk<'_> {
                             }
                         });
                 }
+                None if scene_kind.role == Role::Effect
+                    && child.match_name == rows::EFFECT_BUILT_IN =>
+                {
+                    self.effect_built_in(child, &mut out, &place.inside(&child.match_name));
+                }
                 None => self.group(child, &place.inside(&child.match_name)),
             },
         });
@@ -787,19 +1058,66 @@ impl Walk<'_> {
             self.mapping.count(&amount.match_name, Fate::Mapped);
             let here = place.inside(&amount.match_name);
             // One that cannot be baked keeps no parts, and chooses nothing.
-            if let Some((by, parts)) = self.part_items(amount, &here) {
+            if let Some((by, replaces_prior, parts)) = self.part_items(amount, &here) {
                 out.keys.insert("by".into(), json!(by));
+                if replaces_prior {
+                    out.keys.insert("mode".into(), json!("replace"));
+                }
                 sub_items = parts;
             }
         }
         self.rows(
             &properties,
-            kind.rows_for(&properties),
+            kind.rows_for(&properties, |p| self.held(p)),
             sink,
             &mut out,
             &place,
         );
+        if kind.match_name == ANIMATOR && tracks(&out) {
+            // `.aep` text animators track in px of the layer, whatever the size.
+            out.keys.insert("tracking-units".into(), json!("px"));
+            if before_and_after(&properties) {
+                out.keys.insert("track".into(), json!("around"));
+            }
+        }
+        if kind.part(rows::DASHES).is_some() {
+            self.repeat_dashes(&properties, &mut out, &place);
+        }
+        // When `ADBE Stroke` omits its Path parameter and does not select All Masks,
+        // it defaults to the layer's first mask.
+        if kind.match_name == "ADBE Stroke"
+            && !properties
+                .iter()
+                .any(|p| p.match_name == "ADBE Stroke-0001")
+            && out.keys.get("masks") != Some(&json!("all"))
+            && let Some(key) = scene_kind.outline
+            && let Some(id) = self.first_mask_id.as_ref()
+        {
+            out.keys.insert(key.into(), json!(id));
+        }
+        if kind.match_name == "APC Shatter" {
+            self.shatter_post(&properties, &mut out, &place);
+        }
+        for (_, target) in rows::FRAME_TIMES
+            .iter()
+            .filter(|(item, _)| *item == kind.item)
+        {
+            let frame = 1.0 / place.frame_rate;
+            let rest = sink
+                .registry
+                .target(target)
+                .and_then(rest_json)
+                .and_then(|rest| rest.as_f64());
+            // The scene's rest is a frame at 24 a second, to a float's rounding.
+            if frame.is_finite() && rest.is_none_or(|rest| (rest - frame).abs() > 1e-6) {
+                out.keys.insert((*target).into(), json!(frame));
+            }
+        }
         let primary = match scene_kind.primary {
+            // A gradient's stops come from its colours' row.
+            Primary::Items(_) if sub_items.is_empty() => {
+                out.keys.remove(kind.item).unwrap_or(Json::Array(sub_items))
+            }
             Primary::Items(_) => Json::Array(sub_items),
             Primary::Property(name) => out
                 .keys
@@ -824,6 +1142,7 @@ impl Walk<'_> {
         let steps = before.into_iter().map(|mut step| {
             let primary = match scene_kind.primary {
                 Primary::Property(name) => step
+                    .keys
                     .remove(name)
                     .or_else(|| sink.registry.target(name).and_then(rest_json))
                     .unwrap_or(Json::Null),
@@ -831,7 +1150,7 @@ impl Walk<'_> {
             };
             let mut keys = Map::new();
             keys.insert(kind.item.into(), primary);
-            keys.extend(step);
+            keys.extend(step.finish());
             keys
         });
         let mut items: Vec<_> = steps.chain([keys]).collect();
@@ -841,6 +1160,194 @@ impl Walk<'_> {
             }
         }
         items.into_iter().map(Json::Object).collect()
+    }
+
+    /// Repeats an odd count of a stroke's dash lengths to an even one, as
+    /// the original does (`[4]` dashes as `[4, 4]`, `[4, 2, 1]` as
+    /// `[4, 2, 1, 4, 2, 1]`): the scene's lengths come in dash and gap
+    /// pairs. Five lengths repeat to ten, more than the scene's six, and are
+    /// reported.
+    fn repeat_dashes(&mut self, properties: &[&Property], out: &mut Out, place: &Place<'_>) {
+        let given = rows::DASH_LENGTHS
+            .iter()
+            .take_while(|(match_name, _)| {
+                properties
+                    .iter()
+                    .any(|p| p.match_name == *match_name && !p.hidden)
+            })
+            .count();
+        match given {
+            1 | 3 => {
+                for i in 0..given {
+                    let (from, to) = (rows::DASH_LENGTHS[i].1, rows::DASH_LENGTHS[given + i].1);
+                    if let Some(value) = out.keys.get(from).cloned() {
+                        out.keys.insert(to.into(), value);
+                    }
+                    if let Some(track) = out.anim.get(from).cloned() {
+                        out.anim.insert(to.into(), track);
+                    }
+                }
+            }
+            5 => self.mapping.unsupported(
+                &place.inside(rows::DASHES).at,
+                "dashes of five lengths, which repeat to ten (drawn as six, the last gap 0)",
+            ),
+            _ => {}
+        }
+    }
+
+    /// Built-in compositing options on an effect (`ADBE Effect Built In Params`):
+    /// maps its effect opacity (`ADBE Effect Mask Opacity`) to the universal `mix`
+    /// property, ignores empty groups, and reports any non-empty masks or unknown
+    /// compositing options inside it.
+    fn effect_built_in(&mut self, group: &Group, out: &mut Out, place: &Place<'_>) {
+        if group.hidden {
+            return self.mapping.ignore(&group.match_name, NOT_APPLYING);
+        }
+        let mut opacity = Vec::new();
+        let mut saw_other = false;
+        for child in &group.children {
+            match child {
+                Child::Property(property) => {
+                    if property.match_name == rows::EFFECT_MASK_OPACITY {
+                        opacity.push(property);
+                    } else if property.hidden {
+                        self.mapping.ignore(&property.match_name, NOT_APPLYING);
+                    } else {
+                        saw_other = true;
+                        self.unknown_property(property, &place.inside(&property.match_name));
+                    }
+                }
+                Child::Group(nested) => {
+                    let here = place.inside(&nested.match_name);
+                    if nested.hidden {
+                        self.mapping.ignore(&nested.match_name, NOT_APPLYING);
+                    } else if nested.properties().any(|property| !property.hidden) {
+                        saw_other = true;
+                        self.mapping.count(&nested.match_name, Fate::Unsupported);
+                        self.mapping
+                            .unsupported(&here.at, "an effect's compositing options");
+                    } else {
+                        self.mapping.ignore(&nested.match_name, "empty");
+                    }
+                }
+            }
+        }
+        if !opacity.is_empty() {
+            let sink = Sink {
+                registry: &EFFECT_COMMON,
+                kind: None,
+            };
+            self.rows(&opacity, &rows::EFFECT_BUILT_IN_ROWS, sink, out, place);
+        } else if !saw_other {
+            self.mapping.ignore(&group.match_name, "empty");
+        }
+    }
+
+    /// Resolves `APC Shatter` light type and validates non-extrusion features
+    /// (preview views, pieces-only render, separate custom/texture layers, and
+    /// active shatter forces or thresholds).
+    fn shatter_post(&mut self, properties: &[&Property], out: &mut Out, place: &Place<'_>) {
+        let static_number = |match_name: &str| -> Option<f64> {
+            if let Some(prop) = properties.iter().find(|p| p.match_name == match_name) {
+                match &prop.value {
+                    Stream::Static(Value::Number(n)) => Some(*n),
+                    Stream::Animated(keys) => match one_value(keys) {
+                        Some(Value::Number(n)) => Some(*n),
+                        _ => None,
+                    },
+                    _ => None,
+                }
+            } else {
+                let param = place.effect?.parameter(match_name)?;
+                match &param.control {
+                    Control::Slider { default, .. } | Control::Angle { default } => Some(*default),
+                    Control::Popup { default, .. } => Some(f64::from(*default)),
+                    Control::Checkbox { default } => Some(f64::from(u8::from(*default))),
+                    _ => None,
+                }
+            }
+        };
+
+        if static_number("APC Shatter-0002").is_none_or(|v| (v - 1.0).abs() > 1e-6) {
+            self.mapping.unsupported(
+                &place.inside("APC Shatter-0002").at,
+                "a shatter preview view (drawn rendered)",
+            );
+        }
+        if static_number("APC Shatter-0004").is_some_and(|v| (v - 3.0).abs() <= 1e-6) {
+            self.mapping.unsupported(
+                &place.inside("APC Shatter-0004").at,
+                "shatter pieces-only render mode",
+            );
+        }
+
+        let own_id = self.writing.map(|(_, l)| l.id);
+        let names_other_layer = |match_name: &str| -> bool {
+            let Some(prop) = properties.iter().find(|p| p.match_name == match_name) else {
+                return false;
+            };
+            match &prop.value {
+                Stream::Static(Value::Number(n)) => *n != 0.0,
+                Stream::Static(Value::Layer(id)) => *id != 0 && own_id != Some(*id),
+                _ => true,
+            }
+        };
+        if names_other_layer("APC Shatter-0008") {
+            self.mapping.unsupported(
+                &place.inside("APC Shatter-0008").at,
+                "a custom shatter map layer",
+            );
+        }
+        for (suffix, what) in [
+            ("APC Shatter-0062", "a separate shatter texture layer"),
+            ("APC Shatter-0066", "a separate shatter texture layer"),
+            ("APC Shatter-0070", "a separate shatter texture layer"),
+        ] {
+            if names_other_layer(suffix) {
+                self.mapping.unsupported(&place.inside(suffix).at, what);
+                break;
+            }
+        }
+
+        let is_zero = |match_name: &str| static_number(match_name).is_some_and(|v| v.abs() <= 1e-6);
+        let force1 = !is_zero("APC Shatter-0028") && !is_zero("APC Shatter-0030");
+        let force2 = !is_zero("APC Shatter-0036") && !is_zero("APC Shatter-0038");
+        let threshold = !is_zero("APC Shatter-0018");
+        if force1 || force2 || threshold {
+            self.mapping
+                .unsupported(&place.at, "shatter physics forces (drawn unshattered)");
+        }
+
+        match static_number("APC Shatter-0108").map(|v| v.round() as i64) {
+            Some(1) => {
+                out.keys.insert("light-type".into(), json!("point"));
+            }
+            Some(2) => {
+                out.keys.insert("light-type".into(), json!("distant"));
+            }
+            Some(3) => {
+                let has_comp_light = self.writing.is_some_and(|(comp, _)| {
+                    comp.layers
+                        .iter()
+                        .any(|l| l.kind == LayerKind::Light && l.switches.enabled)
+                });
+                if has_comp_light {
+                    self.mapping.unsupported(
+                        &place.inside("APC Shatter-0108").at,
+                        "a shatter effect linked to a composition light",
+                    );
+                    out.keys.insert("light-type".into(), json!("distant"));
+                }
+            }
+            _ => {
+                self.mapping.unsupported(
+                    &place.inside("APC Shatter-0108").at,
+                    "an animated shatter light type",
+                );
+                out.keys.insert("light-type".into(), json!("distant"));
+            }
+        }
     }
 
     /// A group that is not an item, by its policy; one without a policy is
@@ -867,23 +1374,7 @@ impl Walk<'_> {
                 }
             }
             Some(Policy::Styles) => {
-                self.mapping.ignore(name, "layer styles, all switched off");
-                group.children.iter().for_each(|child| match child {
-                    Child::Group(style)
-                        if style.enabled && !style.match_name.starts_with("ADBE") =>
-                    {
-                        self.mapping.count(&style.match_name, Fate::Unsupported);
-                        let what = style.match_name.split('/').next().unwrap_or_default();
-                        self.mapping.unsupported(
-                            &place.inside(&style.match_name).at,
-                            format!("the layer style `{what}`"),
-                        );
-                    }
-                    Child::Group(style) => self.mapping.count(&style.match_name, Fate::Ignored),
-                    Child::Property(property) => {
-                        self.mapping.count(&property.match_name, Fate::Ignored);
-                    }
-                });
+                self.styles(group, place);
             }
             // Its layer reports drawing nothing in its place.
             Some(Policy::Through | Policy::InPlace) | None => {
@@ -895,6 +1386,63 @@ impl Walk<'_> {
 }
 
 impl Walk<'_> {
+    /// The finish items of a layer's styles group ([D99], [D171], [D226]):
+    /// each colour overlay switched on and laid by normal, and each drop
+    /// shadow, inset shadow, outer glow, inner glow and outline switched on,
+    /// in the group's order. Every other style switched on is unsupported, and one switched off,
+    /// or the group's own blending options, is ignored.
+    ///
+    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
+    /// [D171]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D171-layer-finish-shadows-render-where-the-layer-lands.md
+    /// [D226]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D226-outline-inner-shadow-and-glow-finishes.md
+    pub(super) fn styles(&mut self, group: &Group, place: &Place<'_>) -> Vec<Json> {
+        self.mapping
+            .ignore(&group.match_name, "layer styles, all switched off");
+        let mut finish = Vec::new();
+        for child in &group.children {
+            match child {
+                Child::Group(style) if style.enabled && style.match_name == rows::OVERLAY_STYLE => {
+                    let here = place.inside(&style.match_name);
+                    match style
+                        .properties()
+                        .any(|p| p.match_name == rows::OVERLAY_STYLE_MODE)
+                    {
+                        true => {
+                            self.mapping.count(&style.match_name, Fate::Unsupported);
+                            self.mapping.unsupported(
+                                &here.at,
+                                "a colour overlay laid by another blend mode than normal",
+                            );
+                        }
+                        false => finish.extend(self.child_items(style, place)),
+                    }
+                }
+                Child::Group(style)
+                    if style.enabled
+                        && (style.match_name == rows::SHADOW_STYLE
+                            || rows::STYLE_FINISHES.contains(&style.match_name.as_str())
+                            || style.match_name == rows::BEVEL_EMBOSS_STYLE
+                            || style.match_name == rows::GRADIENT_OVERLAY_STYLE) =>
+                {
+                    finish.extend(self.child_items(style, place));
+                }
+                Child::Group(style) if style.enabled && !style.match_name.starts_with("ADBE") => {
+                    self.mapping.count(&style.match_name, Fate::Unsupported);
+                    let what = style.match_name.split('/').next().unwrap_or_default();
+                    self.mapping.unsupported(
+                        &place.inside(&style.match_name).at,
+                        format!("the layer style `{what}`"),
+                    );
+                }
+                Child::Group(style) => self.mapping.count(&style.match_name, Fate::Ignored),
+                Child::Property(property) => {
+                    self.mapping.count(&property.match_name, Fate::Ignored);
+                }
+            }
+        }
+        finish
+    }
+
     /// Records an expression control with its values.
     fn control(&mut self, group: &Group, place: &Place<'_>) {
         let definition = self.project.effects.get(&group.match_name);
@@ -938,7 +1486,7 @@ impl Walk<'_> {
 /// Puts a track for `name` into `out`, with the resting value its first key
 /// gives where the scene needs one: a component's, or a kind's primary
 /// property's.
-fn insert(
+pub(super) fn insert(
     out: &mut Out,
     sink: Sink,
     name: &str,
@@ -1036,6 +1584,7 @@ fn convert(row: &Row, place: &Place<'_>) -> Convert {
             size: place.size,
             origin: place.origin,
         },
+        (None, Convert::OfWidth(share)) => Convert::Times(share * place.size[0]),
         (None, Convert::PathIn(_)) => Convert::PathIn(place.source_unit),
         (None, Convert::Sized { origin, .. }) => Convert::Sized {
             size: place.source_unit,
@@ -1072,11 +1621,18 @@ fn default_value(row: &Row, place: &Place<'_>) -> Option<Value> {
                     default.first().copied().unwrap_or(0.5),
                     default.get(1).copied().unwrap_or(0.5),
                 ]),
+                // A mask the effect reads, by its index among the layer's
+                // masks: it rests at 0, no mask (D179).
+                Control::Other { code: PATH_CONTROL } => Value::Number(0.0),
                 Control::Layer | Control::Other { .. } => return None,
             }
         }
     })
 }
+
+/// The SDK's code for a path parameter: one of the layer's masks, which
+/// the project stores as its index among them, 0 for none.
+const PATH_CONTROL: u32 = 12;
 
 /// `n` and `noun`, in the plural when `n` is not one.
 pub(super) fn plural(n: usize, noun: &str) -> String {
@@ -1096,6 +1652,35 @@ pub(super) fn range_text((lo, hi): (f64, f64)) -> String {
             nakkash_format::fmt_num(hi)
         ),
     }
+}
+
+impl Walk<'_> {
+    /// The number `property`'s expression holds it at all the time, if it
+    /// has one that does ([`held_number`]).
+    pub(super) fn held(&self, property: &Property) -> Option<f64> {
+        let enabled = property.expression.as_ref().is_some_and(|e| e.enabled);
+        enabled
+            .then(|| self.bakes.get(property))
+            .flatten()
+            .and_then(held_number)
+    }
+}
+
+/// The number an expression gave at every frame it was evaluated, if it
+/// gave one number all the time: a menu or checkbox an expression reads
+/// off a control, such as a template's style picker.
+fn held_number(bake: &Bake) -> Option<f64> {
+    let Ok(samples) = &bake.outcome else {
+        return None;
+    };
+    let Sampled::Numbers { channels, .. } = &samples.values else {
+        return None;
+    };
+    let [channel] = channels.as_slice() else {
+        return None;
+    };
+    let first = *channel.first()?;
+    channel.iter().all(|v| *v == first).then_some(first)
 }
 
 /// The one value every key of `keys` holds, if they all hold the same.

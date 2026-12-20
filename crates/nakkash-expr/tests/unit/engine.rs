@@ -19,11 +19,18 @@ struct TestNode {
     value: Option<Val>,
     /// Holds an expression not baked yet.
     pending: bool,
+    /// A layer's parent.
+    parent: Option<NodeId>,
+    /// A layer's source composition.
+    source: Option<NodeId>,
 }
 
-/// A project: comp "Main" (30 fps), layers "CONTROLS" and "Title".
+/// A project: comp "Main" (30 fps), layers "CONTROLS" and "Title", and
+/// the rig of [`rig`].
 struct TestHost {
     nodes: Vec<TestNode>,
+    /// Seeds other than the node's id.
+    seeds: HashMap<NodeId, u64>,
 }
 
 impl TestHost {
@@ -59,6 +66,7 @@ struct Ids {
     position: NodeId,
     opacity: NodeId,
     rotation: NodeId,
+    text: NodeId,
 }
 
 fn v2(x: f64, y: f64) -> Val {
@@ -66,7 +74,10 @@ fn v2(x: f64, y: f64) -> Val {
 }
 
 fn project() -> (Rc<TestHost>, Ids) {
-    let mut h = TestHost { nodes: Vec::new() };
+    let mut h = TestHost {
+        nodes: Vec::new(),
+        seeds: HashMap::new(),
+    };
     let project = h.add(None, NodeKind::Project, "project");
     let main = h.add(Some(project), NodeKind::Comp, "Main");
     for (k, v) in [
@@ -92,6 +103,7 @@ fn project() -> (Rc<TestHost>, Ids) {
     let check = h.add(Some(effects), NodeKind::Group, "Shadows ON/OFF");
     h.property(check, "ADBE Checkbox Control-0001", Val::Number(1.0));
     let title = h.add(Some(main), NodeKind::Layer, "Title");
+    h.nodes[title as usize].source = Some(main);
     h.nodes[title as usize]
         .attributes
         .insert("index", Val::Number(2.0));
@@ -120,14 +132,67 @@ fn project() -> (Rc<TestHost>, Ids) {
         "ADBE Scale",
         vec![(0.0, v2(0.0, 0.0)), (1.0, v2(100.0, 100.0))],
     );
+    rig(&mut h, main);
+    let words = h.add(Some(title), NodeKind::Group, "ADBE Text Properties");
+    let text = h.property(
+        words,
+        "ADBE Text Document",
+        Val::Text("Awesome creative assets".into()),
+    );
     (
         Rc::new(h),
         Ids {
             position,
             opacity,
             rotation,
+            text,
         },
     )
+}
+
+/// Layers in `main` whose spaces nest, as a connector line's do: "Rig" at
+/// [100, 50], turned 90° and scaled 200 %; "Card" under it at [20, 0],
+/// its anchor [10, 10], scaled 50 %; "Line" under it as it is, with a
+/// path; and "Deep", a 3D layer.
+fn rig(h: &mut TestHost, main: NodeId) {
+    let layer = |h: &mut TestHost, name: &str, parent: Option<NodeId>, props: &[(&str, Val)]| {
+        let id = h.add(Some(main), NodeKind::Layer, name);
+        h.nodes[id as usize].parent = parent;
+        let transform = h.add(Some(id), NodeKind::Group, "ADBE Transform Group");
+        for (name, value) in props {
+            h.property(transform, name, value.clone());
+        }
+        id
+    };
+    let rig = layer(
+        h,
+        "Rig",
+        None,
+        &[
+            ("ADBE Position", v2(100.0, 50.0)),
+            ("ADBE Scale", v2(200.0, 200.0)),
+            ("ADBE Rotate Z", Val::Number(90.0)),
+        ],
+    );
+    layer(
+        h,
+        "Card",
+        Some(rig),
+        &[
+            ("ADBE Anchor Point", v2(10.0, 10.0)),
+            ("ADBE Position", v2(20.0, 0.0)),
+            ("ADBE Scale", v2(50.0, 50.0)),
+        ],
+    );
+    let line = layer(h, "Line", Some(rig), &[]);
+    let contents = h.add(Some(line), NodeKind::Group, "ADBE Root Vectors Group");
+    h.property(contents, "ADBE Vector Shape", Val::Number(0.0));
+    layer(
+        h,
+        "Deep",
+        None,
+        &[("ADBE Anchor Point", Val::Vector(vec![0.0, 0.0, 0.0]))],
+    );
 }
 
 /// The language's attribute names, as the test host knows them.
@@ -139,6 +204,10 @@ fn attribute(name: &str) -> Option<&'static str> {
         "opacity" => "ADBE Opacity",
         "rotation" => "ADBE Rotate Z",
         "scale" => "ADBE Scale",
+        "anchorPoint" => "ADBE Anchor Point",
+        "content" => "ADBE Root Vectors Group",
+        "text" => "ADBE Text Properties",
+        "sourceText" => "ADBE Text Document",
         _ => return None,
     })
 }
@@ -146,6 +215,9 @@ fn attribute(name: &str) -> Option<&'static str> {
 impl Host for TestHost {
     fn project(&self) -> NodeId {
         0
+    }
+    fn seed(&self, node: NodeId) -> u64 {
+        self.seeds.get(&node).copied().unwrap_or(u64::from(node))
     }
     fn kind(&self, node: NodeId) -> NodeKind {
         self.nodes[node as usize].kind.unwrap()
@@ -178,8 +250,12 @@ impl Host for TestHost {
             },
         }
     }
-    fn link(&self, _: NodeId, _: &str) -> Option<NodeId> {
-        None
+    fn link(&self, node: NodeId, name: &str) -> Option<NodeId> {
+        match name {
+            "parent" => self.nodes[node as usize].parent,
+            "source" => self.nodes[node as usize].source,
+            _ => None,
+        }
     }
     fn attribute(&self, node: NodeId, name: &str) -> Option<Val> {
         let n = &self.nodes[node as usize];
@@ -422,6 +498,28 @@ fn runs_are_deterministic_and_sandboxed() {
     assert_eq!(eval("random()", o, 0.3), eval("Math.random()", o, 0.3));
 }
 
+/// Runs `source` on the position, whose seed is `seed` where given.
+fn eval_seeded(source: &str, seed: Option<u64>) -> Run {
+    let (host, ids) = project();
+    let mut host = Rc::try_unwrap(host).ok().unwrap();
+    if let Some(seed) = seed {
+        host.seeds.insert(ids.position, seed);
+    }
+    let mut engine = Engine::new(Rc::new(host), Dialect::Modern, Limits::default()).unwrap();
+    let compiled = engine.compile(source, Dialect::Modern).unwrap();
+    engine.run(compiled.program, ids.position, 0.7).unwrap()
+}
+
+#[test]
+fn random_numbers_and_noise_follow_the_hosts_seed_not_the_node_id() {
+    let position = u64::from(ids().position);
+    for source in ["wiggle(2, 30)", "random()", "seedRandom(3, true); random()"] {
+        let by_id = eval_seeded(source, None);
+        assert_eq!(eval_seeded(source, Some(position)), by_id, "{source}");
+        assert_ne!(eval_seeded(source, Some(position + 40)), by_id, "{source}");
+    }
+}
+
 #[test]
 fn posterize_time_holds_values_between_steps() {
     let o = ids().opacity;
@@ -459,6 +557,93 @@ fn a_value_that_is_not_one_is_an_error() {
         eval("throw new Error('x')", ids().opacity, 0.0),
         Err(Failure::Error(_))
     ));
+}
+
+/// A call that finds no function names what it called, as written, even
+/// on a later line and with arithmetic rewritten before it.
+#[rstest::rstest]
+#[case::a_layer_method(
+    "var a = 1;\nvar b = a + 2;\nthisComp.layer(\"Title\").sampleImage([0, 0])",
+    "thisComp.layer(\"Title\").sampleImage"
+)]
+#[case::a_bare_name("var f = 3;\nf(1)", "f")]
+#[case::inside_a_function("function g(h) {\n  return h(2);\n}\ng(5)", "h")]
+fn a_call_that_finds_no_function_names_the_callee(#[case] source: &str, #[case] callee: &str) {
+    let Err(Failure::Error(error)) = eval(source, ids().opacity, 0.0) else {
+        panic!("{source} should fail");
+    };
+    assert!(
+        error.contains(&format!("`{callee}` is not a callable function")),
+        "{error}"
+    );
+}
+
+/// The node of the path on the rig's "Line".
+fn line_path() -> NodeId {
+    let (host, _) = project();
+    (0..host.nodes.len() as NodeId)
+        .find(|&n| host.nodes[n as usize].name == "ADBE Vector Shape")
+        .unwrap()
+}
+
+/// `value`'s numbers, rounded to a millionth, so a turn's rounding goes.
+fn rounded(value: Val) -> Vec<f64> {
+    let Val::Vector(v) = value else {
+        panic!("{value:?} is not a vector");
+    };
+    v.iter().map(|n| (n * 1e6).round() / 1e6 + 0.0).collect()
+}
+
+/// A point moves through every layer it is under, and back: Card's anchor
+/// lands at Rig's place for it, and Line, under Rig too, reads it in its
+/// own space.
+#[rstest::rstest]
+#[case::to_comp("thisComp.layer(\"Card\").toComp([10, 10])", &[100.0, 90.0])]
+#[case::its_anchor("var c = thisComp.layer(\"Card\"); c.toComp(c.transform.anchorPoint)", &[100.0, 90.0])]
+#[case::from_comp("fromComp([100, 90])", &[20.0, 0.0])]
+#[case::round_trip("fromComp(thisComp.layer(\"Card\").toComp([3, 4]))", &[16.5, -3.0])]
+#[case::to_world("thisComp.layer(\"Card\").toWorld([10, 10, 0])", &[100.0, 90.0, 0.0])]
+#[case::a_direction("thisComp.layer(\"Card\").toCompVec([10, 0])", &[0.0, 10.0])]
+#[case::a_3d_layer_in_the_world("thisComp.layer(\"Deep\").toWorld([1, 2, 3])", &[1.0, 2.0, 3.0])]
+fn layer_space_follows_the_parents(#[case] source: &str, #[case] expected: &[f64]) {
+    assert_eq!(rounded(value(eval(source, line_path(), 0.0))), expected);
+}
+
+#[test]
+fn a_3d_layer_in_its_comp_cannot_be_known() {
+    assert!(matches!(
+        eval("thisComp.layer(\"Deep\").toComp([0, 0, 0])", line_path(), 0.0),
+        Err(Failure::Unknown(what)) if what.contains("camera")
+    ));
+}
+
+/// The connector line's expression: a path through two layers' places
+/// in the line's own space, with a corner between them.
+#[test]
+fn create_path_gives_a_path() {
+    let source = "var p1 = thisLayer.fromComp(thisComp.layer(\"Card\").toComp([10, 10]));\n\
+                  var p2 = thisLayer.fromComp([120, 50]);\n\
+                  createPath([p1, [p1[0], p2[1]], p2], inTangents = [], outTangents = [[1, 2]], isClosed = false)";
+    let Val::Path(shape) = value(eval(source, line_path(), 0.0)) else {
+        panic!("not a path");
+    };
+    let round = |p: &[[f64; 2]]| -> Vec<[f64; 2]> {
+        p.iter()
+            .map(|q| q.map(|n| (n * 1e6).round() / 1e6 + 0.0))
+            .collect()
+    };
+    assert_eq!(
+        round(&shape.points),
+        vec![[20.0, 0.0], [20.0, -10.0], [0.0, -10.0]]
+    );
+    assert_eq!(shape.in_tangents, vec![[0.0, 0.0]; 3]);
+    assert_eq!(shape.out_tangents, vec![[1.0, 2.0], [0.0, 0.0], [0.0, 0.0]]);
+    assert!(!shape.closed);
+    let Val::Path(square) = value(eval("createPath()", line_path(), 0.0)) else {
+        panic!("not a path");
+    };
+    assert_eq!(square.points.len(), 4);
+    assert!(square.closed);
 }
 
 #[test]
@@ -570,4 +755,219 @@ fn a_layer_rectangle_reads_its_time_and_extents() {
         ),
         Err(Failure::Unmeasured)
     ));
+}
+
+/// `substr` as ECMA-262 Annex B.2.2.1 gives it, which both of the
+/// original's engines have and the embedded one lacks.
+#[test]
+fn substr_follows_annex_b() {
+    let o = ids().opacity;
+    let text = |source: &str| match value(eval(source, o, 0.0)) {
+        Val::Text(t) => t,
+        other => panic!("{source}: not text: {other:?}"),
+    };
+    for (source, want) in [
+        ("'abcdef'.substr(2, 3)", "cde"),
+        // A negative start counts from the end, and stops at the start.
+        ("'abcdef'.substr(-2)", "ef"),
+        ("'abcdef'.substr(-10, 2)", "ab"),
+        ("'abcdef'.substr(-Infinity, 2)", "ab"),
+        // A start past the end gives nothing.
+        ("'abcdef'.substr(10)", ""),
+        ("'abcdef'.substr(Infinity)", ""),
+        // NaN is 0, fractions are cut toward 0, strings are numbers.
+        ("'abcdef'.substr(NaN, 2)", "ab"),
+        ("'abcdef'.substr(1.9, 2.9)", "bc"),
+        ("'abcdef'.substr(-1.9)", "f"),
+        ("'abcdef'.substr('1', '2')", "bc"),
+        // A length left out or undefined runs to the end; any other is
+        // clamped between 0 and the length.
+        ("'abcdef'.substr(2)", "cdef"),
+        ("'abcdef'.substr(2, undefined)", "cdef"),
+        ("'abcdef'.substr(2, NaN)", ""),
+        ("'abcdef'.substr(2, -1)", ""),
+        ("'abcdef'.substr(0, Infinity)", "abcdef"),
+        ("'abcdef'.substr(4, 10)", "ef"),
+        ("'abcdef'.substr()", "abcdef"),
+        ("''.substr(0, 1)", ""),
+        // Any value is a string first.
+        ("String.prototype.substr.call(12345, 1, 2)", "23"),
+        // It counts code units, as every string method does.
+        ("String('\\uD83D\\uDE00x'.substr(1).length)", "2"),
+        // A built-in method: two arguments, not enumerated.
+        ("String(String.prototype.substr.length)", "2"),
+        (
+            "var k = []; for (var p in 'ab') k.push(p); k.join(',')",
+            "0,1",
+        ),
+    ] {
+        assert_eq!(text(source), want, "{source}");
+    }
+    for source in [
+        "String.prototype.substr.call(null, 0)",
+        "String.prototype.substr.call(undefined, 0)",
+    ] {
+        assert!(
+            matches!(eval(source, o, 0.0), Err(Failure::Error(e)) if e.contains("TypeError")),
+            "{source}"
+        );
+    }
+}
+
+/// m547's typing titles, in a legacy project, call `substr(0, n)` bare on
+/// source text, and its reference shows the text typed out.
+#[test]
+fn legacy_source_text_reaches_its_string_methods_by_name() {
+    let ids = ids();
+    let legacy = |source: &str, this: NodeId| eval_in(Dialect::Legacy, source, this, 0.0);
+    assert_eq!(
+        value(legacy("n = 7;\r\nsubstr(0, n) + \"_\"", ids.text)),
+        Val::Text("Awesome_".into())
+    );
+    assert_eq!(
+        value(legacy("toUpperCase().split(' ')[1]", ids.text)),
+        Val::Text("CREATIVE".into())
+    );
+    // An expression may still name its own.
+    assert_eq!(
+        value(legacy("var slice = 3; slice + 1", ids.text)),
+        Val::Number(4.0)
+    );
+    // Not on a value that is not text, and not in the modern engine.
+    assert!(matches!(
+        legacy("substr(0, 1)", ids.opacity),
+        Err(Failure::Error(e)) if e.contains("substr is not defined")
+    ));
+    assert!(matches!(
+        eval("substr(0, 1)", ids.text, 0.0),
+        Err(Failure::Error(e)) if e.contains("substr is not defined")
+    ));
+    assert_eq!(
+        value(eval("value.substr(0, 7)", ids.text, 0.0)),
+        Val::Text("Awesome".into())
+    );
+}
+
+/// A template types its title out with `t.slice(0, n)` on another layer's
+/// source text, read as a property: source text is a string object there.
+#[test]
+fn source_text_read_as_a_property_is_a_string_object() {
+    let ids = ids();
+    let text = "var t = thisLayer.text.sourceText;";
+    for (source, expected) in [
+        ("t.slice(0, 7)", Val::Text("Awesome".into())),
+        ("t.length", Val::Number(23.0)),
+        ("t[1]", Val::Text("w".into())),
+        ("t.toUpperCase().split(' ')[2]", Val::Text("ASSETS".into())),
+        ("t + '_'", Val::Text("Awesome creative assets_".into())),
+        (
+            "t.slice(0, t.length * 0.5) + '|'",
+            Val::Text("Awesome cre|".into()),
+        ),
+        ("t.toString()", Val::Text("Awesome creative assets".into())),
+        ("t == 'Awesome creative assets' ? 1 : 0", Val::Number(1.0)),
+        ("t.numKeys", Val::Number(0.0)),
+    ] {
+        assert_eq!(
+            value(eval(&format!("{text} {source}"), ids.opacity, 0.0)),
+            expected,
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn legacy_control_flow_keeps_earlier_expression_result_and_flags_empty() {
+    let ids = ids();
+    let legacy = |source: &str| eval_in(Dialect::Legacy, source, ids.opacity, 0.0);
+    // Pattern from legacy multi-branch effects where no `else` follows.
+    let multi_if = "option = 0;\nif (option == 0) { 100 }\nif (option == 1) { -100 }";
+    assert_eq!(value(legacy(multi_if)), Val::Number(100.0));
+    // Modern dialect still yields `undefined` (not a value).
+    assert!(matches!(
+        eval(multi_if, ids.opacity, 0.0),
+        Err(Failure::Error(msg)) if msg.contains("undefined")
+    ));
+    // Array division inside conditional branches (e.g. colour presets).
+    let colour_if = "list = 2;\nif (list == 1) { rgb = [255, 64, 0, 0] / 255 }\nif (list == 2 || list == 3) { rgb = [255, 0, 0, 0] / 255 }\nif (list == 7) { [0, 0, 0, 1] }";
+    assert_eq!(
+        value(legacy(colour_if)),
+        Val::Vector(vec![1.0, 0.0, 0.0, 0.0])
+    );
+    // An unentered single `if` still yields `undefined`.
+    assert!(matches!(
+        legacy("if (false) { 100 }"),
+        Err(Failure::Error(msg)) if msg.contains("undefined")
+    ));
+
+    let (mut engine, _) = engine(Dialect::Legacy);
+    assert!(
+        engine
+            .compile("//mainRule:MC,duplicate:false", Dialect::Legacy)
+            .unwrap()
+            .empty
+    );
+    assert!(!engine.compile("1;", Dialect::Legacy).unwrap().empty);
+}
+
+#[test]
+fn a_layer_reads_its_source_link() {
+    let ids = ids();
+    assert_eq!(
+        value(eval("thisLayer.source.name", ids.opacity, 0.0)),
+        Val::Text("Main".into())
+    );
+    assert_eq!(
+        value(eval(
+            "comp(source.name).layer('Title').name",
+            ids.opacity,
+            0.0
+        )),
+        Val::Text("Title".into())
+    );
+}
+
+#[test]
+fn a_throw_from_a_call_leaves_the_engine_as_it_found_it() {
+    // Each throw that unwound calls used to leave their values on the
+    // engine's stack, and after a few hundred every run failed (D228).
+    let (mut engine, ids) = engine(Dialect::Modern);
+    let throws = engine
+        .compile("thisComp.layer('Nope').index", Dialect::Modern)
+        .unwrap()
+        .program;
+    let nested = engine
+        .compile("(function () { throw new Error('x'); })()", Dialect::Modern)
+        .unwrap()
+        .program;
+    let reads = engine
+        .compile("thisComp.layer('Title').index", Dialect::Modern)
+        .unwrap()
+        .program;
+    for _ in 0..2000 {
+        let Err(Failure::Error(message)) = engine.run(throws, ids.opacity, 0.0) else {
+            panic!("the missing layer is an error");
+        };
+        // The place is the expression's own, not the guard's.
+        assert!(message.contains("(expression:1:15)"), "{message}");
+        assert!(engine.run(nested, ids.opacity, 0.0).is_err());
+        assert!(engine.run(reads, ids.opacity, 0.0).is_ok());
+    }
+}
+
+#[test]
+fn a_source_cannot_close_the_guard() {
+    let (mut engine, _) = engine(Dialect::Modern);
+    let error = engine
+        .compile("1 } catch (e) { 2 } {", Dialect::Modern)
+        .unwrap_err();
+    assert_eq!(error.kind, Kind::Syntax);
+}
+
+#[test]
+fn a_comment_on_the_last_line_keeps_the_value() {
+    assert_eq!(
+        value(eval("var a = 2;\na * 3 // six", ids().opacity, 0.0)),
+        Val::Number(6.0)
+    );
 }

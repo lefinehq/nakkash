@@ -1,0 +1,9 @@
+---
+source: crates/nakkash-eval/src/cover/../../tests/unit/cover/store.rs
+expression: "lines.join(\"\\n\")"
+---
+<dir>/coverage.json: the coverage record names no sample `m009`; expected a sample of the base record
+<dir>/m001.lz4: it says it expands to 544501614 bytes, more than LZ4 can make of 3; expected a sample's coverage written by `nakkash-eval cover`, a list of frames compressed with LZ4, whose content hash `coverage.json` names
+<dir>/m001.lz4: it says it expands to 544501614 bytes, more than LZ4 can make of 3; expected a frame job's result written by `nakkash-eval cover`, `nakkash.CoverFrame.1` compressed with LZ4
+<dir>/short.lz4: not LZ4 data: expected another byte, found none; expected a frame job's result written by `nakkash-eval cover`, `nakkash.CoverFrame.1` compressed with LZ4
+cannot read `<dir>/coverage.json`: No such file or directory (os error 2)

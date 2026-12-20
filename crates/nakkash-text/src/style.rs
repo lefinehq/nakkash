@@ -31,7 +31,7 @@ pub struct StyledText {
 /// How a text is made to fit the size laid out for it, so longer words stay
 /// inside it ([D77]). A text never grows: one that fits is set as written.
 ///
-/// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary
+/// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Fit {
     /// Point text whose lines are wider than `width` or taller than
@@ -58,6 +58,18 @@ pub enum Fit {
 
 /// The size of synthesised small capitals when nothing says otherwise.
 pub const SMALL_CAPS_SCALE: f64 = 0.7;
+
+/// The size scale applied to superscript characters.
+pub const SUPERSCRIPT_SCALE: f64 = 0.583;
+
+/// The upward baseline shift of a superscript character, as a fraction of the unscaled font size.
+pub const SUPERSCRIPT_SHIFT: f64 = 0.333;
+
+/// The size scale applied to subscript characters.
+pub const SUBSCRIPT_SCALE: f64 = 0.583;
+
+/// The baseline shift of a subscript character, as a fraction of the unscaled font size.
+pub const SUBSCRIPT_SHIFT: f64 = -0.333;
 
 /// The space faux bold adds after each character, in thousandths of an em,
 /// as tracking does: the thickened glyphs need room. Fitted over the
@@ -253,15 +265,16 @@ pub struct CharacterStyle {
     /// How much taller than its size each glyph is drawn; the lines' spacing
     /// does not change.
     pub vertical_scale: f64,
-    /// Whether the font's kerning pairs move the characters together or
-    /// apart; without, each character advances by its own width only.
-    pub kerning: bool,
+    /// How pairs of characters are spaced beyond their own widths.
+    pub kerning: Kerning,
     /// The distance from the previous baseline.
     pub leading: Leading,
     /// How far the baseline is raised, in pixels.
     pub baseline_shift: f64,
     /// Capitals.
     pub caps: Caps,
+    /// Baseline script position: normal, superscript or subscript.
+    pub script: Script,
     /// Whether a bold is synthesised: layout adds [`FAUX_BOLD_TRACKING`]
     /// after each character, and the renderer thickens the glyphs.
     pub faux_bold: bool,
@@ -282,10 +295,11 @@ impl CharacterStyle {
             tracking: 0.0,
             horizontal_scale: 1.0,
             vertical_scale: 1.0,
-            kerning: true,
+            kerning: Kerning::Font,
             leading: Leading::Auto,
             baseline_shift: 0.0,
             caps: Caps::Normal,
+            script: Script::Normal,
             faux_bold: false,
             faux_italic: false,
             lang: None,
@@ -311,6 +325,18 @@ impl CharacterStyle {
     }
 }
 
+/// How pairs of characters are spaced beyond their own widths.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kerning {
+    /// By the font's kerning pairs.
+    Font,
+    /// Not at all: each character advances by its own width only.
+    None,
+    /// By the characters' shapes, the font's kerning pairs left out: each
+    /// pair closes halfway toward an even optical gap.
+    Optical,
+}
+
 /// The distance from one baseline to the next.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Leading {
@@ -331,6 +357,38 @@ pub enum Caps {
     All,
     /// Every letter becomes a small capital.
     AllSmall,
+}
+
+/// Baseline script position.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum Script {
+    /// On the baseline at the style's size.
+    #[default]
+    Normal,
+    /// Reduced and shifted up above the baseline.
+    Superscript,
+    /// Reduced and shifted down below the baseline.
+    Subscript,
+}
+
+impl Script {
+    /// Factor applied to the font size and tracking.
+    pub const fn scale(self) -> f64 {
+        match self {
+            Script::Normal => 1.0,
+            Script::Superscript => SUPERSCRIPT_SCALE,
+            Script::Subscript => SUBSCRIPT_SCALE,
+        }
+    }
+
+    /// Upward baseline shift as a fraction of the unscaled font size.
+    pub const fn shift(self) -> f64 {
+        match self {
+            Script::Normal => 0.0,
+            Script::Superscript => SUPERSCRIPT_SHIFT,
+            Script::Subscript => SUBSCRIPT_SHIFT,
+        }
+    }
 }
 
 /// The style of a paragraph.

@@ -2,7 +2,7 @@
 
 use vello_cpu::kurbo::{Affine, Rect};
 
-use crate::effect::Input;
+use crate::effect::{Effect, Input};
 
 use super::*;
 
@@ -21,11 +21,13 @@ fn stripes() -> (Pixels, Space) {
     let space = Space {
         transform: Affine::IDENTITY,
         bounds: Some(Rect::new(0.0, 0.0, 4.0, 1.0)),
+        frame: None,
         input: None,
         time: 0.0,
         sound: None,
         outline: None,
         totals: Vec::new(),
+        original: None,
     };
     (pixels, space)
 }
@@ -52,11 +54,13 @@ fn ramps() -> (Pixels, Space) {
     let space = Space {
         transform: Affine::IDENTITY,
         bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        frame: None,
         input: None,
         time: 0.0,
         sound: None,
         outline: None,
         totals: Vec::new(),
+        original: None,
     };
     (pixels, space)
 }
@@ -74,33 +78,25 @@ fn near(a: [f32; 2], b: [f32; 2]) -> bool {
 #[test]
 fn polar_coordinates_wraps_rows_into_rings_and_back() {
     // Rect to polar: the pixel straight left of the middle, 8 px away,
-    // shows the point a quarter of the way across and 8√2 down.
+    // shows the point a quarter of the way across and twice 8 down, so
+    // the bottom row rings the middle at half the box's height.
     let (mut pixels, space) = ramps();
     polar_coordinates(&mut pixels, &[Number(1.0), Choice(0)], &space);
     let left = read_at(&pixels, 23, 31);
     let r = 8.5f32.hypot(0.5);
     let quarter = (8.5f32).atan2(0.5) / std::f32::consts::TAU;
-    assert!(
-        near(left, [64.0 * quarter, std::f32::consts::SQRT_2 * r]),
-        "{left:?}"
-    );
+    assert!(near(left, [64.0 * quarter, 2.0 * r]), "{left:?}");
     // Just left of straight below: a little short of half way across.
     let below = read_at(&pixels, 31, 40);
     let r = 0.5f32.hypot(8.5);
     let short = 0.5 - 0.5f32.atan2(8.5) / std::f32::consts::TAU;
-    assert!(
-        near(below, [64.0 * short, std::f32::consts::SQRT_2 * r]),
-        "{below:?}"
-    );
+    assert!(near(below, [64.0 * short, 2.0 * r]), "{below:?}");
     // Polar to rect: the pixel at column x and row y shows the point at
-    // angle x/64 of a turn and y/√2 px from the middle.
+    // angle x/64 of a turn and y/2 px from the middle.
     let (mut pixels, space) = ramps();
     polar_coordinates(&mut pixels, &[Number(1.0), Choice(1)], &space);
     let at = read_at(&pixels, 16, 20);
-    let (angle, radius) = (
-        std::f32::consts::TAU * 16.5 / 64.0,
-        20.5 / std::f32::consts::SQRT_2,
-    );
+    let (angle, radius) = (std::f32::consts::TAU * 16.5 / 64.0, 20.5 / 2.0);
     assert!(
         near(
             at,
@@ -153,6 +149,176 @@ fn mirror_reflects_one_side_of_the_line_onto_the_other() {
 }
 
 #[test]
+fn a_turned_page_keeps_its_flat_side_and_squeezes_the_front_of_its_curl() {
+    // Turning left (270°): the fold line is upright through x = 10, the
+    // page left of it lies flat and the page right of it curls.
+    let plan = page_turn_plan(&[At([10.0, 0.0]), Number(270.0), Number(4.0)], None).unwrap();
+    let near = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).abs() < 1e-4 && (a[1] - b[1]).abs() < 1e-4;
+    for at in [[0.0, 3.0], [9.5, -2.0], [10.0, 7.0]] {
+        assert!(near(plan.source(at).unwrap(), at), "{at:?}");
+    }
+    // Half the radius past the line shows the arc to it, r·asin ½ = r·π/6.
+    let half = plan.source([12.0, 5.0]).unwrap();
+    assert!(
+        near(half, [10.0 + 4.0 * std::f32::consts::FRAC_PI_6, 5.0]),
+        "{half:?}"
+    );
+    // At the radius the page shows a quarter turn round, r·π/2 past the
+    // line; beyond it the page faces away and nothing of its front shows.
+    let rim = plan.source([14.0, 0.0]).unwrap();
+    assert!(
+        near(rim, [10.0 + 4.0 * std::f32::consts::FRAC_PI_2, 0.0]),
+        "{rim:?}"
+    );
+    assert_eq!(plan.source([14.01, 0.0]), None);
+    // Past the line the page only gathers towards the rim: every point
+    // shows one further along the page than the last.
+    let along: Vec<f32> = (1..=40)
+        .map(|i| plan.source([10.0 + i as f32 * 0.1, 0.0]).unwrap()[0])
+        .collect();
+    assert!(along.windows(2).all(|w| w[1] > w[0]));
+    // With no radius the curling side is gone.
+    let flat = page_turn_plan(&[At([10.0, 0.0]), Number(270.0), Number(0.0)], None).unwrap();
+    assert_eq!(flat.source([10.5, 0.0]), None);
+    assert_eq!(flat.source([9.5, 0.0]), Some([9.5, 0.0]));
+
+    // Corner controls pull the chosen corner towards `position`, with the fold
+    // line bisecting the corner and `position`.
+    let corner_plan = page_turn_plan(
+        &[At([60.0, 60.0]), Number(0.0), Number(10.0), Choice(4)],
+        Some(Rect::new(0.0, 0.0, 100.0, 100.0)),
+    )
+    .unwrap();
+    assert!(near(corner_plan.position, [80.0, 80.0]), "{corner_plan:?}");
+    assert!(corner_plan.source([10.0, 10.0]).is_some());
+    assert_eq!(corner_plan.source([99.0, 99.0]), None);
+}
+
+#[test]
+fn a_page_turned_upwards_draws_its_top_and_the_front_of_its_curl() {
+    // Turning up (0°) about a line across the second row of a 1 px wide
+    // column: the first row lies flat, the second curls with a radius of
+    // 1 px, and the third and fourth face away.
+    let mut pixels = Pixels::transparent(1, 4);
+    let colours = [
+        [1.0, 0.0, 0.0, 1.0],
+        [0.0, 1.0, 0.0, 1.0],
+        [0.0, 0.0, 1.0, 1.0],
+        [1.0; 4],
+    ];
+    pixels.data_mut().copy_from_slice(&colours);
+    let space = Space {
+        transform: Affine::IDENTITY,
+        bounds: Some(Rect::new(0.0, 0.0, 1.0, 4.0)),
+        frame: None,
+        input: None,
+        time: 0.0,
+        sound: None,
+        outline: None,
+        totals: Vec::new(),
+        original: None,
+    };
+    page_turn(
+        &mut pixels,
+        &[At([0.5, 1.0]), Number(0.0), Number(1.0)],
+        &space,
+    );
+    assert_eq!(pixels.get(0, 0), colours[0]);
+    // The second row's middle, half a radius past the line, shows the
+    // page π/6 past it, a little into the third row, read between them.
+    let into = std::f32::consts::FRAC_PI_6 - 0.5;
+    let second = pixels.get(0, 1);
+    let mixed = [0.0, 1.0 - into, into, 1.0];
+    assert!(
+        second.iter().zip(mixed).all(|(a, b)| (a - b).abs() < 1e-4),
+        "{second:?}"
+    );
+    assert_eq!(pixels.get(0, 2), [0.0; 4]);
+    assert_eq!(pixels.get(0, 3), [0.0; 4]);
+}
+
+#[test]
+fn spherize_source_share_keeps_the_middle_and_the_rim_and_swells_between() {
+    assert_eq!(Spherize::source_share(0.0), 0.0);
+    assert!((Spherize::source_share(1.0) - 1.0).abs() < 1e-6);
+    // Half way out shows the layer a third of the way out: asin ½ is π/6.
+    assert!((Spherize::source_share(0.5) - 1.0 / 3.0).abs() < 1e-6);
+    // Near the middle the layer is drawn π/2 times as large.
+    let small = 1e-3;
+    assert!((small / Spherize::source_share(small) - std::f32::consts::FRAC_PI_2).abs() < 1e-3);
+    // It rises all the way, so no ring of the layer shows twice.
+    let shares: Vec<f32> = (0..=100)
+        .map(|i| Spherize::source_share(i as f32 / 100.0))
+        .collect();
+    assert!(shares.windows(2).all(|w| w[1] > w[0]));
+    // Beyond the ends it holds at them.
+    assert_eq!(Spherize::source_share(-0.5), 0.0);
+    assert!((Spherize::source_share(2.0) - 1.0).abs() < 1e-6);
+}
+
+#[test]
+fn spherize_reads_each_point_along_its_ray_nearer_the_centre() {
+    let plan = Spherize {
+        center: [32.0, 32.0],
+        radius: 20.0,
+    };
+    // Outside the disc, and at the centre, a point shows itself.
+    assert_eq!(plan.source([60.0, 32.0]), [60.0, 32.0]);
+    assert_eq!(plan.source([32.0, 52.0]), [32.0, 52.0]);
+    assert_eq!(plan.source([32.0, 32.0]), [32.0, 32.0]);
+    // 10 px right, half the radius: a third of the radius right.
+    let [x, y] = plan.source([42.0, 32.0]);
+    assert!((x - (32.0 + 20.0 / 3.0)).abs() < 1e-4 && (y - 32.0).abs() < 1e-6);
+    // Up and left by 6 and 8, half the radius along that ray.
+    let [x, y] = plan.source([26.0, 24.0]);
+    assert!((x - (32.0 - 6.0 * 2.0 / 3.0)).abs() < 1e-4, "{x}");
+    assert!((y - (32.0 - 8.0 * 2.0 / 3.0)).abs() < 1e-4, "{y}");
+    // No radius, no sphere.
+    let flat = Spherize {
+        radius: 0.0,
+        ..plan
+    };
+    assert_eq!(flat.source([40.0, 30.0]), [40.0, 30.0]);
+}
+
+#[test]
+fn spherize_draws_the_disc_from_its_sources_and_leaves_the_rest() {
+    let (mut pixels, space) = ramps();
+    let before = pixels.clone();
+    spherize(&mut pixels, &[Number(20.0), At([32.0, 32.0])], &space);
+    // Pixel (41, 31) has its centre at (41.5, 31.5): its offset from the
+    // centre, (9.5, -0.5), is drawn from the source along the same ray.
+    let plan = Spherize {
+        center: [32.0, 32.0],
+        radius: 20.0,
+    };
+    assert!(near(read_at(&pixels, 41, 31), plan.source([41.5, 31.5])));
+    assert!(near(read_at(&pixels, 28, 37), plan.source([28.5, 37.5])));
+    // Outside the disc nothing moves.
+    for (x, y) in [(5, 5), (60, 32), (32, 55), (0, 63)] {
+        assert!(
+            near(read_at(&pixels, x, y), read_at(&before, x, y)),
+            "{x} {y}"
+        );
+    }
+    // At no radius the layer is left as it is, pixel for pixel.
+    let (mut flat, space) = ramps();
+    spherize(&mut flat, &[Number(0.0), At([32.0, 32.0])], &space);
+    assert_eq!(flat.data(), before.data());
+}
+
+#[test]
+fn spherize_plan_reads_its_values() {
+    assert_eq!(
+        spherize_plan(&[Number(270.0), At([12.0, -4.0])]),
+        Spherize {
+            center: [12.0, -4.0],
+            radius: 270.0,
+        }
+    );
+}
+
+#[test]
 fn repeat_tile_repeats_flips_or_bricks_the_box_around_it() {
     let [red, green, blue, white] = [
         [1.0, 0.0, 0.0, 1.0],
@@ -167,11 +333,13 @@ fn repeat_tile_repeats_flips_or_bricks_the_box_around_it() {
         let space = Space {
             transform: Affine::IDENTITY,
             bounds: Some(Rect::new(4.0, 0.0, 8.0, 1.0)),
+            frame: None,
             input: None,
             time: 0.0,
             sound: None,
             outline: None,
             totals: Vec::new(),
+            original: None,
         };
         (pixels, space)
     };
@@ -244,11 +412,13 @@ fn turbulent_displacement_moves_pixels_but_keeps_pinned_edges() {
     let space = Space {
         transform: Affine::IDENTITY,
         bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        frame: None,
         input: None,
         time: 0.0,
         sound: None,
         outline: None,
         totals: Vec::new(),
+        original: None,
     };
     let before = pixels.clone();
     let values = [
@@ -311,6 +481,81 @@ fn a_displacement_map_moves_pixels_by_its_levels() {
     assert_eq!(pixels.get(0, 0), [0.0, 1.0, 0.0, 1.0]);
     assert_eq!(pixels.get(2, 0), [1.0; 4]);
     assert_eq!(pixels.get(3, 0), [1.0, 0.0, 0.0, 1.0]);
+}
+
+#[test]
+fn a_map_centred_on_a_wider_layer_moves_only_what_it_reaches() {
+    let (mut pixels, mut space) = stripes();
+    // A map 2 px wide, all red, centred on the 4 px layer: it reaches
+    // x 1 to 3. As m820's wide noise on its tall glitch layers, the
+    // reference moves nothing outside it, where the map has no colour.
+    let mut map = Pixels::transparent(8, 1);
+    map.data_mut()[..2].fill([1.0, 0.5, 0.0, 1.0]);
+    space.input = Some(Input::new(map, Some(Rect::new(0.0, 0.0, 2.0, 1.0))));
+    let values = [
+        Number(1.0),
+        Number(1.0),
+        Choice(0),
+        Choice(0),
+        Choice(0),
+        Choice(0),
+    ];
+    displacement_map(&mut pixels, &values, &space);
+    // Inside, each pixel reads the one to its right; outside, each keeps
+    // its own, where reading the map's clear black moved them 1 px left.
+    assert_eq!(pixels.get(0, 0), [1.0, 0.0, 0.0, 1.0]);
+    assert_eq!(pixels.get(1, 0), [0.0, 0.0, 1.0, 1.0]);
+    assert_eq!(pixels.get(2, 0), [1.0; 4]);
+    assert_eq!(pixels.get(3, 0), [1.0; 4]);
+}
+
+#[test]
+fn a_shifted_oversized_map_samples_past_the_frame_edge_using_origin() {
+    let (mut pixels, mut space) = stripes();
+    // Layer shifted right by +6 px on an 8 px canvas, reading an 8 px wide map
+    // whose unclipped buffer starts at grid x = 6 (origin = [6, 0]).
+    let mut map = Pixels::transparent(8, 1);
+    map.data_mut().fill([1.0, 0.5, 0.0, 1.0]);
+    space.transform = Affine::translate((6.0, 0.0));
+    space.bounds = Some(Rect::new(0.0, 0.0, 4.0, 1.0));
+    space.input = Some(Input {
+        drawn: crate::effect::Drawing::Cpu(map),
+        bounds: Some(Rect::new(0.0, 0.0, 8.0, 1.0)),
+        origin: [6.0, 0.0],
+    });
+    // Put a stripe pattern at grid x = 6..8 (layer x = 0..2).
+    pixels.data_mut().fill([0.0; 4]);
+    pixels.data_mut()[6] = [1.0, 0.0, 0.0, 1.0];
+    pixels.data_mut()[7] = [0.0, 1.0, 0.0, 1.0];
+    let values = [
+        Number(1.0),
+        Number(1.0),
+        Choice(0),
+        Choice(0),
+        Choice(0),
+        Choice(0),
+    ];
+    displacement_map(&mut pixels, &values, &space);
+    // Grid x = 6 maps to layer x = 0 -> map x = 2 -> grid x = 8 - origin 6 = 2 (in-bounds red -> reads x = 7 green).
+    assert_eq!(pixels.get(6, 0), [0.0, 1.0, 0.0, 1.0]);
+}
+
+#[test]
+fn a_map_reaches_its_centred_box_the_stretched_layer_or_everywhere_tiled() {
+    let layer = Rect::new(0.0, 0.0, 1080.0, 1920.0);
+    let map = Rect::new(0.0, 0.0, 1920.0, 1080.0);
+    assert_eq!(
+        Lay::Center.reach(layer, map),
+        Some(Rect::new(-420.0, 420.0, 1500.0, 1500.0))
+    );
+    assert_eq!(Lay::Stretch.reach(layer, map), Some(layer));
+    assert_eq!(Lay::Tile.reach(layer, map), None);
+    // An empty map tiles nothing: it lies, and reaches, as a centred one.
+    let empty = Rect::new(10.0, 10.0, 10.0, 30.0);
+    assert_eq!(
+        Lay::Tile.reach(layer, empty),
+        Some(Rect::new(540.0, 950.0, 540.0, 970.0))
+    );
 }
 
 /// The values of a lens of `degrees` about `center`, removing the lens
@@ -426,11 +671,13 @@ fn framed() -> (Pixels, Space) {
     let space = Space {
         transform: Affine::IDENTITY,
         bounds: Some(Rect::new(16.0, 16.0, 80.0, 80.0)),
+        frame: None,
         input: None,
         time: 0.0,
         sound: None,
         outline: None,
         totals: Vec::new(),
+        original: None,
     };
     (pixels, space)
 }
@@ -483,4 +730,808 @@ fn a_warp_bends_a_side_through_its_handles() {
     // Handles moved up and down move no point across.
     let [r, _, _, a] = pixels.get(16, 50);
     assert!((r / a * 96.0 - 16.5).abs() < 1e-3, "{}", r / a * 96.0);
+}
+
+#[test]
+fn round_lens_share_at_full_convergence_wraps_a_ball_by_arc_length() {
+    for i in 0..=20 {
+        let s = i as f32 / 20.0;
+        assert!((RoundLens::source_share(s, 1.0) - s.asin()).abs() < 1e-6);
+        // None bends nothing.
+        assert_eq!(RoundLens::source_share(s, 0.0), s);
+    }
+    // The rim shows the layer a quarter turn of the ball out.
+    let rim = RoundLens::source_share(1.0, 1.0);
+    assert!((rim - std::f32::consts::FRAC_PI_2).abs() < 1e-6);
+}
+
+#[test]
+fn round_lens_keeps_the_middle_at_the_layers_size_whatever_its_convergence() {
+    // The `.aep` lens at Size 500 over the Gradient Backgrounds
+    // element leaves the frame as it was (D156): near its centre a lens
+    // draws the layer at its own size, so a large lens barely moves it.
+    let small = 1e-3;
+    for convergence in [-2.0, -1.5, -1.0, -0.3, 0.0, 0.4, 1.0] {
+        assert_eq!(RoundLens::source_share(0.0, convergence), 0.0);
+        let slope = RoundLens::source_share(small, convergence) / small;
+        assert!((slope - 1.0).abs() < 1e-3, "{convergence}: {slope}");
+    }
+}
+
+#[test]
+fn round_lens_share_never_folds() {
+    for convergence in [-2.0, -1.7, -1.0, -0.4, 0.0, 0.3, 0.5, 1.0] {
+        let shares: Vec<f32> = (0..=200)
+            .map(|i| RoundLens::source_share(i as f32 / 200.0, convergence))
+            .collect();
+        assert!(
+            shares.windows(2).all(|w| w[1] > w[0]),
+            "{convergence} folds"
+        );
+        // Out of range shares hold at the ends.
+        assert_eq!(RoundLens::source_share(-1.0, convergence), 0.0);
+        assert_eq!(
+            RoundLens::source_share(2.0, convergence),
+            RoundLens::source_share(1.0, convergence)
+        );
+    }
+}
+
+#[test]
+fn round_lens_gathers_above_zero_and_spreads_below_by_its_strength() {
+    let half = |c: f32| RoundLens::source_share(0.5, c);
+    // Above 0 a point reads the layer farther out: more of it is gathered
+    // into the disc; below, nearer.
+    assert!(half(1.0) > half(0.5) && half(0.5) > half(0.0));
+    assert!(half(-2.0) < half(-1.0) && half(-1.0) < half(-0.5) && half(-0.5) < half(0.0));
+    assert!((half(1.0) - 0.5f32.asin()).abs() < 1e-6);
+    assert!((half(-1.0) - 0.5f32.sin()).abs() < 1e-6);
+    assert!((half(-2.0) - 0.5f32.sin().sin()).abs() < 1e-6);
+    // Half way to 1 is half way between none and the ball.
+    assert!((half(0.5) - (0.5 + 0.5f32.asin()) / 2.0).abs() < 1e-6);
+}
+
+#[test]
+fn round_lens_reads_along_each_ray_and_nothing_outside_its_disc() {
+    let plan = RoundLens {
+        center: [32.0, 32.0],
+        radius: 20.0,
+        convergence: 1.0,
+    };
+    // 10 px right, half the radius: asin(½) = π/6 radii right.
+    let [x, y] = plan.source([42.0, 32.0]).unwrap();
+    let want = 32.0 + 20.0 * std::f32::consts::FRAC_PI_6;
+    assert!(
+        (x - want).abs() < 1e-4 && (y - 32.0).abs() < 1e-6,
+        "{x} {y}"
+    );
+    // Up and left by 6 and 8, along the same ray.
+    let [x, y] = plan.source([26.0, 24.0]).unwrap();
+    let scale = 0.5f32.asin() / 0.5;
+    assert!((x - (32.0 - 6.0 * scale)).abs() < 1e-4, "{x}");
+    assert!((y - (32.0 - 8.0 * scale)).abs() < 1e-4, "{y}");
+    assert_eq!(plan.source([32.0, 32.0]), Some([32.0, 32.0]));
+    // On and beyond the rim, nothing.
+    assert_eq!(plan.source([52.0, 32.0]), None);
+    assert_eq!(plan.source([60.0, 60.0]), None);
+    // No radius, no lens and nothing at all.
+    let gone = RoundLens {
+        radius: 0.0,
+        ..plan
+    };
+    assert_eq!(gone.source([32.0, 32.0]), None);
+}
+
+#[test]
+fn round_lens_draws_its_disc_and_clears_the_rest() {
+    let (mut pixels, space) = ramps();
+    round_lens(
+        &mut pixels,
+        &[Number(16.0), At([32.0, 32.0]), Number(1.0)],
+        &space,
+    );
+    let plan = RoundLens {
+        center: [32.0, 32.0],
+        radius: 16.0,
+        convergence: 1.0,
+    };
+    assert!(near(
+        read_at(&pixels, 40, 30),
+        plan.source([40.5, 30.5]).unwrap()
+    ));
+    assert!(near(
+        read_at(&pixels, 25, 36),
+        plan.source([25.5, 36.5]).unwrap()
+    ));
+    for (x, y) in [(0, 0), (50, 32), (32, 50), (63, 63)] {
+        assert_eq!(pixels.get(x, y), [0.0; 4], "{x} {y}");
+    }
+    // At no convergence the disc is the layer as it was.
+    let (mut flat, space) = ramps();
+    let before = flat.clone();
+    round_lens(
+        &mut flat,
+        &[Number(16.0), At([32.0, 32.0]), Number(0.0)],
+        &space,
+    );
+    assert_eq!(flat.get(36, 30), before.get(36, 30));
+}
+
+#[test]
+fn round_lens_plan_reads_its_radius_in_px_whatever_the_grid() {
+    // The radius is the layer's px the import worked out, not a share of
+    // the grid it runs on: the same on a grid of any size.
+    assert_eq!(
+        round_lens_plan(&[Number(7680.0), At([12.0, -4.0]), Number(-1.5)]),
+        RoundLens {
+            center: [12.0, -4.0],
+            radius: 7680.0,
+            convergence: -1.5,
+        }
+    );
+    // The defaults: no radius, so nothing shows, bending as a ball.
+    let effect = Effect::new("lens", &[]).unwrap();
+    assert_eq!(effect.values()[0], Number(0.0));
+    assert_eq!(effect.values()[2], Number(1.0));
+}
+
+#[test]
+fn a_size_500_lens_leaves_no_clear_px_in_a_layer_that_fills_the_frame() {
+    // Size 500 on a 3,840 px wide `.aep` layer: a radius of 9,600
+    // px, its centre low and off to the side, over an opaque layer that
+    // fills the 96 by 54 grid seen at a fortieth of its size. The lens
+    // gathers the layer from up to some px past the grid; it reads the
+    // grid's edge there, so every px stays opaque (D156).
+    let mut pixels = Pixels::made(96, 54, |i| {
+        let x = (i % 96) as f32 / 96.0;
+        [x, 0.5, 1.0 - x, 1.0]
+    });
+    let space = Space {
+        transform: Affine::scale(1.0 / 40.0),
+        bounds: None,
+        frame: None,
+        input: None,
+        time: 0.0,
+        sound: None,
+        outline: None,
+        totals: Vec::new(),
+        original: None,
+    };
+    round_lens(
+        &mut pixels,
+        &[Number(9600.0), At([3034.0, 1833.0]), Number(1.0)],
+        &space,
+    );
+    let clear = pixels.data().iter().filter(|p| p[3] < 1.0 - 1e-6).count();
+    assert_eq!(clear, 0, "{clear} px are not opaque");
+    // Linear in the radius: at a fifth of it, Size 100, the disc no
+    // longer covers the far corner, and that corner is cleared.
+    let mut small = Pixels::made(96, 54, |_| [0.5, 0.5, 0.5, 1.0]);
+    round_lens(
+        &mut small,
+        &[Number(1920.0), At([3034.0, 1833.0]), Number(1.0)],
+        &space,
+    );
+    assert_eq!(small.get(0, 0), [0.0; 4]);
+    assert_eq!(small.get(95, 53)[3], 1.0);
+}
+
+#[test]
+fn wave_warp_zero_height_leaves_pixels_unchanged() {
+    let mut pixels = Pixels::made(16, 16, |i| {
+        let x = (i % 16) as f32 / 15.0;
+        let y = (i / 16) as f32 / 15.0;
+        [x, y, 0.5, 1.0]
+    });
+    let before = pixels.clone();
+    let space = Space {
+        transform: Affine::IDENTITY,
+        bounds: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
+        frame: None,
+        input: None,
+        time: 0.25,
+        sound: None,
+        outline: None,
+        totals: Vec::new(),
+        original: None,
+    };
+    wave_warp(
+        &mut pixels,
+        &[
+            Number(0.0),
+            Number(10.0),
+            Number(90.0),
+            Number(1.0),
+            Number(0.0),
+            Choice(0),
+            Choice(0),
+        ],
+        &space,
+    );
+    assert_eq!(pixels.data(), before.data());
+}
+
+#[test]
+fn wave_warp_sine_shifts_vertically_at_default_direction_and_advances_with_time() {
+    // Horizontal bar across y = 16; direction = 90 sends waves along x and shifts y.
+    let mut pixels = Pixels::made(32, 32, |i| {
+        let y = i / 32;
+        if y == 16 { [1.0; 4] } else { [0.0; 4] }
+    });
+    let mut space = Space {
+        transform: Affine::IDENTITY,
+        bounds: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+        frame: None,
+        input: None,
+        time: 0.0,
+        sound: None,
+        outline: None,
+        totals: Vec::new(),
+        original: None,
+    };
+    // width = 16, height = 8 (half = 4 px), center = 16 -> at x = 20 (along = +4, cycle = +0.25), sin = +1,
+    // backward maps y from y - 4, so the bar at y = 16 appears at y = 20.
+    let mut at_t0 = pixels.clone();
+    wave_warp(
+        &mut at_t0,
+        &[
+            Number(8.0),
+            Number(16.0),
+            Number(90.0),
+            Number(1.0),
+            Number(0.0),
+            Choice(0),
+            Choice(0),
+        ],
+        &space,
+    );
+    assert!(at_t0.get(20, 20)[0] > 0.9);
+    assert!(at_t0.get(12, 12)[0] > 0.9);
+
+    // Advancing time by 0.5 cycles (speed = 1, time = 0.5) flips the wave sign.
+    space.time = 0.5;
+    wave_warp(
+        &mut pixels,
+        &[
+            Number(8.0),
+            Number(16.0),
+            Number(90.0),
+            Number(1.0),
+            Number(0.0),
+            Choice(0),
+            Choice(0),
+        ],
+        &space,
+    );
+    assert!(pixels.get(20, 12)[0] > 0.9);
+    assert!(pixels.get(12, 20)[0] > 0.9);
+    assert!(crate::effect::READS_TIME.contains(&"wave-warp"));
+}
+
+#[test]
+fn wave_warp_pinning_keeps_pinned_edges_fixed() {
+    let bounds = Rect::new(0.0, 0.0, 100.0, 100.0);
+    assert_eq!(WavePinning::None.weight([0.0, 0.0], bounds, 20.0), 1.0);
+    assert_eq!(WavePinning::All.weight([0.0, 50.0], bounds, 20.0), 0.0);
+    assert_eq!(WavePinning::All.weight([50.0, 0.0], bounds, 20.0), 0.0);
+    assert_eq!(WavePinning::All.weight([50.0, 50.0], bounds, 20.0), 1.0);
+    assert_eq!(WavePinning::Left.weight([0.0, 50.0], bounds, 20.0), 0.0);
+    assert_eq!(WavePinning::Left.weight([99.5, 50.0], bounds, 20.0), 1.0);
+    assert_eq!(WavePinning::Right.weight([100.0, 50.0], bounds, 20.0), 0.0);
+    assert_eq!(WavePinning::Top.weight([50.0, 0.0], bounds, 20.0), 0.0);
+    assert_eq!(WavePinning::Bottom.weight([50.0, 100.0], bounds, 20.0), 0.0);
+    assert_eq!(
+        WavePinning::LeftRight.weight([50.0, 0.0], bounds, 20.0),
+        1.0
+    );
+    assert_eq!(
+        WavePinning::LeftRight.weight([0.0, 50.0], bounds, 20.0),
+        0.0
+    );
+    assert_eq!(
+        WavePinning::TopBottom.weight([0.0, 50.0], bounds, 20.0),
+        1.0
+    );
+    assert_eq!(
+        WavePinning::TopBottom.weight([50.0, 0.0], bounds, 20.0),
+        0.0
+    );
+}
+
+#[test]
+fn wave_warp_shapes_are_bounded_and_deterministic() {
+    let shapes = [
+        WaveShape::Sine,
+        WaveShape::Square,
+        WaveShape::Triangle,
+        WaveShape::Sawtooth,
+        WaveShape::Circle,
+        WaveShape::Semicircle,
+        WaveShape::Unpinned,
+        WaveShape::Noise,
+        WaveShape::SmoothNoise,
+    ];
+    for shape in shapes {
+        for step in -10..=20 {
+            let c = step as f32 * 0.13;
+            let v1 = shape.sample(c);
+            let v2 = shape.sample(c);
+            assert_eq!(v1, v2);
+            assert!(
+                (-1.0001..=1.0001).contains(&v1),
+                "{shape:?} at {c} produced {v1}"
+            );
+        }
+    }
+    assert_eq!(WaveShape::Square.sample(0.25), 1.0);
+    assert_eq!(WaveShape::Square.sample(0.75), -1.0);
+    assert!((WaveShape::Triangle.sample(0.25) - 1.0).abs() < 1e-6);
+    assert!((WaveShape::Triangle.sample(0.75) + 1.0).abs() < 1e-6);
+}
+
+#[test]
+fn a_layer_without_a_box_meets_the_canvas_it_sits_on_not_the_grid() {
+    // A shape layer moved 3 px across inside a 100 px composition that
+    // lands 40 px across: its box is the composition's canvas, seen from
+    // the layer, wherever the grid the effect runs on lies.
+    let space = Space {
+        transform: Affine::translate((43.0, 0.0)),
+        frame: Some(Rect::new(-3.0, 0.0, 97.0, 50.0)),
+        ..Space::default()
+    };
+    assert_eq!(
+        distortion_box(&space, 200, 50),
+        Rect::new(-3.0, 0.0, 97.0, 50.0)
+    );
+    // Its own box comes first; with neither, the grid seen from the layer.
+    let boxed = Space {
+        bounds: Some(Rect::new(0.0, 0.0, 10.0, 10.0)),
+        ..space.clone()
+    };
+    assert_eq!(
+        distortion_box(&boxed, 200, 50),
+        Rect::new(0.0, 0.0, 10.0, 10.0)
+    );
+    let bare = Space {
+        frame: None,
+        ..space
+    };
+    assert_eq!(
+        distortion_box(&bare, 200, 50),
+        Rect::new(-43.0, 0.0, 157.0, 50.0)
+    );
+}
+
+#[test]
+fn ripple_zero_radius_is_noop_and_positive_radius_displaces_with_time() {
+    assert!(crate::effect::READS_TIME.contains(&"ripple"));
+    let base = Pixels::made(64, 64, |i| {
+        let (x, y) = (i % 64, i / 64);
+        let c = if (x / 8 + y / 8) % 2 == 0 { 0.9 } else { 0.1 };
+        [c, c, c, 1.0]
+    });
+    let space0 = Space {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        time: 0.0,
+        ..Space::default()
+    };
+    let space1 = Space {
+        time: 0.25,
+        ..space0.clone()
+    };
+    // Radius 0 leaves pixels bit-identical.
+    let mut noop = base.clone();
+    ripple(
+        &mut noop,
+        &[
+            ParamValue::Number(0.0),
+            ParamValue::Point([32.0, 32.0]),
+            ParamValue::Number(2.0),
+            ParamValue::Number(12.0),
+            ParamValue::Number(30.0),
+            ParamValue::Number(0.0),
+            ParamValue::Choice(0),
+        ],
+        &space0,
+    );
+    assert_eq!(noop, base);
+
+    for mode in [0u8, 1u8] {
+        let mut a = base.clone();
+        let mut b = base.clone();
+        let vals = [
+            ParamValue::Number(80.0),
+            ParamValue::Point([32.0, 32.0]),
+            ParamValue::Number(2.0),
+            ParamValue::Number(12.0),
+            ParamValue::Number(30.0),
+            ParamValue::Number(0.0),
+            ParamValue::Choice(mode),
+        ];
+        ripple(&mut a, &vals, &space0);
+        ripple(&mut b, &vals, &space1);
+        assert_ne!(a, base, "mode {mode} should displace");
+        assert_ne!(a, b, "mode {mode} should animate over time");
+    }
+}
+
+#[test]
+fn scatter_zero_is_noop_and_positive_amount_scatters_deterministically() {
+    assert!(crate::effect::READS_TIME.contains(&"pixel-scatter"));
+    let base = Pixels::made(48, 48, |i| {
+        let (x, y) = (i % 48, i / 48);
+        let c = if x < 24 && y < 24 { 1.0 } else { 0.0 };
+        [c, c, c, 1.0]
+    });
+    let space0 = Space {
+        bounds: Some(Rect::new(0.0, 0.0, 48.0, 48.0)),
+        time: 0.0,
+        ..Space::default()
+    };
+    let space1 = Space {
+        time: 0.5,
+        ..space0.clone()
+    };
+    let mut noop = base.clone();
+    scatter(
+        &mut noop,
+        &[
+            ParamValue::Number(0.0),
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
+        ],
+        &space0,
+    );
+    assert_eq!(noop, base);
+
+    let mut fixed0 = base.clone();
+    let mut fixed1 = base.clone();
+    let vals_fixed = [
+        ParamValue::Number(10.0),
+        ParamValue::Choice(0),
+        ParamValue::Choice(0),
+    ];
+    scatter(&mut fixed0, &vals_fixed, &space0);
+    scatter(&mut fixed1, &vals_fixed, &space1);
+    assert_ne!(fixed0, base);
+    assert_eq!(fixed0, fixed1, "randomize=off must stay fixed across time");
+
+    let mut rand0 = base.clone();
+    let mut rand1 = base.clone();
+    let vals_rand = [
+        ParamValue::Number(10.0),
+        ParamValue::Choice(0),
+        ParamValue::Choice(1),
+    ];
+    scatter(&mut rand0, &vals_rand, &space0);
+    scatter(&mut rand1, &vals_rand, &space1);
+    assert_ne!(rand0, rand1, "randomize=on must change with time");
+    // Edge pixels stay opaque (clamped inside the layer box, never pulling transparent outside).
+    assert!(fixed0.data().iter().all(|p| p[3] > 0.99));
+}
+
+#[test]
+fn twirl_zero_angle_is_noop_and_positive_angle_twists_interior_only() {
+    let base = Pixels::made(64, 64, |i| {
+        let (x, y) = (i % 64, i / 64);
+        let c = if x < 32 { 0.9 } else { 0.1 };
+        [c, if y < 32 { 0.8 } else { 0.2 }, 0.5, 1.0]
+    });
+    let space = Space {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        ..Space::default()
+    };
+    let mut noop = base.clone();
+    twirl(
+        &mut noop,
+        &[
+            ParamValue::Number(0.0),
+            ParamValue::Number(50.0),
+            ParamValue::Point([32.0, 32.0]),
+        ],
+        &space,
+    );
+    assert_eq!(noop, base);
+
+    let mut twisted = base.clone();
+    twirl(
+        &mut twisted,
+        &[
+            ParamValue::Number(90.0),
+            ParamValue::Number(40.0),
+            ParamValue::Point([32.0, 32.0]),
+        ],
+        &space,
+    );
+    assert_ne!(twisted, base);
+    // Corner pixel (0, 0) lies outside radius 40% and must stay unchanged.
+    assert_eq!(twisted.data()[0], base.data()[0]);
+}
+
+#[test]
+fn scale_wipe_zero_is_noop_and_positive_stretch_leaves_behind_half_unchanged() {
+    let base = Pixels::made(64, 64, |i| {
+        let (x, y) = (i % 64, i / 64);
+        [x as f32 / 63.0, y as f32 / 63.0, 0.5, 1.0]
+    });
+    let space = Space {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        ..Space::default()
+    };
+    let mut noop = base.clone();
+    scale_wipe(
+        &mut noop,
+        &[
+            ParamValue::Number(0.0),
+            ParamValue::Point([32.0, 32.0]),
+            ParamValue::Number(90.0),
+        ],
+        &space,
+    );
+    assert_eq!(noop, base);
+
+    // Direction 90 deg = right (+x): pixels with x <= 32 stay unchanged, x > 32 stretch.
+    let mut wiped = base.clone();
+    scale_wipe(
+        &mut wiped,
+        &[
+            ParamValue::Number(4.0),
+            ParamValue::Point([32.0, 32.0]),
+            ParamValue::Number(90.0),
+        ],
+        &space,
+    );
+    assert_eq!(wiped.data()[32 * 64 + 10], base.data()[32 * 64 + 10]);
+    assert_ne!(wiped.data()[32 * 64 + 55], base.data()[32 * 64 + 55]);
+}
+
+#[test]
+fn tiler_repeats_layer_at_half_scale() {
+    let base = Pixels::made(64, 64, |i| {
+        let (x, y) = (i % 64, i / 64);
+        if x < 32 && y < 32 {
+            [1.0, 0.0, 0.0, 1.0]
+        } else {
+            [0.0, 0.0, 1.0, 1.0]
+        }
+    });
+    let space = Space {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        ..Space::default()
+    };
+    let mut noop = base.clone();
+    tiler(
+        &mut noop,
+        &[
+            ParamValue::Number(1.0),
+            ParamValue::Point([32.0, 32.0]),
+            ParamValue::Number(0.0),
+        ],
+        &space,
+    );
+    assert_eq!(noop, base);
+
+    let mut tiled = base.clone();
+    tiler(
+        &mut tiled,
+        &[
+            ParamValue::Number(0.5),
+            ParamValue::Point([0.0, 0.0]),
+            ParamValue::Number(0.0),
+        ],
+        &space,
+    );
+    // At scale 0.5 about (0, 0), quadrant (32..48, 32..48) wraps into (0..32, 0..32) red!
+    assert!(tiled.data()[38 * 64 + 38][0] > 0.9);
+}
+
+#[test]
+fn sphere_map_projects_inside_radius_and_clears_outside() {
+    let base = Pixels::made(64, 64, |i| {
+        let (x, y) = (i % 64, i / 64);
+        [x as f32 / 63.0, y as f32 / 63.0, 0.8, 1.0]
+    });
+    let space = Space {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        ..Space::default()
+    };
+    let mut cleared = base.clone();
+    let zero_vals = [
+        ParamValue::Number(0.0),
+        ParamValue::Point([32.0, 32.0]),
+        ParamValue::Number(0.0),
+        ParamValue::Number(0.0),
+        ParamValue::Number(0.0),
+        ParamValue::Number(1.0),
+        ParamValue::Color(crate::Color::WHITE),
+        ParamValue::Number(45.0),
+        ParamValue::Number(0.0),
+        ParamValue::Number(0.2),
+        ParamValue::Number(0.8),
+        ParamValue::Number(0.0),
+        ParamValue::Number(0.5),
+        ParamValue::Number(0.5),
+        ParamValue::Choice(0),
+    ];
+    sphere_map(&mut cleared, &zero_vals, &space);
+    assert!(cleared.data().iter().all(|p| p[3] == 0.0));
+
+    let mut lit = base.clone();
+    let mut vals = zero_vals;
+    vals[0] = ParamValue::Number(20.0);
+    sphere_map(&mut lit, &vals, &space);
+    // Corner (0, 0) lies outside radius 20 and becomes transparent; centre (32, 32) is opaque and lit.
+    assert_eq!(lit.data()[0][3], 0.0);
+    assert!(lit.data()[32 * 64 + 32][3] > 0.99);
+    assert!(lit.data()[32 * 64 + 32][2] > 0.1);
+
+    let mut rotated = base.clone();
+    vals[3] = ParamValue::Number(90.0);
+    sphere_map(&mut rotated, &vals, &space);
+    assert_ne!(rotated, lit);
+}
+
+#[test]
+fn shape_warp_bulge_pinches_corners_inward_inside_layer_box() {
+    let base = Pixels::made(64, 64, |_| [0.8, 0.4, 0.2, 1.0]);
+    let space = Space {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        ..Space::default()
+    };
+    let mut bulged = base.clone();
+    shape_warp(
+        &mut bulged,
+        &[
+            ParamValue::Number(1.0),
+            ParamValue::Number(0.0),
+            ParamValue::Number(0.0),
+            ParamValue::Choice(4), // bulge
+            ParamValue::Choice(0), // horizontal
+        ],
+        &space,
+    );
+    // Corner (0, 0) pinches inward and becomes transparent; middle of top edge (32, 0) stays opaque.
+    assert_eq!(bulged.data()[0][3], 0.0);
+    assert!(bulged.data()[32][3] > 0.99);
+}
+
+#[test]
+fn pixel_polly_passes_through_before_start_time_and_scatters_after() {
+    let base = Pixels::made(64, 64, |_| [0.3, 0.6, 0.9, 1.0]);
+    let vals = [
+        ParamValue::Number(80.0),
+        ParamValue::Number(1.0),
+        ParamValue::Number(90.0),
+        ParamValue::Point([32.0, 32.0]),
+        ParamValue::Number(0.2),
+        ParamValue::Number(0.2),
+        ParamValue::Number(16.0),
+        ParamValue::Number(0.5),
+        ParamValue::Choice(0),
+    ];
+    let before = Space {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        time: 0.4,
+        ..Space::default()
+    };
+    let mut intact = base.clone();
+    pixel_polly(&mut intact, &vals, &before);
+    assert_eq!(intact, base);
+
+    let after = Space {
+        time: 0.55,
+        ..before
+    };
+    let mut shattered = base.clone();
+    pixel_polly(&mut shattered, &vals, &after);
+    assert_ne!(shattered, base);
+    // Some pixels opened up between flying shards, while shards remain visible.
+    let transparent = shattered.data().iter().filter(|p| p[3] == 0.0).count();
+    let opaque = shattered.data().iter().filter(|p| p[3] > 0.5).count();
+    assert!(
+        transparent > 100 && opaque > 100,
+        "t={transparent} o={opaque}"
+    );
+}
+
+/// The column `ramps` shows at row `y`'s middle pixel after a marilyn bender
+/// up the column x = 32 from `base_y` to `top_y`, minus the column's own.
+fn marilyn_shift(amount: f32, base_y: f32, top_y: f32, proportional: u8, y: i64) -> f32 {
+    let (mut pixels, space) = ramps();
+    let values = [
+        Number(amount),
+        At([32.0, top_y]),
+        At([32.0, base_y]),
+        Choice(1),
+        Choice(proportional),
+    ];
+    bender(&mut pixels, &values, &space);
+    32.5 - read_at(&pixels, 32, y)[0]
+}
+
+#[test]
+fn a_marilyn_bender_lifts_the_middle_of_its_spine_ten_px_a_unit_and_rests_at_its_ends() {
+    // Spine from y 60 up to y 10: row 35 (its middle at 35.5) is the most
+    // bent, sin²(π · 0.49) of 0.5 · 10 px.
+    let middle = marilyn_shift(0.5, 60.0, 10.0, 0, 35);
+    assert!(
+        (middle - 5.0 * (std::f32::consts::PI * 0.49).sin().powi(2)).abs() < 1e-3,
+        "{middle}"
+    );
+    // A quarter of the way up (row 47, its middle at 47.5) the row moves
+    // half as far: sin²(π/4) = 1/2.
+    let quarter = marilyn_shift(0.5, 60.0, 10.0, 0, 47);
+    assert!((quarter - 2.5).abs() < 1e-3, "{quarter}");
+    // Next to either end and past them the rows stay where they are.
+    assert!(marilyn_shift(0.5, 60.0, 10.0, 0, 59).abs() < 0.05);
+    assert!(marilyn_shift(0.5, 60.0, 10.0, 0, 62).abs() < 1e-4);
+    assert!(marilyn_shift(0.5, 60.0, 10.0, 0, 5).abs() < 1e-4);
+}
+
+#[test]
+fn a_bender_moves_as_far_on_a_short_spine_unless_it_is_proportional() {
+    // A spine 20 px long bends its middle as far as one 50 px long.
+    let short = marilyn_shift(0.5, 45.0, 25.0, 0, 35);
+    assert!(
+        (short - 5.0 * (std::f32::consts::PI * 0.475).sin().powi(2)).abs() < 1e-3,
+        "{short}"
+    );
+    // Proportional, it scales by the spine's length over 100 px.
+    let scaled = marilyn_shift(0.5, 45.0, 25.0, 1, 35);
+    assert!((scaled - short * 0.2).abs() < 1e-3, "{scaled}");
+}
+
+#[test]
+fn card_wipe_camera_distance_scales_and_yaw_foreshortens_in_perspective() {
+    let base = Pixels::made(64, 64, |i| {
+        let (x, y) = (i % 64, i / 64);
+        [x as f32 / 63.0, y as f32 / 63.0, 0.5, 1.0]
+    });
+    let space = Space {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        ..Space::default()
+    };
+    let make_vals = |completion: f32, dist: f32, rx: f32, ry: f32, rz: f32| {
+        [
+            ParamValue::Number(completion),
+            ParamValue::Number(0.5),
+            ParamValue::Number(4.0),
+            ParamValue::Number(4.0),
+            ParamValue::Number(1.0),
+            ParamValue::Number(0.0),
+            ParamValue::Number(0.0),
+            ParamValue::Number(dist),
+            ParamValue::Number(rx),
+            ParamValue::Number(ry),
+            ParamValue::Number(rz),
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
+            ParamValue::Choice(0),
+        ]
+    };
+
+    // Identity camera at completion 0 is bit-identical.
+    let mut noop = base.clone();
+    card_wipe(&mut noop, &make_vals(0.0, 2.0, 0.0, 0.0, 0.0), &space);
+    assert_eq!(noop, base);
+
+    // Camera distance 4 (2x focal length 2) shrinks the card plane to half size about the center.
+    let mut zoomed = base.clone();
+    card_wipe(&mut zoomed, &make_vals(0.0, 4.0, 0.0, 0.0, 0.0), &space);
+    assert_eq!(zoomed.get(8, 32)[3], 0.0);
+    assert_eq!(zoomed.get(55, 32)[3], 0.0);
+    assert!(zoomed.get(32, 32)[3] > 0.99);
+    assert!(zoomed.get(20, 32)[3] > 0.99);
+    assert!(zoomed.get(44, 32)[3] > 0.99);
+
+    // Negative Y camera rotation orbits left, making the left side closer (taller) than the right.
+    let mut yawed = base.clone();
+    card_wipe(&mut yawed, &make_vals(0.0, 2.5, 0.0, -30.0, 0.0), &space);
+    let col_height = |x: i64| -> usize { (0..64).filter(|&y| yawed.get(x, y)[3] > 0.5).count() };
+    let left_h = col_height(18);
+    let right_h = col_height(46);
+    assert!(
+        left_h > right_h && right_h > 0,
+        "expected left height ({left_h}) > right height ({right_h}) under negative camera Y yaw"
+    );
 }

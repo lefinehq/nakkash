@@ -1,0 +1,4 @@
+{"nakkash":1,"dur":"10f",
+"layers":[
+{"id":"l0","shapes":[{"group":[{"group":[{"ellipse":[100,1]},{"repeater":3,"scale":[-99,-2]}]},{"expand":9},{"gradient-stroke":[{"stop":"#FFFFFF"}],"dash-3":0.6}]}]}
+]}

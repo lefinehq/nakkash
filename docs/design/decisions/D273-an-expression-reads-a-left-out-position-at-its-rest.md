@@ -1,0 +1,13 @@
+### D273. An expression reads a left-out position at its rest
+
+**Status:** accepted, 2026-12-20.
+
+**Context.** Expressions are baked at import ([D38](D038-expressions-are-baked-at-import.md)). The bake host gives an expression a layer's transform properties, and when the project leaves one out it adds the rest value the map writes for it: a position at the composition's centre. A project can store a layer's `ADBE Position_0` and `ADBE Position_1` parts (here at 0) and still leave `ADBE Position` out. The parts are separated streams only when the position carries the separated flag, and a position that is left out carries no flag. The map reads it that way and places the layer at the centre. The bake host read it the other way. It took the stored parts as the position, gave no rest, and so `transform.position` read nothing and fell back to (0, 0). `toComp`, `fromComp`, `toWorld` and `fromWorld` on that layer, or on any layer parented to it, then missed the composition's centre.
+
+m566 ("Boxed Glitch Titles") shows it. Each title box is a shape layer parented to its text layer, and the text layer stores only the parts. The box's gradient ramp places its points with `thisLayer.toComp(value) + …`. The points were baked about 955 px left of and 575 px above where they belong. The ramp's whole box then fell past its start, so every box drew flat pink instead of going from purple to pink.
+
+**Decision.** In the bake host a transform property counts as stored only when the project stores that property itself. A position the project leaves out gets its rest at the composition's centre, as the map writes it, whatever parts are stored beside it. A separated position is stored as `ADBE Position` with its flag, so it is still read from its parts. The rest is added for reading alone, so it is an aid ([D199](D199-random-seeds-count-only-stored-nodes.md)): it moves no random seed.
+
+**Why.** The bake and the map must place a layer in the same spot. Otherwise an expression that measures one layer against another bakes values for a scene that is not the one we draw.
+
+**Consequences.** m566 all frames content error 0.1111 → 0.0292, settled 0.1266 → 0.0345, against the wave branch before the change on this Mac. Of the 198 samples, only m566 imports a different scene. A first version counted the rest as a stored node. It moved the seeds of the `wiggle` and `random` expressions after it, and m846 (0.0751 → 0.0794), m797 and m591 drew other noise; as an aid it leaves them as they were. A unit test (`to_comp_reads_a_left_out_position_at_its_rest_beside_stored_parts`) holds `toComp` on such a layer at the composition's centre.

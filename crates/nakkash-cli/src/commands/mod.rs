@@ -4,19 +4,29 @@
 pub mod at;
 pub mod batch;
 pub mod bench;
+pub mod brief;
 pub mod check;
+pub mod codecs;
+pub mod compact;
 pub mod diff;
 pub mod edit;
 pub mod export;
 pub mod fidelity;
 pub mod fonts;
+pub mod frames;
+pub mod fuzz;
 pub mod import;
 pub mod inspect;
+pub mod instance;
 #[cfg(feature = "ml")]
 pub mod ml;
+pub mod probe;
+pub mod reduce;
 pub mod render;
 pub mod roles;
+pub mod skill;
 pub mod slots;
+pub mod trace;
 pub mod vary;
 
 use std::process::ExitCode;

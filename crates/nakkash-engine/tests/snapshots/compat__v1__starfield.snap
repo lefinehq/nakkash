@@ -1,0 +1,15 @@
+---
+source: crates/nakkash-engine/tests/compat.rs
+expression: meaning
+---
+frame 0: dc2255073edf2131
+  sky [1 0 0 1 0 0] 120,60 | 120,60 | 1,1 | 0 | 1 | 1
+  tinted [1 0 0 1 10 10] 60,60 | 50,50 | 1,1 | 0 | 1 | 1
+
+frame 11: e2bdfebe59ea0c8a
+  sky [1 0 0 1 0 0] 120,60 | 120,60 | 1,1 | 0 | 1 | 1
+  tinted [1 0 0 1 10 10] 60,60 | 50,50 | 1,1 | 0 | 1 | 1
+
+frame 23: da430cc4bdc0537a
+  sky [1 0 0 1 0 0] 120,60 | 120,60 | 1,1 | 0 | 1 | 1
+  tinted [1 0 0 1 10 10] 60,60 | 50,50 | 1,1 | 0 | 1 | 1

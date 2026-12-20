@@ -53,6 +53,7 @@ struct Params {
     v2: vec4<f32>,
     v3: vec4<f32>,
     v4: vec4<f32>,
+    v5: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> params: Params;
@@ -69,9 +70,8 @@ struct Params {
 // number of the triangle each pixel shows, one past its place, or 0.
 @group(0) @binding(5) var<storage, read> mesh: array<u32>;
 
-// `std::f32::consts::TAU` and `SQRT_2`.
+// `std::f32::consts::TAU`.
 const TURN: f32 = 6.2831855;
-const SQRT_2: f32 = 1.4142135;
 
 // The pixel an invocation draws, its column and row, or none past the
 // grid's end; the layer point at its centre, and how far the CPU's
@@ -370,6 +370,27 @@ fn mirror(@builtin(global_invocation_id) gid: vec3<u32>) {
     dst[p.i] = read_at(p, source);
 }
 
+// `spherize`. v0: the sphere's centre and radius. Inside the disc each
+// point shows the layer along the same ray from the centre, at
+// asin(d / r) / (pi / 2) of the radius; outside it the layer stays.
+@compute @workgroup_size(256)
+fn spherize(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let p = pixel_of(gid);
+    if p.i >= params.count {
+        return;
+    }
+    let center = params.v0.xy;
+    let radius = params.v0.z;
+    let d = p.at - center;
+    let distance = length(d);
+    var source = p.at;
+    if distance < radius && distance > 0.0 {
+        let share = asin(clamp(distance / radius, 0.0, 1.0)) / 1.5707964;
+        source = center + d * (share * radius / distance);
+    }
+    dst[p.i] = read_at(p, source);
+}
+
 // `polar_coordinates`. v0: the box's left, top, width and height; v1: its
 // middle, the share of the way each pixel goes. a: rings unroll.
 @compute @workgroup_size(256)
@@ -394,10 +415,10 @@ fn polar_coordinates(@builtin(global_invocation_id) gid: vec3<u32>) {
         let dx = x - middle.x;
         let dy = y - middle.y;
         let angle = wrapped(angle_of(-dx, -dy), TURN);
-        converted = vec2(left + width * angle / TURN, top + SQRT_2 * sqrt(dx * dx + dy * dy));
+        converted = vec2(left + width * angle / TURN, top + 2.0 * sqrt(dx * dx + dy * dy));
     } else {
         let angle = TURN * (x - left) / max(width, 1e-3);
-        let radius = (y - top) / SQRT_2;
+        let radius = (y - top) / 2.0;
         converted = vec2(middle.x - radius * sin(angle), middle.y - radius * cos(angle));
     }
     let source = vec2(x + (converted.x - x) * amount, y + (converted.y - y) * amount);
@@ -712,11 +733,14 @@ fn displacement_map(@builtin(global_invocation_id) gid: vec3<u32>) {
         return;
     }
     let x = p.at;
-    // The map's point for the layer's, as an offset from it (`Lay::point`).
+    // The map's point for the layer's, as an offset from it (`Lay::point`),
+    // and whether the map reaches it (`Lay::reach`, v5; tiled, everywhere).
     var shift = vec2(0.0);
+    var reached = true;
     switch params.c {
         case 1u: {
-            shift = on_grid(params.v2.xy + (x - params.v1.xy) * params.v1.zw);
+            shift = on_grid(params.v2.xy + (x - params.v1.xy) * params.v1.zw) + params.v0.zw;
+            reached = holds(params.v5, x);
         }
         case 2u: {
             let q = x - params.v4.xy;
@@ -724,18 +748,23 @@ fn displacement_map(@builtin(global_invocation_id) gid: vec3<u32>) {
             for (var k = 0; k < 2; k++) {
                 m[k] = wrapped(q[k], params.v2[k + 2]);
             }
-            shift = on_grid(m - q + params.v4.zw);
+            shift = on_grid(m - q + params.v4.zw) + params.v0.zw;
         }
         default: {
             shift = params.v0.zw;
+            reached = holds(params.v5, x);
         }
     }
-    let pixel = sample_map(p.x, p.y, shift + on_grid(p.rounded));
-    let most = params.v0.xy;
-    let d = vec2(
-        (level(params.a, pixel) - 0.5) * 2.0 * most.x,
-        (level(params.b, pixel) - 0.5) * 2.0 * most.y,
-    );
+    // Where the map does not reach, nothing moves.
+    var d = vec2(0.0);
+    if reached {
+        let pixel = sample_map(p.x, p.y, shift + on_grid(p.rounded));
+        let most = params.v0.xy;
+        d = vec2(
+            (level(params.a, pixel) - 0.5) * 2.0 * most.x,
+            (level(params.b, pixel) - 0.5) * 2.0 * most.y,
+        );
+    }
     var source = x + d;
     if params.d != 0u {
         for (var k = 0; k < 2; k++) {

@@ -1,0 +1,5 @@
+---
+source: crates/nakkash-eval/src/confine/../../tests/unit/confine/text.rs
+expression: "format!(\"{line}: {}\", refused.reason)"
+---
+2: the region calls `take` with 0 argument(s); the base region does not call it, and the table's pure `take` takes 1

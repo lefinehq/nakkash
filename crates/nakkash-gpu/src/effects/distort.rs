@@ -4,8 +4,8 @@
 use nakkash_raster::kurbo::{Point, Rect, Vec2};
 use nakkash_raster::{
     DisplacementMap, Distortion, LUMA, Lay, LensDistortion, MapLevel, Mirror, MotionTile,
-    PolarCoordinates, RepeatTile, Space, TURBULENCE_Y_SEED, Tiling, Turbulence, TurbulentDisplace,
-    WARP_PIECES, WarpMesh, Wrap, distortion_box,
+    PolarCoordinates, RepeatTile, Space, Spherize, TURBULENCE_Y_SEED, Tiling, Turbulence,
+    TurbulentDisplace, WARP_PIECES, WarpMesh, Wrap, distortion_box,
 };
 
 use crate::Gpu;
@@ -54,7 +54,7 @@ struct DistortParams {
     to: [f32; 4],
     origin: [f32; 4],
     inside: [f32; 4],
-    v: [[f32; 4]; 5],
+    v: [[f32; 4]; 6],
 }
 
 impl DistortParams {
@@ -85,7 +85,7 @@ impl DistortParams {
                 bounds.height() as f32,
             ],
             inside: inside(bounds),
-            v: [[0.0; 4]; 5],
+            v: [[0.0; 4]; 6],
         }
     }
 
@@ -213,6 +213,13 @@ impl Gpu {
             Distortion::Mirror(plan) => {
                 mirror(&mut p, plan);
                 "mirror"
+            }
+            Distortion::Spherize(plan) => {
+                if plan.radius <= 0.0 {
+                    return;
+                }
+                spherize(&mut p, plan);
+                "spherize"
             }
             Distortion::PolarCoordinates(plan) => {
                 polar_coordinates(&mut p, plan);
@@ -363,6 +370,11 @@ fn mirror(p: &mut DistortParams, plan: &Mirror) {
     p.v[0] = [plan.center[0], plan.center[1], plan.sin, plan.cos];
 }
 
+/// `distort::spherize`'s values.
+fn spherize(p: &mut DistortParams, plan: &Spherize) {
+    p.v[0] = [plan.center[0], plan.center[1], plan.radius, 0.0];
+}
+
 /// `distort::polar_coordinates`' values on the box.
 fn polar_coordinates(p: &mut DistortParams, plan: &PolarCoordinates) {
     let [left, top, width, height] = p.origin;
@@ -438,12 +450,29 @@ fn displacement_map(
     map: Rect,
     space: &Space,
 ) {
+    let origin = space.input.as_ref().map_or([0.0, 0.0], |i| i.origin);
     let linear = |v: Vec2| {
         let to = space.transform;
         f32s(to * v.to_point() - to * Point::ZERO)
     };
     let centred = linear(map.center() - target.center());
-    p.v[0] = [plan.most[0], plan.most[1], centred[0], centred[1]];
+    let tiled = map.width() > 0.0 && map.height() > 0.0;
+    let mode = match plan.lay {
+        Lay::Center => 0,
+        Lay::Stretch => 1,
+        Lay::Tile if tiled => 2,
+        Lay::Tile => 0,
+    };
+    let shift_or_origin = match mode {
+        0 => [centred[0] - origin[0] as f32, centred[1] - origin[1] as f32],
+        _ => [-(origin[0] as f32), -(origin[1] as f32)],
+    };
+    p.v[0] = [
+        plan.most[0],
+        plan.most[1],
+        shift_or_origin[0],
+        shift_or_origin[1],
+    ];
     // Stretched, the map's point is `map.x0 + (x - target.x0) · s` for the
     // layer's `x`: `x` plus `c + a · (s - 1)`, `a` the 32-bit difference
     // from the box's rounded left, so only `a`'s rounding is multiplied,
@@ -474,6 +503,9 @@ fn displacement_map(
     p.v[4] = [k.x as f32, k.y as f32, j.x as f32, j.y as f32];
     let [r, g, b] = LUMA;
     p.v[3] = [r, g, b, 0.0];
+    // The box the map reaches, for `Rect::contains`; tiled, it reaches
+    // everywhere and the kernel does not read it.
+    p.v[5] = plan.lay.reach(target, map).map_or([0.0; 4], inside);
     let tiled = map.width() > 0.0 && map.height() > 0.0;
     p.choices = [
         level_row(plan.from[0]),

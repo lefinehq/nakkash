@@ -226,3 +226,309 @@ fn a_colour_an_expression_gives_is_opaque_whatever_its_alpha() {
     let effect = &title(&import)["fx"][0];
     assert_eq!(effect["fill"], json!([0.25, 0.5, 0.75, 1]), "{effect}");
 }
+
+/// A text layer `Title` in Main (2 s at 10 frames a second) whose Source
+/// Text holds `document` under `source`, or keys of documents.
+fn text_layer(value: Stream, source: Option<&str>) -> Import {
+    use crate::model::{Child, LayerKind};
+    use crate::test_support::build::{group, property};
+    let document = match source {
+        Some(source) => expressed("ADBE Text Document", value, source),
+        None => property("ADBE Text Document", value),
+    };
+    let title = crate::model::Layer {
+        kind: LayerKind::Text,
+        ..layer(
+            1,
+            "Title",
+            vec![Child::Group(group(
+                "ADBE Text Properties",
+                vec![Child::Property(document)],
+            ))],
+        )
+    };
+    import(
+        &project(vec![(5, "Main", comp(vec![title], 2.0))]),
+        &Options::default(),
+    )
+    .expect("it imports")
+}
+
+/// Words a source text expression changes become held keys of the layer's
+/// words where they change, over the property's own document ([D92]), and
+/// nothing is reported unsupported.
+#[test]
+fn source_text_an_expression_changes_becomes_keyed_words() {
+    use crate::test_support::sample_document;
+    let own = Stream::Static(Value::Text(Box::new(sample_document())));
+    let import = text_layer(
+        own,
+        Some("['3', '2', '1'][Math.min(2, Math.floor(time * 2))]"),
+    );
+    let layer = title(&import);
+    assert_eq!(layer["text"], json!(sample_document().text));
+    assert_eq!(
+        layer["anim"]["text"],
+        json!([["0s", "3"], ["0.5s", "2"], ["1s", "1"]])
+    );
+    assert!(
+        !import
+            .mapping
+            .unsupported
+            .iter()
+            .any(|u| u.what.contains("source text")),
+        "{:?}",
+        import.mapping.unsupported
+    );
+    assert!(
+        matches!(
+            &import.mapping.expressions[0].outcome,
+            Outcome::Baked { keys: 3, .. }
+        ),
+        "{:?}",
+        import.mapping.expressions[0]
+    );
+    // Text that never changes is the layer's words, with no keys.
+    let still = text_layer(
+        Stream::Static(Value::Text(Box::new(sample_document()))),
+        Some("'Go'"),
+    );
+    // The words become a text slot (D77), which holds them.
+    let resolved = nakkash_format::slots::resolved(&still.json).expect("it resolves");
+    assert_eq!(resolved["layers"][0]["text"], json!("Go"));
+    assert!(
+        title(&still)
+            .get("anim")
+            .is_none_or(|a| a.get("text").is_none())
+    );
+}
+
+/// A keyed Source Text becomes held keys at the times the project keeps,
+/// its first key's document the layer's words and style; a key that
+/// changes the style is reported, its words kept.
+#[test]
+fn keyed_source_text_becomes_keyed_words() {
+    use crate::model::{Interpolation, Keyframe};
+    use crate::test_support::sample_document;
+    let key = |time: f64, words: &str, size: f64| {
+        let mut document = sample_document();
+        document.text = words.into();
+        for run in &mut document.characters {
+            run.range = 0..words.len();
+            run.style.size = size;
+        }
+        for run in &mut document.paragraphs {
+            run.range = 0..words.len();
+        }
+        Keyframe {
+            time,
+            value: Value::Text(Box::new(document)),
+            in_interpolation: Interpolation::Hold,
+            out_interpolation: Interpolation::Hold,
+            in_ease: vec![],
+            out_ease: vec![],
+            spatial: None,
+            continuous: false,
+            auto_bezier: false,
+            roving: false,
+        }
+    };
+    let import = text_layer(
+        Stream::Animated(vec![key(0.0, "Ready", 44.0), key(1.0, "Set\rGo", 44.0)]),
+        None,
+    );
+    let layer = title(&import);
+    assert_eq!(layer["text"], json!("Ready"));
+    assert_eq!(
+        layer["anim"]["text"],
+        json!([["0s", "Ready"], ["1s", "Set\nGo"]])
+    );
+    assert!(
+        !import
+            .mapping
+            .unsupported
+            .iter()
+            .any(|u| u.what.contains("source text")),
+        "{:?}",
+        import.mapping.unsupported
+    );
+    let restyled = text_layer(
+        Stream::Animated(vec![key(0.0, "Ready", 44.0), key(1.0, "Go", 60.0)]),
+        None,
+    );
+    let reported: Vec<&str> = restyled
+        .mapping
+        .unsupported
+        .iter()
+        .map(|u| u.what.as_str())
+        .collect();
+    assert!(
+        reported
+            .iter()
+            .any(|w| w.starts_with("keyed source text whose keys change its style: 1 key")),
+        "{reported:?}"
+    );
+}
+
+/// A connector line, as templates draw one: a path through another layer's
+/// anchor, which the project leaves out at its rest, read in the line's own
+/// space (`toComp`, then `fromComp`), made with `createPath`, its last
+/// point moving with time.
+#[test]
+fn a_path_an_expression_creates_is_keyed() {
+    use crate::model::{Child, Layer, LayerKind, Path, Vertex};
+    use crate::test_support::build::{group, property};
+    let card = layer(
+        1,
+        "Card",
+        vec![transform(vec![property(
+            "ADBE Position",
+            point(50.0, 40.0),
+        )])],
+    );
+    let corner = Vertex {
+        point: [0.0, 0.0],
+        in_tangent: [0.0, 0.0],
+        out_tangent: [0.0, 0.0],
+    };
+    let drawn = Stream::Static(Value::Path(Path {
+        closed: true,
+        vertices: vec![corner; 4],
+    }));
+    let path = expressed(
+        "ADBE Vector Shape",
+        drawn,
+        "var card = thisComp.layer(\"Card\");\n\
+         var p = thisLayer.fromComp(card.toComp(card.transform.anchorPoint));\n\
+         createPath([[0, 0], p, [p[0], p[1] + time * 10]], inTangents = [], outTangents = [], isClosed = false)",
+    );
+    let nest = |name: &str, child: Child| Child::Group(group(name, vec![child]));
+    let contents = nest(
+        "ADBE Root Vectors Group",
+        nest(
+            "ADBE Vector Group",
+            nest(
+                "ADBE Vectors Group",
+                nest("ADBE Vector Shape - Group", Child::Property(path)),
+            ),
+        ),
+    );
+    let line = Layer {
+        kind: LayerKind::Shape,
+        ..layer(
+            2,
+            "Line",
+            vec![
+                contents,
+                transform(vec![property("ADBE Position", point(10.0, 0.0))]),
+            ],
+        )
+    };
+    let import = import(
+        &project(vec![(5, "Main", comp(vec![card, line], 2.0))]),
+        &Options::default(),
+    )
+    .expect("it imports");
+    let report = import
+        .mapping
+        .expressions
+        .iter()
+        .find(|r| r.source.contains("createPath"))
+        .expect("reported");
+    assert!(
+        matches!(
+            &report.outcome,
+            Outcome::Baked { keys: 2, max_error, .. } if max_error[0] < 1e-9
+        ),
+        "a straight run is two keys: {report:?}"
+    );
+    let written = import.json["layers"].to_string();
+    assert!(
+        written.contains("40,40") && written.contains("40,59"),
+        "from the card's place to 1.9 s on: {written}"
+    );
+}
+
+#[test]
+fn comment_only_expressions_keep_their_own_values_and_report_nothing_unsupported() {
+    use crate::test_support::sample_document;
+    let doc_import = text_layer(
+        Stream::Static(Value::Text(Box::new(sample_document()))),
+        Some("//mainRule:MC,duplicate:false,changeScale:AsActiveComp"),
+    );
+    let resolved = nakkash_format::slots::resolved(&doc_import.json).expect("it resolves");
+    assert_eq!(resolved["layers"][0]["text"], json!(sample_document().text));
+    assert!(
+        doc_import.mapping.unsupported.is_empty(),
+        "{:?}",
+        doc_import.mapping.unsupported
+    );
+    assert!(
+        doc_import.mapping.expressions.is_empty(),
+        "{:?}",
+        doc_import.mapping.expressions
+    );
+    assert_eq!(
+        doc_import
+            .mapping
+            .ignored
+            .get("a comment-only or empty expression (its own value is kept)"),
+        Some(&1)
+    );
+
+    let prop_import = imported(vec![expressed(
+        "ADBE Rotate Z",
+        number(45.0),
+        "  // disabled by comment\n",
+    )]);
+    assert_eq!(title(&prop_import)["rotate"], json!(45));
+    assert!(prop_import.mapping.unsupported.is_empty());
+    assert!(prop_import.mapping.expressions.is_empty());
+    assert_eq!(
+        prop_import
+            .mapping
+            .ignored
+            .get("a comment-only or empty expression (its own value is kept)"),
+        Some(&1)
+    );
+}
+
+/// A layer whose project leaves its position out, keeping only its parts
+/// at 0 beside it, rests at its composition's centre for an expression
+/// too: `toComp` reads the position the map writes, not the unread parts.
+#[test]
+fn to_comp_reads_a_left_out_position_at_its_rest_beside_stored_parts() {
+    use crate::test_support::build::property;
+    let anchor = layer(
+        1,
+        "Anchor",
+        vec![transform(vec![
+            property("ADBE Position_0", number(0.0)),
+            property("ADBE Position_1", number(0.0)),
+        ])],
+    );
+    let follower = layer(
+        2,
+        "Follower",
+        vec![transform(vec![expressed(
+            "ADBE Position",
+            point(0.0, 0.0),
+            "thisComp.layer(\"Anchor\").toComp([10, -5])",
+        )])],
+    );
+    let import = import(
+        &project(vec![(5, "Main", comp(vec![anchor, follower], 2.0))]),
+        &Options::default(),
+    )
+    .expect("it imports");
+    let layers = import.json["layers"].as_array().expect("layers");
+    let follower = layers
+        .iter()
+        .find(|l| l["id"] == json!("follower"))
+        .expect("the follower is written");
+    assert_eq!(
+        follower["position"],
+        json!([110, 45]),
+        "the centre of 200 x 100, moved by (10, -5): {follower}"
+    );
+}

@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use kurbo::{Rect, Shape};
+use kurbo::{Rect, Shape, Vec2};
 use nakkash_format::Address;
 use nakkash_format::item::props;
 use nakkash_text::GlyphRun;
@@ -16,9 +16,12 @@ impl NodeState {
     ///
     /// - **Text** covers the outlines of its glyphs as they are set: not
     ///   the advance of a trailing space, nor the room the font keeps above
-    ///   and below its letters. Its animators change nothing: a glyph an
-    ///   animator moves or hides covers where it is set. Box text covers its
-    ///   words, not its box; with `extents`, it covers its box.
+    ///   and below its letters. Its animators' tracking sets it, as the
+    ///   text's own does: each glyph covers where the tracking moves it
+    ///   across its line ([D237]). Nothing else an animator does changes
+    ///   it: a glyph an animator moves, turns, scales or hides covers where
+    ///   it is set. Box text covers its words, not its box; with `extents`,
+    ///   it covers its box.
     /// - **Shapes** cover their outlines, where their groups put them; with
     ///   `extents`, a stroke widens its outline by half its width.
     /// - **A rectangle, picture, clip or composition** covers its box, from
@@ -26,18 +29,24 @@ impl NodeState {
     ///
     /// Content that covers nothing, such as empty text, covers an empty
     /// rectangle at the origin.
+    ///
+    /// [D237]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D237-animator-tracking-widens-a-texts-rectangle.md
     pub fn content_rect(&self, extents: bool) -> Rect {
         let covered = match &self.content {
             // Animators move and fade glyphs where they are drawn, not
-            // where they are set.
-            ContentState::Text { text, .. } => match (extents, text.content.frame) {
+            // where they are set; their tracking sets them.
+            ContentState::Text { text, glyphs } => match (extents, text.content.frame) {
                 (true, Some(frame)) => Some(frame),
                 _ => text
                     .layout
                     .runs
                     .iter()
                     .flat_map(GlyphRun::inks)
-                    .flatten()
+                    .enumerate()
+                    .filter_map(|(at, ink)| {
+                        let tracked = glyphs.get(at).map_or(0.0, |g| g.tracked);
+                        Some(ink? + Vec2::new(tracked, 0.0))
+                    })
                     .reduce(|a, b| a.union(b)),
             },
             ContentState::Shapes(draws) => draws
@@ -48,9 +57,12 @@ impl NodeState {
             | ContentState::Comp(..)
             | ContentState::Image(_)
             | ContentState::Video { .. } => Some(self.own_box),
+            ContentState::Sphere => Some(self.local_bounds),
             ContentState::Audio
             | ContentState::Pivot
+            | ContentState::Bone
             | ContentState::Camera
+            | ContentState::Light
             | ContentState::Filter => None,
         };
         covered.unwrap_or(Rect::ZERO)

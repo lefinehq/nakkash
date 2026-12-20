@@ -17,7 +17,7 @@
 //!   [`MAX_ANISOTROPY`] probes along its long axis, so a plane seen nearly
 //!   edge-on neither aliases nor blurs across.
 //!
-//! [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d58-25d-layers-are-planes-projected-through-a-camera
+//! [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
 
 use std::borrow::Cow;
 use std::sync::OnceLock;
@@ -26,9 +26,10 @@ use skrifa::instance::{LocationRef, NormalizedCoord, Size};
 use skrifa::{FontRef, GlyphId, MetadataProvider};
 use vello_cpu::kurbo::{Affine, Point, Rect, Shape};
 
+use crate::echo::EchoSample;
 use crate::effect::{Effect, Reach};
 use crate::homography::Homography;
-use crate::list::{Clip, GlyphDraw, Layer, LayerMask, Node};
+use crate::list::{Clip, Finish, GlyphDraw, Layer, LayerMask, Node};
 use crate::par;
 use crate::pixels::{Pixel, Pixels};
 use crate::style::DrawStyle;
@@ -55,7 +56,7 @@ pub(crate) const MAX_ANISOTROPY: usize = 16;
 /// plane is drawn ([D89]): its [`Filter::Box`] then reads each px's
 /// footprint from probes finer than the px, so pinned text keeps its edges.
 ///
-/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
 pub(crate) const PIN_OVERSAMPLE: f64 = 2.0;
 
 /// The most probes along each side of a footprint read by [`Filter::Box`].
@@ -77,7 +78,7 @@ pub enum Filter {
     /// Trilinearly from the halved copies, with up to 16 probes along its
     /// long axis, as a projected layer is laid ([D58]).
     ///
-    /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d58-25d-layers-are-planes-projected-through-a-camera
+    /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
     #[default]
     Footprint,
     /// The mean over the parallelogram the px's square covers, read by a
@@ -86,7 +87,7 @@ pub enum Filter {
     /// a side): a box filter, as a corner pin is laid
     /// ([D89]).
     ///
-    /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+    /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
     Box,
 }
 
@@ -143,6 +144,14 @@ impl Extent {
         }
     }
 
+    /// Where it draws once expanded by `by` units on every side.
+    fn inflate(self, by: f64) -> Extent {
+        match self {
+            Extent::Box(b) => Extent::Box(b.inflate(by, by)),
+            e => e,
+        }
+    }
+
     /// Where it draws in the coordinates `map` takes it to: the box of its
     /// corners when all are in front, everywhere when the plane crosses
     /// the camera.
@@ -172,13 +181,13 @@ pub(crate) fn extent(layer: &Layer) -> Extent {
 /// its own, have run: as [`extent`] for those effects alone, as the plane
 /// a corner pin lays is drawn ([D89]).
 ///
-/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
 pub(crate) fn extent_of(layer: &Layer, effects: &[Effect]) -> Extent {
     let content = match layer.bounds {
         Some(bounds) => Extent::Box(bounds),
         None => nodes_extent(&layer.children),
     };
-    let drawn = after_effects(content, effects, layer.bounds);
+    let drawn = after_effects(content, effects, layer.bounds, Some(layer));
     match layer.clip_after(effects) {
         Some(clip) => drawn.within(clip_box(&clip)),
         None => drawn,
@@ -188,39 +197,78 @@ pub(crate) fn extent_of(layer: &Layer, effects: &[Effect]) -> Extent {
 /// Where `extent` draws once `effects` have run on it, for a layer whose
 /// box is `bounds`; an effect that grows the box leaves the grown box to
 /// the effects after it, and a corner pin lays what came before through
-/// its map, at the frame and at each moment it has.
-fn after_effects(extent: Extent, effects: &[Effect], bounds: Option<Rect>) -> Extent {
+/// its map, at the frame and at each moment it has. A pin with no box of
+/// its own nor the layer's pins the box of what came before, cut by the
+/// clip of `layer`, the layer `effects` begin, as the drawing does
+/// (`Painter::pinned`); with no such layer it may draw anywhere.
+fn after_effects(
+    extent: Extent,
+    effects: &[Effect],
+    bounds: Option<Rect>,
+    layer: Option<&Layer>,
+) -> Extent {
     let own = bounds;
-    let (drawn, _) = effects
-        .iter()
-        .fold((extent, bounds), |(drawn, bounds), effect| {
-            if let Some(movement) = effect.movement() {
-                return (drawn.moved(movement.transform), bounds);
-            }
-            if effect.pins() {
-                let Some(from) = effect.pin_box(own) else {
-                    return (Extent::Everywhere, bounds);
+    let original = extent;
+    let (drawn, _) =
+        effects
+            .iter()
+            .enumerate()
+            .fold((extent, bounds), |(drawn, bounds), (at, effect)| {
+                if let Some(movement) = effect.movement() {
+                    return (
+                        drawn.moved(movement.transform),
+                        bounds.map(|b| effect.grown(b)),
+                    );
+                }
+                if effect.pins() {
+                    let before = |layer: &Layer| match layer.clip_after(&effects[..at]) {
+                        Some(clip) => drawn.within(clip_box(&clip)),
+                        None => drawn,
+                    };
+                    let drawn_box = layer.map(before).and_then(|e| match e {
+                        Extent::Box(b) => Some(b),
+                        Extent::Nothing | Extent::Everywhere => None,
+                    });
+                    let Some(from) = effect.pin_box(own).or(drawn_box) else {
+                        return (Extent::Everywhere, bounds);
+                    };
+                    let maps =
+                        std::iter::once(effect.pin_map(from)).chain(effect.pin_moments(from));
+                    let laid = maps
+                        .flatten()
+                        .fold(Extent::Nothing, |all, map| all.union(drawn.projected(&map)));
+                    return (laid, bounds.map(|b| effect.grown(b)));
+                }
+                let grown = bounds.map(|b| effect.grown(b));
+                let drawn = match effect.reach() {
+                    Reach::Within(by) => match drawn {
+                        Extent::Box(b) => Extent::Box(b.inflate(f64::from(by), f64::from(by))),
+                        e => e,
+                    },
+                    Reach::Bounds | Reach::Grows(_) => match grown {
+                        Some(grown) => drawn.union(Extent::Box(grown)),
+                        None => Extent::Everywhere,
+                    },
+                    Reach::Anywhere => Extent::Everywhere,
                 };
-                let maps = std::iter::once(effect.pin_map(from)).chain(effect.pin_moments(from));
-                let laid = maps
-                    .flatten()
-                    .fold(Extent::Nothing, |all, map| all.union(drawn.projected(&map)));
-                return (laid, bounds.map(|b| effect.grown(b)));
-            }
-            let grown = bounds.map(|b| effect.grown(b));
-            let drawn = match effect.reach() {
-                Reach::Within(by) => match drawn {
-                    Extent::Box(b) => Extent::Box(b.inflate(f64::from(by), f64::from(by))),
-                    e => e,
-                },
-                Reach::Bounds | Reach::Grows(_) => match grown {
-                    Some(grown) => drawn.union(Extent::Box(grown)),
-                    None => Extent::Everywhere,
-                },
-                Reach::Anywhere => Extent::Everywhere,
-            };
-            (drawn, grown)
-        });
+                let drawn = match effect.reads_original() {
+                    true => drawn.union(original),
+                    false => drawn,
+                };
+                let drawn = match effect.is_echo() && effect.mix() > 0.0 {
+                    true => effect
+                        .echoes()
+                        .iter()
+                        .fold(drawn, |all, sample| match sample {
+                            EchoSample::Node(node) => {
+                                all.union(nodes_extent(std::slice::from_ref(&**node)))
+                            }
+                            EchoSample::Empty | EchoSample::Current => all,
+                        }),
+                    false => drawn,
+                };
+                (drawn, grown)
+            });
     drawn
 }
 
@@ -239,7 +287,7 @@ pub(crate) fn nodes_extent(nodes: &[Node]) -> Extent {
         .iter()
         .fold(Extent::Nothing, |drawn, node| match node {
             Node::Layer(layer) if layer.adjust => {
-                after_effects(drawn, &layer.effects, layer.bounds).union(drawn)
+                after_effects(drawn, &layer.effects, layer.bounds, None).union(drawn)
             }
             Node::Layer(layer) => {
                 let own = extent(layer);
@@ -254,7 +302,7 @@ pub(crate) fn nodes_extent(nodes: &[Node]) -> Extent {
                         })
                     }
                 };
-                drawn.union(placed)
+                drawn.union(after_finishes(placed, &layer.finishes))
             }
             Node::Path(draw) => {
                 let reach = match &draw.style {
@@ -265,7 +313,67 @@ pub(crate) fn nodes_extent(nodes: &[Node]) -> Extent {
             }
             Node::Glyphs(draw) => drawn.union(glyphs_extent(draw)),
             Node::Image(draw) => drawn.union(Extent::Box(draw.rect)),
+            // A sphere is drawn on the canvas, never on a plane's buffer
+            // but as a composition's content, which reaches its canvas.
+            Node::Sphere(sphere) => {
+                drawn.union(sphere.bounds().map_or(Extent::Everywhere, Extent::Box))
+            }
         })
+}
+
+/// Where `layer` (without its finishes) draws on a canvas mapped from its
+/// parent coordinates by `parent`: used to bound widened landing buffers for
+/// off-canvas shadow finishes.
+pub(crate) fn landed_extent(layer: &Layer, parent: Affine) -> Extent {
+    let mut own = extent(layer);
+    if layer.clip.is_none() && layer.bounds.is_some() && !layer.children.is_empty() {
+        own = own.union(after_effects(
+            nodes_extent(&layer.children),
+            &layer.effects,
+            layer.bounds,
+            Some(layer),
+        ));
+    }
+    match &layer.projection {
+        Some(projection) => {
+            let to_canvas = Homography::from(parent);
+            std::iter::once(&projection.matrix)
+                .chain(&projection.samples)
+                .fold(Extent::Nothing, |all, map| {
+                    all.union(own.projected(&(to_canvas * *map)))
+                })
+        }
+        None => {
+            let moves = std::iter::once(&Affine::IDENTITY).chain(&layer.motion);
+            moves.fold(Extent::Nothing, |all, step| {
+                all.union(own.moved(parent * *step * layer.transform))
+            })
+        }
+    }
+}
+
+/// Where `placed` (a layer's extent in its parent's coordinates) draws once
+/// `finishes` have run on it.
+fn after_finishes(placed: Extent, finishes: &[Finish]) -> Extent {
+    finishes.iter().fold(placed, |drawn, finish| match finish {
+        Finish::Shadow(shadow) => {
+            let (offset, spread_r, _, blur_r) = crate::finish::shadow_parent_reach(shadow);
+            let reach = f64::from(spread_r.ceil() + blur_r);
+            drawn.union(placed.moved(Affine::translate(offset)).inflate(reach))
+        }
+        Finish::Outline(outline) => drawn.union(placed.inflate(f64::from(
+            crate::finish::outline_reach(outline).ceil() + 1.0,
+        ))),
+        Finish::Inset(_) => drawn,
+        Finish::BevelEmboss(bevel) => match bevel.style {
+            crate::list::BevelStyle::InnerBevel => drawn,
+            _ => {
+                let [rx, ry] = crate::finish::bevel_reach(bevel, Affine::IDENTITY);
+                drawn.union(placed.inflate(f64::from(rx.max(ry))))
+            }
+        },
+        Finish::GradientOverlay(_) => drawn,
+    })
 }
 
 /// How far a stroke of `width` reaches past its outline: half its width,
@@ -318,7 +426,7 @@ fn glyphs_extent(draw: &GlyphDraw) -> Extent {
 /// lays is drawn on a plane of its own, which holds everything the canvas
 /// sees of it ([D89]), so only the effects after it read the layer's grid.
 ///
-/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
 pub(crate) fn grid_reach(layer: &Layer) -> Option<f64> {
     let Some(last) = layer.effects.iter().rposition(Effect::pins) else {
         return read_reach(layer);
@@ -338,7 +446,10 @@ pub(crate) fn grid_reach(layer: &Layer) -> Option<f64> {
 /// buffer: `None` when one reads anywhere in its box.
 pub(crate) fn reach_of(layer: &Layer, effects: &[Effect]) -> Option<f64> {
     let masks = mask_reach(&layer.masks);
-    let mut on_pixels = effects.iter().skip_while(|e| e.movement().is_some());
+    let reads_orig = effects.iter().any(Effect::reads_original);
+    let mut on_pixels = effects
+        .iter()
+        .skip_while(|e| !reads_orig && e.movement().is_some());
     on_pixels.try_fold(masks, |sum, effect| match effect.movement() {
         Some(_) => None,
         None => match effect.reach() {
@@ -353,9 +464,14 @@ pub(crate) fn reach_of(layer: &Layer, effects: &[Effect]) -> Option<f64> {
 /// some effect reads anywhere in its box.
 pub(crate) fn read_reach(layer: &Layer) -> Option<f64> {
     let masks = mask_reach(&layer.masks);
+    let reads_orig = layer.effects.iter().any(Effect::reads_original);
     // Moves before the first effect that reads pixels apply as the
-    // content is drawn, and read nothing.
-    let mut on_pixels = layer.effects.iter().skip_while(|e| e.movement().is_some());
+    // content is drawn, and read nothing (unless a later effect reads
+    // pre-effect pixels).
+    let mut on_pixels = layer
+        .effects
+        .iter()
+        .skip_while(|e| !reads_orig && e.movement().is_some());
     on_pixels.try_fold(masks, |sum, effect| match effect.movement() {
         Some(_) => None,
         None => match effect.reach() {
@@ -370,7 +486,7 @@ pub(crate) fn read_reach(layer: &Layer) -> Option<f64> {
 /// size and shrinking it gives, within the reference tolerance ([D76]).
 /// Kernels a few px across take another shape on the coarser grid.
 ///
-/// [D76]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d76-a-composition-is-drawn-at-the-size-it-lands-at
+/// [D76]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D076-a-composition-is-drawn-at-the-size-it-lands-at.md
 pub(crate) const LANDED_REACH: f64 = 8.0;
 
 /// The scale a flat layer is drawn at when drawing it at the size it
@@ -406,6 +522,45 @@ pub(crate) fn whole_scale(layer: &Layer, parent: Affine) -> Option<f64> {
     (shrink < 1.0 - 1e-9 && own > 0.0 && local && fine).then_some(own)
 }
 
+/// The density a layer drawn as pixels ([`Layer::rasterized`])
+/// is drawn at: one px per unit of its own coordinates, where what holds it
+/// (`parent`, to the canvas) and its own transform magnify it along either
+/// axis, so the canvas samples its px up as the reference does ([D122]).
+/// `None` where it lands at its size or smaller, which drawing where it
+/// lands gives within the tolerance ([D76]), for a layer drawn otherwise,
+/// and for motion blur of a drawing made once, which is laid as moves.
+///
+/// [D76]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D076-a-composition-is-drawn-at-the-size-it-lands-at.md
+/// [D122]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D122-an-uncollapsed-composition-is-drawn-on-its-own-px-and.md
+pub(crate) fn own_px(layer: &Layer, parent: Affine) -> Option<f64> {
+    if !layer.rasterized || !layer.motion.is_empty() || layer.projection.is_some() {
+        return None;
+    }
+    let [a, b, c, d, ..] = (parent * layer.transform).as_coeffs();
+    (a.hypot(b).max(c.hypot(d)) > 1.0 + MAGNIFIED).then_some(1.0)
+}
+
+/// Whether a layer among `children`, drawn in the coordinates `transform`
+/// takes to the grid, or a layer under one, is drawn on its own px
+/// ([`own_px`]). Such a layer is laid on the float canvas, which a layer
+/// the context holds open cannot hold, so whatever holds it is laid in
+/// floats too, as a layer that makes pixels is. A projected layer's
+/// children are drawn on a buffer of its own, which decides for them.
+pub(crate) fn holds_own_px(children: &[Node], transform: Affine) -> bool {
+    children.iter().any(|child| match child {
+        Node::Layer(layer) => {
+            own_px(layer, transform).is_some()
+                || (layer.projection.is_none()
+                    && holds_own_px(&layer.children, transform * layer.transform))
+        }
+        Node::Path(_) | Node::Glyphs(_) | Node::Image(_) | Node::Sphere(_) => false,
+    })
+}
+
+/// How far past 1 a layer's landed scale must be for [`own_px`] to count
+/// it magnified: less is a rounding of the transforms, not a scale.
+const MAGNIFIED: f64 = 1e-6;
+
 /// How far `masks` read from each point they cut, in the layer's units:
 /// the most any feathers or moves its edge.
 pub(crate) fn mask_reach(masks: &[LayerMask]) -> f64 {
@@ -413,6 +568,21 @@ pub(crate) fn mask_reach(masks: &[LayerMask]) -> f64 {
         .iter()
         .map(|m| f64::from(m.feather[0].max(m.feather[1]) + m.expand.abs()))
         .fold(0.0, f64::max)
+}
+
+/// How many buffer px a plan gives each unit of a layer's own coordinates.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Density {
+    /// As many as its maps magnify it by at the most, so no px of the
+    /// canvas falls between two of the buffer's, and at least this many.
+    AtLeast(f64),
+    /// Exactly this many, however its maps magnify it: a layer
+    /// drawn as pixels on its own grid and then resampled, such as
+    /// an uncollapsed composition ([D122]). The canvas then reads each
+    /// buffer px bilinearly where the maps magnify it.
+    ///
+    /// [D122]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D122-an-uncollapsed-composition-is-drawn-on-its-own-px-and.md
+    Exactly(f64),
 }
 
 /// Where and how big a projected layer's buffer is.
@@ -452,6 +622,26 @@ impl Plan {
         Plan::at_least(extent, reach, maps, width, height, 0.0)
     }
 
+    /// As [`Plan::new`], with the buffer as dense as `density` says, within
+    /// [`MAX_SCALE`] and [`MAX_SIDE`].
+    pub(crate) fn at(
+        extent: Extent,
+        reach: Option<f64>,
+        maps: &[Homography],
+        width: u16,
+        height: u16,
+        density: Density,
+    ) -> Option<Plan> {
+        Plan::made(
+            extent,
+            reach,
+            maps,
+            (width, height),
+            density,
+            Filter::Footprint,
+        )
+    }
+
     /// As [`Plan::new`], with the buffer at least `least` px per unit of
     /// the layer's own coordinates however small the maps make it, within
     /// [`MAX_SCALE`] and [`MAX_SIDE`].
@@ -463,21 +653,14 @@ impl Plan {
         height: u16,
         least: f64,
     ) -> Option<Plan> {
-        Plan::made(
-            extent,
-            reach,
-            maps,
-            (width, height),
-            least,
-            Filter::Footprint,
-        )
+        Plan::at(extent, reach, maps, width, height, Density::AtLeast(least))
     }
 
     /// The buffer of a corner pin's plane ([D89]), as [`Plan::new`] plans
     /// one, drawn [`PIN_OVERSAMPLE`] times denser and read by
     /// [`Filter::Box`].
     ///
-    /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+    /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
     pub(crate) fn pinned(
         extent: Extent,
         reach: Option<f64>,
@@ -485,7 +668,14 @@ impl Plan {
         width: u16,
         height: u16,
     ) -> Option<Plan> {
-        Plan::made(extent, reach, maps, (width, height), 0.0, Filter::Box)
+        Plan::made(
+            extent,
+            reach,
+            maps,
+            (width, height),
+            Density::AtLeast(0.0),
+            Filter::Box,
+        )
     }
 
     /// The plan for `filter`: [`Filter::Box`] draws the buffer
@@ -495,7 +685,7 @@ impl Plan {
         reach: Option<f64>,
         maps: &[Homography],
         (width, height): (u16, u16),
-        least: f64,
+        density: Density,
         filter: Filter,
     ) -> Option<Plan> {
         let over = match filter {
@@ -544,8 +734,11 @@ impl Plan {
             .flat_map(|(map, polygon)| probes(polygon).map(|p| map.magnification(p)))
             .fold(0.0, f64::max);
         let room = MAX_SIDE - 2.0 * BORDER - 1.0;
-        let scale = (most * over)
-            .max(least)
+        let (least, scale) = match density {
+            Density::AtLeast(least) => (least, (most * over).max(least)),
+            Density::Exactly(scale) => (scale, scale),
+        };
+        let scale = scale
             .min(MAX_SCALE)
             .min(room / region.width())
             .min(room / region.height());
@@ -556,9 +749,21 @@ impl Plan {
         // by whole px lays the buffer's px exactly on the canvas's. A
         // buffer drawn larger than it lands starts on a whole px of the
         // canvas instead, so its halved copies' px fall on the canvas's.
-        let region = match (least > most, on_canvas_grid(region, &maps[0])) {
-            (true, Some(origin)) => Rect::new(origin.x, origin.y, region.x1, region.y1),
-            _ => {
+        // Where a map all but flattens an axis (a scale keyed to 0), one px
+        // of the canvas is thousands of the layer's units, and the origin
+        // the canvas's grid gives can lie that far off: the buffer would
+        // pass `MAX_SIDE` and the 16-bit sides the rasteriser takes. Such a
+        // buffer starts where its region does instead.
+        let fits = |r: Rect| r.width() * scale <= room && r.height() * scale <= room;
+        let aligned = least > most || (maps.len() == 1 && px_for_px(&maps[0], scale));
+        let grid = aligned
+            .then(|| on_canvas_grid(region, &maps[0]))
+            .flatten()
+            .map(|origin| Rect::new(origin.x, origin.y, region.x1, region.y1))
+            .filter(|grown| fits(*grown));
+        let region = match grid {
+            Some(grown) => grown,
+            None => {
                 let snap = |v: f64| (v * scale).floor() / scale;
                 Rect::new(snap(region.x0), snap(region.y0), region.x1, region.y1)
             }
@@ -584,6 +789,21 @@ impl Plan {
             filter,
         })
     }
+}
+
+/// Whether `map` only scales the plane by `scale` and moves it, with no
+/// turn, shear or perspective: one whose buffer, drawn at `scale` and
+/// started on a whole px of the canvas, lays each of its px exactly on one
+/// of the canvas's, so laying it resamples nothing.
+fn px_for_px(map: &Homography, scale: f64) -> bool {
+    let [x, y, w] = map.rows();
+    if w[0] != 0.0 || w[1] != 0.0 || w[2] == 0.0 || w[2].is_nan() {
+        return false;
+    }
+    let k = 1.0 / w[2];
+    let tolerance = 1e-9 * scale.abs().max(1.0);
+    let near = |a: f64, b: f64| (a - b).abs() <= tolerance;
+    near(x[0] * k, scale) && near(y[1] * k, scale) && near(x[1] * k, 0.0) && near(y[0] * k, 0.0)
 }
 
 /// The point of the plane `map` takes to the whole px of the canvas at or
@@ -959,7 +1179,7 @@ pub(crate) fn lay(
 /// halved copies, as a plane is laid. A corner pin on pixels already drawn
 /// lays them this way ([D89]).
 ///
-/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
 pub(crate) fn warp(pixels: &Pixels, maps: &[Homography], share: f32) -> Pixels {
     let (width, height) = (pixels.width(), pixels.height());
     let drawn = crate::render::drawn_box(pixels);
@@ -1026,6 +1246,19 @@ pub struct Landing {
 impl Plan {
     /// Where the buffer lands through each of `maps`, the maps it was
     /// planned for, leaving out those it lands nowhere through.
+    pub(crate) fn landing(&self, maps: &[Homography], k: usize) -> Option<Landing> {
+        let (Some(landed), Some(back)) = (*self.landed.get(k)?, maps.get(k)?.inverse()) else {
+            return None;
+        };
+        Some(Landing {
+            to_buffer: Homography::from(self.local) * back,
+            landed,
+            filter: self.filter,
+        })
+    }
+
+    /// Where the buffer lands through each of `maps`, those it lands on
+    /// the canvas through.
     pub(crate) fn landings(&self, maps: &[Homography]) -> Vec<Landing> {
         maps.iter()
             .zip(&self.landed)

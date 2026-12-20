@@ -5,20 +5,21 @@
 //! measure `nakkash diff` uses ([`DiffOptions::TOLERANCE`],
 //! [`DiffOptions::PASSING`]).
 //!
-//! [D76]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d76-a-composition-is-drawn-at-the-size-it-lands-at
+//! [D76]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D076-a-composition-is-drawn-at-the-size-it-lands-at.md
 
 use nakkash_engine::{DiffOptions, Image, RenderOptions, Session};
 use rstest::rstest;
 
 /// The layers of a 400 by 200 scene whose effects measure lengths in its
-/// own px: blurs, a glow, a shadow, noise and a displacement.
+/// own px: blurs, a glow, a shadow, noise and a displacement. The glow
+/// keeps the card drawn whole at a quarter (see D193).
 const LAYERS: &str = r##"[
   {"id":"plate","rect":"400x200","fill":"#1A2238","at":"center center",
    "fx":[{"fractal-noise":0,"complexity":4,"scale":60,"opacity":0.35}]},
   {"id":"orb","at":"120 100","shapes":[{"ellipse":[120,120]},{"fill":"#4F7BFF"}],
    "fx":[{"gaussian-blur":40}]},
   {"id":"card","rect":"160x90 r16","fill":"#F2F4FA","at":"260 100",
-   "fx":[{"drop-shadow":12,"softness":30,"opacity":0.6},{"glow":20,"threshold":0.5,"intensity":0.8}]},
+   "fx":[{"drop-shadow":12,"softness":30,"opacity":0.6},{"glow":15,"threshold":0.5,"intensity":0.8}]},
   {"id":"bar","rect":"300x14 r7","fill":"#FFB03A","at":"200 170",
    "fx":[{"turbulent-displace":30,"size":40},{"box-blur":4}]}
 ]"##;

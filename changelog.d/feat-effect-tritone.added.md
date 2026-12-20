@@ -1,0 +1,1 @@
+- `tritone` maps each colour's luma from `shadows` through `midtones` to `highlights`, keeping `blend` of the original; the import maps a project's tritone to it ([D143](docs/design/decisions/D143-a-tritone-runs-luma-through-three-colours.md)).

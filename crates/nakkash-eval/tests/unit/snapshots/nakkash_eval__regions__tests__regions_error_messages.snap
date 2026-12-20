@@ -1,0 +1,19 @@
+---
+source: crates/nakkash-eval/src/../tests/unit/regions.rs
+expression: text
+---
+fx::blur::gone: the region `gone` names no item of the binary's code; expected an item compiled into the binary, outside test code
+src/twin.rs:7: the region `get` names 2 items, `fx::twin::impl Pair::get`; expected an item its path names once
+fx::tests::reference: the region `reference` names no item of the binary's code; expected an item compiled into the binary, outside test code
+src/lib.rs:23: the base's region `raw`: the region names `unsafe`, which no region may name; expected a region whose base text a candidate could hold
+src/blur.rs: the regions `box_pass` and `before` are in one file; expected one region per file
+src/lib.rs:15: the region `linux_only` is compiled under a `cfg`, so not on every platform; expected an item compiled on every platform
+src/lib.rs:26: the region `twice` is an item macro, which is not a kind of item a region may be; expected a fn or a const
+src/lib.rs:10: the region `tripled` is a const fn, which is not a kind of item a region may be; expected a fn or a const
+src/twin.rs:35: the region `shared`: the item shares its first or last line with other code
+src/twin.rs:42: the base's region `nesting`: the region holds a fn `inner` inside a body, which may act outside it; expected a region whose base text a candidate could hold
+src/blur.rs:3: the region `blur` is a struct, which is not a kind of item a region may be; expected a fn or a const
+<spec>: unknown field `trait`, expected one of `id`, `crate`, `module`, `impl`, `name`; expected `[[region]]` tables of `id`, `crate`, `module`, `impl` and `name`
+<spec>: the spec names no region; expected at least one `[[region]]`
+<spec>: the region id `a` is named twice; expected each region id once
+<tree>: the base tree has changes <changes> from its commit; expected a clean checkout, whose regions are its commit's

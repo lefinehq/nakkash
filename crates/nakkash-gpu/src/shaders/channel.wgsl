@@ -39,6 +39,9 @@ struct Params {
     shift: vec4<f32>,
     // The colour cycle's repetitions, its shift in turns, and its blend.
     cycle: vec4<f32>,
+    // extract: the kept range's low and high ends, then the softness below
+    // and above it, in 8-bit steps.
+    range: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> params: Params;
@@ -245,6 +248,41 @@ fn shift_channels(@builtin(global_invocation_id) gid: vec3<u32>) {
     let g = level_of(params.level2, was, READ_STRAIGHT);
     let b = level_of(params.level3, was, READ_STRAIGHT);
     dst[i] = vec4(r * a, g * a, b * a, a);
+}
+
+// What stays of a level `distance` past an end of extract's range whose
+// ramp is `softness` long (`extract.rs`'s `fade`).
+fn fade(distance: f32, softness: f32) -> f32 {
+    if softness > 0.0 {
+        return max(1.0 - quotient(distance, softness), 0.0);
+    }
+    return 0.0;
+}
+
+// `extract`: each pixel scaled by how much of it stays, by where the level
+// `level0` of its straight colour lies against the range; inverted, the
+// rest stays instead.
+@compute @workgroup_size(256)
+fn extract(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = index(gid);
+    if i >= params.count {
+        return;
+    }
+    let p = dst[i];
+    if p.a <= 0.0 {
+        return;
+    }
+    let level = level_of(params.level0, p, READ_STRAIGHT) * 255.0;
+    var kept = 1.0;
+    if level < params.range.x {
+        kept = fade(params.range.x - level, params.range.z);
+    } else if level >= params.range.y {
+        kept = fade(level - params.range.y, params.range.w);
+    }
+    if flag(FLAG_INVERTED) {
+        kept = 1.0 - kept;
+    }
+    dst[i] = p * kept;
 }
 
 // Point `k` of curve `c` of the cycle: its input and level.

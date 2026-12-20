@@ -1,0 +1,1 @@
+- A layer with motion blur that stands still over the shutter draws the same bits as without blur, and a sphere or solid with motion blur shows its effects as they are at the frame, so noise no longer averages into a smear ([D211](docs/design/decisions/D211-motion-blur-blurs-motion-only.md)).

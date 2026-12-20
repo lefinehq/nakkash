@@ -1,15 +1,19 @@
 //! Text set from font assets: a text layer's content handed to
 //! [`nakkash_text`] once, at compile time, since a layout does not animate.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use nakkash_format::Result;
 
 use crate::animate::Parts;
-use nakkash_format::key::{FONT, RUNS};
-use nakkash_format::text::{Align, Caps, CharacterStyle, Kerning, Leading, TextContent, TextFit};
+use nakkash_format::key::{ANIM, FONT, RUNS, TEXT};
+use nakkash_format::text::{
+    Align, Caps, CharacterStyle, Kerning, Leading, Script, TextContent, TextFit,
+};
 use nakkash_text::{
-    Fit, FontQuery, FontSet, Slant, StyledRun, StyledText, TextFrame, TextLayout, Typesetter,
+    Fit, FontAsk, FontQuery, FontSet, Slant, StyledRun, StyledText, TextFrame, TextLayout,
+    Typesetter,
 };
 
 /// A text layer, set: its content and the lines and glyphs it lays out to.
@@ -40,6 +44,97 @@ impl TextNode {
 /// have or holds a character its font has no glyph for; a missing font is
 /// never replaced by another.
 pub fn set(content: &TextContent, typesetter: &mut Typesetter) -> Result<Arc<TextNode>> {
+    set_with(content, typesetter, None)
+}
+
+/// A text layer's own words and the words of each of its keys ([D92]), set:
+/// its own as [`set`] sets them, and each key's in its own layout, in the
+/// layer's style ([`TextContent::with_words`]), at the frame it starts to
+/// hold in the layer's own time at `fps`. A fit sets them all at one
+/// scale, the smallest any of them takes on its own, so the size does not
+/// change from key to key. Keys of the same words share one layout.
+///
+/// # Errors
+/// As [`set`], at the key whose words break a rule.
+///
+/// [D92]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D092-a-text-layer-words-may-be-keyed.md
+pub fn set_keyed(
+    content: &TextContent,
+    typesetter: &mut Typesetter,
+    fps: f64,
+) -> Result<(Arc<TextNode>, Vec<TextKeyNode>)> {
+    let own = set(content, typesetter)?;
+    if content.keys.is_empty() {
+        return Ok((own, Vec::new()));
+    }
+    let mut by_words: HashMap<&str, Arc<TextNode>> = HashMap::new();
+    for (i, key) in content.keys.iter().enumerate() {
+        if !by_words.contains_key(key.text.as_str()) {
+            let node = set(&content.with_words(&key.text), typesetter)
+                .map_err(|e| e.under(format!("[{i}]")).under(TEXT).under(ANIM))?;
+            by_words.insert(&key.text, node);
+        }
+    }
+    // One scale for all, the smallest any takes; without a fit every
+    // scale is 1.
+    let scale = by_words
+        .values()
+        .chain(std::iter::once(&own))
+        .map(|node| node.layout.scale)
+        .fold(1.0_f64, f64::min);
+    let mut at_scale = |node: Arc<TextNode>, content: &TextContent| match node.layout.scale > scale
+    {
+        true => set_with(content, typesetter, Some(scale)),
+        false => Ok(node),
+    };
+    let own = at_scale(own, content)?;
+    let mut set_words = HashMap::with_capacity(by_words.len());
+    for (words, node) in by_words {
+        set_words.insert(words, at_scale(node, &content.with_words(words))?);
+    }
+    let keys = content
+        .keys
+        .iter()
+        .map(|key| TextKeyNode {
+            frame: key.time.to_frames(fps),
+            text: Arc::clone(&set_words[key.text.as_str()]),
+        })
+        .collect();
+    Ok((own, keys))
+}
+
+/// A key of a text node's words, set: from `frame` of the layer's own
+/// time on, until the next key, it shows `text`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextKeyNode {
+    /// When it starts to hold, in frames of the layer's own time.
+    pub frame: f64,
+    /// Its words, their style and their layout.
+    pub text: Arc<TextNode>,
+}
+
+/// How close to a key's frame a frame drawn counts as reached: imported key
+/// times are written to the microsecond, so a frame the original changed
+/// the words at may come out a hair before its key.
+const REACHED: f64 = 1e-3;
+
+/// The text a node with its own words `own` and keys `keys` shows at
+/// `local`, a frame of its own time: the last key reached, the first
+/// before any, and its own without keys.
+pub fn shown<'t>(own: &'t Arc<TextNode>, keys: &'t [TextKeyNode], local: f64) -> &'t Arc<TextNode> {
+    match keys.partition_point(|key| key.frame <= local + REACHED) {
+        _ if keys.is_empty() => own,
+        0 => &keys[0].text,
+        after => &keys[after - 1].text,
+    }
+}
+
+/// [`set`], at `scale` in place of the scale its fit finds when one is given.
+fn set_with(
+    content: &TextContent,
+    typesetter: &mut Typesetter,
+    scale: Option<f64>,
+) -> Result<Arc<TextNode>> {
     let styled = styled(content, typesetter.fonts());
     // Find every face first, so a missing one is reported at the scene key that names it.
     for (run, asked) in content.runs.iter().zip(&styled.runs) {
@@ -59,7 +154,10 @@ pub fn set(content: &TextContent, typesetter: &mut Typesetter) -> Result<Arc<Tex
                 e.at(FONT).under(at)
             })?;
     }
-    let layout = typesetter.layout(&styled)?;
+    let layout = match scale {
+        Some(scale) => typesetter.layout_at(&styled, scale)?,
+        None => typesetter.layout(&styled)?,
+    };
     let mut node = TextNode {
         // A fit that scaled the text scales its stroke and the sizes animators read too.
         content: if layout.scale == 1.0 {
@@ -151,7 +249,11 @@ fn character(style: &CharacterStyle, fonts: &FontSet) -> nakkash_text::Character
     out.tracking = style.tracking;
     out.horizontal_scale = style.scale_x;
     out.vertical_scale = style.scale_y;
-    out.kerning = style.kerning == Kerning::Font;
+    out.kerning = match style.kerning {
+        Kerning::Font => nakkash_text::Kerning::Font,
+        Kerning::None => nakkash_text::Kerning::None,
+        Kerning::Optical => nakkash_text::Kerning::Optical,
+    };
     out.leading = match style.leading {
         Leading::Auto => nakkash_text::Leading::Auto,
         Leading::Px(px) => nakkash_text::Leading::Px(px),
@@ -163,27 +265,38 @@ fn character(style: &CharacterStyle, fonts: &FontSet) -> nakkash_text::Character
         Caps::All => nakkash_text::Caps::All,
         Caps::AllSmall => nakkash_text::Caps::AllSmall,
     };
+    out.script = match style.script {
+        Script::Normal => nakkash_text::Script::Normal,
+        Script::Superscript => nakkash_text::Script::Superscript,
+        Script::Subscript => nakkash_text::Script::Subscript,
+    };
     out.faux_bold = style.faux_bold;
     out.faux_italic = style.faux_italic;
     out.lang.clone_from(&style.lang);
     out
 }
 
-/// How a style asks for its face: by PostScript name when the font's name
-/// is one the set has (`Lato-Black`), else by family, weight and slant.
-fn query(style: &CharacterStyle, fonts: &FontSet) -> FontQuery {
-    let name = &style.font.family;
-    if fonts.faces().iter().any(|f| &f.postscript_name == name) {
-        return FontQuery::PostScript(name.clone());
-    }
-    FontQuery::Family {
-        family: name.clone(),
+/// What a style asks for: its font's name, which may be a PostScript name
+/// or a family, its weight, and its slant. What a fetch finds for a scene
+/// is what this asks for ([D61]).
+///
+/// [D61]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D061-a-font-is-found-by-the-names-its-face-gives-itself.md
+pub fn font_ask(style: &CharacterStyle) -> FontAsk {
+    FontAsk {
+        name: style.font.family.clone(),
         weight: f32::from(style.font.weight),
         slant: match style.italic {
             true => Slant::Italic,
             false => Slant::Normal,
         },
     }
+}
+
+/// How a style asks for its face: by PostScript name when the font's name
+/// is one the set has (`Lato-Black`), else by family, weight and slant
+/// ([`FontAsk::query`]).
+fn query(style: &CharacterStyle, fonts: &FontSet) -> FontQuery {
+    font_ask(style).query(fonts)
 }
 
 fn justification(align: Align) -> nakkash_text::Justification {

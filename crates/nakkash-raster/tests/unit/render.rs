@@ -108,6 +108,244 @@ fn a_blend_mode_combines_with_what_is_below() {
     );
 }
 
+/// A square of `color` from `x0` to `x1` across an 8-pixel frame, full
+/// height.
+fn band(x0: f64, x1: f64, color: Color) -> Node {
+    Node::Path(PathDraw {
+        path: Rect::new(x0, 0.0, x1, 8.0).to_path(0.1),
+        paint: Paint::Solid(color),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    })
+}
+
+/// `fast` draws in 8 bits where `precise` keeps floats, and rounds each
+/// product of two 8-bit values to the nearest level (D226). Sixteen faint
+/// bands with fractional, anti-aliased edges, each laid over what the ones
+/// before left, stay within a level of `precise`; rounding every step up
+/// added about half a level a band, which a faint band hardly lets fade,
+/// and drew the stack levels too bright.
+#[test]
+fn fast_stays_within_a_level_of_precise_under_stacked_faint_bands() {
+    let mut nodes = vec![cover(32.0, Color::rgba(0.94, 0.55, 0.04, 1.0))];
+    // Each band's premultiplied colour is whole 8-bit levels, so only the
+    // laying rounds.
+    let level = |premultiplied: u32| (premultiplied % 33) as f32 / 32.0;
+    for i in 0..16 {
+        let x0 = 0.37 + f64::from(i) * 0.61;
+        let [r, g, b] = [i * 7 + 3, 29 - i, i * 11 + 5].map(level);
+        nodes.push(Node::Path(PathDraw {
+            path: Rect::new(x0, 0.0, x0 + 19.53, 8.0).to_path(0.1),
+            paint: Paint::Solid(Color::rgba(r, g, b, 32.0 / 255.0)),
+            style: DrawStyle::Fill(FillRule::NonZero),
+        }));
+    }
+    let frame = Frame {
+        nodes,
+        ..Frame::default()
+    };
+    let draw = |quality| {
+        let options = RenderOptions {
+            quality,
+            simd: Simd::Portable,
+            dither: false,
+        };
+        render_with(&frame, 32, 8, options).unwrap()
+    };
+    let (fast, precise) = (draw(Quality::Fast), draw(Quality::Precise));
+    // Where every band covers the whole px, so no coverage rounds.
+    for x in 10..20 {
+        let (f, p) = (fast.pixel(x, 4).unwrap(), precise.pixel(x, 4).unwrap());
+        assert!(near(f, p), "x {x}: fast {f:?}, precise {p:?}");
+    }
+}
+
+/// A layer laid by `linear-light`, `b + 2s - 1`, moves what is laid twice
+/// as far as its colour moves, so the 8-bit rounding of the layer drawn
+/// `fast` would show past a level; such a layer is drawn in floats at
+/// either quality (D274). A faint, anti-aliased fill over black (repro
+/// `3516d7d3e703`: 3 levels apart before) draws the same at both.
+#[test]
+fn a_layer_a_steep_blend_lays_draws_the_same_at_either_quality() {
+    assert!(BlendMode::named("linear-light").unwrap().steep());
+    assert!(!BlendMode::named("subtract").unwrap().steep());
+    // One faint rectangle a column, each ending a 64th of a px further
+    // into its last px, so the columns sweep that px's coverage.
+    let faint: Vec<Node> = (0..64)
+        .map(|i| {
+            let x = f64::from(i);
+            Node::Path(PathDraw {
+                path: Rect::new(x, 0.0, x + f64::from(i) / 64.0, 8.0).to_path(0.1),
+                paint: Paint::Solid(Color::rgba(142.0 / 255.0, 0.24, 0.39, 0.59)),
+                style: DrawStyle::Fill(FillRule::NonZero),
+            })
+        })
+        .collect();
+    let frame = Frame {
+        background: Some(Color::rgba(0.0, 0.0, 0.0, 1.0)),
+        nodes: vec![Node::Layer(Layer {
+            blend: BlendMode::named("linear-light").unwrap(),
+            ..Layer::new(faint)
+        })],
+        ..Frame::default()
+    };
+    let draw = |quality| {
+        let options = RenderOptions {
+            quality,
+            simd: Simd::Portable,
+            dither: false,
+        };
+        render_with(&frame, 64, 8, options).unwrap()
+    };
+    let (fast, precise) = (draw(Quality::Fast), draw(Quality::Precise));
+    for x in 0..64 {
+        let (f, p) = (fast.pixel(x, 4).unwrap(), precise.pixel(x, 4).unwrap());
+        assert_eq!(f, p, "x {x}");
+    }
+}
+
+/// A red backdrop under a layer blending by `mode` that draws `shape`, at
+/// `quality`: the frame, without a background, so cleared pixels read as
+/// clear.
+fn stencilled(mode: &str, shape: Node, opacity: f32, quality: Quality) -> Image {
+    let frame = Frame {
+        nodes: vec![
+            cover(8.0, Color::rgba(1.0, 0.0, 0.0, 1.0)),
+            Node::Layer(Layer {
+                blend: BlendMode::named(mode).unwrap(),
+                opacity,
+                ..Layer::new(vec![shape])
+            }),
+        ],
+        ..Frame::default()
+    };
+    let options = RenderOptions {
+        quality,
+        simd: Simd::Portable,
+        dither: false,
+    };
+    render_with(&frame, 8, 8, options).unwrap()
+}
+
+/// A stencil keeps what is below where it draws and clears it where it
+/// does not, its own colour never shown; a silhouette does the reverse.
+/// The luma forms read the layer's brightness, a clear pixel as black. Both
+/// qualities draw them, on the float canvas.
+#[rstest]
+fn stencils_keep_and_silhouettes_cut_everything_below(
+    #[values(Quality::Precise, Quality::Fast)] quality: Quality,
+) {
+    let left_white = band(0.0, 4.0, Color::WHITE);
+    let at = |image: &Image, x| image.pixel(x, 4).unwrap();
+    let stencil = stencilled("stencil-alpha", left_white.clone(), 1.0, quality);
+    assert_eq!(at(&stencil, 1), [255, 0, 0, 255], "{quality:?}");
+    assert_eq!(at(&stencil, 6), [0, 0, 0, 0], "{quality:?}");
+    let silhouette = stencilled("silhouette-alpha", left_white.clone(), 1.0, quality);
+    assert_eq!(at(&silhouette, 1), [0, 0, 0, 0], "{quality:?}");
+    assert_eq!(at(&silhouette, 6), [255, 0, 0, 255], "{quality:?}");
+    // Grey keeps what is below by its luma: about 50 % of it, read back
+    // as straight colour.
+    let grey = band(0.0, 4.0, Color::rgba(0.5, 0.5, 0.5, 1.0));
+    let luma = stencilled("stencil-luma", grey.clone(), 1.0, quality);
+    assert!(near(at(&luma, 1), [255, 0, 0, 128]), "{:?}", at(&luma, 1));
+    assert_eq!(at(&luma, 6), [0, 0, 0, 0], "{quality:?}");
+    let cut = stencilled("silhouette-luma", grey, 1.0, quality);
+    assert!(near(at(&cut, 1), [255, 0, 0, 127]), "{:?}", at(&cut, 1));
+    assert_eq!(at(&cut, 6), [255, 0, 0, 255], "{quality:?}");
+    // The layer's opacity scales the share it gives.
+    let half = stencilled("stencil-alpha", left_white, 0.5, quality);
+    assert!(near(at(&half, 1), [255, 0, 0, 128]), "{:?}", at(&half, 1));
+    assert_eq!(at(&half, 6), [0, 0, 0, 0], "{quality:?}");
+}
+
+/// A stencil that draws nothing, transparent or out of the frame, keeps
+/// nothing below; a silhouette that draws nothing keeps it all.
+#[rstest]
+fn a_stencil_drawing_nothing_clears_everything_below(
+    #[values(Quality::Precise, Quality::Fast)] quality: Quality,
+) {
+    let off = band(20.0, 24.0, Color::WHITE);
+    let at = |image: &Image| image.pixel(4, 4).unwrap();
+    assert_eq!(
+        at(&stencilled("stencil-alpha", off.clone(), 1.0, quality)),
+        [0; 4]
+    );
+    let on = band(0.0, 8.0, Color::WHITE);
+    assert_eq!(
+        at(&stencilled("stencil-luma", on.clone(), 0.0, quality)),
+        [0; 4]
+    );
+    assert_eq!(
+        at(&stencilled("silhouette-alpha", on, 0.0, quality)),
+        [255, 0, 0, 255]
+    );
+    assert_eq!(
+        at(&stencilled("silhouette-luma", off, 1.0, quality)),
+        [255, 0, 0, 255]
+    );
+}
+
+/// A stencil inside a composition cuts only what that composition draws
+/// below it: the composition is laid over the rest whole.
+#[rstest]
+fn a_stencil_cuts_only_its_own_composition(
+    #[values(Quality::Precise, Quality::Fast)] quality: Quality,
+) {
+    let inner = Layer {
+        isolate: true,
+        ..Layer::new(vec![
+            band(0.0, 8.0, Color::rgba(0.0, 0.0, 1.0, 1.0)),
+            Node::Layer(Layer {
+                blend: BlendMode::StencilAlpha,
+                ..Layer::new(vec![band(0.0, 4.0, Color::WHITE)])
+            }),
+        ])
+    };
+    let frame = Frame {
+        nodes: vec![
+            cover(8.0, Color::rgba(1.0, 0.0, 0.0, 1.0)),
+            Node::Layer(inner),
+        ],
+        ..Frame::default()
+    };
+    let options = RenderOptions {
+        quality,
+        simd: Simd::Portable,
+        dither: false,
+    };
+    let image = render_with(&frame, 8, 8, options).unwrap();
+    assert_eq!(image.pixel(1, 4), Some([0, 0, 255, 255]), "{quality:?}");
+    assert_eq!(image.pixel(6, 4), Some([255, 0, 0, 255]), "{quality:?}");
+}
+
+/// Linear light burns below a mid grey and dodges above it, by twice the
+/// layer's distance from it.
+#[rstest]
+fn linear_light_burns_and_dodges_by_twice_the_layer(
+    #[values(Quality::Precise, Quality::Fast)] quality: Quality,
+) {
+    let frame = Frame {
+        background: Some(Color::rgba(0.5, 0.5, 0.5, 1.0)),
+        nodes: vec![Node::Layer(Layer {
+            blend: BlendMode::LinearLight,
+            ..Layer::new(vec![
+                band(0.0, 4.0, Color::rgba(0.25, 0.5, 1.0, 1.0)),
+                band(4.0, 8.0, Color::rgba(0.75, 0.0, 0.6, 1.0)),
+            ])
+        })],
+        ..Frame::default()
+    };
+    let options = RenderOptions {
+        quality,
+        simd: Simd::Portable,
+        dither: false,
+    };
+    let image = render_with(&frame, 8, 8, options).unwrap();
+    let left = image.pixel(1, 4).unwrap();
+    assert!(near(left, [0, 128, 255, 255]), "{quality:?} {left:?}");
+    let right = image.pixel(6, 4).unwrap();
+    assert!(near(right, [255, 0, 179, 255]), "{quality:?} {right:?}");
+}
+
 #[test]
 fn the_fill_effect_mixes_towards_its_colour_and_keeps_alpha() {
     let fill = |opacity| {
@@ -144,6 +382,53 @@ fn the_fill_effect_mixes_towards_its_colour_and_keeps_alpha() {
         "{:?}",
         centre(&half)
     );
+}
+
+/// Fill effect: the colour replaces the layer's, and `layer-opacity`
+/// fades the result, alpha too, on the painted path and on pixels alike.
+#[test]
+fn the_fill_effects_layer_opacity_fades_the_filled_layer_on_both_paths() {
+    let fill = |inverted| {
+        Effect::new(
+            "fill",
+            &[
+                ("color", ParamValue::Color(Color::rgba(0.6, 0.95, 0.0, 1.0))),
+                ("layer-opacity", ParamValue::Number(0.75)),
+                ("inverted", ParamValue::Choice(inverted)),
+            ],
+        )
+        .unwrap()
+    };
+    // Exposure at its rest changes nothing but reads the pixels, so the
+    // fill after it runs on them rather than painted over the content.
+    let reads = Effect::new("exposure", &[]).unwrap();
+    assert!(!fill(0).reads_pixels());
+    let white = Node::Path(PathDraw {
+        path: Rect::new(0.0, 0.0, 4.0, 8.0).to_path(0.1),
+        paint: Paint::Solid(Color::WHITE),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    for inverted in [0, 1] {
+        for effects in [vec![fill(inverted)], vec![reads.clone(), fill(inverted)]] {
+            let frame = Frame {
+                nodes: vec![Node::Layer(Layer {
+                    effects,
+                    bounds: Some(Rect::new(0.0, 0.0, 8.0, 8.0)),
+                    ..Layer::new(vec![white.clone()])
+                })],
+                ..Frame::default()
+            };
+            let image = render_with(&frame, 8, 8, RenderOptions::GOLDEN).unwrap();
+            let [drawn, empty] = [1, 6].map(|x| image.pixel(x, 4).unwrap());
+            let (filled, cleared) = match inverted {
+                0 => (drawn, empty),
+                _ => (empty, drawn),
+            };
+            // No white is left in the colour: only the alpha is faded.
+            assert!(near(filled, [153, 242, 0, 191]), "{inverted} {filled:?}");
+            assert!(near(cleared, [0, 0, 0, 0]), "{inverted} {cleared:?}");
+        }
+    }
 }
 
 #[test]
@@ -241,6 +526,89 @@ fn the_transform_effect_moves_and_fades_the_content_wherever_it_stands() {
     }
 }
 
+#[rstest]
+#[case::drawn_with_the_content(vec![])]
+#[case::moving_pixels(vec![Effect::new("invert", &[]).unwrap()])]
+fn the_transform_effect_takes_the_box_where_it_moves_it(#[case] before: Vec<Effect>) {
+    // A 4 by 4 box, its content running past it, scaled up twice about its
+    // centre: the box shows 8 wide, cut to what the box held before the
+    // move (D224), whether the move is drawn with the content or moves the
+    // pixels after an effect that reads them.
+    let wide = Node::Path(PathDraw {
+        path: Rect::new(-8.0, -8.0, 24.0, 24.0).to_path(0.1),
+        paint: Paint::Solid(Color::WHITE),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let mut effects = before;
+    effects.push(transform([8.0, 8.0], [8.0, 8.0], [2.0, 2.0], 1.0));
+    let frame = Frame {
+        nodes: vec![Node::Layer(Layer {
+            effects,
+            bounds: Some(Rect::new(6.0, 6.0, 10.0, 10.0)),
+            clip: Some(Clip::Rect(Rect::new(6.0, 6.0, 10.0, 10.0))),
+            ..Layer::new(vec![wide])
+        })],
+        ..Frame::default()
+    };
+    let image = render_with(&frame, 16, 16, RenderOptions::GOLDEN).unwrap();
+    // A pixel in from the edge, which a move of pixels resamples soft.
+    for (x, y) in [(5, 5), (10, 10), (5, 10), (8, 8)] {
+        assert_eq!(image.pixel(x, y).unwrap()[3], 255, "({x}, {y}) inside");
+    }
+    for (x, y) in [(3, 8), (12, 8), (8, 3), (8, 12), (1, 1)] {
+        assert_eq!(image.pixel(x, y).unwrap()[3], 0, "({x}, {y}) outside");
+    }
+}
+
+#[test]
+fn a_turning_transform_effect_shows_its_box_turned_not_the_box_round_it() {
+    // A square box turned 45° about its centre shows as a diamond: the
+    // corners of the box around it stay clear.
+    let wide = Node::Path(PathDraw {
+        path: Rect::new(-16.0, -16.0, 32.0, 32.0).to_path(0.1),
+        paint: Paint::Solid(Color::WHITE),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let turned = Effect::new(
+        "transform",
+        &[
+            ("position", ParamValue::Point([8.0, 8.0])),
+            ("anchor", ParamValue::Point([8.0, 8.0])),
+            ("rotate", ParamValue::Number(45.0)),
+        ],
+    )
+    .unwrap();
+    let frame = Frame {
+        nodes: vec![Node::Layer(Layer {
+            effects: vec![turned],
+            bounds: Some(Rect::new(4.0, 4.0, 12.0, 12.0)),
+            clip: Some(Clip::Rect(Rect::new(4.0, 4.0, 12.0, 12.0))),
+            ..Layer::new(vec![wide])
+        })],
+        ..Frame::default()
+    };
+    let image = render_with(&frame, 16, 16, RenderOptions::GOLDEN).unwrap();
+    // The diamond's tips reach 8 · √2 / 2 ≈ 5.66 px from the centre; a
+    // corner of the box before the turn and of the box round the diamond
+    // are clear.
+    assert_eq!(image.pixel(8, 4).unwrap()[3], 255);
+    assert_eq!(image.pixel(8, 8).unwrap()[3], 255);
+    assert_eq!(image.pixel(4, 4).unwrap()[3], 0);
+    assert_eq!(image.pixel(3, 3).unwrap()[3], 0);
+}
+
+#[test]
+fn a_mixed_transform_effect_grows_the_box_to_hold_both() {
+    let moved = transform([20.0, 0.0], [0.0, 0.0], [1.0, 1.0], 1.0);
+    let bounds = Rect::new(0.0, 0.0, 10.0, 10.0);
+    assert_eq!(moved.grown(bounds), Rect::new(20.0, 0.0, 30.0, 10.0));
+    let mixed = moved.with_mix(0.5).unwrap();
+    assert_eq!(mixed.grown(bounds), Rect::new(0.0, 0.0, 30.0, 10.0));
+    // One that does not move reaches nowhere, so it cuts nothing first.
+    let still = transform([0.0, 0.0], [0.0, 0.0], [1.0, 1.0], 0.5);
+    assert!(matches!(still.reach(), crate::Reach::Within(0.0)));
+}
+
 #[test]
 fn transform_effects_apply_in_order_each_moving_what_the_last_moved() {
     let effects = [
@@ -306,6 +674,51 @@ fn a_filter_layer_changes_what_is_below_it_and_not_what_is_above() {
         "{:?}",
         image.pixel(1, 4)
     );
+}
+
+/// An adjusting layer in a blend mode lays what its effects give onto
+/// what is below in that mode, matching an adjustment layer
+/// (m591's hard-light tints, m805's screened fill), and its opacity mixes
+/// that in; in the normal mode the result replaces what is below.
+#[test]
+fn a_filter_layer_in_a_blend_mode_blends_its_result_onto_what_is_below() {
+    let blue = Effect::new(
+        "fill",
+        &[("color", ParamValue::Color(Color::rgba(0.0, 0.0, 1.0, 1.0)))],
+    )
+    .unwrap();
+    let red = cover(8.0, Color::rgba(1.0, 0.0, 0.0, 1.0));
+    let frame = |blend, opacity| Frame {
+        background: Some(Color::BLACK),
+        nodes: vec![
+            red.clone(),
+            Node::Layer(Layer {
+                effects: vec![blue.clone()],
+                opacity,
+                blend,
+                adjust: true,
+                ..Layer::new(Vec::new())
+            }),
+        ],
+        ..Frame::default()
+    };
+    let at = |blend, opacity| {
+        render_with(&frame(blend, opacity), 8, 8, RenderOptions::GOLDEN)
+            .unwrap()
+            .pixel(3, 3)
+            .unwrap()
+    };
+    // Screened, blue on red is magenta; half of it at half opacity.
+    let screened = at(BlendMode::Screen, 1.0);
+    assert!(near(screened, [255, 0, 255, 255]), "{screened:?}");
+    let half = at(BlendMode::Screen, 0.5);
+    assert!(near(half, [255, 0, 128, 255]), "{half:?}");
+    // Multiplied, blue on red is black.
+    let multiplied = at(BlendMode::Multiply, 1.0);
+    assert!(near(multiplied, [0, 0, 0, 255]), "{multiplied:?}");
+    // Normal: the fill replaces the red.
+    let normal = at(BlendMode::Normal, 1.0);
+    assert!(near(normal, [0, 0, 255, 255]), "{normal:?}");
 }
 
 #[test]
@@ -457,6 +870,121 @@ fn an_effect_that_grows_the_box_grows_the_clip_with_it() {
     assert_eq!(image.pixel(6, 4), Some([0, 0, 0, 0]));
 }
 
+#[test]
+fn motion_tile_shows_its_tiles_past_the_clip_over_its_output() {
+    // A composition's 2 by 2 canvas, white on its left column, clipped to
+    // the canvas as an uncollapsed composition is, and tiled 3 times as
+    // wide and as high about its middle.
+    let tiled = Layer {
+        clip: Some(Clip::Rect(Rect::new(3.0, 3.0, 5.0, 5.0))),
+        bounds: Some(Rect::new(3.0, 3.0, 5.0, 5.0)),
+        effects: vec![
+            Effect::new(
+                "motion-tile",
+                &[
+                    ("center", ParamValue::Point([4.0, 4.0])),
+                    ("output-width", ParamValue::Number(3.0)),
+                    ("output-height", ParamValue::Number(3.0)),
+                ],
+            )
+            .unwrap(),
+        ],
+        ..Layer::new(vec![Node::Path(PathDraw {
+            path: Rect::new(3.0, 3.0, 4.0, 5.0).to_path(0.1),
+            paint: Paint::Solid(Color::WHITE),
+            style: DrawStyle::Fill(FillRule::NonZero),
+        })])
+    };
+    let image = render_with(
+        &Frame {
+            nodes: vec![Node::Layer(tiled)],
+            ..Frame::default()
+        },
+        8,
+        8,
+        RenderOptions::GOLDEN,
+    )
+    .unwrap();
+    // Every tile's left column is white, from 1 to 7 each way.
+    for (x, y) in [(1, 1), (3, 4), (5, 6), (5, 1)] {
+        assert_eq!(image.pixel(x, y), Some([255, 255, 255, 255]), "{x},{y}");
+    }
+    for (x, y) in [(2, 1), (4, 4), (6, 6)] {
+        assert_eq!(image.pixel(x, y), Some([0, 0, 0, 0]), "{x},{y}");
+    }
+    // Past the output nothing shows.
+    assert_eq!(image.pixel(7, 4), Some([0, 0, 0, 0]));
+    assert_eq!(image.pixel(0, 4), Some([0, 0, 0, 0]));
+}
+
+#[test]
+fn a_glow_or_blur_spreads_past_the_clip_and_a_colour_effect_does_not() {
+    // A white 8 px square in a 16 px canvas, its layer's box and clip the
+    // square itself, as a nested composition's is, under one effect.
+    let boxed = |effect: Effect| Layer {
+        clip: Some(Clip::Rect(Rect::new(4.0, 4.0, 12.0, 12.0))),
+        bounds: Some(Rect::new(4.0, 4.0, 12.0, 12.0)),
+        effects: vec![effect],
+        ..Layer::new(vec![cover(16.0, Color::WHITE)])
+    };
+    let drawn = |effect: Effect| {
+        render_with(
+            &Frame {
+                nodes: vec![Node::Layer(boxed(effect))],
+                ..Frame::default()
+            },
+            16,
+            16,
+            RenderOptions::GOLDEN,
+        )
+        .unwrap()
+    };
+    // Whether anything shows outside the box.
+    let past = |effect: Effect| {
+        let image = drawn(effect);
+        (0..16u32)
+            .flat_map(|y| (0..16u32).map(move |x| (x, y)))
+            .filter(|&(x, y)| !(4..12).contains(&x) || !(4..12).contains(&y))
+            .any(|(x, y)| image.pixel(x, y).unwrap()[3] > 0)
+    };
+    let glow = Effect::new(
+        "glow",
+        &[
+            ("threshold", ParamValue::Number(0.5)),
+            ("radius", ParamValue::Number(4.0)),
+        ],
+    )
+    .unwrap();
+    let blur = |edges: u8| {
+        Effect::new(
+            "gaussian-blur",
+            &[
+                ("blurriness", ParamValue::Number(4.0)),
+                ("edges", ParamValue::Choice(edges)),
+            ],
+        )
+        .unwrap()
+    };
+    let shadow = Effect::new("drop-shadow", &[("distance", ParamValue::Number(2.0))]).unwrap();
+    // The content is cut to its box first: what lies past it draws nothing
+    // the effect could spread from, so each spills only as far as it reaches.
+    for (name, effect) in [("glow", glow), ("blur", blur(0)), ("shadow", shadow)] {
+        assert!(
+            drawn(effect.clone()).pixel(8, 8).unwrap()[3] > 0,
+            "{name} keeps the square"
+        );
+        assert!(past(effect), "{name} spreads past the box");
+    }
+    // A blur that repeats its edges spreads nothing past them, and an effect
+    // that changes pixels where they are stays in the box.
+    for (name, effect) in [
+        ("repeating blur", blur(1)),
+        ("invert", Effect::new("invert", &[]).unwrap()),
+    ] {
+        assert!(!past(effect), "{name} stays in the box");
+    }
+}
+
 #[rstest]
 fn every_quality_and_instruction_set_draws_the_same_picture(
     #[values(Quality::Precise, Quality::Fast)] quality: Quality,
@@ -472,7 +1000,17 @@ fn every_quality_and_instruction_set_draws_the_same_picture(
         ..Frame::default()
     };
     let golden = render_with(&frame, 8, 8, RenderOptions::GOLDEN).unwrap();
-    let image = render_with(&frame, 8, 8, RenderOptions { quality, simd }).unwrap();
+    let image = render_with(
+        &frame,
+        8,
+        8,
+        RenderOptions {
+            quality,
+            simd,
+            dither: false,
+        },
+    )
+    .unwrap();
     // Integer and float pipelines may round a step apart, never more.
     let worst = image
         .pixels()
@@ -565,6 +1103,7 @@ fn distinct_colours(frame: &Frame, width: u32, quality: Quality) -> usize {
     let options = RenderOptions {
         quality,
         simd: Simd::Portable,
+        dither: false,
     };
     let image = render_with(frame, width, 4, options).unwrap();
     let row: std::collections::BTreeSet<[u8; 4]> =
@@ -813,4 +1352,500 @@ fn an_effect_reading_its_whole_box_reads_the_part_off_the_canvas() {
         let (a, b) = (cut.pixel(x, y).unwrap(), whole.pixel(x, y + 16).unwrap());
         assert!(near(a, b), "({x}, {y}): {a:?} against {b:?}");
     }
+}
+
+/// A layer whose effect reads its box draws on a buffer of its whole box
+/// when the box leaves the canvas (#225); laid by a move alone, at a part
+/// of a px, that buffer lands px for px and changes none of the layer's
+/// own pixels. Found by the evolver's neutral-effect oracle: a clear
+/// `solid-composite` moved a rounded corner's edge by up to 41 of 255.
+#[test]
+fn a_whole_box_buffer_laid_by_a_move_changes_no_pixel() {
+    let layer = |effects: Vec<Effect>| {
+        Node::Layer(Layer {
+            transform: Affine::translate((47.13, 27.49)),
+            effects,
+            bounds: Some(Rect::new(0.0, 0.0, 36.0, 58.0)),
+            ..Layer::new(vec![Node::Path(PathDraw {
+                path: vello_cpu::kurbo::RoundedRect::new(0.0, 0.0, 36.0, 58.0, 3.0).to_path(0.1),
+                paint: Paint::Solid(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+                style: DrawStyle::Fill(FillRule::NonZero),
+            })])
+        })
+    };
+    let clear = Effect::new("solid-composite", &[("opacity", ParamValue::Number(0.0))]).unwrap();
+    let frame = |effects| Frame {
+        nodes: vec![layer(effects)],
+        ..Frame::default()
+    };
+    // The box reaches 83 by 85 on an 80 by 80 canvas: it leaves it.
+    let plain = render_with(&frame(vec![]), 80, 80, RenderOptions::GOLDEN).unwrap();
+    let with = render_with(&frame(vec![clear]), 80, 80, RenderOptions::GOLDEN).unwrap();
+    for y in 0..80 {
+        for x in 0..80 {
+            assert_eq!(with.pixel(x, y), plain.pixel(x, y), "({x}, {y})");
+        }
+    }
+}
+
+/// The SIMD level is the one `Simd::Native` draws with, named the same on
+/// every run.
+#[test]
+fn the_simd_level_is_named_for_this_processor() {
+    let level = simd_level();
+    #[cfg(target_arch = "aarch64")]
+    assert_eq!(level, "neon");
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    assert!(
+        ["sse2", "sse4.2", "avx2", "avx512"].contains(&level),
+        "{level}"
+    );
+    assert_eq!(level, simd_level());
+}
+
+/// A feathered mask whose outline runs past the frame is feathered as the
+/// outline it is, not as if cut at the frame's edge: the frame shows the
+/// same pixels wherever it is laid over the layer. Found by the evolver's
+/// shift relation (2026-11-28): moving such a scene 1 px down changed the
+/// row along the top edge by 45 of 255.
+#[test]
+fn a_feathered_mask_past_the_frame_is_not_cut_at_its_edge() {
+    let frame = |top: f64| Frame {
+        nodes: vec![Node::Layer(Layer {
+            transform: Affine::translate((10.0, top)),
+            masks: vec![crate::list::LayerMask {
+                path: Rect::new(0.0, 0.0, 60.0, 20.0).to_path(0.1),
+                mode: crate::list::MaskMode::Add,
+                inverted: false,
+                opacity: 1.0,
+                feather: [5.0, 5.0],
+                expand: 0.0,
+            }],
+            ..Layer::new(vec![cover(80.0, Color::WHITE)])
+        })],
+        ..Frame::default()
+    };
+    // The outline starts 8 px above the frame; on the taller frame the same
+    // layer lies 6 px lower, so the frames' rows y and y + 6 are one row.
+    let shown = render_with(&frame(-8.0), 80, 40, RenderOptions::GOLDEN).unwrap();
+    let lower = render_with(&frame(-2.0), 80, 46, RenderOptions::GOLDEN).unwrap();
+    for y in 0..40 {
+        for x in 0..80 {
+            assert_eq!(shown.pixel(x, y), lower.pixel(x, y + 6), "({x}, {y})");
+        }
+    }
+}
+
+/// An effect that reads round each pixel gives the same pixels wherever
+/// the canvas ends: a blur that spreads past the frame is worked out past
+/// it, not cut at its edge. Found by the evolver's shift relation
+/// (2026-11-28): moving such a scene 3 px right changed the 3 columns
+/// along its left edge by up to 13 of 255.
+#[test]
+fn a_blur_past_the_frame_is_not_cut_at_its_edge() {
+    let frame = |x: f64, y: f64| Frame {
+        nodes: vec![Node::Layer(Layer {
+            transform: Affine::translate((x, y)),
+            effects: vec![
+                Effect::new(
+                    "gaussian-blur",
+                    &[
+                        ("blurriness", ParamValue::Number(10.04)),
+                        ("edges", ParamValue::Choice(1)),
+                    ],
+                )
+                .unwrap(),
+            ],
+            ..Layer::new(vec![cover_rect(44.0, 53.0, Color::WHITE)])
+        })],
+        ..Frame::default()
+    };
+    // The blur spreads past the left and right edges of the 50 px frame;
+    // on the wider frame the same layer lies 3 px right and 5 px lower.
+    let shown = render_with(&frame(3.0, 18.5), 50, 90, RenderOptions::GOLDEN).unwrap();
+    let wider = render_with(&frame(6.0, 23.5), 53, 95, RenderOptions::GOLDEN).unwrap();
+    for y in 0..90 {
+        for x in 0..50 {
+            assert_eq!(shown.pixel(x, y), wider.pixel(x + 3, y + 5), "({x}, {y})");
+        }
+    }
+}
+
+/// A shadow that falls back onto the frame from far off it, and spreads
+/// far past it, is the same moved with its frame: the grid it is worked on
+/// is cut to what the shadow reads where the layer draws, never short of
+/// it.
+#[test]
+fn a_far_shadow_on_a_grid_cut_to_where_it_draws_is_the_same_moved() {
+    let frame = |x: f64, y: f64| Frame {
+        nodes: vec![Node::Layer(Layer {
+            transform: Affine::translate((x, y)),
+            effects: vec![
+                Effect::new(
+                    "drop-shadow",
+                    &[
+                        ("distance", ParamValue::Number(40.0)),
+                        ("direction", ParamValue::Number(90.0)),
+                        ("softness", ParamValue::Number(40.0)),
+                        ("opacity", ParamValue::Number(1.0)),
+                    ],
+                )
+                .unwrap(),
+            ],
+            ..Layer::new(vec![cover_rect(20.0, 20.0, Color::WHITE)])
+        })],
+        ..Frame::default()
+    };
+    // The square lies left of the frame; its shadow falls 40 px right,
+    // into it, and its softness reaches far past the frame every way.
+    let shown = render_with(&frame(-30.0, 20.0), 50, 40, RenderOptions::GOLDEN).unwrap();
+    let wider = render_with(&frame(-27.0, 25.0), 53, 45, RenderOptions::GOLDEN).unwrap();
+    assert!(
+        (0..40).any(|y| shown.pixel(15, y).is_some_and(|p| p[3] > 0)),
+        "the shadow shows"
+    );
+    for y in 0..40 {
+        for x in 0..50 {
+            assert_eq!(shown.pixel(x, y), wider.pixel(x + 3, y + 5), "({x}, {y})");
+        }
+    }
+}
+
+/// A `width` by `height` rectangle at the origin in `color`.
+fn cover_rect(width: f64, height: f64, color: Color) -> Node {
+    Node::Path(PathDraw {
+        path: Rect::new(0.0, 0.0, width, height).to_path(0.1),
+        paint: Paint::Solid(color),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    })
+}
+
+/// A shutter of `moments`, each a 6x6 square from (1, 1) in its colour at
+/// its share of the opacity, added, as the engine writes motion blur drawn
+/// afresh at each moment; `None` draws nothing at that moment.
+fn shutter(moments: &[Option<[u8; 3]>]) -> Frame {
+    let share = 1.0 / moments.len() as f32;
+    let children = moments
+        .iter()
+        .map(|colour| {
+            let drawn = colour.map(|[r, g, b]| {
+                let c = |v: u8| f32::from(v) / 255.0;
+                let square = Rect::new(1.0, 1.0, 7.0, 7.0).to_path(0.1);
+                Node::Path(PathDraw {
+                    path: square,
+                    paint: Paint::Solid(Color::rgba(c(r), c(g), c(b), 1.0)),
+                    style: DrawStyle::Fill(FillRule::NonZero),
+                })
+            });
+            Node::Layer(Layer {
+                opacity: share,
+                blend: BlendMode::Add,
+                ..Layer::new(drawn.into_iter().collect())
+            })
+        })
+        .collect();
+    Frame {
+        nodes: vec![Node::Layer(Layer {
+            shutter: true,
+            ..Layer::new(children)
+        })],
+        ..Frame::default()
+    }
+}
+
+/// The centre pixel of `frame`, 8x8, at `quality`.
+fn centre_at(frame: &Frame, quality: Quality) -> [u8; 4] {
+    let options = RenderOptions {
+        quality,
+        ..RenderOptions::GOLDEN
+    };
+    render_with(frame, 8, 8, options)
+        .unwrap()
+        .pixel(4, 4)
+        .unwrap()
+}
+
+/// Every moment of a shutter the same colour sums to that colour exactly,
+/// at either quality, whatever the count: the ends of a channel, odd
+/// counts, and the most moments a layer takes. Added in 8 bits, each
+/// moment was rounded on its own: under 16 moments `#F1EEE7` came out
+/// `#FFF0F0` and `#E2583E` `#F06040` at fast quality (one-file finding 1).
+#[rstest]
+fn a_still_shutter_keeps_its_colour_at_either_quality(
+    #[values([0, 0, 0], [255, 255, 255], [241, 238, 231], [226, 88, 62], [1, 254, 127])]
+    colour: [u8; 3],
+    #[values(1, 2, 3, 7, 16, 37, 128)] count: usize,
+    #[values(Quality::Fast, Quality::Precise)] quality: Quality,
+) {
+    let frame = shutter(&vec![Some(colour); count]);
+    let [r, g, b] = colour;
+    assert_eq!(
+        centre_at(&frame, quality),
+        [r, g, b, 255],
+        "{count} moments"
+    );
+}
+
+/// Moments of different colours, or some drawing nothing, sum to their
+/// average, rounded once (an image keeps its colours unpremultiplied):
+/// fast quality gives what precise does.
+#[rstest]
+#[case::thirds(&[Some([0, 0, 0]), Some([0, 0, 0]), Some([255, 255, 255])], [85, 85, 85, 255])]
+#[case::halves(&[Some([255, 0, 0]), Some([0, 0, 255])], [128, 0, 128, 255])]
+#[case::one_of_three_drawn(&[Some([255, 255, 255]), None, None], [255, 255, 255, 85])]
+#[case::none_drawn(&[None, None, None], [0, 0, 0, 0])]
+fn a_shutter_sums_its_moments_once(#[case] moments: &[Option<[u8; 3]>], #[case] sum: [u8; 4]) {
+    let frame = shutter(moments);
+    let precise = centre_at(&frame, Quality::Precise);
+    assert!(near(precise, sum), "precise {precise:?}, the sum {sum:?}");
+    assert_eq!(centre_at(&frame, Quality::Fast), precise);
+}
+
+/// A shutter's sum is laid where its moments draw, also partly off the
+/// frame, and blends with what is below as one layer: over a background,
+/// fast quality gives the colours precise does.
+#[test]
+fn a_shutter_over_a_background_draws_as_at_precise_quality() {
+    let moving: Vec<Option<[u8; 3]>> = (0..16).map(|_| Some([226, 88, 62])).collect();
+    let mut frame = shutter(&moving);
+    frame.background = Some(Color::rgba(0.5, 0.5, 0.5, 1.0));
+    let Node::Layer(group) = &mut frame.nodes[0] else {
+        unreachable!("the shutter is a layer");
+    };
+    // Each moment a px further right, the last ones past the frame's edge.
+    for (k, moment) in group.children.iter_mut().enumerate() {
+        let Node::Layer(moment) = moment else {
+            unreachable!("each moment is a layer");
+        };
+        moment.transform = Affine::translate((k as f64 * 0.5, 0.0));
+    }
+    let draw = |quality| {
+        let options = RenderOptions {
+            quality,
+            ..RenderOptions::GOLDEN
+        };
+        render_with(&frame, 8, 8, options).unwrap()
+    };
+    let (fast, precise) = (draw(Quality::Fast), draw(Quality::Precise));
+    for y in 0..8 {
+        for x in 0..8 {
+            let (a, b) = (fast.pixel(x, y).unwrap(), precise.pixel(x, y).unwrap());
+            assert!(near(a, b), "({x}, {y}): fast {a:?}, precise {b:?}");
+        }
+    }
+}
+
+#[test]
+fn composite_restores_pre_effect_original_over_effects_and_leading_moves() {
+    let red = Color::rgba(1.0, 0.0, 0.0, 1.0);
+    let blue = Color::rgba(0.0, 0.0, 1.0, 1.0);
+    let square = Node::Path(PathDraw {
+        path: Rect::new(2.0, 2.0, 6.0, 6.0).to_path(0.1),
+        paint: Paint::Solid(red),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let fill = Effect::new("fill", &[("color", ParamValue::Color(blue))]).unwrap();
+    let in_front = Effect::new("composite-original", &[]).unwrap();
+    let off_alpha =
+        Effect::new("composite-original", &[("rgb-only", ParamValue::Choice(1))]).unwrap();
+    let zero_op = Effect::new(
+        "composite-original",
+        &[("opacity", ParamValue::Number(0.0))],
+    )
+    .unwrap();
+    let shift = Effect::new("transform", &[("position", ParamValue::Point([6.0, 0.0]))]).unwrap();
+
+    // `fill` then `composite` (`in-front`) restores the pre-effect red over blue.
+    let restored = Frame {
+        nodes: vec![Node::Layer(Layer {
+            effects: vec![fill.clone(), in_front.clone()],
+            ..Layer::new(vec![square.clone()])
+        })],
+        ..Frame::default()
+    };
+    assert_eq!(centre(&restored), [255, 0, 0, 255]);
+
+    // Opacity 0 leaves the fill intact.
+    let faded = Frame {
+        nodes: vec![Node::Layer(Layer {
+            effects: vec![fill.clone(), zero_op],
+            ..Layer::new(vec![square.clone()])
+        })],
+        ..Frame::default()
+    };
+    assert_eq!(centre(&faded), [0, 0, 255, 255]);
+
+    // Leading `transform` moves the rectangle off-centre, while `composite` (`rgb-only: off`)
+    // brings back the unmoved pre-effect square at the centre AND keeps the moved blue one.
+    let with_move = Frame {
+        nodes: vec![Node::Layer(Layer {
+            effects: vec![shift.clone(), fill.clone(), off_alpha],
+            ..Layer::new(vec![square.clone()])
+        })],
+        ..Frame::default()
+    };
+    let rendered = render_with(&with_move, 16, 16, RenderOptions::GOLDEN).unwrap();
+    assert_eq!(rendered.pixel(4, 4).unwrap(), [255, 0, 0, 255]);
+    assert_eq!(rendered.pixel(10, 4).unwrap(), [0, 0, 255, 255]);
+
+    // Callout pattern: `repeat-tile` (`none`) -> `beam` -> `composite` (`in-front`, `rgb-only: on`).
+    let box_rect = Rect::new(2.0, 2.0, 6.0, 6.0);
+    let expand = Effect::new(
+        "repeat-tile",
+        &[
+            ("tiling", ParamValue::Choice(3)),
+            ("right", ParamValue::Number(4.0)),
+            ("left", ParamValue::Number(4.0)),
+            ("down", ParamValue::Number(4.0)),
+            ("up", ParamValue::Number(4.0)),
+        ],
+    )
+    .unwrap();
+    let beam = Effect::new(
+        "beam",
+        &[
+            ("start", ParamValue::Point([0.0, 4.0])),
+            ("end", ParamValue::Point([10.0, 4.0])),
+            ("length", ParamValue::Number(1.0)),
+            ("time", ParamValue::Number(0.5)),
+            ("start-thickness", ParamValue::Number(12.0)),
+            ("end-thickness", ParamValue::Number(12.0)),
+            ("softness", ParamValue::Number(0.0)),
+            ("inside-color", ParamValue::Color(blue)),
+            ("outside-color", ParamValue::Color(blue)),
+        ],
+    )
+    .unwrap();
+    let callout = Frame {
+        nodes: vec![Node::Layer(Layer {
+            bounds: Some(box_rect),
+            effects: vec![expand, beam, in_front],
+            ..Layer::new(vec![square])
+        })],
+        ..Frame::default()
+    };
+    let rendered = render_with(&callout, 16, 16, RenderOptions::GOLDEN).unwrap();
+    assert_eq!(rendered.pixel(4, 4).unwrap(), [255, 0, 0, 255]);
+    assert_eq!(rendered.pixel(7, 4).unwrap(), [0, 0, 255, 255]);
+}
+
+#[test]
+fn composite_works_on_adjustment_and_pinned_layers() {
+    let red = Color::rgba(1.0, 0.0, 0.0, 1.0);
+    let blue = Color::rgba(0.0, 0.0, 1.0, 1.0);
+    let fill = Effect::new("fill", &[("color", ParamValue::Color(blue))]).unwrap();
+    let in_front = Effect::new("composite-original", &[]).unwrap();
+
+    // Filter / adjustment layer: restores underlying red over its fill.
+    let adj = Frame {
+        nodes: vec![
+            Node::Layer(Layer::new(vec![cover(8.0, red)])),
+            Node::Layer(Layer {
+                adjust: true,
+                effects: vec![fill.clone(), in_front],
+                ..Layer::new(vec![])
+            }),
+        ],
+        ..Frame::default()
+    };
+    assert_eq!(centre(&adj), [255, 0, 0, 255]);
+
+    // Pinned layer: `corner-pin` shifting right followed by `composite` (`rgb-only: off`).
+    let pin = Effect::new(
+        "corner-pin",
+        &[
+            ("top-left", ParamValue::Point([4.0, 0.0])),
+            ("top-right", ParamValue::Point([4.0, 0.0])),
+            ("bottom-right", ParamValue::Point([4.0, 0.0])),
+            ("bottom-left", ParamValue::Point([4.0, 0.0])),
+        ],
+    )
+    .unwrap();
+    let off_alpha =
+        Effect::new("composite-original", &[("rgb-only", ParamValue::Choice(1))]).unwrap();
+    let pinned = Frame {
+        nodes: vec![Node::Layer(Layer {
+            bounds: Some(Rect::new(0.0, 0.0, 4.0, 8.0)),
+            effects: vec![pin, fill, off_alpha],
+            ..Layer::new(vec![Node::Path(PathDraw {
+                path: Rect::new(0.0, 0.0, 4.0, 8.0).to_path(0.1),
+                paint: Paint::Solid(red),
+                style: DrawStyle::Fill(FillRule::NonZero),
+            })])
+        })],
+        ..Frame::default()
+    };
+    let rendered = render_with(&pinned, 8, 8, RenderOptions::GOLDEN).unwrap();
+    assert_eq!(rendered.pixel(2, 4).unwrap(), [255, 0, 0, 255]);
+    assert_eq!(rendered.pixel(6, 4).unwrap(), [0, 0, 255, 255]);
+}
+
+#[test]
+fn repeat_tile_grows_tight_ink_bounds_for_unbounded_layers() {
+    let red = Color::rgba(1.0, 0.0, 0.0, 1.0);
+    let blue = Color::rgba(0.0, 0.0, 1.0, 1.0);
+    // 4x4 drawn square at [6..10, 6..10] on an unbounded layer (`bounds: None`),
+    // padded 2 px each way by `repeat-tile: none` into [4..12, 4..12].
+    let square = Node::Path(PathDraw {
+        path: Rect::new(6.0, 6.0, 10.0, 10.0).to_path(0.1),
+        paint: Paint::Solid(red),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let expand = Effect::new(
+        "repeat-tile",
+        &[
+            ("tiling", ParamValue::Choice(3)),
+            ("right", ParamValue::Number(2.0)),
+            ("left", ParamValue::Number(2.0)),
+            ("down", ParamValue::Number(2.0)),
+            ("up", ParamValue::Number(2.0)),
+        ],
+    )
+    .unwrap();
+    let beam = Effect::new(
+        "beam",
+        &[
+            ("start", ParamValue::Point([0.0, 8.0])),
+            ("end", ParamValue::Point([16.0, 8.0])),
+            ("length", ParamValue::Number(0.5)),
+            ("time", ParamValue::Number(0.5)),
+            ("start-thickness", ParamValue::Number(100.0)),
+            ("end-thickness", ParamValue::Number(100.0)),
+            ("softness", ParamValue::Number(0.0)),
+            ("inside-color", ParamValue::Color(blue)),
+            ("outside-color", ParamValue::Color(blue)),
+        ],
+    )
+    .unwrap();
+    let in_front = Effect::new("composite-original", &[]).unwrap();
+
+    let callout = Frame {
+        nodes: vec![Node::Layer(Layer {
+            effects: vec![expand.clone(), beam.clone(), in_front.clone()],
+            ..Layer::new(vec![square.clone()])
+        })],
+        ..Frame::default()
+    };
+    let rendered = render_with(&callout, 16, 16, RenderOptions::GOLDEN).unwrap();
+    // Original red square stays on top at (8, 8).
+    assert_eq!(rendered.pixel(8, 8).unwrap(), [255, 0, 0, 255]);
+    // Expanded 2 px margin around [6..10, 6..10] is filled with blue.
+    assert_eq!(rendered.pixel(4, 4).unwrap(), [0, 0, 255, 255]);
+    assert_eq!(rendered.pixel(11, 11).unwrap(), [0, 0, 255, 255]);
+    // Outside [4..12, 4..12] remains transparent.
+    assert_eq!(rendered.pixel(3, 8).unwrap(), [0, 0, 0, 0]);
+    assert_eq!(rendered.pixel(12, 8).unwrap(), [0, 0, 0, 0]);
+    assert_eq!(rendered.pixel(8, 3).unwrap(), [0, 0, 0, 0]);
+    assert_eq!(rendered.pixel(8, 12).unwrap(), [0, 0, 0, 0]);
+
+    // An empty unbounded layer (no visible ink) does not grow a ghost box.
+    let empty = Frame {
+        nodes: vec![Node::Layer(Layer {
+            effects: vec![expand, beam, in_front],
+            ..Layer::new(vec![])
+        })],
+        ..Frame::default()
+    };
+    let empty_rendered = render_with(&empty, 16, 16, RenderOptions::GOLDEN).unwrap();
+    assert_eq!(empty_rendered.pixel(8, 8).unwrap(), [0, 0, 0, 0]);
 }

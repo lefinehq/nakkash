@@ -1,0 +1,4 @@
+{"nakkash":1,"dur":"4f",
+"layers":[
+{"id":"l4","text":"A","animate":[{"animator":[{"range":"word"}],"blur":[0.43,0]}],"anim":{"scale":[[0,[4,1.21],"out-quart"],[3,[0,1.38]]]},"mblur":true}
+]}

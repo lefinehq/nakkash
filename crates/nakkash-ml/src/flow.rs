@@ -9,7 +9,7 @@
 //! `amount · exp(−|carried − matte| / tolerance)`: a large difference, an
 //! edge that really moved, keeps the frame's own matte.
 //!
-//! [D87]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d87-an-objects-matte-is-its-segmentation-refined-at-its-edge
+//! [D87]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D087-an-object-matte-is-its-segmentation-refined-at-its-edge.md
 
 use nakkash_baked::GraphRun;
 use nakkash_format::Result;

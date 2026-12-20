@@ -7,8 +7,8 @@
 //! Every key, curve and baked expression of the master stays as it was, so
 //! nothing the import cannot derive again is touched.
 //!
-//! [D43]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d43-one-layer-address-and-edits-per-instance
-//! [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d78-generated-variants-move-along-measured-axes-and-pass-when-they-add-no-error
+//! [D43]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D043-one-layer-address-and-edits-per-instance.md
+//! [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D078-generated-variants-move-along-measured-axes-and-pass-when.md
 
 use std::path::PathBuf;
 
@@ -44,8 +44,9 @@ pub(crate) struct Shown {
     pub anchor: [f64; 2],
     /// Where `anchor` lands on the variant's canvas.
     pub position: [f64; 2],
-    /// How much larger it is drawn than in the master.
-    pub scale: f64,
+    /// How much larger it is drawn than in the master, across and down:
+    /// alike, but for a band stretched along the axis it bleeds on.
+    pub scale: [f64; 2],
 }
 
 /// The master placed on a canvas of another size.
@@ -72,6 +73,8 @@ pub(crate) struct Wrap {
     shown: Vec<Shown>,
     /// A music track to play at the root.
     music: Option<PathBuf>,
+    /// Effects every layer that draws the master takes: a look's grade.
+    grade: Vec<Json>,
 }
 
 impl Wrap {
@@ -82,6 +85,7 @@ impl Wrap {
         map: Option<TimeMap>,
         layout: Option<Layout>,
         music: Option<PathBuf>,
+        grade: Vec<Json>,
     ) -> Wrap {
         let (size, shown) = match layout {
             Some(layout) => (
@@ -94,7 +98,7 @@ impl Wrap {
                     hide: Vec::new(),
                     anchor: [master.0 / 2.0, master.1 / 2.0],
                     position: [master.0 / 2.0, master.1 / 2.0],
-                    scale: 1.0,
+                    scale: [1.0; 2],
                 }],
             ),
         };
@@ -104,6 +108,7 @@ impl Wrap {
             map,
             shown,
             music,
+            grade,
         }
     }
 
@@ -148,8 +153,18 @@ impl Wrap {
             layer.insert("comp".into(), json!(MASTER));
             layer.insert("anchor".into(), json!(shown.anchor.map(round)));
             layer.insert("position".into(), json!(shown.position.map(round)));
-            if (shown.scale - 1.0).abs() > 1e-9 {
-                layer.insert("scale".into(), json!(round(shown.scale)));
+            let [across, down] = shown.scale.map(round);
+            match (across == down, (across - 1.0).abs() > 1e-9) {
+                (true, true) => {
+                    layer.insert("scale".into(), json!(across));
+                }
+                (true, false) => {}
+                (false, _) => {
+                    layer.insert("scale".into(), json!([across, down]));
+                }
+            }
+            if !self.grade.is_empty() {
+                layer.insert("fx".into(), Json::Array(self.grade.clone()));
             }
             if !shown.hide.is_empty() {
                 let overrides: Map<String, Json> = shown
@@ -217,7 +232,9 @@ impl Wrap {
     }
 
     /// The master's address of the variant's layer at `address`, and how
-    /// much larger it is drawn; `None` for a layer the wrapping adds.
+    /// much larger it is drawn, the smaller of its two scales when they
+    /// differ, so a measure is never read smaller than it is; `None` for a
+    /// layer the wrapping adds.
     pub(crate) fn read_back(&self, address: &Address) -> Option<(Address, f64)> {
         let (first, rest) = address.layers.split_first()?;
         let index: usize = first.as_ref().strip_prefix(SHOW)?.parse().ok()?;
@@ -226,7 +243,7 @@ impl Wrap {
             return None;
         }
         let ids: Vec<Id> = rest.to_vec();
-        Some((Address::layer(ids), shown.scale))
+        Some((Address::layer(ids), shown.scale[0].min(shown.scale[1])))
     }
 }
 
@@ -234,3 +251,7 @@ impl Wrap {
 fn round(v: f64) -> f64 {
     (v * 1e6).round() / 1e6
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/vary/wrap.rs"]
+mod tests;

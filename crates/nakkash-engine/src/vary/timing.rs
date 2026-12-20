@@ -9,7 +9,7 @@
 //! With a beat grid, the moments where moves start after a hold are moved
 //! to the nearest beat, in order.
 //!
-//! [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d78-generated-variants-move-along-measured-axes-and-pass-when-they-add-no-error
+//! [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D078-generated-variants-move-along-measured-axes-and-pass-when.md
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -21,13 +21,24 @@ use nakkash_scene::walk;
 use serde::{Deserialize, Serialize};
 
 use super::TimingSpec;
-use super::rng::Rng;
+use super::axis::in_turn;
 use super::wrap::TimeMap;
 use crate::session::Session;
 
 /// How fast moves play.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    strum::EnumString,
+    strum::VariantNames,
+)]
 #[serde(rename_all = "lowercase")]
+#[strum(serialize_all = "lowercase")]
 pub enum Pace {
     /// Moves take 3/4 of their time.
     Snappy,
@@ -83,13 +94,14 @@ impl fmt::Display for TimingStep {
     }
 }
 
-/// Draws a timing step from `spec`: one of its lengths, its grid (from
-/// its tempo, or found in its track) and its pace.
+/// The timing step of a variant's `turn` on the timing axis: `spec`'s
+/// lengths and paces in turn, and its grid (from its tempo, or found in
+/// its track).
 pub(crate) fn draw(
     master: &Session,
     spec: &TimingSpec,
     base: &Path,
-    rng: &mut Rng,
+    turn: usize,
 ) -> Result<TimingStep> {
     let fps = master.scene().root.fps;
     let own = master.scene().root.duration.to_frames(fps) / fps;
@@ -104,7 +116,7 @@ pub(crate) fn draw(
             None => Ok(d.parse::<Time>()?.to_frames(fps) / fps),
         })
         .collect::<Result<_>>()?;
-    let seconds = rng.pick(&lengths).copied();
+    let seconds = in_turn(&lengths, turn).copied();
     let offset = match &spec.offset {
         Some(o) => o.parse::<Time>()?.to_frames(fps) / fps,
         None => 0.0,
@@ -121,7 +133,7 @@ pub(crate) fn draw(
     Ok(TimingStep {
         seconds,
         beats,
-        pace: spec.pace,
+        pace: in_turn(&spec.pace, turn).copied(),
         music,
     })
 }
@@ -253,6 +265,7 @@ pub(crate) fn time_map(session: &Session, step: &TimingStep) -> Result<(TimeMap,
     if let Some(last) = keys.last_mut() {
         last.1 = (n as f64 - 1.0).max(0.0) / fps;
     }
+    whole_frames(&mut keys, target, fps);
     let held = active.iter().filter(|a| !**a).count();
     let note = format!(
         "{step}: {n} frames to {target}, {} active, {held} held, {} keys{}",
@@ -270,6 +283,33 @@ pub(crate) fn time_map(session: &Session, step: &TimingStep) -> Result<(TimeMap,
         },
         note,
     ))
+}
+
+/// Moves `keys` onto whole frames of the variant, each at least a frame
+/// past the one before and the last at `target`: a stretch at the master's
+/// own rate (`fps` master frames a second) keeps its length from a whole
+/// frame, so it shows the master's very frames, not moments between two,
+/// which no check of the master has seen (a fade caught a third of the way
+/// in reads fainter than either frame it lies between). The other
+/// stretches, holds mostly, take up the rounding.
+fn whole_frames(keys: &mut [(f64, f64)], target: f64, fps: f64) {
+    let last = keys.len().saturating_sub(1);
+    let mut was = keys.first().copied().unwrap_or_default();
+    if let Some(first) = keys.first_mut() {
+        first.0 = first.0.round();
+    }
+    for i in 1..keys.len() {
+        let (t, m) = keys[i];
+        let own_rate = ((t - was.0) - (m - was.1) * fps).abs() < 1e-6;
+        let before = keys[i - 1].0;
+        let room = target - (last - i) as f64;
+        keys[i].0 = match (i == last, own_rate) {
+            (true, _) => target,
+            (false, true) => (before + (t - was.0).round()).min(room),
+            (false, false) => t.round().max(before + 1.0).min(room),
+        };
+        was = (t, m);
+    }
 }
 
 /// The length each of frames `a..b` of the master takes in the variant,

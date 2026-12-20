@@ -4,7 +4,9 @@
 
 pub mod address;
 pub mod anim;
+pub mod canon;
 pub mod colors;
+pub mod compact;
 mod curve;
 mod cutout;
 mod de;
@@ -13,7 +15,9 @@ mod diagnostic;
 mod doc;
 pub mod edit_word;
 pub mod grammar;
+pub mod include;
 pub mod item;
+pub mod light;
 pub mod locks;
 mod number;
 pub mod oklch;
@@ -22,13 +26,17 @@ mod parse;
 pub mod path;
 pub mod preset;
 pub mod property;
+pub mod repeat;
+mod rewrite;
 pub mod roles;
 mod scene;
 mod sha256;
 pub mod shorthand;
 pub mod slots;
+pub mod solid;
 pub mod spline;
 pub mod spring;
+pub mod styles;
 mod table;
 pub mod text;
 pub mod units;
@@ -45,15 +53,19 @@ pub use diagnostic::{Diagnostic, Kind, Place, Result};
 pub use item::{Input, Item, ItemKind, Pivots, Reads, Role};
 pub use locks::Lock;
 pub use number::fmt_num;
-pub use parse::{COMP_KEYS, LAYER_KEYS, SCENE_KEYS, key, layer_keys, parse_document};
+pub use parse::{
+    COMP_KEYS, COMP_REQUIRED, LAYER_KEYS, SCENE_KEYS, SCENE_REQUIRED, key, layer_keys,
+    parse_document,
+};
 pub use path::{Path, Vertex};
 pub use roles::RoleTarget;
 pub use scene::{
-    AudioContent, BLEND_MODES, CameraContent, Comp, CompContent, Content, Document, Fitted,
-    ImageContent, Layer, MediaFit, Scene, VideoContent,
+    AudioContent, AutoOrient, BLEND_MODES, CameraContent, Cameras, CheckRule, Comp, CompContent,
+    Content, Document, Fitted, INTENDED, ImageContent, Layer, LightContent, MediaFit, Scene,
+    VideoContent,
 };
 pub use sha256::{Sha256, Sha256Hasher};
-pub use slots::{Listed, Slot, SlotType};
+pub use slots::{Contract, Listed, MediaKind, Overflow, Slot, SlotType, aspect_ratio};
 
 /// Whether `value` is a colour in any form the scene writes one: `#RGB`,
 /// `#RRGGBB`, `#RRGGBBAA`, or `[r, g, b, a]` with each channel 0 to 1.
@@ -66,7 +78,9 @@ pub fn is_color(value: &serde_json::Value) -> bool {
 pub fn color(value: &serde_json::Value) -> Option<[f64; 4]> {
     text::color(value).ok()
 }
+pub use rewrite::write_over;
 pub use spring::Spring;
+pub use validate::{CONTENT_KEYS, ONLY_ON, OnlyOn, PART_PROPS};
 pub use value::{Value, ValueType};
 pub use write::write_document;
 

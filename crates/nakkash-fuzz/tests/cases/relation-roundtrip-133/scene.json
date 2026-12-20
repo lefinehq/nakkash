@@ -1,0 +1,5 @@
+{"nakkash":1,"dur":"12f",
+"layers":[
+{"id":"l0","shapes":[{"group":[{"group":[{"path":"M212.46,70.79 L88.33,242.95 L88.79,38.67 L7.48,173.82 Z"}]},{"gradient-fill":[{"stop":"#FFFFFF"}]}]}],"3d":true},
+{"id":"l1","camera":true,"anim":{"position":[[11,[123.16,134.38],"in-out-circ"]]},"target-z":0}
+]}

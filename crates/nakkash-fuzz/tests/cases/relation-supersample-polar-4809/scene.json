@@ -1,0 +1,13 @@
+{"nakkash":1,"size":"62x29","dur":"1f",
+"comps":{
+"c0":{"size":"108x82","dur":"8f",
+"layers":[
+{"id":"l0","text":"Ö"}
+]},
+"w0":{"size":"124x58","dur":"9f",
+"layers":[
+{"id":"l2","comp":"c0","fx":[{"polar-coordinates":0.1}]}
+]}},
+"layers":[
+{"id":"l2","comp":"w0"}
+]}

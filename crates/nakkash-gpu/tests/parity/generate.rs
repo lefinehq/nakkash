@@ -365,24 +365,27 @@ fn ramps_match_by_shape_and_blend() {
     let pixels = holed(pattern(161, 107, 60));
     for shape in 0..2u8 {
         for blend in [0.0f32, 0.4, 1.0] {
-            for end in [[150.0f32, 90.0], [12.0, 30.0]] {
-                let effect = generator(
-                    "ramp",
-                    &[
-                        ("start", ParamValue::Point([12.0, 30.0])),
-                        ("start-color", colour(0.1, 0.9, 0.2, 0.7)),
-                        ("end", ParamValue::Point(end)),
-                        ("end-color", colour(0.8, 0.3, 1.0, 0.2)),
-                        ("blend", ParamValue::Number(blend)),
-                        ("shape", ParamValue::Choice(shape)),
-                    ],
-                );
-                matches_everywhere(
-                    "ramp",
-                    &format!("shape {shape} blend {blend} end {end:?}"),
-                    &effect,
-                    &pixels,
-                );
+            for scatter in [0.0f32, 200.0] {
+                for end in [[150.0f32, 90.0], [12.0, 30.0]] {
+                    let effect = generator(
+                        "ramp",
+                        &[
+                            ("start", ParamValue::Point([12.0, 30.0])),
+                            ("start-color", colour(0.1, 0.9, 0.2, 0.7)),
+                            ("end", ParamValue::Point(end)),
+                            ("end-color", colour(0.8, 0.3, 1.0, 0.2)),
+                            ("blend", ParamValue::Number(blend)),
+                            ("scatter", ParamValue::Number(scatter)),
+                            ("shape", ParamValue::Choice(shape)),
+                        ],
+                    );
+                    matches_everywhere(
+                        "ramp",
+                        &format!("shape {shape} blend {blend} scatter {scatter} end {end:?}"),
+                        &effect,
+                        &pixels,
+                    );
+                }
             }
         }
     }
@@ -487,6 +490,29 @@ fn venetian_blinds_match_with_hard_and_soft_edges() {
                     &pixels,
                 );
             }
+        }
+    }
+}
+
+#[test]
+fn block_dissolves_match_at_every_completion() {
+    let pixels = holed(pattern(163, 109, 63));
+    for completion in [0.0f32, 0.13, 0.5, 0.87, 1.0] {
+        for (width, height) in [(1.0f32, 1.0f32), (7.0, 3.0), (40.0, 40.0), (2.5, 333.0)] {
+            let effect = generator(
+                "block-dissolve",
+                &[
+                    ("completion", ParamValue::Number(completion)),
+                    ("block-width", ParamValue::Number(width)),
+                    ("block-height", ParamValue::Number(height)),
+                ],
+            );
+            matches_everywhere(
+                "block-dissolve",
+                &format!("{completion} {width}x{height}"),
+                &effect,
+                &pixels,
+            );
         }
     }
 }
@@ -640,6 +666,7 @@ fn generators_match_on_a_4k_grid() {
                 &[
                     ("start", ParamValue::Point([100.0, 3000.0])),
                     ("end", ParamValue::Point([3700.0, 200.0])),
+                    ("scatter", ParamValue::Number(120.0)),
                 ],
             ),
         ),

@@ -6,7 +6,7 @@
 //! layers its expressions read the size of (step `layout`): the entry
 //! points for tools that import one.
 //!
-//! [D40]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d40-missing-fonts-are-substituted-at-import
+//! [D40]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D040-missing-fonts-are-substituted-at-import.md
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -154,7 +154,7 @@ const MAX_LAYOUT_PASSES: usize = 8;
 /// compile, such as one with a glyph no font has, is not an error here: the
 /// rectangles it would give are reported as not measured, with why.
 ///
-/// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary
+/// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
 pub fn measure_layouts(
     path: impl AsRef<Path>,
     options: &Options,
@@ -185,16 +185,23 @@ pub fn measure_layouts(
     measure_fits(import, fonts)
 }
 
-/// Writes the size in each fitted text's `fit` as the scene's own layout
-/// sets the text as written, in `fonts` ([D77]): the space a longer text
+/// Widens each box text's box that breaks the project's lines sooner in
+/// `fonts` ([`crate::box_for_breaks`]), then writes the size in each
+/// fitted text's `fit` as the scene's own layout sets the text as written,
+/// in `fonts` ([D77]): the space a longer text
 /// shrinks or wraps into is the one this text covers, so the text as
 /// imported draws as it would without `fit`. A text that cannot be set
 /// keeps the size the project laid out.
 ///
-/// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary
+/// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
 fn measure_fits(import: &mut Import, fonts: &FontSet) -> Result<()> {
     stage("layout", || {
         let mut typesetter = Typesetter::new(fonts.clone());
+        import.keep_stored_breaks(|document, address, breaks| {
+            let found = crate::box_for_breaks(document.scene(), address, breaks, &mut typesetter);
+            let rect = found.ok().flatten()?;
+            Some([rect.x0, rect.y0, rect.width(), rect.height()])
+        })?;
         import.measure_fits(|document, address| {
             let size = crate::written_text_size(document.scene(), address, &mut typesetter).ok()?;
             Some([size.width, size.height])
@@ -264,8 +271,8 @@ fn measure(
 /// An invalid diagnostic, as a bug in the import, when the scene with the
 /// new faces is not a valid scene.
 ///
-/// [D40]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d40-missing-fonts-are-substituted-at-import
-/// [D61]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d61-a-font-is-found-by-the-names-its-face-gives-itself
+/// [D40]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D040-missing-fonts-are-substituted-at-import.md
+/// [D61]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D061-a-font-is-found-by-the-names-its-face-gives-itself.md
 pub fn substitute_fonts(import: &mut Import, fonts: &FontSet) -> Result<()> {
     stage("substitute", || {
         let mut renames = BTreeMap::new();

@@ -4,11 +4,13 @@
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use nakkash_expr::{Dialect, Engine, Failure, Limits, NodeId, Program, STACK_SIZE, Val};
+use nakkash_expr::{
+    Dialect, Engine, Failure, Host, Limits, Missing, NodeId, Program, STACK_SIZE, Shape, Val,
+};
 
 use super::host::{Baked, ProjectHost, Target};
 use super::{Bake, Bakes, Layouts, MAX_DEPTH, Sampled, Samples, UNMEASURED, address, dialect};
-use crate::model::{Composition, ItemKind, Project, Property, Stream, Value};
+use crate::model::{Composition, ItemKind, Path, Project, Property, Stream, Value, Vertex, along};
 use crate::parts;
 
 /// The most frames one expression is evaluated at.
@@ -137,8 +139,9 @@ struct Baker {
     dialect: Dialect,
     /// Each expression's source, by node.
     sources: HashMap<NodeId, String>,
-    /// Each expression compiled, or why it did not compile.
-    programs: HashMap<NodeId, Result<Program, String>>,
+    /// Each expression compiled (with whether it is empty/comment-only), or
+    /// why it did not compile.
+    programs: HashMap<NodeId, Result<(Program, bool), String>>,
     /// The legacy forms repaired in each, by node.
     repairs: HashMap<NodeId, Vec<String>>,
     /// The evaluations under way, by node and time, to find cycles.
@@ -154,12 +157,27 @@ impl Baker {
     /// waits for a rectangle not measured yet.
     fn target(&mut self, target: &Target<'_>) -> (Bake, bool) {
         let source = self.sources.get(&target.node).cloned().unwrap_or_default();
+        if let Ok((_, true)) = self.program(target.node) {
+            self.host
+                .baked
+                .borrow_mut()
+                .insert(target.node, Baked::Empty);
+            let bake = Bake {
+                source,
+                dialect: self.dialect,
+                repairs: self.repairs.get(&target.node).cloned().unwrap_or_default(),
+                empty: true,
+                outcome: Err(String::new()),
+            };
+            return (bake, false);
+        }
         let outcome = self.samples(target);
         let waits = matches!(outcome, Err(Stop::Unmeasured));
         let bake = Bake {
             source,
             dialect: self.dialect,
             repairs: self.repairs.get(&target.node).cloned().unwrap_or_default(),
+            empty: false,
             outcome: outcome.map_err(Stop::why),
         };
         (bake, waits)
@@ -218,15 +236,11 @@ impl Baker {
             times,
             approximate: self.approximate.contains(&target.node),
             constant,
+            reads_own: self.host.own_reads.borrow().contains(&target.node),
         })
     }
 
     fn samples(&mut self, target: &Target<'_>) -> Result<Samples, Stop> {
-        if target.layer.stretch < 0.0 {
-            return Err(Stop::Failed(
-                "its layer runs backwards, which the bake does not follow yet".into(),
-            ));
-        }
         let span = self
             .spans
             .get(&target.item)
@@ -266,6 +280,7 @@ impl Baker {
             times,
             approximate: self.approximate.contains(&target.node),
             constant,
+            reads_own: self.host.own_reads.borrow().contains(&target.node),
         })
     }
 
@@ -283,8 +298,13 @@ impl Baker {
                 }
             }
             Some(Baked::Constant(value)) => return Ok(value.clone()),
+            Some(Baked::Empty) => return self.own_value(node, time),
             Some(Baked::Failed(why)) => return Err(Stop::Failed(why.clone())),
             None => {}
+        }
+        if let Ok((_, true)) = self.program(node) {
+            self.host.baked.borrow_mut().insert(node, Baked::Empty);
+            return self.own_value(node, time);
         }
         if depth > MAX_DEPTH {
             return Err(Stop::Failed(format!(
@@ -321,13 +341,31 @@ impl Baker {
         }
     }
 
+    /// `node`'s own value at `time`, bypassing its empty expression.
+    fn own_value(&self, node: NodeId, time: f64) -> Result<Val, Stop> {
+        self.host
+            .value_at(node, time, true)
+            .map_err(|why| match why {
+                Missing::Unmeasured => Stop::Unmeasured,
+                Missing::Unknown(what) => {
+                    Stop::Failed(format!("it reads {what}, which the import cannot know"))
+                }
+                Missing::Pending(_) => {
+                    Stop::Failed("it waited on a value no read asked for".into())
+                }
+            })
+    }
+
     /// Runs `node`'s expression at `time` until nothing it reads waits:
     /// its value, and whether it gives that value at every time.
     fn run(&mut self, node: NodeId, time: f64, depth: usize) -> Result<(Val, bool), Stop> {
-        let program = self.program(node).map_err(Stop::Failed)?;
+        let (program, _) = self.program(node).map_err(Stop::Failed)?;
         for _ in 0..MAX_WAITS {
             self.host.demand.set(None);
-            match self.engine.run(program, node, time) {
+            let outer = self.host.running.replace(Some(node));
+            let ran = self.engine.run(program, node, time);
+            self.host.running.set(outer);
+            match ran {
                 Ok(run) => {
                     if run.approximate {
                         self.approximate.insert(node);
@@ -367,7 +405,7 @@ impl Baker {
     }
 
     /// `node`'s expression, compiled the first time it is needed.
-    fn program(&mut self, node: NodeId) -> Result<Program, String> {
+    fn program(&mut self, node: NodeId) -> Result<(Program, bool), String> {
         if let Some(compiled) = self.programs.get(&node) {
             return compiled.clone();
         }
@@ -377,7 +415,7 @@ impl Baker {
                 if !compiled.repairs.is_empty() {
                     self.repairs.insert(node, compiled.repairs);
                 }
-                Ok(compiled.program)
+                Ok((compiled.program, compiled.empty))
             }
             Err(error) => Err(error.message),
         };
@@ -387,14 +425,15 @@ impl Baker {
 }
 
 /// The times of the frames `target`'s layer shows within `span` of its
-/// comp, in the comp's seconds.
+/// comp, in the comp's seconds, increasing, whichever way the layer runs.
 fn frames(target: &Target<'_>, (from, to): (f64, f64)) -> Result<Vec<f64>, String> {
     let fps = target.comp.frame_rate;
     if fps.is_nan() || fps <= 0.0 {
         return Err("its comp has no frame rate".into());
     }
-    let start = target.layer.in_point.max(from).max(0.0);
-    let end = target.layer.out_point.min(to).min(target.comp.duration);
+    let (shows, ends) = target.layer.shown();
+    let start = shows.max(from).max(0.0);
+    let end = ends.min(to).min(target.comp.duration);
     // Frames from the first the layer shows to the last before it ends.
     #[expect(
         clippy::cast_possible_truncation,
@@ -454,7 +493,8 @@ fn spans(project: &Project, root: Option<u32>) -> HashMap<u32, (f64, f64)> {
             let Some(inner) = layer.source.and_then(|s| comps.get(&s).map(|c| (s, c))) else {
                 continue;
             };
-            let (shown_from, shown_to) = (layer.in_point.max(from), layer.out_point.min(to));
+            let (shows, ends) = layer.shown();
+            let (shown_from, shown_to) = (shows.max(from), ends.min(to));
             if shown_from >= shown_to {
                 continue;
             }
@@ -465,7 +505,11 @@ fn spans(project: &Project, root: Option<u32>) -> HashMap<u32, (f64, f64)> {
             let (a, b) = match remaps || layer.stretch == 0.0 {
                 true => (0.0, inner.1.duration),
                 false => {
-                    let local = |t: f64| (t - layer.start_time) / layer.stretch;
+                    let protected = inner.1.protected_time(layer.stretch);
+                    let local = |t: f64| match &protected {
+                        Some(knots) => along(knots, t - layer.start_time),
+                        None => (t - layer.start_time) / layer.stretch,
+                    };
                     let (a, b) = (local(shown_from), local(shown_to));
                     (a.min(b).max(0.0), a.max(b).min(inner.1.duration))
                 }
@@ -505,6 +549,16 @@ fn sampled(
     if let Value::Text(_) = template {
         return Ok(Sampled::Text(values.iter().map(text_of).collect()));
     }
+    if let Value::Path(_) = template {
+        return values
+            .iter()
+            .map(|value| match value {
+                Val::Path(shape) => path_of(shape),
+                _ => Err("it gives something that is not a path for a path".into()),
+            })
+            .collect::<Result<_, _>>()
+            .map(Sampled::Paths);
+    }
     let Some(own) = template.numbers() else {
         return Err("it sets a path or a value the bake does not take yet".into());
     };
@@ -520,6 +574,7 @@ fn sampled(
                 ));
             }
             Val::Marker(_) => return Err("it gives a marker for a value that is not one".into()),
+            Val::Path(_) => return Err("it gives a path for a value that is not one".into()),
         };
         let own_now = property.value.value_at(time).numbers().unwrap_or_default();
         for (i, channel) in channels.iter_mut().enumerate() {
@@ -541,11 +596,35 @@ fn sampled(
     })
 }
 
+/// A path an expression gave as the project keeps one: each tangent an
+/// offset from its vertex, as both write them.
+fn path_of(shape: &Shape) -> Result<Path, String> {
+    let n = shape.points.len();
+    if shape.in_tangents.len() != n || shape.out_tangents.len() != n {
+        return Err("it gives a path whose tangents are not one per vertex".into());
+    }
+    let finite = |pairs: &[[f64; 2]]| pairs.iter().flatten().all(|n| n.is_finite());
+    if !(finite(&shape.points) && finite(&shape.in_tangents) && finite(&shape.out_tangents)) {
+        return Err("it gives a path with a number that is not finite".into());
+    }
+    Ok(Path {
+        closed: shape.closed,
+        vertices: (0..n)
+            .map(|i| Vertex {
+                point: shape.points[i],
+                in_tangent: shape.in_tangents[i],
+                out_tangent: shape.out_tangents[i],
+            })
+            .collect(),
+    })
+}
+
 /// A value as source text shows it.
 fn text_of(value: &Val) -> String {
     match value {
         Val::Text(t) => t.clone(),
         Val::Marker(marker) => marker.comment.clone(),
+        Val::Path(_) => "[object Object]".into(),
         Val::Number(n) => number_text(*n),
         Val::Vector(v) => v
             .iter()

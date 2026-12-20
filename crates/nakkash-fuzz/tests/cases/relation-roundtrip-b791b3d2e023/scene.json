@@ -1,0 +1,5 @@
+{"nakkash":1,"dur":"1f",
+"layers":[
+{"id":"l1","camera":true,"anim":{"position":[[2,[258.46,4.41],"in-circ"]]},"target-z":0},
+{"id":"l2","rect":"250x36","3d":true}
+]}

@@ -3,11 +3,11 @@
 //! turned inside out when it keeps the outside, scaled by its opacity, and
 //! combined with the masks before it by its mode ([D55]).
 //!
-//! [D55]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d55-masks-are-items-that-cut-a-layers-content-before-its-effects
+//! [D55]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D055-masks-are-items-that-cut-a-layer-content-before-its-effects.md
 
 use std::collections::VecDeque;
 
-use vello_cpu::kurbo::Affine;
+use vello_cpu::kurbo::{Affine, Shape};
 
 use crate::blur::{Edges, gaussian};
 use crate::list::{LayerMask, MaskMode};
@@ -115,16 +115,154 @@ pub fn combine_on_cpu(kept: &mut [f32], mask: &MaskCoverage<'_>, width: u16, hei
     apply(kept, own, &mask.step, width, height);
 }
 
-/// `kept`, the coverage so far, combined with one mask's own coverage
-/// `own` by its step.
-fn apply(kept: &mut [f32], mut own: Vec<f32>, step: &MaskStep, width: u16, height: u16) {
+/// How many px past the frame a mask's outline can still change the frame
+/// through its step: its growth, then the reach of the three box passes
+/// its feather is blurred by. An outline drawn that much wider each way is
+/// grown and feathered as it is, not as if cut at the frame.
+pub fn reach(step: &MaskStep) -> u16 {
+    let feather = |sigma: f32| match sigma > 0.0 {
+        true => 3.0 * (crate::blur::gaussian_radius(sigma).floor() + 1.0),
+        false => 0.0,
+    };
+    let reach = step.grow.abs() + feather(step.sigma[0]).max(feather(step.sigma[1]));
+    reach.ceil().clamp(0.0, f32::from(u16::MAX)) as u16
+}
+
+/// Where one mask's outline is drawn on a frame of `width × height` px,
+/// as `[left, top, width, height]` in frame px ([D227]): its box as
+/// `transform` lands it, widened by `reach` (what its growth and feather
+/// read) and 2 px of antialiased rim, cut to the frame widened by `reach`
+/// each way, past which no outline changes the frame. `None` when that
+/// leaves nothing: the mask then covers none of the frame.
+///
+/// A mask drawn on this window and combined by [`combine_window_on_cpu`]
+/// gives what one drawn on the whole padded frame gives: its coverage is
+/// zero everywhere outside the window.
+///
+/// [D227]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D227-masks-are-drawn-on-the-window-round-their-box.md
+pub(crate) fn outline_window(
+    mask: &LayerMask,
+    transform: Affine,
+    reach: u16,
+    width: u16,
+    height: u16,
+) -> Option<[i32; 4]> {
+    let r = f64::from(reach);
+    let bounds = transform.transform_rect_bbox(mask.path.bounding_box());
+    if !(bounds.x0.is_finite()
+        && bounds.y0.is_finite()
+        && bounds.x1.is_finite()
+        && bounds.y1.is_finite())
+    {
+        let r = i32::from(reach);
+        return Some([-r, -r, i32::from(width) + 2 * r, i32::from(height) + 2 * r]);
+    }
+    let around = bounds.inflate(r + 2.0, r + 2.0);
+    let left = around.x0.floor().max(-r);
+    let top = around.y0.floor().max(-r);
+    let right = around.x1.ceil().min(f64::from(width) + r);
+    let bottom = around.y1.ceil().min(f64::from(height) + r);
+    (right > left && bottom > top).then_some([
+        left as i32,
+        top as i32,
+        (right - left) as i32,
+        (bottom - top) as i32,
+    ])
+}
+
+/// `kept`, the masks' coverage over a frame of `width × height` px,
+/// combined on the CPU with one more mask the rasteriser drew on the
+/// window `[left, top, w, h]` of frame px that [`outline_window`] gives (or on no
+/// window, for a mask that covers none of the frame) ([D227]). Inside the
+/// window the mask is grown, feathered and combined as on the whole frame;
+/// outside it the mask covers nothing, which each mode combines with what
+/// is kept without drawing a pixel.
+///
+/// [D227]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D227-masks-are-drawn-on-the-window-round-their-box.md
+pub(crate) fn combine_window_on_cpu(
+    kept: &mut [f32],
+    drawn: Option<(&MaskCoverage<'_>, [i32; 4])>,
+    step: &MaskStep,
+    width: u16,
+    height: u16,
+) {
+    let (w, h) = (i32::from(width), i32::from(height));
+    // Outside the window the mask covers nothing.
+    let empty = match step.inverted {
+        true => step.opacity,
+        false => 0.0,
+    };
+    let Some((mask, [left, top, ww, wh])) = drawn else {
+        par::each_with(kept, &vec![(); kept.len()], |_, a, ()| {
+            *a = combine(*a, empty, step.mode);
+        });
+        return;
+    };
+    let own: Vec<f32> = par::map(
+        mask.drawn.chunks_exact(4).collect::<Vec<_>>().as_slice(),
+        |_, p| f32::from(p[3]) / 255.0,
+    );
+    let own = shaped(own, step, ww as u16, wh as u16);
+    // The part of the window inside the frame.
+    let (x0, y0) = (left.max(0), top.max(0));
+    let (x1, y1) = ((left + ww).min(w), (top + wh).min(h));
+    let leaves = !matches!(
+        step.mode,
+        MaskMode::Add
+            | MaskMode::Subtract
+            | MaskMode::Lighten
+            | MaskMode::Difference
+            | MaskMode::None
+    ) || empty != 0.0;
+    let wu = usize::from(width);
+    par::rows(
+        kept,
+        wu,
+        || (),
+        |y, row, ()| {
+            let y = y as i32;
+            let inside_rows = y >= y0 && y < y1;
+            for (x, a) in row.iter_mut().enumerate() {
+                let x = x as i32;
+                let m = match inside_rows && x >= x0 && x < x1 {
+                    true => {
+                        let m = own[((y - top) * ww + (x - left)) as usize];
+                        let m = match step.inverted {
+                            true => 1.0 - m,
+                            false => m,
+                        };
+                        m * step.opacity
+                    }
+                    false if leaves => empty,
+                    false => continue,
+                };
+                *a = combine(*a, m, step.mode);
+            }
+        },
+    );
+}
+
+/// One mask's own coverage grown and feathered by its step.
+fn shaped(mut own: Vec<f32>, step: &MaskStep, width: u16, height: u16) -> Vec<f32> {
     if step.grow != 0.0 {
         spread(&mut own, width, height, step.grow);
     }
     if step.sigma.iter().any(|s| *s > 0.0) {
         own = feathered(own, width, height, step.sigma);
     }
-    par::each_with(kept, &own, |_, a, &m| {
+    own
+}
+
+/// `kept`, the coverage so far, combined with one mask's own coverage
+/// `own` by its step.
+fn apply(kept: &mut [f32], own: Vec<f32>, step: &MaskStep, width: u16, height: u16) {
+    let own = shaped(own, step, width, height);
+    mix(kept, &own, step);
+}
+
+/// `kept` combined with a mask's grown and feathered coverage `own`.
+fn mix(kept: &mut [f32], own: &[f32], step: &MaskStep) {
+    par::each_with(kept, own, |_, a, &m| {
         let m = match step.inverted {
             true => 1.0 - m,
             false => m,

@@ -19,6 +19,7 @@ A text document stores the lines it was last laid out in (`/2` of the document's
 | B1. A line's origin (`/L /0`) sits on its baseline (`/L /10`) | equal within 0.001 px | 113 lines of 47 layouts |
 | B2. A segment's `/15 /0` counts UTF-16 code units, and every paragraph's end counts as one: a document's lines together count its text plus one | equal | 47 of 47 |
 | B3. In point text, a segment's origin (`/S /0`) is where its line starts: `0`, `-w/2` or `-w` for left, centred and right lines. Here `w` is the segment's glyph run width (`/G /1`) less the tracking after the last character | within 0.01 px | 83 lines |
+| B4. Box text's lines are stored from its box's top-left corner, not in the layer's coordinates: a line's origin and baseline are measured from the box's left and top | 41 of the 64 box texts whose first line we hold (22 samples) start that line within 0.25 px of where ours starts in the box; the others are centred or justified lines whose widths differ. Read in the layer's coordinates, every one was off by the box's corner, hundreds of pixels | 64 box texts, 2026-11-20 |
 
 Other fields we read by inference, without a check yet:
 - the glyph ids of a glyph run (`/G /5`), which the check does not use;
@@ -107,7 +108,7 @@ A character style's horizontal and vertical scale (`horizontal_scale` and `verti
 
 Other things we take without evidence:
 - **Vertical scale.** Two scored samples hold one, m562 (1.04) and m651 (0.98), on texts of one line. The glyphs are drawn taller from their baseline, and the line's ascent grows with them. No reference shows it apart from other changes.
-- **What else the line's other lines leave.** Lines that end in a space store a width that includes it, as for unscaled text (m619's `YOUR IMAGE `), and box text's first baseline is off by about 141 px in m620, scaled or not. Both are open, and neither comes from the scale.
+- **What else the line's other lines leave.** Lines that end in a space store a width that includes it, as for unscaled text (m619's `YOUR IMAGE `), which is open. Box text's first baseline, which looked about 141 px off in m620, was the check reading box text's stored lines in the layer's coordinates (B4) and our first line sitting a font ascent down ([box text's first baseline](#box-texts-first-baseline)); neither came from the scale.
 
 Before, the import reported `scaled characters` 47 times in 12 scored samples and set them unscaled. Over all frames:
 
@@ -122,6 +123,39 @@ Before, the import reported `scaled characters` 47 times in 12 scored samples an
 | m562, m738, m809 | unchanged | unchanged | unchanged |
 
 m639's six stacked `CREATION` titles are skewed in the reference, which the scene does not draw yet. Set at their right width, their unskewed letters cover less of the reference's slanted ones than the wider letters did. Its stored layouts come closer (worst line 100.55 → 51.33 px).
+
+## Box text's first baseline
+
+Box text's first line sits below the box's top by the height of its font's lowercase `d` ([scene format](scene-format.md#text), `crates/nakkash-text/src/first.rs`). Before, it sat a font ascent down, so every box text was drawn low: by 0.31 em in Open Sans, whose ascent is 1.069 em and whose `d` is 0.760, and by 0.24 em in Lato. EffectCraft measured the rule on reference renders (case 818, `crates/text/src/layout.rs` and its tests); we take it and re-check it on the corpus's stored layouts ([composed-line cache](#the-composed-line-cache), B4). The sweep does not check these beliefs yet.
+
+| Belief | Evidence | Held, 2026-11-20 |
+|---|---|---|
+| F1. The first baseline sits the top of the face's `d` outline, in whole thousandths of an em, times the size written, below the box's top. | EffectCraft, case 818: 69.50 px for Times New Roman at 100 px and 71.60 for Arial, half that at 50 px. Our stored layouts, set in the manifest's fonts: of the 37 box texts of one style whose font we measured, 30 store a first baseline within 0.25 px of `d` × size (in m557, m558, m618, m622, m627, m628, m629, m796, m803 and m804; Lato, Montserrat, Open Sans, Playfair Display and Roboto) and none within 0.25 px of ascent × size; the other 7 are faux bold (F2). m622's `NEW CURATED CONTENT` (Open Sans Bold 70) stores 53.20, `d` × size 53.20, the ascent 74.82. | 30 of 37 box texts |
+| F2. Faux bold lowers it by half the space it adds after each character, 13.5 thousandths of an em, added after the rounding. | Every faux bold box text off by more than 0.25 px under F1 is off by 0.0135 em: m624's and m808's `title` (Open Sans Bold 54) store 41.77 against `d` × size 41.04 and F2's 41.77, m813's and m624's Open Sans Regular 53 store 40.99 against F2's 41.00, m623's Open Sans Bold 31 23.98 against 23.98, m778's Roboto Black 143 109.18 against 109.18. | 7 faux bold box texts in 5 samples |
+| F3. Of a first line of several styles, the tallest sets it. | EffectCraft takes the largest of the line's styles. No local box text's first line mixes sizes in a way the stored layouts tell apart. | Taken from EffectCraft |
+| F4. A face whose `d` is missing, or shorter than 0.3 of its ascent, sits the line's ascent down, with vertical scale applied. | EffectCraft's guard for symbol and icon faces, whose `d` is not a lowercase ascender. No local box text is set in one. | Taken from EffectCraft |
+
+Other things we take without evidence:
+- **The size written.** The `d` is taken at the style's size, without its horizontal or vertical scale or small capitals, as EffectCraft takes it. m620's scaled Lato (horizontal scale 0.93) stores 31.21 at 42 px, `d` × size 31.21, so a horizontal scale does not move it; no box text is scaled upright.
+- **Superscript.** EffectCraft measured that superscript keeps the line where normal text puts it. The scene has no superscript yet (the import reports it), so nothing here needs it.
+- **Faux italic.** m557's and m558's Roboto at 20 px (faux italic) store 15.24 against `d` × size 15.00: within the check's 0.25 px, but 0.012 em more, which is open, perhaps the project's Roboto against the manifest's.
+- **Faux bold's thickening.** F2 says the original thickens a glyph by 0.0135 em on each side; the renderer's faux bold stroke grows it by 1/64 of the size from 36 px, 0.0156 em. Not changed here.
+
+Measured on the Linux render machine, before (development at d3c77df9) and after on the same machine, over all frames, on the 22 samples with box text. Four of them name system fonts by their paths on the reference machine and are not measured there: m557, m619, m791 and m809. Set in substituted fonts on that machine: m546, m558, m627, m629, m636 and m773.
+
+| Sample | Failing | Content error | Frames passing over the floor |
+|---|---|---|---|
+| m808 | 72.89 % → 62.88 % | 0.2940 → 0.2155 | 1 → 1 of 14 |
+| m813 | 72.01 % → 62.49 % | 0.2900 → 0.2574 | 1 → 1 of 14 |
+| m618 | 19.27 % → 18.01 % | 0.0931 → 0.0839 | 1 → 1 of 20 |
+| m620 | 32.97 % → 32.38 % | 0.1827 → 0.1770 | 6 → 6 of 20 |
+| m636 | 62.85 % → 62.34 % | 0.3947 → 0.3846 | 4 → 4 of 13 |
+| m803 | 97.28 % → 97.26 % | 0.1739 → 0.1672 | 0 → 0 of 20 |
+| m624 | 71.82 % → 73.83 % | 0.4299 → 0.4107 | 1 → 1 of 20 |
+| m622 | 77.01 % → 89.85 % | 0.3383 → 0.3623 | 1 → 1 of 20 |
+| m546, m558, m623, m627, m628, m629, m773, m778, m796, m804 | within 0.1 points | within 0.0009 | unchanged |
+
+Of the 92 texts in the 18 measured samples, 35 are now within 0.25 px of their stored layout, against 19 before; m622's, m623's, m624's, m778's, m796's, m803's and m808's box texts all are, and their worst lines go from hundreds of pixels to at most 1.01 px. m622 and m624 draw their titles in a solid colour the reference fills them with (the layer style `solidFill`, which the scene does not draw yet). Before, our white titles sat beside the reference's coloured ones; now they cover them, and every glyph still differs in colour. The measure's content shrinks to the glyphs, so its failing share rises while the layout is right: the error images show the doubled, offset titles of before as single ones. m624's content error falls.
 
 ## Ranges in parts
 
@@ -186,7 +220,7 @@ Other things we take without evidence:
 
 ## Expression selectors
 
-An expression selector (`ADBE Text Expressible Selector`) becomes a `parts` selector ([D64](decisions.md#d64-a-selector-may-choose-each-part-by-its-own-amount)): its amount's expression is evaluated once per part. These beliefs were measured once, by hand: two scenes are drawn at the reference's own times and compared with the reference only at the pixels where they differ. The sweep does not check them yet.
+An expression selector (`ADBE Text Expressible Selector`) becomes a `parts` selector ([D64](decisions/D064-a-selector-may-choose-each-part-by-its-own-amount.md)): its amount's expression is evaluated once per part. These beliefs were measured once, by hand: two scenes are drawn at the reference's own times and compared with the reference only at the pixels where they differ. The sweep does not check them yet.
 
 | Belief | Evidence | Held, 2026-11-16 |
 |---|---|---|
@@ -198,7 +232,7 @@ What is left open:
 - **After other selectors.** In m619 and m809 the expression selector follows a range selector, whose choice it replaces and reads as `selectorValue`. These stay reported.
 ## Merging outlines
 
-A merge paths group (`ADBE Vector Filter - Merge`) becomes a `merge` item ([D65](decisions.md#d65-a-merge-replaces-the-outlines-above-it-by-one)). The 14 corpus samples that use one hold 132 such groups. These beliefs were measured once, by hand: each variant is drawn from the same imported scene and compared with the reference frame only at the pixels where the variants differ (the mean of the largest channel difference, 0 to 255). The sweep does not check them yet.
+A merge paths group (`ADBE Vector Filter - Merge`) becomes a `merge` item ([D65](decisions/D065-a-merge-replaces-the-outlines-above-it-by-one.md)). The 14 corpus samples that use one hold 132 such groups. These beliefs were measured once, by hand: each variant is drawn from the same imported scene and compared with the reference frame only at the pixels where the variants differ (the mean of the largest channel difference, 0 to 255). The sweep does not check them yet.
 
 | Belief | Evidence | Held, 2026-11-16 |
 |---|---|---|
@@ -214,7 +248,7 @@ Other things we take without evidence:
 
 ## Round corners
 
-A round corners group (`ADBE Vector Filter - RC`) becomes a `round-corners` item ([D66](decisions.md#d66-round-corners-cut-sharp-corners-back-along-their-sides)). The 3 corpus samples that use one, m548, m550 and m594, hold 17 such groups; the corners the measurements below cover all meet square. The beliefs were measured as those on merging outlines were: variants of one imported scene, compared with the reference at the pixels where they differ.
+A round corners group (`ADBE Vector Filter - RC`) becomes a `round-corners` item ([D66](decisions/D066-round-corners-cut-sharp-corners-back-along-their-sides.md)). The 3 corpus samples that use one, m548, m550 and m594, hold 17 such groups; the corners the measurements below cover all meet square. The beliefs were measured as those on merging outlines were: variants of one imported scene, compared with the reference at the pixels where they differ.
 
 | Belief | Evidence | Held, 2026-11-16 |
 |---|---|---|
@@ -258,7 +292,7 @@ Distortion effects keep no formula in the project, only their parameters. These 
 | D2. `ADBE Polar Coordinates` with `Type of Conversion` 1 (the definition lists `Rect to Polar`, `Polar to Rect`, default 2) shows, at the point at angle φ counterclockwise from straight up of the layer's middle and `r` px from it, the layer φ/2π of the way across its box and √2·`r` px below its top. Each pixel goes `Interpolation` (`-0001`, a share from 0 to 1) of the way from itself towards that point. | m799 draws a spectrum along the middle row of a 1,920 by 1,080 solid and converts it at 0.806. Its reference ring (frame 12) is a circle of radius 381 px, between 377 and 389 px in every 10° away from its loud bands, about a point 49 px above the layer's middle, with the loud bands (x 520 to 910 in our drawing of the spectrum) as long spokes from 100° to 170° counterclockwise from up. We drew our spectrum through the belief and its variants and compared the ink with the reference's, outside the logo (overlap of both, each grown by 3 px, over either): √2·`r` overlaps 0.30, 1.3·`r` 0.15 and 1.5·`r` 0.23; columns running clockwise 0.09. The ring the belief draws has radius 382 px. | 1 effect, in m799. |
 | D3. `CC RepeTile` grows the layer's box by `Expand Right`, `Left`, `Down` and `Up` (`-0001` to `-0004`, px of the layer) and fills what it adds with copies of the box, aligned with it. `Tiling` 1 (`Repeat`, the definition's default) copies it as it is. On a collapsed composition the box is that composition's canvas where it lands, not the canvas it draws into. | m583 scrolls the 443 by 44 composition `Text01_LT03` (`MIXKIT` bold, then thin) through a window, collapsed, expanding it 743 px right and 741 left. Reference frames 5 and 8 show the words repeating at the composition's width, through the layer's scale. With the composition's canvas as the box, our tiles show the same words in the same order and phase. With the canvas it draws into as the box, which the engine gave collapsed layers before, the tile is 1,920 px wide and the strip ends after one copy. | 1 collapsed layer (m583). The 12 other corpus samples that put a distortion on a collapsed layer (m565, m576 to m580, m591, m597, m598, m600, m601, m785) draw the same with the new box, to the fourth decimal, except m565 settled (0.1364 → 0.1365). |
 | D4. `Tiling` 17 (`Brick`) shifts every other row of tiles by half a tile. The row of the box itself is not shifted. | m713 tiles the 230 by 120 composition `Line_Particle`, a dash, as bricks. In reference frame 4, the dashes away from the hexagon (pixels darker than 248) overlap ours by 0.938 (both, over either) with `brick`, and by 0.442 with `repeat` or `unfold`. | 7 brick tilings, in m549, m613, m713, m715 and m716. |
-| D5. `Tiling` 11 (`None`) grows the box with nothing in it. | m587 to m590 name such an effect "Extend text box" and set it just before a beam that draws in the grown box. The beam is not drawn yet, so no frame shows the grown box. | 9 in m587 to m590. |
+| D5. `Tiling` 11 (`None`) grows the box with nothing in it. | m587 to m590 name such an effect "Extend text box" and set it just before a beam that draws in the grown box. With text layers collapsed, `repeat-tile` establishing the tight ink box on unbounded layers, and `beam` capping its ends round, all four templates draw crisp padded callout boxes behind their text. | 9 in m587 to m590. |
 | D6. `ADBE Optics Compensation` with `Reverse Lens Distortion` (`-0002`) on draws, at the point `r` px from its `View Center`, what the layer shows `r / √(1 + (r/f)²)` px from it on the same ray: it undoes a lens that draws a ray at angle φ from its axis f·sin φ from it, where a pinhole draws it f·tan φ away. The focal length f is the half span over tan(FOV/2), `Field Of View` (`-0001`) in degrees. | m802 bends a video with FOV 52.5, `FOV Orientation` 3 and `View Center` `[0.498, 1]`, keyed from 118.4 to 52.5 over its first second, on an adjustment layer over 1,920 by 1,080. Over reference frames 4 to 9 (1.5 to 4.0 s), against our unbent frames, both high-passed: we fitted the scale `r_read / r` per 60 px ring about the centre (1.00 near it, 0.97 at 570 px, 0.925 at 930, 0.905 at 1,050), then four lens forms with a free f. All four fit as well (mean error 0.0087 to 0.0088 against 0.0195 unbent), at f = 2,240 for the form above, 1,800 for f·φ, 1,920 for 2f·sin(φ/2) and 1,560 for 2f·tan(φ/2). Only the first lands on the f the stored values give, 1,101 / tan 26.25° = 2,233.5 (0.3 % off), with no free number. | 4 lenses in m802, all with the same values. |
 | D7. The lens's axis is the `View Center` (`-0004`), a point of the layer's effect space. | In the fit of D6, the centre at the stored point (y 1,080) errs 0.0087, 1,040 or 1,120 0.0136 and 0.0143, the layer's middle 0.0214. | m802 |
 | D8. `FOV Orientation` (`-0003`, `Horizontal`, `Vertical`, `Diagonal`, default 1) says which span of the layer's box the field of view covers: its width, its height or its diagonal, from one end to the other, so the half span is half of it. | m802's diagonal: half its 2,203 px diagonal gives the f that D6 holds to 0.3 %; the distance from its axis to the far corner, 1,447 px, would give 2,934. | m802; the width and height by analogy. |
@@ -270,7 +304,7 @@ What is left open:
 - **Polar interpolation.** The overlap peaks a little past the stored share: 0.297 at 0.81, 0.314 at 0.83 and 0.307 at 0.85. The ring's centre sits 49 px above the layer's middle in the reference and 64 px with the share as stored, which 0.85 would match. The scene takes the share as stored.
 - **Polar coordinates on other shapes of layer.** One 16:9 layer cannot tell whether the radius scale follows the height, the width or neither: √2·`r` with the columns across the width is what it shows, and the scene takes that for every box.
 - **Polar to rect** is taken as the inverse, unmeasured: no local sample uses it.
-- **m799's dashes.** Its reference breaks the ring into short spokes; ours into short arcs. The spokes come from the venetian blinds drawn before the conversion, which the reference cuts into columns where the scene cuts rows at a direction of 0° (720° in m799). Turning m799's blinds by 90° in its scene takes it from 4.67% to 4.46% failing over all frames.
+- **m799's dashes** are settled by [D197](decisions/D197-venetian-blinds-stand-upright-at-zero-from-the-box-centre.md): the blinds stand upright at 0°, so the ring breaks into spokes. What stays open there: m736's reference shows its 7 px stripes about a third as deep as the scene draws them, which may be the encoder's softening or a weaker cut.
 - **RepeTile unfold** (`Tiling` 4) is taken as every other column flipped across and every other row upside down, as `motion-tile` mirrors. Its two samples do not show it: m595 tiles on adjustment layers a few px wide, and m819 inside a matte.
 - **The other 12 RepeTile tilings**, from `Checker Flip H` to `Slide`, are not set in any local project and are reported. So is `Blend Borders` (`-0006`) other than 0, which none sets.
 - **m713's dashes** needed its `Fill` effect drawn opaque for D4: the project's fill colour stores alpha 0 (from a colour control) and the reference draws the dashes grey. The import now writes colours opaque ([C1](#colours)), and they show.
@@ -286,17 +320,21 @@ What is left open:
 
 ## Radial blurs
 
-`CC Radial Blur` and `ADBE Radial Blur` both become the `radial-blur` effect ([scene format](scene-format.md#shapes-masks-effects-and-compositions)): a mean along rays out from a centre or rings round it. Their parameters by match name: `CC Radial Blur-0001` Type, a popup the definition lists as `Straight Zoom`, `Fading Zoom`, `Centered Zoom`, a separator, `Rotate`, `Scratch` and `Rotate Fading` (codes 1 to 7, the separator taking 4, default 6); `-0002` Amount, -250 to 250; `-0003` Quality, 10 to 100; `-0004` Center, an effect point. `ADBE Radial Blur-0001` Amount, 0 to 1,000 (default 10); `-0002` Center; `-0003` Type, `Spin` or `Zoom` (codes 1 and 2, default 1); `-0004` Antialiasing, `Low` or `High` (default 1); `-0005` a value-less control of the effect's own panel. The three corpus samples holding the first (m563, m565, m819) all use `Fading Zoom`; the one holding the second (m774) uses `Zoom`.
+`CC Radial Blur` and `ADBE Radial Blur` both become the `radial-blur` effect ([scene format](scene-format.md#shapes-masks-effects-and-compositions)): a mean along rays out from a centre or rings round it. Their parameters by match name: `CC Radial Blur-0001` Type, a popup the definition lists as `Straight Zoom`, `Fading Zoom`, `Centered Zoom`, a separator, `Rotate`, `Scratch` and `Rotate Fading` (codes 1 to 7, the separator taking 4, default 6); `-0002` Amount, -250 to 250; `-0003` Quality, 10 to 100; `-0004` Center, an effect point. `ADBE Radial Blur-0001` Amount, 0 to 1,000 (default 10); `-0002` Center; `-0003` Type, `Spin` or `Zoom` (codes 1 and 2, default 1); `-0004` Antialiasing, `Low` or `High` (default 1); `-0005` a value-less control of the effect's own panel. The three corpus samples holding the first (m563, m565, m819) all use `Fading Zoom`; the one holding the second (m774) uses `Zoom`. `CC Radial Blur` keeps `edges` `transparent`: R1 was fitted that way, and nothing says its edges repeat.
 
-| Belief | Evidence | Held, 2026-11-18 |
+| Belief | Evidence | Held, 2026-11-20 |
 |---|---|---|
 | R1. `Fading Zoom` takes each pixel's mean along its ray back towards the centre, the pixels weighing from all at the pixel to none at the far end; with Amount 100 the stretch is about half the pixel's distance from the centre, so the scene's `amount` is Amount / 2. | m819 lays a copy of its title under itself with Amount 100 about the frame's middle and fades the copy to 0 at 3 s and back to 0.35 at 4 s. Its reference frame at 4 s less the one at 3 s is that copy's streaks alone, up to the moving background. We modelled the copy from the 3 s frame's title, drew the mean along each ray with stretches from 0.3 to 1.2 of the distance, flat, fading straight and fading squared, and fitted the streaks outside the title: the straight fade fits best at 0.5 (r² 0.311; 0.4 gives 0.289, 0.7 0.285, 0.85 0.251), and its fitted strength, 0.33, is the copy's opacity, 0.35. A flat stretch fits best at 0.4 (0.306), a squared fade at 0.7 (0.306): the fit tells the streaks' mean length better than the fade's shape. Drawn by the engine over the whole frame, the 0.5 s and 4 s frames fail on 65.1 % and 27.7 % of their content with a straight fade at 0.5, 69.6 % and 33.4 % flat at 0.4, 79.7 % and 55.3 % with a straight fade at 1, and 79.2 % and 33.3 % without the copy blurred. | 1 sample measured; m563 and m565 (Amount 2) draw no closer or farther. |
 | R2. The streaks are smooth at Quality 50 and 62.8: no separate copies show along them. The scene takes the mean over the whole stretch, which more samples approach, and ignores Quality; it ignores the other blur's Antialiasing the same way. | m819's reference streaks (Quality 50) and m563's (62.8), seen at full size. | 2 samples |
+| R3. `ADBE Radial Blur` reads the layer's edge pixels repeated where its samples fall outside the layer, rather than nothing: a flat layer stays flat and opaque up to its edges. The scene's `edges` `repeat` reads the frame's edge pixels there, as the other blurs' `repeat` does; for an adjustment layer over the frame, as in the one sample, they are the layer's. | EffectCraft measured the original on a flat grey 960 × 540 solid zoomed by 20 about (600, 300), which stays flat and opaque to its edges (case 713, `crates/effects/src/misc.rs`, `radial_blur_keeps_the_layer_edges_as_after_effects`), and on a full-frame horizontal ramp zoomed by 20 about its middle, whose middle row reads 2/255 at x = 2 and 253/255 at x = 1,917, opaque (case 829). Fading to nothing, the ramp's end pixels would be about half transparent. | EffectCraft's 2 cases; no corpus sample can tell (m774, below) |
+| R4. The zoom's samples spread evenly over 1 ± s/2 of each pixel's distance from the centre, s = Amount / 100: the scene's `amount` is Amount, `stretch` `across`, `fade` `none`. | EffectCraft's model of the same two cases (`crates/raster/src/blur.rs`, `radial_blur_zoom_scale`). On the ramp of case 829 the scene draws 3.4/255 at x = 2 and 251.6/255 at x = 1,917, where the original drew 2 and 253: within 1.4 of a step. The one ramp point does not settle the weights: a straight fade over the same spread would draw 2.3 there, an even spread over half of it 1.8. | EffectCraft's case 829; m774 (below) |
 
 Other things we take without evidence:
-- **The other types.** `Straight Zoom` is taken as `Fading Zoom` without the fade, at the same scale; `Centered Zoom` as a stretch half either side of the pixel; `Rotate` as a spin half either side, and `Rotate Fading` as a fading spin behind the pixel, both with Amount / 2 as degrees. No corpus sample sets them. `Scratch` is reported.
+- **The other types.** `Straight Zoom` is taken as `Fading Zoom` without the fade, at the same scale; `Centered Zoom` as a stretch half either side of the pixel; `Rotate` as a spin half either side, and `Rotate Fading` as a fading spin behind the pixel, both with Amount / 2 as degrees. No corpus sample sets them. `Scratch` is a spin half either side at Amount × 1.5 degrees, measured on the Gradient Backgrounds help video ([D157](decisions/D157-cc-radial-blur-scratch-is-a-spin-and-settings-follow-their-expressions.md)).
 - **Negative amounts and amounts past 200.** A negative Amount runs the stretch away from the centre, so the streaks run inwards; a zoom's stretch ends at the centre rather than crossing it.
-- **The second blur's zoom.** m774 applies `Zoom` to an adjustment layer whose result `CC Composite` (not drawn) puts back over its input, so its reference cannot tell the amount's scale, and any scale we tried drew farther from it: over its first four frames, 48.6 % failing undrawn, 56.4 % as a stretch half either side of 0.14 of the distance at Amount 55, 62.9 % at 0.28, 73.4 % at 0.55. The import reports a zoom of this blur and draws no blur for it. `Spin` is taken as Amount degrees, half either side of the pixel; no sample sets it.
+- **The second blur's zoom in the corpus.** m774 applies `Zoom` to an adjustment layer whose result `CC Composite` (not drawn) puts back over its input, so its reference cannot tell the amount's scale, and any scale we tried drew farther from it: over its first four frames, 48.6 % failing undrawn, 56.4 % as a stretch half either side of 0.14 of the distance at Amount 55, 62.9 % at 0.28, 73.4 % at 0.55. The import reported that zoom and drew no blur for it until R3 and R4 were taken from EffectCraft's measurements; the import now draws it, Amount 55 at its keys as a spread of 0.55 half either side, edges repeated. Over all 20 frames the share failing holds at 49.94 % and the content error moves from 0.0505 to 0.0520: without `CC Composite` (Composite Original 13) the streaked copy replaces the text it should be laid over, so the sample cannot show whether the zoom is right. Repeating the edges is what kept the share from rising: at a spread of 0.55 the earlier transparent edges failed 73.4 % of the first four frames.
+- **The second blur's spin.** `Spin` is taken as Amount degrees, half either side of the pixel, and its edges repeat as the zoom's do (R3): the same effect, unmeasured. No sample sets it.
+- **Past Amount 200.** A zoom's spread would reach past the centre; the scene ends it at the centre, so the pixels spread evenly from the centre out to 1 + s/2 of the distance, as EffectCraft takes it. Unmeasured.
 
 ## Vector blur
 
@@ -328,7 +366,8 @@ An expression reads the rectangle a layer's content covers, `{left, top, width, 
 |---|---|---|
 | R1. Text covers the outlines of its glyphs: not the font's ascent and descent, nor the advance of a trailing space. Tracking counts where it moves glyphs. | m543 and m602 size chat bubbles to their text's rectangle and pad them by an offset of 23 px (which the scene does not draw yet). Each reference bubble is our rectangle plus 44 to 49 px both ways, with its centre within 1.5 px of ours, whatever its text: one-line bubbles whose words have a descender are 92 to 94 px tall in the reference, `Welcome to the Mixkit Crew!`, which has none, 85 px; ours 48 and 39. Ascent and descent would make every one-line bubble one height. m602's first bubble ends its text with a space: it comes out no wider against ours than its neighbour does (6 to 8 px narrower, against 5), where the space would add 12 px. Both samples set their text with tracking −10. | 33 bubbles in 10 frames of m543 and m602 |
 | R2. Box text covers its words, not its box; `includeExtents` gives the box. | m624, m806, m808 and m813 frame callouts with the rectangle of text set in a box 2,086 by 1,034 px, m636 with one 1,864 by 362 and m778 centres its anchor on one 1,137 by 274: in every reference the frame hugs the words. None asks for extents. | 6 layers in 6 samples |
-| R3. Animators change nothing: a character an animator moves or hides covers where it is set. | m586 sizes its box to its text at the current time while an animator reveals the text, each hidden character 100 px lower and transparent. At 1.0 s, when only `BOX` shows, and at 1.5 s, with `HERE` still hidden, the reference box spans the same 590 by 321 px as once all three lines show. Measured on the visible glyphs, the box would grow with the reveal; on the glyphs where the animator puts them, it would reach 100 px lower. | 1 layer, 9 frames |
+| R3. Animators change nothing but their tracking (R5): a character an animator moves or hides covers where it is set. | m586 sizes its box to its text at the current time while an animator reveals the text, each hidden character 100 px lower and transparent. At 1.0 s, when only `BOX` shows, and at 1.5 s, with `HERE` still hidden, the reference box spans the same 590 by 321 px as once all three lines show. Measured on the visible glyphs, the box would grow with the reveal; on the glyphs where the animator puts them, it would reach 100 px lower. | 1 layer, 9 frames |
+| R5. An animator's tracking sets the text as the text's own does: each glyph covers where the tracking moves it along its line ([D237](decisions/D237-animator-tracking-widens-a-texts-rectangle.md)). | m624, m808 and m813 size a callout's underline to a title that tracks 4 px around each character through an animator. In every reference the underline runs the whole title. Without the animator's tracking it stopped 84 px short in m624 (21 gaps of 4 px); with it the line ends where the reference's does. m624's content error goes 0.1026 → 0.0864, m808's 0.0852 → 0.0588 and m813's 0.0638 → 0.0516. | 3 layers in 3 samples, 2026-12-19 |
 | R4. Centring a layer's anchor on its rectangle centres its ink. | m748 centres its words' anchors on their rectangles: their ink's centre lies at y = 539.5 px in ours as in the reference (502 before, with the anchor kept). m778's title lies at (541.5, 884) in ours and (539.5, 883.5) in the reference (y 844 before). | 4 frames of m748, 1 of m778 |
 
 What is left open:
@@ -341,7 +380,7 @@ What is left open:
 
 ## Expanded outlines
 
-Offset Paths (`ADBE Vector Filter - Offset`) becomes an `expand` item ([D68](decisions.md#d68-an-expansion-moves-outlines-out-by-an-amount)). Every one in the corpus grows a rectangle: 44 items in 10 samples, 40 of them storing an amount (23, 28, 45, 72 or 0) and nothing else, and 5 in m566 storing nothing. No local project of the 206 stores a line join, a miter limit, copies or a copy offset. These beliefs were measured once, by hand, on the reference frames; the sweep does not check them yet.
+Offset Paths (`ADBE Vector Filter - Offset`) becomes an `expand` item ([D68](decisions/D068-an-expansion-moves-outlines-out-by-an-amount.md)). Every one in the corpus grows a rectangle: 44 items in 10 samples, 40 of them storing an amount (23, 28, 45, 72 or 0) and nothing else, and 5 in m566 storing nothing. No local project of the 206 stores a line join, a miter limit, copies or a copy offset. These beliefs were measured once, by hand, on the reference frames; the sweep does not check them yet.
 
 | Belief | Evidence | Held, 2026-11-16 |
 |---|---|---|
@@ -372,7 +411,7 @@ Other things we take without evidence:
 | B3. The thickness is in px of the layer. | m622's lines, 4 px by their controls, are 4.0 px wide drawn so against 4.4 px in the reference, measured across the diagonal line as the light summed over 15 rows. The 0.4 px is in line with the blur that scaling up the 1080p reference adds. | 1 sample |
 
 Other things we take without evidence:
-- **Length below 1.** Only the `Text Box` lasers of m587 to m590 use another length (0.5), on text layers behind `CC Composite`, which the scene does not draw. The scene gives a text layer no box to keep the beam to, so those beams draw as tall strips rather than boxes behind the text (m589's error rises 0.2867 → 0.3141).
+- **Length below 1 and round caps.** `ADBE Laser` caps both ends with semicircles of radius `thickness / 2`, matching m622 (`2598`..`3546` vs `2612`..`3544` endpoints) and the `Text Box` lasers (`length` `0.5`, `thickness` `3000`) of m587 to m590, which fill the `repeat-tile`-expanded text box cleanly behind `composite-original` once flat text layers collapse and `repeat-tile` bounds drawn ink ([D172](decisions/D172-text-layers-collapse-their-effects-and-repeat-tile-grows-their-ink-box.md)).
 - **Softness and colours.** Every local laser has Softness 0 and the same inside and outside colour, after expressions. The scene fades the edges and blends from the inside to the outside colour as the audio effects, which share the parameters, do.
 - **Unequal thicknesses.** Every local laser draws the same thickness at both ends after expressions; the scene runs it straight from one to the other along the line.
 - **3D Perspective and Composite On Original.** No sample shows what 3D Perspective changes; the scene draws the beam flat and reports a laser that turns it off. No sample turns on Composite On Original; the scene keeps the layer under the beam when it is on.
@@ -385,6 +424,7 @@ Other things we take without evidence:
 |---|---|---|
 | G1. `Glow Operation` (`-0006`) is a menu of 25 choices whose codes count from 1 in the order the effect's definition stores them (`pdnm` beside the parameter's `pard`), with no separators: 1 none, 2 normal, 3 add (the default), 4 multiply, 5 dissolve, 6 screen, 7 overlay, 8 soft light, 9 hard light, 10 darken, 11 lighten, 12 difference, 13 hue, 14 saturation, 15 colour, 16 luminosity, 17 colour dodge, 18 colour burn, 19 exclusion, 20 and 21 stencil by alpha and by luma, 22 and 23 silhouette by alpha and by luma, 24 a premultiplied over, 25 alpha add. | The 33 local projects that define the effect store the same list. The 4 glows of m774 hold 6; as screen its content error falls 0.0490 → 0.0475 over all frames, the light no longer brightening the opaque layers it covers past what screen allows. | 33 definitions, 14 glows that set an operation |
 | G2. `Composite Original` (`-0005`, `On Top`, `Behind`, `None`, default 2) says where the layer goes against its light: behind it, the light is laid over the layer by the operation (`with-original`); on top, the layer over the light (`behind-original`); none, the light alone (`glow-only`). | The names of the parameter and its choices; the default with the default operation, add, is the glow every corpus sample draws. m632's 10 glows use normal behind their layer and recolour it with a fill after, so only their alpha shows; it does not tell the two orders apart (both orders drew the same to the fourth decimal; 0.0974 against 0.0968 as add). | 33 definitions; no local glow sets `-0005` |
+| G3. The threshold is held against the Rec. 709 luma of the straight colour (0.2126, 0.7152, 0.0722). | On the 24 scored samples that glow, measured on 2026-11-20 against five measures: Rec. 709 lowers failing content on m632 (78.15 % → 58.05 %), m786 (85.55 % → 81.32 %), m826 (25.44 % → 23.93 %) and m798 (18.87 % → 18.31 %), and moves no other sample past 0.1 points (m760 +0.08 at the same error). The largest channel and each channel alone lower m632 further (to 45.16 %) but raise m826 by 20 points and m819 by 3; each channel's excess over the threshold, normalised or not, raises m826 by 9 to 15 points. | 24 samples, 5 measures |
 
 Other things we take without evidence:
 - **The operations no sample uses.** Every operation but add, normal and screen is taken from its name: the blend modes blend as the layer blend modes of those names do, and the others as [compositing inside an effect](scene-format.md#shapes-masks-effects-and-compositions) describes them. Dissolve scatters by our own fixed pattern, so its pixels are not the original's.
@@ -428,6 +468,10 @@ Other things we take without evidence:
 - **The linear wipe's feather.** The edge fades over the feather, centred on it, and its travel runs from a feather's half before the box to a half past it, so 0 still shows the whole box and 1 hides it. m589 (a feather of 100) and m614 (1) lay their designs over stock footage the projects do not have; m589's content error moves 0.3141 → 0.3037 and m614's not at all.
 - **The box of a layer without one.** A shape or text layer wipes across the frame's box seen from the layer, as the other effects that read a box do; in the original its box is its composition's size.
 - **The iris wipe.** No local sample holds one, so its whole model is taken without a reference: a hole about the centre (the layer shows outside it, as a wipe that opens), a polygon of as many corners as its count of points, rounded, the first straight up; with the inner radius on, every other corner at the inner radius, a star with half as many tips, which is why the count starts at 6 (a three-pointed star); the rotation clockwise; the feather fading inwards from the outline, so a radius of 0 hides nothing, as a completion of 0 does. A count the project leaves out is taken as 6, the least the slider allows, not the 3 it stores.
+
+- **The radial wipe's feather.** It fades over the feather centred on each edge, as the linear wipe's does, measured to the edge's ray from the centre; no local sample sets one ([D234](decisions/D234-a-radial-wipe-hides-a-wedge-that-opens-about-a-point.md)).
+
+The project's radial wipe becomes the `radial-wipe` effect ([D234](decisions/D234-a-radial-wipe-hides-a-wedge-that-opens-about-a-point.md)). Its parameter table, by suffix: `-0001` the transition completion (percent), `-0002` the start angle, `-0003` the wipe centre (an effect point, default the layer's middle), `-0004` the way it turns, a popup `Clockwise|Counterclockwise|Both` from 1, `-0005` the feather. m572 and m575 hide stacked full-frame colour layers with anticlockwise wipes about the frame's middle; read so, m572 fails on 1.10 % where drawn, and read clockwise on 6.88 %.
 
 ## Effects that draw in place of their layer
 
@@ -529,6 +573,34 @@ Before, the import took such a layer for one that never shows and wrote it hidde
 | m593, m631, m782, m784 | unchanged | unchanged | unchanged |
 
 m821's levels, which hide its colour, are read in another change; with both, its error falls further.
+
+### Expressions on a layer that runs backwards
+
+These beliefs say what an expression on such a layer, or in a composition shown through one, evaluates at and reads. The bake refused every such expression before; the first was measured by EffectCraft against the original, the second follows from W1.
+
+| Belief | Evidence | Held, 2026-11-20 |
+|---|---|---|
+| W2. A layer that runs backwards keeps its keys in its own time's order, so their composition times fall along it, and its properties read them along its own time: at stretch −100 % from a start of 5 s, Opacity keys at the layer's own 1 s (20 %) and 5 s (100 %) read 80 % at the composition's 1 s and 40 % at its 3 s. `value` and `valueAtTime` read a property this way, whoever's expression reads it. | EffectCraft's case 982 (`crates/aep/tests/it/import/timing.rs`, `a_reversed_layer_plays_backwards`), measured against the original; our `a_reversed_layer_reads_its_keys_backwards` restates it on our evaluation. Through the decoder's mapping, the keys sit at the composition's 3.9997 s and −0.0003 s, and read 79.99 % and 39.99 %. Before, the evaluation searched them as if their times rose. | No expression on one of the 28 local reversed layers reads that layer's own keys, so no sample checks it |
+| W3. An expression on a layer that runs backwards is evaluated at the composition's frames from the layer's out point to its in point, at the composition's time, as on any layer, and a composition shown through a layer that runs backwards is evaluated over the span of its own time that layer shows. | Follows from W1. The 22 expressions on reversed layers in m593 (1), m594 (15), m635 (4), m782 (1) and m784 (1) read controls on layers that run forwards, so their values do not depend on the layer's direction; they now bake, each to one still value, most of them as slots. | 28 layers in 12 samples |
+
+The bake writes the values it takes at those frames as keys in the layer's own time, rising, as the scene keys every layer: on a reversed layer the last frame of the composition is the first key. Its fits and every-frame keys are made in that time, so their slopes are per second of it. Selector parts, the keyed audio levels and the frames between the keys of a path that bends in depth follow the layer's own time the same way.
+
+Expressions not baked, over the samples that hold one on a reversed layer: m593 21 → 20, m594 17 → 2, m635 4 → 0, m782 21 → 20, m784 21 → 20 (those left fail for other reasons). 
+
+Measured on the Linux render machine (its fonts and footage differ from the reference machine's; before and after on the same machine), over all frames:
+
+| Sample | Failing | Content error | Frames passing over the floor |
+|---|---|---|---|
+| m635 | 69.43 % → 62.47 % | 0.2416 → 0.2025 (settled 0.2723 → 0.1863) | 3 → 3 of 11 |
+| m594 | 93.52 % → 93.52 % | 0.2909 → 0.2907 | 1 → 1 of 20 |
+| m593, m782, m784 | unchanged | unchanged | unchanged |
+
+m635's lower-third colours, read from its controller, now fill its lines and texts. The expression newly baked in m593, m782 and m784 sets the opacity of a layer of `.flv` footage, which the scene does not draw. m633, whose layers all run forwards, writes three of its fitted selector curves with other slopes, as keys are now fitted in the layer's own time, and scores the same to the fourth decimal.
+
+Other things we take without evidence:
+- **What an expression reads of the layer.** `inPoint`, `outPoint` and `startTime` give what the project stores: on a reversed layer `inPoint` after `outPoint`, as W1 says the file keeps them, and `stretch` the negative percentage. No local expression reads them on a reversed layer.
+- **Where a baked key sits.** A key the project stores keeps its own time, which the decoder places a 3000th of a second before the plain mapping on a reversed layer. A baked key sits where the scene's clock, `(t − start) / stretch`, draws the frame it was evaluated at, so the scene shows the value at that frame exactly; the two differ by that 3000th of a second, far below a frame.
+- **Key numbers.** `key(n)` and `numKeys` count a reversed layer's keys in its own time's order, their times the composition's.
 ## Effects that read a collapsed composition
 
 An effect parameter that names a layer (`pard` control 0) reads that layer's drawing in its own coordinates, without its transform ([scene format](scene-format.md#shapes-masks-effects-and-compositions)). This belief says what it reads of a precomposition layer whose transformations are collapsed. It was measured by hand on one sample; the sweep does not check it.
@@ -581,6 +653,33 @@ Other things we take without evidence:
 - **Modify.** The pairs and the hue, lightness and saturation choices swap those parts of the colour in hue, lightness and saturation; every local instance changes all three colours.
 - **Modify Alpha.** On, the cycle's alpha multiplies the pixel's. m591 turns it off on cycles that are opaque throughout, so neither reading changes its frames.
 - **Not drawn, reported.** Pixel selection by a matching colour (`-0020` to `-0026`), masking by a layer (`-0028`, `-0030`), colouring empty pixels (`-0034`) and the checkbox `-0032` are reported at any value but their defaults, which every local instance keeps. A cycle of more than 16 stops is reported: the scene's curves hold 16 points.
+
+## Brightness and contrast
+
+`ADBE Brightness & Contrast 2` becomes the `brightness-contrast` effect ([scene format](scene-format.md#shapes-masks-effects-and-compositions)). Its parameters by match name, as the projects' effect definitions give them: `-0001` Brightness, a slider from −150 to 150; `-0002` Contrast, −100 to 100; `-0003` Use Legacy (supports HDR), a checkbox, off by default; `-0000` the layer it reads, its own. The import divides the sliders by 100. Three corpus samples hold it: m563 four times without Use Legacy (Brightness 55 and Contrast 100 twice, Brightness 25 and Contrast −8, and a keyed Brightness), m595 once with it (Brightness keyed 0 → 147 → 0 over 2 s), and m591, excluded, ten times with it (Brightness −10, Contrast 44).
+
+The curves are our own family, fitted to 19 levels EffectCraft measured the original drawing on grey ramps (`crates/effects/src/color_fx/tests.rs`, `brightness_contrast_modern_matches_ae_ramp_samples` and `negative_brightness_and_contrast_invert_the_positive_curves`): Brightness and Contrast as set, the input level and the original's 8-bit level, such as (0, 100, 64, 40) and (−40, 0, 191, 155). The unit tests hold the scene to every one of them.
+
+| Belief | Evidence | Held, 2026-11-20 |
+|---|---|---|
+| B1. Without Use Legacy, contrast c moves each level x by c·x(1 − x)(2x − 1), an S curve about mid grey that keeps black and white; brightness b then bends it through 1 − (1 − x^s)^p, with p = 2^(1.7 b) and s = p^0.21, a curve that keeps black and white and lifts the light tones more than the dark ones. | Fitted by least squares on the 19 levels over the brightness's two numbers, the contrast's scale left at 1: every level is drawn within one 8-bit step once rounded, at most 1.14 of a step off before rounding and 0.54 on average. The families we tried before it fit worse: the same contrast with brightness as 1 − (1 − x)^p, at most 3.63 off (it lifts the shadows too much at Brightness −40: 64 gives 46.4 for 50), a power about mid grey for the contrast, 4.85, a gamma x^(1/p) for the brightness, 23.7. EffectCraft's own fitted model, a different family, is at most 8.3 off on the same levels and 2.96 on average. | 19 measured levels; m563 (below) |
+| B2. A negative brightness is the inverse of the positive curve of its size: (1 − (1 − x)^(1/p))^(1/s). | EffectCraft measured Brightness −40 as the inverse of +40 within 2.6/255 and Contrast −50 as the inverse of +50 (the tests above, `crates/effects/src/color_fx.rs`, `bc_modern`). Four of the 19 levels are at Brightness −40, and B1 meets them within 1.14 of a step this way. The contrast's cubic is not inverted for a negative contrast: at −50 its four levels fit within 1.06 as it is. | 19 measured levels |
+| B3. A contrast below −50 draws as −50. | EffectCraft's ramps at Contrast −100 matched those at −50 (the comment above `brightness_contrast_modern_matches_ae_ramp_samples`). | EffectCraft's ramps |
+| B4. Contrast applies before brightness. | One measured level sets both: Brightness 106 and Contrast −18 take 128 to 214. Contrast first draws 214.0, brightness first 209.9. | 1 measured level |
+
+Other things we take without evidence:
+- **Use Legacy.** The documentation calls it the old, linear adjustment, which clips: brightness shifts every level up or down, and contrast stretches or squeezes the levels about the middle. We take Brightness / 100 of the full range added to each level, then the level's distance from mid grey times 1/(1 − c) for a Contrast c / 100 of 0 or more (a threshold at mid grey at 100) and times 1 + c below (flat grey at −100), clipped only at the end. The scale of the brightness has one hint and no measure. m595 keys its legacy Brightness to 147 at 5.03 s, and its reference frame at 5.0 s is white nearly everywhere (a tenth of its pixels below 248/255, where its frames before have a tenth below 25). An offset of 1.47 whitens everything; 147/255 would leave the dark tenth near 170. Its light leaks add light at the same time, though, and the scene cannot draw this frame yet: the effect sits on an adjustment layer inside a collapsed composition, which changes nothing the scene draws there. The frame at 5.0 s is the same with the effect, without it, and with the brightness at 147/255. m591, excluded, holds the only legacy contrast.
+- **Out-of-range levels.** Without Use Legacy each level is held to 0 to 1 first; with it nothing is held until the end, where every colour effect of the scene holds its result to 0 to 1. Every sample's project is 8 or 16 bits a channel, where the original holds levels to that range too.
+- **Keys of Use Legacy.** The checkbox is animatable; a keyed one keeps its first value and is reported, as any keyed setting is. No sample keys it.
+
+Measured over all frames, on the render box (no macOS fonts, no H.264), before and after:
+
+| Sample | Failing share | Content error | Frames passing over the floor |
+|---|---|---|---|
+| m563 | 23.03 % → 22.02 % | 0.0194 → 0.0186 | 8 → 8 of 13 |
+| m595 | 78.41 % → 78.41 % | 0.2867 → 0.2867 | 1 → 1 of 20 |
+
+m563's four effects lie on its logo and flare layers, three of which also carry effects the scene does not draw (`CC Light Burst 2.5`, `CC Radial Fast Blur`, `ADBE Lens Flare`). m595's sits on the adjustment layer above (Use Legacy). m591, excluded, cannot be measured on the box, whose fonts it names; its scene imports and draws.
 
 ## Levels
 
@@ -656,7 +755,7 @@ Other things we take without evidence:
 
 ## Vector footage
 
-Footage in a PDF file, which every `.ai` file of the corpus is inside, becomes an image layer drawn from its outlines ([D70](decisions.md#d70-vector-footage-is-drawn-from-its-outlines)). 11 files in 10 local samples: one logo in m562, m593 and m595, another in m563 and m564, and m712, m716 (two), m794, m803 and m830 one each. All have one page, paths, fills and strokes, clips, ICC-based or device colour and normal-blend graphics states; none has text, images, shadings, patterns or soft masks, so the tests of those families are hand-written PDFs. Measured once, 2026-11-17, against a build of `main` (90def20), each sample's 20 frames or fewer under the floor rule ([D69](decisions.md#d69-a-reference-frame-passes-over-its-codec-floor)).
+Footage in a PDF file, which every `.ai` file of the corpus is inside, becomes an image layer drawn from its outlines ([D70](decisions/D070-vector-footage-is-drawn-from-its-outlines.md)). 11 files in 10 local samples: one logo in m562, m593 and m595, another in m563 and m564, and m712, m716 (two), m794, m803 and m830 one each. All have one page, paths, fills and strokes, clips, ICC-based or device colour and normal-blend graphics states; none has text, images, shadings, patterns or soft masks, so the tests of those families are hand-written PDFs. Measured once, 2026-11-17, against a build of `main` (90def20), each sample's 20 frames or fewer under the floor rule ([D69](decisions/D069-a-reference-frame-passes-over-its-codec-floor.md)).
 
 | Sample | Failing, before → after | Mean error, before → after | Frames passing over the floor, before → after |
 |---|---|---|---|
@@ -671,7 +770,7 @@ Footage in a PDF file, which every `.ai` file of the corpus is inside, becomes a
 | m803 | 77.49 % → 77.48 % | 0.0947 → 0.0923 | 0 → 0 of 20 |
 | m830 | 36.22 % → 33.02 % | 0.0460 → 0.0307 | 0 → 0 of 20 |
 
-m712's and m716's vector layers are hidden (guides), so they cannot change; m595's numbers do not change either, which is not yet explained. m794 also holds an `.eps` file, drawn since [D71](decisions.md#d71-eps-footage-is-drawn-by-our-own-postscript-interpreter) ([EPS footage](#eps-footage)).
+m712's and m716's vector layers are hidden (guides), so they cannot change; m595's numbers do not change either, which is not yet explained. m794 also holds an `.eps` file, drawn since [D71](decisions/D071-eps-footage-is-drawn-by-our-own-postscript-interpreter.md) ([EPS footage](#eps-footage)).
 
 | Belief | Evidence | Held, 2026-11-17 |
 |---|---|---|
@@ -700,7 +799,7 @@ Other things we take without evidence:
 
 ## EPS footage
 
-EPS footage is drawn by our own PostScript interpreter ([D71](decisions.md#d71-eps-footage-is-drawn-by-our-own-postscript-interpreter)). Five local samples hold EPS footage, five files in all: three plain programs (m788, m837, m838) and two binary EPS files whose programs carry half a megabyte of procedure sets (m772, m794). The beliefs were measured once, against the samples' reference renders, with the files drawn through a measuring build.
+EPS footage is drawn by our own PostScript interpreter ([D71](decisions/D071-eps-footage-is-drawn-by-our-own-postscript-interpreter.md)). Five local samples hold EPS footage, five files in all: three plain programs (m788, m837, m838) and two binary EPS files whose programs carry half a megabyte of procedure sets (m772, m794). The beliefs were measured once, against the samples' reference renders, with the files drawn through a measuring build.
 
 Drawn through the vector footage path, measured against a build of main with D70 (content failing share, content error, frames passing over the floor, over all frames):
 
@@ -718,3 +817,196 @@ The three plain files reach what converting them to PDF outside nakkash and draw
 |---|---|---|
 | E1. Device CMYK is drawn by the language's own rule, each primary `1 − min(1, c + k)`, not through a press profile. | m772's button is `0 .993347 1 0` CMYK. The reference draws it (255, 3, 2), (254, 2, 1) and (255, 0, 0) at four points of frame 12. The rule gives (255, 2, 0); the system's generic CMYK profile gives (217, 37, 42). | 1 colour of 1 sample; m794's one CMYK colour is recoloured by a fill effect, so its reference cannot tell. |
 | E2. The footage's size is the whole-point `%%BoundingBox`, and the art sits in it one point a pixel from its top-left corner, not stretched to it from the precise `%%HiResBoundingBox`. | Every project gives its EPS footage the whole-point box's size: m772 258 × 64 (precise 257.9711 × 63.9789), m794 78 × 24 (precise 77.3357 × 23.0674), m788 384 × 384, m837 410 × 366, m838 511 × 491. Drawn over the whole-point box, m794's content error is 0.01919 against 0.01961 stretched from the precise box (41.18% against 41.21% failing); m772's differs by under 0.001 points. | 5 of 5 files |
+
+## Text methods in expressions
+
+The embedded expression engine leaves out the language's Annex B, which both of the original's engines have; it takes `String.prototype.substr` from it as its own native method, to ECMA-262 Annex B.2.2.1. The belief says what a legacy expression on source text may call by name. It was checked by hand on the one local sample that does it; the sweep does not check it.
+
+| Belief | Evidence | Held, 2026-11-20 |
+|---|---|---|
+| Q1. In the legacy engine, an expression on source text reaches the string methods of its property's value by name, as it reaches `value`: `substr(0, n)` is the first `n` characters of the text. | m547's four typing titles, in a legacy project, end with `substr(0, src) + pipe`, `src` a slider that counts up and `pipe` an underscore. Its reference shows each title typed out behind an underscore (`Awesome cre_`, `Your dail_`, `d_`), never whole with no underscore, which a failing expression would leave. | 4 expressions in 1 sample, all bare `substr` |
+
+The four expressions failed before with "substr is not defined" and kept the whole titles; they now bake, and with keyed words (D92, H1 below) each title is typed out behind its underscore. m547 is excluded: its reference lays the titles over stock footage the project lacks. Its numbers are in the table under H1.
+
+Other things we take without evidence:
+- **Which methods.** The names a legacy expression reaches are the string methods of the language's third edition, the one the legacy engine follows, and `substr`: `charAt`, `charCodeAt`, `concat`, `indexOf`, `lastIndexOf`, `localeCompare`, `match`, `replace`, `search`, `slice`, `split`, `substr`, `substring`, and the four case changes. A property of the string, such as `length`, is not reached; `length` stays the vector function. Only `substr` is seen in the corpus.
+- **Other values.** On a property whose value is not text, these names are not defined, as m547's failure said before. Whether the original reaches a number's methods by name in the same way is not known.
+- **The modern engine.** It is not given these names: no local modern project calls one bare, so nothing shows whether the modern engine reaches them. `value.substr(…)` works in both.
+
+## Words that change over time
+
+A text layer's Source Text may change from frame to frame, by an expression or by keys; the scene keys the words ([D92](decisions/D092-a-text-layer-words-may-be-keyed.md)). These beliefs say what the original draws. They were checked by hand on the local samples that change their words; the sweep does not check them.
+
+| Belief | Evidence | Held, 2026-11-20 |
+|---|---|---|
+| H1. An expression on Source Text is evaluated at every frame, and the original draws, at that frame, the words it gives, laid out on their own. | m828's `Countdown NYE Main/1` gives `(10 − floor(time)) + ""`: its reference shows 10 at 0 s and 0.5 s, 9 at 1 s and 1.5 s, 8 at 2 s and 2.5 s, down to 1, each centred where the 10 was. m547's titles give `substr(0, n) + "_"` and show each title typed out (Q1). m651's `TIME_Slider` gives a slider's value, a player's running time. | 6 expressions in 3 samples, every local Source Text expression whose words change |
+| H2. The words an expression gives are set in the style of the document's first characters and its first paragraph. | m828's digits and m547's typed titles are drawn in their document's font, size, colour and alignment. EffectCraft sets a string an expression gives in a default style (`crates/render/src/text.rs`, `source_text`), which none of these references shows. | 3 samples |
+
+Measured on the Linux render machine (its fonts and footage differ from the reference machine's; before and after on the same machine, at the fidelity frames each sample's ledger takes): error and the share of content failing, over all frames and settled.
+
+| Sample | All frames | Settled |
+|---|---|---|
+| m547 (excluded: footage the project lacks) | 0.3077 → 0.3005, 90.61 % → 90.47 % | 0.3583 → 0.3555, 88.17 % → 87.99 % |
+| m651 | 0.0788 → 0.0780, 70.80 % → 70.77 % | 0.0630 → 0.0619, 66.98 % → 66.94 % |
+| m828 | 0.1631 → 0.1476, 85.40 % → 84.82 % | 0.1771 → 0.1607, 90.00 % → 89.43 % |
+
+Frames passing the floor are unchanged (m547 0 of 14, m651 4 of 15, m828 0 of 20). Only these three samples' scenes change; m547's four expressions that failed now bake (146 → 142 not baked over the corpus). Text samples that are not keyed draw the same: `render --digest`, frames 0–90, is bit-identical before and after for m613, m736 and m543.
+
+Other things we take without evidence:
+- **Keys.** No local project keys its Source Text. A keyed Source Text is taken as the original's documentation gives it: each key holds its whole document until the next. The import keeps each key's words in the first key's style and reports a key that restyles.
+- **The layout's anchor.** A changing text is laid out about the same origin with the same alignment, as point text always is; the scene keeps the layer's own words for its box, which for imported layers only `check` reads, since an import writes the anchor and position.
+
+## Stencils, silhouettes, linear light and subtract
+
+The layer blend modes stored as codes 17 to 20 (stencil alpha, stencil luma, silhouette alpha, silhouette luma) and 31 (linear light) were reported, and so was 37 (subtract). EffectCraft identified codes 2 to 34 by rendering each over a test image (its `docs/aep-format.md`, case 907: every code matched exactly one of its modes); 37 is the layer table's own code for subtract, past that sweep, which no measured case checks. EffectCraft gives their formulas in `crates/color/src/blend.rs`. They become the layer blend modes `stencil-alpha`, `stencil-luma`, `silhouette-alpha`, `silhouette-luma`, `linear-light` and `subtract` ([scene format](scene-format.md#layers)), the same names an effect's compositing already took; the effects now read them from the one table of layer modes.
+
+| Belief | Evidence | Held, 2026-11-20 |
+|---|---|---|
+| BM1. A stencil keeps what lies below it in its composition by its own share and clears the rest: alpha keeps by the layer's alpha, luma by the Rec. 601 luma of its premultiplied colour. A silhouette cuts by the same shares, `1 − share`, and keeps what lies past it. Both act on everything drawn below them, not just under their pixels, so a stencil that draws nothing clears its composition. | EffectCraft's formulas and its compositor's clearing of a stencil's whole canvas (`crates/gpu/src/ops.rs`). m647, m738 and m769 lay silhouettes (alpha), m791 a stencil alpha and a stencil luma, m796 a stencil alpha; their numbers are below. | 5 samples |
+| BM2. Linear light is `clamp(b + 2s − 1)` and subtract `max(b − s, 0)`, on straight colours, laid as the separable modes are. | EffectCraft's formulas; case 907 matches its renders by code. m552 lays one linear light layer and m716 one subtract layer; neither moves (below), their layers sitting where the reference shows little of them. | 2 samples, unmeasured by them |
+
+
+Laid by these modes rather than as normal layers, over all frames (content failing share, content error, frames passing over the floor). m791 was measured on the Mac (its project names a system font); the others on the render box, each against a build of development without the change:
+
+| Sample | Failing, before → after | Mean error, before → after | Frames passing over the floor |
+|---|---|---|---|
+| m791 | 82.06 % → 55.44 % | 0.2039 → 0.0956 | 0 → 0 of 16 |
+| m647 | 31.81 % → 26.33 % | 0.1320 → 0.0742 | 0 → 1 of 20 |
+| m796 | 99.72 % → 94.55 % | 0.6708 → 0.6485 | 0 → 0 of 14 |
+| m769 | 77.64 % → 77.64 % | 0.1081 → 0.0660 | 0 → 0 of 20 |
+| m552, m716, m738 | unchanged | unchanged | unchanged |
+
+Other things we take without evidence:
+- **Opacity.** A stencil at partial opacity keeps by its share times its opacity, as its alpha would; no local sample fades a stencil.
+- **Quality.** Linear light, subtract and the luma stencils have no counterpart in the vector rasteriser, and a destructive mode there composes only inside its clip's box; layers in these modes are laid in floats at either quality, which the precise quality already does for every layer.
+
+## Skew
+
+The shape group's transform and the transform effect take a skew and its axis: the group's `ADBE Vector Skew` and `ADBE Vector Skew Axis`, the effect's `-0005` and `-0006`, both in degrees. They become `skew` and `skew-axis` on the scene's `group` and `transform` ([scene format](scene-format.md#shapes-masks-effects-and-compositions)), where the import reported them. The effect's order was measured by EffectCraft against reference renders of the original (its `crates/effects/src/distort.rs`, cases 723, 819 and 820); the group's comes from the definition and from our text animators' slant, which a skew of the same name already draws.
+
+| Belief | Evidence | Held, 2026-11-20 |
+|---|---|---|
+| SK1. The transform effect moves a point `p` of the layer to `position + K · R · S · (p − anchor)`: scaled, turned, then sheared, where `K = R(−axis) · shearY(tan skew) · R(axis)` and the skew is clamped to ±85 degrees. | EffectCraft's cases 723, 819 and 820 draw a 960 by 540 grey solid through the effect, with skews 10 at axis 20, 15 at axis 60 and 15 at axis 60 with the scale and turn of 723; 24 probe pixels a case, 18 inside the solid and 6 outside, read from the references. Our effect covers all 72 as the references do (a unit test holds them). Of the other orders and senses tried, none holds all three: the same shear before the turn misses 1 of 723's and 2 of 820's points, the text animators' slant after the turn 1, 1 and 5, and the opposite senses up to 12 of 819's. | 3 cases, 72 points |
+
+
+Read and drawn rather than reported, over all frames on the render box, against a build of development without the change:
+
+| Sample | Failing, before → after | Mean error, before → after | Frames passing over the floor |
+|---|---|---|---|
+| m847 (eight group skews) | 97.86 % → 97.84 % | 0.5437 → 0.5436 | 0 → 0 of 19 |
+| m637 (excluded) | 98.51 % → 98.33 % | 0.1198 → 0.1179 | 0 → 0 of 10 |
+| m636, m639, m640, m641, m581 | unchanged | unchanged | unchanged |
+
+m636's skew sits in a transform effect on an adjustment layer at opacity 0, which applies nothing. m639 to m641 drive their effects' skew by an expression from a slider; their numbers do not move, which is not explained yet. m847 fails on nearly all of its content before and after, for reasons other than its skews.
+
+Other things we take without evidence:
+- **The group's order.** A group draws `T(position) · R(rotate) · slant(skew, axis) · S(scale) · T(−anchor)`: scaled, slanted along its axis, then turned, as the definition orders the group's rows and as our text animators lean their glyphs. No measured case checks a group's skew; m847 slants eight shape groups by it, and its numbers barely move (below).
+- **Past 85 degrees.** The group's skew is clamped as the effect's is; no local sample comes near it.
+
+## Legacy Gaussian blur
+
+Older `.aep` projects store `ADBE Gaussian Blur` ("Gaussian Blur (Legacy)") with `-0000` (layer input), `-0001` (`Blurriness`), `-0002` (`Blur Dimensions`, `pdnm` `Horizontal and Vertical|Horizontal|Vertical`, codes `1..=3`), optional `-0003` (`Repeat Edge Pixels`), and `ADBE Force CPU GPU`. Both `m551` (`Blurriness` `30 -> 0` over `0..0.6 s`) and `m790` (`Blurriness` `160`) carry it and omit `-0003`.
+
+| Belief | Evidence | Held, 2026-12-15 |
+|---|---|---|
+| GB1. Legacy `ADBE Gaussian Blur` blurs at `4/3` the `blurriness` of `ADBE Gaussian Blur 2` / `ADBE Fast Blur` (`sigma ≈ 0.4` vs `0.3` per unit). | On `m551` at `0 s` (`Blurriness = 30`, upper half `y < 1180`), `1.0x` (`30`) errs by `0.01139` mean / `0.01557` RMSE (`34.59 %` failing), while `1.30x–4/3x` (`39–40`) halves failing pixels to `15.5–16.5 %` (`0.0091` mean / `0.0105` RMSE). Across all frames, `m551` improves from `0.0141` (`15.80 %` failing, unmapped) and `0.0126` (`14.43 %`, `1.0x`) to `0.0125` (`13.40 %`, `4/3x`, `0 -> 1` frame passing over floor), and `m790` improves from `0.0289` (`6.90 %` failing, unmapped; settled `0.0436` / `10.34 %`) to `0.0282` (`6.65 %`, `4/3x`; settled `0.0426` / `10.09 %`). | 2 samples (`m551`, `m790`) |
+
+## Basic 3D
+
+`ADBE Basic 3D` stores `-0000` (layer input), `-0001` (Swivel, degrees), `-0002` (Tilt, degrees), `-0003` (Distance to Image), `-0004` (Specular Highlight) and `-0005` (Draw Preview Wireframe). `m843` keeps only `-0000..-0002` (swivel `22 → 0` over `0.21–1.41 s`, tilt `-75 → 0` over `0–0.31 s`, the logo fading in at `0.34–0.45 s`); `m580` animates only the swivel, on an adjustment layer.
+
+| Belief | Evidence | Held, 2026-12-15 |
+|---|---|---|
+| B3D1. A positive swivel brings the layer's right side nearer, the right-handed turn about y down ([D177](decisions/D177-swivel-tilt-turns-the-layer-plane-before-a-default-camera.md)). | `nakkash diff` on `m843`, all 8 frames: content error `0.0015` with the swivel so, `0.0017` with no turn, `0.0018` with it turned over. | measured |
+| B3D2. A positive tilt brings the top nearer, turned after the swivel, seen from the default camera's distance for the box's width. | The same right-handed convention as B3D1; `m843`'s tilt ends before the logo shows and its logo is too small to tell the distance. | derived |
+
+## CC Slant
+
+`CC Slant` stores `-0000` (layer input) and `-0001` (Slant). `m618`, the one corpus sample with it, keeps only those two on twelve full-frame shape layers (slant `±22`, `±23`); its other parameters (stretching, height, floor) are never stored, so their indices are not known.
+
+| Belief | Evidence | Held, 2026-12-15 |
+|---|---|---|
+| CS1. A slant leans each row by slant / 100 px for each px it stands above the layer's bottom edge, which stays put; a negative slant moves the top left ([D178](decisions/D178-slant-shears-the-box-above-its-floor.md)). | `m618` at 3.0 s, slant `-23`: the reference edge at x = 923 … 1169 over rows 5 … 1075, 0.2299 px a row, the bottom unmoved; the rendered edge on the same pixels on all seven rows measured. | measured |
+
+## Echo
+
+`ADBE Echo` stores `-0000` (layer input), `-0001` (Echo Time, seconds), `-0002` (Number Of Echoes), `-0003` (Starting Intensity, 0..1), `-0004` (Decay, 0..100), and `-0005` (Echo Operator popup `1..=7`: Add, Maximum, Minimum, Screen, Composite In Back, Composite In Front, Blend). Three corpus/reference cases carry it: `m649` (two 3D parented shape layers with `time = -0.001`, `count = 60`, followed by `ADBE Fill`), `m621` (one layer at defaults), and `Title #02` (disabled, `time = 0.09`, `count = 5`, `decay = 0.6`, operator `in-back`).
+
+| Belief | Evidence | Held, 2026-12-15 |
+|---|---|---|
+| EC1. `echo` samples pre-effect content at `t + k * time` (`k = 0..=count`, weight `intensity * decay^k`) after projecting 3D shape/text layers into canvas coordinates ([D180](decisions/D180-echo-combines-time-offset-samples-of-a-layer.md)). | On `m649` at `f0002.png` (0.5005 s), the reference traces left (`x = 472..520, y = 104..170`) and right (`x = 672..725, y = 120..207`) parented 3D arcs; `nakkash` renders `x = 474..520, y = 109..169` and `x = 674..723, y = 126..203` (darkness sum `112,689` vs reference `112,431`, ratio `0.9977`). `nakkash diff` on `f0002`: mean error `0.000420 → 0.000170`, PSNR `36.44 → 44.58 dB`; `m649` fidelity drops `content_error` `0.000797 → 0.000776` (`0` unsupported). | measured |
+
+## Emboss
+
+The emboss effect stores `-0000` (layer input), `-0001` (Direction, angle degrees clockwise from up), `-0002` (Relief, px `0..=1000`, default `1`), `-0003` (Contrast, percent `0..=32767`, default `100`), `-0004` (Blend With Original, percent `0..=100`, default `0`), plus optional built-in compositing parameters. Five corpus templates carry it (`m561` on an `overlay`-blended adjustment layer with `Relief = 4.2`, `Contrast = 153`; `m591`, `m593`, `m782`, and `m784` inside chromatic flare comps).
+
+| Belief | Evidence | Held, 2026-12-16 |
+|---|---|---|
+| EM1. `emboss` takes the per-channel symmetric difference `(pos[c] - neg[c])` across `±relief` px along `direction` around `0.5`, scaled by `contrast / 100` ([D185](decisions/D185-emboss-shades-each-channel-by-its-directional-difference.md)). | On `m561` `f0014.png` across interior cyan/dark-blue/pink boundaries under `overlay` (`scale = 0.4541`, `relief = 4.2 * 0.4541 = 1.91` px, `contrast = 1.53`), symmetric `±1.0 * relief` at `1.0 * contrast` reduces interior patch MAE `0.01390 → 0.01006` and RMSE `0.04181 → 0.02498`, beating `±0.5 * relief` (`RMSE 0.02594`) and one-sided `+relief` (`RMSE 0.02521`). | measured |
+
+## Path stroke
+
+The mask-stroke effect stores `-0000` (layer input), `-0001` (Path mask reference, `0` when explicit None, or omitted when defaulting to mask 1), `-0010` (All Masks, checkbox default `false`), `-0011` (Stroke Sequentially, checkbox default `true`), `-0002` (Color), `-0003` (Brush Size, `0..=200`), `-0004` (Brush Hardness, `0..=0.95` default `0.75`), `-0005` (Opacity, `0..=1` default `1`), `-0008` (Start, `%`), `-0009` (End, `%`), `-0006` (Spacing, `%` default `15`), and `-0007` (Paint Style popup `1..=3`: On Original Image, On Transparent, Reveal Original Image). Five corpus templates carry it (`m553`, `m555`, `m594`, `m595`, `m738`).
+
+| Belief | Evidence | Held, 2026-12-16 |
+|---|---|---|
+| PS1. `Brush Size` specifies the outer brush radius (`2 * size` diameter) with soft radial falloff `(1 - u^2)^(8 * (1 - hardness))`, and omitting `-0001` without `All Masks` strokes the layer's first mask ([D186](decisions/D186-path-stroke-paints-brush-dabs-along-layer-masks.md)). | On `m555` (`f0008.png`, `Brush Size = 3`, `scale = 1.439`, `Hardness = 0.75`, `Spacing = 15%`), the painted horizontal line spans `x = 184..447` matching `x = 445.03 + 4.32` cap reach, with cross-section `[1.00, 0.99, 0.92, 0.48, 0.07, 0.00]` (`6.0` px FWHM) and round cap tip `[1.00, 0.93, 0.68, 0.33, 0.05, 0.00]`; `m553` and `m738` drop solid-white unmasked rectangles (`Adjustment Layer 8`) to crisp `On Transparent` strokes when `-0001` defaults to mask 1. | measured |
+
+## Optical kerning
+
+Projects store optical kerning as the character style's kerning type and leave the composed line's width in the layout cache, with no per-character advances. Each optically kerned line's width, less its glyph advances and its tracking after every character, is the sum of its pairs' kerns.
+
+| Belief | Evidence | Held, 2026-12-15 |
+|---|---|---|
+| OK1. Optical kerning takes the shifted Log-Sum-Exp soft minimum (`SOFTNESS = 0.03` em) over bands where both glyphs have ink (32 bands from baseline to capital height, each capped at 0.2 em), leaves non-inked glyphs such as spaces unkerned, and moves each overlapping pair 0.5 of the way toward 0.9 × the face's gap interpolated by pair height between `oo` and `OO` ([D176](decisions/D176-optical-kerning-from-glyph-profiles.md), [D216](decisions/D216-optical-kerning-soft-minimum-and-text-layout-refinements.md)). | On the 11 optical corpus samples against the ledger, `text_worst` drops on `m565` (`13.72 -> 0.19` px), `m595` (`58.01 -> 20.44` px), `m596` (`10.38 -> 1.30` px), `m603` (`19.82 -> 5.44` px), `m713` (`22.75 -> 8.42` px), `m714` (`11.39 -> 2.57` px), `m715` (`37.67 -> 8.56` px), and `m769` (`7.69 -> 2.48` px), lowering `all content_error` across `m565` (`0.0044 -> 0.0040`), `m713` (`0.0172 -> 0.0145`, floor pass `7 -> 10`), `m714` (`0.0121 -> 0.0094`, floor pass `14 -> 18`), `m715` (`0.0184 -> 0.0131`, floor pass `9 -> 10`), `m716` (`0.0135 -> 0.0128`, floor pass `9 -> 14`), and `m769` (`0.0366 -> 0.0149`, failing `67.41% -> 23.32%`). A one-character line's width is its advance plus its tracking, so tracking follows the last character too. | measured |
+
+## Superscript, subscript and multi-run leading
+
+Project character runs carry `BaselineOption` (`0` = Normal, `1` = Superscript, `2` = Subscript) alongside empty text layers. `btdk` font defaults and stored line geometries give the scale (`0.583`), vertical shift (`±0.333 × size`), and line baseline steps across mixed-run lines.
+
+| Belief | Evidence | Held, 2026-12-17 |
+|---|---|---|
+| SS1. Synthesised `superscript` and `subscript` scale size and tracking by `0.583` and shift the baseline by `+0.333` and `-0.333` of the unscaled font size while leaving leading and box first-line drop unscaled ([D216](decisions/D216-optical-kerning-soft-minimum-and-text-layout-refinements.md)). | Stored `btdk` font ratios (`0.583`, `0.333`) in `m735` (`318` px Montserrat-Black `"th"`) and `m736` (`sat 18th` across 4 runs): `m735 text_worst` drops `91.91 -> 3.00` px (`all content_error 0.1318 -> 0.1302`, `settled 0.1171 -> 0.1147`), and `m736 text_worst` drops `92.35 -> 0.02` px (`31 of 31` within). | measured |
+| ML1. Multi-run lines step baselines by the maximum run leading on the line (`auto` = `size × auto_leading`, explicit = `leading`), unscaled, and empty text layers match a single stored zero-width placeholder line of `characters <= 1` ([D216](decisions/D216-optical-kerning-soft-minimum-and-text-layout-refinements.md)). | `m736` line 2 mixes runs with leading `132` (`auto` at `110`), `129`, `132`, and `89` px: max run leading (`132.0` px) closes the `+15.00` px Parley line-height mismatch so all `31` texts match within `0.02` px; `m773` (`inf -> 0.01` px, `9 of 9`) and `m817` (`inf -> 0.01` px, `7 of 7`) match single stored `{characters: 1, width: 0.0}` placeholder lines cleanly. | measured |
+
+## 3D extrusion
+
+The shatter extrusion effect stores `-0000` (layer input), `-0002` (`View`, `1` for Rendered), `-0004` (`Render`), `-0006` (`Pattern`), `-0008` (`Custom Shatter Map`), `-0016` (`Extrusion Depth`), `-0018` (`Shatter Threshold`), `-0028`/`-0030` and `-0036`/`-0038` (`Force 1`/`Force 2` Radius and Strength), `-0056` (`Color`), `-0058` (`Opacity`), `-0060`/`-0064`/`-0068` (`Front`/`Side`/`Back Mode` `1..=6`), `-0062`/`-0066`/`-0070` (texture layers), `-0072` (`Camera System`, `1` for Camera Position), `-0074`/`-0076`/`-0078` (`X`/`Y`/`Z Rotation`), `-0080` (`X,Y Position`), `-0082` (`Z Position`), `-0084` (`Focal Length`), `-0086` (`Transform Order` `1..=12`), `-0100`/`-0102`/`-0104`/`-0106`/`-0108`/`-0110` (lighting), and `-0112`/`-0114`/`-0116` (`Material`). All 14 instances across 11 `Dynamic Text Animations.aep` titles set zero force (`Force 1` and `Force 2` at `0`), `View=1`, `Side Mode=1`, `Extrusion Depth=0.45`, `Z Position=8.554428`, `Focal Length=255.39822`, `Light Type=3` with no light layer in the composition, and `Ambient Light=1.15`.
+
+| Belief | Evidence | Held, 2026-12-16 |
+|---|---|---|
+| EX1. The extrusion camera projects with `zoom = (focal / 35) · W`, `distance = Z · W`, `depth = 0.05 · W · extrusion_depth`, rotation order `Rz(-rz) · Ry(ry) · Rx(rx)` in `xyz` order, and ambient-only lighting when `Light Type = 3` finds no composition light ([D191](decisions/D191-extrude-casts-a-layers-alpha-outline-into-a-lit-solid.md)). | Measured against `Dynamic Text Animations.aep` `Tutorial.mp4` (`Color #01` `#01 Shape 02`, `W = 3840`, screen viewport scale `0.530729`) at `62.5 s` (`01:01`, `rx=29.29°, ry=163.98°, rz=36.15°`, `outer_scale=0.8858`) and `97.5 s` (`01:17`, `rx=18.74°, ry=163.67°, rz=38.31°`, `outer_scale=0.9206`): `F / (35 · Z) = 0.8530` matches the projected star tip diagonals within `< 0.5` px, and `0.05 · 3840 · 0.45 = 86.4` px predicts vertical bottom-wall thickness `18.6` px vs measured `18.5 ± 0.5` px at `62.5 s` and `15.0` px vs measured `15.1` px at `97.5 s`, with `Ambient Light = 1.15` leaving solid walls uniformly lit at `(255, 206, 255)` after post-glow. | measured |
+
+## Gradient ramp scatter
+
+The gradient ramp effect stores `-0006` (`Ramp Scatter`, slider `0..=512`, default `0`) across `9` corpus templates (`15` non-default instances from `1.8` in `m840` to `450` in `m563`).
+
+| Belief | Evidence | Held, 2026-12-16 |
+|---|---|---|
+| RS1. `scatter` adds a static layer-space uniform dither `±scatter / 65_536` to the unclamped ramp coordinate `t` before `clamp(0, 1)` ([D202](decisions/D202-ramp-scatter-dithers-gradient-position-by-a-layer-hash.md)). | Static frame differences across `m563` (`f0007..f0011`) and `m546` (`f0003..f0004`, `f0006..f0009`) are `0.00`; high-pass RGB residuals on `m546` `f0003` (`scatter = 155.2`) correlate negatively between `R` and `G` (`-0.58`) along the gradient vector while `m797` clamped corners (`t > 1`) have `std = 0.00`; `±scatter / 65_536` preserves exact background `content_error` on `m563` (`0.002261`), `m775` (`0.007466`), and `m790` (`0.001710`) whereas `±scatter / 16_384` and `±scatter / (2·L)` degrade all three. | measured |
+
+## Fast radial blur
+
+The fast radial blur effect stores `-0000` (layer input), `-0001` (`Center`, normalized fraction default `[0.5, 0.5]`), `-0002` (`Amount`, slider `0..=100`, default `50`), `-0003` (`Zoom` popup `1..=3`: `Standard`, `Brightest`, `Darkest`, default `1`), plus optional built-in compositing parameters across `5` corpus templates (`m561` `Amount=72`, `m563` `Amount={70, 85, 94}` with `Zoom=Brightest` and animated `Center`, `m774` `Amount=60`, `m827` and `m840` at omitted defaults).
+
+| Belief | Evidence | Held, 2026-12-16 |
+|---|---|---|
+| RFB1. Pixels carry outward along rays from `center` with radius-independent exponential decay `(amount / 100)^(1 / 10)` per layer px ([D203](decisions/D203-radial-fast-blur-carries-pixels-outward-along-rays-with-exponential-decay.md)). | On `m827` `f0014` (`Amount = 50`, `Standard`), outward ray half-decay spans `10..15` px at `r = 92`, `195`, `312`, and `450` px (`14.43` px predicted); on `m561` `f0014` (`Shadow`, `Amount = 72` before 3-pass `box-blur` `13`), sweeping `lambda` puts the minimum at `lambda = 30` px (`30.44` px predicted, shadow box MAE `0.01119 → 0.00436`). | measured |
+| RFB2. `Brightest` carries `max(x, alpha * prev)` per channel without smearing inward edges ([D203](decisions/D203-radial-fast-blur-carries-pixels-outward-along-rays-with-exponential-decay.md)). | On `m563` `f0004` (`Amount = 70`, `Zoom = Brightest`), 15 clean outer rays decay with `lambda ~ 28.5` px (`28.04` px predicted), and `Brightest` lowers ring MAE `0.04227 → 0.03466` (`f0004`) and `0.11362 → 0.10541` (`f0005`), beating `Standard` (`0.04073`). | measured |
+
+## Color Balance (HLS)
+
+The Color Balance (HLS) effect stores `-0000` (layer input), `-0001` (`Hue`, angle in degrees, default `0`), `-0002` (`Lightness`, slider `-100..=100`, default `0`), `-0003` (`Saturation`, slider `-100..=100`, default `0`), plus optional built-in compositing options across `4` corpus templates (`91` enabled instances: `30` each in `m593`, `m782`, and `m784` on `TR_Light Flare_01..10` layers with expression-driven `Hue` and `Saturation = 20`/`30`; `1` in `m787` on `MAIN COMP/TV EFFECT` with `Lightness = -100`, `Saturation = -50`, layer `opacity = 0.23`).
+
+| Belief | Evidence | Held, 2026-12-17 |
+|---|---|---|
+| HLS1. Mapping `Hue` in degrees and `Lightness`/`Saturation` in `-100..=100` (`/ 100` to `-1..=1`) onto `hue-saturation` matches the darkened output of Color Balance (HLS) at `Lightness = -100, Saturation = -50` ([D207](decisions/D207-color-balance-hls-maps-to-hue-saturation.md)). | On `m787` (`MAIN COMP/TV EFFECT`, `Lightness = -100`, `Saturation = -50`, `opacity = 0.23`), mapping Color Balance (HLS) to `hue-saturation` drops `all content_error` `0.2251 → 0.1846` and `settled content_error` `0.2259 → 0.1855`, clearing all `91` occurrences across `m593`, `m782`, `m784`, and `m787` with zero scored regressions. | measured |
+
+## Legacy Noise
+
+The legacy Noise effect stores `-0000` (layer input), `-0001` (`Amount of Noise`, slider `0..=100`, default `0`), `-0002` (`Noise Type` / colour noise checkbox, default `true`), and `-0003` (`Clipping` checkbox, default `true`), plus optional built-in compositing options across `5` corpus templates (`15` enabled instances: `m563` `Amount=2`, `m564` `Amount=2`, `m591` `Amount=3` monochromatic `Noise Type=0`, `m595` `11` instances at `Amount=3`, and `m787` `MAIN COMP/TV EFFECT` `Amount=33`).
+
+| Belief | Evidence | Held, 2026-12-17 |
+|---|---|---|
+| LN1. Mapping legacy Noise `-0001` (`Amount of Noise`, `/ 100`), `-0002` (`color`), and `-0003` (`clipping`) onto `add-noise` clears all `15` corpus occurrences using the same spread and per-channel settings as newer Noise ([D210](decisions/D210-legacy-noise-maps-to-add-noise.md)). | Clears all `15` occurrences across `m563` (`1 → 0`), `m564` (`1 → 0`), `m591` (`1 → 0`, `color: "off"`), `m595` (`11 → 0`), and `m787` (`1 → 0`) with zero regressions on all `9` other canaries; H.264 CRF 23 reference smoothing leaves expected L1 white-noise deltas (`m563` settled `0.0026 → 0.0037`; `m564` `0.0074 → 0.0096`; `m595` `0.0965 → 0.0975`; `m787` `0.2251 → 0.1892` vs baseline). | measured |
+

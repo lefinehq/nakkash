@@ -4,7 +4,7 @@
 //!
 //! Alphas are planes of values from 0 to 1 at the clip's size.
 //!
-//! [D86]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d86-bakes-are-gated-by-measured-quality-on-fixed-shots
+//! [D86]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D086-bakes-are-gated-by-measured-quality-on-fixed-shots.md
 
 use crate::image::Plane;
 

@@ -1,0 +1,4 @@
+{"nakkash":1,"dur":"7f",
+"layers":[
+{"id":"l1","text":"çağ Привет çağ Ωμέγα","font":"Inter Variable 29","style":{"stroke-width":11.57,"align":"right","anchor-align":[-0.3,0.88]},"runs":[{"fill":"#00FFFF","stroke":"#2E287C","caps":"all","range":[5,13]}],"animate":[{"animator":[{"parts":[{"part":[0,0]},{"part":[0,0],"anim":{"amount":[[1,[-1.13,-89],"out-in-quad"],[8,[-0.14,0],"out-elastic"]]}}],"by":"word"},{"range":"word","amount":0.39}],"position":[14,1]}]}
+]}

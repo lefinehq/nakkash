@@ -3,7 +3,7 @@
 //! project. [`open`] reads the panel and the project's bytes, and nothing
 //! else; the project then decodes as any other ([`decode`](crate::decode)).
 //!
-//! [D53]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d53-a-mogrt-imports-as-its-project-with-its-controls-as-slots
+//! [D53]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D053-a-mogrt-imports-as-its-project-with-its-controls-as-slots.md
 
 use std::io::{Cursor, Read, Seek};
 

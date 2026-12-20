@@ -21,13 +21,14 @@
 //! frame whose pixels never come back before its end is one hand-over:
 //! nothing but reading pixels back waits for it.
 //!
-//! [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d74-an-opt-in-gpu-path-approximates-the-cpu-reference
+//! [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
 
 use std::any::Any;
 use std::fmt;
+use std::sync::Arc;
 
 use nakkash_format::Result;
-use vello_cpu::kurbo::Affine;
+use vello_cpu::kurbo::{Affine, Rect};
 
 use crate::blend::BlendMode;
 use crate::effect::{Drawing, Effect, Input, Space};
@@ -37,6 +38,7 @@ use crate::mask::{MaskCoverage, combine_on_cpu};
 use crate::par;
 use crate::pixels::Pixels;
 use crate::projected::{self, Buffer, Landing};
+use crate::shade::{self, Lighting};
 
 /// A frame-sized grid of premultiplied RGBA float pixels held in an
 /// accelerator's memory. What it holds is the accelerator's own type; the
@@ -171,6 +173,11 @@ pub enum Texels<'a> {
     Floats(&'a Pixels),
     /// Float pixels held in the accelerator.
     Held(&'a Resident),
+    /// Float pixels held in the accelerator that are whole 8-bit levels,
+    /// premultiplied: a buffer the rasteriser drew in 8 bits, shaded and
+    /// rounded back ([`Accelerator::shade`]). Laid as its bytes would be,
+    /// its halved copies' means rounded to 8 bits.
+    Levels(&'a Resident),
 }
 
 /// What an accelerator did over a render, for the caller to report.
@@ -192,14 +199,85 @@ pub struct Tally {
     /// Times the work recorded so far was handed to the accelerator to
     /// run: once a frame when nothing comes back to the CPU before its end.
     pub submissions: u64,
+    /// The most bytes of grids and buffers it held in its memory at once,
+    /// in use or kept for reuse.
+    pub peak_bytes: u64,
+    /// Errors it reported, such as memory it could not give ([D182]).
+    ///
+    /// [D182]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D182-a-device-error-redraws-the-frame-on-the-cpu.md
+    pub faults: u64,
+    /// The first of them, in its words.
+    pub first_fault: Option<String>,
+    /// Frames drawn again on the CPU because it reported an error while
+    /// they were drawn ([D182]).
+    ///
+    /// [D182]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D182-a-device-error-redraws-the-frame-on-the-cpu.md
+    pub redrawn: u64,
+}
+
+/// What an accelerator holds in its own memory, in bytes, against the
+/// budget frames are admitted within there ([D181]).
+///
+/// [D181]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D181-gpu-memory-is-held-within-a-device-budget.md
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DeviceHeld {
+    /// Grids and buffers held now, in use or kept for reuse.
+    pub held: u64,
+    /// Of them, those kept for reuse, which it can let go at once
+    /// ([`Accelerator::trim`]).
+    pub idle: u64,
+    /// The most it held at once.
+    pub peak: u64,
+    /// The most frames drawn at once may have it hold.
+    pub budget: u64,
 }
 
 /// Something that does the float canvas's work in its own memory, such as
 /// a GPU ([D74]). Every method may fail, for example when the device is
 /// lost; the render then fails with that diagnostic.
 ///
-/// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d74-an-opt-in-gpu-path-approximates-the-cpu-reference
+/// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
 pub trait Accelerator: Send + Sync {
+    /// What it holds in its own memory now, when it counts it: frames are
+    /// then drawn beside each other only while what they held there fits
+    /// its budget ([D181]). By default, `None`: not counted.
+    ///
+    /// [D181]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D181-gpu-memory-is-held-within-a-device-budget.md
+    fn held(&self) -> Option<DeviceHeld> {
+        None
+    }
+
+    /// Lets what it keeps for reuse go, down to `keep` bytes. By default,
+    /// nothing.
+    fn trim(&self, keep: u64) {
+        let _ = keep;
+    }
+
+    /// Starts counting, on this thread, what a frame holds in its memory.
+    /// By default, nothing.
+    fn frame_start(&self) {}
+
+    /// The most bytes this thread held in its memory at once since
+    /// [`Accelerator::frame_start`]. By default, 0.
+    fn frame_peak(&self) -> u64 {
+        0
+    }
+
+    /// How many errors it reported so far, such as memory it could not
+    /// give. A frame during which the count moved may hold lost work: the
+    /// engine draws it again on the CPU ([D182]). By default, 0.
+    ///
+    /// [D182]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D182-a-device-error-redraws-the-frame-on-the-cpu.md
+    fn faults(&self) -> u64 {
+        0
+    }
+
+    /// Counts a frame drawn again on the CPU after an error ([D182]). By
+    /// default, nothing.
+    ///
+    /// [D182]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D182-a-device-error-redraws-the-frame-on-the-cpu.md
+    fn redrawn(&self) {}
+
     /// Whether it can hold a `width` by `height` grid. A painter of a grid
     /// it cannot hold draws on the CPU.
     fn holds(&self, width: u16, height: u16) -> bool;
@@ -327,7 +405,7 @@ pub trait Accelerator: Send + Sync {
     /// # Errors
     /// When the work fails.
     ///
-    /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d58-25d-layers-are-planes-projected-through-a-camera
+    /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
     fn project(
         &self,
         buffer: Texels<'_>,
@@ -337,6 +415,33 @@ pub trait Accelerator: Send + Sync {
         height: u16,
     ) -> Result<Resident> {
         project_on_cpu(self, buffer, landings, share, width, height)
+    }
+
+    /// Shades `pixels`, a plane's buffer whose px `local` maps the layer's
+    /// own coordinates to, by `lighting` ([D159]), as the CPU shades one
+    /// ([D162]); with `bytes`, each channel then rounded to 8 bits and
+    /// widened back, as a buffer the rasteriser drew in 8 bits is after
+    /// it is shaded. By default, on the CPU, copied each way.
+    ///
+    /// # Errors
+    /// When the work fails.
+    ///
+    /// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
+    /// [D162]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D162-lights-shade-a-plane-on-the-gpu-where-its-buffer-is.md
+    fn shade(
+        &self,
+        pixels: &mut Resident,
+        lighting: &Lighting,
+        local: Affine,
+        bytes: bool,
+    ) -> Result<()> {
+        let mut on_cpu = self.download(pixels)?;
+        match bytes {
+            true => shade::shade_levels(&mut on_cpu, lighting, local),
+            false => shade::shade_pixels(&mut on_cpu, lighting, local),
+        }
+        *pixels = self.upload(&on_cpu)?;
+        Ok(())
     }
 
     /// Whether it has a kernel for `effect` with its values. An effect
@@ -378,6 +483,7 @@ pub fn project_on_cpu(
     height: u16,
 ) -> Result<Resident> {
     let downloaded;
+    let downloaded_bytes;
     let buffer = match buffer {
         Texels::Bytes {
             rgba,
@@ -388,6 +494,14 @@ pub fn project_on_cpu(
         Texels::Held(held) => {
             downloaded = accel.download(held)?;
             Buffer::Floats(&downloaded)
+        }
+        Texels::Levels(held) => {
+            downloaded_bytes = accel.download(held)?.to_pixmap();
+            Buffer::Bytes(
+                downloaded_bytes.data_as_u8_slice(),
+                downloaded_bytes.width(),
+                downloaded_bytes.height(),
+            )
         }
     };
     accel.upload(&projected::lay(buffer, landings, share, width, height))
@@ -404,6 +518,23 @@ pub(crate) enum Surface {
 }
 
 impl Surface {
+    /// The bytes its pixels take, on the CPU or in the accelerator.
+    pub(crate) fn bytes(&self) -> u64 {
+        let (width, height) = match self {
+            Surface::Cpu(pixels) => (pixels.width(), pixels.height()),
+            Surface::Held(held) => (held.width(), held.height()),
+        };
+        u64::from(width) * u64::from(height) * crate::memory::PIXEL_BYTES
+    }
+
+    /// Where its pixels are: in the process's memory or the accelerator's.
+    pub(crate) fn at(&self) -> crate::memory::At {
+        match self {
+            Surface::Cpu(_) => crate::memory::At::Host,
+            Surface::Held(_) => crate::memory::At::Accelerator,
+        }
+    }
+
     /// Whether the pixels are in the accelerator.
     pub(crate) fn is_held(&self) -> bool {
         matches!(self, Surface::Held(_))
@@ -445,6 +576,32 @@ impl Surface {
         match self {
             Surface::Cpu(pixels) => Ok(Surface::Cpu(pixels.clone())),
             Surface::Held(held) => Ok(Surface::Held(held_by(accel).duplicate(held)?)),
+        }
+    }
+
+    /// The tight bounding box of pixels with positive alpha, mapped into the
+    /// coordinates `transform` maps to the grid, or `None` when every pixel
+    /// is transparent or `transform` is singular.
+    pub(crate) fn ink_bounds(
+        &mut self,
+        transform: Affine,
+        accel: Option<&dyn Accelerator>,
+    ) -> Result<Option<Rect>> {
+        let back = transform.inverse();
+        if !back.as_coeffs().iter().all(|c| c.is_finite()) {
+            return Ok(None);
+        }
+        let Some(grid) = self.pixels_mut(accel)?.ink_bounds() else {
+            return Ok(None);
+        };
+        Ok(Some(back.transform_rect_bbox(grid)))
+    }
+
+    /// A shared drawing snapshot of these pixels, where they are.
+    pub(crate) fn to_drawing(&self, accel: Option<&dyn Accelerator>) -> Result<Drawing> {
+        match self.duplicate(accel)? {
+            Surface::Cpu(pixels) => Ok(Drawing::Cpu(pixels)),
+            Surface::Held(held) => Ok(Drawing::Held(Arc::new(held))),
         }
     }
 
@@ -597,20 +754,34 @@ impl Surface {
             return accel.effect(self.held_mut(accel)?, effect, space);
         }
         accel.fell_back(effect);
-        // What it reads comes back to the CPU with it.
+        // What it reads (input or pre-effect original) comes back to the CPU with it.
         let brought;
-        let space = match &space.input {
+        let bring_input = match &space.input {
             Some(Input {
                 drawn: Drawing::Held(held),
                 bounds,
-            }) => {
+                origin,
+            }) => Some(Input {
+                drawn: Drawing::Cpu(accel.download(held)?),
+                bounds: *bounds,
+                origin: *origin,
+            }),
+            _ => None,
+        };
+        let bring_original = match &space.original {
+            Some(Drawing::Held(held)) => Some(Drawing::Cpu(accel.download(held)?)),
+            _ => None,
+        };
+        let space = match (bring_input, bring_original) {
+            (None, None) => space,
+            (input, original) => {
                 brought = Space {
-                    input: Some(Input::new(accel.download(held)?, *bounds)),
+                    input: input.or_else(|| space.input.clone()),
+                    original: original.or_else(|| space.original.clone()),
                     ..space.clone()
                 };
                 &brought
             }
-            _ => space,
         };
         effect.apply(self.pixels_mut(Some(accel))?, space);
         Ok(())

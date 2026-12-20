@@ -406,3 +406,59 @@ fn nothing_unmeasured_imports_nothing_again() {
     .expect("the project is not read");
     assert_eq!(import.json, before);
 }
+
+/// Box text the project laid out on one line, in a box its substitute is
+/// too wide for and tall enough for two lines, so its fit shrinks nothing:
+/// `Let’s in Touch` breaks after `Let’s in ` (9 of its 15 characters, its
+/// paragraph's end counted), as in #304, until the box widens about its
+/// centre, the type at its size.
+#[test]
+fn a_box_widens_to_keep_the_lines_the_project_laid_out() {
+    use nakkash_import::{ComposedLine, ComposedSegment};
+    let mut import = import_of(
+        r#"{"nakkash":1,"dur":"1s","fps":10,"size":"400x200","layers":[
+            {"id":"label","text":"Let’s in Touch","font":"InterVariable-Medium 32",
+             "style":{"align":"center"},"box":[-102.5,-30,205,120],"fit":"shrink"}]}"#,
+    );
+    import.texts = vec![nakkash_import::map::StoredText {
+        layer: nakkash_format::Address::written(None, "label".parse().unwrap()),
+        lines: vec![ComposedLine {
+            origin: [0.0, 0.0],
+            baseline: 0.0,
+            segments: vec![ComposedSegment {
+                characters: 15,
+                origin: [-102.5, 0.0],
+                advances: Vec::new(),
+                width: 205.0,
+                glyphs: Vec::new(),
+            }],
+        }],
+    }];
+    let breaks = |import: &Import| -> Vec<usize> {
+        let session: crate::Session = import.json.to_string().parse().unwrap();
+        let geometry = session.text_geometry(&import.texts).unwrap();
+        geometry.texts[0]
+            .lines
+            .iter()
+            .filter_map(|line| line.ours.as_ref().map(|ours| ours.characters))
+            .collect()
+    };
+    assert_eq!(breaks(&import), [9, 6], "the lines #304 reports");
+    measure_fits(&mut import, &FontSet::builtin()).unwrap();
+    assert_eq!(breaks(&import), [15]);
+    let widened: Vec<f64> = import.json["layers"][0]["box"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n.as_f64().unwrap())
+        .collect();
+    let [left, top, width, height] = widened[..] else {
+        panic!("{widened:?}");
+    };
+    assert!(width > 205.0 && width < 205.0 * 1.1, "{width}");
+    assert!(
+        (left + width / 2.0).abs() < 0.01,
+        "about its centre: {left}"
+    );
+    assert_eq!((top, height), (-30.0, 120.0));
+}

@@ -26,12 +26,12 @@ use objc2_core_video::{
 use objc2_video_toolbox::{
     VTCompressionSession, VTEncodeInfoFlags, VTSessionSetProperty,
     kVTAlphaChannelMode_StraightAlpha, kVTCompressionPropertyKey_AllowFrameReordering,
-    kVTCompressionPropertyKey_AlphaChannelMode, kVTCompressionPropertyKey_ColorPrimaries,
-    kVTCompressionPropertyKey_ExpectedFrameRate, kVTCompressionPropertyKey_MaxKeyFrameInterval,
-    kVTCompressionPropertyKey_ProfileLevel, kVTCompressionPropertyKey_Quality,
-    kVTCompressionPropertyKey_RealTime, kVTCompressionPropertyKey_TransferFunction,
-    kVTCompressionPropertyKey_YCbCrMatrix, kVTProfileLevel_H264_High_AutoLevel,
-    kVTProfileLevel_HEVC_Main_AutoLevel,
+    kVTCompressionPropertyKey_AlphaChannelMode, kVTCompressionPropertyKey_AverageBitRate,
+    kVTCompressionPropertyKey_ColorPrimaries, kVTCompressionPropertyKey_ExpectedFrameRate,
+    kVTCompressionPropertyKey_MaxKeyFrameInterval, kVTCompressionPropertyKey_ProfileLevel,
+    kVTCompressionPropertyKey_Quality, kVTCompressionPropertyKey_RealTime,
+    kVTCompressionPropertyKey_TransferFunction, kVTCompressionPropertyKey_YCbCrMatrix,
+    kVTProfileLevel_H264_High_AutoLevel, kVTProfileLevel_HEVC_Main_AutoLevel,
 };
 
 /// The ticks of a frame: the timescale is the frame rate times this, so a
@@ -89,10 +89,14 @@ pub struct Settings {
     pub height: u32,
     /// Frames per second, above zero.
     pub fps: f64,
-    /// From 0 (smallest) to 1 (closest to the frames).
+    /// From 0 (smallest) to 1 (closest to the frames): the constant
+    /// quality aimed at when there is no [`Settings::average_bitrate`].
     pub quality: f32,
     /// A keyframe at least this often, in frames.
     pub keyframe_interval: u32,
+    /// Bits a second to aim at on average, in place of the quality. The
+    /// system's encoders spend less on frames that need less.
+    pub average_bitrate: Option<u32>,
 }
 
 /// One frame as BT.709 limited-range 4:2:0 planes, rows without padding:
@@ -282,6 +286,10 @@ impl Encoder {
         // SAFETY: reading a constant of the framework.
         let rate_key = unsafe { kVTCompressionPropertyKey_ExpectedFrameRate };
         let quality = CFNumber::new_f32(self.settings.quality);
+        let average = self
+            .settings
+            .average_bitrate
+            .map(|bits| CFNumber::new_i64(i64::from(bits)));
         let interval = CFNumber::new_i32(self.settings.keyframe_interval as i32);
         // A hint may be refused by an encoder that has no use for it; a
         // requirement may not, or the file would not be what was asked for.
@@ -318,9 +326,19 @@ impl Encoder {
                     Need::Required,
                 ),
                 ("ProfileLevel", profile_key, profile, Need::Required),
-                ("Quality", quality_key, &quality, Need::Required),
                 ("MaxKeyFrameInterval", interval_key, &interval, Need::Hint),
             ]);
+            // A quality, or an average bitrate in its place: the session
+            // takes one way of spending bits for its whole life, and a rate
+            // set on a session that started with a quality is not taken.
+            match &average {
+                Some(average) => {
+                    // SAFETY: reading a constant of the framework.
+                    let key = unsafe { kVTCompressionPropertyKey_AverageBitRate };
+                    properties.push(("AverageBitRate", key, average, Need::Required));
+                }
+                None => properties.push(("Quality", quality_key, &quality, Need::Required)),
+            }
         } else {
             // SAFETY: reading a constant of the framework.
             let alpha_key = unsafe { kVTCompressionPropertyKey_AlphaChannelMode };
@@ -369,6 +387,24 @@ impl Encoder {
         check("encoding a frame", status)?;
         self.frames += 1;
         self.take()
+    }
+
+    /// Aims a session started with an average bitrate at `bits` a second
+    /// from the next frame on. A session started with a quality does not
+    /// take it.
+    ///
+    /// # Errors
+    /// When the system refuses the rate.
+    pub fn set_average_bitrate(&mut self, bits: u32) -> Result<(), Error> {
+        let value = CFNumber::new_i64(i64::from(bits));
+        // SAFETY: reading a constant of the framework.
+        let key = unsafe { kVTCompressionPropertyKey_AverageBitRate };
+        // SAFETY: the key is a compression property and the value the
+        // number the framework documents for it.
+        let status = unsafe { VTSessionSetProperty(&self.session, key, Some(&value)) };
+        check_named("setting the compression property", "AverageBitRate", status)?;
+        self.settings.average_bitrate = Some(bits);
+        Ok(())
     }
 
     /// Encodes every frame still held and returns their packets.

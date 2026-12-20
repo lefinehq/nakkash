@@ -1,0 +1,5 @@
+---
+source: crates/nakkash-eval/src/confine/../../tests/unit/confine/text.rs
+expression: "format!(\"{line}: {}\", refused.reason)"
+---
+2: the region holds a closure that is neither called nor bound by a `let` to one name; a function or closure may only be called, or passed last to a method the table lists as calling it, since its value can turn into an address

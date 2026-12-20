@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "relation": {
+      "name": "translate"
+    }
+  },
+  "frames": [
+    16
+  ],
+  "signature": "relation translate",
+  "note": "found by the fuzz loop in case 2236: a 313 x 1 rect under `contour-strokes` at threshold 0 traced the canvas grid it ran on, where moved across the canvas edge it is drawn on a plane of its box and traced that; fixed by D275 (the level is read only within the layer's box)",
+  "reduction": {
+    "tests": 51,
+    "cached": 30,
+    "refused": 2,
+    "slipped": 0,
+    "unresolved": 2,
+    "rounds": 4,
+    "before": {
+      "nodes": 20,
+      "fields": 18,
+      "bytes": 745
+    },
+    "after": {
+      "nodes": 2,
+      "fields": 2,
+      "bytes": 124
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 8.848780347
+  }
+}

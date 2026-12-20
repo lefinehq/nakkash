@@ -6,8 +6,9 @@ use std::fmt;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
-use nakkash_format::{Diagnostic, Result};
+use nakkash_format::{Diagnostic, Kind, Result};
 
+use crate::ask::FontAsk;
 use crate::font::{Bytes, Face, Slant, faces};
 
 /// The file extensions read as fonts when a folder is added.
@@ -153,7 +154,10 @@ impl FontSet {
     /// The index in [`FontSet::faces`] of the face `query` asks for.
     ///
     /// # Errors
-    /// As [`FontSet::find`].
+    /// As [`FontSet::find`]. When the set has faces of the family a query
+    /// by family names, the diagnostic lists them, upright first and by
+    /// weight, with their slants, and how far their weight axes reach, so
+    /// the query can be corrected.
     pub fn position(&self, query: &FontQuery) -> Result<usize> {
         let found = match query {
             FontQuery::PostScript(name) => {
@@ -163,14 +167,69 @@ impl FontSet {
                 family,
                 weight,
                 slant,
-            } => self.faces.iter().position(|f| {
-                f.family.eq_ignore_ascii_case(family) && f.weight == *weight && f.slant == *slant
-            }),
+            } => self
+                .faces
+                .iter()
+                .position(|f| of_family(f, family) && f.weight == *weight && f.slant == *slant),
         };
-        found.ok_or_else(|| {
+        found.ok_or_else(|| self.not_found(query))
+    }
+
+    /// Whether the set has a face of `family`, compared as a query by
+    /// family compares it.
+    pub fn has_family(&self, family: &str) -> bool {
+        self.faces.iter().any(|f| of_family(f, family))
+    }
+
+    /// The index in [`FontSet::faces`] of the face `ask` asks for, found as
+    /// a render finds it: [`FontAsk::query`], then [`FontSet::position`].
+    ///
+    /// # Errors
+    /// As [`FontSet::position`].
+    pub fn lookup(&self, ask: &FontAsk) -> Result<usize> {
+        self.position(&ask.query(self))
+    }
+
+    /// The diagnostic for `query`, which no face answers: the family's
+    /// faces where the set has some, else every face's PostScript name.
+    fn not_found(&self, query: &FontQuery) -> Diagnostic {
+        let mut kin: Vec<&Face> = match query {
+            FontQuery::Family { family, .. } => {
+                self.faces.iter().filter(|f| of_family(f, family)).collect()
+            }
+            FontQuery::PostScript(_) => Vec::new(),
+        };
+        // Listed upright first, then by weight; faces alike in both in the
+        // order added.
+        kin.sort_by(|a, b| a.slant.cmp(&b.slant).then(a.weight.total_cmp(&b.weight)));
+        let (FontQuery::Family { weight, slant, .. }, Some(first)) = (query, kin.first()) else {
             let names = self.faces.iter().map(|f| f.postscript_name.as_str());
-            Diagnostic::unknown("font", query.to_string(), names)
-        })
+            return Diagnostic::unknown("font", query, names);
+        };
+        let mut axes: Vec<String> = Vec::new();
+        for range in kin.iter().filter_map(|f| f.weight_axis.as_ref()) {
+            let text = format!("{} to {}", range.start(), range.end());
+            if !axes.contains(&text) {
+                axes.push(text);
+            }
+        }
+        let reach = match axes.is_empty() {
+            true => String::new(),
+            false => format!(
+                ", and its variable fonts' weight axes run {} (a render sets only their named instances)",
+                axes.join(" and ")
+            ),
+        };
+        let faces: Vec<String> = kin.iter().map(|f| offered(f)).collect();
+        Diagnostic::new(
+            Kind::UnknownName,
+            format!(
+                "unknown font `{query}`: `{}` has no {} face of weight {weight}{reach}",
+                first.family,
+                slant.word()
+            ),
+        )
+        .expected(format!("one of its faces: {}", faces.join(", ")))
     }
 
     fn add(&mut self, bytes: Bytes, source: &str) -> Result<usize> {
@@ -178,6 +237,29 @@ impl FontSet {
         let count = added.len();
         self.faces.extend(added);
         Ok(count)
+    }
+}
+
+/// Adds faces read elsewhere, such as another set's, after the faces
+/// there are.
+impl Extend<Face> for FontSet {
+    fn extend<I: IntoIterator<Item = Face>>(&mut self, faces: I) {
+        self.faces.extend(faces);
+    }
+}
+
+/// Whether `face` is of `family`, as a query by family compares them: the
+/// same name in any case.
+fn of_family(face: &Face, family: &str) -> bool {
+    face.family.eq_ignore_ascii_case(family)
+}
+
+/// How a face is listed among its family's: its PostScript name and weight,
+/// and its slant when it is not upright (`Lato-BlackItalic 900 italic`).
+fn offered(face: &Face) -> String {
+    match face.slant {
+        Slant::Normal => format!("{} {}", face.postscript_name, face.weight),
+        slant => format!("{} {} {}", face.postscript_name, face.weight, slant.word()),
     }
 }
 

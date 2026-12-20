@@ -1,0 +1,128 @@
+/*
+ * The docs gallery (`/docs/guide/gallery/`, components/docs/gallery.tsx):
+ * widens the showcase grids cleanly inside `.doc-body` while keeping prose
+ * paragraphs at the 680 px reading measure and matching d2b's lit hairlines.
+ */
+.doc-body > .doc-gallery {
+  max-width: 820px;
+}
+
+.doc-gallery > .dg-copy,
+.doc-gallery > .dg-h2,
+.doc-gallery > .dg-term,
+.dg-showcase > .dg-copy,
+.dg-showcase > .dg-h2 {
+  max-width: 680px;
+}
+
+.dg-copy {
+  font-size: 18px;
+  line-height: 32px;
+  color: var(--ink-body);
+}
+.dg-copy + .dg-copy,
+.dg-copy + .dg-term,
+.dg-term + .dg-copy {
+  margin-top: 20px;
+}
+.dg-copy a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: var(--h-30);
+  text-underline-offset: 3px;
+  transition: text-decoration-color var(--t-ui) var(--e);
+}
+.dg-copy a:hover {
+  text-decoration-color: currentColor;
+}
+.dg-copy code {
+  font: 400 0.875em/1 var(--mono);
+  font-variant-ligatures: none;
+  padding: 3px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+  color: var(--acc);
+  background: var(--fill-2);
+}
+
+.dg-h2 {
+  color: var(--ink);
+  position: relative;
+  font-weight: 560;
+  font-size: 24px;
+  line-height: 32px;
+  letter-spacing: -0.02em;
+  margin-top: 48px;
+}
+.dg-h2 + .dg-copy {
+  margin-top: 14px;
+}
+.dg-h2 .anchor {
+  margin-left: 8px;
+  color: var(--line-2);
+  opacity: 0;
+  transition: opacity var(--t-ui) var(--e);
+}
+.dg-h2 .anchor::after {
+  content: "#";
+  font: 400 0.8em var(--font);
+}
+.dg-h2:hover .anchor,
+.dg-h2 .anchor:focus-visible {
+  opacity: 1;
+}
+
+/* Flagship showcase films (1 featured + 2x2 grid) and 4 vertical reels */
+.dg-films {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px 20px;
+  margin-top: 24px;
+}
+.dg-films .dg-featured {
+  grid-column: 1 / -1;
+}
+.dg-films .sc-card {
+  gap: 10px;
+}
+.dg-blurb {
+  padding: 0 2px;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--ink-3);
+}
+
+.dg-reels {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 24px;
+}
+.dg-reels .sc-card {
+  gap: 10px;
+}
+.dg-reels .sc-cap b {
+  font-size: 13px;
+  letter-spacing: -0.01em;
+}
+
+@media (max-width: 860px) {
+  .dg-copy {
+    font-size: 17px;
+    line-height: 30px;
+  }
+  .dg-h2 {
+    margin-top: 40px;
+  }
+}
+
+@media (max-width: 640px) {
+  .dg-films {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .dg-reels {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px 12px;
+  }
+}

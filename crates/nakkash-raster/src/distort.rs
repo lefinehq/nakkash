@@ -8,11 +8,11 @@
 
 use vello_cpu::kurbo::{Affine, Point, Rect, Shape, Vec2};
 
+use crate::blur::Edges;
 use crate::channel::{Level, Reading};
 use crate::colour::{choice, number};
 use crate::effect::{ParamValue, Space};
 use crate::generate::value_noise;
-use crate::par;
 use crate::pixels::Pixels;
 
 /// The point in `values[i]`.
@@ -30,10 +30,10 @@ pub(crate) fn layer_box(pixels: &Pixels, space: &Space) -> Rect {
 
 /// The box a distortion tiles, wraps or pins at on a grid of `width` by
 /// `height` pixels in `space`, in the layer's own coordinates: the layer's
-/// own box, or, for a layer without one, the frame's box seen from the
-/// layer.
+/// own box, or, for a layer without one, the canvas it sits on, else the
+/// grid's box seen from the layer.
 pub fn distortion_box(space: &Space, width: u16, height: u16) -> Rect {
-    space.bounds.unwrap_or_else(|| {
+    space.bounds.or(space.frame).unwrap_or_else(|| {
         let frame = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
         (space.transform.inverse() * frame.to_path(0.1)).bounding_box()
     })
@@ -62,6 +62,8 @@ pub enum Distortion {
     Mirror(Mirror),
     /// `bezier-warp`.
     BezierWarp(BezierWarp),
+    /// `spherize`.
+    Spherize(Spherize),
 }
 
 /// `motion-tile`'s plan: the box shrunk to `tile` of itself and repeated
@@ -200,6 +202,147 @@ pub enum Turbulence {
     Cross,
 }
 
+/// The wave shape of `wave-warp`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WaveShape {
+    /// Smooth sinusoidal wave.
+    Sine,
+    /// Two-level step wave.
+    Square,
+    /// Piecewise linear saw-back wave.
+    Triangle,
+    /// Linear ramp dropping once per cycle.
+    Sawtooth,
+    /// Alternating upper and lower circular arches.
+    Circle,
+    /// Repeated upper semicircular arch.
+    Semicircle,
+    /// Unpinned wave along the axis.
+    Unpinned,
+    /// Piecewise constant random value per cycle.
+    Noise,
+    /// Smoothly interpolated random value per cycle.
+    SmoothNoise,
+}
+
+impl WaveShape {
+    /// Sample this waveform at `cycle` in `-1.0..=1.0`.
+    pub fn sample(self, cycle: f32) -> f32 {
+        let f = cycle.rem_euclid(1.0);
+        match self {
+            WaveShape::Sine | WaveShape::Unpinned => (std::f32::consts::TAU * f).sin(),
+            WaveShape::Square => {
+                if f < 0.5 {
+                    1.0
+                } else {
+                    -1.0
+                }
+            }
+            WaveShape::Triangle => {
+                if f < 0.25 {
+                    4.0 * f
+                } else if f < 0.75 {
+                    2.0 - 4.0 * f
+                } else {
+                    4.0 * f - 4.0
+                }
+            }
+            WaveShape::Sawtooth => 2.0 * f - 1.0,
+            WaveShape::Circle => {
+                let sign = if f < 0.5 { 1.0 } else { -1.0 };
+                let s = 4.0 * (f % 0.5) - 1.0;
+                sign * (1.0 - s * s).max(0.0).sqrt()
+            }
+            WaveShape::Semicircle => {
+                let s = 2.0 * f - 1.0;
+                2.0 * (1.0 - s * s).max(0.0).sqrt() - 1.0
+            }
+            WaveShape::Noise => cycle_hash(cycle.floor() as i64) * 2.0 - 1.0,
+            WaveShape::SmoothNoise => {
+                let i = cycle.floor() as i64;
+                let a = cycle_hash(i) * 2.0 - 1.0;
+                let b = cycle_hash(i + 1) * 2.0 - 1.0;
+                let t = f * f * (3.0 - 2.0 * f);
+                a + (b - a) * t
+            }
+        }
+    }
+}
+
+/// Deterministic unit float in `0.0..=1.0` for an integer wave cycle index.
+fn cycle_hash(idx: i64) -> f32 {
+    let mut x = (idx as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    x ^= x >> 31;
+    (x >> 40) as f32 / ((1u32 << 24) as f32)
+}
+
+/// Which edges of the box `wave-warp` pins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WavePinning {
+    /// No edge pinned.
+    None,
+    /// All four edges pinned.
+    All,
+    /// Left edge pinned.
+    Left,
+    /// Right edge pinned.
+    Right,
+    /// Top edge pinned.
+    Top,
+    /// Bottom edge pinned.
+    Bottom,
+    /// Left and right edges pinned.
+    LeftRight,
+    /// Top and bottom edges pinned.
+    TopBottom,
+}
+
+impl WavePinning {
+    /// Attenuation factor in `0.0..=1.0` for `p` inside `bounds` over `margin` px.
+    pub fn weight(self, p: [f32; 2], bounds: Rect, margin: f32) -> f32 {
+        let fade = |d: f64| ((d as f32) / margin.max(1.0)).clamp(0.0, 1.0);
+        let x = f64::from(p[0]);
+        let y = f64::from(p[1]);
+        let left = fade(x - bounds.x0);
+        let right = fade(bounds.x1 - x);
+        let top = fade(y - bounds.y0);
+        let bottom = fade(bounds.y1 - y);
+        match self {
+            WavePinning::None => 1.0,
+            WavePinning::All => left.min(right).min(top).min(bottom),
+            WavePinning::Left => left,
+            WavePinning::Right => right,
+            WavePinning::Top => top,
+            WavePinning::Bottom => bottom,
+            WavePinning::LeftRight => left.min(right),
+            WavePinning::TopBottom => top.min(bottom),
+        }
+    }
+}
+
+/// `wave-warp`'s plan.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WaveWarp {
+    /// Peak-to-trough amplitude in px of the layer.
+    pub height: f32,
+    /// Wavelength in px of the layer, at least 1.
+    pub width: f32,
+    /// Wave travel direction in degrees clockwise from straight up.
+    pub direction: f32,
+    /// Wave cycles per second.
+    pub speed: f32,
+    /// Phase offset in degrees.
+    pub phase: f32,
+    /// Waveform shape.
+    pub shape: WaveShape,
+    /// Which edges stay put.
+    pub pinning: WavePinning,
+    /// Layer time in seconds.
+    pub time: f32,
+}
+
 impl Turbulence {
     /// Whether its finer octaves weigh half.
     pub fn smoother(self) -> bool {
@@ -301,22 +444,60 @@ pub struct BezierWarp {
 }
 
 /// Redraws every pixel from the point of the layer `from` gives for the
-/// layer point at its centre, or transparent where it gives none.
-fn remap(pixels: &mut Pixels, space: &Space, from: impl Fn([f32; 2]) -> Option<[f32; 2]> + Sync) {
-    let source = pixels.clone();
+/// layer point at its centre, or transparent where it gives none. The
+/// pixels are drawn into a grid of their own and take the place of the
+/// ones they were read from, which are handed back: no copy is made to
+/// read from.
+fn remap(
+    pixels: &mut Pixels,
+    space: &Space,
+    from: impl Fn([f32; 2]) -> Option<[f32; 2]> + Sync,
+) -> Pixels {
+    remap_reading(pixels, space, |p, _| from(p))
+}
+
+/// [`remap`], with `from` also given the pixels as they were, which a
+/// distortion that reads its own layer reads.
+fn remap_reading(
+    pixels: &mut Pixels,
+    space: &Space,
+    from: impl Fn([f32; 2], &Pixels) -> Option<[f32; 2]> + Sync,
+) -> Pixels {
+    remap_with(pixels, space, Edges::Transparent, from)
+}
+
+/// [`remap_reading`], reading nothing or the edge px repeated (`edges`)
+/// where a source falls past the grid.
+fn remap_with(
+    pixels: &mut Pixels,
+    space: &Space,
+    edges: Edges,
+    from: impl Fn([f32; 2], &Pixels) -> Option<[f32; 2]> + Sync,
+) -> Pixels {
+    let source = &*pixels;
     let to: Affine = space.transform;
     let back = to.inverse();
-    let width = usize::from(pixels.width());
-    par::each(pixels.data_mut(), |i, pixel| {
+    // A transform with no inverse flattens the layer to a line or a point:
+    // no pixel shows any point of it, so the distortion draws nothing.
+    if !back.as_coeffs().iter().all(|c| c.is_finite()) {
+        let drawn = Pixels::made(source.width(), source.height(), |_| [0.0; 4]);
+        return std::mem::replace(pixels, drawn);
+    }
+    let width = usize::from(source.width());
+    let drawn = Pixels::made(source.width(), source.height(), |i| {
         let at = back * Point::new((i % width) as f64 + 0.5, (i / width) as f64 + 0.5);
-        *pixel = match from([at.x as f32, at.y as f32]) {
+        match from([at.x as f32, at.y as f32], source) {
             Some([x, y]) => {
                 let there = to * Point::new(f64::from(x), f64::from(y));
-                source.sample(there.x, there.y)
+                match edges {
+                    Edges::Transparent => source.sample(there.x, there.y),
+                    Edges::Repeat => source.sample_repeating(there.x, there.y),
+                }
             }
             None => [0.0; 4],
-        };
+        }
     });
+    std::mem::replace(pixels, drawn)
 }
 
 /// [`MotionTile`] from `motion-tile`'s values.
@@ -330,6 +511,17 @@ pub(crate) fn motion_tile_plan(values: &[ParamValue]) -> MotionTile {
         mirror: choice(values, 6) == 1,
         rows: choice(values, 7) == 1,
     }
+}
+
+/// The box `motion-tile` draws its tiles over, given the layer's box
+/// `bounds`: `output-width` by `output-height` of it about its middle. It
+/// is the layer's box after the effect, so tiles past the box are not cut
+/// by its clip ([D205]).
+///
+/// [D205]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D205-motion-tile-draws-past-its-layer-box.md
+pub(crate) fn motion_tile_box(bounds: Rect, values: &[ParamValue]) -> Rect {
+    let [w, h] = motion_tile_plan(values).output.map(f64::from);
+    Rect::from_center_size(bounds.center(), (bounds.width() * w, bounds.height() * h))
 }
 
 /// `motion-tile`: the layer's box shrunk to `tile-width` by `tile-height`
@@ -393,12 +585,11 @@ pub(crate) fn wrap(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
         [bounds.x0 as f32, bounds.y0 as f32],
         [bounds.width() as f32, bounds.height() as f32],
     );
-    let original = pixels.clone();
     let shift = [
         to[0] - origin[0] - size[0] / 2.0,
         to[1] - origin[1] - size[1] / 2.0,
     ];
-    remap(pixels, space, |[x, y]| {
+    let original = remap(pixels, space, |[x, y]| {
         let at = [x - shift[0], y - shift[1]];
         Some(std::array::from_fn(|i| match size[i] > 0.0 {
             true => origin[i] + (at[i] - origin[i]).rem_euclid(size[i]),
@@ -441,6 +632,232 @@ pub(crate) fn mirror(pixels: &mut Pixels, values: &[ParamValue], space: &Space) 
     });
 }
 
+/// `spherize`'s plan: the disc of `radius` about `center` wrapped onto a
+/// sphere seen from the front.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Spherize {
+    /// The sphere's centre, in px of the layer.
+    pub center: [f32; 2],
+    /// The sphere's radius, in px of the layer.
+    pub radius: f32,
+}
+
+impl Spherize {
+    /// The share of the radius from the centre at which the layer shows,
+    /// for a point `share` of the radius out (0 to 1): the arc from the
+    /// sphere's front to the point under it, as a share of the quarter
+    /// turn to its rim, `asin(share) / (π/2)`. The disc keeps its rim, its
+    /// middle swells by π/2 and the layer is squeezed towards the rim.
+    pub fn source_share(share: f32) -> f32 {
+        share.clamp(0.0, 1.0).asin() / std::f32::consts::FRAC_PI_2
+    }
+
+    /// The point of the layer that shows at `at`: inside the disc, the
+    /// point along the same ray at [`Spherize::source_share`] of the
+    /// radius; outside it, `at` itself.
+    pub fn source(&self, at: [f32; 2]) -> [f32; 2] {
+        let [dx, dy] = [at[0] - self.center[0], at[1] - self.center[1]];
+        let distance = dx.hypot(dy);
+        if self.radius <= 0.0 || distance >= self.radius || distance <= 0.0 {
+            return at;
+        }
+        let scale = Self::source_share(distance / self.radius) * self.radius / distance;
+        [self.center[0] + dx * scale, self.center[1] + dy * scale]
+    }
+}
+
+/// [`Spherize`] from `spherize`'s values.
+pub(crate) fn spherize_plan(values: &[ParamValue]) -> Spherize {
+    Spherize {
+        radius: number(values, 0),
+        center: point(values, 1),
+    }
+}
+
+/// `spherize`: the disc of `radius` about `center` drawn as the layer
+/// wrapped onto a sphere seen from the front, see [`Spherize::source`];
+/// the layer outside the disc stays as it is.
+pub(crate) fn spherize(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let plan = spherize_plan(values);
+    if plan.radius <= 0.0 {
+        return;
+    }
+    remap(pixels, space, |at| Some(plan.source(at)));
+}
+
+/// `page-turn`'s plan: the layer as a page lifted off a line and rolled
+/// round a cylinder of `radius`, seen from the front (D230).
+///
+/// [D230]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D230-a-turned-page-shows-its-flat-part-and-the-front-of-its-curl.md
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PageTurn {
+    /// A point of the fold line, in px of the layer.
+    pub position: [f32; 2],
+    /// The unit direction the page turns towards, across the fold line:
+    /// the side it points to lies flat, the other side curls.
+    pub towards: [f32; 2],
+    /// The radius of the cylinder the page rolls round, in px of the layer.
+    pub radius: f32,
+}
+
+impl PageTurn {
+    /// The point of the layer that shows at `at`, or `None` where the
+    /// front of the page does not show. On the flat side of the fold line
+    /// the page shows as it is. Past the line it rolls up round the
+    /// cylinder: a point `s` past the line shows the page `radius ×
+    /// asin(s / radius)` past it, the arc the page has gone round to rise
+    /// over that point, so the curl's front quarter squeezes the page
+    /// towards its rim. Beyond `radius` the page faces away and shows
+    /// nothing of its front.
+    pub fn source(&self, at: [f32; 2]) -> Option<[f32; 2]> {
+        let [dx, dy] = [at[0] - self.position[0], at[1] - self.position[1]];
+        // How far `at` lies past the fold line, on the curling side.
+        let past = -(dx * self.towards[0] + dy * self.towards[1]);
+        if past <= 0.0 {
+            return Some(at);
+        }
+        if past > self.radius {
+            return None;
+        }
+        let arc = self.radius * (past / self.radius).asin();
+        let along = arc - past;
+        Some([
+            at[0] - along * self.towards[0],
+            at[1] - along * self.towards[1],
+        ])
+    }
+}
+
+/// [`PageTurn`] from `page-turn`'s values. The direction is in degrees
+/// clockwise from up (`classic`), or derived from the selected corner of
+/// `bounds` pulled towards `position`.
+pub(crate) fn page_turn_plan(values: &[ParamValue], bounds: Option<Rect>) -> Option<PageTurn> {
+    let pos = point(values, 0);
+    let radius = number(values, 2).max(0.0);
+    let controls = values.get(3).map_or(0, |v| match *v {
+        ParamValue::Choice(c) => c,
+        _ => 0,
+    });
+    if controls == 0 {
+        let (sin, cos) = number(values, 1).to_radians().sin_cos();
+        return Some(PageTurn {
+            position: pos,
+            towards: [sin, -cos],
+            radius,
+        });
+    }
+    let b = bounds?;
+    let corner = match controls {
+        1 => [b.x0 as f32, b.y0 as f32],
+        2 => [b.x1 as f32, b.y0 as f32],
+        3 => [b.x0 as f32, b.y1 as f32],
+        _ => [b.x1 as f32, b.y1 as f32],
+    };
+    let dx = pos[0] - corner[0];
+    let dy = pos[1] - corner[1];
+    let dist = dx.hypot(dy);
+    if dist < 1e-6 {
+        return None;
+    }
+    Some(PageTurn {
+        position: [(corner[0] + pos[0]) * 0.5, (corner[1] + pos[1]) * 0.5],
+        towards: [dx / dist, dy / dist],
+        radius,
+    })
+}
+
+/// `page-turn`: the front of the layer turned as a page, see
+/// [`PageTurn::source`].
+pub(crate) fn page_turn(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let bounds = layer_box(pixels, space);
+    let Some(plan) = page_turn_plan(values, Some(bounds)) else {
+        return;
+    };
+    remap(pixels, space, |at| plan.source(at));
+}
+
+/// `lens`' plan: the disc of `radius` about `center` seen as a ball the
+/// layer is wrapped round: its middle drawn at the layer's own size, more
+/// and more of the layer gathered towards its rim (`convergence` above 0),
+/// or the other way (below 0); nothing shows outside the disc ([D156]).
+///
+/// [D156]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D156-a-lens-bends-a-disc-by-a-share-of-the-sphere-and-cuts-the-rest.md
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RoundLens {
+    /// The lens' centre, in px of the layer.
+    pub center: [f32; 2],
+    /// The lens' radius, in px of the layer.
+    pub radius: f32,
+    /// How strongly it bends, -2 to 1: 1 the ball, 0 none, -1 the ball
+    /// turned the other way, -2 that twice over.
+    pub convergence: f32,
+}
+
+impl RoundLens {
+    /// How far from the centre the layer shows, in radii, for a point
+    /// `share` of the radius out (0 to 1), bent by `convergence`. At 1 it
+    /// is `asin(share)`: the layer laid round a ball of the lens' radius
+    /// by arc length from its front, so the middle keeps the layer's size
+    /// and the rim shows the layer π/2 radii out. Below 0 it bends towards
+    /// the inverse, `sin(share)`, taken once for every whole unit; between
+    /// whole values it is that share of the way to the next bend. Every
+    /// bend keeps the centre, its size there and its order, so no ring of
+    /// the layer shows twice.
+    pub fn source_share(share: f32, convergence: f32) -> f32 {
+        let share = share.clamp(0.0, 1.0);
+        let bend: fn(f32) -> f32 = match convergence >= 0.0 {
+            true => |s| s.min(1.0).asin(),
+            false => f32::sin,
+        };
+        let strength = convergence.abs();
+        let whole = strength.floor();
+        let mut from = share;
+        for _ in 0..whole as usize {
+            from = bend(from);
+        }
+        from + (bend(from) - from) * (strength - whole)
+    }
+
+    /// The point of the layer that shows at `at`: inside the disc, the
+    /// point along the same ray at [`RoundLens::source_share`] of the radius;
+    /// outside it, none.
+    pub fn source(&self, at: [f32; 2]) -> Option<[f32; 2]> {
+        let [dx, dy] = [at[0] - self.center[0], at[1] - self.center[1]];
+        let distance = dx.hypot(dy);
+        if self.radius <= 0.0 || distance >= self.radius {
+            return None;
+        }
+        if distance <= 0.0 {
+            return Some(at);
+        }
+        let share = Self::source_share(distance / self.radius, self.convergence);
+        let scale = share * self.radius / distance;
+        Some([self.center[0] + dx * scale, self.center[1] + dy * scale])
+    }
+}
+
+/// [`RoundLens`] from `lens`' values: its radius and centre in px of the
+/// layer, as the import works them out from the original's Size and the
+/// layer's effect space, so the lens is the same however much of the
+/// layer a grid holds.
+pub(crate) fn round_lens_plan(values: &[ParamValue]) -> RoundLens {
+    RoundLens {
+        radius: number(values, 0),
+        center: point(values, 1),
+        convergence: number(values, 2),
+    }
+}
+
+/// `lens`: the disc of [`RoundLens`] drawn from its sources, the rest of the
+/// layer cleared. A source past the grid reads the grid's edge px: the
+/// lens gathers the layer from beyond the px it was given, and a layer
+/// that fills the frame goes on past it, where a layer that ends inside
+/// the grid is clear at its edges anyway.
+pub(crate) fn round_lens(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let plan = round_lens_plan(values);
+    remap_with(pixels, space, Edges::Repeat, |at, _| plan.source(at));
+}
+
 /// [`PolarCoordinates`] from `polar-coordinates`' values.
 pub(crate) fn polar_coordinates_plan(values: &[ParamValue]) -> PolarCoordinates {
     PolarCoordinates {
@@ -451,10 +868,10 @@ pub(crate) fn polar_coordinates_plan(values: &[ParamValue]) -> PolarCoordinates 
 
 /// `polar-coordinates`: with `rect-to-polar`, the point at angle φ
 /// counterclockwise from straight up of the box's middle, `r` px from it,
-/// shows the layer's point φ/2π of the way across the box and √2·`r` px
+/// shows the layer's point φ/2π of the way across the box and 2·`r` px
 /// down from its top: rows become rings, the top row the middle, and the
-/// columns run round them from straight up. The radius the box's height
-/// maps to is half the diagonal of a square that tall. `polar-to-rect`
+/// columns run round them from straight up. The bottom row rings the
+/// middle at half the box's height (D235). `polar-to-rect`
 /// is the inverse, rings unrolled into rows. Each pixel goes
 /// `interpolation` of the way from where it is towards where the
 /// conversion takes it, and nothing shows outside the box.
@@ -473,14 +890,11 @@ pub(crate) fn polar_coordinates(pixels: &mut Pixels, values: &[ParamValue], spac
             false => {
                 let (dx, dy) = (x - middle[0], y - middle[1]);
                 let angle = (-dx).atan2(-dy).rem_euclid(turn);
-                [
-                    left + width * angle / turn,
-                    top + std::f32::consts::SQRT_2 * dx.hypot(dy),
-                ]
+                [left + width * angle / turn, top + 2.0 * dx.hypot(dy)]
             }
             true => {
                 let angle = turn * (x - left) / width.max(1e-3);
-                let radius = (y - top) / std::f32::consts::SQRT_2;
+                let radius = (y - top) / 2.0;
                 let (sin, cos) = angle.sin_cos();
                 [middle[0] - radius * sin, middle[1] - radius * cos]
             }
@@ -1214,6 +1628,22 @@ impl Lay {
     }
 }
 
+impl Lay {
+    /// The part of the layer's box `target`, in the layer's own
+    /// coordinates, that `map`, laid this way, reaches: the map's box
+    /// moved onto the layer's middle, the layer's box when stretched over
+    /// it, and none when tiled, which reaches everywhere.
+    pub fn reach(self, target: Rect, map: Rect) -> Option<Rect> {
+        match self {
+            Lay::Center => Some(map + (target.center() - map.center())),
+            Lay::Stretch => Some(target),
+            Lay::Tile if map.width() > 0.0 && map.height() > 0.0 => None,
+            // An empty map tiles nothing and lies as a centred one.
+            Lay::Tile => Some(map + (target.center() - map.center())),
+        }
+    }
+}
+
 /// The placements of `displacement-map`'s `behaviour`, in the order of
 /// its choices.
 const MAP_LAYS: [Lay; 3] = [Lay::Center, Lay::Stretch, Lay::Tile];
@@ -1235,7 +1665,9 @@ pub(crate) fn displacement_map_plan(values: &[ParamValue]) -> DisplacementMap {
 /// `vertical` px away, by levels of the map layer (its own drawing when it
 /// names none) at the same place: 0.5 moves nothing, 1 the most one way
 /// and 0 the other. The map's box sits centred on the layer's, stretched
-/// over it, or tiled from it, as `behaviour` says; with `edges` `wrap`,
+/// over it, or tiled from it, as `behaviour` says; a point the map's box
+/// does not reach, such as the top and bottom of a tall layer under a
+/// wide map centred on it, does not move; with `edges` `wrap`,
 /// what moves past the layer's box comes back on the other side.
 pub(crate) fn displacement_map(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let DisplacementMap {
@@ -1245,19 +1677,37 @@ pub(crate) fn displacement_map(pixels: &mut Pixels, values: &[ParamValue], space
         wrap,
     } = displacement_map_plan(values);
     let target = layer_box(pixels, space);
-    let (map, map_box) = match &space.input {
-        Some(input) => (input.pixels().clone(), input.bounds.unwrap_or(target)),
-        None => (pixels.clone(), target),
+    // The map is read where it is: the layer it names, or the layer's own
+    // pixels as they were before the move.
+    let (input, map_box, map_origin) = match &space.input {
+        Some(input) => (
+            Some(input.pixels()),
+            input.bounds.unwrap_or(target),
+            input.origin,
+        ),
+        None => (None, target, [0.0, 0.0]),
     };
     let to = space.transform;
-    remap(pixels, space, |p| {
-        let [mx, my] = lay.point(target, map_box, p.map(f64::from));
-        let there = to * Point::new(mx, my);
-        let level = map.sample(there.x, there.y);
-        let d = [
-            (from[0].level(level) - 0.5) * 2.0 * most_x,
-            (from[1].level(level) - 0.5) * 2.0 * most_y,
-        ];
+    let reach = lay.reach(target, map_box);
+    remap_reading(pixels, space, |p, own| {
+        let at = p.map(f64::from);
+        // Where the map does not reach, the top and bottom of a tall layer
+        // under a wide map centred on it, nothing moves: the reference
+        // leaves the layer there as it is.
+        let d = match reach.is_none_or(|r| r.contains(Point::new(at[0], at[1]))) {
+            true => {
+                let [mx, my] = lay.point(target, map_box, at);
+                let there = to * Point::new(mx, my);
+                let level = input
+                    .unwrap_or(own)
+                    .sample(there.x - map_origin[0], there.y - map_origin[1]);
+                [
+                    (from[0].level(level) - 0.5) * 2.0 * most_x,
+                    (from[1].level(level) - 0.5) * 2.0 * most_y,
+                ]
+            }
+            false => [0.0; 2],
+        };
         let at = [p[0] + d[0], p[1] + d[1]];
         if !wrap {
             return Some(at);
@@ -1271,4 +1721,1084 @@ pub(crate) fn displacement_map(pixels: &mut Pixels, values: &[ParamValue], space
             false => at[i],
         }))
     });
+}
+
+/// [`WaveWarp`] from `wave-warp`'s values at the layer's time in `space`.
+pub(crate) fn wave_warp_plan(values: &[ParamValue], space: &Space) -> WaveWarp {
+    WaveWarp {
+        height: number(values, 0),
+        width: number(values, 1).max(1.0),
+        direction: number(values, 2),
+        speed: number(values, 3),
+        phase: number(values, 4),
+        shape: match choice(values, 5) {
+            0 => WaveShape::Sine,
+            1 => WaveShape::Square,
+            2 => WaveShape::Triangle,
+            3 => WaveShape::Sawtooth,
+            4 => WaveShape::Circle,
+            5 => WaveShape::Semicircle,
+            6 => WaveShape::Unpinned,
+            7 => WaveShape::Noise,
+            _ => WaveShape::SmoothNoise,
+        },
+        pinning: match choice(values, 6) {
+            0 => WavePinning::None,
+            1 => WavePinning::All,
+            2 => WavePinning::Left,
+            3 => WavePinning::Right,
+            4 => WavePinning::Top,
+            5 => WavePinning::Bottom,
+            6 => WavePinning::LeftRight,
+            _ => WavePinning::TopBottom,
+        },
+        time: space.time as f32,
+    }
+}
+
+/// `wave-warp`: bends the layer along a periodic wave of peak-to-trough
+/// `height` px and wavelength `width` px travelling along `direction`,
+/// advancing `speed` cycles per second from `phase` degrees; pinned edges
+/// of the layer's box stay put.
+pub(crate) fn wave_warp(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let plan = wave_warp_plan(values, space);
+    if plan.height == 0.0 {
+        return;
+    }
+    let bounds = layer_box(pixels, space);
+    let center = bounds.center();
+    let origin = [center.x as f32, center.y as f32];
+    let rad = plan.direction.to_radians();
+    let (sin, cos) = rad.sin_cos();
+    // Travel vector (clockwise from straight up); perpendicular is `[cos, sin]`.
+    let travel = [sin, -cos];
+    let perp = [cos, sin];
+    let half_height = plan.height * 0.5;
+    let time_phase = plan.speed * plan.time + plan.phase / 360.0;
+    remap(pixels, space, |p| {
+        let along = (p[0] - origin[0]) * travel[0] + (p[1] - origin[1]) * travel[1];
+        let cycle = along / plan.width - time_phase;
+        let weight = plan.pinning.weight(p, bounds, plan.width);
+        let disp = half_height * plan.shape.sample(cycle) * weight;
+        Some([p[0] - perp[0] * disp, p[1] - perp[1] * disp])
+    });
+}
+
+/// `ripple`: displaces pixels with concentric waves radiating from `center`
+/// within `radius` % of the layer's half-diagonal ([D246]).
+///
+/// [D246]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D246-ripple-displaces-pixels-along-concentric-animated-waves.md
+pub(crate) fn ripple(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let radius = number(values, 0);
+    let height = number(values, 4);
+    if radius <= 0.0 || height <= 0.0 {
+        return;
+    }
+    let center = point(values, 1);
+    let speed = number(values, 2);
+    let width = number(values, 3).max(0.1);
+    let phase = number(values, 5).to_radians();
+    let symmetric = choice(values, 6) == 1;
+    let bounds = layer_box(pixels, space);
+    let max_r = (radius / 100.0) * 0.5 * (bounds.width().hypot(bounds.height()) as f32);
+    if max_r <= 0.0 {
+        return;
+    }
+    let wavelength = width * 2.0;
+    let amp = height * 0.5;
+    let time_phase = (space.time as f32) * speed * std::f32::consts::TAU;
+    remap(pixels, space, |p| {
+        let dx = p[0] - center[0];
+        let dy = p[1] - center[1];
+        let dist = dx.hypot(dy);
+        if dist <= 1e-4 || dist >= max_r {
+            return Some(p);
+        }
+        let env = 1.0 - dist / max_r;
+        if symmetric {
+            let wave = (std::f32::consts::TAU * dist / wavelength - time_phase + phase).sin();
+            let d = amp * env * wave;
+            Some([p[0] + dx / dist * d, p[1] + dy / dist * d])
+        } else {
+            let ax = (std::f32::consts::TAU * dx / wavelength - time_phase + phase).sin();
+            let ay = (std::f32::consts::TAU * dy / wavelength - time_phase + phase).sin();
+            Some([p[0] + amp * env * ay, p[1] + amp * env * ax])
+        }
+    });
+}
+
+/// Deterministic splitmix64 mixer returning a uniform value in `[-1.0, 1.0]`.
+#[inline]
+fn scatter_hash(x0: i32, y0: i32, seed: u64, channel: u64) -> f32 {
+    let mut z = ((x0 as u32 as u64) << 32)
+        ^ (y0 as u32 as u64)
+        ^ seed.wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ channel.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^= z >> 31;
+    let u = (z >> 40) as f32 / ((1u32 << 24) as f32);
+    u * 2.0 - 1.0
+}
+
+/// `scatter`: deterministically relocates pixels by a pseudo-random offset
+/// within `amount` px along `grain` axes ([D247]).
+///
+/// [D247]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D247-scatter-relocates-pixels-by-a-deterministic-random-offset.md
+pub(crate) fn scatter(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let amount = number(values, 0);
+    if amount <= 0.0 {
+        return;
+    }
+    let grain = choice(values, 1);
+    let randomize = choice(values, 2) == 1;
+    let seed = if randomize {
+        space.time.to_bits()
+    } else {
+        0x5CA7_7E41_u64
+    };
+    let bounds = layer_box(pixels, space);
+    let (x_lo, x_hi) = (
+        bounds.x0 as f32 + 0.5,
+        (bounds.x1 as f32 - 0.5).max(bounds.x0 as f32 + 0.5),
+    );
+    let (y_lo, y_hi) = (
+        bounds.y0 as f32 + 0.5,
+        (bounds.y1 as f32 - 0.5).max(bounds.y0 as f32 + 0.5),
+    );
+    remap(pixels, space, |p| {
+        let x0 = p[0].floor() as i32;
+        let y0 = p[1].floor() as i32;
+        let dx = if grain == 2 {
+            0.0
+        } else {
+            (scatter_hash(x0, y0, seed, 0) * amount).round()
+        };
+        let dy = if grain == 1 {
+            0.0
+        } else {
+            (scatter_hash(x0, y0, seed, 1) * amount).round()
+        };
+        Some([(p[0] + dx).clamp(x_lo, x_hi), (p[1] + dy).clamp(y_lo, y_hi)])
+    });
+}
+
+/// `twirl`: rotates pixels around `center` by `angle` degrees with quadratic
+/// radial falloff to zero at `radius` % of the layer's half-diagonal ([D248]).
+///
+/// [D248]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D248-twirl-rotates-pixels-around-a-centre-with-radial-falloff.md
+pub(crate) fn twirl(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let angle = number(values, 0);
+    let radius = number(values, 1);
+    if angle == 0.0 || radius <= 0.0 {
+        return;
+    }
+    let center = point(values, 2);
+    let bounds = layer_box(pixels, space);
+    let max_r = (radius / 100.0) * 0.5 * (bounds.width().hypot(bounds.height()) as f32);
+    if max_r <= 0.0 {
+        return;
+    }
+    let angle_rad = angle.to_radians();
+    remap(pixels, space, |p| {
+        let dx = p[0] - center[0];
+        let dy = p[1] - center[1];
+        let dist = dx.hypot(dy);
+        if dist >= max_r {
+            return Some(p);
+        }
+        let t = 1.0 - dist / max_r;
+        let theta = -angle_rad * t * t;
+        let (s, c) = theta.sin_cos();
+        Some([center[0] + dx * c - dy * s, center[1] + dx * s + dy * c])
+    });
+}
+
+/// `scale-wipe`: stretches pixels on the `direction` side of `center` along
+/// `direction` (degrees clockwise from up) by `1 + stretch` ([D249]).
+///
+/// [D249]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D249-scale-wipe-stretches-pixels-across-a-directed-line.md
+pub(crate) fn scale_wipe(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let stretch = number(values, 0);
+    if stretch <= 0.0 {
+        return;
+    }
+    let center = point(values, 1);
+    let rad = number(values, 2).to_radians();
+    // Unit vector pointing along `direction` (clockwise from up).
+    let axis = [rad.sin(), -rad.cos()];
+    let pull = stretch / (1.0 + stretch);
+    remap(pixels, space, |p| {
+        let d = (p[0] - center[0]) * axis[0] + (p[1] - center[1]) * axis[1];
+        if d <= 0.0 {
+            return Some(p);
+        }
+        let shift = d * pull;
+        Some([p[0] - axis[0] * shift, p[1] - axis[1] * shift])
+    });
+}
+
+/// `tiler`: scales the layer about `center` by `scale` and wraps coordinates
+/// modulo the layer's bounds, blending back with the original by `blend`.
+pub(crate) fn tiler(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let scale = number(values, 0);
+    let blend = number(values, 2).clamp(0.0, 1.0);
+    if (scale - 1.0).abs() <= 1e-6 || scale <= 1e-4 || blend >= 1.0 {
+        return;
+    }
+    let center = point(values, 1);
+    let Some(bounds) = space.bounds else {
+        return;
+    };
+    let w = (bounds.x1 - bounds.x0) as f32;
+    let h = (bounds.y1 - bounds.y0) as f32;
+    if w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    let x0 = bounds.x0 as f32;
+    let y0 = bounds.y0 as f32;
+    let before = (blend > 0.0).then(|| pixels.clone());
+    remap(pixels, space, |p| {
+        let tx = (p[0] - center[0]) / scale + center[0];
+        let ty = (p[1] - center[1]) / scale + center[1];
+        let sx = x0 + (tx - x0).rem_euclid(w);
+        let sy = y0 + (ty - y0).rem_euclid(h);
+        Some([sx, sy])
+    });
+    if let Some(orig) = before {
+        for (dst, src) in pixels.data_mut().iter_mut().zip(orig.data()) {
+            for c in 0..4 {
+                dst[c] = dst[c] * (1.0 - blend) + src[c] * blend;
+            }
+        }
+    }
+}
+
+/// How far one unit of a `bender`'s `amount` moves its most bent row, in px
+/// of the layer, measured on a reference ([D297]).
+///
+/// [D297]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D297-a-bender-moves-its-most-bent-row-ten-px-a-unit.md
+pub(crate) const BENDER_PX_PER_AMOUNT: f32 = 10.0;
+
+/// `bender`: bends pixels laterally perpendicular to the spine from `base` to
+/// `top` according to `curve` (`bend`, `marilyn`, `sharp`, `boxer`) and
+/// `amount`.
+///
+/// Each unit of `amount` moves the most bent row [`BENDER_PX_PER_AMOUNT`] px,
+/// however long the spine ([D297]); `proportional` `on` scales that by the
+/// spine's length over 100 px. `marilyn` lifts the middle of the spine and
+/// rests at both ends, `sin²(πt)`: the rows of a reference it bends are its
+/// unbent rows shifted by that profile.
+///
+/// [D297]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D297-a-bender-moves-its-most-bent-row-ten-px-a-unit.md
+pub(crate) fn bender(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let amount = number(values, 0);
+    if amount.abs() <= 1e-6 {
+        return;
+    }
+    let top = point(values, 1);
+    let base = point(values, 2);
+    let curve = choice(values, 3);
+    let proportional = choice(values, 4) == 1;
+    let vx = top[0] - base[0];
+    let vy = top[1] - base[1];
+    let len = vx.hypot(vy);
+    if len <= 1e-4 {
+        return;
+    }
+    let axis = [vx / len, vy / len];
+    let perp = [-axis[1], axis[0]];
+    let scale = amount * BENDER_PX_PER_AMOUNT * if proportional { len / 100.0 } else { 1.0 };
+    remap(pixels, space, |p| {
+        let along = (p[0] - base[0]) * axis[0] + (p[1] - base[1]) * axis[1];
+        let t = along / len;
+        let f = match curve {
+            // marilyn: a smooth bulge between base (0) and top (1) that
+            // leaves both ends at rest
+            1 => {
+                if (0.0..=1.0).contains(&t) {
+                    (std::f32::consts::PI * t).sin().powi(2)
+                } else {
+                    0.0
+                }
+            }
+            // sharp: linear cantilever above base
+            2 => t.max(0.0),
+            // boxer: constant step inside [0, 1]
+            3 => {
+                if (0.0..=1.0).contains(&t) {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
+            // bend (default): smooth quadratic cantilever above base
+            _ => {
+                if t <= 0.0 {
+                    0.0
+                } else if t < 1.0 {
+                    t * t
+                } else {
+                    2.0 * t - 1.0
+                }
+            }
+        };
+        let shift = f * scale;
+        Some([p[0] - perp[0] * shift, p[1] - perp[1] * shift])
+    });
+}
+
+/// `hex-tile`: maps each pixel into a regular flat-top hexagonal lattice of
+/// circumradius `radius` rotated by `rotation` around `center`, tiling or
+/// folding seamlessly back into the centre hexagon.
+pub(crate) fn hex_tile(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let radius = number(values, 0);
+    if radius <= 1e-3 {
+        return;
+    }
+    let center = point(values, 1);
+    let rot = number(values, 2).to_radians();
+    let render = choice(values, 4);
+    let lock_center = choice(values, 5) == 1;
+    let (sin_r, cos_r) = rot.sin_cos();
+    let sqrt3 = 3.0f32.sqrt();
+    remap(pixels, space, |p| {
+        let dx = p[0] - center[0];
+        let dy = p[1] - center[1];
+        // Rotate into lattice coordinates
+        let u = dx * cos_r + dy * sin_r;
+        let v = -dx * sin_r + dy * cos_r;
+        // Fractional axial coordinates for flat-top hexes
+        let qf = (2.0 / 3.0) * u / radius;
+        let rf = ((-1.0 / 3.0) * u + (sqrt3 / 3.0) * v) / radius;
+        let sf = -qf - rf;
+        // Cube rounding to nearest hex centre
+        let mut qi = qf.round();
+        let mut ri = rf.round();
+        let si = sf.round();
+        let dq = (qi - qf).abs();
+        let dr = (ri - rf).abs();
+        let ds = (si - sf).abs();
+        if dq > dr && dq > ds {
+            qi = -ri - si;
+        } else if dr > ds {
+            ri = -qi - si;
+        }
+        let hx = radius * 1.5 * qi;
+        let hy = radius * sqrt3 * (ri + 0.5 * qi);
+        let mut lu = u - hx;
+        let mut lv = v - hy;
+        let is_center = qi == 0.0 && ri == 0.0;
+        match render {
+            // fold-aligned
+            1 => {
+                if (qi as i32) & 1 != 0 {
+                    lu = -lu;
+                }
+                if (ri as i32) & 1 != 0 {
+                    lv = -lv;
+                }
+            }
+            // fold-seamlessly (6-fold dihedral symmetry)
+            2 => {
+                let d = lu.hypot(lv);
+                let sector = std::f32::consts::FRAC_PI_3;
+                let mut ang = lv.atan2(lu).rem_euclid(2.0 * sector);
+                if ang > sector {
+                    ang = 2.0 * sector - ang;
+                }
+                lu = d * ang.cos();
+                lv = d * ang.sin();
+            }
+            // tile
+            _ => {}
+        }
+        let (rx, ry) = if lock_center && is_center {
+            (dx, dy)
+        } else {
+            (lu * cos_r - lv * sin_r, lu * sin_r + lv * cos_r)
+        };
+        Some([center[0] + rx, center[1] + ry])
+    });
+}
+
+/// `stereo-3d`: combines horizontally and vertically offset left and right
+/// views in anaglyph, difference, interlaced, side-by-side, or over-under
+/// stereoscopic modes.
+pub(crate) fn stereo_3d(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let convergence = number(values, 0);
+    let vertical = number(values, 1);
+    let balance = number(values, 2).clamp(0.0, 1.0);
+    let view = choice(values, 3);
+    let swap = choice(values, 4) == 1;
+    let Some(bounds) = space.bounds else {
+        return;
+    };
+    let w = (bounds.x1 - bounds.x0) as f32;
+    let h = (bounds.y1 - bounds.y0) as f32;
+    if w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    let to: Affine = space.transform;
+    let back = to.inverse();
+    if !back.as_coeffs().iter().all(|c| c.is_finite()) {
+        return;
+    }
+    let sign = if swap { -1.0 } else { 1.0 };
+    let dx = sign * convergence * w;
+    let dy = sign * vertical * h;
+    if dx.abs() <= 1e-4 && dy.abs() <= 1e-4 && view == 8 {
+        return;
+    }
+    let source = pixels.clone();
+    let width = usize::from(source.width());
+    let sample_at = |x: f32, y: f32| -> [f32; 4] {
+        let there = to * Point::new(f64::from(x), f64::from(y));
+        source.sample(there.x, there.y)
+    };
+    let luma = |p: [f32; 4]| 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2];
+    let x0 = bounds.x0 as f32;
+    let y0 = bounds.y0 as f32;
+    let drawn = Pixels::made(source.width(), source.height(), |i| {
+        let px = i % width;
+        let py = i / width;
+        let at = back * Point::new(px as f64 + 0.5, py as f64 + 0.5);
+        let (x, y) = (at.x as f32, at.y as f32);
+        let l = sample_at(x - dx * 0.5, y);
+        let r = sample_at(x + dx * 0.5, y + dy);
+        let a = l[3].max(r[3]);
+        match view {
+            // stereo-pair (side by side)
+            0 => {
+                let u = (x - x0) / w;
+                if u < 0.5 {
+                    sample_at(x0 + u * 2.0 * w - dx * 0.5, y)
+                } else {
+                    sample_at(x0 + (u - 0.5) * 2.0 * w + dx * 0.5, y + dy)
+                }
+            }
+            // over-under
+            1 => {
+                let v = (y - y0) / h;
+                if v < 0.5 {
+                    sample_at(x - dx * 0.5, y0 + v * 2.0 * h)
+                } else {
+                    sample_at(x + dx * 0.5, y0 + (v - 0.5) * 2.0 * h + dy)
+                }
+            }
+            // interlace
+            2 => {
+                if py & 1 == 0 {
+                    l
+                } else {
+                    r
+                }
+            }
+            // difference
+            3 => [
+                (l[0] - r[0]).abs(),
+                (l[1] - r[1]).abs(),
+                (l[2] - r[2]).abs(),
+                a,
+            ],
+            // red-green / balanced-red-green
+            4 | 6 => {
+                let lr = luma(l);
+                let rg = luma(r);
+                let damp = if view == 6 { 1.0 - 0.35 * balance } else { 1.0 };
+                [lr * damp, rg * damp, 0.0, a]
+            }
+            // red-blue / balanced-red-blue
+            5 | 7 => {
+                let lr = luma(l);
+                let rb = luma(r);
+                let damp = if view == 7 { 1.0 - 0.35 * balance } else { 1.0 };
+                [lr * damp, 0.0, rb * damp, a]
+            }
+            // balanced-colored-red-blue (code 12)
+            _ => {
+                let damp = 1.0 - 0.25 * balance;
+                let out_r = (l[0] * damp + luma(l) * (1.0 - damp)).clamp(0.0, a);
+                let out_g = r[1].clamp(0.0, a);
+                let out_b = r[2].clamp(0.0, a);
+                [out_r, out_g, out_b, a]
+            }
+        }
+    });
+    *pixels = drawn;
+}
+
+/// `card-wipe`: splits the layer into a `rows × columns` grid of cards that
+/// foreshorten and flip away progressively as `completion` runs from 0 to 1,
+/// viewed through a virtual perspective camera at `camera-distance` (2.0 =
+/// unscaled 1:1) orbited by `(camera-rotation-x, camera-rotation-y,
+/// camera-rotation-z)`.
+pub(crate) fn card_wipe(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    const FOCAL: f32 = 2.0;
+
+    let completion = number(values, 0).clamp(0.0, 1.0);
+    let camera_distance = number(values, 7).clamp(0.05, 100.0);
+    let camera_rx = number(values, 8).to_radians();
+    let camera_ry = number(values, 9).to_radians();
+    let camera_rz = number(values, 10).to_radians();
+    let identity_camera = (camera_distance - FOCAL).abs() <= 1e-5
+        && camera_rx.abs() <= 1e-5
+        && camera_ry.abs() <= 1e-5
+        && camera_rz.abs() <= 1e-5;
+    if completion <= 0.0 && identity_camera {
+        return;
+    }
+    if completion >= 1.0 {
+        pixels.data_mut().fill([0.0; 4]);
+        return;
+    }
+    let width_frac = number(values, 1).clamp(0.01, 1.0);
+    let nrows = number(values, 2).round().clamp(1.0, 200.0) as usize;
+    let ncols = number(values, 3).round().clamp(1.0, 200.0) as usize;
+    let card_scale = number(values, 4).clamp(0.01, 10.0);
+    let randomness = number(values, 5).clamp(0.0, 1.0);
+    let seed = number(values, 6).max(0.0) as u32;
+    let flip_axis = choice(values, 11);
+    let order = choice(values, 13);
+
+    let Some(bounds) = space.bounds else {
+        return;
+    };
+    let w = (bounds.x1 - bounds.x0) as f32;
+    let h = (bounds.y1 - bounds.y0) as f32;
+    if w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    let x0 = bounds.x0 as f32;
+    let y0 = bounds.y0 as f32;
+    let center_x = x0 + 0.5 * w;
+    let center_y = y0 + 0.5 * h;
+    let cw = w / ncols as f32;
+    let ch = h / nrows as f32;
+
+    // Columns of R = R_z(rz) * R_y(ry) * R_x(rx): transformed plane basis U, V and normal N.
+    let (sx, cx_r) = camera_rx.sin_cos();
+    let (sy, cy_r) = camera_ry.sin_cos();
+    let (sz, cz_r) = camera_rz.sin_cos();
+    let basis_u = [cz_r * cy_r, sz * cy_r, -sy];
+    let basis_v = [
+        cz_r * sy * sx - sz * cx_r,
+        sz * sy * sx + cz_r * cx_r,
+        cy_r * sx,
+    ];
+    let normal = [
+        cz_r * sy * cx_r + sz * sx,
+        sz * sy * cx_r - cz_r * sx,
+        cy_r * cx_r,
+    ];
+
+    let card_hash = |r: usize, c: usize, salt: u32| -> f32 {
+        let mut h = (r as u32).wrapping_mul(0x9E37_79B9)
+            ^ (c as u32).wrapping_mul(0x85EB_CA6B)
+            ^ seed.wrapping_add(salt).wrapping_mul(0xC2B2_AE35);
+        h ^= h >> 16;
+        h = h.wrapping_mul(0x2C1B_3C6D);
+        h ^= h >> 15;
+        h = h.wrapping_mul(0x297A_2D39);
+        ((h ^ (h >> 15)) >> 8) as f32 * (1.0 / 16_777_216.0)
+    };
+
+    remap(pixels, space, |p| {
+        let q = if identity_camera {
+            p
+        } else {
+            let dx = (p[0] - center_x) / w;
+            let dy = (p[1] - center_y) / w;
+            let denom = normal[0] * dx + normal[1] * dy + normal[2] * FOCAL;
+            if denom.abs() <= 1e-6 {
+                return None;
+            }
+            let t = (normal[2] * camera_distance) / denom;
+            if t <= 1e-4 {
+                return None;
+            }
+            let rx = t * dx;
+            let ry = t * dy;
+            let rz = t * FOCAL - camera_distance;
+            let u = basis_u[0] * rx + basis_u[1] * ry + basis_u[2] * rz;
+            let v = basis_v[0] * rx + basis_v[1] * ry + basis_v[2] * rz;
+            [center_x + u * w, center_y + v * w]
+        };
+
+        let nx = (q[0] - x0) / w;
+        let ny = (q[1] - y0) / h;
+        if !(0.0..1.0).contains(&nx) || !(0.0..1.0).contains(&ny) {
+            return None;
+        }
+        let col = ((nx * ncols as f32).floor() as usize).min(ncols - 1);
+        let row = ((ny * nrows as f32).floor() as usize).min(nrows - 1);
+        let u_ord = if ncols > 1 {
+            col as f32 / (ncols - 1) as f32
+        } else {
+            0.5
+        };
+        let v_ord = if nrows > 1 {
+            row as f32 / (nrows - 1) as f32
+        } else {
+            0.5
+        };
+        let ord = match order {
+            // right-to-left
+            1 => 1.0 - u_ord,
+            // top-to-bottom
+            2 => v_ord,
+            // bottom-to-top
+            3 => 1.0 - v_ord,
+            // top-left-to-bottom-right
+            4 => 0.5 * (u_ord + v_ord),
+            // top-right-to-bottom-left
+            5 => 0.5 * ((1.0 - u_ord) + v_ord),
+            // bottom-left-to-top-right
+            6 => 0.5 * (u_ord + (1.0 - v_ord)),
+            // bottom-right-to-top-left
+            7 => 0.5 * ((1.0 - u_ord) + (1.0 - v_ord)),
+            // left-to-right / gradient fallback
+            _ => u_ord,
+        };
+        let rand_t = card_hash(row, col, 1);
+        let trigger = ord * (1.0 - randomness) + rand_t * randomness;
+        let start = trigger * (1.0 - width_frac);
+        let progress = ((completion - start) / width_frac).clamp(0.0, 1.0);
+        if progress >= 0.5 {
+            return None;
+        }
+        let cx = x0 + (col as f32 + 0.5) * cw;
+        let cy = y0 + (row as f32 + 0.5) * ch;
+        let mut lx = (q[0] - cx) / cw;
+        let mut ly = (q[1] - cy) / ch;
+        let cos_a = (std::f32::consts::PI * progress).cos().max(1e-4);
+        let axis_y = match flip_axis {
+            0 => false,
+            1 => true,
+            _ => card_hash(row, col, 7) >= 0.5,
+        };
+        if axis_y {
+            lx /= cos_a * card_scale;
+            ly /= card_scale;
+        } else {
+            lx /= card_scale;
+            ly /= cos_a * card_scale;
+        }
+        if lx.abs() > 0.5 || ly.abs() > 0.5 {
+            return None;
+        }
+        Some([cx + lx * cw, cy + ly * ch])
+    });
+}
+
+/// `shape-warp`: parametric envelope distortion (`arc`, `arch`, `bulge`,
+/// `flag`, `wave`, `fish`, `rise`, `fisheye`, `inflate`, `squeeze`, `twist`)
+/// along horizontal or vertical axes with perspective distortion.
+pub(crate) fn shape_warp(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let bend = number(values, 0).clamp(-1.0, 1.0);
+    let h_dist = number(values, 1).clamp(-1.0, 1.0);
+    let v_dist = number(values, 2).clamp(-1.0, 1.0);
+    if bend.abs() <= 1e-6 && h_dist.abs() <= 1e-6 && v_dist.abs() <= 1e-6 {
+        return;
+    }
+    let style = choice(values, 3);
+    let vertical = choice(values, 4) == 1;
+    let Some(bounds) = space.bounds else {
+        return;
+    };
+    let w = (bounds.x1 - bounds.x0) as f32;
+    let h = (bounds.y1 - bounds.y0) as f32;
+    if w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    let cx = ((bounds.x0 + bounds.x1) * 0.5) as f32;
+    let cy = ((bounds.y0 + bounds.y1) * 0.5) as f32;
+    let hw = w * 0.5;
+    let hh = h * 0.5;
+    let pi = std::f32::consts::PI;
+
+    remap(pixels, space, |p| {
+        let nx = (p[0] - cx) / hw;
+        let ny = (p[1] - cy) / hh;
+        let (mut u, mut v) = if vertical { (ny, nx) } else { (nx, ny) };
+        let (hd, vd) = if vertical {
+            (v_dist, h_dist)
+        } else {
+            (h_dist, v_dist)
+        };
+        if hd.abs() > 1e-6 || vd.abs() > 1e-6 {
+            let su = (1.0 + v * vd * 0.45).max(0.2);
+            let sv = (1.0 + u * hd * 0.45).max(0.2);
+            u /= su;
+            v /= sv;
+        }
+        let (mut su, mut sv) = (u, v);
+        match style {
+            // arc / arch
+            0 | 3 => {
+                sv += bend * 0.35 * (1.0 - u * u);
+            }
+            // arc-lower / shell-lower
+            1 | 5 => {
+                let w_bot = ((v + 1.0) * 0.5).clamp(0.0, 1.0);
+                sv += bend * 0.35 * (1.0 - u * u) * w_bot;
+            }
+            // arc-upper / shell-upper
+            2 | 6 => {
+                let w_top = ((1.0 - v) * 0.5).clamp(0.0, 1.0);
+                sv += bend * 0.35 * (1.0 - u * u) * w_top;
+            }
+            // bulge: positive bend bows the middle outward and pinches the ends inward to fit the box
+            4 => {
+                let norm = 1.0 + 0.5 * bend.max(0.0);
+                let s = ((1.0 + bend * 0.5 * (1.0 - u * u)) / norm).max(0.2);
+                sv /= s;
+            }
+            // flag
+            7 => {
+                sv -= bend * 0.25 * (pi * u).sin();
+            }
+            // wave
+            8 => {
+                sv -= bend * 0.25 * (pi * u).sin();
+                su -= bend * 0.1 * (pi * v).sin();
+            }
+            // fish
+            9 => {
+                let norm = 1.0 + 0.4 * bend.abs();
+                let s = ((1.0 + bend * 0.4 * (pi * u).sin()) / norm).max(0.2);
+                sv /= s;
+            }
+            // rise
+            10 => {
+                sv -= bend * 0.25 * (u - 0.5 * (pi * u).sin());
+            }
+            // fisheye / inflate
+            11 | 12 => {
+                let r2 = (u * u + v * v).min(1.5);
+                let norm = 1.0 + 0.45 * bend.max(0.0);
+                let s = ((1.0 + bend * 0.45 * (1.0 - r2)) / norm).max(0.2);
+                su /= s;
+                sv /= s;
+            }
+            // squeeze
+            13 => {
+                let nx_norm = 1.0 + 0.35 * (-bend).max(0.0);
+                let ny_norm = 1.0 + 0.35 * bend.max(0.0);
+                let sx = ((1.0 - bend * 0.35 * (1.0 - v * v)) / nx_norm).max(0.2);
+                let sy = ((1.0 + bend * 0.35 * (1.0 - u * u)) / ny_norm).max(0.2);
+                su /= sx;
+                sv /= sy;
+            }
+            // twist
+            _ => {
+                let r = u.hypot(v);
+                let ang = bend * pi * (1.0 - r * 0.7).max(0.0);
+                let (s, c) = ang.sin_cos();
+                su = u * c - v * s;
+                sv = u * s + v * c;
+            }
+        }
+        let (ox, oy) = if vertical { (sv, su) } else { (su, sv) };
+        if ox.abs() > 1.0 || oy.abs() > 1.0 {
+            return None;
+        }
+        Some([cx + ox * hw, cy + oy * hh])
+    });
+}
+
+/// `sphere-map`: projects the layer equirectangularly onto a 3D sphere of
+/// `radius` centred at `offset`, rotated by `(rotation-x, rotation-y,
+/// rotation-z)` and shaded with Blinn-Phong lighting.
+pub(crate) fn sphere_map(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let radius = number(values, 0);
+    if radius <= 1e-3 {
+        pixels.data_mut().fill([0.0; 4]);
+        return;
+    }
+    let offset = point(values, 1);
+    let rx = number(values, 2).to_radians();
+    let ry = number(values, 3).to_radians();
+    let rz = number(values, 4).to_radians();
+    let light_intensity = number(values, 5).max(0.0);
+    let light_color = crate::colour::rgb(values, 6);
+    let light_elev = number(values, 7).clamp(-90.0, 90.0).to_radians();
+    let light_dir = number(values, 8).to_radians();
+    let ambient = number(values, 9).max(0.0);
+    let diffuse = number(values, 10).max(0.0);
+    let specular = number(values, 11).max(0.0);
+    let roughness = number(values, 12).clamp(0.005, 1.0);
+    let metal = number(values, 13).clamp(0.0, 1.0);
+    let render_mode = choice(values, 14);
+
+    let Some(bounds) = space.bounds else {
+        return;
+    };
+    let w = (bounds.x1 - bounds.x0) as f32;
+    let h = (bounds.y1 - bounds.y0) as f32;
+    if w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    let x0 = bounds.x0 as f32;
+    let y0 = bounds.y0 as f32;
+    let to: Affine = space.transform;
+    let back = to.inverse();
+    if !back.as_coeffs().iter().all(|c| c.is_finite()) {
+        return;
+    }
+
+    let (sx_r, cx_r) = (-rx).sin_cos();
+    let (sy_r, cy_r) = (-ry).sin_cos();
+    let (sz_r, cz_r) = (-rz).sin_cos();
+
+    let (sin_e, cos_e) = light_elev.sin_cos();
+    let (sin_d, cos_d) = light_dir.sin_cos();
+    let lx = cos_e * sin_d;
+    let ly = -cos_e * cos_d;
+    let lz = sin_e.max(0.05);
+    let hx = lx;
+    let hy = ly;
+    let hz = lz + 1.0;
+    let hlen = (hx * hx + hy * hy + hz * hz).sqrt().max(1e-6);
+    let half_vec = [hx / hlen, hy / hlen, hz / hlen];
+    let shininess = (2.0 / (roughness * roughness)).clamp(2.0, 256.0);
+
+    let source = pixels.clone();
+    let width = usize::from(source.width());
+    let drawn = Pixels::made(source.width(), source.height(), |i| {
+        let px = i % width;
+        let py = i / width;
+        let at = back * Point::new(px as f64 + 0.5, py as f64 + 0.5);
+        let nx = (at.x as f32 - offset[0]) / radius;
+        let ny = (at.y as f32 - offset[1]) / radius;
+        let r2 = nx * nx + ny * ny;
+        if r2 >= 1.0 {
+            return [0.0; 4];
+        }
+        let nz_front = (1.0 - r2).sqrt();
+        let nz = if render_mode == 2 {
+            -nz_front
+        } else {
+            nz_front
+        };
+        // Inverse Euler Z -> Y -> X rotation to map sphere point to texture space
+        let (x1, y1, z1) = (nx * cz_r - ny * sz_r, nx * sz_r + ny * cz_r, nz);
+        let (x2, y2, z2) = (x1 * cy_r + z1 * sy_r, y1, -x1 * sy_r + z1 * cy_r);
+        let (tx, ty, tz) = (x2, y2 * cx_r - z2 * sx_r, y2 * sx_r + z2 * cx_r);
+
+        let u = (tx.atan2(tz) / std::f32::consts::TAU + 0.5).rem_euclid(1.0);
+        let v = (ty.clamp(-1.0, 1.0).asin() / std::f32::consts::PI + 0.5).clamp(0.0, 1.0);
+        let there = to * Point::new(f64::from(x0 + u * w), f64::from(y0 + v * h));
+        let sampled = source.sample_repeating(there.x, there.y);
+        let a = sampled[3];
+        if a <= 1e-6 {
+            return [0.0; 4];
+        }
+        let inv_a = 1.0 / a;
+        let base = [
+            (sampled[0] * inv_a).clamp(0.0, 1.0),
+            (sampled[1] * inv_a).clamp(0.0, 1.0),
+            (sampled[2] * inv_a).clamp(0.0, 1.0),
+        ];
+        let shade_nz = nz_front;
+        let ndotl = (nx * lx + ny * ly + shade_nz * lz).max(0.0);
+        let ndoth = (nx * half_vec[0] + ny * half_vec[1] + shade_nz * half_vec[2]).max(0.0);
+        let spec = ndoth.powf(shininess) * specular * light_intensity;
+        let diff = (ambient + diffuse * ndotl * light_intensity).max(0.0);
+        let mut out = [0.0f32; 4];
+        for c in 0..3 {
+            let spec_tint = 1.0 - metal + metal * base[c];
+            let lit = (base[c] * diff * light_color[c] + spec * spec_tint * light_color[c])
+                .clamp(0.0, 1.0);
+            out[c] = lit * a;
+        }
+        out[3] = a;
+        out
+    });
+    *pixels = drawn;
+}
+
+/// Deterministic 0..1 hash for a pixel-polly shard.
+fn polly_hash(cx: i32, cy: i32, sub: u32, salt: u32) -> f32 {
+    let mut h = (cx as u32).wrapping_mul(0x9E37_79B9)
+        ^ (cy as u32).wrapping_mul(0x85EB_CA6B)
+        ^ sub.wrapping_mul(0xC2B2_AE35)
+        ^ salt.wrapping_mul(0x27D4_EB2D);
+    h ^= h >> 16;
+    h = h.wrapping_mul(0x7FEB_352D);
+    h ^= h >> 15;
+    h = h.wrapping_mul(0x846C_A68B);
+    h ^= h >> 16;
+    (h >> 8) as f32 / ((1u32 << 24) as f32)
+}
+
+/// `pixel-polly`: shatters the layer into polygonal or square grid shards
+/// propelled outward from `center` under `force`, `gravity`, and `spinning`
+/// starting at `start-time`.
+pub(crate) fn pixel_polly(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let force = number(values, 0);
+    let gravity = number(values, 1);
+    let spinning = number(values, 2);
+    let center = point(values, 3);
+    let dir_rand = number(values, 4).clamp(0.0, 1.0);
+    let spd_rand = number(values, 5).clamp(0.0, 1.0);
+    let spacing = number(values, 6).clamp(4.0, 200.0) as f64;
+    let start_time = number(values, 7) as f64;
+    let object = choice(values, 8);
+    let t = (space.time - start_time) as f32;
+    if t <= 0.0 {
+        return;
+    }
+
+    let bounds = layer_box(pixels, space);
+    if bounds.width() <= 0.0 || bounds.height() <= 0.0 {
+        return;
+    }
+
+    let textured = object == 0 || object == 1;
+    let triangles = object == 0 || object == 2;
+    let cols = (bounds.width() / spacing).ceil().clamp(1.0, 256.0) as usize;
+    let rows = (bounds.height() / spacing).ceil().clamp(1.0, 256.0) as usize;
+    let cell_w = bounds.width() / cols as f64;
+    let cell_h = bounds.height() / rows as f64;
+
+    let src = pixels.clone();
+    let (w, h) = (usize::from(pixels.width()), usize::from(pixels.height()));
+    let mut out = vec![[0.0_f32; 4]; w * h];
+    let to_grid = |x: f64, y: f64| -> [f64; 2] {
+        let p = space.transform * Point::new(x, y);
+        [p.x, p.y]
+    };
+
+    let mut draw_tri = |src_pts: [[f64; 2]; 3], dst_pts: [[f64; 2]; 3], flat: Option<[f32; 4]>| {
+        let g0 = to_grid(dst_pts[0][0], dst_pts[0][1]);
+        let g1 = to_grid(dst_pts[1][0], dst_pts[1][1]);
+        let g2 = to_grid(dst_pts[2][0], dst_pts[2][1]);
+        let area = (g1[0] - g0[0]) * (g2[1] - g0[1]) - (g2[0] - g0[0]) * (g1[1] - g0[1]);
+        if area.abs() < 1e-4 {
+            return;
+        }
+        let inv_area = 1.0 / area;
+        let min_x = g0[0].min(g1[0]).min(g2[0]).floor().max(0.0) as usize;
+        let max_x = g0[0].max(g1[0]).max(g2[0]).ceil().min(w as f64) as usize;
+        let min_y = g0[1].min(g1[1]).min(g2[1]).floor().max(0.0) as usize;
+        let max_y = g0[1].max(g1[1]).max(g2[1]).ceil().min(h as f64) as usize;
+        if min_x >= max_x || min_y >= max_y {
+            return;
+        }
+        for py in min_y..max_y {
+            let cy = py as f64 + 0.5;
+            for px in min_x..max_x {
+                let cx = px as f64 + 0.5;
+                let w0 = ((g1[0] - cx) * (g2[1] - cy) - (g2[0] - cx) * (g1[1] - cy)) * inv_area;
+                let w1 = ((g2[0] - cx) * (g0[1] - cy) - (g0[0] - cx) * (g2[1] - cy)) * inv_area;
+                let w2 = 1.0 - w0 - w1;
+                if w0 < -1e-4 || w1 < -1e-4 || w2 < -1e-4 {
+                    continue;
+                }
+                let sample = match flat {
+                    Some(c) => c,
+                    None => {
+                        let sx = src_pts[0][0] * w0 + src_pts[1][0] * w1 + src_pts[2][0] * w2;
+                        let sy = src_pts[0][1] * w0 + src_pts[1][1] * w1 + src_pts[2][1] * w2;
+                        let sp = space.transform * Point::new(sx, sy);
+                        src.sample(sp.x, sp.y)
+                    }
+                };
+                if sample[3] <= 0.0 {
+                    continue;
+                }
+                let dst = &mut out[py * w + px];
+                let inv_a = 1.0 - sample[3].clamp(0.0, 1.0);
+                for c in 0..4 {
+                    dst[c] = sample[c] + dst[c] * inv_a;
+                }
+            }
+        }
+    };
+
+    let move_shard = |pts: &[[f64; 2]], gx: i32, gy: i32, sub: u32| -> Vec<[f64; 2]> {
+        let n = pts.len() as f64;
+        let cx = pts.iter().map(|p| p[0]).sum::<f64>() / n;
+        let cy = pts.iter().map(|p| p[1]).sum::<f64>() / n;
+        let dx = cx - f64::from(center[0]);
+        let dy = cy - f64::from(center[1]);
+        let r_dir = polly_hash(gx, gy, sub, 1) * 2.0 - 1.0;
+        let r_spd = polly_hash(gx, gy, sub, 2) * 2.0 - 1.0;
+        let r_spin = polly_hash(gx, gy, sub, 3) * 2.0 - 1.0;
+        let r_tilt = polly_hash(gx, gy, sub, 4) * 2.0 - 1.0;
+        let base_ang = if dx.abs() + dy.abs() > 1e-4 {
+            dy.atan2(dx)
+        } else {
+            f64::from(polly_hash(gx, gy, sub, 5) * std::f32::consts::TAU)
+        };
+        let ang = base_ang + f64::from(r_dir * dir_rand * std::f32::consts::PI);
+        let speed = f64::from(force * 3.0 * (1.0 + r_spd * spd_rand).max(0.0));
+        let shift_x = ang.cos() * speed * f64::from(t);
+        let shift_y = ang.sin() * speed * f64::from(t)
+            + 0.5 * f64::from(gravity * 500.0) * f64::from(t) * f64::from(t);
+        let rot = f64::from(r_spin * spinning.to_radians() * t);
+        let tilt = f64::from((r_tilt * spinning.to_radians() * t * 0.7).cos());
+        let (sin_r, cos_r) = rot.sin_cos();
+        pts.iter()
+            .map(|p| {
+                let lx = p[0] - cx;
+                let ly = (p[1] - cy) * tilt;
+                let rx = lx * cos_r - ly * sin_r;
+                let ry = lx * sin_r + ly * cos_r;
+                [cx + shift_x + rx, cy + shift_y + ry]
+            })
+            .collect()
+    };
+
+    for gy in 0..rows {
+        let y0 = bounds.y0 + gy as f64 * cell_h;
+        let y1 = y0 + cell_h;
+        for gx in 0..cols {
+            let x0 = bounds.x0 + gx as f64 * cell_w;
+            let x1 = x0 + cell_w;
+            // Fast empty-cell skip: check centre and corners.
+            let mid = space.transform * Point::new(0.5 * (x0 + x1), 0.5 * (y0 + y1));
+            let c0 = space.transform * Point::new(x0 + 0.5, y0 + 0.5);
+            let c1 = space.transform * Point::new(x1 - 0.5, y1 - 0.5);
+            let mid_px = src.sample(mid.x, mid.y);
+            if mid_px[3] <= 0.001
+                && src.sample(c0.x, c0.y)[3] <= 0.001
+                && src.sample(c1.x, c1.y)[3] <= 0.001
+            {
+                continue;
+            }
+            let p00 = [x0, y0];
+            let p10 = [x1, y0];
+            let p11 = [x1, y1];
+            let p01 = [x0, y1];
+            if triangles {
+                let tris = if (gx + gy) % 2 == 0 {
+                    [[p00, p10, p11], [p00, p11, p01]]
+                } else {
+                    [[p00, p10, p01], [p10, p11, p01]]
+                };
+                for (sub, tri) in tris.into_iter().enumerate() {
+                    let moved = move_shard(&tri, gx as i32, gy as i32, sub as u32);
+                    let flat = if textured {
+                        None
+                    } else {
+                        let tx = (tri[0][0] + tri[1][0] + tri[2][0]) / 3.0;
+                        let ty = (tri[0][1] + tri[1][1] + tri[2][1]) / 3.0;
+                        let sp = space.transform * Point::new(tx, ty);
+                        Some(src.sample(sp.x, sp.y))
+                    };
+                    draw_tri(tri, [moved[0], moved[1], moved[2]], flat);
+                }
+            } else {
+                let quad = [p00, p10, p11, p01];
+                let moved = move_shard(&quad, gx as i32, gy as i32, 0);
+                let flat = (!textured).then_some(mid_px);
+                draw_tri([p00, p10, p11], [moved[0], moved[1], moved[2]], flat);
+                draw_tri([p00, p11, p01], [moved[0], moved[2], moved[3]], flat);
+            }
+        }
+    }
+
+    pixels.data_mut().copy_from_slice(&out);
 }

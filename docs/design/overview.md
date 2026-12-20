@@ -71,7 +71,7 @@ nakkash computes each frame directly and draws it with a native vector renderer.
 
 - **AI agents and the tools built on them** that need to produce video, for example coding agents, content pipelines and chat assistants.
 - **Developers** who want programmable video without running a browser.
-- **Future editors.** Every change in nakkash is a one-line command, so a timeline editor can be built later as a simple layer on top. Anything an agent can do, an editor can do too (see [D6](decisions.md#d6-one-edit-language)).
+- **Future editors.** Every change in nakkash is a one-line command, so a timeline editor can be built later as a simple layer on top. Anything an agent can do, an editor can do too (see [D6](decisions/D006-one-edit-language.md)).
 
 ## Goals
 

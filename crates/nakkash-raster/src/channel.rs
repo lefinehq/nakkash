@@ -7,6 +7,8 @@
 //! measure of its colour such as luminance or hue, or a fixed level. The
 //! effects here and the displacement map read pixels through it.
 
+use std::borrow::Cow;
+
 use vello_cpu::kurbo::{Affine, Point, Rect, Shape};
 
 use crate::colour::{BoxTest, LUMA, choice};
@@ -217,9 +219,15 @@ pub(crate) fn set_matte(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
     };
     let test = area.test(pixels.width(), pixels.height());
     let target = test.bounds;
-    let (matte, matte_box) = match &space.input {
-        Some(input) => (input.pixels().clone(), matte_bounds.unwrap_or(target)),
-        None => (pixels.clone(), target),
+    // A matte layer is read where it is; the layer's own pixels are copied,
+    // as they are written while read.
+    let (matte, matte_box, matte_origin) = match &space.input {
+        Some(input) => (
+            Cow::Borrowed(input.pixels()),
+            matte_bounds.unwrap_or(target),
+            input.origin,
+        ),
+        None => (Cow::Owned(pixels.clone()), target, [0.0, 0.0]),
     };
     let to: Affine = area.transform;
     let width = usize::from(pixels.width());
@@ -230,7 +238,10 @@ pub(crate) fn set_matte(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
         }
         let [mx, my] = lay.point(target, matte_box, [at.x, at.y]);
         let there = to * Point::new(mx, my);
-        let m = level.of(matte.sample(there.x, there.y), reading);
+        let m = level.of(
+            matte.sample(there.x - matte_origin[0], there.y - matte_origin[1]),
+            reading,
+        );
         let m = if inverted { 1.0 - m } else { m };
         *pixel = match composite {
             true => pixel.map(|c| c * m),
@@ -312,6 +323,155 @@ pub(crate) fn shift_channels(pixels: &mut Pixels, values: &[ParamValue], space: 
         let a = alpha.of(was, Reading::Straight);
         let [r, g, b] = [red, green, blue].map(|level| level.of(was, Reading::Straight));
         *pixel = [r * a, g * a, b * a, a];
+    }
+}
+
+/// Converts HSL (`h`, `s`, `l` in 0..=1) to RGB (each in 0..=1).
+fn hsl_to_rgb(h: f32, s: f32, l: f32) -> [f32; 3] {
+    if s <= 0.0 {
+        return [l; 3];
+    }
+    let q = if l < 0.5 {
+        l * (1.0 + s)
+    } else {
+        l + s - l * s
+    };
+    let p = 2.0 * l - q;
+    let hue_to_rgb = |mut t: f32| -> f32 {
+        t = t.rem_euclid(1.0);
+        if t < 1.0 / 6.0 {
+            p + (q - p) * 6.0 * t
+        } else if t < 0.5 {
+            q
+        } else if t < 2.0 / 3.0 {
+            p + (q - p) * (2.0 / 3.0 - t) * 6.0
+        } else {
+            p
+        }
+    };
+    [
+        hue_to_rgb(h + 1.0 / 3.0),
+        hue_to_rgb(h),
+        hue_to_rgb(h - 1.0 / 3.0),
+    ]
+}
+
+/// `channel-combiner`: converts colour spaces or copies a scalar channel/level
+/// (`from`) into a target channel (`to`), with optional inversion and solid alpha.
+pub(crate) fn channel_combiner(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let from = choice(values, 0);
+    let to = choice(values, 1);
+    let invert = choice(values, 2) == 1;
+    let solid_alpha = choice(values, 3) == 1;
+    let area = LayerBox::of(space);
+    let test = area.test(pixels.width(), pixels.height());
+    let width = usize::from(pixels.width());
+    let fills_empty = solid_alpha || (invert && (to == 4 || to == 10));
+
+    for (i, pixel) in pixels.data_mut().iter_mut().enumerate() {
+        let was = *pixel;
+        if was[3] <= 0.0 && (!fills_empty || !test.contains(i % width, i / width)) {
+            continue;
+        }
+        let a0 = was[3];
+        let [mut r, mut g, mut b] = if a0 > 0.0 {
+            [was[0] / a0, was[1] / a0, was[2] / a0]
+        } else {
+            [0.0; 3]
+        };
+        let mut a = a0;
+
+        match from {
+            // RGB -> HLS (stored in R=H, G=L, B=S)
+            0 => {
+                let h = Level::Hue.of(was, Reading::Straight);
+                let l = Level::Lightness.of(was, Reading::Straight);
+                let s = Level::Saturation.of(was, Reading::Straight);
+                [r, g, b] = [h, l, s];
+            }
+            // HLS -> RGB
+            1 => {
+                [r, g, b] = hsl_to_rgb(r, b, g);
+            }
+            // RGB -> YUV (Rec. 601)
+            2 => {
+                let y = 0.299 * r + 0.587 * g + 0.114 * b;
+                let u = (-0.14713 * r - 0.28886 * g + 0.436 * b) + 0.5;
+                let v = (0.615 * r - 0.51499 * g - 0.10001 * b) + 0.5;
+                [r, g, b] = [y, u, v].map(|c| c.clamp(0.0, 1.0));
+            }
+            // YUV -> RGB
+            3 => {
+                let (y, u, v) = (r, g - 0.5, b - 0.5);
+                r = (y + 1.13983 * v).clamp(0.0, 1.0);
+                g = (y - 0.39465 * u - 0.58060 * v).clamp(0.0, 1.0);
+                b = (y + 2.03211 * u).clamp(0.0, 1.0);
+            }
+            // Straight to Premultiplied
+            4 => {
+                [r, g, b] = [was[0], was[1], was[2]];
+            }
+            // Scalar source routed into `to`
+            _ => {
+                let mut val = match from {
+                    5 => r,
+                    6 => g,
+                    7 => b,
+                    8 => a0,
+                    9 => Level::Hue.of(was, Reading::Straight),
+                    10 => Level::Lightness.of(was, Reading::Straight),
+                    11 => Level::Luminance.of(was, Reading::Straight),
+                    12 => Level::Saturation.of(was, Reading::Straight),
+                    13 => Level::Saturation.of(was, Reading::Straight) * a0,
+                    14 => r.min(g).min(b),
+                    _ => r.max(g).max(b), // 15: max-rgb
+                }
+                .clamp(0.0, 1.0);
+                if invert {
+                    val = 1.0 - val;
+                }
+                match to {
+                    0 => {
+                        let h = Level::Hue.of(was, Reading::Straight);
+                        let s = Level::Saturation.of(was, Reading::Straight);
+                        [r, g, b] = hsl_to_rgb(h, s, val);
+                    }
+                    1 => r = val,
+                    2 => g = val,
+                    3 => b = val,
+                    4 => a = val,
+                    5 => {
+                        let l = Level::Lightness.of(was, Reading::Straight);
+                        let s = Level::Saturation.of(was, Reading::Straight);
+                        [r, g, b] = hsl_to_rgb(val, s, l);
+                    }
+                    6 => {
+                        let h = Level::Hue.of(was, Reading::Straight);
+                        let l = Level::Lightness.of(was, Reading::Straight);
+                        [r, g, b] = hsl_to_rgb(h, val, l);
+                    }
+                    7 => [r, g, b] = [val, 0.0, 0.0],
+                    8 => [r, g, b] = [0.0, val, 0.0],
+                    9 => [r, g, b] = [0.0, 0.0, val],
+                    10 => {
+                        [r, g, b] = [0.0, 0.0, 0.0];
+                        a = val;
+                    }
+                    11 => [r, g, b] = hsl_to_rgb(val, 1.0, 0.5),
+                    12 => [r, g, b] = [val, val, val],
+                    _ => [r, g, b] = hsl_to_rgb(0.0, val, 0.5),
+                }
+            }
+        }
+        if solid_alpha {
+            a = 1.0;
+        }
+        *pixel = [
+            (r * a).clamp(0.0, 1.0),
+            (g * a).clamp(0.0, 1.0),
+            (b * a).clamp(0.0, 1.0),
+            a.clamp(0.0, 1.0),
+        ];
     }
 }
 

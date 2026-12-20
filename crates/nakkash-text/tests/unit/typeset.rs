@@ -9,7 +9,10 @@ use skrifa::{FontRef, GlyphId, MetadataProvider};
 
 use super::*;
 use crate::set::FontQuery;
-use crate::style::{AUTO_LEADING, Caps, CharacterStyle, StyledRun};
+use crate::style::{
+    AUTO_LEADING, Caps, CharacterStyle, SUBSCRIPT_SCALE, SUBSCRIPT_SHIFT, SUPERSCRIPT_SCALE,
+    SUPERSCRIPT_SHIFT, Script, StyledRun,
+};
 
 const REGULAR: &str = "InterVariable";
 const BOLD: &str = "InterVariable-Bold";
@@ -44,6 +47,10 @@ fn boxed(text: &str, name: &str, size: f64, justification: Justification) -> Sty
         .for_each(|p| p.justification = justification);
     styled
 }
+
+/// The height of Inter's `d`, in ems, to whole thousandths: how far below a
+/// box's top its first baseline sits.
+const INTER_D: f64 = 0.728;
 
 fn close(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-3
@@ -160,8 +167,8 @@ fn box_text_breaks_between_words_that_do_not_fit() {
             assert!(plain(&longer, BOLD, 40.0).lines[0].width > 300.0);
         }
     }
-    let first = &layout.lines[0];
-    assert!(close(first.baseline, 20.0 + first.ascent));
+    // The first baseline is the face's `d` below the box's top.
+    assert!(close(layout.lines[0].baseline, 20.0 + INTER_D * 40.0));
     for pair in layout.lines.windows(2) {
         assert!(close(
             pair[1].baseline - pair[0].baseline,
@@ -207,10 +214,12 @@ fn tracked_point_lines_align_without_the_tracking_after_their_last_character(
     point.paragraphs[0].justification = justification;
     let point = lay(&point);
     let line = &point.lines[0];
-    // The width holds the tracking after the last letter, and not the
-    // trailing space; alignment leaves that tracking out too.
+    // The line aligns on all it advances, the trailing space included, less
+    // the tracking after its last character, the space.
     let after = 200.0 / 1000.0 * 50.0;
-    assert!(close(line.x, -anchor * (line.width - after)), "{}", line.x);
+    let full = *line.advances.last().unwrap();
+    assert!(full > line.width, "the width leaves the space out");
+    assert!(close(line.x, -anchor * (full - after)), "{}", line.x);
     // Faux bold's extra advance is not tracking: it aligns like an advance.
     let mut bold = StyledText::plain("Track", style(REGULAR, 50.0));
     bold.runs[0].style.faux_bold = true;
@@ -218,6 +227,156 @@ fn tracked_point_lines_align_without_the_tracking_after_their_last_character(
     let bold = lay(&bold);
     let line = &bold.lines[0];
     assert!(close(line.x, -anchor * line.width), "{}", line.x);
+}
+
+/// Stored layouts of point text with start and end indents (53 px
+/// each in `.aep` projects): flush left starts at the start indent, flush
+/// right ends at minus the end indent, centred sits on the origin.
+#[rstest]
+#[case::left(Justification::Left, 0.0, 20.0)]
+#[case::right(Justification::Right, 1.0, -30.0)]
+#[case::center(Justification::Center, 0.5, 0.0)]
+#[case::last_left(Justification::JustifyLastLeft, 0.0, 20.0)]
+#[case::last_right(Justification::JustifyLastRight, 1.0, -30.0)]
+#[case::last_center(Justification::JustifyLastCenter, 0.5, 0.0)]
+#[case::all(Justification::JustifyAll, 0.0, 20.0)]
+fn point_lines_move_by_the_indent_of_the_side_they_are_anchored_on(
+    #[case] justification: Justification,
+    #[case] anchor: f64,
+    #[case] shift: f64,
+) {
+    let mut point = StyledText::plain("Hello\nworld", style(REGULAR, 50.0));
+    for paragraph in &mut point.paragraphs {
+        paragraph.justification = justification;
+        paragraph.start_indent = 20.0;
+        paragraph.end_indent = 30.0;
+    }
+    let point = lay(&point);
+    for (i, line) in point.lines.iter().enumerate() {
+        assert!(close(line.x, shift - anchor * line.width), "{}", line.x);
+        let first = point.runs.iter().find(|run| run.line == i).unwrap();
+        assert!(close(first.glyphs[0].x, line.x));
+    }
+}
+
+/// A box line aligns as a point line does, on its width
+/// less the tracking after its last character: a centred line moves right
+/// by half that tracking, a flush right one by all of it, and a flush left
+/// or justified one not at all.
+#[rstest]
+#[case::left(Justification::Left, 0.0)]
+#[case::right(Justification::Right, 1.0)]
+#[case::center(Justification::Center, 0.5)]
+#[case::last_right(Justification::JustifyLastRight, 1.0)]
+#[case::last_center(Justification::JustifyLastCenter, 0.5)]
+fn tracked_box_lines_align_without_the_tracking_after_their_last_character(
+    #[case] justification: Justification,
+    #[case] anchor: f64,
+) {
+    let mut styled = boxed("Track", REGULAR, 50.0, justification);
+    styled.runs[0].style.tracking = 200.0;
+    styled.paragraphs[0].start_indent = 20.0;
+    styled.paragraphs[0].end_indent = 30.0;
+    let layout = lay(&styled);
+    let line = &layout.lines[0];
+    let after = 200.0 / 1000.0 * 50.0;
+    let free = 300.0 - 20.0 - 30.0 - (line.width - after);
+    assert!(close(line.x, 10.0 + 20.0 + anchor * free), "{}", line.x);
+    assert!(close(layout.runs[0].glyphs[0].x, line.x));
+}
+
+/// A point line's trailing white space counts when it is aligned: `I Love You ` in m549 is centred on all 220.96 px it advances, and
+/// `creators ` in m596 ends its 282.67 px, space included, on the origin.
+#[rstest]
+#[case::left(Justification::Left, 0.0)]
+#[case::right(Justification::Right, 1.0)]
+#[case::center(Justification::Center, 0.5)]
+fn point_lines_align_on_their_trailing_white_space(
+    #[case] justification: Justification,
+    #[case] anchor: f64,
+) {
+    let mut point = StyledText::plain("Hello  \nworld", style(REGULAR, 50.0));
+    point
+        .paragraphs
+        .iter_mut()
+        .for_each(|p| p.justification = justification);
+    let point = lay(&point);
+    let spaced = &point.lines[0];
+    let full = *spaced.advances.last().unwrap();
+    assert!(full > spaced.width + 20.0, "two spaces: {full}");
+    assert!(close(spaced.x, -anchor * full), "{}", spaced.x);
+    let plain = &point.lines[1];
+    assert!(close(plain.x, -anchor * plain.width), "{}", plain.x);
+}
+
+/// A point line a fit wraps lets the space it wrapped at hang, as a box
+/// line does; only the paragraph's last line counts its trailing space.
+#[test]
+fn a_wrapped_point_line_lets_its_space_hang() {
+    let mut point = StyledText::plain("Hello world again ", style(REGULAR, 50.0));
+    point.paragraphs[0].justification = Justification::Center;
+    let layout = setter().set(&point, Some(200.0)).unwrap();
+    let (last, wrapped) = layout.lines.split_last().unwrap();
+    assert!(!wrapped.is_empty());
+    for line in wrapped {
+        assert!(
+            *line.advances.last().unwrap() > line.width,
+            "it ends in a space"
+        );
+        assert!(close(line.x, -0.5 * line.width), "{}", line.x);
+    }
+    let full = *last.advances.last().unwrap();
+    assert!(close(last.x, -0.5 * full), "{}", last.x);
+}
+
+/// In a box, a line's trailing white space hangs past the
+/// edge it aligns to, at a paragraph's end as at a wrap: `Ultra-slim &
+/// screwless ` in m618 ends its letters on the box's right edge and its
+/// space 10.2 px past it.
+#[rstest]
+#[case::left(Justification::Left, 0.0)]
+#[case::right(Justification::Right, 1.0)]
+#[case::center(Justification::Center, 0.5)]
+#[case::last_right(Justification::JustifyLastRight, 1.0)]
+fn box_lines_hang_their_trailing_white_space(
+    #[case] justification: Justification,
+    #[case] anchor: f64,
+) {
+    let text = "Hello  \nThe quick brown fox jumps over the lazy dog";
+    let layout = lay(&boxed(text, REGULAR, 40.0, justification));
+    let ends: Vec<bool> = (0..layout.lines.len())
+        .map(|i| {
+            layout
+                .lines
+                .get(i + 1)
+                .is_none_or(|next| next.paragraph != layout.lines[i].paragraph)
+        })
+        .collect();
+    assert!(layout.lines.len() > 3, "the second paragraph wraps");
+    for (line, ends) in layout.lines.iter().zip(ends) {
+        // A justified paragraph's lines before its last fill the box.
+        let anchor = match justification {
+            Justification::JustifyLastRight if !ends => continue,
+            _ => anchor,
+        };
+        assert!(
+            close(line.x, 10.0 + anchor * (300.0 - line.width)),
+            "{} {}",
+            line.x,
+            line.width
+        );
+    }
+    let spaced = &layout.lines[0];
+    assert!(*spaced.advances.last().unwrap() > spaced.width + 15.0);
+}
+
+#[test]
+fn a_box_line_too_wide_to_align_starts_at_the_box() {
+    let mut styled = boxed("Overflowing", REGULAR, 80.0, Justification::Center);
+    styled.runs[0].style.tracking = 200.0;
+    let layout = lay(&styled);
+    assert!(layout.lines[0].width > 300.0);
+    assert!(close(layout.lines[0].x, 10.0), "{}", layout.lines[0].x);
 }
 
 #[rstest]
@@ -313,6 +472,99 @@ fn characters_scaled_up_keep_their_advances_and_grow_their_lines() {
     let (inks, plain_inks) = (tall.runs[0].inks(), base.runs[0].inks());
     let (t, p) = (inks[0].unwrap(), plain_inks[0].unwrap());
     assert!(close(t.height(), p.height() * 1.5) && close(t.y1, p.y1));
+}
+
+#[rstest]
+#[case::regular(REGULAR, 100.0)]
+#[case::bold(BOLD, 37.0)]
+fn box_texts_first_baseline_is_its_faces_d_below_the_top(#[case] name: &str, #[case] size: f64) {
+    let layout = lay(&boxed("Hxg", name, size, Justification::Left));
+    let line = &layout.lines[0];
+    assert!(
+        close(line.baseline, 20.0 + INTER_D * size),
+        "{}",
+        line.baseline
+    );
+    // Less than an ascent down: capitals and accents may rise above the top.
+    assert!(line.baseline < 20.0 + line.ascent);
+}
+
+#[test]
+fn a_first_line_of_several_sizes_sits_below_the_top_by_its_largest() {
+    let mut styled = boxed("ab\ncd", REGULAR, 30.0, Justification::Left);
+    styled.runs = vec![
+        StyledRun {
+            range: 0..1,
+            style: style(REGULAR, 30.0),
+        },
+        StyledRun {
+            range: 1..5,
+            style: style(BOLD, 60.0),
+        },
+    ];
+    let layout = lay(&styled);
+    assert!(close(layout.lines[0].baseline, 20.0 + INTER_D * 60.0));
+    // Only the first line: the next is a leading below it.
+    assert!(close(
+        layout.lines[1].baseline - layout.lines[0].baseline,
+        60.0 * AUTO_LEADING
+    ));
+}
+
+#[test]
+fn faux_bold_lowers_the_first_baseline_by_half_its_added_space() {
+    let mut styled = boxed("Bold", REGULAR, 54.0, Justification::Left);
+    styled.runs[0].style.faux_bold = true;
+    let layout = lay(&styled);
+    let rise = FAUX_BOLD_TRACKING / 2.0 / 1000.0;
+    assert!(close(
+        layout.lines[0].baseline,
+        20.0 + (INTER_D + rise) * 54.0
+    ));
+}
+
+#[test]
+fn an_empty_first_paragraph_sits_below_the_top_by_its_own_run() {
+    let mut styled = boxed("\nWord", REGULAR, 50.0, Justification::Left);
+    styled.runs = vec![
+        StyledRun {
+            range: 0..1,
+            style: style(REGULAR, 50.0),
+        },
+        StyledRun {
+            range: 1..5,
+            style: style(REGULAR, 20.0),
+        },
+    ];
+    let layout = lay(&styled);
+    assert!(close(layout.lines[0].baseline, 20.0 + INTER_D * 50.0));
+}
+
+#[test]
+fn scales_leave_the_first_baseline_where_the_written_size_puts_it() {
+    let plain = lay(&boxed("Wide", REGULAR, 80.0, Justification::Left));
+    let mut scaled = boxed("Wide", REGULAR, 80.0, Justification::Left);
+    scaled.runs[0].style.horizontal_scale = 1.5;
+    scaled.runs[0].style.vertical_scale = 1.5;
+    let scaled = lay(&scaled);
+    assert!(close(scaled.lines[0].baseline, plain.lines[0].baseline));
+    assert!(close(plain.lines[0].baseline, 20.0 + INTER_D * 80.0));
+}
+
+#[rstest]
+#[case::as_written(1.0)]
+#[case::stretched(1.5)]
+fn box_text_in_a_face_without_a_d_sits_its_line_ascent_below_the_top(#[case] vertical_scale: f64) {
+    let mut set = FontSet::new();
+    set.add_bytes(crate::test_support::without('d'), "no-d.ttf")
+        .expect("the fixture is a font");
+    let mut styled = boxed("AB", "FixtureSans-Black", 40.0, Justification::Left);
+    styled.runs[0].style.vertical_scale = vertical_scale;
+    let layout = Typesetter::new(set).layout(&styled).expect("lays out");
+    let line = &layout.lines[0];
+    // The rule before the `d`'s: the line's ascent, vertical scale applied.
+    assert!(line.ascent > 40.0 * 0.5 * vertical_scale, "{}", line.ascent);
+    assert_eq!(line.baseline, 20.0 + line.ascent);
 }
 
 #[rstest]
@@ -461,7 +713,10 @@ fn measure_is_the_size_of_the_bounds() {
     );
     let layout = setter.layout(&text).unwrap();
     assert_eq!(setter.measure(&text).unwrap(), layout.size());
-    let height = layout.lines.last().unwrap().baseline + layout.lines[0].descent - 20.0;
+    // From the first line's ascent, which may rise above the box's top, to
+    // the last line's descent.
+    let (first, last) = (&layout.lines[0], layout.lines.last().unwrap());
+    let height = last.baseline + last.descent - (first.baseline - first.ascent);
     assert!(close(layout.size().height, height));
 }
 
@@ -811,7 +1066,7 @@ fn without_kerning_each_character_advances_by_its_own_width() {
     // Inter kerns `T` and `o` together.
     let kerned = plain("To", REGULAR, 100.0);
     let mut styled = StyledText::plain("To", style(REGULAR, 100.0));
-    styled.runs[0].style.kerning = false;
+    styled.runs[0].style.kerning = Kerning::None;
     let apart = lay(&styled);
     let (face, coords) = instance(REGULAR);
     let font = FontRef::from_index(face.data.data.as_ref(), face.data.index).unwrap();
@@ -825,4 +1080,115 @@ fn without_kerning_each_character_advances_by_its_own_width() {
         assert!(close(glyph.advance, own), "{} vs {own}", glyph.advance);
     }
     assert!(kerned.lines[0].width < apart.lines[0].width - 1.0);
+}
+
+#[test]
+fn multi_run_line_uses_the_largest_run_leading() {
+    let mut mixed = StyledText::plain("top\nsat 18th", style(REGULAR, 100.0));
+    mixed.paragraphs = vec![ParagraphStyle::default(), ParagraphStyle::default()];
+    let mut r_auto = CharacterStyle {
+        script: Script::Superscript,
+        ..style(REGULAR, 110.0)
+    };
+    r_auto.leading = Leading::Auto;
+    let mut r_px_mid = CharacterStyle {
+        script: Script::Superscript,
+        ..style(REGULAR, 110.0)
+    };
+    r_px_mid.leading = Leading::Px(129.0);
+    let mut r_px_low = CharacterStyle {
+        script: Script::Superscript,
+        ..style(REGULAR, 74.0)
+    };
+    r_px_low.leading = Leading::Px(89.0);
+    mixed.runs = vec![
+        StyledRun {
+            range: 0..4,
+            style: style(REGULAR, 100.0),
+        },
+        StyledRun {
+            range: 4..8,
+            style: r_auto,
+        },
+        StyledRun {
+            range: 8..10,
+            style: r_px_mid,
+        },
+        StyledRun {
+            range: 10..12,
+            style: r_px_low,
+        },
+    ];
+    let layout = lay(&mixed);
+    assert_eq!(layout.lines.len(), 2);
+    // Max run leading on line 1 is 110 * 1.2 = 132.0, unscaled by superscript.
+    let step = layout.lines[1].baseline - layout.lines[0].baseline;
+    assert!(close(step, 132.0), "baseline step {step}");
+}
+
+#[test]
+fn superscript_and_subscript_scale_size_tracking_and_shift_but_keep_leading_and_box_top() {
+    let mut sup = style(REGULAR, 100.0);
+    sup.tracking = 50.0;
+    let mut sup_run = sup.clone();
+    sup_run.script = Script::Superscript;
+    let mut sub_run = sup.clone();
+    sub_run.script = Script::Subscript;
+
+    let mut text = StyledText::plain("x23", sup.clone());
+    text.runs = vec![
+        StyledRun {
+            range: 0..1,
+            style: sup.clone(),
+        },
+        StyledRun {
+            range: 1..2,
+            style: sup_run,
+        },
+        StyledRun {
+            range: 2..3,
+            style: sub_run,
+        },
+    ];
+    let layout = lay(&text);
+    assert!(close(layout.runs[1].size, 100.0 * SUPERSCRIPT_SCALE));
+    assert!(close(layout.runs[2].size, 100.0 * SUBSCRIPT_SCALE));
+    assert!(close(
+        layout.runs[1].glyphs[0].y,
+        -100.0 * SUPERSCRIPT_SHIFT
+    ));
+    assert!(close(layout.runs[2].glyphs[0].y, -100.0 * SUBSCRIPT_SHIFT));
+    // Tracking of the subscript glyph matches its scaled size.
+    let expected_sub_track = 50.0 / 1000.0 * 100.0 * SUBSCRIPT_SCALE;
+    let mut manual_sub = style(REGULAR, 100.0 * SUBSCRIPT_SCALE);
+    manual_sub.tracking = 50.0;
+    let plain_sub = lay(&StyledText::plain("3", manual_sub));
+    let sub_adv = layout.lines[0].advances[2] - layout.lines[0].advances[1];
+    assert!(
+        close(sub_adv, plain_sub.lines[0].advances[0]),
+        "{sub_adv} vs {}",
+        plain_sub.lines[0].advances[0]
+    );
+    assert!(sub_adv > expected_sub_track);
+
+    // Box top and line leading stay at the unscaled font size.
+    let mut plain_box = StyledText::plain("Hi\nLo", sup.clone());
+    plain_box.frame = TextFrame::Box {
+        left: 0.0,
+        top: 10.0,
+        width: 400.0,
+        height: 400.0,
+    };
+    let mut sup_box = plain_box.clone();
+    sup_box.runs[0].style.script = Script::Superscript;
+    let plain_layout = lay(&plain_box);
+    let sup_layout = lay(&sup_box);
+    assert!(close(
+        sup_layout.lines[0].baseline,
+        plain_layout.lines[0].baseline
+    ));
+    assert!(close(
+        sup_layout.lines[1].baseline - sup_layout.lines[0].baseline,
+        100.0 * AUTO_LEADING
+    ));
 }

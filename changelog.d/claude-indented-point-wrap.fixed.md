@@ -1,0 +1,1 @@
+- An imported point text with paragraph indents is no longer drawn smaller than designed: its `fit: wrap` breaks lines at the width the lines take, not that width less the indents, which made the text as written wrap and shrink ([D190](docs/design/decisions/D190-an-indented-point-text-wraps-at-the-width-its-lines-take.md)).

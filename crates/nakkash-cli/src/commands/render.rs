@@ -6,7 +6,10 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::str::FromStr;
 
-use nakkash_encode::{Codec, Container, Soundtrack, VideoQuality, VideoSpec, VideoWriter};
+use nakkash_encode::{
+    Bitrate, Codec, CodecLibraries, Container, FileSize, Soundtrack, VideoQuality, VideoSettings,
+    VideoSpec, VideoWriter, encode_sound,
+};
 use nakkash_engine::telemetry::timing::timed;
 use nakkash_engine::{Diagnostic, Kind, Quality, RenderOptions, Result, Session};
 
@@ -63,6 +66,18 @@ pub fn file_name(frame: u32) -> String {
     format!("frame-{frame:05}.png")
 }
 
+/// The codec libraries the cache keeps for this platform ([D184]).
+///
+/// # Errors
+/// A diagnostic when the cache cannot be found, or a kept library's bytes
+/// are not its pin's.
+///
+/// [D184]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D184-h-264-on-linux-from-a-fetched-library.md
+pub fn codec_libraries() -> Result<CodecLibraries> {
+    let cache = nakkash_fonts::Cache::user()?;
+    CodecLibraries::in_store(&nakkash_encode::h264::codec_store(cache.root()))
+}
+
 /// How a video file is encoded, as asked for; unset parts take the defaults.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Encoding {
@@ -70,17 +85,36 @@ pub struct Encoding {
     pub codec: Option<Codec>,
     /// `--video-quality`.
     pub quality: Option<VideoQuality>,
+    /// `--video-bitrate`.
+    pub bitrate: Option<Bitrate>,
+    /// `--video-size`.
+    pub size: Option<FileSize>,
 }
 
 impl Encoding {
     /// The encoding the arguments name.
     ///
     /// # Errors
-    /// An unknown-name diagnostic for a codec or quality this build lacks.
-    pub fn named(codec: Option<&str>, quality: Option<&str>) -> Result<Encoding> {
+    /// An unknown-name diagnostic for a codec or quality this build lacks,
+    /// a syntax diagnostic for a bitrate or size that is not one, or an
+    /// invalid-value diagnostic for both a bitrate and a size.
+    pub fn named(
+        codec: Option<&str>,
+        quality: Option<&str>,
+        bitrate: Option<&str>,
+        size: Option<&str>,
+    ) -> Result<Encoding> {
+        if bitrate.is_some() && size.is_some() {
+            return Err(
+                Diagnostic::new(Kind::Invalid, "both a video bitrate and a video size")
+                    .expected("one of them: the size names the bitrate"),
+            );
+        }
         Ok(Encoding {
             codec: codec.map(Codec::named).transpose()?,
             quality: quality.map(VideoQuality::named).transpose()?,
+            bitrate: bitrate.map(str::parse).transpose()?,
+            size: size.map(str::parse).transpose()?,
         })
     }
 }
@@ -94,7 +128,7 @@ pub enum Backend {
     /// The GPU where it has kernels, the CPU elsewhere: frames that
     /// approximate the reference ([D74]).
     ///
-    /// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d74-an-opt-in-gpu-path-approximates-the-cpu-reference
+    /// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
     Gpu,
 }
 
@@ -138,7 +172,7 @@ fn report_gpu(session: &Session) {
     };
     let gib = |bytes: u64| bytes as f64 / f64::from(1u32 << 30);
     eprintln!(
-        "gpu: effects on the GPU {}; on the CPU, without a kernel {}; {} other operations; {} uploads ({:.2} GiB), {} downloads ({:.2} GiB); {} submissions",
+        "gpu: effects on the GPU {}; on the CPU, without a kernel {}; {} other operations; {} uploads ({:.2} GiB), {} downloads ({:.2} GiB); {} submissions; device memory at most {:.2} GiB",
         list(&tally.accelerated),
         list(&tally.fell_back),
         tally.operations,
@@ -147,13 +181,21 @@ fn report_gpu(session: &Session) {
         tally.downloads.0,
         gib(tally.downloads.1),
         tally.submissions,
+        gib(tally.peak_bytes),
     );
+    if let Some(first) = &tally.first_fault {
+        eprintln!(
+            "gpu: {} errors on the device, the first: {first}; {} frames drawn again on the CPU",
+            tally.faults, tally.redrawn,
+        );
+    }
 }
 
 /// Draws `frames` of the scene (all of them when `None`) into `out`: a video
 /// file encoded as `encoding` asks when its extension names a container,
 /// else a folder of PNG files, created if missing, on `backend`. Prints what
-/// was written.
+/// was written. With no `out`, nothing is written: each frame's digest is
+/// printed instead ([`digests`]).
 ///
 /// # Errors
 /// As drawing and writing, or an invalid-value diagnostic when `encoding`
@@ -161,17 +203,37 @@ fn report_gpu(session: &Session) {
 pub fn run(
     path: &Path,
     frames: Option<Frames>,
-    out: &Path,
+    out: Option<&Path>,
     quality: Quality,
+    dither: bool,
     encoding: Encoding,
     backend: Backend,
 ) -> Result<ExitCode> {
+    let Some(out) = out else {
+        let mut session = Session::open(path)?;
+        if backend == Backend::Gpu {
+            use_gpu(&mut session);
+        }
+        let frames = match frames {
+            Some(frames) => frames.range(),
+            None => session.frames()?,
+        };
+        let options = RenderOptions {
+            quality,
+            ..RenderOptions::default()
+        };
+        for line in digests(&session, frames, options)? {
+            println!("{line}");
+        }
+        report_gpu(&session);
+        return Ok(ExitCode::SUCCESS);
+    };
     if is_sound(out) {
         if encoding != Encoding::default() {
             return Err(Diagnostic::new(
                 Kind::Invalid,
                 format!(
-                    "`--codec` or `--video-quality` for the sound file `{}`",
+                    "`--codec`, `--video-quality`, `--video-bitrate` or `--video-size` for the sound file `{}`",
                     out.display()
                 ),
             )
@@ -190,7 +252,7 @@ pub fn run(
         return Err(Diagnostic::new(
             Kind::Invalid,
             format!(
-                "`--codec` or `--video-quality` for the folder `{}`",
+                "`--codec`, `--video-quality`, `--video-bitrate` or `--video-size` for the folder `{}`",
                 out.display()
             ),
         )
@@ -206,6 +268,7 @@ pub fn run(
     };
     let options = RenderOptions {
         quality,
+        dither,
         ..RenderOptions::default()
     };
     let done = match is_video {
@@ -269,6 +332,12 @@ pub struct Written {
     pub codec: Codec,
     /// Its quality.
     pub quality: VideoQuality,
+    /// The bitrate it aimed at, when one was asked for or a size named it.
+    pub bitrate: Option<Bitrate>,
+    /// The size asked for, if any.
+    pub asked: Option<FileSize>,
+    /// The file's size.
+    pub bytes: u64,
     /// Its size in pixels.
     pub size: (u32, u32),
     /// Its frames per second.
@@ -282,9 +351,18 @@ impl std::fmt::Display for Written {
         let noun = if self.frames == 1 { "frame" } else { "frames" };
         let (width, height) = self.size;
         let seconds = (self.frames as f64 / self.fps * 100.0).round() / 100.0;
+        let bitrate = match self.bitrate {
+            Some(bitrate) => format!(" at {bitrate}"),
+            None => String::new(),
+        };
+        // The file's size, beside the one asked for, when there was one.
+        let size = match self.asked {
+            Some(asked) => format!(", {} of {asked}", FileSize::new(self.bytes)),
+            None => String::new(),
+        };
         write!(
             f,
-            "{} {noun} written to {} ({}, {}, {width}x{height}, {} fps, {seconds} s{})",
+            "{} {noun} written to {} ({}, {}{bitrate}, {width}x{height}, {} fps, {seconds} s{}{size})",
             self.frames,
             self.out.display(),
             self.codec.label(),
@@ -313,6 +391,32 @@ fn pictures(
     Ok(ExitCode::SUCCESS)
 }
 
+/// One line per frame of `frames`, in frame order: its number and the
+/// SHA-256 of its RGBA bytes, the pixels a PNG of it holds. Nothing is
+/// written anywhere, so renders compare bit for bit without a disk.
+///
+/// # Errors
+/// As drawing.
+pub fn digests(
+    session: &Session,
+    frames: Range<u32>,
+    options: RenderOptions,
+) -> Result<Vec<String>> {
+    use sha2::{Digest, Sha256};
+    let mut lines = Vec::with_capacity(frames.len());
+    session.render_in_order(frames, options, |frame, image| {
+        let hash = Sha256::digest(image.pixels());
+        let hex: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+        lines.push(format!(
+            "frame {frame} {}x{} sha256:{hex}",
+            image.width(),
+            image.height()
+        ));
+        Ok(())
+    })?;
+    Ok(lines)
+}
+
 /// Draws `frames` into the video file `out`, encoded as `encoding` asks.
 ///
 /// # Errors
@@ -325,21 +429,53 @@ pub fn video(
     encoding: Encoding,
 ) -> Result<Written> {
     let fps = session.scene().root.fps;
-    let codec = encoding.codec.unwrap_or_default();
+    let libraries = codec_libraries()?;
+    let codec = encoding
+        .codec
+        .unwrap_or_else(|| Codec::preferred(&libraries));
+    if encoding.codec.is_none() && codec == Codec::Av1 {
+        eprintln!(
+            "note: encoding AV1 in software, which is slow; `{}` once makes H.264 the default",
+            nakkash_encode::h264::FETCH_COMMAND
+        );
+    }
     let quality = encoding.quality.unwrap_or(codec.default_quality());
-    // The sound of the frames drawn, when the scene plays any.
-    let sound = match session.plays_sound()? {
+    let count = u64::from(frames.end.saturating_sub(frames.start));
+    // The sound of the frames drawn, when the scene plays any, encoded now
+    // so a size can count it.
+    let mut sound = match session.plays_sound()? {
         true => {
             let range = f64::from(frames.start)..f64::from(frames.end);
             let mix = session.mix(range)?;
-            Some(Soundtrack {
+            let track = Soundtrack {
                 rate: mix.rate(),
                 channels: mix.channels().to_vec(),
-            })
+            };
+            let container = Container::of(out).unwrap_or(Container::Mp4);
+            Some(encode_sound(&track, container)?)
         }
         false => None,
     };
+    let bitrate = match encoding.size {
+        Some(size) => Some(
+            size.bitrate(
+                count,
+                fps,
+                sound
+                    .as_ref()
+                    .map_or(0, nakkash_encode::EncodedSound::bytes),
+            )?,
+        ),
+        None => encoding.bitrate,
+    };
+    let settings = VideoSettings {
+        codec,
+        quality,
+        bitrate,
+        frames: Some(count),
+    };
     // The writer takes its size from the first frame, as drawn.
+    let has_sound = sound.is_some();
     let mut writer: Option<VideoWriter> = None;
     let mut size = (0, 0);
     session.render_in_order(frames, options, |_, image| {
@@ -353,9 +489,9 @@ pub fn video(
                         height: size.1,
                         fps,
                     };
-                    let mut created = VideoWriter::create(out, spec, codec, quality)?;
-                    if let Some(sound) = &sound {
-                        created.set_sound(sound)?;
+                    let mut created = VideoWriter::create(out, spec, settings, &libraries)?;
+                    if let Some(sound) = sound.take() {
+                        created.set_encoded_sound(sound);
                     }
                     writer.insert(created)
                 }
@@ -370,14 +506,20 @@ pub fn video(
         );
     };
     let frames = timed("encode", || writer.finish())?;
+    let bytes = fs::metadata(out)
+        .map_err(|e| Diagnostic::io("read", out, &e))?
+        .len();
     Ok(Written {
         out: out.to_path_buf(),
         frames,
         codec,
         quality,
+        bitrate,
+        asked: encoding.size,
+        bytes,
         size,
         fps,
-        sound: sound.is_some(),
+        sound: has_sound,
     })
 }
 

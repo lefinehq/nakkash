@@ -28,7 +28,7 @@ pub struct NodeState {
     /// For a 3D node or camera, from its own coordinates to its
     /// composition's 3D space; `None` for a flat node ([D58]).
     ///
-    /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d58-25d-layers-are-planes-projected-through-a-camera
+    /// [D58]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D058-2-5d-layers-are-planes-projected-through-a-camera.md
     pub space: Option<glam::DMat4>,
     /// For a 3D node that draws, the projective matrix from its own
     /// coordinates to its composition's canvas through the frame's
@@ -52,13 +52,17 @@ pub struct NodeState {
     pub mask: Vec<ItemState>,
     /// Its effects at this frame, in order.
     pub fx: Vec<ItemState>,
+    /// What is laid where it lands at this frame, in order ([D99]).
+    ///
+    /// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
+    pub finish: Vec<ItemState>,
     /// Its own time at this frame, in seconds, which effects that run
     /// over time, such as particles, read.
     pub seconds: f64,
     /// Its corner pins at this frame, one for each `corner-pin` among its
     /// `fx`, in order ([D89]).
     ///
-    /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+    /// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
     pub pins: Vec<crate::pin::Pin>,
 }
 
@@ -95,9 +99,18 @@ pub enum ContentState {
     Audio,
     /// Nothing.
     Pivot,
+    /// Nothing; a bone, which carries other nodes as a pivot does.
+    Bone,
     /// Nothing; a viewpoint, which [`FrameState::view`] is made from when
     /// it is the composition's camera.
     Camera,
+    /// Nothing; a light, which [`FrameState::lights`] holds while it shows.
+    Light,
+    /// A sphere round the node's origin, of the radius its `radius` row
+    /// gives at this frame ([D160]).
+    ///
+    /// [D160]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D160-a-sphere-is-a-3d-layer-drawn-exactly-per-px.md
+    Sphere,
     /// Nothing of its own; its effects apply to what is below it.
     Filter,
 }
@@ -111,6 +124,9 @@ pub struct ItemState {
     pub id: Option<String>,
     /// One value per row of the kind's registry.
     pub values: Vec<Value>,
+    /// For a drawing effect, how much of its result replaces what came before
+    /// it, 0 to 1.
+    pub mix: f64,
     /// The choice of each of the kind's settings.
     pub settings: Vec<usize>,
     /// A group's items; the first draws on top.
@@ -195,6 +211,7 @@ impl NodeState {
             fill: [1.0; 4],
             mask: Vec::new(),
             fx: Vec::new(),
+            finish: Vec::new(),
             seconds: 0.0,
             pins: Vec::new(),
         }
@@ -275,6 +292,12 @@ pub struct FrameState {
     /// The camera its 3D nodes are seen through: the last camera node that
     /// shows, or the default camera.
     pub view: crate::space::View,
+    /// The lights that shade its 3D nodes ([D159]): each light node that
+    /// shows and is seen through the camera, in paint order. Empty, its 3D
+    /// nodes are drawn unlit.
+    ///
+    /// [D159]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md
+    pub lights: Vec<crate::Light>,
 }
 
 /// The axis-aligned box `rect` covers through `transform`, with trig dust

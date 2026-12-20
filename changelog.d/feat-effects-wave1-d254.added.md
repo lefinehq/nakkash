@@ -1,0 +1,1 @@
+- Add the `rocky` fractal choice to `fractal-noise` (CPU and GPU) and map 3D turbulent noise (`ADBE AIF Perlin Noise 3D`) onto `fractal-noise` (D254).

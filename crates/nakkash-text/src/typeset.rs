@@ -5,11 +5,12 @@
 //! Parley shapes (HarfRust), breaks lines, indents the first line and aligns
 //! box text. Baselines are placed here: each line sits one leading below the
 //! previous baseline, so the result does not depend on how a line box splits
-//! its leading. Every face is registered under a family name of its own, so a
-//! run gets exactly the face it asks for; a run that Parley had to fall back
-//! from, or a glyph the font lacks, is an error. A face of a font collection
-//! is registered as a collection of that face alone, since registering a
-//! collection registers all its faces.
+//! its leading, and box text's first line sits the height of its faces' `d`
+//! below the box's top (`first.rs`). Every face is registered under a family
+//! name of its own, so a run gets exactly the face it asks for; a run that
+//! Parley had to fall back from, or a glyph the font lacks, is an error. A
+//! face of a font collection is registered as a collection of that face
+//! alone, since registering a collection registers all its faces.
 
 use std::borrow::Cow;
 use std::ops::Range;
@@ -23,28 +24,70 @@ use parley::fontique::{
     SourceCache,
 };
 use parley::{
-    Alignment, AlignmentOptions, FontContext, FontFamily, FontFeatures, FontVariation,
+    Alignment, AlignmentOptions, BreakReason, FontContext, FontFamily, FontFeatures, FontVariation,
     FontVariations, IndentOptions, Language, Layout, LayoutContext, LineHeight,
     PositionedLayoutItem, StyleProperty,
 };
 
 use crate::caps::{self, Cased};
+use crate::first;
 use crate::font::{Face, Slant};
 use crate::layout::{Glyph, GlyphRun, Line, TextLayout};
+use crate::optical::Profiles;
 use crate::set::FontSet;
 use crate::style::{
-    CharacterStyle, FAUX_BOLD_TRACKING, Justification, Leading, ParagraphStyle, StyledText,
-    TextFrame,
+    CharacterStyle, FAUX_BOLD_TRACKING, Justification, Kerning, Leading, ParagraphStyle,
+    StyledText, TextFrame,
 };
 
 /// How one justification lays out: Parley's alignment in a box, the last
 /// line's, and for point text where the line sits on the origin (0 starts
-/// there, 0.5 is centred on it, 1 ends there).
+/// there, 0.5 is centred on it, 1 ends there) and which indent moves it.
 struct JustificationRule {
     justification: Justification,
     in_box: Alignment,
     last_line: Option<Alignment>,
     point_anchor: f64,
+    point_indent: PointIndent,
+}
+
+/// Which of its paragraph's indents moves a point-text line:
+/// the start indent moves a line that starts on the
+/// origin to the right, the end indent moves one that ends there to the
+/// left, and a centred line moves with neither. The layouts `.aep` projects
+/// store show it: lines with start and end indents of 53 px
+/// start 53 px right of the origin flush left, end 53 px left of it flush
+/// right, and centre on it, as do centred lines with only an end indent.
+#[derive(Clone, Copy)]
+enum PointIndent {
+    /// The start indent, added.
+    Start,
+    /// The end indent, taken away.
+    End,
+    /// Neither.
+    Neither,
+}
+
+impl PointIndent {
+    /// How far the indent moves a line of `style`, in pixels.
+    fn shift(self, style: &ParagraphStyle) -> f64 {
+        match self {
+            PointIndent::Start => style.start_indent,
+            PointIndent::End => -style.end_indent,
+            PointIndent::Neither => 0.0,
+        }
+    }
+}
+
+/// How far into the space a line leaves Parley's `alignment` moves it: 0 for
+/// flush left (and a justified line, which leaves none), 0.5 centred, 1
+/// flush right.
+fn alignment_anchor(alignment: Alignment) -> f64 {
+    match alignment {
+        Alignment::Center => 0.5,
+        Alignment::Right | Alignment::End => 1.0,
+        Alignment::Left | Alignment::Start | Alignment::Justify => 0.0,
+    }
 }
 
 /// Every justification, as data. A point-text line is its paragraph's last
@@ -55,42 +98,49 @@ const JUSTIFICATIONS: &[JustificationRule] = &[
         in_box: Alignment::Left,
         last_line: None,
         point_anchor: 0.0,
+        point_indent: PointIndent::Start,
     },
     JustificationRule {
         justification: Justification::Right,
         in_box: Alignment::Right,
         last_line: None,
         point_anchor: 1.0,
+        point_indent: PointIndent::End,
     },
     JustificationRule {
         justification: Justification::Center,
         in_box: Alignment::Center,
         last_line: None,
         point_anchor: 0.5,
+        point_indent: PointIndent::Neither,
     },
     JustificationRule {
         justification: Justification::JustifyLastLeft,
         in_box: Alignment::Justify,
         last_line: Some(Alignment::Left),
         point_anchor: 0.0,
+        point_indent: PointIndent::Start,
     },
     JustificationRule {
         justification: Justification::JustifyLastRight,
         in_box: Alignment::Justify,
         last_line: Some(Alignment::Right),
         point_anchor: 1.0,
+        point_indent: PointIndent::End,
     },
     JustificationRule {
         justification: Justification::JustifyLastCenter,
         in_box: Alignment::Justify,
         last_line: Some(Alignment::Center),
         point_anchor: 0.5,
+        point_indent: PointIndent::Neither,
     },
     JustificationRule {
         justification: Justification::JustifyAll,
         in_box: Alignment::Justify,
         last_line: Some(Alignment::Justify),
         point_anchor: 0.0,
+        point_indent: PointIndent::Start,
     },
 ];
 
@@ -114,6 +164,12 @@ pub struct Typesetter {
     /// The font data each face is registered with, parallel to the set's
     /// faces, once text first asks for it ([`Typesetter::register`]).
     registered: Vec<Option<FontData>>,
+    /// How far below a box's top each face puts the first baseline
+    /// ([`first::below_top`]), parallel to the set's faces, once box text
+    /// first asks for it.
+    below_top: Vec<Option<first::BelowTop>>,
+    /// The glyph profiles optical kerning has measured.
+    profiles: Profiles,
 }
 
 impl std::fmt::Debug for Typesetter {
@@ -146,6 +202,7 @@ impl Typesetter {
             .collect();
         Typesetter {
             registered: vec![None; fonts.faces().len()],
+            below_top: vec![None; fonts.faces().len()],
             fonts,
             font_cx: FontContext {
                 collection: Collection::new(CollectionOptions {
@@ -155,6 +212,7 @@ impl Typesetter {
                 source_cache: SourceCache::default(),
             },
             layout_cx: LayoutContext::new(),
+            profiles: Profiles::default(),
             families,
             variations,
         }
@@ -236,6 +294,10 @@ impl Typesetter {
             .collect::<Result<Vec<usize>>>()?;
         for &face in &faces {
             self.register(face);
+            if let TextFrame::Box { .. } = text.frame {
+                let measured = &mut self.below_top[face];
+                measured.get_or_insert_with(|| first::below_top(&self.fonts.faces()[face]));
+            }
         }
         let cased = caps::apply(text);
         let mut out = TextLayout::empty();
@@ -291,12 +353,15 @@ impl Typesetter {
             IndentOptions::default(),
         );
         // Point text wraps only when its fit asks; its lines are anchored
-        // below, so Parley sets them flush left.
+        // below, so Parley sets them flush left. The fit's width is the
+        // width its lines may take, as an import measures it from the lines
+        // as written, so a point line's indents, which only move it, do not
+        // narrow it (D190); a box's indents do.
         let inside = |width: f64| {
             (width - paragraph.style.start_indent - paragraph.style.end_indent).max(0.0) as f32
         };
         let (available, alignment, last_line) = match text.frame {
-            TextFrame::Point => (wrap.map(inside), Alignment::Left, None),
+            TextFrame::Point => (wrap.map(|w| w.max(0.0) as f32), Alignment::Left, None),
             TextFrame::Box { width, .. } => (Some(inside(width)), rule.in_box, rule.last_line),
         };
         layout.set_alignment(
@@ -316,23 +381,62 @@ impl Typesetter {
             registered: &self.registered,
             base: paragraph.set.start,
         };
-        for line in layout.lines() {
+        let count = layout.len();
+        for (index, line) in layout.lines().enumerate() {
             let metrics = line.metrics();
             let ascent = f64::from(metrics.baseline - metrics.content_block_min_coord);
             let descent = f64::from(metrics.content_block_max_coord - metrics.baseline);
             let (ascent, descent) = stretched(text, &line, ascent, descent);
-            let baseline = cursor.next_baseline(metrics.line_height.into(), ascent);
+            let leading = line_leading(text, paragraph, &line);
+            let baseline = cursor.next_baseline(leading, || {
+                self.below_top(text, faces, paragraph, &line, ascent)
+            });
             // Where Parley starts the line's content, alignment and indent included.
             let content = f64::from(metrics.inline_min_coord + metrics.offset);
             let placed = reader.read(&line, out.lines.len(), baseline)?;
             let line_start = match text.frame {
-                // A point line aligns on its width less the tracking after
-                // its last character, which its width still holds.
+                // A point line aligns on all it advances, trailing white
+                // space included, less the tracking after its last
+                // character, which that advance still holds. A line a fit
+                // wrapped lets its white space hang, as a box line does.
                 TextFrame::Point => {
-                    paragraph.style.start_indent + content
-                        - rule.point_anchor * (placed.width - placed.trailing)
+                    let wrapped = matches!(
+                        line.break_reason(),
+                        BreakReason::Regular | BreakReason::Emergency
+                    );
+                    let span = match wrapped {
+                        true => placed.width - placed.trailing,
+                        false => placed.advance - placed.advance_trailing,
+                    };
+                    rule.point_indent.shift(paragraph.style) + content - rule.point_anchor * span
                 }
-                TextFrame::Box { left, .. } => left + paragraph.style.start_indent + content,
+                // A box line aligns on what it shows: its width, trailing
+                // white space left to hang past the box's edge, less the
+                // tracking after its last shown character. Parley lets white
+                // space hang only on a wrapped line, so the line is placed
+                // here, from where Parley starts it before aligning it.
+                TextFrame::Box {
+                    left,
+                    width: frame_width,
+                    ..
+                } => {
+                    let alignment = match (index + 1 == count, rule.last_line) {
+                        (true, Some(last)) => last,
+                        _ => alignment,
+                    };
+                    let indent = f64::from(metrics.indent);
+                    let free =
+                        f64::from(inside(frame_width)) - indent - (placed.width - placed.trailing);
+                    // A line too wide to align starts where its indents say.
+                    let aligned = match free > 0.0 {
+                        true => alignment_anchor(alignment) * free,
+                        false => 0.0,
+                    };
+                    left + paragraph.style.start_indent
+                        + f64::from(metrics.inline_min_coord)
+                        + indent
+                        + aligned
+                }
             };
             let shift = line_start - content;
             out.runs.extend(placed.runs.into_iter().map(|mut run| {
@@ -355,6 +459,37 @@ impl Typesetter {
         Ok(())
     }
 
+    /// How far below its box's top a box's first line puts its baseline:
+    /// the largest of its runs' [`first::below_top`]. A `d` is raised by
+    /// faux bold's thickening ([`first::faux_bold_rise`]) and taken at its
+    /// run's size as written, neither scale nor small capitals applied; a
+    /// face without one takes the line's `ascent`, vertical scale applied,
+    /// as box text did before. A line without glyphs, an empty paragraph's,
+    /// takes the run its paragraph starts in.
+    fn below_top(
+        &self,
+        text: &StyledText,
+        faces: &[usize],
+        paragraph: &Paragraph,
+        line: &parley::Line<'_, usize>,
+        ascent: f64,
+    ) -> f64 {
+        let at = |run: usize| {
+            let style = &text.runs[run].style;
+            match self.below_top[faces[run]].expect("box text's faces are measured") {
+                first::BelowTop::D(em) => (em + first::faux_bold_rise(style)) * style.size,
+                first::BelowTop::Ascent => ascent,
+            }
+        };
+        line.items()
+            .filter_map(|item| match item {
+                PositionedLayoutItem::GlyphRun(glyph_run) => Some(at(glyph_run.style().brush)),
+                PositionedLayoutItem::InlineBox(_) => None,
+            })
+            .reduce(f64::max)
+            .unwrap_or_else(|| at(run_at(text, paragraph.source.start)))
+    }
+
     /// Builds the Parley layout of one paragraph's set text. Each stretch
     /// carries its input run's index as its brush, so a glyph run never spans
     /// two input runs and knows which one it came from.
@@ -366,6 +501,7 @@ impl Typesetter {
         paragraph: &Paragraph,
     ) -> Layout<usize> {
         let set_text = &cased.text[paragraph.set.clone()];
+        let optical = self.optical(text, cased, faces, paragraph);
         let styler = Styler {
             text,
             faces,
@@ -388,7 +524,66 @@ impl Typesetter {
                 builder.push(property, range.clone());
             }
         }
+        for (range, spacing) in optical {
+            builder.push(StyleProperty::LetterSpacing(spacing as f32), range);
+        }
         builder.build(set_text)
+    }
+}
+
+impl Typesetter {
+    /// The letter spacing of each character of `paragraph` that optical
+    /// kerning moves, by its bytes in the paragraph's set text: its run's
+    /// tracking plus the kern between it and the next character, when both
+    /// are optically kerned in one face. A segment's own spacing is its
+    /// tracking, so a character without a kern keeps it.
+    fn optical(
+        &mut self,
+        text: &StyledText,
+        cased: &Cased,
+        faces: &[usize],
+        paragraph: &Paragraph,
+    ) -> Vec<(Range<usize>, f64)> {
+        let base = paragraph.set.start;
+        let characters: Vec<(Range<usize>, char, usize, bool)> = segments(cased, &paragraph.set)
+            .into_iter()
+            .filter(|segment| text.runs[segment.run].style.kerning == Kerning::Optical)
+            .flat_map(|segment| {
+                cased.text[segment.set.clone()]
+                    .char_indices()
+                    .map(move |(at, c)| {
+                        let start = segment.set.start + at - base;
+                        (start..start + c.len_utf8(), c, segment.run, segment.small)
+                    })
+            })
+            .collect();
+        let mut out = Vec::new();
+        for pair in characters.windows(2) {
+            let [(range, first, run, small), (next, second, next_run, _)] = pair else {
+                continue;
+            };
+            let face = faces[*run];
+            let style = &text.runs[*run].style;
+            if range.end != next.start
+                || faces[*next_run] != face
+                || text.runs[*next_run].style.script != style.script
+            {
+                continue;
+            }
+            let kern = self
+                .profiles
+                .kern(face, &self.fonts.faces()[face], *first, *second);
+            if kern != 0.0 {
+                let scale = style.horizontal_scale * style.script.scale();
+                let size = match small {
+                    true => style.size * text.small_caps_scale,
+                    false => style.size,
+                } * scale;
+                let tracking = tracking(style) / 1000.0 * style.size * scale;
+                out.push((range.clone(), tracking + kern * size));
+            }
+        }
+        out
     }
 }
 
@@ -408,10 +603,11 @@ impl<'a> Styler<'a> {
         let style = &self.text.runs[run].style;
         let face_index = self.faces[run];
         let face = &self.fonts.faces()[face_index];
-        // Characters scaled across are set at their scaled size, so their
-        // advances, tracking and glyphs all widen by it; automatic leading
-        // stays a multiple of the unscaled size.
-        let across = style.horizontal_scale;
+        // Characters scaled across or set as super/subscript are set at
+        // their scaled size, so their advances, tracking and glyphs all shrink
+        // or widen by it; automatic leading stays a multiple of the unscaled
+        // size.
+        let across = style.horizontal_scale * style.script.scale();
         let size = if small {
             style.size * self.text.small_caps_scale
         } else {
@@ -438,9 +634,11 @@ impl<'a> Styler<'a> {
             StyleProperty::LineHeight(leading),
             // Validated as a tag when the scene is read.
             StyleProperty::Locale(style.lang.as_deref().and_then(|l| Language::parse(l).ok())),
+            // Optical kerning leaves the font's pairs out and spaces each
+            // pair itself ([`Typesetter::optical`]).
             StyleProperty::FontFeatures(match style.kerning {
-                true => FontFeatures::empty(),
-                false => FontFeatures::Source(Cow::Borrowed(NO_KERNING)),
+                Kerning::Font => FontFeatures::empty(),
+                Kerning::None | Kerning::Optical => FontFeatures::Source(Cow::Borrowed(NO_KERNING)),
             }),
         ]
     }
@@ -482,6 +680,26 @@ fn stretched(
         if plain > 0.0 { tall / plain } else { 1.0 }
     };
     (ascent * grown(|r| r.0), descent * grown(|r| r.1))
+}
+
+/// The vertical step from the previous line's baseline to `line`'s: the
+/// largest run leading among runs shown on `line`, unscaled by horizontal or
+/// script scale; an empty line takes the run its paragraph starts in.
+fn line_leading(text: &StyledText, paragraph: &Paragraph, line: &parley::Line<'_, usize>) -> f64 {
+    let of_run = |run: usize| {
+        let style = &text.runs[run].style;
+        match style.leading {
+            Leading::Auto => style.size * paragraph.style.auto_leading,
+            Leading::Px(px) => px,
+        }
+    };
+    line.items()
+        .filter_map(|item| match item {
+            PositionedLayoutItem::GlyphRun(glyph_run) => Some(of_run(glyph_run.style().brush)),
+            PositionedLayoutItem::InlineBox(_) => None,
+        })
+        .reduce(f64::max)
+        .unwrap_or_else(|| of_run(run_at(text, paragraph.source.start)))
 }
 /// The font feature setting that turns the font's kerning pairs off, in the
 /// form CSS writes it.
@@ -626,12 +844,14 @@ impl Cursor {
         self.pending += style.space_after;
     }
 
-    /// The baseline of a line whose leading is `leading` and whose ascent is `ascent`.
-    fn next_baseline(&mut self, leading: f64, ascent: f64) -> f64 {
+    /// The baseline of a line whose leading is `leading`: one leading below
+    /// the last, or at the origin for point text's first line, and
+    /// `below_top()` below the top for box text's.
+    fn next_baseline(&mut self, leading: f64, below_top: impl FnOnce() -> f64) -> f64 {
         let baseline = match (self.last, self.frame) {
             (Some(last), _) => last + self.pending + leading,
             (None, TextFrame::Point) => 0.0,
-            (None, TextFrame::Box { top, .. }) => top + ascent,
+            (None, TextFrame::Box { top, .. }) => top + below_top(),
         };
         self.pending = 0.0;
         self.last = Some(baseline);
@@ -648,6 +868,11 @@ struct Placed {
     /// The tracking after that last character: its run's tracking, not the
     /// extra advance of faux bold, which aligns like an advance.
     trailing: f64,
+    /// How far all its characters advance, trailing white space included:
+    /// the width a project stores for it.
+    advance: f64,
+    /// The tracking after the last character of [`Placed::advance`].
+    advance_trailing: f64,
     advances: Vec<f64>,
     runs: Vec<GlyphRun>,
 }
@@ -716,6 +941,8 @@ impl Reader<'_> {
         let mut pen = 0.0;
         let mut width: f64 = 0.0;
         let mut trailing = 0.0;
+        let mut advance = 0.0;
+        let mut advance_trailing = 0.0;
         for cluster in &clusters {
             let chars: Vec<usize> = self.text.text[cluster.source.clone()]
                 .char_indices()
@@ -732,6 +959,10 @@ impl Reader<'_> {
             if !cluster.blank && pen >= width {
                 width = pen;
                 trailing = self.tracking_after(&cluster.source);
+            }
+            if !cluster.control {
+                advance = pen;
+                advance_trailing = self.tracking_after(&cluster.source);
             }
         }
         let line_text = line.text_range();
@@ -755,6 +986,8 @@ impl Reader<'_> {
             range,
             width,
             trailing,
+            advance,
+            advance_trailing,
             advances,
             runs,
         })
@@ -765,7 +998,7 @@ impl Reader<'_> {
     /// is ([`Styler::properties`]), without faux bold's extra advance.
     fn tracking_after(&self, source: &Range<usize>) -> f64 {
         let style = &self.text.runs[run_at(self.text, source.start)].style;
-        style.tracking / 1000.0 * style.size * style.horizontal_scale
+        style.tracking / 1000.0 * style.size * style.horizontal_scale * style.script.scale()
     }
 
     /// The line's glyph runs, each glyph tagged with the source bytes it shows.
@@ -790,7 +1023,8 @@ impl Reader<'_> {
             let same_face = self.registered[face_index]
                 .as_ref()
                 .is_some_and(|own| font.data.id() == own.data.id() && font.index == own.index);
-            let shift = self.text.runs[style_run].style.baseline_shift;
+            let style = &self.text.runs[style_run].style;
+            let shift = style.baseline_shift + style.script.shift() * style.size;
             let positioned: Vec<parley::Glyph> = glyph_run.positioned_glyphs().collect();
             let mut glyphs: Vec<Glyph> = Vec::with_capacity(positioned.len());
             let mut taken = 0;

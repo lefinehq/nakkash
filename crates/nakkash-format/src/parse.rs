@@ -6,7 +6,7 @@ use serde_json::Value;
 use tracing::{Span, debug, field, instrument};
 
 use crate::doc::{Form, Object, SceneDoc};
-use crate::{Document, Scene, de, deprecated, slots, validate};
+use crate::{Document, Scene, de, deprecated, slots, styles, validate};
 
 /// The spelling of every scene and layer key, so no code can name a key the
 /// format does not have.
@@ -16,7 +16,7 @@ pub mod key {
     /// The format version under the project's old name: still read, as
     /// [`NAKKASH`], with a deprecation note; never written ([D73]).
     ///
-    /// [D73]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d73-the-project-is-named-nakkash
+    /// [D73]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D073-the-project-is-named-nakkash.md
     pub const MOTION: &str = "motion";
     /// The canvas size.
     pub const SIZE: &str = "size";
@@ -28,6 +28,14 @@ pub mod key {
     pub const BG: &str = "bg";
     /// The scene's own presets.
     pub const PRESETS: &str = "presets";
+    /// Named sets of layer keys, which layers inherit (D91).
+    pub const STYLES: &str = "styles";
+    /// Named easing curves, which keys name (D91).
+    pub const EASES: &str = "eases";
+    /// The styles a layer takes its keys from (D91).
+    pub const INHERITS: &str = "inherits";
+    /// The file a composition is written in (D91).
+    pub const INCLUDE: &str = "include";
     /// The scene's compositions.
     pub const COMPS: &str = "comps";
     /// A composition's named moments.
@@ -40,6 +48,8 @@ pub mod key {
     pub const ROLES: &str = "roles";
     /// What a variant may not change (D51).
     pub const LOCKS: &str = "locks";
+    /// Named sets of slot values, one chosen by an instance (D91).
+    pub const LOOKS: &str = "looks";
     /// The layers.
     pub const LAYERS: &str = "layers";
     /// A layer's id.
@@ -64,6 +74,18 @@ pub mod key {
     pub const PIVOT: &str = "pivot";
     /// A layer that draws nothing and is the viewpoint of its composition's 3D layers.
     pub const CAMERA: &str = "camera";
+    /// A light (D159): the kind of light the layer is, which draws nothing.
+    pub const LIGHT: &str = "light";
+    /// Layer key: how a point or spot light fades with distance (D159).
+    pub const FALLOFF: &str = "falloff";
+    /// A sphere (D160): its radius in px, the resting value of its
+    /// `radius` row.
+    pub const SPHERE: &str = "sphere";
+    /// Layer key: the profile of a solid's bevel (D161).
+    pub const BEVEL_SHAPE: &str = "bevel-shape";
+    /// A layer that draws nothing, for others to move with, and that runs
+    /// for a length from its anchor (D127).
+    pub const BONE: &str = "bone";
     /// The font of a text layer.
     pub const FONT: &str = "font";
     /// A layer's fill colour.
@@ -102,6 +124,8 @@ pub mod key {
     pub const ANIM: &str = "anim";
     /// The layer a layer moves with.
     pub const PARENT: &str = "parent";
+    /// A bone's reach: it and its parent bone turn to a target (D127).
+    pub const IK: &str = "ik";
     /// When a layer shows.
     pub const SPAN: &str = "span";
     /// Where a layer's own time starts.
@@ -112,6 +136,8 @@ pub mod key {
     pub const MASK: &str = "mask";
     /// A layer's effects.
     pub const FX: &str = "fx";
+    /// What is laid where a layer lands: shadows under it, overlays over it (D99).
+    pub const FINISH: &str = "finish";
     /// A layer whose effects apply to what is below it, where it draws.
     pub const ADJUST: &str = "adjust";
     /// A `comp` layer whose composition draws straight into its canvas.
@@ -126,6 +152,16 @@ pub mod key {
     pub const MBLUR: &str = "mblur";
     /// Layer key: the layer is a plane in its composition's 3D space.
     pub const THREE_D: &str = "3d";
+    /// Layer key: how the layer turns by itself.
+    pub const AUTO_ORIENT: &str = "auto-orient";
+    /// Layer key: the outline the layer rides (D158).
+    pub const ALONG: &str = "along";
+    /// Layer key: the check rules the layer breaks on purpose.
+    pub const CHECK: &str = "check";
+    /// Layer key: the only cameras the layer is seen through.
+    pub const SEEN_BY: &str = "seen-by";
+    /// Layer key: cameras the layer is not seen through.
+    pub const HIDDEN_FROM: &str = "hidden-from";
     /// Scene and composition key: the shutter its layers blur over.
     pub const SHUTTER: &str = "shutter";
 
@@ -150,7 +186,7 @@ pub mod key {
 }
 
 /// The keys allowed at the top level, in the order of `SceneDoc`'s fields.
-pub const SCENE_KEYS: [&str; 14] = [
+pub const SCENE_KEYS: [&str; 17] = [
     key::NAKKASH,
     key::SIZE,
     key::FPS,
@@ -159,14 +195,21 @@ pub const SCENE_KEYS: [&str; 14] = [
     key::SHUTTER,
     key::LABELS,
     key::PRESETS,
+    key::STYLES,
+    key::EASES,
     key::FONTS,
     key::SLOTS,
     key::ROLES,
     key::LOCKS,
+    key::LOOKS,
     key::COMPS,
     key::LAYERS,
 ];
 /// The keys allowed on a composition, in the order of `CompDoc`'s fields.
+///
+/// An entry of `comps` may instead be `{"include":"<file>"}`, the
+/// composition in a file of its own, which `crate::include` reads before
+/// the scene is read.
 pub const COMP_KEYS: [&str; 8] = [
     key::SIZE,
     key::FPS,
@@ -177,11 +220,20 @@ pub const COMP_KEYS: [&str; 8] = [
     key::SLOTS,
     key::LAYERS,
 ];
+/// The scene keys a scene may not leave out: its version, duration and
+/// layers. Validation refuses a scene without one; a test keeps the two in
+/// step.
+pub const SCENE_REQUIRED: [&str; 3] = [key::NAKKASH, key::DUR, key::LAYERS];
+
+/// The keys a composition may not leave out: its size, duration and layers.
+pub const COMP_REQUIRED: [&str; 3] = [key::SIZE, key::DUR, key::LAYERS];
+
 /// The keys allowed on a layer besides property names, in the order of
 /// `LayerDoc`'s fields. A property in the registry is also a layer key,
 /// holding its resting value; [`layer_keys`] lists both.
-pub const LAYER_KEYS: [&str; 40] = [
+pub const LAYER_KEYS: [&str; 53] = [
     key::ID,
+    key::INHERITS,
     key::TEXT,
     key::RECT,
     key::SHAPES,
@@ -192,6 +244,11 @@ pub const LAYER_KEYS: [&str; 40] = [
     key::AUDIO,
     key::PIVOT,
     key::CAMERA,
+    key::LIGHT,
+    key::FALLOFF,
+    key::SPHERE,
+    key::BEVEL_SHAPE,
+    key::BONE,
     key::FONT,
     key::FILL,
     key::STYLE,
@@ -209,11 +266,13 @@ pub const LAYER_KEYS: [&str; 40] = [
     key::OUT,
     key::ANIM,
     key::PARENT,
+    key::IK,
     key::SPAN,
     key::OFFSET,
     key::STRETCH,
     key::MASK,
     key::FX,
+    key::FINISH,
     key::ADJUST,
     key::COLLAPSE,
     key::HIDDEN,
@@ -221,6 +280,11 @@ pub const LAYER_KEYS: [&str; 40] = [
     key::BLEND,
     key::MBLUR,
     key::THREE_D,
+    key::AUTO_ORIENT,
+    key::ALONG,
+    key::CHECK,
+    key::SEEN_BY,
+    key::HIDDEN_FROM,
 ];
 
 /// Every key a layer may hold: [`LAYER_KEYS`], then the names of the
@@ -250,7 +314,19 @@ pub fn parse_document(json: &str) -> Result<Document> {
 /// Slot references are resolved first, on a copy, so the values read are
 /// the slots' (D44).
 pub(crate) fn scene_from_value(written: &Value) -> Result<Scene> {
-    let checked = deprecated::no_name_twice(written)
+    if crate::include::has_includes(written) {
+        return Err(crate::include::unread());
+    }
+    let checked = styles::expand(written).and_then(|expanded| scene_from_expanded(&expanded));
+    // Validation stops at the first rule that fails, so this is that rule.
+    checked.inspect_err(|d| {
+        debug!(kind = ?d.kind, path = d.path_text().as_deref(), "rejected: {}", d.message);
+    })
+}
+
+/// [`scene_from_value`] of a scene whose styles and eases are expanded.
+fn scene_from_expanded(written: &Value) -> Result<Scene> {
+    deprecated::no_name_twice(written)
         .and_then(|()| slots::declared(written))
         .and_then(|declared| {
             let (value, resolved) = slots::resolve(written, &declared)?;
@@ -260,11 +336,7 @@ pub(crate) fn scene_from_value(written: &Value) -> Result<Scene> {
             });
             read.and_then(|Object::<SceneDoc>(doc)| validate::scene(&doc, written, &declared))
                 .map_err(|d| resolved.explain(d))
-        });
-    // Validation stops at the first rule that fails, so this is that rule.
-    checked.inspect_err(|d| {
-        debug!(kind = ?d.kind, path = d.path_text().as_deref(), "rejected: {}", d.message);
-    })
+        })
 }
 
 #[cfg(test)]

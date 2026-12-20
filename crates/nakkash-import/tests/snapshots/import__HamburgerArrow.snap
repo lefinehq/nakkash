@@ -2,7 +2,7 @@
 source: crates/nakkash-import/tests/import.rs
 expression: "format!(\"{scene}\\n{}\", import.mapping)"
 ---
-{"nakkash":1,"size":"400x300","fps":30,"dur":"$duration","bg":"$background","slots":{"accent":{"color":[0.403922,0.160784,0.698039,1],"label":"purple #6729B2","role":"accent"},"background":{"color":[1,1,1,1],"label":"white #FFFFFF","role":"background"},"duration":{"number":6,"label":"Duration in seconds","role":"duration"}},
+{"nakkash":1,"size":"400x300","fps":30,"dur":"$duration","bg":"$background","slots":{"accent":{"color":[0.403922,0.160784,0.698039,1],"label":"purple #6729B2","role":"accent","uid":"color:#6729B2FF"},"background":{"color":[1,1,1,1],"label":"white #FFFFFF","role":"background","uid":"color:#FFFFFFFF"},"duration":{"number":6,"label":"Duration in seconds","role":"duration","uid":"duration"}},
 "layers":[
 {"id":"a3","shapes":[{"group":[{"path":"M-34,-23.5 C-34,-23.5 35,-23.5 35,-23.5"},{"stroke":"$accent","width":10}]},{"trim":1,"anim":{"start":[{"t":"0.633333s","v":0,"curve":"speed(1e-6,0.633518,0,0.44)"},{"t":"1.1s","v":0.26,"curve":"speed(0,0.166667,0,0.166667)"},{"t":"3.866667s","v":0.26,"curve":"speed(0,0.6,1e-6,0.6593)"},{"t":"4.466667s","v":0}],"end":[{"t":"0.633333s","v":1,"curve":"speed(1e-6,0.633518,0,0.44)"},{"t":"1.1s","v":1,"curve":"speed(0,0.166667,0,0.166667)"},{"t":"3.866667s","v":1,"curve":"speed(0,0.6,1e-6,0.6593)"},{"t":"4.466667s","v":1}]}}],"anchor":[35,-23.5],"parent":"rotator","anim":{"position":[{"t":"0.633333s","v":[94.5,37.125],"curve":"speed(0.000121,0.633518,0,0.44)"},{"t":"1.1s","v":[96.2,64.04537],"curve":"speed(0,0.166667,0,1)"},{"t":"3.866667s","v":[96.2,64.04537],"curve":"speed(0,0.6,0.000147,0.6593)"},{"t":"4.466667s","v":[94.5,37.125]}],"rotate":[{"t":"0.633333s","v":0,"curve":"speed(0.000121,0.633518,0,0.44)"},{"t":"1.1s","v":45,"curve":"speed(0,0.166667,0,0.166667)"},{"t":"3.866667s","v":45,"curve":"speed(0,0.6,0.000147,0.6593)"},{"t":"4.466667s","v":0}]}},
 {"id":"a2","shapes":[{"group":[{"path":"M-34,0 C-34,0 35,0 35,0"},{"stroke":"$accent","width":10}]}],"anchor":[0.5,0],"position":[60,60.625],"parent":"rotator"},
@@ -11,9 +11,8 @@ expression: "format!(\"{scene}\\n{}\", import.mapping)"
 ]}
 
 imported `HamburgerArrow`
-  42 mapped, 26 defaulted, 48 ignored, 0 unsupported, over 36 match names
+  42 mapped, 29 defaulted, 45 ignored, 0 unsupported, over 36 match names
   ignored, drawing nothing:
-    empty (3)
     it does not apply to the layer as it is (3D-only, or the unused half of a position) (45)
-  slots to vary: 0 text, 2 colour, 0 media, 1 timing
+  slots to vary: 0 text, 2 colour, 0 media, 0 placeholder, 1 timing
   unsupported: none

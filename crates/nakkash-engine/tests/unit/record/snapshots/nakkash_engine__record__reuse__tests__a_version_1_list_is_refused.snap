@@ -1,0 +1,5 @@
+---
+source: crates/nakkash-engine/src/record/../../tests/unit/record/reuse.rs
+expression: "error.to_string().replace(&path.display().to_string(), \"<list>\")"
+---
+<list>: unknown variant `nakkash.FidelityReuse.1`, expected `nakkash.FidelityReuse.2` at line 2 column 37; expected a reuse list: {"schema":"nakkash.FidelityReuse.2","platform":{"target":…,"simd":…,"system":…,"codegen":…},"samples":{"m001":{"sources":[{"dir":"records/m001","kind":"Record","pin":"<32 hex>","frames":{"0":{"ours":"<32 hex>","bare":"<32 hex>","shown":null}}},{"dir":"draws/m001","kind":"Draws","pin":"<32 hex>","frames":{"1":{…}}}]}}}

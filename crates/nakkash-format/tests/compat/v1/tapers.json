@@ -1,0 +1,21 @@
+{"nakkash":1,"size":"480x480","fps":24,"dur":"1s","bg":"#FFFFFF",
+"layers":[
+{"id":"brush","at":"240 120","shapes":[
+ {"path":"M-180,40 C-80,-60 80,60 180,-40"},
+ {"stroke":"#101010","width":18,"cap":"round","join":"round","taper-units":"share",
+  "taper-start-length":0.3,"taper-end-length":0.5,"taper-start-width":0.1,"taper-end-width":0,
+  "taper-start-ease":0.5,"taper-end-ease":-0.5,"wave-units":"px","wave-amount":0,"wavelength":40,"wave-phase":0,
+  "anim":{"taper-end-length":"0.5 -> 0.2 @0-1s"}}]},
+{"id":"ripple","at":"240 260","shapes":[
+ {"path":"M-180,0 L180,0"},
+ {"stroke":"#E4572E","width":12,"cap":"butt","taper-units":"px","taper-start-length":40,"taper-end-length":40,
+  "wave-units":"cycles","wave-amount":0.6,"wavelength":6,"anim":{"wave-phase":"0 -> 360 @0-1s"}}]},
+{"id":"ring","at":"240 390","shapes":[
+ {"ellipse":[140,140]},
+ {"gradient-stroke":[{"stop":"#0B5D3B"},{"stop":"#A6E22E","offset":1}],"type":"linear","start":[-70,0],"end":[70,0],
+  "width":14,"join":"miter","cap":"square","taper-units":"share","taper-start-length":0.4,"taper-end-length":0.4,
+  "taper-start-width":0.2,"taper-end-width":0.2,"taper-start-ease":0.3,"taper-end-ease":0.3,
+  "wave-units":"px","wave-amount":0.2,"wavelength":30,"wave-phase":90,
+  "dash":60,"gap":20,"anim":{"wave-amount":"0.2 -> 0 @0-1s"}},
+ {"gradient-stroke":[{"stop":"#000000"}],"width":2,"taper-units":"px","wave-units":"cycles"}]}
+]}

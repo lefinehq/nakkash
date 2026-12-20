@@ -1,0 +1,43 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "finding": {
+      "rule": "overlap",
+      "layer": "b",
+      "witness": {
+        "apart": {
+          "other": "a"
+        }
+      }
+    }
+  },
+  "frames": [
+    18
+  ],
+  "signature": "finding overlap b apart from a",
+  "reduction": {
+    "tests": 135,
+    "cached": 100,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 0,
+    "rounds": 3,
+    "before": {
+      "nodes": 13,
+      "fields": 21,
+      "bytes": 701
+    },
+    "after": {
+      "nodes": 6,
+      "fields": 5,
+      "bytes": 277
+    },
+    "frames": [
+      1,
+      1
+    ],
+    "seconds": 5.310624875
+  },
+  "note": "the overlap rule compares glyph boxes, not the ink that shows: two words a matte keeps apart are reported as overlapping; fixed by #351 (D104), which this case now replays as fixed"
+}

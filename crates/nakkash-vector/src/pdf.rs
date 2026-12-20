@@ -25,7 +25,7 @@
 //! - **Line width 0**, the thinnest line a device can draw, is drawn one
 //!   point wide.
 //!
-//! [D70]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d70-vector-footage-is-drawn-from-its-outlines
+//! [D70]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D070-vector-footage-is-drawn-from-its-outlines.md
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -46,7 +46,7 @@ use nakkash_format::{Diagnostic, Kind, Result};
 use nakkash_raster::kurbo::{self, Affine, BezPath, Rect, Shape, Size};
 use nakkash_raster::{
     BlendMode, Cap, Color, Dashes, FillRule, Gradient, GradientShape, Image, Join, Layer, Matte,
-    MatteMode, Node, Paint, Picture, Stop, StrokeStyle,
+    MatteMode, Node, Paint, Picture, Stop, StrokeStyle, WidthSpace,
 };
 
 use crate::canvas::{Canvas, Group};
@@ -693,6 +693,8 @@ fn stroke_style(props: &StrokeProps, transform: Affine) -> StrokeStyle {
         join,
         miter_limit: f64::from(props.miter_limit),
         dashes,
+        taper: None,
+        space: WidthSpace::Layer,
     }
 }
 

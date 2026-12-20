@@ -1,0 +1,4 @@
+{"nakkash":1,"dur":"8f","bg":"#AE9BFA",
+"layers":[
+{"id":"l0","shapes":[{"ellipse":[0,0],"anim":{"size":[[6,[21,100]]]}},{"gradient-fill":[{"stop":"#FFFFFF","anim":{"color":[[7,"#084B9D","in-bounce"]]}}]}],"fx":[{"hue-saturation":39}]}
+]}

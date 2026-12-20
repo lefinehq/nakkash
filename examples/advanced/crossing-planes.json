@@ -1,0 +1,52 @@
+{
+  "nakkash": 1,
+  "size": "1280x720",
+  "fps": 30,
+  "dur": "4s",
+  "bg": "#F4EEE2",
+  "layers": [
+    {
+      "id": "floor",
+      "3d": true,
+      "rect": "1400x900",
+      "fill": "#E9DCC6",
+      "at": "640 520",
+      "z": 300,
+      "rotate-x": 90
+    },
+    {
+      "id": "sign-a",
+      "3d": true,
+      "rect": "360x220 r16",
+      "fill": "#E07A5F",
+      "at": "640 400",
+      "z": 300,
+      "anim": {"rotate-y": "20 -> 110 @0-4s in-out-sine"}
+    },
+    {
+      "id": "sign-b",
+      "3d": true,
+      "rect": "360x220 r16",
+      "fill": "#2E86AB",
+      "at": "640 400",
+      "z": 300,
+      "anim": {"rotate-y": "110 -> 200 @0-4s in-out-sine"}
+    },
+    {
+      "id": "post",
+      "3d": true,
+      "rect": "24x260",
+      "fill": "#3A3352",
+      "at": "640 400",
+      "z": 300,
+      "rotate-y": 45
+    },
+    {
+      "id": "camera",
+      "camera": true,
+      "position": [640, 300],
+      "z": -1400,
+      "target": [640, 420]
+    }
+  ]
+}

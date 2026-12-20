@@ -1,0 +1,5 @@
+---
+source: crates/nakkash-eval/src/confine/../../tests/unit/confine/mod.rs
+expression: refusal(&confined)
+---
+src/blur.rs:25: the region does not end at a line's end, so it would run into the line after it

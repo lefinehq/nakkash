@@ -3,7 +3,7 @@
 //! the parameters itself ([D74]); a family adds its variants to [`runs`]
 //! and [`run`].
 //!
-//! [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d74-an-opt-in-gpu-path-approximates-the-cpu-reference
+//! [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
 
 mod bevel;
 mod blur;
@@ -12,13 +12,14 @@ mod composite;
 mod distort;
 mod generate;
 mod lens;
+mod mosaic;
 mod radial;
 mod vector;
 
 pub(crate) use composite::operation_row;
 
 use nakkash_format::{Diagnostic, Kind, Result};
-use nakkash_raster::{Drawing, Plan, Space};
+use nakkash_raster::{Drawing, GlowColors, Plan, Space};
 
 use crate::Gpu;
 use crate::grid::{Grid, grid};
@@ -33,12 +34,17 @@ pub(crate) fn runs(plan: &Plan) -> bool {
     if let Plan::Distort(distortion) = plan {
         return distort::runs(distortion);
     }
+    // A glow in its own colours runs on the CPU (D137).
     matches!(
         plan,
-        Plan::Blur(_) | Plan::Shadow(_) | Plan::Glow(_) | Plan::SolidComposite(_)
-    ) || colour::runs(plan)
+        Plan::Blur(_) | Plan::Shadow(_) | Plan::SolidComposite(_)
+    ) || matches!(plan, Plan::Glow(g) if g.colors == GlowColors::Original)
+        || colour::runs(plan)
         || matches!(plan, Plan::Radial(r) if radial::runs(r))
-        || matches!(plan, Plan::Vector(_) | Plan::Lens(_) | Plan::Bevel(_))
+        || matches!(
+            plan,
+            Plan::Vector(_) | Plan::Lens(_) | Plan::Bevel(_) | Plan::Mosaic(_)
+        )
 }
 
 /// Whether `plan` reads the drawing of another layer, which the kernels
@@ -99,6 +105,7 @@ pub(crate) fn run(
         Plan::Vector(vector) => gpu.vector(batch, grid, vector, space),
         Plan::Lens(lens) => gpu.lens(batch, grid, lens, space),
         Plan::Bevel(bevel) => gpu.bevel(batch, grid, bevel),
+        Plan::Mosaic(mosaic) => gpu.mosaic(batch, grid, mosaic),
         _ => {
             return Err(
                 Diagnostic::new(Kind::Invalid, "the GPU has no kernel for this plan")

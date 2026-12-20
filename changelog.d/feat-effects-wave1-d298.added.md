@@ -1,0 +1,1 @@
+- Add 3D perspective `camera-distance` and `camera-rotation-x/y/z` properties to `card-wipe` and map the corresponding imported camera parameters (D298).

@@ -1,0 +1,5 @@
+---
+source: crates/nakkash-eval/src/confine/../../tests/unit/confine/mod.rs
+expression: refusal(&confined)
+---
+-: the candidate tree is at commit <hex>, not the base's <hex>

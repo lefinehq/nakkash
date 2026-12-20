@@ -4,6 +4,7 @@ use nakkash_format::Kind;
 use rstest::rstest;
 
 use super::*;
+use crate::Effect;
 use crate::blend::BLEND_MODES;
 
 fn close(a: Pixel, b: Pixel) {
@@ -92,9 +93,14 @@ fn soft_light_lifts_or_lowers_by_the_colour_above() {
 fn where_one_side_is_clear_the_other_shows() {
     let red = [0.5, 0.0, 0.0, 0.5];
     for spec in OPERATIONS {
-        let Operation::Blend(_) = spec.operation else {
+        // A stencil keeps nothing under a clear result: it cuts what is
+        // under it everywhere it is not.
+        let Operation::Blend(mode) = spec.operation else {
             continue;
         };
+        if mode.keeps_below() {
+            continue;
+        }
         close(at(spec.name, CLEAR, red), red);
         close(at(spec.name, red, CLEAR), red);
     }
@@ -236,11 +242,13 @@ fn layer() -> (Pixels, Space) {
     let space = Space {
         transform: vello_cpu::kurbo::Affine::IDENTITY,
         bounds: Some(vello_cpu::kurbo::Rect::new(0.0, 0.0, 3.0, 1.0)),
+        frame: None,
         input: None,
         time: 0.0,
         sound: None,
         outline: None,
         totals: Vec::new(),
+        original: None,
     };
     (pixels, space)
 }
@@ -298,11 +306,13 @@ fn the_solid_covers_the_share_of_a_pixel_its_box_does() {
     let space = Space {
         transform: vello_cpu::kurbo::Affine::IDENTITY,
         bounds: Some(vello_cpu::kurbo::Rect::new(0.25, 0.0, 2.5, 1.0)),
+        frame: None,
         input: None,
         time: 0.0,
         sound: None,
         outline: None,
         totals: Vec::new(),
+        original: None,
     };
     let values = [
         ParamValue::Number(1.0),
@@ -324,4 +334,201 @@ fn the_solid_covers_the_share_of_a_pixel_its_box_does() {
     solid_composite(&mut pixels, &values, &doubled);
     let alpha: Vec<f32> = pixels.data()[..4].iter().map(|p| p[3]).collect();
     assert_eq!(alpha, [1.0, 1.0, 0.5, 0.0]);
+}
+
+#[test]
+fn every_operation_leaves_nothing_on_nothing() {
+    // Where both sides are +0.0, `pixels` leaves the pixel as it is: every
+    // operation must give +0.0 there, at every place of the pattern.
+    for spec in OPERATIONS {
+        for x in 0..64 {
+            for y in 0..64 {
+                let got = spec.operation.pixel([0.0; 4], [0.0; 4], [x * 37, y * 11]);
+                assert!(
+                    got.iter().all(|c| c.to_bits() == 0),
+                    "{} at {x}, {y} gives {got:?}",
+                    spec.name
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn every_composite_mode_leaves_nothing_on_nothing_and_starts_in_front() {
+    assert_eq!(COMPOSITE_MODES[0], "in-front");
+    for mode in COMPOSITE_MODES {
+        for rgb_only in [true, false] {
+            for opacity in [0.0, 0.5, 1.0] {
+                let got = composite_pixel([0.0; 4], [0.0; 4], opacity, mode, rgb_only, [3, 5]);
+                assert!(
+                    got.iter().all(|c| c.to_bits() == 0),
+                    "{mode} rgb_only={rgb_only} opacity={opacity} gave {got:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn composite_orders_copy_in_front_and_behind_with_opacity_and_rgb_only() {
+    let curr = [0.0, 0.4, 0.0, 0.5];
+    let orig = [0.6, 0.0, 0.0, 0.75];
+
+    // in-front: normal over at opacity; rgb-only keeps curr alpha.
+    let over_full = composite_pixel(curr, orig, 1.0, "in-front", false, [0, 0]);
+    close(over_full, [0.6, 0.4 * 0.25, 0.0, 0.75 + 0.5 * 0.25]);
+    let over_rgb = composite_pixel(curr, orig, 1.0, "in-front", true, [0, 0]);
+    let s = straight(over_full);
+    close(over_rgb, [s[0] * 0.5, s[1] * 0.5, s[2] * 0.5, 0.5]);
+
+    // behind: curr laid over orig * opacity.
+    let behind_full = composite_pixel(curr, orig, 1.0, "behind", false, [0, 0]);
+    close(behind_full, [0.6 * 0.5, 0.4, 0.0, 0.5 + 0.75 * 0.5]);
+    let behind_half = composite_pixel(curr, orig, 0.5, "behind", false, [0, 0]);
+    close(behind_half, [0.3 * 0.5, 0.4, 0.0, 0.5 + 0.375 * 0.5]);
+
+    // copy: lerps from curr to orig (keeping curr alpha if rgb-only).
+    close(
+        composite_pixel(curr, orig, 1.0, "copy", false, [0, 0]),
+        orig,
+    );
+    close(
+        composite_pixel(curr, orig, 0.5, "copy", false, [0, 0]),
+        [0.3, 0.2, 0.0, 0.625],
+    );
+    let copy_rgb = composite_pixel(curr, orig, 1.0, "copy", true, [0, 0]);
+    let os = straight(orig);
+    close(copy_rgb, [os[0] * 0.5, os[1] * 0.5, os[2] * 0.5, 0.5]);
+    // rgb-only on a completely transparent current pixel remains transparent.
+    close(
+        composite_pixel(CLEAR, orig, 1.0, "in-front", true, [0, 0]),
+        CLEAR,
+    );
+}
+
+#[test]
+fn composite_extra_blend_modes_and_alpha_modes_match_formulas() {
+    let b = [0.6, 0.6, 0.6, 1.0];
+    let s = [0.7, 0.7, 0.7, 1.0];
+    // linear-burn: 0.6 + 0.7 - 1 = 0.3
+    close(
+        composite_pixel(b, s, 1.0, "linear-burn", false, [0, 0]),
+        [0.3, 0.3, 0.3, 1.0],
+    );
+    // vivid-light (s > 0.5): b / (1 - (2*0.7 - 1)) = 0.6 / 0.6 = 1.0
+    close(
+        composite_pixel(b, s, 1.0, "vivid-light", false, [0, 0]),
+        [1.0, 1.0, 1.0, 1.0],
+    );
+    // pin-light (s > 0.5): max(0.6, 0.4) = 0.6; (s <= 0.5): min(0.6, 0.4) = 0.4
+    close(
+        composite_pixel(b, s, 1.0, "pin-light", false, [0, 0]),
+        [0.6, 0.6, 0.6, 1.0],
+    );
+    close(
+        composite_pixel(b, [0.2, 0.2, 0.2, 1.0], 1.0, "pin-light", false, [0, 0]),
+        [0.4, 0.4, 0.4, 1.0],
+    );
+    // hard-mix: 0.6 + 0.7 >= 1 -> 1.0; 0.6 + 0.2 < 1 -> 0.0
+    close(
+        composite_pixel(b, s, 1.0, "hard-mix", false, [0, 0]),
+        [1.0, 1.0, 1.0, 1.0],
+    );
+    close(
+        composite_pixel(b, [0.2, 0.2, 0.2, 1.0], 1.0, "hard-mix", false, [0, 0]),
+        [0.0, 0.0, 0.0, 1.0],
+    );
+
+    // Stencil/silhouette/alpha-add/premultiplied-over ignore rgb-only: on.
+    let curr = [0.8, 0.0, 0.0, 0.8];
+    let half_orig = [0.0, 0.5, 0.0, 0.5];
+    close(
+        composite_pixel(curr, half_orig, 1.0, "stencil-alpha", true, [0, 0]),
+        [0.4, 0.0, 0.0, 0.4],
+    );
+    close(
+        composite_pixel(curr, half_orig, 0.5, "stencil-alpha", true, [0, 0]),
+        [0.6, 0.0, 0.0, 0.6],
+    );
+    close(
+        composite_pixel(curr, half_orig, 1.0, "silhouette-alpha", true, [0, 0]),
+        [0.4, 0.0, 0.0, 0.4],
+    );
+    close(
+        composite_pixel(curr, half_orig, 1.0, "alpha-add", true, [0, 0]),
+        [0.5, 0.5, 0.0, 1.0],
+    );
+    close(
+        composite_pixel(
+            curr,
+            [0.5, 0.2, 0.0, 0.5],
+            1.0,
+            "premultiplied-over",
+            true,
+            [0, 0],
+        ),
+        [0.9, 0.2, 0.0, 0.9],
+    );
+    // Zero opacity leaves curr untouched in all modes.
+    for mode in COMPOSITE_MODES {
+        close(
+            composite_pixel(curr, half_orig, 0.0, mode, true, [0, 0]),
+            curr,
+        );
+    }
+}
+
+#[test]
+fn composite_effect_supports_mix_and_space_original() {
+    let mut pixels = Pixels::from_data(2, 1, vec![[0.0, 0.0, 1.0, 1.0], CLEAR]);
+    let orig = Pixels::from_data(2, 1, vec![[1.0, 0.0, 0.0, 1.0], [1.0, 0.0, 0.0, 1.0]]);
+    let space = Space {
+        original: Some(crate::effect::Drawing::Cpu(orig)),
+        ..Space::default()
+    };
+    let half = Effect::new("composite-original", &[("mode", ParamValue::Choice(0))])
+        .unwrap()
+        .with_mix(0.5)
+        .unwrap();
+    half.apply(&mut pixels, &space);
+    close(pixels.get(0, 0), [0.5, 0.0, 0.5, 1.0]);
+    close(pixels.get(1, 0), CLEAR);
+}
+
+#[test]
+fn combined_pixels_have_the_bits_of_their_reference() {
+    use crate::oracle::{Noise, assert_same_bits, on_threads};
+    let (width, height) = (83u16, 41u16);
+    let mut noise = Noise::new(4);
+    // Noise with patches of nothing on either side, of -0.0, and both.
+    let grid = |noise: &mut Noise, hole: (usize, usize)| {
+        let data = (0..usize::from(width) * usize::from(height))
+            .map(|i| {
+                let (x, y) = (i % usize::from(width), i / usize::from(width));
+                match ((x / 10 + y / 7) % 4, x > hole.0 && y > hole.1) {
+                    (_, true) | (0, _) => [0.0; 4],
+                    (1, _) => [-0.0, 0.0, 0.0, -0.0],
+                    _ => noise.pixel(),
+                }
+            })
+            .collect();
+        Pixels::from_data(width, height, data)
+    };
+    let under = grid(&mut noise, (60, 20));
+    let over = grid(&mut noise, (30, 30));
+    for spec in OPERATIONS {
+        let mut want = under.clone();
+        spec.operation.pixels_reference(&mut want, &over);
+        for threads in [1, 4] {
+            for split in [Some(1), Some(7), Some(333), None] {
+                crate::par::split_in_tests(split);
+                let mut got = under.clone();
+                on_threads(threads, || spec.operation.pixels(&mut got, &over));
+                crate::par::split_in_tests(None);
+                let what = format!("{}, {threads} threads, split {split:?}", spec.name);
+                assert_same_bits(&what, want.data(), got.data());
+            }
+        }
+    }
 }

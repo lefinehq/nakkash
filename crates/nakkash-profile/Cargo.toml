@@ -1,0 +1,26 @@
+[package]
+name = "nakkash-profile"
+description = "Reads what the toolchain's coverage tools write: the text form of a merged profile, the JSON export of a binary's coverage map, and the crate a symbol's mangling names. The evaluator and the fuzzer both read coverage through it, so neither links the other (D103)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The one diagnostic type and the shared grammar pieces.
+nakkash-format = { path = "../nakkash-format" }
+# The JSON export of a coverage map, read with serde.
+serde.workspace = true
+serde_json.workspace = true
+# The text form of a merged profile, and a symbol's v0 mangling.
+winnow.workspace = true
+
+[dev-dependencies]
+insta.workspace = true
+proptest.workspace = true
+rstest.workspace = true
+
+[lints]
+workspace = true

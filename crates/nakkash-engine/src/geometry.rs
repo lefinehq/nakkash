@@ -8,9 +8,9 @@
 //! them: point text's first baseline starts at the origin, box text's box is
 //! where the project put it.
 //!
-//! [D35]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d35-fidelity-is-measured-against-reference-renders
+//! [D35]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D035-fidelity-is-measured-against-reference-renders.md
 
-use nakkash_format::text::TextContent;
+use nakkash_format::text::{Align, TextContent};
 use nakkash_format::{Address, Content, Diagnostic, Kind, Result, Scene};
 use nakkash_import::map::StoredText;
 use nakkash_scene::{NodeContent, SceneGraph, set_text, set_text_as_written};
@@ -61,7 +61,8 @@ pub struct LineGeometry {
     pub start: f64,
     /// Its baseline's y.
     pub baseline: f64,
-    /// How far its characters advance.
+    /// How far all its characters advance, trailing white space included,
+    /// as a project stores it.
     pub width: f64,
     /// Each character's advance, cumulative from `start`; empty where the
     /// project stores none.
@@ -182,7 +183,7 @@ pub fn check_text(
 /// a replacement in ([D77]), so the original text fits at scale 1. Set by
 /// `typesetter` alone, without compiling the rest of the scene.
 ///
-/// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary
+/// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
 ///
 /// # Errors
 /// A missing-value diagnostic when the scene has no such text layer, or the
@@ -194,6 +195,95 @@ pub fn written_text_size(
 ) -> Result<nakkash_raster::kurbo::Size> {
     let node = set_text_as_written(text_at(scene, layer)?, typesetter)?;
     Ok(node.layout.size())
+}
+
+/// How much wider than its own [`box_for_breaks`] may make a box.
+const MOST_WIDENED: f64 = 1.5;
+
+/// The box in which the box text at `layer`, set by `typesetter` as
+/// written, breaks its lines after `breaks` characters each (counted as
+/// [`LineGeometry::characters`] counts them), when its own box breaks them
+/// sooner: the narrowest such box, to a hundredth of a pixel and at most
+/// half as wide again, grown about where its lines align. A
+/// substitute wider than the project's font breaks lines the project laid
+/// out whole; this box keeps them whole, the type at its size, as a point
+/// text's fit is measured in the scene's own fonts ([D77]).
+///
+/// `None` for point text, for lines that already break as `breaks` says or
+/// break later, and when no such box is found.
+///
+/// [D77]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md
+///
+/// # Errors
+/// A missing-value diagnostic when the scene has no such text layer, or the
+/// typesetter's when its fonts lack one the text asks for.
+pub fn box_for_breaks(
+    scene: &Scene,
+    layer: &Address,
+    breaks: &[usize],
+    typesetter: &mut Typesetter,
+) -> Result<Option<nakkash_raster::kurbo::Rect>> {
+    let content = text_at(scene, layer)?;
+    let Some(frame) = content.frame else {
+        return Ok(None);
+    };
+    let mut lines_at = |width: f64| -> Result<Vec<usize>> {
+        let widened = TextContent {
+            frame: Some(frame.with_size((width, frame.height()))),
+            ..content.clone()
+        };
+        Ok(line_characters(
+            &set_text_as_written(&widened, typesetter)?.layout,
+        ))
+    };
+    if lines_at(frame.width())?.len() <= breaks.len() {
+        return Ok(None);
+    }
+    let (mut narrow, mut wide) = (frame.width(), frame.width() * MOST_WIDENED);
+    if lines_at(wide)?.len() > breaks.len() {
+        return Ok(None);
+    }
+    // Lines only lengthen as the box widens: halve the span between a box
+    // that breaks them sooner and one that does not, to under a hundredth.
+    while wide - narrow > 0.005 {
+        let middle = f64::midpoint(narrow, wide);
+        match lines_at(middle)?.len() > breaks.len() {
+            true => narrow = middle,
+            false => wide = middle,
+        }
+    }
+    let width = (wide * 100.0).ceil() / 100.0;
+    if lines_at(width)? != breaks {
+        return Ok(None);
+    }
+    let grown = width - frame.width();
+    let shift = match content.paragraphs.first().map(|p| p.align) {
+        Some(Align::Center | Align::JustifyCenter) => grown / 2.0,
+        Some(Align::Right | Align::JustifyRight) => grown,
+        _ => 0.0,
+    };
+    Ok(Some(
+        frame
+            .with_origin((frame.x0 - shift, frame.y0))
+            .with_size((width, frame.height())),
+    ))
+}
+
+/// How many characters each line of `layout` holds, a paragraph's end
+/// counting as one, as projects count them.
+fn line_characters(layout: &TextLayout) -> Vec<usize> {
+    layout
+        .lines
+        .iter()
+        .enumerate()
+        .map(|(i, line)| {
+            let ends_paragraph = layout
+                .lines
+                .get(i + 1)
+                .is_none_or(|next| next.paragraph != line.paragraph);
+            line.characters + usize::from(ends_paragraph)
+        })
+        .collect()
 }
 
 fn check(text: &StoredText, layout: &TextLayout) -> TextCheck {
@@ -236,6 +326,14 @@ fn layout_of<'g>(graph: &'g SceneGraph, text: &StoredText) -> Result<&'g TextLay
 
 /// Both layouts' lines, side by side.
 fn lines(text: &StoredText, layout: &TextLayout) -> Vec<LineCheck> {
+    if layout.lines.is_empty()
+        && let [line] = text.lines.as_slice()
+        && line.segments.iter().map(|s| s.characters).sum::<usize>() <= 1
+        && line.segments.iter().map(|s| s.width).sum::<f64>() == 0.0
+    {
+        // An empty text stores a single placeholder line for its closing break.
+        return Vec::new();
+    }
     let stored: Vec<LineGeometry> = text
         .lines
         .iter()
@@ -266,25 +364,22 @@ fn lines(text: &StoredText, layout: &TextLayout) -> Vec<LineCheck> {
     let ours: Vec<LineGeometry> = layout
         .lines
         .iter()
+        .zip(line_characters(layout))
         .enumerate()
-        .map(|(i, line)| {
-            let ends_paragraph = layout
-                .lines
-                .get(i + 1)
-                .is_none_or(|next| next.paragraph != line.paragraph);
-            LineGeometry {
-                characters: line.characters + usize::from(ends_paragraph),
-                start: line.x,
-                baseline: line.baseline,
-                width: line.width,
-                advances: line.advances.clone(),
-                glyphs: layout
-                    .runs
-                    .iter()
-                    .filter(|run| run.line == i)
-                    .flat_map(|run| run.glyphs.iter().map(|glyph| glyph.id))
-                    .collect(),
-            }
+        .map(|(i, (line, characters))| LineGeometry {
+            characters,
+            start: line.x,
+            baseline: line.baseline,
+            // A project's width is all its characters advance, trailing
+            // white space included: where the last advance ends.
+            width: line.advances.last().copied().unwrap_or(0.0),
+            advances: line.advances.clone(),
+            glyphs: layout
+                .runs
+                .iter()
+                .filter(|run| run.line == i)
+                .flat_map(|run| run.glyphs.iter().map(|glyph| glyph.id))
+                .collect(),
         })
         .collect();
     (0..stored.len().max(ours.len()))

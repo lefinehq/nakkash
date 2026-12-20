@@ -1,0 +1,17 @@
+{"nakkash":1,"size":"400x300","fps":10,"dur":"1s","bg":"#101218",
+"layers":[
+{"id":"arm","at":"60 150","shapes":[
+  {"rect":[280,36],"position":[140,0],"round":18},
+  {"puppet":[
+    {"pin":[10,0]},
+    {"pin":[140,0],"holds":"all","anim":{"move":"0,0 -> 0,-30 @0-1s in-out-cubic","turn":"0 -> -20 @0-1s"}},
+    {"pin":[270,0],"anim":{"move-x":"0 -> -40 @0-1s","move-y":"0 -> -90 @0-1s"}},
+    {"pin":[200,0],"holds":"turn","turn":-10,"anim":{"scale":"1 -> 1.1 @0-1s"}},
+    {"starch":[70,0],"amount":0.8,"anim":{"extent":"20 -> 40 @0-1s"}}
+  ],"spacing":8,"anim":{"expansion":"3 -> 5 @0-1s"}},
+  {"stroke":"#E8ECF4","width":4},{"fill":"#8FA3C7"}]},
+{"id":"blob","at":"300 230","shapes":[
+  {"ellipse":[80,60]},
+  {"puppet":[{"pin":[0,25]},{"pin":[0,-25],"move":[0,-8]},{"starch":[0,0],"anim":{"amount":"0.2 -> 0.9 @0-1s"}}],"anim":{"spacing":"12 -> 12 @0-1s"}},
+  {"fill":"#F5B841"}]}
+]}

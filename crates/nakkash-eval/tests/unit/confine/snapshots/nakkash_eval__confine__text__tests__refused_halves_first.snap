@@ -1,0 +1,5 @@
+---
+source: crates/nakkash-eval/src/confine/../../tests/unit/confine/text.rs
+expression: "format!(\"{at}: {}\", refused.reason)"
+---
+3: the region uses the field `halves`, which the base region does not use

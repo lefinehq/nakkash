@@ -1,0 +1,1980 @@
+{
+  "nakkash": 1,
+  "size": "400x500",
+  "fps": 24,
+  "dur": "1f",
+  "bg": "#FFFFFF",
+  "layers": [
+    {
+      "id": "bone-torso",
+      "bone": "152",
+      "position": [
+        199.5,
+        299.5
+      ],
+      "rotate": -90.0
+    },
+    {
+      "id": "bone-thigh-left",
+      "bone": "71",
+      "parent": "bone-torso",
+      "position": [
+        -0.0,
+        -25.0
+      ]
+    },
+    {
+      "id": "bone-shin-left",
+      "bone": "70",
+      "parent": "bone-thigh-left",
+      "position": [
+        71.0,
+        0.0
+      ],
+      "ik": "target-foot-left cw"
+    },
+    {
+      "id": "bone-foot-left",
+      "bone": "43.97",
+      "parent": "bone-shin-left",
+      "position": [
+        70.0,
+        0.0
+      ],
+      "rotate": 72.8
+    },
+    {
+      "id": "bone-thigh-right",
+      "bone": "71",
+      "parent": "bone-torso",
+      "position": [
+        0.0,
+        25.0
+      ]
+    },
+    {
+      "id": "bone-shin-right",
+      "bone": "70.01",
+      "parent": "bone-thigh-right",
+      "position": [
+        71.0,
+        0.0
+      ],
+      "ik": "target-foot-right ccw"
+    },
+    {
+      "id": "bone-foot-right",
+      "bone": "43.97",
+      "parent": "bone-shin-right",
+      "position": [
+        70.01,
+        0.0
+      ],
+      "rotate": -71.98
+    },
+    {
+      "id": "bone-upper-arm-left",
+      "bone": "50",
+      "parent": "bone-torso",
+      "position": [
+        123.0,
+        -44.0
+      ]
+    },
+    {
+      "id": "bone-forearm-left",
+      "bone": "50",
+      "parent": "bone-upper-arm-left",
+      "position": [
+        50.0,
+        0.0
+      ],
+      "ik": "target-hand-left cw"
+    },
+    {
+      "id": "bone-hand-left",
+      "bone": "12",
+      "parent": "bone-forearm-left",
+      "position": [
+        50.0,
+        0.0
+      ],
+      "rotate": 0.0
+    },
+    {
+      "id": "bone-upper-arm-right",
+      "bone": "50",
+      "parent": "bone-torso",
+      "position": [
+        123.0,
+        45.0
+      ]
+    },
+    {
+      "id": "bone-forearm-right",
+      "bone": "50",
+      "parent": "bone-upper-arm-right",
+      "position": [
+        50.0,
+        0.0
+      ],
+      "ik": "target-hand-right cw"
+    },
+    {
+      "id": "bone-hand-right",
+      "bone": "12",
+      "parent": "bone-forearm-right",
+      "position": [
+        50.0,
+        0.0
+      ],
+      "rotate": 0.0
+    },
+    {
+      "id": "bone-head",
+      "bone": "55.01",
+      "parent": "bone-torso",
+      "position": [
+        152.0,
+        -0.0
+      ],
+      "rotate": 1.04
+    },
+    {
+      "id": "target-foot-left",
+      "pivot": true,
+      "position": [
+        174.5,
+        440.5
+      ]
+    },
+    {
+      "id": "target-foot-right",
+      "pivot": true,
+      "position": [
+        225.5,
+        440.5
+      ]
+    },
+    {
+      "id": "target-hand-left",
+      "pivot": true,
+      "position": [
+        55.5,
+        176.5
+      ]
+    },
+    {
+      "id": "target-hand-right",
+      "pivot": true,
+      "position": [
+        344.5,
+        176.5
+      ]
+    },
+    {
+      "id": "torso",
+      "parent": "bone-torso",
+      "position": [
+        0,
+        0
+      ],
+      "anchor": [
+        66.5,
+        165.5
+      ],
+      "rotate": 90.0,
+      "shapes": [
+        {
+          "group": [
+            {
+              "path": "M19,167 C21.36,169.54 19.09,169.26 23,168 C20.77,166.15 22.46,166.47 19,167 Z"
+            },
+            {
+              "path": "M117,170 C118.49,168.36 118.47,168.26 119,166 C115.51,167.36 115.78,166.19 117,170 Z"
+            },
+            {
+              "fill": "#151515"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M57.5,14.5 C57.58,11.94 57.32,9.76 58.92,7.54 C62.3,2.84 70.71,2.8 74.08,7.54 C75.64,9.74 75.4,11.97 75.5,14.5"
+            },
+            {
+              "stroke": "#151515",
+              "width": 3.96,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 15.01,
+              "taper-start-width": 0.903,
+              "taper-start-ease": -1.0,
+              "taper-end-length": 14.89,
+              "taper-end-width": 0.896,
+              "taper-end-ease": -1.0
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M15.5,26.5 C14.05,26.89 12.66,26.83 11.3,27.64 C9.5,28.69 8.18,30.7 7.07,32.42 C5.76,34.43 4.92,36.62 4.5,38.87"
+            },
+            {
+              "stroke": "#151515",
+              "width": 4.84,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-end-length": 11.75,
+              "taper-end-width": 0.674,
+              "taper-end-ease": -1.0
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M4.5,38.87 C3.68,43.37 4.56,48.12 6.86,52.22"
+            },
+            {
+              "stroke": "#151515",
+              "width": 3.84,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 2.22,
+              "taper-start-width": 0.844,
+              "taper-start-ease": -1.0,
+              "taper-end-length": 8.95,
+              "taper-end-width": 0.864,
+              "taper-end-ease": -1.0
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M6.86,52.22 C6.9,52.3 6.95,52.38 6.99,52.45 C8.11,54.39 9.37,56.3 11.33,57.49 C12.78,58.36 13.98,58.14 15.5,58.5"
+            },
+            {
+              "stroke": "#151515",
+              "width": 4.86,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 3.43,
+              "taper-start-width": 0.666,
+              "taper-start-ease": -0.597,
+              "taper-end-length": 5.74,
+              "taper-end-width": 0.714,
+              "taper-end-ease": -0.735
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M118.5,26.5 L117.21,28.54 L117,32.5 L117,40.5 L117,49.5 L117.22,55.43 L118.5,58.5"
+            },
+            {
+              "stroke": "#151515",
+              "width": 3.02,
+              "cap": "round",
+              "join": "round"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M21.5,169.5 L23.52,168.59 C27.27,167.47 31.63,168 35.5,168 L50.5,168 L66.5,168.2 L98.5,168 L106.5,168.07 L111.5,168.77 L114.5,168.5 L116.77,165.54 C117.76,163.23 117.21,159.05 117.21,156.5 L117.21,136.5 L117.21,85.5 L117.19,65.5 L116.88,62.44 L117.21,60.05 L118.63,58.95 C121.11,57.78 122.64,58.08 124.75,55.75 C125.82,54.56 126.72,53.3 127.45,51.98"
+            },
+            {
+              "stroke": "#151515",
+              "width": 3.54,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 103.58,
+              "taper-start-width": 0.837,
+              "taper-start-ease": -1.0,
+              "taper-end-length": 1.41,
+              "taper-end-width": 0.913
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M127.45,51.98 C130.97,45.61 130.52,37.98 126.52,31.82"
+            },
+            {
+              "stroke": "#151515",
+              "width": 3.93,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 9.26,
+              "taper-start-width": 0.847,
+              "taper-start-ease": -1.0,
+              "taper-end-length": 9.97,
+              "taper-end-width": 0.842,
+              "taper-end-ease": -1.0
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M126.52,31.82 C125.96,30.96 125.33,30.12 124.63,29.33 C123.76,28.33 122.87,27.63 121.63,27.14 C120.37,26.65 118.85,26.5 118.01,25.3 C116.88,23.68 116.44,18.46 116.09,16.43 L110.5,15.81 L79.61,15.8 L70.49,16.29 L62.17,16.26"
+            },
+            {
+              "stroke": "#151515",
+              "width": 3.6,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 2.21,
+              "taper-start-width": 0.906,
+              "taper-start-ease": 0.091,
+              "taper-end-length": 15.05,
+              "taper-end-width": 0.694,
+              "taper-end-ease": -1.0
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M62.17,16.26 L60.51,16.25 L53.44,15.8 L35.5,15.79 L24.5,15.81 L16.75,16.65 C16.83,21.65 16.87,26.65 16.88,31.65"
+            },
+            {
+              "stroke": "#151515",
+              "width": 3.51,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 9.1,
+              "taper-start-width": 0.713,
+              "taper-start-ease": -1.0,
+              "taper-end-length": 8.91,
+              "taper-end-width": 0.857,
+              "taper-end-ease": -1.0
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M16.88,31.65 C16.91,42.6 16.82,53.55 16.79,64.5 L16.79,119.5 L16.79,150.5 L16.79,160.5 L17,165.64 C17.61,168.37 19.79,170.43 21.24,172.74 L21.68,173.71"
+            },
+            {
+              "stroke": "#151515",
+              "width": 3.53,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 30.89,
+              "taper-start-width": 0.838,
+              "taper-start-ease": -1.0
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M21.68,173.71 L23.53,177.75 L26.41,180.57 C29.46,183.17 32.59,185.08 36.51,186.11 C37,186.24 37.49,186.35 37.98,186.44"
+            },
+            {
+              "stroke": "#151515",
+              "width": 4.77,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 2.69,
+              "taper-start-width": 0.727,
+              "taper-start-ease": -0.414,
+              "taper-end-length": 16.81,
+              "taper-end-width": 0.7,
+              "taper-end-ease": -0.999
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M37.98,186.44 C40.08,186.83 42.13,186.87 44.12,186.6"
+            },
+            {
+              "stroke": "#151515",
+              "width": 3.92,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 2.21,
+              "taper-start-width": 0.799,
+              "taper-start-ease": -0.605,
+              "taper-end-length": 2.21,
+              "taper-end-width": 0.799,
+              "taper-end-ease": -0.605
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M44.12,186.6 C48.68,185.99 52.9,183.78 56.55,180.53 C57.84,179.38 59.33,178.32 60.2,176.78 C61.47,174.54 61.33,171.96 61.5,169.5"
+            },
+            {
+              "stroke": "#151515",
+              "width": 4.83,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 18.18,
+              "taper-start-width": 0.689,
+              "taper-start-ease": -0.952,
+              "taper-end-length": 6.66,
+              "taper-end-width": 0.609,
+              "taper-end-ease": -0.164
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M71.5,169.5 C71.79,172.29 71.92,175.29 73.53,177.75 C74.51,179.25 76.13,180.34 77.47,181.49 C80.66,184.21 84.54,185.9 88.56,186.47"
+            },
+            {
+              "stroke": "#151515",
+              "width": 4.76,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 7.63,
+              "taper-start-width": 0.673,
+              "taper-start-ease": -1.0,
+              "taper-end-length": 16.53,
+              "taper-end-width": 0.7,
+              "taper-end-ease": -0.991
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M88.56,186.47 C90.56,186.76 92.6,186.77 94.61,186.49"
+            },
+            {
+              "stroke": "#151515",
+              "width": 3.91,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 2.18,
+              "taper-start-width": 0.801,
+              "taper-start-ease": -0.599,
+              "taper-end-length": 2.18,
+              "taper-end-width": 0.801,
+              "taper-end-ease": -0.599
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M94.61,186.49 C97.73,186.06 100.78,184.94 103.5,183.1 L106.55,180.53 C107.84,179.38 109.33,178.32 110.2,176.78 C111.47,174.54 111.33,171.96 111.5,169.5"
+            },
+            {
+              "stroke": "#151515",
+              "width": 4.83,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 17.88,
+              "taper-start-width": 0.689,
+              "taper-start-ease": -0.952,
+              "taper-end-length": 6.38,
+              "taper-end-width": 0.669,
+              "taper-end-ease": -0.383
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M59,14 L59,15 L60,15 L60,14 L59,14 Z"
+            },
+            {
+              "fill": "#9CC46A"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M56,10 L59,14 L60,14 L60,15 C65.6,17.76 69.35,16.79 75,15 L75,14 L77,10 C73.55,-0.73 59.45,-0.73 56,10 Z"
+            },
+            {
+              "fill": "#626262"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M59,14 L60,14 L60,15"
+            },
+            {
+              "stroke": "#626262",
+              "width": 2.0,
+              "cap": "butt",
+              "join": "round"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M15,24 C15.98,25.43 15.57,25.02 17,26 L17,16 L43,16 C48.33,16 53.95,16.65 59,15 L59,14 L56,14 L15,14 L15,24 Z"
+            },
+            {
+              "path": "M75,14 L75,15 C79.78,16.56 84.96,16 90,16 L117,16 C117,19.58 116.82,22.82 118,26 C119.43,25.02 119.02,25.43 120,24 C118.81,20.81 119,17.6 119,14 L78,14 L75,14 Z"
+            },
+            {
+              "path": "M15,60 L15,170 C17.12,169.97 18.12,170.19 20,171 L22,171 L22,168 L17,168 L17,58 C15.57,58.98 15.98,58.57 15,60 Z"
+            },
+            {
+              "path": "M112,168 L112,171 L114,171 C115.47,170.45 116.29,170.23 118,170 C120.53,162.23 119,150.38 119,142 L119,86 C119,78.43 117.51,66.71 120,60 C119.02,58.57 119.43,58.98 118,58 C115.48,64.77 117,83.67 117,92 L117,168 L112,168 Z"
+            },
+            {
+              "path": "M62,168 C62.23,169.71 62.45,170.53 63,172 L64,170 C66.42,170.04 67.91,170.22 70,171 L72,171 L72,168 L62,168 Z"
+            },
+            {
+              "fill": "#FFFFFF"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M59,15 L59,14"
+            },
+            {
+              "stroke": "#FFFFFF",
+              "width": 2.0,
+              "cap": "butt",
+              "join": "round"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M22,168 L22,171 L20,171 C20.86,180.04 28.93,187.16 37.97,188.03 L41.89,188.82 C51.67,187.62 61.11,182.25 63,172 C62.45,170.53 62.23,169.71 62,168 L22,168 Z"
+            },
+            {
+              "path": "M72,168 L72,171 L70,171 C71.03,181.82 81.09,187.59 91.11,188.82 C94.16,189.19 101.92,186.36 104.64,184.64 C109.63,181.46 111.92,176.22 114,171 L112,171 L112,168 L72,168 Z"
+            },
+            {
+              "fill": "#8A9A7A"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M63,172 C62.45,170.53 62.23,169.71 62,168"
+            },
+            {
+              "path": "M22,168 L22,171 L20,171"
+            },
+            {
+              "path": "M114,171 L112,171 L112,168"
+            },
+            {
+              "path": "M72,168 L72,171 L70,171"
+            },
+            {
+              "stroke": "#8A9A7A",
+              "width": 2.0,
+              "cap": "butt",
+              "join": "round"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M56,10 C55.44,11.93 55.39,11.86 56,14 L59,14 L56,10 Z"
+            },
+            {
+              "path": "M77,10 L75,14 L78,14 C77.77,12.29 77.55,11.47 77,10 Z"
+            },
+            {
+              "path": "M59,15 C53.95,16.65 48.33,16 43,16 L17,16 L17,26 C15.57,25.02 15.98,25.43 15,24 C-1.58,30.71 -2.01,56.86 15,60 C15.98,58.57 15.57,58.98 17,58 L17,168 L22,168 L62,168 L72,168 L112,168 L117,168 L117,92 C117,83.67 115.48,64.77 118,58 C119.43,58.98 119.02,58.57 120,60 C130.6,56.6 134.39,42.94 129.61,33.39 C127.46,29.12 123.83,26.58 120,24 C119.02,25.43 119.43,25.02 118,26 C116.82,22.82 117,19.58 117,16 L90,16 C84.96,16 79.78,16.56 75,15 C69.35,16.79 65.6,17.76 60,15 L59,15 Z"
+            },
+            {
+              "fill": "#6A5AA0"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M56,14 L59,14 L56,10"
+            },
+            {
+              "path": "M77,10 L75,14 L78,14"
+            },
+            {
+              "path": "M15,60 C15.98,58.57 15.57,58.98 17,58 L17,168 L22,168"
+            },
+            {
+              "path": "M112,168 L117,168 L117,92 C117,83.67 115.48,64.77 118,58 C119.43,58.98 119.02,58.57 120,60"
+            },
+            {
+              "path": "M120,24 C119.02,25.43 119.43,25.02 118,26 C116.82,22.82 117,19.58 117,16 L90,16 C84.96,16 79.78,16.56 75,15"
+            },
+            {
+              "path": "M59,15 C53.95,16.65 48.33,16 43,16 L17,16 L17,26 C15.57,25.02 15.98,25.43 15,24"
+            },
+            {
+              "stroke": "#6A5AA0",
+              "width": 2.0,
+              "cap": "butt",
+              "join": "round"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "thigh-left",
+      "parent": "bone-thigh-left",
+      "position": [
+        0,
+        0
+      ],
+      "anchor": [
+        23.5,
+        -3.5
+      ],
+      "rotate": -90.0,
+      "shapes": [
+        {
+          "group": [
+            {
+              "path": "M4.29,2.26 L4.29,53.5 L4.26,64.5 C4.07,68.03 2.95,70.88 3.95,74.49 L5.53,78.75 L9.47,82.52 C12.16,84.95 14.68,86.54 17.7,87.35"
+            },
+            {
+              "stroke": "#151515",
+              "width": 3.89,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 75.34,
+              "taper-start-width": 0.596,
+              "taper-start-ease": -1.0,
+              "taper-end-length": 12.12,
+              "taper-end-width": 0.848,
+              "taper-end-ease": 0.141
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M17.7,87.35 C19.17,87.74 20.76,87.95 22.53,87.99 C24.92,88.04 27.31,87.88 29.59,87.28"
+            },
+            {
+              "stroke": "#151515",
+              "width": 4.03,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 2.44,
+              "taper-start-width": 0.808,
+              "taper-start-ease": -1.0,
+              "taper-end-length": 2.44,
+              "taper-end-width": 0.808,
+              "taper-end-ease": -1.0
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M29.59,87.28 C31.32,86.83 32.97,86.14 34.5,85.1 L38.55,81.54 C40.15,80.08 41.89,78.84 42.67,76.74 C43.14,75.48 43.43,74.22 43.6,72.96"
+            },
+            {
+              "stroke": "#151515",
+              "width": 4.84,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 15.47,
+              "taper-start-width": 0.7,
+              "taper-start-ease": -0.884,
+              "taper-end-length": 3.75,
+              "taper-end-width": 0.68
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M43.6,72.96 C43.97,70.18 43.78,67.37 43.72,64.5 L43.71,52.5 L43.71,3.26"
+            },
+            {
+              "stroke": "#151515",
+              "width": 3.32,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-end-length": 64.64,
+              "taper-end-width": 0.715,
+              "taper-end-ease": -1.0
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M2,67 L3.82,65.79 L4,50 L4,2 L2.53,2.55 L2,19 L2,67 Z"
+            },
+            {
+              "path": "M44,3 L44,50 L44.18,65.79 L46,67 L46,20 L45.47,3.55 L44,3 Z"
+            },
+            {
+              "fill": "#FFFFFF"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M4,2 L4,50 L3.82,65.79 L2,67 L2.67,76.33 C13.19,99.05 44.99,92 46,67 L44.18,65.79 L44,50 L44,3 C31.05,0.85 17.19,2 4,2 Z"
+            },
+            {
+              "fill": "#8A9A7A"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M46,67 L44.18,65.79 L44,50 L44,3"
+            },
+            {
+              "path": "M4,2 L4,50 L3.82,65.79 L2,67"
+            },
+            {
+              "stroke": "#8A9A7A",
+              "width": 2.0,
+              "cap": "butt",
+              "join": "round"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shin-left",
+      "parent": "bone-shin-left",
+      "position": [
+        0,
+        0
+      ],
+      "anchor": [
+        24.5,
+        2.5
+      ],
+      "rotate": -90.0,
+      "shapes": [
+        {
+          "group": [
+            {
+              "path": "M5.29,2.26 L5.29,56.5 L5.21,67.56 C4.8,70.44 2.84,71.13 3.52,74.47 C4.46,79.03 6.29,83.99 9.65,87.35 C13.17,90.88 19.52,93.48 24.5,93.48 C24.55,93.48 24.61,93.48 24.66,93.48"
+            },
+            {
+              "stroke": "#151515",
+              "width": 3.53,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 74.14,
+              "taper-start-width": 0.67,
+              "taper-start-ease": -1.0,
+              "taper-end-length": 2.68,
+              "taper-end-width": 0.847,
+              "taper-end-ease": -0.77
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M24.66,93.48 C31.52,93.4 39.78,88.69 43.19,82.76 C44.38,80.68 44.77,77.8 45.2,75.46 C45.72,72.66 44.94,70.3 44.75,67.54 L44.71,53.5 L44.71,2.26"
+            },
+            {
+              "stroke": "#151515",
+              "width": 3.78,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 3.13,
+              "taper-start-width": 0.792,
+              "taper-start-ease": -0.854,
+              "taper-end-length": 77.81,
+              "taper-end-width": 0.62,
+              "taper-end-ease": -1.0
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M3,70 L4.82,68.79 L5,52 L5,2 L3.18,3.18 L3,20 L3,70 Z"
+            },
+            {
+              "path": "M45,2 L45,52 L45.18,68.79 L47,70 L47,20 L46.82,3.18 L45,2 Z"
+            },
+            {
+              "fill": "#FFFFFF"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M5,2 L5,52 L4.82,68.79 L3,70 C-0.97,80.68 9.81,94.12 21.04,94.96 C37.62,96.22 47,86.03 47,70 L45.18,68.79 L45,52 L45,2 L5,2 Z"
+            },
+            {
+              "fill": "#8A9A7A"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M47,70 L45.18,68.79 L45,52 L45,2"
+            },
+            {
+              "path": "M5,2 L5,52 L4.82,68.79 L3,70"
+            },
+            {
+              "stroke": "#8A9A7A",
+              "width": 2.0,
+              "cap": "butt",
+              "join": "round"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "foot-left",
+      "parent": "bone-foot-left",
+      "position": [
+        0,
+        0
+      ],
+      "anchor": [
+        58.5,
+        4.5
+      ],
+      "rotate": -162.8,
+      "shapes": [
+        {
+          "group": [
+            {
+              "path": "M64.48,30.21 L22.5,30.21 L9.51,30.21 C7.75,30.21 5.66,30.29 4.52,28.66 C3.23,26.81 3.79,23.63 3.79,21.5 L3.79,3.79 L4.69,4.29 L9.49,3.79 L22.5,3.79 L39.5,3.66 L50.5,3.87 L71.5,3.89 L78.53,4.57 L79.19,10.5 L79.19,22.5 L78.35,30.21 L64.48,30.21"
+            },
+            {
+              "stroke": "#151515",
+              "width": 3.53,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 39.42,
+              "taper-start-width": 0.929,
+              "taper-start-ease": -1.0,
+              "taper-end-length": 3.28,
+              "taper-end-width": 0.91,
+              "taper-end-ease": -0.316
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M39,2 L39,4 L79,4 L79,2 L39,2 Z"
+            },
+            {
+              "fill": "#8A9A7A"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M79,2 L79,4 L79,30 L4,30 L4,4 L39,4 L39,2 L2,2 L2,32 L81,32 L81,11 L80.47,2.55 L79,2 Z"
+            },
+            {
+              "fill": "#FFFFFF"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M39,4 L39,2"
+            },
+            {
+              "path": "M79,2 L79,4"
+            },
+            {
+              "stroke": "#FFFFFF",
+              "width": 2.0,
+              "cap": "butt",
+              "join": "round"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M79,4 L39,4 L4,4 L4,30 L79,30 L79,4 Z"
+            },
+            {
+              "fill": "#9CC46A"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "thigh-right",
+      "parent": "bone-thigh-right",
+      "position": [
+        0,
+        0
+      ],
+      "anchor": [
+        23.5,
+        -3.5
+      ],
+      "rotate": -90.0,
+      "shapes": [
+        {
+          "group": [
+            {
+              "path": "M4.29,2.26 L4.29,53.5 L4.26,64.5 C4.07,68.03 2.95,70.88 3.95,74.49 L5.53,78.75 L9.47,82.52 C12.16,84.95 14.68,86.54 17.71,87.35"
+            },
+            {
+              "stroke": "#151515",
+              "width": 3.89,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 75.34,
+              "taper-start-width": 0.596,
+              "taper-start-ease": -1.0,
+              "taper-end-length": 12.12,
+              "taper-end-width": 0.848,
+              "taper-end-ease": 0.141
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M17.71,87.35 C19.17,87.74 20.76,87.95 22.53,87.99 C24.92,88.04 27.32,87.88 29.6,87.28"
+            },
+            {
+              "stroke": "#151515",
+              "width": 4.03,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 2.44,
+              "taper-start-width": 0.808,
+              "taper-start-ease": -1.0,
+              "taper-end-length": 2.44,
+              "taper-end-width": 0.808,
+              "taper-end-ease": -1.0
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M29.6,87.28 C31.32,86.83 32.97,86.14 34.5,85.1 L38.55,81.54 C40.15,80.08 41.89,78.84 42.67,76.74 C43.14,75.48 43.43,74.22 43.6,72.95"
+            },
+            {
+              "stroke": "#151515",
+              "width": 4.84,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 15.47,
+              "taper-start-width": 0.7,
+              "taper-start-ease": -0.884,
+              "taper-end-length": 3.75,
+              "taper-end-width": 0.68
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M43.6,72.95 C43.97,70.17 43.78,67.37 43.72,64.5 L43.71,52.5 L43.71,2.26"
+            },
+            {
+              "stroke": "#151515",
+              "width": 3.32,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-end-length": 65.61,
+              "taper-end-width": 0.716,
+              "taper-end-ease": -1.0
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M2,67 L3.82,65.79 L4,50 L4,2 L2.53,2.55 L2,19 L2,67 Z"
+            },
+            {
+              "path": "M44,2 L44,50 L44.18,65.79 L46,67 L46,19 L45.47,2.55 L44,2 Z"
+            },
+            {
+              "fill": "#FFFFFF"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M4,2 L4,50 L3.82,65.79 L2,67 L2.67,76.33 C13.19,99.05 44.99,92 46,67 L44.18,65.79 L44,50 L44,2 L4,2 Z"
+            },
+            {
+              "fill": "#8A9A7A"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M46,67 L44.18,65.79 L44,50 L44,2"
+            },
+            {
+              "path": "M4,2 L4,50 L3.82,65.79 L2,67"
+            },
+            {
+              "stroke": "#8A9A7A",
+              "width": 2.0,
+              "cap": "butt",
+              "join": "round"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shin-right",
+      "parent": "bone-shin-right",
+      "position": [
+        0,
+        0
+      ],
+      "anchor": [
+        23.5,
+        2.5
+      ],
+      "rotate": -89.18,
+      "shapes": [
+        {
+          "group": [
+            {
+              "path": "M4.29,2.26 L4.29,54.5 L4.24,66.5 L3.69,74.47 L5,80.66 C5.56,82.68 6.73,84 8.07,85.56 C11.98,90.13 18.21,93.42 24.34,93.48"
+            },
+            {
+              "stroke": "#151515",
+              "width": 3.81,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 77.34,
+              "taper-start-width": 0.619,
+              "taper-start-ease": -1.0,
+              "taper-end-length": 3.13,
+              "taper-end-width": 0.787,
+              "taper-end-ease": -0.902
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M24.34,93.48 C24.39,93.48 24.45,93.48 24.5,93.48 C29.48,93.48 35.83,90.88 39.35,87.35 C42.72,83.99 44.54,79.03 45.48,74.47 C46.17,71.13 44.31,70.46 43.83,67.57 L43.71,56.5 L43.71,2.26"
+            },
+            {
+              "stroke": "#151515",
+              "width": 3.53,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 2.68,
+              "taper-start-width": 0.847,
+              "taper-start-ease": -0.77,
+              "taper-end-length": 74.11,
+              "taper-end-width": 0.67,
+              "taper-end-ease": -1.0
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M4.5,70.5 L7.5,71.2 L13.48,70.58 L17.46,70.5"
+            },
+            {
+              "stroke": "#151515",
+              "width": 1.76,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-end-length": 6.12,
+              "taper-end-width": 0.392,
+              "taper-end-ease": -1.0
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M4,72 L4,73 L5,72 L4,72 Z"
+            },
+            {
+              "fill": "#9CC46A"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M2,73 L4,73 L4,72 L4,2 L2.18,3.18 L2,21 L2,73 Z"
+            },
+            {
+              "path": "M44,2 L44,52 L44.18,68.79 L46,70 L46,20 L45.82,3.18 L44,2 Z"
+            },
+            {
+              "fill": "#FFFFFF"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M4,2 L4,72 L5,72 L4,73 L2,73 C2.56,86.67 14.8,97.61 28.86,94.86 C39.52,92.76 50.06,80.94 46,70 L44.18,68.79 L44,52 L44,2 L4,2 Z"
+            },
+            {
+              "fill": "#8A9A7A"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M46,70 L44.18,68.79 L44,52 L44,2"
+            },
+            {
+              "path": "M4,2 L4,72 L5,72 L4,73 L2,73"
+            },
+            {
+              "stroke": "#8A9A7A",
+              "width": 2.0,
+              "cap": "butt",
+              "join": "round"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "foot-right",
+      "parent": "bone-foot-right",
+      "position": [
+        0,
+        0
+      ],
+      "anchor": [
+        24.5,
+        4.5
+      ],
+      "rotate": -17.2,
+      "shapes": [
+        {
+          "group": [
+            {
+              "path": "M79.19,10.7 L79.19,22.5 L78.35,30.21 L22.5,30.21 L9.51,30.21 C7.75,30.21 5.66,30.29 4.52,28.66 C3.23,26.81 3.79,23.63 3.79,21.5 L3.79,5.5 L4.71,5.71 L10.48,5.26 C12.26,4.78 13.57,3.93 15.48,3.87 L39.5,3.85 C45.83,3.7 52.16,3.79 58.5,3.79 L71.5,3.81 L78.53,4.58 L79.19,10.5 L79.19,10.7"
+            },
+            {
+              "stroke": "#151515",
+              "width": 3.53,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 24.01,
+              "taper-start-width": 0.926,
+              "taper-start-ease": -1.0,
+              "taper-end-length": 28.4,
+              "taper-end-width": 0.922,
+              "taper-end-ease": 0.508
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M12,4 L44,4 L44,2 C33.68,2 21.56,0.4 12,4 Z"
+            },
+            {
+              "fill": "#8A9A7A"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M44,2 L44,4 L79,4 L79,30 L4,30 L4,5 L2.53,5.55 L2,14 L2,32 L81,32 L81,2 L44,2 Z"
+            },
+            {
+              "fill": "#FFFFFF"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M44,2 L44,4"
+            },
+            {
+              "stroke": "#FFFFFF",
+              "width": 2.0,
+              "cap": "butt",
+              "join": "round"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M4,5 L4,30 L79,30 L79,4 L44,4 L12,4 C9.05,4.01 6.77,4.1 4,5 Z"
+            },
+            {
+              "fill": "#9CC46A"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M4,5 L4,30 L79,30 L79,4 L44,4 L12,4"
+            },
+            {
+              "stroke": "#9CC46A",
+              "width": 2.0,
+              "cap": "butt",
+              "join": "round"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "upper-arm-left",
+      "parent": "bone-upper-arm-left",
+      "position": [
+        0,
+        0
+      ],
+      "anchor": [
+        70.5,
+        20.5
+      ],
+      "rotate": -180.0,
+      "shapes": [
+        {
+          "group": [
+            {
+              "path": "M62.25,3.79 L29.5,3.79 C24.45,3.79 16.8,3.21 12.24,5.45 C8.92,7.08 5.69,11.81 4.55,15.56"
+            },
+            {
+              "stroke": "#151515",
+              "width": 4.39,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 49.62,
+              "taper-start-width": 0.771,
+              "taper-start-ease": -1.0,
+              "taper-end-length": 9.91,
+              "taper-end-width": 0.789,
+              "taper-end-ease": -0.932
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M4.55,15.56 C4.45,15.88 4.37,16.18 4.31,16.48 L4.01,21.47 C4.04,22.91 4.27,24.21 4.66,25.45"
+            },
+            {
+              "stroke": "#151515",
+              "width": 4.09,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 2.23,
+              "taper-start-width": 0.838,
+              "taper-start-ease": -0.352,
+              "taper-end-length": 2.23,
+              "taper-end-width": 0.838,
+              "taper-end-ease": -0.352
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M4.66,25.45 C5.21,27.2 6.08,28.82 7.15,30.52 L9.3,33.46 C10.71,34.76 12.69,35.52 14.51,36.05 C17.13,36.81 19.83,36.38 22.5,36.25 L29.5,36.21 L62.25,36.21"
+            },
+            {
+              "stroke": "#151515",
+              "width": 4.04,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 8.31,
+              "taper-start-width": 0.854,
+              "taper-start-ease": -0.686,
+              "taper-end-length": 52.12,
+              "taper-end-width": 0.836,
+              "taper-end-ease": -1.0
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M21,2 L21.55,3.47 L33,4 L63,4 L62.45,2.53 L51,2 L21,2 Z"
+            },
+            {
+              "path": "M21,38 L51,38 L62.45,37.47 L63,36 L33,36 L21.55,36.53 L21,38 Z"
+            },
+            {
+              "fill": "#FFFFFF"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M21,38 L21.55,36.53 L33,36 L63,36 L63,4 L33,4 L21.55,3.47 L21,2 C0.73,2.82 -5.67,28.76 12.67,37.33 L21,38 Z"
+            },
+            {
+              "fill": "#6A5AA0"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M63,4 L33,4 L21.55,3.47 L21,2"
+            },
+            {
+              "path": "M21,38 L21.55,36.53 L33,36 L63,36"
+            },
+            {
+              "stroke": "#6A5AA0",
+              "width": 2.0,
+              "cap": "butt",
+              "join": "round"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "forearm-left",
+      "parent": "bone-forearm-left",
+      "position": [
+        0,
+        0
+      ],
+      "anchor": [
+        70.5,
+        20.5
+      ],
+      "rotate": -180.0,
+      "shapes": [
+        {
+          "group": [
+            {
+              "path": "M70.25,3.79 L34.5,3.79 L25.58,3.79 C22.34,3.71 20.87,2.98 17.49,3.81 C9.62,5.74 3.52,12.11 3.52,20.5 C3.52,28.16 9.1,35.18 16.54,36.99 C18.13,37.38 19.87,37.87 21.51,37.52 L25.49,36.33 L31.5,36.21 L70.25,36.21"
+            },
+            {
+              "stroke": "#151515",
+              "width": 3.64,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-end-length": 152.85,
+              "taper-end-width": 0.951,
+              "taper-end-ease": -1.0
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M24,2 L24.55,3.47 L37,4 L71,4 L70.45,2.53 L58,2 L24,2 Z"
+            },
+            {
+              "path": "M24,38 L58,38 L70.45,37.47 L71,36 L37,36 L24.55,36.53 L24,38 Z"
+            },
+            {
+              "fill": "#FFFFFF"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M24,38 L24.55,36.53 L37,36 L71,36 L71,4 L37,4 L24.55,3.47 L24,2 L16.14,2.14 C9.75,3.42 3.42,9.75 2.14,16.14 C-0.4,28.91 10.82,42.3 24,38 Z"
+            },
+            {
+              "fill": "#6A5AA0"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M71,4 L37,4 L24.55,3.47 L24,2"
+            },
+            {
+              "path": "M24,38 L24.55,36.53 L37,36 L71,36"
+            },
+            {
+              "stroke": "#6A5AA0",
+              "width": 2.0,
+              "cap": "butt",
+              "join": "round"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hand-left",
+      "parent": "bone-hand-left",
+      "position": [
+        0,
+        0
+      ],
+      "anchor": [
+        37.5,
+        26.5
+      ],
+      "rotate": -180.0,
+      "shapes": [
+        {
+          "group": [
+            {
+              "path": "M19.52,48.21 L14.5,48.21 C12.16,48.21 7.25,48.81 5.35,47.48 C3.6,46.26 3.58,42.43 3.69,39.39"
+            },
+            {
+              "stroke": "#151515",
+              "width": 4.6,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 6.53,
+              "taper-start-width": 0.75,
+              "taper-start-ease": -1.0,
+              "taper-end-length": 14.49,
+              "taper-end-width": 0.758,
+              "taper-end-ease": -1.0
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M3.69,39.39 C3.73,38.26 3.79,37.23 3.79,36.5 L3.79,7.13"
+            },
+            {
+              "stroke": "#151515",
+              "width": 4.2,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 23.94,
+              "taper-start-width": 0.813,
+              "taper-start-ease": -1.0,
+              "taper-end-length": 5.66,
+              "taper-end-width": 0.83,
+              "taper-end-ease": -1.0
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M3.79,7.13 L3.79,3.79 L4.7,4.29 L8.48,3.82 L14.5,3.79 L30.5,3.82 L37.86,4.61 L37.71,6.53 L38.59,10.53 L38.22,14.56 L38.21,31.5 L38.26,38.41 L38.61,42.53 L37.65,46.53 C37.15,49.45 38.07,44.92 38,48.21 L19.52,48.21"
+            },
+            {
+              "stroke": "#151515",
+              "width": 4.08,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 74.62,
+              "taper-start-width": 0.841,
+              "taper-start-ease": -1.0,
+              "taper-end-length": 23.48,
+              "taper-end-width": 0.838,
+              "taper-end-ease": -1.0
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M38,10 L38,42 L41,42 L41,10 L38,10 Z"
+            },
+            {
+              "fill": "#6A5AA0"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M41,42 L38,42 L38,48 L4,48 L4,4 L38,4 L38,10 L41,10 L40,3 C32.25,0.47 11.24,2 2,2 L2,50 L39.6,50 L41,42 Z"
+            },
+            {
+              "fill": "#FFFFFF"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M38,10 L41,10"
+            },
+            {
+              "path": "M41,42 L38,42"
+            },
+            {
+              "stroke": "#FFFFFF",
+              "width": 2.0,
+              "cap": "butt",
+              "join": "round"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M38,42 L38,10 L38,4 L4,4 L4,48 L38,48 L38,42 Z"
+            },
+            {
+              "fill": "#3E6B2A"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "upper-arm-right",
+      "parent": "bone-upper-arm-right",
+      "position": [
+        0,
+        0
+      ],
+      "anchor": [
+        -6.5,
+        20.5
+      ],
+      "rotate": -0.0,
+      "shapes": [
+        {
+          "group": [
+            {
+              "path": "M2.75,3.79 L35.5,3.79 C40.46,3.79 47.23,3.22 51.76,5.45 C54.76,6.92 57.8,11.07 59.17,14.63"
+            },
+            {
+              "stroke": "#151515",
+              "width": 4.41,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 48.6,
+              "taper-start-width": 0.768,
+              "taper-start-ease": -1.0,
+              "taper-end-length": 8.96,
+              "taper-end-width": 0.796,
+              "taper-end-ease": -0.965
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M59.17,14.63 C59.43,15.28 59.62,15.91 59.75,16.51 L59.98,22.5 C59.84,25.91 57.19,31.15 54.7,33.46 C53.29,34.76 51.31,35.52 49.49,36.05 C46.87,36.81 44.17,36.38 41.5,36.25 L34.5,36.21 L2.75,36.21"
+            },
+            {
+              "stroke": "#151515",
+              "width": 3.97,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 2.65,
+              "taper-start-width": 0.862,
+              "taper-start-ease": -0.398,
+              "taper-end-length": 65.02,
+              "taper-end-width": 0.87,
+              "taper-end-ease": -1.0
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M2,4 L31,4 L42.45,3.47 L43,2 L14,2 L2.55,2.53 L2,4 Z"
+            },
+            {
+              "path": "M2,36 L2.55,37.47 L14,38 L43,38 L42.45,36.53 L31,36 L2,36 Z"
+            },
+            {
+              "fill": "#FFFFFF"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M43,2 L42.45,3.47 L31,4 L2,4 L2,36 L31,36 L42.45,36.53 L43,38 L51.33,37.33 C69.67,28.76 63.27,2.82 43,2 Z"
+            },
+            {
+              "fill": "#6A5AA0"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M2,36 L31,36 L42.45,36.53 L43,38"
+            },
+            {
+              "path": "M43,2 L42.45,3.47 L31,4 L2,4"
+            },
+            {
+              "stroke": "#6A5AA0",
+              "width": 2.0,
+              "cap": "butt",
+              "join": "round"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "forearm-right",
+      "parent": "bone-forearm-right",
+      "position": [
+        0,
+        0
+      ],
+      "anchor": [
+        2.5,
+        20.5
+      ],
+      "rotate": -0.0,
+      "shapes": [
+        {
+          "group": [
+            {
+              "path": "M2.75,3.79 L38.5,3.79 L47.42,3.76 C50.55,3.63 52.3,3.02 55.51,3.81 C63.37,5.74 69.46,12.09 69.48,20.46"
+            },
+            {
+              "stroke": "#151515",
+              "width": 3.5,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-end-length": 2.45,
+              "taper-end-width": 0.86,
+              "taper-end-ease": -0.875
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M69.48,20.46 C69.48,20.48 69.48,20.49 69.48,20.5 C69.48,28.16 63.9,35.18 56.46,36.99 C54.88,37.37 53.12,37.88 51.49,37.5 L47.52,36.28 L41.5,36.21 L2.75,36.21"
+            },
+            {
+              "stroke": "#151515",
+              "width": 3.56,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 2.52,
+              "taper-start-width": 0.845,
+              "taper-start-ease": -1.0
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M2,4 L37,4 L49.45,3.47 L50,2 L15,2 L2.55,2.53 L2,4 Z"
+            },
+            {
+              "path": "M2,36 L2.55,37.47 L15,38 L50,38 L49.45,36.53 L37,36 L2,36 Z"
+            },
+            {
+              "fill": "#FFFFFF"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M50,2 L49.45,3.47 L37,4 L2,4 L2,36 L37,36 L49.45,36.53 L50,38 C62.65,42.7 73.2,27.92 70.86,16.14 C69.58,9.75 63.25,3.42 56.86,2.14 L50,2 Z"
+            },
+            {
+              "fill": "#6A5AA0"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M2,36 L37,36 L49.45,36.53 L50,38"
+            },
+            {
+              "path": "M50,2 L49.45,3.47 L37,4 L2,4"
+            },
+            {
+              "stroke": "#6A5AA0",
+              "width": 2.0,
+              "cap": "butt",
+              "join": "round"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hand-right",
+      "parent": "bone-hand-right",
+      "position": [
+        0,
+        0
+      ],
+      "anchor": [
+        4.5,
+        26.5
+      ],
+      "rotate": -0.0,
+      "shapes": [
+        {
+          "group": [
+            {
+              "path": "M2,3 L2.55,4.47 C5,6.72 5.52,3.23 6,2 L2,3 Z"
+            },
+            {
+              "fill": "#151515"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M12.73,3.67 C14.58,3.7 16.37,3.79 17.5,3.79 L30.5,3.82 L37.53,4.58 L38.18,10.5 L38.21,25.5 L38.18,40.5 L37.65,45.43"
+            },
+            {
+              "stroke": "#151515",
+              "width": 3.99,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 18.01,
+              "taper-start-width": 0.863,
+              "taper-start-ease": -1.0,
+              "taper-end-length": 46.72,
+              "taper-end-width": 0.86,
+              "taper-end-ease": -1.0
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M37.65,45.43 L37.35,48.21 L14.5,48.21 C12.16,48.21 7.25,48.81 5.35,47.48 C2.57,45.54 3.79,39.43 3.79,36.5 L3.79,14.5 C3.77,11.82 3.5,9.18 3.5,6.5 L6.46,4.23 C7.7,3.7 10.27,3.63 12.73,3.67"
+            },
+            {
+              "stroke": "#151515",
+              "width": 3.91,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 66.22,
+              "taper-start-width": 0.882,
+              "taper-start-ease": -1.0,
+              "taper-end-length": 13.04,
+              "taper-end-width": 0.884,
+              "taper-end-ease": -1.0
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M2,10 L2,42 L4,42 L4,10 L2,10 Z"
+            },
+            {
+              "fill": "#6A5AA0"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M2,10 L4,10 L4,5 C11.8,2.46 29.06,4 38,4 L38,48 L4,48 L4,42 L2,42 L2,50 L40,50 L40,2 L2,2 L2,10 Z"
+            },
+            {
+              "fill": "#FFFFFF"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M4,42 L2,42"
+            },
+            {
+              "path": "M2,10 L4,10"
+            },
+            {
+              "stroke": "#FFFFFF",
+              "width": 2.0,
+              "cap": "butt",
+              "join": "round"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M4,10 L4,42 L4,48 L38,48 L38,4 C29.06,4 11.8,2.46 4,5 L4,10 Z"
+            },
+            {
+              "fill": "#3E6B2A"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "head",
+      "parent": "bone-head",
+      "position": [
+        0,
+        0
+      ],
+      "anchor": [
+        62.5,
+        113.5
+      ],
+      "rotate": 88.96,
+      "shapes": [
+        {
+          "group": [
+            {
+              "path": "M122.8,58.36 C122.76,62.23 122.35,66.13 121.51,69.48 C119.92,75.84 117.47,82 113.58,87.33 C106.46,97.07 96.82,104.69 85.45,108.94 L78.5,110.85 L72.48,112.2 C68.56,112.74 64.45,112.73 60.5,112.61 C53.76,112.41 46.9,111.32 40.55,108.94 C29.39,104.77 20.35,97.68 13.15,88.29 C8.4,82.1 4.98,74.22 3.82,66.47 C2.8,59.69 3,52.1 4.77,45.49 C6.3,39.79 8.64,34.26 11.96,29.36 C20.45,16.84 32.98,8.83 47.5,5.15 L53.52,3.8 C57.44,3.26 61.55,3.27 65.5,3.39 L72.48,3.8 C82.83,5.21 93.39,9.88 101.68,16.15 C107.39,20.47 112.48,26.08 115.9,32.4 C118.65,37.46 120.95,42.83 122,48.53 C122.55,51.53 122.82,54.94 122.8,58.36 Z"
+            },
+            {
+              "stroke": "#151515",
+              "width": 3.03,
+              "cap": "round",
+              "join": "round",
+              "taper-units": "px",
+              "taper-start-length": 8.24,
+              "taper-start-width": 0.843
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M57,114 L69,114 C65.18,112.58 60.82,112.58 57,114 Z"
+            },
+            {
+              "fill": "#626262"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M55,114 C50.98,111.16 45.96,111.3 41.37,109.63 C31.65,106.12 18.92,97.31 13.36,88.64 C9.3,82.31 5.61,75.3 4.14,67.86 L4,57 L4.14,48.14 C8.18,27.6 25.58,10.36 45.86,5.86 L53.04,4.04 C67.16,2.97 81.35,4.32 94,11 C120.29,24.89 132.05,58.61 115.64,84.64 C108.28,96.31 97.71,103.6 85.33,109.33 C80.88,111.39 75.63,110.72 72,114 L85.63,110.63 C94.87,107.29 105.04,100.92 111.22,93.22 C115.81,87.51 119.73,80.96 121.89,73.89 C123.66,68.12 124,63.04 124,57 C124,27.21 100.35,7.54 72.86,2.14 L54.04,2.04 C47.42,2.54 40.21,5.39 34.33,8.33 C8.42,21.32 -5.69,49.39 5.36,77.64 C13.55,98.55 33.75,110.46 55,114 Z"
+            },
+            {
+              "fill": "#FFFFFF"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M55,114 L57,114 C60.82,112.58 65.18,112.58 69,114 L72,114 C75.63,110.72 80.88,111.39 85.33,109.33 C97.71,103.6 108.28,96.31 115.64,84.64 C132.05,58.61 120.29,24.89 94,11 C81.35,4.32 67.16,2.97 53.04,4.04 L45.86,5.86 C25.58,10.36 8.18,27.6 4.14,48.14 L4,57 L4.14,67.86 C5.61,75.3 9.3,82.31 13.36,88.64 C18.92,97.31 31.65,106.12 41.37,109.63 C45.96,111.3 50.98,111.16 55,114 Z"
+            },
+            {
+              "fill": "#9CC46A"
+            }
+          ]
+        },
+        {
+          "group": [
+            {
+              "path": "M57,114 C60.82,112.58 65.18,112.58 69,114"
+            },
+            {
+              "path": "M72,114 C75.63,110.72 80.88,111.39 85.33,109.33 C97.71,103.6 108.28,96.31 115.64,84.64 C132.05,58.61 120.29,24.89 94,11 C81.35,4.32 67.16,2.97 53.04,4.04 L45.86,5.86 C25.58,10.36 8.18,27.6 4.14,48.14 L4,57 L4.14,67.86 C5.61,75.3 9.3,82.31 13.36,88.64 C18.92,97.31 31.65,106.12 41.37,109.63 C45.96,111.3 50.98,111.16 55,114"
+            },
+            {
+              "stroke": "#9CC46A",
+              "width": 2.0,
+              "cap": "butt",
+              "join": "round"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

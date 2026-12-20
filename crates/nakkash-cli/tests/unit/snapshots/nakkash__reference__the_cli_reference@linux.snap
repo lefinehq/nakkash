@@ -1,0 +1,4178 @@
+---
+source: crates/nakkash-cli/src/../tests/unit/reference.rs
+expression: text
+---
+{
+  "name": "nakkash",
+  "path": "nakkash",
+  "usage": "Usage: nakkash [OPTIONS] <COMMAND>",
+  "about": "Check, query, edit and render nakkash scenes, and inspect `.aep` projects",
+  "long_about": null,
+  "args": [
+    {
+      "id": "log",
+      "long": "log",
+      "short": null,
+      "value_names": [
+        "LEVEL"
+      ],
+      "positional": false,
+      "takes_value": true,
+      "repeatable": false,
+      "required": false,
+      "global": true,
+      "defaults": [
+        "off"
+      ],
+      "possible_values": [],
+      "conflicts_with": [],
+      "help": "Log level on stderr: off, error, warn, info, debug or trace. `NAKKASH_LOG` (e.g. `nakkash_query=debug`) overrides it",
+      "long_help": null
+    },
+    {
+      "id": "log_format",
+      "long": "log-format",
+      "short": null,
+      "value_names": [
+        "LOG_FORMAT"
+      ],
+      "positional": false,
+      "takes_value": true,
+      "repeatable": false,
+      "required": false,
+      "global": true,
+      "defaults": [
+        "text"
+      ],
+      "possible_values": [
+        {
+          "name": "text",
+          "help": "One human-readable line per event"
+        },
+        {
+          "name": "json",
+          "help": "One JSON object per line, for machines and agents"
+        }
+      ],
+      "conflicts_with": [],
+      "help": "How log lines are written",
+      "long_help": null
+    },
+    {
+      "id": "timings",
+      "long": "timings",
+      "short": null,
+      "value_names": [
+        "TIMINGS"
+      ],
+      "positional": false,
+      "takes_value": false,
+      "repeatable": false,
+      "required": false,
+      "global": true,
+      "defaults": [
+        "false"
+      ],
+      "possible_values": [],
+      "conflicts_with": [],
+      "help": "Print each step's time to stderr at the end",
+      "long_help": null
+    },
+    {
+      "id": "threads",
+      "long": "threads",
+      "short": null,
+      "value_names": [
+        "N"
+      ],
+      "positional": false,
+      "takes_value": true,
+      "repeatable": false,
+      "required": false,
+      "global": true,
+      "defaults": [],
+      "possible_values": [],
+      "conflicts_with": [],
+      "help": "Draw on at most N threads: when not given, the performance cores on macOS and the processors the process may use elsewhere, capped by `NAKKASH_THREADS`, else `RAYON_NUM_THREADS`, when set. Frames and the rows of each frame share them, so one frame is drawn on all of them. Each thread holds the frame it draws, so fewer take less memory",
+      "long_help": null
+    },
+    {
+      "id": "mem_mib",
+      "long": "mem-mib",
+      "short": null,
+      "value_names": [
+        "N"
+      ],
+      "positional": false,
+      "takes_value": true,
+      "repeatable": false,
+      "required": false,
+      "global": true,
+      "defaults": [],
+      "possible_values": [],
+      "conflicts_with": [],
+      "help": "Hold what a render keeps and works to N MiB: over it, kept drawings and the freed blocks kept for reuse are let go and frames are drawn one at a time, with the same pixels (D90). When not given, a quarter of the machine's memory at most, and below that 4096 or 2048 for each thread, whichever is more (D97)",
+      "long_help": null
+    },
+    {
+      "id": "stats",
+      "long": "stats",
+      "short": null,
+      "value_names": [
+        "STATS"
+      ],
+      "positional": false,
+      "takes_value": false,
+      "repeatable": false,
+      "required": false,
+      "global": true,
+      "defaults": [
+        "false"
+      ],
+      "possible_values": [],
+      "conflicts_with": [],
+      "help": "Print what the command cost to stderr at the end: time, peak memory, the budget and how it was held, the blocks the allocator mapped and kept for reuse, swap, bytes written, and the compared frames a diff, a fidelity run or `frames` drew and reused from a record or from frames drawn since",
+      "long_help": null
+    }
+  ],
+  "commands": [
+    {
+      "name": "check",
+      "path": "nakkash check",
+      "usage": "Usage: nakkash check [OPTIONS] <SCENE>",
+      "about": "Check a scene for problems such as layers leaving the frame, text too faint to read or flashing; exits 1 on errors",
+      "long_about": null,
+      "args": [
+        {
+          "id": "scene",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the scene file",
+          "long_help": null
+        },
+        {
+          "id": "baseline",
+          "long": "baseline",
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "An earlier version of the scene, such as the template before your edits: print only what it does not already have",
+          "long_help": null
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "short": null,
+          "value_names": [
+            "JSON"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "For an instance: print its problems as JSON objects, with what was measured, the limit and a hint, beside the check",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "at",
+      "path": "nakkash at",
+      "usage": "Usage: nakkash at [OPTIONS] <SCENE> <TIME> [IDS]...",
+      "about": "Show where layers are at one moment",
+      "long_about": null,
+      "args": [
+        {
+          "id": "scene",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the scene file",
+          "long_help": null
+        },
+        {
+          "id": "time",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "TIME"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The moment, such as `1.5s` or `45f`",
+          "long_help": null
+        },
+        {
+          "id": "ids",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "IDS"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": true,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Layers to show, by address, such as `title` or `card/title`; every layer at any depth when none are given",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "batch",
+      "path": "nakkash batch",
+      "usage": "Usage: nakkash batch [OPTIONS] <MANIFEST>",
+      "about": "Make every variant of one master: apply each variant's edits through the locks, check it, and render those that pass",
+      "long_about": null,
+      "args": [
+        {
+          "id": "manifest",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "MANIFEST"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the batch file: the master, the output folder and the variants",
+          "long_help": null
+        },
+        {
+          "id": "check",
+          "long": "check",
+          "short": null,
+          "value_names": [
+            "CHECK"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Apply and check every variant, and render none",
+          "long_help": null
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "short": null,
+          "value_names": [
+            "JSON"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Print the outcomes as JSON",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "vary",
+      "path": "nakkash vary",
+      "usage": "Usage: nakkash vary [OPTIONS] <SCENE>",
+      "about": "Make generated variants of a scene along palette, type, content, timing and format, and improve it by the check's repairs: each is checked against the scene and rendered with a sheet of its frames",
+      "long_about": null,
+      "args": [
+        {
+          "id": "scene",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the master scene",
+          "long_help": null
+        },
+        {
+          "id": "spec",
+          "long": "spec",
+          "short": null,
+          "value_names": [
+            "SPEC"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "A spec file: the seed, the count and each axis's settings",
+          "long_help": null
+        },
+        {
+          "id": "seed",
+          "long": "seed",
+          "short": null,
+          "value_names": [
+            "SEED"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The seed every draw starts from; the same seed gives the same variants",
+          "long_help": null
+        },
+        {
+          "id": "count",
+          "long": "count",
+          "short": "n",
+          "value_names": [
+            "COUNT"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "How many variants",
+          "long_help": null
+        },
+        {
+          "id": "axes",
+          "long": "axis",
+          "short": null,
+          "value_names": [
+            "AXIS"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": true,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "An axis, repeatable: `palette[=rotate|analogous|complementary|invert]`, `brand=#0F62FE`, `type[=contrast|same]`, `copy=long|<text>`, `fonts=<dir>`, `rows=<file>`, `timing=15s|450f|67%`, `bpm=120`, `music=<file>`, `pace=snappy|calm`, `format[=9:16|16:9|1:1|4:5|5:4|<w>x<h>]`, `look[=aurora|riso|ember]`, `look-fonts=<dir>`. Given again, an axis offers another choice, and the variants take each axis's choices in turn, so every one is made before any is made twice; `brand`, `fonts`, `look-fonts` add up; `copy`, `rows`, `bpm`, `music` take one value",
+          "long_help": null
+        },
+        {
+          "id": "improve",
+          "long": "improve",
+          "short": null,
+          "value_names": [
+            "IMPROVE"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Apply the check's repairs after the axes, keeping each only when the report is no worse; alone, it improves the scene itself",
+          "long_help": null
+        },
+        {
+          "id": "apart",
+          "long": "apart",
+          "short": null,
+          "value_names": [
+            "APART"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Each variant takes one axis alone, the axes in turn",
+          "long_help": null
+        },
+        {
+          "id": "dry_run",
+          "long": "dry-run",
+          "short": null,
+          "value_names": [
+            "DRY_RUN"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Check every variant, and render none",
+          "long_help": null
+        },
+        {
+          "id": "distance",
+          "long": "distance",
+          "short": null,
+          "value_names": [
+            "DISTANCE"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Measure how far each variant lands from the scene as it looks: the OKLab distance of their palettes and of their pixels",
+          "long_help": null
+        },
+        {
+          "id": "no_check",
+          "long": "no-check",
+          "short": null,
+          "value_names": [
+            "NO_CHECK"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Write each variant's scene and recipe without checking it, to draw stills of first; nothing is gated",
+          "long_help": null
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "short": null,
+          "value_names": [
+            "JSON"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Print the report as JSON",
+          "long_help": null
+        },
+        {
+          "id": "out",
+          "long": "out",
+          "short": null,
+          "value_names": [
+            "OUT"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "vary"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The folder the variants are written to",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "bench",
+      "path": "nakkash bench",
+      "usage": "Usage: nakkash bench [OPTIONS] --agent <AGENT> --out <OUT> <BRIEFS>",
+      "about": "Run an agent on every brief of a set and record what each run cost and what `check` finds in the scene it wrote; scores nothing",
+      "long_about": null,
+      "args": [
+        {
+          "id": "briefs",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "BRIEFS"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The folder of briefs: Markdown files, in a folder per use case",
+          "long_help": null
+        },
+        {
+          "id": "agent",
+          "long": "agent",
+          "short": null,
+          "value_names": [
+            "AGENT"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The agent: a shell command, run in each brief's own folder with the brief on stdin and its path in `NAKKASH_BRIEF`. It writes `scene.json` there; its last line of output may be a JSON object with its `tokens` and `steps`, or `usage` and `num_turns`",
+          "long_help": null
+        },
+        {
+          "id": "out",
+          "long": "out",
+          "short": "o",
+          "value_names": [
+            "OUT"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The folder for the runs: one folder per brief, and `results.jsonl`",
+          "long_help": null
+        },
+        {
+          "id": "timeout",
+          "long": "timeout",
+          "short": null,
+          "value_names": [
+            "TIMEOUT"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "1800"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Seconds an agent may take on one brief before it is stopped",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "roles",
+      "path": "nakkash roles",
+      "usage": "Usage: nakkash roles [OPTIONS] <SCENE>",
+      "about": "List what a scene's layers and slots do, with what each role holds",
+      "long_about": null,
+      "args": [
+        {
+          "id": "scene",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the scene file",
+          "long_help": null
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "short": null,
+          "value_names": [
+            "JSON"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Print them as JSON",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "slots",
+      "path": "nakkash slots",
+      "usage": "Usage: nakkash slots [OPTIONS] <SCENE>",
+      "about": "List the slots of a scene and of its compositions, with how many values follow each",
+      "long_about": null,
+      "args": [
+        {
+          "id": "scene",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the scene file",
+          "long_help": null
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "short": null,
+          "value_names": [
+            "JSON"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Print them as JSON, with the place of each value that follows",
+          "long_help": null
+        },
+        {
+          "id": "coverage",
+          "long": "coverage",
+          "short": null,
+          "value_names": [
+            "COVERAGE"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [
+            "verify"
+          ],
+          "help": "Count the text layers, colours and footage no slot holds, and say where each is",
+          "long_help": null
+        },
+        {
+          "id": "verify",
+          "long": "verify",
+          "short": null,
+          "value_names": [
+            "VERIFY"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Change each slot alone and draw a frame where what follows it shows; report every slot that changes nothing, then change them all and check the scene. Exits 1 when a slot changes nothing",
+          "long_help": null
+        },
+        {
+          "id": "picture",
+          "long": "picture",
+          "short": null,
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The picture `--verify` gives image slots; a test card when not given",
+          "long_help": null
+        },
+        {
+          "id": "clip",
+          "long": "clip",
+          "short": null,
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The clip `--verify` gives video slots; they are not tried without one",
+          "long_help": null
+        },
+        {
+          "id": "mark",
+          "long": "mark",
+          "short": null,
+          "value_names": [
+            "MARK"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Write what `--verify` saw into the scene: `\"seen\": false` on each slot that changes nothing, so variants leave it, and no mark on each that changes the render",
+          "long_help": null
+        },
+        {
+          "id": "as_instance",
+          "long": "as-instance",
+          "short": null,
+          "value_names": [
+            "AS_INSTANCE"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [
+            "verify",
+            "coverage",
+            "json"
+          ],
+          "help": "Print an instance pinned to the scene, by its path and hash, with no values; with `--all`, every current value",
+          "long_help": null
+        },
+        {
+          "id": "all",
+          "long": "all",
+          "short": null,
+          "value_names": [
+            "ALL"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "With `--as-instance`: every slot's current value",
+          "long_help": null
+        },
+        {
+          "id": "out",
+          "long": "out",
+          "short": null,
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "With `--as-instance`: write the instance here, its pin relative to this file's folder",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "compact",
+      "path": "nakkash compact",
+      "usage": "Usage: nakkash compact [OPTIONS] --out <FILE> <SCENE>",
+      "about": "Write a scene in its compact form: repeated effect stacks and animations as styles, repeated curves as eases, values at their defaults left out. The result is read back and written only when it is the same scene (D91)",
+      "long_about": null,
+      "args": [
+        {
+          "id": "scene",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the scene file",
+          "long_help": null
+        },
+        {
+          "id": "out",
+          "long": "out",
+          "short": "o",
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The file to write; may be the scene itself",
+          "long_help": null
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "short": null,
+          "value_names": [
+            "JSON"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Print what was written as JSON",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "split",
+      "path": "nakkash split",
+      "usage": "Usage: nakkash split [OPTIONS] --out <FILE> <SCENE>",
+      "about": "Write a scene with each composition in a file of its own, `comps/<id>.json` beside the scene, so one section can be opened alone; every command reads it as the one scene (D91)",
+      "long_about": null,
+      "args": [
+        {
+          "id": "scene",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the scene file",
+          "long_help": null
+        },
+        {
+          "id": "out",
+          "long": "out",
+          "short": "o",
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The scene file to write; its compositions go in `comps/` beside it",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "flatten",
+      "path": "nakkash flatten",
+      "usage": "Usage: nakkash flatten [OPTIONS] --out <FILE> <SCENE>",
+      "about": "Write a scene whose compositions are in files of their own as one file again (D91)",
+      "long_about": null,
+      "args": [
+        {
+          "id": "scene",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the scene file",
+          "long_help": null
+        },
+        {
+          "id": "out",
+          "long": "out",
+          "short": "o",
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The file to write",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "edit",
+      "path": "nakkash edit",
+      "usage": "Usage: nakkash edit [OPTIONS] <SCENE> <LINES>...",
+      "about": "Apply an edit line such as `card fill=#FF0000`, save the scene and print what the edit added to its check; exits 1 when it added an error",
+      "long_about": null,
+      "args": [
+        {
+          "id": "scene",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the scene file, or an instance of a template",
+          "long_help": null
+        },
+        {
+          "id": "lines",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "LINES"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": true,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "A layer id (or `scene`) followed by `key=value` pairs; several are applied in order. For an instance: `$id=value`, `$id=none`, `$id=$hide` or `look=<name>`, written only when none is refused",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "brief",
+      "path": "nakkash brief",
+      "usage": "Usage: nakkash brief [OPTIONS] <SCENE>",
+      "about": "Print everything an agent may set in a template, measured in its own fonts: rules and locks, sections with their story roles and times, texts with what fits, colours by what they paint, files, choices",
+      "long_about": null,
+      "args": [
+        {
+          "id": "scene",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the template's scene file, or an instance of it",
+          "long_help": null
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "short": null,
+          "value_names": [
+            "JSON"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Print it as JSON",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "migrate",
+      "path": "nakkash migrate",
+      "usage": "Usage: nakkash migrate [OPTIONS] <INSTANCE>",
+      "about": "Pin an instance to its template as it is now: relinked slots under their new ids, values of slots the template lost kept under `stale`, the hash pinned again",
+      "long_about": null,
+      "args": [
+        {
+          "id": "instance",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "INSTANCE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the instance",
+          "long_help": null
+        },
+        {
+          "id": "dry_run",
+          "long": "dry-run",
+          "short": null,
+          "value_names": [
+            "DRY_RUN"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Print what would change and write nothing",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "render",
+      "path": "nakkash render",
+      "usage": "Usage: nakkash render [OPTIONS] <SCENE>",
+      "about": "Draw frames of a scene into a video file, or into PNG files named `frame-00000.png`",
+      "long_about": null,
+      "args": [
+        {
+          "id": "scene",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the scene file",
+          "long_help": null
+        },
+        {
+          "id": "frames",
+          "long": "frames",
+          "short": null,
+          "value_names": [
+            "A-B"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [
+            "frame"
+          ],
+          "help": "The frames to draw, `A-B` with both ends included; all when neither this nor `--frame` is given",
+          "long_help": null
+        },
+        {
+          "id": "frame",
+          "long": "frame",
+          "short": null,
+          "value_names": [
+            "N"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "One frame to draw",
+          "long_help": null
+        },
+        {
+          "id": "out",
+          "long": "out",
+          "short": null,
+          "value_names": [
+            "FILE|DIR"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "A video file, whose extension picks the container (`.mp4`), or else the folder the PNG files are written to, created if missing",
+          "long_help": null
+        },
+        {
+          "id": "digest",
+          "long": "digest",
+          "short": null,
+          "value_names": [
+            "DIGEST"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [
+            "out",
+            "codec",
+            "video_quality",
+            "video_bitrate",
+            "video_size"
+          ],
+          "help": "Write nothing: print each frame's SHA-256, of its RGBA bytes as a PNG would hold them, one line a frame in frame order. For comparing renders bit for bit without wearing a disk",
+          "long_help": null
+        },
+        {
+          "id": "quality",
+          "long": "quality",
+          "short": null,
+          "value_names": [
+            "QUALITY"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "precise"
+          ],
+          "possible_values": [
+            {
+              "name": "precise",
+              "help": "32-bit float compositing: no banding"
+            },
+            {
+              "name": "fast",
+              "help": "8- and 16-bit integer compositing: faster, for previews"
+            }
+          ],
+          "conflicts_with": [],
+          "help": "How colours are computed: `precise` for delivered frames, `fast` for previews",
+          "long_help": null
+        },
+        {
+          "id": "dither",
+          "long": "dither",
+          "short": null,
+          "value_names": [
+            "DITHER"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Round the float canvas to 8 bits through an ordered dither, so a dim gradient shows no steps; off by default, as it moves every such frame by up to a level",
+          "long_help": null
+        },
+        {
+          "id": "codec",
+          "long": "codec",
+          "short": null,
+          "value_names": [
+            "CODEC"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [
+            {
+              "name": "h264",
+              "help": null
+            },
+            {
+              "name": "av1",
+              "help": null
+            }
+          ],
+          "conflicts_with": [],
+          "help": "The codec of a video file; when not given, H.264 where this machine encodes it (the system's encoder, or the library `nakkash codecs fetch` keeps), else AV1",
+          "long_help": null
+        },
+        {
+          "id": "video_quality",
+          "long": "video-quality",
+          "short": null,
+          "value_names": [
+            "VIDEO_QUALITY"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [
+            {
+              "name": "draft",
+              "help": null
+            },
+            {
+              "name": "web",
+              "help": null
+            },
+            {
+              "name": "master",
+              "help": null
+            }
+          ],
+          "conflicts_with": [],
+          "help": "What a video file is for: `draft` to check timing, `web` to deliver, `master` to edit or encode again",
+          "long_help": null
+        },
+        {
+          "id": "video_bitrate",
+          "long": "video-bitrate",
+          "short": null,
+          "value_names": [
+            "RATE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [
+            "video_size"
+          ],
+          "help": "Aim a video file's frames at this many bits a second on average, `2.5M` or `800k`, instead of the quality's constant quality; the quality then sets how hard the encoder works and the finest it encodes. Without it, each quality holds noise such as film grain under a ceiling of its own (D208)",
+          "long_help": null
+        },
+        {
+          "id": "video_size",
+          "long": "video-size",
+          "short": null,
+          "value_names": [
+            "SIZE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Aim a video file at this size, `3MB` or `800KB`, sound and container included: the bitrate that fills it over the frames drawn, as `--video-bitrate` takes it (D208)",
+          "long_help": null
+        },
+        {
+          "id": "gpu",
+          "long": "gpu",
+          "short": null,
+          "value_names": [
+            "GPU"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Hand compositing and the heaviest effects to the GPU, for a faster preview that approximates the CPU's frames (D74). A machine without a hardware GPU says so and draws on the CPU",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "diff",
+      "path": "nakkash diff",
+      "usage": "Usage: nakkash diff [OPTIONS] --reference <DIR> --fps <FPS> <SCENE>",
+      "about": "Compare a scene with a reference render's frames: the error where the scene draws, and over everything it draws in the compared frames",
+      "long_about": null,
+      "args": [
+        {
+          "id": "scene",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the scene file",
+          "long_help": null
+        },
+        {
+          "id": "reference",
+          "long": "reference",
+          "short": null,
+          "value_names": [
+            "DIR"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The folder of reference frames: PNG files of the scene's size, in name order",
+          "long_help": null
+        },
+        {
+          "id": "fps",
+          "long": "fps",
+          "short": null,
+          "value_names": [
+            "FPS"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The reference's frame rate, such as `59.94`. Each reference frame is compared with the scene frame a render at another rate shows then: the one at or before its time, or the next from 0.45 of a frame before it starts (D192)",
+          "long_help": null
+        },
+        {
+          "id": "start",
+          "long": "start",
+          "short": null,
+          "value_names": [
+            "START"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "0"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The scene time of the first reference frame, in seconds",
+          "long_help": null
+        },
+        {
+          "id": "tolerance",
+          "long": "tolerance",
+          "short": null,
+          "value_names": [
+            "TOLERANCE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "0.016"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "How far a channel may differ, from 0 to 1, before its pixel fails",
+          "long_help": null
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "short": null,
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Write every frame's numbers to this JSON file",
+          "long_help": null
+        },
+        {
+          "id": "images",
+          "long": "images",
+          "short": null,
+          "value_names": [
+            "DIR"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Write one error image per frame into this folder",
+          "long_help": null
+        },
+        {
+          "id": "ignore",
+          "long": "ignore",
+          "short": null,
+          "value_names": [
+            "ADDRESS"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": true,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "A layer to leave out of the drawing and the measure, by address, such as a placeholder the reference fills (`plate`, or `card/photo` inside a composition); repeat for more",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "fidelity",
+      "path": "nakkash fidelity",
+      "usage": "Usage: nakkash fidelity [OPTIONS] <MANIFEST>",
+      "about": "Measure every sample of a local manifest against its reference, and compare the numbers with a ledger",
+      "long_about": null,
+      "args": [
+        {
+          "id": "manifest",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "MANIFEST"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The manifest: a JSON file listing the samples, with paths relative to it",
+          "long_help": null
+        },
+        {
+          "id": "ledger",
+          "long": "ledger",
+          "short": null,
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The ledger to compare with",
+          "long_help": null
+        },
+        {
+          "id": "write",
+          "long": "write",
+          "short": null,
+          "value_names": [
+            "WRITE"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Write the new numbers into the ledger",
+          "long_help": null
+        },
+        {
+          "id": "work",
+          "long": "work",
+          "short": null,
+          "value_names": [
+            "DIR"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "target/fidelity"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Where each sample's scene and error images go",
+          "long_help": null
+        },
+        {
+          "id": "images",
+          "long": "images",
+          "short": null,
+          "value_names": [
+            "IMAGES"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Write one error image per frame",
+          "long_help": null
+        },
+        {
+          "id": "only",
+          "long": "only",
+          "short": null,
+          "value_names": [
+            "ID"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": true,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Only this sample, by id; repeat for more",
+          "long_help": null
+        },
+        {
+          "id": "record",
+          "long": "record",
+          "short": null,
+          "value_names": [
+            "DIR"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Record what each sample's frames drew into `DIR/<id>/`, so a later run can reuse them (D94); needs `--record-cap`",
+          "long_help": null
+        },
+        {
+          "id": "record_cap",
+          "long": "record-cap",
+          "short": null,
+          "value_names": [
+            "GIB"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The most this run writes into the records, in GiB, such as `8`: refused before anything is written when the file system holding them has less free. The sample whose write would pass it and every sample after it are not measured, and the run exits 1; the records of the samples before it are kept. Records already in `DIR` that this run does not write again, such as those of samples left out by `--only`, are not counted",
+          "long_help": null
+        },
+        {
+          "id": "reuse",
+          "long": "reuse",
+          "short": null,
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "A runner's list of the frames it vouches for (`nakkash.FidelityReuse.2`), each taken from one source of its sample: its record, or frames drawn since by `frames --record` from the scene and replay this run draws. Each is read in place of drawing it, where it still draws what was drawn there",
+          "long_help": null
+        },
+        {
+          "id": "report",
+          "long": "report",
+          "short": null,
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Also write, into FILE, every frame's identities, pixel and mask hashes and unrounded errors, and whether it was drawn or reused, and each failed sample's diagnostic (`nakkash.FidelityRun.1`). The ledger and the printed lines do not change",
+          "long_help": null
+        },
+        {
+          "id": "gpu",
+          "long": "gpu",
+          "short": null,
+          "value_names": [
+            "GPU"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [
+            "record",
+            "reuse",
+            "report"
+          ],
+          "help": "Draw each sample's frames on a GPU opened for it alone, its masks on the CPU (D183): the ledger notes, per sample, how many frames the GPU drew and how many were drawn again on the CPU after a device error. A content error more than one 8-bit level from the ledger's, either way, fails the run; compare with the CPU ledger of the same commit. Refused with `--record`, `--reuse` and `--report`, which hold the CPU's frames (D94); a sample with no GPU is not measured",
+          "long_help": null
+        },
+        {
+          "id": "prepare",
+          "long": "prepare",
+          "short": null,
+          "value_names": [
+            "DIR"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [
+            "ledger",
+            "work",
+            "images",
+            "record",
+            "reuse",
+            "report",
+            "gpu"
+          ],
+          "help": "Prepare each sample into `DIR/<id>/` instead of measuring it: import it and build its lists, draw nothing and open no reference frame, and write `scene.json` and `sample.json` as a recording would, then `plan.json` (`nakkash.FramePlan.1`), the identities of the lists each frame will draw. A sample that fails is written as `failed.json`, and the run exits 1",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "frames",
+      "path": "nakkash frames",
+      "usage": "Usage: nakkash frames [OPTIONS] --frames <LIST> <SAMPLE>",
+      "about": "Draw frames of a sample recorded by `fidelity --record` or prepared by `fidelity --prepare` again, from its folder alone, and print one JSON line a frame, in index order: the content hashes of our pixels, the coverage and the shown mask, as its record names them, and each draw's time in milliseconds. Frames are drawn as the fidelity run drew them: on the CPU, at precise quality",
+      "long_about": null,
+      "args": [
+        {
+          "id": "sample",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SAMPLE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The sample's record or plan folder, `DIR/<id>`, with its `scene.json` and `sample.json`",
+          "long_help": null
+        },
+        {
+          "id": "frames",
+          "long": "frames",
+          "short": null,
+          "value_names": [
+            "LIST"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": true,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The frames to draw, by index among the sample's compared frames, such as `0,3,7`",
+          "long_help": null
+        },
+        {
+          "id": "quality",
+          "long": "quality",
+          "short": null,
+          "value_names": [
+            "QUALITY"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "precise"
+          ],
+          "possible_values": [
+            {
+              "name": "precise",
+              "help": "32-bit float compositing: no banding"
+            },
+            {
+              "name": "fast",
+              "help": "8- and 16-bit integer compositing: faster, for previews"
+            }
+          ],
+          "conflicts_with": [],
+          "help": "Refused unless `precise`: a recorded frame was drawn at precise quality",
+          "long_help": null
+        },
+        {
+          "id": "gpu",
+          "long": "gpu",
+          "short": null,
+          "value_names": [
+            "GPU"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Refused: a recorded frame was drawn on the CPU",
+          "long_help": null
+        },
+        {
+          "id": "record",
+          "long": "record",
+          "short": null,
+          "value_names": [
+            "DIR"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Keep the frames drawn in DIR: each frame's pixels and masks as a record keeps them, then `DIR/draws.json` last (`nakkash.FrameDraws.1`), naming what each frame drew and what the process cost. DIR is never the sample's folder, nor a record's or a prepared sample's; its draws and frame files from before are removed first. Needs `--record-cap`",
+          "long_help": null
+        },
+        {
+          "id": "record_cap",
+          "long": "record-cap",
+          "short": null,
+          "value_names": [
+            "GIB"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The most the kept frames take, in GiB, such as `1`: refused before anything is drawn when the file system holding them has less free; a frame whose files would pass it stops the run, and no `draws.json` is written",
+          "long_help": null
+        },
+        {
+          "id": "phases",
+          "long": "phases",
+          "short": null,
+          "value_names": [
+            "DIR"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "In a binary built with coverage counters, build and identify every listed frame's lists first, write the counters of that work (opening the sample and building the lists) to `DIR/prepare.profraw` and reset them, then draw the frames from those very lists, so the counters written at exit hold only the draws. Refused in a binary without counters, and for a DIR, or a counters' file given at start-up, holding `%`",
+          "long_help": null
+        },
+        {
+          "id": "hashes",
+          "long": "hashes",
+          "short": null,
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [
+            "record",
+            "record_cap",
+            "phases"
+          ],
+          "help": "Write what each frame drew to FILE, and nothing else: the frames are listed, identified and drawn as with `--record`, but no frame is kept, and FILE (`nakkash.FrameHashes.1`), written last, names what `draws.json` would: each frame's identities, hashes and times, the build, the platform, the scene and replay drawn from, and what the process cost. FILE's folder must exist, lie outside the sample's folder and hold no record, plan, failure (`failed.json`) or drawn frames; a FILE from before is removed first",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "import",
+      "path": "nakkash import",
+      "usage": "Usage: nakkash import [OPTIONS] --out <FILE> <PROJECT>",
+      "about": "Import an `.aep` project or a `.mogrt` template as a scene, and print what the import mapped, defaulted, ignored or could not support yet. A template's controls become the scene's slots",
+      "long_about": null,
+      "args": [
+        {
+          "id": "project",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "PROJECT"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the `.aep` or `.mogrt` file",
+          "long_help": null
+        },
+        {
+          "id": "out",
+          "long": "out",
+          "short": "o",
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The scene file to write",
+          "long_help": null
+        },
+        {
+          "id": "comp",
+          "long": "comp",
+          "short": null,
+          "value_names": [
+            "NAME|ID"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The composition that becomes the scene, by name, or by item id (as `nakkash inspect` prints it) where names repeat; by default the one composition no other draws",
+          "long_help": null
+        },
+        {
+          "id": "fonts",
+          "long": "font",
+          "short": null,
+          "value_names": [
+            "PATH"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": true,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "A font file or folder for the scene's `fonts`, relative to the scene file; repeat for more",
+          "long_help": null
+        },
+        {
+          "id": "fetch_fonts",
+          "long": "fetch-fonts",
+          "short": null,
+          "value_names": [
+            "FETCH_FONTS"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Find the fonts the project's text uses and the scene's `fonts` lack, pick each family's release by the glyphs and lines the project stored, and lock them beside the scene",
+          "long_help": null
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "short": null,
+          "value_names": [
+            "JSON"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Print the report as JSON",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "trace",
+      "path": "nakkash trace",
+      "usage": "Usage: nakkash trace [OPTIONS] --out <FILE> <INPUT>",
+      "about": "Trace a flat-colour picture (PNG or JPEG) into a layered scene: one shape layer a colour, their boundaries shared, the ink on top",
+      "long_about": null,
+      "args": [
+        {
+          "id": "input",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "INPUT"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The picture to trace: a PNG (its alpha kept) or a JPEG",
+          "long_help": null
+        },
+        {
+          "id": "out",
+          "long": "out",
+          "short": "o",
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The scene file to write",
+          "long_help": null
+        },
+        {
+          "id": "colors",
+          "long": "colors",
+          "short": null,
+          "value_names": [
+            "N"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The most colours, the ink included; by default every colour at least `--merge` apart is kept",
+          "long_help": null
+        },
+        {
+          "id": "palette",
+          "long": "palette",
+          "short": null,
+          "value_names": [
+            "COLOURS"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": true,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [
+            "colors",
+            "merge"
+          ],
+          "help": "A fixed palette, `#RRGGBB` colours separated by commas: each pixel takes the nearest, drawn as given",
+          "long_help": null
+        },
+        {
+          "id": "min_area",
+          "long": "min-area",
+          "short": null,
+          "value_names": [
+            "PX"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "16"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Regions under this many pixels join their closest neighbour",
+          "long_help": null
+        },
+        {
+          "id": "keep",
+          "long": "keep",
+          "short": null,
+          "value_names": [
+            "ΔE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "12"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "A smaller region is kept when its colour is at least this far from every neighbour's, by ΔE2000 with lightness weighed half",
+          "long_help": null
+        },
+        {
+          "id": "merge",
+          "long": "merge",
+          "short": null,
+          "value_names": [
+            "ΔE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "8"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Colours closer than this (ΔE2000) are one",
+          "long_help": null
+        },
+        {
+          "id": "denoise",
+          "long": "denoise",
+          "short": null,
+          "value_names": [
+            "ΔE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "6"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The colour range of the grain smoothing, in ΔE; 0 smooths nothing",
+          "long_help": null
+        },
+        {
+          "id": "ink",
+          "long": "ink",
+          "short": null,
+          "value_names": [
+            "strokes|fills"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "strokes"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "How the ink is drawn: `strokes` along its centrelines, each with a tapered width, or `fills`, filled outlines",
+          "long_help": null
+        },
+        {
+          "id": "ink_color",
+          "long": "ink-color",
+          "short": null,
+          "value_names": [
+            "auto|off|#RRGGBB"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "auto"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Which colour is the ink: `auto` (the darkest near-neutral colour), `off`, or a `#RRGGBB` colour (the palette's nearest)",
+          "long_help": null
+        },
+        {
+          "id": "ink_width",
+          "long": "ink-width",
+          "short": null,
+          "value_names": [
+            "PX"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The widest dark band that is ink, in px; wider is a dark fill. By default three times the ink's typical line width",
+          "long_help": null
+        },
+        {
+          "id": "tolerance",
+          "long": "tolerance",
+          "short": null,
+          "value_names": [
+            "PX"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "0.5"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The farthest an outline may stray from the pixels' edge, in px",
+          "long_help": null
+        },
+        {
+          "id": "corner",
+          "long": "corner",
+          "short": null,
+          "value_names": [
+            "DEG"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "60"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The least turn that is a corner, in degrees",
+          "long_help": null
+        },
+        {
+          "id": "trap",
+          "long": "trap",
+          "short": null,
+          "value_names": [
+            "PX"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "2"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The width of the strokes spreading each colour under the colours drawn above it, so no background shows between them, in px; 0 for none",
+          "long_help": null
+        },
+        {
+          "id": "keep_background",
+          "long": "keep-background",
+          "short": null,
+          "value_names": [
+            "KEEP_BACKGROUND"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Draw the background's regions too; by default the colour around the picture's edge becomes the scene's background and is not drawn",
+          "long_help": null
+        },
+        {
+          "id": "report",
+          "long": "report",
+          "short": null,
+          "value_names": [
+            "REPORT"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Draw the traced scene at the picture's size and print how well it matches: ink IoU, the fills' ΔE, regions and paths, and the ink traced and drawn the other way (strokes or fills) beside it",
+          "long_help": null
+        },
+        {
+          "id": "gate",
+          "long": "gate",
+          "short": null,
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Report, and fail (exit 1) when a measure is past its limit: the gate's defaults, or with a file, the limits it names (D136)",
+          "long_help": null
+        },
+        {
+          "id": "rig",
+          "long": "rig",
+          "short": null,
+          "value_names": [
+            "RIG"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [
+            "report",
+            "gate"
+          ],
+          "help": "Split the figure into rig parts (head, torso, arms, hands, legs, feet, accessories), each a layer bound to a bone, arms and legs IK chains (D141)",
+          "long_help": null
+        },
+        {
+          "id": "no_caps",
+          "long": "no-caps",
+          "short": null,
+          "value_names": [
+            "NO_CAPS"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "With `--rig`: leave the parts as cut, not filled in under their children's joints",
+          "long_help": null
+        },
+        {
+          "id": "segment",
+          "long": "segment",
+          "short": null,
+          "value_names": [
+            "SEGMENT"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "auto"
+          ],
+          "possible_values": [
+            {
+              "name": "auto",
+              "help": "The model when it is in the store, else the ink regions"
+            },
+            {
+              "name": "model",
+              "help": "The local segmentation model (`segment.video`), or an error"
+            },
+            {
+              "name": "ink",
+              "help": "The torso's ink regions, no model"
+            },
+            {
+              "name": "off",
+              "help": "Not at all"
+            }
+          ],
+          "conflicts_with": [],
+          "help": "With `--rig`: how arms drawn over the body, which the outline does not show, are looked for (D164): `auto` runs the local segmentation model when its files are in the model store (`nakkash ml models`), else the torso's ink regions; `model` requires the model; `ink` never runs it; `off` does not look",
+          "long_help": null
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "short": null,
+          "value_names": [
+            "JSON"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Print the summary as JSON",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "export",
+      "path": "nakkash export",
+      "usage": "Usage: nakkash export [OPTIONS] --project <FILE> --out <FILE> <SCENE>",
+      "about": "Write an edited scene back into the `.aep` project it was imported from: each changed value the project stores is patched in, every other byte is kept, and what cannot go back is listed with why",
+      "long_about": null,
+      "args": [
+        {
+          "id": "scene",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the edited scene file",
+          "long_help": null
+        },
+        {
+          "id": "project",
+          "long": "project",
+          "short": null,
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The `.aep` project the scene was imported from",
+          "long_help": null
+        },
+        {
+          "id": "out",
+          "long": "out",
+          "short": "o",
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Where to save the patched project; may be the project itself",
+          "long_help": null
+        },
+        {
+          "id": "comp",
+          "long": "comp",
+          "short": null,
+          "value_names": [
+            "NAME"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The composition the scene was imported from, when one was named",
+          "long_help": null
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "short": null,
+          "value_names": [
+            "JSON"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Print the report as JSON",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    },
+    {
+      "name": "reduce",
+      "path": "nakkash reduce",
+      "usage": "Usage: nakkash reduce [OPTIONS] --out <DIR> <SCENE> <COMMAND>",
+      "about": "Reduce a scene to the smallest one on which a predicate still holds with what it saw first, and write it, with its frames, as a case a test replays: `case.json` and `scene.json` in DIR (D103). Probes run in children of this binary, each bounded, unless `--in-process`",
+      "long_about": null,
+      "args": [
+        {
+          "id": "scene",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "SCENE"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the scene file",
+          "long_help": null
+        },
+        {
+          "id": "out",
+          "long": "out",
+          "short": null,
+          "value_names": [
+            "DIR"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The case folder to write, created if missing",
+          "long_help": null
+        },
+        {
+          "id": "frames",
+          "long": "frames",
+          "short": null,
+          "value_names": [
+            "N,..."
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": true,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "0"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The frames the predicate looks at",
+          "long_help": null
+        },
+        {
+          "id": "bin",
+          "long": "bin",
+          "short": null,
+          "value_names": [
+            "FILE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The nakkash binary probes run in; this one when not given",
+          "long_help": null
+        },
+        {
+          "id": "in_process",
+          "long": "in-process",
+          "short": null,
+          "value_names": [
+            "IN_PROCESS"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [
+            "bin"
+          ],
+          "help": "Run probes in this process: faster, but no limit holds them and a crash that does not unwind ends the reduction",
+          "long_help": null
+        },
+        {
+          "id": "probe_seconds",
+          "long": "probe-seconds",
+          "short": null,
+          "value_names": [
+            "S"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "60"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The longest a probe may run, in seconds",
+          "long_help": null
+        },
+        {
+          "id": "probe_mib",
+          "long": "probe-mib",
+          "short": null,
+          "value_names": [
+            "MIB"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "4096"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The most resident memory a probe may hold, in MiB",
+          "long_help": null
+        },
+        {
+          "id": "probe_threads",
+          "long": "probe-threads",
+          "short": null,
+          "value_names": [
+            "N"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "4"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "The threads each probe draws on (`threads` sets its own)",
+          "long_help": null
+        },
+        {
+          "id": "note",
+          "long": "note",
+          "short": null,
+          "value_names": [
+            "NOTE"
+          ],
+          "positional": false,
+          "takes_value": true,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "A line on what the case shows, kept in it",
+          "long_help": null
+        }
+      ],
+      "commands": [
+        {
+          "name": "crash",
+          "path": "nakkash reduce crash",
+          "usage": "Usage: nakkash reduce --out <DIR> <SCENE> crash [OPTIONS]",
+          "about": "A probe panics, is stopped by a signal, or exits without an answer: kept by the panic's file and message, or the signal",
+          "long_about": null,
+          "args": [],
+          "commands": []
+        },
+        {
+          "name": "finding",
+          "path": "nakkash reduce finding",
+          "usage": "Usage: nakkash reduce --out <DIR> <SCENE> finding [OPTIONS] <RULE>",
+          "about": "The check finds RULE (`offscreen`), on LAYER when given, over one of the frames. For a finding the check gets wrong, give a witness the frames must keep showing at its first frame, or the reduction may reach a scene the finding is right about",
+          "long_about": null,
+          "args": [
+            {
+              "id": "rule",
+              "long": null,
+              "short": null,
+              "value_names": [
+                "RULE"
+              ],
+              "positional": true,
+              "takes_value": true,
+              "repeatable": false,
+              "required": true,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The rule's short name, as the check prints it",
+              "long_help": null
+            },
+            {
+              "id": "layer",
+              "long": "layer",
+              "short": null,
+              "value_names": [
+                "LAYER"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The layer's address, as the check prints it",
+              "long_help": null
+            },
+            {
+              "id": "unseen",
+              "long": "unseen",
+              "short": null,
+              "value_names": [
+                "UNSEEN"
+              ],
+              "positional": false,
+              "takes_value": false,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "false"
+              ],
+              "possible_values": [],
+              "conflicts_with": [
+                "apart"
+              ],
+              "help": "Witness: the layer shows nowhere (hiding it changes no pixel)",
+              "long_help": null
+            },
+            {
+              "id": "apart",
+              "long": "apart",
+              "short": null,
+              "value_names": [
+                "LAYER"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "Witness: the layer and this one both show, and never on one pixel",
+              "long_help": null
+            }
+          ],
+          "commands": []
+        },
+        {
+          "name": "relation",
+          "path": "nakkash reduce relation",
+          "usage": "Usage: nakkash reduce --out <DIR> <SCENE> relation [OPTIONS] <NAME>",
+          "about": "A metamorphic relation is violated on the frames (D103)",
+          "long_about": null,
+          "args": [
+            {
+              "id": "name",
+              "long": null,
+              "short": null,
+              "value_names": [
+                "NAME"
+              ],
+              "positional": true,
+              "takes_value": true,
+              "repeatable": false,
+              "required": true,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The relation's name, as `nakkash fuzz calibrate` lists them",
+              "long_help": null
+            }
+          ],
+          "commands": []
+        },
+        {
+          "name": "threads",
+          "path": "nakkash reduce threads",
+          "usage": "Usage: nakkash reduce --out <DIR> <SCENE> threads [OPTIONS]",
+          "about": "The frames' digests differ between thread counts",
+          "long_about": null,
+          "args": [
+            {
+              "id": "counts",
+              "long": "counts",
+              "short": null,
+              "value_names": [
+                "COUNTS"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": true,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "1,2,14"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The thread counts compared",
+              "long_help": null
+            }
+          ],
+          "commands": []
+        },
+        {
+          "name": "builds",
+          "path": "nakkash reduce builds",
+          "usage": "Usage: nakkash reduce --out <DIR> <SCENE> builds [OPTIONS] <OLD> <NEW>",
+          "about": "What two nakkash binaries print differs: their `render --digest` of the frames, or with `--check` their `check`. A regression bisected by scene",
+          "long_about": null,
+          "args": [
+            {
+              "id": "old",
+              "long": null,
+              "short": null,
+              "value_names": [
+                "OLD"
+              ],
+              "positional": true,
+              "takes_value": true,
+              "repeatable": false,
+              "required": true,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The binary that was right",
+              "long_help": null
+            },
+            {
+              "id": "new",
+              "long": null,
+              "short": null,
+              "value_names": [
+                "NEW"
+              ],
+              "positional": true,
+              "takes_value": true,
+              "repeatable": false,
+              "required": true,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The binary that differs",
+              "long_help": null
+            },
+            {
+              "id": "check",
+              "long": "check",
+              "short": null,
+              "value_names": [
+                "CHECK"
+              ],
+              "positional": false,
+              "takes_value": false,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "false"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "Compare their `check` instead of their frames",
+              "long_help": null
+            }
+          ],
+          "commands": []
+        },
+        {
+          "name": "region",
+          "path": "nakkash reduce region",
+          "usage": "Usage: nakkash reduce --out <DIR> <SCENE> region [OPTIONS] --rect <X,Y,W,H> <STORED>",
+          "about": "The first frame's region differs from a stored frame nakkash drew by more than MAX 8-bit levels in some channel. Not for reference renders: use `localise`",
+          "long_about": null,
+          "args": [
+            {
+              "id": "stored",
+              "long": null,
+              "short": null,
+              "value_names": [
+                "STORED"
+              ],
+              "positional": true,
+              "takes_value": true,
+              "repeatable": false,
+              "required": true,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The stored frame, a PNG file",
+              "long_help": null
+            },
+            {
+              "id": "rect",
+              "long": "rect",
+              "short": null,
+              "value_names": [
+                "X,Y,W,H"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": true,
+              "required": true,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The region: left, top, width and height in px",
+              "long_help": null
+            },
+            {
+              "id": "max",
+              "long": "max",
+              "short": null,
+              "value_names": [
+                "MAX"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "0"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The largest channel difference allowed",
+              "long_help": null
+            }
+          ],
+          "commands": []
+        },
+        {
+          "name": "limit",
+          "path": "nakkash reduce limit",
+          "usage": "Usage: nakkash reduce --out <DIR> <SCENE> limit [OPTIONS] <LIMIT>",
+          "about": "A probe that checks the scene and draws the frames is stopped by LIMIT, `time` or `memory`, as `--probe-seconds` and `--probe-mib` bound it: what a fuzz probe a limit stopped is reduced by. Give bounds below the ones it was stopped by, so each test ends soon",
+          "long_about": null,
+          "args": [
+            {
+              "id": "limit",
+              "long": null,
+              "short": null,
+              "value_names": [
+                "LIMIT"
+              ],
+              "positional": true,
+              "takes_value": true,
+              "repeatable": false,
+              "required": true,
+              "global": false,
+              "defaults": [],
+              "possible_values": [
+                {
+                  "name": "time",
+                  "help": "Its wall time"
+                },
+                {
+                  "name": "memory",
+                  "help": "Its resident memory"
+                }
+              ],
+              "conflicts_with": [],
+              "help": "The limit that must stop the probe",
+              "long_help": null
+            },
+            {
+              "id": "budget_mib",
+              "long": "budget-mib",
+              "short": null,
+              "value_names": [
+                "MIB"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The budget each probe draws within, in MiB (`--mem-mib`)",
+              "long_help": null
+            }
+          ],
+          "commands": []
+        },
+        {
+          "name": "localise",
+          "path": "nakkash reduce localise",
+          "usage": "Usage: nakkash reduce --out <DIR> <SCENE> localise [OPTIONS] --rect <X,Y,W,H> <REFERENCE>",
+          "about": "Not a reduction: the smallest part of the scene that draws the first frame's region as the whole scene does, and how far the region is from the reference without each of its layers and items",
+          "long_about": null,
+          "args": [
+            {
+              "id": "reference",
+              "long": null,
+              "short": null,
+              "value_names": [
+                "REFERENCE"
+              ],
+              "positional": true,
+              "takes_value": true,
+              "repeatable": false,
+              "required": true,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The reference frame, a PNG file",
+              "long_help": null
+            },
+            {
+              "id": "rect",
+              "long": "rect",
+              "short": null,
+              "value_names": [
+                "X,Y,W,H"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": true,
+              "required": true,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The region: left, top, width and height in px",
+              "long_help": null
+            }
+          ],
+          "commands": []
+        }
+      ]
+    },
+    {
+      "name": "fonts",
+      "path": "nakkash fonts",
+      "usage": "Usage: nakkash fonts [OPTIONS] <COMMAND>",
+      "about": "Fonts: find the ones a scene uses and lock them",
+      "long_about": null,
+      "args": [],
+      "commands": [
+        {
+          "name": "fetch",
+          "path": "nakkash fonts fetch",
+          "usage": "Usage: nakkash fonts fetch [OPTIONS] <SCENE>",
+          "about": "Lock every font the scene's text uses and its `fonts` lack, from open-licensed sources, and download the locked files into the cache. A face already locked keeps its file",
+          "long_about": null,
+          "args": [
+            {
+              "id": "scene",
+              "long": null,
+              "short": null,
+              "value_names": [
+                "SCENE"
+              ],
+              "positional": true,
+              "takes_value": true,
+              "repeatable": false,
+              "required": true,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "Path to the scene file",
+              "long_help": null
+            },
+            {
+              "id": "update",
+              "long": "update",
+              "short": null,
+              "value_names": [
+                "UPDATE"
+              ],
+              "positional": false,
+              "takes_value": false,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "false"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "Resolve every face again, not only the new ones",
+              "long_help": null
+            },
+            {
+              "id": "release",
+              "long": "release",
+              "short": null,
+              "value_names": [
+                "REF"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "Only take releases whose tag or commit starts with this",
+              "long_help": null
+            }
+          ],
+          "commands": []
+        }
+      ]
+    },
+    {
+      "name": "codecs",
+      "path": "nakkash codecs",
+      "usage": "Usage: nakkash codecs [OPTIONS] <COMMAND>",
+      "about": "Codec libraries: fetch the H.264 library where the system has no encoder of its own, and list what is kept (D184)",
+      "long_about": null,
+      "args": [],
+      "commands": [
+        {
+          "name": "fetch",
+          "path": "nakkash codecs fetch",
+          "usage": "Usage: nakkash codecs fetch [OPTIONS]",
+          "about": "Download the H.264 library for this platform from its maker into the cache, checked against its pinned hash; renders then encode H.264 by default. The only codec command that reaches the network",
+          "long_about": null,
+          "args": [],
+          "commands": []
+        },
+        {
+          "name": "list",
+          "path": "nakkash codecs list",
+          "usage": "Usage: nakkash codecs list [OPTIONS]",
+          "about": "Print which codec libraries the cache holds and which codec a render uses by default",
+          "long_about": null,
+          "args": [],
+          "commands": []
+        }
+      ]
+    },
+    {
+      "name": "fuzz",
+      "path": "nakkash fuzz",
+      "usage": "Usage: nakkash fuzz [OPTIONS] <COMMAND>",
+      "about": "Scenes generated from the format's tables, judged by metamorphic relations (D103): `calibrate` measures each relation's rule on them",
+      "long_about": null,
+      "args": [],
+      "commands": [
+        {
+          "name": "calibrate",
+          "path": "nakkash fuzz calibrate",
+          "usage": "Usage: nakkash fuzz calibrate [OPTIONS]",
+          "about": "Judge every relation, or those named, on scenes generated from seeds, and print for each how many it was tested on, could not be made of and was violated by, and the farthest a kept scene came",
+          "long_about": null,
+          "args": [
+            {
+              "id": "seeds",
+              "long": "seeds",
+              "short": null,
+              "value_names": [
+                "SEEDS"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "100"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "How many scenes, drawn from consecutive seeds",
+              "long_help": null
+            },
+            {
+              "id": "from",
+              "long": "from",
+              "short": null,
+              "value_names": [
+                "FROM"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "0"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The first seed",
+              "long_help": null
+            },
+            {
+              "id": "jobs",
+              "long": "jobs",
+              "short": null,
+              "value_names": [
+                "JOBS"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "4"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "How many scenes are judged at once, each probe in a child",
+              "long_help": null
+            },
+            {
+              "id": "probe_seconds",
+              "long": "probe-seconds",
+              "short": null,
+              "value_names": [
+                "PROBE_SECONDS"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "60"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The longest a probe may run, in seconds",
+              "long_help": null
+            },
+            {
+              "id": "probe_threads",
+              "long": "probe-threads",
+              "short": null,
+              "value_names": [
+                "PROBE_THREADS"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "1"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The threads each probe draws on; also the most `threads` asks for",
+              "long_help": null
+            },
+            {
+              "id": "work",
+              "long": "work",
+              "short": null,
+              "value_names": [
+                "WORK"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "fuzz-work"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "A folder of the run's own, for the files probes read",
+              "long_help": null
+            },
+            {
+              "id": "out",
+              "long": "out",
+              "short": null,
+              "value_names": [
+                "OUT"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "Where to write the calibration as JSON (`nakkash.Calibration.1`)",
+              "long_help": null
+            },
+            {
+              "id": "relations",
+              "long": "relation",
+              "short": null,
+              "value_names": [
+                "NAME"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": true,
+              "required": false,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The relations to judge, by name; every one when none is given",
+              "long_help": null
+            },
+            {
+              "id": "probe_mib",
+              "long": "probe-mib",
+              "short": null,
+              "value_names": [
+                "PROBE_MIB"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "2048"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The most resident memory a probe may hold, in MiB",
+              "long_help": null
+            },
+            {
+              "id": "frames",
+              "long": "frames",
+              "short": null,
+              "value_names": [
+                "FRAMES"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "24"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The most frames a scene lasts",
+              "long_help": null
+            }
+          ],
+          "commands": []
+        },
+        {
+          "name": "run",
+          "path": "nakkash fuzz run",
+          "usage": "Usage: nakkash fuzz run [OPTIONS]",
+          "about": "Run the fuzz loop: scenes drawn and mutated, each probed for a crash and judged by a relation in turn, kept when they reach code no case reached (with `--coverage-bin`), and every violation reduced and filed under the run's `findings/`. With `--stats`, also what it cost and reached",
+          "long_about": null,
+          "args": [
+            {
+              "id": "out",
+              "long": "out",
+              "short": null,
+              "value_names": [
+                "OUT"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "fuzz-run"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The run's folder: `corpus/`, `findings/` and `run.json`",
+              "long_help": null
+            },
+            {
+              "id": "minutes",
+              "long": "minutes",
+              "short": null,
+              "value_names": [
+                "MINUTES"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "10"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The longest the run lasts, in minutes",
+              "long_help": null
+            },
+            {
+              "id": "cases",
+              "long": "cases",
+              "short": null,
+              "value_names": [
+                "CASES"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The most cases it runs",
+              "long_help": null
+            },
+            {
+              "id": "seed",
+              "long": "seed",
+              "short": null,
+              "value_names": [
+                "SEED"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "0"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The seed every case's draws start from",
+              "long_help": null
+            },
+            {
+              "id": "jobs",
+              "long": "jobs",
+              "short": null,
+              "value_names": [
+                "JOBS"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "2"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "How many cases run at once",
+              "long_help": null
+            },
+            {
+              "id": "production_threads",
+              "long": "production-threads",
+              "short": null,
+              "value_names": [
+                "PRODUCTION_THREADS"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "2"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The threads a probe of the production conditions draws on; a run holds at most jobs times this many",
+              "long_help": null
+            },
+            {
+              "id": "coverage_bin",
+              "long": "coverage-bin",
+              "short": null,
+              "value_names": [
+                "COVERAGE_BIN"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "A nakkash built with coverage counters and `--cfg nakkash_coverage`: each case's first probe runs there, and what it reached guides the run",
+              "long_help": null
+            },
+            {
+              "id": "profile_tools",
+              "long": "profile-tools",
+              "short": null,
+              "value_names": [
+                "PROFILE_TOOLS"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The toolchain's `lib/rustlib/<host>/bin` folder, holding the profile tool the coverage build's counters are merged by",
+              "long_help": null
+            },
+            {
+              "id": "unguided",
+              "long": "unguided",
+              "short": null,
+              "value_names": [
+                "UNGUIDED"
+              ],
+              "positional": false,
+              "takes_value": false,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "false"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "Count what cases reach but let it guide nothing: the baseline",
+              "long_help": null
+            },
+            {
+              "id": "generate",
+              "long": "generate",
+              "short": null,
+              "value_names": [
+                "GENERATE"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "0.25"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The share of cases drawn afresh once the corpus holds scenes",
+              "long_help": null
+            },
+            {
+              "id": "reductions",
+              "long": "reductions",
+              "short": null,
+              "value_names": [
+                "REDUCTIONS"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "2"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The most reductions of one signature",
+              "long_help": null
+            },
+            {
+              "id": "reservoir",
+              "long": "reservoir",
+              "short": null,
+              "value_names": [
+                "RESERVOIR"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "256"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The most scenes an unguided corpus holds",
+              "long_help": null
+            },
+            {
+              "id": "swap_mib",
+              "long": "swap-mib",
+              "short": null,
+              "value_names": [
+                "SWAP_MIB"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "64"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The most swap the machine may add before the run stops, in MiB",
+              "long_help": null
+            },
+            {
+              "id": "sample_seconds",
+              "long": "sample-seconds",
+              "short": null,
+              "value_names": [
+                "SAMPLE_SECONDS"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "60"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "How often the timeline is sampled, in seconds",
+              "long_help": null
+            },
+            {
+              "id": "probe_seconds",
+              "long": "probe-seconds",
+              "short": null,
+              "value_names": [
+                "PROBE_SECONDS"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "30"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The longest a probe may run, in seconds. A small generated scene is checked and drawn in a second or two, five on a loaded machine; one that runs past this is filed as a limit finding",
+              "long_help": null
+            },
+            {
+              "id": "relations",
+              "long": "relation",
+              "short": null,
+              "value_names": [
+                "NAME"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": true,
+              "required": false,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The relations to judge, by name; every one when none is given",
+              "long_help": null
+            },
+            {
+              "id": "probe_mib",
+              "long": "probe-mib",
+              "short": null,
+              "value_names": [
+                "PROBE_MIB"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "2048"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The most resident memory a probe may hold, in MiB",
+              "long_help": null
+            },
+            {
+              "id": "frames",
+              "long": "frames",
+              "short": null,
+              "value_names": [
+                "FRAMES"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "24"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The most frames a scene lasts",
+              "long_help": null
+            }
+          ],
+          "commands": []
+        }
+      ]
+    },
+    {
+      "name": "skill",
+      "path": "nakkash skill",
+      "usage": "Usage: nakkash skill [OPTIONS] <COMMAND>",
+      "about": "Agent skills: install the ones this nakkash carries into an agent's skills folder",
+      "long_about": null,
+      "args": [],
+      "commands": [
+        {
+          "name": "install",
+          "path": "nakkash skill install",
+          "usage": "Usage: nakkash skill install [OPTIONS] <--dir <DIR>|--to <TO>> [SKILL]...",
+          "about": "Install the agent skills this nakkash carries into an agent's skills folder: one folder per skill, holding its `SKILL.md`. A file that is there and differs is left alone unless `--force` is given",
+          "long_about": null,
+          "args": [
+            {
+              "id": "skills",
+              "long": null,
+              "short": null,
+              "value_names": [
+                "SKILL"
+              ],
+              "positional": true,
+              "takes_value": true,
+              "repeatable": true,
+              "required": false,
+              "global": false,
+              "defaults": [],
+              "possible_values": [
+                {
+                  "name": "nakkash",
+                  "help": null
+                },
+                {
+                  "name": "nakkash-template",
+                  "help": null
+                },
+                {
+                  "name": "nakkash-gradient-bg",
+                  "help": null
+                }
+              ],
+              "conflicts_with": [],
+              "help": "The skills to install, by name; every one when none is given",
+              "long_help": null
+            },
+            {
+              "id": "dir",
+              "long": "dir",
+              "short": null,
+              "value_names": [
+                "DIR"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "The skills folder to install into, which holds one folder per skill; created if missing",
+              "long_help": null
+            },
+            {
+              "id": "to",
+              "long": "to",
+              "short": null,
+              "value_names": [
+                "TO"
+              ],
+              "positional": false,
+              "takes_value": true,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [],
+              "possible_values": [
+                {
+                  "name": "project",
+                  "help": "`.agents/skills` in the current folder, for agents working in this project"
+                },
+                {
+                  "name": "home",
+                  "help": "`.agents/skills` in your home folder, for every project"
+                },
+                {
+                  "name": "claude-project",
+                  "help": "`.claude/skills` in the current folder, for Claude Code in this project"
+                },
+                {
+                  "name": "claude-home",
+                  "help": "`.claude/skills` in your home folder, for Claude Code in every project"
+                }
+              ],
+              "conflicts_with": [],
+              "help": "A skills folder by convention: `.agents/skills` (read by Codex and many other agents) or `.claude/skills` (read by Claude Code), in this project or in your home folder",
+              "long_help": null
+            },
+            {
+              "id": "force",
+              "long": "force",
+              "short": null,
+              "value_names": [
+                "FORCE"
+              ],
+              "positional": false,
+              "takes_value": false,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "false"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "Replace files that are there and differ from the skill",
+              "long_help": null
+            },
+            {
+              "id": "dry_run",
+              "long": "dry-run",
+              "short": null,
+              "value_names": [
+                "DRY_RUN"
+              ],
+              "positional": false,
+              "takes_value": false,
+              "repeatable": false,
+              "required": false,
+              "global": false,
+              "defaults": [
+                "false"
+              ],
+              "possible_values": [],
+              "conflicts_with": [],
+              "help": "Print what would be written, and write nothing",
+              "long_help": null
+            }
+          ],
+          "commands": []
+        }
+      ]
+    },
+    {
+      "name": "inspect",
+      "path": "nakkash inspect",
+      "usage": "Usage: nakkash inspect [OPTIONS] <PROJECT>",
+      "about": "Print an `.aep` project, or the one inside a `.mogrt` template: its items, layers and properties, then what the reader could not decode yet",
+      "long_about": null,
+      "args": [
+        {
+          "id": "project",
+          "long": null,
+          "short": null,
+          "value_names": [
+            "PROJECT"
+          ],
+          "positional": true,
+          "takes_value": true,
+          "repeatable": false,
+          "required": true,
+          "global": false,
+          "defaults": [],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Path to the `.aep` or `.mogrt` file",
+          "long_help": null
+        },
+        {
+          "id": "json",
+          "long": "json",
+          "short": null,
+          "value_names": [
+            "JSON"
+          ],
+          "positional": false,
+          "takes_value": false,
+          "repeatable": false,
+          "required": false,
+          "global": false,
+          "defaults": [
+            "false"
+          ],
+          "possible_values": [],
+          "conflicts_with": [],
+          "help": "Print the model and the report as JSON",
+          "long_help": null
+        }
+      ],
+      "commands": []
+    }
+  ]
+}

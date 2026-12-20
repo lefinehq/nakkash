@@ -1,0 +1,1 @@
+- Added `line-spacing` (`[x, y]` px) to text animators and mapped `ADBE Text Line Spacing` in the importer ([D241](docs/design/decisions/D241-animator-line-spacing-shifts-subsequent-lines.md)).

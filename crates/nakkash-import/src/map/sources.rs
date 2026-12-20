@@ -2,7 +2,7 @@
 //! is written, each value read from a property is marked with how it can
 //! go back; once the scene is built, the marks become paths and leave it.
 //!
-//! [D45]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d45-export-patches-the-project-it-came-from
+//! [D45]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D045-export-patches-the-project-it-came-from.md
 
 use nakkash_format::Step;
 use nakkash_format::address::Id;
@@ -72,6 +72,35 @@ impl Marks {
     pub(super) fn write(self, keys: &mut Map<String, Json>) {
         for (path, index) in self.0 {
             keys.insert(format!("{MARK}{path}"), Json::from(index));
+        }
+    }
+}
+
+/// Moves the value under `from` in a written object to `to`, with the
+/// marks of where it, or anything inside it, came from; the key keeps no
+/// place in the order of `map`'s keys. Nothing changes without `from`.
+pub(super) fn rename_key(map: &mut Map<String, Json>, from: &str, to: &str) {
+    if let Some(value) = map.remove(from) {
+        map.insert(to.to_owned(), value);
+    }
+    let marks: Vec<String> = map
+        .keys()
+        .filter(|key| {
+            key.strip_prefix(MARK).is_some_and(|path| {
+                path == from
+                    || path
+                        .strip_prefix(from)
+                        .is_some_and(|rest| rest.starts_with('/'))
+            })
+        })
+        .cloned()
+        .collect();
+    for key in marks {
+        if let Some(index) = map.remove(&key) {
+            map.insert(
+                format!("{MARK}{to}{}", &key[MARK.len() + from.len()..]),
+                index,
+            );
         }
     }
 }

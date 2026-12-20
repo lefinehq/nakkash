@@ -2,7 +2,7 @@
 //! the role names, a layer, `@headline text="Sale"`, or a slot,
 //! `@accent=#2A9D8F`.
 //!
-//! [D50]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d50-roles-name-what-a-masters-layers-do
+//! [D50]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D050-roles-name-what-a-master-layers-do.md
 
 use std::borrow::Cow;
 

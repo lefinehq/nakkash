@@ -49,6 +49,9 @@ fn track(keys: Vec<Keyframe>, convert: Convert, spatial: bool, clock: Clock) -> 
 fn values_convert_to_the_scenes_units() {
     let cases = [
         (Convert::Number, Value::Number(45.0), json!(45)),
+        (Convert::LightAngle, Value::Number(120.0), json!(150)),
+        (Convert::LightAngle, Value::Number(-120.0), json!(390)),
+        (Convert::LightAngle, Value::Number(0.0), json!(270)),
         (Convert::Percent, Value::Number(64.0), json!(0.64)),
         (
             Convert::Point,
@@ -462,4 +465,165 @@ fn a_path_that_bends_in_depth_is_keyed_at_every_frame() {
     assert_eq!(depth[1]["v"], num(z));
     assert_eq!(point[1]["curve"], "linear");
     assert!(point[0].get("path").is_none());
+}
+
+/// Samples an expression gave at a reversed layer's frames become keys in
+/// the layer's own time, increasing, at the times the scene draws those
+/// frames, with slopes per second of that time.
+#[test]
+fn samples_of_a_reversed_layer_are_keyed_along_its_own_time() {
+    let reversed = Clock {
+        start: 5.0,
+        stretch: -1.0,
+    };
+    // A ramp of 10 a second of the composition, at its 1 s to 3 s.
+    let times = [1.0, 1.5, 2.0, 2.5, 3.0];
+    let ramp: Vec<f64> = times.iter().map(|t| 10.0 * t).collect();
+    let (layer, channels) = on_layer_clock(&times, &[ramp], reversed);
+    assert_eq!(layer, vec![2.0, 2.5, 3.0, 3.5, 4.0]);
+    assert_eq!(channels, vec![vec![30.0, 25.0, 20.0, 15.0, 10.0]]);
+    // The scene's clock: its frame at 3 s reads the layer's 2 s.
+    assert_eq!(reversed.drawn(3.0), 2.0);
+    let fits = vec![nakkash_expr::fit::fit(&layer, &channels[0], 0.01)];
+    let Some(Written::Track { keys, .. }) = fitted(&fits, &Value::Number(0.0), Convert::Number)
+    else {
+        panic!("a track");
+    };
+    assert_eq!(keys[0]["t"], json!("2s"));
+    assert_eq!(keys[1]["t"], json!("4s"));
+    assert_eq!(keys[0]["v"], json!(30));
+    // Falling 10 a second of the layer's own time, both ways.
+    let curve = keys[0]["curve"].as_str().expect("a curve");
+    let speeds: Vec<f64> = curve
+        .trim_start_matches("speed(")
+        .trim_end_matches(')')
+        .split(',')
+        .map(|n| n.parse().expect("a number"))
+        .collect();
+    assert!((speeds[0] + 10.0).abs() < 1e-6, "{curve}");
+    assert!((speeds[2] + 10.0).abs() < 1e-6, "{curve}");
+    // A layer that runs forwards keeps the composition's order.
+    let (layer, channels) = on_layer_clock(&times, &[vec![0.0; 5]], SAME);
+    assert_eq!(layer, times.to_vec());
+    assert_eq!(channels.len(), 1);
+}
+
+/// An effect space 200 px wide and 100 px high, its origin at the top left.
+const SPACE: Convert = Convert::Sized {
+    size: [200.0, 100.0],
+    origin: [0.0, 0.0],
+};
+
+/// A key of an effect's point at `time` at `[x, y]` in fractions of
+/// [`SPACE`], with `interpolation` and one ease of `speed` (fractions a
+/// second) and `influence` on both sides, and spatial handles `out` and
+/// `into` in fractions.
+fn effect_point(
+    time: f64,
+    value: [f64; 2],
+    (interpolation, speed, influence): (Interpolation, f64, f64),
+    out: [f64; 2],
+    into: [f64; 2],
+) -> Keyframe {
+    Keyframe {
+        spatial: Some(Spatial {
+            in_tangent: into.to_vec(),
+            out_tangent: out.to_vec(),
+            continuous: false,
+            auto_bezier: false,
+        }),
+        ..key(time, Value::Vector2(value), interpolation, speed, influence)
+    }
+}
+
+/// The values of `keys` keyed along their path at `fps`, by time.
+fn along_path(keys: &[Keyframe], fps: f64) -> Vec<(String, serde_json::Value, serde_json::Value)> {
+    let Some(Written::Track { keys, .. }) = sized_path(keys, SPACE, SAME, fps) else {
+        panic!("a track");
+    };
+    keys.as_array()
+        .expect("keys")
+        .iter()
+        .map(|k| {
+            (
+                k["t"].as_str().expect("a time").to_owned(),
+                k["v"].clone(),
+                k["curve"].clone(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn an_effect_point_moves_along_its_bent_path_in_px() {
+    let linear = (Interpolation::Linear, 0.0, 0.0);
+    // From the top left to the top right, bowing down half the height:
+    // the handles are a quarter and a half of the space's sides.
+    let keys = [
+        effect_point(0.0, [0.0, 0.0], linear, [0.0, 0.5], [0.0; 2]),
+        effect_point(1.0, [1.0, 0.0], linear, [0.0; 2], [0.0, 0.5]),
+    ];
+    let keyed = along_path(&keys, 4.0);
+    let times: Vec<&str> = keyed.iter().map(|(t, ..)| t.as_str()).collect();
+    assert_eq!(times, ["0s", "0.25s", "0.5s", "0.75s", "1s"]);
+    // Halfway along a symmetric path in px is its middle: 3/4 of the bow.
+    assert_eq!(keyed[2].1, json!([100, 37.5]));
+    assert_eq!(keyed[0].2, json!("linear"));
+    assert_eq!(keyed[4].1, json!([200, 0]));
+    assert!(keyed[4].2.is_null());
+}
+
+#[test]
+fn an_effect_points_speed_is_times_the_spaces_height() {
+    // 200 px in a second: a speed of 2 fractions a second times the
+    // height, 100 px, is the mean speed on both sides, so the move is even.
+    let eased = (Interpolation::Bezier, 2.0, 1.0 / 3.0);
+    let keys = [
+        effect_point(0.0, [0.0, 0.0], eased, [0.0; 2], [0.0; 2]),
+        effect_point(1.0, [1.0, 0.0], eased, [0.0; 2], [0.0; 2]),
+    ];
+    let keyed = along_path(&keys, 4.0);
+    let x = |i: usize| keyed[i].1[0].as_f64().expect("a number");
+    assert!((x(1) - 50.0).abs() < 1e-3, "{keyed:?}");
+    assert!((x(2) - 100.0).abs() < 1e-3, "{keyed:?}");
+    assert!((x(3) - 150.0).abs() < 1e-3, "{keyed:?}");
+}
+
+#[test]
+fn a_held_effect_point_holds_and_other_values_are_left_alone() {
+    let held = (Interpolation::Hold, 0.0, 0.0);
+    let keys = [
+        effect_point(0.0, [0.25, 0.5], held, [0.0; 2], [0.0; 2]),
+        effect_point(1.0, [1.0, 0.0], held, [0.0; 2], [0.0; 2]),
+    ];
+    let keyed = along_path(&keys, 4.0);
+    assert_eq!(keyed.len(), 2);
+    assert_eq!(keyed[0], ("0s".into(), json!([50, 50]), json!("hold")));
+    assert!(sized_path(&keys, Convert::Point, SAME, 4.0).is_none());
+}
+
+#[test]
+fn frames_between_keys_follow_the_keys_order() {
+    assert_eq!(frames_between(0.0, 0.35, 10.0), vec![0.1, 0.2, 0.3]);
+    assert_eq!(frames_between(0.35, 0.0, 10.0), vec![0.3, 0.2, 0.1]);
+}
+
+/// Words an expression gave at each frame become one held key where they
+/// change, in the layer's own time, rising on a layer that runs backwards.
+#[test]
+fn words_are_keyed_where_they_change() {
+    let words: Vec<String> = ["3", "3", "2", "2\r1", "2\r1"].map(String::from).to_vec();
+    let times = [0.0, 0.5, 1.0, 1.5, 2.0];
+    assert_eq!(
+        held_words(&times, &words, SAME),
+        json!([["0s", "3"], ["1s", "2"], ["1.5s", "2\n1"]])
+    );
+    let reversed = Clock {
+        start: 2.0,
+        stretch: -1.0,
+    };
+    assert_eq!(
+        held_words(&times, &words, reversed),
+        json!([["0s", "2\n1"], ["1s", "2"], ["1.5s", "3"]])
+    );
 }

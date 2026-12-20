@@ -1,0 +1,16 @@
+---
+source: crates/nakkash-eval/src/run/../../tests/unit/run/report.rs
+assertion_line: 166
+expression: "table.join(\"\\n\")"
+---
+0 {"kind":"ledger-written"}
+0 {"kind":"affects-no-frame"}
+0 {"kind":"pixels-identical"}
+10 {"kind":"pixels-differ","sample":"m001","index":3,"threads":1}
+10 {"kind":"pixels-differ","sample":"m002","index":null,"threads":null}
+20 {"kind":"escape","sample":"m001","index":7,"functions":["_RNvCs0_3toy5steps (crates/toy/src/lib.rs)"],"cause":"audit-bits","reason":"P4: the selection called the frame unaffected, and its hashes differ from the base record's"}
+30 {"kind":"refused","problem":"Invalid","path":"/work/TB","expected":"a clean checkout at the record's commit b0","reason":"/work/TB: the base tree is at commit c0ffee; expected a clean checkout at the record's commit b0"}
+40 {"kind":"candidate-failed","sample":"m001","index":0,"reason":{"kind":"timed-out"}}
+40 {"kind":"candidate-failed","sample":"m001","index":0,"reason":{"kind":"over-memory"}}
+40 {"kind":"candidate-failed","sample":null,"index":null,"reason":{"kind":"exited","code":101}}
+40 {"kind":"candidate-failed","sample":"m003","index":null,"reason":{"kind":"output","message":"no draws.json"}}

@@ -1,0 +1,14 @@
+{"nakkash":1,"size":"400x300","fps":10,"dur":"1s","bg":"#101218",
+"layers":[
+{"id":"goal","pivot":true,"at":"300 120","anim":{"position":"300,120 -> 180,220 @0-1s in-out-cubic"}},
+{"id":"knee","pivot":true,"at":"150 60","anim":{"y":"60 -> 260 @0-1s linear"}},
+{"id":"upper","bone":"110 limit -170 170","at":"80 150"},
+{"id":"lower","bone":"100 limit -150 150","parent":"upper","at":"110 0","ik":"goal ccw pole knee"},
+{"id":"thigh","parent":"upper","rect":"110x14 r7","fill":"#C9CFDB","at":"55 0"},
+{"id":"shin","parent":"lower","rect":"100x14 r7","fill":"#8FA3C7","at":"50 0"},
+{"id":"reach","pivot":true,"at":"380 40"},
+{"id":"arm","bone":"60","at":"40 40"},
+{"id":"fore","bone":"60","parent":"arm","at":"60 0","ik":"reach cw stretch"},
+{"id":"arm-bar","parent":"arm","rect":"60x10","fill":"#F5B841","at":"30 0"},
+{"id":"fore-bar","parent":"fore","rect":"60x10","fill":"#E8ECF4","at":"30 0"}
+]}

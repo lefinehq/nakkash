@@ -2,14 +2,14 @@
 source: crates/nakkash-import/tests/import.rs
 expression: "format!(\"{scene}\\n{}\", import.mapping)"
 ---
-{"nakkash":1,"size":"400x400","fps":60,"dur":"$duration","bg":"$background","slots":{"background":{"color":[0,0,0,1],"label":"black #000000","role":"background"},"accent":{"color":[1,0,0,1],"label":"red #FF0000","role":"accent"},"duration":{"number":4,"label":"Duration in seconds","role":"duration"}},
+{"nakkash":1,"size":"400x400","fps":60,"dur":"$duration","bg":"$background","slots":{"background":{"color":[0,0,0,1],"label":"black #000000","role":"background","uid":"color:#000000FF"},"accent":{"color":[1,0,0,1],"label":"red #FF0000","role":"accent","uid":"color:#FF0000FF"},"duration":{"number":4,"label":"Duration in seconds","role":"duration","uid":"duration"}},
 "layers":[
 {"id":"shape-layer-1","shapes":[{"group":[{"star":6,"anim":{"points":[{"t":"0s","v":6,"curve":"linear"},{"t":"3.983333s","v":8}],"position":[{"t":"0s","v":[-50,-50],"curve":"linear","path":[[16.666667,16.666667],[-16.666667,-16.666667]]},{"t":"3.983333s","v":[50,50]}],"rotate":[{"t":"0s","v":0,"curve":"linear"},{"t":"3.983333s","v":90}],"inner-radius":[{"t":"0s","v":41,"curve":"linear"},{"t":"3.983333s","v":10}],"outer-radius":[{"t":"0s","v":89,"curve":"linear"},{"t":"3.983333s","v":20}],"inner-roundness":[{"t":"0s","v":0,"curve":"linear"},{"t":"3.983333s","v":1}],"outer-roundness":[{"t":"0s","v":0,"curve":"linear"},{"t":"3.983333s","v":1}]}},{"fill":"$accent"}],"position":[-2.328125,-0.003906]}],"position":[203,208],"anchor":[0,0]}
 ]}
 
 imported `Star`
-  14 mapped, 9 defaulted, 11 ignored, 0 unsupported, over 34 match names
+  14 mapped, 10 defaulted, 11 ignored, 0 unsupported, over 35 match names
   ignored, drawing nothing:
     it does not apply to the layer as it is (3D-only, or the unused half of a position) (11)
-  slots to vary: 0 text, 2 colour, 0 media, 1 timing
+  slots to vary: 0 text, 2 colour, 0 media, 0 placeholder, 1 timing
   unsupported: none

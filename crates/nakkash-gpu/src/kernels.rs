@@ -70,7 +70,7 @@ pub(crate) const PROJECT: FamilySpec = FamilySpec {
 pub(crate) const PACK: FamilySpec = FamilySpec {
     source: include_str!("shaders/pack.wgsl"),
     reads: 1,
-    entries: &["pack"],
+    entries: &["pack", "pack_levels"],
 };
 pub(crate) const TRANSFORM: FamilySpec = FamilySpec {
     source: include_str!("shaders/transform.wgsl"),
@@ -89,6 +89,7 @@ pub(crate) const DISTORT: FamilySpec = FamilySpec {
         "motion_tile",
         "wrap",
         "mirror",
+        "spherize",
         "polar_coordinates",
         "lens_distortion",
         "repeat_tile",
@@ -115,6 +116,7 @@ pub(crate) const GENERATE: FamilySpec = FamilySpec {
         "four_color",
         "grid",
         "venetian_blinds",
+        "block_dissolve",
         "linear_wipe",
         "iris_wipe",
         "beam",
@@ -131,18 +133,21 @@ pub(crate) const COLOUR: FamilySpec = FamilySpec {
     entries: &[
         "curves",
         "tint",
+        "tritone",
         "hue_saturation",
         "exposure",
+        "brightness_contrast",
         "levels",
         "invert",
         "black_white",
         "fill",
+        "color_key",
     ],
 };
 pub(crate) const CHANNEL: FamilySpec = FamilySpec {
     source: include_str!("shaders/channel.wgsl"),
     reads: 2,
-    entries: &["set_matte", "shift_channels", "color_cycle"],
+    entries: &["set_matte", "shift_channels", "color_cycle", "extract"],
 };
 pub(crate) const NEIGHBOURS: FamilySpec = FamilySpec {
     source: include_str!("shaders/neighbours.wgsl"),
@@ -182,6 +187,18 @@ pub(crate) const BEVEL: FamilySpec = FamilySpec {
     entries: &["columns", "rows", "light"],
 };
 
+pub(crate) const SHADE: FamilySpec = FamilySpec {
+    source: include_str!("shaders/shade.wgsl"),
+    reads: 2,
+    entries: &["shade"],
+};
+
+pub(crate) const MOSAIC: FamilySpec = FamilySpec {
+    source: include_str!("shaders/mosaic.wgsl"),
+    reads: 3,
+    entries: &["means", "centers", "paint"],
+};
+
 /// A WGSL source, how many buffers its kernels read, and its entry points.
 pub(crate) struct FamilySpec {
     pub(crate) source: &'static str,
@@ -219,6 +236,8 @@ pub(crate) struct Kernels {
     pub(crate) vector: Family,
     pub(crate) lens: Family,
     pub(crate) bevel: Family,
+    pub(crate) mosaic: Family,
+    pub(crate) shade: Family,
 }
 
 /// The constants the per-pixel kernels name blend modes by, one per row of
@@ -229,6 +248,29 @@ pub(crate) fn mode_constants() -> String {
     for (i, spec) in BLEND_MODES.iter().enumerate() {
         let name = spec.name.to_uppercase().replace('-', "_");
         writeln!(constants, "const MODE_{name}: u32 = {i}u;").expect("a string takes writes");
+    }
+    constants
+}
+
+/// The constants the shading kernel names kinds of light and falloffs by,
+/// one per row of the rasteriser's tables, numbered by the row:
+/// `LIGHT_SPOT` for `spot`, `FALLOFF_INVERSE_SQUARE` for `inverse-square`.
+pub(crate) fn light_constants() -> String {
+    use nakkash_raster::shade::{FALLOFFS, LIGHTS};
+    let tables = [
+        (
+            "LIGHT",
+            LIGHTS.iter().map(|row| row.name).collect::<Vec<_>>(),
+        ),
+        ("FALLOFF", FALLOFFS.iter().map(|row| row.name).collect()),
+    ];
+    let mut constants = String::new();
+    for (table, names) in tables {
+        for (i, name) in names.iter().enumerate() {
+            let name = name.to_uppercase().replace('-', "_");
+            writeln!(constants, "const {table}_{name}: u32 = {i}u;")
+                .expect("a string takes writes");
+        }
     }
     constants
 }
@@ -284,6 +326,12 @@ impl Kernels {
             vector: Family::new(device, VECTOR.source, &VECTOR),
             lens: Family::new(device, LENS.source, &LENS),
             bevel: Family::new(device, BEVEL.source, &BEVEL),
+            mosaic: Family::new(device, MOSAIC.source, &MOSAIC),
+            shade: Family::new(
+                device,
+                &format!("{}\n{}", light_constants(), SHADE.source),
+                &SHADE,
+            ),
         }
     }
 }

@@ -1,0 +1,6 @@
+---
+source: crates/nakkash-machine/src/../tests/unit/coverage.rs
+expression: "text.join(\"\\n\")"
+---
+"p%c.profraw": it holds `%`, which the runtime reads as a pattern; expected a coverage file name without `%` or nul bytes
+"p\0.profraw": nul byte found in provided data at position: 1; expected a coverage file name without `%` or nul bytes

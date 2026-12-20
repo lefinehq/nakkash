@@ -93,13 +93,17 @@ fn every_effect_of_the_family_runs_on_the_gpu() {
         "curves",
         "find-edges",
         "tint",
+        "tritone",
         "fill",
         "sharpen",
         "invert",
         "levels",
         "hue-saturation",
         "exposure",
+        "brightness-contrast",
         "black-white",
+        "extract",
+        "color-key",
     ] {
         let effect = Effect::new(name, &[]).expect("an effect");
         assert!(gpu.runs(&effect), "{name}");
@@ -133,6 +137,23 @@ fn curves_match_on_every_channel() {
     );
     // Straight lines change nothing, on both.
     matches("curves", "curves", &[]);
+}
+
+#[test]
+fn tritones_match() {
+    matches("tritone", "tritone", &[]);
+    for blend in [0.0, 0.35, 1.0] {
+        matches(
+            "tritone",
+            "tritone",
+            &[
+                ("shadows", colour(0.2, 0.1, 0.5, 1.0)),
+                ("midtones", colour(0.9, 0.4, 0.1, 1.0)),
+                ("highlights", colour(1.0, 0.8, 0.3, 0.4)),
+                ("blend", ParamValue::Number(blend)),
+            ],
+        );
+    }
 }
 
 #[test]
@@ -205,6 +226,44 @@ fn exposures_match_in_both_spaces() {
 }
 
 #[test]
+fn brightness_and_contrast_match_on_every_branch() {
+    // Curves with no brightness, brightening and darkening, contrast held
+    // at -0.5 and at its ends; the legacy line, its threshold and flat
+    // grey.
+    for (brightness, contrast) in [
+        (0.0, 0.6),
+        (0.55, 1.0),
+        (0.25, -0.08),
+        (1.5, -1.0),
+        (-0.4, 0.0),
+        (-1.5, 0.5),
+        (-0.1, 0.44),
+        (0.0, 0.0),
+    ] {
+        for legacy in [0, 1] {
+            matches(
+                "brightness-contrast",
+                "brightness-contrast",
+                &[
+                    ("brightness", ParamValue::Number(brightness)),
+                    ("contrast", ParamValue::Number(contrast)),
+                    ("legacy", ParamValue::Choice(legacy)),
+                ],
+            );
+        }
+    }
+    matches(
+        "brightness-contrast",
+        "brightness-contrast",
+        &[
+            ("brightness", ParamValue::Number(0.1)),
+            ("contrast", ParamValue::Number(1.0)),
+            ("legacy", ParamValue::Choice(1)),
+        ],
+    );
+}
+
+#[test]
 fn levels_match_on_every_channel() {
     for channel in 0..5 {
         for (input_black, input_white, gamma, output_black, output_white) in [
@@ -249,6 +308,58 @@ fn inverts_match_on_every_channel() {
                 &[
                     ("blend", ParamValue::Number(blend)),
                     ("channel", ParamValue::Choice(channel)),
+                ],
+            );
+        }
+    }
+}
+
+#[test]
+fn extracts_match() {
+    // The template's six bands of luma, then soft ends on each channel,
+    // inverted too.
+    for (black, white) in [(1.0, 38.0), (39.0, 119.0), (120.0, 179.0), (235.0, 255.0)] {
+        matches(
+            "extract",
+            "extract",
+            &[
+                ("black", ParamValue::Number(black)),
+                ("white", ParamValue::Number(white)),
+            ],
+        );
+    }
+    for channel in 0..5 {
+        for keep in 0..2 {
+            matches(
+                "extract",
+                "extract",
+                &[
+                    ("black", ParamValue::Number(60.0)),
+                    ("white", ParamValue::Number(180.0)),
+                    ("black-softness", ParamValue::Number(40.0)),
+                    ("white-softness", ParamValue::Number(25.5)),
+                    ("channel", ParamValue::Choice(channel)),
+                    ("keep", ParamValue::Choice(keep)),
+                ],
+            );
+        }
+    }
+}
+
+#[test]
+fn colour_keys_match_by_every_measure_and_operation() {
+    matches("color-key", "color-key", &[]);
+    for matching in 0..3 {
+        for (keep, tolerance, softness) in [(0, 0.0, 0.1), (1, 0.2, 0.3), (0, 0.15, 0.0)] {
+            matches(
+                "color-key",
+                "color-key",
+                &[
+                    ("color", colour(0.1, 0.7, 0.3, 1.0)),
+                    ("tolerance", ParamValue::Number(tolerance)),
+                    ("softness", ParamValue::Number(softness)),
+                    ("match", ParamValue::Choice(matching)),
+                    ("operation", ParamValue::Choice(keep)),
                 ],
             );
         }

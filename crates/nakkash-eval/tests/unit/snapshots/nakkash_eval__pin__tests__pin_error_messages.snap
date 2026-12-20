@@ -1,0 +1,7 @@
+---
+source: crates/nakkash-eval/src/../tests/unit/pin.rs
+assertion_line: 82
+expression: "messages.join(\"\\n\")"
+---
+the evaluator does not know the commit it was built from; expected an evaluator built from a clean checkout at one commit: a pinned build
+the evaluator was built from commit c0ffee with changes 0000000000000000000000000000000a; expected an evaluator built from a clean checkout at one commit: a pinned build

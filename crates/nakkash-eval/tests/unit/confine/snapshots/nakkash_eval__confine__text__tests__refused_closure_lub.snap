@@ -1,0 +1,5 @@
+---
+source: crates/nakkash-eval/src/confine/../../tests/unit/confine/text.rs
+expression: "format!(\"{line}: {}\", refused.reason)"
+---
+4: the region uses the closure `a` as a value without calling it; a function or closure may only be called, or passed last to a method the table lists as calling it, since its value can turn into an address

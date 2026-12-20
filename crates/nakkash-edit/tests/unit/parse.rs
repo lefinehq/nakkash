@@ -333,8 +333,10 @@ mod round_trips {
 /// sample each, so a change of wording shows up in review.
 #[test]
 fn every_error_message() {
-    let doc = nakkash_format::parse_document(include_str!("../../../../examples/launch.json"))
-        .expect("the launch example");
+    let doc = nakkash_format::parse_document(include_str!(
+        "../../../../crates/nakkash-format/tests/fixtures/title-and-card.json"
+    ))
+    .expect("the launch example");
     let deep = format!("a x={}{}", "[".repeat(200), "]".repeat(200));
     let samples = [
         "",

@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "relation": {
+      "name": "precomp"
+    }
+  },
+  "frames": [
+    0
+  ],
+  "signature": "relation precomp",
+  "note": "found by the fuzz loop in case 474",
+  "reduction": {
+    "tests": 30,
+    "cached": 13,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 7,
+    "rounds": 3,
+    "before": {
+      "nodes": 28,
+      "fields": 22,
+      "bytes": 961
+    },
+    "after": {
+      "nodes": 4,
+      "fields": 0,
+      "bytes": 117
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 3.389990515
+  }
+}

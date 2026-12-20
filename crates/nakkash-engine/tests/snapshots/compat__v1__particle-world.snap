@@ -1,0 +1,18 @@
+---
+source: crates/nakkash-engine/tests/compat.rs
+expression: meaning
+---
+frame 0: c366752db497eb25
+  sprite (hidden) [1 0 0 1 72 52] 80,60 | 8,8 | 1,1 | 0 | 1 | 1
+  world [1 0 0 1 0 0] 80,60 | 80,60 | 1,1 | 0 | 1 | 1
+  world-variants [1 0 0 1 4 4] 16,16 | 12,12 | 1,1 | 0 | 1 | 1
+
+frame 14: eec8bbcd5a3968c7
+  sprite (hidden) [1 0 0 1 72 52] 80,60 | 8,8 | 1,1 | 0 | 1 | 1
+  world [1 0 0 1 0 0] 80,60 | 80,60 | 1,1 | 0 | 1 | 1
+  world-variants [1 0 0 1 4 4] 16,16 | 12,12 | 1,1 | 0 | 1 | 1
+
+frame 29: 664f8c3f93d07af9
+  sprite (hidden) [1 0 0 1 72 52] 80,60 | 8,8 | 1,1 | 0 | 1 | 1
+  world [1 0 0 1 0 0] 80,60 | 80,60 | 1,1 | 0 | 1 | 1
+  world-variants [1 0 0 1 4 4] 16,16 | 12,12 | 1,1 | 0 | 1 | 1

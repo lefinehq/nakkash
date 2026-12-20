@@ -3,7 +3,7 @@
 //! its time and away from the ends by an amount of value, or by a family's
 //! curve or steps, evaluated exactly at every frame.
 //!
-//! [D31]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d31-typed-values-and-value-space-keys
+//! [D31]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D031-typed-values-and-value-space-keys.md
 
 use nakkash_format::spring::Motion;
 use nakkash_format::{Curve, Family, Shape};
@@ -68,8 +68,9 @@ impl Ease {
     /// The value at progress `p` (clamped to 0..=1) through a span from `v0` to `v1`.
     pub fn sample(self, v0: f64, v1: f64, p: f64) -> f64 {
         let p = p.clamp(0.0, 1.0);
-        // Pin the ends so bisection round-off never leaks out.
-        if p == 0.0 {
+        // Pin the ends so bisection round-off never leaks out, and return `v0`
+        // directly for a still span so Bezier arithmetic cannot drift by an ULP.
+        if p == 0.0 || (v0 == v1 && self.is_still()) {
             return v0;
         }
         if p == 1.0 {
@@ -85,6 +86,28 @@ impl Ease {
             Ease::Shaped(shape, family) => v0 + (v1 - v0) * shaped(shape, family, p),
             Ease::Steps { count, start } => v0 + (v1 - v0) * steps(count, start, p),
             Ease::Spring(motion) => v0 + (v1 - v0) * motion.progress(p),
+        }
+    }
+
+    /// Which flat stretch of a span that moves by jumps progress `p`
+    /// (clamped to 0..=1) lies on, counted from 0: two progresses on one
+    /// stretch have one value, and the value jumps between stretches. A
+    /// held span is one stretch and its end, a span of steps one stretch a
+    /// step. `None` for an ease that moves without jumps.
+    pub fn stretch(self, p: f64) -> Option<u32> {
+        let p = p.clamp(0.0, 1.0);
+        match self {
+            Ease::Hold => Some(u32::from(p >= 1.0)),
+            // As `steps` counts them, so one stretch is one value.
+            Ease::Steps { count, start } => {
+                let n = f64::from(count.max(1));
+                let step = match start {
+                    true => (p * n).ceil(),
+                    false => (p * n).floor(),
+                };
+                Some(step as u32)
+            }
+            Ease::Linear | Ease::Bezier { .. } | Ease::Shaped(..) | Ease::Spring(_) => None,
         }
     }
 

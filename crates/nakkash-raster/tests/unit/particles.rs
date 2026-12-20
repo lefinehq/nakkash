@@ -22,46 +22,98 @@ fn counted(
     time: f64,
     births: Option<Total>,
 ) -> Pixels {
-    let values = [
-        Number(rate),
-        Number(1.0),
-        At([32.0, 32.0]),
-        Number(0.0),
-        Number(0.0),
-        Number(velocity),
-        Number(gravity),
-        Number(0.0),
-        Number(90.0),
-        Number(0.0),
-        Number(4.0),
-        Number(4.0),
-        Number(0.0),
-        Number(1.0),
-        ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0)),
-        ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0)),
-        Number(0.0),
-        Choice(animation),
-        Choice(1),
-        Choice(1),
-        Choice(0),
-    ];
-    let mut pixels = Pixels::transparent(64, 64);
-    pixels.data_mut().fill([0.5, 0.5, 0.5, 1.0]);
-    let space = Space {
-        transform: Affine::IDENTITY,
-        bounds: None,
-        input: None,
-        time,
-        sound: None,
-        outline: None,
-        totals: births
-            .into_iter()
-            .map(|total| (0, std::sync::Arc::new(total)))
-            .collect(),
+    let system = System {
+        rate,
+        velocity,
+        gravity,
+        animation,
+        ..System::default()
     };
-    particles(&mut pixels, &values, &space);
-    pixels
+    system.draw(time, births, Affine::IDENTITY)
 }
+
+/// The parameters these tests vary of a system at the middle of a 64 by 64
+/// frame, its particles living a second, born 4 px wide and white.
+struct System {
+    rate: f32,
+    velocity: f32,
+    gravity: f32,
+    /// Degrees clockwise from up, for `direction` particles.
+    direction: f32,
+    animation: u8,
+    size: f32,
+    streak: f32,
+    shape: u8,
+}
+
+impl Default for System {
+    fn default() -> Self {
+        System {
+            rate: 1.0,
+            velocity: 0.0,
+            gravity: 0.0,
+            direction: 90.0,
+            animation: 1,
+            size: 4.0,
+            streak: STREAK,
+            shape: 1,
+        }
+    }
+}
+
+impl System {
+    /// What it draws at `time` through `transform`, its births following
+    /// `births` when given.
+    fn draw(&self, time: f64, births: Option<Total>, transform: Affine) -> Pixels {
+        let values = [
+            Number(self.rate),
+            Number(1.0),
+            At([32.0, 32.0]),
+            Number(0.0),
+            Number(0.0),
+            Number(self.velocity),
+            Number(self.gravity),
+            Number(0.0),
+            Number(self.direction),
+            Number(0.0),
+            Number(self.size),
+            Number(self.size),
+            Number(0.0),
+            Number(1.0),
+            ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+            ParamValue::Color(Color::rgba(1.0, 1.0, 1.0, 1.0)),
+            Number(0.0),
+            Number(self.streak),
+            Number(0.0),
+            Choice(self.animation),
+            Choice(self.shape),
+            Choice(1),
+            Choice(0),
+        ];
+        let mut pixels = Pixels::transparent(64, 64);
+        pixels.data_mut().fill([0.5, 0.5, 0.5, 1.0]);
+        let space = Space {
+            transform,
+            bounds: None,
+            frame: None,
+            input: None,
+            time,
+            sound: None,
+            outline: None,
+            totals: births
+                .into_iter()
+                .map(|total| (0, std::sync::Arc::new(total)))
+                .collect(),
+            original: None,
+        };
+        particles(&mut pixels, &values, &space);
+        pixels
+    }
+}
+
+/// The `shape` choices, in the order the effect lists them.
+const LINE: u8 = 3;
+const STAR: u8 = 4;
 
 #[test]
 fn particles_replace_the_layer_and_none_are_born_before_time_starts() {
@@ -137,4 +189,203 @@ fn a_held_total_draws_as_the_rate_alone() {
         counted(30.0, 15.0, 5.0, 0, 0.7, Some(Total::constant(30.0))),
         system(30.0, 15.0, 5.0, 0, 0.7)
     );
+}
+
+/// Half a pixel across and down: the producer at (32, 32) lands on the
+/// middle of pixel (32, 32) of the grid.
+fn on_pixels() -> Affine {
+    Affine::translate((0.5, 0.5))
+}
+
+/// One particle born at 0 flying right at 240 px a second, drawn as a line
+/// reaching back `streak` seconds, at 0.1 s through `transform` and
+/// [`on_pixels`]: its head at x = 56.5 of the grid without a transform.
+fn streak(streak: f32, size: f32, transform: Affine) -> Pixels {
+    let system = System {
+        velocity: 240.0,
+        size,
+        streak,
+        shape: LINE,
+        ..System::default()
+    };
+    system.draw(0.1, None, on_pixels() * transform)
+}
+
+/// The alpha of the pixels of row `y` from `x0` to `x1`, the end left out.
+fn row(pixels: &Pixels, y: i64, xs: std::ops::Range<i64>) -> Vec<f32> {
+    xs.map(|x| pixels.get(x, y)[3]).collect()
+}
+
+/// A line runs from where the particle was `streak` seconds before, 12 px
+/// back at 240 px a second over 0.05 s, to where it is, one pixel wide.
+#[test]
+fn a_line_streaks_along_the_path_it_flew_over_its_streak() {
+    let line = streak(0.05, 4.0, Affine::IDENTITY);
+    // The row through the line's middle is full from x = 44.5 to 56.5.
+    let middle = row(&line, 32, 44..57);
+    assert!(middle.iter().all(|a| *a > 0.99), "{middle:?}");
+    // Its round ends reach half a pixel past each end, and no further.
+    assert_eq!(row(&line, 32, 0..44), vec![0.0; 44]);
+    assert_eq!(row(&line, 32, 57..64), vec![0.0; 7]);
+    // It is one pixel wide: the rows above and below the middle stay clear.
+    assert_eq!(row(&line, 31, 0..64), vec![0.0; 64]);
+    assert_eq!(row(&line, 33, 0..64), vec![0.0; 64]);
+}
+
+/// A longer streak reaches further back; one longer than the particle's
+/// age reaches back to its birth only.
+#[rstest::rstest]
+#[case::a_frame(1.0 / 24.0, 46)]
+#[case::past_its_birth(1.0, 32)]
+fn a_line_reaches_no_further_back_than_its_birth(#[case] time: f32, #[case] tail: i64) {
+    let line = streak(time, 4.0, Affine::IDENTITY);
+    assert!(line.get(tail, 32)[3] > 0.99, "{:?}", line.get(tail, 32));
+    assert_eq!(line.get(tail - 2, 32)[3], 0.0);
+}
+
+/// CC Particle Systems II greys the sizes out for lines: a line is the
+/// same at any size.
+#[test]
+fn a_line_is_the_same_at_any_size() {
+    assert_eq!(
+        streak(0.05, 1.0, Affine::IDENTITY),
+        streak(0.05, 40.0, Affine::IDENTITY)
+    );
+}
+
+/// A line on a layer drawn at half its size is half a pixel wide: it
+/// covers half of the pixels it crosses.
+#[test]
+fn a_line_thins_with_its_layer() {
+    let half = Affine::translate((16.0, 16.0)) * Affine::scale(0.5);
+    // Its head at 16 + 56 / 2 = 44, on the middle of row 32.
+    let line = streak(0.05, 4.0, half);
+    let crossing = (0..64).map(|y| line.get(40, y)[3]).sum::<f32>();
+    assert!(line.get(40, 32)[3] > 0.0);
+    assert!((crossing - 0.5).abs() < 1e-3, "{crossing}");
+}
+
+/// A line that has not moved is a dot one pixel across.
+#[test]
+fn a_still_line_is_a_dot() {
+    let still = System {
+        shape: LINE,
+        ..System::default()
+    }
+    .draw(0.5, None, on_pixels());
+    let lit: Vec<_> = (0..64 * 64)
+        .filter(|i| still.get(i % 64, i / 64)[3] > 0.0)
+        .collect();
+    assert_eq!(lit, vec![32 * 64 + 32]);
+}
+
+/// A still star `size` 4 px at the middle, through `transform` and
+/// [`on_pixels`].
+fn sparkle(transform: Affine) -> Pixels {
+    System {
+        shape: STAR,
+        ..System::default()
+    }
+    .draw(0.5, None, on_pixels() * transform)
+}
+
+/// A star's four rays run along the layer's axes, reaching twice its size
+/// from its centre and fading to their tips; between them it is clear.
+#[test]
+fn a_star_has_four_rays_reaching_twice_its_size() {
+    let star = sparkle(Affine::IDENTITY);
+    let centre = star.get(32, 32)[3];
+    assert!(centre > 0.99, "{centre}");
+    for (x, y) in [(38, 32), (25, 32), (32, 38), (32, 25)] {
+        let a = star.get(x, y)[3];
+        assert!(a > 0.1 && a < centre, "({x}, {y}): {a}");
+    }
+    // Past its reach of 8 px, and off the rays, nothing.
+    for (x, y) in [(41, 32), (22, 32), (32, 41), (36, 36), (28, 28)] {
+        assert_eq!(star.get(x, y)[3], 0.0, "({x}, {y})");
+    }
+}
+
+/// A star turns with its layer.
+#[test]
+fn a_star_turns_with_its_layer() {
+    let turned = Affine::translate((32.0, 32.0))
+        * Affine::rotate(std::f64::consts::FRAC_PI_4)
+        * Affine::translate((-32.0, -32.0));
+    let star = sparkle(turned);
+    assert!(star.get(35, 35)[3] > 0.1, "{:?}", star.get(35, 35));
+    assert_eq!(star.get(37, 32)[3], 0.0);
+}
+
+#[test]
+fn particle_world_emits_3d_particles_and_advances_deterministically() {
+    use crate::effect::Effect;
+    let spec = crate::effect::EFFECTS
+        .iter()
+        .find(|e| e.name == "particle-world")
+        .expect("particle-world spec");
+    let defaults: Vec<ParamValue> = spec.params.iter().map(|p| p.default).collect();
+    let mut vals = defaults.clone();
+    // shape = faded-sphere (4), rate = 60, birth-size = 4.0, max-opacity = 1.0, opacity-map = constant (1)
+    vals[0] = ParamValue::Number(60.0);
+    vals[19] = ParamValue::Number(4.0);
+    vals[20] = ParamValue::Number(4.0);
+    vals[22] = ParamValue::Number(1.0);
+    vals[39] = ParamValue::Choice(4);
+    vals[41] = ParamValue::Choice(1);
+
+    let run = |time: f64| {
+        let mut pixels = Pixels::transparent(64, 64);
+        let space = Space {
+            bounds: Some(vello_cpu::kurbo::Rect::new(0.0, 0.0, 64.0, 64.0)),
+            time,
+            ..Space::default()
+        };
+        particle_world(&mut pixels, &vals, &space);
+        pixels
+    };
+    let t0 = run(0.3);
+    let t1 = run(0.6);
+    let _ = Effect::new("particle-world", &[]).expect("valid default effect");
+    assert!(
+        t0.data().iter().any(|p| p[3] > 0.1),
+        "t0 should draw particles"
+    );
+    assert!(
+        t1.data().iter().any(|p| p[3] > 0.1),
+        "t1 should draw particles"
+    );
+    assert_ne!(t0, t1);
+    assert_eq!(t1, run(0.6));
+}
+
+#[test]
+fn extended_particle_animations_and_polygon_shapes_draw_distinct_frames() {
+    for anim in 2u8..=6 {
+        let s = System {
+            rate: 30.0,
+            velocity: 25.0,
+            animation: anim,
+            ..Default::default()
+        };
+        let out = s.draw(0.4, None, Affine::IDENTITY);
+        assert!(
+            out.data().iter().any(|p| p[3] > 0.05),
+            "animation {anim} drew nothing"
+        );
+    }
+    for shape in 5u8..=10 {
+        let s = System {
+            rate: 25.0,
+            velocity: 20.0,
+            size: 10.0,
+            shape,
+            ..Default::default()
+        };
+        let out = s.draw(0.4, None, Affine::IDENTITY);
+        assert!(
+            out.data().iter().any(|p| p[3] > 0.05),
+            "shape {shape} drew nothing"
+        );
+    }
 }

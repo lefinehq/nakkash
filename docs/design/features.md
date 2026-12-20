@@ -10,6 +10,7 @@ Words in *italics* are defined in the [glossary](../glossary.md).
 
 **Composition**
 - Layers, *nested comps*, *pivots* and parenting
+- *Bones* with two-bone *IK*: a pole or a bend, limits and stretch
 - Layout in rows, columns and grids
 - *Filter layers*
 
@@ -26,6 +27,7 @@ Words in *italics* are defined in the [glossary](../glossary.md).
   - inset and outset
   - corner rounding
   - boolean combine
+  - *puppet* bends: pins over a mesh, with starch
 
 **Compositing**
 - Masks with feather, expansion and modes

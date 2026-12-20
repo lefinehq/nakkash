@@ -69,7 +69,7 @@ fn a_mask_without_a_path_covers_its_whole_space_and_settings_follow_mkif() {
             settings(2, true),
             vec![
                 property("ADBE Mask Shape", Stream::Static(Value::Path(triangle))),
-                property("ADBE Mask Opacity", Stream::Static(Value::Number(50.0))),
+                property("ADBE Mask Opacity", Stream::Static(Value::Number(0.5))),
                 property("ADBE Mask Offset", Stream::Static(Value::Number(-3.0))),
             ],
         ),
@@ -148,4 +148,47 @@ fn keyed_mask_paths_take_the_vertex_count_of_the_largest() {
     let keys = masks[0]["anim"]["path"].as_array().expect("path keys");
     let commands = |k: &serde_json::Value| k["v"].as_str().unwrap().matches('C').count();
     assert_eq!(keys.iter().map(commands).collect::<Vec<_>>(), [4, 4]);
+}
+
+/// The project keeps a mask's opacity as a fraction, as it keeps a layer's:
+/// m565's liquid splash keys each mask's opacity from 0 to 1 on hold keys
+/// to switch it on, which drew at 1 % while the import read percent.
+#[test]
+fn a_mask_opacity_is_a_fraction_in_the_project_static_or_keyed() {
+    use crate::model::{Interpolation, Keyframe};
+    let key = |time, value| Keyframe {
+        time,
+        value: Value::Number(value),
+        in_interpolation: Interpolation::Hold,
+        out_interpolation: Interpolation::Hold,
+        in_ease: Vec::new(),
+        out_ease: Vec::new(),
+        spatial: None,
+        continuous: false,
+        auto_bezier: false,
+        roving: false,
+    };
+    let (masks, unsupported) = imported(vec![
+        mask(
+            settings(1, false),
+            vec![property(
+                "ADBE Mask Opacity",
+                Stream::Static(Value::Number(0.8)),
+            )],
+        ),
+        mask(
+            settings(1, false),
+            vec![property(
+                "ADBE Mask Opacity",
+                Stream::Animated(vec![key(0.375, 0.0), key(0.5, 1.0)]),
+            )],
+        ),
+    ]);
+    assert_eq!(masks[0]["opacity"], json!(0.8));
+    let keys = masks[1]["anim"]["opacity"]
+        .as_array()
+        .expect("opacity keys");
+    let values: Vec<f64> = keys.iter().map(|k| k["v"].as_f64().unwrap()).collect();
+    assert_eq!(values, [0.0, 1.0]);
+    assert!(unsupported.is_empty(), "{unsupported:?}");
 }

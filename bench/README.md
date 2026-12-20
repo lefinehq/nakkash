@@ -28,6 +28,6 @@ For each brief, the bench then opens the scene, runs `nakkash check` on it, rule
 | `render_seconds`, `video_seconds` | How long the render took, and how long the video is |
 | `errors`, `warnings`, `passed`, `findings` | The check report: its counts, and the lines of each rule |
 
-The bench scores nothing. Whether a video is good is for people to judge ([D22](../docs/design/decisions.md#d22-no-ai-judge)); the counts say what each run cost and what the check caught.
+The bench scores nothing. Whether a video is good is for people to judge ([D22](../docs/design/decisions/D022-no-ai-judge.md)); the counts say what each run cost and what the check caught.
 
 For a fair comparison, keep the agent, the model and the prompt the same, and change only the engine and its own guidance.

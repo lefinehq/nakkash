@@ -7,7 +7,7 @@
 //!   component at a time instead, as each then fits on its own.
 //! - A source text expression whose text never changes sets the text.
 //!
-//! [D38]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d38-expressions-are-baked-at-import
+//! [D38]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D038-expressions-are-baked-at-import.md
 
 use nakkash_expr::Dialect;
 use nakkash_expr::fit::{Fitted, fit, fit_together};
@@ -16,10 +16,81 @@ use nakkash_format::property::Target;
 
 use super::Walk;
 use super::items::{Place, plural, range_text};
-use super::keys::{Convert, Written, every_frame, fitted};
+use super::keys::{Convert, Written, every_frame, fitted, held_words, on_layer_clock, written};
 use super::report::{ExpressionReport, Outcome};
 use crate::bake::{Bake, Sampled, Samples};
-use crate::model::{Property, Stream, TextDocument, Value};
+use crate::model::{Interpolation, Keyframe, Path, Property, Stream, TextDocument, Value};
+
+/// How far, in pixels, a baked path between two keys may stray from the
+/// path an expression gave at a frame: a hundredth, as for positions.
+const PATH_TOLERANCE: f64 = 0.01;
+
+/// The most frames one span between two kept path keys covers, which
+/// bounds the work [`thinned`] does on a long, straight run.
+const LONGEST_SPAN: usize = 256;
+
+/// The samples of `paths`, at `times`, to key: the first and last, and
+/// between them the fewest that the paths in each span lie within
+/// `tolerance` of, interpolated linearly, every point and tangent. Paths
+/// of different shapes, in vertex count or closure, are never one span.
+fn thinned(times: &[f64], paths: &[Path], tolerance: f64) -> Vec<usize> {
+    // A path that never changes is one value.
+    if paths.iter().all(|p| *p == paths[0]) {
+        return vec![0];
+    }
+    let mut kept = vec![0];
+    let mut start = 0;
+    while start + 1 < paths.len() {
+        let mut end = start + 1;
+        while end + 1 < paths.len()
+            && end + 1 - start <= LONGEST_SPAN
+            && span_error(times, paths, start, end + 1) <= tolerance
+        {
+            end += 1;
+        }
+        kept.push(end);
+        start = end;
+    }
+    kept
+}
+
+/// How far the paths strictly between `from` and `to` lie from the ones
+/// linear keys at both ends give; infinite where a path's shape differs.
+fn span_error(times: &[f64], paths: &[Path], from: usize, to: usize) -> f64 {
+    let (a, b) = (&paths[from], &paths[to]);
+    let mut worst = 0.0_f64;
+    for i in from..=to {
+        let p = &paths[i];
+        if p.closed != a.closed || p.vertices.len() != a.vertices.len() {
+            return f64::INFINITY;
+        }
+        if i == from || i == to {
+            continue;
+        }
+        let u = (times[i] - times[from]) / (times[to] - times[from]);
+        let lerp = |x: f64, y: f64| x + (y - x) * u;
+        for ((v, va), vb) in p.vertices.iter().zip(&a.vertices).zip(&b.vertices) {
+            for (got, (x, y)) in [
+                (v.point, (va.point, vb.point)),
+                (v.in_tangent, (va.in_tangent, vb.in_tangent)),
+                (v.out_tangent, (va.out_tangent, vb.out_tangent)),
+            ] {
+                for d in 0..2 {
+                    worst = worst.max((got[d] - lerp(x[d], y[d])).abs());
+                }
+            }
+        }
+    }
+    worst
+}
+
+/// The largest distance, in pixels, from a sampled path to the keys
+/// `kept` of it give: none for one kept, which every sample equals.
+fn path_error(times: &[f64], paths: &[Path], kept: &[usize]) -> f64 {
+    kept.windows(2)
+        .map(|w| span_error(times, paths, w[0], w[1]))
+        .fold(0.0, f64::max)
+}
 
 /// One track a baked property becomes: its target's name, the component
 /// target it sets when it sets one, and its keys.
@@ -45,6 +116,13 @@ impl<'p> Walk<'p> {
             self.not_baked(place, property, None, &why);
             return None;
         };
+        if bake.empty {
+            self.mapping.ignore(
+                &property.match_name,
+                "a comment-only or empty expression (its own value is kept)",
+            );
+            return None;
+        }
         if let Err(why) = &bake.outcome {
             self.not_baked(place, property, Some(bake), why);
             return None;
@@ -97,6 +175,9 @@ impl<'p> Walk<'p> {
         let Ok(samples) = &bake.outcome else {
             return None;
         };
+        if let Sampled::Paths(paths) = &samples.values {
+            return self.baked_paths(bake, samples, paths, property, (target, convert), place);
+        }
         let Sampled::Numbers {
             channels,
             tolerances,
@@ -126,6 +207,13 @@ impl<'p> Walk<'p> {
             );
         }
         let template = property.value.value_at(samples.times[0]);
+        let (times, channels) = delayed(
+            &samples.times,
+            &channels,
+            remap_lag(property, samples, place),
+        );
+        // Keys are fitted in the layer's own time, which they are written in.
+        let (times, channels) = on_layer_clock(&times, &channels, place.clock);
         let spatial = found.is_some_and(Target::moves_in_space);
         let mut tracks = Vec::new();
         let mut errors = Vec::new();
@@ -133,7 +221,7 @@ impl<'p> Walk<'p> {
         // The depth of a split vector fits on its own, as a number.
         let (channels, tolerances) = match depth {
             Some((name, target)) if channels.len() > 2 && tolerances.len() > 2 => {
-                let one = fit(&samples.times, &channels[2], tolerances[2]);
+                let one = fit(&times, &channels[2], tolerances[2]);
                 errors.push(one.max_error);
                 let fits = std::slice::from_ref(&one);
                 let written = match still(fits) {
@@ -142,7 +230,7 @@ impl<'p> Walk<'p> {
                     }
                     false => {
                         keys += one.keys.len();
-                        fitted(fits, &Value::Number(0.0), Convert::Depth, place.clock)?
+                        fitted(fits, &Value::Number(0.0), Convert::Depth)?
                     }
                 };
                 tracks.push(BakedTrack {
@@ -159,7 +247,7 @@ impl<'p> Walk<'p> {
             tracks.push(BakedTrack {
                 name: target.to_owned(),
                 component: None,
-                written: every_frame(&samples.times, channels, &template, convert, place.clock)?,
+                written: every_frame(&times, channels, &template, convert)?,
             });
         } else if spatial && let Some(found) = found {
             let names = found.prop.spec().components;
@@ -167,7 +255,7 @@ impl<'p> Walk<'p> {
                 let (Some(values), Some(&tolerance)) = (channels.get(i), tolerances.get(i)) else {
                     continue;
                 };
-                let one = fit(&samples.times, values, tolerance);
+                let one = fit(&times, values, tolerance);
                 errors.push(one.max_error);
                 let component = Target {
                     component: Some(i),
@@ -183,7 +271,7 @@ impl<'p> Walk<'p> {
                     ),
                     false => {
                         keys += one.keys.len();
-                        fitted(fits, &template, convert.component(i), place.clock)?
+                        fitted(fits, &template, convert.component(i))?
                     }
                 };
                 tracks.push(BakedTrack {
@@ -194,7 +282,7 @@ impl<'p> Walk<'p> {
             }
         } else {
             let views: Vec<&[f64]> = channels.iter().map(Vec::as_slice).collect();
-            let fits: Vec<Fitted> = fit_together(&samples.times, &views, tolerances);
+            let fits: Vec<Fitted> = fit_together(&times, &views, tolerances);
             errors = fits.iter().map(|f| f.max_error).collect();
             let written = match still(&fits) {
                 true => {
@@ -205,7 +293,7 @@ impl<'p> Walk<'p> {
                 }
                 false => {
                     keys = fits.first().map_or(0, |f| f.keys.len());
-                    fitted(&fits, &template, convert, place.clock)
+                    fitted(&fits, &template, convert)
                 }
             };
             let Some(written) = written else {
@@ -238,6 +326,71 @@ impl<'p> Walk<'p> {
         Some(tracks)
     }
 
+    /// The track of a path expression's `paths`, sampled at `samples`'
+    /// times, written to `target` through `convert`: one path when it never
+    /// changes, else linear keys, none kept that the keys around it give
+    /// within [`PATH_TOLERANCE`] ([`thinned`]). Reported as
+    /// [`Self::baked_tracks`] reports.
+    fn baked_paths(
+        &mut self,
+        bake: &Bake,
+        samples: &Samples,
+        paths: &[Path],
+        property: &Property,
+        (target, convert): (&str, Convert),
+        place: &Place<'_>,
+    ) -> Option<Vec<BakedTrack>> {
+        let kept = thinned(&samples.times, paths, PATH_TOLERANCE);
+        let stream = match kept.as_slice() {
+            [one] => Stream::Static(Value::Path(paths[*one].clone())),
+            _ => Stream::Animated(
+                kept.iter()
+                    .map(|&i| Keyframe {
+                        time: samples.times[i],
+                        value: Value::Path(paths[i].clone()),
+                        in_interpolation: Interpolation::Linear,
+                        out_interpolation: Interpolation::Linear,
+                        in_ease: Vec::new(),
+                        out_ease: Vec::new(),
+                        spatial: None,
+                        continuous: false,
+                        auto_bezier: false,
+                        roving: false,
+                    })
+                    .collect(),
+            ),
+        };
+        let Some(written) = written(&stream, convert, false, place.clock) else {
+            self.not_baked(
+                place,
+                property,
+                Some(bake),
+                "it gives a path where the scene takes another kind of value",
+            );
+            return None;
+        };
+        self.mapping.expressions.push(ExpressionReport {
+            at: place.at.clone(),
+            source: bake.source.clone(),
+            engine: engine_name(bake.dialect).to_owned(),
+            frames: samples.times.len(),
+            outcome: Outcome::Baked {
+                approximate: samples.approximate,
+                keys_before: key_count(&property.value),
+                keys: match &stream {
+                    Stream::Animated(keys) => keys.len(),
+                    Stream::Static(_) => 0,
+                },
+                max_error: vec![path_error(&samples.times, paths, &kept)],
+            },
+        });
+        Some(vec![BakedTrack {
+            name: target.to_owned(),
+            component: None,
+            written,
+        }])
+    }
+
     /// Marks the one still value of `tracks` as read from a control when
     /// `source` only reads one ([`super::slots`]), to become a reference
     /// once every read is known.
@@ -263,15 +416,21 @@ impl<'p> Walk<'p> {
         }
     }
 
-    /// The document a source text expression sets, when its text never
-    /// changes; one that changes keeps its first frame's text, reported.
+    /// What a source text expression sets: the document, when its text
+    /// never changes; when it does, the property's own document stays the
+    /// layer's words, its box and its style, and the words it gives become
+    /// held keys where they change ([D92]), each set in the style of the
+    /// document's first characters and paragraph, as the original sets the
+    /// text an expression gives.
+    ///
+    /// [D92]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D092-a-text-layer-words-may-be-keyed.md
     pub(super) fn baked_document(
         &mut self,
         bake: &Bake,
         document: &TextDocument,
         property: &Property,
         place: &Place<'_>,
-    ) -> Option<TextDocument> {
+    ) -> Option<BakedText> {
         let Ok(Samples {
             values: Sampled::Text(texts),
             times,
@@ -289,12 +448,14 @@ impl<'p> Walk<'p> {
         };
         let first = texts.first()?.replace('\r', "\n");
         let changes = texts.iter().any(|t| t.replace('\r', "\n") != first);
-        if changes {
-            self.mapping.unsupported(
-                &place.at,
-                "source text that an expression changes over time (its first frame's text is kept)",
-            );
-        }
+        let (baked, keys) = match changes {
+            true => {
+                let keys = held_words(times, texts, place.clock);
+                let count = keys.as_array().map_or(0, Vec::len);
+                (BakedText::Keyed(keys), count)
+            }
+            false => (BakedText::Still(with_text(document, &first)), 1),
+        };
         self.mapping.expressions.push(ExpressionReport {
             at: place.at.clone(),
             source: bake.source.clone(),
@@ -303,12 +464,21 @@ impl<'p> Walk<'p> {
             outcome: Outcome::Baked {
                 approximate: *approximate,
                 keys_before: key_count(&property.value),
-                keys: usize::from(changes) + 1,
+                keys,
                 max_error: Vec::new(),
             },
         });
-        Some(with_text(document, &first))
+        Some(baked)
     }
+}
+
+/// What a source text expression sets ([`Walk::baked_document`]).
+pub(super) enum BakedText {
+    /// One document at every frame.
+    Still(TextDocument),
+    /// Words that change: the keys of `anim.text`, over the property's own
+    /// document.
+    Keyed(serde_json::Value),
 }
 
 /// `document` with `text` in place of its own: unchanged when it is the
@@ -336,6 +506,38 @@ fn with_text(document: &TextDocument, text: &str) -> TextDocument {
 /// `channels` with every sample clamped into `range`, given in the scene's
 /// units, which are the project's times `factor`: the original clamps what
 /// an expression gives at each frame. Also how many frames were clamped.
+/// How late, in composition seconds, a composition shows the time its
+/// layer's time remap expression gives ([D165]): one frame of the
+/// composition the layer sits in when the layer collapses it and the
+/// expression makes the time from other things than its own keys, such as
+/// `time` and sliders through `linear()`; else none. Inferred from the
+/// corpus's references, not from the reference renderer's documentation.
+///
+/// [D165]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D165-a-collapsed-composition-shows-a-time-its-remap-expression-makes-one-frame-late.md
+pub(super) fn remap_lag(property: &Property, samples: &Samples, place: &Place<'_>) -> f64 {
+    let lags = property.match_name == "ADBE Time Remapping"
+        && place.collapsed
+        && !samples.constant
+        && !samples.reads_own
+        && place.frame_rate > 0.0;
+    if lags { 1.0 / place.frame_rate } else { 0.0 }
+}
+
+/// `channels` at `times`, each value shown `lag` later: at its time plus
+/// `lag`, with the first value held from the first time. No lag leaves
+/// them as they are.
+pub(super) fn delayed(times: &[f64], channels: &[Vec<f64>], lag: f64) -> (Vec<f64>, Vec<Vec<f64>>) {
+    if lag <= 0.0 || times.is_empty() {
+        return (times.to_vec(), channels.to_vec());
+    }
+    let late = std::iter::once(times[0]).chain(times.iter().map(|t| t + lag));
+    let held = channels
+        .iter()
+        .map(|c| c.first().into_iter().chain(c).copied().collect())
+        .collect();
+    (late.collect(), held)
+}
+
 fn clamp_samples(
     channels: &[Vec<f64>],
     range: Option<(f64, f64)>,

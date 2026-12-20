@@ -1,0 +1,8 @@
+---
+source: crates/nakkash-eval/src/../tests/unit/compare.rs
+expression: "messages.map(redacted).join(\"\\n\")"
+---
+<dir>/b.json: the run was made by another build (commit d00d, changes 00000000000000000000000000000003, profile release) than <dir>/a.json's (commit c0ffee, no changes, profile release); expected runs of one build that knows its commit, or `--across-builds` to compare runs of two builds
+<dir>/c.json: the run was made by a build that does not know its commit, which matches none; expected runs of one build that knows its commit, or `--across-builds` to compare runs of two builds
+<dir>/r/m009: the record is of the sample m002; expected a run's report, or a record folder: a folder per sample, each holding the `record.json` of the sample it is named after
+<dir>/empty: no folder in it holds a record; expected a run's report, or a record folder: a folder per sample, each holding the `record.json` of the sample it is named after

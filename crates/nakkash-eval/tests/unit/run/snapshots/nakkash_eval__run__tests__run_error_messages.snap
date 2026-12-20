@@ -1,0 +1,11 @@
+---
+source: crates/nakkash-eval/src/run/../../tests/unit/run/mod.rs
+assertion_line: 275
+expression: "messages.join(\"\\n\")"
+---
+the audit rate is below 1 % or above the whole; expected `--audit-rate` from 0.01 to 1
+the audit takes fewer than 3 frames; expected `--audit-min` of 3 or more
+the job limits are not positive numbers; expected positive `--limit-factor`, `--limit-floor-s`, `--limit-memory-factor` and `--limit-process-s`
+a thread count is 0; expected thread counts of 1 or more
+`--check-threads` is given to a ledger run, which draws once; expected `--check-threads` with `--mode first-difference` only
+`--time-against` is given to a ledger run; expected `--time-against` with `--mode first-difference` only

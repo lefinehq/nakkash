@@ -1,0 +1,8 @@
+---
+source: crates/nakkash-engine/src/vary/../../tests/unit/vary/axis.rs
+expression: "errors.join(\"\\n\")"
+---
+`colour=red` is not an axis; expected `palette[=rotate|analogous|complementary|invert]`, `brand=#0F62FE`, `type[=contrast|same]`, `copy=long|<text>`, `fonts=<dir>`, `rows=<file>`, `timing=15s|450f|67%`, `bpm=120`, `music=<file>`, `pace=snappy|calm`, `format[=9:16|16:9|1:1|4:5|5:4|<w>x<h>]`, `look[=aurora|riso|ember]`, `look-fonts=<dir>`
+`chrome` is not a `look` value; expected `look[=aurora|riso|ember]`
+`pace` needs a value; expected `pace=snappy|calm`
+`copy` is given twice; expected one `copy=long|<text>`: it takes one value

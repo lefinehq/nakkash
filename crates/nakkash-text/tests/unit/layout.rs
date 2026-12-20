@@ -58,3 +58,40 @@ fn inks_cover_each_glyph_s_outline_and_nothing_for_a_space() {
     let g = &run.glyphs[3];
     assert!(x.x0 >= g.x && x.x1 <= g.x + g.advance, "{x:?} {g:?}");
 }
+
+/// One run of `text` in the built-in Inter at 100 px.
+fn inter_run(text: &str) -> GlyphRun {
+    let mut typesetter = crate::Typesetter::new(crate::FontSet::builtin());
+    let style =
+        crate::CharacterStyle::new(crate::FontQuery::PostScript("InterVariable".into()), 100.0);
+    let layout = typesetter
+        .layout(&crate::StyledText::plain(text, style))
+        .unwrap();
+    layout.runs[0].clone()
+}
+
+#[test]
+fn a_run_s_font_gives_the_glyph_and_advance_of_any_character_it_has() {
+    let run = inter_run("iW");
+    let glyphs = run.glyphs().expect("the built-in font reads");
+    // The glyphs it was laid out with are the ones the font gives.
+    assert_eq!(glyphs.of('i'), Some(run.glyphs[0].id));
+    assert_eq!(glyphs.of('W'), Some(run.glyphs[1].id));
+    // Without tracking, a glyph's advance is the one the layout gave it.
+    for g in &run.glyphs {
+        assert!((glyphs.advance(g.id) - g.advance).abs() < 1e-6, "{g:?}");
+    }
+    // A character it was not laid out with has its own glyph and advance.
+    let m = glyphs.of('m').expect("Inter has an m");
+    assert!(glyphs.advance(m) > glyphs.advance(run.glyphs[0].id));
+}
+
+#[test]
+fn a_character_the_font_lacks_has_no_glyph_and_no_advance() {
+    let run = inter_run("a");
+    let glyphs = run.glyphs().unwrap();
+    // A C1 control character and a Han character are not in Inter.
+    assert_eq!(glyphs.of('\u{9B}'), None);
+    assert_eq!(glyphs.of('\u{4E00}'), None);
+    assert_eq!(glyphs.advance(u32::from(u16::MAX)), 0.0);
+}

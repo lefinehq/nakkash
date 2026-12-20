@@ -447,6 +447,8 @@ fn motion_blur_samples_average_as_the_flat_moves_do() {
             projection: Some(Projection {
                 matrix: Homography::from(at),
                 samples: moves.iter().map(|m| Homography::from(*m * at)).collect(),
+                lighting: None,
+                solid: None,
             }),
             ..card(120.0, 80.0)
         })],
@@ -458,6 +460,48 @@ fn motion_blur_samples_average_as_the_flat_moves_do() {
     // Where one sample alone covers, half shows.
     let alone = laid.pixel(32, 60).unwrap()[3];
     assert!(alone.abs_diff(128) <= 1, "{alone}");
+}
+
+/// A white `w` by `h` layer cut to the box from the origin `cut` wide,
+/// as a composition's layer is cut to its canvas, moved by `moves` for
+/// motion blur.
+fn moving_white(w: f64, h: f64, cut: Option<f64>, at: f64, moves: &[f64]) -> Layer {
+    Layer {
+        transform: Affine::translate((at, 0.0)),
+        clip: cut.map(|cut| crate::list::Clip::Rect(Rect::new(0.0, 0.0, cut, h))),
+        bounds: Some(Rect::new(0.0, 0.0, cut.unwrap_or(w), h)),
+        motion: moves.iter().map(|&x| Affine::translate((x, 0.0))).collect(),
+        ..Layer::new(vec![fill(
+            Rect::new(0.0, 0.0, w, h).to_path(0.1),
+            Color::WHITE,
+        )])
+    }
+}
+
+#[test]
+fn a_clipped_layer_moved_for_motion_blur_trails_past_its_clip() {
+    // Cut to 100 px at x 40, moved 20 px either way: each edge of the cut
+    // trails 20 px past where it stands at the frame, and what lies past
+    // the cut never shows.
+    let layer = moving_white(200.0, 20.0, Some(100.0), 40.0, &[-20.0, 20.0]);
+    let image = draw(vec![Node::Layer(layer)], 240, 20);
+    let alpha = |x: u32| image.pixel(x, 10).unwrap()[3];
+    assert!(alpha(30).abs_diff(128) <= 1, "left trail {}", alpha(30));
+    assert_eq!(alpha(80), 255);
+    assert!(alpha(150).abs_diff(128) <= 1, "right trail {}", alpha(150));
+    assert_eq!(alpha(165), 0, "past the cut");
+}
+
+#[test]
+fn a_layer_moved_for_motion_blur_brings_in_what_lies_past_the_canvas() {
+    // 200 px wide on a 100 px canvas, moved 20 px either way: the move to
+    // the left brings in what lies past the canvas's right edge.
+    for cut in [None, Some(200.0)] {
+        let layer = moving_white(200.0, 20.0, cut, 0.0, &[-20.0, 20.0]);
+        let image = draw(vec![Node::Layer(layer)], 100, 20);
+        let edge = image.pixel(95, 10).unwrap()[3];
+        assert_eq!(edge, 255, "cut {cut:?}");
+    }
 }
 
 #[test]
@@ -631,7 +675,21 @@ fn extents_grow_by_effects_and_shrink_to_the_clip() {
         vec![Effect::new("gaussian-blur", &[("blurriness", ParamValue::Number(10.0))]).unwrap()];
     assert!(near(extent(&layer), Rect::new(-12.0, -12.0, 112.0, 62.0)));
     assert!((read_reach(&layer).unwrap() - 12.0).abs() < 1e-4);
+    // The blur spreads past the clip as far as it reaches (D116): the clip
+    // grows by its 12 px, and what the blur draws stays inside both.
     layer.clip = Some(Clip::Rect(Rect::new(0.0, 0.0, 50.0, 200.0)));
+    assert!(near(extent(&layer), Rect::new(-12.0, -12.0, 62.0, 62.0)));
+    // A blur that repeats its edges spreads nothing past them: the clip cuts it.
+    layer.effects = vec![
+        Effect::new(
+            "gaussian-blur",
+            &[
+                ("blurriness", ParamValue::Number(10.0)),
+                ("edges", ParamValue::Choice(1)),
+            ],
+        )
+        .unwrap(),
+    ];
     assert!(near(extent(&layer), Rect::new(0.0, 0.0, 50.0, 62.0)));
     // Tiles grow the box and the clip with it, by how far they reach.
     layer.effects = vec![
@@ -651,6 +709,48 @@ fn extents_grow_by_effects_and_shrink_to_the_clip() {
     assert_eq!(extent(&layer), Extent::Everywhere);
     assert_eq!(read_reach(&layer), None);
     assert_eq!(nodes_extent(&[]), Extent::Nothing);
+}
+
+/// A pin with no box of its own nor the layer's lays the box the layer
+/// draws before it, as the drawing pins it, so it draws within what that
+/// box is laid on, not anywhere; cut by the layer's clip as the drawing's
+/// box is.
+#[test]
+fn a_pin_without_a_box_lays_the_box_the_layer_draws() {
+    let square = Node::Path(PathDraw {
+        path: Rect::new(10.0, 20.0, 30.0, 40.0).to_path(0.1),
+        paint: Paint::Solid(Color::WHITE),
+        style: DrawStyle::Fill(FillRule::NonZero),
+    });
+    let tilt = Effect::new(
+        "swivel-tilt",
+        &[
+            ("swivel", ParamValue::Number(-2.0)),
+            ("tilt", ParamValue::Number(-5.0)),
+        ],
+    )
+    .unwrap();
+    let mut layer = Layer {
+        effects: vec![tilt],
+        ..Layer::new(vec![square])
+    };
+    assert_eq!(layer.bounds, None);
+    let Extent::Box(laid) = extent(&layer) else {
+        panic!("a box, not {:?}", extent(&layer));
+    };
+    assert!(
+        Rect::new(8.0, 18.0, 32.0, 42.0).contains_rect(laid),
+        "{laid:?}"
+    );
+    // Cut by the clip, the box pinned is the clipped one.
+    layer.clip = Some(Clip::Rect(Rect::new(10.0, 20.0, 20.0, 30.0)));
+    let Extent::Box(cut) = extent(&layer) else {
+        panic!("a box, not {:?}", extent(&layer));
+    };
+    assert!(
+        Rect::new(8.0, 18.0, 22.0, 32.0).contains_rect(cut),
+        "{cut:?}"
+    );
 }
 
 #[test]
@@ -680,6 +780,36 @@ fn the_buffer_is_capped_in_scale_and_side() {
     let wide = Extent::Box(Rect::new(0.0, 0.0, 40_000.0, 10.0));
     let plan = Plan::new(wide, None, &[Homography::IDENTITY], 100, 100).unwrap();
     assert!(f64::from(plan.width) <= MAX_SIDE, "{}", plan.width);
+}
+
+#[rstest]
+// The x scale of a blurred word keyed to 0 under motion blur, at three
+// moments of its shutter (case `crash-vello-scale-zero-1829`): a canvas
+// px is up to 93,000 of the layer's units across.
+#[case::flattened_to_a_27th_thousandth(3.725_290_298_461_914e-5)]
+#[case::flattened_to_a_48th_thousandth(2.101_689_209_177_415_3e-5)]
+#[case::flattened_to_a_93rd_thousandth(1.077_372_350_810_623_7e-5)]
+fn a_buffer_drawn_larger_than_it_lands_stays_within_its_side(#[case] across: f64) {
+    // Drawn at least a px per unit, as a blurred layer is, through a map
+    // that all but flattens it across: the canvas's grid would start the
+    // buffer tens of thousands of px to the left, past the rasteriser's
+    // 16-bit sides, where it panicked.
+    let map = Homography::new([
+        [across, 0.0, 239.999],
+        [0.0, 0.345, 141.024],
+        [0.0, 0.0, 1.0],
+    ]);
+    let extent = Extent::Box(Rect::new(-8.0, -38.0, 32.5, 0.6));
+    let plan = Plan::at_least(extent, Some(2.0), &[map], 480, 270, 1.0).unwrap();
+    assert!(f64::from(plan.width) <= MAX_SIDE, "{}", plan.width);
+    assert!(f64::from(plan.height) <= MAX_SIDE, "{}", plan.height);
+    // It still holds the whole layer, from a whole buffer px.
+    assert!(
+        plan.region.x0 <= -8.0 && plan.region.x1 >= 32.5,
+        "{:?}",
+        plan.region
+    );
+    assert_eq!(plan.region.x0, plan.region.x0.floor());
 }
 
 /// `card` with one `effect` of `params`, its transform scaled by `own`.
@@ -1335,4 +1465,152 @@ fn pinned_text_enlarged_into_perspective_stays_sharp() {
     assert!(pin.0 < 0.6 * moved.0, "pin {pin:?}, moved {moved:?}");
     assert!(pin.1 > moved.1, "pin {pin:?}, moved {moved:?}");
     assert!((0.85..1.15).contains(&pin.1), "pin {pin:?}");
+}
+
+// Uncollapsed compositions ([D122]): drawn as pixels on
+// its own grid and resamples them where it lands.
+
+/// A 4 by 4 composition, white on its left half and black on its right,
+/// as a layer drawn as pixels or not, under `transform`.
+fn halves(rasterized: bool, transform: Affine) -> Layer {
+    let side = 4.0;
+    Layer {
+        transform,
+        isolate: true,
+        rasterized,
+        clip: Some(Clip::Rect(Rect::new(0.0, 0.0, side, side))),
+        bounds: Some(Rect::new(0.0, 0.0, side, side)),
+        ..Layer::new(vec![
+            fill(Rect::new(0.0, 0.0, 2.0, side).to_path(0.1), Color::WHITE),
+            fill(Rect::new(2.0, 0.0, side, side).to_path(0.1), Color::BLACK),
+        ])
+    }
+}
+
+/// The red of each px of row `y` of `layer` drawn on a 16 by 16 canvas.
+fn row(layer: Layer, y: u32) -> Vec<u8> {
+    let image = draw(vec![Node::Layer(layer)], 16, 16);
+    (0..16).map(|x| image.pixel(x, y).unwrap()[0]).collect()
+}
+
+#[rstest]
+// Magnified: drawn on its own px.
+#[case::magnified(true, Affine::scale(2.0), Affine::IDENTITY, Some(1.0))]
+// Magnified by what holds it.
+#[case::held_magnified(true, Affine::IDENTITY, Affine::scale(3.0), Some(1.0))]
+// Magnified along one axis only is still magnified.
+#[case::one_axis(true, Affine::scale_non_uniform(1.5, 0.5), Affine::IDENTITY, Some(1.0))]
+// At its size: drawing where it lands is the same grid.
+#[case::own_size(true, Affine::translate((3.0, 1.0)), Affine::IDENTITY, None)]
+// Shrunk: drawn where it lands, within the tolerance (D76).
+#[case::shrunk(true, Affine::scale(0.5), Affine::IDENTITY, None)]
+// A layer drawn as outlines is always drawn where it lands.
+#[case::outlines(false, Affine::scale(2.0), Affine::IDENTITY, None)]
+fn a_layer_drawn_as_pixels_is_drawn_on_its_own_px_where_it_lands_magnified(
+    #[case] rasterized: bool,
+    #[case] own: Affine,
+    #[case] parent: Affine,
+    #[case] expected: Option<f64>,
+) {
+    assert_eq!(own_px(&halves(rasterized, own), parent), expected);
+}
+
+#[test]
+fn a_layer_drawn_as_pixels_with_moves_for_motion_blur_is_drawn_where_it_lands() {
+    let layer = Layer {
+        motion: vec![Affine::IDENTITY, Affine::translate((4.0, 0.0))],
+        ..halves(true, Affine::scale(2.0))
+    };
+    assert_eq!(own_px(&layer, Affine::IDENTITY), None);
+}
+
+#[test]
+fn a_magnified_layer_drawn_as_pixels_shows_its_px_resampled_bilinearly() {
+    // Four times: each px of the composition spans four of the canvas,
+    // and the edge between its white px 1 and black px 2 lies at x = 8.
+    let sharp = row(halves(false, Affine::scale(4.0)), 8);
+    assert_eq!(&sharp[..8], &[255; 8]);
+    assert_eq!(&sharp[8..], &[0; 8]);
+    let soft = row(halves(true, Affine::scale(4.0)), 8);
+    // Canvas px x has its centre at x + 0.5, which is (x + 0.5) / 4 in the
+    // composition; bilinear sampling mixes px 1 (centre 1.5, white) and
+    // px 2 (centre 2.5, black) between canvas centres 6 and 10.
+    for x in 0..16 {
+        let u = (f64::from(x) + 0.5) / 4.0;
+        let white = (2.5 - u).clamp(0.0, 1.0);
+        let expected = (white * 255.0).round();
+        let got = f64::from(soft[x as usize]);
+        assert!(
+            (got - expected).abs() <= 2.0,
+            "px {x}: {got} where bilinear sampling gives {expected} ({soft:?})"
+        );
+    }
+}
+
+#[test]
+fn a_layer_drawn_as_pixels_at_its_size_or_smaller_draws_as_one_drawn_as_outlines() {
+    for transform in [
+        Affine::translate((5.0, 3.0)),
+        Affine::translate((2.0, 2.0)) * Affine::scale(0.75),
+    ] {
+        for y in [2, 4, 6] {
+            assert_eq!(
+                row(halves(true, transform), y),
+                row(halves(false, transform), y)
+            );
+        }
+    }
+}
+
+/// `inner` held by an isolated layer clipped to the 16 by 16 canvas, as an
+/// uncollapsed composition at its size holds its layers.
+fn held(inner: Layer, transform: Affine) -> Layer {
+    let side = 16.0;
+    Layer {
+        transform,
+        isolate: true,
+        rasterized: true,
+        clip: Some(Clip::Rect(Rect::new(0.0, 0.0, side, side))),
+        bounds: Some(Rect::new(0.0, 0.0, side, side)),
+        ..Layer::new(vec![Node::Layer(inner)])
+    }
+}
+
+#[rstest]
+// Magnified by its own transform.
+#[case::own(Affine::scale(4.0), Affine::IDENTITY, true)]
+// Magnified by what holds it.
+#[case::by_holder(Affine::IDENTITY, Affine::scale(4.0), true)]
+// At its size or smaller it is drawn where it lands.
+#[case::own_size(Affine::translate((2.0, 1.0)), Affine::IDENTITY, false)]
+#[case::shrunk(Affine::scale(0.5), Affine::IDENTITY, false)]
+fn a_layer_holds_one_drawn_on_its_own_px_where_that_one_lands_magnified(
+    #[case] own: Affine,
+    #[case] transform: Affine,
+    #[case] expected: bool,
+) {
+    let outer = held(halves(true, own), Affine::IDENTITY);
+    assert_eq!(holds_own_px(&outer.children, transform), expected);
+    // Under a layer between them too.
+    let deeper = held(outer, Affine::IDENTITY);
+    assert_eq!(holds_own_px(&deeper.children, transform), expected);
+}
+
+#[test]
+fn a_magnified_layer_drawn_as_pixels_is_resampled_inside_a_layer_at_its_size() {
+    // Moving layers into a composition shown at its size changes nothing
+    // (the fuzz relation `precomp`): the magnified composition inside it
+    // is resampled as it is at the root, not drawn sharp in the layer the
+    // context holds open.
+    let alone = row(halves(true, Affine::scale(4.0)), 8);
+    let inside = row(held(halves(true, Affine::scale(4.0)), Affine::IDENTITY), 8);
+    assert_eq!(inside, alone);
+    let twice = row(
+        held(
+            held(halves(true, Affine::scale(4.0)), Affine::IDENTITY),
+            Affine::IDENTITY,
+        ),
+        8,
+    );
+    assert_eq!(twice, alone);
 }

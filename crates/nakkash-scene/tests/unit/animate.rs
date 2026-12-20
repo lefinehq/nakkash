@@ -284,12 +284,52 @@ fn colours_and_stroke_width_blend_toward_the_animator() {
 }
 
 #[test]
+fn fill_and_stroke_opacity_fade_each_ink_apart_and_outlast_a_later_colour() {
+    // Half chosen, a fill opacity of 0 fades the fill to half; a later
+    // animator's opaque colour turns the colour but not that fade.
+    let keys = r##""text":"a","fill":"#000000","style":{"stroke":"#000000","stroke-width":2},"animate":[{"animator":[{"range":"char","amount":0.5}],"fill-opacity":0,"stroke-opacity":0.5},{"animator":[],"fill":"#FFFFFF"}]"##;
+    let state = frame(keys, 0.0);
+    let (_, glyphs) = text_of(&state.nodes[0]);
+    assert_eq!(glyphs[0].fill, [1.0, 1.0, 1.0, 0.5]);
+    assert_eq!(glyphs[0].stroke, [0.0, 0.0, 0.0, 0.75]);
+    assert_eq!(glyphs[0].opacity, 1.0);
+}
+
+#[test]
 fn blur_adds_up_scaled_by_the_choice_each_way() {
     let keys = r#""text":"ab","animate":[{"animator":[{"range":"char","amount":0.5}],"blur":[10,4]},{"animator":[{"range":"char","start":0.5}],"blur":2}]"#;
     let state = frame(keys, 0.0);
     let (_, glyphs) = text_of(&state.nodes[0]);
     assert_eq!(glyphs[0].blur, [5.0, 2.0]);
     assert_eq!(glyphs[1].blur, [7.0, 4.0]);
+}
+
+/// m570's titles: a range's amount keyed from 1 through 0.602 to -1 takes
+/// every letter from 2000 px nearer the camera to 2000 px beyond its plane;
+/// depths add over animators, and leave the flat transform alone.
+#[rstest]
+#[case::nearest(0.0, -2000.0)]
+#[case::held(5.0, -2000.0 * 0.602)]
+#[case::beyond(10.0, 2000.0)]
+fn depth_adds_up_scaled_by_the_choice(#[case] at: f64, #[case] depth: f64) {
+    let keys = r#""3d":true,"text":"ab","animate":[{"animator":[{"range":"char","anim":{"amount":[{"t":"0f","v":1},{"t":"5f","v":0.602},{"t":"10f","v":-1}]}}],"z":-2000},{"animator":[{"range":"char","start":0.5}],"z":30}]"#;
+    let state = frame(keys, at);
+    let (_, glyphs) = text_of(&state.nodes[0]);
+    assert!(
+        (glyphs[0].depth - depth).abs() < 1e-9,
+        "{}",
+        glyphs[0].depth
+    );
+    assert!(
+        (glyphs[1].depth - depth - 30.0).abs() < 1e-9,
+        "{}",
+        glyphs[1].depth
+    );
+    assert!(
+        glyphs
+            .iter()
+            .all(|g| g.transform == kurbo::Affine::IDENTITY)
+    );
 }
 
 #[test]
@@ -309,6 +349,95 @@ fn tracking_pushes_the_glyphs_after_it_and_keeps_the_alignment() {
     assert_eq!(shift("left"), [0.0, 10.0, 20.0]);
     assert_eq!(shift("center"), [-15.0, -5.0, 5.0]);
     assert_eq!(shift("right"), [-30.0, -20.0, -10.0]);
+}
+
+#[test]
+fn tracking_goes_after_around_or_before_each_glyph_as_the_animator_says() {
+    let shift = |track: &str, align: &str| {
+        let keys = format!(
+            r#""text":"abc","font":"Inter Variable 100","style":{{"align":"{align}"}},"animate":[{{"animator":[{{"range":"char"}}],"track":"{track}","tracking":100}}]"#
+        );
+        let state = frame(&keys, 0.0);
+        let (_, glyphs) = text_of(&state.nodes[0]);
+        glyphs
+            .iter()
+            .map(|g| g.transform.translation().x)
+            .collect::<Vec<_>>()
+    };
+    // 10 px of tracking a glyph: around it, 5 px towards each neighbour,
+    // none beyond the line's ends, so the first glyph stays and a centred
+    // line keeps its middle.
+    assert_eq!(shift("around", "left"), [0.0, 10.0, 20.0]);
+    assert_eq!(shift("around", "center"), [-10.0, 0.0, 10.0]);
+    assert_eq!(shift("around", "right"), [-20.0, -10.0, 0.0]);
+    assert_eq!(shift("before", "left"), [10.0, 20.0, 30.0]);
+    assert_eq!(shift("before", "center"), [-5.0, 5.0, 15.0]);
+    assert_eq!(shift("after", "left"), [0.0, 10.0, 20.0]);
+    assert_eq!(shift("after", "center"), [-15.0, -5.0, 5.0]);
+}
+
+#[test]
+fn a_line_anchor_holds_its_animators_tracking_where_it_says() {
+    let shift = |anchored: &str, other: &str| {
+        let keys = format!(
+            r#""text":"abc","font":"Inter Variable 100","style":{{"align":"center"}},"animate":[{{"animator":[{{"range":"char"}}],"track":"around","tracking":100{anchored}}}{other}]"#
+        );
+        let state = frame(&keys, 0.0);
+        let (_, glyphs) = text_of(&state.nodes[0]);
+        glyphs
+            .iter()
+            .map(|g| g.transform.translation().x)
+            .collect::<Vec<_>>()
+    };
+    // 20 px of growth on a centred line: without an anchor it keeps its
+    // middle; held at 0 its start stays, at 0.25 a quarter goes back.
+    assert_eq!(shift("", ""), [-10.0, 0.0, 10.0]);
+    assert_eq!(shift(r#","line-anchor":0"#, ""), [0.0, 10.0, 20.0]);
+    assert_eq!(shift(r#","line-anchor":0.25"#, ""), [-5.0, 5.0, 15.0]);
+    assert_eq!(shift(r#","line-anchor":1"#, ""), [-20.0, -10.0, 0.0]);
+    // A second animator without one keeps the paragraph's middle for its
+    // own 20 px only.
+    let other = r#",{"animator":[{"range":"char"}],"track":"around","tracking":100}"#;
+    assert_eq!(shift(r#","line-anchor":0"#, other), [-10.0, 10.0, 30.0]);
+}
+
+#[test]
+fn tracking_around_a_glyph_takes_its_own_choice_on_either_side() {
+    // Only `b` is chosen: 5 px go before it and 5 px after it, so `a`
+    // stays, `b` moves 5 px and `c` 10 px.
+    let keys = r#""text":"abc","font":"Inter Variable 100","style":{"align":"left"},"animate":[{"animator":[{"range":"char","units":"index","start":1,"end":2}],"track":"around","tracking":100}]"#;
+    let state = frame(keys, 0.0);
+    let (_, glyphs) = text_of(&state.nodes[0]);
+    let x: Vec<f64> = glyphs.iter().map(|g| g.transform.translation().x).collect();
+    assert_eq!(x, [0.0, 5.0, 10.0]);
+    // Only `c`, the line's last: half goes towards `b`, none beyond.
+    let keys = r#""text":"abc","font":"Inter Variable 100","style":{"align":"left"},"animate":[{"animator":[{"range":"char","units":"index","start":2,"end":3}],"track":"around","tracking":100}]"#;
+    let state = frame(keys, 0.0);
+    let (_, glyphs) = text_of(&state.nodes[0]);
+    let x: Vec<f64> = glyphs.iter().map(|g| g.transform.translation().x).collect();
+    assert_eq!(x, [0.0, 0.0, 5.0]);
+}
+
+#[test]
+fn tracking_counts_px_whatever_the_size_when_its_animator_says_so() {
+    let shift = |units: &str| {
+        let keys = format!(
+            r#""text":"abc","font":"Inter Variable 50","style":{{"align":"left"}},"animate":[{{"animator":[{{"range":"char"}}],"tracking-units":"{units}","tracking":4}}]"#
+        );
+        let state = frame(&keys, 0.0);
+        let (_, glyphs) = text_of(&state.nodes[0]);
+        glyphs
+            .iter()
+            .map(|g| g.transform.translation().x)
+            .collect::<Vec<_>>()
+    };
+    // 4 px a glyph; as thousandths of a 50 px em, 0.2 px.
+    assert_eq!(shift("px"), [0.0, 4.0, 8.0]);
+    let em = shift("em");
+    assert!(
+        (em[1] - 0.2).abs() < 1e-12 && (em[2] - 0.4).abs() < 1e-12,
+        "{em:?}"
+    );
 }
 
 #[test]
@@ -343,7 +472,7 @@ mod any_selector {
     use proptest::prelude::*;
 
     /// A range selector with `values` and the setting choices `settings`.
-    fn selector(values: [f64; 7], settings: [usize; 4]) -> ItemState {
+    fn selector(values: [f64; 8], settings: [usize; 5]) -> ItemState {
         ItemState {
             kind: &SELECTORS[0],
             id: None,
@@ -351,6 +480,7 @@ mod any_selector {
                 .iter()
                 .map(|&v| nakkash_format::Value::Number(v))
                 .collect(),
+            mix: 1.0,
             settings: settings.to_vec(),
             items: Vec::new(),
             integrals: Vec::new(),
@@ -371,12 +501,17 @@ mod any_selector {
             mode in 0..6usize,
             by in 0..4usize,
             units in 0..2usize,
+            order in 0..2usize,
+            seed in -1e6..1e6f64,
             n in 1..40usize,
             i in 0..40usize,
         ) {
-            let s = selector([start, end, offset, amount, smooth, high, low], [by, shape, mode, units]);
+            let s = selector(
+                [start, end, offset, amount, smooth, high, low, seed],
+                [by, shape, mode, units, order],
+            );
             let glyph = GlyphParts { index: [Some(i % n); 4] };
-            let v = chosen(&[s.clone(), s], &glyph, &[n; 4]);
+            let v = chosen(&[s.clone(), s], &glyph, &[n; 4], 0.0, &mut Shuffles::default());
             prop_assert!((-1.0..=1.0).contains(&v.x) && v.x == v.y, "{v:?}");
         }
     }
@@ -406,6 +541,75 @@ fn random_is_a_shuffle_the_seed_picks_and_repeats() {
     sorted.sort_by(f64::total_cmp);
     assert_eq!(sorted, waits("first", 0.0, 12));
     assert!(waits("random", 0.0, 0).is_empty());
+}
+
+/// The shuffle is part of the format (D163): these orders are what every
+/// scene with a random order of these seeds and counts has drawn since
+/// D146, and must not move. They are the seeds and counts of the three
+/// reference orders measured in issue #402, which they do not match.
+#[test]
+fn the_random_order_of_a_seed_and_count_is_pinned() {
+    assert_eq!(
+        waits("random", 3.0, 14),
+        [
+            6.0, 2.0, 9.0, 4.0, 10.0, 0.0, 1.0, 11.0, 13.0, 12.0, 3.0, 8.0, 7.0, 5.0
+        ]
+    );
+    assert_eq!(
+        waits("random", 20.0, 9),
+        [8.0, 0.0, 2.0, 6.0, 1.0, 7.0, 3.0, 5.0, 4.0]
+    );
+    assert_eq!(
+        waits("random", 8.0, 8),
+        [3.0, 2.0, 6.0, 4.0, 7.0, 1.0, 0.0, 5.0]
+    );
+}
+
+/// Every seed and count gives each part a place of its own, the same each
+/// time; `-0` is the seed `0`, and one part stays where it is.
+#[test]
+fn every_random_order_is_a_permutation_fixed_by_its_seed_and_count() {
+    for n in 0..40 {
+        for seed in [0.0, 1.0, 2.0, 3.0, 7.5, 100.0, 10_000.0, -5.0] {
+            let order = waits("random", seed, n);
+            assert_eq!(order, waits("random", seed, n), "seed {seed} n {n}");
+            let mut sorted = order.clone();
+            sorted.sort_by(f64::total_cmp);
+            assert_eq!(sorted, waits("first", 0.0, n), "seed {seed} n {n}");
+        }
+        assert_eq!(waits("random", -0.0, n), waits("random", 0.0, n));
+    }
+    assert_eq!(waits("random", 9.0, 1), [0.0]);
+    // Another count is another order, not the same order cut short.
+    let five = waits("random", 7.0, 5);
+    let six = waits("random", 7.0, 6);
+    assert!(five.iter().zip(&six).any(|(a, b)| a != b));
+}
+
+/// Over many seeds, each part lands at each place about equally often:
+/// the shuffle has no favourite.
+#[test]
+fn a_random_order_favours_no_place() {
+    let seeds = 6000;
+    let mut counts = [[0_u32; 6]; 6];
+    for seed in 0..seeds {
+        for (part, place) in waits("random", f64::from(seed), 6).into_iter().enumerate() {
+            let place = waits("first", 0.0, 6)
+                .iter()
+                .position(|k| *k == place)
+                .unwrap();
+            counts[part][place] += 1;
+        }
+    }
+    let expected = f64::from(seeds) / 6.0;
+    for row in &counts {
+        for &c in row {
+            assert!(
+                (f64::from(c) - expected).abs() < expected * 0.15,
+                "{counts:?}"
+            );
+        }
+    }
 }
 
 /// Four characters fading in over 4 frames from frame 2, with `extra` keys
@@ -518,4 +722,307 @@ fn skews_add_up_and_are_held_short_of_a_right_angle() {
         (moved.x - 85f64.to_radians().tan()).abs() < 1e-9,
         "{moved:?}"
     );
+}
+
+/// The text layer and its glyph states at frame 0 of a layer of `text` in
+/// Inter at 100 px, styled by `style` and changed by the animators `animate`.
+fn changed(text: &str, style: &str, animate: &str) -> (TextNode, Vec<GlyphState>) {
+    let keys = format!(
+        r#""text":"{text}","font":"Inter Variable 100","style":{{{style}}},"animate":[{animate}]"#
+    );
+    let state = frame(&keys, 0.0);
+    let (node, glyphs) = text_of(&state.nodes[0]);
+    (node.clone(), glyphs.to_vec())
+}
+
+/// The glyph the first run of `node` draws for `c`.
+fn glyph_of(node: &TextNode, c: char) -> u32 {
+    node.layout.runs[0].glyphs().unwrap().of(c).unwrap()
+}
+
+/// What each glyph shows: the font's glyph id, the laid-out one unless
+/// an animator changed it.
+fn shown_ids(node: &TextNode, glyphs: &[GlyphState]) -> Vec<u32> {
+    node.layout.runs[0]
+        .glyphs
+        .iter()
+        .zip(glyphs)
+        .map(|(g, state)| state.glyph.unwrap_or(g.id))
+        .collect()
+}
+
+#[test]
+fn an_offset_moves_each_chosen_character_along_and_wraps_in_its_group() {
+    let (node, glyphs) = changed(
+        "ayZ9 ",
+        "",
+        r#"{"animator":[{"range":"char"}],"char-offset":2}"#,
+    );
+    let ids = shown_ids(&node, &glyphs);
+    let expected: Vec<u32> = ['c', 'a', 'B', '1', ' ']
+        .into_iter()
+        .map(|c| glyph_of(&node, c))
+        .collect();
+    assert_eq!(ids, expected);
+    // A space is in no group: it keeps its glyph and no swap is kept.
+    assert_eq!(glyphs[4].glyph, None);
+}
+
+#[test]
+fn unicode_offsets_leave_the_groups() {
+    let (node, glyphs) = changed(
+        "Z",
+        "",
+        r#"{"animator":[{"range":"char"}],"char-offset":1,"char-range":"unicode"}"#,
+    );
+    assert_eq!(shown_ids(&node, &glyphs), [glyph_of(&node, '[')]);
+}
+
+#[test]
+fn only_the_chosen_characters_change_and_by_how_much_they_are_chosen() {
+    // The second half chosen: the first two stay as laid out; a half
+    // chosen offset of 4 moves by 2.
+    let (node, glyphs) = changed(
+        "abcd",
+        "",
+        r#"{"animator":[{"range":"char","start":0.5}],"char-offset":4},{"animator":[{"range":"char","amount":0.5}],"char-offset":4}"#,
+    );
+    let expected: Vec<u32> = ['c', 'd', 'i', 'j']
+        .into_iter()
+        .map(|c| glyph_of(&node, c))
+        .collect();
+    assert_eq!(shown_ids(&node, &glyphs), expected);
+}
+
+#[test]
+fn a_value_replaces_chosen_characters_and_part_chosen_ones_go_part_way() {
+    let (node, glyphs) = changed(
+        "AA",
+        "",
+        r#"{"animator":[{"range":"char","end":0.5}],"char-value":88},{"animator":[{"range":"char","start":0.5,"amount":0.5}],"char-value":67}"#,
+    );
+    // X fully, and half way from A to C: B.
+    let expected = [glyph_of(&node, 'X'), glyph_of(&node, 'B')];
+    assert_eq!(shown_ids(&node, &glyphs), expected);
+}
+
+#[test]
+fn a_negative_choice_leaves_a_value_alone_and_reverses_an_offset() {
+    let (node, glyphs) = changed(
+        "cc",
+        "",
+        r#"{"animator":[{"range":"char","end":0.5,"amount":-1}],"char-value":88},{"animator":[{"range":"char","start":0.5,"amount":-1}],"char-offset":2}"#,
+    );
+    assert_eq!(glyphs[0].glyph, None);
+    assert_eq!(shown_ids(&node, &glyphs)[1], glyph_of(&node, 'a'));
+}
+
+#[test]
+fn a_value_then_an_offset_of_later_animators_build_on_each_other() {
+    let (node, glyphs) = changed(
+        "a",
+        "",
+        r#"{"animator":[{"range":"char"}],"char-value":95},{"animator":[{"range":"char"}],"char-offset":-1}"#,
+    );
+    // `_` then back one within the symbols from `[` to `` ` ``: `^`.
+    assert_eq!(shown_ids(&node, &glyphs), [glyph_of(&node, '^')]);
+}
+
+#[test]
+fn a_character_changed_back_to_its_own_keeps_its_laid_out_glyph() {
+    let (_, glyphs) = changed(
+        "a",
+        "",
+        r#"{"animator":[{"range":"char"}],"char-offset":26}"#,
+    );
+    assert_eq!(glyphs[0].glyph, None);
+    assert_eq!(glyphs[0].transform, kurbo::Affine::IDENTITY);
+}
+
+#[test]
+fn a_character_the_font_has_no_glyph_for_is_not_drawn() {
+    let (_, glyphs) = changed(
+        "ab",
+        "",
+        r#"{"animator":[{"range":"char","end":0.5}],"char-value":19968}"#,
+    );
+    assert_eq!(glyphs[0].opacity, 0.0);
+    assert_eq!(glyphs[1].opacity, 1.0);
+}
+
+#[test]
+fn capitals_of_the_style_capitalise_the_changed_character() {
+    let (node, glyphs) = changed(
+        "a",
+        r#""caps":"all""#,
+        r#"{"animator":[{"range":"char"}],"char-offset":1}"#,
+    );
+    assert_eq!(shown_ids(&node, &glyphs), [glyph_of(&node, 'B')]);
+}
+
+#[rstest]
+#[case::left("left", 0.0)]
+#[case::center("center", 0.5)]
+#[case::right("right", 1.0)]
+fn a_changed_glyph_sits_in_its_old_room_by_its_alignment(
+    #[case] align: &str,
+    #[case] fraction: f64,
+) {
+    // A narrow i becomes a wide W; the room is the i's advance.
+    let (node, glyphs) = changed(
+        "ix",
+        "",
+        &format!(
+            r#"{{"animator":[{{"range":"char","end":0.5}}],"char-value":87,"char-align":"{align}"}}"#
+        ),
+    );
+    let font = node.layout.runs[0].glyphs().unwrap();
+    let room = font.advance(node.layout.runs[0].glyphs[0].id) - font.advance(glyph_of(&node, 'W'));
+    let moved = glyphs[0].transform.translation().x;
+    assert!((moved - fraction * room).abs() < 1e-9, "{moved} vs {room}");
+    // The glyph after it stays where it was laid out.
+    assert_eq!(glyphs[1].transform, kurbo::Affine::IDENTITY);
+}
+
+#[test]
+fn kerning_gives_a_changed_glyph_its_own_advance_and_moves_the_rest_along() {
+    let (node, glyphs) = changed(
+        "ixy",
+        "",
+        r#"{"animator":[{"range":"char","units":"index","end":1}],"char-value":87,"char-align":"kerning"}"#,
+    );
+    let font = node.layout.runs[0].glyphs().unwrap();
+    let grown = font.advance(glyph_of(&node, 'W')) - font.advance(node.layout.runs[0].glyphs[0].id);
+    assert_eq!(glyphs[0].transform, kurbo::Affine::IDENTITY);
+    for g in &glyphs[1..] {
+        assert!((g.transform.translation().x - grown).abs() < 1e-9);
+    }
+}
+
+#[test]
+fn a_range_in_random_order_runs_over_the_parts_in_its_seed_s_shuffle() {
+    // A range over the first three of eight parts, shuffled: the three
+    // chosen are those an animator's `random` order of the same seed
+    // sends first.
+    for seed in [0.0, 1.0, 42.0] {
+        let keys = format!(
+            r#""text":"abcdefgh","animate":[{{"animator":[{{"range":"char","units":"index","end":3,"order":"random","seed":{seed}}}],"opacity":0}}]"#
+        );
+        let faded: Vec<bool> = opacities(&keys, 0.0).iter().map(|o| *o == 0.0).collect();
+        let first: Vec<bool> = waits("random", seed, 8).iter().map(|w| *w < 3.0).collect();
+        assert_eq!(faded, first, "seed {seed}");
+    }
+    // Some seed chooses other parts than reading order does.
+    let keys = r#""text":"abcdefgh","animate":[{"animator":[{"range":"char","units":"index","end":3,"order":"random","seed":5}],"opacity":0}]"#;
+    assert_ne!(opacities(keys, 0.0)[..3], [0.0, 0.0, 0.0]);
+}
+
+/// A random range shuffles the parts of its own count (D163): a line break
+/// never takes a place, a space takes one under `char` and none under
+/// `char-no-space`, and words are shuffled whole.
+#[rstest]
+#[case("char", 6, [Some(0), Some(1), Some(2), Some(3), Some(4), Some(5)])]
+#[case("char-no-space", 5, [Some(0), Some(1), None, Some(2), Some(3), Some(4)])]
+#[case("word", 3, [Some(0), Some(0), None, Some(1), Some(2), Some(2)])]
+#[case("line", 2, [Some(0), Some(0), Some(0), Some(0), Some(1), Some(1)])]
+fn a_random_range_shuffles_the_parts_of_its_count(
+    #[case] by: &str,
+    #[case] count: usize,
+    #[case] part: [Option<usize>; 6],
+) {
+    // "ab c" and "de" on two lines: six glyphs, the line break none.
+    for seed in [0.0, 3.0, 11.0] {
+        for end in 1..count {
+            let keys = format!(
+                r#""text":"ab c\nde","animate":[{{"animator":[{{"range":"{by}","units":"index","end":{end},"order":"random","seed":{seed}}}],"opacity":0}}]"#
+            );
+            let places = waits("random", seed, count);
+            let expected: Vec<f64> = part
+                .iter()
+                .map(|p| match p {
+                    Some(k) if places[*k] < end as f64 => 0.0,
+                    _ => 1.0,
+                })
+                .collect();
+            assert_eq!(
+                opacities(&keys, 0.0),
+                expected,
+                "{by} seed {seed} end {end}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_random_range_of_seed_minus_zero_is_seed_zero() {
+    let keys = |seed: &str| {
+        format!(
+            r#""text":"abcdefgh","animate":[{{"animator":[{{"range":"char","units":"index","end":3,"order":"random","seed":{seed}}}],"opacity":0}}]"#
+        )
+    };
+    assert_eq!(opacities(&keys("-0"), 0.0), opacities(&keys("0"), 0.0));
+}
+
+#[test]
+fn an_animator_without_selectors_chooses_every_part_in_full() {
+    let keys = r##""text":"abc","animate":[{"animator":[],"fill":"#FF0000","opacity":0.25,"position":[10,0]}]"##;
+    let state = frame(keys, 0.0);
+    let (_, glyphs) = text_of(&state.nodes[0]);
+    assert_eq!(glyphs.len(), 3);
+    for glyph in glyphs {
+        assert!((glyph.opacity - 0.25).abs() < 1e-6);
+        assert_eq!(glyph.fill, [1.0, 0.0, 0.0, 1.0]);
+        assert!((glyph.transform.translation().x - 10.0).abs() < 1e-6);
+    }
+
+    // An empty `parts` selector (e.g. an unbaked expression selector) still
+    // selects nothing.
+    let empty_parts = r#""text":"abc","animate":[{"animator":[{"parts":[]}],"opacity":0}]"#;
+    assert_eq!(opacities(empty_parts, 0.0), [1.0, 1.0, 1.0]);
+}
+
+#[test]
+fn line_spacing_shifts_subsequent_lines_cumulatively() {
+    let keys = r#""text":"a\nb\nc","animate":[{"animator":[],"line-spacing":[10,40]}]"#;
+    let state = frame(keys, 0.0);
+    let (_, glyphs) = text_of(&state.nodes[0]);
+    assert_eq!(glyphs.len(), 3);
+    let t0 = glyphs[0].transform.translation();
+    let t1 = glyphs[1].transform.translation();
+    let t2 = glyphs[2].transform.translation();
+    assert!((t0.x - 0.0).abs() < 1e-6 && (t0.y - 0.0).abs() < 1e-6);
+    assert!((t1.x - 10.0).abs() < 1e-6 && (t1.y - 40.0).abs() < 1e-6);
+    assert!((t2.x - 20.0).abs() < 1e-6 && (t2.y - 80.0).abs() < 1e-6);
+}
+
+#[test]
+fn rotate_x_and_rotate_y_scale_by_selector_and_project_about_pivot() {
+    let keys = r#""text":"ab","animate":[{"animator":[{"range":"char","start":0,"end":0.5}],"rotate-x":60,"rotate-y":30}]"#;
+    let state = frame(keys, 0.0);
+    let (_, glyphs) = text_of(&state.nodes[0]);
+    assert_eq!(glyphs.len(), 2);
+    assert!((glyphs[0].rotate_x - 60.0).abs() < 1e-6);
+    assert!((glyphs[0].rotate_y - 30.0).abs() < 1e-6);
+    assert_eq!(glyphs[1].rotate_x, 0.0);
+    assert_eq!(glyphs[1].rotate_y, 0.0);
+
+    // Orthographic 60° pitch about pivot foreshortens vertical scale to cos(60°) = 0.5 and keeps pivot fixed.
+    let p = glyphs[0].pivot;
+    let flat = crate::space::View::flat_glyph_3d(p, 60.0, 0.0);
+    assert!((flat * p - p).hypot() < 1e-6);
+    assert!((flat.as_coeffs()[3] - 0.5).abs() < 1e-6);
+
+    // 3D camera projection reduces identically to in_depth when both angles are 0,
+    // and at the camera axis matches cos(60°) = 0.5 exactly.
+    let view = crate::space::View::default_for(1920.0, 1080.0);
+    let world = glam::DMat4::IDENTITY;
+    assert_eq!(
+        view.in_glyph_3d(world, 200.0, p, 0.0, 0.0),
+        view.in_depth(world, 200.0)
+    );
+    let centre = Point::new(960.0, 540.0);
+    let tilted = view
+        .in_glyph_3d(world, 0.0, centre, 60.0, 0.0)
+        .expect("in front of camera");
+    assert!((tilted.as_coeffs()[3] - 0.5).abs() < 1e-6);
 }

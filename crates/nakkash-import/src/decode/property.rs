@@ -49,6 +49,8 @@ const NMRD: Name = Name::list(b"Nmrd");
 const ARBS: Tag = Tag(*b"aRbs");
 /// One parameter's data.
 const ARBP: Name = Name::chunk(b"aRbp");
+/// The colours of a gradient stream, one `Utf8` per keyframe.
+const GCKY: Name = Name::list(b"GCky");
 
 /// The layer a layer parameter names, by id; 0 names none.
 const TDPI: Name = Name::chunk(b"tdpi");
@@ -85,8 +87,8 @@ enum Wrapper {
     TextDocuments,
     /// Markers, one `LIST:Nmrd` per keyframe in a `LIST:mrky`.
     Markers,
-    /// Not decoded yet, for this reason.
-    Opaque(Reason),
+    /// Gradient colours, one `Utf8` per keyframe in a `LIST:GCky`.
+    Gradients,
 }
 
 /// The bodies the reader knows, by list type
@@ -100,10 +102,7 @@ const BODIES: [(Tag, Body); 8] = [
     (Tag(*b"otst"), Body::Wrapped(Wrapper::Orientations)),
     (Tag(*b"btds"), Body::Wrapped(Wrapper::TextDocuments)),
     (Tag(*b"mrst"), Body::Wrapped(Wrapper::Markers)),
-    (
-        Tag(*b"GCst"),
-        Body::Wrapped(Wrapper::Opaque(Reason::Gradient)),
-    ),
+    (Tag(*b"GCst"), Body::Wrapped(Wrapper::Gradients)),
 ];
 
 /// Where a valueless stream's values live: in a wrapper the reader does not
@@ -147,7 +146,6 @@ impl Wrapper {
     fn values(self, scan: &mut Scan<'_, '_>) -> Result<Values> {
         let listed = |values, source| Values::Listed { values, source };
         Ok(match self {
-            Wrapper::Opaque(reason) => Values::Opaque(reason),
             Wrapper::Paths => {
                 let paths = match scan.list(OMKS)? {
                     Some(mut omks) => omks
@@ -178,6 +176,17 @@ impl Wrapper {
                     .collect();
                 listed(documents, "one document per keyframe in `LIST:btdk`")
             }
+            Wrapper::Gradients => {
+                // Without its list the colours cannot be read, but the
+                // stream still can.
+                let Some(mut gcky) = scan.list(GCKY)? else {
+                    return Ok(Values::Opaque(Reason::Gradient));
+                };
+                let stops = std::iter::from_fn(|| gcky.find(UTF8))
+                    .map(|chunk| gradient(chunk.body))
+                    .collect();
+                listed(stops, "one `Utf8` per keyframe in `LIST:GCky`")
+            }
             Wrapper::Markers => {
                 let mut markers = match scan.list(MRKY)? {
                     Some(mut mrky) => mrky
@@ -195,6 +204,20 @@ impl Wrapper {
             }
         })
     }
+}
+
+/// The value of one keyframe's gradient colours: its stops, or an opaque
+/// gradient when its map is not laid out as the reader knows.
+fn gradient(body: &[u8]) -> Value {
+    std::str::from_utf8(body)
+        .ok()
+        .and_then(super::gradient::read)
+        .map_or(
+            Value::Opaque {
+                reason: Reason::Gradient,
+            },
+            |stops| Value::Gradient(Box::new(stops)),
+        )
 }
 
 /// The flags of a group or stream, from its `tdsb`; one without a `tdsb`
@@ -449,17 +472,25 @@ impl Decoder {
 /// value per cue-point parameter, each a `Utf8`
 /// ([spec](https://github.com/forticheprod/aep_parser/blob/main/docs/file_format.md#listnmrd)).
 ///
+/// The header's parameter count bounds the pairs read; the list's own
+/// `Utf8` chunks end them sooner.
+///
 /// # Errors
 /// A diagnostic when the `NmHd` is missing or too short.
 fn marker(mut scan: Scan<'_, '_>) -> Result<Marker> {
     let head: NmHd = scan.record()?;
-    let mut next = || {
-        scan.find(UTF8)
-            .map(|chunk| text(chunk.body))
-            .unwrap_or_default()
-    };
-    let [comment, chapter, url, frame_target, cue_point_name] = std::array::from_fn(|_| next());
-    let parameters = (0..head.parameters).map(|_| (next(), next())).collect();
+    let mut next = || scan.find(UTF8).map(|chunk| text(chunk.body));
+    let [comment, chapter, url, frame_target, cue_point_name] =
+        std::array::from_fn(|_| next().unwrap_or_default());
+    // The header's count is read as an upper bound: a parameter is a key the
+    // list holds, so a count past the `Utf8` chunks left reads only those
+    // there and reserves nothing for the rest (D189).
+    let parameters = (0..head.parameters)
+        .map_while(|_| {
+            let key = next()?;
+            Some((key, next().unwrap_or_default()))
+        })
+        .collect();
     Ok(Marker {
         comment,
         duration: head.duration(),

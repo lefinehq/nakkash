@@ -97,3 +97,117 @@ fn mixing_moves_each_pixel_by_its_own_share() {
     pixels.mix(&white, |i| [0.25, 2.0][i]);
     assert_eq!(pixels.data(), [[0.25; 4], [1.0; 4]]);
 }
+
+#[test]
+fn a_dithered_gradient_breaks_its_steps_and_keeps_its_level() {
+    // A flat level a third of the way between two bytes: plain rounding
+    // gives one byte everywhere, the dither a pattern of the two around it
+    // whose mean is the level.
+    let level = (100.0 + 1.0 / 3.0) / 255.0;
+    let mut pixels = Pixels::transparent(16, 16);
+    for p in pixels.data_mut() {
+        *p = [level, level, level, 1.0];
+    }
+    let plain = pixels.to_rgba8();
+    assert!(plain.chunks_exact(4).all(|p| p[0] == 100));
+    let dithered = pixels.to_rgba8_dithered();
+    let reds: Vec<u8> = dithered.chunks_exact(4).map(|p| p[0]).collect();
+    assert!(reds.iter().all(|r| (100..=101).contains(r)), "{reds:?}");
+    let mean = reds.iter().map(|r| f64::from(*r)).sum::<f64>() / reds.len() as f64;
+    assert!((mean - (100.0 + 1.0 / 3.0)).abs() < 0.1, "{mean}");
+    // The same pixels give the same bytes, and alpha is not dithered.
+    assert_eq!(dithered, pixels.to_rgba8_dithered());
+    assert!(dithered.chunks_exact(4).all(|p| p[3] == 255));
+}
+
+#[test]
+fn moved_pixels_have_the_bits_of_their_reference() {
+    use crate::oracle::{Noise, assert_same_bits, edge_floats, on_threads};
+    use vello_cpu::kurbo::Vec2;
+    // Past a mebibyte of floats, so the grids come from the block store,
+    // dirty or poisoned.
+    let (width, height) = (297u16, 227u16);
+    let mut noise = Noise::new(11);
+    let edges = edge_floats();
+    // A patch of noise and edge values, a speck of -0.0 and one of NaN
+    // apart from it, on nothing; and a grid of nothing at all.
+    let mut drawn = Pixels::transparent(width, height);
+    for y in 20..35 {
+        for x in 40..70 {
+            drawn.data_mut()[y * usize::from(width) + x] = match noise.bits() % 3 {
+                0 => [edges[noise.bits() as usize % edges.len()]; 4],
+                _ => noise.pixel(),
+            };
+        }
+    }
+    drawn.data_mut()[5 * usize::from(width) + 3] = [-0.0; 4];
+    drawn.data_mut()[55 * usize::from(width) + 90] = [f32::NAN, 0.0, 0.0, 0.0];
+    let empty = Pixels::transparent(width, height);
+    let moves = [
+        Affine::IDENTITY,
+        Affine::translate(Vec2::new(3.0, -2.0)),
+        Affine::translate(Vec2::new(-12.37, 8.6)),
+        Affine::translate(Vec2::new(0.5, 0.5)),
+        Affine::translate(Vec2::new(1e-9, -1e-9)),
+        Affine::translate(Vec2::new(500.0, 3.0)),
+        Affine::translate(Vec2::new(-96.6, -60.4)),
+        Affine::scale_non_uniform(1.7, 0.4),
+        Affine::scale(-1.0) * Affine::translate(Vec2::new(-90.0, -50.0)),
+        Affine::translate(Vec2::new(10.0, 10.0)) * Affine::scale(1e-7),
+        Affine::rotate(0.3) * Affine::translate(Vec2::new(4.0, 1.0)),
+        Affine::new([1.0, 0.2, 0.0, 1.0, 2.5, -1.5]),
+        Affine::scale(0.0),
+    ];
+    for (name, pixels) in [("drawn", &drawn), ("empty", &empty)] {
+        for transform in moves {
+            let want = pixels.transformed_reference(transform);
+            for threads in [1, 4] {
+                for (split, poison) in [(Some(1), 0xFF), (Some(7), 0x7F), (None, 0xFF)] {
+                    crate::allocator::wired();
+                    crate::memory::set_poison(Some(poison));
+                    crate::par::split_in_tests(split);
+                    let got = on_threads(threads, || pixels.transformed(transform));
+                    crate::par::split_in_tests(None);
+                    crate::memory::set_poison(None);
+                    let what = format!(
+                        "{name} by {transform:?}, {threads} threads, split {split:?}, poison {poison:#x}"
+                    );
+                    assert_same_bits(&what, want.data(), got.data());
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_move_samples_each_pixel_as_many_times_a_side_as_the_pixels_it_spans() {
+    let back = |t: Affine| footprint(t.inverse());
+    assert_eq!(back(Affine::IDENTITY), [1, 1]);
+    assert_eq!(back(Affine::translate((3.25, -1.5))), [1, 1]);
+    assert_eq!(back(Affine::rotate(0.5)), [1, 1]);
+    assert_eq!(back(Affine::scale(2.0)), [1, 1]);
+    assert_eq!(back(Affine::scale(0.5)), [2, 2]);
+    assert_eq!(back(Affine::scale_non_uniform(0.475, 1.0)), [3, 1]);
+    assert_eq!(back(Affine::scale(0.001)), [16, 16]);
+}
+
+/// m635 (D245): a 15 px line shrunk to 0.475 covers 7.125 px of the
+/// output wherever it lands between the output's pixels; one sample a
+/// pixel made it anything from about 6.4 to 7.8.
+#[test]
+fn a_shrinking_move_keeps_a_thin_lines_cover_wherever_it_lands() {
+    let mut line = Pixels::transparent(8, 96);
+    for y in 30..45 {
+        for x in 0..8 {
+            line.data_mut()[y * 8 + x] = [1.0, 1.0, 1.0, 1.0];
+        }
+    }
+    for step in 0..10 {
+        let shift = f64::from(step) / 10.0;
+        let moved = line.transformed(
+            Affine::translate((0.0, 20.0 + shift)) * Affine::scale_non_uniform(1.0, 0.475),
+        );
+        let cover: f32 = (0..96).map(|y| moved.data()[y * 8 + 4][3]).sum();
+        assert!((cover - 7.125).abs() < 0.05, "shift {shift}: cover {cover}");
+    }
+}

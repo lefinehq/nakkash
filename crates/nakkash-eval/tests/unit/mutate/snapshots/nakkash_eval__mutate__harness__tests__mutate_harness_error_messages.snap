@@ -1,0 +1,15 @@
+---
+source: crates/nakkash-eval/src/mutate/../../tests/unit/mutate/harness.rs
+expression: "lines.join(\"\\n\")"
+---
+<dir>/MUT/plan.json: the folder holds the plan of another mutation run; expected an empty folder, or this run's plan: the same base, evaluator build (its rules and operators), coverage, manifest and its bytes, seed, count, name frames, draw threads, memory and prepare limit, which give the same mutations and cover set
+<dir>/MUT/mutations/0000.json: the result is of another mutation than the plan's; expected results this run's plan made
+<dir>/base/target/MUT: the run's folder lies in the base tree, the record or a builder's clone; expected folders apart from the base tree, the record and the builders' clones
+<dir>/WT/b0/tree/MUT: the run's folder lies in the base tree, the record or a builder's clone; expected folders apart from the base tree, the record and the builders' clones
+<dir>/R/run.json: m004: the base record never ran the sample; expected the manifest the base record was made of
+<dir>/short.json: m002: the manifest leaves out a sample the base record measured; expected the manifest the base record was made of
+<dir>/WT/b0/plans/m003: m003: the base record failed the sample, and the mutated binary prepares it; expected a base record that measured every sample the binary prepares; record it again
+<dir>/WT/b0/tree: the binary was built from commit <hash> with changes <hash>, not from this tree; expected a binary built from this tree, commit <hash> with changes <hash>
+<dir>/WT/b0/hashes/m001.json: the frames were drawn on another platform than the base record's: its target is aarch64-macos, and this machine's is x86_64-linux; expected frames drawn on the base record's platform
+<dir>/WT/b0/tree: the base tree has changes <hash> from its commit; expected a clean checkout at the record's commit <hash>
+no mutation built, so the run proves nothing

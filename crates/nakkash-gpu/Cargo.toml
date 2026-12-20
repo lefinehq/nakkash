@@ -11,6 +11,11 @@ publish.workspace = true
 [dependencies]
 nakkash-format = { path = "../nakkash-format" }
 nakkash-raster = { path = "../nakkash-raster" }
+# The process's thread cap, which the CPU's share of a kernel keeps to
+# (D90).
+nakkash-machine = { path = "../nakkash-machine" }
+# The caller's thread pool, which that share is worked on.
+rayon.workspace = true
 # Float pixels as the bytes a GPU buffer holds, without copying them.
 bytemuck = "1"
 # Metal, Vulkan and DX12 only: the GL backend is how software rasterisers

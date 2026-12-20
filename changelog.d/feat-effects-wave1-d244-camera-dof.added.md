@@ -1,0 +1,1 @@
+- Add camera depth of field (`focus-distance`, `aperture`, and `blur-level` on camera layers) to blur out-of-focus 3D layers by their thin-lens circle of confusion (D244).

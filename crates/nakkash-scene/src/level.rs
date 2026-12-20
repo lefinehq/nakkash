@@ -74,7 +74,7 @@ pub fn hearings(scene: &Scene) -> Vec<Hearing> {
 /// What the tracks of `layer` and of its items listen to.
 fn listens(layer: &Layer) -> Vec<&Listen> {
     let mut tracks: Vec<&AnimTrack> = layer.anim.iter().collect();
-    let mut lists: Vec<&[Item]> = vec![&layer.fx, &layer.mask];
+    let mut lists: Vec<&[Item]> = vec![&layer.fx, &layer.mask, &layer.finish];
     match &layer.content {
         Content::Shapes(items) => lists.push(items),
         Content::Text(text) => lists.push(&text.animators),

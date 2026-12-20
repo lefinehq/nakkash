@@ -1,0 +1,8 @@
+{"nakkash":1,"size":"200x200","fps":30,"dur":"1s","bg":"#101420","layers":[
+{"id":"a","at":"100 100","shapes":[
+  {"rect":[100,100]},
+  {"wiggle-paths":15,"detail":6,"wiggles":1,"correlation":0.5,"temporal-phase":10,"spatial-phase":20,"seed":2,"points":"smooth"},
+  {"wiggle-paths":8,"points":"corner"},
+  {"fill":"#3B82F6"}
+]}
+]}

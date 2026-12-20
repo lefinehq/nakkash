@@ -33,14 +33,14 @@
 //!   evaluated once per part of its layer's text, with `textIndex` and
 //!   `textTotal` set ([`Bakes::parts`], [D64]).
 //!
-//! [D38]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d38-expressions-are-baked-at-import
-//! [D64]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d64-a-selector-may-choose-each-part-by-its-own-amount
+//! [D38]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D038-expressions-are-baked-at-import.md
+//! [D64]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D064-a-selector-may-choose-each-part-by-its-own-amount.md
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use nakkash_expr::Dialect;
 
-use crate::model::{ExpressionEngine, Project, Property};
+use crate::model::{ExpressionEngine, Path, Project, Property};
 
 #[cfg(feature = "bake")]
 mod host;
@@ -163,6 +163,8 @@ pub struct Bake {
     pub dialect: Dialect,
     /// The legacy forms repaired before it compiled.
     pub repairs: Vec<String>,
+    /// Whether the expression has no statements (empty or comments only).
+    pub empty: bool,
     /// Its samples, or why it could not be evaluated.
     pub outcome: Result<Samples, String>,
 }
@@ -179,6 +181,11 @@ pub struct Samples {
     /// Whether it read nothing that changes with time, so it ran once and
     /// its value is the same at every frame.
     pub constant: bool,
+    /// Whether some frame read the property's own keys or the value under
+    /// the expression (`value`, `valueAtTime`, `key`, `numKeys`): when none
+    /// did, the expression makes its value from other things, such as
+    /// `time` and controls.
+    pub reads_own: bool,
 }
 
 /// The values of [`Samples`].
@@ -194,6 +201,8 @@ pub enum Sampled {
     },
     /// Text, as a source text expression gives it.
     Text(Vec<String>),
+    /// Paths, as a path expression gives them with `createPath`.
+    Paths(Vec<Path>),
 }
 
 /// The key of `property` in [`Bakes`].

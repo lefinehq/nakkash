@@ -1,0 +1,5 @@
+---
+source: crates/nakkash-eval/src/confine/../../tests/unit/confine/text.rs
+expression: "format!(\"{line}: {}\", refused.reason)"
+---
+2: the region writes `Some::<u8>` as a value, which is no local, no constant and no unit value the base region writes or the table lists; a constructor's value can turn into an address

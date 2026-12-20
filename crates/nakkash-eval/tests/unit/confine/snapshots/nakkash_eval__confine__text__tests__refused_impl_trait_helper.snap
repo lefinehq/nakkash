@@ -1,0 +1,5 @@
+---
+source: crates/nakkash-eval/src/confine/../../tests/unit/confine/text.rs
+expression: "format!(\"{line}: {}\", refused.reason)"
+---
+1: the helper `any` has type or const parameters or `impl Trait` arguments, so it could instantiate itself without end

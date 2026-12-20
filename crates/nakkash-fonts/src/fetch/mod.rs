@@ -5,7 +5,7 @@
 //! Nothing here runs during a render: it is the `fetch` feature, which only
 //! the CLI turns on.
 //!
-//! [D39]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d39-fonts-are-resolved-before-a-render
+//! [D39]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D039-fonts-are-resolved-before-a-render.md
 
 mod http;
 mod releases;

@@ -1,0 +1,451 @@
+# The evaluator's rules (design §4 P4, Plan B Task 7): what a change between
+# two trees makes a run do. Compiled into the evaluator (`include_str!`), so
+# a pinned evaluator carries its rules and a candidate cannot change them.
+#
+# Each entry is one matcher, a table with one key:
+#   { file = "path" }       a file, by its path from the tree's top folder
+#   { under = "dir/" }      every file under a folder
+#   { extension = "md" }    every file with an extension
+#   { item = { … } }        a Rust item: `crate`, `module` (a list), and
+#                           `name`, `impl` (an inherent impl's self type),
+#                           or both (a method of it); `trait` with `impl`
+#                           names a trait impl
+#   { kind = "…" }          a kind of code: macro_rules, proc_macro,
+#                           build_script, platform_cfg, manifest
+# A test checks that every file, folder and item named here exists, so a
+# rename cannot drop a rule silently.
+
+# 1. The reuse machinery itself (ruling G3): a change here makes the run a
+# plain full run, never assembled from records by the candidate's own reuse
+# code. A metric item below, inside one of these files, stays metric.
+
+# The identities of the lists a frame draws, and the one hash behind every
+# identity and content hash.
+[[plain]]
+file = "crates/nakkash-raster/src/identity.rs"
+
+[[plain]]
+under = "crates/nakkash-hash/"
+
+# Records, plans, drawn frames, reuse lists and run reports.
+[[plain]]
+under = "crates/nakkash-engine/src/record/"
+
+# The draw path of the fidelity measure and its frames.
+[[plain]]
+file = "crates/nakkash-engine/src/diff.rs"
+
+[[plain]]
+file = "crates/nakkash-engine/src/diff/frames.rs"
+
+[[plain]]
+file = "crates/nakkash-engine/src/fidelity.rs"
+
+# The commands that record, reuse and draw frames again, and how the binary
+# names its build.
+[[plain]]
+file = "crates/nakkash-cli/src/commands/fidelity.rs"
+
+[[plain]]
+file = "crates/nakkash-cli/src/commands/frames.rs"
+
+[[plain]]
+file = "crates/nakkash-cli/src/build_identity.rs"
+
+[[plain]]
+under = "crates/nakkash-checkout/"
+
+# The build's own names for its code and its machine: how the engine and
+# the command name their code generation, the system and the maths library.
+[[plain]]
+file = "crates/nakkash-engine/build.rs"
+
+[[plain]]
+file = "crates/nakkash-engine/build/codegen.rs"
+
+[[plain]]
+file = "crates/nakkash-cli/build.rs"
+
+[[plain]]
+file = "crates/nakkash-machine/src/library.rs"
+
+[[plain]]
+file = "crates/nakkash-machine/src/loader.rs"
+
+[[plain]]
+item = { crate = "nakkash_machine", module = [], name = "system" }
+
+[[plain]]
+item = { crate = "nakkash_machine", module = ["macos"], name = "system" }
+
+[[plain]]
+item = { crate = "nakkash_machine", module = ["linux"], name = "system" }
+
+[[plain]]
+item = { crate = "nakkash_machine", module = ["parse"], name = "system_name" }
+
+[[plain]]
+item = { crate = "nakkash_raster", module = ["render"], name = "simd_level" }
+
+# Identities hashed outside the identity module: a picture's pixels, an
+# effect's values and totals, and which effects read their layer's time.
+[[plain]]
+item = { crate = "nakkash_raster", module = ["picture"], impl = "Picture", name = "content_id" }
+
+[[plain]]
+item = { crate = "nakkash_raster", module = ["effect"], impl = "Effect", name = "ident" }
+
+[[plain]]
+item = { crate = "nakkash_raster", module = ["effect"], impl = "Effect", name = "reads_time" }
+
+[[plain]]
+item = { crate = "nakkash_raster", module = ["effect"], name = "READS_TIME" }
+
+[[plain]]
+item = { crate = "nakkash_raster", module = ["effect"], impl = "ParamValue", name = "ident" }
+
+[[plain]]
+item = { crate = "nakkash_raster", module = ["total"], impl = "Total", name = "ident" }
+
+# 2. What every frame may depend on: a change here redraws every frame.
+[[global]]
+file = "Cargo.lock"
+
+[[global]]
+file = "rust-toolchain.toml"
+
+# Cargo's own configuration, read by every build: today only the `xtask`
+# alias, but a flag set there would change every frame.
+[[global]]
+file = ".cargo/config.toml"
+
+# Which untracked files git shows, and so which new files the change model
+# sees beside the ones cargo builds.
+[[global]]
+file = ".gitignore"
+
+[[global]]
+kind = "build_script"
+
+[[global]]
+kind = "macro_rules"
+
+[[global]]
+kind = "proc_macro"
+
+[[global]]
+kind = "platform_cfg"
+
+# Any change to a manifest but to the package keys `[manifest]` names.
+[[global]]
+kind = "manifest"
+
+# 3. What the measure computes from drawn pixels, and how it is printed and
+# written: a change here redraws nothing, when nothing else changed.
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["diff"], name = "content" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["diff"], name = "difference" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["diff"], name = "error" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["diff"], name = "pooled" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["diff"], name = "union" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["diff"], impl = "Error" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["diff"], impl = "Floor" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["fidelity"], name = "window" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["fidelity"], impl = "Window", name = "passing" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["fidelity"], impl = "Floors" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["fidelity"], impl = "Ledger", name = "to_json" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["fidelity"], name = "round" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["fidelity"], impl = "Measure", name = "verdict" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["fidelity"], impl = "Scoreboard" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["fidelity"], name = "compare" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["fidelity"], name = "higher_is_better" }
+
+[[metric]]
+item = { crate = "nakkash_engine", module = ["fidelity"], name = "metrics" }
+
+# What `nakkash fidelity` prints.
+[[metric]]
+item = { crate = "nakkash_cli", module = ["commands", "fidelity"], name = "print_measure" }
+
+[[metric]]
+item = { crate = "nakkash_cli", module = ["commands", "fidelity"], name = "window" }
+
+[[metric]]
+item = { crate = "nakkash_cli", module = ["commands", "fidelity"], name = "print_changes" }
+
+[[metric]]
+item = { crate = "nakkash_cli", module = ["commands", "fidelity"], name = "print_backgrounds" }
+
+[[metric]]
+item = { crate = "nakkash_cli", module = ["commands", "fidelity"], name = "print_score" }
+
+# 4. What no binary is built from: a change here adds nothing.
+[[ignore]]
+extension = "md"
+
+[[ignore]]
+under = "docs/"
+
+[[ignore]]
+under = ".github/"
+
+[[ignore]]
+under = "examples/"
+
+[[ignore]]
+under = "skills/"
+
+[[ignore]]
+under = "bench/"
+
+[[ignore]]
+under = "notebooks/"
+
+# The tools' own settings, which no build reads: spelling, lints,
+# formatting, licence checks, TOML layout; and the licences.
+[[ignore]]
+file = "_typos.toml"
+
+[[ignore]]
+file = "clippy.toml"
+
+[[ignore]]
+file = "rustfmt.toml"
+
+[[ignore]]
+file = "deny.toml"
+
+[[ignore]]
+file = "taplo.toml"
+
+# How the test runner schedules tests, which no build reads.
+[[ignore]]
+file = ".config/nextest.toml"
+
+[[ignore]]
+file = "LICENSE-APACHE"
+
+[[ignore]]
+file = "LICENSE-MIT"
+
+# The vendored crate's files cargo does not build from: the manifest as
+# published before normalising, its packaging note, its licences and its
+# examples, which are targets of their own.
+[[ignore]]
+file = "vendor/vello_cpu/Cargo.toml.orig"
+
+[[ignore]]
+file = "vendor/vello_cpu/.cargo_vcs_info.json"
+
+[[ignore]]
+file = "vendor/vello_cpu/LICENSE-APACHE"
+
+[[ignore]]
+file = "vendor/vello_cpu/LICENSE-MIT"
+
+[[ignore]]
+under = "vendor/vello_cpu/examples/"
+
+# Every crate's tests, their data and snapshots: test targets, never the
+# binary. A Rust file the binary's module tree reads, or a file an item
+# includes, is judged as such wherever it lies; no build script reads
+# under these folders (a test checks both).
+[[ignore]]
+under = "crates/nakkash-audio/tests/"
+
+[[ignore]]
+under = "crates/nakkash-baked/tests/"
+
+[[ignore]]
+under = "crates/nakkash-checkout/tests/"
+
+[[ignore]]
+under = "crates/nakkash-cli/tests/"
+
+[[ignore]]
+under = "crates/nakkash-edit/tests/"
+
+[[ignore]]
+under = "crates/nakkash-encode/tests/"
+
+[[ignore]]
+under = "crates/nakkash-engine/tests/"
+
+[[ignore]]
+under = "crates/nakkash-expr/tests/"
+
+[[ignore]]
+under = "crates/nakkash-fill/tests/"
+
+[[ignore]]
+under = "crates/nakkash-fonts/tests/"
+
+[[ignore]]
+under = "crates/nakkash-format/tests/"
+
+[[ignore]]
+under = "crates/nakkash-fuzz/tests/"
+
+[[ignore]]
+under = "crates/nakkash-gpu/tests/"
+
+[[ignore]]
+under = "crates/nakkash-hash/tests/"
+
+[[ignore]]
+under = "crates/nakkash-import/tests/"
+
+[[ignore]]
+under = "crates/nakkash-machine/tests/"
+
+[[ignore]]
+under = "crates/nakkash-ml/tests/"
+
+[[ignore]]
+under = "crates/nakkash-onnx/tests/"
+
+[[ignore]]
+under = "crates/nakkash-postscript/tests/"
+
+[[ignore]]
+under = "crates/nakkash-profile/tests/"
+
+[[ignore]]
+under = "crates/nakkash-query/tests/"
+
+[[ignore]]
+under = "crates/nakkash-raster/tests/"
+
+[[ignore]]
+under = "crates/nakkash-scene/tests/"
+
+[[ignore]]
+under = "crates/nakkash-text/tests/"
+
+[[ignore]]
+under = "crates/nakkash-trace/tests/"
+
+[[ignore]]
+under = "crates/nakkash-vector/tests/"
+
+[[ignore]]
+under = "crates/nakkash-video/tests/"
+
+[[ignore]]
+under = "crates/nakkash-videotoolbox/tests/"
+
+# The evaluator judges with its own pinned binary, never the candidate's:
+# its code, tests and rules. Its manifest is a manifest of the workspace,
+# whose changes move the lock and the build like any other.
+[[ignore]]
+under = "crates/nakkash-eval/src/"
+
+[[ignore]]
+under = "crates/nakkash-eval/tests/"
+
+[[ignore]]
+file = "crates/nakkash-eval/rules.toml"
+
+[[ignore]]
+file = "crates/nakkash-eval/build.rs"
+
+[[ignore]]
+file = "crates/nakkash-eval/confine.toml"
+
+[[ignore]]
+file = "crates/nakkash-eval/compiled.toml"
+
+# The documentation site: built from the repository by its own tools, and
+# read by no build of the binary (a test checks no Rust source names it).
+[[ignore]]
+under = "site/"
+
+# The repository's chores (`cargo xtask`): a binary of their own that no
+# build of nakkash depends on. Its manifest is a manifest of the workspace,
+# like the evaluator's.
+[[ignore]]
+under = "crates/xtask/src/"
+
+[[ignore]]
+under = "crates/xtask/tests/"
+
+# The keys of a manifest's [package] or [workspace.package] that only
+# describe the package: a change to these alone redraws nothing. A change
+# to any other part of any manifest is global.
+[manifest]
+harmless = [
+  "description",
+  "readme",
+  "keywords",
+  "categories",
+  "repository",
+  "homepage",
+  "documentation",
+  "authors",
+  "license",
+  "license-file",
+]
+
+# 5. The run conditions a coverage record is taken under (rulings G2, G12):
+# one thread and the production thread count, each at the default memory
+# budget, and the production count under a tight budget, where eviction
+# and admission run.
+[[condition]]
+threads = "one"
+mem_mib = "default"
+
+[[condition]]
+threads = "production"
+mem_mib = "default"
+
+[[condition]]
+threads = "production"
+mem_mib = 512
+
+# 6. What the mutation runs edit, and how (Plan B Tasks 15 and 21).
+[mutate]
+crates = ["nakkash-raster", "nakkash-engine"]
+operators = [
+  "literal",
+  "compare",
+  "arith",
+  "swap-args",
+  "delete-stmt",
+  "shadow",
+  "const-eval",
+  "table",
+  "override",
+  "import",
+  "macro-impl",
+]

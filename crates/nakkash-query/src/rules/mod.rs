@@ -13,19 +13,39 @@
 //! one frame to the next, or a stretch of frames. They are listed in
 //! [`CRAFT`], after the layout rules, and add a [`Code`] the same way.
 //!
-//! [D59]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d59-craft-lint-measures-motion-from-the-scene-and-reports-numbers
+//! [D59]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D059-craft-lint-measures-motion-from-the-scene-and-reports.md
 
-mod bounds;
+pub(crate) mod bounds;
 pub(crate) mod crowd;
 mod easing;
 mod judder;
 pub(crate) mod overlap;
+pub(crate) mod push;
+pub(crate) mod push_in;
 pub(crate) mod text_hold;
 
 use crate::report::{Code, Measure, Severity};
-use kurbo::{Affine, Point, Rect, Vec2};
+use kurbo::{Affine, Point, Rect};
 use nakkash_format::{Address, Layer};
-use nakkash_scene::{CompGraph, ContentState, Node, SceneGraph, Visit};
+use nakkash_scene::{CompGraph, ContentState, FrameState, Node, SceneGraph, Visit};
+
+/// The list of layers that `ids` leads into at one frame, `state` of the
+/// scene: the transform from that list's canvas to the scene's, and its
+/// state. `ids` are the `comp` nodes around the list, outermost first;
+/// `None` when one of them is not evaluated at the frame.
+pub(crate) fn list_at<'s>(ids: &[&str], state: &'s FrameState) -> Option<(Affine, &'s FrameState)> {
+    let mut transform = Affine::IDENTITY;
+    let mut list = state;
+    for id in ids {
+        let node = list.nodes.iter().find(|n| n.id == *id)?;
+        let ContentState::Comp(_, Some(inner)) = &node.content else {
+            return None;
+        };
+        transform *= node.transform;
+        list = inner;
+    }
+    Some((transform, list))
+}
 
 /// A rule's finding on one frame.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -43,7 +63,8 @@ pub(crate) struct Rule {
     /// A rule whose failure on a node makes this one skip that node.
     pub suppressed_by: Option<Code>,
     /// The finding for a node at one frame, at any depth and in scene
-    /// space, or `None` when it is fine.
+    /// space, or `None` when it is fine. Under a pivot that pushes in, the
+    /// node is seen where the layout puts it ([`push_in::before_push_in`]).
     pub evaluate: fn(&Visit<'_>, &SceneGraph) -> Option<Overshoot>,
     /// `(area, aim)`: the rule's area and the one its fix hint aims at, which may be
     /// stricter so one edit clears later rules too.
@@ -180,7 +201,7 @@ impl Move {
 /// A craft rule ([D59]): it measures a layer's motion over its frames and
 /// says how far past a limit it goes.
 ///
-/// [D59]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d59-craft-lint-measures-motion-from-the-scene-and-reports-numbers
+/// [D59]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D059-craft-lint-measures-motion-from-the-scene-and-reports.md
 pub(crate) struct Craft {
     /// The rule's identity.
     pub code: Code,
@@ -226,61 +247,65 @@ pub(crate) fn visible(visit: &Visit<'_>) -> bool {
     visit.visible && visit.opacity > INVISIBLE && visit.drawn().is_some()
 }
 
-/// Whether a node draws anything of its own: a pivot or a sound draws
-/// nothing, so it may sit anywhere.
+/// Whether a node draws anything of its own: a pivot, a camera or a sound
+/// draws nothing, so it may sit anywhere. A camera is the viewpoint its
+/// composition's 3D layers are seen from, not something seen: its box has
+/// no size, and its world transform holds its turn in 3D, which no edit of
+/// its placement moves the way a fix line computes (case
+/// `relation-fix-clears-camera-458`).
 pub(crate) fn draws(visit: &Visit<'_>) -> bool {
     !matches!(
         visit.node.content,
-        ContentState::Pivot | ContentState::Audio
+        ContentState::Pivot | ContentState::Bone | ContentState::Camera | ContentState::Audio
     )
 }
 
-/// How far the part of a node that draws leaves `area`. An axis on which
-/// that part is larger is deliberate bleed (a full-bleed background), so it
-/// is not measured.
-pub(super) fn overshoot(visit: &Visit<'_>, area: Rect) -> Option<Overshoot> {
-    let b = visit.drawn()?;
-    let x = axis_amount(b.x0, b.x1, (area.x0, area.x1));
-    let y = axis_amount(b.y0, b.y1, (area.y0, area.y1));
+/// The part of a node's box that can show on the scene's canvas: cut to
+/// the canvases of the `comp` nodes around it, to its matte's box, and to
+/// what its masks and theirs let it draw in ([D132]). What this cuts away
+/// cannot show, so nothing there is past an edge to be seen.
+///
+/// [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D132-check-measures-what-can-show-tells-copies-once-and-skips.md
+///
+/// Without masks this is [`Visit::drawn`], so a box with no area, as a
+/// straight line has, is still measured where it is.
+pub(crate) fn shows(visit: &Visit<'_>) -> Option<Rect> {
+    match visit.masked {
+        None => visit.drawn(),
+        Some(_) => visit.showing(visit.bounds()),
+    }
+}
+
+/// How far the part of a node that can show ([`shows`]) leaves `area`. An
+/// axis on which the part that draws ([`Visit::drawn`]) is larger is
+/// deliberate bleed (a full-bleed background) when the node `bleeds`, so
+/// it is not measured, whatever its masks leave of it, as a backdrop an
+/// iris closes on; one that does not, such as words, is cut, by what it
+/// reaches past the area on its farther side.
+pub(super) fn overshoot(visit: &Visit<'_>, area: Rect, bleeds: bool) -> Option<Overshoot> {
+    let whole = visit.drawn()?;
+    let b = shows(visit)?;
+    let axis = |shown: (f64, f64), own: f64, area: (f64, f64)| match bleeds
+        && own > area.1 - area.0 + EPSILON
+    {
+        true => None,
+        false => axis_amount(shown, area, false),
+    };
+    let x = axis((b.x0, b.x1), whole.width(), (area.x0, area.x1));
+    let y = axis((b.y0, b.y1), whole.height(), (area.y0, area.y1));
     let amount = [x, y].into_iter().flatten().max_by(f64::total_cmp)?;
     Some(Overshoot { amount })
 }
 
-/// One axis of [`overshoot`] for the box `lo..hi`.
-fn axis_amount(lo: f64, hi: f64, area: (f64, f64)) -> Option<f64> {
-    if hi - lo > area.1 - area.0 + EPSILON {
+/// One axis of [`overshoot`] for the span `(lo, hi)` in the span `area`:
+/// how far it leaves the area on its farther side, or `None` when it lies
+/// inside, or bleeds past both sides when it `bleeds`.
+pub(crate) fn axis_amount((lo, hi): (f64, f64), area: (f64, f64), bleeds: bool) -> Option<f64> {
+    if bleeds && hi - lo > area.1 - area.0 + EPSILON {
         return None;
     }
     let amount = (area.0 - lo).max(hi - area.1);
     (amount > EPSILON).then_some(amount)
-}
-
-/// The move that clamps `sweep`, the box a node covers over its visible frames,
-/// into `aim`, else into `area`, else nowhere, axis by axis.
-pub(crate) fn shift(sweep: Rect, area: Rect, aim: Rect) -> Vec2 {
-    Vec2::new(
-        axis_shift((sweep.x0, sweep.x1), (area.x0, area.x1), (aim.x0, aim.x1)),
-        axis_shift((sweep.y0, sweep.y1), (area.y0, area.y1), (aim.y0, aim.y1)),
-    )
-}
-
-/// One axis of [`shift`]. All pairs are `(low edge, high edge)`.
-fn axis_shift(sweep: (f64, f64), area: (f64, f64), aim: (f64, f64)) -> f64 {
-    let fits = |r: (f64, f64)| sweep.1 - sweep.0 <= r.1 - r.0 + EPSILON;
-    let Some(target) = [aim, area].into_iter().find(|&r| fits(r)) else {
-        return 0.0;
-    };
-    let exact = if sweep.0 < target.0 - EPSILON {
-        target.0 - sweep.0
-    } else if sweep.1 > target.1 + EPSILON {
-        target.1 - sweep.1
-    } else {
-        return 0.0;
-    };
-    // Whole pixels read better, unless rounding pushes the far edge out of the target.
-    let whole = exact.signum() * (exact.abs() - EPSILON).ceil();
-    let inside = sweep.0 + whole >= target.0 - EPSILON && sweep.1 + whole <= target.1 + EPSILON;
-    if inside { whole } else { exact }
 }
 
 #[cfg(test)]

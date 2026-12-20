@@ -1,6 +1,6 @@
 # Plan: from an `.aep` project to a scene
 
-**Goal:** step 7 of [the .aep-to-frames plan](2026-11-14-aep-to-frames.md). `motion import project.aep` writes an ordinary scene ([D32](../design/decisions.md#d32-one-format-for-authored-and-imported-scenes)) and a mapping report. The scene is built as JSON and read back through `parse_document`, so an import can never produce a scene the format rejects.
+**Goal:** step 7 of [the .aep-to-frames plan](2026-11-14-aep-to-frames.md). `motion import project.aep` writes an ordinary scene ([D32](../design/decisions/D032-one-format-for-authored-and-imported-scenes.md)) and a mapping report. The scene is built as JSON and read back through `parse_document`, so an import can never produce a scene the format rejects.
 
 It ships in two pull requests: 7a reads what the mapping needs from the file, 7b maps.
 

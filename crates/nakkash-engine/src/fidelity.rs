@@ -21,18 +21,25 @@
 //! and is measured over it; the import and the engine do not change, and
 //! the ledger records the colour.
 //!
-//! [D35]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d35-fidelity-is-measured-against-reference-renders
-//! [D69]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d69-a-reference-frame-passes-over-its-codec-floor
+//! [D35]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D035-fidelity-is-measured-against-reference-renders.md
+//! [D69]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D069-a-reference-frame-passes-over-its-codec-floor.md
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 
 use nakkash_format::{Address, Diagnostic, Kind, Result};
-use nakkash_import::map::Options;
+use nakkash_hash::content_hash;
+use nakkash_import::map::{Import, Options};
 use serde::{Deserialize, Serialize};
 
 use crate::diff::{Floor, FrameDiff, file_name};
+use crate::record::{
+    Build, DrawnFrom, FramePlan, Hex128, PlanSchema, PlannedFrame, Platform, Quota, Reuse, Reusing,
+    SCENE, SampleRecord, SampleRun, Schema, Target, begin_plan, begin_recording,
+    refuse_work_folder, write_failed, write_prepared, write_sample, write_scene,
+};
 use crate::{
     DiffOptions, Session, import_scene, measure_layouts, substitute_fonts, write_document,
 };
@@ -46,7 +53,7 @@ pub struct Manifest {
 }
 
 /// One sample: a project, the composition to import, and its reference.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Sample {
     /// The id the ledger knows it by; never a product or template name.
@@ -90,6 +97,12 @@ pub struct Sample {
     /// is measured over it in place of the project's.
     #[serde(default)]
     pub bg: Option<String>,
+    /// The folder of the manifest the sample was read from, which its
+    /// relative paths were read from; empty for a sample made otherwise.
+    /// Not part of the entry: its paths are hashed relative to it
+    /// ([`Sample::entry`]).
+    #[serde(skip)]
+    pub folder: PathBuf,
 }
 
 /// The codec floor of each reference frame of a sample, as its floor file
@@ -102,7 +115,7 @@ pub struct Sample {
 /// reference was; other keys of the file, such as what it was measured
 /// from, are not read.
 ///
-/// [D69]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d69-a-reference-frame-passes-over-its-codec-floor
+/// [D69]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D069-a-reference-frame-passes-over-its-codec-floor.md
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 pub struct Floors {
     /// Each reference frame's failing-share floor, by its file name.
@@ -177,13 +190,158 @@ impl Floors {
     }
 }
 
+/// The tag of [`Sample::entry`].
+const ENTRY: &str = "nakkash.record.entry";
+
+impl Sample {
+    /// The content hash of this entry as serialised, its paths relative to
+    /// its manifest's folder, so a manifest named another way (`m.json`,
+    /// `./m.json` or from the root) gives the same entry: a record names
+    /// the entry it was made from, and a sample whose entry changed is a
+    /// changed sample, drawn whole.
+    ///
+    /// # Errors
+    /// An invalid diagnostic when the entry cannot be serialised, such as
+    /// a path that is not Unicode.
+    pub fn entry(&self) -> Result<Hex128> {
+        let mut entry = self.clone();
+        for path in entry.paths() {
+            if let Ok(relative) = path.strip_prefix(&self.folder) {
+                *path = relative.to_path_buf();
+            }
+        }
+        let bytes = serde_json::to_vec(&entry).map_err(|e| {
+            Diagnostic::new(
+                Kind::Invalid,
+                format!("cannot hash the manifest entry: {e}"),
+            )
+            .expected("a manifest entry whose paths are Unicode")
+        })?;
+        Ok(Hex128(content_hash(ENTRY, &bytes)))
+    }
+
+    /// The paths a manifest names relative to its folder: the project, the
+    /// reference, the fonts and the floor file.
+    fn paths(&mut self) -> impl Iterator<Item = &mut PathBuf> {
+        [&mut self.project, &mut self.reference]
+            .into_iter()
+            .chain(&mut self.fonts)
+            .chain(&mut self.floor)
+    }
+
+    /// Refuses an id that is not one folder name: a sample's work and
+    /// record folders are named by it, and `""`, `.`, `..`, `a/b` or a path
+    /// from the root would name another folder.
+    ///
+    /// # Errors
+    /// An invalid diagnostic naming the id.
+    pub fn check_id(&self) -> Result<()> {
+        let mut parts = Path::new(&self.id).components();
+        match (parts.next(), parts.next()) {
+            (Some(Component::Normal(name)), None) if name == self.id.as_str() => Ok(()),
+            _ => Err(Diagnostic::new(
+                Kind::Invalid,
+                format!("the sample id `{}` is not one folder name", self.id),
+            )
+            .expected("an id that names one folder, such as `m001`, with no `/`, `.` or `..`")),
+        }
+    }
+}
+
+/// How [`measure`] runs, besides the measure itself.
+#[derive(Debug, Clone, Default)]
+pub struct MeasureOptions {
+    /// Whether to write an error image per frame, into `errors/` in the
+    /// sample's work folder.
+    pub images: bool,
+    /// Where and with what build to record the sample, if anywhere.
+    pub record: Option<Recording>,
+    /// The frames a runner allows to be reused, if any.
+    pub reuse: Option<Arc<Reuse>>,
+    /// Whether to report every frame ([`Measured::run`]).
+    pub report: bool,
+    /// Whether to draw each sample's frames on a GPU opened for it alone,
+    /// its masks still on the CPU ([D183]): refused with a recording or
+    /// reuse ([D94]), and a sample fails when no GPU opens, never measured
+    /// on the CPU instead.
+    ///
+    /// [D94]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D094-a-fidelity-run-reuses-what-it-drew-by-identity-and-a-pinned.md
+    /// [D183]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D183-fidelity-gpu-measures-the-frames-the-gpu-draws.md
+    pub gpu: bool,
+}
+
+/// How far a sample's content error measured on the GPU may lie from the
+/// CPU's at the same commit, either way: one 8-bit level, what D74 holds
+/// whole frames to ([D183]).
+///
+/// [D183]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D183-fidelity-gpu-measures-the-frames-the-gpu-draws.md
+pub const GPU_TOLERANCE: f64 = 1.0 / 255.0;
+
+/// Where a sample's frames were drawn, when a run drew them on a GPU
+/// ([D183]): a ledger that holds it says so for that sample.
+///
+/// [D183]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D183-fidelity-gpu-measures-the-frames-the-gpu-draws.md
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GpuDrawn {
+    /// The compared frames drawn on the GPU and kept.
+    pub frames: usize,
+    /// The compared frames drawn again on the CPU because the device
+    /// reported an error while they were drawn ([D182]).
+    ///
+    /// [D182]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D182-a-device-error-redraws-the-frame-on-the-cpu.md
+    pub redrawn: usize,
+}
+
+/// What the GPU of a sample measured with [`MeasureOptions::gpu`] held and
+/// reported, which a ledger does not keep, as it changes from run to run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Device {
+    /// The adapter it drew on.
+    pub adapter: String,
+    /// The most bytes it held at once.
+    pub peak_bytes: u64,
+    /// Errors the device reported.
+    pub faults: u64,
+    /// The first of them, in its words.
+    pub first_fault: Option<String>,
+}
+
+/// A sample measured: its numbers, and its frames when the run reports.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Measured {
+    /// The sample's numbers, as the ledger holds them.
+    pub measure: Measure,
+    /// Every compared frame, in order, with its identities, hashes and
+    /// unrounded errors and where it came from, and the sample's manifest
+    /// entry, when [`MeasureOptions::report`] is set: always
+    /// [`SampleRun::Measured`].
+    pub run: Option<SampleRun>,
+    /// The GPU the sample was drawn on, when [`MeasureOptions::gpu`] is set.
+    pub device: Option<Device>,
+}
+
+/// Where a fidelity run records its samples, and what build it is.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Recording {
+    /// The folder of the records: each sample's goes into the folder named
+    /// by its id.
+    pub dir: PathBuf,
+    /// The build drawing them, as the binary names itself.
+    pub build: Build,
+    /// The room the run's records may take, shared by its samples: the
+    /// sample whose write would pass it fails, and every sample after it is
+    /// refused unmeasured; the records of the samples before it are kept.
+    pub quota: Arc<Quota>,
+}
+
 impl Manifest {
     /// Reads the manifest at `path`; relative paths in it are relative to
     /// its folder.
     ///
     /// # Errors
     /// An I/O diagnostic when the file cannot be read, or an invalid one
-    /// when it is not a manifest, with where.
+    /// when it is not a manifest, with where, or names a sample by an id
+    /// that is not one folder name ([`Sample::check_id`]).
     pub fn read(path: &Path) -> Result<Manifest> {
         let text = fs::read_to_string(path).map_err(|e| Diagnostic::io("read", path, &e))?;
         let mut manifest: Manifest = serde_json::from_str(&text).map_err(|e| {
@@ -193,11 +351,12 @@ impl Manifest {
         })?;
         let base = path.parent().unwrap_or(Path::new("."));
         for sample in &mut manifest.samples {
-            for path in [&mut sample.project, &mut sample.reference]
-                .into_iter()
-                .chain(&mut sample.fonts)
-                .chain(&mut sample.floor)
-            {
+            sample.check_id().map_err(|d| {
+                let message = format!("{}: {}", path.display(), d.message);
+                Diagnostic { message, ..d }
+            })?;
+            sample.folder = base.to_path_buf();
+            for path in sample.paths() {
                 *path = base.join(&*path);
             }
         }
@@ -226,6 +385,12 @@ pub struct Measure {
     /// samples were measured over the project's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bg: Option<String>,
+    /// How many frames were drawn on a GPU, when the run drew them there
+    /// (`fidelity --gpu`, [D183]); none for the CPU, the reference.
+    ///
+    /// [D183]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D183-fidelity-gpu-measures-the-frames-the-gpu-draws.md
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu: Option<GpuDrawn>,
 }
 
 /// The errors over a run of frames, each the mean of the frames' own.
@@ -288,7 +453,7 @@ pub enum Rule {
     /// The headline: failing on no more than the frame's codec floor plus
     /// [`DiffOptions::PASSING`] ([D69]).
     ///
-    /// [D69]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d69-a-reference-frame-passes-over-its-codec-floor
+    /// [D69]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D069-a-reference-frame-passes-over-its-codec-floor.md
     Floor,
     /// Failing on no more than [`DiffOptions::PASSING`], whatever the floor.
     Strict,
@@ -361,46 +526,86 @@ fn round(value: &mut serde_json::Value) {
 /// ([`substitute_fonts`]), and every use counts as unsupported, so the
 /// sample is measured without its gap being hidden.
 ///
+/// With [`MeasureOptions::record`], the sample is recorded into its folder,
+/// within the run's quota: the folder's record is removed before anything
+/// else, the frames are written as they are drawn, then the measured scene
+/// and its [`Replay`](crate::record::Replay), and the record
+/// ([`SampleRecord`]) last, once the whole sample has measured, so a sample
+/// that fails leaves none. The sample whose write would pass the quota
+/// fails, and a run whose quota is spent measures nothing more: each sample
+/// after it is refused, unmeasured, before its recording begins, while the
+/// records of the samples before it are kept. With
+/// [`MeasureOptions::reuse`] naming the sample, its sources are opened once
+/// it is imported, for the scene and replay it draws ([`Reusing::open`]),
+/// and their frames stand in for draws where the runner vouches for them
+/// ([`Reusing::frame`]); when a record among them was made from another
+/// entry ([`Sample::entry`]), nothing is reused, and the sample is drawn
+/// whole.
+///
 /// # Errors
 /// The import's, the session's or the diff's diagnostics, under the
 /// sample's id; text that cannot be laid out (a glyph no face has) is an
 /// error too, since a measure without it would flatter the sample, and so
 /// are floors that do not give one for each reference frame and a
-/// background that is not a colour.
-pub fn measure(sample: &Sample, work: &Path, images: bool) -> Result<Measure> {
-    let under = |d: Diagnostic| {
-        let message = format!("sample `{}`: {}", sample.id, d.message);
-        Diagnostic { message, ..d }
+/// background that is not a colour; and so are a record that cannot be
+/// opened for reuse or written, and a reused frame that cannot be read.
+///
+/// With [`MeasureOptions::report`], every frame is returned with what it
+/// drew and where from ([`Measured::run`]); nothing else changes.
+pub fn measure(sample: &Sample, work: &Path, options: &MeasureOptions) -> Result<Measured> {
+    // The sample is a job: once it is measured, however it ends, the
+    // block store keeps nothing.
+    let _settles = crate::blocks::Settles;
+    let under = under(&sample.id);
+    if options.gpu && (options.record.is_some() || options.reuse.is_some()) {
+        return Err(under(
+            Diagnostic::new(
+                Kind::Conflict,
+                "frames drawn on the GPU are neither recorded nor reused (D94)",
+            )
+            .expected("`--gpu` without `--record` and `--reuse`"),
+        ));
+    }
+    let listed = (options.reuse.as_ref()).and_then(|reuse| reuse.samples.get(&sample.id));
+    // The recording begins first, so a sample that fails anywhere leaves no
+    // record, not even the one of the run before it.
+    let recording = match &options.record {
+        Some(record) => {
+            sample.check_id().map_err(under)?;
+            // A run whose records reached their cap begins no recording, so
+            // the sample keeps the record it had.
+            record.quota.check().map_err(under)?;
+            let dir = record.dir.join(&sample.id);
+            // The work folder is written by every run, so a record there
+            // would be written over.
+            refuse_work_folder(&dir, &work.join(&sample.id)).map_err(under)?;
+            let reused = listed.into_iter().flat_map(|listed| &listed.sources);
+            begin_recording(&dir, reused.map(|source| source.dir.as_path())).map_err(under)?;
+            Some((dir, record))
+        }
+        None => None,
     };
+    // Only a run that records or reuses names its entry here: a report
+    // names it after the measure, so it changes nothing the run does.
+    let entry = (recording.is_some() || listed.is_some())
+        .then(|| sample.entry())
+        .transpose()
+        .map_err(under)?;
     let dir = work.join(&sample.id);
     fs::create_dir_all(&dir).map_err(|e| under(Diagnostic::io("create", &dir, &e)))?;
-    let fonts = sample
-        .fonts
-        .iter()
-        .map(|font| absolute(font).display().to_string())
-        .collect();
-    let options = Options {
-        comp: sample.comp.clone(),
-        fonts,
-        ..Options::default()
-    };
-    // Footage is named by absolute paths, as fonts are, so the scene finds
-    // it from the work folder without a copy.
-    let mut import = import_scene(&sample.project, &options, None).map_err(under)?;
-    // The sample's fonts are absolute, so the scene finds them from anywhere.
-    let unset: Session = write_document(&import.json).parse().map_err(under)?;
-    let fonts = unset.fonts().map_err(under)?;
-    substitute_fonts(&mut import, fonts).map_err(under)?;
-    measure_layouts(&sample.project, &options, None, &mut import, fonts).map_err(under)?;
-    // Only the measured scene changes: the background is how the reference
-    // was rendered, not what the project holds.
-    if let (Some(bg), Some(scene)) = (&sample.bg, import.json.as_object_mut()) {
-        scene.insert("bg".into(), serde_json::json!(bg));
-    }
+    let (import, text) = import_sample(sample).map_err(under)?;
     let scene = dir.join("scene.json");
-    fs::write(&scene, write_document(&import.json))
-        .map_err(|e| under(Diagnostic::io("write", &scene, &e)))?;
-    let session = Session::open(&scene).map_err(under)?;
+    fs::write(&scene, &text).map_err(|e| under(Diagnostic::io("write", &scene, &e)))?;
+    // Drawn from the text written, not the file read back: another run on
+    // the same work folder may write over it, and the record names this
+    // text's hash.
+    let mut session = Session::open_text(&scene, text.clone()).map_err(under)?;
+    // A GPU of its own: what a sample's frames keep on the device goes with
+    // it, so a run holds one sample's device memory, not the corpus'.
+    let adapter = match options.gpu {
+        true => Some(accelerate(&mut session).map_err(under)?),
+        false => None,
+    };
     let geometry = session.text_geometry(&import.texts).map_err(under)?;
     let frames = DiffOptions::frames_in(&sample.reference).map_err(under)?;
     let floors = match &sample.floor {
@@ -411,22 +616,38 @@ pub fn measure(sample: &Sample, work: &Path, images: bool) -> Result<Measure> {
         ),
         None => None,
     };
-    let diff = session
-        .diff(&DiffOptions {
-            frames,
-            fps: sample.fps,
-            start: sample.start,
-            tolerance: DiffOptions::TOLERANCE,
-            images: images.then(|| dir.join("errors")),
-            ignore: sample.ignore.clone(),
-        })
-        .map_err(under)?;
+    let base = compared(sample, frames);
+    // The sources are opened for the scene and replay this run draws, which
+    // drawn frames must have been drawn from; a record made from another
+    // entry is of another sample, and the sample is drawn whole.
+    let reusing = match listed {
+        Some(listed) => {
+            let replay = base.replay(&session).map_err(under)?;
+            let drawn_from = DrawnFrom::of(&sample.id, &text, &replay).map_err(under)?;
+            Some(Reusing::open(listed, &drawn_from).map_err(under)?)
+                .filter(|reusing| reusing.records().all(|record| Some(record.entry) == entry))
+                .map(Arc::new)
+        }
+        None => None,
+    };
+    let diff_options = DiffOptions {
+        images: options.images.then(|| dir.join("errors")),
+        record: (recording.as_ref()).map(|(dir, recording)| Target {
+            dir: dir.clone(),
+            quota: recording.quota.clone(),
+        }),
+        reuse: reusing,
+        report: options.report,
+        ..base
+    };
+    let recorded = session.diff_recorded(&diff_options).map_err(under)?;
+    let diff = recorded.diff;
     let mut unsupported = BTreeMap::new();
     for finding in &import.mapping.unsupported {
         *unsupported.entry(finding.what.clone()).or_insert(0) += 1;
     }
     let worst = geometry.texts.iter().map(|t| t.off()).fold(0.0, f64::max);
-    Ok(Measure {
+    let measure = Measure {
         unsupported,
         texts: geometry.texts.len(),
         texts_within: geometry.texts.len() - geometry.failing().count(),
@@ -448,6 +669,228 @@ pub fn measure(sample: &Sample, work: &Path, images: bool) -> Result<Measure> {
             window(&frames, floors.is_some().then_some(&held[..]), from)
         }),
         bg: sample.bg.clone(),
+        gpu: session.tally().map(|tally| {
+            let redrawn = usize::try_from(tally.redrawn).unwrap_or(usize::MAX);
+            GpuDrawn {
+                frames: diff.frames.len().saturating_sub(redrawn),
+                redrawn,
+            }
+        }),
+    };
+    let device = adapter.zip(session.tally()).map(|(adapter, tally)| Device {
+        adapter,
+        peak_bytes: tally.peak_bytes,
+        faults: tally.faults,
+        first_fault: tally.first_fault,
+    });
+    if let (Some((dir, recording)), Some(frames), Some(entry)) = (recording, recorded.frames, entry)
+    {
+        // What draws its frames again from the folder alone, then the
+        // record last, which names the recording whole.
+        let quota = &recording.quota;
+        let scene = write_scene(&dir, &text, quota).map_err(under)?;
+        let replay = diff_options.replay(&session).map_err(under)?;
+        let replay = replay.write(&dir, quota).map_err(under)?;
+        let record = SampleRecord {
+            schema: Schema::V1,
+            sample: sample.id.clone(),
+            platform: Platform::current(),
+            build: recording.build.clone(),
+            entry,
+            scene,
+            replay,
+            frames,
+        };
+        write_sample(&dir, &record, quota).map_err(under)?;
+    }
+    // A report that cannot name the entry says so for the sample, whose
+    // numbers stand as a plain run measures them.
+    let run = recorded
+        .runs
+        .map(|frames| match entry.map_or_else(|| sample.entry(), Ok) {
+            Ok(entry) => SampleRun::Measured { entry, frames },
+            Err(error) => SampleRun::failed(&under(error)),
+        });
+    Ok(Measured {
+        measure,
+        run,
+        device,
+    })
+}
+
+/// Hands `session`'s frames to a GPU opened for it alone, and names its
+/// adapter ([D183]).
+///
+/// # Errors
+/// A missing diagnostic when no GPU opens, or this build has none.
+///
+/// [D183]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D183-fidelity-gpu-measures-the-frames-the-gpu-draws.md
+fn accelerate(session: &mut Session) -> Result<String> {
+    #[cfg(feature = "gpu")]
+    {
+        let opened = crate::gpu::open().map_err(|refusal| {
+            Diagnostic::new(Kind::Missing, format!("no GPU to draw on: {refusal}"))
+                .expected("a hardware GPU, or a run without `--gpu`")
+        })?;
+        session.set_accelerator(Some(opened.accelerator));
+        Ok(opened.adapter.to_string())
+    }
+    #[cfg(not(feature = "gpu"))]
+    {
+        let _ = session;
+        Err(
+            Diagnostic::new(Kind::Missing, "this build has no GPU backend")
+                .expected("a build with the engine's `gpu` feature"),
+        )
+    }
+}
+
+/// The samples whose content error, over all frames or settled, lies
+/// more than `tolerance` from `before`'s, either way: what a GPU run is
+/// held to against the CPU ledger of its commit ([`GPU_TOLERANCE`]).
+pub fn beyond(before: &Ledger, after: &Ledger, tolerance: f64) -> Vec<Change> {
+    compare(before, after)
+        .into_iter()
+        .filter(|c| c.metric.ends_with(" content_error"))
+        .filter(|c| match (c.before, c.after) {
+            (Some(b), Some(a)) => (a - b).abs() > tolerance,
+            _ => false,
+        })
+        .collect()
+}
+
+/// What a diagnostic of the sample `id` says: its message under the
+/// sample's id.
+pub(crate) fn under(id: &str) -> impl Fn(Diagnostic) -> Diagnostic + Copy + '_ {
+    move |d: Diagnostic| {
+        let message = format!("sample `{id}`: {}", d.message);
+        Diagnostic { message, ..d }
+    }
+}
+
+/// `sample` imported as a fidelity run measures it, and the text of its
+/// measured scene. A font the sample does not give is set in the closest
+/// face it has ([`substitute_fonts`]); the stored layouts are measured; the
+/// sample's background, if it gives one, replaces the project's.
+///
+/// # Errors
+/// The import's and the session's diagnostics.
+fn import_sample(sample: &Sample) -> Result<(Import, String)> {
+    let fonts = sample
+        .fonts
+        .iter()
+        .map(|font| absolute(font).display().to_string())
+        .collect();
+    let import_options = Options {
+        comp: sample.comp.clone(),
+        fonts,
+        ..Options::default()
+    };
+    // Footage is named by absolute paths, as fonts are, so the scene finds
+    // it from the work folder without a copy.
+    let mut import = import_scene(&sample.project, &import_options, None)?;
+    // The sample's fonts are absolute, so the scene finds them from anywhere.
+    let unset: Session = write_document(&import.json).parse()?;
+    let fonts = unset.fonts()?;
+    substitute_fonts(&mut import, fonts)?;
+    measure_layouts(&sample.project, &import_options, None, &mut import, fonts)?;
+    // Only the measured scene changes: the background is how the reference
+    // was rendered, not what the project holds.
+    if let (Some(bg), Some(scene)) = (&sample.bg, import.json.as_object_mut()) {
+        scene.insert("bg".into(), serde_json::json!(bg));
+    }
+    let text = write_document(&import.json);
+    Ok((import, text))
+}
+
+/// How a fidelity run compares `sample` with its reference `frames`:
+/// neither writing error images, recording, reusing nor reporting.
+fn compared(sample: &Sample, frames: Vec<PathBuf>) -> DiffOptions {
+    DiffOptions {
+        frames,
+        fps: sample.fps,
+        start: sample.start,
+        tolerance: DiffOptions::TOLERANCE,
+        images: None,
+        ignore: sample.ignore.clone(),
+        record: None,
+        reuse: None,
+        report: false,
+    }
+}
+
+/// Prepares `sample` into its folder under `dir`, `dir/<id>`, as `build`:
+/// what each of its frames will draw, by the identities a run computes
+/// for it, and the scene and replay a recording of it writes, byte for
+/// byte ([`FramePlan`]). It is imported and its lists are built as
+/// [`measure`] imports and builds them, and nothing is drawn: no reference
+/// frame is opened, only their names listed, and no frame of the scene is
+/// drawn.
+///
+/// The folder's plan and failure are removed first, and the plan is
+/// written last, whole. A sample that fails after that is written as
+/// `failed.json` ([`SampleRun::Failed`]), with the diagnostic a measure of
+/// it fails with when it fails in the import, the text layouts, the floors
+/// or the frame times.
+///
+/// # Errors
+/// An invalid diagnostic when the sample's id is not one folder name, or
+/// its folder holds a record ([`begin_plan`]); the import's, the session's
+/// or the lists' diagnostics, under the sample's id; an I/O diagnostic
+/// when a file cannot be written.
+pub fn prepare(sample: &Sample, dir: &Path, build: &Build) -> Result<FramePlan> {
+    // As a measure, the sample is a job: the block store keeps nothing.
+    let _settles = crate::blocks::Settles;
+    let under = under(&sample.id);
+    sample.check_id().map_err(under)?;
+    let folder = dir.join(&sample.id);
+    begin_plan(&folder).map_err(under)?;
+    match plan_sample(sample, &folder, build).map_err(under) {
+        Ok(plan) => {
+            plan.write(&folder).map_err(under)?;
+            Ok(plan)
+        }
+        Err(error) => {
+            write_failed(&folder, &SampleRun::failed(&error)).map_err(under)?;
+            Err(error)
+        }
+    }
+}
+
+/// The plan of `sample`, its scene and replay written into `folder`.
+fn plan_sample(sample: &Sample, folder: &Path, build: &Build) -> Result<FramePlan> {
+    let entry = sample.entry()?;
+    let (import, text) = import_sample(sample)?;
+    let session = Session::open_text(folder.join(SCENE), text.clone())?;
+    // Held as a measure holds it, so a sample that fails there fails here.
+    session.text_geometry(&import.texts)?;
+    let frames = DiffOptions::frames_in(&sample.reference)?;
+    if let Some(path) = &sample.floor {
+        Floors::read(path)?.of(&frames)?;
+    }
+    let options = compared(sample, frames);
+    let replay = options.replay(&session)?;
+    options.check_times(&session, &replay)?;
+    let identities = session.replayer(&replay)?.identities()?;
+    let (scene, replay_hash) = write_prepared(folder, &text, &replay)?;
+    let frames = (options.frames.iter().zip(&replay.times).zip(identities))
+        .enumerate()
+        .map(|(index, ((path, time), identities))| PlannedFrame {
+            index,
+            file: file_name(path),
+            time: *time,
+            identities,
+        })
+        .collect();
+    Ok(FramePlan {
+        schema: PlanSchema::V1,
+        sample: sample.id.clone(),
+        platform: Platform::current(),
+        build: build.clone(),
+        entry,
+        scene,
+        replay: replay_hash,
+        frames,
     })
 }
 
@@ -714,4 +1157,4 @@ fn metrics(measure: &Measure) -> BTreeMap<String, f64> {
 
 #[cfg(test)]
 #[path = "../tests/unit/fidelity.rs"]
-mod tests;
+pub(crate) mod tests;

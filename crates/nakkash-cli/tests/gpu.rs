@@ -5,7 +5,7 @@
 //! On a machine without a hardware GPU (CI's Linux runners) every case says
 //! so and passes without checking anything.
 //!
-//! [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d74-an-opt-in-gpu-path-approximates-the-cpu-reference
+//! [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
 
 use std::path::{Path, PathBuf};
 
@@ -16,21 +16,27 @@ use rstest::rstest;
 const FRAME_LEVELS: u8 = 1;
 
 fn example(path: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples")
-        .join(path)
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    match path.strip_prefix("compat/") {
+        Some(scene) => root
+            .join("crates/nakkash-format/tests/compat/v1")
+            .join(scene),
+        None => root.join("examples").join(path),
+    }
 }
 
 #[rstest]
-#[case::product_launch("showcase/product-launch.json")]
-#[case::brand_system("showcase/brand-system.json")]
-#[case::data_story("showcase/data-story.json")]
 #[case::ui_reveal("advanced/ui-reveal.json")]
 #[case::camera_depth("advanced/camera-depth.json")]
 #[case::kinetic_type("advanced/kinetic-type.json")]
 #[case::screen_pin("advanced/screen-pin.json")]
 #[case::social("social-916.json")]
 #[case::title_card("title-card.json")]
+// Lit planes shaded on the GPU (D162); lit spheres and solids, cast on
+// the CPU, laid by it.
+#[case::lights("compat/lights.json")]
+#[case::spheres("compat/spheres.json")]
+#[case::solids("compat/solids.json")]
 fn a_frame_drawn_with_the_gpu_matches_the_cpu(#[case] scene: &str) {
     let opened = match gpu::open() {
         Ok(opened) => opened,

@@ -1,13 +1,13 @@
-//! The advanced examples in `examples/advanced/`: every scene there passes
-//! `nakkash check` with nothing found, and the variants example's batch makes
-//! every variant.
+//! The variants example in `examples/advanced/variants/`: its batch makes
+//! every variant. That every scene of the folder passes `nakkash check`, and
+//! that the batch checks every variant, is held in `examples.rs`, with every
+//! other shipped example.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Output};
 
 use pretty_assertions::assert_eq;
-use rstest::rstest;
 
 const ADVANCED: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/advanced");
 
@@ -24,75 +24,6 @@ fn nakkash(args: &[&str]) -> Output {
 
 fn stdout(out: &Output) -> String {
     String::from_utf8_lossy(&out.stdout).into_owned()
-}
-
-/// Every scene under `dir`, at any depth, leaving out batch files and the
-/// folders a batch writes its variants into.
-fn scenes(dir: &Path, found: &mut Vec<PathBuf>) {
-    for entry in fs::read_dir(dir).expect("read the examples") {
-        let path = entry.expect("an entry").path();
-        if path.is_dir() {
-            if path.file_name().is_some_and(|name| name != "out") {
-                scenes(&path, found);
-            }
-        } else if path.extension().is_some_and(|ext| ext == "json") && !path.ends_with(BATCH) {
-            found.push(path);
-        }
-    }
-}
-
-/// The scenes, relative to `examples/advanced/`.
-const SCENES: [&str; 6] = [
-    "camera-depth.json",
-    "kinetic-type.json",
-    "screen-pin.json",
-    "shape-mark.json",
-    "ui-reveal.json",
-    "variants/master.json",
-];
-
-#[test]
-fn the_list_holds_every_scene_of_the_folder() {
-    let mut found = Vec::new();
-    scenes(Path::new(ADVANCED), &mut found);
-    let mut found: Vec<String> = found
-        .iter()
-        .map(|path| {
-            let relative = path.strip_prefix(ADVANCED).expect("inside the folder");
-            relative.to_string_lossy().replace('\\', "/")
-        })
-        .collect();
-    found.sort();
-    assert_eq!(found, SCENES);
-}
-
-#[rstest]
-#[case::camera_depth(SCENES[0])]
-#[case::kinetic_type(SCENES[1])]
-#[case::screen_pin(SCENES[2])]
-#[case::shape_mark(SCENES[3])]
-#[case::ui_reveal(SCENES[4])]
-#[case::variants_master(SCENES[5])]
-fn an_advanced_example_passes_check_with_nothing_found(#[case] scene: &str) {
-    let out = nakkash(&["check", &format!("{ADVANCED}/{scene}")]);
-    let text = stdout(&out);
-    assert!(
-        text.starts_with("OK ") && text.lines().count() == 1,
-        "{scene}: {text}"
-    );
-    assert_eq!(out.status.code(), Some(0), "{scene}");
-}
-
-#[test]
-fn the_variants_batch_checks_every_variant() {
-    let manifest = format!("{ADVANCED}/{BATCH}");
-    let out = nakkash(&["batch", &manifest, "--check"]);
-    let text = stdout(&out);
-    assert!(
-        text.ends_with("4 checked, 0 refused, 0 failed their check\n"),
-        "{text}"
-    );
-    assert_eq!(out.status.code(), Some(0), "{text}");
 }
 
 #[test]

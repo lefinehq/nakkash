@@ -1,25 +1,37 @@
 //! Unit tests for `src/diff.rs`: a scene against references drawn from
 //! itself, moved, missing, sampled between frames, and refused.
 
+use std::fmt;
 use std::fs;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use pretty_assertions::assert_eq;
+use rstest::rstest;
+use tracing::Subscriber;
+use tracing::field::{Field, Visit};
+use tracing::span::{Attributes, Id};
+use tracing_subscriber::Layer;
+use tracing_subscriber::layer::{Context, SubscriberExt};
 
 use super::*;
+use crate::record::{DrawnFrom, SampleReuse};
+use crate::telemetry::timing::{STAGE_FIELD, STAGE_SPAN, STAGE_TARGET};
+use crate::test_support::with_subscriber;
 
 /// A 40x20 scene at 10 fps lasting 1 s: a white square crossing a black
 /// canvas, and a grey bar that a reference may leave out.
-const SCENE: &str = r##"{"nakkash":1,"size":"40x20","fps":10,"dur":"1s","bg":"#000000","layers":[
+pub(crate) const SCENE: &str = r##"{"nakkash":1,"size":"40x20","fps":10,"dur":"1s","bg":"#000000","layers":[
 {"id":"bar","rect":"40x4","fill":"#808080","at":"20 18"},
 {"id":"box","rect":"10x10","fill":"#FFFFFF","anim":{"position":"5,10 -> 35,10 @0-10f"}}]}"##;
 
 /// A session on `text`.
-fn session(text: &str) -> Session {
+pub(crate) fn session(text: &str) -> Session {
     text.parse().expect("a valid scene")
 }
 
 /// A scratch folder for the test `name`, empty.
-fn scratch(name: &str) -> PathBuf {
+pub(crate) fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("nakkash-diff-{}-{name}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).expect("create a scratch folder");
@@ -27,7 +39,7 @@ fn scratch(name: &str) -> PathBuf {
 }
 
 /// Writes `session` drawn at each of `frames` into a new scratch folder.
-fn references(name: &str, session: &Session, frames: &[f64]) -> Vec<PathBuf> {
+pub(crate) fn references(name: &str, session: &Session, frames: &[f64]) -> Vec<PathBuf> {
     let dir = scratch(name);
     frames
         .iter()
@@ -42,7 +54,7 @@ fn references(name: &str, session: &Session, frames: &[f64]) -> Vec<PathBuf> {
 }
 
 /// Options comparing with `frames` at `fps` from the start.
-fn options(frames: Vec<PathBuf>, fps: f64) -> DiffOptions {
+pub(crate) fn options(frames: Vec<PathBuf>, fps: f64) -> DiffOptions {
     DiffOptions {
         frames,
         fps,
@@ -50,7 +62,95 @@ fn options(frames: Vec<PathBuf>, fps: f64) -> DiffOptions {
         tolerance: DiffOptions::TOLERANCE,
         images: None,
         ignore: Vec::new(),
+        record: None,
+        reuse: None,
+        report: false,
     }
+}
+
+/// The sources of `reuse` opened for a diff of a scene of [`SCENE`]'s
+/// canvas with `opts`: a diff sees its replay, never its scene's text.
+pub(crate) fn opened_for(opts: &DiffOptions, reuse: &SampleReuse) -> Reusing {
+    let replay = opts.replay(&session(SCENE)).unwrap();
+    let drawn_from = DrawnFrom::of("m001", SCENE, &replay).unwrap();
+    Reusing::open(reuse, &drawn_from).unwrap()
+}
+
+/// A layer that counts the engine's steps named `name` as they start, on
+/// any thread the subscriber is entered on.
+#[derive(Clone)]
+pub(crate) struct Steps {
+    /// The step's name, such as `render` or `display`.
+    name: &'static str,
+    /// How many started.
+    count: Arc<AtomicUsize>,
+}
+
+impl Steps {
+    /// A layer counting the steps named `name`, none yet.
+    pub(crate) fn named(name: &'static str) -> Steps {
+        Steps {
+            name,
+            count: Arc::default(),
+        }
+    }
+
+    /// How many started so far.
+    pub(crate) fn count(&self) -> usize {
+        self.count.load(Ordering::Relaxed)
+    }
+}
+
+impl<S: Subscriber> Layer<S> for Steps {
+    fn on_new_span(&self, attrs: &Attributes<'_>, _: &Id, _: Context<'_, S>) {
+        let meta = attrs.metadata();
+        if meta.target() == STAGE_TARGET && meta.name() == STAGE_SPAN {
+            let mut step = IsStep(self.name, false);
+            attrs.record(&mut step);
+            self.count.fetch_add(usize::from(step.1), Ordering::Relaxed);
+        }
+    }
+}
+
+/// Whether a step span's name is the one sought.
+struct IsStep(&'static str, bool);
+
+impl Visit for IsStep {
+    fn record_str(&mut self, field: &Field, value: &str) {
+        self.1 |= field.name() == STAGE_FIELD && value == self.0;
+    }
+
+    // Step names are strings, which arrive through `record_str`.
+    fn record_debug(&mut self, _: &Field, _: &dyn fmt::Debug) {}
+}
+
+/// Runs `body` with each of `steps` counting.
+pub(crate) fn counting(steps: &[&Steps], body: impl FnOnce()) {
+    let layers: Vec<Steps> = steps.iter().map(|&steps| steps.clone()).collect();
+    with_subscriber(tracing_subscriber::registry().with(layers), body);
+}
+
+/// How many renders the engine draws while `body` runs.
+pub(crate) fn renders(body: impl FnOnce()) -> usize {
+    let steps = Steps::named("render");
+    counting(&[&steps], body);
+    steps.count()
+}
+
+#[rstest]
+#[case::plain(&[], 2)]
+#[case::with_an_ignored_layer(&["bar"], 3)]
+fn each_frame_is_drawn_once_with_its_masks(#[case] ignore: &[&str], #[case] per_frame: usize) {
+    let scene = session(SCENE);
+    // A folder per case: `cargo test` runs the cases as threads of one process.
+    let name = format!("once-{}", ignore.join("-"));
+    let frames = references(&name, &scene, &[0.0, 5.0, 10.0]);
+    let mut opts = options(frames, 10.0);
+    opts.ignore = ignore.iter().map(|a| a.parse().unwrap()).collect();
+    let n = renders(|| {
+        scene.diff(&opts).unwrap();
+    });
+    assert_eq!(n, 3 * per_frame);
 }
 
 #[test]
@@ -85,14 +185,46 @@ fn a_scene_matches_its_own_frames_exactly() {
 }
 
 #[test]
-fn reference_frames_are_sampled_at_their_own_times() {
+fn reference_frames_show_the_scene_frame_at_or_before_their_time() {
+    // A 20 fps render of a 10 fps scene shows each scene frame twice (D192).
     let scene = session(SCENE);
-    let halves: Vec<f64> = (0..20).map(|i| f64::from(i) * 0.5).collect();
-    let frames = references("halves", &scene, &halves);
-    let diff = scene.diff(&options(frames.clone(), 20.0)).unwrap();
+    let held: Vec<f64> = (0..20).map(|i| f64::from(i / 2)).collect();
+    let frames = references("held", &scene, &held);
+    let diff = scene.diff(&options(frames, 20.0)).unwrap();
     assert_eq!(diff.union_mean.worst, 0.0);
-    let wrong = scene.diff(&options(frames, 10.0));
+    assert!(
+        (diff.frames[3].time - 0.1).abs() < 1e-12,
+        "{}",
+        diff.frames[3].time
+    );
+    // Drawn between the scene's frames, the references no longer match.
+    let halves: Vec<f64> = (0..20).map(|i| f64::from(i) * 0.5).collect();
+    let between = references("halves", &scene, &halves);
+    let diff = scene.diff(&options(between.clone(), 20.0)).unwrap();
+    assert!(diff.union_mean.worst > 0.0);
+    let wrong = scene.diff(&options(between, 10.0));
     assert_eq!(wrong.unwrap_err().kind, Kind::OutOfRange);
+}
+
+#[rstest]
+#[case::on_a_frame(0.1, 10.0, 0.1)]
+#[case::between_frames(4.5045, 30.0, 4.5)]
+#[case::well_before_the_next(0.499, 25.0, 0.48)]
+#[case::a_preview_shows_the_next_frame_early(2.5025, 25.0, 2.52)]
+#[case::a_preview_holds_a_faster_scene(4.5045, 60.0, 4.5)]
+#[case::past_the_half_of_a_frame(1.021, 25.0, 1.0)]
+#[case::rounded_rate(15.0 / (30_000.0 / 1001.0), 29.970_001, 15.0 / 29.970_001)]
+#[case::no_rate(0.37, 0.0, 0.37)]
+fn a_reference_time_shows_the_scene_frame_it_leads_into(
+    #[case] time: f64,
+    #[case] fps: f64,
+    #[case] shown: f64,
+) {
+    assert!(
+        (shown_time(time, fps) - shown).abs() < 1e-9,
+        "{}",
+        shown_time(time, fps)
+    );
 }
 
 #[test]

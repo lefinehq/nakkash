@@ -2,15 +2,14 @@
 source: crates/nakkash-import/tests/import.rs
 expression: "format!(\"{scene}\\n{}\", import.mapping)"
 ---
-{"nakkash":1,"size":"80x80","fps":29.970001,"dur":"$duration","bg":"$background","slots":{"accent":{"color":[0.894118,0.278431,0.27451,1],"label":"red #E44746","role":"accent"},"background":{"color":[0,0,0,1],"label":"black #000000","role":"background"},"accent-2":{"color":[0.162837,0.110633,0.730025,1],"label":"blue #2A1CBA","role":"accent"},"duration":{"number":2.035369,"label":"Duration in seconds","role":"duration"}},
+{"nakkash":1,"size":"80x80","fps":29.970001,"dur":"$duration","bg":"$background","slots":{"accent":{"color":[0.894118,0.278431,0.27451,1],"label":"red #E44746","role":"accent","uid":"color:#E44746FF"},"background":{"color":[0,0,0,1],"label":"black #000000","role":"background","uid":"color:#000000FF"},"accent-2":{"color":[0.162837,0.110633,0.730025,1],"label":"blue #2A1CBA","role":"accent","uid":"color:#2A1CBAFF"},"duration":{"number":2.035369,"label":"Duration in seconds","role":"duration","uid":"duration"}},
 "layers":[
 {"id":"shapes","shapes":[{"group":[{"ellipse":[20,20]},{"trim":1,"anim":{"start":[{"t":"1.401401s","v":0,"curve":"linear"},{"t":"1.901902s","v":0.5}]}},{"stroke":"$accent","join":"round","width":1,"cap":"round"}]},{"group":[{"rect":[60,60]},{"trim":1,"anim":{"start":[{"t":"1.401401s","v":0,"curve":"linear"},{"t":"1.901902s","v":0.5}]}},{"stroke":"$accent","join":"round","width":1,"cap":"round"}],"position":[0,-0.0625]},{"group":[{"star":5,"inner-radius":10,"outer-radius":25},{"trim":1,"anim":{"start":[{"t":"1.401401s","v":0,"curve":"linear"},{"t":"1.901902s","v":0.5}]}},{"stroke":"$accent","join":"round","width":1,"cap":"round"}],"position":[0,-0.0625]},{"group":[{"path":"M35,-35 C35,-35 35,35 35,35 C35,35 -35,35 -35,35 C-35,35 -35,-35 -35,-35 C-35,-35 35,-35 35,-35 Z"},{"trim":1,"anim":{"start":[{"t":"1.001001s","v":0,"curve":"linear"},{"t":"1.501502s","v":0.5}]}},{"stroke":"$accent-2","join":"round","width":1,"cap":"round"}],"position":[0,-0.0625]},{"trim":0,"anim":{"end":[{"t":"1.401401s","v":0,"curve":"speed(0,0.333333,0,0)"},{"t":"1.901902s","v":1}]}}],"anchor":[0,0],"position":[40,40],"span":"0s-2.002002s","offset":"-1.001001s"}
 ]}
 
 imported `Shapes`
-  48 mapped, 32 defaulted, 23 ignored, 0 unsupported, over 46 match names
+  48 mapped, 36 defaulted, 19 ignored, 0 unsupported, over 46 match names
   ignored, drawing nothing:
-    empty (4)
     it does not apply to the layer as it is (3D-only, or the unused half of a position) (19)
-  slots to vary: 0 text, 3 colour, 0 media, 1 timing
+  slots to vary: 0 text, 3 colour, 0 media, 0 placeholder, 1 timing
   unsupported: none

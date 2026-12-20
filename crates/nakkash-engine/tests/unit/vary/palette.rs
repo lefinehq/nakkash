@@ -92,8 +92,8 @@ fn invert_keeps_every_contrast_ratio() {
 
 #[test]
 fn a_scheme_is_drawn_the_same_from_the_same_seed() {
-    let a = draw(&[], &[], false, &mut Rng::new(7, 2, "palette"));
-    let b = draw(&[], &[], false, &mut Rng::new(7, 2, "palette"));
+    let a = draw(&[], &[], false, 2, &mut Rng::new(7, 2, "palette"));
+    let b = draw(&[], &[], false, 2, &mut Rng::new(7, 2, "palette"));
     assert_eq!(a, b);
 }
 
@@ -143,4 +143,23 @@ fn a_slot_that_changes_nothing_drawn_keeps_its_colour() {
         json!("#22C55E")
     );
     assert_ne!(raw["slots"]["shown"]["color"], json!("#3B82F6"));
+}
+
+/// A finish's colours move with the palette ([D99]): an overlay's, held
+/// in its key, written as channels or as hex, and a shadow's.
+///
+/// [D99]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D099-layer-finishes-draw-where-the-layer-lands.md
+#[test]
+fn the_colours_of_a_finish_move_too() {
+    let session: Session = r##"{"nakkash":1,"size":"200x200","dur":"1s","bg":"#000000","layers":[
+        {"id":"title","text":"Hi","fill":"#000000","finish":[
+          {"overlay":[1,0,0,1]},{"overlay":"#00FF00"},{"shadow":5,"color":[0,0,1,1]}]}]}"##
+        .parse()
+        .expect("a valid scene");
+    let raw = moved(&session, &Scheme::Invert);
+    let finish = &raw["layers"][0]["finish"];
+    assert_ne!(finish[0]["overlay"], json!([1, 0, 0, 1]), "{finish}");
+    assert_ne!(finish[1]["overlay"], json!("#00FF00"), "{finish}");
+    assert_ne!(finish[2]["color"], json!([0, 0, 1, 1]), "{finish}");
+    assert_eq!(finish[2]["shadow"], json!(5));
 }

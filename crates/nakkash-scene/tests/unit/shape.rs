@@ -61,9 +61,30 @@ fn every_modifier_kind_has_a_row() {
 #[test]
 fn group_rows_are_the_layer_transform_rows() {
     let names = |r: &'static nakkash_format::property::Registry| r.names().collect::<Vec<_>>();
-    // A layer then has the gain of its sound, which a group does not.
-    assert_eq!(names(&GROUP), names(&LAYER)[..5]);
+    // A group's first rows are a layer's transform; then a layer has the
+    // gain of its sound and a group its skew.
+    assert_eq!(names(&GROUP)[..5], names(&LAYER)[..5]);
     assert_eq!(names(&LAYER)[5], "volume");
+    assert_eq!(names(&GROUP)[5..], ["skew", "skew-axis"]);
+}
+
+#[test]
+fn a_group_slants_after_its_scale_and_before_its_turn() {
+    // A 10 px square scaled twice as wide, slanted 45 degrees: its top
+    // edge, 5 px up, leans 5 px forward.
+    let draws =
+        draws_of(r##"{"group":[{"rect":[10,10]},{"fill":"#FF0000"}],"scale":[2,1],"skew":45}"##);
+    close(draws[0].bounds(), Rect::new(-15.0, -5.0, 15.0, 5.0));
+    // Turned a quarter after the slant, the lean runs down the frame.
+    let turned = draws_of(
+        r##"{"group":[{"rect":[10,10]},{"fill":"#FF0000"}],"scale":[2,1],"skew":45,"rotate":90}"##,
+    );
+    close(turned[0].bounds(), Rect::new(-5.0, -15.0, 5.0, 15.0));
+    // The axis turns the slant: along the vertical, the right side moves
+    // down.
+    let along =
+        draws_of(r##"{"group":[{"rect":[10,10]},{"fill":"#FF0000"}],"skew":45,"skew-axis":90}"##);
+    close(along[0].bounds(), Rect::new(-5.0, -10.0, 5.0, 10.0));
 }
 
 #[test]
@@ -323,4 +344,33 @@ fn outline_is_none_for_items_that_are_not_geometry() {
     assert!(outline(&draws[0].paint).is_none());
     assert_eq!(draws[0].paint.setting("rule"), "nonzero");
     assert_eq!(draws[0].paint.color(props::FILL_COLOR), [1.0; 4]);
+}
+
+#[test]
+fn a_paint_with_composite_above_draws_over_earlier_paints_in_its_group() {
+    // Default (`below`) puts the later stroke underneath the earlier fill;
+    // `above` puts it on top of earlier paints in the same group.
+    let below = draws_of(r##"{"rect":[10,10]},{"fill":"#FF0000"},{"stroke":"#000000","width":2}"##);
+    assert_eq!(below.len(), 2);
+    assert_eq!(below[0].paint.kind.name, "stroke");
+    assert_eq!(below[1].paint.kind.name, "fill");
+
+    let above = draws_of(
+        r##"{"rect":[10,10]},{"fill":"#FF0000"},{"stroke":"#000000","width":2,"composite":"above"}"##,
+    );
+    assert_eq!(above.len(), 2);
+    assert_eq!(above[0].paint.kind.name, "fill");
+    assert_eq!(above[1].paint.kind.name, "stroke");
+
+    // Inside a nested group, `above` only moves over paints in that same group,
+    // staying below an earlier sibling group.
+    let nested = draws_of(
+        r##"{"group":[{"rect":[10,10]},{"fill":"#00FF00"}]},{"group":[{"rect":[10,10]},{"fill":"#FF0000"},{"stroke":"#000000","width":2,"composite":"above"}]}"##,
+    );
+    assert_eq!(nested.len(), 3);
+    assert_eq!(nested[0].paint.kind.name, "fill");
+    assert_eq!(red(&nested[0]), 1.0);
+    assert_eq!(nested[1].paint.kind.name, "stroke");
+    assert_eq!(nested[2].paint.kind.name, "fill");
+    assert_eq!(red(&nested[2]), 0.0);
 }

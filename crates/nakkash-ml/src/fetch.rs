@@ -8,8 +8,8 @@
 //! file of its kind must: a graph the check of [D84], the runtime's package
 //! the registry's own SHA-512.
 //!
-//! [D82]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d82-a-model-lock-and-a-content-addressed-model-store
-//! [D84]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d84-models-are-untrusted-input
+//! [D82]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D082-a-model-lock-and-a-content-addressed-model-store.md
+//! [D84]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D084-models-are-untrusted-input.md
 
 use std::fs::{self, File};
 use std::io::{BufReader, Read};

@@ -1,0 +1,86 @@
+{
+  "nakkash": 1,
+  "size": "160x120",
+  "fps": 30,
+  "dur": "1s",
+  "bg": "#101418",
+  "layers": [
+    {
+      "id": "unmult",
+      "rect": "60x60",
+      "fill": "#804020",
+      "at": "45 60",
+      "mask": [{"mask": "M0,0 L60,0 L60,60 L0,60 Z"}],
+      "fx": [
+        {"channel-combiner": "max-rgb", "to": "alpha", "inverted": "off", "solid-alpha": "off"},
+        {"remove-color-matting": "#000000", "clipping": "on"},
+        {"remove-color-matting": "#000000", "clipping": "off", "hidden": true},
+        {"fill": "#FFFFFF", "masks": "all", "opacity": 0.2},
+        {"fill": "#FFFFFF", "masks": "off", "opacity": 0.0, "hidden": true}
+      ]
+    },
+    {
+      "id": "crossed",
+      "rect": "40x40",
+      "fill": "#40A0FF",
+      "at": "115 60",
+      "fx": [
+        {"cross-blur": 10, "radius-y": 14, "transfer": "screen", "edges": "transparent"},
+        {"cross-blur": 2, "radius-y": 2, "transfer": "blend", "edges": "repeat", "hidden": true},
+        {"cross-blur": 2, "radius-y": 2, "transfer": "add", "hidden": true},
+        {"cross-blur": 2, "radius-y": 2, "transfer": "multiply", "hidden": true},
+        {"cross-blur": 2, "radius-y": 2, "transfer": "lighten", "hidden": true},
+        {"cross-blur": 2, "radius-y": 2, "transfer": "darken", "hidden": true}
+      ]
+    },
+    {
+      "id": "coverage-fx",
+      "rect": "16x16",
+      "fill": "#888888",
+      "at": "10 10",
+      "hidden": true,
+      "fx": [
+        {"channel-combiner": "rgb-to-hls", "to": "lightness", "inverted": "on", "solid-alpha": "on"},
+        {"channel-combiner": "hls-to-rgb", "to": "red"},
+        {"channel-combiner": "rgb-to-yuv", "to": "green"},
+        {"channel-combiner": "yuv-to-rgb", "to": "blue"},
+        {"channel-combiner": "straight-to-premultiplied", "to": "hue"},
+        {"channel-combiner": "red", "to": "saturation"},
+        {"channel-combiner": "green", "to": "red-only"},
+        {"channel-combiner": "blue", "to": "green-only"},
+        {"channel-combiner": "alpha", "to": "blue-only"},
+        {"channel-combiner": "hue", "to": "alpha-only"},
+        {"channel-combiner": "lightness", "to": "hue-only"},
+        {"channel-combiner": "luminance", "to": "lightness-only"},
+        {"channel-combiner": "saturation", "to": "saturation-only"},
+        {"channel-combiner": "saturation-multiplied", "to": "alpha"},
+        {"channel-combiner": "min-rgb", "to": "alpha"},
+        {"audio-spectrum": 40, "blend-overlapping": "on"},
+        {"audio-spectrum": 40, "blend-overlapping": "off"},
+        {"turbulent-displace": 10, "resize": "on"},
+        {"turbulent-displace": 10, "resize": "off"},
+        {"page-turn": [8, 8], "controls": "classic"},
+        {"page-turn": [8, 8], "controls": "top-left"},
+        {"page-turn": [8, 8], "controls": "top-right"},
+        {"page-turn": [8, 8], "controls": "bottom-left"},
+        {"page-turn": [8, 8], "controls": "bottom-right"},
+        {"particles": 10, "animation": "twirl", "shape": "motion-polygon", "inherit-velocity": 0.2},
+        {"particles": 10, "animation": "twirly", "shape": "tri-polygon"},
+        {"particles": 10, "animation": "vortex", "shape": "quad-polygon"},
+        {"particles": 10, "animation": "fire", "shape": "cube"},
+        {"particles": 10, "animation": "jet-sideways", "shape": "lens-convex"},
+        {"particles": 10, "shape": "lens-concave"},
+        {"fractal-noise": 0, "fractal": "dynamic", "center-subscale": "on"},
+        {"fractal-noise": 0, "fractal": "dynamic-progressive", "center-subscale": "off"},
+        {"fractal-noise": 0, "fractal": "dynamic-twist"},
+        {"fractal-noise": 0, "fractal": "max"},
+        {"fractal-noise": 0, "fractal": "cloudy"},
+        {"fractal-noise": 0, "fractal": "terrain"},
+        {"fractal-noise": 0, "fractal": "subscale"},
+        {"fractal-noise": 0, "fractal": "small-bumps"},
+        {"fractal-noise": 0, "fractal": "strings"},
+        {"fractal-noise": 0, "fractal": "threads"}
+      ]
+    }
+  ]
+}

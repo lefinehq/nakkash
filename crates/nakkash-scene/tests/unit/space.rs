@@ -249,3 +249,89 @@ fn plates_in_one_plane_are_equal_and_crossing_ones_undecided() {
     let crossing = plate(DVec3::new(0.0, 0.0, 1000.0), 400.0, 100.0, -30.0);
     assert_eq!(depth_order(&a, &crossing), None);
 }
+
+/// A part moved in depth shows, through its node's plane and the map
+/// [`View::in_depth`] gives, exactly where its own plane shows it, however
+/// the node is turned and the camera placed.
+#[rstest]
+#[case::straight_on("", "")]
+#[case::turned(r#","rotate-x":20,"rotate-y":-35,"rotate":10,"z":300"#, "")]
+#[case::scaled_in_depth(r#","rotate-y":25,"scale-z":2.5,"anchor-z":40"#, "")]
+#[case::through_a_camera(
+    r#","rotate-y":30"#,
+    r#"{"id":"cam","camera":true,"zoom":1500,"position":[700,400],"z":-1800,"target":[960,540],"target-z":0},"#
+)]
+fn a_part_in_depth_lands_where_its_own_plane_shows_it(#[case] extra: &str, #[case] layers: &str) {
+    let g = card(extra, layers);
+    let state = evaluate(&g, 0.0);
+    let world = state.nodes.last().unwrap().space.unwrap();
+    for depth in [-900.0, -250.0, 0.0, 400.0, 3000.0] {
+        let map = state
+            .view
+            .in_depth(world, depth)
+            .expect("in front of the camera");
+        let moved = world * glam::DMat4::from_translation(glam::DVec3::new(0.0, 0.0, depth));
+        for p in [(0.0, 0.0), (200.0, 0.0), (50.0, 80.0), (200.0, 100.0)] {
+            let own = project(state.view.plane(moved), Point::new(p.0, p.1)).unwrap();
+            let through = project(state.view.plane(world), map * Point::new(p.0, p.1)).unwrap();
+            assert!(
+                own.distance(through) < 1e-6,
+                "depth {depth}, {p:?}: {own:?} against {through:?}"
+            );
+        }
+    }
+}
+
+/// Straight on, a part half way to the camera doubles about the point of
+/// the plane in line with the camera, at the canvas's centre, and one a
+/// zoom beyond halves.
+#[test]
+fn a_part_in_depth_scales_about_the_point_in_line_with_the_camera() {
+    let g = card(r#","at":"960 540""#, "");
+    let state = evaluate(&g, 0.0);
+    let world = state.nodes[0].space.unwrap();
+    let zoom = state.view.zoom;
+    for (depth, scale) in [(-zoom / 2.0, 2.0), (zoom, 0.5)] {
+        let map = state.view.in_depth(world, depth).unwrap();
+        // The card's middle, its anchor, is at the canvas's centre, so the
+        // scale is about it.
+        let about = Affine::scale_about(scale, Point::new(100.0, 50.0));
+        for (got, want) in map.as_coeffs().into_iter().zip(about.as_coeffs()) {
+            assert!((got - want).abs() < 1e-9, "{depth}: {map:?}");
+        }
+    }
+}
+
+/// A part at the camera or past it cannot show through the node's plane.
+#[rstest]
+#[case::at_the_camera(-1.0)]
+#[case::past_it(-1.5)]
+fn a_part_at_or_past_the_camera_has_no_map(#[case] zooms: f64) {
+    let g = card("", "");
+    let state = evaluate(&g, 0.0);
+    let world = state.nodes[0].space.unwrap();
+    assert_eq!(state.view.in_depth(world, zooms * state.view.zoom), None);
+}
+
+#[test]
+fn camera_depth_of_field_computes_thin_lens_circle_of_confusion() {
+    let g = card(
+        "",
+        r#"{"id":"cam","camera":true,"zoom":2000,"z":-2000,"focus-distance":2500,"aperture":200,"blur-level":1.5},"#,
+    );
+    let state = evaluate(&g, 0.0);
+    let dof = state.view.dof.expect("aperture > 0 enables dof");
+    assert_eq!(dof.focus_distance, 2500.0);
+    assert_eq!(dof.aperture, 200.0);
+    assert_eq!(dof.blur_level, 1.5);
+    // Zero at the focus plane and behind the camera.
+    assert_eq!(state.view.coc(2500.0), 0.0);
+    assert_eq!(state.view.coc(0.0), 0.0);
+    assert_eq!(state.view.coc(-500.0), 0.0);
+    // coc = 1.5 * 200 * (2000 / 2500) * |1250 - 2500| / 1250 = 240.0
+    assert!((state.view.coc(1250.0) - 240.0).abs() < 1e-9);
+    // Default camera (aperture 0) has no dof.
+    let sharp = evaluate(&card("", ""), 0.0);
+    assert_eq!(sharp.view.dof, None);
+    assert_eq!(sharp.view.coc(1250.0), 0.0);
+}

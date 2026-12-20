@@ -6,22 +6,24 @@
 //! of an edited scene reads again only the layers the edit can change and
 //! keeps the rest ([D79]); a test holds it to the check from scratch.
 //!
-//! [D79]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d79-an-edit-checks-only-what-it-can-change
+//! [D79]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D079-an-edit-checks-only-what-it-can-change.md
 
+use crate::fix::{self, Frame, Seen, Sweep};
+use crate::intent::intended;
 use crate::report::{Code, Measure, Report, Severity, Violation};
+use crate::rules::push_in::{Canvases, before_push_in};
 use crate::rules::{
-    CRAFT, Craft, EPSILON, Finding, Measured, Move, Overshoot, RULES, Reads, Rule, Sample, crowd,
-    draws, overlap, shift, text_hold, visible,
+    CRAFT, Craft, EPSILON, Finding, Measured, Move, Overshoot, RULES, Reads, Rule, Sample, bounds,
+    crowd, draws, overlap, push, shows, text_hold, visible,
 };
-use kurbo::{Affine, Point, Rect, Vec2};
+use kurbo::{Affine, Point, Rect};
 use nakkash_format::address::SCENE;
-use nakkash_format::key::AT;
-use nakkash_format::shorthand::{Coord, Position};
+use nakkash_format::property::Prop;
 use nakkash_format::{Address, Layer, Scene};
 use nakkash_scene::pin::Fault;
 use nakkash_scene::{
-    CompGraph, ContentState, Node, SceneGraph, Visit, address_of, changed_paths, evaluate,
-    local_transform, walk,
+    CompGraph, ContentState, FrameState, Node, SceneGraph, Visit, address_of, changed_paths,
+    evaluate, local_transform, walk,
 };
 use std::collections::BTreeMap;
 use std::num::NonZero;
@@ -31,14 +33,15 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 use tracing::{Span, field, instrument};
 
 /// Runs the standard rules on `scene` over every frame of `graph`, its
-/// compiled form, on every node at any depth, in scene space, on one thread
-/// per processor ([`check_on`]).
+/// compiled form, on every node at any depth, in scene space, on as many
+/// threads as the process works on ([`nakkash_machine::threads`],
+/// [`check_on`]).
 pub fn check(scene: &Scene, graph: &SceneGraph) -> Report {
-    let processors = std::thread::available_parallelism().map_or(1, NonZero::get);
+    let threads = nakkash_machine::threads();
     check_on(
         scene,
         graph,
-        NonZero::new(processors).unwrap_or(NonZero::<usize>::MIN),
+        NonZero::new(threads).unwrap_or(NonZero::<usize>::MIN),
     )
 }
 
@@ -53,7 +56,7 @@ pub fn check_on(scene: &Scene, graph: &SceneGraph, threads: NonZero<usize>) -> R
 /// version, after an edit, reads again only what the edit can change
 /// ([D79]).
 ///
-/// [D79]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d79-an-edit-checks-only-what-it-can-change
+/// [D79]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D079-an-edit-checks-only-what-it-can-change.md
 #[derive(Debug, Clone)]
 pub struct Checked {
     /// What each node's rules found, parallel to [`SceneGraph::paths`].
@@ -82,6 +85,10 @@ struct LayerFound {
     /// The frames at which it is text being read, in order, with the boxes
     /// its glyphs draw there, for `overlap`.
     reads: Vec<(u32, Vec<Rect>)>,
+    /// Its own box over the frames the layout rules measured, before any
+    /// clip or mask, which tells copies of one layer apart from others
+    /// ([`collapse_copies`]).
+    swept: Option<Rect>,
 }
 
 impl Checked {
@@ -187,6 +194,7 @@ impl Checked {
                 }
             }
         }
+        let pushes = push::pushes(scene, graph, paths);
         let mut pass = Pass::new(graph, paths, fresh, threads);
         let mut overlaps: BTreeMap<(usize, usize), Vec<Run>> = match kept {
             Some(kept) => kept
@@ -197,7 +205,7 @@ impl Checked {
                 .collect(),
             None => BTreeMap::new(),
         };
-        pass.run(graph, 0..frames, &kept_reads, &mut overlaps);
+        pass.run(graph, 0..frames, &kept_reads, &pushes, &mut overlaps);
         let mut layers = pass.finish(scene, graph, paths, &addresses);
         if let Some(kept) = kept {
             for (index, layer) in layers.iter_mut().enumerate() {
@@ -206,7 +214,7 @@ impl Checked {
                 }
             }
         }
-        let report = assemble(&layers, &overlaps, &addresses, frames);
+        let report = assemble(scene, &layers, &overlaps, &addresses, frames);
         Checked {
             layers,
             overlaps,
@@ -238,6 +246,7 @@ pub fn changed_layers(
 /// The report the parts of a check make: each layer's findings in the
 /// paths' order, then text on text, then the crowd.
 fn assemble(
+    scene: &Scene,
     layers: &[LayerFound],
     overlaps: &BTreeMap<(usize, usize), Vec<Run>>,
     addresses: &[Address],
@@ -253,8 +262,8 @@ fn assemble(
     let mut rules_run = 0;
     let mut movers = vec![0_usize; frames as usize];
     let mut read = vec![0_usize; frames as usize];
+    report.violations.extend(collapse_copies(scene, layers));
     for layer in layers {
-        report.violations.extend(layer.violations.iter().cloned());
         report.passed += layer.passed;
         rules_run += layer.rules_run;
         for &frame in &layer.catches {
@@ -272,7 +281,8 @@ fn assemble(
         }
     }
     for ((under, over), runs) in overlaps {
-        report.violations.extend(runs.iter().map(|run| Violation {
+        let runs = runs.iter().map(|run| Violation {
+            copies: Vec::new(),
             severity: Severity::Warning,
             code: Code::Overlap,
             address: addresses[*over].clone(),
@@ -281,7 +291,10 @@ fn assemble(
             measure: Measure::Overshoot((run.worst.value - EPSILON).ceil()),
             fix: None,
             with: Some(addresses[*under].clone()),
-        }));
+        });
+        report
+            .violations
+            .extend(runs.filter(|v| !intended(scene, v)));
     }
     // The crowd is the scene's: one rule over the whole clip, measured
     // once something moves.
@@ -300,6 +313,7 @@ fn assemble(
         report
             .violations
             .extend(crowds.into_iter().map(|run| Violation {
+                copies: Vec::new(),
                 severity: Severity::Warning,
                 code: Code::Crowd,
                 address: scene.clone(),
@@ -312,6 +326,38 @@ fn assemble(
     }
     Span::current().record("rules_run", rules_run);
     report
+}
+
+/// The layers' violations in scene order, less those the scene breaks on
+/// purpose ([`intended`]), with the copies of one finding
+/// told once ([D132]): a layout finding (`offscreen`, `unsafe`) the same
+/// as one told earlier, by the same rule over the same frames, measured the
+/// same, on a layer that covered a box of the same size lying mostly on
+/// the first's over them ([`copy_box`]), is a copy, such as a shading or
+/// shadow layer repeating its source a few px off. It is named on the
+/// first ([`Violation::copies`]) and not told again.
+///
+/// [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D132-check-measures-what-can-show-tells-copies-once-and-skips.md
+fn collapse_copies(scene: &Scene, layers: &[LayerFound]) -> Vec<Violation> {
+    let layout = |code: Code| RULES.iter().any(|rule| rule.code == code);
+    let mut told: Vec<(Violation, Option<Rect>)> = Vec::new();
+    for layer in layers {
+        for v in layer.violations.iter().filter(|v| !intended(scene, v)) {
+            let first = told.iter_mut().find(|(t, swept)| {
+                layout(v.code)
+                    && t.code == v.code
+                    && t.first_frame == v.first_frame
+                    && t.last_frame == v.last_frame
+                    && t.measure == v.measure
+                    && swept.zip(layer.swept).is_some_and(|(a, b)| copy_box(a, b))
+            });
+            match first {
+                Some((t, _)) => t.copies.push(v.address.clone()),
+                None => told.push((v.clone(), layer.swept)),
+            }
+        }
+    }
+    told.into_iter().map(|(v, _)| v).collect()
 }
 
 /// The whole frames `graph` lasts.
@@ -329,8 +375,13 @@ struct Look {
     drawn: Option<Rect>,
     /// What each layout rule finds at the frame, parallel to [`RULES`].
     found: Vec<Option<Overshoot>>,
-    /// Its parents' transform to the canvas, when it draws.
-    parent: Option<Affine>,
+    /// Where the layout rules measure it, when it draws, and its parents'
+    /// transform to the canvas there, `None` when a camera sees it: what a
+    /// fix hint moves.
+    placed: Option<(Sweep, Option<Affine>)>,
+    /// Its own box on the canvas when it is placed, before any clip or
+    /// mask: what tells a copy of a layer ([`copy_box`]).
+    own: Option<Rect>,
     /// What craft rules see of it.
     sample: Sample,
     /// Where its glyphs draw on the canvas, for a text that may be read at
@@ -342,53 +393,92 @@ struct Look {
     pin: Option<Option<Fault>>,
 }
 
-/// What every node flagged in `fresh` shows at one frame; `laid` keeps the
-/// glyph boxes texts are laid out in, read once per node.
+/// What every node flagged in `fresh` shows at one frame, and which of
+/// `pushes` are under way then; `laid` keeps the glyph boxes texts are laid
+/// out in, read once per node.
 fn look_at(
     graph: &SceneGraph,
     frame: u32,
     fresh: &[bool],
     blurred: &[bool],
     laid: &[OnceLock<Vec<Option<Rect>>>],
-) -> Vec<Look> {
+    pushes: &[push::Push],
+) -> (Vec<Look>, Vec<usize>) {
     let state = evaluate(graph, f64::from(frame));
-    walk(graph, &state)
-        .filter(|visit| fresh[visit.index])
-        .map(|visit| {
-            let drawn = visit.drawn().filter(|_| visible(&visit) && draws(&visit));
-            let found = RULES
-                .iter()
-                .map(|rule| (rule.evaluate)(&visit, graph))
-                .collect();
-            // Its parents' transform is its own world transform without its local one.
-            let parent =
-                drawn.map(|_| visit.transform * local_transform(&visit.node.values).inverse());
-            let sample = sample(frame, &visit, blurred[visit.index]);
-            let inks = text_hold::may_hold(&sample).then(|| {
-                let inks = laid[visit.index].get_or_init(|| overlap::layout_inks(&visit));
-                let mut inks = overlap::canvas_inks(&visit, inks);
-                overlap::sort_inks(&mut inks);
-                inks
-            });
-            let pin = (!visit.node.pins.is_empty()).then(|| {
-                visit
-                    .node
-                    .pins
-                    .iter()
-                    .find_map(|pin| pin.fault)
-                    .filter(|_| visit.visible && visit.opacity > 0.0)
-            });
-            Look {
-                index: visit.index,
-                drawn,
-                found,
-                parent,
-                sample,
-                inks,
-                pin,
-            }
-        })
-        .collect()
+    let mut canvases = Canvases::new();
+    let mut looks = Vec::new();
+    for visit in walk(graph, &state) {
+        canvases.enter(&visit, graph);
+        if fresh[visit.index] {
+            looks.push(look(&visit, graph, &state, &canvases, frame, blurred, laid));
+        }
+    }
+    (looks, push::under_way(pushes, &state))
+}
+
+/// What `frame`, evaluated as `state`, shows the check of the node in
+/// `visit`, met by a walk whose clips are `canvases`.
+fn look(
+    visit: &Visit<'_>,
+    graph: &SceneGraph,
+    state: &FrameState,
+    canvases: &Canvases,
+    frame: u32,
+    blurred: &[bool],
+    laid: &[OnceLock<Vec<Option<Rect>>>],
+) -> Look {
+    let drawn = visit.drawn().filter(|_| visible(visit) && draws(visit));
+    // Under a pivot that pushes in, the bounds rules measure the layout ([D95]).
+    //
+    // [D95]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D095-a-push-in-and-a-matched-push-are-checked-as-the-layout-and.md
+    let laid_out = before_push_in(visit, graph, state, canvases);
+    let measured = laid_out.as_ref().unwrap_or(visit);
+    let found = RULES
+        .iter()
+        .map(|rule| (rule.evaluate)(measured, graph))
+        .collect();
+    let placed = drawn.and_then(|_| {
+        // Its parents' transform is its own world transform without its local one.
+        let parent = measured.transform * local_transform(&measured.node.values).inverse();
+        let [x, y] = measured.node.values[Prop::POSITION.index()].as_point()?;
+        let anchor = parent * Point::new(x, y);
+        // Only a frame that can show is measured, so only it must move.
+        shows(measured)?;
+        let seen = Seen {
+            bounds: measured.bounds(),
+            masked: measured.masked,
+            clip: measured.clip,
+            anchor,
+        };
+        let sweep = Sweep::of(seen, bounds::bleeds(measured));
+        Some((sweep, (!measured.projected).then_some(parent)))
+    });
+    let own = placed.as_ref().map(|_| measured.bounds());
+    let sample = sample(frame, visit, blurred[visit.index]);
+    let inks = text_hold::may_hold(&sample).then(|| {
+        let inks = laid[visit.index].get_or_init(|| overlap::layout_inks(visit));
+        let mut inks = overlap::canvas_inks(visit, inks, graph);
+        overlap::sort_inks(&mut inks);
+        inks
+    });
+    let pin = (!visit.node.pins.is_empty()).then(|| {
+        visit
+            .node
+            .pins
+            .iter()
+            .find_map(|pin| pin.fault)
+            .filter(|_| visit.visible && visit.opacity > 0.0)
+    });
+    Look {
+        index: visit.index,
+        drawn,
+        found,
+        placed,
+        own,
+        sample,
+        inks,
+        pin,
+    }
 }
 
 /// What craft rules see of the layer at `frame`.
@@ -463,12 +553,15 @@ impl<'a> Pass<'a> {
 
     /// Reads `frames`, in blocks read side by side and taken in order, and
     /// adds to `overlaps` the texts that run into a fresh one, with
-    /// `kept_reads` the texts kept layers read at each frame.
+    /// `kept_reads` the texts kept layers read at each frame and `pushes`
+    /// the scene's matched pushes, whose two sides are not compared while
+    /// they run.
     fn run(
         &mut self,
         graph: &SceneGraph,
         frames: Range<u32>,
         kept_reads: &[Vec<(usize, &[Rect])>],
+        pushes: &[push::Push],
         overlaps: &mut BTreeMap<(usize, usize), Vec<Run>>,
     ) {
         let block = (self.threads * FRAMES_A_THREAD).max(1) as u32;
@@ -476,9 +569,12 @@ impl<'a> Pass<'a> {
         while start < frames.end {
             let end = frames.end.min(start.saturating_add(block));
             let (fresh, blurred, laid) = (self.fresh, &self.blurred, &self.laid);
-            let looks = in_parallel(start..end, self.threads, |frame| {
-                look_at(graph, frame, fresh, blurred, laid)
-            });
+            let (looks, under_way): (Vec<_>, Vec<_>) =
+                in_parallel(start..end, self.threads, |frame| {
+                    look_at(graph, frame, fresh, blurred, laid, pushes)
+                })
+                .into_iter()
+                .unzip();
             let reads: Vec<Vec<(usize, usize)>> = (start..end)
                 .zip(looks)
                 .map(|(frame, looks)| self.take(frame, looks, graph))
@@ -491,7 +587,9 @@ impl<'a> Pass<'a> {
                     .chain(kept_reads[frame as usize].iter().copied())
                     .collect();
                 read.sort_unstable_by_key(|(index, _)| *index);
-                overlapping(&read, fresh, graph)
+                let crossing =
+                    |a: usize, b: usize| under_way[at].iter().any(|&p| pushes[p].parts(a, b));
+                overlapping(&read, fresh, graph, crossing)
             });
             for (frame, pairs) in (start..end).zip(found) {
                 for (pair, finding) in pairs {
@@ -538,13 +636,14 @@ impl<'a> Pass<'a> {
             .enumerate()
             .map(|(index, ((ids, address), (scan, mut found)))| {
                 if fresh[index] {
-                    // A fix hint edits the layer's `at` where the instance draws it.
+                    // A fix hint edits the layer where the instance draws it.
                     let layer = scene.layer(&address.layers);
                     let placed = layer.zip(graph.node_at(ids));
                     let mut report = Report {
                         violations: Vec::new(),
                         passed: 0,
                     };
+                    found.swept = scan.own;
                     found.rules_run = scan.finish(address, placed, graph, &mut report);
                     found.violations = report.violations;
                     found.passed = report.passed;
@@ -557,7 +656,8 @@ impl<'a> Pass<'a> {
 
 /// Every pair of the texts `read` at one frame, in the paths' order, whose
 /// glyphs run into each other and of which one at least is `fresh`: under
-/// then over, by their place in the paths, with how deep.
+/// then over, by their place in the paths, with how deep. A pair `crossing`
+/// rides the two sides of a matched push under way, and is not compared.
 ///
 /// Pairs whose glyphs' reaches cannot meet are passed over: the texts are
 /// swept from left to right by where their reach starts, and a text meets
@@ -566,6 +666,7 @@ fn overlapping(
     read: &[(usize, &[Rect])],
     fresh: &[bool],
     graph: &SceneGraph,
+    crossing: impl Fn(usize, usize) -> bool,
 ) -> Vec<((usize, usize), Finding)> {
     let mut reaching: Vec<(usize, Rect)> = read
         .iter()
@@ -581,7 +682,7 @@ fn overlapping(
                 break;
             }
             let (under, over) = (read[a.min(b)], read[a.max(b)]);
-            if !(fresh[under.0] || fresh[over.0]) || !ra.overlaps(rb) {
+            if !(fresh[under.0] || fresh[over.0]) || !ra.overlaps(rb) || crossing(under.0, over.0) {
                 continue;
             }
             if let Some(finding) = overlap::judge(under.1, over.1, graph) {
@@ -631,18 +732,21 @@ fn in_parallel<T: Send>(
 struct LayerScan {
     /// What each layout rule has seen, parallel to [`RULES`].
     runs: Vec<LayoutScan>,
-    /// The box the layer covers over its visible frames on the canvas. Fix hints
-    /// clamp this whole sweep, since moving `at` moves every frame, so they settle
-    /// in one edit.
-    sweep: Option<Rect>,
-    /// The box it covers over its frames wholly off the canvas, which fix
+    /// What the layer covers over its visible frames on the canvas. Fix
+    /// hints clamp this whole sweep, since moving the layer moves every
+    /// frame, so they settle in one edit.
+    sweep: Option<Sweep>,
+    /// What it covers over its frames wholly off the canvas, which fix
     /// hints clamp instead when it never comes on.
-    off_sweep: Option<Rect>,
+    off_sweep: Option<Sweep>,
+    /// Its own box over the frames the layout rules measure it at, before
+    /// any clip or mask ([`Look::own`]).
+    own: Option<Rect>,
     /// The frame it was last seen at and the box it drew there, to tell a
     /// layer in motion from one at rest.
     seen: Option<(u32, Rect)>,
-    /// Where its `at` lives: the transform from its parent's coordinates to the
-    /// canvas over its visible frames.
+    /// Where its placement lives: the transform from its parent's
+    /// coordinates to the canvas over its visible frames.
     frame: Frame,
     /// What craft rules saw of it at the frame before, if it was walked.
     previous: Option<Sample>,
@@ -817,42 +921,13 @@ impl CraftScan {
     }
 }
 
-/// The transform a layer's `at` is read through, over the frames seen so far.
-#[derive(Clone, Copy)]
-enum Frame {
-    /// No visible frame yet.
-    Unseen,
-    /// The same at every visible frame.
-    Steady(Affine),
-    /// It changes, so no single `at` edit moves every frame by the same amount.
-    Moving,
-}
-
-impl Frame {
-    /// The frame after also seeing `parent`.
-    fn and(self, parent: Affine) -> Frame {
-        match self {
-            Frame::Unseen => Frame::Steady(parent),
-            Frame::Steady(seen) if same(seen, parent) => self,
-            Frame::Steady(_) | Frame::Moving => Frame::Moving,
-        }
-    }
-}
-
-/// Whether two transforms agree up to float noise.
-fn same(a: Affine, b: Affine) -> bool {
-    a.as_coeffs()
-        .iter()
-        .zip(b.as_coeffs())
-        .all(|(x, y)| (x - y).abs() < EPSILON)
-}
-
 impl LayerScan {
     fn new() -> LayerScan {
         LayerScan {
             runs: RULES.iter().map(|_| LayoutScan::default()).collect(),
             sweep: None,
             off_sweep: None,
+            own: None,
             seen: None,
             frame: Frame::Unseen,
             previous: None,
@@ -864,8 +939,13 @@ impl LayerScan {
     /// Feeds the layer's look at `frame` to every rule and to the sweep, and
     /// says whether it catches the eye over the step to it and, when it is
     /// text being read, where its glyphs draw.
-    fn observe(&mut self, frame: u32, look: Look, graph: &SceneGraph) -> (bool, Option<Vec<Rect>>) {
-        self.layout(frame, &look, graph);
+    fn observe(
+        &mut self,
+        frame: u32,
+        mut look: Look,
+        graph: &SceneGraph,
+    ) -> (bool, Option<Vec<Rect>>) {
+        self.layout(frame, &mut look, graph);
         self.pin.observe(frame, look.pin);
         let now = look.sample;
         let before = self.previous.take().filter(|b| b.frame + 1 == frame);
@@ -881,7 +961,7 @@ impl LayerScan {
     }
 
     /// Feeds the layer's look at `frame` to the layout rules and the sweep.
-    fn layout(&mut self, frame: u32, look: &Look, graph: &SceneGraph) {
+    fn layout(&mut self, frame: u32, look: &mut Look, graph: &SceneGraph) {
         let drawn = look.drawn;
         let (width, height) = (graph.root.width, graph.root.height);
         // Off the canvas: on or past one of its edges, so a box of no size
@@ -899,13 +979,19 @@ impl LayerScan {
         for (scan, found) in self.runs.iter_mut().zip(&look.found) {
             scan.observe(frame, place, *found, brief);
         }
-        if let (Some(b), Some(parent)) = (drawn, look.parent) {
+        if let Some((seen, parent)) = look.placed.take() {
             self.frame = self.frame.and(parent);
             let sweep = match place {
                 Place::Off => &mut self.off_sweep,
                 _ => &mut self.sweep,
             };
-            *sweep = Some(sweep.map_or(b, |a| a.union(b)));
+            match sweep {
+                Some(so_far) => so_far.add(seen),
+                None => *sweep = Some(seen),
+            }
+        }
+        if let Some(own) = look.own {
+            self.own = Some(self.own.map_or(own, |so_far| so_far.union(own)));
         }
     }
 
@@ -933,13 +1019,15 @@ impl LayerScan {
                 continue;
             }
             failed.push(rule.code);
-            let fix = self
-                .sweep
-                .or(self.off_sweep)
-                .zip(placed)
-                .and_then(|(sweep, placed)| {
-                    fix_hint(rule, sweep, self.frame, address, placed, graph)
-                });
+            // The frames off the canvas are moved too: when the layer comes
+            // onto it, they must stay off or land as well.
+            let (sweep, off) = match &self.sweep {
+                Some(on) => (Some(on), self.off_sweep.as_ref()),
+                None => (self.off_sweep.as_ref(), None),
+            };
+            let fix = sweep.zip(placed).and_then(|(sweep, placed)| {
+                fix::hint(rule, sweep, off, self.frame, address, placed, graph)
+            });
             let violations = runs
                 .into_iter()
                 .map(|run| run.into_violation(rule, address, fix.clone()));
@@ -947,13 +1035,14 @@ impl LayerScan {
         }
         // A corner pin that makes no quad leaves its layer undrawn ([D89]).
         //
-        // [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+        // [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
         if self.pin.ran {
             rules_run += 1;
             match self.pin.runs.is_empty() {
                 true => report.passed += 1,
                 false => report.violations.extend(self.pin.runs.into_iter().map(
                     |(first, last, fault)| Violation {
+                        copies: Vec::new(),
                         severity: Severity::Error,
                         code: Code::Pin,
                         address: address.clone(),
@@ -983,6 +1072,7 @@ impl LayerScan {
             report
                 .violations
                 .extend(scan.runs.into_iter().map(|run| Violation {
+                    copies: Vec::new(),
                     severity: rule.severity,
                     code: rule.code,
                     address: address.clone(),
@@ -1009,6 +1099,26 @@ enum Place {
     Resting,
     /// It draws on the canvas, and moved or first showed at this frame.
     Moving,
+}
+
+/// How much of the smaller of two boxes of one size the two must share
+/// for one to be a copy of the other: as much as the contrast gate asks of
+/// two texts of the same words.
+const COPY_SHARE: f64 = 0.6;
+
+/// How far the sides of two boxes of one size may differ, in px.
+const COPY_SIZE_PX: f64 = 1.0;
+
+/// Whether `b` covers what a copy of `a` does ([`collapse_copies`]): a box
+/// of the same size, to a px, sharing at least [`COPY_SHARE`] of it with
+/// `a`. A box with no area, a line's, is a copy only of the same box.
+fn copy_box(a: Rect, b: Rect) -> bool {
+    if a.area() <= 0.0 || b.area() <= 0.0 {
+        return same_box(a, b);
+    }
+    (a.width() - b.width()).abs() <= COPY_SIZE_PX
+        && (a.height() - b.height()).abs() <= COPY_SIZE_PX
+        && a.intersect(b).area() >= COPY_SHARE * a.area().min(b.area())
 }
 
 /// Whether two boxes agree up to float noise.
@@ -1153,6 +1263,7 @@ impl Run {
         // Whole pixels, ignoring float noise: 55.000000000000007 reads +55, not +56.
         let amount = (self.worst.value - EPSILON).ceil();
         Violation {
+            copies: Vec::new(),
             severity: rule.severity,
             code: rule.code,
             address: address.clone(),
@@ -1163,77 +1274,6 @@ impl Run {
             with: None,
         }
     }
-}
-
-/// The `at` edit that moves `sweep` into `rule`'s aim, on the axes that follow
-/// `at`. The shift is on the canvas; `at` lives in the parent's coordinates, so
-/// it goes back through the parents' transform, which must hold still.
-fn fix_hint(
-    rule: &Rule,
-    sweep: Rect,
-    frame: Frame,
-    address: &Address,
-    (layer, (node, comp)): (&Layer, (&Node, &CompGraph)),
-    graph: &SceneGraph,
-) -> Option<String> {
-    let Frame::Steady(parent) = frame else {
-        return None;
-    };
-    let (area, aim) = (rule.areas)(graph);
-    let Vec2 { x: dx, y: dy } = shift(sweep, area, aim);
-    let inverse = parent.inverse();
-    let local = inverse * Point::new(dx, dy) - inverse * Point::ORIGIN;
-    if !(local.x.is_finite() && local.y.is_finite()) {
-        return None;
-    }
-    // Moving `at` cannot shift an axis that does not follow it; a turned
-    // parent mixes the axes, so then both must follow.
-    let (follows_x, follows_y) = node.follows_at;
-    let mixes = parent.as_coeffs()[1].abs() > EPSILON || parent.as_coeffs()[2].abs() > EPSILON;
-    if mixes && !(follows_x && follows_y) {
-        return None;
-    }
-    let only_followed = |delta: f64, follows: bool| if follows { delta } else { 0.0 };
-    // `at` keywords resolve in the parent's box, or on the canvas of the
-    // composition the layer sits in.
-    let extent = node.parent.map_or((comp.width, comp.height), |p| {
-        let parent = comp.nodes[p].bounds;
-        (parent.width(), parent.height())
-    });
-    fix(
-        address,
-        layer.at,
-        Vec2::new(
-            only_followed(snap(local.x), follows_x),
-            only_followed(snap(local.y), follows_y),
-        ),
-        extent,
-    )
-}
-
-/// A shift with float noise removed, so a whole-pixel shift prints whole.
-fn snap(v: f64) -> f64 {
-    let near = v.round();
-    if (v - near).abs() < 1e-9 { near } else { v }
-}
-
-/// `id at="x y"` for a shift, or `None` if nothing moves. An axis that does not
-/// move keeps its coordinate, so `center` stays `center`.
-fn fix(
-    address: &Address,
-    at: Position,
-    Vec2 { x: dx, y: dy }: Vec2,
-    (width, height): (f64, f64),
-) -> Option<String> {
-    if dx == 0.0 && dy == 0.0 {
-        return None;
-    }
-    let moved = |c: Coord, delta: f64, extent: f64| match delta {
-        0.0 => c,
-        d => Coord::Px(c.resolve(extent) + d),
-    };
-    let (x, y) = (moved(at.x, dx, width), moved(at.y, dy, height));
-    Some(format!("{address} {AT}=\"{x} {y}\""))
 }
 
 #[cfg(test)]

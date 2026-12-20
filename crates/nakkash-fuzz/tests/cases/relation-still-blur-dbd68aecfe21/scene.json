@@ -1,0 +1,5 @@
+{"nakkash":1,"dur":"7f",
+"layers":[
+{"id":"l3","sphere":94.78},
+{"id":"l5","light":"directional","anim":{"rotate-y":[[12,-26,"in-expo"]]}}
+]}

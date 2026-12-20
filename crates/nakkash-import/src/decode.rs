@@ -20,6 +20,7 @@ use crate::record::{
 use crate::rifx::{self, Chunk, Name};
 
 mod effect;
+mod gradient;
 mod panel;
 mod property;
 mod text;
@@ -274,10 +275,12 @@ impl Decoder {
             stretch,
         };
         let id = |id: u32| (id != 0 && id != u32::MAX).then_some(id);
+        let kind: crate::model::LayerKind = ldta.kind.into();
         Ok(Layer {
             id: ldta.id,
             name,
-            kind: ldta.kind.into(),
+            kind,
+            light_type: (kind == crate::model::LayerKind::Light).then(|| ldta.light_type.into()),
             source: id(ldta.source),
             parent: id(ldta.parent),
             in_point: start_time + ldta.in_point.value() * stretch,

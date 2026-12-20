@@ -25,11 +25,11 @@ Each is a decision record (D31 to D35); the summary here says what it changes.
 
 | Decision | What changes |
 |---|---|
-| [D31](../design/decisions.md#d31-typed-values-and-value-space-keys) Typed values and value-space keys | A property row declares a value type: number, point, colour or path. A track animates a whole value or one component. Keys hold bezier handles in value units (speed and influence), so any ease survives import, including a key that leaves and returns to the same value. Points can move along a curved path with arc-length timing. Named curves and `cubic(...)` stay as authoring forms and compile to the same keys. |
-| [D32](../design/decisions.md#d32-one-format-for-authored-and-imported-scenes) One format for authored and imported scenes | Nested compositions, a shape content tree, effects and text animators are scene features. The importer writes ordinary scenes, and every object with properties (a layer, a shape item, an effect, a text animator) has its own `anim`. |
-| [D33](../design/decisions.md#d33-text-is-shaped-from-font-assets) Text is shaped from font assets | Fonts are assets, resolved by PostScript or family name from given folders; a missing font is an error. Shaping and line layout use Parley (HarfRust shaping) in a crate of its own, `motion-text`, and compile uses it through the existing `TextMeasure` seam. |
-| [D34](../design/decisions.md#d34-a-layer-tree-renderer-on-vello_cpu) A layer-tree renderer on `vello_cpu` | `motion-raster` draws the evaluated scene as a tree: a nested composition is a clipped layer, opacity, blend modes and effects are layer operations. Effects are a registry of name, typed parameters and a draw function. Blending happens in the scene's colour space setting: imported scenes take the project's, authored scenes default to linear light ([D21](../design/decisions.md#d21-linear-light-float-compositing)). |
-| [D35](../design/decisions.md#d35-fidelity-is-measured-against-reference-renders) Fidelity is measured against reference renders | `motion diff` compares frame folders and writes per-frame numbers as JSON; the import report and the text geometry check give the rest. |
+| [D31](../design/decisions/D031-typed-values-and-value-space-keys.md) Typed values and value-space keys | A property row declares a value type: number, point, colour or path. A track animates a whole value or one component. Keys hold bezier handles in value units (speed and influence), so any ease survives import, including a key that leaves and returns to the same value. Points can move along a curved path with arc-length timing. Named curves and `cubic(...)` stay as authoring forms and compile to the same keys. |
+| [D32](../design/decisions/D032-one-format-for-authored-and-imported-scenes.md) One format for authored and imported scenes | Nested compositions, a shape content tree, effects and text animators are scene features. The importer writes ordinary scenes, and every object with properties (a layer, a shape item, an effect, a text animator) has its own `anim`. |
+| [D33](../design/decisions/D033-text-is-shaped-from-font-assets.md) Text is shaped from font assets | Fonts are assets, resolved by PostScript or family name from given folders; a missing font is an error. Shaping and line layout use Parley (HarfRust shaping) in a crate of its own, `motion-text`, and compile uses it through the existing `TextMeasure` seam. |
+| [D34](../design/decisions/D034-a-layer-tree-renderer-on-vello-cpu.md) A layer-tree renderer on `vello_cpu` | `motion-raster` draws the evaluated scene as a tree: a nested composition is a clipped layer, opacity, blend modes and effects are layer operations. Effects are a registry of name, typed parameters and a draw function. Blending happens in the scene's colour space setting: imported scenes take the project's, authored scenes default to linear light ([D21](../design/decisions/D021-linear-light-float-compositing.md)). |
+| [D35](../design/decisions/D035-fidelity-is-measured-against-reference-renders.md) Fidelity is measured against reference renders | `motion diff` compares frame folders and writes per-frame numbers as JSON; the import report and the text geometry check give the rest. |
 
 ## Work, one pull request each
 
@@ -44,7 +44,7 @@ Each is a decision record (D31 to D35); the summary here says what it changes.
 | 7 | **Import to scene.** The mapping from the `.aep` model to a scene, as tables from match names to scene properties, with a mapping report. `motion import`. | `motion-import`, `motion-engine`, `motion-cli` |
 | 8 | **Fidelity (D35).** `motion diff`, the text geometry check, and a research note with the first sample's numbers; then fix what the numbers show. | `motion-raster`, `motion-cli`, docs |
 
-After this plan: expressions, evaluated with Boa at import and baked into keys so scenes stay script-free ([D10](../design/decisions.md#d10-modifiers-instead-of-scripts)); effects and mattes on a `wgpu` compositor; the 2.5D camera.
+After this plan: expressions, evaluated with Boa at import and baked into keys so scenes stay script-free ([D10](../design/decisions/D010-modifiers-instead-of-scripts.md)); effects and mattes on a `wgpu` compositor; the 2.5D camera.
 
 ## What the first sample needs that we do not have
 
@@ -65,5 +65,5 @@ Read from `motion inspect` on the sample:
 
 - Every grammar has `proptest` never-panic tests, as before.
 - Unit tests build their input by hand (chunks, scenes, graphs); fixture snapshots guard the reader against accidental change.
-- The renderer has golden PNGs, compared exactly on the CPU path ([D12](../design/decisions.md#d12-what-repeatable-means)).
+- The renderer has golden PNGs, compared exactly on the CPU path ([D12](../design/decisions/D012-what-repeatable-means.md)).
 - The local sweep over every sample project now also imports each one and sums the mapping reports, so support grows by how often a feature appears.

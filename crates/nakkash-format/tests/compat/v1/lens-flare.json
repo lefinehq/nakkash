@@ -1,0 +1,7 @@
+{"nakkash":1,"size":"200x200","fps":30,"dur":"1s","bg":"#101420","layers":[
+{"id":"a","rect":"120x120","fill":"#000000","at":"100 100","fx":[
+  {"lens-flare":1.0,"center":[40,40],"blend":0.1,"optic":"zoom-50-300"},
+  {"lens-flare":0.8,"center":[80,40],"optic":"prime-35"},
+  {"lens-flare":0.9,"center":[60,90],"optic":"prime-105"}
+]}
+]}

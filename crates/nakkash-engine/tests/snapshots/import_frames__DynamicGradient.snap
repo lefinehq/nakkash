@@ -2,14 +2,14 @@
 source: crates/nakkash-engine/tests/import_frames.rs
 expression: meaning
 ---
-frame 0: 09c3cf7b85abe325
+frame 0: 60270bc6ecf77c0d
   linear [1 0 0 1 400 202] 400,202 | 0,0 | 1,1 | 0 | 1 | 1
   radial [1 0 0 1 836 202] 836,202 | 0,0 | 1,1 | 0 | 1 | 1
 
-frame 149: 09c3cf7b85abe325
+frame 149: 60270bc6ecf77c0d
   linear [1 0 0 1 400 202] 400,202 | 0,0 | 1,1 | 0 | 1 | 1
   radial [1 0 0 1 836 202] 836,202 | 0,0 | 1,1 | 0 | 1 | 1
 
-frame 299.00031: 09c3cf7b85abe325
+frame 299.00031: 60270bc6ecf77c0d
   linear [1 0 0 1 400 202] 400,202 | 0,0 | 1,1 | 0 | 1 | 1
   radial [1 0 0 1 836 202] 836,202 | 0,0 | 1,1 | 0 | 1 | 1

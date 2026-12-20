@@ -1,0 +1,5 @@
+---
+source: crates/nakkash-cli/src/../tests/unit/stats.rs
+expression: blocks_line(stats)
+---
+stats: blocks: mapped 12, reused 340; unmapped 9 (2 let go unused); kept now 3.0 MiB, at most 96.0 MiB

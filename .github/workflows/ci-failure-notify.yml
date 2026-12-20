@@ -1,0 +1,31 @@
+name: CI failure notify
+
+# Sends one Telegram message when a check workflow fails, nothing on
+# success. Needs the repository secrets TG_BOT_TOKEN and TG_CHAT_ID.
+# workflow_run fires only from the copy of this file on the default branch.
+on:
+  workflow_run:
+    workflows: [CI, References, Site]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  notify:
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Send Telegram message
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          WF_NAME: ${{ github.event.workflow_run.name }}
+          WF_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          WF_SHA: ${{ github.event.workflow_run.head_sha }}
+          WF_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          curl -sS --fail -o /dev/null \
+            "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TG_CHAT_ID}" \
+            --data-urlencode "text=CI failed: ${WF_NAME} on ${WF_BRANCH} (${WF_SHA:0:7}) ${WF_URL}"

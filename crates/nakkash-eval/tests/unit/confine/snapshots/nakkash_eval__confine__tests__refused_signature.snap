@@ -1,0 +1,5 @@
+---
+source: crates/nakkash-eval/src/confine/../../tests/unit/confine/mod.rs
+expression: refusal(&confined)
+---
+src/blur.rs:17: the region changes what callers see of `box_pass`: `pub fn box_pass (line : & mut [u32] , whole : u64)` was `pub fn box_pass (line : & mut [u32] , whole : usize)`

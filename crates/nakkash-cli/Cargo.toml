@@ -15,34 +15,46 @@ path = "src/main.rs"
 [features]
 # Learned models (D80): `nakkash ml`, which fetches models, previews and
 # bakes. Off by default, so the default build links no inference runtime.
-ml = [
-  "dep:nakkash-baked",
-  "dep:nakkash-format",
-  "dep:nakkash-ml",
-  "dep:nakkash-onnx",
-  "dep:nakkash-video",
-]
+ml = ["dep:nakkash-baked", "dep:nakkash-ml", "dep:nakkash-onnx", "dep:nakkash-video"]
 
 [dependencies]
 nakkash-audio = { path = "../nakkash-audio" }
-nakkash-encode = { path = "../nakkash-encode" }
+nakkash-encode = { path = "../nakkash-encode", features = ["fetch"] }
 nakkash-engine = { path = "../nakkash-engine", features = ["bake", "gpu"] }
 nakkash-fonts = { path = "../nakkash-fonts", features = ["fetch"] }
+# `reduce` and its probes (D103).
+nakkash-fuzz = { path = "../nakkash-fuzz" }
+# What a command cost, for `--stats` (D90).
+nakkash-machine = { path = "../nakkash-machine" }
+# `trace`: raster pictures to layered scenes (D125).
+nakkash-trace = { path = "../nakkash-trace" }
 nakkash-baked = { path = "../nakkash-baked", optional = true }
-nakkash-format = { path = "../nakkash-format", optional = true }
+# The scene format's own colour grammar, for `trace --palette` and `--ink`.
+nakkash-format = { path = "../nakkash-format" }
 nakkash-ml = { path = "../nakkash-ml", features = ["fetch"], optional = true }
 nakkash-onnx = { path = "../nakkash-onnx", optional = true }
 nakkash-video = { path = "../nakkash-video", optional = true }
 clap = { workspace = true }
 serde.workspace = true
 serde_json.workspace = true
+# Frame digests: `render --digest` (bit-for-bit comparison, nothing written).
+sha2.workspace = true
 strum.workspace = true
 tracing.workspace = true
 
+# The build script names the build by its checkout.
+[build-dependencies]
+nakkash-checkout = { path = "../nakkash-checkout" }
+
 [dev-dependencies]
+# The checkout the tests were built in, which the build must name.
+nakkash-checkout = { path = "../nakkash-checkout" }
 rstest.workspace = true
 pretty_assertions.workspace = true
+# Error text pinned in the `frames` tests.
+insta.workspace = true
 nakkash-format = { path = "../nakkash-format" }
+sha2.workspace = true
 
 [lints]
 workspace = true

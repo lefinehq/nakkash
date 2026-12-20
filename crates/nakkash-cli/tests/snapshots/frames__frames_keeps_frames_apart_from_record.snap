@@ -1,0 +1,5 @@
+---
+source: crates/nakkash-cli/tests/frames.rs
+expression: err
+---
+error: <records>/hidden: the folder holds a record.json, and keeping drawn frames here would remove its files or sit beside them; expected a folder for the drawn frames apart from the records and the prepared samples

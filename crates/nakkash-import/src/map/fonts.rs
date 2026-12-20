@@ -7,8 +7,8 @@
 //!   stand in for it, and every use is reported with the fonts it swaps, so
 //!   the gap stays counted.
 //!
-//! [D40]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d40-missing-fonts-are-substituted-at-import
-//! [D61]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d61-a-font-is-found-by-the-names-its-face-gives-itself
+//! [D40]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D040-missing-fonts-are-substituted-at-import.md
+//! [D61]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D061-a-font-is-found-by-the-names-its-face-gives-itself.md
 
 use std::collections::BTreeMap;
 

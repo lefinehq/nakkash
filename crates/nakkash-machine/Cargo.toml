@@ -1,0 +1,41 @@
+[package]
+name = "nakkash-machine"
+description = "What the machine a render runs on holds and how it is doing: its memory, its container's limit, memory pressure, what the process used (D90), the free space of a file system, the system's version, whose maths library a render calls, the memory a new process could have, a signal to a child's process group and a caught request to stop, work shared among no more threads than the process's cap, and, in a binary built with coverage counters, their split at a frame's lists (D94). A platform binding with unsafe code (D48)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# The C library's calls for resource use and, on macOS, the kernel's
+# variables (D48).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dependencies]
+# The one diagnostic a phase split refuses with.
+nakkash-format = { path = "../nakkash-format" }
+# Names the maths library a render calls by its content (D94).
+nakkash-hash = { path = "../nakkash-hash" }
+# The caller's thread pool, which a fan-out from one of its threads works
+# on instead of starting threads of its own.
+rayon.workspace = true
+
+[dev-dependencies]
+insta.workspace = true
+proptest.workspace = true
+rstest.workspace = true
+
+# Not the workspace's lints: this crate may hold unsafe code (D48), and
+# each block says why it is sound.
+[lints.rust]
+missing_docs = "warn"
+# Set, with coverage counters, by the evaluator's instrumented builds.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(nakkash_coverage)', 'cfg(nakkash_flagcov)'] }
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "deny"

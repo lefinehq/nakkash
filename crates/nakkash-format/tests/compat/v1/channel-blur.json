@@ -1,0 +1,7 @@
+{"nakkash":1,"size":"200x200","fps":30,"dur":"1s","bg":"#101420","layers":[
+{"id":"a","rect":"80x80","fill":"#E04040","at":"100 100","fx":[
+  {"channel-blur":20,"green":0,"blue":10,"alpha":0,"edges":"transparent","dimensions":"both"},
+  {"channel-blur":8,"edges":"repeat","dimensions":"horizontal"},
+  {"channel-blur":6,"dimensions":"vertical"}
+]}
+]}

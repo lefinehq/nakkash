@@ -1,0 +1,1 @@
+- Added the `photo-filter` effect (`density`, `color`, `preserve-luminosity`) multiplying in linear sRGB with CIE L\*a\*b\* lightness preservation and mapped `ADBE PhotoFilterPS` in the importer ([D242](docs/design/decisions/D242-photo-filter-multiplies-in-linear-light-with-lab-lightness.md)).

@@ -3,7 +3,7 @@
 //! the digest of what was baked for it; [`Cutout::request`] and
 //! [`TrackRequest::request`] are what a baked asset must answer.
 //!
-//! [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d85-baked-results-enter-the-scene-as-requests-on-video-layers
+//! [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D085-baked-results-enter-the-scene-as-requests-on-video-layers.md
 
 use std::collections::HashSet;
 
@@ -18,7 +18,7 @@ use crate::{Diagnostic, Kind, Result, Sha256};
 /// that say which object, how its edges are made, and the digest of its
 /// baked matte once there is one.
 ///
-/// [D87]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d87-an-objects-matte-is-its-segmentation-refined-at-its-edge
+/// [D87]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D087-an-object-matte-is-its-segmentation-refined-at-its-edge.md
 #[derive(Debug, Clone, PartialEq)]
 pub struct Cutout {
     /// Where the object is, on frames of the clip; at least one.
@@ -97,7 +97,7 @@ pub struct Prompt {
 
 /// A track of one object in a video layer's clip ([D88]).
 ///
-/// [D88]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d88-a-track-is-baked-once-and-applied-as-keys-on-pivots
+/// [D88]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D088-a-track-is-baked-once-and-applied-as-keys-on-pivots.md
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrackRequest {
     /// Its id, unique among the layer's tracks.

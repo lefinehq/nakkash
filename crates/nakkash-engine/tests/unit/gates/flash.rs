@@ -1,9 +1,19 @@
 //! Unit tests for `src/gates/flash.rs`.
 
 use super::*;
+use crate::session::Session;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 use std::str::FromStr;
+
+/// `flash`'s report on `session` as the gates' one pass over its frames
+/// measures it, held to the straightforward reference's.
+fn flash(session: &Session) -> Report {
+    let passed = super::super::pass(session).expect("the gates").flash;
+    let reference = super::super::tests::reference(session).expect("the reference");
+    assert_eq!(passed, reference.flash, "pass and reference");
+    passed
+}
 
 /// Black and white, swapping every `every` frames, for `frames` frames.
 fn blinking(every: usize, frames: usize) -> Vec<f64> {
@@ -75,10 +85,10 @@ fn a_blinking_full_frame_is_an_error_on_the_scene() {
             {{"id":"white","rect":"320x180","fill":"#FFFFFF","at":"center center","anim":{{"opacity":[{}]}}}}]}}"##,
         keys.join(",")
     );
-    let report = check(&Session::from_str(&json).expect("scene")).expect("flash");
+    let report = flash(&Session::from_str(&json).expect("scene"));
     // Nine changes in the second: four flashes from frame 24 on.
     assert_eq!(report.to_string(), "E flash scene 24-29f 4/s >3\nOK 0");
     let still = r##"{"nakkash":1,"size":"320x180","dur":"1s","layers":[{"id":"white","rect":"320x180","fill":"#FFFFFF","at":"center center"}]}"##;
-    let calm = check(&Session::from_str(still).expect("scene")).expect("flash");
+    let calm = flash(&Session::from_str(still).expect("scene"));
     assert_eq!(calm.to_string(), "OK 1");
 }

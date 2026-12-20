@@ -1,6 +1,14 @@
 [files]
-# Fixture projects and their snapshots hold the authors' own spelling.
-extend-exclude = ["crates/nakkash-import/tests/fixtures/", "*.snap"]
+# Fixture projects and their snapshots hold the authors' own spelling;
+# the German example instance holds German copy; flagship showcase scenes
+# include frame-by-frame typewriter prefixes.
+extend-exclude = [
+  "crates/nakkash-import/tests/fixtures/",
+  "*.snap",
+  "vendor/",
+  "examples/instance/promo-de.json",
+  "examples/showcase/*.json",
+]
 
 [default.extend-words]
 # Four-character chunk and box tags and short codes, not words.
@@ -19,7 +27,10 @@ flate = "flate"
 paeth = "paeth"
 # An exported graph's input names: temporal position.
 tpos = "tpos"
+# Standard HTMLMediaElement DOM event name.
+seeked = "seeked"
 
 [default]
-# The curve fitting library `curve_fit_nd` (N-dimensional).
-extend-ignore-re = ["curve[-_]fit[-_]nd"]
+# The curve fitting library `curve_fit_nd` (N-dimensional), and literal
+# sample banner text quoted in D233.
+extend-ignore-re = ["curve[-_]fit[-_]nd", "SUSCRIBE HERE"]

@@ -6,30 +6,31 @@
 //!
 //! QuickTime Animation and Photo JPEG decode in this crate. H.264 decodes
 //! through the operating system's decoder where there is one ([D60]): on
-//! macOS, VideoToolbox, through `nakkash-videotoolbox`. The colour of its
-//! samples is read here on every platform (`avc`, `colour`) and converted
-//! here (`ycbcr`), so another backend, such as a decoder loaded at run time,
-//! only has to hand back planes.
+//! macOS, VideoToolbox, through `nakkash-videotoolbox`. Elsewhere it decodes
+//! through Cisco's OpenH264 library loaded at run time, once the caller
+//! offers it ([`offer_h264_library`], [D225]). The colour of its samples is
+//! read here on every platform (`avc`, `colour`) and converted here
+//! (`ycbcr`), so a backend only hands back planes.
 //!
 //! Frames come out as straight-alpha RGBA, which the caller turns into
 //! whatever it draws with; this crate draws nothing.
 //!
-//! [D60]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d60-h264-footage-decodes-through-the-systems-decoder
+//! [D60]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D060-h-264-footage-decodes-through-the-system-decoder.md
+//! [D225]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D225-h-264-footage-decodes-through-the-fetched-library-off-macos.md
 
 mod avc;
 mod colour;
 pub mod container;
 mod h264;
 mod jpeg;
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+mod library;
 mod qtrle;
 #[cfg(target_os = "macos")]
 mod toolbox;
-// The conversion runs where a decoder hands back Y′CbCr planes: the
-// system's, on macOS, so far.
-#[cfg(any(target_os = "macos", test))]
 mod ycbcr;
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -38,6 +39,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use nakkash_format::{Diagnostic, Kind, Result};
 
 use container::{FourCc, Track, name};
+pub use h264::offer_h264_library;
 
 /// One decoded frame: straight-alpha RGBA, row by row from the top.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,12 +59,32 @@ pub(crate) trait Decoder: Send {
     /// Decodes the next sample into a picture, which becomes a frame only
     /// when one is asked of it: a sample decoded on the way to another
     /// costs no conversion.
-    fn decode(&mut self, sample: &[u8]) -> Result<Box<dyn Picture>>;
+    fn decode(&mut self, sample: &[u8]) -> Result<Output>;
+    /// The pictures a decoder that hands them back in the order they show
+    /// still holds at the end of the track, in that order.
+    fn drain(&mut self) -> Result<Vec<Box<dyn Picture>>> {
+        Ok(Vec::new())
+    }
     /// Whether no other sample refers to `sample`, so it can go undecoded
     /// when its own frame is not wanted.
     fn disposable(&self, _sample: &[u8]) -> bool {
         false
     }
+    /// Whether decoding can start again from the sync sample `sample`.
+    fn starts(&self, _sample: &[u8]) -> bool {
+        true
+    }
+}
+
+/// What decoding a sample hands back.
+pub(crate) enum Output {
+    /// The sample's own picture.
+    Own(Box<dyn Picture>),
+    /// The pictures that are next to show, in the order they show, of the
+    /// samples decoded so far, the one just decoded among them or not: a
+    /// decoder that puts pictures in order holds them back until no sample
+    /// still to come shows before them.
+    Shown(Vec<Box<dyn Picture>>),
 }
 
 /// A decoded picture, not yet in RGBA.
@@ -84,7 +106,7 @@ impl Picture for Frame {
 struct Codec {
     code: FourCc,
     name: &'static str,
-    here: bool,
+    here: fn() -> bool,
     make: fn(&Track) -> Result<Box<dyn Decoder>>,
 }
 
@@ -93,7 +115,7 @@ const CODECS: &[Codec] = &[
     Codec {
         code: *b"rle ",
         name: "QuickTime Animation",
-        here: true,
+        here: || true,
         make: |track| {
             Ok(Box::new(qtrle::Animation::new(
                 track.width,
@@ -105,19 +127,19 @@ const CODECS: &[Codec] = &[
     Codec {
         code: *b"jpeg",
         name: "Photo JPEG",
-        here: true,
+        here: || true,
         make: |_| Ok(Box::new(jpeg::Photo)),
     },
     Codec {
         code: *b"avc1",
         name: "H.264",
-        here: h264::HERE,
+        here: h264::here,
         make: h264::decoder,
     },
     Codec {
         code: *b"avc3",
         name: "H.264",
-        here: h264::HERE,
+        here: h264::here,
         make: h264::decoder,
     },
 ];
@@ -144,7 +166,7 @@ pub fn codec_name(code: FourCc) -> String {
 
 /// Whether there is a decoder for the codec `code` on this platform.
 pub fn decodes(code: FourCc) -> bool {
-    CODECS.iter().any(|c| c.code == code && c.here)
+    CODECS.iter().any(|c| c.code == code && (c.here)())
 }
 
 /// How many decoded pictures a clip keeps, so render workers asking for
@@ -173,6 +195,13 @@ struct State {
     decoder: Box<dyn Decoder>,
     /// The next sample the decoder can take without starting again.
     next: usize,
+    /// The samples decoded whose pictures a decoder that puts them in order
+    /// still holds back, by the time they show.
+    waiting: BTreeMap<i64, usize>,
+    /// When the sync sample decoding started from shows: a sample shown
+    /// before it is a leading picture of its group, which refers to
+    /// pictures before it, never decoded.
+    from: i64,
     /// The pictures decoded last, by sample index, oldest first.
     kept: VecDeque<(usize, Arc<Kept>)>,
 }
@@ -229,7 +258,7 @@ impl Clip {
         let track = container::read(&mut file).map_err(named)?;
         let codec = CODECS
             .iter()
-            .find(|c| c.code == track.codec && c.here)
+            .find(|c| c.code == track.codec && (c.here)())
             .ok_or_else(|| {
                 if CODECS.iter().any(|c| c.code == track.codec) {
                     return named(h264::unsupported_here(&codec_name(track.codec)));
@@ -246,9 +275,15 @@ impl Clip {
                 )
             })?;
         let decoder = (codec.make)(&track).map_err(named)?;
+        Ok(Clip::with(path, file, track, decoder))
+    }
+
+    /// The clip at `path`, read from `file` as `track`, decoding through
+    /// `decoder`.
+    fn with(path: &Path, file: File, track: Track, decoder: Box<dyn Decoder>) -> Clip {
         let mut shown: Vec<usize> = (0..track.samples.len()).collect();
         shown.sort_by_key(|&i| track.samples[i].show);
-        Ok(Clip {
+        Clip {
             path: path.to_path_buf(),
             track,
             shown,
@@ -256,9 +291,11 @@ impl Clip {
                 file,
                 decoder,
                 next: 0,
+                waiting: BTreeMap::new(),
+                from: i64::MIN,
                 kept: VecDeque::new(),
             }),
-        })
+        }
     }
 
     /// Its frame size in pixels.
@@ -280,7 +317,7 @@ impl Clip {
     /// into the clip, or `None` before it starts and from its end on. A
     /// baked matte's frames go by this index ([D85]).
     ///
-    /// [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d85-baked-results-enter-the-scene-as-requests-on-video-layers
+    /// [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D085-baked-results-enter-the-scene-as-requests-on-video-layers.md
     pub fn shown_at(&self, seconds: f64) -> Option<usize> {
         let ticks = seconds * f64::from(self.track.timescale) - self.track.shift as f64;
         let ticks = match (ticks - ticks.round()).abs() < SNAP {
@@ -349,48 +386,109 @@ impl Clip {
 
     /// Decodes up to sample `target` and returns its picture, starting
     /// again from the sync sample it decodes from unless decoding forward
-    /// reaches it. A sample on the way that would leave the kept pictures
-    /// before the target is decoded only if another refers to it.
+    /// reaches it, or from an earlier one when the decoder cannot start
+    /// from that one. A sample on the way that would leave the kept pictures
+    /// before the target is decoded only if another refers to it. A decoder
+    /// that holds pictures back to put them in order is given samples past
+    /// the target until the target's comes out, but none that shows before
+    /// the sync sample decoding started from: those refer to pictures
+    /// before it, and the target is not among them.
     fn decode_to(&self, state: &mut State, target: usize) -> Result<Arc<Kept>> {
-        if let Some((_, kept)) = state.kept.iter().find(|(i, _)| *i == target) {
-            return Ok(Arc::clone(kept));
-        }
-        let start = self.track.start_for(target);
-        if state.next > target || state.next < start {
-            state.decoder.reset();
-            state.next = start;
+        let found = |state: &State| {
+            state
+                .kept
+                .iter()
+                .find(|(i, _)| *i == target)
+                .map(|(_, kept)| Arc::clone(kept))
+        };
+        if let Some(kept) = found(state) {
+            return Ok(kept);
         }
         let mut bytes = Vec::new();
-        while state.next <= target {
-            let sample = self.track.samples[state.next];
-            bytes.resize(sample.size as usize, 0);
-            state
-                .file
-                .seek(SeekFrom::Start(sample.offset))
-                .and_then(|_| state.file.read_exact(&mut bytes))
-                .map_err(|e| Diagnostic::io("read", &self.path, &e))?;
-            let far = target - state.next >= KEPT;
-            if far && state.decoder.disposable(&bytes) {
+        let mut start = self.track.start_for(target);
+        let held = state.waiting.values().any(|&i| i == target);
+        if !held && (state.next > target || state.next < start) {
+            while start > 0
+                && !state
+                    .decoder
+                    .starts(self.read(&mut state.file, start, &mut bytes)?)
+            {
+                start = self.track.start_for(start - 1);
+            }
+            if state.next > target || state.next < start {
+                state.decoder.reset();
+                state.waiting.clear();
+                state.next = start;
+                state.from = self.track.samples[start].show;
+            }
+        }
+        loop {
+            if let Some(kept) = found(state) {
+                return Ok(kept);
+            }
+            let Some(&sample) = self.track.samples.get(state.next) else {
+                let pictures = state.decoder.drain()?;
+                Self::place(state, pictures);
+                return found(state).ok_or_else(|| {
+                    Diagnostic::new(Kind::Invalid, "the decoder gave no picture for a sample")
+                        .expected("a picture for every sample")
+                });
+            };
+            self.read(&mut state.file, state.next, &mut bytes)?;
+            let far = target.saturating_sub(state.next) >= KEPT;
+            if sample.show < state.from || far && state.decoder.disposable(&bytes) {
                 state.next += 1;
                 continue;
             }
-            let picture = state.decoder.decode(&bytes)?;
-            state
-                .kept
-                .push_back((state.next, Arc::new(Kept::new(picture))));
-            if state.kept.len() > KEPT {
-                state.kept.pop_front();
+            match state.decoder.decode(&bytes)? {
+                Output::Own(picture) => Self::keep(state, state.next, picture),
+                Output::Shown(pictures) => {
+                    state.waiting.insert(sample.show, state.next);
+                    Self::place(state, pictures);
+                }
             }
             state.next += 1;
         }
-        let (_, kept) = state.kept.back().expect("the target was decoded");
-        Ok(Arc::clone(kept))
+    }
+
+    /// Reads sample `index` into `bytes`.
+    fn read<'a>(&self, file: &mut File, index: usize, bytes: &'a mut Vec<u8>) -> Result<&'a [u8]> {
+        let sample = self.track.samples[index];
+        bytes.resize(sample.size as usize, 0);
+        file.seek(SeekFrom::Start(sample.offset))
+            .and_then(|_| file.read_exact(bytes))
+            .map_err(|e| Diagnostic::io("read", &self.path, &e))?;
+        Ok(bytes)
+    }
+
+    /// Gives `pictures`, in the order they show, to the waiting samples
+    /// that show first.
+    fn place(state: &mut State, pictures: Vec<Box<dyn Picture>>) {
+        for picture in pictures {
+            let Some((_, index)) = state.waiting.pop_first() else {
+                break;
+            };
+            Self::keep(state, index, picture);
+        }
+    }
+
+    /// Keeps `picture` as sample `index`'s, forgetting the oldest kept
+    /// picture past [`KEPT`].
+    fn keep(state: &mut State, index: usize, picture: Box<dyn Picture>) {
+        state.kept.push_back((index, Arc::new(Kept::new(picture))));
+        if state.kept.len() > KEPT {
+            state.kept.pop_front();
+        }
     }
 }
 
 /// The names of the codecs there is a decoder for on this platform.
 fn here_names() -> Vec<&'static str> {
-    let mut names: Vec<&str> = CODECS.iter().filter(|c| c.here).map(|c| c.name).collect();
+    let mut names: Vec<&str> = CODECS
+        .iter()
+        .filter(|c| (c.here)())
+        .map(|c| c.name)
+        .collect();
     names.dedup();
     names
 }

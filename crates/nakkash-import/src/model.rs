@@ -126,9 +126,89 @@ pub struct Composition {
     /// The controls of the template panel made from it, in a `.mogrt`'s
     /// project ([D53]); empty otherwise.
     ///
-    /// [D53]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d53-a-mogrt-imports-as-its-project-with-its-controls-as-slots
+    /// [D53]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D053-a-mogrt-imports-as-its-project-with-its-controls-as-slots.md
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub panel: Vec<PanelControl>,
+}
+
+impl Composition {
+    /// The time a layer stretched by `stretch` shows of this composition
+    /// when its markers mark protected regions ([D223]): each region plays
+    /// at its own speed and the time between regions takes up the rest of
+    /// the stretched length, evenly. The knots are pairs of the seconds
+    /// since the layer's start and the composition's seconds it shows
+    /// there, from the start to the end, straight between them.
+    ///
+    /// `None` where the stretch is uniform: no protected region, a stretch
+    /// of 1, one that runs backwards, or one too short to play the regions
+    /// at their speed.
+    ///
+    /// [D223]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D223-a-stretched-composition-plays-its-protected-regions-at.md
+    pub fn protected_time(&self, stretch: f64) -> Option<Vec<[f64; 2]>> {
+        /// Lengths below this, in seconds, count as none.
+        const EPSILON: f64 = 1e-9;
+        let length = self.duration;
+        if !stretch.is_finite() || stretch <= 0.0 || stretch == 1.0 || length <= 0.0 {
+            return None;
+        }
+        let mut regions: Vec<(f64, f64)> = self
+            .markers
+            .iter()
+            .filter(|m| m.marker.protected_region && m.marker.duration > 0.0)
+            .map(|m| {
+                let from = m.time.clamp(0.0, length);
+                (from, (m.time + m.marker.duration).clamp(from, length))
+            })
+            .filter(|(from, to)| to - from > EPSILON)
+            .collect();
+        regions.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut merged: Vec<(f64, f64)> = Vec::with_capacity(regions.len());
+        for (from, to) in regions {
+            match merged.last_mut() {
+                Some(last) if from <= last.1 => last.1 = last.1.max(to),
+                _ => merged.push((from, to)),
+            }
+        }
+        let protected: f64 = merged.iter().map(|(from, to)| to - from).sum();
+        let free = length - protected;
+        let stretched = stretch * length - protected;
+        if merged.is_empty() || free <= EPSILON || stretched <= EPSILON {
+            return None;
+        }
+        let rate = stretched / free;
+        let mut knots = vec![[0.0, 0.0]];
+        let mut push = |elapsed: f64, shown: f64| {
+            if knots.last().is_none_or(|last| shown - last[1] > EPSILON) {
+                knots.push([elapsed, shown]);
+            }
+        };
+        let (mut elapsed, mut shown) = (0.0, 0.0);
+        for (from, to) in merged {
+            elapsed += (from - shown) * rate;
+            push(elapsed, from);
+            elapsed += to - from;
+            push(elapsed, to);
+            shown = to;
+        }
+        push(elapsed + (length - shown) * rate, length);
+        Some(knots)
+    }
+}
+
+/// The composition's seconds that `knots` from [`Composition::protected_time`]
+/// show `elapsed` seconds after the layer's start: straight between knots,
+/// held before the first and after the last.
+pub fn along(knots: &[[f64; 2]], elapsed: f64) -> f64 {
+    let next = knots.partition_point(|k| k[0] <= elapsed);
+    match (
+        next.checked_sub(1).and_then(|i| knots.get(i)),
+        knots.get(next),
+    ) {
+        (Some(a), Some(b)) => a[1] + (elapsed - a[0]) / (b[0] - a[0]) * (b[1] - a[1]),
+        (Some(a), None) => a[1],
+        (None, Some(b)) => b[1],
+        (None, None) => elapsed,
+    }
 }
 
 /// One marker of a composition, at its time in the composition's seconds
@@ -275,6 +355,9 @@ pub struct Layer {
     pub name: String,
     /// What sort of layer it is.
     pub kind: LayerKind,
+    /// What kind of light this layer is (`ldta` 0x88), present only when `kind == LayerKind::Light`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub light_type: Option<LightType>,
     /// The id of the item it shows, if any.
     pub source: Option<u32>,
     /// The id of its parent layer, if any.
@@ -299,6 +382,18 @@ pub struct Layer {
     pub matte_layer: Option<u32>,
     /// The root of its property tree: transform, masks, effects, contents.
     pub properties: Group,
+}
+
+impl Layer {
+    /// When it starts and stops showing, in composition seconds. A layer
+    /// that runs backwards keeps its in point after its out point and shows
+    /// between the two all the same (`docs/design/aep-evidence.md`, W1).
+    pub fn shown(&self) -> (f64, f64) {
+        (
+            self.in_point.min(self.out_point),
+            self.in_point.max(self.out_point),
+        )
+    }
 }
 
 /// A property group, such as `ADBE Transform Group`, a mask or an effect.
@@ -386,7 +481,7 @@ pub struct Property {
     /// Where its value is in the file it was decoded from, when it is a
     /// static value the export can write back ([D45]).
     ///
-    /// [D45]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d45-export-patches-the-project-it-came-from
+    /// [D45]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D045-export-patches-the-project-it-came-from.md
     #[serde(skip)]
     pub origin: Option<Origin>,
 }
@@ -500,11 +595,47 @@ pub enum Value {
     /// A mask of the same layer, by the id its `mkif` gives it, as a
     /// path parameter of an effect names it (its `tdli`).
     Mask(u32),
+    /// The colour and alpha stops of a gradient (`LIST:GCst`).
+    Gradient(Box<GradientStops>),
     /// A value the reader does not decode yet.
     Opaque {
         /// What sort of value it is.
         reason: Reason,
     },
+}
+
+/// The stops of a gradient, as the project keeps them in its `LIST:GCky`:
+/// colours and alphas apart, each in the order of its stops.
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+pub struct GradientStops {
+    /// Where its colours lie.
+    pub colors: Vec<ColorStop>,
+    /// Where its alphas lie.
+    pub alphas: Vec<AlphaStop>,
+}
+
+/// One colour of a gradient.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct ColorStop {
+    /// Where it lies, 0 at the gradient's start to 1 at its end.
+    pub offset: f64,
+    /// Where between it and the next colour stop the two mix half and
+    /// half, as a share of the way, 0.5 for straight between.
+    pub midpoint: f64,
+    /// Its colour, `[r, g, b, a]`, each 0 to 1; its alpha is not used.
+    pub color: [f64; 4],
+}
+
+/// One alpha of a gradient.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct AlphaStop {
+    /// Where it lies, 0 at the gradient's start to 1 at its end.
+    pub offset: f64,
+    /// Where between it and the next alpha stop the two mix half and
+    /// half, as a share of the way, 0.5 for straight between.
+    pub midpoint: f64,
+    /// Its alpha, 0 to 1.
+    pub alpha: f64,
 }
 
 /// One marker
@@ -566,7 +697,8 @@ pub struct Vertex {
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 pub enum Reason {
-    /// The colour stops of a gradient.
+    /// The colour stops of a gradient laid out other than the reader
+    /// knows.
     Gradient,
     /// A stream whose value lives in a record of its own, such as an
     /// effect's arbitrary data.
@@ -691,6 +823,20 @@ coded! {
         Model = 5,
         /// A parametric mesh.
         Mesh = 7,
+    }
+}
+
+coded! {
+    /// What sort of light a light layer is (`ldta` 0x88).
+    pub enum LightType: u32 {
+        /// Parallel (directional) light.
+        Parallel = 0,
+        /// Spot light.
+        Spot = 1,
+        /// Point light.
+        Point = 2,
+        /// Ambient light.
+        Ambient = 3,
     }
 }
 

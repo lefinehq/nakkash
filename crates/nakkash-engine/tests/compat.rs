@@ -11,7 +11,7 @@
 //!   every text style key and every curve form. A name added to the format
 //!   without a scene that uses it fails here.
 //!
-//! [D36]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d36-the-format-only-changes-in-the-open
+//! [D36]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D036-the-format-only-changes-in-the-open.md
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 
 use nakkash_engine::Session;
 use nakkash_format::item::{
-    ANIMATORS, EFFECTS, ItemKind, MASKS, PART_KINDS, Primary, SELECTORS, SHAPES,
+    ANIMATORS, EFFECTS, FINISH, ItemKind, MASKS, PART_KINDS, Primary, SELECTORS, SHAPES, STOPS,
 };
 use nakkash_format::property::PROPERTIES;
 use nakkash_format::text::STYLE_KEYS;
@@ -107,6 +107,8 @@ fn expected() -> BTreeSet<String> {
         &SELECTORS[..],
         &PART_KINDS[..],
         &MASKS[..],
+        &STOPS[..],
+        &FINISH[..],
     ] {
         for kind in kinds {
             names.insert(format!("item {}", kind.name));
@@ -202,6 +204,7 @@ impl Used {
             self.items(layer.get("shapes"), &SHAPES);
             self.items(layer.get("mask"), &MASKS);
             self.items(layer.get("fx"), &EFFECTS);
+            self.items(layer.get("finish"), &FINISH);
             self.items(layer.get("animate"), &ANIMATORS);
             self.styles(layer.get("style"));
             // Runs and paragraphs write style keys directly, beside a run's range.
@@ -288,11 +291,8 @@ impl Used {
                     self.note(format!("item {} {}={choice}", kind.name, setting.name));
                 }
             }
-            match kind.name {
-                "group" => self.items(item.get("group"), &SHAPES),
-                "animator" => self.items(item.get("animator"), &SELECTORS),
-                "parts" => self.items(item.get("parts"), &PART_KINDS),
-                _ => {}
+            if let Primary::Items(inner) = kind.primary {
+                self.items(item.get(kind.name), inner);
             }
         }
     }

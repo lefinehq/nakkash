@@ -1,0 +1,1 @@
+- `contour-strokes` reads the layer's level only within its box, so at a threshold of 0 the strokes follow the box rather than the canvas, and a layer draws the same strokes wherever it sits ([D275](docs/design/decisions/D275-contour-strokes-read-the-level-only-within-the-layers-box.md)).

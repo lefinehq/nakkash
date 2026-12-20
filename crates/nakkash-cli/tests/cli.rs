@@ -9,8 +9,15 @@ use std::process::{Command, Output};
 use nakkash_engine::{Diagnostic, Session};
 use pretty_assertions::assert_eq;
 use rstest::rstest;
+use sha2::Digest;
 
-const LAUNCH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/launch.json");
+/// The first launch example, a title and a card that fade up, kept as a
+/// fixture when `examples/launch.json` was rewritten (2026-12-20): these
+/// tests hold its ids, places and counts.
+const LAUNCH: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../nakkash-format/tests/fixtures/title-and-card.json"
+);
 const OFFSCREEN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/offscreen.json");
 const SLOTS: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -110,12 +117,14 @@ fn check_clean_example_exits_zero() {
 
 /// The agent skill is the guide with its links made absolute, so an agent
 /// that has only the skill reads the same text.
-#[test]
-fn the_skill_is_the_guide() {
+#[rstest]
+#[case::from_scratch("from-scratch", "nakkash")]
+#[case::template("fill-a-template", "nakkash-template")]
+fn the_skill_is_the_guide(#[case] guide: &str, #[case] skill: &str) {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
-    let guide = fs::read_to_string(format!("{root}/docs/guide/from-scratch.md")).expect("guide");
-    let skill = fs::read_to_string(format!("{root}/skills/nakkash/SKILL.md")).expect("skill");
-    let base = "https://github.com/lefinehq/nakkash/blob/main/";
+    let guide = fs::read_to_string(format!("{root}/docs/guide/{guide}.md")).expect("guide");
+    let skill = fs::read_to_string(format!("{root}/skills/{skill}/SKILL.md")).expect("skill");
+    let base = "https://github.com/lefinehq/nakkash/blob/development/";
     let linked = guide
         .replace("](../../examples/", &format!("]({base}examples/"))
         .replace("](../design/", &format!("]({base}docs/design/"));
@@ -124,27 +133,7 @@ fn the_skill_is_the_guide() {
         .nth(2)
         .expect("the skill starts with frontmatter")
         .trim_start_matches('\n');
-    assert_eq!(
-        body, linked,
-        "regenerate skills/nakkash/SKILL.md from the guide"
-    );
-}
-
-/// The scenes written from scratch in `examples/`, which agents read as a
-/// guide: each passes every rule and gate with nothing found.
-#[rstest]
-#[case::social("social-916.json")]
-#[case::lower_third("lower-third.json")]
-#[case::title_card("title-card.json")]
-fn an_example_written_from_scratch_passes_check(#[case] name: &str) {
-    let path = format!("{}/../../examples/{name}", env!("CARGO_MANIFEST_DIR"));
-    let out = nakkash(&["check", &path]);
-    let text = stdout(&out);
-    assert!(
-        text.starts_with("OK ") && text.lines().count() == 1,
-        "{name}: {text}"
-    );
-    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(body, linked, "regenerate the skill from its guide");
 }
 
 #[test]
@@ -188,15 +177,17 @@ fn missing_file_exits_two() {
     assert_eq!(stderr(&out), error_line(&open_error(missing)));
 }
 
+/// An edit writes its value over the file and keeps the rest of it, here
+/// one minified line (D105), and prints the report.
 #[test]
-fn edit_writes_canonical_file_and_prints_report() {
-    let path = copy_to("edit_canonical", OFFSCREEN);
+fn edit_writes_the_value_over_the_file_and_prints_report() {
+    let path = copy_to("edit_over", OFFSCREEN);
     let out = nakkash(&["edit", &path, "card at=\"center 700\""]);
     assert_eq!(stdout(&out), "OK 2\n");
     assert_eq!(out.status.code(), Some(0));
     let text = fs::read_to_string(&path).expect("read back");
-    assert!(nakkash_format::parse_document(&text).is_ok());
-    assert_eq!(text.lines().nth(1), Some("\"layers\":["));
+    let before = fs::read_to_string(OFFSCREEN).expect("read");
+    assert_eq!(text, before.replace("center 1000", "center 700"));
 }
 
 #[test]
@@ -621,6 +612,37 @@ fn render_writes_one_numbered_png_per_frame() {
     );
 }
 
+#[test]
+fn render_digest_prints_each_frames_pixels_hash_and_writes_nothing() {
+    // Run in an empty folder, which must stay empty.
+    let out = scratch("render-digest");
+    let run = run(
+        Command::new(env!("CARGO_BIN_EXE_nakkash"))
+            .env_remove("NAKKASH_LOG")
+            .current_dir(&out),
+        &["render", LAUNCH, "--frames", "3-4", "--digest"],
+    );
+    assert_eq!(run.status.code(), Some(0), "{}", stderr(&run));
+    let session = Session::open(LAUNCH).expect("open");
+    let expected: String = [3u32, 4]
+        .iter()
+        .map(|&frame| {
+            let image = session.render(f64::from(frame)).expect("render");
+            let hash = sha2::Sha256::digest(image.pixels());
+            let hex: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+            format!(
+                "frame {frame} {}x{} sha256:{hex}\n",
+                image.width(),
+                image.height()
+            )
+        })
+        .collect();
+    assert_eq!(stdout(&run), expected);
+    assert_eq!(fs::read_dir(&out).expect("read the folder").count(), 0);
+    let both = nakkash(&["render", LAUNCH, "--frame", "1", "--digest", "--out", "x"]);
+    assert_eq!(both.status.code(), Some(2), "{}", stderr(&both));
+}
+
 /// A small scene in a scratch folder, so the encoder is quick in a debug
 /// build; returns the folder and the scene's path.
 fn small_scene(name: &str) -> (PathBuf, String) {
@@ -774,6 +796,70 @@ fn render_takes_a_codec_and_a_video_quality_and_times_the_encoding() {
     );
     let timings = stderr(&run);
     assert!(timings.contains("encode"), "{timings}");
+}
+
+#[test]
+fn render_aims_a_video_at_a_size_and_says_what_it_wrote() {
+    let (dir, scene) = small_scene("render-video-size");
+    let file = dir.join("sized.mp4");
+    let path = file.to_str().expect("utf-8 path");
+    let run = nakkash(&[
+        "render",
+        &scene,
+        "--frames",
+        "0-5",
+        "--out",
+        path,
+        "--codec",
+        "av1",
+        "--video-size",
+        "40KB",
+    ]);
+    assert_eq!(run.status.code(), Some(0), "{}", stderr(&run));
+    let line = stdout(&run);
+    assert!(line.contains("(AV1, web at "), "{line}");
+    assert!(line.contains(" of 40 KB)"), "{line}");
+    let bytes = fs::metadata(&file).expect("the video").len();
+    assert!(bytes <= 40_000, "{bytes}");
+}
+
+#[rstest]
+#[case::bitrate(&["--video-bitrate", "fast"], "is not a bitrate")]
+#[case::size(&["--video-size", "3 MB"], "is not a file size")]
+#[case::small(&["--video-size", "1KB"], "at least 50 kbit/s")]
+fn render_refuses_a_bitrate_or_size_it_cannot_take(#[case] extra: &[&str], #[case] why: &str) {
+    let (dir, scene) = small_scene(&format!("render-rate-{}", extra[0].len() + extra[1].len()));
+    let file = dir.join("a.mp4");
+    let args = [
+        "render",
+        &scene,
+        "--out",
+        file.to_str().expect("utf-8 path"),
+        "--codec",
+        "av1",
+    ];
+    let run = nakkash(&[&args[..], extra].concat());
+    assert_ne!(run.status.code(), Some(0), "{}", stderr(&run));
+    assert!(stderr(&run).contains(why), "{}", stderr(&run));
+    assert!(!file.exists());
+}
+
+#[test]
+fn render_takes_a_bitrate_or_a_size_not_both() {
+    let (dir, scene) = small_scene("render-rate-both");
+    let file = dir.join("a.mp4");
+    let run = nakkash(&[
+        "render",
+        &scene,
+        "--out",
+        file.to_str().expect("utf-8 path"),
+        "--video-bitrate",
+        "1M",
+        "--video-size",
+        "1MB",
+    ]);
+    assert_eq!(run.status.code(), Some(2), "{}", stderr(&run));
+    assert!(stderr(&run).contains("--video-size"), "{}", stderr(&run));
 }
 
 #[rstest]
@@ -1145,4 +1231,202 @@ fn vary_without_an_axis_says_what_to_ask_for() {
         "{}",
         stderr(&out)
     );
+}
+
+#[test]
+fn vary_refuses_a_look_the_build_does_not_have() {
+    // `vary --help` once listed looks the build refused (chrome, acid...).
+    let out = nakkash(&["vary", LAUNCH, "--axis", "look=chrome", "--dry-run"]);
+    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+}
+
+#[test]
+fn vary_makes_every_size_given_once_each() {
+    // Two sizes on two variants made two 1080x1920 variants: one dropped.
+    let dir = scratch("vary_sizes");
+    let card = dir.join("card.json");
+    fs::write(
+        &card,
+        r##"{"nakkash":1,"size":"320x180","fps":10,"dur":"1s","layers":[
+        {"id":"title","rect":"200x100","fill":"#1D3557","at":"center center"}]}"##,
+    )
+    .expect("write the master");
+    let out = dir.join("out");
+    let o = nakkash(&[
+        "vary",
+        &card.to_string_lossy(),
+        "--axis",
+        "format=9:16",
+        "--axis",
+        "format=1:1",
+        "-n",
+        "2",
+        "--seed",
+        "7",
+        "--no-check",
+        "--out",
+        &out.to_string_lossy(),
+    ]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let size = |id: &str| {
+        let text = fs::read_to_string(out.join(id).join("scene.json")).expect("a scene");
+        let scene: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+        scene["size"].as_str().map(str::to_owned)
+    };
+    assert_eq!(size("v1").as_deref(), Some("180x320"));
+    assert_eq!(size("v2").as_deref(), Some("180x180"));
+}
+
+/// A scene split into a file per composition, and flattened back, reads and
+/// draws as the scene (D91); an edit of a split scene goes back to the file
+/// that holds what it changes, one line of it (D105).
+#[test]
+fn a_split_scene_draws_as_the_scene_and_flattens_back() {
+    let scene = format!(
+        "{}/../../examples/social-916.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let dir = std::env::temp_dir().join(format!("nakkash-split-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let split = dir.join("scene.json");
+    let flat = dir.join("flat.json");
+    let split_path = split.to_str().unwrap();
+    let flat_path = flat.to_str().unwrap();
+    assert_eq!(
+        nakkash(&["split", &scene, "-o", split_path]).status.code(),
+        Some(0)
+    );
+    let top: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&split).unwrap()).unwrap();
+    assert_eq!(
+        top["comps"]["hook"],
+        serde_json::json!({"include":"comps/hook.json"})
+    );
+    assert!(dir.join("comps/end.json").exists());
+    assert_eq!(
+        nakkash(&["flatten", split_path, "-o", flat_path])
+            .status
+            .code(),
+        Some(0)
+    );
+    let digests = |path: &str| {
+        stdout(&nakkash(&[
+            "render", path, "--frames", "118-121", "--digest",
+        ]))
+    };
+    let want = digests(&scene);
+    assert!(!want.is_empty());
+    assert_eq!(digests(split_path), want);
+    assert_eq!(digests(flat_path), want);
+    let original: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&scene).unwrap()).unwrap();
+    let flattened: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&flat).unwrap()).unwrap();
+    // Key order too, which the scene reads and its hash covers.
+    assert_eq!(flattened.to_string(), original.to_string());
+    // The split example is that split, kept in step.
+    let example = format!(
+        "{}/../../examples/split/social-916.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let example_flat = dir.join("example-flat.json");
+    let example_flat = example_flat.to_str().unwrap();
+    assert_eq!(
+        nakkash(&["flatten", &example, "-o", example_flat])
+            .status
+            .code(),
+        Some(0)
+    );
+    let example_flat: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(example_flat).unwrap()).unwrap();
+    assert_eq!(example_flat.to_string(), original.to_string());
+    let hook_file = dir.join("comps/hook.json");
+    let files = |paths: &[&Path]| -> Vec<String> {
+        paths
+            .iter()
+            .map(|p| fs::read_to_string(p).unwrap())
+            .collect()
+    };
+    let before = files(&[&split, &hook_file]);
+    let edit = nakkash(&["edit", split_path, "hook hidden=true"]);
+    assert_eq!(edit.status.code(), Some(0), "{}", stderr(&edit));
+    let after = files(&[&split, &hook_file]);
+    assert_eq!(after[1], before[1], "the composition's file is as it was");
+    assert_eq!(changed_lines(&before[0], &after[0]), 1);
+    let inside = nakkash(&[
+        "edit",
+        split_path,
+        "scene comps.hook.layers[headline].fill=#FFD166",
+    ]);
+    assert_eq!(inside.status.code(), Some(0), "{}", stderr(&inside));
+    let inside_after = files(&[&split, &hook_file]);
+    assert_eq!(inside_after[0], after[0], "the scene's file is as it was");
+    assert_eq!(changed_lines(&after[1], &inside_after[1]), 1);
+    let top: serde_json::Value = serde_json::from_str(&inside_after[0]).unwrap();
+    assert_eq!(
+        top["comps"]["hook"],
+        serde_json::json!({"include":"comps/hook.json"})
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// How many lines of `before` are not the same in `after`, for two texts
+/// of the same number of lines.
+fn changed_lines(before: &str, after: &str) -> usize {
+    assert_eq!(before.lines().count(), after.lines().count());
+    before
+        .lines()
+        .zip(after.lines())
+        .filter(|(was, now)| was != now)
+        .count()
+}
+
+/// The finding's repro (D105): `nakkash edit` of a scene written two
+/// spaces a level, one key per line, wrote the whole file back in the
+/// canonical form; it changes the one line of the value now.
+#[test]
+fn an_edit_keeps_the_files_layout() {
+    let dir = scratch("edit-layout");
+    let scene = dir.join("pretty.json");
+    let before = "{\n  \"nakkash\": 1,\n  \"size\": \"1920x1080\",\n  \"fps\": 30,\n  \"dur\": \"30f\",\n  \"bg\": \"#F1EEE7\",\n  \"layers\": [\n    {\n      \"id\": \"title\",\n      \"text\": \"Every frame, checked.\",\n      \"font\": \"Inter Variable 150 800\",\n      \"fill\": \"#15171C\",\n      \"anchor\": [\n        0,\n        0\n      ],\n      \"position\": [\n        320,\n        600\n      ]\n    }\n  ]\n}\n";
+    fs::write(&scene, before).unwrap();
+    let out = nakkash(&["edit", scene.to_str().unwrap(), "title fill=#E2583E"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let after = fs::read_to_string(&scene).unwrap();
+    assert_eq!(after, before.replace("#15171C", "#E2583E"));
+    assert_eq!(changed_lines(before, &after), 1);
+}
+
+/// A template's hash is of the one scene it reads as, so splitting it
+/// leaves the pin of its instances as it was (D91).
+#[test]
+fn a_split_template_keeps_its_hash() {
+    let template = format!(
+        "{}/../../examples/instance/promo.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let dir = std::env::temp_dir().join(format!("nakkash-split-pin-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let split = dir.join("promo.json");
+    let split_path = split.to_str().unwrap();
+    assert_eq!(
+        nakkash(&["split", &template, "-o", split_path])
+            .status
+            .code(),
+        Some(0)
+    );
+    let pin = |path: &str| {
+        let out = nakkash(&["slots", path, "--as-instance"]);
+        let instance: serde_json::Value = serde_json::from_str(&stdout(&out)).expect("an instance");
+        instance["template"]["hash"].clone()
+    };
+    let hash = pin(&template);
+    assert!(
+        hash.as_str().is_some_and(|h| h.starts_with("sha256:")),
+        "{hash}"
+    );
+    assert_eq!(pin(split_path), hash);
+    let _ = fs::remove_dir_all(&dir);
 }

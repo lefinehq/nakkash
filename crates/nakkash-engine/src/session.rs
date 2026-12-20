@@ -6,9 +6,8 @@ use std::num::NonZero;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
-use std::thread;
 
 use rayon::{ThreadPool, ThreadPoolBuilder};
 
@@ -31,7 +30,7 @@ use crate::stage::{stage, stage_ok};
 
 /// The folder of the cache that keeps baked assets ([D85]).
 ///
-/// [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d85-baked-results-enter-the-scene-as-requests-on-video-layers
+/// [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D085-baked-results-enter-the-scene-as-requests-on-video-layers.md
 pub const BAKED_FOLDER: &str = "baked";
 
 /// One scene and the results of the steps run on it. Methods run their steps
@@ -40,6 +39,11 @@ pub const BAKED_FOLDER: &str = "baked";
 pub struct Session {
     /// The file the scene was read from, and is saved to.
     path: Option<PathBuf>,
+    /// The instance the scene was merged from, if it was ([D91]): then
+    /// `path` is the template's, which the session never writes.
+    ///
+    /// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md
+    instance: Option<PathBuf>,
     /// The scene as read or last edited.
     doc: Document,
     /// The fonts the scene's text is set in: the built-in ones and those its
@@ -54,7 +58,7 @@ pub struct Session {
     /// The last version of the scene that was checked before an edit, which
     /// the check after the edit starts from ([D79]).
     ///
-    /// [D79]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d79-an-edit-checks-only-what-it-can-change
+    /// [D79]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D079-an-edit-checks-only-what-it-can-change.md
     before: Option<Arc<Before>>,
     /// Where locked fonts are loaded from; this user's cache when unset.
     font_cache: Option<Cache>,
@@ -70,7 +74,7 @@ pub struct Session {
     /// What renders hand the float canvas's work to, if anything ([D74]):
     /// approximate frames, never the reference.
     ///
-    /// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d74-an-opt-in-gpu-path-approximates-the-cpu-reference
+    /// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
     accelerator: Option<Arc<dyn Accelerator>>,
 }
 
@@ -80,14 +84,85 @@ impl Session {
     /// # Errors
     /// A [`Kind::Io`] diagnostic when the file cannot be read, or the first
     /// problem in the scene.
+    ///
+    /// An instance ([D91]) opens as the scene it makes: its template with its
+    /// values in it, read from the template's folder, or a diagnostic
+    /// listing every error of the first stage that has any
+    /// ([`crate::instance::open`] gives them as problems).
+    ///
+    /// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md
     pub fn open(path: impl Into<PathBuf>) -> Result<Self> {
         let path = path.into();
         let text = stage("read", || {
             fs::read_to_string(&path).map_err(|e| Diagnostic::io("read", &path, &e))
         })?;
+        Session::open_text(path, text)
+    }
+
+    /// A session on `text`, as read from the scene file at `path`: what
+    /// [`Session::open`] makes of the file, for a caller that has read and
+    /// checked its bytes first, so the scene it checked is the one opened.
+    ///
+    /// # Errors
+    /// As [`Session::open`], but for reading the file.
+    pub fn open_text(path: impl Into<PathBuf>, text: String) -> Result<Self> {
+        let path = path.into();
+        let text = stage("read", || crate::includes::flattened(&path, text))?;
+        if text.contains("\"nakkash.Instance.")
+            && let Ok(json) = serde_json::from_str::<serde_json::Value>(&text)
+            && crate::instance::is_instance(&json)
+        {
+            let opened = crate::instance::open_json(&path, &json)?;
+            for problem in opened
+                .problems
+                .iter()
+                .filter(|p| p.level == crate::instance::Level::Warning)
+            {
+                tracing::warn!(target: "nakkash::instance", "{problem}");
+            }
+            return match opened.session {
+                Some(session) if !crate::instance::has_errors(&opened.problems) => Ok(session),
+                _ => Err(crate::instance::diagnostic(&opened)),
+            };
+        }
         let mut session: Self = text.parse()?;
         session.path = Some(path);
         Ok(session)
+    }
+
+    /// A session on `raw`, the scene an instance at `instance` makes of the
+    /// template at `template` ([D91]).
+    ///
+    /// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md
+    ///
+    /// # Errors
+    /// The first problem in `raw` as a scene.
+    pub(crate) fn on_instance(
+        template: &Path,
+        instance: &Path,
+        raw: serde_json::Value,
+    ) -> Result<Self> {
+        let doc = stage("parse", || Document::from_value(raw))?;
+        crate::undrawn::Undrawn::warn(doc.scene());
+        Ok(Self {
+            path: Some(template.to_owned()),
+            instance: Some(instance.to_owned()),
+            doc,
+            fonts: OnceLock::new(),
+            graph: OnceLock::new(),
+            checked: OnceLock::new(),
+            before: None,
+            font_cache: None,
+            pictures: Pictures::default(),
+            clips: Clips::default(),
+            sounds: Sounds::default(),
+            accelerator: None,
+        })
+    }
+
+    /// The instance this session's scene was merged from, if any.
+    pub fn instance_path(&self) -> Option<&Path> {
+        self.instance.as_deref()
     }
 
     /// The file this session reads from and saves to, if any.
@@ -119,7 +194,7 @@ impl Session {
     /// in `fonts`, or one for a file that is not a font; for a lock, one for
     /// a face the cache lacks, naming the command that fetches it.
     ///
-    /// [D39]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d39-fonts-are-resolved-before-a-render
+    /// [D39]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D039-fonts-are-resolved-before-a-render.md
     pub fn fonts(&self) -> Result<&FontSet> {
         self.fonts
             .get_or_init(|| stage("fonts", || self.read_fonts()))
@@ -153,6 +228,18 @@ impl Session {
             .collect()
     }
 
+    /// The size in px of the picture `file`, relative to the scene's folder,
+    /// decoded once and kept for the render; `None` when it is not a raster
+    /// picture that reads.
+    pub fn picture_size(&self, file: &str) -> Option<[f64; 2]> {
+        match self.pictures.get(&self.base().join(file)).ok()? {
+            crate::pictures::Still::Picture(picture) => {
+                Some([f64::from(picture.width()), f64::from(picture.height())])
+            }
+            crate::pictures::Still::Drawing(_) => None,
+        }
+    }
+
     /// The folder the scene's `fonts` and pictures are relative to.
     fn base(&self) -> &Path {
         self.path
@@ -184,16 +271,7 @@ impl Session {
             Some(cache) => cache.clone(),
             None => Cache::user()?,
         };
-        let mut added = 0;
-        let mut loaded = std::collections::BTreeSet::new();
-        for font in &lock.fonts {
-            if loaded.insert(font.sha256) {
-                let bytes = cache.load(font)?;
-                let source = format!("{} ({} {})", font.postscript, font.family, font.version);
-                added += fonts.add_bytes(bytes, &source)?;
-            }
-        }
-        Ok(added)
+        crate::fonts::add_locked(fonts, &lock, &cache)
     }
 
     /// The store of baked assets video layers' cutouts read ([D85]): the
@@ -203,7 +281,7 @@ impl Session {
     /// A [`Kind::Missing`](nakkash_format::Kind::Missing) diagnostic when no
     /// cache was given and the environment names no home.
     ///
-    /// [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d85-baked-results-enter-the-scene-as-requests-on-video-layers
+    /// [D85]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D085-baked-results-enter-the-scene-as-requests-on-video-layers.md
     pub fn baked_store(&self) -> Result<Store> {
         let cache = match &self.font_cache {
             Some(cache) => cache.clone(),
@@ -288,13 +366,20 @@ impl Session {
     /// The display list of `state`, a frame of the scene, perhaps with
     /// nodes hidden: as [`Session::display_list`].
     pub(crate) fn list_of(&self, state: &FrameState) -> Result<Frame> {
-        self.list_in(self.graph()?, state)
+        let graph = self.graph()?;
+        self.list_in(graph, state, &Moments::new(graph))
     }
 
     /// The display list of `state` drawn by `graph`, the scene's graph or a
     /// copy of it with only what is drawn changed, such as its
-    /// compositions' backgrounds: as [`Session::list_of`].
-    pub(crate) fn list_in(&self, graph: &SceneGraph, state: &FrameState) -> Result<Frame> {
+    /// compositions' backgrounds, with the motion blur `moments` of its
+    /// frame evaluated so far: as [`Session::list_of`].
+    pub(crate) fn list_in(
+        &self,
+        graph: &SceneGraph,
+        state: &FrameState,
+        moments: &Moments<'_>,
+    ) -> Result<Frame> {
         let base = self.base();
         let pictures = |path: &str| self.pictures.get(&base.join(path));
         let store = || self.baked_store();
@@ -302,14 +387,13 @@ impl Session {
             self.clips.frame(&base.join(path), seconds, cutout, &store)
         };
         let sounds = |path: &str| self.sounds.get(&base.join(path));
-        let moments = Moments::default();
         let instances = Instances::default();
         let sources = Sources {
             graph,
             pictures: &pictures,
             clips: &clips,
             sounds: &sounds,
-            moments: &moments,
+            moments,
             instances: &instances,
         };
         stage("display", || display_list(sources, state))
@@ -356,10 +440,13 @@ impl Session {
     }
 
     /// Draws `list` on the scene's canvas, as one `render` step: every frame
-    /// the engine draws goes through here.
+    /// the engine draws goes through here. A frame during which the
+    /// accelerator reported an error is drawn again on the CPU ([D182]).
     ///
     /// # Errors
     /// As [`Session::render_with`].
+    ///
+    /// [D182]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D182-a-device-error-redraws-the-frame-on-the-cpu.md
     pub(crate) fn draw(&self, list: &Frame, options: RenderOptions) -> Result<Image> {
         let (width, height) = self.canvas()?;
         stage("render", || {
@@ -375,7 +462,7 @@ impl Session {
     /// # Errors
     /// As [`Session::render_with`].
     ///
-    /// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d74-an-opt-in-gpu-path-approximates-the-cpu-reference
+    /// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
     pub(crate) fn draw_reference(&self, list: &Frame, options: RenderOptions) -> Result<Image> {
         let (width, height) = self.canvas()?;
         stage("render", || {
@@ -386,12 +473,19 @@ impl Session {
     /// Hands the float canvas's work of every render after this to
     /// `accelerator`, or, with `None`, to nobody: renders draw on the CPU,
     /// the reference ([D74]). With one, frames approximate the reference
-    /// within the tolerances D74 sets; `diff` and every check still draw on
-    /// the CPU.
+    /// within the tolerances D74 sets. A diff of a session given one draws
+    /// its frames there and its masks on the CPU (`fidelity --gpu`, [D183]);
+    /// every check still draws on the CPU.
     ///
-    /// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d74-an-opt-in-gpu-path-approximates-the-cpu-reference
+    /// [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
+    /// [D183]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D183-fidelity-gpu-measures-the-frames-the-gpu-draws.md
     pub fn set_accelerator(&mut self, accelerator: Option<Arc<dyn Accelerator>>) {
         self.accelerator = accelerator;
+    }
+
+    /// The accelerator renders hand their work to, if any.
+    pub(crate) fn accelerator(&self) -> Option<&dyn Accelerator> {
+        self.accelerator.as_deref()
     }
 
     /// What the accelerator did over this session's renders so far, if
@@ -457,11 +551,16 @@ impl Session {
         options: RenderOptions,
         each: impl Fn(u32, Image) -> Result<()> + Sync,
     ) -> Result<()> {
-        self.render_each(frames, options, |frame, drawn| {
-            drawn
-                .and_then(|image| each(frame, image))
-                .map_err(|d| (frame, d))
-        })
+        self.render_each(
+            frames,
+            options,
+            |frame, drawn| {
+                drawn
+                    .and_then(|image| each(frame, image))
+                    .map_err(|d| (frame, d))
+            },
+            || {},
+        )
     }
 
     /// Draws every frame of `frames` as [`Session::render_frames`] does, and
@@ -486,7 +585,13 @@ impl Session {
             each,
         });
         let turn = Condvar::new();
-        self.render_each(frames, options, |frame, drawn| {
+        // A frame that panics is never handed over: the frames waiting
+        // their turn behind it are let go, and the panic reaches the caller.
+        let abandoned = || {
+            order.lock().unwrap_or_else(PoisonError::into_inner).failed = true;
+            turn.notify_all();
+        };
+        let handing = |frame, drawn: Result<Image>| {
             let mut order = order.lock().unwrap_or_else(PoisonError::into_inner);
             // The next frame is being drawn by a thread that does not wait,
             // so this wait ends, unless that frame fails.
@@ -507,17 +612,25 @@ impl Session {
             }
             turn.notify_all();
             handed
-        })
+        };
+        self.render_each(frames, options, handing, abandoned)
     }
 
     /// The worker loop of both renders: `each` gets every frame's image, or
-    /// the failure to draw it, and fails with the frame that failed.
+    /// the failure to draw it, and fails with the frame that failed. When a
+    /// frame panics, drawn or handed to `each`, `abandoned` runs on its
+    /// thread as the panic unwinds, so a caller that makes frames wait for
+    /// one another lets them go; the panic then reaches the caller.
     fn render_each(
         &self,
         frames: Range<u32>,
         options: RenderOptions,
         each: impl Fn(u32, Result<Image>) -> std::result::Result<(), (u32, Diagnostic)> + Sync,
+        abandoned: impl Fn() + Sync,
     ) -> Result<()> {
+        // Declared first, so it settles the block store after the frames
+        // kept to be copied are let go too.
+        let _settles = crate::blocks::Settles;
         let scene = self.frames()?;
         if frames.start > frames.end || frames.end > scene.end {
             return Err(Diagnostic::new(
@@ -529,53 +642,43 @@ impl Session {
                 scene.end
             )));
         }
+        // A frame whose list was drawn before in this render is copied
+        // (D90).
+        let (width, height) = self.canvas()?;
+        let bytes = u64::from(width) * u64::from(height) * 4;
+        let held = crate::held::Held::new(bytes, workers(frames.len()) as usize);
         self.on_threads(frames, |frame| {
-            each(frame, self.render_with(f64::from(frame), options))
+            let _unwinding = OnUnwind(&abandoned);
+            let drawn = self.display_list(f64::from(frame)).and_then(|list| {
+                let id = nakkash_raster::frame_identity(&list, width, height, options);
+                held.image(id, || self.draw(&list, options))
+            });
+            each(frame, drawn)
         })
     }
 
     /// Runs `work` on every frame of `frames`, one per processor thread at
-    /// a time, in no set order: as [`Session::render_frames`] fails.
+    /// a time, in no set order, admitted side by side as the memory budget
+    /// allows ([`crate::admission`]): as [`Session::render_frames`] fails,
+    /// with the failure of the lowest frame `work` names.
     pub(crate) fn on_threads(
         &self,
         frames: Range<u32>,
         work: impl Fn(u32) -> std::result::Result<(), (u32, Diagnostic)> + Sync,
     ) -> Result<()> {
-        let next = AtomicU32::new(frames.start);
-        let stop = AtomicBool::new(false);
-        let failure: Mutex<Option<(u32, Diagnostic)>> = Mutex::new(None);
-        let worker = || {
-            while !stop.load(Ordering::Relaxed) {
-                let frame = next.fetch_add(1, Ordering::Relaxed);
-                if frame >= frames.end {
-                    break;
-                }
-                if let Err((frame, mut d)) = work(frame) {
-                    stop.store(true, Ordering::Relaxed);
-                    d.message = format!("frame {frame}: {}", d.message);
-                    let mut first = failure.lock().unwrap_or_else(PoisonError::into_inner);
-                    if first.as_ref().is_none_or(|(at, _)| frame < *at) {
-                        *first = Some((frame, d));
-                    }
-                }
-            }
-        };
-        // Every thread of the pool takes frames until none is left, then
-        // works the rows of frames still being drawn. The frames are not
-        // tasks of the pool: a thread waiting for a frame's rows takes only
-        // rows, never a frame that would sit on top of the one it is in.
-        match pool() {
-            Some(pool) if pool.current_thread_index().is_none() => {
-                pool.broadcast(|_| worker());
-            }
-            // Already drawing on the pool, or without one: this thread
-            // takes every frame.
-            _ => worker(),
-        }
-        match failure.into_inner().unwrap_or_else(PoisonError::into_inner) {
-            Some((_, d)) => Err(d),
-            None => Ok(()),
-        }
+        // The frames are a job: once they end, however they end, the
+        // block store keeps nothing.
+        let _settles = crate::blocks::Settles;
+        let first = frames.start;
+        crate::admission::frames_admitted(frames.len(), self.accelerator.as_deref(), |i| {
+            // `i` is below the frames' count, so the frame is one of them.
+            work(first + i as u32).map_err(|(frame, d)| (frame as usize, d))
+        })
+        .map(|_| ())
+        .map_err(|(frame, mut d)| {
+            d.message = format!("frame {frame}: {}", d.message);
+            d
+        })
     }
 
     /// The check report over every frame (step `check`), with frames read
@@ -583,7 +686,7 @@ impl Session {
     /// It is made once per edit; after an edit, from the check before it,
     /// reading again only what the edit can change ([D79]).
     ///
-    /// [D79]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d79-an-edit-checks-only-what-it-can-change
+    /// [D79]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D079-an-edit-checks-only-what-it-can-change.md
     ///
     /// # Errors
     /// As [`Session::graph`].
@@ -619,7 +722,7 @@ impl Session {
     /// every frame, so they take a render's time where [`Session::check`]
     /// takes milliseconds.
     ///
-    /// [D59]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d59-craft-lint-measures-motion-from-the-scene-and-reports-numbers
+    /// [D59]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D059-craft-lint-measures-motion-from-the-scene-and-reports.md
     ///
     /// # Errors
     /// As [`Session::render_frames`].
@@ -631,7 +734,7 @@ impl Session {
     /// pixel gates ([`Session::check`], [`Session::gates`]). What a variant
     /// is measured by against its master ([D78]).
     ///
-    /// [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d78-generated-variants-move-along-measured-axes-and-pass-when-they-add-no-error
+    /// [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D078-generated-variants-move-along-measured-axes-and-pass-when.md
     ///
     /// # Errors
     /// As [`Session::check`] and [`Session::gates`].
@@ -717,7 +820,7 @@ impl Session {
     /// As [`Session::edit`], or a conflict diagnostic for an edit of
     /// `roles` or `locks`.
     ///
-    /// [D52]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d52-a-batch-makes-every-variant-from-one-master
+    /// [D52]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D052-a-batch-makes-every-variant-from-one-master.md
     pub fn edit_variant(&mut self, line: &str) -> Result<Report> {
         let parsed = nakkash_edit::parse_edit(&nakkash_edit::resolve_role(&self.doc, line)?)?;
         let designers = [nakkash_format::key::ROLES, nakkash_format::key::LOCKS];
@@ -757,12 +860,13 @@ impl Session {
     /// drawn yet. Edits of the copy leave this one as it is, and the copy's
     /// checks start from this one's ([D79]).
     ///
-    /// [D79]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d79-an-edit-checks-only-what-it-can-change
+    /// [D79]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D079-an-edit-checks-only-what-it-can-change.md
     ///
-    /// [D52]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d52-a-batch-makes-every-variant-from-one-master
+    /// [D52]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D052-a-batch-makes-every-variant-from-one-master.md
     pub fn variant(&self) -> Session {
         Session {
             path: self.path.clone(),
+            instance: self.instance.clone(),
             doc: self.doc.clone(),
             fonts: OnceLock::new(),
             graph: shared(&self.graph),
@@ -781,7 +885,7 @@ impl Session {
     /// it loads fonts from the same cache. What a generated variant is made
     /// in ([D78]).
     ///
-    /// [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d78-generated-variants-move-along-measured-axes-and-pass-when-they-add-no-error
+    /// [D78]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D078-generated-variants-move-along-measured-axes-and-pass-when.md
     ///
     /// # Errors
     /// The first problem in `raw` as a scene.
@@ -789,6 +893,7 @@ impl Session {
         let doc = stage("parse", || Document::from_value(raw))?;
         Ok(Session {
             path: self.path.clone(),
+            instance: self.instance.clone(),
             doc,
             fonts: OnceLock::new(),
             graph: OnceLock::new(),
@@ -823,34 +928,73 @@ impl Session {
             .unwrap_or(Path::new(""));
         let to = path.parent().unwrap_or(Path::new(""));
         crate::relocate::files(&mut raw, from, to);
-        let tmp = temp_path(path);
-        fs::write(&tmp, write_document(&raw)).map_err(|e| Diagnostic::io("write", path, &e))?;
-        fs::rename(&tmp, path).map_err(|e| {
-            let _ = fs::remove_file(&tmp);
-            Diagnostic::io("write", path, &e)
-        })
+        write_file(path, &write_document(&raw))
     }
 
-    /// Writes the scene, in canonical form, back to its file (step `save`),
-    /// through a renamed temp file so a failed write never leaves half a scene.
+    /// Writes the scene split ([D91]): the scene to `path`, with each
+    /// composition's entry an include of `comps/<id>.json`, and each
+    /// composition to that file beside it, every file it names written
+    /// relative to `path`'s folder. Opened again, it reads as this scene.
+    ///
+    /// [D91]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D091-an-agent-fills-a-template-through-a-pinned-instance-a-brief.md
     ///
     /// # Errors
-    /// A [`Kind::Io`] diagnostic when the file cannot be written, or a
-    /// [`Kind::Missing`] one when the session has no file.
+    /// A [`Kind::Io`] diagnostic when a file or the folder cannot be written.
+    pub fn save_split(&self, path: &Path) -> Result<()> {
+        let mut raw = self.doc.raw().clone();
+        let from = self
+            .path
+            .as_deref()
+            .and_then(Path::parent)
+            .unwrap_or(Path::new(""));
+        let to = path.parent().unwrap_or(Path::new(""));
+        crate::relocate::files(&mut raw, from, to);
+        let (top, comps) = nakkash_format::include::split(&raw);
+        for (file, comp) in &comps {
+            let file = to.join(file);
+            if let Some(folder) = file.parent() {
+                fs::create_dir_all(folder).map_err(|e| Diagnostic::io("create", folder, &e))?;
+            }
+            fs::write(&file, write_document(comp))
+                .map_err(|e| Diagnostic::io("write", &file, &e))?;
+        }
+        fs::write(path, write_document(&top)).map_err(|e| Diagnostic::io("write", path, &e))
+    }
+
+    /// Writes the scene back to its file (step `save`), over the text the
+    /// file holds, so only the values its edits changed are written again
+    /// and the rest keeps its bytes ([D105]); a split scene goes back to the
+    /// files it was read from. Each file is written through a renamed temp
+    /// file, so a failed write never leaves half a scene.
+    ///
+    /// [D105]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D105-an-edit-writes-over-the-text-it-read.md
+    ///
+    /// # Errors
+    /// A [`Kind::Io`] diagnostic when a file cannot be read or written, a
+    /// [`Kind::Missing`] one when the session has no file, a
+    /// [`Kind::Conflict`] one when its scene was merged from an instance,
+    /// whose template is locked, or the format's when the file is no longer
+    /// JSON or the text written would not read back as the scene.
     pub fn save(&self) -> Result<()> {
         stage("save", || {
+            if let Some(instance) = &self.instance {
+                return Err(Diagnostic::new(
+                    Kind::Conflict,
+                    format!(
+                        "the scene of the instance `{}` is its template, which is locked",
+                        instance.display()
+                    ),
+                )
+                .expected("an edit of the instance: `nakkash edit <instance> '$id=value'`"));
+            }
             let path = self.path.as_deref().ok_or_else(|| {
                 Diagnostic::new(Kind::Missing, "the scene has no file to save to")
                     .expected("a session from `Session::open`")
             })?;
-            let tmp = temp_path(path);
-            fs::write(&tmp, write_document(self.doc.raw()))
-                .map_err(|e| Diagnostic::io("write", path, &e))?;
-            fs::rename(&tmp, path).map_err(|e| {
-                // Best effort: the rename error is the one worth reporting.
-                let _ = fs::remove_file(&tmp);
-                Diagnostic::io("write", path, &e)
-            })
+            for (file, text) in crate::includes::saved(path, self.doc.raw())? {
+                write_file(&file, &text)?;
+            }
+            Ok(())
         })
     }
 }
@@ -864,8 +1008,10 @@ impl FromStr for Session {
         for note in doc.deprecations() {
             tracing::warn!(target: nakkash_format::deprecated::TARGET, "{note}");
         }
+        crate::undrawn::Undrawn::warn(doc.scene());
         Ok(Self {
             path: None,
+            instance: None,
             doc,
             fonts: OnceLock::new(),
             graph: OnceLock::new(),
@@ -912,6 +1058,21 @@ fn pixels(side: f64) -> u32 {
     side.round() as u32
 }
 
+/// Writes `text` to `path` through a sibling temp file renamed over it, so
+/// a failed write never leaves half a file.
+///
+/// # Errors
+/// A [`Kind::Io`] diagnostic when the file cannot be written.
+fn write_file(path: &Path, text: &str) -> Result<()> {
+    let tmp = temp_path(path);
+    fs::write(&tmp, text).map_err(|e| Diagnostic::io("write", path, &e))?;
+    fs::rename(&tmp, path).map_err(|e| {
+        // Best effort: the rename error is the one worth reporting.
+        let _ = fs::remove_file(&tmp);
+        Diagnostic::io("write", path, &e)
+    })
+}
+
 /// The sibling file the new text is written to before it replaces `path`.
 fn temp_path(path: &Path) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
@@ -919,35 +1080,99 @@ fn temp_path(path: &Path) -> PathBuf {
     path.with_file_name(name)
 }
 
-/// The most threads a render draws on, set by [`limit_threads`]; 0 for
-/// one per processor.
-static THREADS: AtomicUsize = AtomicUsize::new(0);
-
-/// Draws on at most `threads` threads from now on, in this process: the
-/// frames of a render and the rows of each frame share them ([D75]). Each
+/// Works on at most `threads` threads from now on, in this process: the
+/// frames of a render and the rows of each frame share them ([D75]), and
+/// checks, comparisons and the encoder keep to them too
+/// ([`nakkash_machine::set_thread_limit`]). Each
 /// thread holds the frame it draws, so fewer threads take less memory: on
 /// a machine shared with other work, or for scenes whose frames are large
 /// (3D planes seen up close).
 ///
-/// [D75]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d75-a-frame-is-drawn-on-every-thread-of-its-render
+/// [D75]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D075-a-frame-is-drawn-on-every-thread-of-its-render.md
 pub fn limit_threads(threads: NonZero<usize>) {
-    THREADS.store(threads.get(), Ordering::Relaxed);
+    nakkash_machine::set_thread_limit(Some(threads));
+    crate::blocks::threads_set(threads.get());
+    budget_follows(threads.get());
 }
 
-/// How many threads draw: one per processor, or the limit set.
-fn threads() -> usize {
-    let processors = thread::available_parallelism().map_or(1, NonZero::get);
-    match THREADS.load(Ordering::Relaxed) {
-        0 => processors,
-        limit => limit,
+/// How many threads draw: the limit set, or the machine's default (its
+/// performance cores on macOS, the processors the process may use
+/// elsewhere, [`nakkash_machine::default_threads`]).
+pub fn threads() -> usize {
+    nakkash_machine::threads()
+}
+
+/// Whether [`limit_memory`] set the budget.
+static MEMORY_SET: AtomicBool = AtomicBool::new(false);
+
+/// Holds what renders keep and work to `bytes` from now on, in this
+/// process ([D90]): over it, a render lets kept drawings and the freed
+/// blocks kept for reuse go and draws frames one at a time, and draws the
+/// same pixels. Without it, the budget is the machine's for the threads a
+/// render draws on ([D97], [`nakkash_machine::budget_for`]): a quarter of
+/// its memory at most, and below that 4 GiB or 2 GiB a thread, whichever
+/// is more.
+///
+/// [D90]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D090-a-frame-is-drawn-from-a-plan-that-knows-what-each-drawing-is.md
+/// [D97]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D097-big-blocks-are-kept-in-one-store-inside-the-budget-and-the.md
+pub fn limit_memory(bytes: u64) {
+    MEMORY_SET.store(true, Ordering::Relaxed);
+    nakkash_raster::memory::set_budget(bytes);
+}
+
+/// The machine's memory budget for the threads a render draws on, unless
+/// [`limit_memory`] set one, the memory-pressure probe, and the
+/// allocator's block store wired to the budget ([`crate::blocks`]): set
+/// once, before the first frame is drawn, once the threads are known. A
+/// later [`limit_threads`] sets the budget for its threads again.
+fn memory_ready() {
+    static READY: std::sync::Once = std::sync::Once::new();
+    READY.call_once(|| {
+        budget_follows(threads());
+        nakkash_raster::memory::set_probe(reading);
+        nakkash_raster::memory::set_resident_probe(nakkash_machine::resident);
+        crate::blocks::wire(threads());
+    });
+}
+
+/// Sets the machine's budget for `threads` threads, unless
+/// [`limit_memory`] set one.
+fn budget_follows(threads: usize) {
+    let by_hand = MEMORY_SET.load(Ordering::Relaxed);
+    if let Some(bytes) = default_budget(by_hand, nakkash_machine::memory(), threads) {
+        nakkash_raster::memory::set_budget(bytes);
+    }
+}
+
+/// The budget a render on `threads` threads of a machine with `memory`
+/// gets when none was set `by_hand` ([`nakkash_machine::budget_for`]);
+/// `None` when one was, which stays.
+fn default_budget(by_hand: bool, memory: Option<u64>, threads: usize) -> Option<u64> {
+    (!by_hand).then(|| nakkash_machine::budget_for(memory, threads))
+}
+
+/// The machine's memory pressure and what this process holds resident, as
+/// the rasteriser's budget reads them.
+fn reading() -> nakkash_raster::memory::Reading {
+    use nakkash_raster::memory::Pressure;
+    nakkash_raster::memory::Reading {
+        pressure: match nakkash_machine::pressure() {
+            nakkash_machine::Pressure::Normal => Pressure::Normal,
+            nakkash_machine::Pressure::Warning => Pressure::Warning,
+            nakkash_machine::Pressure::Critical => Pressure::Critical,
+        },
+        resident: nakkash_machine::resident(),
     }
 }
 
 /// How many threads take frames of a render of `frames` frames: one per
 /// processor, or the limit set, no more than there are frames.
 fn workers(frames: usize) -> u32 {
-    let processors = thread::available_parallelism().map_or(1, NonZero::get);
-    threads_for(frames, processors, THREADS.load(Ordering::Relaxed))
+    threads_for(
+        frames,
+        nakkash_machine::default_threads(),
+        nakkash_machine::thread_limit().map_or(0, NonZero::get),
+    )
 }
 
 /// The room on each thread's stack: a frame's layers are drawn by
@@ -959,8 +1184,9 @@ const STACK: usize = 8 << 20;
 /// first time it is needed, and again when the limit changes. `None` where
 /// threads cannot be started, such as WebAssembly without them; a frame is
 /// then drawn on the thread that asks for it.
-fn pool() -> Option<Arc<ThreadPool>> {
+pub(crate) fn pool() -> Option<Arc<ThreadPool>> {
     static POOL: Mutex<Option<(usize, Arc<ThreadPool>)>> = Mutex::new(None);
+    memory_ready();
     let threads = threads();
     let mut pool = POOL.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some((made, pool)) = &*pool
@@ -981,7 +1207,7 @@ fn pool() -> Option<Arc<ThreadPool>> {
 
 /// Runs `work` on the drawing pool, so the rows it splits share the
 /// render's threads: on this thread when it is one of them.
-fn on_pool<R: Send>(work: impl FnOnce() -> R + Send) -> R {
+pub(crate) fn on_pool<R: Send>(work: impl FnOnce() -> R + Send) -> R {
     match pool() {
         Some(pool) if pool.current_thread_index().is_none() => pool.install(work),
         _ => work(),
@@ -996,6 +1222,18 @@ fn threads_for(frames: usize, processors: usize, limit: usize) -> u32 {
         limit => limit,
     };
     threads.min(frames.max(1)) as u32
+}
+
+/// Runs its function when dropped while the thread panics: what a frame
+/// leaves to others when it unwinds instead of ending.
+struct OnUnwind<'a, F: Fn()>(&'a F);
+
+impl<F: Fn()> Drop for OnUnwind<'_, F> {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            (self.0)();
+        }
+    }
 }
 
 /// The frames of [`Session::render_in_order`] drawn ahead of their turn.

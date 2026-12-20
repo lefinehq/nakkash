@@ -1,0 +1,9 @@
+# Build output
+/dist
+/server
+/tmp
+node_modules
+tsconfig.tsbuildinfo
+*.log
+.DS_Store
+src/content/asset-versions.json

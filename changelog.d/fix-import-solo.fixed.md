@@ -1,0 +1,1 @@
+- A soloed layer leaves the other layers of its kind in its composition out, as the source tool does in its final output: the import draws them as with their video switch off instead of reporting solo layers as unsupported.

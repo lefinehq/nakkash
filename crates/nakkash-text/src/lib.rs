@@ -5,8 +5,8 @@
 //! - [`FontSet`] holds the faces text may use. They come from explicit files
 //!   and folders, or the built-in Inter; never from the system or the
 //!   network. A face is found by its PostScript name or by family, weight
-//!   and slant; an import also finds it by the other names its font gives
-//!   it ([`FontSet::named`]).
+//!   and slant ([`FontSet::lookup`] of a [`FontAsk`]); an import also finds
+//!   it by the other names its font gives it ([`FontSet::named`]).
 //! - [`StyledText`] is the input: text split into paragraphs by `\n`, runs of
 //!   [`CharacterStyle`], a [`ParagraphStyle`] per paragraph and a
 //!   [`TextFrame`] (point or box text).
@@ -21,14 +21,17 @@
 //! An import that was not given a font asks [`FontSet::fallback`] for the
 //! face to write in its place, and reports it.
 //!
-//! [D33]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d33-text-is-shaped-from-font-assets
+//! [D33]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D033-text-is-shaped-from-font-assets.md
 
+mod ask;
 mod caps;
 mod class;
 mod fallback;
+mod first;
 mod fit;
 mod font;
 mod layout;
+mod optical;
 mod set;
 mod style;
 mod typeset;
@@ -37,13 +40,15 @@ mod typeset;
 #[path = "../tests/unit/support.rs"]
 mod test_support;
 
+pub use ask::FontAsk;
 pub use class::{Class, Metrics};
-pub use font::{Face, Slant};
-pub use layout::{Glyph, GlyphRun, Line, TextLayout};
+pub use font::{Face, Slant, name_key};
+pub use layout::{Glyph, GlyphRun, Glyphs, Line, TextLayout};
 pub use set::{FontQuery, FontSet};
 pub use style::{
-    AUTO_LEADING, Caps, CharacterStyle, FAUX_BOLD_TRACKING, Fit, Justification, Leading,
-    ParagraphStyle, SMALL_CAPS_SCALE, StyledRun, StyledText, TextFrame,
+    AUTO_LEADING, Caps, CharacterStyle, FAUX_BOLD_TRACKING, Fit, Justification, Kerning, Leading,
+    ParagraphStyle, SMALL_CAPS_SCALE, SUBSCRIPT_SCALE, SUBSCRIPT_SHIFT, SUPERSCRIPT_SCALE,
+    SUPERSCRIPT_SHIFT, Script, StyledRun, StyledText, TextFrame,
 };
 pub use typeset::Typesetter;
 
@@ -51,5 +56,5 @@ pub use typeset::Typesetter;
 /// rasteriser share, from its own vocabulary crate, so the shaper stays
 /// private ([D37]).
 ///
-/// [D37]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d37-engines-stay-behind-our-own-types
+/// [D37]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D037-engines-stay-behind-our-own-types.md
 pub use linebender_resource_handle::FontData;

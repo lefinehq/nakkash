@@ -3,7 +3,7 @@
 //! (`speed(...)`), which holds any ease in the value's own units ([D31]).
 //! Names are shortcuts listed in [`NAMED_CURVES`].
 //!
-//! [D31]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d31-typed-values-and-value-space-keys
+//! [D31]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D031-typed-values-and-value-space-keys.md
 
 use std::fmt;
 use std::str::FromStr;

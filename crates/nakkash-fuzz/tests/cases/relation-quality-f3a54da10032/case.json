@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "relation": {
+      "name": "quality"
+    }
+  },
+  "frames": [
+    4
+  ],
+  "signature": "relation quality",
+  "note": "found by the fuzz loop in case 27: a moving filled star under translucent text drawn `fast` is 3 to 4 levels from `precise` on a few edge px; fixed by D226 (the fast pipeline rounds each product of two 8-bit values to the nearest level, where it rounded every one up)",
+  "reduction": {
+    "tests": 112,
+    "cached": 54,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 0,
+    "rounds": 4,
+    "before": {
+      "nodes": 109,
+      "fields": 71,
+      "bytes": 3213
+    },
+    "after": {
+      "nodes": 6,
+      "fields": 2,
+      "bytes": 191
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 6.602218026
+  }
+}

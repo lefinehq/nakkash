@@ -499,6 +499,74 @@ fn a_collapsed_comp_draws_into_its_canvas_with_its_effects_over_it() {
     assert_eq!(dot.opacity, 0.5);
 }
 
+/// A 200x100 black scene drawing `arm`, a 40x40 composition whose one
+/// layer, a red bar from x 20 to 80, reaches 40 px past its right edge,
+/// at x 60 to 120 of the scene, with `keys` added to its layer.
+fn reaching_arm(keys: &str) -> String {
+    format!(
+        r##"{{"nakkash":1,"size":"200x100","fps":10,"dur":"1s","bg":"#000000",
+        "comps":{{"arm":{{"size":"40x40","dur":"1s","layers":[
+          {{"id":"bar","rect":"60x10","fill":"#FF0000","at":"50 20"}}]}}}},
+        "layers":[{{"id":"a","comp":"arm","at":"60 50"{keys}}}]}}"##
+    )
+}
+
+/// Inside the composition's canvas, and past its right edge.
+const REACH: [(usize, usize); 2] = [(70, 50), (110, 50)];
+
+/// An uncollapsed composition is cut at its canvas; a collapsed one draws
+/// its layers where they land in the canvas it sits in, past its own
+/// canvas's edge, whatever else the layer has (D54, D135).
+#[rstest]
+#[case::uncollapsed("", [[255, 0, 0], [0, 0, 0]])]
+#[case::collapsed(r#","collapse":true"#, [[255, 0, 0], [255, 0, 0]])]
+#[case::with_an_effect(r##","collapse":true,"fx":[{"fill":"#00FF00"}]"##, [[0, 255, 0], [0, 255, 0]])]
+#[case::with_a_blur(r#","collapse":true,"fx":[{"gaussian-blur":1}]"#, [[255, 0, 0], [255, 0, 0]])]
+#[case::in_3d(r#","collapse":true,"3d":true"#, [[255, 0, 0], [255, 0, 0]])]
+#[case::with_a_mask_past_its_canvas(
+    r#","collapse":true,"mask":[{"mask":"M0,0 L200,0 L200,40 L0,40 Z"}]"#,
+    [[255, 0, 0], [255, 0, 0]]
+)]
+#[case::with_a_mask_on_its_canvas(
+    r#","collapse":true,"mask":[{"mask":"M0,0 L40,0 L40,40 L0,40 Z"}]"#,
+    [[255, 0, 0], [0, 0, 0]]
+)]
+fn a_collapsed_comp_draws_past_its_canvas(#[case] keys: &str, #[case] want: [[u8; 3]; 2]) {
+    assert_eq!(colours(&reaching_arm(keys), &REACH), want);
+}
+
+/// A collapsed composition's masks cut its layers in its own coordinates,
+/// where they land, before its effects; its layers are then drawn on their
+/// own, so their blend modes stop at it (D135).
+#[test]
+fn a_collapsed_comps_masks_cut_where_its_layers_land() {
+    let scene = collapsed(true).replace(
+        r#""collapse":true"#,
+        r#""collapse":true,"mask":[{"mask":"M0,0 L20,0 L20,30 L0,30 Z"}]"#,
+    );
+    let session = session(&scene);
+    let state = session.frame(7.0).unwrap();
+    let frame = session.display_list(7.0).unwrap();
+    let layer = only_layer(&frame);
+    assert_eq!(layer.transform, Affine::IDENTITY);
+    assert_eq!(layer.clip, None);
+    assert!(layer.masks.is_empty());
+    assert!(layer.isolate);
+    let [Node::Layer(cut)] = layer.children.as_slice() else {
+        panic!("one cut layer: {:?}", layer.children)
+    };
+    assert_eq!(cut.transform, state.nodes[0].transform);
+    assert_eq!(cut.masks.len(), 1);
+    assert_eq!(cut.clip, None);
+    // Without effects, a mask alone isolates it too.
+    let plain = collapsed(false).replace(
+        r#""collapse":true"#,
+        r#""collapse":true,"mask":[{"mask":"M0,0 L20,0 L20,30 L0,30 Z"}]"#,
+    );
+    assert!(only_layer(&list(&plain, 7.0)).isolate);
+    assert!(!only_layer(&list(&collapsed(false), 7.0)).isolate);
+}
+
 /// What the displacement map of a grey layer reads from `map`, a moved,
 /// scaled and hidden layer of a 40x20 composition holding one square.
 fn read_map(map: &str) -> Node {
@@ -525,6 +593,170 @@ fn an_effect_reads_a_collapsed_comp_as_its_composition() {
     };
     assert_eq!(read.transform, Affine::IDENTITY);
     assert_eq!(read.bounds, Some(Rect::new(0.0, 0.0, 40.0, 20.0)));
+}
+
+/// An 80x80 scene with one shape layer: a black 80x80 square at the
+/// middle, scaled 2 wide and half as tall, with a blur and a mask, and
+/// `keys` added (`collapse`, `3d`).
+fn shape_layer(keys: &str) -> String {
+    format!(
+        r##"{{"nakkash":1,"size":"80x80","fps":10,"dur":"1s","layers":[{{"id":"s",
+        "shapes":[{{"rect":[80,80]}},{{"fill":"#000000"}}],"position":[40,40],"scale":[2,0.5],
+        "rotate":10,"mask":[{{"mask":"M-30,-30 L30,-30 L30,30 Z"}}],
+        "fx":[{{"gaussian-blur":4}}]{keys}}}]}}"##
+    )
+}
+
+#[test]
+fn a_collapsed_shape_layer_runs_its_effects_after_its_transform() {
+    let scene = shape_layer(r#","collapse":true"#);
+    let state = session(&scene).frame(0.0).unwrap();
+    let frame = list(&scene, 0.0);
+    let layer = only_layer(&frame);
+    // Its effects run over the scene's canvas, moved to where its anchor
+    // lands there, and at its scale of 2 by 0.5 their lengths are the
+    // canvas's px: the layer lands first, cut by its masks in its own
+    // coordinates.
+    assert_eq!(layer.transform, Affine::translate((40.0, 40.0)));
+    assert_eq!(layer.projection, None);
+    assert!(layer.masks.is_empty());
+    assert_eq!(layer.effects.len(), 1);
+    let [Node::Layer(landed)] = layer.children.as_slice() else {
+        panic!("one landing layer: {:?}", layer.children)
+    };
+    assert_eq!(layer.transform * landed.transform, state.nodes[0].transform);
+    assert_ne!(landed.transform, Affine::IDENTITY);
+    assert_eq!(landed.masks.len(), 1);
+    assert!(landed.effects.is_empty());
+}
+
+#[test]
+fn an_uncollapsed_or_3d_shape_layer_runs_its_effects_in_its_own_coordinates() {
+    for keys in ["", r#","collapse":true,"3d":true"#] {
+        let frame = list(&shape_layer(keys), 0.0);
+        let layer = only_layer(&frame);
+        assert_eq!(layer.effects.len(), 1, "{keys}");
+        assert_eq!(layer.masks.len(), 1, "{keys}");
+        assert!(
+            layer.transform != Affine::IDENTITY || layer.projection.is_some(),
+            "{keys}: {:?}",
+            layer.transform
+        );
+    }
+}
+
+#[test]
+fn a_collapsed_text_layer_runs_its_effects_after_its_transform() {
+    let scene = r##"{"nakkash":1,"size":"200x100","fps":10,"dur":"1s","layers":[{"id":"t",
+        "text":"Hi","font":"Inter Variable 20","position":[100,50],"scale":[3,1],"collapse":true,
+        "fx":[{"gaussian-blur":4}]}]}"##;
+    let state = session(scene).frame(0.0).unwrap();
+    let frame = list(scene, 0.0);
+    let layer = only_layer(&frame);
+    // Magnified √3 times on the whole, its effects run about where its
+    // anchor lands, their lengths as much longer than the canvas's px.
+    let space =
+        Affine::translate(state.nodes[0].transform.translation()) * Affine::scale(3f64.sqrt());
+    let near = |a: Affine, b: Affine| {
+        (a.as_coeffs().iter().zip(b.as_coeffs())).all(|(x, y)| (x - y).abs() < 1e-9)
+    };
+    assert!(near(layer.transform, space), "{:?}", layer.transform);
+    assert_eq!(layer.effects.len(), 1);
+    let [Node::Layer(landed)] = layer.children.as_slice() else {
+        panic!("one landing layer: {:?}", layer.children)
+    };
+    assert!(near(
+        layer.transform * landed.transform,
+        state.nodes[0].transform
+    ));
+}
+
+/// A collapsed 80x80 scene's black square, scaled `scale`, its drop shadow
+/// cast 10 px right with no softness.
+fn shadowed(scale: f64) -> String {
+    white(&format!(
+        r##"{{"id":"s","shapes":[{{"rect":[10,10]}},{{"fill":"#000000"}}],"position":[30,40],
+        "scale":[{scale},{scale}],"collapse":true,"fx":[{{"drop-shadow":10,"color":"#FF0000",
+        "opacity":1,"direction":90,"softness":0}}]}}"##
+    ))
+}
+
+#[test]
+fn a_collapsed_shape_layers_effect_lengths_grow_with_its_magnification_only() {
+    // At a scale of 2 the 20 px square casts its shadow 20 px right, so its
+    // right edge's shadow reaches past 50; at 0.5 the 5 px square's still
+    // falls 10 px right of it, not 5.
+    let [inside, past] = colours(&shadowed(2.0), &[(45, 40), (55, 40)])
+        .try_into()
+        .unwrap();
+    assert_eq!(inside, RED);
+    assert_eq!(past, RED);
+    let [beside, shadow] = colours(&shadowed(0.5), &[(34, 40), (40, 40)])
+        .try_into()
+        .unwrap();
+    assert_ne!(beside, RED);
+    assert_eq!(shadow, RED);
+}
+
+/// A radial ramp from red at `start` to blue 40 px away, on a black square
+/// layer that fills the 80x80 white scene only when scaled 2 by 0.5.
+fn ramped(collapse: bool) -> String {
+    white(&format!(
+        r##"{{"id":"s","shapes":[{{"rect":[80,160]}},{{"fill":"#000000"}}],"position":[40,40],
+        "scale":[2,0.5],"collapse":{collapse},"fx":[{{"ramp":0,"start":[20,40],"start-color":"#FF0000",
+        "end":[60,40],"end-color":"#0000FF","shape":"radial"}}]}}"##
+    ))
+}
+
+#[test]
+fn a_collapsed_shape_layers_ramp_is_a_circle_about_its_point_in_the_canvas() {
+    // Collapsed, the ramp's start is a point of the canvas, the corner the
+    // pixels (19, 39) to (20, 40) share, all as red as each other, and its
+    // colours are as far round as the canvas measures them, whatever the
+    // layer's uneven scale: 15 px across matches 15 px down.
+    let [at_start, before, across, down] =
+        colours(&ramped(true), &[(20, 40), (19, 39), (35, 40), (20, 55)])
+            .try_into()
+            .unwrap();
+    assert_eq!(at_start, before);
+    assert!(at_start[0] >= 250 && at_start[2] <= 10, "{at_start:?}");
+    assert_eq!(across, down);
+    assert_ne!(across, RED);
+    // In the layer's own coordinates the start lands at (80, 60), off the
+    // point, and the ramp is stretched 4 to 1.
+    let [at_start, across, down] = colours(&ramped(false), &[(20, 40), (35, 40), (20, 55)])
+        .try_into()
+        .unwrap();
+    assert_ne!(at_start, RED);
+    assert_ne!(across, down);
+}
+
+#[test]
+fn an_effect_reads_a_collapsed_shape_layer_as_its_own_drawing() {
+    // As a collapsed composition: read by an effect, the shape layer is
+    // its drawing in its own coordinates, with its effects run there.
+    let scene = |keys: &str| {
+        format!(
+            r##"{{"nakkash":1,"size":"200x100","fps":10,"dur":"1s","layers":[
+            {{"id":"map","shapes":[{{"rect":[20,20]}},{{"fill":"#FFFFFF"}}],"hidden":true,
+            "position":[150,70],"scale":[2,3],"fx":[{{"gaussian-blur":2}}]{keys}}},
+            {{"id":"grey","rect":"200x100","fill":"#808080","fx":[{{"displacement-map":10,"map":"map"}}]}}]}}"##
+        )
+    };
+    let read = |keys: &str| {
+        let frame = list(&scene(keys), 0.0);
+        (**only_layer(&frame).effects[0]
+            .input()
+            .expect("the map's drawing"))
+        .clone()
+    };
+    let collapsed = read(r#","collapse":true"#);
+    assert_eq!(collapsed, read(""));
+    let Node::Layer(read) = &collapsed else {
+        panic!("a layer: {collapsed:?}")
+    };
+    assert_eq!(read.transform, Affine::IDENTITY);
+    assert_eq!(read.effects.len(), 1);
 }
 
 /// What the matte of a 200x100 grey layer reads, with `fx` its effects
@@ -903,7 +1135,7 @@ fn a_collapsed_composition_joins_the_outer_camera() {
     let ContentState::Comp(_, Some(inner)) = &held.content else {
         panic!("a shown composition");
     };
-    let inner = joined(inner, &state.view, held);
+    let inner = joined(inner, Sight::of(&state), held);
     assert_eq!(inner.view, state.view);
     let plane = inner.nodes[0].plane.unwrap();
     // Corner (0, 0) of the card: 10 px left and 5 px up of the
@@ -933,6 +1165,50 @@ fn lit_box(scene: &str) -> (usize, usize, usize, usize) {
         ys[0],
         *ys.last().unwrap() + 1,
     )
+}
+
+/// A 200x100 scene drawing `mid`, a 200x60 collapsed 3D composition laid
+/// 20 px lower than its canvas's middle, whose layers are `mid_layers`;
+/// `inner`, a 200x60 composition, holds a white 20x10 3D card at its
+/// middle.
+fn nested_cards(mid_layers: &str) -> String {
+    format!(
+        r##"{{"nakkash":1,"size":"200x100","fps":10,"dur":"1s","bg":"#000000",
+        "comps":{{
+          "inner":{{"size":"200x60","dur":"1s","layers":[
+            {{"id":"card","rect":"20x10","fill":"#FFFFFF","3d":true,"position":[100,30]}}]}},
+          "mid":{{"size":"200x60","dur":"1s","layers":[{mid_layers}]}}}},
+        "layers":[{{"id":"m","comp":"mid","collapse":true,"3d":true,
+          "anchor":[100,30],"position":[100,70]}}]}}"##
+    )
+}
+
+/// A 3D layer two collapsed compositions deep takes each composition's
+/// move once (D264): the card in `inner`, collapsed into `mid`, draws where
+/// the same card drawn in `mid` itself does, not the outer move lower
+/// again (m604's title, 80 px low under its card's matte).
+#[rstest]
+#[case::flat_inner("")]
+#[case::inner_in_3d(r#","3d":true"#)]
+#[case::inner_moved(r#","3d":true,"anchor":[100,30],"position":[90,20]"#)]
+fn a_3d_layer_in_nested_collapsed_comps_takes_each_move_once(#[case] keys: &str) {
+    let direct = lit_box(&nested_cards(
+        r##"{"id":"card","rect":"20x10","fill":"#FFFFFF","3d":true,"position":[100,30]}"##,
+    ));
+    assert_eq!(direct, (90, 110, 65, 75));
+    let moved = keys.contains("position");
+    let nested = lit_box(&nested_cards(&format!(
+        r#"{{"id":"i","comp":"inner","collapse":true{keys}{}}}"#,
+        match moved {
+            true => "",
+            false => r#","position":[100,30],"anchor":[100,30]"#,
+        }
+    )));
+    let want = match moved {
+        true => (80, 100, 55, 65),
+        false => direct,
+    };
+    assert_eq!(nested, want);
 }
 
 #[test]
@@ -1108,6 +1384,40 @@ fn a_blurred_particles_layer_is_drawn_at_each_moment(#[case] more: &str) {
     );
 }
 
+/// How many moments the shutter of a still text layer "ab" takes at frame
+/// 5, with `keys` after its id, whose animator applies `moves` by an
+/// amount keyed from 1 to 0 over the first second; none when it is drawn
+/// once, its moments all alike ([D211]).
+///
+/// [D211]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D211-motion-blur-blurs-motion-only.md
+fn text_moments(keys: &str, moves: &str) -> Option<usize> {
+    let frame = list(
+        &scene(&format!(
+            r##"{{"id":"t",{keys}"text":"ab","font":"Inter Variable 20","fill":"#FFFFFF","mblur":true,
+              "animate":[{{"animator":[{{"range":"char","anim":{{"amount":"1 -> 0 @0-1s"}}}}],{moves}}}]}}"##
+        )),
+        5.0,
+    );
+    let layer = only_layer(&frame);
+    layer.shutter.then_some(layer.children.len())
+}
+
+/// Animators move a text's glyphs while its layer's box stands still, so
+/// the glyphs' own travel sets how many moments the shutter takes: on a 3D
+/// layer, glyphs an animator flies at the camera grow about the point in
+/// line with it and sweep across the frame, which takes more than the
+/// setting's 16 moments, while glyphs it leaves in place draw alike at
+/// every moment and are drawn once ([D211]).
+///
+/// [D211]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D211-motion-blur-blurs-motion-only.md
+#[test]
+fn glyphs_an_animator_moves_in_depth_take_moments_by_their_own_travel() {
+    let keys = r#""3d":true,"at":"20 50","#;
+    assert_eq!(text_moments(keys, r#""z":0"#), None);
+    let flying = text_moments(keys, r#""z":-300"#);
+    assert!(flying.is_some_and(|n| n > 16), "{flying:?} moments");
+}
+
 /// The lit pixels of `scene` at frame 2, and the brightest red.
 fn lit(scene: &str) -> (usize, u8) {
     let image = session(scene).render(2.0).expect("a frame");
@@ -1129,4 +1439,607 @@ fn a_blurred_particle_streaks_along_its_flight() {
     assert!(sharp <= 30, "{sharp} sharp pixels");
     assert!(blurred >= 3 * sharp, "{blurred} blurred, {sharp} sharp");
     assert!(blurred_peak < sharp_peak, "{blurred_peak} vs {sharp_peak}");
+}
+
+/// The frame `frame` of `scene` drawn at `quality`.
+fn drawn_at(scene: &str, frame: f64, quality: nakkash_raster::Quality) -> nakkash_raster::Image {
+    let options = nakkash_raster::RenderOptions {
+        quality,
+        ..nakkash_raster::RenderOptions::GOLDEN
+    };
+    session(scene).render_with(frame, options).unwrap()
+}
+
+/// Motion blur blurs motion only ([D211]): a layer standing still over the
+/// shutter draws the bits it draws without blur, at either quality. The
+/// cases are the reduced fuzz scenes of the relation `still-blur`: a
+/// translucent shape, whose shares of its opacity summed rounded an edge
+/// px a level off, and a sphere with noise, which drew a new pattern at
+/// each moment.
+///
+/// [D211]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D211-motion-blur-blurs-motion-only.md
+#[rstest]
+#[case::translucent_shape(
+    r##"{"id":"l","shapes":[{"path":"M16.84,15.29 L80.23,8.7 L100.21,22.72 L93.54,37.93 L72.06,9.61 Z"},{"fill":"#FFFFFF","opacity":0.79}]"##,
+    6.0
+)]
+#[case::sphere_with_noise(r##"{"id":"l","sphere":237.85,"fx":[{"add-noise":1}]"##, 0.0)]
+fn a_layer_standing_still_draws_the_same_blurred(#[case] layer: &str, #[case] frame: f64) {
+    let scene = |blur: &str| format!(r#"{{"nakkash":1,"dur":"12f","layers":[{layer}{blur}}}]}}"#);
+    for quality in [
+        nakkash_raster::Quality::Fast,
+        nakkash_raster::Quality::Precise,
+    ] {
+        let sharp = drawn_at(&scene(""), frame, quality);
+        let blurred = drawn_at(&scene(r#","mblur":true"#), frame, quality);
+        assert!(sharp == blurred, "{quality:?}");
+    }
+}
+
+/// One-file finding 1: six cards in `#F1EEE7` (one `#E2583E`), still at
+/// frame 10, under their own `mblur`, a blurred pivot's, or none. Fast
+/// quality drew the blurred ones with each channel rounded up to a
+/// multiple of 16 (`#FFF0F0`, `#F06040`); now each card's centre is its
+/// colour exactly, at either quality.
+#[test]
+fn a_still_blurred_layer_keeps_its_colour_at_fast_quality() {
+    let scene = r##"{"nakkash":1,"size":"400x200","fps":30,"dur":"1s","bg":"#808080","layers":[
+        {"id":"p","pivot":true,"anchor":[0,0],"position":[0,0],"mblur":true},
+        {"id":"a","rect":"90x90","fill":"#F1EEE7","anchor":[0,0],"position":[5,5]},
+        {"id":"b","rect":"90x90","fill":"#F1EEE7","anchor":[0,0],"position":[105,5],"parent":"p"},
+        {"id":"c","rect":"90x90","fill":"#F1EEE7","anchor":[0,0],"position":[205,5],"anim":{"scale-x":[[0,0,"ease-out"],[2,1]]}},
+        {"id":"d","rect":"90x90","fill":"#F1EEE7","anchor":[0,0],"position":[305,5],"parent":"p","anim":{"scale-x":[[0,0,"ease-out"],[2,1]]}},
+        {"id":"e","rect":"90x90","fill":"#F1EEE7","anchor":[0,0],"position":[5,105],"mblur":true},
+        {"id":"f","rect":"90x90","fill":"#E2583E","mblur":true,"anchor":[0,0],"position":[105,105]}]}"##;
+    let cream = [241, 238, 231, 255];
+    let centres = [
+        ((50, 50), cream),
+        ((150, 50), cream),
+        ((250, 50), cream),
+        ((350, 50), cream),
+        ((50, 150), cream),
+        ((150, 150), [226, 88, 62, 255]),
+    ];
+    for quality in [
+        nakkash_raster::Quality::Fast,
+        nakkash_raster::Quality::Precise,
+    ] {
+        let image = drawn_at(scene, 10.0, quality);
+        for ((x, y), colour) in centres {
+            assert_eq!(
+                image.pixel(x, y).unwrap(),
+                colour,
+                "({x}, {y}) at {quality:?}"
+            );
+        }
+    }
+}
+
+/// A moving blurred layer at fast quality is within a level of precise.
+#[test]
+fn a_moving_blurred_layer_at_fast_quality_is_within_a_level_of_precise() {
+    let scene = r##"{"nakkash":1,"size":"200x100","fps":30,"dur":"1s","bg":"#808080","layers":[
+        {"id":"r","rect":"40x40","fill":"#E2583E","mblur":true,"anim":{"x":"20 -> 180 @0-1s"}}]}"##;
+    let fast = drawn_at(scene, 12.0, nakkash_raster::Quality::Fast);
+    let precise = drawn_at(scene, 12.0, nakkash_raster::Quality::Precise);
+    let most = fast
+        .pixels()
+        .iter()
+        .zip(precise.pixels())
+        .map(|(a, b)| a.abs_diff(*b))
+        .max()
+        .unwrap();
+    assert!(most <= 1, "fast is {most} levels off precise");
+}
+
+/// A 30 fps counter keyed "10" at frame 0, "47" at 5 and "93" at 10, under
+/// a pivot with `mblur` (`pivot`) or its own (`own`), the pivot moving by
+/// `anim`.
+fn counter(blur: &str, anim: &str) -> String {
+    let (pivot, own) = match blur {
+        "pivot" => (r#","mblur":true"#, ""),
+        "own" => ("", r#","mblur":true"#),
+        _ => ("", ""),
+    };
+    format!(
+        r##"{{"nakkash":1,"size":"400x200","fps":30,"dur":"20f","bg":"#F1EEE7","layers":[
+            {{"id":"p","pivot":true,"anchor":[0,0],"position":[0,0]{pivot}{anim}}},
+            {{"id":"n","parent":"p","text":"10","font":"Inter Variable 120 800","fill":"#15171C",
+              "at":"200 100"{own},"anim":{{"text":[[0,"10"],[5,"47"],[10,"93"]]}}}}]}}"##
+    )
+}
+
+/// One-file finding 9: keyed words are discrete, so the shutter does not
+/// blend the words before and after a key. At the key's frame, with
+/// nothing moving, the blurred frame is the unblurred one exactly (it
+/// drew both words: 346 colours against 201).
+#[rstest]
+#[case::by_a_pivot("pivot")]
+#[case::by_its_own_blur("own")]
+fn keyed_words_do_not_ghost_through_the_shutter(#[case] blur: &str) {
+    let precise = nakkash_raster::Quality::Precise;
+    let sharp = drawn_at(&counter("none", ""), 5.0, precise);
+    let blurred = drawn_at(&counter(blur, ""), 5.0, precise);
+    assert!(
+        sharp.pixels() == blurred.pixels(),
+        "the blurred frame differs"
+    );
+}
+
+/// Keyed words that move still blur their motion: the moments show the
+/// frame's words where each moment puts them, the same as words keyed
+/// once to those words.
+#[test]
+fn moving_keyed_words_still_blur() {
+    let moving = r#","anim":{"x":"0 -> 120 @0-10f"}"#;
+    let precise = nakkash_raster::Quality::Precise;
+    let keyed = drawn_at(&counter("pivot", moving), 5.0, precise);
+    let sharp = drawn_at(&counter("none", moving), 5.0, precise);
+    let once =
+        counter("pivot", moving).replace(r#"[[0,"10"],[5,"47"],[10,"93"]]"#, r#"[[0,"47"]]"#);
+    let unkeyed = drawn_at(&once, 5.0, precise);
+    assert!(
+        keyed.pixels() != sharp.pixels(),
+        "the moving words did not blur"
+    );
+    assert!(
+        keyed.pixels() == unkeyed.pixels(),
+        "the moments showed other words"
+    );
+}
+
+/// A scene shuttered at its root: a composition and a rect that move, blurred,
+/// a still rect, and a composition that blurs inside by its own shutter.
+const MOMENTS_SCENE: &str = r##"{"nakkash":1,"size":"200x100","fps":10,"dur":"1s","shutter":"180 -90 4",
+  "comps":{
+    "slide":{"size":"60x40","dur":"1s","layers":[
+      {"id":"bar","rect":"20x10","fill":"#FF0000","anim":{"x":"0 -> 40 @0-10f"}}]},
+    "spin":{"size":"60x40","dur":"1s","shutter":"180 -90 4","layers":[
+      {"id":"tick","rect":"20x10","fill":"#00FF00","mblur":true,"anim":{"rotate":"0 -> 90 @0-10f"}}]}},
+  "layers":[
+    {"id":"still","rect":"40x20","fill":"#0000FF"},
+    {"id":"moved","comp":"slide","mblur":true,"anim":{"x":"20 -> 180 @0-10f"}},
+    {"id":"drawn","rect":"30x30","fill":"#FFFFFF","mblur":true,"anim":{"y":"10 -> 90 @0-10f"}},
+    {"id":"inside","comp":"spin","at":"center center"}]}"##;
+
+/// Motion blur evaluates the nodes it blurs, alone: a composition layer
+/// moved as a whole only placed, without its composition, a rect drawn at
+/// each moment in full, a layer inside a composition on that composition's
+/// canvas, and nothing of a layer that does not blur.
+#[test]
+fn moments_evaluate_only_the_nodes_they_blur() {
+    let session = session(MOMENTS_SCENE);
+    let graph = session.graph().expect("graph");
+    let state = session.frame(5.0).expect("frame");
+    let moments = Moments::new(graph);
+    session.list_in(graph, &state, &moments).expect("list");
+    let held = moments.held();
+    let root = |id: &str| graph.root.nodes.iter().position(|n| n.id == id).unwrap();
+    let of = |canvas: Canvas, i: usize| -> Vec<(Need, bool)> {
+        let mut of: Vec<(Need, bool)> = held
+            .iter()
+            .filter(|h| (h.0, h.1) == (canvas, i))
+            .map(|h| (h.2, h.3))
+            .collect();
+        of.dedup();
+        of
+    };
+    assert_eq!(of(Canvas::Root, root("moved")), [(Need::Place, false)]);
+    assert_eq!(of(Canvas::Root, root("drawn")), [(Need::Draw, false)]);
+    assert_eq!(of(Canvas::Comp(1), 0), [(Need::Draw, false)]);
+    let blurred = [
+        (Canvas::Root, root("moved")),
+        (Canvas::Root, root("drawn")),
+        (Canvas::Comp(1), 0),
+    ];
+    assert!(
+        held.iter().all(|h| blurred.contains(&(h.0, h.1))),
+        "only blurred nodes: {held:?}"
+    );
+}
+
+/// A second list of the same frame, made with the same moments, evaluates
+/// nothing more, and is the list made afresh.
+#[test]
+fn a_frame_s_lists_share_its_moments() {
+    let session = session(MOMENTS_SCENE);
+    let graph = session.graph().expect("graph");
+    let state = session.frame(5.0).expect("frame");
+    let moments = Moments::new(graph);
+    let first = session.list_in(graph, &state, &moments).expect("list");
+    let count = moments.held().len();
+    let again = session.list_in(graph, &state, &moments).expect("list");
+    assert_eq!(moments.held().len(), count);
+    assert_eq!(first, again);
+    let afresh = session
+        .list_in(graph, &state, &Moments::new(graph))
+        .expect("list");
+    assert_eq!(first, afresh);
+}
+
+/// How many px of white ink on black the column `x` of `image` holds.
+fn ink_down(image: &nakkash_raster::Image, x: u32) -> f64 {
+    (0..image.height())
+        .map(|y| f64::from(image.pixels()[((y * image.width() + x) * 4) as usize]) / 255.0)
+        .sum()
+}
+
+/// Issue 417: a plane in the scene's 3D space, its line measured on the
+/// screen, is drawn as wide at every distance from a camera that dollies
+/// in on it; measured in the layer's units it widens as the camera nears.
+#[rstest]
+#[case("layer")]
+#[case("screen")]
+fn a_screen_width_holds_as_a_camera_dollies_in(#[case] space: &str) {
+    let scene = format!(
+        r##"{{"nakkash":1,"size":"200x200","fps":10,"dur":"1s","bg":"#000000","layers":[
+        {{"id":"plane","3d":true,"z":0,"at":"100 100","shapes":[
+            {{"path":"M-60,0 L60,0"}},
+            {{"stroke":"#FFFFFF","width":3,"width-space":"{space}"}}]}},
+        {{"id":"cam","camera":true,"position":[100,100],"target":[100,100],
+          "anim":{{"z":"-600 -> -150 @0-9f linear"}}}}]}}"##
+    );
+    let widths: Vec<f64> = [0.0, 4.0, 9.0]
+        .iter()
+        .map(|&f| ink_down(&drawn_at(&scene, f, nakkash_raster::Quality::Precise), 100))
+        .collect();
+    match space {
+        "screen" => {
+            for width in &widths {
+                assert!((width - 3.0).abs() < 0.05, "{widths:?}");
+            }
+        }
+        _ => assert!(widths[2] > 2.0 * widths[0], "{widths:?}"),
+    }
+}
+
+/// Two squares in 3D space, red flat at depth 0 and blue turned about Y
+/// by `turn` degrees through its middle, both centred on the canvas.
+fn crossed(turn: f64, blue_z: f64) -> String {
+    format!(
+        r##"{{"nakkash":1,"size":"400x300","fps":10,"dur":"1s","bg":"#000000","layers":[
+        {{"id":"red","rect":"200x200","fill":"#FF0000","3d":true,"at":"200 150"}},
+        {{"id":"blue","rect":"200x200","fill":"#0000FF","3d":true,"at":"200 150","z":{blue_z},"rotate-y":{turn}}}]}}"##
+    )
+}
+
+/// The red and blue levels of px `(x, y)` of `image`.
+fn red_blue(image: &nakkash_raster::Image, x: u32, y: u32) -> (u8, u8) {
+    let i = ((y * image.width() + x) * 4) as usize;
+    (image.pixels()[i], image.pixels()[i + 2])
+}
+
+/// Issue 418: planes that cross each hide the other on their own side of
+/// the line where they meet, as one group drawn px by px.
+#[test]
+fn crossing_planes_hide_each_other_on_either_side_of_where_they_meet() {
+    let scene = crossed(50.0, 0.0);
+    let state = session(&scene).frame(0.0).expect("a frame");
+    assert_eq!(paint_groups(&state), [vec![0, 1]]);
+    let image = drawn_at(&scene, 0.0, nakkash_raster::Quality::Precise);
+    let (left, right) = (red_blue(&image, 150, 150), red_blue(&image, 250, 150));
+    // One side shows red, the other blue, both opaque.
+    assert!(
+        (left.0 == 255 && right.1 == 255) || (left.1 == 255 && right.0 == 255),
+        "{left:?} {right:?}"
+    );
+}
+
+/// Issue 418: where no planes cross, every node is a group of its own and
+/// the display list holds no crossing group, so it draws as before.
+#[rstest]
+#[case::apart(0.0, -50.0)]
+#[case::turned_but_in_front(30.0, -300.0)]
+fn planes_that_do_not_cross_draw_whole(#[case] turn: f64, #[case] z: f64) {
+    let scene = crossed(turn, z);
+    let state = session(&scene).frame(0.0).expect("a frame");
+    assert!(paint_groups(&state).iter().all(|group| group.len() == 1));
+    let frame = list(&scene, 0.0);
+    assert!(
+        frame
+            .nodes
+            .iter()
+            .all(|node| !matches!(node, Node::Layer(layer) if layer.crossing))
+    );
+}
+
+/// A 3D grey (#808080) plane facing the camera, lit by `lights`, in an
+/// 80x80 black scene, with `keys` added to the plane.
+fn shaded(lights: &str, keys: &str) -> String {
+    format!(
+        r##"{{"nakkash":1,"size":"80x80","fps":10,"dur":"1s","bg":"#000000","layers":[
+            {{"id":"plane","rect":"60x60","fill":"#808080","3d":true{keys}}},
+            {{"id":"flat","rect":"10x10","fill":"#808080","at":"5 5"}}{lights}]}}"##
+    )
+}
+
+#[test]
+fn lights_shade_3d_layers_and_leave_flat_ones_and_unlit_scenes_alone() {
+    let points = [(40, 40), (5, 5)];
+    let unlit = colours(&shaded("", ""), &points);
+    assert_eq!(unlit, [[130, 130, 130], [130, 130, 130]]);
+    // A white ambient light the plane takes whole changes nothing.
+    let ambient = r#",{"id":"fill","light":"ambient"}"#;
+    assert_eq!(colours(&shaded(ambient, ""), &points), unlit);
+    // Half of it, or a coloured one, multiplies the plane, not the flat layer.
+    let half = r##",{"id":"fill","light":"ambient","color":"#FF0000","intensity":0.5}"##;
+    assert_eq!(
+        colours(&shaded(half, ""), &points),
+        [[60, 0, 0], [130, 130, 130]]
+    );
+    // A sun turned 60° from the plane's normal gives it half its colour.
+    let sun = r#",{"id":"sun","light":"directional","rotate-y":60}"#;
+    assert_eq!(colours(&shaded(sun, ""), &points)[0], [60, 60, 60]);
+    // Its material: no diffuse, and the sun leaves it black.
+    assert_eq!(
+        colours(&shaded(sun, r#","diffuse":0"#), &points)[0],
+        [0, 0, 0]
+    );
+}
+
+#[test]
+fn a_hidden_light_or_one_outside_its_span_shades_nothing() {
+    let points = [(40, 40)];
+    let unlit = colours(&shaded("", ""), &points);
+    for light in [
+        r#",{"id":"sun","light":"directional","rotate-y":60,"hidden":true}"#,
+        r#",{"id":"sun","light":"directional","rotate-y":60,"span":"0.5s-1s"}"#,
+    ] {
+        assert_eq!(colours(&shaded(light, ""), &points), unlit, "{light}");
+    }
+}
+
+#[test]
+fn a_collapsed_comps_3d_layers_take_the_lights_of_the_canvas_they_join() {
+    let scene = |inner_light: &str, outer_light: &str| {
+        format!(
+            r##"{{"nakkash":1,"size":"80x80","fps":10,"dur":"1s","bg":"#000000",
+              "comps":{{"card":{{"size":"80x80","dur":"1s","layers":[
+                {{"id":"plane","rect":"60x60","fill":"#808080","3d":true}}{inner_light}]}}}},
+              "layers":[{{"id":"c","comp":"card","collapse":true}}{outer_light}]}}"##
+        )
+    };
+    let sun = r#",{"id":"sun","light":"directional","rotate-y":60}"#;
+    let points = [(40, 40)];
+    // Its own light is left out, as its own camera is; the outer one shades it.
+    assert_eq!(colours(&scene(sun, ""), &points), [[130, 130, 130]]);
+    assert_eq!(colours(&scene("", sun), &points), [[60, 60, 60]]);
+    // Uncollapsed, the composition is drawn under its own lights.
+    let own = scene(sun, "").replace(r#","collapse":true"#, "");
+    assert_eq!(colours(&own, &points), [[60, 60, 60]]);
+}
+
+/// An 80x80 black scene with a red sphere of radius 20 in the middle at
+/// depth 0, and `others` after it.
+fn ball(others: &str) -> String {
+    format!(
+        r##"{{"nakkash":1,"size":"80x80","fps":10,"dur":"1s","bg":"#000000","layers":[
+            {{"id":"ball","sphere":20,"color":"#FF0000","at":"40 40"}}{others}]}}"##
+    )
+}
+
+#[test]
+fn an_unlit_sphere_is_a_disc_of_its_colour_with_a_smooth_edge() {
+    let scene = ball("");
+    assert_eq!(
+        colours(&scene, &[(40, 40), (2, 2)]),
+        [[255, 0, 0], [0, 0, 0]]
+    );
+    let drawn = session(&scene)
+        .render_with(0.0, nakkash_raster::RenderOptions::GOLDEN)
+        .unwrap();
+    // Some px of its edge are covered in part.
+    let partly = drawn
+        .pixels()
+        .chunks(4)
+        .filter(|p| p[0] > 0 && p[0] < 250)
+        .count();
+    assert!(partly > 20, "{partly}");
+}
+
+#[test]
+fn a_lit_sphere_is_shaded_across_its_face() {
+    // A sun from the camera's left: the left of the ball lit, the right dark.
+    let sun = r#",{"id":"sun","light":"directional","rotate-y":60}"#;
+    let [left, middle, right] = colours(&ball(sun), &[(28, 40), (40, 40), (52, 40)])[..] else {
+        panic!("three points");
+    };
+    assert!(
+        left[0] != right[0] && middle[0] > 0,
+        "{left:?} {middle:?} {right:?}"
+    );
+}
+
+#[test]
+fn a_sphere_wholly_on_one_side_of_a_plane_is_ordered_against_it() {
+    let plane = |z: i32| {
+        format!(
+            r##",{{"id":"wall","rect":"80x80","fill":"#00FF00","3d":true,"at":"40 40","z":{z}}}"##
+        )
+    };
+    assert_eq!(painted(&ball(&plane(60))), ["wall", "ball"]);
+    assert_eq!(painted(&ball(&plane(-60))), ["ball", "wall"]);
+    assert_eq!(colours(&ball(&plane(60)), &[(40, 40)]), [[255, 0, 0]]);
+    assert_eq!(colours(&ball(&plane(-60)), &[(40, 40)]), [[0, 255, 0]]);
+}
+
+#[test]
+fn a_plane_through_a_sphere_is_resolved_px_by_px() {
+    // A plane tilted through the ball's centre: nearer than its surface on
+    // one side of the middle, farther on the other.
+    let wall = r##",{"id":"wall","rect":"120x120","fill":"#00FF00","3d":true,"at":"40 40","rotate-x":60}"##;
+    let session = session(&ball(wall));
+    let state = session.frame(0.0).expect("a frame");
+    assert_eq!(paint_groups(&state), [vec![0, 1]]);
+    let [above, middle, below] = colours(&ball(wall), &[(40, 27), (40, 40), (40, 53)])[..] else {
+        panic!("three points");
+    };
+    assert_eq!(
+        middle,
+        [255, 0, 0],
+        "the ball's front is nearer at its centre"
+    );
+    let green = [0, 255, 0];
+    let red = [255, 0, 0];
+    assert!(
+        (above == green && below == red) || (above == red && below == green),
+        "{above:?} {below:?}"
+    );
+}
+
+#[test]
+fn two_spheres_apart_are_ordered_and_two_that_meet_are_one_group() {
+    let small =
+        |z: i32| format!(r##",{{"id":"pea","sphere":8,"color":"#0000FF","at":"40 40","z":{z}}}"##);
+    assert_eq!(painted(&ball(&small(-60))), ["ball", "pea"]);
+    assert_eq!(painted(&ball(&small(60))), ["pea", "ball"]);
+    let session = session(&ball(&small(-20)));
+    let state = session.frame(0.0).expect("a frame");
+    assert_eq!(paint_groups(&state), [vec![0, 1]]);
+    // The pea sticks out of the ball's front.
+    assert_eq!(colours(&ball(&small(-20)), &[(40, 40)]), [[0, 0, 255]]);
+}
+
+/// An 80x80 scene of `bg` with a 3D square of `side` px in the middle,
+/// red, extruded by `solid`'s keys, and `others` after it.
+fn slab(bg: &str, side: u32, solid: &str, others: &str) -> String {
+    let at = 40 - side / 2;
+    format!(
+        r##"{{"nakkash":1,"size":"80x80","fps":10,"dur":"1s","bg":"{bg}","layers":[
+            {{"id":"slab","rect":"{side}x{side}","fill":"#FF0000","3d":true,"at":"{at} {at}"{solid}}}{others}]}}"##
+    )
+}
+
+#[test]
+fn an_extrusion_of_nothing_draws_the_plane_s_own_bytes() {
+    let plane = slab("#000000", 30, r#","rotate-y":30"#, "");
+    let rested = slab("#000000", 30, r#","rotate-y":30,"extrude":0"#, "");
+    let growing = slab(
+        "#000000",
+        30,
+        r#","rotate-y":30,"anim":{"extrude":"0 -> 20 @0.5-1s"}"#,
+        "",
+    );
+    let drawn = |scene: &str| {
+        session(scene)
+            .render_with(0.0, nakkash_raster::RenderOptions::GOLDEN)
+            .unwrap()
+            .pixels()
+            .to_vec()
+    };
+    assert_eq!(drawn(&plane), drawn(&rested));
+    assert_eq!(drawn(&plane), drawn(&growing));
+    // Once it grows, its wall shows beside the plane's outline.
+    let grown = session(&growing)
+        .render_with(9.0, nakkash_raster::RenderOptions::GOLDEN)
+        .unwrap();
+    assert_ne!(drawn(&plane), grown.pixels().to_vec());
+}
+
+#[test]
+fn a_turned_solid_shows_its_wall_and_has_no_seam_inside_its_outline() {
+    let scene = slab(
+        "#00000000",
+        30,
+        r##","extrude":30,"rotate-y":35,"rotate-x":-25,"side":"#0000FF""##,
+        "",
+    );
+    let drawn = session(&scene)
+        .render_with(0.0, nakkash_raster::RenderOptions::GOLDEN)
+        .unwrap();
+    let width = drawn.width() as usize;
+    let pixels = drawn.pixels();
+    let alpha = |x: usize, y: usize| pixels[4 * (y * width + x) + 3];
+    let (mut blue, mut red) = (0, 0);
+    for y in 0..80 {
+        // A convex outline: between its first and last whole px on a row,
+        // every px is whole, the wall's and the front's seam included.
+        let whole: Vec<usize> = (0..80).filter(|&x| alpha(x, y) == 255).collect();
+        if let (Some(&first), Some(&last)) = (whole.first(), whole.last()) {
+            for x in first..=last {
+                assert_eq!(alpha(x, y), 255, "a seam at {x},{y}");
+                let p = &pixels[4 * (y * width + x)..][..3];
+                blue += usize::from(p[2] > 200 && p[0] < 50);
+                red += usize::from(p[0] > 200 && p[2] < 50);
+            }
+        }
+    }
+    assert!(blue > 100 && red > 300, "{blue} wall px, {red} front px");
+}
+
+#[test]
+fn a_solid_is_ordered_against_a_plane_and_lit_on_its_walls() {
+    let wall = |z: i32| {
+        format!(
+            r##",{{"id":"wall","rect":"80x80","fill":"#00FF00","3d":true,"at":"0 0","z":{z}}}"##
+        )
+    };
+    let solid = r#","extrude":20"#;
+    assert_eq!(
+        painted(&slab("#000000", 30, solid, &wall(60))),
+        ["wall", "slab"]
+    );
+    assert_eq!(
+        painted(&slab("#000000", 30, solid, &wall(-60))),
+        ["slab", "wall"]
+    );
+    // A plane through the slab is resolved with it px by px.
+    let session = session(&slab("#000000", 30, solid, &wall(10)));
+    let state = session.frame(0.0).expect("a frame");
+    assert_eq!(paint_groups(&state), [vec![1, 0]]);
+    // A sun from the side shades its front.
+    let sun = r#",{"id":"sun","light":"directional","rotate-y":-70}"#;
+    let turned = r#","extrude":30,"rotate-x":-60"#;
+    let lit = colours(&slab("#000000", 30, turned, sun), &[(30, 40)]);
+    let unlit = colours(&slab("#000000", 30, turned, ""), &[(30, 40)]);
+    assert_ne!(lit, unlit);
+}
+
+#[test]
+fn camera_depth_of_field_blurs_off_focus_planes_and_keeps_focus_plane_sharp() {
+    let scene = |aperture: f64| {
+        format!(
+            r##"{{"nakkash":1,"size":"160x80","fps":10,"dur":"1s","bg":"#000000","layers":[
+                {{"id":"sharp","rect":"40x40","fill":"#FF0000","3d":true,"at":"40 40","z":0}},
+                {{"id":"blurred","rect":"40x40","fill":"#00FF00","3d":true,"at":"120 40","z":600}},
+                {{"id":"cam","camera":true,"zoom":400,"z":-400,"focus-distance":400,"aperture":{aperture},"blur-level":1.5}}
+            ]}}"##
+        )
+    };
+    let with_dof = session(&scene(200.0))
+        .render_with(0.0, nakkash_raster::RenderOptions::GOLDEN)
+        .unwrap();
+    let without_dof = session(&scene(0.0))
+        .render_with(0.0, nakkash_raster::RenderOptions::GOLDEN)
+        .unwrap();
+    let px = |pixels: &[u8], width: usize, x: usize, y: usize| {
+        let i = 4 * (y * width + x);
+        [pixels[i], pixels[i + 1], pixels[i + 2]]
+    };
+    let w = with_dof.width() as usize;
+    // The red card at z = 0 sits right at focus-distance 400 and stays sharp:
+    // outside its right edge (x = 62) stays black in both renders.
+    assert_eq!(px(with_dof.pixels(), w, 62, 40), [0, 0, 0]);
+    assert_eq!(
+        px(with_dof.pixels(), w, 40, 40),
+        px(without_dof.pixels(), w, 40, 40)
+    );
+    // The green card at z = 600 (depth 1000 vs focus 400) spills green outside
+    // its projected boundary only when depth of field is on.
+    let mut spill_with = 0usize;
+    let mut spill_without = 0usize;
+    for y in 0..80 {
+        for x in 80..160 {
+            if px(without_dof.pixels(), w, x, y)[1] == 0 && px(with_dof.pixels(), w, x, y)[1] > 5 {
+                spill_with += 1;
+            }
+            if px(without_dof.pixels(), w, x, y)[1] > 5 && px(with_dof.pixels(), w, x, y)[1] == 0 {
+                spill_without += 1;
+            }
+        }
+    }
+    assert!(
+        spill_with > 100 && spill_without == 0,
+        "expected out-of-focus blur spill (with={spill_with}, without={spill_without})"
+    );
 }

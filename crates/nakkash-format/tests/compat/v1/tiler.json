@@ -1,0 +1,5 @@
+{"nakkash":1,"size":"200x200","fps":30,"dur":"1s","bg":"#101420","layers":[
+{"id":"a","rect":"80x80","fill":"#3B82F6","at":"100 100","fx":[
+  {"tiler":0.5,"center":[40,40],"blend":0.2}
+]}
+]}

@@ -1,0 +1,8 @@
+---
+source: crates/nakkash-eval/src/../tests/unit/compare.rs
+expression: report.text()
+---
+m001 frame 0 shown_mask: A 00000000000000000000000000000006, B 0000000000000000000000000000beef
+m001 frame 0 diff.content.mean: A 0.01 (bits 3f847ae147ae147b), B 0.010000000000000002 (bits 3f847ae147ae147c)
+m002 frames: A 2, B 1
+RESULT: DIFFERENT, 3 differences

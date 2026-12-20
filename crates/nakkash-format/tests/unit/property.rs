@@ -86,6 +86,35 @@ fn rest_comes_from_at_the_box_or_the_row() {
             Value::Number(0.0),
             // Its own time, which a layer that remaps nothing never reads.
             Value::Number(0.0),
+            // The start of the outline it rides.
+            Value::Number(0.0),
+            // A light: white, at full strength, its reach and its cone.
+            Value::Color([1.0; 4]),
+            Value::Number(1.0),
+            Value::Number(500.0),
+            Value::Number(90.0),
+            Value::Number(0.0),
+            // A material that takes its light whole, with no highlight,
+            // rim or bands.
+            Value::Number(1.0),
+            Value::Number(1.0),
+            Value::Number(0.0),
+            Value::Number(32.0),
+            Value::Number(0.0),
+            Value::Number(0.0),
+            Value::Number(2.0),
+            Value::Number(0.0),
+            Value::Number(0.0),
+            // A plane, not a solid: no depth, no bevel, walls that carry
+            // on the front's colours.
+            Value::Number(0.0),
+            Value::Number(0.0),
+            Value::Color([0.0; 4]),
+            // Camera depth of field: default zoom focus, aperture 0 (sharp),
+            // blur level 1.
+            Value::Number(1920.0 * 50.0 / 36.0),
+            Value::Number(0.0),
+            Value::Number(1.0),
         ]
     );
 }
@@ -95,12 +124,47 @@ fn names_list_follows_registry_order() {
     assert_eq!(
         property_names().collect::<Vec<_>>(),
         [
-            "position", "anchor", "scale", "rotate", "opacity", "volume", "z", "anchor-z",
-            "scale-z", "rotate-x", "rotate-y", "orient", "zoom", "target", "target-z", "remap"
+            "position",
+            "anchor",
+            "scale",
+            "rotate",
+            "opacity",
+            "volume",
+            "z",
+            "anchor-z",
+            "scale-z",
+            "rotate-x",
+            "rotate-y",
+            "orient",
+            "zoom",
+            "target",
+            "target-z",
+            "remap",
+            "along-progress",
+            "color",
+            "intensity",
+            "radius",
+            "cone",
+            "cone-feather",
+            "ambient",
+            "diffuse",
+            "specular",
+            "shininess",
+            "metal",
+            "rim",
+            "rim-power",
+            "bands",
+            "band-softness",
+            "extrude",
+            "bevel",
+            "side",
+            "focus-distance",
+            "aperture",
+            "blur-level"
         ]
     );
     assert_eq!(
-        target_names().skip(16).take(6).collect::<Vec<_>>(),
+        target_names().skip(37).take(6).collect::<Vec<_>>(),
         ["x", "y", "anchor-x", "anchor-y", "scale-x", "scale-y"]
     );
 }
@@ -156,4 +220,34 @@ fn scene_format_doc_lists_exactly_the_registry_names() {
         .collect();
     let registry: Vec<&str> = PROPERTIES.iter().map(|p| p.name).collect();
     assert_eq!(documented, registry);
+}
+
+#[test]
+fn a_slant_leans_a_top_forward_and_a_shear_moves_a_right_side_down() {
+    let close = |a: kurbo::Point, b: (f64, f64)| {
+        assert!(
+            (a.x - b.0).abs() < 1e-9 && (a.y - b.1).abs() < 1e-9,
+            "{a:?} {b:?}"
+        );
+    };
+    // 45 degrees: a point 10 px above the axis moves 10 px forward.
+    close(
+        slant(45.0, 0.0) * kurbo::Point::new(0.0, -10.0),
+        (10.0, -10.0),
+    );
+    close(slant(45.0, 0.0) * kurbo::Point::new(10.0, 0.0), (10.0, 0.0));
+    // Turned a quarter, the slant runs down: the right side moves down.
+    close(
+        slant(45.0, 90.0) * kurbo::Point::new(10.0, 0.0),
+        (10.0, 10.0),
+    );
+    close(
+        shear(45.0, 0.0) * kurbo::Point::new(10.0, 0.0),
+        (10.0, 10.0),
+    );
+    close(shear(45.0, 0.0) * kurbo::Point::new(0.0, 10.0), (0.0, 10.0));
+    // Held short of a right angle, so both stay finite.
+    assert!(slant(90.0, 0.0).determinant().is_finite());
+    assert_eq!(shear(89.0, 30.0), shear(85.0, 30.0));
+    assert_eq!(slant(0.0, 30.0), kurbo::Affine::IDENTITY);
 }

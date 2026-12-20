@@ -72,6 +72,43 @@ impl Join {
     }
 }
 
+/// `path` with every closed subpath grown outward by `amount` px, whichever
+/// way it runs, its corners rounded about them: a mask's expansion
+/// ([D204]). Each point of the outline moves the same distance, so an
+/// ellipse grows into a larger ellipse-like outline, not a box. Open
+/// subpaths are left as they are, as a mask fills them closed. A growth of
+/// 0 or less returns the outline unchanged.
+///
+/// [D204]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D204-a-mask-grows-by-the-same-distance-everywhere.md
+pub fn grow_outward(path: &BezPath, amount: f64) -> BezPath {
+    if amount <= 0.0 {
+        return path.clone();
+    }
+    let mut out = BezPath::new();
+    let mut sub = BezPath::new();
+    let flush = |sub: &mut BezPath, out: &mut BezPath| {
+        let one = std::mem::take(sub);
+        if one.elements().is_empty() {
+            return;
+        }
+        // Positive area runs clockwise on a y-down canvas, where `expand`'s
+        // left is outward.
+        let area = kurbo::Shape::area(&one);
+        match area.abs() > EPSILON {
+            true => out.extend(&expand(&one, amount * area.signum(), Join::Round)),
+            false => out.extend(&one),
+        }
+    };
+    for el in path.elements() {
+        if matches!(el, PathEl::MoveTo(_)) {
+            flush(&mut sub, &mut out);
+        }
+        sub.push(*el);
+    }
+    flush(&mut sub, &mut out);
+    out
+}
+
 /// `path` with every subpath moved `amount` to the left of the way it runs.
 pub(crate) fn expand(path: &BezPath, amount: f64, join: Join) -> BezPath {
     if amount == 0.0 {

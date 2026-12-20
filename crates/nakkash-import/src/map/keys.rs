@@ -14,12 +14,21 @@ use crate::model::{Color, Interpolation, Keyframe, Path, Stream, Value, Vertex};
 pub(crate) enum Convert {
     /// A number, as it is.
     Number,
+    /// A light-source angle in degrees counter-clockwise from +X (as layer
+    /// styles store it) to a shadow fall direction in degrees clockwise from
+    /// up (`270 - angle`).
+    LightAngle,
     /// A number in percent, to a fraction.
     Percent,
     /// An 8-bit level, 0 to 255, to a fraction.
     Level,
     /// A number in an effect's own units, times the scene's units per one.
     Times(f64),
+    /// A number in an effect's own units, times this share of the width of
+    /// the layer's effect space, in px: a size the original measures
+    /// against the layer's width. The walk makes it [`Convert::Times`]
+    /// with the width; until then it converts as a number.
+    OfWidth(f64),
     /// A 2D or 3D vector, to a point; a 3D vector's depth is dropped.
     Point,
     /// The third number of a 3D vector, as it is: the depth of a point that
@@ -62,6 +71,7 @@ impl Convert {
     pub(crate) fn factor(self, dim: usize) -> f64 {
         match self {
             Convert::Percent | Convert::PointPercent => 0.01,
+            Convert::LightAngle => -1.0,
             Convert::Level => 1.0 / 255.0,
             Convert::Times(k) => k,
             Convert::Sized { size, .. } => size[dim.min(1)],
@@ -74,6 +84,7 @@ impl Convert {
     pub(crate) fn offset(self, dim: usize) -> f64 {
         match self {
             Convert::Sized { origin, .. } => origin[dim.min(1)],
+            Convert::LightAngle => -270.0,
             _ => 0.0,
         }
     }
@@ -114,6 +125,7 @@ impl Convert {
         match (self, value) {
             (
                 Convert::Number
+                | Convert::LightAngle
                 | Convert::Percent
                 | Convert::Level
                 | Convert::Times(_)
@@ -262,8 +274,44 @@ impl Clock {
 
     /// A time as the scene writes it, in the layer's own seconds.
     pub(super) fn time(self, seconds: f64) -> String {
-        format!("{}s", text(self.local(seconds)))
+        seconds_text(self.local(seconds))
     }
+
+    /// The layer's own time the scene draws at composition time `seconds`,
+    /// by its own clock: where a key must sit for the scene to draw it at
+    /// that time. On a layer that runs forwards it is [`Clock::local`]; on
+    /// one that runs backwards it is a 3000th of a second later than the
+    /// time a stored key at `seconds` keeps.
+    pub(super) fn drawn(self, seconds: f64) -> f64 {
+        (seconds - self.start) / self.stretch
+    }
+}
+
+/// A time in seconds as the scene writes it.
+fn seconds_text(seconds: f64) -> String {
+    format!("{}s", text(seconds))
+}
+
+/// Samples taken at composition `times` (increasing), one value of each of
+/// `channels` at each, on the layer's own clock: the times the scene draws
+/// them at ([`Clock::drawn`]), increasing, and each channel in that order.
+/// On a layer that runs backwards that order is the reverse of the
+/// composition's, so the keys fitted to them follow the layer's own time,
+/// as the scene's keys do.
+pub(super) fn on_layer_clock<T: Clone>(
+    times: &[f64],
+    channels: &[Vec<T>],
+    clock: Clock,
+) -> (Vec<f64>, Vec<Vec<T>>) {
+    let mut layer: Vec<f64> = times.iter().map(|&t| clock.drawn(t)).collect();
+    let mut channels = channels.to_vec();
+    if clock.stretch < 0.0 {
+        layer.reverse();
+        for channel in &mut channels {
+            channel.reverse();
+        }
+    }
+    (layer, channels)
 }
 
 /// A stream as the scene writes it.
@@ -524,20 +572,107 @@ fn spatial_split(
     Some((track(points)?, Some(depth)))
 }
 
+/// Keys of an effect's point that moves along a motion path (its keys
+/// carry spatial tangents). The project keeps the point in fractions of the
+/// layer's effect space and moves it along its bézier path in px, the
+/// tangents scaled as the point is, at the speed its one ease gives times
+/// the space's height ([D231]). Each span that moves is keyed at every frame
+/// of the composition between its keys, from our evaluation of that path,
+/// straight from one to the next; a held span holds. `None` for a value
+/// that is not a point in fractions of a size.
+///
+/// [D231]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D231-an-effect-point-eases-along-its-path.md
+pub(super) fn sized_path(
+    keys: &[Keyframe],
+    convert: Convert,
+    clock: Clock,
+    frame_rate: f64,
+) -> Option<Written> {
+    let Convert::Sized { size, .. } = convert else {
+        return None;
+    };
+    let scale = |numbers: &[f64], by: fn(f64, f64) -> f64| -> Vec<f64> {
+        let at = |d: usize| size[d.min(1)];
+        numbers
+            .iter()
+            .enumerate()
+            .map(|(d, &n)| by(n, at(d)))
+            .collect()
+    };
+    let to_px = |numbers: &[f64]| scale(numbers, |n, s| n * s);
+    let in_px: Vec<Keyframe> = keys
+        .iter()
+        .map(|key| {
+            let mut key = key.clone();
+            key.value = key.value.with_numbers(&to_px(&key.value.numbers()?));
+            if let Some(tangents) = key.spatial.as_mut() {
+                tangents.in_tangent = to_px(&tangents.in_tangent);
+                tangents.out_tangent = to_px(&tangents.out_tangent);
+            }
+            for ease in key.in_ease.iter_mut().chain(&mut key.out_ease) {
+                ease.speed *= size[1];
+            }
+            Some(key)
+        })
+        .collect::<Option<_>>()?;
+    let in_px = Stream::Animated(in_px);
+    let at_frame = |time: f64| {
+        let value = in_px.value_at(time);
+        convert.value(&value.with_numbers(&scale(&value.numbers()?, |n, s| n / s)))
+    };
+    let key = |time: f64, value: Json, curve: Option<Curve>| {
+        let mut object = serde_json::Map::new();
+        object.insert("t".into(), Json::String(clock.time(time)));
+        object.insert("v".into(), value);
+        if let Some(curve) = curve {
+            object.insert("curve".into(), Json::String(curve_text(curve)));
+        }
+        Json::Object(object)
+    };
+    let mut written = Vec::new();
+    for (i, at) in keys.iter().enumerate() {
+        let value = convert.value(&at.value)?;
+        let Some(next) = keys.get(i + 1) else {
+            written.push(key(at.time, value, None));
+            break;
+        };
+        if at.out_interpolation == Interpolation::Hold {
+            written.push(key(at.time, value, Some(Curve::Hold)));
+            continue;
+        }
+        written.push(key(at.time, value, Some(Curve::Linear)));
+        for time in frames_between(at.time, next.time, frame_rate) {
+            written.push(key(time, at_frame(time)?, Some(Curve::Linear)));
+        }
+    }
+    let first = written.first()?.get("v")?.clone();
+    Some(Written::Track {
+        keys: Json::Array(written),
+        first,
+    })
+}
+
 /// The times of a composition's frames strictly between `from` and `to`, in
-/// seconds, at `frame_rate`.
-fn frames_between(from: f64, to: f64, frame_rate: f64) -> impl Iterator<Item = f64> {
+/// seconds, at `frame_rate`, in order from `from` to `to`: falling between
+/// the keys of a layer that runs backwards, whose composition times fall.
+fn frames_between(from: f64, to: f64, frame_rate: f64) -> Vec<f64> {
     let rate = frame_rate.max(1.0);
     // A frame closer to a key than this is the key's own.
     let near = 1e-6;
+    let (lo, hi) = (from.min(to), from.max(to));
     #[expect(clippy::cast_possible_truncation, reason = "frames of a composition")]
     let (first, last) = (
-        (from * rate).floor() as i64 + 1,
-        (to * rate).ceil() as i64 - 1,
+        (lo * rate).floor() as i64 + 1,
+        (hi * rate).ceil() as i64 - 1,
     );
-    (first..=last)
-        .map(move |n| n as f64 / rate)
-        .filter(move |&t| t > from + near && t < to - near)
+    let mut frames: Vec<f64> = (first..=last)
+        .map(|n| n as f64 / rate)
+        .filter(|&t| t > lo + near && t < hi - near)
+        .collect();
+    if to < from {
+        frames.reverse();
+    }
+    frames
 }
 
 /// The curve from `key` to `next` ([`crate::eval::curve`]), one per component
@@ -642,19 +777,18 @@ fn bend(key: &Keyframe, next: &Keyframe, convert: Convert) -> Option<Json> {
 /// scene's cubic in time the fitter's Hermite curve.
 const FITTED_REACH: f64 = 1.0 / 3.0;
 
-/// Channels fitted with shared key times as a scene track. `template` is a
-/// value of the property's kind, which each key's numbers fill; slopes are
-/// per composition second and become speeds per second of the layer's own
-/// time. Each scene component gets the curve of its channel: a point's
-/// first two, a colour's four, a number's one.
+/// Channels fitted with shared key times as a scene track. Their times and
+/// slopes are in the layer's own seconds ([`on_layer_clock`]). `template`
+/// is a value of the property's kind, which each key's numbers fill. Each
+/// scene component gets the curve of its channel: a point's first two, a
+/// colour's four, a number's one.
 pub(super) fn fitted(
     channels: &[nakkash_expr::fit::Fitted],
     template: &Value,
     convert: Convert,
-    clock: Clock,
 ) -> Option<Written> {
     let count = channels.first()?.keys.len();
-    let factor = |dim: usize| convert.factor(dim) * clock.stretch;
+    let factor = |dim: usize| convert.factor(dim);
     let scene_dims = match template {
         Value::Color(_) => 4,
         _ => convert.dims(),
@@ -668,7 +802,7 @@ pub(super) fn fitted(
         let mut object = serde_json::Map::new();
         object.insert(
             "t".into(),
-            Json::String(clock.time(channels[0].keys[k].time)),
+            Json::String(seconds_text(channels[0].keys[k].time)),
         );
         object.insert("v".into(), value);
         if k + 1 < count {
@@ -694,14 +828,14 @@ pub(super) fn fitted(
     })
 }
 
-/// Samples at `times`, one channel per number of `template`'s kind, as a
-/// track keyed at each of them, straight from one to the next.
+/// Samples at `times`, in the layer's own seconds ([`on_layer_clock`]), one
+/// channel per number of `template`'s kind, as a track keyed at each of
+/// them, straight from one to the next.
 pub(super) fn every_frame(
     times: &[f64],
     channels: &[Vec<f64>],
     template: &Value,
     convert: Convert,
-    clock: Clock,
 ) -> Option<Written> {
     let keys: Vec<Json> = times
         .iter()
@@ -712,7 +846,7 @@ pub(super) fn every_frame(
                 .map(|c| c.get(i).copied())
                 .collect::<Option<_>>()?;
             let mut object = serde_json::Map::new();
-            object.insert("t".into(), Json::String(clock.time(time)));
+            object.insert("t".into(), Json::String(seconds_text(time)));
             object.insert("v".into(), convert.value(&template.with_numbers(&numbers))?);
             if i + 1 < times.len() {
                 object.insert("curve".into(), Json::String(curve_text(Curve::Linear)));
@@ -725,6 +859,27 @@ pub(super) fn every_frame(
         keys: Json::Array(keys),
         first,
     })
+}
+
+/// Words sampled at composition `times` (increasing) as the keys of a text
+/// layer's words ([D92]): on the layer's own clock ([`on_layer_clock`]), one
+/// key where the words change and at the first sample, each held to the
+/// next. A paragraph ends at `\n`, as the scene writes it, where the
+/// project writes `\r`.
+///
+/// [D92]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D092-a-text-layer-words-may-be-keyed.md
+pub(super) fn held_words(times: &[f64], words: &[String], clock: Clock) -> Json {
+    let (times, words) = on_layer_clock(times, std::slice::from_ref(&words.to_vec()), clock);
+    let mut keys = Vec::new();
+    let mut last: Option<String> = None;
+    for (&time, written) in times.iter().zip(&words[0]) {
+        let written = written.replace('\r', "\n");
+        if last.as_ref() != Some(&written) {
+            keys.push(json!([seconds_text(time), written]));
+            last = Some(written);
+        }
+    }
+    Json::Array(keys)
 }
 
 #[cfg(test)]

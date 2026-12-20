@@ -2,7 +2,7 @@
 //! steps around them.
 
 use nakkash_raster::kurbo::Affine;
-use nakkash_raster::{Blur, Edges, Glow, GlowComposite, Shadow};
+use nakkash_raster::{Blur, Edges, Glow, GlowBase, GlowComposite, Shadow};
 
 use crate::grid::Grid;
 use crate::kernels::{LINE_GROUP, Params};
@@ -64,19 +64,19 @@ impl Gpu {
     pub(crate) fn glow(&self, batch: &mut Batch<'_>, grid: &mut Grid, glow: &Glow) {
         let count = grid.count();
         let mut light = self.duplicate_grid(batch, grid);
-        let [r, g, b] = glow.luma;
         self.pixel_kernel(
             batch,
             "glow_threshold",
             count,
             |p| {
-                p.u32(0)
+                // `mode` says what the light comes from: 1 the alpha.
+                p.u32(u32::from(glow.based_on == GlowBase::Alpha))
                     .u32(0)
                     .f32(0.0)
                     .f32(glow.threshold)
                     .f32(0.0)
                     .f32(0.0)
-                    .vec4([r, g, b, 0.0])
+                    .vec4([0.0; 4])
             },
             light.buffer(),
             None,

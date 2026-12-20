@@ -7,14 +7,15 @@ use nakkash_format::text::style_key;
 use serde_json::{Map, Value as Json, json};
 
 use super::Walk;
+use super::expressions::BakedText;
 use super::items::{Out, Place};
 use super::keys::{color_json, num};
 use super::report::Fate;
 use super::slots::{Held, address};
 use crate::bake::{Sampled, Samples};
 use crate::model::{
-    BaselineOption, Caps, CharacterStyle, Child, Group, Justification, Kerning, LeadingType,
-    ParagraphStyle, Property, Stream, TextDocument, TextFrame, Value,
+    BaselineOption, Caps, CharacterStyle, Child, ComposedLine, Group, Justification, Kerning,
+    Keyframe, LeadingType, ParagraphStyle, Property, Stream, TextDocument, TextFrame, Value,
 };
 
 /// The match names of a text layer's document and its animators.
@@ -22,6 +23,8 @@ const DOCUMENT: &str = "ADBE Text Document";
 const ANIMATORS: &str = "ADBE Text Animators";
 /// The match name of a text layer's options for the whole text.
 const MORE: &str = "ADBE Text More Options";
+/// The match name of a text layer's options for standing along a mask.
+const PATH_OPTIONS: &str = "ADBE Text Path Options";
 
 /// The codes of the project's anchor grouping, by the scene's `anchor-by`.
 const ANCHORS_BY: [(i64, &str); 4] = [(1, "char"), (2, "word"), (3, "line"), (4, "all")];
@@ -53,6 +56,9 @@ impl Walk<'_> {
             }
             Child::Group(more) if more.match_name == MORE => {
                 self.whole_text(more, out, &place.inside(MORE));
+            }
+            Child::Group(path) if path.match_name == PATH_OPTIONS => {
+                self.text_path(path, out, &place.inside(PATH_OPTIONS));
             }
             Child::Group(other) => self.group(other, &place.inside(&other.match_name)),
         });
@@ -138,6 +144,82 @@ impl Walk<'_> {
         merge_style(out, keys);
     }
 
+    /// The options in `group`, `ADBE Text Path Options`, as the `path`
+    /// keys of the text level ([D302]): the mask its characters stand
+    /// along, by the id the layer's masks give it, whether they run back
+    /// along it, turn square to it or spread across it, and its margins.
+    /// Options with no mask chosen set nothing.
+    ///
+    /// [D302]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D302-text-may-be-set-along-one-of-its-layer-masks.md
+    fn text_path(&mut self, group: &Group, out: &mut Out, place: &Place<'_>) {
+        let mask = group.properties().find_map(|p| match (&p.value, p.hidden) {
+            (Stream::Static(Value::Mask(id)), false) if p.match_name == "ADBE Text Path" => {
+                Some(*id)
+            }
+            _ => None,
+        });
+        let Some(mask) = mask else {
+            return self
+                .mapping
+                .ignore(PATH_OPTIONS, "no mask chosen, so straight lines");
+        };
+        let Some(id) = self.mask_ids.get(&mask).cloned() else {
+            self.mapping.count(PATH_OPTIONS, Fate::Unsupported);
+            return self.mapping.unsupported(
+                &place.at,
+                "text on a path naming a mask its layer does not have",
+            );
+        };
+        self.mapping.count(PATH_OPTIONS, Fate::Mapped);
+        let mut keys = Map::new();
+        keys.insert("path".into(), json!(id));
+        let mut margins = [0.0; 2];
+        for child in &group.children {
+            let Child::Property(property) = child else {
+                if let Child::Group(other) = child {
+                    self.group(other, &place.inside(&other.match_name));
+                }
+                continue;
+            };
+            if property.hidden || property.match_name == "ADBE Text Path" {
+                continue;
+            }
+            let at = place.inside(&property.match_name);
+            let name = property.match_name.as_str();
+            let number = match self.still(property, &at) {
+                Some(Value::Number(n)) => n,
+                _ => {
+                    self.unknown_property(property, &at);
+                    continue;
+                }
+            };
+            let flag = |key: &'static str| (key, json!(number >= 0.5));
+            let (key, json) = match name {
+                "ADBE Text Reverse Path" => flag("path-reverse"),
+                "ADBE Text Perpendicular To Path" => flag("path-perpendicular"),
+                "ADBE Text Force Align Path" => flag("path-force-align"),
+                "ADBE Text First Margin" | "ADBE Text Last Margin" => {
+                    margins[usize::from(name == "ADBE Text Last Margin")] = number;
+                    self.mapping.count(name, Fate::Mapped);
+                    continue;
+                }
+                _ => {
+                    self.unknown_property(property, &at);
+                    continue;
+                }
+            };
+            self.mapping.count(name, Fate::Mapped);
+            if !is_default(key, &json) {
+                keys.insert(key.to_owned(), json);
+            }
+        }
+        let margins = json!([num(margins[0]), num(margins[1])]);
+        if !is_default("path-margins", &margins) {
+            keys.insert("path-margins".into(), margins);
+        }
+        merge_style(out, keys);
+    }
+
     /// The one value `property` holds for the whole text: its own, or what
     /// its expression gives when that is the same at every frame. A value
     /// that changes is reported, and its first is kept.
@@ -179,21 +261,19 @@ impl Walk<'_> {
         first_value(&property.value)
     }
 
-    /// The document of a Source Text property.
+    /// The document of a Source Text property. Words that change over
+    /// time, keyed or from an expression, become held keys of the layer's
+    /// words over the document they start from ([D92]).
+    ///
+    /// [D92]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D092-a-text-layer-words-may-be-keyed.md
     fn document(&mut self, property: &Property, out: &mut Out, place: &Place<'_>) {
         let baked = self.evaluated(property, place);
         let document = match &property.value {
             Stream::Static(Value::Text(document)) => Some(document),
-            Stream::Animated(keys) => {
-                if keys.len() > 1 && baked.is_none() {
-                    self.mapping
-                        .unsupported(&place.at, "keyframed source text (its first text is kept)");
-                }
-                keys.first().and_then(|key| match &key.value {
-                    Value::Text(document) => Some(document),
-                    _ => None,
-                })
-            }
+            Stream::Animated(keys) => keys.first().and_then(|key| match &key.value {
+                Value::Text(document) => Some(document),
+                _ => None,
+            }),
             Stream::Static(_) => None,
         };
         let Some(document) = document else {
@@ -204,8 +284,21 @@ impl Walk<'_> {
         };
         self.mapping.count(DOCUMENT, Fate::Mapped);
         let still = baked.is_none() && matches!(property.value, Stream::Static(_));
-        let set = baked.and_then(|bake| self.baked_document(bake, document, property, place));
-        self.write_document(set.as_ref().unwrap_or(document), out, place);
+        match baked.and_then(|bake| self.baked_document(bake, document, property, place)) {
+            Some(BakedText::Still(set)) => self.write_document(&set, out, place),
+            Some(BakedText::Keyed(keys)) => {
+                self.write_document(document, out, place);
+                out.anim.insert("text".into(), keys);
+            }
+            None => {
+                self.write_document(document, out, place);
+                if let Stream::Animated(keys) = &property.value
+                    && keys.len() > 1
+                {
+                    self.keyed_words(keys, document, out, place);
+                }
+            }
+        }
         // A still text a panel control drives follows its slot.
         if let Some(text) = out.keys.get_mut("text").filter(|_| still)
             && let Some(marked) = self.follow_panel(&Held::Stored(address(property)), text, None)
@@ -214,10 +307,75 @@ impl Walk<'_> {
         }
     }
 
+    /// The keys of a keyed Source Text as held keys of the layer's words,
+    /// at the times the project keeps them ([D92]). Each key's words are set
+    /// in the style of the first key's first characters and paragraph; a
+    /// key whose own style differs is reported, its words kept.
+    ///
+    /// [D92]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D092-a-text-layer-words-may-be-keyed.md
+    fn keyed_words(
+        &mut self,
+        keys: &[Keyframe],
+        first: &TextDocument,
+        out: &mut Out,
+        place: &Place<'_>,
+    ) {
+        let base = first.characters.first().map(|run| &run.style);
+        let paragraph = first.paragraphs.first().map(|run| &run.style);
+        let mut restyled = 0;
+        let mut written = Vec::with_capacity(keys.len());
+        for key in keys {
+            let Value::Text(document) = &key.value else {
+                return self
+                    .mapping
+                    .unsupported(&place.at, "a text document it could not read");
+            };
+            let same = document
+                .characters
+                .iter()
+                .all(|run| Some(&run.style) == base)
+                && document
+                    .paragraphs
+                    .iter()
+                    .all(|run| Some(&run.style) == paragraph);
+            restyled += usize::from(!same);
+            written.push(json!([
+                place.clock.time(key.time),
+                document.text.replace('\r', "\n")
+            ]));
+        }
+        if restyled > 0 {
+            self.mapping.unsupported(
+                &place.at,
+                format!(
+                    "keyed source text whose keys change its style: {} (their words are kept, in the first key's style)",
+                    super::items::plural(restyled, "key")
+                ),
+            );
+        }
+        out.anim.insert("text".into(), Json::Array(written));
+    }
+
     /// Writes `document` into `out`.
     fn write_document(&mut self, document: &TextDocument, out: &mut Out, place: &Place<'_>) {
         out.keys.insert("text".into(), json!(document.text));
-        out.lines = Some(document.lines.clone());
+        // Box text stores its lines from its box's top-left corner
+        // ([evidence B4](https://github.com/lefinehq/nakkash/blob/main/docs/design/aep-evidence.md#the-composed-line-cache)).
+        let (dx, dy) = match document.frame {
+            TextFrame::Box { left, top, .. } => (left, top),
+            TextFrame::Point => (0.0, 0.0),
+        };
+        out.lines = Some(
+            document
+                .lines
+                .iter()
+                .map(|line| ComposedLine {
+                    origin: [line.origin[0] + dx, line.origin[1] + dy],
+                    baseline: line.baseline + dy,
+                    segments: line.segments.clone(),
+                })
+                .collect(),
+        );
         let Some(base) = document.characters.first().map(|run| &run.style) else {
             return;
         };
@@ -225,41 +383,12 @@ impl Walk<'_> {
         self.uses_font(&base.font, &place.at);
         out.keys.insert("fill".into(), fill(base));
         let base_keys = character(base);
-        let mut uses = Vec::new();
         let mut style: Map<String, Json> = base_keys
             .iter()
             .filter(|(name, value)| !is_default(name, value))
             .map(|(name, value)| ((*name).to_owned(), value.clone()))
             .collect();
-        let runs: Vec<Json> = document
-            .characters
-            .iter()
-            .skip(1)
-            .filter_map(|run| {
-                let mut differs: Map<String, Json> = character(&run.style)
-                    .into_iter()
-                    .filter(|(name, value)| base_keys.iter().all(|(n, v)| n != name || v != value))
-                    .map(|(name, value)| (name.to_owned(), value))
-                    .collect();
-                if run.style.font != base.font || run.style.size != base.size {
-                    differs.insert("font".into(), json!(font(&run.style)));
-                    uses.push(&run.style.font);
-                }
-                if fill(&run.style) != fill(base) {
-                    differs.insert("fill".into(), fill(&run.style));
-                }
-                if differs.is_empty() {
-                    return None;
-                }
-                let chars =
-                    |byte: usize| document.text.get(..byte).map_or(0, |s| s.chars().count());
-                differs.insert(
-                    "range".into(),
-                    json!([chars(run.range.start), chars(run.range.end)]),
-                );
-                Some(Json::Object(differs))
-            })
-            .collect();
+        let (runs, uses) = runs(document, base, &base_keys);
         uses.into_iter()
             .for_each(|font| self.uses_font(font, &place.at));
         if !runs.is_empty() {
@@ -299,39 +428,39 @@ impl Walk<'_> {
 
     /// Reports the character and paragraph features the scene has no key for.
     fn unsupported_style(&mut self, document: &TextDocument, place: &Place<'_>) {
-        let mut found: Vec<&str> = Vec::new();
-        document
-            .characters
-            .iter()
-            .map(|run| &run.style)
-            .for_each(|style| {
-                if style.baseline_option != BaselineOption::Normal {
-                    found.push("superscript and subscript");
-                }
-                if style.tsume != 0.0 {
-                    found.push("tsume");
-                }
-                match style.kerning {
-                    Kerning::Optical => {
-                        found.push("optical kerning (the font's kerning pairs are kept)");
-                    }
-                    Kerning::Other(_) => {
-                        found.push("a kerning the scene does not have (the font's is kept)");
-                    }
-                    Kerning::Metrics | Kerning::None => {}
-                }
-            });
-        document.paragraphs.iter().for_each(|run| {
-            if run.style.leading_type != LeadingType::Roman {
-                found.push("leading measured top to top");
-            }
-        });
-        found.sort_unstable();
-        found.dedup();
-        found
+        unsupported_features(document)
             .into_iter()
             .for_each(|what| self.mapping.unsupported(&place.at, what));
     }
+}
+
+/// The character and paragraph features of `document` that the scene has no
+/// key for, sorted and deduplicated.
+fn unsupported_features(document: &TextDocument) -> Vec<&'static str> {
+    let mut found: Vec<&str> = Vec::new();
+    document
+        .characters
+        .iter()
+        .map(|run| &run.style)
+        .for_each(|style| {
+            if let BaselineOption::Other(_) = style.baseline_option {
+                found.push("a baseline option the scene does not have");
+            }
+            if style.tsume != 0.0 {
+                found.push("tsume");
+            }
+            if let Kerning::Other(_) = style.kerning {
+                found.push("a kerning the scene does not have (the font's is kept)");
+            }
+        });
+    document.paragraphs.iter().for_each(|run| {
+        if run.style.leading_type != LeadingType::Roman {
+            found.push("leading measured top to top");
+        }
+    });
+    found.sort_unstable();
+    found.dedup();
+    found
 }
 
 impl Walk<'_> {
@@ -342,6 +471,50 @@ impl Walk<'_> {
             places.push(at.to_owned());
         }
     }
+}
+
+/// The `runs` a document writes after its first, which sets the base
+/// style: each later run that covers at least one character and differs
+/// from the base, with only what differs and its character range. A run
+/// covering no character, such as the one a project keeps for the closing
+/// paragraph break the text drops, styles nothing and is left out. Also
+/// the fonts those runs use.
+fn runs<'d>(
+    document: &'d TextDocument,
+    base: &CharacterStyle,
+    base_keys: &[(&'static str, Json)],
+) -> (Vec<Json>, Vec<&'d String>) {
+    let mut uses = Vec::new();
+    let chars = |byte: usize| document.text.get(..byte).map_or(0, |s| s.chars().count());
+    let runs = document
+        .characters
+        .iter()
+        .skip(1)
+        .filter(|run| !run.range.is_empty())
+        .filter_map(|run| {
+            let mut differs: Map<String, Json> = character(&run.style)
+                .into_iter()
+                .filter(|(name, value)| base_keys.iter().all(|(n, v)| n != name || v != value))
+                .map(|(name, value)| (name.to_owned(), value))
+                .collect();
+            if run.style.font != base.font || run.style.size != base.size {
+                differs.insert("font".into(), json!(font(&run.style)));
+                uses.push(&run.style.font);
+            }
+            if fill(&run.style) != fill(base) {
+                differs.insert("fill".into(), fill(&run.style));
+            }
+            if differs.is_empty() {
+                return None;
+            }
+            differs.insert(
+                "range".into(),
+                json!([chars(run.range.start), chars(run.range.end)]),
+            );
+            Some(Json::Object(differs))
+        })
+        .collect();
+    (runs, uses)
 }
 
 /// Adds `keys` to the layer's `style`, which is written only when it holds a key.
@@ -407,7 +580,8 @@ fn character(style: &CharacterStyle) -> Vec<(&'static str, Json)> {
     keys.push(("vertical-scale", num(style.vertical_scale)));
     let kerning = match style.kerning {
         Kerning::None => "none",
-        Kerning::Metrics | Kerning::Optical | Kerning::Other(_) => "font",
+        Kerning::Optical => "optical",
+        Kerning::Metrics | Kerning::Other(_) => "font",
     };
     keys.push(("kerning", json!(kerning)));
     let leading = if style.auto_leading {
@@ -424,6 +598,12 @@ fn character(style: &CharacterStyle) -> Vec<(&'static str, Json)> {
         Caps::Normal | Caps::Other(_) => "normal",
     };
     keys.push(("caps", json!(caps)));
+    let script = match style.baseline_option {
+        BaselineOption::Superscript => "superscript",
+        BaselineOption::Subscript => "subscript",
+        BaselineOption::Normal | BaselineOption::Other(_) => "normal",
+    };
+    keys.push(("script", json!(script)));
     keys.push(("faux-bold", json!(style.faux_bold)));
     keys.push(("faux-italic", json!(style.faux_italic)));
     keys

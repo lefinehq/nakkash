@@ -1,0 +1,7 @@
+{"nakkash":1,"size":"480x200","fps":24,"dur":"1s","bg":"#FFFFFF",
+"layers":[
+{"id":"start","at":"240 90","text":"WIDEN","font":"Inter Variable 48 700","fill":"#1E3A5F","style":{"align":"center"},
+ "animate":[{"animator":[{"range":"char"}],"track":"around","line-anchor":0,"anim":{"tracking":"0 -> 400 @0-24f"}}]},
+{"id":"third","at":"240 170","text":"WIDEN","font":"Inter Variable 48 700","fill":"#C0392B","style":{"align":"center"},
+ "animate":[{"animator":[{"range":"char"}],"track":"around","tracking":400,"anim":{"line-anchor":"0 -> 1 @0-24f"}}]}
+]}

@@ -2,7 +2,7 @@ Status: Draft · 2026-11-18
 
 # Every template variable
 
-**Goal:** `nakkash import` names, for every `.aep` and `.mogrt` template, the values a designer would vary: its words, its palette, its logo and footage, its timing and its controls, each a slot with a role ([D77](../design/decisions.md#d77-every-imported-template-names-what-a-designer-would-vary)). A variant is then a list of slot values, and `nakkash vary` builds on that list.
+**Goal:** `nakkash import` names, for every `.aep` and `.mogrt` template, the values a designer would vary: its words, its palette, its logo and footage, its timing and its controls, each a slot with a role ([D77](../design/decisions/D077-every-imported-template-names-what-a-designer-would-vary.md)). A variant is then a list of slot values, and `nakkash vary` builds on that list.
 
 ```text
 $ nakkash import intro.aep --comp SHOT02 -o intro.json
@@ -37,7 +37,7 @@ This is the contract `nakkash vary` reads.
 
 ### In the scene
 
-Slots are declared on the scene, so every composition sees them ([D44](../design/decisions.md#d44-slots-are-named-values-that-layers-follow)):
+Slots are declared on the scene, so every composition sees them ([D44](../design/decisions/D044-slots-are-named-values-that-layers-follow.md)):
 
 ```json
 "slots":{
@@ -92,11 +92,11 @@ One entry per slot, as now, with `role` and what the vary command needs to keep 
 - `--coverage` prints, as data with `--json`, the text layers, colours and footage no slot holds: `{"text":[0,12],"colors":[1,18],"media":[0,3]}` (unbound, total) and where each unbound one is.
 - `--verify` prints, for each slot, the change it made, the frame it rendered and how many pixels moved; `--json` gives the same as data, and the command exits 1 when a slot moves none.
 
-A variant is then a list of edits, `$title="SPEED DIGITAL"`, `$accent=#2A9D8F`, `$logo=brand/logo.png`, through the locks as before ([D51](../design/decisions.md#d51-locks-are-refused-in-the-edit)).
+A variant is then a list of edits, `$title="SPEED DIGITAL"`, `$accent=#2A9D8F`, `$logo=brand/logo.png`, through the locks as before ([D51](../design/decisions/D051-locks-are-refused-in-the-edit.md)).
 
 ## How the import finds them
 
-1. **Text.** Each text layer becomes a slot, except a copy of a text already met in the same composition with the same font, which follows that text's slot. The role, in order of strength: a name or `@role` prefix ([D50](../design/decisions.md#d50-roles-name-what-a-masters-layers-do)); the words (`www.`, a domain, `@` and a domain, a phone number, a date, a price, digits alone); the size, the largest text of its composition being its `title` and the next its `subtitle`, a text of several lines its `body`, and a small one its `label`. The fit is measured from the lines the scene's own layout gives the original, so the original never shrinks.
+1. **Text.** Each text layer becomes a slot, except a copy of a text already met in the same composition with the same font, which follows that text's slot. The role, in order of strength: a name or `@role` prefix ([D50](../design/decisions/D050-roles-name-what-a-master-layers-do.md)); the words (`www.`, a domain, `@` and a domain, a phone number, a date, a price, digits alone); the size, the largest text of its composition being its `title` and the next its `subtitle`, a text of several lines its `body`, and a small one its `label`. The fit is measured from the lines the scene's own layout gives the original, so the original never shrinks.
 2. **Colour.** Every colour place the format types as a colour is a use. Uses cluster in OKLab, heaviest first, within 0.04; each use then follows its entry, with its difference. A colour control's slot whose value is in a cluster is that cluster's entry. Naming: the entry of `bg` or of the largest layer at the bottom is `background`; the one most text uses is `text`; the others by weight, `accent` for a chroma above 0.04, else `light`, `dark` or `grey`. The fill of an adjustment layer draws nothing, so it is not a use.
 3. **Media.** Each footage file becomes a slot that each layer drawing it follows; a file the import cannot draw is a slot of `null`. The role: `logo` from the file's, layer's or composition's name (`logo`, `brand`, and a sample logo's name), or from an edit composition; `image` and `video` for footage in an edit composition or named as a placeholder; `texture` for footage blended over others; the kind otherwise.
 4. **Timing.** `duration` from the root's length; `labels` from composition markers within the composition's length, named from the marker's comment, chapter or cue point as a label id (`Logo In` → `logo_in`, a leading digit as `m_3`), or `m1`, `m2` by order; a marker that lasts gives its end too, as `<name>_end`: `"<name>+0.5s"`.

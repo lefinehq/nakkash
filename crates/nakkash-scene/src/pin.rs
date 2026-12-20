@@ -7,7 +7,7 @@
 //! canvas, taken into the pinned layer's own coordinates. Its value then
 //! moves it from there.
 //!
-//! [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+//! [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
 
 use std::fmt;
 
@@ -143,6 +143,24 @@ pub fn effect_box(graph: &SceneGraph, node: &NodeState, around: Rect) -> Rect {
     }
 }
 
+/// Whether `node` runs its effects after its transform, over the canvas it
+/// sits in: a collapsed `comp` layer, in that canvas's coordinates ([D54]),
+/// or a collapsed `shapes` or `text` layer that is flat, its points in that
+/// canvas's px and its lengths scaled by its own magnification ([D120]).
+/// A 3D one runs them in its own coordinates, before its plane, as an
+/// uncollapsed layer does.
+///
+/// [D54]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D054-a-collapsed-composition-draws-into-the-canvas-it-sits-in.md
+/// [D120]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D120-a-collapsed-shape-or-text-layer-runs-its-effects-after-its.md
+pub fn collapses(compiled: &Node, node: &NodeState) -> bool {
+    compiled.collapse
+        && match node.content {
+            ContentState::Comp(..) => true,
+            ContentState::Shapes(_) | ContentState::Text { .. } => node.plane.is_none(),
+            _ => false,
+        }
+}
+
 /// Where node `i` of a composition's nodes lands its anchor on the
 /// composition's canvas: through its parents, and its plane when it is
 /// 3D. `None` when it lands behind the camera.
@@ -195,21 +213,22 @@ impl Back {
     }
 }
 
-/// The corner pins of node `i` of `nodes`, the composition `comp` of
-/// `graph` at one frame, compiled as `compiled`: one for each of its shown
-/// `corner-pin` effects, in order.
-pub(crate) fn pins(
+/// The corner pins of node `i` of the composition `comp` of `graph` at one
+/// frame, compiled as `compiled`: one for each of its shown `corner-pin`
+/// effects, in order. `nodes` gives the state of a node of `comp` at that
+/// frame by its index: node `i` and the nodes its pins rest on.
+pub(crate) fn pins<'a>(
     graph: &SceneGraph,
     comp: &CompGraph,
     compiled: &Node,
-    nodes: &[NodeState],
+    nodes: &dyn Fn(usize) -> &'a NodeState,
     i: usize,
 ) -> Vec<Pin> {
-    let node = &nodes[i];
+    let node = nodes(i);
     let around = Rect::new(0.0, 0.0, comp.width, comp.height);
-    // A collapsed composition runs its effects in the coordinates of the
-    // canvas it draws into, on its canvas where it lands there.
-    let collapsed = compiled.collapse && matches!(node.content, ContentState::Comp(..));
+    // A collapsed layer runs its effects in the coordinates of the canvas
+    // it draws into, on its box where it lands there.
+    let collapsed = collapses(compiled, node);
     let (from, back) = match collapsed {
         true => (
             node.transform
@@ -231,12 +250,12 @@ pub(crate) fn pins(
 
 /// One pin: its rest moved by its values, resting on `pivots`' landings
 /// when it names them.
-fn pin(
+fn pin<'a>(
     fx: usize,
     item: &ItemState,
     from: Rect,
     pivots: Option<[usize; 4]>,
-    nodes: &[NodeState],
+    nodes: &dyn Fn(usize) -> &'a NodeState,
     back: Option<&Back>,
 ) -> Pin {
     let offset = |k: usize| {
@@ -247,7 +266,7 @@ fn pin(
     let mut fault = None;
     if let Some(pivots) = pivots {
         for (k, &source) in pivots.iter().enumerate() {
-            let seen = landing(&nodes[source]).and_then(|p| back?.map(p));
+            let seen = landing(nodes(source)).and_then(|p| back?.map(p));
             match seen {
                 Some(p) => rest[k] = p,
                 None => {
@@ -333,14 +352,14 @@ pub fn quad_fault(q: [Point; 4]) -> Option<Fault> {
 pub(crate) fn of_frame(graph: &SceneGraph, comp: &CompGraph, nodes: &[NodeState]) -> Vec<Vec<Pin>> {
     (0..nodes.len())
         .map(|i| match has_pin(&nodes[i]) {
-            true => pins(graph, comp, &comp.nodes[i], nodes, i),
+            true => pins(graph, comp, &comp.nodes[i], &|k| &nodes[k], i),
             false => Vec::new(),
         })
         .collect()
 }
 
 /// Whether `node` has a corner pin among its effects.
-fn has_pin(node: &NodeState) -> bool {
+pub(crate) fn has_pin(node: &NodeState) -> bool {
     node.fx.iter().any(|item| item.kind.name == CORNER_PIN)
 }
 

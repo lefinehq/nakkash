@@ -3,6 +3,7 @@
 use super::*;
 use crate::Kind;
 use proptest::prelude::*;
+use rstest::rstest;
 
 fn vertex(point: [f64; 2], arriving: [f64; 2], leaving: [f64; 2]) -> Vertex {
     Vertex {
@@ -111,17 +112,6 @@ fn with_components_rejects_a_different_count() {
 }
 
 #[test]
-fn same_shape_needs_the_count_and_the_closure_to_match() {
-    let open: Path = "M0,0 L1,1".parse().unwrap();
-    let other: Path = "M5,5 C1,1 2,2 3,3".parse().unwrap();
-    let closed: Path = "M0,0 L1,1 Z".parse().unwrap();
-    let longer: Path = "M0,0 L1,1 L2,2".parse().unwrap();
-    assert!(open.same_shape(&other));
-    assert!(!open.same_shape(&closed));
-    assert!(!open.same_shape(&longer));
-}
-
-#[test]
 fn errors_say_what_went_wrong() {
     for (text, says) in [
         ("L0,0", "must start with `M x,y`"),
@@ -177,5 +167,109 @@ proptest! {
     fn any_closed_path_round_trips(vertices in prop::collection::vec(any_vertex(), 2..6)) {
         let path = Path::new(true, vertices);
         prop_assert_eq!(path.to_string().parse::<Path>().unwrap(), path);
+    }
+}
+
+/// The numbers of `path`'s vertices, point and handles, for comparing.
+fn numbers(path: &Path) -> Vec<Vertex> {
+    path.vertices().collect()
+}
+
+#[test]
+fn a_closed_path_gains_a_closing_vertex_at_the_start() {
+    let path: Path = "M0,0 C5,0 10,5 10,10 C10,5 5,0 0,0 Z".parse().unwrap();
+    let lined = path.with_vertices(3);
+    assert!(lined.closed());
+    assert_eq!(
+        numbers(&lined),
+        [
+            // The first arrives without a handle; the closing side's
+            // handle arrives at the new vertex on the same point.
+            vertex([0.0, 0.0], [0.0; 2], [5.0, 0.0]),
+            vertex([10.0, 10.0], [0.0, -5.0], [0.0, -5.0]),
+            vertex([0.0, 0.0], [5.0, 0.0], [0.0; 2]),
+        ]
+    );
+}
+
+#[test]
+fn a_closed_path_gains_more_vertices_of_no_length_at_the_start() {
+    let path: Path = "M0,0 L10,0 L10,10 Z".parse().unwrap();
+    let grown = path.with_vertices(6);
+    assert_eq!(grown.len(), 6);
+    assert_eq!(numbers(&grown)[3..], [corner(0.0, 0.0); 3]);
+}
+
+#[test]
+fn an_open_path_gains_vertices_of_no_length_on_its_end() {
+    let path = Path::new(
+        false,
+        [
+            vertex([0.0, 0.0], [0.0; 2], [10.0, 0.0]),
+            // A leaving handle on the last vertex, which no side uses.
+            vertex([100.0, 0.0], [-10.0, 0.0], [30.0, 30.0]),
+        ],
+    );
+    let grown = path.with_vertices(4);
+    assert!(!grown.closed());
+    assert_eq!(
+        numbers(&grown)[1..],
+        [
+            vertex([100.0, 0.0], [-10.0, 0.0], [0.0; 2]),
+            corner(100.0, 0.0),
+            corner(100.0, 0.0),
+        ]
+    );
+}
+
+#[rstest]
+#[case::curved_closing_side("M0,0 C5,0 10,5 10,10 C10,5 5,0 0,0 Z")]
+#[case::straight_closing_side("M0,0 L10,0 L10,10 Z")]
+#[case::one_vertex("M3,4 Z")]
+fn a_closing_vertex_is_the_same_outline_written_the_other_way(#[case] text: &str) {
+    let path: Path = text.parse().unwrap();
+    let lined = path.with_vertices(path.len() + 1);
+    assert_eq!(lined.len(), path.len() + 1);
+    // Written, it is the same sides with one of no length at the start
+    // before the close, and read back it keeps its vertices.
+    let written = lined.to_string();
+    let start = text[1..].split(' ').next().unwrap();
+    let still = format!(" C{start} {start} {start} Z");
+    assert_eq!(written, path.to_string().replace(" Z", &still));
+    assert_eq!(written.parse::<Path>().unwrap(), lined, "{written}");
+}
+
+#[rstest]
+#[case::enough("M0,0 L10,0 L10,10 Z", 3)]
+#[case::more_than_enough("M0,0 L10,0 L10,10", 2)]
+#[case::empty("", 4)]
+fn a_path_with_enough_vertices_or_none_is_left_as_it_is(#[case] text: &str, #[case] count: usize) {
+    let path: Path = text.parse().unwrap();
+    assert_eq!(path.with_vertices(count), path);
+}
+
+proptest! {
+    /// Every vertex a path had keeps its index and point, and the added
+    /// ones sit where the outline ends: on the start of a closed path, on
+    /// the last vertex of an open one.
+    #[test]
+    fn added_vertices_keep_the_old_ones_and_sit_on_the_end(
+        points in proptest::collection::vec((-100.0..100.0f64, -100.0..100.0f64), 1..6),
+        closed in any::<bool>(),
+        extra in 0usize..4,
+    ) {
+        let path = Path::new(closed, points.iter().map(|&(x, y)| corner(x, y)));
+        let grown = path.with_vertices(path.len() + extra);
+        prop_assert_eq!(grown.len(), path.len() + extra);
+        prop_assert_eq!(grown.closed(), closed);
+        let point = |v: Vertex| v.point;
+        let had: Vec<_> = path.vertices().map(point).collect();
+        let now: Vec<_> = grown.vertices().map(point).collect();
+        prop_assert_eq!(&now[..had.len()], &had[..]);
+        let end = match closed {
+            true => had[0],
+            false => had[had.len() - 1],
+        };
+        prop_assert!(now[had.len()..].iter().all(|&p| p == end));
     }
 }

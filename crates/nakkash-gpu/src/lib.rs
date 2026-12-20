@@ -23,26 +23,29 @@
 //! software adapter: a machine without a GPU gets a [`Refusal`] and stays
 //! on the CPU.
 //!
-//! [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d74-an-opt-in-gpu-path-approximates-the-cpu-reference
+//! [D74]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D074-an-opt-in-gpu-path-approximates-the-cpu-reference.md
 
 mod block;
 mod device;
 mod effects;
+mod fault;
 mod grid;
 mod kernels;
 mod mask;
 mod pool;
 mod project;
 mod record;
+mod shade;
 mod tally;
 
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 
 use nakkash_format::{Diagnostic, Kind, Result};
 use nakkash_raster::kurbo::Affine;
+use nakkash_raster::shade::{Lighting, ShadePlan};
 use nakkash_raster::{
-    Accelerator, Amount, BlendMode, Effect, Landing, MaskCoverage, MatteMode, Move, Pixel, Pixels,
-    Resident, Share, Space, Tally, Texels,
+    Accelerator, Amount, BlendMode, DeviceHeld, Effect, Landing, MaskCoverage, MatteMode, Move,
+    Pixel, Pixels, Resident, Share, Space, Tally, Texels,
 };
 
 pub use device::{Adapter, Refusal};
@@ -56,6 +59,14 @@ use tally::Counts;
 /// Bytes in one float pixel.
 const PIXEL_BYTES: u64 = 16;
 
+/// The device budget a GPU is opened with when none is asked for ([D181]):
+/// what frames drawn at once may have it hold, under the 15 GiB of the
+/// smallest card the corpus is drawn on, with room for the driver's own
+/// and the staging belt.
+///
+/// [D181]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D181-gpu-memory-is-held-within-a-device-budget.md
+pub const DEFAULT_BUDGET: u64 = 8 << 30;
+
 /// A GPU the float canvas's work is handed to.
 pub struct Gpu {
     pub(crate) device: wgpu::Device,
@@ -67,6 +78,12 @@ pub struct Gpu {
     pub(crate) counts: Counts,
     /// The work recorded and not yet submitted.
     recorder: Mutex<Recorder>,
+    /// The submission before the last, waited for before the next goes:
+    /// at most two are queued, so what queued work keeps in the device's
+    /// memory stays within two submissions' ([D181]).
+    ///
+    /// [D181]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D181-gpu-memory-is-held-within-a-device-budget.md
+    queued: Mutex<Option<wgpu::SubmissionIndex>>,
     /// `c / 255` for every byte `c`, as the CPU works it out.
     pub(crate) table: wgpu::Buffer,
     /// Bound where a kernel reads nothing.
@@ -80,6 +97,20 @@ impl Gpu {
     /// A [`Refusal`] when there is none, when the only adapter draws in
     /// software, or when it will not open a device.
     pub fn open() -> std::result::Result<Gpu, Refusal> {
+        Gpu::open_within(DEFAULT_BUDGET)
+    }
+
+    /// Opens the best hardware GPU of Metal, Vulkan or DX12, its buffers
+    /// held within `budget` bytes ([D181]). An error the device reports
+    /// is counted ([`Accelerator::faults`]), never a panic ([D182]).
+    ///
+    /// # Errors
+    /// A [`Refusal`] when there is none, when the only adapter draws in
+    /// software, or when it will not open a device.
+    ///
+    /// [D181]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D181-gpu-memory-is-held-within-a-device-budget.md
+    /// [D182]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D182-a-device-error-redraws-the-frame-on-the-cpu.md
+    pub fn open_within(budget: u64) -> std::result::Result<Gpu, Refusal> {
         let opened = device::open()?;
         let device = opened.device;
         let kernels = Kernels::new(&device);
@@ -98,13 +129,25 @@ impl Gpu {
             usage: wgpu::BufferUsages::STORAGE,
             mapped_at_creation: false,
         });
+        // Every error no scope catches is counted, not a panic: the frame
+        // it happened in is drawn again on the CPU ([D182]).
+        let pool = Arc::new(Pool::new(budget));
+        let faults = Arc::clone(pool.faults());
+        device.on_uncaptured_error(Arc::new(move |error: wgpu::Error| faults.note(&error)));
+        let faults = Arc::clone(pool.faults());
+        device.set_device_lost_callback(move |reason, why| {
+            if reason != wgpu::DeviceLostReason::Destroyed {
+                faults.note_words(format!("the device was lost ({why})"));
+            }
+        });
         Ok(Gpu {
             recorder: Mutex::new(Recorder::new(&device)),
+            queued: Mutex::new(None),
             device,
             queue: opened.queue,
             adapter: opened.adapter,
             max_binding: opened.max_binding,
-            pool: Arc::new(Pool::default()),
+            pool,
             kernels,
             counts: Counts::default(),
             table,
@@ -224,7 +267,9 @@ impl Gpu {
         transform: Affine,
     ) -> Grid {
         let out = self.grid(grid.width, grid.height);
-        let [a, b, c, d, e, f] = transform.inverse().as_coeffs().map(|v| v as f32);
+        let back = transform.inverse();
+        let [a, b, c, d, e, f] = back.as_coeffs().map(|v| v as f32);
+        let [across_x, across_y] = nakkash_raster::footprint(back);
         let count = grid.count();
         let (groups, row) = pixel_groups(count);
         let params = Params::new()
@@ -237,7 +282,9 @@ impl Gpu {
             .f32(c)
             .f32(d)
             .f32(e)
-            .f32(f);
+            .f32(f)
+            .u32(across_x)
+            .u32(across_y);
         self.kernels.transform.dispatch(
             &self.device,
             batch.encoder(),
@@ -262,7 +309,8 @@ impl Gpu {
     /// Ends one operation's recording, submitting what is recorded when
     /// it is enough.
     pub(crate) fn finish(&self, mut batch: Batch<'_>) {
-        if batch.done() {
+        // `done` counts the operation whether or not the pool was pressed.
+        if batch.done() | self.pool.pressed() {
             self.flush(batch);
         }
     }
@@ -313,8 +361,17 @@ impl Gpu {
     pub(crate) fn flush(&self, batch: Batch<'_>) -> Option<wgpu::SubmissionIndex> {
         let index = batch.submit(&self.queue)?;
         self.counts.submission();
-        // Lets the staging belt take back what finished submissions read.
-        let _ = self.device.poll(wgpu::PollType::Poll);
+        let before =
+            (self.queued.lock().unwrap_or_else(PoisonError::into_inner)).replace(index.clone());
+        // Waits for the submission before this one, which also lets the
+        // staging belt take back what finished submissions read.
+        let _ = self.device.poll(match before {
+            Some(before) => wgpu::PollType::Wait {
+                submission_index: Some(before),
+                timeout: None,
+            },
+            None => wgpu::PollType::Poll,
+        });
         Some(index)
     }
 
@@ -568,7 +625,28 @@ impl Accelerator for Gpu {
         }
     }
 
+    fn shade(
+        &self,
+        pixels: &mut Resident,
+        lighting: &Lighting,
+        local: Affine,
+        bytes: bool,
+    ) -> Result<()> {
+        // A plane seen edge on keeps its px, as on the CPU; a buffer drawn
+        // in 8 bits is whole levels already.
+        if let Some(plan) = ShadePlan::new(lighting, local) {
+            self.shade_grid(pixels, &plan, bytes);
+        }
+        Ok(())
+    }
+
     fn runs(&self, effect: &Effect) -> bool {
+        if effect.mix() == 0.0 {
+            return true;
+        }
+        if effect.mix() < 1.0 {
+            return false;
+        }
         if effect.movement().is_some() {
             return effect.input().is_none();
         }
@@ -580,6 +658,9 @@ impl Accelerator for Gpu {
     }
 
     fn effect(&self, pixels: &mut Resident, effect: &Effect, space: &Space) -> Result<()> {
+        if effect.mix() == 0.0 {
+            return Ok(());
+        }
         let mut batch = self.batch();
         let grid = grid_mut(pixels);
         match (effect.movement(), effect.plan(space)) {
@@ -621,7 +702,37 @@ impl Accelerator for Gpu {
     }
 
     fn tally(&self) -> Tally {
-        self.counts.tally()
+        let faults = self.pool.faults();
+        Tally {
+            peak_bytes: self.pool.held().peak,
+            faults: faults.count(),
+            first_fault: faults.first(),
+            ..self.counts.tally()
+        }
+    }
+
+    fn faults(&self) -> u64 {
+        self.pool.faults().count()
+    }
+
+    fn redrawn(&self) {
+        self.counts.redrawn();
+    }
+
+    fn held(&self) -> Option<DeviceHeld> {
+        Some(self.pool.held())
+    }
+
+    fn trim(&self, keep: u64) {
+        self.pool.trim(keep);
+    }
+
+    fn frame_start(&self) {
+        pool::frame_start();
+    }
+
+    fn frame_peak(&self) -> u64 {
+        pool::frame_peak()
     }
 }
 

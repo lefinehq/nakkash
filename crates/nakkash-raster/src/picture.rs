@@ -13,7 +13,7 @@
 //! the few nearest and skip the rest, and a large logo drawn small would
 //! come out jagged and shimmering.
 //!
-//! [D37]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d37-engines-stay-behind-our-own-types
+//! [D37]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D037-engines-stay-behind-our-own-types.md
 
 use std::fmt;
 use std::sync::{Arc, OnceLock};
@@ -52,6 +52,24 @@ const FORMATS: &[Format] = &[
     },
 ];
 
+/// Reads a PNG or JPEG file's bytes into straight-alpha pixels, recognised
+/// by how they start: what [`Picture::decode`] paints, for a caller that
+/// reads the pixels themselves (a tracer). PNG keeps its alpha; JPEG is
+/// opaque. Colours are taken as sRGB.
+///
+/// # Errors
+/// An invalid-value diagnostic for bytes of no format the table knows, or
+/// that its decoder rejects.
+pub fn decode_image(bytes: &[u8]) -> Result<Image> {
+    let format = FORMATS
+        .iter()
+        .find(|format| bytes.starts_with(format.signature))
+        .ok_or_else(|| {
+            Diagnostic::new(Kind::Invalid, "a file of no picture format").expected(expected())
+        })?;
+    (format.decode)(bytes)
+}
+
 /// A decoded picture, ready to paint: premultiplied pixels behind a shared
 /// handle, so cloning one, or putting it in many frames' display lists,
 /// copies no pixels.
@@ -68,6 +86,9 @@ struct Levels {
     /// Each half the size of the one before, down to one pixel a side,
     /// made the first time the picture is drawn at under half its size.
     halves: OnceLock<Vec<Arc<Pixmap>>>,
+    /// The hash of its pixels and size, made the first time a frame asks
+    /// what it draws ([`Picture::content_id`]).
+    id: OnceLock<crate::identity::Id>,
 }
 
 impl Picture {
@@ -79,13 +100,7 @@ impl Picture {
     /// or that its decoder rejects, and an out-of-range one for a picture
     /// above 65535 pixels a side.
     pub fn decode(bytes: &[u8]) -> Result<Picture> {
-        let format = FORMATS
-            .iter()
-            .find(|format| bytes.starts_with(format.signature))
-            .ok_or_else(|| {
-                Diagnostic::new(Kind::Invalid, "a file of no picture format").expected(expected())
-            })?;
-        Picture::from_image(&(format.decode)(bytes)?)
+        Picture::from_image(&decode_image(bytes)?)
     }
 
     /// A picture of `image`'s pixels.
@@ -112,7 +127,22 @@ impl Picture {
             levels: Arc::new(Levels {
                 full: Arc::new(pixels),
                 halves: OnceLock::new(),
+                id: OnceLock::new(),
             }),
+        })
+    }
+
+    /// What the picture draws, by a hash of its size and pixels: two
+    /// pictures of the same pixels have the same identity wherever they
+    /// came from, and it is worked out once per picture.
+    pub(crate) fn content_id(&self) -> crate::identity::Id {
+        *self.levels.id.get_or_init(|| {
+            let full = &self.levels.full;
+            let mut h = crate::identity::Hasher::new("picture");
+            h.u32(u32::from(full.width()));
+            h.u32(u32::from(full.height()));
+            h.bytes(full.data_as_u8_slice());
+            h.id()
         })
     }
 

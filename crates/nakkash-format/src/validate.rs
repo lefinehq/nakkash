@@ -2,7 +2,13 @@
 //! turning the document into the typed [`Scene`]. A rule reports its error
 //! without the enclosing path; the caller places it with [`Diagnostic::under`].
 
+mod finish;
 mod item;
+mod light;
+mod ride;
+mod rig;
+mod solid;
+mod sphere;
 mod text;
 
 use std::collections::HashSet;
@@ -21,26 +27,32 @@ use crate::doc::{
     List, Number, Object, OverrideDoc, OverrideEntry, OverridesDoc, PathDoc, Present, PresetDoc,
     PresetsDoc, SceneDoc, Shorthand, StartDoc, TrackDoc, ValueDoc,
 };
+use crate::doc::{KeyForm, RepeatDoc, RepeatObjectDoc, RepeatingDoc};
 use crate::edit_word::NONE;
-use crate::item::{EFFECTS, MASKS, Reads, SHAPES};
+use crate::item::{EFFECTS, FINISH, MASKS, Reads, SHAPES};
 use crate::parse::key::{
-    ADJUST, ANIM, ANIMATE, AT, AUDIO, BG, BLEND, BOX, CAMERA, COLLAPSE, COMP, COMPS, CONTINUOUS,
-    CROP, CUTOUT, DUR, FILL, FIT, FONT, FPS, FX, ID, IMAGE, IN, LABELS, LAYERS, MASK, MATTE,
-    MOTION, NAKKASH, OFFSET, OUT, OVERRIDES, PARAGRAPHS, PARENT, PIVOT, PRESETS, RECT, RUNS,
-    SHAPES as SHAPES_KEY, SHUTTER, SIZE, SPAN, STRETCH, STYLE, TEXT, THREE_D, TRACKS, VIDEO,
-    comp_path, layer_path,
+    ADJUST, ALONG, ANIM, ANIMATE, AT, AUDIO, AUTO_ORIENT, BG, BLEND, BONE, BOX, CAMERA, CHECK,
+    COLLAPSE, COMP, COMPS, CONTINUOUS, CROP, CUTOUT, DUR, FALLOFF, FILL, FINISH as FINISH_KEY, FIT,
+    FONT, FPS, FX, HIDDEN_FROM, ID, IK, IMAGE, IN, LABELS, LAYERS, LIGHT, MASK, MATTE, MOTION,
+    NAKKASH, OFFSET, OUT, OVERRIDES, PARAGRAPHS, PARENT, PIVOT, PRESETS, RECT, RUNS, SEEN_BY,
+    SHAPES as SHAPES_KEY, SHUTTER, SIZE, SPAN, SPHERE, STRETCH, STYLE, TEXT, THREE_D, TRACKS,
+    VIDEO, comp_path, layer_path,
 };
 use crate::parse::layer_keys;
 use crate::preset::{PresetSpec, Start, expand_as_anim, lookup, names};
 use crate::property::{LAYER, Prop, PropertySpec, Registry, Rest, Target};
+use crate::repeat::{Repeat, RepeatSpec};
 use crate::shorthand::{Behaviour, Coord, Font, Position, Shutter};
 use crate::slots::{Declared, Slot};
 use crate::units::{Color, SPAN_EXPECTED, Size, Time, TimeSpan};
 use crate::value::{Value, ValueType};
 use crate::when::{Base, Moment, Moments, add, label_name};
+use strum::VariantNames;
+
 use crate::{
-    Address, AudioContent, BLEND_MODES, CameraContent, Comp, CompContent, Content, Curve,
-    ImageContent, Layer, MediaFit, Scene, Step, VideoContent, fmt_num,
+    Address, AudioContent, AutoOrient, BLEND_MODES, CameraContent, Cameras, CheckRule, Comp,
+    CompContent, Content, Curve, INTENDED, ImageContent, Layer, MediaFit, Scene, Step,
+    VideoContent, fmt_num,
 };
 
 use crate::Place;
@@ -157,7 +169,7 @@ pub(crate) fn scene(
         .iter()
         .zip(&canvases)
         .map(|((id, Object(comp_doc)), canvas)| {
-            listed_comp(canvas, comp_doc, &shared, declared.of_comp(id))
+            listed_comp(canvas, comp_doc, &shared, declared.of_comp(id), |d| d)
                 .map_err(|e| e.under(comp_path(id)))
         })
         .collect::<Result<Vec<_>>>()?;
@@ -184,6 +196,7 @@ pub(crate) fn scene(
     };
     scene.roles = crate::roles::read(doc.roles.as_ref(), &scene)?;
     scene.locks = crate::locks::read(doc.locks.as_ref(), &scene)?;
+    crate::slots::read_looks(doc.looks.as_ref(), declared)?;
     Ok(scene)
 }
 
@@ -214,10 +227,13 @@ fn layers(docs: &LayersDoc, context: &Context) -> Result<Vec<Layer>> {
         "would be its own matte through its mattes",
         "mattes that never lead back to the layer",
     )?;
+    ride::rides(&layers)?;
     inputs(&layers)?;
     outlines(&layers)?;
     pivots(&layers)?;
+    rig::chains(&layers, context)?;
     sounds(&layers)?;
+    seen(&layers)?;
     listens(&layers)?;
     for (layer, Object(doc)) in layers.iter().zip(docs) {
         let Object(written) = &doc.anim;
@@ -263,9 +279,16 @@ fn canvases(docs: &CompsDoc, scene_fps: f64) -> Result<Vec<Canvas>> {
 }
 
 /// One composition under `comps`, with paths relative to it: its background
-/// defaults to clear.
-fn listed_comp(canvas: &Canvas, doc: &CompDoc, shared: &Shared, slots: &[Slot]) -> Result<Comp> {
-    let clock = clock(canvas.fps, &doc.dur, &doc.bg, &doc.shutter, CLEAR)?;
+/// defaults to clear. `at_clock` places an error in its canvas keys, which
+/// an instance puts at the value it gives the slot the key follows.
+fn listed_comp(
+    canvas: &Canvas,
+    doc: &CompDoc,
+    shared: &Shared,
+    slots: &[Slot],
+    at_clock: impl FnOnce(Diagnostic) -> Diagnostic,
+) -> Result<Comp> {
+    let clock = clock(canvas.fps, &doc.dur, &doc.bg, &doc.shutter, CLEAR).map_err(at_clock)?;
     let List(layer_docs) = required(doc.layers.as_ref(), LAYERS, "[]")?;
     comp(
         &canvas.id,
@@ -490,13 +513,18 @@ fn extent(layer: &Layer, context: &Context) -> (Time, Time) {
     }
     let end = match &layer.content {
         Content::Comp(comp) => {
-            let canvas = context
-                .shared
-                .comps
-                .iter()
-                .find(|c| c.id == comp.id)
-                .expect("a composition the layer draws exists");
-            let seconds = canvas.duration.to_frames(canvas.fps) / canvas.fps * layer.stretch.abs();
+            // An instance's length may follow a slot it gives a value of its own.
+            let (duration, fps) = match &comp.instance {
+                Some(drawn) => (drawn.duration, drawn.fps),
+                None => context
+                    .shared
+                    .comps
+                    .iter()
+                    .find(|c| c.id == comp.id)
+                    .map(|canvas| (canvas.duration, canvas.fps))
+                    .expect("a composition the layer draws exists"),
+            };
+            let seconds = duration.to_frames(fps) / fps * layer.stretch.abs();
             add(layer.offset, Time::Seconds(seconds), context.fps)
         }
         _ => context.duration,
@@ -550,9 +578,29 @@ fn layer(doc: &LayerDoc, context: &Context, before: Option<(Time, Time)>) -> Res
     let id = required(doc.id.as_deref(), ID, r#""title""#)?;
     layer_id(id)?;
     let Object(tracks) = &doc.anim;
+    let content = content(doc, context)?;
+    // A text layer's words are keyed in `anim` too, but they are its
+    // content's, not a property's ([D92]).
+    let tracks = match (&content, tracks.contains_key(TEXT)) {
+        (Content::Text(_), true) => {
+            let mut others = tracks.clone();
+            others.shift_remove(TEXT);
+            std::borrow::Cow::Owned(others)
+        }
+        (_, true) => {
+            return Err(Diagnostic::new(
+                Kind::Conflict,
+                "`text` keys the words of a text layer, and this layer draws no text",
+            )
+            .at(TEXT)
+            .under(ANIM)
+            .expected(r#"`anim.text` on a layer with "text""#));
+        }
+        (_, false) => std::borrow::Cow::Borrowed(tracks),
+    };
     let layer = Layer {
         id: id.to_owned(),
-        content: content(doc, context)?,
+        content,
         fill: match &*doc.fill {
             Some(written) => crate::text::color(written).map_err(|e| e.under(FILL))?,
             None => DEFAULT_FILL,
@@ -569,8 +617,9 @@ fn layer(doc: &LayerDoc, context: &Context, before: Option<(Time, Time)>) -> Res
             .as_ref()
             .map(|written| behaviour(written, context.shared.presets, OUT))
             .transpose()?,
-        anim: anim(tracks, &LAYER, context.fps).map_err(|e| e.under(ANIM))?,
+        anim: anim(&tracks, &LAYER, context.fps).map_err(|e| e.under(ANIM))?,
         parent: doc.parent.clone(),
+        ik: optional(doc.ik.as_ref(), IK)?,
         span: optional(doc.span.as_ref(), SPAN)?
             .map(|Moments { start, end }| {
                 Ok::<_, Diagnostic>(TimeSpan {
@@ -597,6 +646,12 @@ fn layer(doc: &LayerDoc, context: &Context, before: Option<(Time, Time)>) -> Res
                 .map_err(|e| e.under(FX))?,
             None => Vec::new(),
         },
+        finish: match &*doc.finish {
+            Some(List(docs)) => item::items(docs, &FINISH, context.fps)
+                .and_then(|finish| item::unique_ids(&finish, "").map(|()| finish))
+                .map_err(|e| e.under(FINISH_KEY))?,
+            None => Vec::new(),
+        },
         adjust: false,
         collapse: doc.collapse.unwrap_or(false),
         hidden: doc.hidden.unwrap_or(false),
@@ -610,13 +665,33 @@ fn layer(doc: &LayerDoc, context: &Context, before: Option<(Time, Time)>) -> Res
         },
         mblur: doc.mblur.unwrap_or(false),
         three_d: doc.three_d.unwrap_or(false),
+        auto_orient: match doc.auto_orient.as_deref() {
+            Some(name) => name.parse().map_err(|_| {
+                Diagnostic::unknown("auto-orient", name, AutoOrient::VARIANTS).at(AUTO_ORIENT)
+            })?,
+            None => AutoOrient::Off,
+        },
+        along: optional(doc.along.as_ref(), ALONG)?,
+        bevel_shape: solid::bevel_shape(doc)?,
+        intended: intended(doc.check.as_ref()).map_err(|e| e.under(CHECK))?,
+        cameras: cameras(doc)?,
     };
     let layer = Layer {
         adjust: adjusts(doc, &layer)?,
-        three_d: layer.three_d || matches!(layer.content, Content::Camera(_)),
+        three_d: layer.three_d
+            || matches!(
+                layer.content,
+                Content::Camera(_) | Content::Light(_) | Content::Sphere
+            ),
         ..layer
     };
+    let layer = sphere::rounded(layer, doc)?;
     depth(&layer, doc)?;
+    light::lit(&layer, doc)?;
+    solid::solid(&layer, doc)?;
+    ride::ride_alone(&layer, doc)?;
+    orients(&layer)?;
+    finish::lands(&layer)?;
     if let Some(span) = layer.span {
         span_runs_forward(span, context.fps).map_err(|e| e.under(SPAN))?;
     }
@@ -663,7 +738,41 @@ fn depth(layer: &Layer, doc: &LayerDoc) -> Result<()> {
         );
         return Err(at(e, prop).expected(r#""3d":true on the layer"#));
     }
-    if !camera && let Some(prop) = Prop::CAMERA.into_iter().find(|&p| used(p)) {
+    // An animator's depth moves its parts out of a 3D layer's plane
+    // (per-character 3D); a flat layer has no depth to move them in.
+    if let Content::Text(text) = &layer.content
+        && !layer.three_d
+    {
+        let z = crate::item::props::ANIMATOR_Z;
+        let deep = |a: &crate::item::Item| {
+            a.value(z).is_some() || a.anim.iter().any(|track| track.target.prop == z)
+        };
+        if let Some(i) = text.animators.iter().position(deep) {
+            let e = Diagnostic::new(
+                Kind::Invalid,
+                format!(
+                    "`z` moves a text animator's parts in depth, and `{}` is flat",
+                    layer.id
+                ),
+            );
+            let animator = format!("{ANIMATE}[{i}]");
+            let e = match text.animators[i].value(z) {
+                Some(_) => e.at(z.name()).under(animator),
+                None => e.at(z.name()).under(ANIM).under(animator),
+            };
+            return Err(e.expected(r#""3d":true on the layer"#));
+        }
+    }
+    // A light that aims takes a camera's aim; which lights do,
+    // `light::lit` says.
+    let light = matches!(layer.content, Content::Light(_));
+    let camera_only = |p: &Prop| !(light && Prop::AIM.contains(p));
+    if !camera
+        && let Some(prop) = Prop::CAMERA
+            .into_iter()
+            .filter(camera_only)
+            .find(|&p| used(p))
+    {
         let e = Diagnostic::new(
             Kind::Invalid,
             format!(
@@ -679,7 +788,195 @@ fn depth(layer: &Layer, doc: &LayerDoc) -> Result<()> {
             .at(THREE_D)
             .expected("`3d` left out on a camera"));
     }
+    if light && *doc.three_d == Some(false) {
+        return Err(Diagnostic::new(Kind::Conflict, "a light is always 3D")
+            .at(THREE_D)
+            .expected("`3d` left out on a light"));
+    }
     Ok(())
+}
+
+/// How a layer's `check` is written.
+const CHECK_FORM: &str =
+    r#"an object of check rules, each "intended", e.g. {"offscreen":"intended"}"#;
+
+/// Reads a layer's `check` ([D132]): the rules it breaks on purpose, in
+/// [`CheckRule`] order, each once.
+///
+/// [D132]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D132-check-measures-what-can-show-tells-copies-once-and-skips.md
+fn intended(check: Option<&serde_json::Value>) -> Result<Vec<CheckRule>> {
+    let Some(check) = check else {
+        return Ok(Vec::new());
+    };
+    let serde_json::Value::Object(rules) = check else {
+        return Err(
+            Diagnostic::new(Kind::WrongType, "`check` is not an object").expected(CHECK_FORM)
+        );
+    };
+    let mut intended = Vec::with_capacity(rules.len());
+    for (name, intent) in rules {
+        let rule: CheckRule = name.parse().map_err(|_| {
+            Diagnostic::unknown("check rule", name, CheckRule::VARIANTS).at(name.as_str())
+        })?;
+        if intent.as_str() != Some(INTENDED) {
+            let written = intent
+                .as_str()
+                .map_or_else(|| intent.to_string(), str::to_owned);
+            return Err(Diagnostic::unknown("intent", written, [INTENDED]).at(name.as_str()));
+        }
+        intended.push(rule);
+    }
+    intended.sort_unstable();
+    Ok(intended)
+}
+
+/// How `seen-by` and `hidden-from` are written.
+const CAMERAS_FORM: &str = r#"a list of camera layer ids of the same list, e.g. ["top"]"#;
+
+/// Reads a layer's `seen-by` or `hidden-from` ([D133]): one of them, a
+/// list of ids, each once. That they name cameras of the list is
+/// [`seen`]'s to check.
+///
+/// [D133]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D133-a-layer-may-be-seen-through-some-cameras-only.md
+fn cameras(doc: &LayerDoc) -> Result<Cameras> {
+    let ids = |key: &str, value: &serde_json::Value| -> Result<Vec<String>> {
+        let wrong = || {
+            Diagnostic::new(
+                Kind::WrongType,
+                format!("`{key}` is not a list of layer ids"),
+            )
+            .at(key)
+            .expected(CAMERAS_FORM)
+        };
+        let list = value
+            .as_array()
+            .filter(|l| !l.is_empty())
+            .ok_or_else(wrong)?;
+        let mut ids: Vec<String> = Vec::with_capacity(list.len());
+        for id in list {
+            let id = id.as_str().ok_or_else(wrong)?;
+            if ids.iter().any(|seen| seen == id) {
+                return Err(
+                    Diagnostic::new(Kind::Invalid, format!("`{key}` names `{id}` twice"))
+                        .at(key)
+                        .expected("each camera once"),
+                );
+            }
+            ids.push(id.to_owned());
+        }
+        Ok(ids)
+    };
+    match (doc.seen_by.as_ref(), doc.hidden_from.as_ref()) {
+        (Some(_), Some(_)) => Err(Diagnostic::new(
+            Kind::Conflict,
+            "`seen-by` and `hidden-from` both say which cameras see the layer",
+        )
+        .at(HIDDEN_FROM)
+        .expected(r#"one of them: "seen-by" for the cameras it shows in, "hidden-from" for those it does not"#)),
+        (Some(only), None) => ids(SEEN_BY, only).map(Cameras::Only),
+        (None, Some(except)) => ids(HIDDEN_FROM, except).map(Cameras::Except),
+        (None, None) => Ok(Cameras::All),
+    }
+}
+
+/// Every camera a layer of `layers` names in `seen-by` or `hidden-from`
+/// is a camera layer of the list ([D133]), and the layer is one that is
+/// seen: not a camera, whose view picks the camera, nor an audio layer,
+/// which draws nothing.
+///
+/// [D133]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D133-a-layer-may-be-seen-through-some-cameras-only.md
+fn seen(layers: &[Layer]) -> Result<()> {
+    let is_camera = |layer: &Layer| matches!(layer.content, Content::Camera(_));
+    for layer in layers {
+        let key = match &layer.cameras {
+            Cameras::All => continue,
+            Cameras::Only(_) => SEEN_BY,
+            Cameras::Except(_) => HIDDEN_FROM,
+        };
+        let place = |d: Diagnostic| d.at(key).under(Place::of_layer(&layer.id));
+        let unseen = match &layer.content {
+            Content::Camera(_) => Some("a camera picks the view, so it is not seen through one"),
+            Content::Audio(_) => Some("an audio layer draws nothing to be seen"),
+            _ => None,
+        };
+        if let Some(why) = unseen {
+            return Err(place(
+                Diagnostic::new(Kind::Conflict, format!("`{}`: {why}", layer.id))
+                    .expected(format!("`{key}` on a layer that draws")),
+            ));
+        }
+        for id in layer.cameras.named() {
+            match layers.iter().find(|l| &l.id == id) {
+                Some(camera) if is_camera(camera) => {}
+                Some(_) => {
+                    return Err(place(
+                        Diagnostic::new(Kind::Invalid, format!("`{id}` is not a camera"))
+                            .expected(CAMERAS_FORM),
+                    ));
+                }
+                None => {
+                    let cameras: Vec<&str> = layers
+                        .iter()
+                        .filter(|l| is_camera(l))
+                        .map(|l| l.id.as_str())
+                        .collect();
+                    let unknown = match cameras.is_empty() {
+                        true => {
+                            Diagnostic::new(Kind::UnknownName, format!("unknown camera `{id}`"))
+                                .expected("a camera layer of the same list, which has none")
+                        }
+                        false => Diagnostic::unknown("camera", id, cameras),
+                    };
+                    return Err(place(unknown));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Whether `layer` can turn as its `auto-orient` says ([D129]): towards
+/// the camera only as a plane in 3D space other than a camera, and along
+/// its path only as a camera that does not look at a `target`.
+///
+/// [D129]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D129-a-layer-may-turn-by-itself-along-its-path-or-to-face-the.md
+fn orients(layer: &Layer) -> Result<()> {
+    let conflict = |message: String, expected: &'static str| {
+        Err(Diagnostic::new(Kind::Conflict, message)
+            .at(AUTO_ORIENT)
+            .expected(expected))
+    };
+    match (layer.auto_orient, &layer.content) {
+        (AutoOrient::Camera, Content::Camera(_)) => conflict(
+            format!(
+                "`{}` is a camera, which cannot turn to face itself",
+                layer.id
+            ),
+            r#""auto-orient":"path" or "off" on a camera"#,
+        ),
+        (AutoOrient::Camera, _) if !layer.three_d => conflict(
+            format!(
+                "`auto-orient` `camera` turns a plane in 3D space, and `{}` is flat",
+                layer.id
+            ),
+            r#""3d":true on the layer"#,
+        ),
+        (AutoOrient::Path, Content::Camera(camera)) if camera.aim => conflict(
+            format!(
+                "`{}` looks at its `target`, so it cannot also turn along its path",
+                layer.id
+            ),
+            "either `target` or `\"auto-orient\":\"path\"` on a camera",
+        ),
+        (AutoOrient::Path, Content::Light(light)) if light.aim => conflict(
+            format!(
+                "`{}` shines towards its `target`, so it cannot also turn along its path",
+                layer.id
+            ),
+            "either `target` or `\"auto-orient\":\"path\"` on a light",
+        ),
+        _ => Ok(()),
+    }
 }
 
 /// Whether `layer` applies its effects to what is below it: a filter layer
@@ -708,7 +1005,7 @@ fn adjusts(doc: &LayerDoc, layer: &Layer) -> Result<bool> {
 
 /// The layer properties an entrance can move text parts by: those a text
 /// animator has under the same name and meaning.
-pub(crate) const PART_PROPS: [&str; 4] = ["position", "scale", "rotate", "opacity"];
+pub const PART_PROPS: [&str; 4] = ["position", "scale", "rotate", "opacity"];
 
 /// Checks an entrance that moves the parts of a text: the layer must be
 /// text, and its preset may move only what a text animator can.
@@ -913,8 +1210,11 @@ fn listens(layers: &[Layer]) -> Result<()> {
             .iter()
             .map(|track| (format!("{ANIM}.{}", track.target.name()), track))
             .collect();
-        let mut lists: Vec<(String, &[crate::Item])> =
-            vec![("fx".into(), &layer.fx), ("mask".into(), &layer.mask)];
+        let mut lists: Vec<(String, &[crate::Item])> = vec![
+            (FX.into(), &layer.fx),
+            (MASK.into(), &layer.mask),
+            (FINISH_KEY.into(), &layer.finish),
+        ];
         match &layer.content {
             Content::Shapes(items) => lists.push(("shapes".into(), items)),
             Content::Text(text) => lists.push(("animate".into(), &text.animators)),
@@ -960,7 +1260,7 @@ fn listens(layers: &[Layer]) -> Result<()> {
 /// Every layer a corner pin's corners rest on ([D89]) is another layer of
 /// the same list.
 ///
-/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions.md#d89-a-corner-pin-lays-its-layers-plane-through-a-homography
+/// [D89]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D089-a-corner-pin-lays-its-layer-plane-through-a-homography.md
 fn pivots(layers: &[Layer]) -> Result<()> {
     for layer in layers {
         for (i, item) in layer.fx.iter().enumerate() {
@@ -1000,9 +1300,26 @@ fn pivots(layers: &[Layer]) -> Result<()> {
     Ok(())
 }
 
-/// Every mask an effect follows (its outline) is one of its own layer's.
+/// Every mask an effect follows (its outline), and the mask a text stands
+/// along (its `path`), is one of its own layer's.
 fn outlines(layers: &[Layer]) -> Result<()> {
     for layer in layers {
+        if let Content::Text(text) = &layer.content
+            && let Some(id) = text.whole.path.mask.as_deref()
+        {
+            let ids: Vec<&str> = layer.mask.iter().filter_map(|m| m.id.as_deref()).collect();
+            if !ids.contains(&id) {
+                let unknown = Diagnostic::unknown("mask id", id, &ids);
+                let unknown = match ids.is_empty() {
+                    true => unknown.expected("the id of one of the layer's own masks"),
+                    false => unknown,
+                };
+                return Err(unknown
+                    .at("path")
+                    .under("style")
+                    .under(Place::of_layer(&layer.id)));
+            }
+        }
         for (i, item) in layer.fx.iter().enumerate() {
             let (Some(id), Some(key)) = (item.outline.as_deref(), item.kind.outline) else {
                 continue;
@@ -1123,8 +1440,8 @@ fn layer_id(id: &str) -> Result<()> {
 }
 
 /// The keys that say what a layer draws, of which it has exactly one.
-const CONTENT_KEYS: [&str; 9] = [
-    TEXT, RECT, SHAPES_KEY, COMP, IMAGE, VIDEO, AUDIO, PIVOT, CAMERA,
+pub const CONTENT_KEYS: [&str; 12] = [
+    TEXT, RECT, SHAPES_KEY, COMP, IMAGE, VIDEO, AUDIO, PIVOT, CAMERA, LIGHT, SPHERE, BONE,
 ];
 
 /// A layer draws exactly one of [`CONTENT_KEYS`]. None is `Missing` and two
@@ -1140,6 +1457,9 @@ fn content(doc: &LayerDoc, context: &Context) -> Result<Content> {
         doc.audio.is_some(),
         doc.pivot.is_some(),
         doc.camera.is_some(),
+        doc.light.is_some(),
+        doc.sphere.is_some(),
+        doc.bone.is_some(),
     ];
     let mut keys = CONTENT_KEYS
         .iter()
@@ -1154,19 +1474,14 @@ fn content(doc: &LayerDoc, context: &Context) -> Result<Content> {
             rest.join(", ")
         )
     };
-    const EXAMPLE: &str = r#"e.g. "text":"Hello", "rect":"300x100", "shapes":[…], "comp":"card", "image":"photo.jpg", "video":"clip.mov", "audio":"music.mp3" or "pivot":true"#;
+    const EXAMPLE: &str = r#"e.g. "text":"Hello", "rect":"300x100", "shapes":[…], "comp":"card", "image":"photo.jpg", "video":"clip.mov", "audio":"music.mp3", "pivot":true or "bone":"180""#;
     let key = match (keys.next(), keys.next()) {
         (Some(key), None) => key,
         // Only effects: a filter layer.
         (None, _) if doc.fx.as_ref().is_some_and(|List(fx)| !fx.is_empty()) => {
-            only_on(doc.fill.is_some(), FILL, FX, &[TEXT, RECT])?;
-            only_on(doc.frame.is_some(), BOX, FX, &[TEXT, IMAGE, VIDEO])?;
-            only_on(doc.collapse.is_some(), COLLAPSE, FX, &[COMP])?;
-            only_on(doc.crop.is_some(), CROP, FX, &[IMAGE])?;
-            only_on(doc.continuous.is_some(), CONTINUOUS, FX, &[IMAGE])?;
-            only_on(doc.fit.is_some(), FIT, FX, &[TEXT, IMAGE, VIDEO])?;
-            only_on(doc.cutout.is_some(), CUTOUT, FX, &[VIDEO])?;
-            only_on(doc.tracks.is_some(), TRACKS, FX, &[VIDEO])?;
+            for only in ONLY_ON.iter().filter(|only| only.on_filter) {
+                only_on((only.written)(doc), only.key, FX, only.contents)?;
+            }
             return Ok(Content::Filter);
         }
         (None, _) => return Err(Diagnostic::new(Kind::Missing, one_of()).expected(EXAMPLE)),
@@ -1176,24 +1491,8 @@ fn content(doc: &LayerDoc, context: &Context) -> Result<Content> {
                 .expected(EXAMPLE));
         }
     };
-    only_on(doc.fill.is_some(), FILL, key, &[TEXT, RECT])?;
-    only_on(!doc.overrides.0.is_empty(), OVERRIDES, key, &[COMP])?;
-    only_on(doc.collapse.is_some(), COLLAPSE, key, &[COMP])?;
-    only_on(doc.crop.is_some(), CROP, key, &[IMAGE])?;
-    only_on(doc.continuous.is_some(), CONTINUOUS, key, &[IMAGE])?;
-    only_on(doc.fit.is_some(), FIT, key, &[TEXT, IMAGE, VIDEO])?;
-    only_on(doc.frame.is_some(), BOX, key, &[TEXT, IMAGE, VIDEO])?;
-    only_on(doc.cutout.is_some(), CUTOUT, key, &[VIDEO])?;
-    only_on(doc.tracks.is_some(), TRACKS, key, &[VIDEO])?;
-    let Object(style) = &doc.style;
-    for (written, name) in [
-        (doc.font.is_some(), FONT),
-        (!style.is_empty(), STYLE),
-        (doc.runs.is_some(), RUNS),
-        (doc.paragraphs.is_some(), PARAGRAPHS),
-        (doc.animate.is_some(), ANIMATE),
-    ] {
-        only_on(written, name, key, &[TEXT])?;
+    for only in &ONLY_ON {
+        only_on((only.written)(doc), only.key, key, only.contents)?;
     }
     match key {
         TEXT => Ok(Content::Text(Box::new(text::text(
@@ -1234,7 +1533,7 @@ fn content(doc: &LayerDoc, context: &Context) -> Result<Content> {
             let Object(overrides) = &doc.overrides;
             let instance = match overrides.is_empty() {
                 true => None,
-                false => Some(instance(canvas, overrides, context.shared)?),
+                false => Some(Box::new(instance(canvas, overrides, context.shared)?)),
             };
             Ok(Content::Comp(CompContent { id, instance }))
         }
@@ -1246,7 +1545,7 @@ fn content(doc: &LayerDoc, context: &Context) -> Result<Content> {
                 aim: doc.values.contains_key(Prop::TARGET.name())
                     || doc.values.contains_key(Prop::TARGET_Z.name())
                     || doc.anim.0.keys().any(|name| {
-                        Target::named(name).is_some_and(|t| Prop::CAMERA[1..].contains(&t.prop))
+                        Target::named(name).is_some_and(|t| Prop::AIM.contains(&t.prop))
                     }),
             })),
             _ => Err(
@@ -1255,6 +1554,11 @@ fn content(doc: &LayerDoc, context: &Context) -> Result<Content> {
                     .expected(r#""camera":true"#),
             ),
         },
+        LIGHT => light::content(doc).map(Content::Light),
+        SPHERE => sphere::radius(doc).map(|_| Content::Sphere),
+        BONE => Ok(Content::Bone(
+            doc.bone.as_ref().expect("written").parse_at(BONE)?,
+        )),
         _ => match *doc.pivot {
             Some(true) => Ok(Content::Pivot),
             _ => Err(
@@ -1266,11 +1570,17 @@ fn content(doc: &LayerDoc, context: &Context) -> Result<Content> {
     }
 }
 
-/// The layers of the composition `canvas` names with `overrides` set over
-/// them ([`crate::overrides`]), with paths relative to the `comp` layer:
-/// the list is validated as any composition's layers are, so an error
-/// points at the inner layer, `title.text`.
-fn instance(canvas: &Canvas, overrides: &OverridesDoc, shared: &Shared) -> Result<Vec<Layer>> {
+/// The composition `canvas` names as one `comp` layer draws it ([D43],
+/// [D44]): read again from the scene as written, with the slot values
+/// `overrides` gives first, so every value that follows a slot takes the
+/// instance's, its `bg` and `dur` as much as its layers', and with the
+/// layer keys `overrides` sets over its layers ([`crate::overrides`]).
+/// Paths are relative to the `comp` layer, and the result is validated as
+/// any composition is, so an error points at the inner layer, `title.text`.
+///
+/// [D43]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D043-one-layer-address-and-edits-per-instance.md
+/// [D44]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D044-slots-are-named-values-that-layers-follow.md
+fn instance(canvas: &Canvas, overrides: &OverridesDoc, shared: &Shared) -> Result<Comp> {
     let at_overrides = |d: Diagnostic| d.under(OVERRIDES);
     // The slot values this instance gives, then the layer keys it sets.
     let (slot_entries, layer_entries): (Vec<_>, Vec<_>) = overrides
@@ -1291,8 +1601,7 @@ fn instance(canvas: &Canvas, overrides: &OverridesDoc, shared: &Shared) -> Resul
         .written
         .get(COMPS)
         .and_then(|comps| comps.get(&canvas.id))
-        .and_then(|comp| comp.get(LAYERS))
-        .filter(|layers| layers.is_array())
+        .filter(|comp| comp.is_object())
         .cloned()
         .expect("the composition was read from this JSON");
     let scopes = [
@@ -1300,15 +1609,8 @@ fn instance(canvas: &Canvas, overrides: &OverridesDoc, shared: &Shared) -> Resul
         comp_slots,
         shared.declared.scene.as_slice(),
     ];
-    crate::slots::resolve_layers(
-        &mut written,
-        &scopes,
-        Some(&canvas.id),
-        &mut Default::default(),
-    )?;
-    let serde_json::Value::Array(mut written) = written else {
-        unreachable!("filtered to an array above");
-    };
+    let mut followed = crate::slots::Resolved::default();
+    crate::slots::resolve_comp(&mut written, &scopes, &canvas.id, &mut followed)?;
     let at_target = |d: Diagnostic| d.at(OVERRIDES);
     for (target, OverrideEntry(keys)) in layer_entries {
         let Some(keys) = keys.as_object() else {
@@ -1347,8 +1649,13 @@ fn instance(canvas: &Canvas, overrides: &OverridesDoc, shared: &Shared) -> Resul
                 .expected("the keys to change; the id stays the layer's own"),
             ));
         }
-        if !crate::overrides::set_over(&mut written, &address.layers, keys) {
-            let known: Vec<&str> = written.iter().filter_map(written_id).collect();
+        let layers = written
+            .get_mut(LAYERS)
+            .and_then(serde_json::Value::as_array_mut)
+            .map(Vec::as_mut_slice)
+            .unwrap_or_default();
+        if !crate::overrides::set_over(layers, &address.layers, keys) {
+            let known: Vec<&str> = layers.iter().filter_map(written_id).collect();
             return Err(at_target(Diagnostic::unknown(
                 "layer",
                 address.layers[0].as_ref(),
@@ -1356,24 +1663,31 @@ fn instance(canvas: &Canvas, overrides: &OverridesDoc, shared: &Shared) -> Resul
             )));
         }
     }
-    let raw = serde_json::json!({ LAYERS: written });
-    let read = crate::de::from_value::<List<LayersDoc>>(&raw[LAYERS]).map_err(|mut d| {
-        d.path = Some(
-            Place::from(LAYERS)
-                .join(d.path.take().unwrap_or_else(|| Place::from("")))
-                .by_layer_ids(&raw),
-        );
+    let Object(doc) = crate::de::from_value::<Object<CompDoc>>(&written).map_err(|mut d| {
+        d.path = d.path.take().map(|place| place.by_layer_ids(&written));
         d
-    });
-    let List(docs) = read?;
-    let context = Context {
-        shared,
-        fps: canvas.fps,
-        size: canvas.size,
-        duration: canvas.duration,
-        labels: &canvas.labels,
+    })?;
+    // A canvas key the composition reads fails here only on a value this
+    // instance gives its slot: the error is that entry's.
+    let at_entry = |d: Diagnostic| {
+        let place = comp_path(&canvas.id).join(d.path.clone().unwrap_or_else(|| Place::from("")));
+        match followed.slot_at(&place.to_string()) {
+            Some(slot) => d.at(crate::slots::entry(slot)).under(OVERRIDES),
+            None => d,
+        }
     };
-    layers(&docs, &context)
+    // The slots as this instance gives them.
+    let slots: Vec<Slot> = comp_slots
+        .iter()
+        .map(|slot| {
+            given
+                .iter()
+                .find(|g| g.id == slot.id)
+                .unwrap_or(slot)
+                .clone()
+        })
+        .collect();
+    listed_comp(canvas, &doc, shared, &slots, at_entry)
 }
 
 /// An image layer: a picture file, relative to the scene file, fitted to
@@ -1472,6 +1786,57 @@ fn default_font() -> Font {
         weight: 400,
     }
 }
+
+/// A layer key that only some contents take.
+#[derive(Debug, Clone, Copy)]
+pub struct OnlyOn {
+    /// The key.
+    pub key: &'static str,
+    /// The [`CONTENT_KEYS`] of the layers that take it.
+    pub contents: &'static [&'static str],
+    /// Whether a filter layer, which has only `fx`, is held to it too.
+    pub on_filter: bool,
+    /// Whether a layer writes it.
+    written: fn(&LayerDoc) -> bool,
+}
+
+/// The layer keys only some contents take, in the order validation checks
+/// them: a key not listed applies to every layer.
+pub const ONLY_ON: [OnlyOn; 16] = {
+    const fn row(
+        key: &'static str,
+        contents: &'static [&'static str],
+        on_filter: bool,
+        written: fn(&LayerDoc) -> bool,
+    ) -> OnlyOn {
+        OnlyOn {
+            key,
+            contents,
+            on_filter,
+            written,
+        }
+    }
+    [
+        row(FILL, &[TEXT, RECT], true, |d| d.fill.is_some()),
+        row(OVERRIDES, &[COMP], false, |d| !d.overrides.0.is_empty()),
+        row(COLLAPSE, &[COMP, SHAPES_KEY, TEXT], true, |d| {
+            d.collapse.is_some()
+        }),
+        row(CROP, &[IMAGE], true, |d| d.crop.is_some()),
+        row(CONTINUOUS, &[IMAGE], true, |d| d.continuous.is_some()),
+        row(FIT, &[TEXT, IMAGE, VIDEO], true, |d| d.fit.is_some()),
+        row(BOX, &[TEXT, IMAGE, VIDEO], true, |d| d.frame.is_some()),
+        row(CUTOUT, &[VIDEO], true, |d| d.cutout.is_some()),
+        row(TRACKS, &[VIDEO], true, |d| d.tracks.is_some()),
+        row(FONT, &[TEXT], false, |d| d.font.is_some()),
+        row(STYLE, &[TEXT], false, |d| !d.style.0.is_empty()),
+        row(RUNS, &[TEXT], false, |d| d.runs.is_some()),
+        row(PARAGRAPHS, &[TEXT], false, |d| d.paragraphs.is_some()),
+        row(ANIMATE, &[TEXT], false, |d| d.animate.is_some()),
+        row(IK, &[BONE], false, |d| d.ik.is_some()),
+        row(FALLOFF, &[LIGHT], false, |d| d.falloff.is_some()),
+    ]
+};
 
 /// `key`, when written, needs a layer that draws one of `contents`.
 fn only_on(written: bool, key: &str, content: &str, contents: &[&str]) -> Result<()> {
@@ -1635,9 +2000,20 @@ fn unique_ids(layers: &[Layer]) -> Result<()> {
 /// The tracks of `anim` on an object with `registry`'s properties, no two of
 /// which write the same numbers.
 fn anim(tracks: &AnimDoc, registry: &'static Registry, fps: f64) -> Result<Vec<AnimTrack>> {
+    anim_with(tracks, registry, None, fps)
+}
+
+/// The tracks of `anim` on an object with `registry`'s properties and, when
+/// present, `extra`'s shared properties (such as `mix` on drawing effects).
+fn anim_with(
+    tracks: &AnimDoc,
+    registry: &'static Registry,
+    extra: Option<&'static Registry>,
+    fps: f64,
+) -> Result<Vec<AnimTrack>> {
     let tracks = tracks
         .iter()
-        .map(|(name, doc)| track(name, doc, registry, fps).map_err(|e| e.under(name)))
+        .map(|(name, doc)| track(name, doc, registry, extra, fps).map_err(|e| e.under(name)))
         .collect::<Result<Vec<_>>>()?;
     let targets: Vec<Target> = tracks.iter().map(|t| t.target).collect();
     one_writer(&targets)?;
@@ -1665,15 +2041,21 @@ fn one_writer(targets: &[Target]) -> Result<()> {
 }
 
 /// One track: a known target, and keys of its type, in range, in time order
-/// and, for a path, of one shape.
-fn track(name: &str, doc: &TrackDoc, registry: &'static Registry, fps: f64) -> Result<AnimTrack> {
-    let target = known_target(name, registry)?;
+/// and, for a path, all with vertices or all without.
+fn track(
+    name: &str,
+    doc: &TrackDoc,
+    registry: &'static Registry,
+    extra: Option<&'static Registry>,
+    fps: f64,
+) -> Result<AnimTrack> {
+    let target = known_target(name, registry, extra)?;
     if let TrackDoc::Line(text) = doc
         && let Some(level) = LevelLine::read(text)
     {
         return listening(&level?, target);
     }
-    let keys = match doc {
+    let (keys, repeat) = match doc {
         TrackDoc::Line(_) if target.value_type() == ValueType::Path => {
             return Err(Diagnostic::new(
                 Kind::Invalid,
@@ -1682,14 +2064,81 @@ fn track(name: &str, doc: &TrackDoc, registry: &'static Registry, fps: f64) -> R
             .expected(KEYS_EXPECTED));
         }
         TrackDoc::Line(text) => line(text, target, fps)?,
-        TrackDoc::Keys(keys) => key_list(keys, target, fps)?,
+        TrackDoc::Keys(keys) => (key_list(keys, target, fps)?, None),
+        TrackDoc::Repeating(RepeatingDoc { keys, repeat }) => {
+            let keys: Vec<KeyDoc> = keys.iter().map(|KeyForm(k)| k.clone()).collect();
+            let keys = key_list(&keys, target, fps).map_err(|e| e.under("keys"))?;
+            let repeat = repeat_of(repeat).map_err(|e| e.under("repeat"))?;
+            (keys, Some(repeat))
+        }
     };
-    one_shape(&keys)?;
+    something_to_move(&keys)?;
+    if let Some(repeat) = &repeat {
+        repeats(repeat, &keys, target, fps).map_err(|e| e.under("repeat"))?;
+    }
     Ok(AnimTrack {
         target,
         keys,
         listen: None,
+        repeat,
     })
+}
+
+/// A `repeat` as written, its names looked up in [`REPEATS`].
+fn repeat_of(doc: &RepeatDoc) -> Result<Repeat> {
+    match doc {
+        RepeatDoc::Name(name) => Ok(Repeat::after(RepeatSpec::named(name)?)),
+        RepeatDoc::Object(RepeatObjectDoc {
+            after,
+            before,
+            count,
+        }) => {
+            let side = |name: &Option<String>, at: &str| {
+                name.as_deref()
+                    .map_or(Ok(RepeatSpec::hold()), RepeatSpec::named)
+                    .map_err(|e| e.under(at))
+            };
+            Ok(Repeat {
+                after: side(after, "after")?,
+                before: side(before, "before")?,
+                count: *count,
+            })
+        }
+    }
+}
+
+/// A track that repeats has keys that span some time, so a lap has a
+/// length, and one that adds its change lap after lap has values that add.
+fn repeats(repeat: &Repeat, keys: &[AnimKey], target: Target, fps: f64) -> Result<()> {
+    let frames = |k: &AnimKey| k.time.to_frames(fps);
+    let span = match (keys.first(), keys.last()) {
+        (Some(first), Some(last)) => frames(last) - frames(first),
+        _ => 0.0,
+    };
+    if span <= 0.0 {
+        return Err(Diagnostic::new(
+            Kind::Invalid,
+            "a track repeats its keys lap after lap, so they must span some time",
+        )
+        .expected("at least two keys at different times"));
+    }
+    let adds = [repeat.after, repeat.before]
+        .into_iter()
+        .find(|spec| spec.adds);
+    if let Some(spec) = adds
+        && !matches!(target.value_type(), ValueType::Number | ValueType::Point)
+    {
+        return Err(Diagnostic::new(
+            Kind::Invalid,
+            format!(
+                "`{}` adds the keys' change lap after lap, and `{}` does not add",
+                spec.name,
+                target.name()
+            ),
+        )
+        .expected("a number or a point, or a repeat that does not add: cycle or ping-pong"));
+    }
+    Ok(())
 }
 
 /// A track that follows a sound's level: one key, its value at silence,
@@ -1722,6 +2171,7 @@ fn listening(level: &LevelLine, target: Target) -> Result<AnimTrack> {
             easing: Easing::All(Curve::Linear),
             path: None,
         }],
+        repeat: None,
         listen: Some(Listen {
             layer: level.layer.clone(),
             band: level.band,
@@ -1732,42 +2182,57 @@ fn listening(level: &LevelLine, target: Target) -> Result<AnimTrack> {
     })
 }
 
-/// The target called `name` among `registry`'s properties and components.
-fn known_target(name: &str, registry: &'static Registry) -> Result<Target> {
-    registry.target(name).ok_or_else(|| {
-        Diagnostic::unknown(
-            format!("{} property", registry.kind),
-            name,
-            registry.target_names(),
-        )
-    })
+/// The target called `name` among `registry`'s properties and components, or
+/// `extra`'s when given.
+fn known_target(
+    name: &str,
+    registry: &'static Registry,
+    extra: Option<&'static Registry>,
+) -> Result<Target> {
+    registry
+        .target(name)
+        .or_else(|| extra.and_then(|extra| extra.target(name)))
+        .ok_or_else(|| {
+            Diagnostic::unknown(
+                format!("{} property", registry.kind),
+                name,
+                registry
+                    .target_names()
+                    .chain(extra.into_iter().flat_map(Registry::target_names)),
+            )
+        })
 }
 
-/// Every key of a track has the first key's shape, so a path can move
-/// between them vertex by vertex.
-fn one_shape(keys: &[AnimKey]) -> Result<()> {
-    let Some(first) = keys.first() else {
+/// Keys of a path either all have vertices or all have none. A track moves
+/// between keys of different vertex counts once the ones with fewer gain
+/// vertices on their outline ([`crate::Path::with_vertices`]), but a path
+/// with no vertex has no outline to gain them on, nor anything to move.
+fn something_to_move(keys: &[AnimKey]) -> Result<()> {
+    // Paths have no relative form, so their keys are all set.
+    let empty = |k: &AnimKey| match k.value.set() {
+        Some(Value::Path(path)) => Some(path.is_empty()),
+        _ => None,
+    };
+    let Some(first) = keys.first().and_then(empty) else {
         return Ok(());
     };
-    // Paths have no relative form, so their keys are all set.
-    let shape = |k: &AnimKey| k.value.set().cloned();
-    match keys.iter().position(|k| match (shape(k), shape(first)) {
-        (Some(a), Some(b)) => !a.same_shape(&b),
-        _ => false,
-    }) {
+    match keys
+        .iter()
+        .position(|k| empty(k).is_some_and(|e| e != first))
+    {
         None => Ok(()),
         Some(i) => Err(Diagnostic::new(
             Kind::Invalid,
-            "a path key differs in vertex count or closure from the first key",
+            "a path key has no vertex where another has some",
         )
         .under(format!("[{i}]"))
-        .expected("keys whose paths have the same vertices, all open or all closed")),
+        .expected("keys of a path that all have vertices, or none of them")),
     }
 }
 
 /// The string form: both values of the target's type and in range, and a
 /// range that runs forward.
-fn line(text: &str, target: Target, fps: f64) -> Result<Vec<AnimKey>> {
+fn line(text: &str, target: Target, fps: f64) -> Result<(Vec<AnimKey>, Option<Repeat>)> {
     let line: TrackLine = text.parse()?;
     let values = line
         .values
@@ -1775,7 +2240,13 @@ fn line(text: &str, target: Target, fps: f64) -> Result<Vec<AnimKey>> {
         .map(|(word, _)| word_value(word, target))
         .collect::<Result<Vec<_>>>()?;
     runs_forward(line.span, fps)?;
-    Ok(line.keys(values, fps))
+    let repeat = line
+        .repeat
+        .as_deref()
+        .map(RepeatSpec::named)
+        .transpose()?
+        .map(Repeat::after);
+    Ok((line.keys(values, fps), repeat))
 }
 
 /// A value word of a string form, read as the target's type and
@@ -2005,7 +2476,7 @@ fn preset(name: &str, body: &PresetDoc) -> Result<PresetSpec> {
 /// distance, or the canvas's size, starts only an unbounded number, such as
 /// `y` (opacity has a range).
 fn preset_start(name: &str, start: Start) -> Result<(Target, Start)> {
-    let target = known_target(name, &LAYER)?;
+    let target = known_target(name, &LAYER, None)?;
     match start {
         Start::Value(v) => {
             typed_value(&ValueDoc::Numbers(vec![v]), target)?;
@@ -2117,10 +2588,16 @@ fn known_box(layer: &Layer, context: &Context) -> Option<Rect> {
             .map(|c| Rect::new(0.0, 0.0, f64::from(c.size.width), f64::from(c.size.height))),
         Content::Image(image) => Some(image.frame),
         Content::Video(video) => Some(video.frame),
+        Content::Sphere => layer
+            .value(Prop::RADIUS)
+            .and_then(|r| r.as_number())
+            .map(|r| Rect::new(-r, -r, r, r)),
         Content::Shapes(_)
         | Content::Audio(_)
         | Content::Pivot
+        | Content::Bone(_)
         | Content::Camera(_)
+        | Content::Light(_)
         | Content::Filter => Some(Rect::ZERO),
         Content::Text { .. } => None,
     }

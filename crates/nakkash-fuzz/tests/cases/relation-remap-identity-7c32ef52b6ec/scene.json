@@ -1,0 +1,5 @@
+{"nakkash":1,"size":"272x320","dur":"24f",
+"layers":[
+{"id":"l1","shapes":[{"group":[{"star":5},{"gradient-fill":[{"stop":"#000000"}]}]}],"anim":{"position":[[14,[38.62,66.13]]]},"3d":true},
+{"id":"l2","sphere":146.08,"anchor":[215,148]}
+]}

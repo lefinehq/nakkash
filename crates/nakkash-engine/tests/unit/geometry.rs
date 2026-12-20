@@ -43,7 +43,7 @@ fn stored(session: &Session, comp: Option<&str>, layer: &str) -> StoredText {
                     characters: line.characters + usize::from(ends),
                     origin: [line.x, 0.0],
                     advances: line.advances.clone(),
-                    width: line.width,
+                    width: line.advances.last().copied().unwrap_or(0.0),
                     glyphs: Vec::new(),
                 }],
             }
@@ -73,6 +73,30 @@ fn a_layout_matches_its_own_lines() {
         first.start < 0.0,
         "a centred line starts left of the origin"
     );
+}
+
+/// A project stores a line's width with its trailing white space:
+/// `Ultra-slim & screwless ` in m618 is stored 438.52 px
+/// wide, its space's 10.4 px included.
+#[test]
+fn a_stored_width_holds_the_lines_trailing_white_space() {
+    let session: Session = r##"{"nakkash":1,"size":"400x200","fps":10,"dur":"1s",
+"layers":[{"id":"title","text":"Space ","font":"InterVariable 40","style":{"align":"center"}}]}"##
+        .parse()
+        .unwrap();
+    let text = stored(&session, None, "title");
+    let layout = layout_of(session.graph().unwrap(), &text).unwrap();
+    let line = &layout.lines[0];
+    let full = *line.advances.last().unwrap();
+    assert!(full > line.width + 5.0, "{full} against {}", line.width);
+    // A centred point line sits on all it advances, its space included.
+    assert!((line.x + full / 2.0).abs() < 1e-9, "{}", line.x);
+    let geometry = session.text_geometry(std::slice::from_ref(&text)).unwrap();
+    assert_eq!(geometry.failing().count(), 0, "{geometry:#?}");
+    let mut narrow = text;
+    narrow.lines[0].segments[0].width = line.width;
+    let geometry = session.text_geometry(&[narrow]).unwrap();
+    assert!((geometry.texts[0].off() - (full - line.width)).abs() < 1e-9);
 }
 
 #[test]
@@ -149,4 +173,45 @@ fn the_written_size_of_a_fitted_text_leaves_its_fit_out() {
     assert!(fitted.scale < 1.0 && fitted.size().width <= 100.0);
     assert!(written_text_size(scene, &at("box"), &mut typesetter).is_err());
     assert!(written_text_size(scene, &at("ghost"), &mut typesetter).is_err());
+}
+
+#[test]
+fn an_empty_text_matches_a_single_empty_stored_line() {
+    let session: Session = r#"{"nakkash":1,"size":"200x200","fps":10,"dur":"1s",
+"layers":[{"id":"empty","text":"","font":"InterVariable 40"}]}"#
+        .parse()
+        .unwrap();
+    let stored_line = |characters: usize, width: f64| nakkash_import::ComposedLine {
+        origin: [0.0, 0.0],
+        baseline: 0.0,
+        segments: vec![nakkash_import::ComposedSegment {
+            origin: [0.0, 0.0],
+            width,
+            characters,
+            glyphs: vec![3],
+            advances: Vec::new(),
+        }],
+    };
+    let text = |lines: Vec<nakkash_import::ComposedLine>| StoredText {
+        layer: nakkash_format::Address::written(None, "empty".parse().unwrap()),
+        lines,
+    };
+    let match_one = session
+        .text_geometry(&[text(vec![stored_line(1, 0.0)])])
+        .unwrap();
+    assert!(match_one.texts[0].lines.is_empty());
+    assert_eq!(match_one.failing().count(), 0);
+
+    let wider = session
+        .text_geometry(&[text(vec![stored_line(1, 5.0)])])
+        .unwrap();
+    assert_eq!(wider.failing().count(), 1);
+    let extra_chars = session
+        .text_geometry(&[text(vec![stored_line(2, 0.0)])])
+        .unwrap();
+    assert_eq!(extra_chars.failing().count(), 1);
+    let two_lines = session
+        .text_geometry(&[text(vec![stored_line(1, 0.0), stored_line(1, 0.0)])])
+        .unwrap();
+    assert_eq!(two_lines.failing().count(), 1);
 }

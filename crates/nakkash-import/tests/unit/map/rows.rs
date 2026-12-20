@@ -55,6 +55,17 @@ fn check(
                 registry.kind
             );
         }),
+        To::HueSaturation => super::super::hue::MASTER.iter().for_each(|master| {
+            let To::Prop(name) = master.to else {
+                panic!("{at}: a hue/saturation master row writes a prop");
+            };
+            assert!(
+                registry.target(name).is_some(),
+                "{at}: `{}` writes the master's `{name}`, which `{}` lacks",
+                row.match_name,
+                registry.kind
+            );
+        }),
         To::Levels => {
             super::super::levels::NAMES.iter().for_each(|name| {
                 assert!(
@@ -72,6 +83,20 @@ fn check(
                     row.match_name
                 );
             });
+        }
+        To::ChannelLevel(channel, target) => {
+            assert!(
+                registry.target(target).is_some(),
+                "{at}: `{}` writes the channel level `{target}`, which `{}` lacks",
+                row.match_name,
+                registry.kind
+            );
+            let channels = kind.and_then(|kind| kind.setting("channel"));
+            assert!(
+                channels.is_some_and(|setting| setting.choices.contains(&channel)),
+                "{at}: `{}` writes the channel `{channel}`, which is no `channel`",
+                row.match_name
+            );
         }
         To::Input => assert!(
             kind.is_some_and(|kind| kind.input.is_some()),
@@ -98,7 +123,16 @@ fn check(
                 row.match_name
             );
         }
-        To::Ignore(_) | To::OnlyDefault(_) | To::OnlyDefaultWith(..) => {}
+        To::Stops => assert!(
+            kind.is_some_and(|kind| kind.items() == Some(&nakkash_format::item::STOPS[..])),
+            "{at}: `{}` writes stops, which its kind does not hold",
+            row.match_name
+        ),
+        To::Ignore(_)
+        | To::OnlyDefault(_)
+        | To::OnlyDefaultWith(..)
+        | To::OnlyAt(..)
+        | To::DrawnOnlyAt(..) => {}
     });
 }
 
@@ -141,7 +175,14 @@ fn every_row_targets_a_property_or_setting_the_scene_has() {
         check(rows, &LAYER, None, at);
     }
     check(&CAMERA_OPTIONS, &LAYER, None, "camera options");
+    check(&CAMERA_OPTIONS_DOF, &LAYER, None, "camera options dof");
     check(&LAYER_ROOT, &LAYER, None, "layer");
+    check(
+        &EFFECT_BUILT_IN_ROWS,
+        &nakkash_format::item::EFFECT_COMMON,
+        None,
+        EFFECT_BUILT_IN,
+    );
     KINDS.iter().for_each(|kind| {
         let scene = kind.scene_kind();
         for rows in all_rows(kind) {

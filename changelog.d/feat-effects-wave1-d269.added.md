@@ -1,0 +1,1 @@
+- Add `glass` effect (`CC Glass`) refracting and shading a layer through a smoothed height-map surface (D269).

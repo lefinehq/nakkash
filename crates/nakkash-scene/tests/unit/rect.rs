@@ -71,6 +71,34 @@ fn animators_change_nothing() {
 }
 
 #[test]
+fn an_animator_s_tracking_sets_the_text_wider() {
+    // 4 px around each of the three glyphs: two gaps between them, none
+    // beyond the line's ends, as the text's own tracking would set them.
+    let still = text(r#""text":"Hey""#);
+    let tracked = text(
+        r#""text":"Hey","animate":[{"animator":[{"range":"char"}],"tracking":4,"tracking-units":"px","track":"around"}]"#,
+    );
+    assert!(
+        (tracked.width() - still.width() - 8.0).abs() < 1e-6,
+        "{tracked:?} {still:?}"
+    );
+    assert!(
+        (tracked.x0 - still.x0).abs() < 1e-6,
+        "{tracked:?} {still:?}"
+    );
+    assert_eq!((tracked.y0, tracked.y1), (still.y0, still.y1));
+    // A centred line grows on both sides, as it is drawn.
+    let centred = text(
+        r#""text":"Hey","style":{"align":"center"},"animate":[{"animator":[{"range":"char"}],"tracking":4,"tracking-units":"px","track":"around"}]"#,
+    );
+    let still_centred = text(r#""text":"Hey","style":{"align":"center"}"#);
+    assert!(
+        (centred.x0 - (still_centred.x0 - 4.0)).abs() < 1e-6,
+        "{centred:?} {still_centred:?}"
+    );
+}
+
+#[test]
 fn box_text_covers_its_words_and_with_extents_its_box() {
     let layer = r#"{"id":"t","text":"Hey","box":[-50,-20,400,300]}"#;
     let words = rect_of(layer, "t", false);

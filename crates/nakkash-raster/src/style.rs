@@ -3,6 +3,8 @@
 //! by name in tables, so an importer maps names, never branches on them.
 
 use nakkash_format::{Diagnostic, Result};
+
+use crate::taper::Taper;
 use vello_cpu::kurbo;
 use vello_cpu::peniko;
 
@@ -110,6 +112,20 @@ pub struct Stop {
 }
 
 impl Paint {
+    /// The same paint with every colour's alpha multiplied by `opacity`.
+    pub fn with_opacity(&self, opacity: f32) -> Paint {
+        match self {
+            Paint::Solid(color) => Paint::Solid(color.with_opacity(opacity)),
+            Paint::Gradient(gradient) => {
+                let mut gradient = gradient.clone();
+                for stop in &mut gradient.stops {
+                    stop.color = stop.color.with_opacity(opacity);
+                }
+                Paint::Gradient(gradient)
+            }
+        }
+    }
+
     /// The vello paint, and the transform that places it in the leaf's
     /// coordinates: the identity for a colour.
     pub(crate) fn to_vello(&self) -> (vello_cpu::PaintType, kurbo::Affine) {
@@ -146,7 +162,7 @@ impl Gradient {
 }
 
 /// Which parts of a self-overlapping outline count as inside.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FillRule {
     /// Inside where the outline winds around a point a non-zero number of times.
     NonZero,
@@ -161,7 +177,7 @@ pub const FILL_RULES: &[(&str, FillRule, peniko::Fill)] = &[
 ];
 
 /// The shape drawn at the open ends of a stroke.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Cap {
     /// Flat, ending exactly at the end point.
     Butt,
@@ -179,7 +195,7 @@ pub const CAPS: &[(&str, Cap, kurbo::Cap)] = &[
 ];
 
 /// The shape drawn where two segments of a stroke meet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Join {
     /// A sharp corner, cut off past the miter limit.
     Miter,
@@ -196,8 +212,44 @@ pub const JOINS: &[(&str, Join, kurbo::Join)] = &[
     ("bevel", Join::Bevel, kurbo::Join::Bevel),
 ];
 
+/// The space a stroke's lengths are measured in ([D128]).
+///
+/// [D128]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D128-a-stroke-width-may-be-measured-on-the-screen.md
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum WidthSpace {
+    /// The leaf's own units: the line scales with every transform above
+    /// it, a camera's included.
+    #[default]
+    Layer,
+    /// Px of the frame, after every transform and projection: the line is
+    /// as wide on the screen at any scale or distance, and its dashes and
+    /// taper lengths are measured along it there.
+    Screen,
+}
+
+/// The width spaces by the scene's names.
+pub const WIDTH_SPACES: &[(&str, WidthSpace, ())] = &[
+    ("layer", WidthSpace::Layer, ()),
+    ("screen", WidthSpace::Screen, ()),
+];
+
+impl WidthSpace {
+    /// The space called `name` in [`WIDTH_SPACES`].
+    ///
+    /// # Errors
+    /// An unknown-name diagnostic listing the spaces.
+    pub fn named(name: &str) -> Result<WidthSpace> {
+        named(WIDTH_SPACES, "width space", name)
+    }
+
+    /// The space's name.
+    pub fn name(self) -> &'static str {
+        row(WIDTH_SPACES, &self).0
+    }
+}
+
 /// Finds the row of `value` in a table of `(name, value, vello value)`.
-fn row<'t, T: PartialEq, V>(
+pub(crate) fn row<'t, T: PartialEq, V>(
     table: &'t [(&'static str, T, V)],
     value: &T,
 ) -> &'t (&'static str, T, V) {
@@ -208,7 +260,11 @@ fn row<'t, T: PartialEq, V>(
 }
 
 /// Looks `name` up in a table, or reports it with the names the table holds.
-fn named<T: Copy, V>(table: &[(&'static str, T, V)], what: &str, name: &str) -> Result<T> {
+pub(crate) fn named<T: Copy, V>(
+    table: &[(&'static str, T, V)],
+    what: &str,
+    name: &str,
+) -> Result<T> {
     table
         .iter()
         .find(|(n, _, _)| *n == name)
@@ -276,7 +332,8 @@ impl Join {
 /// How an outline is stroked.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StrokeStyle {
-    /// The stroke's width in the leaf's units.
+    /// The stroke's width, in the leaf's units or px of the frame, as
+    /// `space` says.
     pub width: f64,
     /// The shape of open ends.
     pub cap: Cap,
@@ -286,6 +343,13 @@ pub struct StrokeStyle {
     pub miter_limit: f64,
     /// Dashes, if the stroke is dashed.
     pub dashes: Option<Dashes>,
+    /// How its width changes along each line it draws, if it does
+    /// ([`crate::taper`]): a tapered stroke is drawn as a fill of the
+    /// outline [`crate::taper::outline`] builds.
+    pub taper: Option<Taper>,
+    /// What its width, dash lengths, taper lengths in px and wavelength in
+    /// px are measured in.
+    pub space: WidthSpace,
 }
 
 impl StrokeStyle {
@@ -297,6 +361,8 @@ impl StrokeStyle {
             join: Join::Miter,
             miter_limit: 4.0,
             dashes: None,
+            taper: None,
+            space: WidthSpace::Layer,
         }
     }
 
@@ -312,6 +378,114 @@ impl StrokeStyle {
     }
 }
 
+/// The shortest length, in px, a dash pattern may repeat in and still be
+/// drawn dash by dash ([D188]). A finer pattern puts more than one dash on
+/// a px, where the grid sees only how much of the line its dashes cover,
+/// and cutting a line into its dashes would take work and memory in
+/// proportion to the line's length over that pattern.
+///
+/// [D188]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D188-a-dash-pattern-finer-than-a-pixel-is-drawn-as-the-share-it-covers.md
+pub const FINEST_DASH_PERIOD: f64 = 1.0;
+
+/// How many lines across a stroke, from its centre to its edge, the mean
+/// cover of a fine dash pattern is sampled at; and how many points along a
+/// tapered dash its width is.
+const COVER_SAMPLES: usize = 64;
+
+impl StrokeStyle {
+    /// What this stroke is seen as where one of its units is `stretch` px,
+    /// when its dash pattern repeats in less than [`FINEST_DASH_PERIOD`]
+    /// there: the solid stroke as wide, with its caps and joins, and the
+    /// share of it the dashes cover on average ([`StrokeStyle::dash_cover`]),
+    /// which fades its paint. `None` when it is drawn as it is.
+    pub fn seen_solid(&self, stretch: f64) -> Option<(StrokeStyle, f64)> {
+        let dashes = self.dashes.as_ref()?;
+        let period: f64 = dashes.lengths().iter().sum();
+        let fine = period * stretch < FINEST_DASH_PERIOD;
+        if !fine {
+            return None;
+        }
+        let solid = StrokeStyle {
+            dashes: None,
+            taper: None,
+            ..self.clone()
+        };
+        Some((solid, self.dash_cover()))
+    }
+
+    /// The share of a solid stroke's area that this dashed one covers, on
+    /// average over a pattern, 0 to 1: 1 when it is not dashed.
+    ///
+    /// Each line across the stroke at a distance `y` from its centre is
+    /// covered by each dash's body where the dash is at least that wide
+    /// (each dash tapers along its own length, as [`crate::taper::outline`]
+    /// draws it), and each gap is closed from its two ends by the caps as
+    /// far as they reach at `y`: none for a butt cap, the cap's radius for
+    /// a square one, the circle's half chord for a round one. A cap is
+    /// taken to reach no further than across its own gap.
+    pub fn dash_cover(&self) -> f64 {
+        let Some(dashes) = &self.dashes else {
+            return 1.0;
+        };
+        let lengths = dashes.lengths();
+        let period: f64 = lengths.iter().sum();
+        let half = self.width / 2.0;
+        if !(period > 0.0 && period.is_finite() && half > 0.0) {
+            return 0.0;
+        }
+        // Each dash's length, and the share of the full width it starts and
+        // ends at.
+        let dashes: Vec<(f64, f64, f64)> = lengths
+            .iter()
+            .step_by(2)
+            .map(|&length| match &self.taper {
+                Some(taper) => (
+                    length,
+                    taper.share(0.0, length),
+                    taper.share(length, length),
+                ),
+                None => (length, 1.0, 1.0),
+            })
+            .collect();
+        let gaps: Vec<f64> = lengths.iter().skip(1).step_by(2).copied().collect();
+        let reach = |share: f64, y: f64| -> f64 {
+            if y > share {
+                return 0.0;
+            }
+            match self.cap {
+                Cap::Butt => 0.0,
+                Cap::Square => half * share,
+                Cap::Round => half * (share * share - y * y).max(0.0).sqrt(),
+            }
+        };
+        let body = |length: f64, y: f64| -> f64 {
+            match &self.taper {
+                None => length,
+                Some(taper) => {
+                    let wide = (0..COVER_SAMPLES)
+                        .filter(|&k| {
+                            let s = (k as f64 + 0.5) / COVER_SAMPLES as f64 * length;
+                            taper.share(s, length) >= y
+                        })
+                        .count();
+                    length * wide as f64 / COVER_SAMPLES as f64
+                }
+            }
+        };
+        let mut sum = 0.0;
+        for k in 0..COVER_SAMPLES {
+            let y = (k as f64 + 0.5) / COVER_SAMPLES as f64;
+            let mut covered = 0.0;
+            for (i, &(length, _, end)) in dashes.iter().enumerate() {
+                let (_, next, _) = dashes[(i + 1) % dashes.len()];
+                covered += body(length, y) + gaps[i].min(reach(end, y) + reach(next, y));
+            }
+            sum += (covered / period).min(1.0);
+        }
+        sum / COVER_SAMPLES as f64
+    }
+}
+
 /// A dash pattern: lengths of dash, gap, dash, gap and so on, starting `offset` in.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Dashes {
@@ -319,6 +493,19 @@ pub struct Dashes {
     pub offset: f64,
     /// Alternating dash and gap lengths.
     pub pattern: Vec<f64>,
+}
+
+impl Dashes {
+    /// One whole repeat of the pattern as dash and gap pairs, none below 0:
+    /// an odd count of lengths repeats twice, the second time with dashes
+    /// and gaps swapped, as the rasteriser dashes it.
+    fn lengths(&self) -> Vec<f64> {
+        let mut lengths: Vec<f64> = self.pattern.iter().map(|l| l.max(0.0)).collect();
+        if lengths.len() % 2 == 1 {
+            lengths.extend_from_within(..);
+        }
+        lengths
+    }
 }
 
 /// Whether a leaf's outline is filled or stroked.
