@@ -8,11 +8,11 @@ The rules every page of the site follows, home and docs alike. Since 2026-12-19 
 2. **Type.** Geist (SIL Open Font License, `public/fonts/Geist-LICENSE.txt`): 560 heads, 500 UI, 400 body; seven sizes; figures are tabular. No Inter. Mono only on code surfaces: JetBrains Mono (SIL OFL, `public/fonts/JetBrainsMono-LICENSE.txt`, Regular and SemiBold) sets the loop's terminal, a `pre`, a `code` or a `[data-tool]`; the guard fails it anywhere else. The docs' code stays Geist.
 3. **Light, not boxes.** Controls and cards are lit from inside: a 1 px hairline ring (`--line`, `--line-2`), the `--lip` along the top, inner light in the hue. A line thicker than a hairline is a fault unless it is a faint halo (a focus or edit glow). Borders come only from the hairline tokens.
 4. **Radii.** 10 buttons and inputs, 16 tiles and inner frames, 24 cards and windows, pills for labels and chips. No frame inside a frame, no card inside a card.
-5. **One primary action.** Every primary button on a page leads to the same place ("Get started" and "Your first render" both open the first-render guide). The live editor's own buttons belong to the tool (`data-tool`).
+5. **One primary action.** Every primary button on a page leads to the same place ("Get started" and "Your first render" both open the first-render guide). The hero player's own buttons belong to the tool (`data-tool`).
 6. **No dots.** No "·" or "•" separators.
 7. **Less text, honest numbers.** The home page stays under 350 words and 45 on the first screen; the h1 is one or two lines of 2 to 7 words, the subline at most 24. Every numeral on it comes from the numbers ledger (`src/content/numbers.ts`, published as `/numbers.json`), whose entries cite the repository file that holds them; a count of files lists the files. Ordinals are list counters, key labels sit in `<kbd>`.
-8. **The engine is the proof.** The hero is nakkash itself, compiled to WebAssembly (`public/engine/`), loaded when the editor comes into view. No people in media.
-9. **Motion.** One curve, `cubic-bezier(.6,.6,0,1)`: 0.3 s light, 0.45 s moves, 1 s reveals; a press scales to 0.97. Under `prefers-reduced-motion` every move becomes a fade and the editor holds one frame.
+8. **The films are the proof.** The hero plays the five showcase films, rendered by nakkash, one after another (see "The hero's showreel"). No people in media.
+9. **Motion.** One curve, `cubic-bezier(.6,.6,0,1)`: 0.3 s light, 0.45 s moves, 1 s reveals; a press scales to 0.97. Under `prefers-reduced-motion` every move becomes a fade and the hero shows its poster with a play button.
 
 ## Where things are
 
@@ -22,11 +22,23 @@ The rules every page of the site follows, home and docs alike. Since 2026-12-19 
 | The d2b look, the brand and the nav | `src/styles/site.css`, `src/styles/brand.css` |
 | Docs | `src/styles/base.css`, `src/styles/docs.css` |
 | The loop's terminal | `src/styles/loop.css`, `src/components/site/loop.tsx`, `src/behaviour/loop.js` and `loop-light.js` |
-| Nav, footer, editor, titles, the loop, the engine cards | `src/components/site/` |
-| Behaviour (nav glide, ⌘K, the editor, the loop) | `src/behaviour/`, loaded by `useVisibleTask$` |
+| Nav, footer, the hero player, titles, the loop, the engine cards | `src/components/site/` |
+| Behaviour (nav glide, ⌘K, the hero player, the loop) | `src/behaviour/`, loaded by `useVisibleTask$` |
 | Words, links | `src/content/site.ts` |
 
 Titles go through `Title` (`src/components/site/title.tsx`): the heading stays in the page, visually hidden, and a render by nakkash shows it. Since 2026-12-20 (Fatih picked title-fit t3 with the live sparks) a title enters from its final-frame PNG, not its video: the head arrives as one piece from slight depth, one ice sweep runs inside the glyphs, then the sparks crawl along the outlines (`behaviour/titles.js`). Playing the videos held the page at 30 Hz. The sections have no subline under their titles.
+
+## The hero's showreel (2026-12-20)
+
+Fatih: "Gerçek videolar oynasın". The hero's window, which ran the engine compiled to WebAssembly on hand-made light cuts of the films, now plays the five showcase films themselves (`components/site/player.tsx`, `behaviour/player.js`, the showreel block in `site.css`). The window's box, its 24 px corners and its top edge are where the editor's were, so the hero edge light still sits on it.
+
+- **Film after film, in a loop** (Velo, Solis, Lumen, Koma, Forma, then Velo again), not one film on repeat: the hero is the first thing a reader sees, and a run shows the range nakkash renders, where one film on repeat shows one brand. The films are 12.6 to 19.5 s, so the run is long enough that nothing feels like a loop. Near the end of a film the next loads in a second `<video>`; the two swap on the new film's first painted frame, so a cut has no gap or black frame.
+- **Controls:** the editor's quiet bar, kept: play and pause, the scrub line with the time (the stage scrubs too, drag sideways), and the film menu (the scene menu became the film picker). A pick plays that film from its start and the run goes on from it. Space, the arrows (1 s), Esc. The text field, Vary and its filmstrip, undo and the engine are gone.
+- **Loading:** the page carries only Velo's poster, an `<img>` with `fetchpriority="high"` (`<id>.webp` 960 px, `<id>-1600.webp` 1600 px, by `srcset`). After the page has loaded and an idle moment, the script makes the videos (no `autoplay` attribute; muted, inline) and starts Velo at its poster's frame (`still` in `showcase.ts`), so the poster flows into motion. Above 760 px it plays `<id>-1600.mp4` (1600x900, H.264 CRF 27, a keyframe every 2 s for scrubbing, no audio, faststart, about 1.9 MB a film), below it the card loop `<id>-960.mp4`. It plays only while the window is on screen and the tab is shown.
+- **Reduced motion or Save-Data:** nothing loads; the poster stays with one play button in its middle. A press plays the film shown and stops at its end.
+- **Frame rate (measured 2026-12-20, headed Chrome, 120 Hz Mac):** with the film and the hero light's loop both playing, Chrome holds the page at 30 Hz (rAF 33 ms at rest, scroll p95 33 ms against 8.5 ms with the editor); with either one alone it stays at 120 Hz (scroll p95 10 ms). `behaviour/player.js` sends a `hero-film` event (`detail.playing`) when the film starts or stops, so the light can hold its poster while the film plays.
+- **Copy:** the eyebrow is "Films rendered by nakkash" (it was "Running in this tab, compiled to WebAssembly"). The nav, the footer and ⌘K call the window "Showreel" (they said "Live editor"); the meta description says the films below were rendered with nakkash, and the Engine section says the engine runs "natively and in the browser" (it said "in this tab").
+- The home page no longer fetches anything under `/engine/`; `public/engine/` (the wasm build of spike/wasm, its worker and the five light scenes) was removed, as nothing else used it. The last commit with it is `54618954`.
 
 ## The showcase (2026-12-20)
 
@@ -54,7 +66,7 @@ The other takes (Zed's grid and tile, Resend's and Unicorn Studio's giant wordma
 
 The Lué asset round's T2c/T2d renders (Fatih's go: "diğer effectler qwik'e düşmemiş"; the picked page is `reports/nakkash-landing/delight/lue-assets-ab/t2d`), ported for two spots. In each, an element's top edge eclipses a light:
 
-- **Hero (T2c):** no object above the editor. The live editor's top edge is the eclipsing body, and the gap above it is 140 px (90 px on phones).
+- **Hero (T2c):** no object above the window. The hero player's top edge is the eclipsing body, and the gap above it is 140 px (90 px on phones).
 - **Loop (T2d):** the pillar stands on the Loop card's top edge with a bright rim. The head-to-card gap is 150 px (96 px on phones). The card has no ring, lip or drop shadow; the sidebar's divider stays.
 
 How it is built:

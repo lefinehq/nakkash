@@ -23,7 +23,6 @@ pnpm run preview  # serves dist/ on port 4185 with the headers from public/_head
 | The home page's words and numbers | `src/content/site.ts`, `src/content/numbers.ts` |
 | The agent loop the landing quotes | `proof/agent-loop.txt`, written by `scripts/capture-proof.sh` |
 | The layout and search | `src/components/`, `src/routes/`, `src/global.css` |
-| The live editor's engine (WebAssembly), worker and scenes | `public/engine/` |
 | The title renders (entrance videos, final frames), their measurements and behaviour | `public/titles/`, `src/content/titles.json` (`scripts/measure-titles.mjs`), `src/styles/titles.css`, `src/behaviour/titles.js` |
 | The star count the nav shows | `proof/github.json`, written by `scripts/capture-stars.sh` |
 | The check of the built pages, and the design guard | `scripts/check-site.mjs`, `scripts/check-design.mjs` |

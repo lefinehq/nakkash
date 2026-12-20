@@ -21,7 +21,7 @@ export const MENUS: { id: string; name: string; items: NavItem[] }[] = [
     id: "product",
     name: "Product",
     items: [
-      { icon: "play-circle", title: "Live editor", say: "Edit a scene in this tab", href: "/#player" },
+      { icon: "play-circle", title: "Showreel", say: "The films, back to back", href: "/#player" },
       { icon: "film-strip", title: "Showcase", say: "Films made with nakkash", href: SHOWCASE },
       { icon: "repeat", title: "Agent loop", say: "Check, edit, render", href: "/#loop" },
       { icon: "cpu", title: "Engine", say: "One Rust build", href: "/#engine" },
@@ -95,12 +95,6 @@ export const ENGINE = {
     // (site/proof/engine-measure.txt). Another scene needs its own measurement and ledger entries.
   },
 };
-
-/** The live editor's scenes: the four it can load from `/engine/scenes/`. */
-export const EDITOR_SCENES: [string, string][] = [
-  // 2026-12-20: light, live cuts of the five showcase films (no images: the in-tab engine takes text only)
-  ["velo", "Velo"], ["solis", "Solis"], ["lumen", "Lumen"], ["koma", "Koma"], ["forma", "Forma"],
-];
 
 /** The command palette's entries (⌘K); the page adds its own sections. */
 export type Cmd = { group: string; label: string; icon?: string; hint?: string; href?: string; copy?: string; event?: string };

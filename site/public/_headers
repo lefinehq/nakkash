@@ -3,18 +3,6 @@
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
-# The live editor's engine (nakkash_web, compiled to WebAssembly from spike/wasm b001ca07), its worker and scenes.
-# Their names carry no hash, so they are cached for a day and revalidated after; the wasm is about 11 MB raw,
-# 3.9 MB compressed, and only the home page's editor fetches it, when it comes into view.
-/engine/*
-  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
-  X-Content-Type-Options: nosniff
-/engine/pkg/*.wasm
-  Content-Type: application/wasm
-/engine/*.js
-  Content-Type: text/javascript; charset=utf-8
-/engine/pkg/*.js
-  Content-Type: text/javascript; charset=utf-8
 # The Engine cards' media (drawn by nakkash, site/proof/engine-media.txt): a frame, the 30 measured frames as one sheet, the star
 # and its poster. Their names carry no hash, so they are cached for a day and revalidated after.
 /media/engine/*

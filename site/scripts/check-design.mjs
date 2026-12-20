@@ -320,7 +320,7 @@ export function checkDesign({ DIST, pages, problems, repo }) {
     }
   }
   for (const file of allFiles(DIST)) {
-    if (!file.endsWith(".js") || rel(file).startsWith("engine/")) continue;
+    if (!file.endsWith(".js")) continue;
     for (const m of readFileSync(file, "utf8").matchAll(/["'`](#[0-9a-f]{6}|rgba?\([\d\s.,/]+\))["'`]/gi)) {
       if (navy(m[1])) problems.push(`${rel(file)}: a navy colour in a script (${m[1]}); the ground is black, read it from a token`);
     }

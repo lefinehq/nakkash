@@ -9,7 +9,7 @@ import { CHANGELOG, GITHUB, START, SHOWCASE } from "~/content/site";
  * Every link leads somewhere real: the home page's sections, guide and reference pages, the repository.
  */
 const COLS: { name: string; links: [string, string][] }[] = [
-  { name: "nakkash", links: [["Live editor", "/#player"], ["Showcase", SHOWCASE], ["Agent loop", "/#loop"], ["Engine", "/#engine"]] },
+  { name: "nakkash", links: [["Showreel", "/#player"], ["Showcase", SHOWCASE], ["Agent loop", "/#loop"], ["Engine", "/#engine"]] },
   { name: "Guide", links: [["Install", "/docs/guide/install/"], ["First render", START], ["For agents", "/docs/guide/for-agents/"], ["Gallery", "/docs/guide/gallery/"]] },
   { name: "Reference", links: [["Command line", "/docs/reference/cli/"], ["Scene format", "/docs/design/scene-format/"], ["Changelog", CHANGELOG], ["GitHub", GITHUB]] },
 ];

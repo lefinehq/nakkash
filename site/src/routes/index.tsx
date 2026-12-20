@@ -2,7 +2,7 @@ import { component$ } from "@builder.io/qwik";
 import type { DocumentHead } from "@builder.io/qwik-city";
 import { Eyebrow, Icon } from "~/components/site/icon";
 import { Title } from "~/components/site/title";
-import { LiveEditor } from "~/components/site/editor";
+import { HeroPlayer } from "~/components/site/player";
 import { Loop } from "~/components/site/loop";
 import { Engine } from "~/components/site/engine";
 import { Showcase } from "~/components/site/showcase";
@@ -24,13 +24,16 @@ const STARS = entry("github.stars").value;
  * ("Watch it render as you type.", "the same ones an agent runs") left on
  * 2026-12-20: a title is one render, the sections keep their plain sublines. The old showcase (placeholder cards and the gallery)
  * was removed on 2026-12-20; the same day five finished films took its
- * place between the hero and the loop (components/site/showcase.tsx).
+ * place between the hero and the loop (components/site/showcase.tsx). The
+ * hero's live editor (the engine compiled to WebAssembly) gave way to the
+ * same films, playing one after another (components/site/player.tsx), on
+ * 2026-12-20 (Fatih: "Gerçek videolar oynasın").
  */
 export default component$(() => (
   <main id="content" class="home">
     <section class="hero" data-glow>
       <div class="hero-copy" data-first-screen>
-        <Eyebrow icon="play-circle" text="Running in this tab, compiled to WebAssembly" tt="lead" />
+        <Eyebrow icon="play-circle" text="Films rendered by nakkash" tt="lead" />
         <Title level={1} slug="hero">
           Write a scene.
         </Title>
@@ -46,9 +49,9 @@ export default component$(() => (
         </div>
       </div>
       <div class="stage-wrap" data-tt-in="follow">
-        {/* T2c: no object above the editor; its top edge eclipses the light (components/site/edge-light.tsx) */}
+        {/* T2c: no object above the window; its top edge eclipses the light (components/site/edge-light.tsx) */}
         <EdgeLight spot="hero" first />
-        <LiveEditor />
+        <HeroPlayer />
       </div>
     </section>
     <section class="sec" id="make">
@@ -70,7 +73,7 @@ export default component$(() => (
       <div class="sec-head">
         <Eyebrow icon="cpu" text="Engine" tt="lead" />
         <Title level={2} slug="one-rust-build">One Rust build</Title>
-        <p data-tt-in="follow">No runtime to install. The same engine runs natively and in this tab.</p>
+        <p data-tt-in="follow">No runtime to install. The same engine runs natively and in the browser.</p>
       </div>
       <Engine />
     </section>
@@ -104,10 +107,9 @@ export default component$(() => (
 const HIGH: object = { fetchpriority: "high" };
 
 export const head: DocumentHead = {
-  title: "Play with the engine",
-  meta: [{ name: "description", content: "nakkash is an open-source motion-graphics engine in Rust that AI agents drive with small scene files. The window below is the engine itself." }],
+  title: "Write a scene",
+  meta: [{ name: "description", content: "nakkash is an open-source motion-graphics engine in Rust that AI agents drive with small scene files. The films below were rendered with it." }],
   links: [
-    { rel: "modulepreload", href: "/engine/pkg/nakkash_web.js" },
     // the hero's edge light is the page's largest paint: its poster is fetched first, the narrow one on phones
     { rel: "preload", as: "image", type: "image/webp", href: EDGE.hero.wide.poster, media: `not all and ${EDGE.hero.narrow.media}`, ...HIGH },
     { rel: "preload", as: "image", type: "image/webp", href: EDGE.hero.narrow.poster, media: EDGE.hero.narrow.media, ...HIGH },

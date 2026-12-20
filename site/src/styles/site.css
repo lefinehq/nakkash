@@ -112,57 +112,41 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px 40px; }
 
 /* the stage; its light is the edge light on its top edge (styles/light.css) */
 .stage-wrap { position: relative; margin-top: 64px; isolation: isolate; }
-/* ---------- the editor (d2d): one stage, the text edited where it is, quiet controls on the stage.
-   A (d2b): a floating bar over the stage's foot. B (d2e): everything on the stage itself. ---------- */
+/* ---------- the hero's showreel (2026-12-20; the live editor's window and quiet controls, now playing the films):
+   the five showcase films one after another, a floating bar over the stage's foot (d2b's editor A) ---------- */
 .win { position: relative; padding: 10px; border-radius: var(--r-win); background: var(--win); text-align: left; box-shadow: inset 0 0 0 1px var(--line), var(--lip); }
 /* light falls on the window: a brighter top edge and a top-lit wash, centred under the light (rule 8) */
 .win::before { content: ''; position: absolute; inset: 0 0 auto; height: 1px; background: linear-gradient(90deg, transparent 10%, rgb(255 255 255 / .6) 50%, transparent 90%); pointer-events: none; z-index: 2; }
 .win::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: radial-gradient(60% 40% at 50% 0%, rgb(255 255 255 / var(--lit)), transparent); pointer-events: none; }
 .p-stage { position: relative; z-index: 1; aspect-ratio: 16 / 9; border-radius: var(--r-in); overflow: hidden; background: var(--ph); box-shadow: 0 0 0 1px var(--line); touch-action: pan-y; cursor: pointer; user-select: none; -webkit-user-select: none; outline: 0; }
-.p-stage.on-text { cursor: text; } .ed.is-scrub .p-stage { cursor: ew-resize; }
+.ed { --p: 0; } .ed.is-scrub .p-stage { cursor: ew-resize; }
 .p-stage:focus-visible { box-shadow: 0 0 0 1px oklch(0.85 0.1 245 / .6), 0 0 0 4px var(--h-20); }
-.p-stage canvas { width: 100%; height: 100%; display: block; }
-.p-load { position: absolute; inset: 0; display: grid; place-items: center; background: var(--ph); }
-/* port: the spinner's ring is painted (a quarter of hue on a hairline ring, masked to 1.5 px), not drawn with a
-   border, so the site keeps lines to the hairline tokens; it looks as d2b's bordered ring did */
-.spin { width: 16px; height: 16px; border-radius: 50%; background: conic-gradient(from -45deg, var(--hue) 0 25%, var(--line-2) 0);
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 1.5px), #000 calc(100% - 1.5px)); mask: radial-gradient(farthest-side, transparent calc(100% - 1.5px), #000 calc(100% - 1.5px)); animation: spin .8s linear infinite; }
-@keyframes spin { to { transform: rotate(1turn) } }
+/* the poster is the first paint; a film covers it from its first painted frame (the first film starts on the poster's frame) */
+.p-poster, .p-v { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; }
+.p-v { opacity: 0; pointer-events: none; } .p-v.is-on { opacity: 1; }
 .p-flash { position: absolute; inset: 0; background: radial-gradient(60% 50% at 50% 0%, var(--h-30), transparent); opacity: 0; pointer-events: none; }
 .p-flash.go { animation: flash .6s var(--ease); } @keyframes flash { 0% { opacity: 1 } }
+/* reduced motion or Save-Data: the poster stays, with one play button in its middle */
+.p-big { position: absolute; z-index: 3; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; color: var(--ink); transition: background-color var(--t-light) var(--ease), box-shadow var(--t-light) var(--ease); }
+.p-big:hover, .p-big:focus-visible { outline: 0; box-shadow: inset 0 0 0 1px oklch(0.85 0.1 245 / .7), var(--lip), inset 0 -10px 20px var(--h-20), 0 0 0 4px var(--h-12); }
+.p-big[hidden] { display: none; }
 /* glass: the one surface for everything that floats on the stage; lit from inside (rule 7), no outer shadow */
 .glass { background: var(--glass-chip); -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3); box-shadow: inset 0 0 0 1px var(--line-2), var(--lip), inset 0 -8px 16px var(--h-08); }
-/* quiet until hover: chrome fades in on hover, keyboard focus, pause, open tray or scrub; always there on touch */
+/* quiet until hover: chrome fades in on hover, keyboard focus, pause, scrub or an open menu; always there on touch */
 .ed .q { opacity: 0; transition: opacity var(--t-light) var(--ease), translate var(--t-move) var(--ease); }
-.ed:is(:hover, :has(:focus-visible), .is-paused, .is-open, .is-scrub, .is-editing, .is-menu) .q { opacity: 1; }
+.ed:is(:hover, :has(:focus-visible), .is-paused, .is-scrub, .is-menu) .q { opacity: 1; }
 @media (hover: none) { .ed .q { opacity: 1; } }
 .icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-btn); color: var(--ink); background: var(--fill); box-shadow: inset 0 0 0 1px var(--line), var(--lip), inset 0 -6px 10px var(--h-08); font-size: 14px;
   transition: background-color var(--t-light) var(--ease), box-shadow var(--t-light) var(--ease), opacity var(--t-light) var(--ease), translate var(--t-move) var(--ease); }
-.icon:hover { background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line-2), var(--lip), inset 0 -6px 10px var(--h-20); }
-/* the text, edited where it is: a lit box around the engine's own pixels for that layer (measured by diffing two renders) */
-.t-box { position: absolute; z-index: 2; left: calc(var(--x0) * 100% - 8px); top: calc(var(--y0) * 100% - 6px); width: calc((var(--x1) - var(--x0)) * 100% + 16px); height: calc((var(--y1) - var(--y0)) * 100% + 12px);
-  border-radius: 10px; pointer-events: none; opacity: 0; box-shadow: inset 0 0 0 1px oklch(0.85 0.1 245 / .55), 0 0 0 1px rgb(0 0 0 / .35); transition: opacity var(--t-light) var(--ease), left .15s var(--ease), width .15s var(--ease), top .15s var(--ease), height .15s var(--ease); }
-.t-box.is-hover { opacity: .7; }
-.t-box.is-edit { opacity: 1; box-shadow: inset 0 0 0 1px oklch(0.88 0.09 245 / .9), inset 0 -10px 22px var(--h-20), 0 0 0 4px var(--h-12), 0 0 24px var(--h-20); }
-.t-edit { position: absolute; z-index: 4; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px 0 10px; border-radius: var(--r-btn); color: var(--ink); cursor: text;
-  transition: box-shadow var(--t-light) var(--ease), background-color var(--t-light) var(--ease), opacity var(--t-light) var(--ease), translate var(--t-move) var(--ease); }
-.t-edit .ic { font-size: 15px; color: var(--hue); flex: none; }
-.t-edit input { field-sizing: content; min-width: 4ch; max-width: 26ch; width: 14ch; background: none; border: 0; outline: 0; padding: 0; color: var(--ink); font: 500 var(--fs-ui)/1 var(--font); caret-color: var(--hue-hi); }
-@supports (field-sizing: content) { .t-edit input { width: auto; } }
-.t-edit:hover { box-shadow: inset 0 0 0 1px var(--line-2), var(--lip), inset 0 -8px 16px var(--h-20); }
-.ed.is-editing .t-edit { box-shadow: inset 0 0 0 1px oklch(0.85 0.1 245 / .7), var(--lip), inset 0 -8px 16px var(--h-20), 0 0 0 4px var(--h-12); }
-.ed.no-text .t-edit, .ed.no-text .t-box { display: none; }
 .glyph { position: absolute; z-index: 2; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; display: grid; place-items: center; font-size: 20px; color: var(--ink); pointer-events: none; opacity: 0; }
 /* scrub: a thin line; the stage itself scrubs too (drag sideways) */
-.scrub { --p: 0; position: relative; height: 28px; cursor: pointer; touch-action: none; }
+.scrub { position: relative; height: 28px; cursor: pointer; touch-action: none; }
 .scrub::before { content: ''; position: absolute; left: 0; right: 0; top: 13px; height: 2px; border-radius: 2px; background: var(--line-2); transition: height .2s var(--ease), top .2s var(--ease); }
-.scrub-span { position: absolute; top: 11px; height: 6px; border-radius: 3px; background: var(--h-12); box-shadow: inset 0 0 0 1px var(--h-20); transition: background-color var(--t-light) var(--ease), box-shadow var(--t-light) var(--ease); }
-.ed.is-editing .scrub-span { background: var(--h-30); box-shadow: inset 0 0 0 1px oklch(0.8 0.12 245 / .6), 0 0 12px var(--h-20); }
 .scrub-fill { position: absolute; left: 0; right: 0; top: 13px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--hue-deep), var(--hue-hi)); transform-origin: left; transform: scaleX(var(--p)); transition: height .2s var(--ease), top .2s var(--ease); }
 .scrub-thumb { position: absolute; top: 8px; left: 0; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px oklch(0.72 0.14 250 / .25), 0 0 12px oklch(0.8 0.12 245 / .6); transform: translateX(calc(var(--p) * var(--sw, 600px))); scale: .6; opacity: 0; transition: scale var(--t-light) var(--ease), opacity var(--t-light) var(--ease); }
 .scrub:hover .scrub-thumb, .ed.is-scrub .scrub-thumb { scale: 1; opacity: 1; } .ed.is-scrub .scrub-thumb { scale: 1.25; }
 .tc { font-size: var(--fs-s); color: var(--ink-2); white-space: nowrap; }
-/* scenes: one small menu */
+/* the film picker: one small menu */
 .scene-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px 0 12px; border-radius: var(--r-btn); font-size: var(--fs-ui); font-weight: 500; color: var(--ink); white-space: nowrap; transition: background-color var(--t-light) var(--ease), box-shadow var(--t-light) var(--ease); }
 .scene-btn .ic { font-size: 12px; color: var(--ink-3); transition: rotate var(--t-move) var(--ease); }
 .scene-btn:hover, .ed.is-menu .scene-btn { background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line), var(--lip), inset 0 -6px 10px var(--h-12); }
@@ -172,67 +156,23 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px 40px; }
 .mi { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 34px; padding: 0 10px; border-radius: var(--r-btn); font-size: var(--fs-ui); font-weight: 500; color: var(--ink-2); text-align: left; transition: background-color .15s var(--ease), color .15s var(--ease); }
 .mi:hover, .mi:focus-visible { outline: 0; background: var(--fill-2); color: var(--ink); box-shadow: inset 0 -6px 12px var(--h-12); }
 .mi .ic { font-size: 13px; color: var(--hue); opacity: 0; } .mi.is-on { color: var(--ink); } .mi.is-on .ic { opacity: 1; }
-/* variants: a filmstrip that slides in; a pick flies to the stage (the tile itself, by transform) */
-.peek { z-index: 3; display: grid; gap: 8px; transition: opacity var(--t-light) var(--ease), translate var(--t-move) var(--ease); }
-.tile { position: relative; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: var(--ph); box-shadow: 0 0 0 1px var(--line); transform-origin: 0 0; }
-.tile canvas { width: 100%; height: 100%; display: block; transition: transform var(--t-move) var(--ease); }
-.tile:hover canvas { transform: scale(1.04); }
-.tile::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px oklch(0.85 0.1 245 / .7), inset 0 10px 24px -8px var(--h-30); opacity: 0; transition: opacity var(--t-light) var(--ease); }
-.tile:hover::after, .tile:focus-visible::after { opacity: 1; } .tile:focus-visible { outline: 0; }
-.tile .kbd { position: absolute; left: 6px; bottom: 6px; z-index: 1; }
-.tile.is-flying { z-index: 10; } .tile.is-flying::after, .tile.is-flying .kbd { opacity: 0; }
-.vary.is-busy .ic:first-child { animation: spin .5s linear infinite; } .vary.kb, .icon.kb { transform: scale(var(--press)); }
-.vary .ic:first-child { transition: transform var(--t-move) var(--ease); } .vary:hover .ic:first-child { transform: rotate(180deg); }
 
-/* ----- A: the floating bar ----- */
-.ed-a .t-edit { left: 14px; top: 14px; }
+/* ----- the floating bar ----- */
 .ed-a .bar { position: absolute; z-index: 5; left: 50%; bottom: 24px; translate: -50% 0; width: min(680px, calc(100% - 68px)); display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 8px; border-radius: 14px; }
 .ed-a .bar.q { translate: -50% 6px; }
-.ed-a:is(:hover, :has(:focus-visible), .is-paused, .is-open, .is-scrub, .is-editing, .is-menu) .bar.q { translate: -50% 0; }
+.ed-a:is(:hover, :has(:focus-visible), .is-paused, .is-scrub, .is-menu) .bar.q { translate: -50% 0; }
 .ed-a .bar .scrub { flex: 1; min-width: 60px; }
 .ed-a .bar .sep { width: 1px; height: 20px; background: var(--line-2); flex: none; }
 .ed-a .scene-wrap { position: relative; } .ed-a .menu { right: 0; bottom: calc(100% + 10px); }
-.ed-a .undo { transition: opacity var(--t-light) var(--ease), width var(--t-move) var(--ease); }
-.ed-a .peek { position: absolute; left: 50%; bottom: 82px; translate: -50% 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(560px, calc(100% - 68px)); padding: 8px; border-radius: 16px; opacity: 0; pointer-events: none; }
-.ed-a.is-open .peek { opacity: 1; translate: -50% 0; pointer-events: auto; }
 .ed-a .prog { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; height: 2px; background: rgb(255 255 255 / .1); pointer-events: none; transition: opacity var(--t-light) var(--ease); }
 .ed-a .prog i { position: absolute; inset: 0; background: linear-gradient(90deg, var(--hue-deep), var(--hue-hi)); transform-origin: left; transform: scaleX(var(--p)); }
-.ed-a:is(:hover, .is-paused, .is-open, .is-scrub, .is-editing) .prog { opacity: 0; }
-
-/* ----- B: everything on the stage ----- */
-.ed-b .t-edit { left: 50%; top: 14px; translate: -50% 4px; opacity: 0; pointer-events: none; }
-.ed-b.is-editing .t-edit { opacity: 1; translate: -50% 0; pointer-events: auto; }
-.ed-b .tl { position: absolute; z-index: 5; left: 12px; top: 12px; } .ed-b .tl .scene-btn { border-radius: var(--r-btn); } .ed-b .menu { left: 0; top: calc(100% + 8px); }
-.ed-b .tr { position: absolute; z-index: 5; right: 12px; top: 12px; display: flex; gap: 6px; }
-.ed-b .bl { position: absolute; z-index: 5; left: 12px; bottom: 16px; }
-.ed-b .undo[hidden] { display: grid !important; opacity: 0 !important; pointer-events: none; }
-.ed-b .scrub { position: absolute; z-index: 4; left: 0; right: 0; bottom: 0; height: 22px; }
-.ed-b .scrub::before, .ed-b .scrub-fill { top: auto; bottom: 0; height: 2px; border-radius: 0; }
-.ed-b .scrub-span { top: auto; bottom: 0; height: 2px; border-radius: 0; box-shadow: none; }
-.ed-b:is(:hover, .is-scrub) .scrub::before, .ed-b:is(:hover, .is-scrub) .scrub-fill, .ed-b:is(:hover, .is-scrub) .scrub-span { height: 4px; }
-.ed-b .scrub-thumb { top: auto; bottom: -4px; }
-.ed-b .tc { position: absolute; bottom: 14px; left: 0; height: 24px; padding: 0 8px; display: inline-flex; align-items: center; border-radius: var(--r-pill); color: var(--ink); translate: calc(var(--p) * var(--sw, 600px) - 50%) 4px; opacity: 0; pointer-events: none; transition: opacity var(--t-light) var(--ease); }
-.ed-b.is-scrub .tc, .ed-b .scrub:hover .tc { opacity: 1; }
-.ed-b .peek { position: absolute; right: 10px; top: 50%; width: 19%; min-width: 64px; grid-template-columns: 1fr; gap: 6px; translate: calc(100% + 10px) -50%; }
-.ed-b:not(.is-open) .tile .kbd { opacity: 0; } .ed-b .tile .kbd { transition: opacity var(--t-light) var(--ease); }
-.ed-b:hover:not(.is-open) .peek { translate: calc(100% - 4px) -50%; }
-.ed-b:not(.is-open) .peek:hover { translate: calc(100% - 22px) -50%; }
-.ed-b.is-open .peek { translate: 0 -50%; }
-.ed-b:not(.is-open) .peek .tile { cursor: pointer; }
-@media (hover: none) { .ed-b:not(.is-open) .peek { translate: calc(100% - 14px) -50%; } }
+.ed-a:is(:hover, .is-paused, .is-scrub, .is-held) .prog { opacity: 0; }
 
 @media (max-width: 760px) {
   .win { padding: 6px; }
-  .ed-a .t-edit { left: 8px; top: 8px; height: 32px; }
   .ed-a .bar { position: relative; left: auto; bottom: auto; translate: none !important; width: auto; margin-top: 6px; opacity: 1; gap: 4px; padding: 0 4px; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .ed-a .bar .tc, .ed-a .bar .sep, .ed-a .bar .kbd { display: none; }
-  .ed-a .peek { position: relative; left: auto; bottom: auto; width: auto; translate: none; display: none; margin-top: 6px; padding: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .ed-a.is-open .peek { display: grid; translate: none; animation: ed-rise var(--t-move) var(--ease); }
-  @keyframes ed-rise { from { opacity: 0; transform: translateY(-6px) } }
+  .ed-a .bar .tc, .ed-a .bar .sep { display: none; }
   .ed-a .prog { display: none; }
-  .ed-b .tl { left: 8px; top: 8px; } .ed-b .tr { right: 8px; top: 8px; } .ed-b .bl { left: 8px; bottom: 12px; }
-  .ed-b .peek { right: 6px; width: 22%; gap: 4px; }
-  .ed-b .t-edit { height: 32px; }
 }
 /* ---------- sections: centred heads, top washes (rules 10, 15) ---------- */
 .sec { position: relative; padding: 140px 0 0; }
@@ -294,7 +234,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px 40px; }
 @media (prefers-reduced-motion: reduce) {
   @view-transition { navigation: none; }
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
-  .press, .press:active, .hoverpill, .tile canvas, .tile:hover canvas, .ed .q, .ed .peek, .menu { transform: none !important; transition: opacity .3s ease, background-color .3s ease, color .3s ease, box-shadow .3s ease !important; }
+  .press, .press:active, .hoverpill, .ed .q, .menu { transform: none !important; transition: opacity .3s ease, background-color .3s ease, color .3s ease, box-shadow .3s ease !important; }
   .reveal { transform: none !important; }
 }
 
