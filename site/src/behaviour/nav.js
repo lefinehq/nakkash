@@ -53,6 +53,33 @@ function animator(springs, paint) {
 export function wireNav(bar) {
   if (bar.__wired) return;
   bar.__wired = true;
+  // the desktop menus (Product, Resources and their gliding panel): off while the bar shows none (nav.tsx, MENUS_ON)
+  const close = bar.querySelector('.nv-links') ? wireMenus(bar) : () => {};
+
+  // ---- mobile sheet: drops in out of a blur, items follow ----
+  const mb = bar.querySelector('.nv-menu'), sh = bar.querySelector('.nv-sheet');
+  const setSheet = (v) => {
+    mb.setAttribute('aria-expanded', v); mb.textContent = v ? 'Close' : 'Menu'; document.documentElement.style.overflow = v ? 'hidden' : '';
+    if (v) {
+      sh.hidden = false;
+      if (!REDUCE) {
+        sh.animate([{ opacity: 0, filter: 'blur(12px)', transform: 'translateY(-12px)' }, { opacity: 1, filter: 'blur(0)', transform: 'none' }], { duration: 380, easing: EASE_OUT });
+        sh.querySelectorAll('.nv-i, .nv-sh-h').forEach((it, k) => it.animate([{ opacity: 0, transform: 'translateY(10px)', filter: 'blur(6px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }], { duration: 420, delay: 60 + k * 26, easing: EASE_OUT, fill: 'backwards' }));
+      }
+    } else if (!sh.hidden) {
+      if (REDUCE) sh.hidden = true;
+      else sh.animate([{ opacity: 1, filter: 'blur(0)' }, { opacity: 0, filter: 'blur(10px)', transform: 'translateY(-8px)' }], { duration: 200, easing: 'cubic-bezier(.4, 0, 1, 1)' }).finished.then(() => { if (mb.getAttribute('aria-expanded') === 'false') sh.hidden = true; });
+    }
+  };
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') { close(true); if (!sh.hidden) setSheet(false); } });
+  addEventListener('pointerdown', (e) => { if (!e.target.closest('.nv-pan,[data-menu]')) close(); });
+  addEventListener('resize', () => { if (cur) place(); });
+  mb.addEventListener('click', () => setSheet(sh.hidden));
+  sh.addEventListener('click', (e) => { if (e.target.closest('a')) setSheet(false); });
+}
+
+/** The desktop menus: hover opens, click pins, the panel glides between them. Returns the panel's close. */
+function wireMenus(bar) {
   const pan = bar.querySelector('.nv-pan'), pgs = [...pan.querySelectorAll('.nv-pg')], btns = [...bar.querySelectorAll('[data-menu]')];
   const links = bar.querySelector('.nv-links');
   // The bar carries view-transition-name, which makes it a backdrop root: a backdrop blur inside it sees nothing of
@@ -161,24 +188,5 @@ export function wireNav(bar) {
     if (e.key === 'Tab') close();
   });
 
-  // ---- mobile sheet: drops in out of a blur, items follow ----
-  const mb = bar.querySelector('.nv-menu'), sh = bar.querySelector('.nv-sheet');
-  const setSheet = (v) => {
-    mb.setAttribute('aria-expanded', v); mb.textContent = v ? 'Close' : 'Menu'; document.documentElement.style.overflow = v ? 'hidden' : '';
-    if (v) {
-      sh.hidden = false;
-      if (!REDUCE) {
-        sh.animate([{ opacity: 0, filter: 'blur(12px)', transform: 'translateY(-12px)' }, { opacity: 1, filter: 'blur(0)', transform: 'none' }], { duration: 380, easing: EASE_OUT });
-        sh.querySelectorAll('.nv-i, .nv-sh-h').forEach((it, k) => it.animate([{ opacity: 0, transform: 'translateY(10px)', filter: 'blur(6px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }], { duration: 420, delay: 60 + k * 26, easing: EASE_OUT, fill: 'backwards' }));
-      }
-    } else if (!sh.hidden) {
-      if (REDUCE) sh.hidden = true;
-      else sh.animate([{ opacity: 1, filter: 'blur(0)' }, { opacity: 0, filter: 'blur(10px)', transform: 'translateY(-8px)' }], { duration: 200, easing: 'cubic-bezier(.4, 0, 1, 1)' }).finished.then(() => { if (mb.getAttribute('aria-expanded') === 'false') sh.hidden = true; });
-    }
-  };
-  addEventListener('keydown', (e) => { if (e.key === 'Escape') { close(true); if (!sh.hidden) setSheet(false); } });
-  addEventListener('pointerdown', (e) => { if (!e.target.closest('.nv-pan,[data-menu]')) close(); });
-  addEventListener('resize', () => { if (cur) place(); });
-  mb.addEventListener('click', () => setSheet(sh.hidden));
-  sh.addEventListener('click', (e) => { if (e.target.closest('a')) setSheet(false); });
+  return close;
 }

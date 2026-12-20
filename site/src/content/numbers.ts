@@ -14,6 +14,8 @@
  * file in the repository, and the check reads that file.
  */
 
+import GITHUB from "../../proof/github.json";
+
 export type Entry = {
   /** Exactly the text the page shows. */
   value: string;
@@ -80,8 +82,8 @@ const STATIC: Record<string, Entry> = {
   "layer.shape": { value: "Shape Layer 1", source: ENGINE_MEDIA, quote: 'layer 13 "Shape Layer 1" shape' },
   "layer.group": { value: "Polystar 1", source: ENGINE_MEDIA, quote: 'ADBE Vector Group "Polystar 1"' },
   "layer.path": { value: "Polystar Path 1", source: ENGINE_MEDIA, quote: 'ADBE Vector Shape - Star "Polystar Path 1"' },
-  // The star count in the nav, as `scripts/capture-stars.sh` last read it.
-  "github.stars": { value: "25", source: "site/proof/github.json", quote: '"stargazers_count": 25' },
+  // The star count (nav and closing call), as `scripts/github-stars.mjs` read it from GitHub's API at the start of this build.
+  "github.stars": { value: String(GITHUB.stargazers_count), source: "site/proof/github.json", quote: `"stargazers_count": ${GITHUB.stargazers_count}` },
 };
 
 const dynamic = new Map<string, Entry>();

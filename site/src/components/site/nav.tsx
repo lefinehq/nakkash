@@ -1,16 +1,30 @@
-import { Fragment, component$, useVisibleTask$, useSignal } from "@builder.io/qwik";
+import {
+  Fragment,
+  component$,
+  useVisibleTask$,
+  useSignal,
+} from "@builder.io/qwik";
 import { TILE_D } from "~/brand";
 import { entry } from "~/content/numbers";
 import { MENUS, GITHUB, START, SHOWCASE, type NavItem } from "~/content/site";
 
 const STARS = entry("github.stars").value;
+/** The bar's desktop menus (Product, Resources, Showcase). Off since 2026-12-20 (Fatih: "üst navigation'ı kaldıralım,
+ * gereksiz duruyor şimdilik"): the bar is the key tile, search, the stars and Get started. Phones keep the Menu sheet. */
+const MENUS_ON = false;
 import { Icon } from "./icon";
 import { Search } from "../search";
 
 // The nav's icons: Phosphor 2.1.1 fill (MIT, ~/assets/icons-ph/LICENSE-phosphor.txt), inlined.
-const PH = import.meta.glob<string>("../../assets/icons-ph/*-fill.svg", { query: "?raw", import: "default", eager: true });
+const PH = import.meta.glob<string>("../../assets/icons-ph/*-fill.svg", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
 const ph = (n: string) =>
-  PH[`../../assets/icons-ph/${n}-fill.svg`].replace("<svg ", '<svg class="ix" aria-hidden="true" ').replace(' fill="currentColor"', "");
+  PH[`../../assets/icons-ph/${n}-fill.svg`]
+    .replace("<svg ", '<svg class="ix" aria-hidden="true" ')
+    .replace(' fill="currentColor"', "");
 
 const Item = ({ it, k }: { it: NavItem; k: number }) => (
   <a class="nv-i" href={it.href} role="menuitem" style={`--k:${k}`}>
@@ -59,17 +73,25 @@ export const SiteNav = component$((props: { docs?: boolean }) => {
             <span class="sr">nakkash</span>
           </span>
         </a>
-        <nav class="nv-links" aria-label="Main">
-          {MENUS.map((m) => (
-            <button key={m.id} class="nv-l nv-dd" data-menu={m.id} aria-expanded="false" aria-haspopup="menu">
-              {m.name}
-              <Icon n="caret-down" />
-            </button>
-          ))}
-          <a class="nv-l" href={SHOWCASE}>
-            Showcase
-          </a>
-        </nav>
+        {MENUS_ON && (
+          <nav class="nv-links" aria-label="Main">
+            {MENUS.map((m) => (
+              <button
+                key={m.id}
+                class="nv-l nv-dd"
+                data-menu={m.id}
+                aria-expanded="false"
+                aria-haspopup="menu"
+              >
+                {m.name}
+                <Icon n="caret-down" />
+              </button>
+            ))}
+            <a class="nv-l" href={SHOWCASE}>
+              Showcase
+            </a>
+          </nav>
+        )}
         <div class="nv-r">
           {props.docs ? (
             <Search />
@@ -78,7 +100,11 @@ export const SiteNav = component$((props: { docs?: boolean }) => {
               <Icon n="magnifying-glass" />
             </button>
           )}
-          <a class="nv-gh press" href={GITHUB} aria-label={`GitHub, ${STARS} stars`}>
+          <a
+            class="nv-gh press"
+            href={GITHUB}
+            aria-label={`GitHub, ${STARS} stars`}
+          >
             <Icon n="github-logo" />
             <span class="tnum" data-n="github.stars">
               {STARS}
@@ -87,23 +113,35 @@ export const SiteNav = component$((props: { docs?: boolean }) => {
           <a class="btn primary sm press" href={START} data-primary>
             Get started
           </a>
-          <button class="nv-menu press" aria-expanded="false" aria-controls="nv-sheet">
+          <button
+            class="nv-menu press"
+            aria-expanded="false"
+            aria-controls="nv-sheet"
+          >
             Menu
           </button>
         </div>
-        <div class="nv-stage">
-          <div class="nv-pan">
-            {MENUS.map((m) => (
-              <div key={m.id} class="nv-pg" data-pg={m.id} role="menu" aria-label={m.name}>
-                <div class="nv-grid">
-                  {m.items.map((it, k) => (
-                    <Item key={it.title} it={it} k={k} />
-                  ))}
+        {MENUS_ON && (
+          <div class="nv-stage">
+            <div class="nv-pan">
+              {MENUS.map((m) => (
+                <div
+                  key={m.id}
+                  class="nv-pg"
+                  data-pg={m.id}
+                  role="menu"
+                  aria-label={m.name}
+                >
+                  <div class="nv-grid">
+                    {m.items.map((it, k) => (
+                      <Item key={it.title} it={it} k={k} />
+                    ))}
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
-        </div>
+        )}
         <div class="nv-sheet" id="nv-sheet" hidden>
           {MENUS.map((m) => (
             <Fragment key={m.id}>

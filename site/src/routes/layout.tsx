@@ -25,6 +25,9 @@ export default component$(() => {
       // smooth wheel scrolling (behaviour/smooth.js): wheel only, native scroll position, off for reduced motion
       const { startSmooth } = await import("~/behaviour/smooth.js");
       startSmooth();
+      // the GitHub star count, refreshed from the public API once the page is idle (behaviour/stars.js)
+      const { startStars } = await import("~/behaviour/stars.js");
+      startStars();
     },
     { strategy: "document-ready" },
   );
