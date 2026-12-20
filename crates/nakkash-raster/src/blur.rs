@@ -406,6 +406,95 @@ pub(crate) fn matte_choker(pixels: &mut Pixels, values: &[ParamValue], space: &S
     }
 }
 
+/// `image-wipe`: wipes pixels away progressively as `completion` rises from
+/// 0 to 1 using a (possibly blurred) channel gradient map of the layer.
+pub(crate) fn image_wipe(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let completion = number(values, 0).clamp(0.0, 1.0);
+    if completion <= 0.0 {
+        return;
+    }
+    if completion >= 1.0 {
+        pixels.data_mut().fill([0.0; 4]);
+        return;
+    }
+    let softness = number(values, 1).clamp(0.0, 1.0);
+    let blur_px = number(values, 2).max(0.0);
+    let auto_soft = choice(values, 3) == 1;
+    let prop = choice(values, 4);
+    let invert = choice(values, 5) == 1;
+
+    let mut map = pixels.clone();
+    if blur_px > 0.0 {
+        let [sx, sy] = scales(space);
+        let sigma = blur_px * SIGMA_PER_BLURRINESS;
+        blur(&mut map, &Blur::gaussian([sigma * sx, sigma * sy], Edges::Repeat));
+    }
+    let eff_soft = if auto_soft {
+        softness.max(0.08) * (completion * (1.0 - completion) * 4.0).min(1.0)
+    } else {
+        softness
+    };
+    let edge_lo = completion * (1.0 + eff_soft) - eff_soft;
+    for (dst, src) in pixels.data_mut().iter_mut().zip(map.data()) {
+        let a = src[3].clamp(0.0, 1.0);
+        let (r, g, b) = if a > 1e-5 {
+            ((src[0] / a).clamp(0.0, 1.0), (src[1] / a).clamp(0.0, 1.0), (src[2] / a).clamp(0.0, 1.0))
+        } else {
+            (0.0, 0.0, 0.0)
+        };
+        let mut level = match prop {
+            // red
+            1 => r,
+            // green
+            2 => g,
+            // blue
+            3 => b,
+            // alpha
+            4 => a,
+            // lightness
+            5 => 0.5 * (r.max(g).max(b) + r.min(g).min(b)),
+            // hue
+            6 => {
+                let hi = r.max(g).max(b);
+                let lo = r.min(g).min(b);
+                let d = hi - lo;
+                if d <= 1e-6 {
+                    0.0
+                } else {
+                    let h = if hi == r {
+                        ((g - b) / d).rem_euclid(6.0)
+                    } else if hi == g {
+                        (b - r) / d + 2.0
+                    } else {
+                        (r - g) / d + 4.0
+                    };
+                    (h / 6.0).clamp(0.0, 1.0)
+                }
+            }
+            // saturation
+            7 => {
+                let hi = r.max(g).max(b);
+                let lo = r.min(g).min(b);
+                if hi > 1e-6 { (hi - lo) / hi } else { 0.0 }
+            }
+            // luminance (default)
+            _ => 0.299 * r + 0.587 * g + 0.114 * b,
+        };
+        if invert {
+            level = 1.0 - level;
+        }
+        let keep = if eff_soft <= 1e-5 {
+            if level >= completion { 1.0 } else { 0.0 }
+        } else {
+            ((level - edge_lo) / eff_soft).clamp(0.0, 1.0)
+        };
+        dst[0] *= keep;
+        dst[1] *= keep;
+        dst[2] *= keep;
+        dst[3] *= keep;
+    }
+}
+
 /// `box-blur`'s passes: `iterations` box passes of `radius`, in the
 /// layer's px.
 pub(crate) fn box_blur_plan(values: &[ParamValue], space: &Space) -> Blur {

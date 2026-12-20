@@ -3289,6 +3289,31 @@ pub static LIGHT_SWEEP: Registry = Registry {
     ],
 };
 
+/// The properties of `image-wipe`.
+pub static IMAGE_WIPE: Registry = Registry {
+    kind: "image-wipe",
+    rows: &[
+        number(
+            "completion",
+            0.0,
+            Some((0.0, 1.0)),
+            "how much of the layer has been wiped away, 0 to 1",
+        ),
+        number(
+            "softness",
+            0.0,
+            Some((0.0, 1.0)),
+            "width of the soft transition band along the wipe edge, 0 to 1",
+        ),
+        number(
+            "blur",
+            0.0,
+            Some((0.0, 500.0)),
+            "Gaussian blur applied to the wipe gradient map before thresholding, in px",
+        ),
+    ],
+};
+
 /// The properties of `color-threshold`.
 pub static COLOR_THRESHOLD: Registry = Registry {
     kind: "color-threshold",
@@ -4733,7 +4758,7 @@ pub static SHAPES: [ItemKind; 18] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 96] = [
+pub static EFFECTS: [ItemKind; 97] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -5007,6 +5032,46 @@ pub static EFFECTS: [ItemKind; 96] = [
         pivots: None,
         timed: false,
         doc: "brightens or darkens the levels and moves them from or towards mid grey",
+    },
+    ItemKind {
+        name: "image-wipe",
+        role: Role::Effect,
+        registry: &IMAGE_WIPE,
+        primary: Primary::Property("completion"),
+        settings: &[
+            SettingSpec {
+                name: "auto-softness",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "whether edge softness tapers automatically near 0 and 1 completion",
+            },
+            SettingSpec {
+                name: "property",
+                choices: &[
+                    "luminance",
+                    "red",
+                    "green",
+                    "blue",
+                    "alpha",
+                    "lightness",
+                    "hue",
+                    "saturation",
+                ],
+                default: "luminance",
+                doc: "which image channel drives the wipe gradient",
+            },
+            SettingSpec {
+                name: "polarity",
+                choices: &["normal", "inverted"],
+                default: "normal",
+                doc: "whether the wipe gradient is inverted",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "wipes away pixels progressively according to a blurred channel gradient map",
     },
     ItemKind {
         name: "color-threshold",

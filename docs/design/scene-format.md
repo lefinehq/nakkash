@@ -443,6 +443,7 @@ An `expand` moves every side of an outline `amount` px to its left, which is out
 | `color-cycle` | `phase-from` | `red`, `green`, `blue`, `alpha`, `shift`, `repetitions`, `blend` | `add-from`: `intensity`, `red`, `green`, `blue`, `hue`, `lightness`, `saturation`, `value`, `alpha`, `zero`; `add-mode`: `wrap`, `clamp`, `average`, `screen`; `modify`: `all`, `red`, `green`, `blue`, `red-green`, `green-blue`, `red-blue`, `hue`, `lightness`, `saturation`, `hue-lightness`, `lightness-saturation`, `hue-saturation`, `none`; `interpolate`: `on`, `off`; `modify-alpha`: `on`, `off` |
 | `exposure` | `exposure` | `exposure`, `offset`, `gamma` | `space`: `linear`, `gamma` |
 | `brightness-contrast` | `brightness` | `brightness`, `contrast` | `legacy`: `off`, `on` |
+| `image-wipe` | `completion` | `completion`, `softness`, `blur` | `auto-softness`: `off`, `on`; `property`: `luminance`, `red`, `green`, `blue`, `alpha`, `lightness`, `hue`, `saturation`; `polarity`: `normal`, `inverted` |
 | `color-threshold` | `level` | `level`, `blend` | `channel`: `luminance`, `rgb`, `saturation`, `alpha`; `polarity`: `normal`, `inverted` |
 | `stereo-3d` | `convergence` | `convergence`, `vertical`, `balance` | `view`: `stereo-pair`, `over-under`, `interlace`, `difference`, `red-green`, `red-blue`, `balanced-red-green`, `balanced-red-blue`, `balanced-colored-red-blue`; `swap`: `off`, `on` |
 | `hex-tile` | `radius` | `radius`, `center`, `rotation`, `smearing` | `render`: `tile`, `fold-aligned`, `fold-seamlessly`; `lock-center`: `off`, `on` |

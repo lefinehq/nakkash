@@ -3603,6 +3603,100 @@ expression: text
       "timed": false
     },
     {
+      "name": "image-wipe",
+      "role": "effect",
+      "doc": "wipes away pixels progressively according to a blurred channel gradient map",
+      "primary": {
+        "property": "completion"
+      },
+      "properties": [
+        {
+          "name": "completion",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how much of the layer has been wiped away, 0 to 1"
+        },
+        {
+          "name": "softness",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "width of the soft transition band along the wipe edge, 0 to 1"
+        },
+        {
+          "name": "blur",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            500.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "Gaussian blur applied to the wipe gradient map before thresholding, in px"
+        }
+      ],
+      "settings": [
+        {
+          "name": "auto-softness",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "whether edge softness tapers automatically near 0 and 1 completion"
+        },
+        {
+          "name": "property",
+          "choices": [
+            "luminance",
+            "red",
+            "green",
+            "blue",
+            "alpha",
+            "lightness",
+            "hue",
+            "saturation"
+          ],
+          "default": "luminance",
+          "doc": "which image channel drives the wipe gradient"
+        },
+        {
+          "name": "polarity",
+          "choices": [
+            "normal",
+            "inverted"
+          ],
+          "default": "normal",
+          "doc": "whether the wipe gradient is inverted"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "color-threshold",
       "role": "effect",
       "doc": "binarizes luminance, RGB, saturation, or alpha against `level`",

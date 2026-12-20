@@ -959,6 +959,16 @@ const LENS_FIELDS: &[(i64, &str)] = &[(1, "horizontal"), (2, "vertical"), (3, "d
 const LENS_GROWTHS: &[(i64, &str)] = &[(1, "off"), (2, "2x"), (3, "4x")];
 const GRID_SIZES: &[(i64, &str)] = &[(1, "corner"), (2, "width"), (3, "width-height")];
 const GRID_DRAWS: &[(i64, &str)] = &[(0, "lines"), (1, "cells")];
+const IMAGE_WIPE_PROPS: &[(i64, &str)] = &[
+    (1, "red"),
+    (2, "green"),
+    (3, "blue"),
+    (4, "alpha"),
+    (5, "luminance"),
+    (6, "lightness"),
+    (7, "hue"),
+    (8, "saturation"),
+];
 const THRESHOLD_CHANNELS: &[(i64, &str)] = &[
     (1, "luminance"),
     (2, "rgb"),
@@ -6640,6 +6650,76 @@ pub(super) static KINDS: &[Kind] = &[
             on: checked,
             off_rows: &TURBULENT_NOISE_APART,
         }),
+    },
+    Kind {
+        match_name: "CC Image Wipe",
+        item: "image-wipe",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CC Image Wipe-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Image Wipe-0001",
+                To::Prop("completion"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "CC Image Wipe-0002",
+                To::Prop("softness"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "CC Image Wipe-0003",
+                To::Setting("auto-softness", ON_OFF),
+                Number,
+                Absent,
+            ),
+            row("CC Image Wipe-0004", To::Prop("blur"), Number, Parameter),
+            row(
+                "CC Image Wipe-0005",
+                To::Ignore("the gradient layer, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Image Wipe-0006",
+                To::Setting("property", IMAGE_WIPE_PROPS),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Image Wipe-0007",
+                To::Setting("polarity", INVERTED),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Image Wipe-0008",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CC Image Wipe-0009",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
     },
     Kind {
         match_name: "CC Threshold",

@@ -3897,6 +3897,68 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "image-wipe",
+        params: &[
+            ParamSpec {
+                name: "completion",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "how much of the layer has been wiped away, 0 to 1",
+            },
+            ParamSpec {
+                name: "softness",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "width of the soft transition band along the wipe edge, 0 to 1",
+            },
+            ParamSpec {
+                name: "blur",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 500.0)),
+                choices: &[],
+                doc: "Gaussian blur applied to the wipe gradient map before thresholding, in px",
+            },
+            ParamSpec {
+                name: "auto-softness",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "whether edge softness tapers automatically near 0 and 1 completion",
+            },
+            ParamSpec {
+                name: "property",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &[
+                    "luminance",
+                    "red",
+                    "green",
+                    "blue",
+                    "alpha",
+                    "lightness",
+                    "hue",
+                    "saturation",
+                ],
+                doc: "which image channel drives the wipe gradient",
+            },
+            ParamSpec {
+                name: "polarity",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["normal", "inverted"],
+                doc: "whether the wipe gradient is inverted",
+            },
+        ],
+        doc: "wipes away pixels progressively according to a blurred channel gradient map",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: blur::image_wipe,
+        },
+    },
+    EffectSpec {
         name: "color-threshold",
         params: &[
             ParamSpec {
