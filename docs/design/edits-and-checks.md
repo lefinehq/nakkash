@@ -111,7 +111,7 @@ A `repeater`'s copies are not addressed one by one: they are drawn from the item
 
 ### What comes back
 
-An edit saves the scene and prints what it added to the scene's check, against the check before it: one `OK` line when it added nothing, otherwise the new findings, each with its fix, after a `KNOWN` line counting the findings the scene already had. The check after an edit reads again only the layers the edit can change ([D79](decisions/D079-an-edit-checks-only-what-it-can-change.md)); the pixel gates, `contrast` and `flash`, are not run by an edit, so run `nakkash check` for them. On [`examples/launch.json`](../../examples/launch.json):
+An edit saves the scene and prints what it added to the scene's check, against the check before it: the new findings, each with its fix, then an `OK` line, which is all it prints when it added nothing; when the scene already had findings, a `KNOWN` line counts them first. The check after an edit reads again only the layers the edit can change ([D79](decisions/D079-an-edit-checks-only-what-it-can-change.md)); the pixel gates, `contrast` and `flash`, are not run by an edit, so run `nakkash check` for them. On [`examples/launch.json`](../../examples/launch.json):
 
 ```text
 $ nakkash edit launch.json 'sub at="center 1100"'
