@@ -23,6 +23,13 @@ export const site = {
   repo: "https://github.com/lefinehq/nakkash",
   /** The branch the site is built from, and the one source links point at. */
   branch: "development",
+  /** Default Open Graph / Twitter share card image (1200x630 PNG under `public/`). */
+  ogImage: "/og.png",
+  ogImageAlt: "nakkash — Open-source motion graphics engine in Rust. Small scene files, native renders.",
+  author: {
+    name: "Lefine",
+    url: "https://lefine.ai",
+  },
 };
 
 /** A generated page, keyed by its route under `/docs/`. */
