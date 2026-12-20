@@ -1313,3 +1313,27 @@ fn sphere_map_projects_inside_radius_and_clears_outside() {
     sphere_map(&mut rotated, &vals, &space);
     assert_ne!(rotated, lit);
 }
+
+#[test]
+fn shape_warp_bulge_pinches_corners_inward_inside_layer_box() {
+    let base = Pixels::made(64, 64, |_| [0.8, 0.4, 0.2, 1.0]);
+    let space = Space {
+        bounds: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+        ..Space::default()
+    };
+    let mut bulged = base.clone();
+    shape_warp(
+        &mut bulged,
+        &[
+            ParamValue::Number(1.0),
+            ParamValue::Number(0.0),
+            ParamValue::Number(0.0),
+            ParamValue::Choice(4), // bulge
+            ParamValue::Choice(0), // horizontal
+        ],
+        &space,
+    );
+    // Corner (0, 0) pinches inward and becomes transparent; middle of top edge (32, 0) stays opaque.
+    assert_eq!(bulged.data()[0][3], 0.0);
+    assert!(bulged.data()[32][3] > 0.99);
+}

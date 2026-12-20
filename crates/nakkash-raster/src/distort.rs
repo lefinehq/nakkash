@@ -2342,9 +2342,10 @@ pub(crate) fn shape_warp(pixels: &mut Pixels, values: &[ParamValue], space: &Spa
                 let w_top = ((1.0 - v) * 0.5).clamp(0.0, 1.0);
                 sv += bend * 0.35 * (1.0 - u * u) * w_top;
             }
-            // bulge
+            // bulge: positive bend bows the middle outward and pinches the ends inward to fit the box
             4 => {
-                let s = (1.0 + bend * 0.45 * (1.0 - u * u)).max(0.2);
+                let norm = 1.0 + 0.5 * bend.max(0.0);
+                let s = ((1.0 + bend * 0.5 * (1.0 - u * u)) / norm).max(0.2);
                 sv /= s;
             }
             // flag
@@ -2358,7 +2359,8 @@ pub(crate) fn shape_warp(pixels: &mut Pixels, values: &[ParamValue], space: &Spa
             }
             // fish
             9 => {
-                let s = (1.0 + bend * 0.4 * (pi * u).sin()).max(0.2);
+                let norm = 1.0 + 0.4 * bend.abs();
+                let s = ((1.0 + bend * 0.4 * (pi * u).sin()) / norm).max(0.2);
                 sv /= s;
             }
             // rise
@@ -2368,14 +2370,17 @@ pub(crate) fn shape_warp(pixels: &mut Pixels, values: &[ParamValue], space: &Spa
             // fisheye / inflate
             11 | 12 => {
                 let r2 = (u * u + v * v).min(1.5);
-                let s = (1.0 + bend * 0.45 * (1.0 - r2)).max(0.2);
+                let norm = 1.0 + 0.45 * bend.max(0.0);
+                let s = ((1.0 + bend * 0.45 * (1.0 - r2)) / norm).max(0.2);
                 su /= s;
                 sv /= s;
             }
             // squeeze
             13 => {
-                let sx = (1.0 - bend * 0.35 * (1.0 - v * v)).max(0.2);
-                let sy = (1.0 + bend * 0.35 * (1.0 - u * u)).max(0.2);
+                let nx_norm = 1.0 + 0.35 * (-bend).max(0.0);
+                let ny_norm = 1.0 + 0.35 * bend.max(0.0);
+                let sx = ((1.0 - bend * 0.35 * (1.0 - v * v)) / nx_norm).max(0.2);
+                let sy = ((1.0 + bend * 0.35 * (1.0 - u * u)) / ny_norm).max(0.2);
                 su /= sx;
                 sv /= sy;
             }
