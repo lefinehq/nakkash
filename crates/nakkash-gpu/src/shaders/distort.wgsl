@@ -739,7 +739,7 @@ fn displacement_map(@builtin(global_invocation_id) gid: vec3<u32>) {
     var reached = true;
     switch params.c {
         case 1u: {
-            shift = on_grid(params.v2.xy + (x - params.v1.xy) * params.v1.zw);
+            shift = on_grid(params.v2.xy + (x - params.v1.xy) * params.v1.zw) + params.v0.zw;
             reached = holds(params.v5, x);
         }
         case 2u: {
@@ -748,7 +748,7 @@ fn displacement_map(@builtin(global_invocation_id) gid: vec3<u32>) {
             for (var k = 0; k < 2; k++) {
                 m[k] = wrapped(q[k], params.v2[k + 2]);
             }
-            shift = on_grid(m - q + params.v4.zw);
+            shift = on_grid(m - q + params.v4.zw) + params.v0.zw;
         }
         default: {
             shift = params.v0.zw;

@@ -510,6 +510,37 @@ fn a_map_centred_on_a_wider_layer_moves_only_what_it_reaches() {
 }
 
 #[test]
+fn a_shifted_oversized_map_samples_past_the_frame_edge_using_origin() {
+    let (mut pixels, mut space) = stripes();
+    // Layer shifted right by +6 px on an 8 px canvas, reading an 8 px wide map
+    // whose unclipped buffer starts at grid x = 6 (origin = [6, 0]).
+    let mut map = Pixels::transparent(8, 1);
+    map.data_mut().fill([1.0, 0.5, 0.0, 1.0]);
+    space.transform = Affine::translate((6.0, 0.0));
+    space.bounds = Some(Rect::new(0.0, 0.0, 4.0, 1.0));
+    space.input = Some(Input {
+        drawn: crate::effect::Drawing::Cpu(map),
+        bounds: Some(Rect::new(0.0, 0.0, 8.0, 1.0)),
+        origin: [6.0, 0.0],
+    });
+    // Put a stripe pattern at grid x = 6..8 (layer x = 0..2).
+    pixels.data_mut().fill([0.0; 4]);
+    pixels.data_mut()[6] = [1.0, 0.0, 0.0, 1.0];
+    pixels.data_mut()[7] = [0.0, 1.0, 0.0, 1.0];
+    let values = [
+        Number(1.0),
+        Number(1.0),
+        Choice(0),
+        Choice(0),
+        Choice(0),
+        Choice(0),
+    ];
+    displacement_map(&mut pixels, &values, &space);
+    // Grid x = 6 maps to layer x = 0 -> map x = 2 -> grid x = 8 - origin 6 = 2 (in-bounds red -> reads x = 7 green).
+    assert_eq!(pixels.get(6, 0), [0.0, 1.0, 0.0, 1.0]);
+}
+
+#[test]
 fn a_map_reaches_its_centred_box_the_stretched_layer_or_everywhere_tiled() {
     let layer = Rect::new(0.0, 0.0, 1080.0, 1920.0);
     let map = Rect::new(0.0, 0.0, 1920.0, 1080.0);

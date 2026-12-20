@@ -450,12 +450,29 @@ fn displacement_map(
     map: Rect,
     space: &Space,
 ) {
+    let origin = space.input.as_ref().map_or([0.0, 0.0], |i| i.origin);
     let linear = |v: Vec2| {
         let to = space.transform;
         f32s(to * v.to_point() - to * Point::ZERO)
     };
     let centred = linear(map.center() - target.center());
-    p.v[0] = [plan.most[0], plan.most[1], centred[0], centred[1]];
+    let tiled = map.width() > 0.0 && map.height() > 0.0;
+    let mode = match plan.lay {
+        Lay::Center => 0,
+        Lay::Stretch => 1,
+        Lay::Tile if tiled => 2,
+        Lay::Tile => 0,
+    };
+    let shift_or_origin = match mode {
+        0 => [centred[0] - origin[0] as f32, centred[1] - origin[1] as f32],
+        _ => [-(origin[0] as f32), -(origin[1] as f32)],
+    };
+    p.v[0] = [
+        plan.most[0],
+        plan.most[1],
+        shift_or_origin[0],
+        shift_or_origin[1],
+    ];
     // Stretched, the map's point is `map.x0 + (x - target.x0) · s` for the
     // layer's `x`: `x` plus `c + a · (s - 1)`, `a` the 32-bit difference
     // from the box's rounded left, so only `a`'s rounding is multiplied,

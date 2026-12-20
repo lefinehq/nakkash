@@ -221,12 +221,13 @@ pub(crate) fn set_matte(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
     let target = test.bounds;
     // A matte layer is read where it is; the layer's own pixels are copied,
     // as they are written while read.
-    let (matte, matte_box) = match &space.input {
+    let (matte, matte_box, matte_origin) = match &space.input {
         Some(input) => (
             Cow::Borrowed(input.pixels()),
             matte_bounds.unwrap_or(target),
+            input.origin,
         ),
-        None => (Cow::Owned(pixels.clone()), target),
+        None => (Cow::Owned(pixels.clone()), target, [0.0, 0.0]),
     };
     let to: Affine = area.transform;
     let width = usize::from(pixels.width());
@@ -237,7 +238,10 @@ pub(crate) fn set_matte(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
         }
         let [mx, my] = lay.point(target, matte_box, [at.x, at.y]);
         let there = to * Point::new(mx, my);
-        let m = level.of(matte.sample(there.x, there.y), reading);
+        let m = level.of(
+            matte.sample(there.x - matte_origin[0], there.y - matte_origin[1]),
+            reading,
+        );
         let m = if inverted { 1.0 - m } else { m };
         *pixel = match composite {
             true => pixel.map(|c| c * m),

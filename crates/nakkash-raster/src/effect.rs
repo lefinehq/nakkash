@@ -304,6 +304,10 @@ pub struct Input {
     pub drawn: Drawing,
     /// Its box in its own coordinates, when it has one.
     pub bounds: Option<Rect>,
+    /// Where pixel `(0, 0)` of `drawn` lies on the frame's grid (`[0.0, 0.0]`
+    /// when drawn onto the frame's grid; shifted when a map layer's box extends
+    /// past the frame so none of the map is clipped).
+    pub origin: [f64; 2],
 }
 
 impl Input {
@@ -312,6 +316,7 @@ impl Input {
         Input {
             drawn: Drawing::Cpu(pixels),
             bounds,
+            origin: [0.0, 0.0],
         }
     }
 

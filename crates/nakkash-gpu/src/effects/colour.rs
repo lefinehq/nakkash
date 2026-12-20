@@ -573,9 +573,10 @@ impl Gpu {
         } else {
             Affine::translate(matte_box.center() - target.center())
         };
+        let origin = space.input.as_ref().map_or([0.0, 0.0], |i| i.origin);
         // From a px's column and row to the matte's point sampled at its
         // centre, half a px back as `Pixels::sample` starts, in f64.
-        let place = Affine::translate((-0.5, -0.5))
+        let place = Affine::translate((-0.5 - origin[0], -0.5 - origin[1]))
             * matte.area.transform
             * lay
             * test.back

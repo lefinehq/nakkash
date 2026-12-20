@@ -1679,9 +1679,13 @@ pub(crate) fn displacement_map(pixels: &mut Pixels, values: &[ParamValue], space
     let target = layer_box(pixels, space);
     // The map is read where it is: the layer it names, or the layer's own
     // pixels as they were before the move.
-    let (input, map_box) = match &space.input {
-        Some(input) => (Some(input.pixels()), input.bounds.unwrap_or(target)),
-        None => (None, target),
+    let (input, map_box, map_origin) = match &space.input {
+        Some(input) => (
+            Some(input.pixels()),
+            input.bounds.unwrap_or(target),
+            input.origin,
+        ),
+        None => (None, target, [0.0, 0.0]),
     };
     let to = space.transform;
     let reach = lay.reach(target, map_box);
@@ -1694,7 +1698,9 @@ pub(crate) fn displacement_map(pixels: &mut Pixels, values: &[ParamValue], space
             true => {
                 let [mx, my] = lay.point(target, map_box, at);
                 let there = to * Point::new(mx, my);
-                let level = input.unwrap_or(own).sample(there.x, there.y);
+                let level = input
+                    .unwrap_or(own)
+                    .sample(there.x - map_origin[0], there.y - map_origin[1]);
                 [
                     (from[0].level(level) - 0.5) * 2.0 * most_x,
                     (from[1].level(level) - 0.5) * 2.0 * most_y,

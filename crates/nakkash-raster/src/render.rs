@@ -1043,17 +1043,113 @@ impl<'a> Painter<'a> {
                 // Drawn once a frame for each transform it is read at:
                 // left in the accelerator for an effect that runs there,
                 // brought to the CPU for one that runs on the CPU.
+                // For effects that lay a map/matte box over the target
+                // (`displacement-map`, `set-matte`), draw onto a shifted canvas
+                // covering `transform * map_box` when the map extends outside
+                // the frame so off-frame map pixels are not clipped away.
                 let nodes = std::slice::from_ref(&**node);
-                let size = (self.width, self.height);
+                let (draw_transform, size, origin) = match (effect.spec().name, bounds) {
+                    ("displacement-map" | "set-matte", Some(map_box))
+                        if map_box.width() > 0.0 && map_box.height() > 0.0 =>
+                    {
+                        let corners = [
+                            transform * Point::new(map_box.x0, map_box.y0),
+                            transform * Point::new(map_box.x1, map_box.y0),
+                            transform * Point::new(map_box.x0, map_box.y1),
+                            transform * Point::new(map_box.x1, map_box.y1),
+                        ];
+                        let finite = corners.iter().all(|p| p.x.is_finite() && p.y.is_finite());
+                        if finite {
+                            let x0 = corners
+                                .iter()
+                                .map(|p| p.x)
+                                .fold(f64::INFINITY, f64::min)
+                                .floor();
+                            let y0 = corners
+                                .iter()
+                                .map(|p| p.y)
+                                .fold(f64::INFINITY, f64::min)
+                                .floor();
+                            let x1 = corners
+                                .iter()
+                                .map(|p| p.x)
+                                .fold(f64::NEG_INFINITY, f64::max)
+                                .ceil();
+                            let y1 = corners
+                                .iter()
+                                .map(|p| p.y)
+                                .fold(f64::NEG_INFINITY, f64::max)
+                                .ceil();
+                            let outside = x0 < 0.0
+                                || y0 < 0.0
+                                || x1 > f64::from(self.width)
+                                || y1 > f64::from(self.height);
+                            let iw = (x1 - x0).max(1.0);
+                            let ih = (y1 - y0).max(1.0);
+                            if outside && iw <= 8192.0 && ih <= 8192.0 {
+                                (
+                                    Affine::translate((-x0, -y0)) * transform,
+                                    (iw as u16, ih as u16),
+                                    [x0, y0],
+                                )
+                            } else {
+                                (transform, (self.width, self.height), [0.0, 0.0])
+                            }
+                        } else {
+                            (transform, (self.width, self.height), [0.0, 0.0])
+                        }
+                    }
+                    _ => (transform, (self.width, self.height), [0.0, 0.0]),
+                };
+                let drawn_sized =
+                    |nodes: &[Node], tx: Affine, (w, h): (u16, u16)| -> Result<Surface> {
+                        if (w, h) == (self.width, self.height) {
+                            self.drawn_alone_surface(nodes, tx)
+                        } else {
+                            let mut painter = Painter {
+                                screen: self.screen,
+                                ..Painter::new(
+                                    w,
+                                    h,
+                                    self.options,
+                                    self.level,
+                                    Arc::clone(&self.reads),
+                                    self.accel,
+                                )
+                            };
+                            painter.nodes(nodes, tx)?;
+                            painter.finish()?.into_working(self.accel)
+                        }
+                    };
+                let drawn_cpu_sized =
+                    |nodes: &[Node], tx: Affine, (w, h): (u16, u16)| -> Result<Surface> {
+                        if (w, h) == (self.width, self.height) {
+                            self.drawn_alone(nodes, tx).map(Surface::Cpu)
+                        } else {
+                            let mut painter = Painter {
+                                screen: self.screen,
+                                ..Painter::new(
+                                    w,
+                                    h,
+                                    self.options,
+                                    self.level,
+                                    Arc::clone(&self.reads),
+                                    self.accel,
+                                )
+                            };
+                            painter.nodes(nodes, tx)?;
+                            painter.finish()?.into_pixels(self.accel).map(Surface::Cpu)
+                        }
+                    };
                 let drawn = match self.accel.filter(|accel| accel.runs(effect)) {
                     Some(accel) => {
                         match self.reads.drawn(
                             nodes,
-                            transform,
+                            draw_transform,
                             size,
                             &self.screen,
                             Some(accel),
-                            || self.drawn_alone_surface(nodes, transform),
+                            || drawn_sized(nodes, draw_transform, size),
                         )? {
                             Surface::Held(held) => Drawing::Held(Arc::new(held)),
                             Surface::Cpu(pixels) => Drawing::Cpu(pixels),
@@ -1061,13 +1157,22 @@ impl<'a> Painter<'a> {
                     }
                     None => Drawing::Cpu(
                         self.reads
-                            .drawn(nodes, transform, size, &self.screen, self.accel, || {
-                                self.drawn_alone(nodes, transform).map(Surface::Cpu)
-                            })?
+                            .drawn(
+                                nodes,
+                                draw_transform,
+                                size,
+                                &self.screen,
+                                self.accel,
+                                || drawn_cpu_sized(nodes, draw_transform, size),
+                            )?
                             .into_pixels(self.accel)?,
                     ),
                 };
-                Ok(Input { drawn, bounds })
+                Ok(Input {
+                    drawn,
+                    bounds,
+                    origin,
+                })
             })
             .transpose()?;
         Ok(Space {
