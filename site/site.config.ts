@@ -19,7 +19,7 @@ export const site = {
   tagline:
     "An open-source, AI-native engine for programmable motion graphics and video.",
   /** Scheme and host only; the canonical links and the sitemap use it. */
-  origin: process.env.SITE_ORIGIN || "https://nakkash.pages.dev",
+  origin: process.env.SITE_ORIGIN || "https://nakkash.lefine.ai",
   repo: "https://github.com/lefinehq/nakkash",
   /** The branch the site is built from, and the one source links point at. */
   branch: "development",
