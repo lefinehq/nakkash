@@ -2,6 +2,7 @@ import { component$ } from "@builder.io/qwik";
 import { routeLoader$, type DocumentHead } from "@builder.io/qwik-city";
 import { DocPage } from "~/components/doc-page";
 import { pageAt, sidebarNav } from "~/content/page";
+import { docJsonLd, jsonLdScript } from "~/content/seo";
 
 export const usePage = routeLoader$(async () => (await pageAt("/docs/"))!);
 export const useSections = routeLoader$(async () => {
@@ -42,8 +43,21 @@ export default component$(() => {
 
 export const head: DocumentHead = ({ resolveValue }) => {
   const page = resolveValue(usePage);
+  const description =
+    page.description ||
+    "Guides, CLI reference, JSON scene format specification, and examples for nakkash, the open-source motion graphics engine in Rust.";
   return {
     title: "Documentation",
-    meta: [{ name: "description", content: page.description }],
+    meta: [{ name: "description", content: description }],
+    scripts: [
+      jsonLdScript(
+        docJsonLd({
+          title: "Documentation",
+          description,
+          route: "/docs/",
+          group: "Guide",
+        }),
+      ),
+    ],
   };
 };

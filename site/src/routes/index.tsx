@@ -11,6 +11,7 @@ import { entry } from "~/content/numbers";
 import { EndLight } from "~/components/site/end-light";
 import { EdgeLight } from "~/components/site/edge-light";
 import { LIGHT, EDGE } from "~/content/light";
+import { homeJsonLd, jsonLdScript } from "~/content/seo";
 
 const STARS = entry("github.stars").value;
 
@@ -106,12 +107,16 @@ export default component$(() => (
 /** `fetchpriority` on a preload: DocumentLink does not type it, router-head.tsx renders every key it is given */
 const HIGH: object = { fetchpriority: "high" };
 
+const HOME_DESC =
+  "Open-source motion graphics and video engine in Rust. Write small JSON scenes, check frames in numbers, and render native video from one CLI.";
+
 export const head: DocumentHead = {
-  title: "Write a scene",
-  meta: [{ name: "description", content: "nakkash is an open-source motion-graphics engine in Rust that AI agents drive with small scene files. The films below were rendered with it." }],
+  title: "nakkash — Open-Source Motion Graphics Engine in Rust",
+  meta: [{ name: "description", content: HOME_DESC }],
   links: [
     // the hero's edge light is the page's largest paint: its poster is fetched first, the narrow one on phones
     { rel: "preload", as: "image", type: "image/webp", href: EDGE.hero.wide.poster, media: `not all and ${EDGE.hero.narrow.media}`, ...HIGH },
     { rel: "preload", as: "image", type: "image/webp", href: EDGE.hero.narrow.poster, media: EDGE.hero.narrow.media, ...HIGH },
   ],
+  scripts: [jsonLdScript(homeJsonLd(HOME_DESC))],
 };

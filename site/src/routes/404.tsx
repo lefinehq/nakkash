@@ -21,5 +21,5 @@ export default component$(() => (
 
 export const head: DocumentHead = {
   title: "Page not found",
-  meta: [{ name: "robots", content: "noindex" }],
+  meta: [{ name: "robots", content: "noindex, nofollow" }],
 };
