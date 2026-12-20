@@ -98,7 +98,8 @@ export const ENGINE = {
 
 /** The live editor's scenes: the four it can load from `/engine/scenes/`. */
 export const EDITOR_SCENES: [string, string][] = [
-  ["kinetic-type", "Kinetic type"], ["lower-third", "Lower third"], ["styled-cards", "Styled cards"], ["stagger-wave", "Stagger wave"],
+  // 2026-12-20: light, live cuts of the five showcase films (no images: the in-tab engine takes text only)
+  ["velo", "Velo"], ["solis", "Solis"], ["lumen", "Lumen"], ["koma", "Koma"], ["forma", "Forma"],
 ];
 
 /** The command palette's entries (⌘K); the page adds its own sections. */

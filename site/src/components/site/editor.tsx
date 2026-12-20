@@ -36,7 +36,7 @@ export const LiveEditor = component$(() => {
         <div class="glyph glass" id="glyph" />
         <label class="t-edit glass" id="tedit">
           <Icon n="text-aa" />
-          <input id="field-in" value="Every letter" maxLength={24} spellcheck={false} autoComplete="off" aria-label="Text of the layer" />
+          <input id="field-in" value="Deploy" maxLength={24} spellcheck={false} autoComplete="off" aria-label="Text of the layer" />
         </label>
         <div class="prog">
           <i />

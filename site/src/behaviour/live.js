@@ -17,7 +17,8 @@ export function start(P) {
   const VER = P.dataset.ed;
   const EASE = 'cubic-bezier(.6,.6,0,1)';
   const ic = (n) => `<svg class="ic"><use href="#i-${n}"/></svg>`;
-  const SCENES = { 'kinetic-type': ['every-letter', 'Every letter'], 'lower-third': ['name', 'Dana Okafor'], 'styled-cards': ['title', 'Three plans'], 'stagger-wave': ['', ''] };
+  // the scene -> the text layer the field edits and its text (public/engine/scenes: light cuts of the showcase films, 2026-12-20)
+  const SCENES = { velo: ['label', 'Deploy'], solis: ['brand', 'Solis'], lumen: ['line', 'Consistent geometry'], koma: ['line', 'field instrument'], forma: ['name', 'Forma'] };
   const T0 = performance.now();
   // The layer the field edits is only on screen for part of the scene: read its span and hold the player inside it while editing.
   function spanOf(text, layerId) {
@@ -62,7 +63,7 @@ export function start(P) {
   const hero = new Engine($('hero-cv'), 0.5);
   const tileEls = [...P.querySelectorAll('.tile')];
   const tiles = tileEls.map((t) => new Engine(t.querySelector('canvas'), 0.2));
-  const st = { span: null, scene: 'kinetic-type', playing: !reduced.matches, frame: 0, clock0: performance.now(), frame0: 0, seed: 1, visible: true,
+  const st = { span: null, scene: 'velo', playing: !reduced.matches, frame: 0, clock0: performance.now(), frame0: 0, seed: 1, visible: true,
     scrubbing: false, editing: false, open: false, menu: false, armed: false, picking: false, hist: [], box: null, boxFrame: -1, ptr: null };
   const fps = () => hero.info?.fps || 30, frames = () => hero.info?.frames || 1;
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -281,6 +282,6 @@ export function start(P) {
   // only play while the player is on screen
   new IntersectionObserver(([en]) => { st.visible = en.isIntersecting; st.clock0 = performance.now(); st.frame0 = st.frame; }).observe(P);
   setPlaying(st.playing);
-  loadScene('kinetic-type').catch((e) => { $('p-load').innerHTML = `<span>${String(e.message).slice(0, 80)}</span>`; });
+  loadScene('velo').catch((e) => { $('p-load').innerHTML = `<span>${String(e.message).slice(0, 80)}</span>`; });
   requestAnimationFrame(tick);
 }
