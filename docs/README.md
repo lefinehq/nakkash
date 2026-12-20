@@ -1,6 +1,6 @@
-# nakkash documentation
+# Write a scene, render the film
 
-nakkash is an open-source engine for making motion graphics and video. It is designed to be driven by an AI agent. These documents explain what we are building and why.
+nakkash is an open-source engine for motion graphics and video, built to be driven by an AI agent. You or your agent write a scene file; one binary checks it, edits it and renders the film. These pages cover installing it, your first render, handing it to an agent and the scene format.
 
 ## New here
 
