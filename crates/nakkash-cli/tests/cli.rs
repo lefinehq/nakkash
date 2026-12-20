@@ -11,7 +11,13 @@ use pretty_assertions::assert_eq;
 use rstest::rstest;
 use sha2::Digest;
 
-const LAUNCH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/launch.json");
+/// The first launch example, a title and a card that fade up, kept as a
+/// fixture when `examples/launch.json` was rewritten (2026-12-20): these
+/// tests hold its ids, places and counts.
+const LAUNCH: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../nakkash-format/tests/fixtures/title-and-card.json"
+);
 const OFFSCREEN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/offscreen.json");
 const SLOTS: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),

@@ -7,6 +7,7 @@ cd site
 pnpm install
 pnpm run dev      # a local server that reads the documents as you edit them
 pnpm run build    # dist/: the pages, the search index, then a check of every link
+pnpm run preview  # serves dist/ on port 4185 with the headers from public/_headers
 ```
 
 ## Where things are
@@ -17,8 +18,14 @@ pnpm run build    # dist/: the pages, the search index, then a check of every li
 | Markdown to pages, and how each relative link resolves | `src/content/docs.ts`, `src/content/markdown.ts` |
 | The pages generated from code | `src/content/generated.ts` |
 | `llms.txt`, generated from the skills and the pages | `src/content/llms.ts` |
-| The layout, search and theme | `src/components/`, `src/routes/`, `src/global.css` |
-| The check of the built pages | `scripts/check-site.mjs` |
+| The design rules, tokens and components | `DESIGN.md`, `src/styles/tokens.css`, `src/components/ui/` |
+| The behaviour of the home page and nav | `src/behaviour/` |
+| The home page's words and numbers | `src/content/site.ts`, `src/content/numbers.ts` |
+| The agent loop the landing quotes | `proof/agent-loop.txt`, written by `scripts/capture-proof.sh` |
+| The layout and search | `src/components/`, `src/routes/`, `src/global.css` |
+| The title renders (entrance videos, final frames), their measurements and behaviour | `public/titles/`, `src/content/titles.json` (`scripts/measure-titles.mjs`), `src/styles/titles.css`, `src/behaviour/titles.js` |
+| The star count the nav shows | `proof/github.json`, written by `scripts/capture-stars.sh` |
+| The check of the built pages, and the design guard | `scripts/check-site.mjs`, `scripts/check-design.mjs` |
 
 ## Adding a document
 

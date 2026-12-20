@@ -1,0 +1,174 @@
+{
+ "note": "Written by scripts/measure-titles.mjs from public/titles/*.png; do not edit by hand.",
+ "titles": {
+  "hero-1": {
+   "w": 1168,
+   "h": 522,
+   "ink": [
+    75,
+    79,
+    1094,
+    446
+   ],
+   "glow": [
+    48,
+    48,
+    1121,
+    476
+   ],
+   "lines": [
+    [
+     79,
+     200
+    ],
+    [
+     227,
+     445
+    ]
+   ],
+   "ref": 121,
+   "min": 121,
+   "sparks": true,
+   "codec": "hvc1",
+   "alpha": true,
+   "start": 0.333,
+   "settle": 1.6
+  },
+  "what-you-can-make": {
+   "w": 1166,
+   "h": 514,
+   "ink": [
+    74,
+    78,
+    1089,
+    437
+   ],
+   "glow": [
+    48,
+    48,
+    1119,
+    468
+   ],
+   "lines": [
+    [
+     78,
+     176
+    ],
+    [
+     209,
+     437
+    ]
+   ],
+   "ref": 98,
+   "min": 98,
+   "sparks": true,
+   "codec": "hvc1",
+   "alpha": true,
+   "start": 0.333,
+   "settle": 1.6
+  },
+  "four-commands-1": {
+   "w": 1202,
+   "h": 500,
+   "ink": [
+    82,
+    78,
+    1128,
+    403
+   ],
+   "glow": [
+    52,
+    48,
+    1156,
+    433
+   ],
+   "lines": [
+    [
+     78,
+     201
+    ],
+    [
+     273,
+     402
+    ]
+   ],
+   "ref": 123,
+   "min": 123,
+   "sparks": true,
+   "codec": "hvc1",
+   "alpha": true,
+   "start": 0.333,
+   "settle": 1.7
+  },
+  "one-rust-build": {
+   "w": 1044,
+   "h": 530,
+   "ink": [
+    79,
+    77,
+    967,
+    453
+   ],
+   "glow": [
+    49,
+    48,
+    997,
+    483
+   ],
+   "lines": [
+    [
+     78,
+     202
+    ],
+    [
+     222,
+     452
+    ]
+   ],
+   "ref": 124,
+   "min": 124,
+   "sparks": true,
+   "codec": "hvc1",
+   "alpha": true,
+   "start": 0.3,
+   "settle": 1.6
+  },
+  "render-your-first-scene": {
+   "w": 1150,
+   "h": 612,
+   "ink": [
+    75,
+    75,
+    1073,
+    535
+   ],
+   "glow": [
+    46,
+    47,
+    1103,
+    565
+   ],
+   "lines": [
+    [
+     76,
+     110
+    ],
+    [
+     160,
+     283
+    ],
+    [
+     301,
+     534
+    ]
+   ],
+   "ref": 123,
+   "min": 34,
+   "sparks": true,
+   "codec": "hvc1",
+   "alpha": true,
+   "start": 0.333,
+   "settle": 1.6
+  }
+ }
+}

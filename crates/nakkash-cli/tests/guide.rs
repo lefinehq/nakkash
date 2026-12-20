@@ -147,7 +147,7 @@ fn getting_started_shows_what_nakkash_prints() {
             steps: &[
                 ok(&["check", "examples/launch.json"]),
                 ok(&["at", "examples/launch.json", "1s", "title"]),
-                ok(&["edit", "my-film/launch.json", "card fill=#FF0000"]),
+                ok(&["edit", "my-film/launch.json", "title fill=#FF0000"]),
                 ok(&[
                     "render",
                     "examples/launch.json",
@@ -187,7 +187,7 @@ fn the_page_for_agents_shows_what_nakkash_prints() {
                     code: 1,
                 },
                 ok(&["edit", "scene.json", "card at=\"center 826\""]),
-                ok(&["at", "examples/launch.json", "0.2s", "title", "card"]),
+                ok(&["at", "examples/launch.json", "0.5s", "kicker", "title"]),
             ],
         },
     );

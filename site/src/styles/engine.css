@@ -1,0 +1,159 @@
+/* The Engine section's cards (components/site/engine.tsx; picked 2026-12-19: l3, "layered panels on a bloom", from
+   reports/nakkash-landing/delight/engine-ab/lue, after Dimension's layered panels and Cryptosea's top-lit cards).
+
+   Each thumb is three planes of depth, laid out in em on a 23 em square, so every width keeps one composition:
+   - far back, the light: one soft ice bloom, drawn per pixel by behaviour/engine-light.js (WebGPU, WebGL2), dithered, breathing,
+     wrapping the back panel's silhouette and darkening the ground under the front panel; `.en-bloom` stands in until it draws,
+     and stays when there is no GPU;
+   - the back panel: what nakkash really drew (a Velo scan-beam render frame, the Star.aep render, the 30 measured frames);
+   - the front panel: the product's own UI on one glass (`.en-fp`: radius, hairline, lit top lip, sheen, a rim where the bloom
+     meets its top edge, the back panel faintly reflected), shared by the three cards.
+   Each thumb places its planes with --bx/--by/--bw/--bh (back) and --fx/--fy/--fw (front), and its bloom with --lx/--ly/--lr
+   (fractions of the thumb, read by the light too). Motion: the site's curve and spring; off screen and under reduced motion,
+   nothing runs. */
+
+@property --p { syntax: '<number>'; inherits: true; initial-value: 1; }
+
+.en { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.en-c { display: flex; flex-direction: column; min-width: 0; container-type: inline-size; }
+.en-th { position: relative; aspect-ratio: 1; border-radius: var(--r-in); overflow: hidden; isolation: isolate; font-size: calc(100cqw / 23);
+  background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line), var(--lip); color: var(--ink); }
+/* the thumb's own hairline and lip, over the planes */
+.en-th::after { content: ""; position: absolute; inset: 0; z-index: 5; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px var(--line), var(--lip); }
+.en-th .ic { width: 1em; height: 1em; }
+.en-cap { padding: 20px 4px 0; }
+.en-cap h3 { margin: 0 0 6px; font-size: var(--fs-t); line-height: 26px; font-weight: var(--w-head); letter-spacing: -.012em; color: var(--ink); display: flex; align-items: center; }
+.en-cap p { margin: 0; font-size: 15.5px; line-height: 1.5; color: var(--ink-3); text-wrap: pretty; max-width: 34ch; }
+.en-beta { font-style: normal; font-size: var(--fs-s); font-weight: 500; line-height: 1; padding: 4px 8px; border-radius: var(--r-pill); background: var(--fill-2); color: var(--ink-2); margin-left: 8px; }
+
+/* ---------------------------------------------------------------- the light */
+.en-lt { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
+.lt-gpu .en-lt { display: block; }
+.en-bloom { position: absolute; left: calc(var(--lx) * 100%); top: calc(var(--ly) * 100%); width: calc(var(--lr) * 220%); aspect-ratio: 1; translate: -50% -50%;
+  border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, oklch(.92 .06 235 / .72), oklch(.72 .12 242 / .36) 26%, oklch(.56 .14 250 / .14) 58%, transparent);
+  animation: en-breathe 12s var(--ease) infinite alternate; }
+.lt-gpu .en-bloom { display: none; }
+/* without the GPU, the back panel's edge still catches the bloom: a soft glow under it */
+.en:not(.lt-gpu) .en-bk { box-shadow: inset 0 0 0 1px rgb(191 227 255 / .1), inset 0 .75px 0 rgb(255 255 255 / .12), 0 8px 28px -6px oklch(.8 .1 235 / .45); }
+@keyframes en-breathe { to { scale: 1.06; opacity: .9; } }
+
+/* ---------------------------------------------------------------- the back panel */
+.en-bk { position: absolute; left: calc(var(--bx) * 1em); top: calc(var(--by) * 1em); width: calc(var(--bw) * 1em); height: calc(var(--bh) * 1em);
+  border-radius: 1em; overflow: hidden; background: var(--win); opacity: .92;
+  box-shadow: inset 0 0 0 1px rgb(191 227 255 / .12), inset 0 .75px 0 rgb(255 255 255 / .14); }
+/* the panel's own hairline over its media */
+.en-bk::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px rgb(191 227 255 / .12), inset 0 .75px 0 rgb(255 255 255 / .16); }
+
+/* ---------------------------------------------------------------- the glass */
+.en-fp { position: absolute; left: calc(var(--fx) * 1em); top: calc(var(--fy) * 1em); width: calc(var(--fw) * 1em); border-radius: 1em; isolation: isolate;
+  background: radial-gradient(85% 60% at var(--rx, 50%) 0%, oklch(.86 .08 235 / calc(.09 + .05 * var(--br, .5))), transparent 72%),
+    linear-gradient(180deg, rgb(22 23 27 / .74), rgb(11 11 13 / .88) 38%, rgb(7 7 9 / .94));
+  -webkit-backdrop-filter: blur(16px) saturate(1.25); backdrop-filter: blur(16px) saturate(1.25);
+  box-shadow: inset 0 0 0 1px rgb(191 227 255 / .12), inset 0 .75px 0 rgb(255 255 255 / .22), inset 0 -1px 0 rgb(0 0 0 / .45),
+    inset 0 -10px 18px oklch(.74 .1 240 / .07), 0 24px 40px -12px rgb(0 0 0 / .75), 0 2px 6px rgb(0 0 0 / .5); }
+.en-fp > * { position: relative; }
+/* the rim: where the bloom meets the top edge, brightest under the light (--rx) and breathing with it (--br) */
+.en-rim { position: absolute !important; left: 0; right: 0; top: -.5px; height: 1.5px; pointer-events: none; border-radius: 1em 1em 0 0;
+  background: linear-gradient(90deg, transparent 6%, rgb(236 247 255 / calc(.55 + .35 * var(--br, .5))) var(--rx, 50%), transparent 94%);
+  box-shadow: 0 0 10px oklch(.82 .1 235 / calc(.3 + .2 * var(--br, .5))); }
+/* the sheen: one soft diagonal across the glass */
+.en-sheen { position: absolute !important; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1;
+  background: linear-gradient(112deg, transparent 20%, rgb(255 255 255 / .04) 36%, rgb(255 255 255 / .012) 50%, transparent 62%); }
+/* the back panel reflected in the glass: its part above the front panel's top edge, mirrored about that edge, blurred and faint */
+.en-rf { position: absolute !important; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; z-index: -1;
+  -webkit-mask-image: linear-gradient(180deg, #000, transparent 3.2em); mask-image: linear-gradient(180deg, #000, transparent 3.2em); }
+.en-rf::before { content: ""; position: absolute; left: calc((var(--bx) - var(--fx)) * 1em); top: 0; width: calc(var(--bw) * 1em); height: calc((var(--fy) - var(--by)) * 1em);
+  background: var(--rf) 62% 50% / cover no-repeat; transform: scaleY(-1); filter: blur(5px); opacity: .26; }
+
+/* ---------------------------------------------------------------- shared controls: a selection pill on the spring */
+.en-pill { position: absolute; z-index: 0; left: .375em; right: .375em; top: .375em; height: var(--rh); border-radius: .6em;
+  translate: 0 calc(var(--row, 0) * var(--rh)); transition: translate .6s var(--spring);
+  background: linear-gradient(180deg, rgb(255 255 255 / .11), rgb(255 255 255 / .055));
+  box-shadow: inset 0 0 0 1px rgb(191 227 255 / .1), inset 0 .75px 0 rgb(255 255 255 / .2), inset 0 -7px 12px oklch(.74 .1 240 / .18), 0 0 18px oklch(.74 .1 240 / .1); }
+
+/* ---------------------------------------------------------------- renders: the codec menu over Velo's scan-beam frame */
+.en-cr .en-th { --bx: 5.5; --by: 1.5; --bw: 16; --bh: 9.6; --fx: 1.5; --fy: 6.4; --fw: 14.5; --lx: .74; --ly: .48; --lr: .34; }
+.en-cr .en-bk { background: #000; }
+.en-pv { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 62% 50%; }
+/* the encode, under the frame: fills each time a codec is picked */
+.en-bp { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: 2px; transform-origin: 0 50%;
+  background: linear-gradient(90deg, var(--acc-d), var(--acc)); box-shadow: 0 0 8px oklch(.8 .1 235 / .7); }
+.en-fr { padding: .75em .75em .65em; }
+.en-chips { display: flex; gap: .45em; margin-bottom: .45em; }
+.en-chip { display: inline-flex; align-items: center; gap: .4em; height: 2.1em; padding: 0 .65em 0 .8em; border-radius: .6em; font-size: clamp(11px, .9em, 14.5px); font-weight: 500; white-space: nowrap;
+  color: var(--ink-2); background: linear-gradient(180deg, rgb(255 255 255 / .07), rgb(255 255 255 / .035));
+  box-shadow: inset 0 0 0 1px rgb(191 227 255 / .08), inset 0 .75px 0 rgb(255 255 255 / .14); }
+.en-chip.on { color: var(--ink); background: linear-gradient(180deg, rgb(255 255 255 / .11), rgb(255 255 255 / .06)); }
+.en-chip .ic { width: .8em; height: .8em; color: var(--ink-3); }
+.en-ce, .en-cv { display: inline-block; min-width: 2.3em; transition: opacity .16s var(--ease); } .en-cv { min-width: 3em; } .en-ce.sw, .en-cv.sw { opacity: 0; }
+.en-menu { --rh: 2.15em; position: relative; list-style: none; margin: 0 -.375em; padding: .375em; font-size: clamp(11px, .9em, 14.5px); }
+.en-menu .en-pill { --rh: 2.15em; display: flex; align-items: center; padding-left: .75em; color: var(--acc); }
+.en-menu .en-pill .ic { width: .95em; height: .95em; filter: drop-shadow(0 0 4px oklch(.8 .1 235 / .7)); }
+.en-menu li { position: relative; z-index: 1; display: flex; align-items: center; height: var(--rh); padding-left: 2.3em; color: var(--ink-2); white-space: nowrap; cursor: default;
+  transition: color var(--t-light) var(--ease); }
+.en-menu li.sel, .en-menu li:hover { color: var(--ink); }
+
+/* ---------------------------------------------------------------- imports: Star.aep's layer tree over the star it draws */
+.en-ci .en-th { --bx: 6.5; --by: 1.5; --bw: 15; --bh: 11.5; --fx: 1.5; --fy: 8.6; --fw: 16.5; --lx: .76; --ly: .52; --lr: .34; }
+.en-ci .en-bk { background: #000; }
+.en-ci .en-rf::before { background-position: 1.5em -1.5em; background-size: 14em 14em; }
+.en-sv { position: absolute; left: 1.5em; top: -1.5em; width: 14em; height: 14em; transition: opacity .5s var(--ease); }
+.en-sv.out { opacity: 0; }
+.en-fi { padding: .65em .75em .75em; }
+.en-fh { display: flex; align-items: center; gap: .6em; height: 2.15em; margin: 0 0 .35em; font-size: clamp(11px, .9em, 14.5px); font-weight: var(--w-head); white-space: nowrap; }
+.en-kt { flex: none; display: grid; place-items: center; width: 1.8em; height: 1.8em; border-radius: .5em; color: var(--acc-ink);
+  background: linear-gradient(150deg, rgb(234 246 255), var(--acc) 52%, var(--acc-d));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .9), inset 0 -2px 0 oklch(.62 .12 245), 0 0 16px oklch(.8 .1 235 / .35); }
+.en-kt .ix { width: 1.05em; height: 1.05em; fill: currentColor; }
+.en-tree { --rh: 2.15em; --ind: 1em; position: relative; list-style: none; margin: 0 -.375em; padding: .375em; font-size: clamp(11px, .9em, 14.5px); }
+.en-tree .en-pill { --rh: 2.15em; }
+.en-tree li { position: relative; z-index: 1; display: flex; align-items: center; gap: .5em; height: var(--rh); padding-left: calc(.5em + var(--d) * var(--ind));
+  color: var(--ink-2); white-space: nowrap; transition: color var(--t-light) var(--ease); }
+.en-tree li.sel { color: var(--ink); }
+/* the tree's lines: from the parent's glyph down and across to this row's, a hairline with a soft elbow */
+.en-tree li + li::before { content: ""; position: absolute; left: calc(.5em + (var(--d) - 1) * var(--ind) + .625em); top: -.42em; width: .42em; height: 1.5em;
+  border-left: var(--hair); border-bottom: var(--hair); border-color: var(--line-strong); border-bottom-left-radius: .4em; }
+.en-gy { flex: none; display: grid; place-items: center; width: 1.2em; height: 1.2em; }
+.en-gy .ix { width: 1em; height: 1em; fill: var(--ink-3); transition: fill var(--t-light) var(--ease), filter var(--t-light) var(--ease); }
+.en-tree li.sel .ix { fill: var(--acc); filter: drop-shadow(0 0 4px oklch(.8 .1 235 / .7)); }
+
+/* ---------------------------------------------------------------- measured: the draw time over the 30 frames it drew */
+.en-cm .en-th { --bx: 1.5; --by: 1.6; --bw: 20; --bh: 10; --fx: 1.5; --fy: 13; --fw: 15.2; --lx: .6; --ly: .42; --lr: .34; }
+/* the 30 frames as a flat contact sheet, face on, inside the card's margins (Fatih 2026-12-20: not isometric) */
+.en-sheet { height: auto; overflow: visible; background: none; box-shadow: none; opacity: 1; filter: none; }
+.en-sheet::after { display: none; }
+.en-cells { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .35em; }
+/* frame i is drawn once --p * 30 passes it; the frame being drawn carries the ice ring */
+.en-cells i { --k: clamp(0, var(--p) * 30 - var(--i), 1); --hot: clamp(0, 1 - max(var(--p) * 30 - var(--i) - .5, var(--i) + .5 - var(--p) * 30) / 1.6, 1);
+  aspect-ratio: 16 / 9; border-radius: .3em; background: var(--rf) 0 0 / 600% 500% no-repeat; opacity: calc(.28 + .72 * var(--k));
+  box-shadow: 0 0 0 1px rgb(191 227 255 / calc(.1 + .12 * var(--k))), 0 0 0 1px oklch(.9 .08 235 / calc(var(--hot) * .92)), 0 0 16px oklch(.8 .1 235 / calc(var(--hot) * .58)),
+    0 6px 14px -4px rgb(0 0 0 / .7); }
+.en-cm .en-rf::before { left: 0; width: 100%; height: 100%; background-position: 0 0; background-size: 100% auto; }
+.en-fm { padding: 1em 1.25em 1.2em; }
+.en-v { margin: 0; display: flex; align-items: baseline; gap: .14em; white-space: nowrap; color: var(--ink); line-height: 1; }
+.en-d { display: inline-block; text-align: end; font-size: 4.1em; font-weight: var(--w-head); letter-spacing: -.02em; }
+.en-v small { font-size: 1.55em; font-weight: 400; color: var(--ink-2); letter-spacing: -.01em; }
+/* the progress line under the number: it fills as the count lands */
+.en-pb { position: relative; display: block; height: 3px; margin-top: .95em; border-radius: 2px; background: rgb(255 255 255 / .08); overflow: hidden; }
+.en-pb::after { content: ""; position: absolute; inset: 0; transform-origin: 0 50%; scale: var(--p) 1; border-radius: inherit;
+  background: linear-gradient(90deg, var(--acc-d), var(--acc)); box-shadow: 0 0 8px oklch(.8 .1 235 / .8); }
+
+/* ---------------------------------------------------------------- motion: only on screen, never under reduced motion */
+.en:not(.vis) * { animation-play-state: paused !important; }
+
+@media (max-width: 1180px) {
+  .en { gap: 18px; } .en-cap h3 { font-size: 18px; } .en-cap p { font-size: 14.5px; }
+}
+@media (max-width: 980px) {
+  .en { grid-template-columns: minmax(0, 440px); justify-content: center; gap: 36px; }
+  .en-cap { padding: 16px 2px 0; }
+  .en-cap h3 { font-size: 19px; }
+  .en-cap p { font-size: 15px; max-width: none; }
+}
+@media (max-width: 520px) {
+  .en { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .en *, .en *::before, .en *::after { animation: none !important; transition: none !important; }
+}

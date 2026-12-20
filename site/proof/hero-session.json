@@ -1,0 +1,124 @@
+{
+ "about": "An agent session with nakkash on one scene, recorded command by command: each command line as typed, its stdout and stderr verbatim, its exit code and its wall time in ms. The notes are the reasons the agent gave for its two choices. The landing hero replays this file (site/src/content/hero.ts).",
+ "scene": "rich.json: 1920x1080, 30 fps, 5 s; a lit tile field, spheres, an extruded plinth, a camera push and a path drawn along",
+ "recorded": {
+  "check1 to render": "2026-12-16, release build of 2026-12-15; render and the first check ran under a low-priority wrapper (ran_via)",
+  "vary": "2026-12-16, release build of 2026-12-16; --dry-run checks every variant and renders none, so each variant frame shown was rendered after it with: nakkash render vary/vN/scene.json --frame 60"
+ },
+ "session": [
+  {
+   "key": "check1",
+   "cmd": "nakkash check rich.json",
+   "out": [
+    "E offscreen card 11-149f +490px; fix: card at=\"1160 756\"",
+    "OK 96"
+   ],
+   "err": [],
+   "exit": 1,
+   "ms": 53199,
+   "ran_via": "mac-run --prio low --"
+  },
+  {
+   "key": "note",
+   "note": "keep the card on its stage: 1160 430, not the suggested 756"
+  },
+  {
+   "key": "edit",
+   "cmd": "nakkash edit rich.json 'card at=\"1160 430\"'",
+   "out": [
+    "OK 116"
+   ],
+   "err": [],
+   "exit": 0,
+   "ms": 54
+  },
+  {
+   "key": "check2",
+   "cmd": "nakkash check rich.json",
+   "out": [
+    "OK 125"
+   ],
+   "err": [],
+   "exit": 0,
+   "ms": 51171,
+   "ran_via": "mac-run --prio low --"
+  },
+  {
+   "key": "render",
+   "cmd": "nakkash render rich.json --out rich.mp4 --timings",
+   "out": [
+    "150 frames written to rich.mp4 (H.264, web, 1920x1080, 30 fps, 5 s)"
+   ],
+   "err": [
+    "timings read=0.42ms parse=0.88ms fonts=0.30ms compile=0.50ms evaluate=35.86ms display=79.15ms render=2550409.14ms encode=391.95ms"
+   ],
+   "exit": 0,
+   "ms": 874037,
+   "ran_via": "mac-run --prio low --"
+  },
+  {
+   "key": "vary",
+   "cmd": "nakkash vary rich.json --seed 1 -n 4 --apart --axis format=1:1 --axis format=9:16 --axis palette=complementary --axis palette=analogous --out vary --dry-run",
+   "out": [
+    "v1   palette complementary 15°                         check OK",
+    "v2   format 1080x1080                                  check OK",
+    "v3   palette analogous 73°                             check OK",
+    "v4   format 1080x1920                                  check OK",
+    "4 passed, 0 failed  ·  266.6 s  ·  vary"
+   ],
+   "err": [],
+   "exit": 0,
+   "ms": 266657
+  },
+  {
+   "key": "pick",
+   "note": "pick v1: the button reads first; the square and tall cuts scale the scene to 0.51"
+  }
+ ],
+ "variants": [
+  {
+   "id": "v1",
+   "recipe": "palette complementary 15°",
+   "size": "1920x1080",
+   "notes": [
+    "palette complementary 15°: 3 of 11 colours, 5 values"
+   ],
+   "check": "OK 125",
+   "image": "/media/hero/vary-v1.jpg"
+  },
+  {
+   "id": "v2",
+   "recipe": "format 1080x1080",
+   "size": "1080x1080",
+   "notes": [
+    "format 1080x1080: 1 groups of 35 pieces (8 text) at 0.51; 0 bands; no background",
+    "contrast repaired on 2 of 2 texts the variant made too faint"
+   ],
+   "check": "OK 149",
+   "image": "/media/hero/vary-v2.jpg"
+  },
+  {
+   "id": "v3",
+   "recipe": "palette analogous 73°",
+   "size": "1920x1080",
+   "notes": [
+    "palette analogous 73°: 3 of 11 colours, 5 values"
+   ],
+   "check": "OK 125",
+   "image": "/media/hero/vary-v3.jpg"
+  },
+  {
+   "id": "v4",
+   "recipe": "format 1080x1920",
+   "size": "1080x1920",
+   "notes": [
+    "format 1080x1920: 1 groups of 35 pieces (8 text) at 0.51; 0 bands; no background",
+    "contrast repaired on 2 of 2 texts the variant made too faint"
+   ],
+   "check": "OK 148",
+   "image": "/media/hero/vary-v4.jpg"
+  }
+ ],
+ "pick": "v1",
+ "frames": "site/public/media/hero: frames 0 to 149 of rich.json and frame 60 of the broken copy (card at 1160 1300) and of each variant, 1280x720 or 720 on the long side, JPEG"
+}

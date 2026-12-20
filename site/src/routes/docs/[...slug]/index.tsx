@@ -5,6 +5,8 @@ import {
   type StaticGenerateHandler,
 } from "@builder.io/qwik-city";
 import { DocPage } from "~/components/doc-page";
+import { AgentsStart } from "~/components/docs/agents";
+import { DocsGallery } from "~/components/docs/gallery";
 import { docRoutes, pageAt } from "~/content/page";
 
 export const usePage = routeLoader$(async ({ params, status }) => {
@@ -26,7 +28,13 @@ export default component$(() => {
       </main>
     );
   }
-  return <DocPage page={page.value} />;
+  const isGallery = page.value.route === "/docs/guide/gallery/";
+  return (
+    <DocPage page={page.value} hideProse={isGallery}>
+      {page.value.route === "/docs/guide/for-agents/" && <AgentsStart />}
+      {isGallery && <DocsGallery />}
+    </DocPage>
+  );
 });
 
 export const onStaticGenerate: StaticGenerateHandler = async () => {

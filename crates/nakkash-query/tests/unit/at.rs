@@ -11,10 +11,12 @@ fn typesetter() -> nakkash_text::Typesetter {
 
 #[test]
 fn at_prints_resolved_values() {
-    let s = nakkash_format::parse_document(include_str!("../../../../examples/launch.json"))
-        .unwrap()
-        .scene()
-        .clone();
+    let s = nakkash_format::parse_document(include_str!(
+        "../../../../crates/nakkash-format/tests/fixtures/title-and-card.json"
+    ))
+    .unwrap()
+    .scene()
+    .clone();
     let g = nakkash_scene::compile(&s, &mut typesetter()).unwrap();
     assert_eq!(
         at(&g, 200.0, &["title".into()]).unwrap(),

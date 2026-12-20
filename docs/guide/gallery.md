@@ -1,42 +1,28 @@
-Status: Draft · 2026-11-29
+Status: Accepted · 2026-12-20
 
 # Gallery
 
-Every film on this page is rendered by nakkash from a scene file in the repository, written from scratch with the built-in `Inter Variable` and no media files. Each passes `nakkash check` with nothing found, and a test keeps it so. Open a scene beside its description to see how a move is written.
+Five flagship motion films rendered natively by nakkash from scene files in this repository. Each scene combines multi-composition choreography, typography, effects, masks, and pre-rendered media plates from the showcase asset pack.
 
 ## Showcase films
 
-Flagship motion films rendered natively by nakkash.
+See [Flagship showcases](../../examples/showcase/README.md) for full details and scene links.
 
-| | | |
-|:---:|:---:|:---:|
-| [![Velo](../media/showcase/velo.gif)](../../examples/showcase/README.md#velo) | [![Koma](../media/showcase/koma.gif)](../../examples/showcase/README.md#koma) | [![Forma](../media/showcase/forma.gif)](../../examples/showcase/README.md#forma) |
-| [Velo](../../examples/showcase/README.md#velo) | [Koma](../../examples/showcase/README.md#koma) | [Forma](../../examples/showcase/README.md#forma) |
-
-| | |
-|:---:|:---:|
-| [![Solis](../media/showcase/solis.gif)](../../examples/showcase/README.md#solis) | [![Lumen](../media/showcase/lumen.gif)](../../examples/showcase/README.md#lumen) |
-| [Solis](../../examples/showcase/README.md#solis) | [Lumen](../../examples/showcase/README.md#lumen) |
-
-## Advanced examples
-
-One idea each, using what the format can do: text animators, shape operations, a 2.5D camera, nested compositions with effects, and one master that `nakkash batch` turns into several formats.
-
-| | | |
-|:---:|:---:|:---:|
-| [![Kinetic typography](../media/examples/kinetic-type.gif)](../../examples/advanced/README.md#kinetic-typography) | [![Shape design](../media/examples/shape-mark.gif)](../../examples/advanced/README.md#shape-design) | [![Camera and depth](../media/examples/camera-depth.gif)](../../examples/advanced/README.md#camera-and-depth) |
-| [Kinetic typography](../../examples/advanced/README.md#kinetic-typography) | [Shape design](../../examples/advanced/README.md#shape-design) | [Camera and depth](../../examples/advanced/README.md#camera-and-depth) |
-| [![Product and UI reveal](../media/examples/ui-reveal.gif)](../../examples/advanced/README.md#product-and-ui-reveal) | [![Four variants of one master](../media/examples/variants.gif)](../../examples/advanced/README.md#programmable-variants) | |
-| [Product and UI reveal](../../examples/advanced/README.md#product-and-ui-reveal) | [Programmable variants](../../examples/advanced/README.md#programmable-variants) | [App on a tracked phone](../../examples/advanced/README.md#app-on-a-tracked-phone) |
-
-## First examples
-
-Short scenes that show the format's basics: a title and a card, a social film in beats, a lower third, a 3D title card, a template with an instance, styles written once, and a scene split into files. They are listed with what each shows in [Examples](../../examples/README.md).
+| Preview | Film | Scene |
+|---|---|---|
+| [![Velo](../media/showcase/velo.gif)](../../examples/showcase/README.md#velo) | [**Velo**](../../examples/showcase/README.md#velo) — *Launch film*<br>A studio site comes together in an editor, then a title cuts through glass and light. | [`velo.json`](../../examples/showcase/velo.json)<br>1920×1080, 24 fps, 12.6 s, 19 comps |
+| [![Solis](../media/showcase/solis.gif)](../../examples/showcase/README.md#solis) | [**Solis**](../../examples/showcase/README.md#solis) — *Brand and site*<br>A mark, a storefront and the code behind it, in one cut. | [`solis.json`](../../examples/showcase/solis.json)<br>1920×1080, 24 fps, 18.6 s, 24 comps |
+| [![Lumen](../media/showcase/lumen.gif)](../../examples/showcase/README.md#lumen) | [**Lumen**](../../examples/showcase/README.md#lumen) — *Product tool*<br>Objects orbit a line of type, then a node canvas builds the shot. | [`lumen.json`](../../examples/showcase/lumen.json)<br>1920×1080, 24 fps, 17.5 s, 46 comps |
+| [![Koma](../media/showcase/koma.gif)](../../examples/showcase/README.md#koma) | [**Koma**](../../examples/showcase/README.md#koma) — *Hardware film*<br>A field recorder in bronze, told one line of type at a time. | [`koma.json`](../../examples/showcase/koma.json)<br>1920×1080, 24 fps, 18.8 s, 32 comps |
+| [![Forma](../media/showcase/forma.gif)](../../examples/showcase/README.md#forma) | [**Forma**](../../examples/showcase/README.md#forma) — *Design suite*<br>One site across three screens, an archive and a poster. | [`forma.json`](../../examples/showcase/forma.json)<br>1920×1080, 24 fps, 19.5 s, 25 comps |
 
 ## Render one yourself
 
+Fetch and verify the showcase asset pack once, then render any film natively with `nakkash`:
+
 ```sh
-nakkash render examples/advanced/kinetic-type.json --out kinetic-type.mp4
+./examples/showcase/fetch-assets.sh
+nakkash render examples/showcase/velo.json --out velo.mp4
 ```
 
-The GIFs here are cut down for the page; the render is the full film at the scene's size and frame rate.
+For minimal self-contained scenes that need no external assets, see [Examples](../../examples/README.md). The previews on this page are cut down for the web; each render writes the full film at the scene's native resolution and frame rate.

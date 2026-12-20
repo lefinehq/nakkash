@@ -33,9 +33,13 @@ const LAYERS: &str = concat!(
     "/../nakkash-import/tests/fixtures/Layer-01.aep"
 );
 
-/// An example scene at 1920 × 1080 whose first 27 frames all differ, so
-/// a render draws each: its pixmaps pass the store's mebibyte.
-const LAUNCH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/launch.json");
+/// The first launch example (a fixture since `examples/launch.json` was
+/// rewritten), at 1920 × 1080: its first 27 frames all differ, so a render
+/// draws each, and its pixmaps pass the store's mebibyte.
+const LAUNCH: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../nakkash-format/tests/fixtures/title-and-card.json"
+);
 
 /// One test at a time: the budget, the threads and the store are the
 /// process's.

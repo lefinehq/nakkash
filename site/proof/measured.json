@@ -1,0 +1,101 @@
+{
+  "nakkash": 1,
+  "size": "1920x1080",
+  "fps": 30,
+  "dur": "1s",
+  "bg": "#050609",
+  "layers": [
+    {
+      "id": "bloom",
+      "at": "960 540",
+      "shapes": [
+        {
+          "group": [
+            {"ellipse": [1640, 1640]},
+            {
+              "gradient-fill": [
+                {"stop": "#B8DEFF", "opacity": 0.48},
+                {"stop": "#3C7CE0", "opacity": 0.24, "offset": 0.38},
+                {"stop": "#050609", "opacity": 0, "offset": 1}
+              ],
+              "type": "radial",
+              "start": [0, 0],
+              "end": [820, 0]
+            }
+          ],
+          "scale": [1.18, 0.78]
+        }
+      ],
+      "anim": {
+        "scale": "0.25 -> 1.15 @0f-29f out-cubic",
+        "opacity": "0.3 -> 1 @0f-29f out-quad"
+      }
+    },
+    {
+      "id": "outer-arc",
+      "at": "960 540",
+      "shapes": [
+        {"ellipse": [860, 860]},
+        {"stroke": "#4D8EE0", "width": 10, "cap": "round", "opacity": 0.6},
+        {"trim": 0.06, "start": 0, "anim": {"end": "0.06 -> 1 @0f-26f in-out-cubic", "offset": "-130 -> 60 @0f-29f in-out-sine"}}
+      ]
+    },
+    {
+      "id": "mid-arc",
+      "at": "960 540",
+      "shapes": [
+        {"ellipse": [620, 620]},
+        {"stroke": "#A9D5FF", "width": 18, "cap": "round", "opacity": 0.92},
+        {"trim": 0.08, "start": 0, "anim": {"end": "0.08 -> 1 @2f-27f in-out-cubic", "offset": "160 -> -80 @0f-29f in-out-sine"}}
+      ]
+    },
+    {
+      "id": "inner-arc",
+      "at": "960 540",
+      "shapes": [
+        {"ellipse": [380, 380]},
+        {"stroke": "#F2F8FF", "width": 22, "cap": "round"},
+        {"trim": 0.1, "start": 0, "anim": {"end": "0.1 -> 1 @4f-28f out-expo", "offset": "-40 -> 140 @0f-29f linear"}}
+      ]
+    },
+    {
+      "id": "ticks",
+      "at": "960 540",
+      "shapes": [
+        {"rect": [12, 68], "position": [0, -490], "round": 6},
+        {"fill": "#D4EAFF"},
+        {
+          "repeater": 2,
+          "position": [0, 0],
+          "anchor": [0, 0],
+          "rotate": 12,
+          "start-opacity": 1,
+          "end-opacity": 0.14,
+          "anim": {"copies": "2 -> 30 @0f-27f out-cubic"}
+        }
+      ],
+      "anim": {"rotate": "-50 -> 25 @0f-29f in-out-cubic"}
+    },
+    {
+      "id": "core",
+      "at": "960 540",
+      "shapes": [
+        {"rect": [210, 210], "round": 42},
+        {
+          "gradient-fill": [
+            {"stop": "#FFFFFF"},
+            {"stop": "#9BD2FF", "offset": 0.55},
+            {"stop": "#2E69C4", "offset": 1}
+          ],
+          "start": [-110, -110],
+          "end": [110, 110]
+        }
+      ],
+      "anim": {
+        "rotate": "-45 -> 45 @0f-29f in-out-cubic",
+        "scale": "0.18 -> 1 @0f-24f out-expo",
+        "opacity": "0.2 -> 1 @0f-14f out-quad"
+      }
+    }
+  ]
+}

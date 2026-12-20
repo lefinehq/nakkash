@@ -1,0 +1,466 @@
+/*
+ * The site's look, ported from the picked d2b preview (delight/d2b/style.css,
+ * 2026-12-19). The tokens it reads live in tokens.css; this file is the rest,
+ * kept in d2b's order so a diff against the preview stays readable.
+ */
+/* d2b: d2's playable hero in the Lué portfolio system (lue-portfolio.md, 15 rules) + the 12 interaction rules (study.md).
+   Ground: black since 2026-12-19 (was a blue-tinted near-black; the values are tokens in tokens.css). One hue (blue 255). One family, Geist (SIL OFL 1.1): 560 heads, 500 UI, 400 body; figures are tabular. JetBrains Mono only on code surfaces (the loop's terminal; loop.css).
+   d2c type scale, seven sizes: 68 H1, 52 H2, 28 dialog title, 20 card title, 17 body, 14 UI, 12 labels.
+   d2c ground: one continuous surface; every wash is a centred ellipse that reaches zero inside its own box (no seams), plus a grain tile against 8-bit banding.
+   Light: one emissive horizon per hero, inset light in controls, top-lit cards, section washes. Hairlines at .08–.10.
+   Radii: 10 buttons/inputs, 16 tiles/inner frames, 24 cards/windows, pill for labels, chips and the nav group.
+   Motion: cubic-bezier(.6,.6,0,1): 0.3 s colour and light, 0.45 s moves, 1 s reveals; press 0.97 in 120 ms. */
+@view-transition { navigation: auto; }
+@property --mx { syntax: '<percentage>'; inherits: true; initial-value: 50%; }
+@property --gx { syntax: '<percentage>'; inherits: true; initial-value: 50%; }
+@property --gy { syntax: '<percentage>'; inherits: true; initial-value: 40%; }
+@property --my { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
+*, *::before, *::after { box-sizing: border-box; }
+/* d2d glow fix: the only clip is the document itself (body), so no section box can cut a light; no rubber-band reveal past it */
+html { overflow-x: clip; overscroll-behavior: none; }
+body { overflow: clip; }
+html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; scrollbar-gutter: stable; color-scheme: dark; }
+body { position: relative; margin: 0; background: var(--bg); color: var(--ink-2); font: 400 var(--fs-b)/1.5 var(--font); }
+/* the ground: dither grain on its own fixed viewport layer (below content; never repainted on scroll or overlays), so no wash bands in 8 bits */
+body::after { content: ''; position: fixed; inset: 0; z-index: -1; will-change: transform; pointer-events: none; background: url(/grain.png) 0 0 / 128px 128px; opacity: var(--grain); }
+h1, h2 { font-weight: var(--w-head); letter-spacing: -.02em; text-wrap: balance; }
+h1, h2, h3, b, strong { font-weight: 500; color: var(--ink); }
+h1, h2 { font-weight: var(--w-head); }
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+img, svg { display: block; }
+[hidden] { display: none !important; }
+.ic { width: 1em; height: 1em; fill: currentColor; flex: none; }
+.tnum, pre, code, kbd { font-family: var(--font); font-variant-numeric: tabular-nums; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+:focus-visible { outline: 1px solid var(--focus); outline-offset: 3px; }
+.kbd { font-size: var(--fs-s); line-height: 1; padding: 4px 6px; border-radius: 6px; background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-2); }
+
+/* ---------- press (interaction rule 4) ---------- */
+.press { transition: transform var(--t-move) var(--ease), background-color var(--t-light) var(--ease), color var(--t-light) var(--ease), box-shadow var(--t-light) var(--ease), opacity var(--t-light) var(--ease); }
+.press:active { transform: scale(var(--press)); transition-duration: 120ms, var(--t-light), var(--t-light), var(--t-light), var(--t-light); }
+
+/* ---------- buttons: small rectangles lit from inside (rules 7, 11) ---------- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: var(--r-btn); font-size: var(--fs-ui); font-weight: 500; white-space: nowrap; }
+.btn.sm { height: 32px; padding: 0 12px; }
+.btn.primary { color: #fff; background: var(--hue-deep);
+  box-shadow: inset 0 0 0 1px oklch(0.78 0.12 250 / .45), inset 0 .75px 0 rgb(255 255 255 / .35), inset 0 -7px 12px oklch(0.8 0.13 240 / .35), 0 0 0 0 var(--h-30); }
+.btn.primary:hover { background: oklch(0.55 0.19 260); box-shadow: inset 0 0 0 1px oklch(0.85 0.1 245 / .65), inset 0 .75px 0 rgb(255 255 255 / .45), inset 0 -8px 16px oklch(0.85 0.12 235 / .6), 0 0 24px -4px var(--h-30); }
+.btn.ghost { color: var(--ink); background: var(--fill); box-shadow: inset 0 0 0 1px var(--line), var(--lip), inset 0 -7px 11px var(--h-08); }
+.btn.ghost:hover { background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line-2), var(--lip), inset 0 -7px 11px var(--h-20); }
+.btn .ic { font-size: 16px; transition: transform var(--t-move) var(--ease); }
+.btn:hover .ic[class*="ic"]:last-child { transform: translateX(2px); }
+.btn .ic-ok { display: none; } .btn.is-done .ic-ok { display: block; } .btn.is-done .ic-cp { display: none; }
+.btn.primary .kbd { background: rgb(255 255 255 / .14); box-shadow: none; color: #fff; }
+
+/* ---------- eyebrow pill (rule 5) ---------- */
+.eyebrow { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px 0 10px; border-radius: var(--r-pill); font-size: var(--fs-s); font-weight: 500; color: var(--ink-2); background: var(--fill); box-shadow: inset 0 0 0 1px var(--line), var(--lip), inset 0 -5px 10px var(--h-12); }
+.eyebrow .ic { font-size: 14px; color: var(--hue); }
+
+/* ---------- app bar: logo, nav group pill, actions ---------- */
+/* the view-transition name sits on .bar-in: on .appbar it made the bar a backdrop root, so its blur saw nothing behind it */
+.appbar { position: sticky; top: 0; z-index: 50; } .appbar .bar-in { view-transition-name: appbar; }
+/* d2d: the bar used to paint a solid band over the light at every scroll stop. Now nothing at the top of the page; once
+   scrolled, a blurred tint that fades out downward (scroll-driven, no JS), so the light passes under it instead of ending */
+.appbar::before { content: ''; position: absolute; inset: 0 0 -28px; z-index: -1; pointer-events: none; background: var(--glass-bar); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  -webkit-mask: linear-gradient(#000 40%, transparent); mask: linear-gradient(#000 40%, transparent); opacity: 0; animation: bar-in linear both; animation-timeline: scroll(root); animation-range: 0 140px; }
+@keyframes bar-in { to { opacity: 1 } }
+@supports not (animation-timeline: scroll()) { .appbar::before { animation: none; opacity: 1; } }
+.bar-in { max-width: 1200px; margin: 0 auto; height: 64px; padding: 0 24px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+.logo { display: inline-flex; align-items: center; justify-self: start; color: var(--ink); border-radius: 8px; }
+.lockup { display: inline-flex; align-items: center; gap: 9px; }
+.lockup svg { display: block; fill: currentColor; }
+.lockup .mark { height: 22px; width: auto; color: var(--hue-hi); transition: color var(--t-light) var(--ease), transform var(--t-move) var(--ease); }
+.lockup .word { height: 15px; width: auto; }
+.logo:hover .mark { color: var(--ink); transform: translateX(-1px) rotate(-4deg); }
+.logo:focus-visible { outline: 2px solid var(--hue); outline-offset: 4px; }
+/* the footer (components/site/footer.tsx): placed by "the end of the home page" at the end of this file. It paints over the
+   end light (z-index 1), so its top hairline is never under the light. */
+.foot { position: relative; z-index: 1; box-shadow: inset 0 1px 0 var(--line); }
+.ft { position: relative; max-width: 1200px; margin: 0 auto; padding: 0 24px; display: grid; }
+.ft .lockup { display: inline-flex; align-items: center; color: var(--ink-2); gap: 11px; transition: color var(--t-light) var(--ease); }
+.ft .lockup .hf-tile.acc { width: 30px; height: 30px; border-radius: 9px; flex: none; }
+.ft .lockup .word { height: 18px; width: auto; fill: currentColor; transform: translateY(-1px); }
+.ft-logo { justify-self: start; border-radius: 10px; }
+.ft-logo:hover .lockup { color: var(--ink); }
+.ft-logo:hover .hf-tile { transform: scale(1.06) rotate(-4deg); }
+.ft-logo:active .hf-tile { transform: scale(.96); }
+.ft-logo:focus-visible { outline: 2px solid var(--acc); outline-offset: 4px; }
+.ft-say { margin: 0; font-size: var(--fs-ui); line-height: 20px; color: var(--ink-3); }
+.ft-h { margin: 0; font-size: var(--fs-ui); line-height: 20px; font-weight: 600; color: var(--ink); }
+.ft-col ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.ft-col a { font-size: var(--fs-ui); color: var(--ink-2); transition: color var(--t-light) var(--ease), text-decoration-color var(--t-light) var(--ease); }
+.ft-col a:hover { color: var(--ink); }
+.navgroup { position: relative; display: flex; gap: 2px; padding: 3px; border-radius: var(--r-pill); background: var(--glass-nav); box-shadow: inset 0 0 0 1px var(--line), var(--lip); }
+.navgroup a { position: relative; z-index: 1; height: 30px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: var(--r-pill); font-size: var(--fs-ui); font-weight: 500; color: var(--ink-2); transition: color var(--t-light) var(--ease); }
+.navgroup a:hover, .navgroup a.is-on { color: var(--ink); }
+.navgroup a.is-on { background: var(--fill-2); box-shadow: inset 0 -5px 10px var(--h-12); }
+.hoverpill { position: absolute; z-index: 0; top: 3px; left: 0; height: 30px; width: 10px; border-radius: var(--r-pill); background: var(--fill-2); opacity: 0; transition: transform var(--t-move) var(--ease), width var(--t-move) var(--ease), opacity var(--t-light) var(--ease); pointer-events: none; }
+.bar-r { justify-self: end; display: flex; gap: 8px; align-items: center; }
+
+main { max-width: 1200px; margin: 0 auto; padding: 0 24px 40px; }
+
+/* ---------- hero: centred copy, the window below, the light between (rules 6, 12) ---------- */
+.hero { position: relative; padding: 40px 0 0; text-align: center; }
+/* washes: centred ellipses that fade to zero before their own box edge, so they overlap without seams; alpha eases out */
+.hero::before, .sec::before { content: ''; position: absolute; z-index: -1; left: 50%; pointer-events: none; transform: translateX(-50%);
+  background: radial-gradient(closest-side, oklch(0.6 0.16 var(--wh, 252) / var(--wa, .1)), oklch(0.6 0.16 var(--wh, 252) / calc(var(--wa, .1) * .62)) 30%, oklch(0.6 0.16 var(--wh, 252) / calc(var(--wa, .1) * .28)) 58%, oklch(0.6 0.16 var(--wh, 252) / calc(var(--wa, .1) * .08)) 82%, transparent); }
+.hero::before { top: -380px; width: 1680px; height: 1180px; --wa: var(--wash-hero); }
+.hero-copy { display: flex; flex-direction: column; align-items: center; }
+.hero h1 { margin: 20px 0 16px; font-size: var(--fs-h1); line-height: 1.06; }
+.lit { background: linear-gradient(90deg, var(--ink) 0%, var(--hue-hi) 45%, var(--hue) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hero p { margin: 0 0 28px; max-width: 56ch; text-wrap: balance; }
+.hero-cta { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+
+/* the stage; its light is the edge light on its top edge (styles/light.css) */
+.stage-wrap { position: relative; margin-top: 64px; isolation: isolate; }
+/* ---------- the hero's showreel (2026-12-20; the live editor's window and quiet controls, now playing the films):
+   the five showcase films one after another, a floating bar over the stage's foot (d2b's editor A) ---------- */
+.win { position: relative; padding: 10px; border-radius: var(--r-win); background: var(--win); text-align: left; box-shadow: inset 0 0 0 1px var(--line), var(--lip); }
+/* light falls on the window: a brighter top edge and a top-lit wash, centred under the light (rule 8) */
+.win::before { content: ''; position: absolute; inset: 0 0 auto; height: 1px; background: linear-gradient(90deg, transparent 10%, rgb(255 255 255 / .6) 50%, transparent 90%); pointer-events: none; z-index: 2; }
+.win::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: radial-gradient(60% 40% at 50% 0%, rgb(255 255 255 / var(--lit)), transparent); pointer-events: none; }
+.p-stage { position: relative; z-index: 1; aspect-ratio: 16 / 9; border-radius: var(--r-in); overflow: hidden; background: var(--ph); box-shadow: 0 0 0 1px var(--line); touch-action: pan-y; cursor: pointer; user-select: none; -webkit-user-select: none; outline: 0; }
+.ed { --p: 0; } .ed.is-scrub .p-stage { cursor: ew-resize; }
+.p-stage:focus-visible { box-shadow: 0 0 0 1px oklch(0.85 0.1 245 / .6), 0 0 0 4px var(--h-20); }
+/* the poster is the first paint; a film covers it from its first painted frame (the first film starts on the poster's frame) */
+.p-poster, .p-v { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; }
+.p-v { opacity: 0; pointer-events: none; } .p-v.is-on { opacity: 1; }
+.p-flash { position: absolute; inset: 0; background: radial-gradient(60% 50% at 50% 0%, var(--h-30), transparent); opacity: 0; pointer-events: none; }
+.p-flash.go { animation: flash .6s var(--ease); } @keyframes flash { 0% { opacity: 1 } }
+/* reduced motion or Save-Data: the poster stays, with one play button in its middle */
+.p-big { position: absolute; z-index: 3; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; color: var(--ink); transition: background-color var(--t-light) var(--ease), box-shadow var(--t-light) var(--ease); }
+.p-big:hover, .p-big:focus-visible { outline: 0; box-shadow: inset 0 0 0 1px oklch(0.85 0.1 245 / .7), var(--lip), inset 0 -10px 20px var(--h-20), 0 0 0 4px var(--h-12); }
+.p-big[hidden] { display: none; }
+/* glass: the one surface for everything that floats on the stage; lit from inside (rule 7), no outer shadow */
+.glass { background: var(--glass-chip); -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3); box-shadow: inset 0 0 0 1px var(--line-2), var(--lip), inset 0 -8px 16px var(--h-08); }
+/* quiet until hover: chrome fades in on hover, keyboard focus, pause, scrub or an open menu; always there on touch */
+.ed .q { opacity: 0; transition: opacity var(--t-light) var(--ease), translate var(--t-move) var(--ease); }
+.ed:is(:hover, :has(:focus-visible), .is-paused, .is-scrub, .is-menu) .q { opacity: 1; }
+@media (hover: none) { .ed .q { opacity: 1; } }
+.icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-btn); color: var(--ink); background: var(--fill); box-shadow: inset 0 0 0 1px var(--line), var(--lip), inset 0 -6px 10px var(--h-08); font-size: 14px;
+  transition: background-color var(--t-light) var(--ease), box-shadow var(--t-light) var(--ease), opacity var(--t-light) var(--ease), translate var(--t-move) var(--ease); }
+.glyph { position: absolute; z-index: 2; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; display: grid; place-items: center; font-size: 20px; color: var(--ink); pointer-events: none; opacity: 0; }
+/* scrub: a thin line; the stage itself scrubs too (drag sideways) */
+.scrub { position: relative; height: 28px; cursor: pointer; touch-action: none; }
+.scrub::before { content: ''; position: absolute; left: 0; right: 0; top: 13px; height: 2px; border-radius: 2px; background: var(--line-2); transition: height .2s var(--ease), top .2s var(--ease); }
+.scrub-fill { position: absolute; left: 0; right: 0; top: 13px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--hue-deep), var(--hue-hi)); transform-origin: left; transform: scaleX(var(--p)); transition: height .2s var(--ease), top .2s var(--ease); }
+.scrub-thumb { position: absolute; top: 8px; left: 0; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px oklch(0.72 0.14 250 / .25), 0 0 12px oklch(0.8 0.12 245 / .6); transform: translateX(calc(var(--p) * var(--sw, 600px))); scale: .6; opacity: 0; transition: scale var(--t-light) var(--ease), opacity var(--t-light) var(--ease); }
+.scrub:hover .scrub-thumb, .ed.is-scrub .scrub-thumb { scale: 1; opacity: 1; } .ed.is-scrub .scrub-thumb { scale: 1.25; }
+.tc { font-size: var(--fs-s); color: var(--ink-2); white-space: nowrap; }
+/* the film picker: one small menu */
+.scene-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px 0 12px; border-radius: var(--r-btn); font-size: var(--fs-ui); font-weight: 500; color: var(--ink); white-space: nowrap; transition: background-color var(--t-light) var(--ease), box-shadow var(--t-light) var(--ease); }
+.scene-btn .ic { font-size: 12px; color: var(--ink-3); transition: rotate var(--t-move) var(--ease); }
+.scene-btn:hover, .ed.is-menu .scene-btn { background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line), var(--lip), inset 0 -6px 10px var(--h-12); }
+.ed.is-menu .scene-btn .ic { rotate: 180deg; }
+.menu { position: absolute; z-index: 6; min-width: 184px; padding: 4px; border-radius: 14px; display: flex; flex-direction: column; gap: 2px; transition: opacity var(--t-light) var(--ease), translate var(--t-move) var(--ease); }
+.menu[hidden] { display: flex !important; opacity: 0; translate: 0 6px; pointer-events: none; visibility: hidden; transition: opacity var(--t-light) var(--ease), translate var(--t-move) var(--ease), visibility 0s .3s; }
+.mi { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 34px; padding: 0 10px; border-radius: var(--r-btn); font-size: var(--fs-ui); font-weight: 500; color: var(--ink-2); text-align: left; transition: background-color .15s var(--ease), color .15s var(--ease); }
+.mi:hover, .mi:focus-visible { outline: 0; background: var(--fill-2); color: var(--ink); box-shadow: inset 0 -6px 12px var(--h-12); }
+.mi .ic { font-size: 13px; color: var(--hue); opacity: 0; } .mi.is-on { color: var(--ink); } .mi.is-on .ic { opacity: 1; }
+
+/* ----- the floating bar ----- */
+.ed-a .bar { position: absolute; z-index: 5; left: 50%; bottom: 24px; translate: -50% 0; width: min(680px, calc(100% - 68px)); display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 8px; border-radius: 14px; }
+.ed-a .bar.q { translate: -50% 6px; }
+.ed-a:is(:hover, :has(:focus-visible), .is-paused, .is-scrub, .is-menu) .bar.q { translate: -50% 0; }
+.ed-a .bar .scrub { flex: 1; min-width: 60px; }
+.ed-a .bar .sep { width: 1px; height: 20px; background: var(--line-2); flex: none; }
+.ed-a .scene-wrap { position: relative; } .ed-a .menu { right: 0; bottom: calc(100% + 10px); }
+.ed-a .prog { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; height: 2px; background: rgb(255 255 255 / .1); pointer-events: none; transition: opacity var(--t-light) var(--ease); }
+.ed-a .prog i { position: absolute; inset: 0; background: linear-gradient(90deg, var(--hue-deep), var(--hue-hi)); transform-origin: left; transform: scaleX(var(--p)); }
+.ed-a:is(:hover, .is-paused, .is-scrub, .is-held) .prog { opacity: 0; }
+
+@media (max-width: 760px) {
+  .win { padding: 6px; }
+  .ed-a .bar { position: relative; left: auto; bottom: auto; translate: none !important; width: auto; margin-top: 6px; opacity: 1; gap: 4px; padding: 0 4px; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .ed-a .bar .tc, .ed-a .bar .sep { display: none; }
+  .ed-a .prog { display: none; }
+}
+/* ---------- sections: centred heads, top washes (rules 10, 15) ---------- */
+.sec { position: relative; padding: 140px 0 0; }
+.sec::before { top: -140px; width: 1680px; height: 900px; --wa: var(--wash-sec); }
+#loop::before { --wh: 268; --wa: var(--wash-loop); } #engine::before { --wh: 238; } .end::before { display: none; } /* .end's light is its horizon, clipped only by the document's end */
+.sec-head { display: flex; flex-direction: column; align-items: center; text-align: center; margin: 0 auto 48px; max-width: 760px; }
+.sec-head h2 { margin: 18px 0 14px; font-size: var(--fs-h2); line-height: 1.1; }
+.sec-head p { margin: 0; max-width: 56ch; text-wrap: balance; }
+
+/* ---------- engine: the cards are engine.css; the tags stay for the pages that use them ---------- */
+.tag { height: 28px; display: inline-flex; align-items: center; padding: 0 11px; border-radius: var(--r-pill); font-size: var(--fs-ui); font-weight: 500; color: var(--ink); background: var(--fill); box-shadow: inset 0 0 0 1px var(--line), var(--lip); }
+
+/* ---------- command palette ---------- */
+@keyframes fade-in { from { opacity: 0 } }
+.pal { position: fixed; inset: 0; z-index: 90; display: grid; justify-items: center; align-items: start; padding-top: 14vh; }
+.pal-scrim { position: absolute; inset: 0; background: var(--scrim); animation: fade-in .3s var(--ease); }
+.pal-box { position: relative; width: min(620px, 92vw); border-radius: var(--r-win); overflow: hidden; color: var(--ink);
+  background: radial-gradient(70% 40% at 50% 0%, rgb(255 255 255 / calc(var(--lit) * .8)), transparent), var(--win); box-shadow: inset 0 0 0 1px var(--line-2), var(--lip), 0 40px 120px rgb(0 0 0 / .6); animation: pal-in .45s var(--ease) both; transform-origin: 50% 0; }
+@keyframes pal-in { from { opacity: 0; transform: scale(.97) translateY(-6px) } }
+.pal-in { display: flex; align-items: center; gap: 10px; margin: 8px; padding: 0 14px; height: 48px; border-radius: 14px; background: var(--fill); box-shadow: inset 0 0 0 1px var(--line); font-size: var(--fs-b); color: var(--ink-3); }
+.pal-in input { flex: 1; background: none; border: 0; outline: 0; color: var(--ink); font: inherit; }
+.pal-in kbd { font-size: var(--fs-s); padding: 3px 6px; border-radius: 6px; background: var(--fill-2); color: var(--ink-3); }
+.pal-list { max-height: 50vh; overflow: auto; padding: 0 8px 8px; position: relative; }
+.pal-group { padding: 12px 12px 4px; font-size: var(--fs-s); color: var(--ink-3); }
+.pal-item { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: var(--r-btn); font-size: var(--fs-ui); cursor: pointer; }
+.pal-item .ic { font-size: 18px; color: var(--ink-3); } .pal-item small { margin-left: auto; color: var(--ink-3); font-size: var(--fs-s); }
+.pal-sel { position: absolute; left: 8px; right: 8px; top: 0; height: 40px; border-radius: var(--r-btn); background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line), inset 0 -6px 12px var(--h-12); transition: transform .25s var(--ease); z-index: 0; }
+.pal-empty { padding: 24px; text-align: center; color: var(--ink-3); font-size: var(--fs-ui); }
+
+/* ---------- toast ---------- */
+.toast { position: fixed; z-index: 95; left: 50%; bottom: 28px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: var(--r-pill); color: var(--ink); font-size: var(--fs-ui); background: var(--win); box-shadow: inset 0 0 0 1px var(--line-2), var(--lip), inset 0 -6px 12px var(--h-12), 0 12px 40px rgb(0 0 0 / .5); animation: toast 2.2s var(--ease) both; pointer-events: none; }
+.toast .ic { color: var(--hue); }
+@keyframes toast { 0% { opacity: 0; transform: translate(-50%, 12px) } 15%, 82% { opacity: 1; transform: translate(-50%, 0) } 100% { opacity: 0; transform: translate(-50%, 6px) } }
+
+/* ---------- reveals: 1 s opacity with Lué's curve, triggered once on entry ---------- */
+.reveal { opacity: 0; transform: translateY(16px); transition: opacity var(--t-reveal) var(--ease) calc(var(--i, 0) * 80ms), transform var(--t-reveal) var(--ease) calc(var(--i, 0) * 80ms); }
+.reveal.in { opacity: 1; transform: none; }
+
+/* ---------- view transitions ---------- */
+::view-transition-group(appbar) { animation: none; } ::view-transition-old(appbar) { display: none; } ::view-transition-new(appbar) { animation: none; }
+/* page change without double exposure (d1/d2 break: ghosting): the old page is gone before the new one starts */
+::view-transition-old(root) { animation: vt-out 140ms ease-in both; }
+::view-transition-new(root) { animation: vt-in 380ms var(--ease) 140ms both; }
+@keyframes vt-out { to { opacity: 0 } }
+@keyframes vt-in { from { opacity: 0; transform: translateY(10px) } }
+
+/* ---------- 390 ---------- */
+@media (max-width: 760px) {
+  .bar-in { grid-template-columns: auto 1fr; padding: 0 14px; } .navgroup { display: none; } .bar-r .ghost { display: none; }
+  main { padding: 0 14px 40px; }
+  :root { --fs-h1: 44px; --fs-h2: 34px; --fs-b: 16px; }
+  .hero { padding-top: 28px; } .hero h1 { line-height: 1.08; }
+  .stage-wrap { margin-top: 48px; }
+  .sec { padding-top: 96px; }
+  .hero::before, .sec::before { width: 760px; }
+}
+
+/* ---------- reduced motion: every move becomes a fade, light holds still ---------- */
+@media (prefers-reduced-motion: reduce) {
+  @view-transition { navigation: none; }
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+  .press, .press:active, .hoverpill, .ed .q, .menu { transform: none !important; transition: opacity .3s ease, background-color .3s ease, color .3s ease, box-shadow .3s ease !important; }
+  .reveal { transform: none !important; }
+}
+
+/* ---------- showcase (2026-12-20): five films, two across and three under, 16:9; behaviour/showcase.js ---------- */
+.sc-card { display: flex; flex-direction: column; gap: 14px; color: inherit; text-decoration: none; outline: 0; min-width: 0; }
+.sc-m { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--r-in); background: var(--ph); contain: layout paint;
+  box-shadow: inset 0 0 0 1px var(--line), var(--lip); transition: box-shadow var(--t-light) var(--ease); }
+.sc-m video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .8s var(--ease); }
+/* the hairline sits over the film, so a light frame keeps its edge on the black ground */
+.sc-m::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--line), var(--lip); pointer-events: none; transition: box-shadow var(--t-light) var(--ease); }
+.sc-play { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; display: grid; place-items: center; border-radius: var(--r-pill); color: var(--ink); font-size: 20px;
+  background: var(--glass-chip); backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px) saturate(1.3); box-shadow: inset 0 0 0 1px var(--line-2), var(--lip);
+  opacity: 0; transform: scale(.86); transition: opacity 240ms var(--ease), transform 320ms var(--spring, var(--ease)); }
+.sc-card.is-hover .sc-play, .sc-card:focus-visible .sc-play { opacity: 1; transform: none; }
+.sc-card.is-hover .sc-m video { transform: scale(1.025); }
+.sc-card.is-hover .sc-m::after { box-shadow: inset 0 0 0 1px var(--line-2), inset 0 .75px 0 rgb(255 255 255 / .3); }
+.sc-card:focus-visible .sc-m { box-shadow: 0 0 0 1px var(--focus), 0 0 0 4px var(--h-20); }
+.sc-card:active .sc-m { transform: scale(var(--press)); transition: transform 120ms var(--ease); }
+.sc-cap { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 2px; font-size: var(--fs-ui); }
+.sc-cap b { font-size: var(--fs-b); font-weight: 500; color: var(--ink); }
+.sc-cap span { color: var(--ink-3); }
+.sc-cap b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-card.tall .sc-cap span { display: none; } /* every tall card is a reel: its shape says so, and a narrow card has room for the name only */
+
+.sc-dlg { width: min(1180px, 92vw); max-width: none; max-height: none; margin: auto; padding: 0; border: 0; background: none; color: var(--ink-2); overflow: visible; }
+.sc-dlg::backdrop { background: rgb(0 0 0 / .82); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); opacity: 0; transition: opacity .38s var(--ease); }
+.sc-dlg.is-open::backdrop { opacity: 1; }
+.sc-win { display: flex; flex-direction: column; gap: 18px; will-change: transform; }
+.sc-stage { position: relative; aspect-ratio: 16 / 9; max-height: 78vh; overflow: hidden; border-radius: var(--r-in); background: var(--ph); box-shadow: inset 0 0 0 1px var(--line-2), 0 40px 120px rgb(0 0 0 / .7); }
+.sc-stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.sc-info { display: grid; grid-template-columns: minmax(160px, auto) 1fr auto; align-items: start; gap: 24px; padding: 0 2px; opacity: 0; transform: translateY(6px); transition: opacity .3s var(--ease), transform .45s var(--ease); }
+.sc-dlg.is-open .sc-info { opacity: 1; transform: none; transition-delay: .18s; }
+.sc-info h3 { margin: 0; font-size: var(--fs-t); font-weight: 500; color: var(--ink); line-height: 1.2; }
+.sc-info p { margin: 0; font-size: var(--fs-ui); }
+.sc-kind { color: var(--ink-3); margin-top: 2px !important; }
+.sc-blurb { max-width: 52ch; padding-top: 3px; }
+.sc-x { width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--r-btn); color: var(--ink); background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line), var(--lip); font-size: 15px; }
+.sc-x:hover { box-shadow: inset 0 0 0 1px var(--line-2), var(--lip), inset 0 -6px 10px var(--h-20); }
+/* the mix (2026-12-20): rows of two reels (9:16) and a stack of n films (16:9), three in the first row, two in the
+   second. A reel is as tall as the stack: with caption C, gaps g (across) and gv (down), and stack width
+   F = 100% - 2g - 2R, the reel width R solves R = 9/16 * (n * 9/16 * F + (n - 1) * (C + gv)), i.e.
+   R = (0.31640625 n (100% - 2g) + 0.5625 (n - 1)(C + gv)) / (1 + 0.6328125 n) */
+.sc-mix { --g: 20px; --gv: 28px; --cap: 36px; display: flex; flex-direction: column; gap: 44px; }
+.sc-row { --r: calc((0.6328125 * (100% - 2 * var(--g)) + 0.5625 * (var(--cap) + var(--gv))) / 2.265625);
+  display: grid; grid-template-columns: var(--r) minmax(0, 1fr) var(--r); gap: var(--g); align-items: start; }
+.sc-row.flip { grid-template-columns: minmax(0, 1fr) var(--r) var(--r); }
+.sc-row.three { --r: calc((0.94921875 * (100% - 2 * var(--g)) + 1.125 * (var(--cap) + var(--gv))) / 2.8984375); }
+.sc-stack { display: flex; flex-direction: column; gap: var(--gv); min-width: 0; }
+.sc-cap { height: 22px; line-height: 22px; }
+.sc-card.tall .sc-m { aspect-ratio: 9 / 16; }
+/* phones and small tablets: the films across, the reels in pairs */
+@media (max-width: 760px) {
+  .sc-mix { gap: 28px; }
+  .sc-row, .sc-row.flip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 12px; }
+  .sc-stack { grid-column: 1 / -1; order: -1; gap: 28px; }
+}
+.sc-dlg.is-tall { width: auto; }
+.sc-dlg.is-tall .sc-win { flex-direction: row; align-items: flex-end; gap: 28px; }
+.sc-dlg.is-tall .sc-stage { height: min(86vh, 1100px); aspect-ratio: 9 / 16; max-height: none; flex: none; }
+.sc-dlg.is-tall .sc-info { width: 260px; grid-template-columns: 1fr auto; gap: 14px 16px; }
+.sc-dlg.is-tall .sc-blurb { grid-column: 1 / -1; grid-row: 2; padding: 0; }
+@media (max-width: 560px) { .sc-info { grid-template-columns: 1fr auto; } .sc-blurb { grid-column: 1 / -1; grid-row: 2; }
+  .sc-dlg.is-tall .sc-win { flex-direction: column; align-items: stretch; } .sc-dlg.is-tall .sc-stage { height: auto; width: min(100%, calc(72vh * 9 / 16)); margin: 0 auto; } .sc-dlg.is-tall .sc-info { width: auto; } }
+@media (prefers-reduced-motion: reduce) { .sc-m video, .sc-play, .sc-card:active .sc-m, .sc-info { transform: none !important; transition: opacity .3s ease !important; } }
+
+/* eyebrow icons (Fatih's pick 2026-12-20, take 2): the Phosphor fill glyph on a small ice key tile, the nav's key scaled */
+.eb-t { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 7px; color: var(--acc-ink); background: var(--acc);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .45), inset 0 -1.5px 0 var(--acc-d); }
+.eb-t .ix { display: block; fill: currentColor; width: 12px; height: 12px; }
+.eyebrow:has(.eb-t) { padding-left: 4px; gap: 8px; }
+/* seams (Fatih's pick 2026-12-20, round 2 take 2, ported from Tailwind's site; reports/nakkash-landing/seams/refs): a 24 px
+   gutter on each side of the content column (main's padding) between two rails, filled with fine diagonal hatching,
+   and a hatched band of the same width across the page between sections. The rails fade in under the hero's top.
+   Home page only (main.home). */
+main.home { position: relative; }
+main.home > * { position: relative; z-index: 1; }
+main.home::before { content: ''; position: absolute; z-index: 0; inset: 0; pointer-events: none;
+  --h: repeating-linear-gradient(315deg, rgb(255 255 255 / .06) 0 1px, transparent 1px 7px);
+  background: var(--h) 0 0 / 24px 100% no-repeat, var(--h) 100% 0 / 24px 100% no-repeat;
+  box-shadow: inset 1px 0 var(--line), inset -1px 0 var(--line), inset 25px 0 0 -24px var(--line), inset -25px 0 0 -24px var(--line);
+  -webkit-mask-image: linear-gradient(transparent, #000 160px); mask-image: linear-gradient(transparent, #000 160px); }
+.home .sec::after { content: ''; position: absolute; z-index: 0; pointer-events: none; top: 58px; height: 24px; left: 50%; width: 100vw; transform: translateX(-50%);
+  background: repeating-linear-gradient(315deg, rgb(255 255 255 / .06) 0 1px, transparent 1px 7px); box-shadow: inset 0 1px var(--line), inset 0 -1px var(--line); }
+@media (max-width: 760px) { main.home::before { display: none; } .home .sec::after { top: 36px; } }
+/* ---------- the end of the home page (Fatih's pick 2026-12-20: "burdaki cta güzel, bunu geliştirerek devam edelim",
+   reports/nakkash-landing/delight/lue-assets-ab/t2d). The closing trial's take 1, ported from tailwindcss.com's end of page
+   (reports/nakkash-landing/cta-footer/refs, measured at 1440), with the T2d end light beside it:
+     the call: the section head left, on full-bleed ruled rows (the eyebrow's top, under the title, under the line, over
+       and under the button; 14/28 type, 56 px to the button), the button 160 px over the footer;
+     the light: a beam rising out of a planet horizon (content/light.ts, components/site/end-light.tsx), on the right of the
+       head on wide screens (1056 x 403, 150 px past the column's right edge; 880 x 336 under 1101 px), under the button on
+       phones (840 x 321, bleeding into the footer, which paints over it). Screened onto the black ground; soft masks fade it
+       into the page;
+     the footer: three link columns between hatched gutters inside the seams' rails (3 x 432 px columns at 1440, 24 px
+       gutters, 14/28 type, 40 px rows), then a ruled base row with the lockup and one line.
+   Lines are hairline tokens; the hatching is the seams' own. ---------- */
+.ft { --hatch: repeating-linear-gradient(315deg, rgb(255 255 255 / .06) 0 1px, transparent 1px 7px); }
+/* rails: the seams' side gutters continue through the footer, on every page */
+.ft::before { content: ''; position: absolute; z-index: 0; inset: 0; pointer-events: none;
+  background: var(--hatch) 0 0 / 24px 100% no-repeat, var(--hatch) 100% 0 / 24px 100% no-repeat;
+  box-shadow: inset 1px 0 var(--line), inset -1px 0 var(--line), inset 25px 0 0 -24px var(--line), inset -25px 0 0 -24px var(--line); }
+.ft > * { position: relative; z-index: 1; }
+
+/* the call: the head on ruled rows */
+.home .end { padding-bottom: 160px; }
+.home .end .sec-head { position: relative; z-index: 2; align-items: flex-start; text-align: left; max-width: none; margin: 0; padding-left: 8px; }
+.home .end .hero-cta.center { position: relative; z-index: 1; justify-content: flex-start; padding-left: 8px; }
+.home .end .tt { align-items: flex-start; margin: 0; padding: 22px 0; }
+.home .end .sec-head > p { margin: 0; padding: 14px 0; }
+.home .end .sec-head > :not(.sr), .home .end .hero-cta { position: relative; }
+.home .end .sec-head > :not(.sr)::after, .home .end .hero-cta::after, .home .end .eyebrow::before {
+  content: ''; position: absolute; left: -100vw; width: 300vw; bottom: 0; height: 1px; box-shadow: inset 0 -1px 0 var(--line); pointer-events: none; }
+.home .end .eyebrow::before { bottom: auto; top: 0; box-shadow: inset 0 1px 0 var(--line); }
+/* no eyebrow (Fatih 2026-12-20): the head's top rule sits on the title's box */
+.home .end .tt::before { content: ''; position: absolute; left: -100vw; width: 300vw; top: 0; height: 1px; box-shadow: inset 0 1px 0 var(--line); pointer-events: none; }
+/* the star button: the count after the words, quieter, as the nav's */
+.end-star .tnum { margin-left: 2px; color: var(--ink-3); }
+.home .end .hero-cta { margin-top: 56px; }
+.home .end .hero-cta::before { content: ''; position: absolute; left: -100vw; width: 300vw; top: 0; height: 1px; box-shadow: inset 0 1px 0 var(--line); pointer-events: none; }
+/* the footer */
+.foot .ft { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 24px; }
+.foot .ft-col { grid-row: 1; padding: 40px 8px; }
+.foot .ft-col + .ft-col::before { content: ''; position: absolute; top: 0; bottom: 0; left: -24px; width: 24px; background: var(--hatch);
+  box-shadow: inset 1px 0 var(--line), inset -1px 0 var(--line); }
+.foot .ft-h { line-height: 28px; }
+.foot .ft-col ul { margin-top: 16px; gap: 16px; }
+.foot .ft-col li { line-height: 28px; }
+.foot .ft-col a { color: var(--ink); }
+.foot .ft-col a:hover { color: var(--acc); }
+.foot .ft-logo { grid-row: 2; grid-column: 1; align-self: center; padding: 42px 8px; }
+.foot .ft-logo::before { content: ''; position: absolute; left: -100vw; width: 300vw; top: 0; height: 1px; box-shadow: inset 0 1px 0 var(--line); pointer-events: none; }
+.foot .ft-say { grid-row: 2; grid-column: 2 / 4; align-self: center; justify-self: end; padding: 0 8px; }
+
+/* the light. Its render is on #000, the ground, so screen leaves the ground as it is. The section is its own stacking
+   context (main.home > *), so the light's black covers the seams' rails under it, softly, through its masks. */
+.end-light { position: relative; z-index: 0; pointer-events: none; user-select: none; mix-blend-mode: screen;
+  width: 840px; height: 321px; margin: -10px 0 -130px calc(50% - 420px);
+  -webkit-mask: linear-gradient(transparent, #000 18%, #000 62%, transparent 92%); mask: linear-gradient(transparent, #000 18%, #000 62%, transparent 92%); }
+.end-light picture { display: contents; }
+.end-light img, .end-light video { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* the loop (behaviour/end-light.js) fades in over the poster once it plays */
+.end-light video { position: absolute; inset: 0; opacity: 0; transition: opacity var(--t-reveal) var(--ease); }
+.end-light video.on { opacity: 1; }
+@media (min-width: 701px) {
+  .end-light { position: absolute; top: 50%; right: -150px; width: 1056px; height: 403px; margin: -230px 0 0;
+    -webkit-mask: linear-gradient(90deg, transparent 4%, #000 36%, #000 92%, transparent), linear-gradient(transparent, #000 16%, #000 76%, transparent); -webkit-mask-composite: source-in;
+    mask: linear-gradient(90deg, transparent 4%, #000 36%, #000 92%, transparent), linear-gradient(transparent, #000 16%, #000 76%, transparent); mask-composite: intersect; }
+}
+@media (min-width: 701px) and (max-width: 1100px) { .end-light { right: -260px; width: 880px; height: 336px; margin-top: -190px; } }
+@media (max-width: 760px) {
+  .ft::before { display: none; }
+  .ft { padding: 0 14px; }
+  .home .end .sec-head, .home .end .hero-cta.center { padding-left: 0; }
+  .home .end .tt { padding: 16px 0; }
+  .home .end { padding-bottom: 96px; }
+  .foot .ft { column-gap: 20px; }
+  .foot .ft-col { padding: 32px 0; }
+  .foot .ft-col + .ft-col::before { left: -20px; width: 20px; }
+  .foot .ft-col ul { gap: 12px; }
+  .foot .ft-logo { grid-row: 2; grid-column: 1 / -1; padding: 32px 0 12px; }
+  .foot .ft-say { grid-row: 3; grid-column: 1 / -1; justify-self: start; padding: 0 0 40px; }
+}
+@media (prefers-reduced-motion: reduce) { .end-light video { display: none; } }
+
+/* ---------- the end, refined (Fatih's pick 2026-12-20, round 4 take 3, reports/nakkash-landing/cta-footer/round4; then
+   his note "sol content çok boşluk, sağda çok boş": the head's rows tightened, the light larger so the beam rises beside
+   the whole head). The light belongs to the page (the hero's principle, where the editor's top edge is the eclipsing body):
+   the footer is the planet. The light's horizon (content/light.ts, 80 % down the render) lands on the footer's top
+   hairline at every width, the planet below it is cut away, and the beam rises from that edge on the call's right. The
+   rows fade out before the light; the beam answers the button (hover or focus: it brightens, the horizon flares).
+   `:root` keeps these rules one class above the base rules they refine. ---------- */
+/* the rows stop before the light. A row is 300vw wide from 100vw left of its element, which starts 0-8 px into
+   the section; so 100vw in the row is the section's left edge, and --r0/--r1 (the fade, measured from that edge) follow
+   the light's place: its beam is 340 px left of the column's right edge at 1101 px and up, 200 px under that. */
+:root .end { --sw: min(1152px, 100vw - 48px); --r0: calc(var(--sw) - 780px); --r1: calc(var(--sw) - 580px); }
+:root .end .sec-head > :not(.sr)::after, :root .end .eyebrow::before, :root .end .tt::before,
+:root .end .hero-cta::after, :root .end .hero-cta::before {
+  -webkit-mask: linear-gradient(90deg, #000 calc(100vw + var(--r0)), transparent calc(100vw + var(--r1))); mask: linear-gradient(90deg, #000 calc(100vw + var(--r0)), transparent calc(100vw + var(--r1))); }
+@media (max-width: 1100px) { :root .end { --r0: calc(var(--sw) - 580px); --r1: calc(var(--sw) - 400px); } }
+@media (max-width: 760px) { :root .end { --sw: calc(100vw - 28px); } }
+/* on phones the light is under the button, so no row crosses it */
+@media (max-width: 700px) { :root .end { --r0: 300vw; --r1: 300vw; } }
+
+/* the section is no stacking context of its own, so the light screens onto the page itself: the seams' rails and
+   the ground's grain go on through it instead of stopping under its black. The head and the button stay over it. */
+:root main.home > .end { z-index: auto; }
+/* the beam answers the button. A lit layer over the render (screened in the light's own group): a hot core on
+   the horizon (--hy, the horizon's height in the light's box) and a long thin flare along it; the render itself brightens. */
+:root .end-light::after { content: ''; position: absolute; inset: 0; opacity: 0; mix-blend-mode: screen; pointer-events: none; --hy: calc(var(--hz) * 100%);
+  background: radial-gradient(22% 7% at 50% var(--hy), rgb(255 255 255 / .4), oklch(0.86 0.09 240 / .22) 50%, transparent),
+    radial-gradient(48% 3% at 50% var(--hy), oklch(0.9 0.07 235 / .45), transparent),
+    radial-gradient(14% 60% at 50% var(--hy), oklch(0.8 0.11 245 / .16), transparent); }
+@media (prefers-reduced-motion: no-preference) {
+  :root .end-light::after { transition: opacity var(--t-light) var(--ease); }
+  :root .end-light :is(img, video) { transition: opacity var(--t-reveal) var(--ease), filter var(--t-light) var(--ease); }
+  :root .end:has(.btn.primary:is(:hover, :focus-visible)) .end-light::after { opacity: 1; }
+  :root .end:has(.btn.primary:is(:hover, :focus-visible)) .end-light :is(img, video) { filter: brightness(1.22) saturate(1.06); }
+}
+
+/* the footer is the planet. The section ends on the footer's top (main's 40 px end pad moves into it), the light's box
+   is the render down to its horizon (80 %), sat on the section's foot: the horizon is the footer's top hairline. */
+:root main.home { padding-bottom: 0; }
+:root .end { padding-bottom: 112px; --lw: 1560px; }
+/* the head's rows, tightened (title 22 -> 12 px a side, the line 14 -> 10, the band over the button 56 -> 24) */
+:root .end .tt { padding: 12px 0; }
+:root .end .sec-head > p { padding: 10px 0; }
+:root .end .hero-cta { margin-top: 24px; }
+:root .end-light { position: absolute; z-index: 0; top: auto; bottom: 0; left: auto; right: calc(-1 * (var(--lw) / 2 - 340px)); margin: 0;
+  width: var(--lw); height: calc(var(--lw) * var(--lr) * var(--hz)); overflow: hidden;
+  /* kept inside the column (Fatih: "köşelere kadar gitmesin"): a dome on the horizon, --fo wide each side of the beam (the
+     distance to the column's right edge), full out to --fi of it, so neither the glow nor the horizon reaches the rails or
+     the corners, and the light ends as a glow, not as a box */
+  --fi: 45%; --fo: 340px;
+  -webkit-mask: radial-gradient(var(--fo) 100% at 50% 100%, #000 var(--fi), transparent), linear-gradient(transparent, #000 22%); -webkit-mask-composite: source-in;
+  mask: radial-gradient(var(--fo) 100% at 50% 100%, #000 var(--fi), transparent), linear-gradient(transparent, #000 22%); mask-composite: intersect; }
+:root .end-light :is(img, video) { position: absolute; left: 0; top: 0; width: 100%; height: auto; aspect-ratio: 1 / var(--lr); }
+:root .end-light::after { --hy: 100%; }
+@media (max-width: 1100px) { :root .end { --lw: 1240px; } :root .end-light { right: calc(-1 * (var(--lw) / 2 - 200px)); --fi: 45%; --fo: 200px; } }
+@media (max-width: 760px) { :root .end { padding-bottom: 136px; } }
+/* on phones: under the button, centred; the band holds the beam from the footer's edge up to the button's row */
+@media (max-width: 700px) {
+  :root .end { --lw: 840px; padding-bottom: calc(var(--lw) * var(--lr) * var(--hz) - 8px); }
+  :root .end-light { right: auto; left: calc(50% - var(--lw) / 2);
+    --fi: 50%; --fo: calc(50vw - 14px);
+    -webkit-mask: radial-gradient(var(--fo) 100% at 50% 100%, #000 var(--fi), transparent), linear-gradient(transparent, #000 14%); -webkit-mask-composite: source-in;
+    mask: radial-gradient(var(--fo) 100% at 50% 100%, #000 var(--fi), transparent), linear-gradient(transparent, #000 14%); mask-composite: intersect; }
+}

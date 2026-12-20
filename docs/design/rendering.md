@@ -114,7 +114,7 @@ The system's encoders take either a quality or a bitrate for a session's life, s
 
 **`web` against an x264 reference** (*measured*, luma PSNR or SSIM against the drawn frames): `web` matches CRF 17–18 on the title card and the depth scene and CRF 23 on the illustration, at 1.2 to 2.4 times its size. Quality 0.7 would save 30 to 46 % but brings back the dark-gradient blotches below, so `web` stays at 0.8.
 
-**Speed and size** (*measured*, M4 Max, release build, 60 frames of `examples/launch.json` at 1080p; PSNR of the decoded RGB against the drawn frames, which 4:2:0 chroma caps near 53 dB):
+**Speed and size** (*measured*, M4 Max, release build, 60 frames of `examples/launch.json` at 1080p, as it was before 2026-12-20 (a title and a card, now `crates/nakkash-format/tests/fixtures/title-and-card.json`); PSNR of the decoded RGB against the drawn frames, which 4:2:0 chroma caps near 53 dB):
 
 | | draft | web | master | time (web) |
 |---|---|---|---|---|

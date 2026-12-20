@@ -2,3 +2,23 @@
   Cache-Control: public, max-age=31536000, immutable
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+
+# The Engine cards' media (drawn by nakkash, site/proof/engine-media.txt): a frame, the 30 measured frames as one sheet, the star
+# and its poster. Their names carry no hash, so they are cached for a day and revalidated after.
+/media/engine/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+  X-Content-Type-Options: nosniff
+# The end light (content/light.ts): the T2d "end" render from the Lué asset round, its poster and its 6 s loop. Their names
+# carry no hash, so they are cached for a day and revalidated after.
+/media/light/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/grain.png
+  Cache-Control: public, max-age=604800
+/fonts/*
+  Cache-Control: public, max-age=604800
+# The title renders (R2, by nakkash): an entrance video per title, VP9 WebM with alpha for Chrome, Edge and Firefox,
+# HEVC MP4 with alpha for Safari, and the final frame as PNG (sparks, reduced motion, no script). Their names carry no
+# hash, so they are cached for a day and revalidated after, like the engine.
+/titles/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+  X-Content-Type-Options: nosniff

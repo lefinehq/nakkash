@@ -1,0 +1,147 @@
+/*
+ * The design tokens. Since 2026-12-19 the site wears the picked d2b look
+ * (the Lué portfolio system, one hue, Geist only, lit surfaces) on a black
+ * ground (candidate K2; it was a blue-tinted near-black): its tokens come
+ * first. Every colour of the ground, the surfaces and their light lives
+ * here; `scripts/check-design.mjs` fails a navy colour anywhere else. Below them
+ * the names direction A's docs styles still read, each pointed at the d2b
+ * token that means the same thing, so the docs take the new look without
+ * a second palette. `scripts/check-design.mjs` reads lines and shadows
+ * against these names.
+ */
+
+@font-face {
+  font-family: "Geist";
+  src: url("/fonts/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: block;
+}
+/*
+ * JetBrains Mono (SIL OFL 1.1, public/fonts/JetBrainsMono-LICENSE.txt), Latin, Regular and SemiBold: only for
+ * code surfaces (a terminal, `pre`, `code`, `[data-tool]`; the guard checks). Until it loads, Menlo or Consolas
+ * stand in, scaled to its metrics so the swap does not move a line.
+ */
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/JetBrainsMono-Regular-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/JetBrainsMono-SemiBold-latin.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face { font-family: "JBM Menlo"; src: local("Menlo"); size-adjust: 99.7%; ascent-override: 102%; descent-override: 30%; line-gap-override: 0%; }
+@font-face { font-family: "JBM Consolas"; src: local("Consolas"); size-adjust: 109.1%; ascent-override: 102%; descent-override: 30%; line-gap-override: 0%; }
+@property --mx { syntax: '<percentage>'; inherits: true; initial-value: 50%; }
+@property --gx { syntax: '<percentage>'; inherits: true; initial-value: 50%; }
+@property --gy { syntax: '<percentage>'; inherits: true; initial-value: 40%; }
+@property --my { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
+
+:root {
+  color-scheme: dark;
+  /* d2b: one family, Geist; seven sizes; 560 heads, 500 UI, 400 body; figures are tabular. Mono only on code surfaces (--mono). */
+  --font: 'Geist', system-ui, sans-serif;
+  --mono: 'JetBrains Mono', 'JBM Menlo', 'JBM Consolas', ui-monospace, monospace;
+  --fs-h1: 68px; --fs-h2: 52px; --fs-h3: 28px; --fs-t: 20px; --fs-b: 17px; --fs-ui: 14px; --fs-s: 12px; --w-head: 560;
+  /* The ground and its surfaces: black, candidate K2 (2026-12-19), neutral hairlines and lip, white top light.
+     To switch candidate, change these values only:
+       K1 (near-black, a touch of blue): --bg #010204; --bg-2 #030409; --win #0B0B0D; --ph #0E0E11;
+          --fill .03 / --fill-2 .054; --lit .035; --wash-hero .07; --wash-sec .04; --wash-loop .035; --wash-gal .06 (scaled with the hero's); --grain .7
+       K2 (black, picked as the default):    the values below
+       K3 (black, darker surfaces):          --win #050506; --ph #08080A; --fill .02 / --fill-2 .036; --lit .02
+     Was (navy, before 2026-12-19): --bg #03050E; --bg-2 #060914; --win #070B17; --ph #0A0F1E; blue hairlines rgb(190 210 255). */
+  --bg: #000; --bg-2: #030304; --win: #0A0A0B; --ph: #0D0D0F; --win-hi: #111114;
+  /* the light that tops a surface (white, at this alpha; cards take 2x, the specs .7x, dialogs .8x) */
+  --lit: .03;
+  /* the washes behind a hero and a section (alpha of the hue at their centre), and the grain over the ground */
+  --wash-hero: .05; --wash-sec: .025; --wash-loop: .02; --wash-gal: .042; --grain: .5;
+  /* navy on purpose: the loop's light (behaviour/loop.js's dither tones 2 and 3, the light behind the active command
+     when WebGPU and WebGL are missing). Its ground falls to the surface, graphite, not navy. */
+  --lo-2: rgb(18 28 48 / .22); --lo-3: rgb(28 52 94 / .5);
+  /* glass over the ground: the app bar, the nav group, chips and pills on the stage */
+  --glass-bar: rgb(0 0 0 / .62); --glass-nav: rgb(12 12 14 / .88); --glass-chip: rgb(14 14 16 / .62);
+  /* the ink stays a cool white, the ice key's side of neutral (on #000, ink-2 reads rgb 150 158 175) */
+  --ink: rgb(238 243 255); --ink-2: rgb(214 225 250 / .70); --ink-3: rgb(214 225 250 / .58);
+  --hue: oklch(0.72 0.14 250); --hue-hi: oklch(0.86 0.08 245); --hue-deep: oklch(0.5 0.19 262);
+  --h-08: oklch(0.72 0.14 250 / .08); --h-12: oklch(0.72 0.14 250 / .12); --h-20: oklch(0.72 0.14 250 / .2); --h-30: oklch(0.72 0.14 250 / .3);
+  /* hairlines, and the inset lip that lights a control from inside */
+  --line: rgb(255 255 255 / .075); --line-2: rgb(255 255 255 / .14); --lip: inset 0 .75px 0 rgb(255 255 255 / .11);
+  --fill: rgb(255 255 255 / .028); --fill-2: rgb(255 255 255 / .05);
+  --r-pill: 999px; --r-win: 24px; --r-in: 16px; --r-btn: 10px;
+  --ease: cubic-bezier(.6, .6, 0, 1); --t-light: .3s; --t-move: .45s; --t-reveal: 1s; --press: .97;
+  /* the nav's spring (behaviour/nav.js, k 420 c 40; titles.js samples it at c 41, critically damped) as a CSS curve */
+  --spring: linear(0, 0.102, 0.259, 0.43, 0.578, 0.688, 0.778, 0.844, 0.889, 0.923, 0.947, 0.963, 0.975, 0.983, 0.988, 0.992, 0.995, 0.996, 0.997, 0.998, 0.999, 0.999, 0.999, 1, 1); --t-spring: .55s;
+  --scrim: rgb(0 0 0 / .74); --focus: rgb(220 232 255 / .85);
+  /* the picked key (2026-12-19, B4 ice blue): the logo tile, the nav's icon tiles and "Get started" */
+  --acc: oklch(0.9 0.08 235); --acc-d: oklch(0.74 0.1 240); --acc-ink: #050506;
+  /* the docs' code colours (2026-12-20, content/markdown.ts names them at build time, styles/docs.css applies them), in
+     the one hue around the ice key and the Loop terminal's own (its command in --acc, its output in --hue-hi), each at
+     least 4.5:1 on the terminal's ground (--win-hi): commands and keywords in the key; values in lighter or deeper
+     steps of the hue; keys, arguments and the base in ink; punctuation, operators, the prompt, comments and output
+     quieter. Ratios on --win-hi are in reports/nakkash-landing/docs-voidzero/final/. */
+  --c-bg: var(--win-hi); --c-ink: var(--ink); --c-key: var(--ink); --c-arg: var(--ink);
+  --c-cmd: var(--acc); --c-kw: var(--acc);
+  --c-flag: oklch(0.8 0.11 250); --c-path: var(--hue-hi); --c-fn: var(--hue-hi);
+  --c-str: oklch(0.84 0.09 215); --c-num: oklch(0.8 0.1 270); --c-var: oklch(0.8 0.1 270); --c-type: oklch(0.82 0.08 285);
+  --c-op: var(--ink-2); --c-out: var(--ink-2); --c-punct: var(--ink-3); --c-prompt: var(--ink-3);
+  --c-cmt: oklch(0.68 0.025 255); --c-err: var(--term-err);
+
+  /* ---- direction A's names, read by docs.css and base.css, on d2b values ---- */
+  --white: var(--bg);
+  --ink-body: var(--ink-2);
+  --grey: var(--ink-3);
+  --grey-d: var(--ink-3);
+  --on-d: var(--ink-2);
+  --cream: var(--bg-2);
+  --tint: var(--fill-2);
+  --accent: var(--hue-hi);
+  --accent-soft: var(--h-12);
+  --accent-on-d: var(--hue-hi);
+  --line-d: var(--line);
+  --line-strong: var(--line-2);
+  --hair: 1px solid var(--line);
+  --hair-d: 1px solid var(--line);
+  --hair-strong: 1px solid var(--line-2);
+  --hair-accent: 1px solid var(--hue);
+  --hair-dash: 1px dashed var(--line-2);
+  --hair-warn: 1px solid oklch(0.7 0.16 30);
+  --mark-bar: inset 2px 0 var(--hue);
+  --term-bg: var(--win);
+  --term-ink: var(--ink);
+  --term-note: var(--hue-hi);
+  --term-ok: oklch(0.85 0.12 155);
+  --term-err: oklch(0.78 0.13 30);
+  --term-out: var(--ink-2);
+  --term-dim: var(--ink-3);
+  --f: var(--font);
+  /* the docs' code stays Geist with tabular figures, as in d2b; JetBrains Mono (--mono) is for the home page's terminal */
+  --m: var(--font);
+  --display: var(--fs-h1);
+  --display-track: -.02em;
+  --h2: clamp(30px, 3.4vw, 44px);
+  --h2-track: -.02em;
+  --h3: clamp(22px, 2vw, 28px);
+  --lead: 18px;
+  --body: 16px;
+  --small: 14px;
+  --label: 13px;
+  --tiny: 12px;
+  --r-1: 8px;
+  --r-2: 10px;
+  --r-3: 12px;
+  --max: 1200px;
+  --pad: 24px;
+  --nav-h: 64px;
+  --measure: 72ch;
+  --inset: 24px;
+  --lift: 0 30px 60px -24px rgb(0 0 0 / .55);
+  --e: var(--ease);
+  --e-out: var(--ease);
+  --t-ui: .15s;
+}
