@@ -6,7 +6,8 @@
  */
 import MarkdownIt, { type MarkdownIt as Markdown, type Token } from "markdown-it";
 import GithubSlugger from "github-slugger";
-import { createHighlighter, type Highlighter } from "shiki";
+import { createHighlighter, type Highlighter, type ThemeRegistration } from "shiki";
+import { formatCode, type Formatted } from "./format";
 
 const LANGS = ["json", "rust", "sh", "toml", "ts", "yaml", "diff"] as const;
 const ALIASES: Record<string, string> = {
@@ -19,12 +20,60 @@ const ALIASES: Record<string, string> = {
 
 let highlighter: Highlighter | undefined;
 
+/**
+ * The docs' syntax colours, at build time (no highlighting script in the page): a TextMate theme whose "colours" are
+ * the names of the site's code tokens (`--c-*`, styles/tokens.css). `tokenLines` turns each into a class (`c-cmd`),
+ * so the page carries classes, not colours, and the palette lives in one place. Shell: the command, its options, its
+ * arguments (paths apart, below), quoted strings, operators, variables, comments. JSON: keys, strings, numbers and
+ * literals, punctuation. Rust: keywords, functions and macros, types, numbers, strings, comments, punctuation.
+ */
+const THEME: ThemeRegistration = {
+  name: "nakkash",
+  type: "dark",
+  colors: { "editor.foreground": "var(--c-ink)", "editor.background": "var(--c-bg)" },
+  tokenColors: [
+    { settings: { foreground: "var(--c-ink)" } },
+    { scope: ["punctuation", "meta.brace", "meta.attribute"], settings: { foreground: "var(--c-punct)" } },
+    { scope: ["comment", "punctuation.definition.comment"], settings: { foreground: "var(--c-cmt)" } },
+    { scope: ["entity.name.command", "entity.name.function.call.shell", "support.function.builtin.shell"], settings: { foreground: "var(--c-cmd)" } },
+    { scope: ["constant.other.option"], settings: { foreground: "var(--c-flag)" } },
+    { scope: ["string.unquoted"], settings: { foreground: "var(--c-arg)" } },
+    { scope: ["string.quoted", "punctuation.definition.string"], settings: { foreground: "var(--c-str)" } },
+    { scope: ["support.type.property-name", "punctuation.support.type.property-name"], settings: { foreground: "var(--c-key)" } },
+    { scope: ["constant.numeric", "constant.language", "constant.character"], settings: { foreground: "var(--c-num)" } },
+    { scope: ["keyword.operator"], settings: { foreground: "var(--c-op)" } },
+    { scope: ["variable.other.assignment", "variable.other.normal", "variable.parameter"], settings: { foreground: "var(--c-var)" } },
+    { scope: ["keyword", "storage", "keyword.other", "keyword.declaration", "keyword.control"], settings: { foreground: "var(--c-kw)" } },
+    { scope: ["entity.name.function", "support.function"], settings: { foreground: "var(--c-fn)" } },
+    { scope: ["entity.name.type", "support.type", "entity.name.namespace"], settings: { foreground: "var(--c-type)" } },
+    { scope: ["markup.inserted"], settings: { foreground: "var(--c-str)" } },
+    { scope: ["markup.deleted"], settings: { foreground: "var(--c-err)" } },
+  ],
+};
+
 /** The highlighter, created once per build. */
 export async function prepareHighlighter(): Promise<void> {
   highlighter ??= await createHighlighter({
-    themes: ["github-light", "github-dark"],
+    themes: [THEME],
     langs: [...LANGS],
   });
+}
+
+/**
+ * Highlighted lines: each line's tokens as spans with their colour's class (`var(--c-cmd)` becomes `c-cmd`; the base
+ * colour gets no span). A shell argument that names a path or a file (a `/` or a `.ext` in it) is `c-path`.
+ */
+function tokenLines(text: string, lang: string): string[] {
+  return highlighter!.codeToTokensBase(text, { lang: lang as never, theme: THEME }).map((line) =>
+    line
+      .map((t) => {
+        let c = t.color?.match(/--c-([\w-]+)/)?.[1] ?? "ink";
+        if (c === "arg" && /[/]|\.\w+$/.test(t.content)) c = "path";
+        const body = escapeHtml(t.content);
+        return c === "ink" ? body : `<span class="c-${c}">${body}</span>`;
+      })
+      .join(""),
+  );
 }
 
 function escapeHtml(text: string): string {
@@ -65,25 +114,36 @@ export function fenceInfo(info: string) {
   return { lang, title, tab, lines };
 }
 
+/** A line that runs one of the project's commands, after any `NAME=value` assignments. */
+const COMMAND = /^(?:[A-Z_][A-Z0-9_]*=\S+\s+)*(?:nakkash|nakkash-eval|motion|cargo|git|ffmpeg|pnpm|npm|curl)(?:\s|$)/;
+
 /**
  * How each line of a terminal session reads, for the docs' terminals (presentation only: the text is
  * untouched, a class per line says what it is). A shell fence is all commands: each line is a command (`cmd`), the
- * line after one ending in a backslash continues it (`cont`), `#` starts a comment (`cmt`). A plain fence is a session only
- * when a line starts with the prompt the author typed (`$ `): those lines are commands (`own`: the `$` is theirs),
- * the rest output (`out`). Anything else is not a session (`null`).
+ * line after one ending in a backslash continues it (`cont`), `#` starts a comment (`cmt`). A plain fence is a session
+ * when a line starts with the prompt the author typed (`$ `): those lines are commands (`own`: the `$` is theirs), the
+ * rest output (`out`); or when its first line runs a project command (`COMMAND`): lines that run one are commands,
+ * the rest output. Anything else is not a session (`null`).
  */
 export function sessionLines(text: string, lang: string): string[] | null {
   const name = ALIASES[lang] ?? lang;
   const lines = text.split("\n");
   const shell = name === "sh";
-  if (!shell && !((name === "text" || name === "") && lines.some((l) => l.startsWith("$ ")))) return null;
+  const plain = name === "text" || name === "";
+  // a plain fence is a session when the author typed a prompt, or when its first line runs one of the project's
+  // commands (`nakkash check …`, `cargo build …`, `git …`); then lines that start with a command are commands
+  const runs = (l: string) => COMMAND.test(l);
+  const prompted = plain && lines.some((l) => l.startsWith("$ "));
+  const bare = plain && !prompted && runs(lines[0]);
+  if (!shell && !prompted && !bare) return null;
   let cont = false;
   return lines.map((l) => {
     let kind: string;
     if (!l.trim()) kind = "blank";
     else if (cont) kind = "cont";
     else if (shell) kind = l.trimStart().startsWith("#") ? "cmt" : "cmd";
-    else kind = l.startsWith("$ ") ? "cmd own" : "out";
+    else if (prompted) kind = l.startsWith("$ ") ? "cmd own" : "out";
+    else kind = runs(l) ? "cmd" : "out";
     cont = (kind === "cmd" || kind === "cmd own" || kind === "cont") && /\\\s*$/.test(l);
     return kind;
   });
@@ -92,35 +152,34 @@ export function sessionLines(text: string, lang: string): string[] | null {
 /** Highlighted code, one `.line` span per line, marked lines `.hl`, session lines classed by `sessionLines`. */
 export function highlight(code: string, lang: string, marked = new Set<number>()): string {
   const name = ALIASES[lang] ?? lang;
-  const known = (LANGS as readonly string[]).includes(name);
   const text = code.replace(/\n$/, "");
   const kinds = sessionLines(text, lang);
-  const ln = (i: number) => (kinds ? kinds[i].split(" ").map((k) => `ln-${k}`) : []);
-  if (highlighter && known) {
-    return highlighter.codeToHtml(text, {
-      lang: name,
-      themes: { light: "github-light", dark: "github-dark" },
-      defaultColor: false,
-      transformers: [
-        {
-          line(node, line) {
-            if (marked.has(line)) this.addClassToHast(node, "hl");
-            for (const c of ln(line - 1)) this.addClassToHast(node, c);
-          },
-        },
-      ],
+  const lines = text.split("\n");
+  // what to tokenize with: the fence's language; an unnamed fence that opens like JSON is JSON
+  const grammar = (LANGS as readonly string[]).includes(name) ? name : name === "" && /^\s*[[{]/.test(text) ? "json" : null;
+  let bodies: string[];
+  if (!highlighter) bodies = lines.map(escapeHtml);
+  else if (kinds && grammar !== "sh") {
+    // a plain fence read as a session: its commands are shell, its output stays as written
+    bodies = lines.map((l, i) => {
+      const k = kinds[i];
+      if (k === "cmd own") return `<span class="pr">$ </span>${tokenLines(l.slice(2), "sh")[0] ?? ""}`;
+      if (k === "cmd" || k === "cont") return tokenLines(l, "sh")[0] ?? "";
+      return escapeHtml(l);
     });
-  }
-  const lines = text
-    .split("\n")
-    .map((l, i) => {
-      const cls = ["line", ...(marked.has(i + 1) ? ["hl"] : []), ...ln(i)].join(" ");
-      // the author's own prompt gets its own span, so a terminal can colour it; the line's text stays the same
-      const body = kinds?.[i] === "cmd own" ? `<span class="pr">$ </span>${escapeHtml(l.slice(2))}` : escapeHtml(l);
-      return `<span class="${cls}">${body}</span>`;
+  } else if (grammar) bodies = tokenLines(text, grammar);
+  else bodies = lines.map(escapeHtml);
+  const html = lines
+    .map((_, i) => {
+      const cls = ["line", ...(marked.has(i + 1) ? ["hl"] : []), ...(kinds ? kinds[i].split(" ").map((k) => `ln-${k}`) : [])].join(" ");
+      return `<span class="${cls}">${bodies[i] ?? ""}</span>`;
     })
     .join("\n");
-  return `<pre class="shiki plain"><code>${lines}</code></pre>`;
+  // the last line's width in characters, prompt included: the copy button sits on that row when the line clears it,
+  // and below it when it doesn't (docs.css, `.code pre`'s margin)
+  const k = kinds?.[lines.length - 1] ?? "";
+  const last = lines[lines.length - 1].replace(/\t/g, "        ").length + (/\bcmd\b/.test(k) && !/\bown\b/.test(k) ? 2 : 0) + (/\bcont\b/.test(k) ? 2 : 0);
+  return `<pre class="shiki${grammar ? "" : " plain"}" style="--last:${last}"><code>${html}</code></pre>`;
 }
 
 const COPY =
@@ -134,14 +193,20 @@ const copyButton = `<button type="button" class="code-copy" data-copy aria-label
  */
 const BG = '<span class="code-bg" aria-hidden="true"></span>';
 
-/** A code block: a header with its file name or language and a copy button. */
-export function codeBlock(code: string, info: string): string {
+/** What the formatter did to a block, on the block (`data-formatted`, or why not: `data-unformatted`). */
+const formatAttr = (x: Formatted) =>
+  x.did ? ` data-formatted="${x.did}"` : x.skipped ? ` data-unformatted="${escapeHtml(x.skipped)}"` : "";
+
+/** A code block: a header with its file name or language and a copy button. Formatted first (`format.ts`). */
+export function codeBlock(raw: string, info: string): string {
   const f = fenceInfo(info);
   const name = ALIASES[f.lang] ?? f.lang;
+  const fmt = formatCode(raw, name, f.lines.size > 0);
+  const code = fmt.code;
   const label = f.title ?? LABELS[name] ?? name.toUpperCase();
   const kind = f.title ? "file" : name === "sh" ? "terminal" : name === "text" ? "output" : "code";
   const session = sessionLines(code.replace(/\n$/, ""), f.lang) ? " data-session" : "";
-  return `<figure class="code code-${kind}" data-lang="${escapeHtml(name)}"${session}>${BG}<div class="code-term term"><figcaption><span class="code-label">${escapeHtml(label)}</span>${copyButton}</figcaption>${highlight(code, f.lang, f.lines)}</div></figure>`;
+  return `<figure class="code code-${kind}" data-lang="${escapeHtml(name)}"${session}${formatAttr(fmt)}>${BG}<div class="code-term term"><figcaption><span class="code-label">${escapeHtml(label)}</span>${copyButton}</figcaption>${highlight(code, f.lang, f.lines)}</div></figure>`;
 }
 
 let tabGroup = 0;
@@ -157,7 +222,8 @@ export function tabbedBlock(fences: { code: string; info: string }[]): string {
   const panels = fences
     .map((x, i) => {
       const f = fenceInfo(x.info);
-      return `<div class="code-panel" role="tabpanel" id="panel-${g}-${i}" aria-labelledby="tab-${g}-${i}"${i ? " hidden" : ""}>${highlight(x.code, f.lang, f.lines)}</div>`;
+      const fmt = formatCode(x.code, ALIASES[f.lang] ?? f.lang, f.lines.size > 0);
+      return `<div class="code-panel" role="tabpanel" id="panel-${g}-${i}" aria-labelledby="tab-${g}-${i}"${i ? " hidden" : ""}${formatAttr(fmt)}>${highlight(fmt.code, f.lang, f.lines)}</div>`;
     })
     .join("");
   const session = fences.every((x) => sessionLines(x.code.replace(/\n$/, ""), fenceInfo(x.info).lang)) ? " data-session" : "";
@@ -194,6 +260,24 @@ md.core.ruler.after("block", "alerts", (state) => {
     inline.content = inline.content.slice(m[0].length);
   }
 });
+
+/**
+ * Inline code. Short spans stay on one line; a span longer than LONG may wrap (`code.long`, docs.css): at its spaces,
+ * and inside a long token at the points a reader expects, after a slash, a comma or `::`, before a dot or a bracket
+ * (`<wbr>`), so a path or a command never runs out of its paragraph.
+ */
+const LONG = 28;
+const AFTER = /(::|[/\\,;=&|_])(?=\S)/g;
+const BEFORE = /(?<=[^\s\0])(?=[.([{])/g;
+md.renderer.rules.code_inline = (tokens, idx) => {
+  const t = tokens[idx].content;
+  if (t.length <= LONG) return `<code>${escapeHtml(t)}</code>`;
+  const html = t
+    .split(/(\s+)/)
+    .map((w) => (w.length > 12 ? w.replace(AFTER, "$1\0").replace(BEFORE, "\0") : w).split("\0").map(escapeHtml).join("<wbr>"))
+    .join("");
+  return `<code class="long">${html}</code>`;
+};
 
 md.renderer.rules.table_open = () => '<div class="table-wrap"><table>\n';
 md.renderer.rules.table_close = () => "</table></div>\n";

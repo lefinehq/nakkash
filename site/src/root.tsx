@@ -5,6 +5,22 @@ import { Sprite } from "./components/site/icon";
 
 import "./global.css";
 
+const DOCS_VT =
+  "(function(d){var D=/^\\/docs\\//,S=sessionStorage;" +
+  "addEventListener('pageswap',function(e){if(!e.viewTransition||!e.activation)return;" +
+  "if(!D.test(location.pathname)||!D.test(new URL(e.activation.entry.url).pathname))return;" +
+  "var c=document.getElementById('content'),s=document.getElementById('sidebar');" +
+  "S.setItem('nk-vt',String(c?c.getBoundingClientRect().top:0));if(s)S.setItem('nk-rail',s.scrollTop);d.classList.add('vt-docs')});" +
+  "addEventListener('pagereveal',function(e){var v=e.viewTransition,f=window.navigation&&navigation.activation&&navigation.activation.from;" +
+  "if(!v||!f||!D.test(location.pathname)||!D.test(new URL(f.url).pathname))return;" +
+  "var r=[].map.call(document.querySelectorAll('#sidebar a'),function(a){return a.pathname}),i=r.indexOf(new URL(f.url).pathname),j=r.indexOf(location.pathname);" +
+  "var c=document.getElementById('content'),t=c?c.getBoundingClientRect().top:0,b=document.querySelector('.docs-bar'),n=document.querySelector('.appbar');" +
+  "var top=b&&b.offsetHeight?b.getBoundingClientRect().bottom:n?n.getBoundingClientRect().bottom:0;" +
+  "d.style.setProperty('--vt-dy',(+(S.getItem('nk-vt')||t)-t)+'px');d.style.setProperty('--vt-clip',Math.max(0,top-t)+'px');d.classList.add('vt-docs');" +
+  "v.types.add('docs');v.types.add(i>=0&&j>=0&&j<i?'back':'fwd');" +
+  "v.finished.finally(function(){d.classList.remove('vt-docs');d.style.removeProperty('--vt-dy');d.style.removeProperty('--vt-clip')})})" +
+  "})(document.documentElement)";
+
 export default component$(() => {
   return (
     <QwikCityProvider>
@@ -22,6 +38,12 @@ export default component$(() => {
             "(function(d){if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;d.classList.add('tt-wait');setTimeout(function(){if(!d.classList.contains('tt-on'))d.classList.remove('tt-wait')},3000)})(document.documentElement)"
           }
         />
+        {/* A page change inside the docs (Fatih: "sayfalar arası geçişi animate edelim"): the frame stays, the page
+            cross-fades with a 12 px slide, down the rail or back up it, and the rail's bar slides to the new item.
+            The old page records where its content stood; the new one sets the transition's types and the offsets
+            the docs' keyframes read (styles/docs.css). Registered here, before the first paint, as pagereveal
+            needs. Browsers without cross-document view transitions navigate plainly. */}
+        <script dangerouslySetInnerHTML={DOCS_VT} />
       </head>
       {/* d2b's body classes: the nav sits left of the bar, and "acc" gives primary buttons the ice-blue key. */}
       <body class="nav-left acc">

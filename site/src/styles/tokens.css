@@ -80,6 +80,17 @@
   --scrim: rgb(0 0 0 / .74); --focus: rgb(220 232 255 / .85);
   /* the picked key (2026-12-19, B4 ice blue): the logo tile, the nav's icon tiles and "Get started" */
   --acc: oklch(0.9 0.08 235); --acc-d: oklch(0.74 0.1 240); --acc-ink: #050506;
+  /* the docs' code colours (2026-12-20, content/markdown.ts names them at build time, styles/docs.css applies them), in
+     the one hue around the ice key and the Loop terminal's own (its command in --acc, its output in --hue-hi), each at
+     least 4.5:1 on the terminal's ground (--win-hi): commands and keywords in the key; values in lighter or deeper
+     steps of the hue; keys, arguments and the base in ink; punctuation, operators, the prompt, comments and output
+     quieter. Ratios on --win-hi are in reports/nakkash-landing/docs-voidzero/final/. */
+  --c-bg: var(--win-hi); --c-ink: var(--ink); --c-key: var(--ink); --c-arg: var(--ink);
+  --c-cmd: var(--acc); --c-kw: var(--acc);
+  --c-flag: oklch(0.8 0.11 250); --c-path: var(--hue-hi); --c-fn: var(--hue-hi);
+  --c-str: oklch(0.84 0.09 215); --c-num: oklch(0.8 0.1 270); --c-var: oklch(0.8 0.1 270); --c-type: oklch(0.82 0.08 285);
+  --c-op: var(--ink-2); --c-out: var(--ink-2); --c-punct: var(--ink-3); --c-prompt: var(--ink-3);
+  --c-cmt: oklch(0.68 0.025 255); --c-err: var(--term-err);
 
   /* ---- direction A's names, read by docs.css and base.css, on d2b values ---- */
   --white: var(--bg);

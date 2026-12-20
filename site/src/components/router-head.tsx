@@ -30,6 +30,8 @@ export const RouterHead = component$(() => {
       <meta name="twitter:card" content="summary" />
       <meta name="twitter:title" content={head.title || site.name} />
       <meta name="twitter:description" content={description} />
+      {/* a docs page holds its first paint until its content is parsed, so a page change never shows a half page */}
+      {loc.url.pathname.startsWith("/docs/") && <link rel="expect" href="#content" {...{ blocking: "render" }} />}
       {head.meta.map((m) => (
         <meta key={m.key} {...m} />
       ))}

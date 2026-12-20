@@ -39,6 +39,10 @@
 .docs-bar {
   display: none;
 }
+/* no text leaves its box: a word longer than its line (a path, a URL, a name) breaks where it must */
+.docs {
+  overflow-wrap: break-word;
+}
 
 /* ------------------------------------------------------- the rail */
 .sidebar {
@@ -87,6 +91,20 @@
   bottom: 6px;
   width: 1px;
   background: var(--ink);
+}
+/* with the page under it the bar is a real element (routes/docs/layout.tsx), so a page change can slide it to the
+   new item (below, "page changes") */
+.rail-ind {
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 1px;
+  background: var(--ink);
+  pointer-events: none;
+}
+.sidebar a[aria-current="page"]:has(.rail-ind)::before {
+  content: none;
 }
 .sidebar a:focus-visible {
   outline: 2px solid var(--acc);
@@ -269,6 +287,15 @@
   color: var(--acc);
   background: var(--fill-2);
 }
+/* a long span (content/markdown.ts, over 28 characters) wraps at its spaces and its <wbr> points, its fill cut per line */
+.prose code.long {
+  white-space: normal;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.prose td:first-child code.long {
+  white-space: nowrap;
+}
 .prose :is(h2, h3, h4) code {
   font-size: 0.86em;
   padding: 2px 6px;
@@ -371,11 +398,18 @@
   background: var(--win-hi);
   box-shadow: inset 0 0 0 1px var(--line);
 }
+/* The copy button sits in the bottom right corner (Fatih, 2026-12-20), --cp in from both edges. It shares the last
+   line's row when that line ends short of it; when the line would run under it, the pre takes a margin and the
+   button gets a row of its own. --last is the last line's length in characters (content/markdown.ts), so the
+   test is CSS: the line's end (--px + --last ch) against the button's left edge (100cqw - --cp - 32 px), 8 px apart. */
 .code-term {
+  --cp: 12px;
+  --pb: 24px;
   position: relative;
   display: flex;
   flex-direction: column;
-  padding: 24px 0;
+  padding: 24px 0 var(--pb);
+  container-type: inline-size;
 }
 .code figcaption {
   display: contents;
@@ -413,6 +447,9 @@
 .code .code-panel {
   order: 1;
 }
+.code-term pre {
+  margin-bottom: clamp(0px, (var(--px) + var(--last, 0) * 1ch + var(--cp) + 40px - 100cqw) * 1000, max(0px, var(--cp) + 36px - var(--pb)));
+}
 .code pre .line {
   display: inline-block;
   min-width: 100%;
@@ -422,20 +459,22 @@
   background: var(--accent-soft);
   box-shadow: var(--mark-bar);
 }
-.shiki span {
-  color: var(--shiki-dark);
-}
-.code .shiki span[style*="--shiki-dark:#E1E4E8"],
-.code .shiki span[style*="--shiki-dark:#e1e4e8"] {
-  color: var(--ink-2);
-}
-.code .shiki span[style*="--shiki-dark:#79B8FF"],
-.code .shiki span[style*="--shiki-dark:#B392F0"] {
-  color: var(--ink);
-}
-.code .shiki span[style*="--shiki-dark:#9ECBFF"] {
-  color: var(--hue-hi);
-}
+/* syntax colours: build-time classes (content/markdown.ts), the palette in tokens.css (--c-*) */
+.c-cmd { color: var(--c-cmd); }
+.c-kw { color: var(--c-kw); }
+.c-flag { color: var(--c-flag); }
+.c-arg { color: var(--c-arg); }
+.c-path { color: var(--c-path); }
+.c-str { color: var(--c-str); }
+.c-key { color: var(--c-key); }
+.c-num { color: var(--c-num); }
+.c-var { color: var(--c-var); }
+.c-fn { color: var(--c-fn); }
+.c-type { color: var(--c-type); }
+.c-op { color: var(--c-op); }
+.c-punct { color: var(--c-punct); }
+.c-cmt { color: var(--c-cmt); font-style: italic; }
+.c-err { color: var(--c-err); }
 pre.shiki.plain:not(.code pre) {
   padding: 14px 16px;
   border-radius: var(--r-3);
@@ -448,8 +487,8 @@ pre.usage {
   appearance: none;
   border: 0;
   position: absolute;
-  top: 12px;
-  right: 12px;
+  right: var(--cp);
+  bottom: var(--cp);
   z-index: 2;
   width: 32px;
   height: 32px;
@@ -512,22 +551,36 @@ pre.usage {
   height: 1px;
   background: var(--accent);
 }
-/* a session: commands in ink after the prompt, continuation lines under them, comments and output muted */
-.code[data-session] pre .line,
-.code[data-session] pre .line span {
-  color: var(--ink);
+/* with scripts the underline is one bar that glides between tabs (behaviour/docs.ts): 1 px wide, scaled to the tab */
+.code-tablist {
+  position: relative;
 }
+.code-tablist.ind button[aria-selected="true"]::after {
+  content: none;
+}
+.code-tab-ind {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  background: var(--accent);
+  transform-origin: 0 0;
+  pointer-events: none;
+  will-change: transform;
+}
+/* a session: the prompt before each command (drawn, so copy and search skip it, or the author's own), continuation
+   lines under the command, output quieter than the commands, comments quieter still (their colour) */
 .code[data-session] pre .ln-cmd:not(.ln-own)::before,
 .code[data-session] pre .pr {
   content: "$ ";
-  color: var(--ink);
+  color: var(--c-prompt);
 }
 .code[data-session] pre .ln-cont {
   padding-left: calc(var(--px) + 2ch);
 }
-.code[data-session] pre :is(.ln-cmt, .ln-out),
-.code[data-session] pre :is(.ln-cmt, .ln-out) span {
-  color: var(--ink-2);
+.code[data-session] pre .ln-out {
+  color: var(--c-out);
 }
 /* ...and stands on its panel: the light around it, the terminal set in 40 px from the top left, cut by the right
    and bottom edges */
@@ -558,18 +611,16 @@ pre.usage {
   image-rendering: pixelated;
 }
 .code[data-session] .code-term {
+  --cp: 16px;
+  --pb: 40px;
   min-height: 160px;
-  padding: 28px 0 40px;
+  padding-top: 28px;
   border-radius: 8px 0 0 0;
   background: var(--win-hi);
   box-shadow: inset 1px 1px 0 rgb(255 255 255 / 0.12);
 }
 .code[data-session] .code-label {
   display: none;
-}
-.code[data-session] .code-copy {
-  top: 16px;
-  right: 16px;
 }
 .code[data-session] .code-tablist {
   margin: -28px 0 20px;
@@ -839,6 +890,76 @@ a.agents-cell:hover h2 {
   background: var(--ink);
 }
 
+/* with scripts the bar is one element that glides from heading to heading on the nav's spring (behaviour/docs.ts) */
+.toc.ind li a[aria-current]::before {
+  content: none;
+}
+.toc-ind {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  background: var(--ink);
+  transform-origin: 0 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* ------------------------------------------------------- page changes */
+/* A page change inside the docs (cross-document view transitions; the types and offsets come from root.tsx): the
+   frame (the bar, the rail, the seams) swaps in place; the page (head, body, "On this page") leaves where it stood
+   (--vt-dy) and fades out in 120 ms, rising 12 px; then the new one fades in from 12 px below over 200 ms (no
+   double exposure: site.css's rule for every page change); back up the rail both run the other way. The page is clipped under the bar (--vt-clip). The rail's bar slides from the
+   old item to the new on the nav's spring curve. Reduced motion: no transition (site.css). */
+.vt-docs .doc {
+  view-transition-name: doc;
+}
+.vt-docs .rail-ind {
+  view-transition-name: rail-ind;
+}
+html:active-view-transition-type(docs) {
+  --vt-s: 12px;
+}
+html:active-view-transition-type(back) {
+  --vt-s: -12px;
+}
+html:active-view-transition-type(docs)::view-transition-old(root) {
+  display: none;
+}
+html:active-view-transition-type(docs)::view-transition-new(root),
+html:active-view-transition-type(docs)::view-transition-group(doc) {
+  animation: none;
+}
+html:active-view-transition-type(docs)::view-transition-image-pair(doc) {
+  clip-path: inset(var(--vt-clip, 0px) -100vw -100vh -100vw);
+}
+html:active-view-transition-type(docs)::view-transition-old(doc) {
+  animation: doc-out 120ms ease-in both;
+}
+html:active-view-transition-type(docs)::view-transition-new(doc) {
+  animation: doc-in 200ms var(--ease) 110ms both;
+}
+::view-transition-group(rail-ind) {
+  animation-duration: var(--t-spring);
+  animation-timing-function: var(--spring);
+}
+@keyframes doc-out {
+  from {
+    transform: translateY(var(--vt-dy, 0px));
+  }
+  to {
+    opacity: 0;
+    transform: translateY(calc(var(--vt-dy, 0px) - var(--vt-s, 12px)));
+  }
+}
+@keyframes doc-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--vt-s, 12px));
+  }
+}
+
 /* -------------------------------------------------------------- 404 page */
 .notfound .notfound-in {
   padding: 120px 32px 140px;
@@ -1040,10 +1161,6 @@ a.agents-cell:hover h2 {
   .code[data-session] {
     --px: 20px;
     padding: 24px 0 0 24px;
-  }
-  /* a session's copy button gets a band of its own above the first line */
-  .code[data-session] .code-term {
-    padding-top: 56px;
   }
   .doc-home,
   .agents {

@@ -10,6 +10,11 @@ export const useNav = routeLoader$(() => sidebarNav());
  * page" beside the body. On phones a bar under the nav holds Menu (the rail as a sheet) and "On this page" (the
  * page's list as a sheet).
  */
+const RAIL =
+  "(function(s){if(!s)return;var v=sessionStorage.getItem('nk-rail'),a=s.querySelector('[aria-current=page]');" +
+  "if(v!==null)s.scrollTop=+v;if(a&&(a.offsetTop<s.scrollTop||a.offsetTop+a.offsetHeight>s.scrollTop+s.clientHeight))s.scrollTop=a.offsetTop-s.clientHeight/3;" +
+  "addEventListener('pagehide',function(){sessionStorage.setItem('nk-rail',s.scrollTop)})})(document.getElementById('sidebar'))";
+
 export default component$(() => {
   const nav = useNav();
   const loc = useLocation();
@@ -53,6 +58,7 @@ export default component$(() => {
                     <li key={item.route}>
                       <a href={item.route} aria-current={current ? "page" : undefined} class={{ inside }}>
                         {item.title}
+                        {current && <span class="rail-ind" aria-hidden="true" />}
                       </a>
                     </li>
                   );
@@ -61,6 +67,10 @@ export default component$(() => {
             </section>
           ))}
         </nav>
+        {/* The rail keeps its scroll from page to page, set before the first paint so a page change's indicator
+            slides between items that stand where they stood (the transition: site.css, docs.css); the first time,
+            the current item is brought into view. */}
+        <script dangerouslySetInnerHTML={RAIL} />
         <Slot />
       </div>
     </div>

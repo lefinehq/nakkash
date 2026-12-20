@@ -65,7 +65,7 @@ export const AgentsStart = component$(() => (
               aria-labelledby={`agents-tab-${i}`}
               hidden={i !== 0}
             >
-              <pre class="shiki plain">
+              <pre class="shiki plain" style={{ "--last": `${2 + `nakkash skill install --to ${t.to}`.length}` }}>
                 <code>
                   <span class="line ln-cmd">
                     nakkash skill install --to {t.to}

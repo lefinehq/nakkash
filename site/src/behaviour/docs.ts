@@ -98,36 +98,7 @@ function docs() {
       }, 1400);
     });
   }
-  const groups = [...document.querySelectorAll<HTMLElement>("[data-tabs]")];
-  const choose = (name: string, save: boolean) => {
-    for (const g of groups) {
-      const tabs = [...g.querySelectorAll<HTMLButtonElement>("[role=tab]")];
-      if (!tabs.some((t) => t.dataset.tab === name)) continue;
-      for (const t of tabs) {
-        const on = t.dataset.tab === name;
-        t.setAttribute("aria-selected", String(on));
-        t.tabIndex = on ? 0 : -1;
-        const panel = document.getElementById(t.getAttribute("aria-controls")!);
-        if (panel) panel.hidden = !on;
-      }
-    }
-    if (save) localStorage.setItem("nakkash-tab", name);
-  };
-  for (const g of groups) {
-    const tabs = [...g.querySelectorAll<HTMLButtonElement>("[role=tab]")];
-    tabs.forEach((t, i) => {
-      t.addEventListener("click", () => choose(t.dataset.tab!, true));
-      t.addEventListener("keydown", (e) => {
-        const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-        if (!d) return;
-        const n = tabs[(i + d + tabs.length) % tabs.length];
-        choose(n.dataset.tab!, true);
-        n.focus();
-      });
-    });
-  }
-  const saved = localStorage.getItem("nakkash-tab");
-  if (saved) choose(saved, false);
+  tabs();
 
   const toc = new Map(
     [...document.querySelectorAll<HTMLAnchorElement>(".toc a[href^='#']")].map((a) => [decodeURIComponent(a.hash.slice(1)), a]),
@@ -139,9 +110,20 @@ function docs() {
       ticking = false;
       let cur = heads[0];
       for (const h of heads) if (h.getBoundingClientRect().top < 120) cur = h;
-      toc.forEach((a) => a.removeAttribute("aria-current"));
-      toc.get(cur.id)?.setAttribute("aria-current", "true");
+      const a = toc.get(cur.id);
+      if (a?.getAttribute("aria-current")) return;
+      toc.forEach((x) => x.removeAttribute("aria-current"));
+      a?.setAttribute("aria-current", "true");
+      mark(a, true);
     };
+    // the heading in view is marked by one bar on the list's edge that glides from heading to heading (Fatih:
+    // "indicator'ü animate edelim"); off while the list is hidden (below 1180 px it folds into the body)
+    const list = document.querySelector<HTMLElement>(".toc");
+    const mark = (a: HTMLAnchorElement | undefined, animate: boolean) => {
+      if (!list || !a || !list.offsetParent) return;
+      glide(list, "toc-ind", "y", a.offsetTop + 5, a.offsetHeight - 10, animate);
+    };
+    if (list) new ResizeObserver(() => mark([...toc.values()].find((a) => a.getAttribute("aria-current")), false)).observe(list);
     addEventListener("scroll", () => {
       if (!ticking) {
         ticking = true;
@@ -149,6 +131,7 @@ function docs() {
       }
     }, { passive: true });
     update();
+    mark([...toc.values()].find((a) => a.getAttribute("aria-current")), false);
   }
 }
 
@@ -353,4 +336,190 @@ function localBar() {
     const t = e.target as Element;
     if (list.open && !list.contains(t) && !btn.contains(t) && matchMedia("(max-width: 860px)").matches) set(false);
   });
+}
+
+/*
+ * Code tabs (Fatih: "tab'leri motion ile animate edelim fluent"). A choice applies to every block with a tab of that
+ * name and is remembered. In the block the reader works in (and any other on screen):
+ * - the indicator glides to the new tab on the nav's spring (k 420, c 40, mass 1; behaviour/nav.js), simulated per
+ *   frame so a new choice mid-glide keeps its speed and turns, never snaps;
+ * - the old panel fades out and drifts 12 px against the direction of travel while the new one fades in from 12 px
+ *   on the other side, on the site's spring curve (--spring, --t-spring);
+ * - the terminal's height eases from the old panel's to the new one's.
+ * Every animation starts from where the last one is (read before anything is cancelled), so clicks mid-way retarget.
+ * Only transforms, opacity and the one height animate (WAAPI); each switch reads once, then writes. Blocks off screen
+ * switch at once. Under reduced motion: no glide, no drift; the new panel fades in over 120 ms. Keys: arrows,
+ * Home and End move the choice (tablist, tab, tabpanel and aria-selected are in the markup).
+ */
+type Glide = { el: HTMLElement; x: number; w: number; vx: number; vw: number; tx: number; tw: number; raf: number; t: number };
+const glides = new WeakMap<HTMLElement, Glide>();
+
+/**
+ * One indicator per host (a tab row, "On this page"): a 1 px element scaled to its item, its offset and length on
+ * the nav's spring (k 420, c 40, mass 1), simulated per frame so a new target mid-glide keeps the speed and turns.
+ * `axis` is the direction the offset runs; reduced motion, or `animate` false, puts it in place at once.
+ */
+export function glide(host: HTMLElement, cls: string, axis: "x" | "y", to: number, len: number, animate: boolean) {
+  let g = glides.get(host);
+  if (!g) {
+    const el = document.createElement("i");
+    el.className = cls;
+    el.setAttribute("aria-hidden", "true");
+    host.append(el);
+    host.classList.add("ind");
+    g = { el, x: to, w: len, vx: 0, vw: 0, tx: to, tw: len, raf: 0, t: 0 };
+    glides.set(host, g);
+  }
+  g.tx = to;
+  g.tw = len;
+  const draw = (q: Glide) => (q.el.style.transform = axis === "x" ? `translateX(${q.x}px) scaleX(${q.w})` : `translateY(${q.x}px) scaleY(${q.w})`);
+  if (!animate || reduced()) {
+    cancelAnimationFrame(g.raf);
+    g.raf = 0;
+    g.x = to;
+    g.w = len;
+    g.vx = g.vw = 0;
+    draw(g);
+    return;
+  }
+  if (g.raf) return;
+  const q = g;
+  q.t = performance.now();
+  const step = (now: number) => {
+    let dt = Math.min(0.05, (now - q.t) / 1000);
+    q.t = now;
+    // semi-implicit Euler in steps of at most 1/240 s
+    while (dt > 0) {
+      const h = Math.min(dt, 1 / 240);
+      q.vx += (-420 * (q.x - q.tx) - 40 * q.vx) * h;
+      q.vw += (-420 * (q.w - q.tw) - 40 * q.vw) * h;
+      q.x += q.vx * h;
+      q.w += q.vw * h;
+      dt -= h;
+    }
+    const rest = Math.abs(q.x - q.tx) < 0.2 && Math.abs(q.w - q.tw) < 0.2 && Math.abs(q.vx) < 2 && Math.abs(q.vw) < 2;
+    if (rest) {
+      q.x = q.tx;
+      q.w = q.tw;
+      q.vx = q.vw = 0;
+    }
+    draw(q);
+    q.raf = rest ? 0 : requestAnimationFrame(step);
+  };
+  q.raf = requestAnimationFrame(step);
+}
+
+/** The tab row's underline, under the chosen tab. */
+const place = (list: HTMLElement, tab: HTMLElement, animate: boolean) => glide(list, "code-tab-ind", "x", tab.offsetLeft, tab.offsetWidth, animate);
+
+function swap(term: HTMLElement, from: HTMLElement[], to: HTMLElement, dir: number) {
+  const root = getComputedStyle(document.documentElement);
+  const spring = root.getPropertyValue("--spring").trim() || "cubic-bezier(.6,.6,0,1)";
+  const dur = (parseFloat(root.getPropertyValue("--t-spring")) || 0.55) * 1000;
+  // read: where everything is now, mid-animation included
+  const h0 = term.getBoundingClientRect().height;
+  const now = (el: HTMLElement) => {
+    const cs = getComputedStyle(el);
+    return { o: el.hidden ? 0 : parseFloat(cs.opacity), t: el.hidden || cs.transform === "none" ? null : cs.transform, top: el.offsetTop };
+  };
+  const was = from.map(now);
+  const toWas = now(to);
+  // write
+  term.getAnimations().forEach((a) => a.cancel());
+  from.forEach((el, i) => {
+    el.getAnimations().forEach((a) => a.cancel());
+    if (reduced()) return (el.hidden = true);
+    Object.assign(el.style, { position: "absolute", top: `${was[i].top}px`, left: "0", right: "0" });
+    const a = el.animate(
+      [
+        { opacity: was[i].o, transform: was[i].t ?? "none" },
+        { opacity: 0, transform: `translateX(${-12 * dir}px)` },
+      ],
+      { duration: 220, easing: "cubic-bezier(.4,0,1,1)", fill: "forwards" },
+    );
+    a.onfinish = () => {
+      el.hidden = true;
+      for (const k of ["position", "top", "left", "right"]) el.style.removeProperty(k);
+      a.cancel();
+    };
+  });
+  to.getAnimations().forEach((a) => a.cancel());
+  to.hidden = false;
+  for (const k of ["position", "top", "left", "right"]) to.style.removeProperty(k);
+  if (reduced()) {
+    to.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: "linear" });
+    return;
+  }
+  to.animate(
+    [
+      { opacity: toWas.o, transform: toWas.t ?? `translateX(${12 * dir}px)` },
+      { opacity: 1, transform: "none" },
+    ],
+    { duration: dur, easing: spring },
+  );
+  // the one read after the switch: the new height
+  const h1 = term.getBoundingClientRect().height;
+  if (Math.abs(h1 - h0) > 0.5)
+    term.animate([{ height: `${h0}px`, overflow: "hidden" }, { height: `${h1}px`, overflow: "hidden" }], { duration: dur, easing: spring });
+}
+
+function tabs() {
+  const groups = [...document.querySelectorAll<HTMLElement>("[data-tabs]")];
+  if (!groups.length) return;
+  const seen = (g: HTMLElement) => {
+    const r = g.getBoundingClientRect();
+    return r.bottom > 0 && r.top < innerHeight;
+  };
+  const parts = (g: HTMLElement) => {
+    const list = g.querySelector<HTMLElement>("[role=tablist]")!;
+    const ts = [...g.querySelectorAll<HTMLButtonElement>("[role=tab]")];
+    const panel = (t: HTMLElement) => document.getElementById(t.getAttribute("aria-controls")!)!;
+    return { list, ts, panel, term: g.querySelector<HTMLElement>(".code-term") ?? g };
+  };
+  const choose = (name: string, save: boolean, animate: boolean) => {
+    for (const g of groups) {
+      const { list, ts, panel, term } = parts(g);
+      const next = ts.find((t) => t.dataset.tab === name);
+      if (!next) continue;
+      const prev = ts.find((t) => t.getAttribute("aria-selected") === "true");
+      for (const t of ts) {
+        const on = t === next;
+        t.setAttribute("aria-selected", String(on));
+        t.tabIndex = on ? 0 : -1;
+      }
+      const move = animate && seen(g);
+      const target = panel(next);
+      const others = ts.filter((t) => t !== next).map(panel);
+      if (move && prev !== next) {
+        const dir = prev && ts.indexOf(next) < ts.indexOf(prev) ? -1 : 1;
+        swap(term, others.filter((p) => !p.hidden), target, dir);
+      } else if (!move) {
+        others.forEach((p) => (p.hidden = true));
+        target.hidden = false;
+      }
+      place(list, next, move);
+    }
+    if (save) localStorage.setItem("nakkash-tab", name);
+  };
+  for (const g of groups) {
+    const { list, ts } = parts(g);
+    ts.forEach((t, i) => {
+      t.addEventListener("click", () => choose(t.dataset.tab!, true, true));
+      t.addEventListener("keydown", (e) => {
+        const k = e.key;
+        const j = k === "ArrowRight" ? i + 1 : k === "ArrowLeft" ? i - 1 : k === "Home" ? 0 : k === "End" ? ts.length - 1 : null;
+        if (j === null) return;
+        e.preventDefault();
+        const n = ts[(j + ts.length) % ts.length];
+        choose(n.dataset.tab!, true, true);
+        n.focus();
+      });
+    });
+    // the indicator stands on the chosen tab from the start, and again whenever the row changes size
+    const cur = () => ts.find((t) => t.getAttribute("aria-selected") === "true") ?? ts[0];
+    place(list, cur(), false);
+    new ResizeObserver(() => place(list, cur(), false)).observe(list);
+  }
+  const saved = localStorage.getItem("nakkash-tab");
+  if (saved) choose(saved, false, false);
 }
