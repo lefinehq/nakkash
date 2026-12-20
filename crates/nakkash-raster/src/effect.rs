@@ -4983,7 +4983,7 @@ pub const EFFECTS: &[EffectSpec] = &[
                 default: ParamValue::Number(0.0),
                 range: Some((-1000.0, 1000.0)),
                 choices: &[],
-                doc: "how far the layer bends sideways perpendicular to the spine",
+                doc: "how far the layer bends sideways perpendicular to the spine: 10 px of the layer a unit at the most bent row",
             },
             ParamSpec {
                 name: "top",
@@ -5008,10 +5008,10 @@ pub const EFFECTS: &[EffectSpec] = &[
             },
             ParamSpec {
                 name: "proportional",
-                default: ParamValue::Choice(0),
+                default: ParamValue::Choice(1),
                 range: None,
                 choices: &["on", "off"],
-                doc: "whether bend deflection scales with the distance between `base` and `top`",
+                doc: "whether bend deflection scales with the distance between `base` and `top` over 100 px",
             },
         ],
         doc: "bends a layer sideways perpendicular to the spine between `base` and `top`",

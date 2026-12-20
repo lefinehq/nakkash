@@ -4123,7 +4123,7 @@ pub static BENDER: Registry = Registry {
             "amount",
             0.0,
             Some((-1000.0, 1000.0)),
-            "how far the layer bends sideways perpendicular to the spine",
+            "how far the layer bends sideways perpendicular to the spine: 10 px of the layer a unit at the most bent row",
         ),
         point(
             "top",
@@ -6110,8 +6110,8 @@ pub static EFFECTS: [ItemKind; 110] = [
             SettingSpec {
                 name: "proportional",
                 choices: &["on", "off"],
-                default: "on",
-                doc: "whether bend deflection scales with the distance between `base` and `top`",
+                default: "off",
+                doc: "whether bend deflection scales with the distance between `base` and `top` over 100 px",
             },
         ],
         input: None,

@@ -5419,7 +5419,7 @@ expression: text
           ],
           "broadcast": false,
           "spatial": false,
-          "doc": "how far the layer bends sideways perpendicular to the spine"
+          "doc": "how far the layer bends sideways perpendicular to the spine: 10 px of the layer a unit at the most bent row"
         },
         {
           "name": "top",
@@ -5464,8 +5464,8 @@ expression: text
             "on",
             "off"
           ],
-          "default": "on",
-          "doc": "whether bend deflection scales with the distance between `base` and `top`"
+          "default": "off",
+          "doc": "whether bend deflection scales with the distance between `base` and `top` over 100 px"
         }
       ],
       "input": null,

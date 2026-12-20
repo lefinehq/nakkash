@@ -1,0 +1,1 @@
+- `bender`: the `marilyn` curve rests at both ends of its spine (`sin²`), one unit of `amount` moves the most bent row 10 px whatever the spine's length, and `proportional` defaults to `off` (D297).

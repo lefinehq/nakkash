@@ -1974,9 +1974,23 @@ pub(crate) fn tiler(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     }
 }
 
+/// How far one unit of a `bender`'s `amount` moves its most bent row, in px
+/// of the layer, measured on a reference ([D297]).
+///
+/// [D297]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D297-a-bender-moves-its-most-bent-row-ten-px-a-unit.md
+pub(crate) const BENDER_PX_PER_AMOUNT: f32 = 10.0;
+
 /// `bender`: bends pixels laterally perpendicular to the spine from `base` to
 /// `top` according to `curve` (`bend`, `marilyn`, `sharp`, `boxer`) and
 /// `amount`.
+///
+/// Each unit of `amount` moves the most bent row [`BENDER_PX_PER_AMOUNT`] px,
+/// however long the spine ([D297]); `proportional` `on` scales that by the
+/// spine's length over 100 px. `marilyn` lifts the middle of the spine and
+/// rests at both ends, `sin²(πt)`: the rows of a reference it bends are its
+/// unbent rows shifted by that profile.
+///
+/// [D297]: https://github.com/lefinehq/nakkash/blob/main/docs/design/decisions/D297-a-bender-moves-its-most-bent-row-ten-px-a-unit.md
 pub(crate) fn bender(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
     let amount = number(values, 0);
     if amount.abs() <= 1e-6 {
@@ -1994,15 +2008,16 @@ pub(crate) fn bender(pixels: &mut Pixels, values: &[ParamValue], space: &Space) 
     }
     let axis = [vx / len, vy / len];
     let perp = [-axis[1], axis[0]];
-    let scale = (amount / 100.0) * if proportional { len } else { 100.0 };
+    let scale = amount * BENDER_PX_PER_AMOUNT * if proportional { len / 100.0 } else { 1.0 };
     remap(pixels, space, |p| {
         let along = (p[0] - base[0]) * axis[0] + (p[1] - base[1]) * axis[1];
         let t = along / len;
         let f = match curve {
-            // marilyn: smooth sine bulge between base (0) and top (1)
+            // marilyn: a smooth bulge between base (0) and top (1) that
+            // leaves both ends at rest
             1 => {
                 if (0.0..=1.0).contains(&t) {
-                    (std::f32::consts::PI * t).sin()
+                    (std::f32::consts::PI * t).sin().powi(2)
                 } else {
                     0.0
                 }
