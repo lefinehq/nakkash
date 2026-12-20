@@ -3289,6 +3289,50 @@ pub static LIGHT_SWEEP: Registry = Registry {
     ],
 };
 
+/// The properties of `cell-pattern`.
+pub static CELL_PATTERN: Registry = Registry {
+    kind: "cell-pattern",
+    rows: &[
+        number(
+            "evolution",
+            0.0,
+            None,
+            "the phase of the cellular pattern, in degrees",
+        ),
+        number(
+            "contrast",
+            1.0,
+            Some((0.0, 100.0)),
+            "how far levels spread from mid grey, 1 as they are",
+        ),
+        number(
+            "disperse",
+            1.0,
+            Some((0.0, 1.5)),
+            "how far cell centres scatter from a regular grid, 0 to 1.5",
+        ),
+        number(
+            "size",
+            60.0,
+            Some((0.0, 2000.0)),
+            "the spacing between neighbouring cells, in px",
+        ),
+        point(
+            "offset",
+            [0.0, 0.0],
+            &[],
+            false,
+            "where the cell lattice is anchored, in px of the layer",
+        ),
+        number(
+            "seed",
+            0.0,
+            Some((0.0, 100_000.0)),
+            "picks another cellular layout",
+        ),
+    ],
+};
+
 /// The properties of `toner`.
 pub static TONER: Registry = Registry {
     kind: "toner",
@@ -4412,7 +4456,7 @@ pub static SHAPES: [ItemKind; 16] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 89] = [
+pub static EFFECTS: [ItemKind; 90] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4686,6 +4730,46 @@ pub static EFFECTS: [ItemKind; 89] = [
         pivots: None,
         timed: false,
         doc: "brightens or darkens the levels and moves them from or towards mid grey",
+    },
+    ItemKind {
+        name: "cell-pattern",
+        role: Role::Effect,
+        registry: &CELL_PATTERN,
+        primary: Primary::Property("evolution"),
+        settings: &[
+            SettingSpec {
+                name: "pattern",
+                choices: &[
+                    "bubbles",
+                    "crystals",
+                    "plates",
+                    "static-plates",
+                    "crystallize",
+                    "separator",
+                    "pillow",
+                    "tubular",
+                ],
+                default: "bubbles",
+                doc: "which cellular distance field or Voronoi plate shading to generate",
+            },
+            SettingSpec {
+                name: "polarity",
+                choices: &["normal", "inverted"],
+                default: "normal",
+                doc: "whether the generated levels are inverted before contrast",
+            },
+            SettingSpec {
+                name: "overflow",
+                choices: &["clip", "soft-clamp", "wrap-back"],
+                default: "clip",
+                doc: "how levels outside 0 to 1 come back",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "generates procedural 2D cellular Voronoi noise in cells of `size` px",
     },
     ItemKind {
         name: "toner",

@@ -3444,6 +3444,140 @@ expression: text
       "timed": false
     },
     {
+      "name": "cell-pattern",
+      "role": "effect",
+      "doc": "generates procedural 2D cellular Voronoi noise in cells of `size` px",
+      "primary": {
+        "property": "evolution"
+      },
+      "properties": [
+        {
+          "name": "evolution",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the phase of the cellular pattern, in degrees"
+        },
+        {
+          "name": "contrast",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far levels spread from mid grey, 1 as they are"
+        },
+        {
+          "name": "disperse",
+          "type": "number",
+          "rest": {
+            "value": "1"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.5
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far cell centres scatter from a regular grid, 0 to 1.5"
+        },
+        {
+          "name": "size",
+          "type": "number",
+          "rest": {
+            "value": "60"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            2000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the spacing between neighbouring cells, in px"
+        },
+        {
+          "name": "offset",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "where the cell lattice is anchored, in px of the layer"
+        },
+        {
+          "name": "seed",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            100000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "picks another cellular layout"
+        }
+      ],
+      "settings": [
+        {
+          "name": "pattern",
+          "choices": [
+            "bubbles",
+            "crystals",
+            "plates",
+            "static-plates",
+            "crystallize",
+            "separator",
+            "pillow",
+            "tubular"
+          ],
+          "default": "bubbles",
+          "doc": "which cellular distance field or Voronoi plate shading to generate"
+        },
+        {
+          "name": "polarity",
+          "choices": [
+            "normal",
+            "inverted"
+          ],
+          "default": "normal",
+          "doc": "whether the generated levels are inverted before contrast"
+        },
+        {
+          "name": "overflow",
+          "choices": [
+            "clip",
+            "soft-clamp",
+            "wrap-back"
+          ],
+          "default": "clip",
+          "doc": "how levels outside 0 to 1 come back"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "toner",
       "role": "effect",
       "doc": "maps luminance across 2, 3, or 5 tonal colour stops (or a solid tone), blended with the original",

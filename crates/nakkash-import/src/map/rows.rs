@@ -959,6 +959,21 @@ const LENS_FIELDS: &[(i64, &str)] = &[(1, "horizontal"), (2, "vertical"), (3, "d
 const LENS_GROWTHS: &[(i64, &str)] = &[(1, "off"), (2, "2x"), (3, "4x")];
 const GRID_SIZES: &[(i64, &str)] = &[(1, "corner"), (2, "width"), (3, "width-height")];
 const GRID_DRAWS: &[(i64, &str)] = &[(0, "lines"), (1, "cells")];
+const CELL_PATTERNS: &[(i64, &str)] = &[
+    (1, "bubbles"),
+    (2, "crystals"),
+    (3, "plates"),
+    (4, "static-plates"),
+    (5, "crystallize"),
+    (6, "separator"),
+    (7, "pillow"),
+    (8, "crystals"),
+    (9, "plates"),
+    (10, "static-plates"),
+    (11, "crystallize"),
+    (12, "crystallize"),
+    (13, "tubular"),
+];
 const TONER_TONES: &[(i64, &str)] = &[
     (1, "duotone"),
     (2, "tritone"),
@@ -6514,6 +6529,130 @@ pub(super) static KINDS: &[Kind] = &[
             on: checked,
             off_rows: &TURBULENT_NOISE_APART,
         }),
+    },
+    Kind {
+        match_name: "ADBE Cell Pattern",
+        item: "cell-pattern",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE Cell Pattern-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Cell Pattern-0001",
+                To::Setting("pattern", CELL_PATTERNS),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Cell Pattern-0002",
+                To::Setting("polarity", INVERTED),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Cell Pattern-0003",
+                To::Prop("contrast"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Cell Pattern-0004",
+                To::Setting("overflow", OVERFLOWS),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Cell Pattern-0005",
+                To::Prop("disperse"),
+                Number,
+                Parameter,
+            ),
+            row("ADBE Cell Pattern-0006", To::Prop("size"), Number, Parameter),
+            row(
+                "ADBE Cell Pattern-0007",
+                To::Prop("offset"),
+                Point,
+                Parameter,
+            ),
+            row(
+                "ADBE Cell Pattern-0008",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Cell Pattern-0009",
+                To::OnlyDefault("a tiled cell pattern"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Cell Pattern-0010",
+                To::Ignore("horizontal cell count when tiled"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Cell Pattern-0011",
+                To::Ignore("vertical cell count when tiled"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Cell Pattern-0012",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Cell Pattern-0013",
+                To::Prop("evolution"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Cell Pattern-0014",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Cell Pattern-0015",
+                To::OnlyDefault("a cycled evolution"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Cell Pattern-0016",
+                To::Ignore("the cycle of a cycled evolution"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Cell Pattern-0017",
+                To::Prop("seed"),
+                Number,
+                Parameter,
+            ),
+            row(
+                "ADBE Cell Pattern-0018",
+                To::Ignore("a group of parameters"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
     },
     Kind {
         match_name: "CC Toner",

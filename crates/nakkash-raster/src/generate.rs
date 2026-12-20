@@ -886,6 +886,99 @@ pub(crate) fn fractal_noise(pixels: &mut Pixels, values: &[ParamValue], space: &
     });
 }
 
+/// `cell-pattern`: procedural 2D Worley/Voronoi cellular noise with animated
+/// feature-point evolution, pattern modes, inversion, contrast, and overflow.
+pub(crate) fn cell_pattern(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let evolution = number(values, 0).to_radians();
+    let contrast = number(values, 1);
+    let disperse = number(values, 2).clamp(0.0, 1.5);
+    let size = number(values, 3).max(1.0);
+    let offset = point(values, 4);
+    let seed = number(values, 5).max(0.0) as u32;
+    let pattern = choice(values, 6);
+    let invert = choice(values, 7) == 1;
+    let overflow = match choice(values, 8) {
+        1 => Overflow::SoftClamp,
+        2 => Overflow::WrapBack,
+        _ => Overflow::Clip,
+    };
+    let back = space.transform.inverse();
+    let hash_u32 = |cx: i32, cy: i32, s: u32| -> u32 {
+        let mut h = (cx as u32).wrapping_mul(0x9E37_79B9)
+            ^ (cy as u32).wrapping_mul(0x85EB_CA6B)
+            ^ s.wrapping_mul(0xC2B2_AE35);
+        h ^= h >> 16;
+        h = h.wrapping_mul(0x2C1B_3C6D);
+        h ^= h >> 15;
+        h = h.wrapping_mul(0x297A_2D39);
+        h ^ (h >> 15)
+    };
+    let hash_f32 = |cx: i32, cy: i32, s: u32| -> f32 {
+        (hash_u32(cx, cy, s) >> 8) as f32 * (1.0 / 16_777_216.0)
+    };
+    each_in_layer(pixels, back, |p, under, at| {
+        let u = (p[0] - offset[0]) / size;
+        let v = (p[1] - offset[1]) / size;
+        let ix = u.floor() as i32;
+        let iy = v.floor() as i32;
+        let mut f1 = f32::MAX;
+        let mut f2 = f32::MAX;
+        let mut shade = 0.5f32;
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                let cx = ix + dx;
+                let cy = iy + dy;
+                let phase = hash_f32(cx, cy, seed ^ 0x11) * std::f32::consts::TAU;
+                let amp_x = hash_f32(cx, cy, seed ^ 0x22) * 0.5 * disperse;
+                let amp_y = hash_f32(cx, cy, seed ^ 0x33) * 0.5 * disperse;
+                let (sin_e, cos_e) = (phase + evolution).sin_cos();
+                let fx = cx as f32 + 0.5 + amp_x * cos_e;
+                let fy = cy as f32 + 0.5 + amp_y * sin_e;
+                let dist = (u - fx).hypot(v - fy);
+                if dist < f1 {
+                    f2 = f1;
+                    f1 = dist;
+                    shade = if pattern == 3 {
+                        // static-plates: cell grey independent of evolution
+                        hash_f32(cx, cy, seed ^ 0x44)
+                    } else {
+                        0.5 + 0.5 * (hash_f32(cx, cy, seed ^ 0x44) * std::f32::consts::TAU + evolution).sin()
+                    };
+                } else if dist < f2 {
+                    f2 = dist;
+                }
+            }
+        }
+        let raw = match pattern {
+            // bubbles
+            0 => (1.0 - f1).clamp(0.0, 1.0),
+            // crystals
+            1 => f1.clamp(0.0, 1.0),
+            // plates / static-plates
+            2 | 3 => shade.clamp(0.0, 1.0),
+            // crystallize
+            4 => (f2 - f1).clamp(0.0, 1.0),
+            // separator
+            5 => (1.0 - (f2 - f1)).clamp(0.0, 1.0),
+            // pillow
+            6 => (1.0 - f1 * f1).clamp(0.0, 1.0),
+            // tubular
+            _ => (f2 - f1).clamp(0.0, 1.0).sqrt(),
+        };
+        let level = if invert { 1.0 - raw } else { raw };
+        let level = (level - 0.5) * contrast + 0.5;
+        let out = match overflow {
+            Overflow::SoftClamp => 1.0 / (1.0 + (-4.0 * (level - 0.5)).exp()),
+            Overflow::WrapBack => {
+                let t = level.rem_euclid(2.0);
+                if t > 1.0 { 2.0 - t } else { t }
+            }
+            Overflow::Clip => level.clamp(0.0, 1.0),
+        };
+        composite(Operation::Replace, under, [out; 3], 1.0, at)
+    });
+}
+
 impl FractalNoise {
     /// How many octaves it sums.
     pub fn octaves(&self) -> u32 {

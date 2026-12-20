@@ -1,0 +1,12 @@
+{"nakkash":1,"size":"200x200","fps":30,"dur":"1s","bg":"#101420","layers":[
+{"id":"a","rect":"80x80","fill":"#FFFFFF","at":"100 100","fx":[
+  {"cell-pattern":45,"pattern":"bubbles","polarity":"normal","overflow":"clip","contrast":1.5,"disperse":0.8,"size":24,"offset":[10,10],"seed":3},
+  {"cell-pattern":90,"pattern":"crystals","polarity":"inverted","overflow":"soft-clamp"},
+  {"cell-pattern":0,"pattern":"plates","overflow":"wrap-back"},
+  {"cell-pattern":0,"pattern":"static-plates"},
+  {"cell-pattern":0,"pattern":"crystallize"},
+  {"cell-pattern":0,"pattern":"separator"},
+  {"cell-pattern":0,"pattern":"pillow"},
+  {"cell-pattern":120,"pattern":"tubular"}
+]}
+]}
