@@ -11,6 +11,7 @@ import { Icon } from "./icon";
  *
  * - `.end-light` (take 4, after Reflect): the T2 "end" render, a beam rising out of a horizon, under the button; the
  *   footer's top hairline cuts it at its horizon, as Reflect's footer cuts its black hole.
+ *   Take 8 (round 3) shows the same light between the call and the footer's tile, its brightest row (`--hl`) on the tile.
  * - `.end-world` (take 5, after Railway's closing scene): the T2 "hero" render fills the panel; the film frame on its
  *   horizon is where launch.json plays once the command below has run.
  */
@@ -31,7 +32,7 @@ export const ClosingLight = component$(() => {
         class="end-light"
         aria-hidden="true"
         ref={el}
-        style={css({ "--poster": `url(${LIGHT.end.poster})`, "--ar": `${LIGHT.end.w} / ${LIGHT.end.h}`, "--hz": LIGHT.end.horizon })}
+        style={css({ "--poster": `url(${LIGHT.end.poster})`, "--ar": `${LIGHT.end.w} / ${LIGHT.end.h}`, "--hz": LIGHT.end.horizon, "--hl": LIGHT.end.line })}
       />
       <div
         class="end-world"

@@ -681,3 +681,143 @@ main.home::before { content: ''; position: absolute; z-index: 0; inset: 0; point
   [data-cf="6"] .ft-col { grid-row: 3; }
   [data-cf="6"] .ft-mark { grid-area: 4 / 1 / 5 / -1; width: calc(100vw - 16px); margin-top: 40px; }
 }
+
+/* ---------- trial round 3, 2026-12-20 (removed once Fatih picks): ?cf=7|8, lué.studio's own end of page, 1:1 (Fatih's
+   pick of direction, "Lué'nin kendi sonu"). Measured on the live site at 1440, 1024 and 390 (reports/nakkash-landing/
+   cta-footer/round3/measure.md); every page there ends the same way. Two parts on the ground, centred, no lines:
+     the call: 180 px down (64 under 996 px), a faint 32/40 title with its section index 32 px up and left of it, 67 px
+       (where Lué has a 3 px dot, which our no-dots rule leaves out), the loud statement 32/40 in an 800 px measure,
+       64 px, the 44 px pill button; 204 px to the footer (80).
+     the footer: 140 px down (64), the logo alone at 48 px, 124 px (80), the 200 x 60 copy pill 20/28, 92 px (80), three
+       links 20/28 on a 596 px row of 188 px cells with 16 px gaps (one column of 32 px steps under 400 px), 200 px (80),
+       the last line 16/20, 96 px (80).
+   Type is Lué's: one weight (400) everywhere, hierarchy by grey. Its greys are alphas of black on white; here they are
+   the same steps of our ink on black, at Lué's contrast where that passes 4.5:1 (loud 12.6:1 both), raised where it does
+   not (Lué's faint is 2.2:1; ours is --ink-3, 5.4:1). Lué's breakpoints: 996 px (lg) and 400 px (xs).
+   Motion as Lué has it: nothing enters or moves on scroll at its end. The button: a 200 ms gloss on hover, 50 ms press
+   to 0.99. The pill: its words swap on Lué's spring (670 ms, 3 % overshoot, sampled from its WAAPI keyframes into
+   --lue-spring), blur on 200 ms ease-in-out, back after 2 s (behaviour/closing.js wireCopyPill). Links: an underline
+   that comes in 100 ms.
+     8 adds the T2 light (content/light.ts) in the room Lué leaves empty: the 344 px between the button and the logo.
+       The beam rises out of a horizon through the tile; it starts 24 px under the button and fades out 30-110 px under
+       the horizon, so no word is lit. ---------- */
+.ft-tile, .ft-pill { display: none; }
+:is([data-cf="7"], [data-cf="8"]) {
+  --lue-spring: linear(0, 0.031, 0.11, 0.215, 0.331, 0.449, 0.56, 0.661, 0.748, 0.822, 0.882, 0.929, 0.964, 0.99, 1.008, 1.02, 1.027, 1.029, 1.03, 1.028, 1.025, 1.022, 1.018, 1.015, 1.012, 1.009, 1.006, 1.004, 1.003, 1.002, 1.001, 1, 1, 1);
+  --lue-loud: color-mix(in srgb, var(--ink) 80%, transparent);
+  --lue-faint: var(--ink-3);
+  --lue-index: color-mix(in srgb, var(--ink) 22%, transparent);
+  --lue-gap: 67px;
+}
+/* the seams' rails fade out above the call, as takes 5 and 6 do; Lué's end is bare ground */
+:is([data-cf="7"], [data-cf="8"]) main.home { padding-bottom: 0; }
+:is([data-cf="7"], [data-cf="8"]) main.home::before { -webkit-mask-image: linear-gradient(transparent, #000 160px, #000 calc(100% - 900px), transparent calc(100% - 560px)); mask-image: linear-gradient(transparent, #000 160px, #000 calc(100% - 900px), transparent calc(100% - 560px)); }
+
+/* the call */
+:is([data-cf="7"], [data-cf="8"]) main.home > .end { z-index: auto; padding: 180px 24px 204px; }
+:is([data-cf="7"], [data-cf="8"]) .end .sec-head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); max-width: none; margin: 0; text-align: center; }
+:is([data-cf="7"], [data-cf="8"]) .end .tt { display: none; }
+/* the title is the heading itself, shown, as Lué's is type; its render (the site's other titles) stays out of this take */
+:is([data-cf="7"], [data-cf="8"]) .end .sec-head h2.sr { grid-area: 1 / 2; position: relative; width: auto; height: auto; overflow: visible; clip: auto; margin: 0;
+  font-size: 32px; line-height: 40px; font-weight: 400; letter-spacing: 0; color: var(--lue-faint); white-space: nowrap; }
+/* Lué's section index ("07", 12 px, in a 32 px box 32 px up and left of the title): our section's eyebrow glyph */
+:is([data-cf="7"], [data-cf="8"]) .end .eyebrow { grid-area: 1 / 2; justify-self: start; align-self: start; z-index: 1; translate: -32px -32px; width: 32px; height: 32px; padding: 0; gap: 0;
+  justify-content: center; background: none; box-shadow: none; color: var(--lue-index); }
+:is([data-cf="7"], [data-cf="8"]) .end .eyebrow > :last-child { display: none; }
+:is([data-cf="7"], [data-cf="8"]) .end .eyebrow .eb-t { width: 12px; height: 12px; background: none; color: inherit; box-shadow: none; }
+:is([data-cf="7"], [data-cf="8"]) .end .eyebrow .ix, :is([data-cf="7"], [data-cf="8"]) .end .eyebrow .ic { width: 12px; height: 12px; font-size: 12px; color: inherit; }
+:is([data-cf="7"], [data-cf="8"]) .end .sec-head > p { grid-area: 2 / 1 / 3 / -1; justify-self: center; max-width: 800px; margin: var(--lue-gap) 0 64px;
+  font-size: 32px; line-height: 40px; font-weight: 400; letter-spacing: 0; color: var(--lue-loud); text-wrap: balance; }
+/* Lué breaks its statement into short lines (two couplets); ours is three phrases, one a line */
+:is([data-cf="7"], [data-cf="8"]) .end .sec-head > p .ln { display: block; }
+/* nothing at Lué's end waits for an entrance: the parts the titles' script would raise are shown as they are */
+html:is([data-cf="7"], [data-cf="8"]) .end [data-tt-in], html:is([data-cf="7"], [data-cf="8"]) .end [data-tt-in="each"] > * { opacity: 1; }
+:is([data-cf="7"], [data-cf="8"]) .end .hero-cta { margin: 0; }
+/* the button: Lué's pill (44 px, 12/24 padding, 16/20 at 0.32 px) with its layers (a top gloss at 12 %, 16 % on hover, 0 on
+   press; a centre shade at 32 %, 44 % on press; a 1 px gradient edge at 24 %; inner light), on our ice key. Lué's shade is
+   black on its dark glass; on the ice it is the key's own deeper tone. Its drop shadows are black on white; on black
+   they are the hue. */
+:is([data-cf="7"], [data-cf="8"]) .end .btn.primary { position: relative; isolation: isolate; height: 44px; padding: 12px 24px; border-radius: var(--r-pill);
+  font-size: 16px; line-height: 20px; font-weight: 500; letter-spacing: .32px; filter: none; transform: none;
+  background: radial-gradient(65.62% 65.62% at 50% 50%, oklch(0.74 0.1 240 / var(--lue-shade)), oklch(0.74 0.1 240 / 0)), var(--acc); --lue-shade: .32;
+  box-shadow: inset 0 -12px 16px rgb(255 255 255 / .06), inset 0 4px 16px rgb(255 255 255 / .16), inset 0 .75px .25px rgb(255 255 255 / .12), inset 0 .25px .25px rgb(255 255 255 / .32),
+    0 40px 24px var(--h-08), 0 23px 14px var(--h-08), 0 10px 10px var(--h-12), 0 3px 6px var(--h-20), 0 0 0 .75px var(--acc-d);
+  transition: scale .2s, --lue-shade .2s; }
+@property --lue-shade { syntax: '<number>'; inherits: false; initial-value: .32; }
+:is([data-cf="7"], [data-cf="8"]) .end .btn.primary .ic { display: none; }
+:is([data-cf="7"], [data-cf="8"]) .end .btn.primary::before, :is([data-cf="7"], [data-cf="8"]) .end .btn.primary::after { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: inherit; pointer-events: none; }
+:is([data-cf="7"], [data-cf="8"]) .end .btn.primary::before { background: linear-gradient(#fff, rgb(255 255 255 / 0)); opacity: .12; transition: opacity .2s; }
+:is([data-cf="7"], [data-cf="8"]) .end .btn.primary::after { padding: 1px; opacity: .24; background: linear-gradient(#fff 0%, #999 55%, #fff 80%, #999 95%);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#fff 0 0) content-box exclude, linear-gradient(#fff 0 0); }
+:is([data-cf="7"], [data-cf="8"]) .end .btn.primary:hover { filter: none; }
+:is([data-cf="7"], [data-cf="8"]) .end .btn.primary:hover::before { opacity: .16; }
+:is([data-cf="7"], [data-cf="8"]) .end .btn.primary:active { transform: none; scale: .99; --lue-shade: .44; transition-duration: 50ms; }
+:is([data-cf="7"], [data-cf="8"]) .end .btn.primary:active::before { opacity: 0; transition-duration: 50ms; }
+
+/* the footer */
+:is([data-cf="7"], [data-cf="8"]) .foot { box-shadow: none; }
+:is([data-cf="7"], [data-cf="8"]) .ft { max-width: 644px; padding: 140px 24px 96px; grid-template-columns: repeat(3, minmax(0, 188px)); column-gap: 16px; justify-content: center; justify-items: center; text-align: center; }
+:is([data-cf="7"], [data-cf="8"]) .ft-logo { grid-area: 1 / 1 / 2 / -1; justify-self: center; margin-bottom: 124px; border-radius: 12px; }
+:is([data-cf="7"], [data-cf="8"]) .ft-logo .lockup { display: none; }
+:is([data-cf="7"], [data-cf="8"]) .ft-logo .ft-tile { display: block; width: 48px; height: 48px; border-radius: 12px; }
+:is([data-cf="7"], [data-cf="8"]) .ft-pill { grid-area: 2 / 1 / 3 / -1; position: relative; display: block; width: 200px; height: 60px; margin-bottom: 92px; overflow: clip; border-radius: var(--r-pill);
+  font-size: 20px; line-height: 28px; font-weight: 400; letter-spacing: .2px; color: var(--lue-loud); background: var(--fill-2); cursor: pointer;
+  transition: width .67s var(--lue-spring), scale .2s, background-color .2s; }
+:is([data-cf="7"], [data-cf="8"]) .ft-pill > span { position: absolute; left: 0; right: 0; top: -10px; height: 80px; display: flex; align-items: center; justify-content: center; white-space: nowrap;
+  transition: opacity .67s var(--lue-spring), scale .67s var(--lue-spring), filter .2s ease-in-out; }
+:is([data-cf="7"], [data-cf="8"]) .ft-pill .fp-b { opacity: 0; scale: 1.5; filter: blur(4px); }
+:is([data-cf="7"], [data-cf="8"]) .ft-pill.is-copied { width: var(--fp-done, 200px); }
+:is([data-cf="7"], [data-cf="8"]) .ft-pill.is-copied .fp-a { opacity: 0; scale: .7; filter: blur(4px); }
+:is([data-cf="7"], [data-cf="8"]) .ft-pill.is-copied .fp-b { opacity: 1; scale: 1; filter: none; }
+:is([data-cf="7"], [data-cf="8"]) .ft-col, :is([data-cf="7"], [data-cf="8"]) .ft-col ul { display: contents; }
+:is([data-cf="7"], [data-cf="8"]) .ft-h, :is([data-cf="7"], [data-cf="8"]) .ft-col li:not([data-row]) { display: none; }
+:is([data-cf="7"], [data-cf="8"]) .ft-col li { grid-row: 3; width: 100%; margin-bottom: 200px; }
+:is([data-cf="7"], [data-cf="8"]) .ft-col li[data-row="1"] { grid-column: 1; } :is([data-cf="7"], [data-cf="8"]) .ft-col li[data-row="2"] { grid-column: 2; } :is([data-cf="7"], [data-cf="8"]) .ft-col li[data-row="3"] { grid-column: 3; }
+:is([data-cf="7"], [data-cf="8"]) .ft-col a { display: block; font-size: 20px; line-height: 28px; letter-spacing: .2px; color: var(--lue-loud);
+  text-decoration: underline 1.5px transparent; text-underline-offset: 2px; transition: text-decoration-color .1s, color .1s; }
+:is([data-cf="7"], [data-cf="8"]) .ft-col a:hover { color: var(--lue-loud); text-decoration-color: color-mix(in srgb, var(--ink) 24%, transparent); }
+:is([data-cf="7"], [data-cf="8"]) .ft-say { grid-area: 4 / 1 / 5 / -1; font-size: 16px; line-height: 20px; letter-spacing: .32px; color: var(--lue-faint); }
+
+/* 8: the T2 light in the room between the call and the logo. The horizon is on the tile's centre (the footer's 140 px pad,
+   plus 24), the beam's tip (0.17 of the render's height, measured on the poster) near the button's foot. */
+[data-cf="8"] .end-light { display: block; position: absolute; z-index: 0; left: 50%; translate: -50% 0; pointer-events: none; mix-blend-mode: screen;
+  --lw: 1530px; --lh: calc(var(--lw) * 1100 / 2880); --hy: calc(100% + 164px); --clr: 368px;
+  width: var(--lw); height: var(--lh); top: calc(var(--hy) - var(--lh) * var(--hl)); background: var(--poster) 50% 0 / 100% auto no-repeat;
+  -webkit-mask-image: linear-gradient(transparent calc(var(--lh) * var(--hl) - var(--clr) + 24px), #000 calc(var(--lh) * var(--hl) - var(--clr) + 96px), #000 calc(var(--lh) * var(--hl) + 30px), transparent calc(var(--lh) * var(--hl) + 110px));
+  mask-image: linear-gradient(transparent calc(var(--lh) * var(--hl) - var(--clr) + 24px), #000 calc(var(--lh) * var(--hl) - var(--clr) + 96px), #000 calc(var(--lh) * var(--hl) + 30px), transparent calc(var(--lh) * var(--hl) + 110px)); }
+[data-cf="8"] .end-light .el-v { position: absolute; left: 0; top: 0; width: 100%; height: auto; aspect-ratio: var(--ar); opacity: 0; transition: opacity .8s var(--ease); }
+[data-cf="8"] .end-light.is-live .el-v { opacity: 1; }
+[data-cf="8"] .end > :not(.end-light) { position: relative; z-index: 1; }
+
+/* Lué under 996 px */
+@media (max-width: 995px) {
+  :is([data-cf="7"], [data-cf="8"]) { --lue-gap: 34px; }
+  :is([data-cf="7"], [data-cf="8"]) main.home > .end { padding: 64px 24px 80px; }
+  /* under 760 px the seam band sits 36-60 px down, where Lué's 64 px would put the index on it: Lué's 64 px count from the band's foot */
+}
+@media (max-width: 760px) {
+  :is([data-cf="7"], [data-cf="8"]) main.home > .end { padding-top: 124px; }
+}
+@media (max-width: 995px) {
+  :is([data-cf="7"], [data-cf="8"]) .end .sec-head h2.sr { font-size: 24px; line-height: 32px; }
+  :is([data-cf="7"], [data-cf="8"]) .end .sec-head > p { max-width: 360px; margin-bottom: 44px; font-size: 24px; line-height: 32px; }
+  :is([data-cf="7"], [data-cf="8"]) .ft { padding: 64px 0 80px; }
+  :is([data-cf="7"], [data-cf="8"]) .ft-logo { margin-bottom: 80px; }
+  :is([data-cf="7"], [data-cf="8"]) .ft-pill { margin-bottom: 80px; font-size: 17px; line-height: 24px; }
+  :is([data-cf="7"], [data-cf="8"]) .ft-col li { margin-bottom: 80px; }
+  :is([data-cf="7"], [data-cf="8"]) .ft-col a { font-size: 17px; line-height: 24px; }
+  [data-cf="8"] .end-light { --lw: 700px; --hy: calc(100% + 88px); --clr: 168px; }
+}
+@media (max-width: 399px) {
+  :is([data-cf="7"], [data-cf="8"]) .ft { grid-template-columns: minmax(0, 1fr); }
+  :is([data-cf="7"], [data-cf="8"]) .ft-col li { margin-bottom: 0; }
+  :is([data-cf="7"], [data-cf="8"]) .ft-col li[data-row] { grid-column: 1; }
+  :is([data-cf="7"], [data-cf="8"]) .ft-col li[data-row="2"] { grid-row: 4; margin-top: 32px; }
+  :is([data-cf="7"], [data-cf="8"]) .ft-col li[data-row="3"] { grid-row: 5; margin-top: 32px; margin-bottom: 80px; }
+  :is([data-cf="7"], [data-cf="8"]) .ft-say { grid-row: 6 / 7; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is([data-cf="7"], [data-cf="8"]) .ft-pill, :is([data-cf="7"], [data-cf="8"]) .ft-pill.is-copied { width: 200px; transition: background-color .2s; }
+  :is([data-cf="7"], [data-cf="8"]) .ft-pill > span, :is([data-cf="7"], [data-cf="8"]) .ft-pill.is-copied > span { scale: 1; filter: none; transition: opacity .3s ease; }
+  :is([data-cf="7"], [data-cf="8"]) .end .btn.primary:active { scale: 1; }
+}

@@ -17,6 +17,8 @@ export const LIGHT = {
     w: 2880,
     h: 1100,
     horizon: 0.8,
+    /** the horizon's brightest row, measured on the poster 2026-12-20 (round 3, take 8 sets the tile on it) */
+    line: 0.77,
   },
   /** T2 "hero": a black film frame eclipsing its own light on a horizon (take 5, Railway's world behind its prompt) */
   stage: {

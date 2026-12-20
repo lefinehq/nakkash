@@ -1,6 +1,6 @@
 // The closing call's round-2 behaviour (trial, 2026-12-20, components/site/closing.tsx), loaded when its part is first seen.
 //
-// wireLight (take 4): the T2 "end" light. Its poster is the part's CSS background; here, unless the reader asked for
+// wireLight (takes 4 and 8): the T2 "end" light. Its poster is the part's CSS background; here, unless the reader asked for
 //   reduced motion, its 6 s loop is made (poster, muted, no autoplay attribute), played while it is on screen and paused
 //   off it and in a hidden tab. It shows over the poster once it plays, so a slow or failed load changes nothing.
 // wireRun (take 5): Railway's prompt, run. Once the terminal is half in view the command types itself, then the engine
@@ -15,7 +15,7 @@ import { reduced } from './core.js';
 const cf = () => document.documentElement.dataset.cf;
 
 export function wireLight(el, L) {
-  if (el.__w || cf() !== '4') return;
+  if (el.__w || !/^[48]$/.test(cf() ?? '')) return;
   el.__w = true;
   let v = null, io = null;
   const make = () => {
@@ -97,4 +97,28 @@ export function wireRun(T) {
     if (!done && f >= info.frames) { done = true; S.state = 'looping'; sec.classList.add('run-done'); }
     raf = requestAnimationFrame(tick);
   }
+}
+
+// wireCopyPill (round 3, takes 7 and 8, components/site/footer.tsx): lué.studio's copy pill, measured there on 2026-12-20
+//   (reports/nakkash-landing/cta-footer/round3/measure.md). A click copies; the words swap: the old ones shrink to 0.7,
+//   blur to 4 px and fade, the new ones come from 1.5 and 4 px blur; the pill's width follows the words; all on one
+//   spring (670 ms, 3 % overshoot, styles/site.css --lue-spring), the blur on 200 ms ease-in-out. It swaps back after 2 s.
+//   The pill rests at Lué's 200 px; the copied width is the new words' width plus its padding, measured here once the
+//   font is in. Under reduced motion the words only cross-fade and the width stays (styles/site.css).
+export function wireCopyPill(el) {
+  if (el.__w) return;
+  el.__w = true;
+  const b = el.querySelector('.fp-b');
+  // the words' own width (the span spans the pill), plus Lué's measured padding: 200 px rest, 130.6 px around "Copied"
+  const r = document.createRange();
+  const fit = () => { r.selectNodeContents(b); const k = parseFloat(getComputedStyle(b).scale) || 1; el.style.setProperty('--fp-done', `${Math.ceil(r.getBoundingClientRect().width / k) + 2 * 32}px`); }; // measured at rest, where the words wait at 1.5
+  fit();
+  document.fonts?.ready.then(fit);
+  let t = 0;
+  el.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(el.dataset.cmd); } catch {}
+    el.classList.add('is-copied');
+    clearTimeout(t);
+    t = setTimeout(() => el.classList.remove('is-copied'), 2000);
+  });
 }

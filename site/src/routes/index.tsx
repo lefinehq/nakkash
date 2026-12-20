@@ -74,7 +74,9 @@ export default component$(() => (
         of the same take (components/site/footer.tsx, the trial blocks at the end of styles/site.css). Round 1: 1 Tailwind's
         ruled rows, 2 Zed's tile over a grid, 3 Resend's large centred title. Round 2 (components/site/closing.tsx): 4 Reflect's
         light rising under the call and cut by the footer, 5 Railway's world with the command in it, run by the engine,
-        6 Unicorn Studio's call over a giant lit wordmark. Each take shows only its own parts. */}
+        6 Unicorn Studio's call over a giant lit wordmark. Round 3 (Fatih's pick of direction, lué.studio's own end): 7 Lué's
+        end 1:1, the title shown as type, the statement and the pill button; 8 the same with the T2 light between the call and
+        the footer's tile (ClosingLight). Each take shows only its own parts. */}
     <section class="sec end" id="start">
       <Horizon small />
       <div class="end-grid" aria-hidden="true" />
@@ -86,7 +88,10 @@ export default component$(() => (
       <div class="sec-head">
         <Eyebrow icon="terminal-window" text="Start" tt="lead" />
         <Title level={2} slug="render-your-first-scene">Render your first scene</Title>
-        <p data-tt-in="follow">One command, one file, a film.</p>
+        {/* the phrases are lines in take 7 and 8, as Lué sets its statement (styles/site.css); inline elsewhere */}
+        <p data-tt-in="follow">
+          <span class="ln">One command,</span> <span class="ln">one file,</span> <span class="ln">a film.</span>
+        </p>
       </div>
       <div class="hero-cta center" data-tt-in="each">
         <a class="btn primary press" href={START} data-primary>
