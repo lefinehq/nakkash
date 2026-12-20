@@ -380,18 +380,11 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px 40px; }
   .sc-dlg.is-tall .sc-win { flex-direction: column; align-items: stretch; } .sc-dlg.is-tall .sc-stage { height: auto; width: min(100%, calc(72vh * 9 / 16)); margin: 0 auto; } .sc-dlg.is-tall .sc-info { width: auto; } }
 @media (prefers-reduced-motion: reduce) { .sc-m video, .sc-play, .sc-card:active .sc-m, .sc-info { transform: none !important; transition: opacity .3s ease !important; } }
 
-/* ---------- trial, 2026-12-20 (root.tsx sets html[data-eb] from ?eb=) ----------
-   eyebrow icons: the Phosphor fill glyph, 1 bare in ice, 2 on a small ice key tile (the nav's key, scaled), 3 in a glass disc */
-.eb-t { flex: none; display: grid; place-items: center; }
-.eb-t .ix { display: block; fill: currentColor; }
-[data-eb="1"] .eb-t { color: var(--acc); } [data-eb="1"] .eb-t .ix { width: 13px; height: 13px; }
-[data-eb="2"] .eyebrow:has(.eb-t) { padding-left: 4px; gap: 8px; }
-[data-eb="2"] .eb-t { width: 20px; height: 20px; border-radius: 7px; color: var(--acc-ink); background: var(--acc);
+/* eyebrow icons (Fatih's pick 2026-12-20, take 2): the Phosphor fill glyph on a small ice key tile, the nav's key scaled */
+.eb-t { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 7px; color: var(--acc-ink); background: var(--acc);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .45), inset 0 -1.5px 0 var(--acc-d); }
-[data-eb="2"] .eb-t .ix { width: 12px; height: 12px; }
-[data-eb="3"] .eyebrow:has(.eb-t) { padding-left: 4px; gap: 8px; }
-[data-eb="3"] .eb-t { width: 20px; height: 20px; border-radius: var(--r-pill); color: var(--acc); background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line-2), var(--lip); }
-[data-eb="3"] .eb-t .ix { width: 11px; height: 11px; }
+.eb-t .ix { display: block; fill: currentColor; width: 12px; height: 12px; }
+.eyebrow:has(.eb-t) { padding-left: 4px; gap: 8px; }
 /* seams (Fatih's pick 2026-12-20, round 2 take 2, ported from Tailwind's site; reports/nakkash-landing/seams/refs): a 24 px
    gutter on each side of the content column (main's padding) between two rails, filled with fine diagonal hatching,
    and a hatched band of the same width across the page between sections. The rails fade in under the hero's top.
