@@ -1,4 +1,4 @@
-Status: Draft · 2026-11-13
+Status: Draft · 2026-12-20
 
 # Overview
 
@@ -7,9 +7,9 @@ nakkash turns a short description of a video into a finished video file. An AI a
 ## v1: variants first
 
 v1 starts from a designer's finished project rather than a blank page.
-- **Import:** the project comes in through an exporter that runs inside the desktop tool.
+- **Import:** `nakkash import` reads the `.aep` project, or the one inside a `.mogrt` template, itself ([D30](decisions/D030-read-aep-projects-directly.md), [D53](decisions/D053-a-mogrt-imports-as-its-project-with-its-controls-as-slots.md)).
 - **Variants:** the AI makes professional versions of it: new copy, new sizes, shorter cuts, other languages, and its own takes within the designer's style. See [Variants](variants.md).
-- **Later:** creating videos from scratch gets its own roadmap once this works.
+- **From scratch:** an agent also writes scenes from a brief, with choreography as data and a guide ([D72](decisions/D072-scenes-written-from-scratch-get-choreography-as-data-and-a.md), [guide](../guide/from-scratch.md)).
 
 ## The problem
 
@@ -39,33 +39,33 @@ Two other well-known formats show that animation can be stored as data. But neit
 A scene says *what should happen*, not where every element is on every frame:
 
 ```json
-{"id":"cards","repeat":5,"layout":"row gap 40","in":"fade-up 60px 12f ease-out @15f stagger 6f"}
+{"id":"cards","at":"center 700","shapes":[{"group":[{"rect":[300,400],"round":24},{"fill":"#FFFFFF"}],"position":[-680,0],"anim":{"opacity":"0 -> 1 @15f-27f out-cubic"}},{"repeater":5,"position":[340,0],"stagger":6}]}
 ```
 
-This line says: five cards in a row, each fading up into place, starting at frame 15, six frames apart. The engine works out the frames. The whole reference scene is about **190 tokens** (*measured* on a prototype encoding).
+This line says: five cards in a row, each fading in, starting at frame 15, six frames apart. The engine works out the frames. The whole reference scene was about **190 tokens** (*measured* on the prototype encoding, whose `repeat` and `layout` keys were not built; the scene as nakkash reads it today is the [Scene format](scene-format.md#an-example)'s example).
 
 ### 2. Change one thing with one line
 
 ```
-card3 fill=red delay+=10f
+headline fill=#FFD166
 ```
 
-That is the whole edit: **9 tokens** (*measured*). The agent never rewrites the scene.
+That is the whole edit. The edit measured at **9 tokens**, "make card 3 red and bring it in 10 frames later", was written in the planned form `card3 fill=red delay+=10f` (*measured*; repeat copies and `+=` are not built, see [Edits and checks](edits-and-checks.md#how-an-edit-is-written)). The agent never rewrites the scene.
 
 ### 3. Ask instead of look
 
 The agent asks nakkash questions and gets numbers back, not pictures:
 
 ```
-E overflow cards.3.text 37-150f +18px; fix: cards.3 font.size<=34
-OK 41
+E offscreen card 16-149f +172px; fix: card at="center 774"
+OK 8
 ```
 
-This says that card 3's text spills out of its box by 18 pixels from frame 37 to frame 150, and suggests the edit that fixes it. The other 41 checks passed. No image was rendered or viewed.
+This says that the card reaches 172 pixels past the edge of the frame from frame 16 to frame 149, and gives the edit that fixes it. The other 8 checks passed. No image was rendered or viewed.
 
 ### 4. Render without a browser
 
-nakkash computes each frame directly and draws it with a native vector renderer. There is no browser to start, no page to lay out and no screenshot to take. Our target for the reference clip is **under 0.5 seconds** (*target*), against Remotion's 3.3 seconds.
+nakkash computes each frame directly and draws it with a native vector renderer. There is no browser to start, no page to lay out and no screenshot to take. Our target for the reference clip is **under 0.5 seconds** (*target*), against Remotion's 3.3 seconds. The comparison suite's 5 s 1080p title card renders in **0.5 s** with H.264 on the development Mac (*measured*, [D184](decisions/D184-h-264-on-linux-from-a-fetched-library.md)).
 
 ## Who it is for
 
@@ -104,7 +104,7 @@ nakkash is not interactive, not a browser, not a footage editor and not an AI mo
 
 1. **Store meaning, not keyframes.** Keep intent such as "fade up, staggered", and let the engine expand it. Keyframes are available when needed, but they are the exception.
 2. **Compact by default.** Sensible defaults, presets and short value strings, so a typical scene stays small.
-3. **Stable, human ids.** Every element has a name people would use. Repeated items are numbered from 1, because people say "card 3".
+3. **Stable, human ids.** Every element has a name people would use.
 4. **One edit language for everyone.** Agents and future editors change scenes through the same one-line commands.
 5. **Ask, don't look.** Anything you would check by watching the video, you can ask nakkash for as numbers.
 6. **Native and repeatable.** No browser. A frame depends only on the scene, the time and the nakkash version.

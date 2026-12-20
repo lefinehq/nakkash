@@ -1,4 +1,4 @@
-Status: Draft · 2026-11-13
+Status: Draft · 2026-12-20
 
 # Decisions
 
@@ -10,7 +10,7 @@ The project was named motion until 2026-11-17 and is now nakkash ([D73](decision
 
 These came from the project's direction, not from analysis.
 
-- **motion makes video.** It is not an interactive animation runtime.
+- **nakkash makes video.** It is not an interactive animation runtime.
 - **The pilot is an AI.** The aim is a professional-grade compositing engine for motion design, driven by an agent.
 - **The tools to beat are HyperFrames and Remotion,** on tokens and on render speed.
 - **No editor in v1.** Anything an agent can do must be easy to offer in an editor later.
@@ -19,10 +19,10 @@ These came from the project's direction, not from analysis.
 
 ## Approach
 
-We considered three ways to build motion.
+We considered three ways to build nakkash.
 
 **A. Our own format, checks and compositor, with an existing open-source rasteriser.** *Chosen.*
-motion's value lies in the parts the agent touches: the format, the edits and the checks. We build those ourselves and let a proven library turn shapes into pixels.
+nakkash's value lies in the parts the agent touches: the format, the edits and the checks. We build those ourselves and let a proven library turn shapes into pixels.
 
 **B. Build on the Rive runtime.** *Rejected.*
 - It is designed for files made in Rive's editor, and for interactive use.
@@ -30,7 +30,7 @@ motion's value lies in the parts the agent touches: the format, the edits and th
 
 **C. Build everything, including the rasteriser.** *Rejected.*
 - A high-quality rasteriser takes years.
-- It is not where motion's value lies.
+- It is not where nakkash's value lies.
 
 ## Design decisions
 
@@ -40,17 +40,14 @@ Each decision is a file of its own in [decisions/](decisions/), named by its num
 
 ## Open questions
 
-### Q1. Name and packages (deferred)
+### Q1. Name and packages (answered)
 
 The npm package `motion` and the Rust crate `motion` are taken, and "Motion" is another company's brand (motion.dev).
 
-**Working answer:**
-- The repository is `lefinehq/motion`.
-- The npm package is `@lefine/motion`. The `@lefine` scope already exists, so the name is safe.
-- No Rust crates are published in v1.
+**Answered by [D73](decisions/D073-the-project-is-named-nakkash.md):** the project, its repository (`lefinehq/nakkash`), its crates and its binary are named nakkash. Publishing to npm and crates.io is planned (see [Rendering](rendering.md#install-and-distribution)).
 
-The brand can be revisited before 1.0.
+### Q2. Which 3D (answered)
 
-### Q2. Which 3D
+D1 covers 2.5D in v1: card flips, perspective, camera moves, parallax. The question was whether true 3D (models, lights) was needed earlier.
 
-D1 covers 2.5D in v1: card flips, perspective, camera moves, parallax. Is that the 3D the maintainers have in mind for v1, or is true 3D (models, lights) needed earlier?
+**Answered by [D159](decisions/D159-lights-are-layers-that-shade-3d-planes-px-by-px.md)–[D162](decisions/D162-lights-shade-a-plane-on-the-gpu-where-its-buffer-is.md) and [D191](decisions/D191-extrude-casts-a-layers-alpha-outline-into-a-lit-solid.md):** lights, spheres and extruded solids shipped on top of 2.5D; 3D models (glTF) are not built.
