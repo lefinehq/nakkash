@@ -11,7 +11,7 @@ import { EDGE } from "~/content/light";
  * The page carries the posters only (the narrow one by `<source media>`). `behaviour/edge-light.js` makes the 8 s loop
  * after the page has loaded, once the light is near the screen, plays it while seen and fades it in over the poster;
  * it picks the narrow loop under the same breakpoint and swaps it when the width crosses it. Under reduced motion it is
- * never made, and the poster stays. On trial (`?gl=…`) `behaviour/gpu-light.js` draws the light live in a canvas over the
+ * never made, and the poster stays. By default `behaviour/gpu-light.js` draws the light live in a canvas over the
  * poster instead, from the render's own light field.
  */
 export const EdgeLight = component$(({ spot, first }: { spot: keyof typeof EDGE; first?: boolean }) => {
@@ -25,7 +25,7 @@ export const EdgeLight = component$(({ spot, first }: { spot: keyof typeof EDGE;
       const { wireEdgeLight } = await import("~/behaviour/edge-light.js");
       wireEdgeLight(box, EDGE[spot]);
     };
-    // on trial (`?gl=…`, root.tsx): the light drawn live, the media path only where no GPU path draws
+    // the light drawn live (root.tsx sets `data-gl` unless `?gl=0`), the media path only where no GPU path draws
     if (document.documentElement.dataset.gl) {
       const { wireGpuLight } = await import("~/behaviour/gpu-light.js");
       wireGpuLight(box, { kind: spot, spec: EDGE[spot] }, media);

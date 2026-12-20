@@ -1,13 +1,13 @@
-# nakkash documentation
+# Write a scene, render the film
 
-nakkash is an open-source engine for making motion graphics and video. It is designed to be driven by an AI agent. These documents explain what we are building and why.
+nakkash is an open-source engine for motion graphics and video, built to be driven by an AI agent. You or your agent write a scene file; one binary checks it, edits it and renders the film. These pages cover installing it, your first render, handing it to an agent and the scene format.
 
 ## New here
 
 1. [Install](guide/install.md): prebuilt binaries for macOS Apple Silicon and Linux x86_64, or build from source.
 2. [Your first render](guide/first-render.md): check, edit and render a scene in five minutes.
 3. [For agents](guide/for-agents.md): install the agent skill, and the loop, exit codes and output an agent works with.
-4. [Gallery](guide/gallery.md): films rendered from scene files in this repository.
+4. [Gallery](guide/gallery.md): films made with nakkash.
 5. [Questions](guide/faq.md) and [Troubleshooting](guide/troubleshooting.md).
 6. [Interactive Colab notebook](../notebooks/README.md): try nakkash in a browser with no local install and run the benchmarks.
 
@@ -15,17 +15,17 @@ The command line and the scene catalogue are also published as reference pages g
 
 ## Start here
 
-Read these in order. Each one takes about five minutes.
+Read these in order.
 
 1. [Overview](design/overview.md): what nakkash is, who it is for, and what we are aiming for.
 2. [Scope](design/scope.md): what is in v1, what comes later, and what nakkash will not do.
 3. [Scene format](design/scene-format.md): how a video is described.
 4. [Edits and checks](design/edits-and-checks.md): how an agent changes a scene and checks it without watching it.
 5. [Rendering](design/rendering.md): how a scene becomes a video file, and how we keep that fast.
-6. [Features](design/features.md): what nakkash can do in v1, and what comes later.
+6. [Features](design/features.md): what nakkash can do, and what is planned.
 7. [Variants](design/variants.md): how a designed project becomes many professional variants (the v1 focus).
 8. [Quality](design/quality.md): how we judge clips and run a fair public scoreboard.
-9. [Roadmap](design/roadmap.md): milestones, releases and risks.
+9. [Roadmap](design/roadmap.md): where nakkash stands against its first plan, and where to read what is next.
 10. [Decisions](design/decisions.md): every design decision, with its reason, one file each.
 
 Reference:

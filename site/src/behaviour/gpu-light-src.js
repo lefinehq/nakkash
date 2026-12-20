@@ -1,5 +1,5 @@
 // The live lights' shaders (behaviour/gpu-light.js): the Lué asset round's light fields, ported from their numpy sources line
-// by line (reports/nakkash-landing/lue-assets/src: t2c_hero.py, t2d_light.py, t2e_light.py, t2b_fields.py `beam`, t2b_post.py
+// by line (reports/nakkash-landing/lue-assets/src: t2c_hero.py, t2d_light.py, t2b_fields.py `beam`, t2b_post.py
 // `finish`), so the canvas draws what the renders drew, live, at the element's real width and corner.
 //
 // One source, two languages. The shared code is written in a small GLSL subset and translated to WGSL by `wgsl()` below:
@@ -215,84 +215,6 @@ vec3 field(float X, float Y) {
   L = lip * 5.5 * (0.5 * WHITE + 0.5 * ICESOFT) + cor * 1.5 * ICE + body * 0.36 * BLUE + tail * 0.07 * DEEP;
   L = L + pillar(X, Y, t, cx, 0.5 * U[3].z, U[3].w, U[4].y, 0.0) * (1.0 + 0.06 * sin(TAU * t));
   return L * ss(0.7 * U[3].y, 0.0, Y);
-}
-`;
-
-const EN1 = /* glsl */ `
-// t2e_light.field, take t2e1: per card a short rim on the middle of the top edge, a small dome, the Loop's pillar at card scale;
-// the three cards a third of a loop apart
-vec3 field(float X, float Y) {
-  vec3 L = vec3(0.0);
-  float d = sdEl(X, Y);
-  if (d <= 0.0 || Y >= 0.5) { return L; }
-  float cw = U[2].x;
-  float k = U[3].x;
-  float ph = U[0].z + k / 3.0;
-  float cx = 0.5 * cw;
-  float u = (X - cx) / cx;
-  float hp = max(-Y, 0.0);
-  float prof = gs(u, 0.36);
-  float u0 = 0.32 * sin(TAU * ph);
-  float hot = gs(u - u0, 0.11) * gs(u, 0.5);
-  float br = 1.0 + 0.06 * sin(TAU * ph);
-  float lip = exp(-d / 0.8) * (prof + 1.3 * hot);
-  float cor = exp(-d / 7.0) * (0.8 * prof + 0.7 * hot);
-  float e = length(vec2(u / 0.3, hp / (0.6 * U[3].z)));
-  float dome = exp(-1.8 * pow(e, 1.4)) * (1.0 - step(0.0, Y));
-  L = lip * 6.0 * br * (0.5 * WHITE + 0.5 * ICESOFT) + cor * 1.6 * ICE + dome * 0.42 * br * (0.55 * BLUE + 0.45 * ICE);
-  if (U[3].y < 0.5) { L = L + pillar(X, Y, ph, cx, 46.0, 72.0, 0.3, k * 7.0 + 4.0) * 0.42 * br; }
-  return L;
-}
-`;
-
-const EN2 = /* glsl */ `
-// t2e_light.field, take t2e2: a razor rim along every card's top edge round its inner corners, a low glow band whose brightness
-// is one lobe across the row (the middle card brightest), and one glint running the row once per loop
-vec3 field(float X, float Y) {
-  vec3 L = vec3(0.0);
-  float d = sdEl(X, Y);
-  if (d <= 0.001) { return L; }
-  float cw = U[2].x;
-  float t = U[0].z;
-  float k = U[3].x;
-  float pl = U[3].w;
-  float pr = U[4].x;
-  float cx = 0.5 * cw;
-  float u = (X - cx) / cx;
-  float hp = max(-Y, 0.0);
-  float below = max(Y, 0.0);
-  float Ur = 0.62 * u;
-  float ends = ss(1.0, 0.72, abs(u));
-  float u0 = -1.3 + 2.6 * t;
-  float amp = ss(0.0, 0.14, t) * ss(1.0, 0.86, t);
-  float hotU = u - u0;
-  float bandf = 7.0;
-  float hzf = 12.0;
-  if (U[3].y < 0.5) {
-    Ur = (k - 1.0) * 0.68 + 0.32 * u;
-    ends = 1.0;
-    if (k < 0.5) { ends = ss(1.0, 0.72, -u); }
-    if (k > 1.5) { ends = ss(1.0, 0.72, u); }
-    u0 = -1.25 + 2.5 * t;
-    amp = ss(0.0, 0.1, t) * ss(1.0, 0.9, t);
-    hotU = (Ur - u0) / 0.32;
-    bandf = 12.0;
-    hzf = 28.0;
-  }
-  float lobe = (0.34 + 0.66 * gs(Ur, 0.62)) * ends * (1.0 + 0.04 * cos(TAU * t));
-  float hot = amp * gs(hotU, 0.16) * ends;
-  float down = exp(-below / 7.0) * (1.0 - step(16.5, below));
-  float lip = exp(-d / 0.8) * (lobe + 1.5 * hot) * down;
-  float cor = exp(-d / 6.0) * (0.8 * lobe + 0.8 * hot) * down;
-  float sides = ss(0.0, 24.0, X) * ss(cw, cw - 24.0, X);
-  float ab = 1.0 - step(0.0, Y);
-  float band = exp(-hp / bandf) * ab * (lobe + 0.5 * hot) * sides;
-  float hz = exp(-hp / hzf) * ab * lobe * sides;
-  L = lip * 6.0 * (0.5 * WHITE + 0.5 * ICESOFT) + cor * 1.5 * ICE + band * 0.38 * (0.6 * ICE + 0.4 * BLUE) + hz * 0.12 * (0.6 * BLUE + 0.4 * DEEP);
-  float f = 1.0;
-  if (pl > 0.0) { f = f * ss(-pl, 0.0, X); }
-  if (pr > 0.0) { f = f * ss(cw + pr, cw, X); }
-  return L * f;
 }
 `;
 
@@ -572,7 +494,7 @@ vec4 blurPass(vec2 fc) {
 }
 `;
 
-const KIND = { hero: HERO, loop: LOOP, en1: EN1, en2: EN2, end: END };
+const KIND = { hero: HERO, loop: LOOP, end: END };
 
 /** The shared GLSL subset to WGSL (see the head of this file for what the subset allows). */
 export function wgsl(src) {

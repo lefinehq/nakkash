@@ -73,7 +73,7 @@ export default component$(() => (
       <div class="sec-head">
         <Eyebrow icon="cpu" text="Engine" tt="lead" />
         <Title level={2} slug="one-rust-build">One Rust build</Title>
-        <p data-tt-in="follow">No runtime to install. The same engine runs natively and in the browser.</p>
+        <p data-tt-in="follow">No runtime to install. One binary checks, edits and renders.</p>
       </div>
       <Engine />
     </section>

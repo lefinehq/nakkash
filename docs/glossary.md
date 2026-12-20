@@ -1,4 +1,4 @@
-Status: Draft · 2026-11-15
+Status: Draft · 2026-12-20
 
 # Glossary
 
@@ -40,7 +40,7 @@ The words we use in nakkash, and what they mean.
 
 **IK.** Inverse kinematics: turning a chain of *bones* so its end lands on a target, instead of keying each turn. nakkash solves two-bone chains. See [D127](design/decisions/D127-bones-and-two-bone-ik-are-solved-before-layers-are-placed.md).
 
-**Jitter.** A modifier that adds a repeatable random shake.
+**Jitter.** A planned modifier that adds a repeatable random shake; not built yet.
 
 **Key.** One value of a property at one moment. Its curve says how the value eases to the next key.
 
@@ -50,7 +50,7 @@ The words we use in nakkash, and what they mean.
 
 **Matte.** Another layer whose transparency or brightness is used as a stencil.
 
-**Modifier.** A rule that adds motion without keyframes: jitter, loop, link or follow.
+**Modifier.** A rule that adds motion without keyframes. Built: a track's `repeat` and `@level`; designed: jitter, link and follow. See [Scene format](design/scene-format.md#modifiers).
 
 **Instance.** One `comp` layer's use of a composition. Several layers may show the same composition; each is an instance, and overrides change one alone.
 
@@ -74,7 +74,7 @@ The words we use in nakkash, and what they mean.
 
 **Reference.** A value written `"$id"`, which takes the value of slot `id`: of its own composition, else of the scene. `$$` writes a literal dollar. See [Scene format](design/scene-format.md#slots).
 
-**Repeat.** One layer that produces several numbered copies of an item, filled in from `data`.
+**Repeater.** A shape item that draws the items above it again as copies, each moved and optionally later by a `stagger`. See [D67](design/decisions/D067-a-repeater-copies-the-items-above-it-as-groups.md) and [D108](design/decisions/D108-a-repeater-copies-may-take-turns-in-time.md).
 
 **Role.** What a layer or slot does in a master, such as `headline` or `logo`. An edit may target it as `@headline`. See [Scene format](design/scene-format.md#roles).
 

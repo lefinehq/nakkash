@@ -8,7 +8,7 @@ When an AI agent makes a motion-graphics video today, it usually writes web code
 
 nakkash works on the scene itself:
 
-- **The scene is data.** A scene says what should happen ("five cards fade up, six frames apart"), not where every element is on every frame. The [example scene](../../examples/launch.json) that [Your first render](first-render.md) walks through is seven lines of JSON.
+- **The scene is data.** A scene says what should happen ("five cards fade up, six frames apart"), not where every element is on every frame. The [example scene](../../examples/launch.json) that [Your first render](first-render.md) walks through is eight lines of JSON.
 - **Edits are small.** `nakkash edit scene.json 'title fill=#FF0000'` changes one value and keeps the rest of the file as it was.
 - **Checks speak in numbers, not pictures.** `nakkash check` reports layers leaving the frame, text too faint or too brief to read, and flashing, each with the fix, so an agent never has to look at frames to find out.
 - **Rendering is native.** Layers are composited at float precision in the blending space the project uses (linear-light blending is planned), with true motion blur, and encoded straight to H.264, HEVC, ProRes or AV1.
@@ -61,7 +61,7 @@ cargo run -q -p nakkash-cli -- render examples/launch.json --out my-film/launch.
 
 A test runs these commands and holds this page to what they print, except the video line, which names the platform's codec.
 
-`render` writes `frame-00000.png` and on into a folder, one frame per processor thread at a time (`--threads N` draws on at most N, which also caps the memory a render takes); `--frame N` draws one, and with neither flag every frame is drawn. `--quality fast` trades float compositing for speed in previews.
+`render` writes `frame-00000.png` and on into a folder, frames and the rows of each frame sharing every thread, so one frame is drawn on all of them ([D75](../design/decisions/D075-a-frame-is-drawn-on-every-thread-of-its-render.md); `--threads N` draws on at most N, which also caps the memory a render takes); `--frame N` draws one, and with neither flag every frame is drawn. `--quality fast` trades float compositing for speed in previews.
 
 When `--out` is a video file (`.mp4` or `.mov`), the frames are encoded in order as they are drawn, with nothing else installed. `--codec` picks the codec: `h264` and `hevc` from the system's encoder on macOS, where H.264 is the default; `h264` on Linux after running `nakkash codecs fetch` ([D184](../design/decisions/D184-h-264-on-linux-from-a-fetched-library.md), with `nakkash codecs list` to inspect the cache); `prores` (ProRes 4444 with alpha, in a `.mov` file, for scenes with a clear background) on macOS; and `av1` compiled in on every platform. `--video-quality` sets what the file is for: `draft` to check timing, `web` to deliver (the default), `master` to edit or encode again. `--video-size 3MB` aims the file at a size, sound included, and `--video-bitrate 2.5M` at a bitrate; without them each quality holds noise such as grain under a ceiling of its own ([Rendering](../design/rendering.md#encoding)). `--timings` shows the `encode` step apart from drawing.
 

@@ -1,8 +1,8 @@
-Status: Draft · 2026-11-14
+Status: Draft · 2026-12-20
 
 # `.aep` import
 
-nakkash reads `.aep` projects itself, into a typed model that keeps everything it found: what it cannot decode yet stays in the model as an opaque value with its reason, and every chunk it passes over is counted in the import report ([D30](decisions/D030-read-aep-projects-directly.md)). Mapping the model into a scene comes later.
+nakkash reads `.aep` projects itself, into a typed model that keeps everything it found: what it cannot decode yet stays in the model as an opaque value with its reason, and every chunk it passes over is counted in the import report ([D30](decisions/D030-read-aep-projects-directly.md)). `nakkash import` then maps the model into a scene ([D32](decisions/D032-one-format-for-authored-and-imported-scenes.md), [D53](decisions/D053-a-mogrt-imports-as-its-project-with-its-controls-as-slots.md)) and prints what it mapped, defaulted, ignored or could not support ([Compatibility](../compatibility.md)).
 
 ```
 $ nakkash inspect Star.aep

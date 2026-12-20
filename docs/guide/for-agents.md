@@ -102,7 +102,7 @@ Results go to stdout and logs to stderr, so a script reads stdout as it is. `--l
 {"timestamp":"…","level":"INFO","fields":{"message":"running","command":"check","file":"scene.json"},"target":"nakkash"}
 ```
 
-`--json` prints data instead of text on `brief`, `batch`, `vary`, `import`, `export`, `slots`, `roles`, `compact` and `inspect`, and on `check` of a template's instance. `nakkash <command> --help` lists every option, as does the command line reference on the documentation site, which is generated from the same parser.
+`--json` prints data instead of text on `brief`, `batch`, `vary`, `import`, `export`, `slots`, `roles`, `compact`, `inspect`, `diff` and `trace`, and on `check` of a template's instance. `nakkash <command> --help` lists every option, as does the command line reference on the documentation site, which is generated from the same parser.
 
 ## Same scene, same frames
 
