@@ -9,6 +9,7 @@ import { Engine } from "~/components/site/engine";
 import { Showcase } from "~/components/site/showcase";
 import { START } from "~/content/site";
 import { TILE_D } from "~/brand";
+import { ClosingLight, ClosingRun } from "~/components/site/closing";
 
 /**
  * The home page, ported from the picked d2b preview (delight/d2b/index.html).
@@ -69,9 +70,11 @@ export default component$(() => (
       </div>
       <Engine />
     </section>
-    {/* The closing call. Trial, 2026-12-20 (removed once Fatih picks): ?cf=1|2|3 (root.tsx) picks Tailwind's ruled rows,
-        Zed's tile over a grid or Resend's large centred title, with the footer of the same take (components/site/footer.tsx,
-        the trial block at the end of styles/site.css). The horizon, the grid and the tile are each shown by one take. */}
+    {/* The closing call. Trial, 2026-12-20 (removed once Fatih picks): ?cf=1-6 (root.tsx) picks the take, with the footer
+        of the same take (components/site/footer.tsx, the trial blocks at the end of styles/site.css). Round 1: 1 Tailwind's
+        ruled rows, 2 Zed's tile over a grid, 3 Resend's large centred title. Round 2 (components/site/closing.tsx): 4 Reflect's
+        light rising under the call and cut by the footer, 5 Railway's world with the command in it, run by the engine,
+        6 Unicorn Studio's call over a giant lit wordmark. Each take shows only its own parts. */}
     <section class="sec end" id="start">
       <Horizon small />
       <div class="end-grid" aria-hidden="true" />
@@ -79,6 +82,7 @@ export default component$(() => (
         <rect class="tb" width="64" height="64" rx="16" />
         <path class="tg" d={TILE_D} />
       </svg>
+      <ClosingLight />
       <div class="sec-head">
         <Eyebrow icon="terminal-window" text="Start" tt="lead" />
         <Title level={2} slug="render-your-first-scene">Render your first scene</Title>
@@ -89,6 +93,7 @@ export default component$(() => (
           Your first render <Icon n="arrow-right" />
         </a>
       </div>
+      <ClosingRun />
     </section>
   </main>
 ));

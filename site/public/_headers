@@ -20,6 +20,10 @@
 /media/engine/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
   X-Content-Type-Options: nosniff
+# The closing call's trial light (round 2, 2026-12-20, content/light.ts): T2 renders from the Lué asset round and a still of
+# launch.json drawn by the engine. Their names carry no hash, so they are cached for a day and revalidated after.
+/media/light/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 /grain.png
   Cache-Control: public, max-age=604800
 /fonts/*

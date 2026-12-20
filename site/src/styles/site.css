@@ -533,3 +533,158 @@ main.home::before { content: ''; position: absolute; z-index: 0; inset: 0; point
   [data-cf="3"] .ft-say { grid-area: 3 / 1 / 4 / -1; padding: 16px 0 40px; }
   [data-cf="3"] .ft-col { grid-row: 4; margin-top: 0; }
 }
+/* ---------- trial round 2, 2026-12-20 (removed once Fatih picks): ?cf=4|5|6, three closings with a moment, each ported
+   from a reference site's end of page measured at 1440 (reports/nakkash-landing/cta-footer/refs2, round2/sheet.png). The parts
+   are components/site/closing.tsx (the call) and footer.tsx; the light assets are the T2 family (content/light.ts).
+     4 Reflect (reflect.app, a Lué Studio work): the call centred over a light that rises from under it (Reflect: a 2000 px
+       black-hole video, its crown cut by the footer's top hairline 324 px under the button). Ours: T2 "end", the render beam
+       out of a horizon, 2000 px wide, its horizon on the footer's line, its tip at the button. The footer: a 1128 px column,
+       80 px down, the brand left, three 211 px columns right, 14/20 type, 20 px steps; a soft light under its line.
+     5 Railway (railway.com): an 800 px framed world with the title at its top and a 720 px terminal in it holding the one
+       command, typed, with a block caret. Ours: T2 "hero" (a film frame eclipsing its light on a horizon) as the world; the
+       command runs in the engine and launch.json plays in the frame. The footer: a framed brand row, then the columns on a
+       six-up grid in a 1160 px column, 13/20 type.
+     6 Unicorn Studio (unicorn.studio): the call centred and large; the footer's brand left and 163 px columns right, then a
+       1368 x 323 canvas of the wordmark in relief, cut by the page's end. Ours: W22 lit from behind (behaviour/wordmark.js).
+   ---------- */
+.end-light, .end-world, .end-run, .ft-lit { display: none; }
+
+/* 4 Reflect: the call over the light */
+[data-cf="4"] main.home { padding-bottom: 0; }
+[data-cf="4"] main.home > .end { z-index: auto; padding-bottom: 330px; --lw: min(2000px, 139vw); }
+[data-cf="4"] .end > .sec-head, [data-cf="4"] .end > .hero-cta { position: relative; z-index: 1; }
+[data-cf="4"] .end .sec-head { margin-bottom: 36px; }
+[data-cf="4"] .end-light { display: block; position: absolute; z-index: 0; left: 50%; bottom: 0; width: var(--lw); translate: -50% 0; pointer-events: none;
+  /* the asset's box down to its horizon, plus the flare's lower half; the footer's line sits on the horizon */
+  height: calc(var(--lw) * 1100 / 2880 * var(--hz) + 3px); overflow: hidden; mix-blend-mode: screen;
+  background: var(--poster) 50% 0 / 100% auto no-repeat;
+  /* the beam's tip fades out under the line above the button, so the type above it stays on the dark */
+  -webkit-mask-image: linear-gradient(transparent 28%, #000 46%); mask-image: linear-gradient(transparent 28%, #000 46%); }
+[data-cf="4"] .end-light .el-v { position: absolute; left: 0; top: 0; width: 100%; height: auto; aspect-ratio: var(--ar); opacity: 0; transition: opacity .8s var(--ease); }
+[data-cf="4"] .end-light.is-live .el-v { opacity: 1; }
+/* the button stands in the beam's tip: its lower edge takes the light */
+[data-cf="4"] .end .btn.primary { box-shadow: inset 0 0 0 1px oklch(0.85 0.1 245 / .5), inset 0 .75px 0 rgb(255 255 255 / .4), inset 0 -8px 16px oklch(0.85 0.12 235 / .5), 0 10px 40px -6px var(--h-30), 0 0 0 1px var(--h-12); }
+/* the seams' rails fade before the light, as take 3's do before its wordmark */
+[data-cf="4"] main.home::before { -webkit-mask-image: linear-gradient(transparent, #000 160px, #000 calc(100% - 640px), transparent calc(100% - 300px)); mask-image: linear-gradient(transparent, #000 160px, #000 calc(100% - 640px), transparent calc(100% - 300px)); }
+/* 4 Reflect: the footer */
+[data-cf="4"] .foot { background: radial-gradient(50% 44% at 50% 0%, oklch(0.86 0.08 245 / .085), oklch(0.86 0.08 245 / 0)); }
+[data-cf="4"] .ft { max-width: 1176px; grid-template-columns: minmax(0, 1fr) repeat(3, 211px); grid-template-rows: auto 1fr; padding-top: 80px; padding-bottom: 96px; }
+[data-cf="4"] .ft-logo { grid-area: 1 / 1; }
+[data-cf="4"] .ft-say { grid-area: 2 / 1; align-self: end; }
+[data-cf="4"] .ft-col { grid-row: 1 / 3; }
+[data-cf="4"] .ft-h { font-weight: 500; }
+[data-cf="4"] .ft-col ul { margin-top: 20px; gap: 20px; }
+[data-cf="4"] .ft-col li { line-height: 20px; }
+
+/* 5 Railway: the world, the call at its top, the prompt in it */
+[data-cf="5"] main.home { padding-bottom: 0; }
+[data-cf="5"] .end { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 984px; padding: 176px 0 94px; --wt: 120px; --wh: 800px; }
+[data-cf="5"] .end .eyebrow { display: none; }
+[data-cf="5"] .end .sec-head { margin-bottom: 0; position: relative; z-index: 1; }
+[data-cf="5"] .end .sec-head .tt { margin-top: 0; }
+[data-cf="5"] .end .sec-head > p { color: var(--ink); } /* Railway's subtitle is white; on the world's glow it needs to be */
+[data-cf="5"] .end-world { display: block; position: absolute; z-index: 0; left: 0; right: 0; top: var(--wt); height: var(--wh); border-radius: var(--r-win); overflow: hidden; background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--line); isolation: isolate; }
+[data-cf="5"] .ew-img { position: absolute; z-index: -1; left: 50%; top: 0; height: 100%; aspect-ratio: var(--ar); translate: -50% 0; background: var(--poster) 0 0 / 100% 100% no-repeat; }
+/* the film frame's face, measured on the render: launch.json plays in it */
+[data-cf="5"] .ew-face { position: absolute; left: calc(var(--fl) * 100%); top: calc(var(--ft) * 100%); width: calc((var(--fr) - var(--fl)) * 100%); height: calc((var(--fb) - var(--ft)) * 100%);
+  border-radius: 3.6% / 6.4%; overflow: hidden; background: var(--still) 50% 50% / cover no-repeat; transition: box-shadow 1s var(--ease); }
+[data-cf="5"] .ew-film { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity .7s var(--ease); }
+[data-cf="5"] .run-armed .ew-face { background: none; }
+[data-cf="5"] .run-lit .ew-film { opacity: 1; }
+[data-cf="5"] .run-lit .ew-face { box-shadow: 0 0 0 1px var(--h-30), 0 0 80px -12px var(--h-30); }
+[data-cf="5"] .run-still .ew-face { background: var(--still) 50% 50% / cover no-repeat; }
+[data-cf="5"] .end .hero-cta { grid-row: 3; grid-column: 1; justify-self: center; align-self: start; width: min(720px, 100%); padding: 0 24px; justify-content: flex-end; margin-top: 23px; position: relative; z-index: 2; pointer-events: none; }
+[data-cf="5"] .end .hero-cta .btn { pointer-events: auto; }
+[data-cf="5"] .end .hero-cta .btn { height: 32px; padding: 0 12px; }
+/* the terminal: Railway's 720 px window, 24 px in, a tab, the line in 18 px mono and the block caret */
+[data-cf="5"] .end-run { display: block; grid-row: 3; grid-column: 1; justify-self: center; position: relative; z-index: 1; width: min(720px, 100%); padding: 24px; border-radius: 12px;
+  background: rgb(10 10 11 / .9); box-shadow: inset 0 0 0 1px var(--line), var(--lip), 0 30px 60px -24px rgb(0 0 0 / .7); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+.term.end-run .er-bar { display: flex; align-items: center; height: 30px; }
+.term.end-run .er-tab { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border-radius: 8px; font: 500 12px/16px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink);
+  background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line); }
+.term.end-run .er-copy { position: absolute; right: 20px; bottom: 20px; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; color: var(--ink-3); transition: color var(--t-light) var(--ease), background-color var(--t-light) var(--ease); }
+.term.end-run .er-copy:hover { color: var(--ink); background: var(--fill-2); }
+.term.end-run .er-copy .ic { font-size: 18px; } .term.end-run .er-copy .ic-ok { display: none; } .term.end-run .er-copy.is-done .ic-ok { display: block; } .term.end-run .er-copy.is-done .ic-cp { display: none; }
+.term.end-run .er-out { position: relative; margin: 28px 40px 0 0; font: 400 18px/27px var(--mono); font-variant-ligatures: none; color: var(--ink); white-space: normal; --k: 999; }
+.term.end-run .er-in { display: block; white-space: pre; }
+.term.end-run .er-in .tk-p { color: var(--ink-3); } .term.end-run .er-in .tk-c { color: var(--acc); }
+.term.end-run .er-res { display: block; margin-top: 6px; font-size: 14px; line-height: 22px; color: var(--ink-2); transition: opacity .6s var(--ease); }
+.run-armed .term.end-run .er-in { clip-path: inset(-4px calc(100% - var(--k) * 1ch) -4px 0); }
+.run-armed:not(.run-done) .term.end-run .er-res { opacity: 0; }
+.run-armed .term.end-run .er-out::after { content: ''; position: absolute; left: calc(var(--k) * 1ch); top: 3px; width: .62ch; height: 21px; border-radius: 1px; background: var(--acc); animation: er-blink 1.06s steps(1) infinite; }
+.run-go:not(.run-done) .term.end-run .er-out::after { animation: none; opacity: .55; }
+.run-done .term.end-run .er-out::after { display: none; }
+@keyframes er-blink { 50% { opacity: 0; } }
+/* takes 5 and 6: the seams' rails fade out under the call instead of stopping on nothing */
+[data-cf="5"] main.home::before, [data-cf="6"] main.home::before { -webkit-mask-image: linear-gradient(transparent, #000 160px, #000 calc(100% - 320px), transparent); mask-image: linear-gradient(transparent, #000 160px, #000 calc(100% - 320px), transparent); }
+/* 5 Railway: the footer */
+[data-cf="5"] .ft { max-width: 1208px; grid-template-columns: repeat(6, minmax(0, 1fr)); column-gap: 24px; padding-top: 64px; padding-bottom: 96px; }
+[data-cf="5"] .ft::after { content: ''; grid-area: 1 / 1 / 2 / -1; position: relative; z-index: 0; height: 78px; border-radius: 12px; background: var(--fill); box-shadow: inset 0 0 0 1px var(--line), var(--lip); }
+[data-cf="5"] .ft-say { grid-area: 1 / 1 / 2 / 5; align-self: center; padding-left: 29px; color: var(--ink); }
+[data-cf="5"] .ft-logo { grid-area: 1 / 5 / 2 / 7; justify-self: end; align-self: center; padding-right: 22px; }
+[data-cf="5"] .ft-col { grid-row: 2; grid-column: span 2; margin-top: 96px; }
+[data-cf="5"] .ft-h { font-size: 13px; font-weight: 500; color: var(--ink-2); }
+[data-cf="5"] .ft-col ul { margin-top: 12px; gap: 8px; }
+[data-cf="5"] .ft-col li { line-height: 26px; } [data-cf="5"] .ft-col a { font-size: 13px; color: var(--ink-3); } [data-cf="5"] .ft-col a:hover { color: var(--ink); }
+
+/* 6 Unicorn Studio: the call, large */
+[data-cf="6"] .end { padding-bottom: 196px; }
+[data-cf="6"] .end .eyebrow { display: none; }
+[data-cf="6"] .end .tt { --cap: calc(var(--fs-h1) * .71 * 1.2); margin-top: 0; }
+[data-cf="6"] .end .hero-cta { margin-top: 36px; }
+/* 6 Unicorn Studio: the footer, then the wordmark in relief */
+[data-cf="6"] .foot { box-shadow: none; overflow: clip; }
+[data-cf="6"] .ft { max-width: 1364px; grid-template-columns: minmax(0, 1fr) repeat(3, 163px); column-gap: 54px; grid-template-rows: auto auto 1fr auto; }
+[data-cf="6"] .ft-logo { grid-area: 1 / 1; }
+[data-cf="6"] .ft-say { grid-area: 2 / 1; padding-top: 22px; font-size: 13px; }
+[data-cf="6"] .ft-col { grid-row: 1 / 4; }
+[data-cf="6"] .ft-h { font-weight: 600; }
+[data-cf="6"] .ft-col ul { margin-top: 22px; gap: 12px; }
+[data-cf="6"] .ft-col li { line-height: 17px; }
+[data-cf="6"] .ft-col a { color: var(--ink-2); } [data-cf="6"] .ft-col a:hover { color: var(--ink); }
+[data-cf="6"] .ft-mark { display: block; grid-area: 4 / 1 / 5 / -1; justify-self: center; position: relative; width: min(1368px, 100vw - 32px); aspect-ratio: 1368 / 323; margin-top: 36px; overflow: hidden; }
+[data-cf="6"] .ft-lit { display: block; position: absolute; inset: 0; width: 100%; height: 100%; mix-blend-mode: screen; }
+/* the fallback, and the first paint before the light draws: the same word, at the same place (wordmark.js FILL, TOP) */
+[data-cf="6"] .ft-mark svg { position: absolute; left: 1%; top: 42%; width: 98%; height: auto; fill: rgb(255 255 255 / .05); filter: drop-shadow(0 -1px 0 var(--h-30)); }
+[data-cf="6"] .ft-mark.wm-gpu svg { visibility: hidden; }
+[data-cf="6"] .ft-mark:not(.wm-gpu) .ft-lit { visibility: hidden; }
+
+/* round 2 at 1024 and 390 */
+@media (max-width: 1100px) {
+  [data-cf="4"] .ft { grid-template-columns: minmax(0, 1fr) repeat(3, 180px); }
+  [data-cf="6"] .ft { grid-template-columns: minmax(0, 1fr) repeat(3, 150px); column-gap: 32px; }
+}
+@media (max-width: 760px) {
+  [data-cf="4"] main.home > .end { padding-bottom: 210px; --lw: 1060px; }
+  [data-cf="4"] .end .sec-head { margin-bottom: 28px; }
+  [data-cf="4"] .ft { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 16px; grid-template-rows: auto auto auto; padding-top: 56px; padding-bottom: 64px; }
+  [data-cf="4"] .ft-logo { grid-area: 1 / 1 / 2 / -1; }
+  [data-cf="4"] .ft-say { grid-area: 2 / 1 / 3 / -1; padding: 16px 0 40px; }
+  [data-cf="4"] .ft-col { grid-row: 3; }
+  [data-cf="4"] .ft-col ul { gap: 14px; margin-top: 16px; }
+  [data-cf="5"] .end { min-height: 0; padding: 112px 12px 40px; --wt: 84px; --wh: auto; }
+  [data-cf="5"] .end-world { bottom: 0; height: auto; }
+  /* the frame stands just over the terminal: the image is anchored to the panel's foot (terminal 40 px up, ~170 px tall) */
+  [data-cf="5"] .ew-img { height: 540px; top: auto; bottom: 96px; -webkit-mask-image: linear-gradient(#000 80%, transparent); mask-image: linear-gradient(#000 80%, transparent); }
+  [data-cf="5"] .end .sec-head { margin-bottom: 0; }
+  [data-cf="5"] .end .hero-cta { grid-row: 2; width: auto; padding: 0; justify-content: center; margin: 20px 0 0; }
+  [data-cf="5"] .end .hero-cta .btn { height: 40px; padding: 0 16px; }
+  [data-cf="5"] .end > .end-run { grid-row: 3; margin-top: 252px; padding: 16px; }
+  .term.end-run .er-out { margin: 18px 0 0; font-size: 12px; line-height: 18px; }
+  .run-armed .term.end-run .er-out::after { top: 2px; height: 14px; }
+  .term.end-run .er-res { font-size: 12px; line-height: 18px; }
+  .term.end-run .er-copy { right: 12px; bottom: auto; top: 15px; }
+  [data-cf="5"] .ft { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 16px; padding-top: 40px; padding-bottom: 64px; }
+  [data-cf="5"] .ft::after { height: auto; min-height: 78px; }
+  [data-cf="5"] .ft-say { grid-area: 1 / 1 / 2 / 3; padding: 16px 0 16px 16px; }
+  [data-cf="5"] .ft-logo { grid-area: 1 / 3 / 2 / 4; padding-right: 14px; }
+  [data-cf="5"] .ft-logo .lockup .word { display: none; }
+  [data-cf="5"] .ft-col { grid-column: span 1; margin-top: 40px; }
+  [data-cf="6"] .end { padding-bottom: 120px; }
+  [data-cf="6"] .ft { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 16px; grid-template-rows: auto auto auto auto; }
+  [data-cf="6"] .ft-logo { grid-area: 1 / 1 / 2 / -1; }
+  [data-cf="6"] .ft-say { grid-area: 2 / 1 / 3 / -1; padding: 14px 0 36px; }
+  [data-cf="6"] .ft-col { grid-row: 3; }
+  [data-cf="6"] .ft-mark { grid-area: 4 / 1 / 5 / -1; width: calc(100vw - 16px); margin-top: 40px; }
+}

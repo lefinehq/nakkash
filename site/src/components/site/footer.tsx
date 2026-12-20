@@ -1,13 +1,21 @@
+import { component$, useSignal, useVisibleTask$ } from "@builder.io/qwik";
 import { FOOT_LOCKUP, WORD_D, WORD_VB } from "~/brand";
 import { CHANGELOG, GITHUB, START, SHOWCASE } from "~/content/site";
 
 /**
- * The footer. Trial, 2026-12-20 (removed once Fatih picks): three takes on one markup, ported from reference sites
- * (reports/nakkash-landing/cta-footer/refs), switched by `?cf=1|2|3` (root.tsx sets `data-cf`, default 1):
+ * The footer. Trial, 2026-12-20 (removed once Fatih picks): six takes on one markup, ported from reference sites
+ * (reports/nakkash-landing/cta-footer/refs, refs2), switched by `?cf=1-6` (root.tsx sets `data-cf`, default 1):
  *   1 Tailwind (tailwindcss.com): the seam lattice closes the page; link columns between hatched gutters, a base row.
  *   2 Zed (zed.dev): a ruled grid in the column frame, the brand cell first, a giant outlined wordmark on hatching last.
  *   3 Resend (resend.com): a giant wordmark cut by the footer's top hairline, a light under the cut, columns to the right.
- * One set of links for all three (the landing's word budget, scripts/check-design.mjs); the takes only place them.
+ * Round 2 (`?cf=4|5|6`, reports/nakkash-landing/cta-footer/round2):
+ *   4 Reflect (reflect.app, a Lué Studio work): the call's light is cut by the footer's top hairline; under it a soft light,
+ *     the brand left and three 211 px link columns right in a 1128 px column, 80 px down.
+ *   5 Railway (railway.com): a 1160 px column on a six-up grid: a framed brand row, then the link columns, 64 px from a hairline.
+ *   6 Unicorn Studio (unicorn.studio): the brand left, the columns right, then a giant wordmark in relief across the page,
+ *     cut by the page's end and lit from behind by a moving light (behaviour/wordmark.js: WebGPU, else WebGL2, else the
+ *     SVG below in CSS).
+ * One set of links for all the takes (the landing's word budget, scripts/check-design.mjs); the takes only place them.
  * Every link leads somewhere real: the home page's sections, guide and reference pages, the repository.
  */
 const COLS: { name: string; links: [string, string][] }[] = [
@@ -16,7 +24,15 @@ const COLS: { name: string; links: [string, string][] }[] = [
   { name: "Reference", links: [["Command line", "/docs/reference/cli/"], ["Scene format", "/docs/design/scene-format/"], ["Changelog", CHANGELOG], ["GitHub", GITHUB]] },
 ];
 
-export const SiteFooter = () => (
+export const SiteFooter = component$(() => {
+  const mark = useSignal<HTMLElement>();
+  // eslint-disable-next-line qwik/no-use-visible-task -- take 6 lights the wordmark on a canvas once it is seen.
+  useVisibleTask$(async () => {
+    if (!mark.value || document.documentElement.dataset.cf !== "6") return;
+    const { wireWordmark } = await import("~/behaviour/wordmark.js");
+    wireWordmark(mark.value, WORD_VB, WORD_D);
+  });
+  return (
   <footer class="foot" id="foot">
     <div class="ft">
       <a class="ft-logo" href="/" aria-label="nakkash home">
@@ -35,8 +51,9 @@ export const SiteFooter = () => (
           </ul>
         </nav>
       ))}
-      {/* the giant wordmark (takes 2 and 3): the brand's W22, outlined or filled by CSS; decoration, the logo link names the site */}
-      <div class="ft-mark" aria-hidden="true">
+      {/* the giant wordmark (takes 2, 3 and 6): the brand's W22, outlined or filled by CSS; decoration, the logo link names the site */}
+      <div class="ft-mark" aria-hidden="true" ref={mark}>
+        <canvas class="ft-lit" />
         <svg viewBox={WORD_VB} preserveAspectRatio="xMidYMin meet">
           {WORD_D.map((d) => (
             <path key={d} d={d} />
@@ -45,4 +62,5 @@ export const SiteFooter = () => (
       </div>
     </div>
   </footer>
-);
+  );
+});
