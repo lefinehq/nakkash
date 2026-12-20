@@ -236,9 +236,12 @@ fn count(
         if !crate::render::draws_children_alone(layer, floats)
             || drawn_alone(&layer.children, ids, seen)
         {
-            // The moments of a shutter are drawn with float colours at
-            // either quality ([`Layer::shutter`]).
-            inner.push((&layer.children, floats || layer.shutter));
+            // The moments of a shutter and the body of a finished layer are
+            // drawn with float colours at either quality ([`Layer::shutter`]).
+            inner.push((
+                &layer.children,
+                floats || layer.shutter || !layer.finishes.is_empty(),
+            ));
         }
         for (nodes, floats) in inner {
             count(nodes, floats, ids, left, seen);

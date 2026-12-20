@@ -7,6 +7,7 @@ use vello_cpu::kurbo::{Affine, Rect, Shape};
 
 use super::*;
 use crate::blend::BlendMode;
+use crate::effect::{Effect, ParamValue};
 use crate::list::{Finish, Frame, Layer, Matte, MatteMode, Node, PathDraw, Projection};
 use crate::render::{Quality, RenderOptions, render_with};
 use crate::style::{Color, DrawStyle, FillRule, Paint};
@@ -499,4 +500,63 @@ fn gradient_overlay_spans_landed_bounds_and_preserves_alpha() {
     assert!(bottom[0] > 200 && bottom[2] < 50, "bottom={bottom:?}");
     assert!(top[2] > 200 && top[0] < 50, "top={top:?}");
     assert_eq!(outside, [255, 255, 255, 255]);
+}
+
+#[test]
+fn finished_layer_with_pixel_children_keeps_stable_identities_across_reuse() {
+    let blur = Effect::new("gaussian-blur", &[("blurriness", ParamValue::Number(2.0))])
+        .expect("gaussian-blur");
+    let blurred_rect = |rect: Rect, color: Color| {
+        let mut child = Layer::new(vec![fill_rect(rect, color)]);
+        child.effects = vec![blur.clone()];
+        Node::Layer(child)
+    };
+    let mut finished = Layer::new(vec![
+        blurred_rect(
+            Rect::new(4.0, 4.0, 24.0, 24.0),
+            Color::rgba(1.0, 0.0, 0.0, 1.0),
+        ),
+        blurred_rect(
+            Rect::new(36.0, 4.0, 56.0, 24.0),
+            Color::rgba(0.0, 0.0, 1.0, 1.0),
+        ),
+    ]);
+    finished.finishes = vec![Finish::Shadow(ShadowFinish {
+        distance: 2.0,
+        size: 1.0,
+        opacity: 0.5,
+        ..default_shadow()
+    })];
+    let outer = Layer::new(vec![Node::Layer(finished)]);
+    let mut matted = Layer::new(vec![fill_rect(
+        Rect::new(0.0, 0.0, 60.0, 30.0),
+        Color::rgba(0.0, 1.0, 0.0, 1.0),
+    )]);
+    matted.matte = Some(Matte {
+        source: Box::new(Node::Layer(outer.clone())),
+        mode: MatteMode::Alpha,
+    });
+    let frame = Frame {
+        background: Some(Color::BLACK),
+        nodes: vec![Node::Layer(outer), Node::Layer(matted)],
+        ..Frame::default()
+    };
+    for quality in [Quality::Precise, Quality::Fast] {
+        let options = RenderOptions {
+            quality,
+            ..RenderOptions::GOLDEN
+        };
+        let first = render_with(&frame, 60, 30, options).expect("renders");
+        let left = pixel_at(&first, 14, 14);
+        let right = pixel_at(&first, 46, 14);
+        assert!(left[1] > 200 && left[0] < 30, "{quality:?} left={left:?}");
+        assert!(
+            right[1] > 200 && right[2] < 30,
+            "{quality:?} right={right:?}"
+        );
+        for _ in 0..4 {
+            let next = render_with(&frame, 60, 30, options).expect("renders");
+            assert_eq!(first.pixels(), next.pixels(), "{quality:?} must be stable");
+        }
+    }
 }

@@ -1,0 +1,37 @@
+{
+  "schema": "nakkash.Case.1",
+  "status": "fixed",
+  "predicate": {
+    "relation": {
+      "name": "edit-inverse"
+    }
+  },
+  "frames": [
+    15
+  ],
+  "signature": "relation edit-inverse",
+  "note": "found by the fuzz loop in case 480",
+  "reduction": {
+    "tests": 298,
+    "cached": 276,
+    "refused": 0,
+    "slipped": 0,
+    "unresolved": 6,
+    "rounds": 4,
+    "before": {
+      "nodes": 113,
+      "fields": 82,
+      "bytes": 3550
+    },
+    "after": {
+      "nodes": 8,
+      "fields": 6,
+      "bytes": 400
+    },
+    "frames": [
+      3,
+      1
+    ],
+    "seconds": 192.37276715
+  }
+}

@@ -1,0 +1,10 @@
+{"nakkash":1,"dur":"8f",
+"comps":{
+"w0":{"size":"72x224","dur":"16f",
+"layers":[
+{"id":"l1","text":"naïve Привет fox","animate":[{"animator":[],"scale":[1.76,-0.78],"stroke":"#FFFFFF","stroke-width":1,"blur":[1,2],"seed":1,"line-anchor":0,"by":"char"}],"finish":[{"shadow":1}]}
+]}},
+"layers":[
+{"id":"l1","comp":"w0"},
+{"id":"l3","rect":"48x50","hidden":false,"matte":"l1 alpha"}
+]}

@@ -451,14 +451,12 @@ impl Layer {
         }
     }
 
-    /// Whether drawing it needs a buffer of its own.
-    pub fn is_isolated(&self) -> bool {
+    /// Whether drawing the layer's body (at full opacity, normal blend, and
+    /// without its finishes) needs a buffer of its own.
+    pub(crate) fn is_body_isolated(&self) -> bool {
         self.isolate
-            || self.opacity < 1.0
-            || self.blend != BlendMode::Normal
             || self.clip.is_some()
             || !self.effects.is_empty()
-            || !self.finishes.is_empty()
             || !self.masks.is_empty()
             || !self.motion.is_empty()
             || self.shutter
@@ -469,6 +467,14 @@ impl Layer {
                 .children
                 .iter()
                 .any(|child| matches!(child, Node::Layer(layer) if layer.adjust))
+    }
+
+    /// Whether drawing it needs a buffer of its own.
+    pub fn is_isolated(&self) -> bool {
+        self.opacity < 1.0
+            || self.blend != BlendMode::Normal
+            || !self.finishes.is_empty()
+            || self.is_body_isolated()
     }
 }
 

@@ -182,3 +182,39 @@ fn children_of_layers_drawn_alone_are_counted_by_what_they_draw() {
         Some(&3)
     );
 }
+
+#[test]
+fn finished_layer_children_are_counted_as_floated_at_fast_quality() {
+    use crate::list::{Finish, ShadowFinish};
+    let blur = Effect::new("gaussian-blur", &[("blurriness", ParamValue::Number(2.0))])
+        .expect("a known effect");
+    let fill = Effect::new("fill", &[]).expect("a known effect");
+    let mut grandchild = Layer::new(vec![square(2.0, Color::WHITE)]);
+    grandchild.effects = vec![blur];
+    let mut child = Layer::new(vec![Node::Layer(grandchild)]);
+    child.effects = vec![fill];
+    let finished = || {
+        let mut layer = Layer::new(vec![Node::Layer(child.clone())]);
+        layer.finishes = vec![Finish::Shadow(ShadowFinish {
+            color: Color::BLACK,
+            opacity: 1.0,
+            direction: 150.0,
+            distance: 0.0,
+            size: 0.0,
+            spread: 0.0,
+            noise: 0.0,
+            mode: crate::blend::BlendMode::Normal,
+            knockout: true,
+        })];
+        Node::Layer(layer)
+    };
+    assert!(!crate::render::draws_children_alone(&child, false));
+    assert!(crate::render::draws_children_alone(&child, true));
+    let nodes = [finished(), finished()];
+    let reads = Reads::of(&nodes, false);
+    let mut ids = Identities::default();
+    assert_eq!(
+        locked(&reads.left).get(&ids.list(&child.children)),
+        Some(&2)
+    );
+}
