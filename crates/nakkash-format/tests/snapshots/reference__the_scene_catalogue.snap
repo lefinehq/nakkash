@@ -3444,6 +3444,95 @@ expression: text
       "timed": false
     },
     {
+      "name": "hex-tile",
+      "role": "effect",
+      "doc": "tiles or folds the layer across a regular hexagonal lattice about `center`",
+      "primary": {
+        "property": "radius"
+      },
+      "properties": [
+        {
+          "name": "radius",
+          "type": "number",
+          "rest": {
+            "value": "100"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            5000.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the circumradius of each hexagonal tile, in px"
+        },
+        {
+          "name": "center",
+          "type": "point",
+          "rest": {
+            "value": "0,0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "the centre of the hexagonal lattice, in px of the layer"
+        },
+        {
+          "name": "rotation",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": null,
+          "broadcast": false,
+          "spatial": false,
+          "doc": "how far the hexagonal lattice rotates, in degrees"
+        },
+        {
+          "name": "smearing",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            0.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "edge feathering across tile seams, 0 to 1"
+        }
+      ],
+      "settings": [
+        {
+          "name": "render",
+          "choices": [
+            "tile",
+            "fold-aligned",
+            "fold-seamlessly"
+          ],
+          "default": "tile",
+          "doc": "whether hexagonal tiles repeat directly or mirror across tile boundaries"
+        },
+        {
+          "name": "lock-center",
+          "choices": [
+            "off",
+            "on"
+          ],
+          "default": "off",
+          "doc": "whether the centre hexagon stays unrotated"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "bender",
       "role": "effect",
       "doc": "bends a layer sideways perpendicular to the spine between `base` and `top`",

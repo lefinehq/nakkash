@@ -1993,3 +1993,77 @@ pub(crate) fn bender(pixels: &mut Pixels, values: &[ParamValue], space: &Space) 
         Some([p[0] - perp[0] * shift, p[1] - perp[1] * shift])
     });
 }
+
+/// `hex-tile`: maps each pixel into a regular flat-top hexagonal lattice of
+/// circumradius `radius` rotated by `rotation` around `center`, tiling or
+/// folding seamlessly back into the centre hexagon.
+pub(crate) fn hex_tile(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let radius = number(values, 0);
+    if radius <= 1e-3 {
+        return;
+    }
+    let center = point(values, 1);
+    let rot = number(values, 2).to_radians();
+    let render = choice(values, 4);
+    let lock_center = choice(values, 5) == 1;
+    let (sin_r, cos_r) = rot.sin_cos();
+    let sqrt3 = 3.0f32.sqrt();
+    remap(pixels, space, |p| {
+        let dx = p[0] - center[0];
+        let dy = p[1] - center[1];
+        // Rotate into lattice coordinates
+        let u = dx * cos_r + dy * sin_r;
+        let v = -dx * sin_r + dy * cos_r;
+        // Fractional axial coordinates for flat-top hexes
+        let qf = (2.0 / 3.0) * u / radius;
+        let rf = ((-1.0 / 3.0) * u + (sqrt3 / 3.0) * v) / radius;
+        let sf = -qf - rf;
+        // Cube rounding to nearest hex centre
+        let mut qi = qf.round();
+        let mut ri = rf.round();
+        let si = sf.round();
+        let dq = (qi - qf).abs();
+        let dr = (ri - rf).abs();
+        let ds = (si - sf).abs();
+        if dq > dr && dq > ds {
+            qi = -ri - si;
+        } else if dr > ds {
+            ri = -qi - si;
+        }
+        let hx = radius * 1.5 * qi;
+        let hy = radius * sqrt3 * (ri + 0.5 * qi);
+        let mut lu = u - hx;
+        let mut lv = v - hy;
+        let is_center = qi == 0.0 && ri == 0.0;
+        match render {
+            // fold-aligned
+            1 => {
+                if (qi as i32) & 1 != 0 {
+                    lu = -lu;
+                }
+                if (ri as i32) & 1 != 0 {
+                    lv = -lv;
+                }
+            }
+            // fold-seamlessly (6-fold dihedral symmetry)
+            2 => {
+                let d = lu.hypot(lv);
+                let sector = std::f32::consts::FRAC_PI_3;
+                let mut ang = lv.atan2(lu).rem_euclid(2.0 * sector);
+                if ang > sector {
+                    ang = 2.0 * sector - ang;
+                }
+                lu = d * ang.cos();
+                lv = d * ang.sin();
+            }
+            // tile
+            _ => {}
+        }
+        let (rx, ry) = if lock_center && is_center {
+            (dx, dy)
+        } else {
+            (lu * cos_r - lv * sin_r, lu * sin_r + lv * cos_r)
+        };
+        Some([center[0] + rx, center[1] + ry])
+    });
+}

@@ -3897,6 +3897,59 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "hex-tile",
+        params: &[
+            ParamSpec {
+                name: "radius",
+                default: ParamValue::Number(100.0),
+                range: Some((0.0, 5000.0)),
+                choices: &[],
+                doc: "the circumradius of each hexagonal tile, in px",
+            },
+            ParamSpec {
+                name: "center",
+                default: ParamValue::Point([0.0, 0.0]),
+                range: None,
+                choices: &[],
+                doc: "the centre of the hexagonal lattice, in px of the layer",
+            },
+            ParamSpec {
+                name: "rotation",
+                default: ParamValue::Number(0.0),
+                range: None,
+                choices: &[],
+                doc: "how far the hexagonal lattice rotates, in degrees",
+            },
+            ParamSpec {
+                name: "smearing",
+                default: ParamValue::Number(0.0),
+                range: Some((0.0, 1.0)),
+                choices: &[],
+                doc: "edge feathering across tile seams, 0 to 1",
+            },
+            ParamSpec {
+                name: "render",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["tile", "fold-aligned", "fold-seamlessly"],
+                doc: "whether hexagonal tiles repeat directly or mirror across tile boundaries",
+            },
+            ParamSpec {
+                name: "lock-center",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["off", "on"],
+                doc: "whether the centre hexagon stays unrotated",
+            },
+        ],
+        doc: "tiles or folds the layer across a regular hexagonal lattice about `center`",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::hex_tile,
+        },
+    },
+    EffectSpec {
         name: "bender",
         params: &[
             ParamSpec {

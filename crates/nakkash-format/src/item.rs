@@ -3289,6 +3289,38 @@ pub static LIGHT_SWEEP: Registry = Registry {
     ],
 };
 
+/// The properties of `hex-tile`.
+pub static HEX_TILE: Registry = Registry {
+    kind: "hex-tile",
+    rows: &[
+        number(
+            "radius",
+            100.0,
+            Some((0.0, 5000.0)),
+            "the circumradius of each hexagonal tile, in px",
+        ),
+        point(
+            "center",
+            [0.0, 0.0],
+            &[],
+            false,
+            "the centre of the hexagonal lattice, in px of the layer",
+        ),
+        number(
+            "rotation",
+            0.0,
+            None,
+            "how far the hexagonal lattice rotates, in degrees",
+        ),
+        number(
+            "smearing",
+            0.0,
+            Some((0.0, 1.0)),
+            "edge feathering across tile seams, 0 to 1",
+        ),
+    ],
+};
+
 /// The properties of `bender`.
 pub static BENDER: Registry = Registry {
     kind: "bender",
@@ -4558,7 +4590,7 @@ pub static SHAPES: [ItemKind; 16] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 93] = [
+pub static EFFECTS: [ItemKind; 94] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -4832,6 +4864,31 @@ pub static EFFECTS: [ItemKind; 93] = [
         pivots: None,
         timed: false,
         doc: "brightens or darkens the levels and moves them from or towards mid grey",
+    },
+    ItemKind {
+        name: "hex-tile",
+        role: Role::Effect,
+        registry: &HEX_TILE,
+        primary: Primary::Property("radius"),
+        settings: &[
+            SettingSpec {
+                name: "render",
+                choices: &["tile", "fold-aligned", "fold-seamlessly"],
+                default: "tile",
+                doc: "whether hexagonal tiles repeat directly or mirror across tile boundaries",
+            },
+            SettingSpec {
+                name: "lock-center",
+                choices: &["off", "on"],
+                default: "off",
+                doc: "whether the centre hexagon stays unrotated",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "tiles or folds the layer across a regular hexagonal lattice about `center`",
     },
     ItemKind {
         name: "bender",

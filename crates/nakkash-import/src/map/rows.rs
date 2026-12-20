@@ -959,6 +959,11 @@ const LENS_FIELDS: &[(i64, &str)] = &[(1, "horizontal"), (2, "vertical"), (3, "d
 const LENS_GROWTHS: &[(i64, &str)] = &[(1, "off"), (2, "2x"), (3, "4x")];
 const GRID_SIZES: &[(i64, &str)] = &[(1, "corner"), (2, "width"), (3, "width-height")];
 const GRID_DRAWS: &[(i64, &str)] = &[(0, "lines"), (1, "cells")];
+const HEX_RENDER: &[(i64, &str)] = &[
+    (1, "tile"),
+    (2, "fold-aligned"),
+    (3, "fold-seamlessly"),
+];
 const BENDER_CURVES: &[(i64, &str)] = &[
     (1, "bend"),
     (2, "marilyn"),
@@ -6540,6 +6545,53 @@ pub(super) static KINDS: &[Kind] = &[
             on: checked,
             off_rows: &TURBULENT_NOISE_APART,
         }),
+    },
+    Kind {
+        match_name: "CS HexTile",
+        item: "hex-tile",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "CS HexTile-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "CS HexTile-0001",
+                To::Setting("render", HEX_RENDER),
+                Number,
+                Absent,
+            ),
+            row("CS HexTile-0002", To::Prop("radius"), Number, Parameter),
+            row(
+                "CS HexTile-0003",
+                To::Prop("center"),
+                Point,
+                SourceCentre,
+            ),
+            row(
+                "CS HexTile-0004",
+                To::Setting("lock-center", ON_OFF),
+                Number,
+                Absent,
+            ),
+            row("CS HexTile-0005", To::Prop("rotation"), Number, Parameter),
+            row(
+                "CS HexTile-0006",
+                To::Prop("smearing"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
     },
     Kind {
         match_name: "CC Bender",
