@@ -959,6 +959,24 @@ const LENS_FIELDS: &[(i64, &str)] = &[(1, "horizontal"), (2, "vertical"), (3, "d
 const LENS_GROWTHS: &[(i64, &str)] = &[(1, "off"), (2, "2x"), (3, "4x")];
 const GRID_SIZES: &[(i64, &str)] = &[(1, "corner"), (2, "width"), (3, "width-height")];
 const GRID_DRAWS: &[(i64, &str)] = &[(0, "lines"), (1, "cells")];
+const WARP_STYLES: &[(i64, &str)] = &[
+    (1, "arc"),
+    (2, "arc-lower"),
+    (3, "arc-upper"),
+    (4, "arch"),
+    (5, "bulge"),
+    (6, "shell-lower"),
+    (7, "shell-upper"),
+    (8, "flag"),
+    (9, "wave"),
+    (10, "fish"),
+    (11, "rise"),
+    (12, "fisheye"),
+    (13, "inflate"),
+    (14, "squeeze"),
+    (15, "twist"),
+];
+const WARP_AXES: &[(i64, &str)] = &[(1, "horizontal"), (2, "vertical")];
 const CARD_FLIP_AXES: &[(i64, &str)] = &[(1, "x"), (2, "y"), (3, "random")];
 const CARD_FLIP_DIRS: &[(i64, &str)] = &[(1, "positive"), (2, "negative"), (3, "random")];
 const CARD_FLIP_ORDERS: &[(i64, &str)] = &[
@@ -6671,6 +6689,52 @@ pub(super) static KINDS: &[Kind] = &[
             on: checked,
             off_rows: &TURBULENT_NOISE_APART,
         }),
+    },
+    Kind {
+        match_name: "ADBE WRPMESH",
+        item: "shape-warp",
+        table: &EFFECTS,
+        rows: &[
+            row(
+                "ADBE WRPMESH-0000",
+                To::Ignore("the layer the effect reads, its own"),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE WRPMESH-0001",
+                To::Setting("warp-style", WARP_STYLES),
+                Number,
+                Absent,
+            ),
+            row(
+                "ADBE WRPMESH-0002",
+                To::Setting("warp-axis", WARP_AXES),
+                Number,
+                Absent,
+            ),
+            row("ADBE WRPMESH-0003", To::Prop("bend"), Percent, Parameter),
+            row(
+                "ADBE WRPMESH-0004",
+                To::Prop("h-distort"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE WRPMESH-0005",
+                To::Prop("v-distort"),
+                Percent,
+                Parameter,
+            ),
+            row(
+                "ADBE Force CPU GPU",
+                To::Ignore("where the original renders it"),
+                Number,
+                Absent,
+            ),
+        ],
+        parts: &[],
+        switch: None,
     },
     Kind {
         match_name: "APC CardWipeCam",

@@ -3289,6 +3289,31 @@ pub static LIGHT_SWEEP: Registry = Registry {
     ],
 };
 
+/// The properties of `shape-warp`.
+pub static SHAPE_WARP: Registry = Registry {
+    kind: "shape-warp",
+    rows: &[
+        number(
+            "bend",
+            0.5,
+            Some((-1.0, 1.0)),
+            "warp bend strength, -1 to 1",
+        ),
+        number(
+            "h-distort",
+            0.0,
+            Some((-1.0, 1.0)),
+            "horizontal perspective distortion, -1 to 1",
+        ),
+        number(
+            "v-distort",
+            0.0,
+            Some((-1.0, 1.0)),
+            "vertical perspective distortion, -1 to 1",
+        ),
+    ],
+};
+
 /// The properties of `card-wipe`.
 pub static CARD_WIPE: Registry = Registry {
     kind: "card-wipe",
@@ -4885,7 +4910,7 @@ pub static SHAPES: [ItemKind; 18] = [
 ];
 
 /// Every kind of effect.
-pub static EFFECTS: [ItemKind; 99] = [
+pub static EFFECTS: [ItemKind; 100] = [
     ItemKind {
         name: "fill",
         role: Role::Effect,
@@ -5159,6 +5184,47 @@ pub static EFFECTS: [ItemKind; 99] = [
         pivots: None,
         timed: false,
         doc: "brightens or darkens the levels and moves them from or towards mid grey",
+    },
+    ItemKind {
+        name: "shape-warp",
+        role: Role::Effect,
+        registry: &SHAPE_WARP,
+        primary: Primary::Property("bend"),
+        settings: &[
+            SettingSpec {
+                name: "warp-style",
+                choices: &[
+                    "arc",
+                    "arc-lower",
+                    "arc-upper",
+                    "arch",
+                    "bulge",
+                    "shell-lower",
+                    "shell-upper",
+                    "flag",
+                    "wave",
+                    "fish",
+                    "rise",
+                    "fisheye",
+                    "inflate",
+                    "squeeze",
+                    "twist",
+                ],
+                default: "arc",
+                doc: "the parametric warp envelope applied across the layer",
+            },
+            SettingSpec {
+                name: "warp-axis",
+                choices: &["horizontal", "vertical"],
+                default: "horizontal",
+                doc: "which axis the warp envelope runs along",
+            },
+        ],
+        input: None,
+        outline: None,
+        pivots: None,
+        timed: false,
+        doc: "deforms a layer with parametric arc, arch, bulge, flag, wave, fisheye, or twist envelopes",
     },
     ItemKind {
         name: "card-wipe",

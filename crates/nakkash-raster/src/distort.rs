@@ -2284,3 +2284,114 @@ pub(crate) fn card_wipe(pixels: &mut Pixels, values: &[ParamValue], space: &Spac
         Some([cx + lx * cw, cy + ly * ch])
     });
 }
+
+/// `shape-warp`: parametric envelope distortion (`arc`, `arch`, `bulge`,
+/// `flag`, `wave`, `fish`, `rise`, `fisheye`, `inflate`, `squeeze`, `twist`)
+/// along horizontal or vertical axes with perspective distortion.
+pub(crate) fn shape_warp(pixels: &mut Pixels, values: &[ParamValue], space: &Space) {
+    let bend = number(values, 0).clamp(-1.0, 1.0);
+    let h_dist = number(values, 1).clamp(-1.0, 1.0);
+    let v_dist = number(values, 2).clamp(-1.0, 1.0);
+    if bend.abs() <= 1e-6 && h_dist.abs() <= 1e-6 && v_dist.abs() <= 1e-6 {
+        return;
+    }
+    let style = choice(values, 3);
+    let vertical = choice(values, 4) == 1;
+    let Some(bounds) = space.bounds else {
+        return;
+    };
+    let w = (bounds.x1 - bounds.x0) as f32;
+    let h = (bounds.y1 - bounds.y0) as f32;
+    if w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    let cx = ((bounds.x0 + bounds.x1) * 0.5) as f32;
+    let cy = ((bounds.y0 + bounds.y1) * 0.5) as f32;
+    let hw = w * 0.5;
+    let hh = h * 0.5;
+    let pi = std::f32::consts::PI;
+
+    remap(pixels, space, |p| {
+        let nx = (p[0] - cx) / hw;
+        let ny = (p[1] - cy) / hh;
+        let (mut u, mut v) = if vertical { (ny, nx) } else { (nx, ny) };
+        let (hd, vd) = if vertical {
+            (v_dist, h_dist)
+        } else {
+            (h_dist, v_dist)
+        };
+        if hd.abs() > 1e-6 || vd.abs() > 1e-6 {
+            let su = (1.0 + v * vd * 0.45).max(0.2);
+            let sv = (1.0 + u * hd * 0.45).max(0.2);
+            u /= su;
+            v /= sv;
+        }
+        let (mut su, mut sv) = (u, v);
+        match style {
+            // arc / arch
+            0 | 3 => {
+                sv += bend * 0.35 * (1.0 - u * u);
+            }
+            // arc-lower / shell-lower
+            1 | 5 => {
+                let w_bot = ((v + 1.0) * 0.5).clamp(0.0, 1.0);
+                sv += bend * 0.35 * (1.0 - u * u) * w_bot;
+            }
+            // arc-upper / shell-upper
+            2 | 6 => {
+                let w_top = ((1.0 - v) * 0.5).clamp(0.0, 1.0);
+                sv += bend * 0.35 * (1.0 - u * u) * w_top;
+            }
+            // bulge
+            4 => {
+                let s = (1.0 + bend * 0.45 * (1.0 - u * u)).max(0.2);
+                sv /= s;
+            }
+            // flag
+            7 => {
+                sv -= bend * 0.25 * (pi * u).sin();
+            }
+            // wave
+            8 => {
+                sv -= bend * 0.25 * (pi * u).sin();
+                su -= bend * 0.1 * (pi * v).sin();
+            }
+            // fish
+            9 => {
+                let s = (1.0 + bend * 0.4 * (pi * u).sin()).max(0.2);
+                sv /= s;
+            }
+            // rise
+            10 => {
+                sv -= bend * 0.25 * (u - 0.5 * (pi * u).sin());
+            }
+            // fisheye / inflate
+            11 | 12 => {
+                let r2 = (u * u + v * v).min(1.5);
+                let s = (1.0 + bend * 0.45 * (1.0 - r2)).max(0.2);
+                su /= s;
+                sv /= s;
+            }
+            // squeeze
+            13 => {
+                let sx = (1.0 - bend * 0.35 * (1.0 - v * v)).max(0.2);
+                let sy = (1.0 + bend * 0.35 * (1.0 - u * u)).max(0.2);
+                su /= sx;
+                sv /= sy;
+            }
+            // twist
+            _ => {
+                let r = u.hypot(v);
+                let ang = bend * pi * (1.0 - r * 0.7).max(0.0);
+                let (s, c) = ang.sin_cos();
+                su = u * c - v * s;
+                sv = u * s + v * c;
+            }
+        }
+        let (ox, oy) = if vertical { (sv, su) } else { (su, sv) };
+        if ox.abs() > 1.0 || oy.abs() > 1.0 {
+            return None;
+        }
+        Some([cx + ox * hw, cy + oy * hh])
+    });
+}

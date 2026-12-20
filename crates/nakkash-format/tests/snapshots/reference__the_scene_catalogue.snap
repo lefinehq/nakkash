@@ -3603,6 +3603,98 @@ expression: text
       "timed": false
     },
     {
+      "name": "shape-warp",
+      "role": "effect",
+      "doc": "deforms a layer with parametric arc, arch, bulge, flag, wave, fisheye, or twist envelopes",
+      "primary": {
+        "property": "bend"
+      },
+      "properties": [
+        {
+          "name": "bend",
+          "type": "number",
+          "rest": {
+            "value": "0.5"
+          },
+          "components": [],
+          "range": [
+            -1.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "warp bend strength, -1 to 1"
+        },
+        {
+          "name": "h-distort",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -1.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "horizontal perspective distortion, -1 to 1"
+        },
+        {
+          "name": "v-distort",
+          "type": "number",
+          "rest": {
+            "value": "0"
+          },
+          "components": [],
+          "range": [
+            -1.0,
+            1.0
+          ],
+          "broadcast": false,
+          "spatial": false,
+          "doc": "vertical perspective distortion, -1 to 1"
+        }
+      ],
+      "settings": [
+        {
+          "name": "warp-style",
+          "choices": [
+            "arc",
+            "arc-lower",
+            "arc-upper",
+            "arch",
+            "bulge",
+            "shell-lower",
+            "shell-upper",
+            "flag",
+            "wave",
+            "fish",
+            "rise",
+            "fisheye",
+            "inflate",
+            "squeeze",
+            "twist"
+          ],
+          "default": "arc",
+          "doc": "the parametric warp envelope applied across the layer"
+        },
+        {
+          "name": "warp-axis",
+          "choices": [
+            "horizontal",
+            "vertical"
+          ],
+          "default": "horizontal",
+          "doc": "which axis the warp envelope runs along"
+        }
+      ],
+      "input": null,
+      "outline": null,
+      "pivots": null,
+      "timed": false
+    },
+    {
       "name": "card-wipe",
       "role": "effect",
       "doc": "splits the layer into a grid of cards that flip away in sequence",

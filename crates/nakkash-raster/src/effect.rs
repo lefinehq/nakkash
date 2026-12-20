@@ -3897,6 +3897,68 @@ pub const EFFECTS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "shape-warp",
+        params: &[
+            ParamSpec {
+                name: "bend",
+                default: ParamValue::Number(0.5),
+                range: Some((-1.0, 1.0)),
+                choices: &[],
+                doc: "warp bend strength, -1 to 1",
+            },
+            ParamSpec {
+                name: "h-distort",
+                default: ParamValue::Number(0.0),
+                range: Some((-1.0, 1.0)),
+                choices: &[],
+                doc: "horizontal perspective distortion, -1 to 1",
+            },
+            ParamSpec {
+                name: "v-distort",
+                default: ParamValue::Number(0.0),
+                range: Some((-1.0, 1.0)),
+                choices: &[],
+                doc: "vertical perspective distortion, -1 to 1",
+            },
+            ParamSpec {
+                name: "warp-style",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &[
+                    "arc",
+                    "arc-lower",
+                    "arc-upper",
+                    "arch",
+                    "bulge",
+                    "shell-lower",
+                    "shell-upper",
+                    "flag",
+                    "wave",
+                    "fish",
+                    "rise",
+                    "fisheye",
+                    "inflate",
+                    "squeeze",
+                    "twist",
+                ],
+                doc: "the parametric warp envelope applied across the layer",
+            },
+            ParamSpec {
+                name: "warp-axis",
+                default: ParamValue::Choice(0),
+                range: None,
+                choices: &["horizontal", "vertical"],
+                doc: "which axis the warp envelope runs along",
+            },
+        ],
+        doc: "deforms a layer with parametric arc, arch, bulge, flag, wave, fisheye, or twist envelopes",
+        reach: in_box,
+        apply: Apply::Pixels {
+            over: None,
+            pixels: distort::shape_warp,
+        },
+    },
+    EffectSpec {
         name: "card-wipe",
         params: &[
             ParamSpec {
