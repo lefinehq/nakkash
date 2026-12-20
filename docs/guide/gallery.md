@@ -10,13 +10,13 @@ Flagship motion films rendered natively by nakkash.
 
 | | | |
 |:---:|:---:|:---:|
-| ![Velo](../media/showcase/velo.gif) | ![Koma](../media/showcase/koma.gif) | ![Forma](../media/showcase/forma.gif) |
-| Velo | Koma | Forma |
+| [![Velo](../media/showcase/velo.gif)](../../examples/showcase/README.md#velo) | [![Koma](../media/showcase/koma.gif)](../../examples/showcase/README.md#koma) | [![Forma](../media/showcase/forma.gif)](../../examples/showcase/README.md#forma) |
+| [Velo](../../examples/showcase/README.md#velo) | [Koma](../../examples/showcase/README.md#koma) | [Forma](../../examples/showcase/README.md#forma) |
 
 | | |
 |:---:|:---:|
-| ![Solis](../media/showcase/solis.gif) | ![Lumen](../media/showcase/lumen.gif) |
-| Solis | Lumen |
+| [![Solis](../media/showcase/solis.gif)](../../examples/showcase/README.md#solis) | [![Lumen](../media/showcase/lumen.gif)](../../examples/showcase/README.md#lumen) |
+| [Solis](../../examples/showcase/README.md#solis) | [Lumen](../../examples/showcase/README.md#lumen) |
 
 ## Advanced examples
 

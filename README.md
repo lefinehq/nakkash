@@ -19,15 +19,15 @@ Every frame below is rendered natively by nakkash.
 
 | | | |
 |:---:|:---:|:---:|
-| ![Velo](docs/media/showcase/velo.gif) | ![Koma](docs/media/showcase/koma.gif) | ![Forma](docs/media/showcase/forma.gif) |
-| Velo | Koma | Forma |
+| [![Velo](docs/media/showcase/velo.gif)](examples/showcase/velo.json) | [![Koma](docs/media/showcase/koma.gif)](examples/showcase/koma.json) | [![Forma](docs/media/showcase/forma.gif)](examples/showcase/forma.json) |
+| [Velo](examples/showcase/README.md#velo) | [Koma](examples/showcase/README.md#koma) | [Forma](examples/showcase/README.md#forma) |
 
 | | |
 |:---:|:---:|
-| ![Solis](docs/media/showcase/solis.gif) | ![Lumen](docs/media/showcase/lumen.gif) |
-| Solis | Lumen |
+| [![Solis](docs/media/showcase/solis.gif)](examples/showcase/solis.json) | [![Lumen](docs/media/showcase/lumen.gif)](examples/showcase/lumen.json) |
+| [Solis](examples/showcase/README.md#solis) | [Lumen](examples/showcase/README.md#lumen) |
 
-More: [gallery](docs/guide/gallery.md) · [advanced examples](examples/advanced/README.md) · [examples](examples/README.md)
+More: [showcase](examples/showcase/README.md) · [gallery](docs/guide/gallery.md) · [advanced examples](examples/advanced/README.md) · [examples](examples/README.md)
 
 ## Try it
 
