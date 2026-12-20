@@ -40,6 +40,16 @@ Five finished films made with nakkash sit between the hero and the loop ("What y
 
 The first showcase (placeholder cards for the repository's example scenes, the `/gallery/` route with chips and filter, `scenes.ts`, `SceneCard`, the card-to-detail view in `core.js`, the ledger entries `scenes.count` and `scene.social-916`) was removed on 2026-12-20; commit `45d2c1f0` is the last one with it. The docs pages that show the examples' films (`src/content/media.ts`, `public/media/made/`) were not touched.
 
+## The end of the home page (2026-12-20)
+
+Fatih's pick from the closing trial (`reports/nakkash-landing/cta-footer`, rounds 1-3, and the Lué asset round's t2d page, `delight/lue-assets-ab/t2d`): round 1's take 1, after tailwindcss.com's end of page, with the T2d "end" light beside it. One end, on every width:
+
+- The call (`#start`): the eyebrow, the title render and the line left-aligned on full-bleed ruled rows (hairline tokens on pseudo-elements, 300vw wide), the one primary button 56 px under them, 160 px to the footer (96 px under 761 px).
+- The light (`components/site/end-light.tsx`, `content/light.ts`, `public/media/light/`): the T2d render of a beam rising out of a planet horizon, screened onto the ground. On the right of the head on wide screens (1056 x 403 px, 150 px past the column's right edge; 880 x 336 px from 701 to 1100 px), under the button on phones (840 x 321 px), soft masks fading it into the page. The page carries the poster only (WebP 47 KB, JPEG fallback, lazy); `behaviour/end-light.js` makes the 6 s loop (WebM 138 KB, MP4 169 KB) after the page has loaded, loads it 150 px before it is seen, plays it while seen and fades it in over the poster. Under reduced motion only the poster shows. Its horizon is measured at 80 % of its height (`LIGHT.horizon`).
+- The footer (`components/site/footer.tsx`), on every page: three link columns between hatched gutters inside the seams' rails, then a ruled base row with the lockup and one line. It paints over the light.
+
+The other takes (Zed's grid and tile, Resend's and Unicorn Studio's giant wordmark, Reflect's light, Railway's world with launch.json run by the engine, Lué's own end with the copy pill) were removed with their code and media; they are in the history at e85a29c4 and before. A refinement trial (`?ce=1|2|3`, root.tsx) is open; the trial block at the end of `site.css` describes it.
+
 ## The brand (`src/brand/`)
 
 The logo is the L17 mark in black on the ice-blue key tile, alone in the nav; the footer shows mark M04 with wordmark W22. Favicon F02 (`public/favicon.svg`).

@@ -35,7 +35,3 @@ export const TILE_D = paths(l17)[0];
 export const FOOT_LOCKUP =
   `<svg class="mark" viewBox="${vb(m04)}" aria-hidden="true"><path fill-rule="evenodd" d="${paths(m04)[0]}"/></svg>` +
   `<svg class="word" viewBox="${vb(w22)}" aria-hidden="true">${paths(w22).map((d) => `<path d="${d}"/>`).join("")}</svg>`;
-
-/** The wordmark W22's box and paths, for the footer's giant wordmark (drawn, filled or outlined, by CSS). */
-export const WORD_VB = vb(w22);
-export const WORD_D = paths(w22);

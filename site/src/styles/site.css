@@ -74,8 +74,9 @@ img, svg { display: block; }
 .lockup .word { height: 15px; width: auto; }
 .logo:hover .mark { color: var(--ink); transform: translateX(-1px) rotate(-4deg); }
 .logo:focus-visible { outline: 2px solid var(--hue); outline-offset: 4px; }
-/* the footer (components/site/footer.tsx): one markup, placed by the cf trial at the end of this file */
-.foot { position: relative; box-shadow: inset 0 1px 0 var(--line); }
+/* the footer (components/site/footer.tsx): placed by "the end of the home page" at the end of this file. It paints over the
+   end light (z-index 1), so its top hairline is never under the light. */
+.foot { position: relative; z-index: 1; box-shadow: inset 0 1px 0 var(--line); }
 .ft { position: relative; max-width: 1200px; margin: 0 auto; padding: 0 24px; display: grid; }
 .ft .lockup { display: inline-flex; align-items: center; color: var(--ink-3); gap: 12px; transition: color var(--t-light) var(--ease); }
 .ft .lockup .mark { height: 30px; color: inherit; }
@@ -88,8 +89,6 @@ img, svg { display: block; }
 .ft-col ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .ft-col a { font-size: var(--fs-ui); color: var(--ink-2); transition: color var(--t-light) var(--ease), text-decoration-color var(--t-light) var(--ease); }
 .ft-col a:hover { color: var(--ink); }
-.ft-mark { display: none; }
-.ft-mark svg { display: block; width: 100%; height: auto; }
 .navgroup { position: relative; display: flex; gap: 2px; padding: 3px; border-radius: var(--r-pill); background: var(--glass-nav); box-shadow: inset 0 0 0 1px var(--line), var(--lip); }
 .navgroup a { position: relative; z-index: 1; height: 30px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: var(--r-pill); font-size: var(--fs-ui); font-weight: 500; color: var(--ink-2); transition: color var(--t-light) var(--ease); }
 .navgroup a:hover, .navgroup a.is-on { color: var(--ink); }
@@ -128,7 +127,6 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px 40px; }
 .hz-bloom { left: 50%; top: -110px; width: 1400px; height: 300px; margin-left: -700px; background: radial-gradient(50% 50% at 50% 50%, oklch(0.7 0.155 254 / 0.400) 0%, oklch(0.7 0.155 254 / 0.388) 10%, oklch(0.7 0.155 254 / 0.354) 20%, oklch(0.7 0.155 254 / 0.301) 30%, oklch(0.7 0.155 254 / 0.237) 40%, oklch(0.7 0.155 254 / 0.169) 50%, oklch(0.7 0.155 254 / 0.105) 60%, oklch(0.7 0.155 254 / 0.053) 70%, oklch(0.7 0.155 254 / 0.019) 80%, oklch(0.7 0.155 254 / 0.003) 90%, transparent 100%); animation: breathe 10s var(--ease) infinite alternate; will-change: opacity; }
 .hz-rim { left: 50%; top: -38px; width: 640px; height: 90px; margin-left: -320px; background: radial-gradient(50% 50% at 50% 50%, rgb(228 238 255 / 0.550) 0%, rgb(228 238 255 / 0.539) 10%, rgb(228 238 255 / 0.507) 20%, rgb(228 238 255 / 0.455) 30%, rgb(228 238 255 / 0.388) 40%, rgb(228 238 255 / 0.309) 50%, rgb(228 238 255 / 0.225) 60%, rgb(228 238 255 / 0.143) 70%, rgb(228 238 255 / 0.071) 80%, rgb(228 238 255 / 0.020) 90%, transparent 100%); transform: translateX(var(--dx, 0px)); transition: transform 1.2s var(--ease); will-change: transform; }
 @keyframes breathe { from { opacity: .72 } to { opacity: 1 } }
-.hz.small { top: auto; bottom: -840px; width: 1600px; height: 1000px; margin-left: -800px; }
 /* ---------- the editor (d2d): one stage, the text edited where it is, quiet controls on the stage.
    A (d2b): a floating bar over the stage's foot. B (d2e): everything on the stage itself. ---------- */
 .win { position: relative; padding: 10px; border-radius: var(--r-win); background: var(--win); text-align: left; box-shadow: inset 0 0 0 1px var(--line), var(--lip); }
@@ -261,7 +259,6 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px 40px; }
 
 /* ---------- engine: the cards are engine.css; the tags stay for the pages that use them ---------- */
 .tag { height: 28px; display: inline-flex; align-items: center; padding: 0 11px; border-radius: var(--r-pill); font-size: var(--fs-ui); font-weight: 500; color: var(--ink); background: var(--fill); box-shadow: inset 0 0 0 1px var(--line), var(--lip); }
-.end { padding-bottom: 260px; } .end .hero-cta.center { justify-content: center; }
 
 /* ---------- command palette ---------- */
 @keyframes fade-in { from { opacity: 0 } }
@@ -305,7 +302,6 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px 40px; }
   .hero { padding-top: 28px; } .hero h1 { line-height: 1.08; }
   .stage-wrap { margin-top: 48px; } .hz { width: 1000px; height: 600px; margin-left: -500px; top: -30px; --hzw: 190px; --hzh: 300px; } .hz-bloom { width: 700px; margin-left: -350px; } .hz-rim { width: 360px; margin-left: -180px; }
   .sec { padding-top: 96px; }
-  .hz.small { width: 1000px; height: 700px; margin-left: -500px; bottom: -600px; }
   .hero::before, .sec::before { width: 760px; }
 }
 
@@ -399,425 +395,152 @@ main.home::before { content: ''; position: absolute; z-index: 0; inset: 0; point
 .home .sec::after { content: ''; position: absolute; z-index: 0; pointer-events: none; top: 58px; height: 24px; left: 50%; width: 100vw; transform: translateX(-50%);
   background: repeating-linear-gradient(315deg, rgb(255 255 255 / .06) 0 1px, transparent 1px 7px); box-shadow: inset 0 1px var(--line), inset 0 -1px var(--line); }
 @media (max-width: 760px) { main.home::before { display: none; } .home .sec::after { top: 36px; } }
-/* ---------- trial 2026-12-20 (removed once Fatih picks): the closing call and the footer, ?cf=1|2|3 (root.tsx sets
-   data-cf, default 1). Each take is ported from a reference site's end of page (reports/nakkash-landing/cta-footer/refs,
-   measured at 1440): its rows, column grid, type sizes and spacing, on our tokens and seams.
-     1 Tailwind (tailwindcss.com): the section head on full-bleed ruled rows, left; the footer's link columns between
-       hatched gutters inside the seam rails, then a ruled base row (3 x 432 px columns, 32 px gutters, 14/28 type, 40 px rows).
-     2 Zed (zed.dev): the app icon over the seam band and a square grid behind a centred head; the footer a ruled grid in
-       the column frame (brand cell 2 of 6, link cells, 24/16 padding, 14/20 underlined links, 12 px steps), closed by a
-       giant outlined wordmark on hatching, cut by the page's end.
-     3 Resend (resend.com): a large centred title and one button; the giant wordmark faint and cut by the footer's top
-       hairline, a soft light under the cut; the footer 144 px padded, the brand left, 154 px link columns, 32 px gaps.
+/* ---------- the end of the home page (Fatih's pick 2026-12-20: "burdaki cta güzel, bunu geliştirerek devam edelim",
+   reports/nakkash-landing/delight/lue-assets-ab/t2d). The closing trial's take 1, ported from tailwindcss.com's end of page
+   (reports/nakkash-landing/cta-footer/refs, measured at 1440), with the T2d end light beside it:
+     the call: the section head left, on full-bleed ruled rows (the eyebrow's top, under the title, under the line, over
+       and under the button; 14/28 type, 56 px to the button), the button 160 px over the footer;
+     the light: a beam rising out of a planet horizon (content/light.ts, components/site/end-light.tsx), on the right of the
+       head on wide screens (1056 x 403, 150 px past the column's right edge; 880 x 336 under 1101 px), under the button on
+       phones (840 x 321, bleeding into the footer, which paints over it). Screened onto the black ground; soft masks fade it
+       into the page;
+     the footer: three link columns between hatched gutters inside the seams' rails (3 x 432 px columns at 1440, 24 px
+       gutters, 14/28 type, 40 px rows), then a ruled base row with the lockup and one line.
    Lines are hairline tokens; the hatching is the seams' own. ---------- */
-.end-grid, .end-tile { display: none; }
-[data-cf] .end .hz { display: none; }
 .ft { --hatch: repeating-linear-gradient(315deg, rgb(255 255 255 / .06) 0 1px, transparent 1px 7px); }
-/* rails: the seams' side gutters continue through the footer (takes 1 and 2), on every page */
-[data-cf="1"] .ft::before, [data-cf="2"] .ft::before { content: ''; position: absolute; z-index: 0; inset: 0; pointer-events: none;
+/* rails: the seams' side gutters continue through the footer, on every page */
+.ft::before { content: ''; position: absolute; z-index: 0; inset: 0; pointer-events: none;
   background: var(--hatch) 0 0 / 24px 100% no-repeat, var(--hatch) 100% 0 / 24px 100% no-repeat;
   box-shadow: inset 1px 0 var(--line), inset -1px 0 var(--line), inset 25px 0 0 -24px var(--line), inset -25px 0 0 -24px var(--line); }
 .ft > * { position: relative; z-index: 1; }
 
-/* 1 Tailwind: the head on ruled rows */
-[data-cf="1"] .end { padding-bottom: 160px; }
-[data-cf="1"] .end .sec-head { align-items: flex-start; text-align: left; max-width: none; margin: 0; padding-left: 8px; }
-[data-cf="1"] .end .hero-cta.center { justify-content: flex-start; padding-left: 8px; }
-[data-cf="1"] .end .tt { align-items: flex-start; margin: 0; padding: 22px 0; }
-[data-cf="1"] .end .sec-head > p { margin: 0; padding: 14px 0; }
-[data-cf="1"] .end .sec-head > :not(.sr), [data-cf="1"] .end .hero-cta { position: relative; }
-[data-cf="1"] .end .sec-head > :not(.sr)::after, [data-cf="1"] .end .hero-cta::after, [data-cf="1"] .end .eyebrow::before {
+/* the call: the head on ruled rows */
+.home .end { padding-bottom: 160px; }
+.home .end .sec-head { position: relative; z-index: 2; align-items: flex-start; text-align: left; max-width: none; margin: 0; padding-left: 8px; }
+.home .end .hero-cta.center { position: relative; z-index: 1; justify-content: flex-start; padding-left: 8px; }
+.home .end .tt { align-items: flex-start; margin: 0; padding: 22px 0; }
+.home .end .sec-head > p { margin: 0; padding: 14px 0; }
+.home .end .sec-head > :not(.sr), .home .end .hero-cta { position: relative; }
+.home .end .sec-head > :not(.sr)::after, .home .end .hero-cta::after, .home .end .eyebrow::before {
   content: ''; position: absolute; left: -100vw; width: 300vw; bottom: 0; height: 1px; box-shadow: inset 0 -1px 0 var(--line); pointer-events: none; }
-[data-cf="1"] .end .eyebrow::before { bottom: auto; top: 0; box-shadow: inset 0 1px 0 var(--line); }
-[data-cf="1"] .end .hero-cta { margin-top: 56px; }
-[data-cf="1"] .end .hero-cta::before { content: ''; position: absolute; left: -100vw; width: 300vw; top: 0; height: 1px; box-shadow: inset 0 1px 0 var(--line); pointer-events: none; }
-/* 1 Tailwind: the footer */
-[data-cf="1"] .ft { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 24px; }
-[data-cf="1"] .ft-col { grid-row: 1; padding: 40px 8px; }
-[data-cf="1"] .ft-col + .ft-col::before { content: ''; position: absolute; top: 0; bottom: 0; left: -24px; width: 24px; background: var(--hatch);
-  box-shadow: inset 1px 0 var(--line), inset -1px 0 var(--line); }
-[data-cf="1"] .ft-h { line-height: 28px; }
-[data-cf="1"] .ft-col ul { margin-top: 16px; gap: 16px; }
-[data-cf="1"] .ft-col li { line-height: 28px; }
-[data-cf="1"] .ft-col a { color: var(--ink); }
-[data-cf="1"] .ft-col a:hover { color: var(--acc); }
-[data-cf="1"] .ft-logo { grid-row: 2; grid-column: 1; align-self: center; padding: 42px 8px; }
-[data-cf="1"] .ft-logo::before { content: ''; position: absolute; left: -100vw; width: 300vw; top: 0; height: 1px; box-shadow: inset 0 1px 0 var(--line); pointer-events: none; }
-[data-cf="1"] .ft-say { grid-row: 2; grid-column: 2 / 4; align-self: center; justify-self: end; padding: 0 8px; }
-
-/* 2 Zed: the tile over the band, a grid behind the head */
-[data-cf="2"] .end { padding-top: 172px; padding-bottom: 120px; }
-[data-cf="2"] .end-grid { display: block; position: absolute; z-index: -1; left: 0; right: 0; top: 82px; bottom: 0; pointer-events: none;
-  background: linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 24px 24px;
-  -webkit-mask-image: radial-gradient(60% 75% at 50% 30%, #000, rgb(0 0 0 / .35) 55%, transparent); mask-image: radial-gradient(60% 75% at 50% 30%, #000, rgb(0 0 0 / .35) 55%, transparent); }
-[data-cf="2"] .end-tile { display: block; position: absolute; z-index: 2; left: 50%; top: 70px; width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 24px; rotate: -6deg;
-  box-shadow: inset 0 2px 0 rgb(255 255 255 / .4), inset 0 -5px 0 var(--acc-d), 0 2px 0 rgb(0 0 0 / .5), 0 24px 48px -20px var(--acc); }
-[data-cf="2"] .end-tile .tb { fill: var(--acc); } [data-cf="2"] .end-tile .tg { fill: var(--acc-ink); }
-/* 2 Zed: the footer */
-[data-cf="2"] .ft { grid-template-columns: 2fr 1fr 1fr 1fr; grid-template-rows: auto 1fr auto; }
-[data-cf="2"] .ft-logo { grid-area: 1 / 1; padding: 24px 16px 0; }
-[data-cf="2"] .ft-say { grid-area: 2 / 1; align-self: start; padding: 49px 16px 32px; font-size: var(--fs-s); line-height: 16px; }
-[data-cf="2"] .ft-say::before { content: ''; position: absolute; left: 16px; top: 24px; width: 80px; height: 1px; box-shadow: inset 0 1px 0 var(--line-2); }
-[data-cf="2"] .ft-col { grid-row: 1 / 3; padding: 24px 16px 32px; box-shadow: inset 1px 0 0 var(--line); }
-[data-cf="2"] .ft-h { font-weight: 500; font-size: 15px; }
-[data-cf="2"] .ft-col ul { margin-top: 14px; gap: 12px; }
-[data-cf="2"] .ft-col a { text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 4px; text-decoration-thickness: 1px; }
-[data-cf="2"] .ft-col a:hover { text-decoration-color: var(--ink-3); }
-[data-cf="2"] .ft-mark { display: block; grid-area: 3 / 1 / 4 / -1; overflow: hidden; padding: 32px 16px 0; background: var(--hatch); box-shadow: inset 0 1px 0 var(--line); }
-/* the wordmark's box is 5.232 times as wide as tall; the page's end cuts its lower 28 % */
-[data-cf="2"] .ft-mark svg { margin-bottom: calc(-100% / 5.232 * .28); fill: var(--bg); stroke: var(--line-2); stroke-width: 1px; vector-effect: non-scaling-stroke; }
-[data-cf="2"] .ft-mark path { vector-effect: non-scaling-stroke; }
-
-/* 3 Resend: a large centred title and the button */
-[data-cf="3"] .end { padding-bottom: 120px; }
-[data-cf="3"] .end .eyebrow { display: none; }
-[data-cf="3"] .end .tt { --cap: calc(var(--fs-h1) * .71 * 1.15); margin-top: 0; }
-[data-cf="3"] .end .hero-cta { margin-top: 32px; }
-/* 3 Resend: the wordmark cut by the footer's top hairline, the light under the cut, the columns */
-/* the seams' rails fade out above the wordmark instead of stopping on nothing */
-[data-cf="3"] main.home::before { -webkit-mask-image: linear-gradient(transparent, #000 160px, #000 calc(100% - 320px), transparent); mask-image: linear-gradient(transparent, #000 160px, #000 calc(100% - 320px), transparent); }
-[data-cf="3"] .foot { box-shadow: none; --mw: min(1152px, 100vw - 48px); --cut: calc(var(--mw) / 5.232 * .7); }
-[data-cf="3"] .foot::before { content: ''; position: absolute; z-index: 1; left: 0; right: 0; top: var(--cut); height: 1px; box-shadow: inset 0 1px 0 var(--line-2); pointer-events: none; }
-[data-cf="3"] .foot::after { content: ''; position: absolute; z-index: 0; left: 50%; top: var(--cut); width: min(1100px, 100vw); height: 220px; translate: -50% 0; pointer-events: none;
-  background: radial-gradient(50% 100% at 50% 0%, oklch(0.86 0.08 245 / .1), oklch(0.72 0.14 250 / .05) 45%, oklch(0.72 0.14 250 / .015) 75%, transparent); }
-[data-cf="3"] .ft { grid-template-columns: minmax(0, 1fr) repeat(3, 154px); column-gap: 32px; grid-template-rows: auto auto 1fr; padding-bottom: 144px; }
-[data-cf="3"] .ft-mark { display: block; grid-area: 1 / 1 / 2 / -1; height: var(--cut); overflow: hidden; }
-[data-cf="3"] .ft-mark svg { fill: rgb(255 255 255 / .055); }
-[data-cf="3"] .ft-logo { grid-area: 2 / 1; margin-top: 144px; }
-[data-cf="3"] .ft-logo .lockup { width: 34px; height: 34px; justify-content: center; border-radius: var(--r-pill); background: var(--fill); box-shadow: inset 0 0 0 1px var(--line), var(--lip); }
-[data-cf="3"] .ft-logo .lockup .mark { height: 18px; } [data-cf="3"] .ft-logo .lockup .word { display: none; }
-[data-cf="3"] .ft-say { grid-area: 3 / 1; padding-top: 24px; font-size: var(--fs-s); line-height: 16px; max-width: 240px; }
-[data-cf="3"] .ft-col { grid-row: 2 / 4; margin-top: 144px; }
-[data-cf="3"] .ft-col ul { margin-top: 20px; gap: 16px; }
-[data-cf="3"] .ft-col li { line-height: 24px; }
-
-/* the takes at 1024 and 390 */
-@media (max-width: 1100px) {
-  [data-cf="3"] .ft { grid-template-columns: minmax(0, 1fr) repeat(3, 136px); }
-}
-@media (max-width: 760px) {
-  [data-cf="1"] .ft::before, [data-cf="2"] .ft::before { display: none; }
-  .ft { padding: 0 14px; }
-  [data-cf="1"] .end .sec-head, [data-cf="1"] .end .hero-cta.center { padding-left: 0; }
-  [data-cf="1"] .end .tt { padding: 16px 0; }
-  [data-cf="1"] .end { padding-bottom: 96px; }
-  [data-cf="1"] .ft { column-gap: 20px; }
-  [data-cf="1"] .ft-col { padding: 32px 0; }
-  [data-cf="1"] .ft-col + .ft-col::before { left: -20px; width: 20px; }
-  [data-cf="1"] .ft-col ul { gap: 12px; }
-  [data-cf="1"] .ft-logo { grid-row: 2; grid-column: 1 / -1; padding: 32px 0 12px; }
-  [data-cf="1"] .ft-say { grid-row: 3; grid-column: 1 / -1; justify-self: start; padding: 0 0 40px; }
-  [data-cf="2"] .end { padding-top: 140px; padding-bottom: 88px; }
-  [data-cf="2"] .end-tile { top: 48px; width: 72px; height: 72px; margin: -36px 0 0 -36px; border-radius: 18px; }
-  [data-cf="2"] .end-grid { top: 60px; }
-  [data-cf="2"] .ft { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto auto auto; }
-  [data-cf="2"] .ft-logo { grid-area: 1 / 1 / 2 / -1; padding: 24px 0 0; }
-  [data-cf="2"] .ft-say { grid-area: 2 / 1 / 3 / -1; padding: 41px 0 24px; }
-  [data-cf="2"] .ft-say::before { left: 0; top: 20px; }
-  [data-cf="2"] .ft-col { grid-row: 3; padding: 20px 12px 28px; box-shadow: inset 1px 0 0 var(--line), inset 0 1px 0 var(--line); }
-  [data-cf="2"] .ft-col:first-of-type { padding-left: 0; box-shadow: inset 0 1px 0 var(--line); }
-  [data-cf="2"] .ft-col:first-of-type::before { content: ''; position: absolute; left: -14px; width: 100vw; top: 0; height: 1px; box-shadow: inset 0 1px 0 var(--line); }
-  [data-cf="2"] .ft-mark { grid-area: 4 / 1 / 5 / -1; margin: 0 -14px; padding: 24px 14px 0; }
-  [data-cf="2"] .ft-h { font-size: var(--fs-ui); }
-  [data-cf="3"] .end { padding-bottom: 88px; }
-  [data-cf="3"] .foot { --mw: calc(100vw - 28px); }
-  [data-cf="3"] .ft { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 16px; padding-bottom: 72px; }
-  [data-cf="3"] .ft-logo { grid-area: 2 / 1 / 3 / -1; margin-top: 64px; }
-  [data-cf="3"] .ft-say { grid-area: 3 / 1 / 4 / -1; padding: 16px 0 40px; }
-  [data-cf="3"] .ft-col { grid-row: 4; margin-top: 0; }
-}
-/* ---------- trial round 2, 2026-12-20 (removed once Fatih picks): ?cf=4|5|6, three closings with a moment, each ported
-   from a reference site's end of page measured at 1440 (reports/nakkash-landing/cta-footer/refs2, round2/sheet.png). The parts
-   are components/site/closing.tsx (the call) and footer.tsx; the light assets are the T2 family (content/light.ts).
-     4 Reflect (reflect.app, a Lué Studio work): the call centred over a light that rises from under it (Reflect: a 2000 px
-       black-hole video, its crown cut by the footer's top hairline 324 px under the button). Ours: T2 "end", the render beam
-       out of a horizon, 2000 px wide, its horizon on the footer's line, its tip at the button. The footer: a 1128 px column,
-       80 px down, the brand left, three 211 px columns right, 14/20 type, 20 px steps; a soft light under its line.
-     5 Railway (railway.com): an 800 px framed world with the title at its top and a 720 px terminal in it holding the one
-       command, typed, with a block caret. Ours: T2 "hero" (a film frame eclipsing its light on a horizon) as the world; the
-       command runs in the engine and launch.json plays in the frame. The footer: a framed brand row, then the columns on a
-       six-up grid in a 1160 px column, 13/20 type.
-     6 Unicorn Studio (unicorn.studio): the call centred and large; the footer's brand left and 163 px columns right, then a
-       1368 x 323 canvas of the wordmark in relief, cut by the page's end. Ours: W22 lit from behind (behaviour/wordmark.js).
-   ---------- */
-.end-light, .end-world, .end-run, .ft-lit { display: none; }
-
-/* 4 Reflect: the call over the light */
-[data-cf="4"] main.home { padding-bottom: 0; }
-[data-cf="4"] main.home > .end { z-index: auto; padding-bottom: 330px; --lw: min(2000px, 139vw); }
-[data-cf="4"] .end > .sec-head, [data-cf="4"] .end > .hero-cta { position: relative; z-index: 1; }
-[data-cf="4"] .end .sec-head { margin-bottom: 36px; }
-[data-cf="4"] .end-light { display: block; position: absolute; z-index: 0; left: 50%; bottom: 0; width: var(--lw); translate: -50% 0; pointer-events: none;
-  /* the asset's box down to its horizon, plus the flare's lower half; the footer's line sits on the horizon */
-  height: calc(var(--lw) * 1100 / 2880 * var(--hz) + 3px); overflow: hidden; mix-blend-mode: screen;
-  background: var(--poster) 50% 0 / 100% auto no-repeat;
-  /* the beam's tip fades out under the line above the button, so the type above it stays on the dark */
-  -webkit-mask-image: linear-gradient(transparent 28%, #000 46%); mask-image: linear-gradient(transparent 28%, #000 46%); }
-[data-cf="4"] .end-light .el-v { position: absolute; left: 0; top: 0; width: 100%; height: auto; aspect-ratio: var(--ar); opacity: 0; transition: opacity .8s var(--ease); }
-[data-cf="4"] .end-light.is-live .el-v { opacity: 1; }
-/* the button stands in the beam's tip: its lower edge takes the light */
-[data-cf="4"] .end .btn.primary { box-shadow: inset 0 0 0 1px oklch(0.85 0.1 245 / .5), inset 0 .75px 0 rgb(255 255 255 / .4), inset 0 -8px 16px oklch(0.85 0.12 235 / .5), 0 10px 40px -6px var(--h-30), 0 0 0 1px var(--h-12); }
-/* the seams' rails fade before the light, as take 3's do before its wordmark */
-[data-cf="4"] main.home::before { -webkit-mask-image: linear-gradient(transparent, #000 160px, #000 calc(100% - 640px), transparent calc(100% - 300px)); mask-image: linear-gradient(transparent, #000 160px, #000 calc(100% - 640px), transparent calc(100% - 300px)); }
-/* 4 Reflect: the footer */
-[data-cf="4"] .foot { background: radial-gradient(50% 44% at 50% 0%, oklch(0.86 0.08 245 / .085), oklch(0.86 0.08 245 / 0)); }
-[data-cf="4"] .ft { max-width: 1176px; grid-template-columns: minmax(0, 1fr) repeat(3, 211px); grid-template-rows: auto 1fr; padding-top: 80px; padding-bottom: 96px; }
-[data-cf="4"] .ft-logo { grid-area: 1 / 1; }
-[data-cf="4"] .ft-say { grid-area: 2 / 1; align-self: end; }
-[data-cf="4"] .ft-col { grid-row: 1 / 3; }
-[data-cf="4"] .ft-h { font-weight: 500; }
-[data-cf="4"] .ft-col ul { margin-top: 20px; gap: 20px; }
-[data-cf="4"] .ft-col li { line-height: 20px; }
-
-/* 5 Railway: the world, the call at its top, the prompt in it */
-[data-cf="5"] main.home { padding-bottom: 0; }
-[data-cf="5"] .end { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 984px; padding: 176px 0 94px; --wt: 120px; --wh: 800px; }
-[data-cf="5"] .end .eyebrow { display: none; }
-[data-cf="5"] .end .sec-head { margin-bottom: 0; position: relative; z-index: 1; }
-[data-cf="5"] .end .sec-head .tt { margin-top: 0; }
-[data-cf="5"] .end .sec-head > p { color: var(--ink); } /* Railway's subtitle is white; on the world's glow it needs to be */
-[data-cf="5"] .end-world { display: block; position: absolute; z-index: 0; left: 0; right: 0; top: var(--wt); height: var(--wh); border-radius: var(--r-win); overflow: hidden; background: var(--bg);
-  box-shadow: inset 0 0 0 1px var(--line); isolation: isolate; }
-[data-cf="5"] .ew-img { position: absolute; z-index: -1; left: 50%; top: 0; height: 100%; aspect-ratio: var(--ar); translate: -50% 0; background: var(--poster) 0 0 / 100% 100% no-repeat; }
-/* the film frame's face, measured on the render: launch.json plays in it */
-[data-cf="5"] .ew-face { position: absolute; left: calc(var(--fl) * 100%); top: calc(var(--ft) * 100%); width: calc((var(--fr) - var(--fl)) * 100%); height: calc((var(--fb) - var(--ft)) * 100%);
-  border-radius: 3.6% / 6.4%; overflow: hidden; background: var(--still) 50% 50% / cover no-repeat; transition: box-shadow 1s var(--ease); }
-[data-cf="5"] .ew-film { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity .7s var(--ease); }
-[data-cf="5"] .run-armed .ew-face { background: none; }
-[data-cf="5"] .run-lit .ew-film { opacity: 1; }
-[data-cf="5"] .run-lit .ew-face { box-shadow: 0 0 0 1px var(--h-30), 0 0 80px -12px var(--h-30); }
-[data-cf="5"] .run-still .ew-face { background: var(--still) 50% 50% / cover no-repeat; }
-[data-cf="5"] .end .hero-cta { grid-row: 3; grid-column: 1; justify-self: center; align-self: start; width: min(720px, 100%); padding: 0 24px; justify-content: flex-end; margin-top: 23px; position: relative; z-index: 2; pointer-events: none; }
-[data-cf="5"] .end .hero-cta .btn { pointer-events: auto; }
-[data-cf="5"] .end .hero-cta .btn { height: 32px; padding: 0 12px; }
-/* the terminal: Railway's 720 px window, 24 px in, a tab, the line in 18 px mono and the block caret */
-[data-cf="5"] .end-run { display: block; grid-row: 3; grid-column: 1; justify-self: center; position: relative; z-index: 1; width: min(720px, 100%); padding: 24px; border-radius: 12px;
-  background: rgb(10 10 11 / .9); box-shadow: inset 0 0 0 1px var(--line), var(--lip), 0 30px 60px -24px rgb(0 0 0 / .7); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
-.term.end-run .er-bar { display: flex; align-items: center; height: 30px; }
-.term.end-run .er-tab { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border-radius: 8px; font: 500 12px/16px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink);
-  background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line); }
-.term.end-run .er-copy { position: absolute; right: 20px; bottom: 20px; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; color: var(--ink-3); transition: color var(--t-light) var(--ease), background-color var(--t-light) var(--ease); }
-.term.end-run .er-copy:hover { color: var(--ink); background: var(--fill-2); }
-.term.end-run .er-copy .ic { font-size: 18px; } .term.end-run .er-copy .ic-ok { display: none; } .term.end-run .er-copy.is-done .ic-ok { display: block; } .term.end-run .er-copy.is-done .ic-cp { display: none; }
-.term.end-run .er-out { position: relative; margin: 28px 40px 0 0; font: 400 18px/27px var(--mono); font-variant-ligatures: none; color: var(--ink); white-space: normal; --k: 999; }
-.term.end-run .er-in { display: block; white-space: pre; }
-.term.end-run .er-in .tk-p { color: var(--ink-3); } .term.end-run .er-in .tk-c { color: var(--acc); }
-.term.end-run .er-res { display: block; margin-top: 6px; font-size: 14px; line-height: 22px; color: var(--ink-2); transition: opacity .6s var(--ease); }
-.run-armed .term.end-run .er-in { clip-path: inset(-4px calc(100% - var(--k) * 1ch) -4px 0); }
-.run-armed:not(.run-done) .term.end-run .er-res { opacity: 0; }
-.run-armed .term.end-run .er-out::after { content: ''; position: absolute; left: calc(var(--k) * 1ch); top: 3px; width: .62ch; height: 21px; border-radius: 1px; background: var(--acc); animation: er-blink 1.06s steps(1) infinite; }
-.run-go:not(.run-done) .term.end-run .er-out::after { animation: none; opacity: .55; }
-.run-done .term.end-run .er-out::after { display: none; }
-@keyframes er-blink { 50% { opacity: 0; } }
-/* takes 5 and 6: the seams' rails fade out under the call instead of stopping on nothing */
-[data-cf="5"] main.home::before, [data-cf="6"] main.home::before { -webkit-mask-image: linear-gradient(transparent, #000 160px, #000 calc(100% - 320px), transparent); mask-image: linear-gradient(transparent, #000 160px, #000 calc(100% - 320px), transparent); }
-/* 5 Railway: the footer */
-[data-cf="5"] .ft { max-width: 1208px; grid-template-columns: repeat(6, minmax(0, 1fr)); column-gap: 24px; padding-top: 64px; padding-bottom: 96px; }
-[data-cf="5"] .ft::after { content: ''; grid-area: 1 / 1 / 2 / -1; position: relative; z-index: 0; height: 78px; border-radius: 12px; background: var(--fill); box-shadow: inset 0 0 0 1px var(--line), var(--lip); }
-[data-cf="5"] .ft-say { grid-area: 1 / 1 / 2 / 5; align-self: center; padding-left: 29px; color: var(--ink); }
-[data-cf="5"] .ft-logo { grid-area: 1 / 5 / 2 / 7; justify-self: end; align-self: center; padding-right: 22px; }
-[data-cf="5"] .ft-col { grid-row: 2; grid-column: span 2; margin-top: 96px; }
-[data-cf="5"] .ft-h { font-size: 13px; font-weight: 500; color: var(--ink-2); }
-[data-cf="5"] .ft-col ul { margin-top: 12px; gap: 8px; }
-[data-cf="5"] .ft-col li { line-height: 26px; } [data-cf="5"] .ft-col a { font-size: 13px; color: var(--ink-3); } [data-cf="5"] .ft-col a:hover { color: var(--ink); }
-
-/* 6 Unicorn Studio: the call, large */
-[data-cf="6"] .end { padding-bottom: 196px; }
-[data-cf="6"] .end .eyebrow { display: none; }
-[data-cf="6"] .end .tt { --cap: calc(var(--fs-h1) * .71 * 1.2); margin-top: 0; }
-[data-cf="6"] .end .hero-cta { margin-top: 36px; }
-/* 6 Unicorn Studio: the footer, then the wordmark in relief */
-[data-cf="6"] .foot { box-shadow: none; overflow: clip; }
-[data-cf="6"] .ft { max-width: 1364px; grid-template-columns: minmax(0, 1fr) repeat(3, 163px); column-gap: 54px; grid-template-rows: auto auto 1fr auto; }
-[data-cf="6"] .ft-logo { grid-area: 1 / 1; }
-[data-cf="6"] .ft-say { grid-area: 2 / 1; padding-top: 22px; font-size: 13px; }
-[data-cf="6"] .ft-col { grid-row: 1 / 4; }
-[data-cf="6"] .ft-h { font-weight: 600; }
-[data-cf="6"] .ft-col ul { margin-top: 22px; gap: 12px; }
-[data-cf="6"] .ft-col li { line-height: 17px; }
-[data-cf="6"] .ft-col a { color: var(--ink-2); } [data-cf="6"] .ft-col a:hover { color: var(--ink); }
-[data-cf="6"] .ft-mark { display: block; grid-area: 4 / 1 / 5 / -1; justify-self: center; position: relative; width: min(1368px, 100vw - 32px); aspect-ratio: 1368 / 323; margin-top: 36px; overflow: hidden; }
-[data-cf="6"] .ft-lit { display: block; position: absolute; inset: 0; width: 100%; height: 100%; mix-blend-mode: screen; }
-/* the fallback, and the first paint before the light draws: the same word, at the same place (wordmark.js FILL, TOP) */
-[data-cf="6"] .ft-mark svg { position: absolute; left: 1%; top: 42%; width: 98%; height: auto; fill: rgb(255 255 255 / .05); filter: drop-shadow(0 -1px 0 var(--h-30)); }
-[data-cf="6"] .ft-mark.wm-gpu svg { visibility: hidden; }
-[data-cf="6"] .ft-mark:not(.wm-gpu) .ft-lit { visibility: hidden; }
-
-/* round 2 at 1024 and 390 */
-@media (max-width: 1100px) {
-  [data-cf="4"] .ft { grid-template-columns: minmax(0, 1fr) repeat(3, 180px); }
-  [data-cf="6"] .ft { grid-template-columns: minmax(0, 1fr) repeat(3, 150px); column-gap: 32px; }
-}
-@media (max-width: 760px) {
-  [data-cf="4"] main.home > .end { padding-bottom: 210px; --lw: 1060px; }
-  [data-cf="4"] .end .sec-head { margin-bottom: 28px; }
-  [data-cf="4"] .ft { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 16px; grid-template-rows: auto auto auto; padding-top: 56px; padding-bottom: 64px; }
-  [data-cf="4"] .ft-logo { grid-area: 1 / 1 / 2 / -1; }
-  [data-cf="4"] .ft-say { grid-area: 2 / 1 / 3 / -1; padding: 16px 0 40px; }
-  [data-cf="4"] .ft-col { grid-row: 3; }
-  [data-cf="4"] .ft-col ul { gap: 14px; margin-top: 16px; }
-  [data-cf="5"] .end { min-height: 0; padding: 112px 12px 40px; --wt: 84px; --wh: auto; }
-  [data-cf="5"] .end-world { bottom: 0; height: auto; }
-  /* the frame stands just over the terminal: the image is anchored to the panel's foot (terminal 40 px up, ~170 px tall) */
-  [data-cf="5"] .ew-img { height: 540px; top: auto; bottom: 96px; -webkit-mask-image: linear-gradient(#000 80%, transparent); mask-image: linear-gradient(#000 80%, transparent); }
-  [data-cf="5"] .end .sec-head { margin-bottom: 0; }
-  [data-cf="5"] .end .hero-cta { grid-row: 2; width: auto; padding: 0; justify-content: center; margin: 20px 0 0; }
-  [data-cf="5"] .end .hero-cta .btn { height: 40px; padding: 0 16px; }
-  [data-cf="5"] .end > .end-run { grid-row: 3; margin-top: 252px; padding: 16px; }
-  .term.end-run .er-out { margin: 18px 0 0; font-size: 12px; line-height: 18px; }
-  .run-armed .term.end-run .er-out::after { top: 2px; height: 14px; }
-  .term.end-run .er-res { font-size: 12px; line-height: 18px; }
-  .term.end-run .er-copy { right: 12px; bottom: auto; top: 15px; }
-  [data-cf="5"] .ft { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 16px; padding-top: 40px; padding-bottom: 64px; }
-  [data-cf="5"] .ft::after { height: auto; min-height: 78px; }
-  [data-cf="5"] .ft-say { grid-area: 1 / 1 / 2 / 3; padding: 16px 0 16px 16px; }
-  [data-cf="5"] .ft-logo { grid-area: 1 / 3 / 2 / 4; padding-right: 14px; }
-  [data-cf="5"] .ft-logo .lockup .word { display: none; }
-  [data-cf="5"] .ft-col { grid-column: span 1; margin-top: 40px; }
-  [data-cf="6"] .end { padding-bottom: 120px; }
-  [data-cf="6"] .ft { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 16px; grid-template-rows: auto auto auto auto; }
-  [data-cf="6"] .ft-logo { grid-area: 1 / 1 / 2 / -1; }
-  [data-cf="6"] .ft-say { grid-area: 2 / 1 / 3 / -1; padding: 14px 0 36px; }
-  [data-cf="6"] .ft-col { grid-row: 3; }
-  [data-cf="6"] .ft-mark { grid-area: 4 / 1 / 5 / -1; width: calc(100vw - 16px); margin-top: 40px; }
-}
-
-/* ---------- trial round 3, 2026-12-20 (removed once Fatih picks): ?cf=7|8, lué.studio's own end of page, 1:1 (Fatih's
-   pick of direction, "Lué'nin kendi sonu"). Measured on the live site at 1440, 1024 and 390 (reports/nakkash-landing/
-   cta-footer/round3/measure.md); every page there ends the same way. Two parts on the ground, centred, no lines:
-     the call: 180 px down (64 under 996 px), a faint 32/40 title with its section index 32 px up and left of it, 67 px
-       (where Lué has a 3 px dot, which our no-dots rule leaves out), the loud statement 32/40 in an 800 px measure,
-       64 px, the 44 px pill button; 204 px to the footer (80).
-     the footer: 140 px down (64), the logo alone at 48 px, 124 px (80), the 200 x 60 copy pill 20/28, 92 px (80), three
-       links 20/28 on a 596 px row of 188 px cells with 16 px gaps (one column of 32 px steps under 400 px), 200 px (80),
-       the last line 16/20, 96 px (80).
-   Type is Lué's: one weight (400) everywhere, hierarchy by grey. Its greys are alphas of black on white; here they are
-   the same steps of our ink on black, at Lué's contrast where that passes 4.5:1 (loud 12.6:1 both), raised where it does
-   not (Lué's faint is 2.2:1; ours is --ink-3, 5.4:1). Lué's breakpoints: 996 px (lg) and 400 px (xs).
-   Motion as Lué has it: nothing enters or moves on scroll at its end. The button: a 200 ms gloss on hover, 50 ms press
-   to 0.99. The pill: its words swap on Lué's spring (670 ms, 3 % overshoot, sampled from its WAAPI keyframes into
-   --lue-spring), blur on 200 ms ease-in-out, back after 2 s (behaviour/closing.js wireCopyPill). Links: an underline
-   that comes in 100 ms.
-     8 adds the T2 light (content/light.ts) in the room Lué leaves empty: the 344 px between the button and the logo.
-       The beam rises out of a horizon through the tile; it starts 24 px under the button and fades out 30-110 px under
-       the horizon, so no word is lit. ---------- */
-.ft-tile, .ft-pill { display: none; }
-:is([data-cf="7"], [data-cf="8"]) {
-  --lue-spring: linear(0, 0.031, 0.11, 0.215, 0.331, 0.449, 0.56, 0.661, 0.748, 0.822, 0.882, 0.929, 0.964, 0.99, 1.008, 1.02, 1.027, 1.029, 1.03, 1.028, 1.025, 1.022, 1.018, 1.015, 1.012, 1.009, 1.006, 1.004, 1.003, 1.002, 1.001, 1, 1, 1);
-  --lue-loud: color-mix(in srgb, var(--ink) 80%, transparent);
-  --lue-faint: var(--ink-3);
-  --lue-index: color-mix(in srgb, var(--ink) 22%, transparent);
-  --lue-gap: 67px;
-}
-/* the seams' rails fade out above the call, as takes 5 and 6 do; Lué's end is bare ground */
-:is([data-cf="7"], [data-cf="8"]) main.home { padding-bottom: 0; }
-:is([data-cf="7"], [data-cf="8"]) main.home::before { -webkit-mask-image: linear-gradient(transparent, #000 160px, #000 calc(100% - 900px), transparent calc(100% - 560px)); mask-image: linear-gradient(transparent, #000 160px, #000 calc(100% - 900px), transparent calc(100% - 560px)); }
-
-/* the call */
-:is([data-cf="7"], [data-cf="8"]) main.home > .end { z-index: auto; padding: 180px 24px 204px; }
-:is([data-cf="7"], [data-cf="8"]) .end .sec-head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); max-width: none; margin: 0; text-align: center; }
-:is([data-cf="7"], [data-cf="8"]) .end .tt { display: none; }
-/* the title is the heading itself, shown, as Lué's is type; its render (the site's other titles) stays out of this take */
-:is([data-cf="7"], [data-cf="8"]) .end .sec-head h2.sr { grid-area: 1 / 2; position: relative; width: auto; height: auto; overflow: visible; clip: auto; margin: 0;
-  font-size: 32px; line-height: 40px; font-weight: 400; letter-spacing: 0; color: var(--lue-faint); white-space: nowrap; }
-/* Lué's section index ("07", 12 px, in a 32 px box 32 px up and left of the title): our section's eyebrow glyph */
-:is([data-cf="7"], [data-cf="8"]) .end .eyebrow { grid-area: 1 / 2; justify-self: start; align-self: start; z-index: 1; translate: -32px -32px; width: 32px; height: 32px; padding: 0; gap: 0;
-  justify-content: center; background: none; box-shadow: none; color: var(--lue-index); }
-:is([data-cf="7"], [data-cf="8"]) .end .eyebrow > :last-child { display: none; }
-:is([data-cf="7"], [data-cf="8"]) .end .eyebrow .eb-t { width: 12px; height: 12px; background: none; color: inherit; box-shadow: none; }
-:is([data-cf="7"], [data-cf="8"]) .end .eyebrow .ix, :is([data-cf="7"], [data-cf="8"]) .end .eyebrow .ic { width: 12px; height: 12px; font-size: 12px; color: inherit; }
-:is([data-cf="7"], [data-cf="8"]) .end .sec-head > p { grid-area: 2 / 1 / 3 / -1; justify-self: center; max-width: 800px; margin: var(--lue-gap) 0 64px;
-  font-size: 32px; line-height: 40px; font-weight: 400; letter-spacing: 0; color: var(--lue-loud); text-wrap: balance; }
-/* Lué breaks its statement into short lines (two couplets); ours is three phrases, one a line */
-:is([data-cf="7"], [data-cf="8"]) .end .sec-head > p .ln { display: block; }
-/* nothing at Lué's end waits for an entrance: the parts the titles' script would raise are shown as they are */
-html:is([data-cf="7"], [data-cf="8"]) .end [data-tt-in], html:is([data-cf="7"], [data-cf="8"]) .end [data-tt-in="each"] > * { opacity: 1; }
-:is([data-cf="7"], [data-cf="8"]) .end .hero-cta { margin: 0; }
-/* the button: Lué's pill (44 px, 12/24 padding, 16/20 at 0.32 px) with its layers (a top gloss at 12 %, 16 % on hover, 0 on
-   press; a centre shade at 32 %, 44 % on press; a 1 px gradient edge at 24 %; inner light), on our ice key. Lué's shade is
-   black on its dark glass; on the ice it is the key's own deeper tone. Its drop shadows are black on white; on black
-   they are the hue. */
-:is([data-cf="7"], [data-cf="8"]) .end .btn.primary { position: relative; isolation: isolate; height: 44px; padding: 12px 24px; border-radius: var(--r-pill);
-  font-size: 16px; line-height: 20px; font-weight: 500; letter-spacing: .32px; filter: none; transform: none;
-  background: radial-gradient(65.62% 65.62% at 50% 50%, oklch(0.74 0.1 240 / var(--lue-shade)), oklch(0.74 0.1 240 / 0)), var(--acc); --lue-shade: .32;
-  box-shadow: inset 0 -12px 16px rgb(255 255 255 / .06), inset 0 4px 16px rgb(255 255 255 / .16), inset 0 .75px .25px rgb(255 255 255 / .12), inset 0 .25px .25px rgb(255 255 255 / .32),
-    0 40px 24px var(--h-08), 0 23px 14px var(--h-08), 0 10px 10px var(--h-12), 0 3px 6px var(--h-20), 0 0 0 .75px var(--acc-d);
-  transition: scale .2s, --lue-shade .2s; }
-@property --lue-shade { syntax: '<number>'; inherits: false; initial-value: .32; }
-:is([data-cf="7"], [data-cf="8"]) .end .btn.primary .ic { display: none; }
-:is([data-cf="7"], [data-cf="8"]) .end .btn.primary::before, :is([data-cf="7"], [data-cf="8"]) .end .btn.primary::after { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: inherit; pointer-events: none; }
-:is([data-cf="7"], [data-cf="8"]) .end .btn.primary::before { background: linear-gradient(#fff, rgb(255 255 255 / 0)); opacity: .12; transition: opacity .2s; }
-:is([data-cf="7"], [data-cf="8"]) .end .btn.primary::after { padding: 1px; opacity: .24; background: linear-gradient(#fff 0%, #999 55%, #fff 80%, #999 95%);
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#fff 0 0) content-box exclude, linear-gradient(#fff 0 0); }
-:is([data-cf="7"], [data-cf="8"]) .end .btn.primary:hover { filter: none; }
-:is([data-cf="7"], [data-cf="8"]) .end .btn.primary:hover::before { opacity: .16; }
-:is([data-cf="7"], [data-cf="8"]) .end .btn.primary:active { transform: none; scale: .99; --lue-shade: .44; transition-duration: 50ms; }
-:is([data-cf="7"], [data-cf="8"]) .end .btn.primary:active::before { opacity: 0; transition-duration: 50ms; }
-
+.home .end .eyebrow::before { bottom: auto; top: 0; box-shadow: inset 0 1px 0 var(--line); }
+.home .end .hero-cta { margin-top: 56px; }
+.home .end .hero-cta::before { content: ''; position: absolute; left: -100vw; width: 300vw; top: 0; height: 1px; box-shadow: inset 0 1px 0 var(--line); pointer-events: none; }
 /* the footer */
-:is([data-cf="7"], [data-cf="8"]) .foot { box-shadow: none; }
-:is([data-cf="7"], [data-cf="8"]) .ft { max-width: 644px; padding: 140px 24px 96px; grid-template-columns: repeat(3, minmax(0, 188px)); column-gap: 16px; justify-content: center; justify-items: center; text-align: center; }
-:is([data-cf="7"], [data-cf="8"]) .ft-logo { grid-area: 1 / 1 / 2 / -1; justify-self: center; margin-bottom: 124px; border-radius: 12px; }
-:is([data-cf="7"], [data-cf="8"]) .ft-logo .lockup { display: none; }
-:is([data-cf="7"], [data-cf="8"]) .ft-logo .ft-tile { display: block; width: 48px; height: 48px; border-radius: 12px; }
-:is([data-cf="7"], [data-cf="8"]) .ft-pill { grid-area: 2 / 1 / 3 / -1; position: relative; display: block; width: 200px; height: 60px; margin-bottom: 92px; overflow: clip; border-radius: var(--r-pill);
-  font-size: 20px; line-height: 28px; font-weight: 400; letter-spacing: .2px; color: var(--lue-loud); background: var(--fill-2); cursor: pointer;
-  transition: width .67s var(--lue-spring), scale .2s, background-color .2s; }
-:is([data-cf="7"], [data-cf="8"]) .ft-pill > span { position: absolute; left: 0; right: 0; top: -10px; height: 80px; display: flex; align-items: center; justify-content: center; white-space: nowrap;
-  transition: opacity .67s var(--lue-spring), scale .67s var(--lue-spring), filter .2s ease-in-out; }
-:is([data-cf="7"], [data-cf="8"]) .ft-pill .fp-b { opacity: 0; scale: 1.5; filter: blur(4px); }
-:is([data-cf="7"], [data-cf="8"]) .ft-pill.is-copied { width: var(--fp-done, 200px); }
-:is([data-cf="7"], [data-cf="8"]) .ft-pill.is-copied .fp-a { opacity: 0; scale: .7; filter: blur(4px); }
-:is([data-cf="7"], [data-cf="8"]) .ft-pill.is-copied .fp-b { opacity: 1; scale: 1; filter: none; }
-:is([data-cf="7"], [data-cf="8"]) .ft-col, :is([data-cf="7"], [data-cf="8"]) .ft-col ul { display: contents; }
-:is([data-cf="7"], [data-cf="8"]) .ft-h, :is([data-cf="7"], [data-cf="8"]) .ft-col li:not([data-row]) { display: none; }
-:is([data-cf="7"], [data-cf="8"]) .ft-col li { grid-row: 3; width: 100%; margin-bottom: 200px; }
-:is([data-cf="7"], [data-cf="8"]) .ft-col li[data-row="1"] { grid-column: 1; } :is([data-cf="7"], [data-cf="8"]) .ft-col li[data-row="2"] { grid-column: 2; } :is([data-cf="7"], [data-cf="8"]) .ft-col li[data-row="3"] { grid-column: 3; }
-:is([data-cf="7"], [data-cf="8"]) .ft-col a { display: block; font-size: 20px; line-height: 28px; letter-spacing: .2px; color: var(--lue-loud);
-  text-decoration: underline 1.5px transparent; text-underline-offset: 2px; transition: text-decoration-color .1s, color .1s; }
-:is([data-cf="7"], [data-cf="8"]) .ft-col a:hover { color: var(--lue-loud); text-decoration-color: color-mix(in srgb, var(--ink) 24%, transparent); }
-:is([data-cf="7"], [data-cf="8"]) .ft-say { grid-area: 4 / 1 / 5 / -1; font-size: 16px; line-height: 20px; letter-spacing: .32px; color: var(--lue-faint); }
+.foot .ft { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 24px; }
+.foot .ft-col { grid-row: 1; padding: 40px 8px; }
+.foot .ft-col + .ft-col::before { content: ''; position: absolute; top: 0; bottom: 0; left: -24px; width: 24px; background: var(--hatch);
+  box-shadow: inset 1px 0 var(--line), inset -1px 0 var(--line); }
+.foot .ft-h { line-height: 28px; }
+.foot .ft-col ul { margin-top: 16px; gap: 16px; }
+.foot .ft-col li { line-height: 28px; }
+.foot .ft-col a { color: var(--ink); }
+.foot .ft-col a:hover { color: var(--acc); }
+.foot .ft-logo { grid-row: 2; grid-column: 1; align-self: center; padding: 42px 8px; }
+.foot .ft-logo::before { content: ''; position: absolute; left: -100vw; width: 300vw; top: 0; height: 1px; box-shadow: inset 0 1px 0 var(--line); pointer-events: none; }
+.foot .ft-say { grid-row: 2; grid-column: 2 / 4; align-self: center; justify-self: end; padding: 0 8px; }
 
-/* 8: the T2 light in the room between the call and the logo. The horizon is on the tile's centre (the footer's 140 px pad,
-   plus 24), the beam's tip (0.17 of the render's height, measured on the poster) near the button's foot. */
-[data-cf="8"] .end-light { display: block; position: absolute; z-index: 0; left: 50%; translate: -50% 0; pointer-events: none; mix-blend-mode: screen;
-  --lw: 1530px; --lh: calc(var(--lw) * 1100 / 2880); --hy: calc(100% + 164px); --clr: 368px;
-  width: var(--lw); height: var(--lh); top: calc(var(--hy) - var(--lh) * var(--hl)); background: var(--poster) 50% 0 / 100% auto no-repeat;
-  -webkit-mask-image: linear-gradient(transparent calc(var(--lh) * var(--hl) - var(--clr) + 24px), #000 calc(var(--lh) * var(--hl) - var(--clr) + 96px), #000 calc(var(--lh) * var(--hl) + 30px), transparent calc(var(--lh) * var(--hl) + 110px));
-  mask-image: linear-gradient(transparent calc(var(--lh) * var(--hl) - var(--clr) + 24px), #000 calc(var(--lh) * var(--hl) - var(--clr) + 96px), #000 calc(var(--lh) * var(--hl) + 30px), transparent calc(var(--lh) * var(--hl) + 110px)); }
-[data-cf="8"] .end-light .el-v { position: absolute; left: 0; top: 0; width: 100%; height: auto; aspect-ratio: var(--ar); opacity: 0; transition: opacity .8s var(--ease); }
-[data-cf="8"] .end-light.is-live .el-v { opacity: 1; }
-[data-cf="8"] .end > :not(.end-light) { position: relative; z-index: 1; }
-
-/* Lué under 996 px */
-@media (max-width: 995px) {
-  :is([data-cf="7"], [data-cf="8"]) { --lue-gap: 34px; }
-  :is([data-cf="7"], [data-cf="8"]) main.home > .end { padding: 64px 24px 80px; }
-  /* under 760 px the seam band sits 36-60 px down, where Lué's 64 px would put the index on it: Lué's 64 px count from the band's foot */
+/* the light. Its render is on #000, the ground, so screen leaves the ground as it is. The section is its own stacking
+   context (main.home > *), so the light's black covers the seams' rails under it, softly, through its masks. */
+.end-light { position: relative; z-index: 0; pointer-events: none; user-select: none; mix-blend-mode: screen;
+  width: 840px; height: 321px; margin: -10px 0 -130px calc(50% - 420px);
+  -webkit-mask: linear-gradient(transparent, #000 18%, #000 62%, transparent 92%); mask: linear-gradient(transparent, #000 18%, #000 62%, transparent 92%); }
+.end-light picture { display: contents; }
+.end-light img, .end-light video { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* the loop (behaviour/end-light.js) fades in over the poster once it plays */
+.end-light video { position: absolute; inset: 0; opacity: 0; transition: opacity var(--t-reveal) var(--ease); }
+.end-light video.on { opacity: 1; }
+@media (min-width: 701px) {
+  .end-light { position: absolute; top: 50%; right: -150px; width: 1056px; height: 403px; margin: -230px 0 0;
+    -webkit-mask: linear-gradient(90deg, transparent 4%, #000 36%, #000 92%, transparent), linear-gradient(transparent, #000 16%, #000 76%, transparent); -webkit-mask-composite: source-in;
+    mask: linear-gradient(90deg, transparent 4%, #000 36%, #000 92%, transparent), linear-gradient(transparent, #000 16%, #000 76%, transparent); mask-composite: intersect; }
 }
+@media (min-width: 701px) and (max-width: 1100px) { .end-light { right: -260px; width: 880px; height: 336px; margin-top: -190px; } }
 @media (max-width: 760px) {
-  :is([data-cf="7"], [data-cf="8"]) main.home > .end { padding-top: 124px; }
+  .ft::before { display: none; }
+  .ft { padding: 0 14px; }
+  .home .end .sec-head, .home .end .hero-cta.center { padding-left: 0; }
+  .home .end .tt { padding: 16px 0; }
+  .home .end { padding-bottom: 96px; }
+  .foot .ft { column-gap: 20px; }
+  .foot .ft-col { padding: 32px 0; }
+  .foot .ft-col + .ft-col::before { left: -20px; width: 20px; }
+  .foot .ft-col ul { gap: 12px; }
+  .foot .ft-logo { grid-row: 2; grid-column: 1 / -1; padding: 32px 0 12px; }
+  .foot .ft-say { grid-row: 3; grid-column: 1 / -1; justify-self: start; padding: 0 0 40px; }
 }
-@media (max-width: 995px) {
-  :is([data-cf="7"], [data-cf="8"]) .end .sec-head h2.sr { font-size: 24px; line-height: 32px; }
-  :is([data-cf="7"], [data-cf="8"]) .end .sec-head > p { max-width: 360px; margin-bottom: 44px; font-size: 24px; line-height: 32px; }
-  :is([data-cf="7"], [data-cf="8"]) .ft { padding: 64px 0 80px; }
-  :is([data-cf="7"], [data-cf="8"]) .ft-logo { margin-bottom: 80px; }
-  :is([data-cf="7"], [data-cf="8"]) .ft-pill { margin-bottom: 80px; font-size: 17px; line-height: 24px; }
-  :is([data-cf="7"], [data-cf="8"]) .ft-col li { margin-bottom: 80px; }
-  :is([data-cf="7"], [data-cf="8"]) .ft-col a { font-size: 17px; line-height: 24px; }
-  [data-cf="8"] .end-light { --lw: 700px; --hy: calc(100% + 88px); --clr: 168px; }
+@media (prefers-reduced-motion: reduce) { .end-light video { display: none; } }
+
+/* ---------- trial 2026-12-20 (removed once Fatih picks): refinements of the end, ?ce=1|2|3 (root.tsx sets data-ce,
+   default 1; reports/nakkash-landing/cta-footer/round4).
+     1 the pick as it is (the rules above).
+     2 the same composition, polished: the rows fade out before the light instead of cutting through the beam; the dead
+       band between the button and the footer shrinks (200 -> 96 px at 1440), the light kept where it was beside the head;
+       the beam answers the button: on its hover or keyboard focus the beam brightens and the horizon flares (0.3 s, the
+       site's curve; nothing under reduced motion); on phones the beam starts at the button's row, not 30 px under it,
+       and the footer follows the horizon.
+     3 the light belongs to the page (the hero's principle, where the editor's top edge is the eclipsing body): the footer
+       is the planet. The light's horizon (content/light.ts, 80 % down the render) lands on the footer's top hairline at
+       every width, the planet below it is cut away, and the beam rises from that edge behind the call's right side. The
+       rows and the button's answer are take 2's.
+   ---------- */
+/* 2 and 3: the rows stop before the light. A row is 300vw wide from 100vw left of its element, which starts 0-8 px into
+   the section; so 100vw in the row is the section's left edge, and --r0/--r1 (the fade, measured from that edge) follow
+   the light's place: its beam is 378 px left of the column's right edge at 1101 px and up, 180 px under that. */
+:is([data-ce="2"], [data-ce="3"]) .end { --sw: min(1152px, 100vw - 48px); --r0: calc(var(--sw) - 780px); --r1: calc(var(--sw) - 580px); }
+:is([data-ce="2"], [data-ce="3"]) .end .sec-head > :not(.sr)::after, :is([data-ce="2"], [data-ce="3"]) .end .eyebrow::before,
+:is([data-ce="2"], [data-ce="3"]) .end .hero-cta::after, :is([data-ce="2"], [data-ce="3"]) .end .hero-cta::before {
+  -webkit-mask: linear-gradient(90deg, #000 calc(100vw + var(--r0)), transparent calc(100vw + var(--r1))); mask: linear-gradient(90deg, #000 calc(100vw + var(--r0)), transparent calc(100vw + var(--r1))); }
+@media (max-width: 1100px) { :is([data-ce="2"], [data-ce="3"]) .end { --r0: calc(var(--sw) - 580px); --r1: calc(var(--sw) - 400px); } }
+@media (max-width: 760px) { :is([data-ce="2"], [data-ce="3"]) .end { --sw: calc(100vw - 28px); } }
+/* on phones the light is under the button, so no row crosses it */
+@media (max-width: 700px) { :is([data-ce="2"], [data-ce="3"]) .end { --r0: 300vw; --r1: 300vw; } }
+
+/* 2 and 3: the section is no stacking context of its own, so the light screens onto the page itself: the seams' rails and
+   the ground's grain go on through it instead of stopping under its black. The head and the button stay over it. */
+:is([data-ce="2"], [data-ce="3"]) main.home > .end { z-index: auto; }
+/* 2 and 3: the beam answers the button. A lit layer over the render (screened in the light's own group): a hot core on
+   the horizon (--hy, the horizon's height in the light's box) and a long thin flare along it; the render itself brightens. */
+:is([data-ce="2"], [data-ce="3"]) .end-light::after { content: ''; position: absolute; inset: 0; opacity: 0; mix-blend-mode: screen; pointer-events: none; --hy: calc(var(--hz) * 100%);
+  background: radial-gradient(22% 7% at 50% var(--hy), rgb(255 255 255 / .4), oklch(0.86 0.09 240 / .22) 50%, transparent),
+    radial-gradient(48% 3% at 50% var(--hy), oklch(0.9 0.07 235 / .45), transparent),
+    radial-gradient(14% 60% at 50% var(--hy), oklch(0.8 0.11 245 / .16), transparent); }
+@media (prefers-reduced-motion: no-preference) {
+  :is([data-ce="2"], [data-ce="3"]) .end-light::after { transition: opacity var(--t-light) var(--ease); }
+  :is([data-ce="2"], [data-ce="3"]) .end-light :is(img, video) { transition: opacity var(--t-reveal) var(--ease), filter var(--t-light) var(--ease); }
+  :is([data-ce="2"], [data-ce="3"]) .end:has(.btn.primary:is(:hover, :focus-visible)) .end-light::after { opacity: 1; }
+  :is([data-ce="2"], [data-ce="3"]) .end:has(.btn.primary:is(:hover, :focus-visible)) .end-light :is(img, video) { filter: brightness(1.22) saturate(1.06); }
 }
-@media (max-width: 399px) {
-  :is([data-cf="7"], [data-cf="8"]) .ft { grid-template-columns: minmax(0, 1fr); }
-  :is([data-cf="7"], [data-cf="8"]) .ft-col li { margin-bottom: 0; }
-  :is([data-cf="7"], [data-cf="8"]) .ft-col li[data-row] { grid-column: 1; }
-  :is([data-cf="7"], [data-cf="8"]) .ft-col li[data-row="2"] { grid-row: 4; margin-top: 32px; }
-  :is([data-cf="7"], [data-cf="8"]) .ft-col li[data-row="3"] { grid-row: 5; margin-top: 32px; margin-bottom: 80px; }
-  :is([data-cf="7"], [data-cf="8"]) .ft-say { grid-row: 6 / 7; }
+
+/* 2: the band under the button shrinks by --cut (160 -> 56 px, 96 -> 48 px under 761 px); the light keeps its place beside
+   the head (its top was half the old height down, so it moves by half the cut) */
+[data-ce="2"] .end { --cut: 104px; padding-bottom: calc(160px - var(--cut)); }
+@media (min-width: 701px) { [data-ce="2"] .end-light { top: calc(50% + var(--cut) / 2); } }
+@media (max-width: 760px) { [data-ce="2"] .end { --cut: 48px; padding-bottom: calc(96px - var(--cut)); } }
+/* 2 on phones: the beam's tip on the button's row (the light 24 px up, a 22 px fade in), the horizon at full strength (the
+   fade out starts under it, not 18 % above it), and the footer 42 px under the horizon (the light's tail under the footer
+   is transparent) */
+@media (max-width: 700px) {
+  [data-ce="2"] .end { padding-bottom: 1px; } /* 1 px, so the light's negative margin does not collapse through the section */
+  [data-ce="2"] .end-light { margin: -24px 0 -64px calc(50% - 420px);
+    -webkit-mask: linear-gradient(transparent, #000 7%, #000 80%, transparent 93%); mask: linear-gradient(transparent, #000 7%, #000 80%, transparent 93%); }
 }
-@media (prefers-reduced-motion: reduce) {
-  :is([data-cf="7"], [data-cf="8"]) .ft-pill, :is([data-cf="7"], [data-cf="8"]) .ft-pill.is-copied { width: 200px; transition: background-color .2s; }
-  :is([data-cf="7"], [data-cf="8"]) .ft-pill > span, :is([data-cf="7"], [data-cf="8"]) .ft-pill.is-copied > span { scale: 1; filter: none; transition: opacity .3s ease; }
-  :is([data-cf="7"], [data-cf="8"]) .end .btn.primary:active { scale: 1; }
+
+/* 3: the footer is the planet. The section ends on the footer's top (main's 40 px end pad moves into it), the light's box
+   is the render down to its horizon (80 %), sat on the section's foot: the horizon is the footer's top hairline. */
+[data-ce="3"] main.home { padding-bottom: 0; }
+[data-ce="3"] .end { padding-bottom: 160px; --lw: 1280px; }
+[data-ce="3"] .end-light { position: absolute; z-index: 0; top: auto; bottom: 0; left: auto; right: calc(-1 * (var(--lw) / 2 - 378px)); margin: 0;
+  width: var(--lw); height: calc(var(--lw) * var(--lr) * var(--hz)); overflow: hidden;
+  -webkit-mask: linear-gradient(90deg, transparent 6%, #000 34%, #000 94%, transparent), linear-gradient(transparent, #000 22%); -webkit-mask-composite: source-in;
+  mask: linear-gradient(90deg, transparent 6%, #000 34%, #000 94%, transparent), linear-gradient(transparent, #000 22%); mask-composite: intersect; }
+[data-ce="3"] .end-light :is(img, video) { position: absolute; left: 0; top: 0; width: 100%; height: auto; aspect-ratio: 1 / var(--lr); }
+[data-ce="3"] .end-light::after { --hy: 100%; }
+@media (max-width: 1100px) { [data-ce="3"] .end { --lw: 1000px; } [data-ce="3"] .end-light { right: calc(-1 * (var(--lw) / 2 - 180px)); } }
+@media (max-width: 760px) { [data-ce="3"] .end { padding-bottom: 136px; } }
+/* 3 on phones: under the button, centred; the band holds the beam from the footer's edge up to the button's row */
+@media (max-width: 700px) {
+  [data-ce="3"] .end { --lw: 840px; padding-bottom: calc(var(--lw) * var(--lr) * var(--hz) - 8px); }
+  [data-ce="3"] .end-light { right: auto; left: calc(50% - var(--lw) / 2);
+    -webkit-mask: linear-gradient(transparent, #000 14%); mask: linear-gradient(transparent, #000 14%); }
 }
