@@ -1,0 +1,7 @@
+{"nakkash":1,"size":"3840x2160","fps":30,"dur":"10s","bg":"#0B0B10",
+"layers":[
+{"id":"bar","rect":"1600x48 r24","fill":"#46D19E","at":"1920 1920","anim":{"scale-x":"0 -> 1 @0-2s out-cubic"}},
+{"id":"box","rect":"640x640 r96","fill":"#5B8CFF","at":"960 1160","anim":{"x":"960 -> 2880 -> 960 @1s-9s in-out-cubic","rotate":"0 -> 180 @1s-9s in-out-cubic"}},
+{"id":"dot","shapes":[{"ellipse":[400,400]},{"fill":"#FFB547"}],"at":"1920 1160","anim":{"scale":"0 -> 1 @0.5s-1.5s out-cubic","y":[["2s",1160,"in-out-cubic"],["6s",1520,"in-out-cubic"],["9s",1160]]}},
+{"id":"title","text":"Write a scene.","font":"Inter Variable 192 600","fill":"#F2F4FF","at":"1920 360","anim":{"y":"440 -> 360 @0.5s-1.5s out-cubic","opacity":[["0.5s",0,"out-cubic"],["1.5s",1],["9s",1,"in-out-cubic"],["9.8s",0]]}}
+]}

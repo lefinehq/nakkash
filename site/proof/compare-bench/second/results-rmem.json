@@ -1,0 +1,2456 @@
+{
+ "series": "pmem.json",
+ "quiet": {
+  "load": [
+   2.81,
+   5.6,
+   6.78
+  ],
+  "waited_s": 0,
+  "quiet": true,
+  "top": [
+   "134.0 Google Chrome Helper (Aperitif Renderer)",
+   "18.9 Python",
+   "12.1 WindowServer",
+   "9.2 coreaudiod",
+   "5.1 Spotify Helper (Renderer)"
+  ]
+ },
+ "start": "2026-12-21 01:03:19",
+ "runs": [
+  {
+   "tool": "nakkash",
+   "exit": 0,
+   "wall_s": 0.783,
+   "load1": 2.81,
+   "procs": 1,
+   "fp_sum_mib": 194.1,
+   "rss_sum_mib": 225.3,
+   "fp_dedup_mib": 194.0,
+   "fp_dedup_samples": 13,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 25248368,
+     "sum": 25297520,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 146801408,
+     "sum": 146850560,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 202883912,
+     "sum": 203277104,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203326256,
+     "sum": 203293488,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203326280,
+     "sum": 203359024,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203408176,
+     "sum": 203473736,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203326256,
+     "sum": 203375408,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203326256,
+     "sum": 203375408,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203408176,
+     "sum": 203473736,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203408176,
+     "sum": 203440968,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203342664,
+     "sum": 203424560,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203391816,
+     "sum": 203440944,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 76727040,
+     "sum": 76776192,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 541440,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 1
+  },
+  {
+   "tool": "hyperframes",
+   "exit": 0,
+   "wall_s": 4.185,
+   "load1": 2.81,
+   "procs": 32,
+   "fp_sum_mib": 2693.0,
+   "rss_sum_mib": 2813.8,
+   "fp_dedup_mib": 677.9,
+   "fp_dedup_samples": 21,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 4669992,
+     "sum": 8504448,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 38604760,
+     "sum": 53514656,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 77978560,
+     "sum": 86386912,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 91810472,
+     "sum": 91876008,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 1,
+     "total": 93547416,
+     "sum": 93596568,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 151683944,
+     "sum": 156060344,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 111217336,
+     "sum": 107049536,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 110494040,
+     "sum": 108245592,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 111211192,
+     "sum": 111375032,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 149963288,
+     "sum": 153306032,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 114590640,
+     "sum": 111784632,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 118060088,
+     "sum": 119141096,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 131331296,
+     "sum": 132510800,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 143914328,
+     "sum": 138704432,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 155187816,
+     "sum": 155613824,
+     "errors": 0
+    },
+    {
+     "asked": 7,
+     "got": 2,
+     "total": 139753056,
+     "sum": 139884128,
+     "errors": 0
+    },
+    {
+     "asked": 4,
+     "got": 4,
+     "total": 172643112,
+     "sum": 176493424,
+     "errors": 0
+    },
+    {
+     "asked": 8,
+     "got": 8,
+     "total": 684352472,
+     "sum": 726934968,
+     "errors": 0
+    },
+    {
+     "asked": 30,
+     "got": 28,
+     "total": 1162049760,
+     "sum": 710956176,
+     "errors": 1
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 710808720,
+     "sum": 711054480,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 221516944,
+     "sum": 220958904,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 220959072,
+     "sum": 220958904,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 2,
+     "total": 220909752,
+     "sum": 221089976,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 220909752,
+     "sum": 0,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 2,
+     "total": 220909752,
+     "sum": 0,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 2,
+     "total": 220909752,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 1
+  },
+  {
+   "tool": "remotion",
+   "exit": 0,
+   "wall_s": 3.881,
+   "load1": 2.9,
+   "procs": 12,
+   "fp_sum_mib": 1697.2,
+   "rss_sum_mib": 2485.6,
+   "fp_dedup_mib": 784.7,
+   "fp_dedup_samples": 12,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 4948520,
+     "sum": 9323696,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 23530256,
+     "sum": 27561680,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 36606392,
+     "sum": 36934072,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 59037888,
+     "sum": 63150344,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 73672688,
+     "sum": 74082336,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 90188168,
+     "sum": 91367840,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 101952240,
+     "sum": 109801256,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 118993472,
+     "sum": 123045744,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 154995528,
+     "sum": 213109768,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 329306368,
+     "sum": 378802504,
+     "errors": 0
+    },
+    {
+     "asked": 6,
+     "got": 6,
+     "total": 526327568,
+     "sum": 584048640,
+     "errors": 0
+    },
+    {
+     "asked": 11,
+     "got": 11,
+     "total": 822868160,
+     "sum": 849787192,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 457047696,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 1
+  },
+  {
+   "tool": "hyperframes",
+   "exit": 0,
+   "wall_s": 4.658,
+   "load1": 4.27,
+   "procs": 32,
+   "fp_sum_mib": 2735.6,
+   "rss_sum_mib": 2762.4,
+   "fp_dedup_mib": 1122.7,
+   "fp_dedup_samples": 19,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 4817448,
+     "sum": 9225416,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 38604952,
+     "sum": 55939656,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 83467248,
+     "sum": 89319600,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 94399000,
+     "sum": 94448152,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 1,
+     "total": 96185120,
+     "sum": 96234272,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 157270960,
+     "sum": 159599192,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 2,
+     "total": 109359560,
+     "sum": 109490632,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 112509176,
+     "sum": 110441000,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 112161392,
+     "sum": 115651184,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 116470384,
+     "sum": 116601456,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 119194016,
+     "sum": 116814448,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 118338328,
+     "sum": 120009328,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 129823512,
+     "sum": 131249064,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 141407432,
+     "sum": 144422184,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 144520752,
+     "sum": 144651824,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 145635680,
+     "sum": 145684160,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 145798896,
+     "sum": 145929968,
+     "errors": 0
+    },
+    {
+     "asked": 4,
+     "got": 4,
+     "total": 178279352,
+     "sum": 182375448,
+     "errors": 0
+    },
+    {
+     "asked": 8,
+     "got": 8,
+     "total": 695919744,
+     "sum": 756443008,
+     "errors": 0
+    },
+    {
+     "asked": 28,
+     "got": 28,
+     "total": 1177270352,
+     "sum": 231573072,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 28,
+     "total": 1177270352,
+     "sum": 0,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 28,
+     "total": 1177270352,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 2
+  },
+  {
+   "tool": "remotion",
+   "exit": 0,
+   "wall_s": 3.833,
+   "load1": 10.02,
+   "procs": 12,
+   "fp_sum_mib": 1679.3,
+   "rss_sum_mib": 2468.7,
+   "fp_dedup_mib": 1511.6,
+   "fp_dedup_samples": 12,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 4997672,
+     "sum": 9307336,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 23448336,
+     "sum": 27594544,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 36885040,
+     "sum": 39950576,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 60922168,
+     "sum": 64690632,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 73656304,
+     "sum": 74770488,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 91138464,
+     "sum": 93350328,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 109506320,
+     "sum": 109932352,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 122717896,
+     "sum": 124487416,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 227740464,
+     "sum": 261114792,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 348901488,
+     "sum": 370790536,
+     "errors": 0
+    },
+    {
+     "asked": 6,
+     "got": 6,
+     "total": 517611112,
+     "sum": 617045848,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1585036464,
+     "sum": 1722858816,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 435617112,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 2
+  },
+  {
+   "tool": "nakkash",
+   "exit": 0,
+   "wall_s": 0.774,
+   "load1": 11.38,
+   "procs": 1,
+   "fp_sum_mib": 194.8,
+   "rss_sum_mib": 226.0,
+   "fp_dedup_mib": 194.8,
+   "fp_dedup_samples": 13,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 25248368,
+     "sum": 25297520,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 164578072,
+     "sum": 164643632,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204030792,
+     "sum": 204112712,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203981640,
+     "sum": 204047176,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204129096,
+     "sum": 204178248,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204047176,
+     "sum": 204096328,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204047176,
+     "sum": 204096328,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204145480,
+     "sum": 204194632,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204079944,
+     "sum": 204129096,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204079944,
+     "sum": 204211016,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204161864,
+     "sum": 204178248,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204211016,
+     "sum": 204178248,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 77447984,
+     "sum": 77497136,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 574256,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 2
+  },
+  {
+   "tool": "remotion",
+   "exit": 0,
+   "wall_s": 3.833,
+   "load1": 11.38,
+   "procs": 12,
+   "fp_sum_mib": 1692.8,
+   "rss_sum_mib": 2483.0,
+   "fp_dedup_mib": 1499.7,
+   "fp_dedup_samples": 12,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 6259480,
+     "sum": 10093912,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 23481104,
+     "sum": 27561704,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 36803072,
+     "sum": 39737440,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 68393536,
+     "sum": 73082888,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 76769480,
+     "sum": 78850392,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 95169096,
+     "sum": 96889464,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 110243552,
+     "sum": 110587688,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 124487416,
+     "sum": 128387048,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 285854608,
+     "sum": 290687888,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 362713224,
+     "sum": 368054384,
+     "errors": 0
+    },
+    {
+     "asked": 6,
+     "got": 6,
+     "total": 585096976,
+     "sum": 573529848,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1572502872,
+     "sum": 1735458232,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 433487288,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 3
+  },
+  {
+   "tool": "nakkash",
+   "exit": 0,
+   "wall_s": 0.773,
+   "load1": 11.83,
+   "procs": 1,
+   "fp_sum_mib": 210.7,
+   "rss_sum_mib": 241.9,
+   "fp_dedup_mib": 210.7,
+   "fp_dedup_samples": 13,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 25248392,
+     "sum": 25297544,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 155042584,
+     "sum": 163431216,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 220889928,
+     "sum": 220971848,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204309320,
+     "sum": 204276552,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204292936,
+     "sum": 204342088,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204571464,
+     "sum": 204669768,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204620616,
+     "sum": 204751688,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204702536,
+     "sum": 204669768,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204817224,
+     "sum": 204866376,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204735304,
+     "sum": 207913800,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 207897416,
+     "sum": 207946568,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 208126792,
+     "sum": 208192328,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 81363736,
+     "sum": 68944640,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 81363736,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 3
+  },
+  {
+   "tool": "hyperframes",
+   "exit": 0,
+   "wall_s": 4.456,
+   "load1": 11.83,
+   "procs": 32,
+   "fp_sum_mib": 2703.3,
+   "rss_sum_mib": 2783.0,
+   "fp_dedup_mib": 730.3,
+   "fp_dedup_samples": 24,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 7685032,
+     "sum": 11503128,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 40358040,
+     "sum": 56087016,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 80993264,
+     "sum": 89319648,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 94710368,
+     "sum": 94808672,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 1,
+     "total": 96479984,
+     "sum": 96529136,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 154256112,
+     "sum": 158107720,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 113969704,
+     "sum": 109818312,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 112787656,
+     "sum": 110834216,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 111768224,
+     "sum": 112931488,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 113767072,
+     "sum": 113898144,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 116539880,
+     "sum": 114160288,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 115536712,
+     "sum": 117011104,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 127169304,
+     "sum": 128578424,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 137262232,
+     "sum": 138753248,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 140932656,
+     "sum": 141063728,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 146930304,
+     "sum": 141866616,
+     "errors": 1
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 142096040,
+     "sum": 142227112,
+     "errors": 0
+    },
+    {
+     "asked": 4,
+     "got": 4,
+     "total": 176373264,
+     "sum": 176526048,
+     "errors": 0
+    },
+    {
+     "asked": 8,
+     "got": 8,
+     "total": 696820600,
+     "sum": 725051048,
+     "errors": 0
+    },
+    {
+     "asked": 28,
+     "got": 28,
+     "total": 765769784,
+     "sum": 748950720,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 751555776,
+     "sum": 751768768,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 262755520,
+     "sum": 262295784,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 262492560,
+     "sum": 262492392,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 144642280,
+     "sum": 0,
+     "errors": 1
+    },
+    {
+     "asked": 1,
+     "got": 2,
+     "total": 144642280,
+     "sum": 0,
+     "errors": 1
+    },
+    {
+     "asked": 1,
+     "got": 2,
+     "total": 144642280,
+     "sum": 0,
+     "errors": 1
+    }
+   ],
+   "round": 3
+  },
+  {
+   "tool": "nakkash",
+   "exit": 0,
+   "wall_s": 0.787,
+   "load1": 11.04,
+   "procs": 1,
+   "fp_sum_mib": 195.3,
+   "rss_sum_mib": 226.6,
+   "fp_dedup_mib": 195.1,
+   "fp_dedup_samples": 14,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 25100912,
+     "sum": 25248368,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 32703112,
+     "sum": 32916104,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 201900848,
+     "sum": 195871536,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204161840,
+     "sum": 204210992,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204194608,
+     "sum": 204260144,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204473136,
+     "sum": 204522288,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204391216,
+     "sum": 204456752,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204407600,
+     "sum": 204456752,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204522288,
+     "sum": 204571440,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204571440,
+     "sum": 204620592,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204571440,
+     "sum": 204538672,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204604208,
+     "sum": 204702512,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 77988632,
+     "sum": 78037784,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 557848,
+     "sum": 0,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 557848,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 4
+  },
+  {
+   "tool": "hyperframes",
+   "exit": 0,
+   "wall_s": 4.282,
+   "load1": 10.39,
+   "procs": 32,
+   "fp_sum_mib": 2678.9,
+   "rss_sum_mib": 2775.6,
+   "fp_dedup_mib": 694.8,
+   "fp_dedup_samples": 20,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 4964904,
+     "sum": 9323720,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 38883360,
+     "sum": 53268872,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 78126040,
+     "sum": 86665536,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 92089072,
+     "sum": 92170992,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 1,
+     "total": 93776792,
+     "sum": 93825944,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 152306608,
+     "sum": 156895976,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 111381368,
+     "sum": 107164344,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 110707272,
+     "sum": 108573440,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 111342408,
+     "sum": 111473480,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 152060824,
+     "sum": 153535576,
+     "errors": 0
+    },
+    {
+     "asked": 4,
+     "got": 3,
+     "total": 114705496,
+     "sum": 111932232,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 121238608,
+     "sum": 124187752,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 134100360,
+     "sum": 130512528,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 132577032,
+     "sum": 132708104,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 138296128,
+     "sum": 133429072,
+     "errors": 1
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 133658520,
+     "sum": 133789592,
+     "errors": 0
+    },
+    {
+     "asked": 4,
+     "got": 4,
+     "total": 169066240,
+     "sum": 170759264,
+     "errors": 0
+    },
+    {
+     "asked": 8,
+     "got": 8,
+     "total": 689956064,
+     "sum": 701229048,
+     "errors": 0
+    },
+    {
+     "asked": 31,
+     "got": 29,
+     "total": 760495672,
+     "sum": 728995488,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 728569504,
+     "sum": 728716960,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 2,
+     "total": 239653576,
+     "sum": 239784648,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 239948488,
+     "sum": 240095944,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 14521032,
+     "sum": 0,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 2,
+     "total": 14521032,
+     "sum": 0,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 2,
+     "total": 14521032,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 4
+  },
+  {
+   "tool": "remotion",
+   "exit": 0,
+   "wall_s": 3.835,
+   "load1": 10.39,
+   "procs": 12,
+   "fp_sum_mib": 1675.5,
+   "rss_sum_mib": 2465.1,
+   "fp_dedup_mib": 1507.7,
+   "fp_dedup_samples": 11,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 4719144,
+     "sum": 8766592,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 23251656,
+     "sum": 27414224,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 36655568,
+     "sum": 36966864,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 59906264,
+     "sum": 63707352,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 73164568,
+     "sum": 74016632,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 90810544,
+     "sum": 93071608,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 108669776,
+     "sum": 109506176,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 122226160,
+     "sum": 122455536,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 2,
+     "total": 236259904,
+     "sum": 263588512,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 345526120,
+     "sum": 361254784,
+     "errors": 0
+    },
+    {
+     "asked": 6,
+     "got": 6,
+     "total": 504896840,
+     "sum": 610049664,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1580924128,
+     "sum": 1724874000,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 429423840,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 4
+  },
+  {
+   "tool": "hyperframes",
+   "exit": 0,
+   "wall_s": 4.64,
+   "load1": 10.12,
+   "procs": 32,
+   "fp_sum_mib": 2719.6,
+   "rss_sum_mib": 2779.7,
+   "fp_dedup_mib": 658.0,
+   "fp_dedup_samples": 20,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 6243096,
+     "sum": 10274112,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 45568080,
+     "sum": 56332800,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 83811264,
+     "sum": 86960352,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 91843168,
+     "sum": 91892320,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 1,
+     "total": 93793056,
+     "sum": 93842208,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 155632728,
+     "sum": 157518424,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 111397608,
+     "sum": 107147768,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 109739320,
+     "sum": 108262000,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 109081224,
+     "sum": 110195336,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 111309448,
+     "sum": 111440520,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 114065848,
+     "sum": 111522440,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 2,
+     "total": 112980616,
+     "sum": 114569864,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 123548488,
+     "sum": 124957560,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 134476952,
+     "sum": 135247048,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 138524280,
+     "sum": 138655352,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 139606344,
+     "sum": 139491032,
+     "errors": 1
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 139720408,
+     "sum": 139851480,
+     "errors": 0
+    },
+    {
+     "asked": 4,
+     "got": 4,
+     "total": 175144440,
+     "sum": 180409176,
+     "errors": 0
+    },
+    {
+     "asked": 8,
+     "got": 8,
+     "total": 689923128,
+     "sum": 746596224,
+     "errors": 0
+    },
+    {
+     "asked": 30,
+     "got": 28,
+     "total": 1226389632,
+     "sum": 755782824,
+     "errors": 1
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 266753192,
+     "sum": 266211560,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 266211728,
+     "sum": 266211560,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 266096872,
+     "sum": 266260712,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 14192872,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 5
+  },
+  {
+   "tool": "remotion",
+   "exit": 0,
+   "wall_s": 3.861,
+   "load1": 9.71,
+   "procs": 12,
+   "fp_sum_mib": 1681.1,
+   "rss_sum_mib": 2468.5,
+   "fp_dedup_mib": 1523.8,
+   "fp_dedup_samples": 11,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 5095976,
+     "sum": 9274568,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 23251680,
+     "sum": 27479856,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 36458936,
+     "sum": 39573672,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 60545264,
+     "sum": 64313680,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 73099128,
+     "sum": 74524584,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 90695904,
+     "sum": 92776696,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 108932760,
+     "sum": 109227696,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 122341064,
+     "sum": 122603256,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 2,
+     "total": 234752744,
+     "sum": 264555432,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 353489008,
+     "sum": 391368792,
+     "errors": 0
+    },
+    {
+     "asked": 6,
+     "got": 6,
+     "total": 602971824,
+     "sum": 610295544,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1597816176,
+     "sum": 1732574696,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 428899768,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 5
+  },
+  {
+   "tool": "nakkash",
+   "exit": 0,
+   "wall_s": 0.794,
+   "load1": 9.73,
+   "procs": 1,
+   "fp_sum_mib": 195.0,
+   "rss_sum_mib": 226.2,
+   "fp_dedup_mib": 194.9,
+   "fp_dedup_samples": 13,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 25379440,
+     "sum": 25428592,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 163300120,
+     "sum": 164823856,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204096328,
+     "sum": 204178248,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204145480,
+     "sum": 204211016,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204309320,
+     "sum": 204374856,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204325704,
+     "sum": 204374856,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204243784,
+     "sum": 204292936,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204358472,
+     "sum": 204325704,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204374856,
+     "sum": 204342088,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204374856,
+     "sum": 204342088,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204309320,
+     "sum": 204374856,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 204325704,
+     "sum": 204374856,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 77611776,
+     "sum": 77660928,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 541440,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 5
+  },
+  {
+   "tool": "remotion",
+   "exit": 0,
+   "wall_s": 3.857,
+   "load1": 10.08,
+   "procs": 12,
+   "fp_sum_mib": 1680.9,
+   "rss_sum_mib": 2469.4,
+   "fp_dedup_mib": 1509.7,
+   "fp_dedup_samples": 12,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 4768296,
+     "sum": 5390888,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 22891160,
+     "sum": 23497560,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 38033264,
+     "sum": 38410144,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 58726688,
+     "sum": 64559416,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 76015696,
+     "sum": 76392576,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 90237320,
+     "sum": 91515344,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 102034160,
+     "sum": 109850408,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 122701272,
+     "sum": 122930648,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 155994592,
+     "sum": 218090168,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 337711000,
+     "sum": 367103920,
+     "errors": 0
+    },
+    {
+     "asked": 6,
+     "got": 6,
+     "total": 501276024,
+     "sum": 604528208,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 1582988416,
+     "sum": 2681798744,
+     "errors": 0
+    },
+    {
+     "asked": 12,
+     "got": 12,
+     "total": 22002840,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 6
+  },
+  {
+   "tool": "nakkash",
+   "exit": 0,
+   "wall_s": 0.768,
+   "load1": 10.31,
+   "procs": 1,
+   "fp_sum_mib": 196.0,
+   "rss_sum_mib": 227.2,
+   "fp_dedup_mib": 195.9,
+   "fp_dedup_samples": 14,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 25313928,
+     "sum": 25363080,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 163595032,
+     "sum": 163644184,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203408200,
+     "sum": 203457352,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203375432,
+     "sum": 203424584,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203522888,
+     "sum": 203572040,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203440968,
+     "sum": 203490120,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203440968,
+     "sum": 203490120,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 203457352,
+     "sum": 203506504,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 205357896,
+     "sum": 205488968,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 205357896,
+     "sum": 205407048,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 205357896,
+     "sum": 205456200,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 205423432,
+     "sum": 205488968,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 78725888,
+     "sum": 78775040,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 541440,
+     "sum": 0,
+     "errors": 1
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 541440,
+     "sum": 0,
+     "errors": 1
+    }
+   ],
+   "round": 6
+  },
+  {
+   "tool": "hyperframes",
+   "exit": 0,
+   "wall_s": 4.739,
+   "load1": 10.31,
+   "procs": 32,
+   "fp_sum_mib": 2882.7,
+   "rss_sum_mib": 2818.2,
+   "fp_dedup_mib": 733.0,
+   "fp_dedup_samples": 20,
+   "fp_dedup_trace": [
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 7783408,
+     "sum": 11503128,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 38228096,
+     "sum": 55202304,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 78191600,
+     "sum": 86272224,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 1,
+     "total": 91564664,
+     "sum": 91613816,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 1,
+     "total": 93285176,
+     "sum": 93334328,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 154010496,
+     "sum": 156207728,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 110856816,
+     "sum": 106689016,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 110838368,
+     "sum": 108753640,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 2,
+     "total": 111244008,
+     "sum": 111375080,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 153420792,
+     "sum": 153633784,
+     "errors": 0
+    },
+    {
+     "asked": 4,
+     "got": 2,
+     "total": 111653608,
+     "sum": 111784680,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 119354520,
+     "sum": 120976200,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 132723888,
+     "sum": 134149320,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 138704480,
+     "sum": 138835552,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 155663024,
+     "sum": 139589288,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 140113576,
+     "sum": 140244648,
+     "errors": 0
+    },
+    {
+     "asked": 4,
+     "got": 4,
+     "total": 177356328,
+     "sum": 179835472,
+     "errors": 0
+    },
+    {
+     "asked": 8,
+     "got": 8,
+     "total": 700981968,
+     "sum": 731981216,
+     "errors": 0
+    },
+    {
+     "asked": 28,
+     "got": 28,
+     "total": 768571184,
+     "sum": 750982072,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 262001592,
+     "sum": 261509088,
+     "errors": 0
+    },
+    {
+     "asked": 3,
+     "got": 3,
+     "total": 261755016,
+     "sum": 261771232,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 261722080,
+     "sum": 0,
+     "errors": 0
+    },
+    {
+     "asked": 2,
+     "got": 2,
+     "total": 261722080,
+     "sum": 0,
+     "errors": 0
+    },
+    {
+     "asked": 1,
+     "got": 2,
+     "total": 261722080,
+     "sum": 0,
+     "errors": 0
+    }
+   ],
+   "round": 6
+  }
+ ],
+ "end_load": [
+  11.73,
+  7.85,
+  7.55
+ ]
+}
